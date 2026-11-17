@@ -1,0 +1,128 @@
+<Project>
+  <!--
+    RuoYi.Net 中央包管理（CPM）
+    版本为 2026-11-17 时点 NuGet 最新稳定版核对结果（见 docs/dotnet10-migration-plan.md §4）
+    升级经全局回归门禁（OpenAPI diff / Verify 快照 / 集成测试）后统一提升版本。
+    Microsoft.* 体系锁定 10.x（目标框架 net10.0）。
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <NoWarn>$(NoWarn);NU1507</NoWarn>
+  </PropertyGroup>
+
+  <!-- CQRS / 中介者 -->
+  <ItemGroup>
+    <PackageVersion Include="Mediator.Abstractions" Version="3.0.2" />
+    <PackageVersion Include="Mediator.SourceGenerator" Version="3.0.2" />
+  </ItemGroup>
+
+  <!-- ORM / 数据访问（FreeSql） -->
+  <ItemGroup>
+    <PackageVersion Include="FreeSql" Version="3.5.311" />
+    <PackageVersion Include="FreeSql.Repository" Version="3.5.311" />
+    <PackageVersion Include="FreeSql.Provider.MySql" Version="3.5.311" />
+    <PackageVersion Include="FreeSql.Provider.SqlServer" Version="3.5.311" />
+    <PackageVersion Include="FreeSql.Provider.PostgreSQL" Version="3.5.311" />
+    <PackageVersion Include="FreeSql.Provider.Oracle" Version="3.5.311" />
+    <PackageVersion Include="FreeSql.Provider.Sqlite" Version="3.5.311" />
+  </ItemGroup>
+
+  <!-- 缓存 / 分布式锁 -->
+  <ItemGroup>
+    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.15" />
+    <PackageVersion Include="DistributedLock.Redis" Version="1.1.1" />
+  </ItemGroup>
+
+  <!-- 消息队列 / Outbox -->
+  <ItemGroup>
+    <PackageVersion Include="RabbitMQ.Client" Version="7.2.2" />
+    <PackageVersion Include="DotNetCore.CAP" Version="10.0.2" />
+    <PackageVersion Include="DotNetCore.CAP.RabbitMQ" Version="10.0.2" />
+    <PackageVersion Include="DotNetCore.CAP.MySql" Version="10.0.2" />
+  </ItemGroup>
+
+  <!-- 计划任务（Quartz.NET） -->
+  <ItemGroup>
+    <PackageVersion Include="Quartz" Version="4.7.3" />
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.7.3" />
+    <PackageVersion Include="Quartz.Serialization.Json" Version="4.7.3" />
+  </ItemGroup>
+
+  <!-- 存储 / Excel -->
+  <ItemGroup>
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.0.1" />
+    <PackageVersion Include="NPOI" Version="2.8.1" />
+    <PackageVersion Include="MiniExcel" Version="1.47.1" />
+    <PackageVersion Include="Microsoft.IO.RecyclableMemoryStream" Version="4.0.1" />
+  </ItemGroup>
+
+  <!-- 认证 / 加密 / 国密 -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageVersion Include="BCrypt.Net-Next" Version="4.2.1" />
+  </ItemGroup>
+
+  <!-- 工具 / 映射 / 校验 -->
+  <ItemGroup>
+    <PackageVersion Include="Yitter.IdGenerator" Version="1.0.15" />
+    <PackageVersion Include="Mapperly" Version="1.0.0" />
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
+    <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
+  </ItemGroup>
+
+  <!-- Web / 网关 / API 文档 -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.0.0" />
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
+  </ItemGroup>
+
+  <!-- 日志 / 可观测 / 弹性 -->
+  <ItemGroup>
+    <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
+  </ItemGroup>
+
+  <!-- 集成：MQTT / ES / IP 定位 -->
+  <ItemGroup>
+    <PackageVersion Include="MQTTnet" Version="5.2.0.1603" />
+    <PackageVersion Include="Elastic.Clients.Elasticsearch" Version="9.5.3" />
+    <PackageVersion Include="IP2Region.Net" Version="3.0.2" />
+  </ItemGroup>
+
+  <!-- 测试 -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="NSubstitute" Version="6.2.0" />
+    <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
+    <PackageVersion Include="Verify.Xunit" Version="31.12.5" />
+    <PackageVersion Include="Testcontainers" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.MySql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
+    <PackageVersion Include="Respawn" Version="7.0.0" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageVersion Include="NBomber" Version="6.7.1" />
+  </ItemGroup>
+
+  <!-- Aspire 编排（开发态） -->
+  <ItemGroup>
+    <PackageVersion Include="Aspire.Hosting" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Hosting.MySql" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Hosting.Redis" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Hosting.RabbitMQ" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="13.6.5" />
+  </ItemGroup>
+</Project>

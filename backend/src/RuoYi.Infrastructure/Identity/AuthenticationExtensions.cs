@@ -1,0 +1,149 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
+using RuoYi.Api.Contracts.Auth;
+using RuoYi.Api.Contracts.Models;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Infrastructure.Identity;
+
+/// <summary>
+/// JWT 认证 + Redis 会话双重校验装配（对应源 sa-token 配置，docs §5.1）：
+/// 1) token 读取顺序 Query → Header → Cookie（SSE EventSource 依赖 Query 传 token，源端同语义）；
+/// 2) JwtBearer 校验签名/过期 → OnTokenValidated 二次校验 Redis 会话（不存在即 401，实现踢人/顶线/登出即时失效）；
+/// 3) clientid Header 与 token 内 clientid claim 一致性（源 SecurityConfig 拦截器）；
+/// 4) 校验通过后把 LoginUser 写入 AsyncLocal（CurrentUserContext，数据权限/审计消费）。
+/// </summary>
+public static class AuthenticationExtensions
+{
+    public static IServiceCollection AddRuoYiAuthentication(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                var jwt = configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
+                options.RequireHttpsMetadata = false;
+                options.SaveToken = true;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.IssuerSigningKey)),
+                    ValidateIssuer = true,
+                    ValidIssuer = jwt.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = jwt.Audience,
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromMinutes(1)
+                };
+
+                // token 多来源读取（源 sa-token：Header/Cookie/Query）
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = ExtractToken(context.Request);
+                        if (!string.IsNullOrEmpty(accessToken))
+                        {
+                            context.Token = accessToken;
+                        }
+                        return Task.CompletedTask;
+                    },
+
+                    OnTokenValidated = async context =>
+                    {
+                        var http = context.HttpContext;
+                        var token = context.SecurityToken as JwtSecurityToken;
+                        var rawToken = context.HttpContext.Request.Headers[TokenConstants.AUTHENTICATION].ToString();
+                        rawToken = string.IsNullOrEmpty(rawToken)
+                            ? http.Request.Query[TokenConstants.AUTHENTICATION].ToString()
+                            : rawToken;
+                        rawToken = StripPrefix(rawToken);
+                        if (string.IsNullOrEmpty(rawToken))
+                        {
+                            context.Fail("缺少令牌");
+                            return;
+                        }
+
+                        var tokenService = http.RequestServices.GetRequiredService<ITokenService>();
+                        var loginUser = await tokenService.LoadSessionAsync(rawToken, http.RequestAborted);
+                        if (loginUser is null)
+                        {
+                            // 会话已失效（登出/被踢/过期）→ 401
+                            context.Fail("会话已失效");
+                            return;
+                        }
+
+                        // clientid 一致性（源端：请求头 clientid 必须与 token 内一致）
+                        var headerClientId = http.Request.Headers[TokenConstants.CLIENT_ID].ToString();
+                        if (string.IsNullOrEmpty(headerClientId))
+                        {
+                            headerClientId = http.Request.Query[TokenConstants.CLIENT_ID].ToString();
+                        }
+                        var tokenClientId = token?.Claims.FirstOrDefault(c => c.Type == TokenConstants.CLIENT_ID_CLAIM)?.Value;
+                        if (!string.IsNullOrEmpty(headerClientId) && headerClientId != tokenClientId)
+                        {
+                            context.Fail("非法请求，客户端id无效");
+                            return;
+                        }
+                        if (string.IsNullOrEmpty(loginUser.ClientKey))
+                        {
+                            loginUser.ClientKey = tokenClientId;
+                        }
+
+                        // 会话加载成功 → 注入当前用户上下文（AsyncLocal）
+                        RuoYi.Api.Contracts.Context.CurrentUserContext.LoginUser = loginUser;
+                    },
+
+                    OnChallenge = async context =>
+                    {
+                        context.HandleResponse();
+                        context.Response.StatusCode = StatusCodes.Status200OK;
+                        context.Response.ContentType = "application/json;charset=utf-8";
+                        var message = string.IsNullOrEmpty(context.ErrorDescription) ? "未登录或登录已过期" : context.ErrorDescription;
+                        var body = System.Text.Json.JsonSerializer.Serialize(new
+                        {
+                            code = RuoYi.SharedKernel.Domain.HttpStatus.UNAUTHORIZED,
+                            msg = message,
+                            data = (object?)null
+                        });
+                        await context.Response.WriteAsync(body);
+                    }
+                };
+            });
+
+        services.AddAuthorization();
+        return services;
+    }
+
+    /// <summary>按 Query → Header → Cookie 顺序提取 token（去掉 Bearer 前缀）</summary>
+    public static string? ExtractToken(HttpRequest request)
+    {
+        var token = request.Query[TokenConstants.AUTHENTICATION].ToString();
+        if (string.IsNullOrEmpty(token))
+        {
+            token = request.Headers[TokenConstants.AUTHENTICATION].ToString();
+        }
+        if (string.IsNullOrEmpty(token))
+        {
+            token = request.Cookies[TokenConstants.AUTHENTICATION];
+        }
+        return StripPrefix(token);
+    }
+
+    private static string? StripPrefix(string? token)
+        => string.IsNullOrEmpty(token)
+            ? token
+            : (token.StartsWith(TokenConstants.PREFIX, StringComparison.Ordinal)
+                ? token[TokenConstants.PREFIX.Length..]
+                : token);
+
+    /// <summary>读取当前登录用户（供业务/调试）</summary>
+    public static LoginUser? GetLoginUser(this HttpContext context) => RuoYi.Api.Contracts.Context.CurrentUserContext.LoginUser;
+}

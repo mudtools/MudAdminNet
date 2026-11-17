@@ -1,0 +1,6 @@
+@RuoYi.Api_HostAddress = http://localhost:5082
+
+GET {{RuoYi.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

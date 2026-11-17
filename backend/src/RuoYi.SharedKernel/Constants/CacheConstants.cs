@@ -1,0 +1,38 @@
+namespace RuoYi.SharedKernel.Constants;
+
+/// <summary>缓存键常量（与源端 CacheConstants + Redis 命名对齐；双跑期 key 前缀隔离）</summary>
+public static class CacheConstants
+{
+    /// <summary>验证码 redis key（源端 captcha_codes:%s）</summary>
+    public const string CAPTCHA_CODE_KEY = "captcha_codes:";
+
+    /// <summary>登录用户 redis key（sa-token TokenSession；key = Authorization:login:token:%s）</summary>
+    public const string LOGIN_TOKEN_KEY = "login:token:";
+
+    /// <summary>登录账户 redis key（登录失败次数，锁定语义）</summary>
+    public const string PWD_ERR_CNT_KEY = "pwd_err_cnt:";
+
+    /// <summary>防重提交 redis key</summary>
+    public const string REPEAT_SUBMIT_KEY = "repeat_submit:";
+
+    /// <summary>限流 redis key</summary>
+    public const string RATE_LIMIT_KEY = "rate_limit:";
+
+    /// <summary>第三方授权 state redis key</summary>
+    public const string SOCIAL_STATE_KEY = "social_state:";
+
+    /// <summary>系统配置缓存</summary>
+    public const string SYS_CONFIG_KEY = "sys_config:";
+
+    /// <summary>字典缓存</summary>
+    public const string SYS_DICT_KEY = "sys_dict:";
+
+    /// <summary>OSS 配置缓存</summary>
+    public const string SYS_OSS_KEY = "sys_oss:";
+
+    /// <summary>缓存有效期（默认，分钟）</summary>
+    public const int DEFAULT_EXPIRES = 30;
+
+    /// <summary>登录会话有效期（分钟，对应源 30 天 session 语义，可配置）</summary>
+    public const int LOGIN_SESSION_EXPIRES = 24 * 60 * 30;
+}

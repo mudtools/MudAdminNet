@@ -1,0 +1,65 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RuoYi.Infrastructure</RootNamespace>
+    <AcceptNPOIOSMFLicense>true</AcceptNPOIOSMFLicense>
+  </PropertyGroup>
+
+  <!-- Identity/JwtBearer/Authentication 类型来自 ASP.NET Core 共享框架 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RuoYi.Domain\RuoYi.Domain.csproj" />
+    <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- 数据访问：FreeSql 多数据库 -->
+  <ItemGroup>
+    <PackageReference Include="FreeSql" />
+    <PackageReference Include="FreeSql.Repository" />
+    <PackageReference Include="FreeSql.Provider.MySql" />
+    <PackageReference Include="FreeSql.Provider.SqlServer" />
+    <PackageReference Include="FreeSql.Provider.PostgreSQL" />
+    <PackageReference Include="FreeSql.Provider.Oracle" />
+  </ItemGroup>
+
+  <!-- 缓存 / 分布式锁 -->
+  <ItemGroup>
+    <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
+    <PackageReference Include="DistributedLock.Redis" />
+  </ItemGroup>
+
+  <!-- 认证：JWT 签发 / 校验 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="BCrypt.Net-Next" />
+    <PackageReference Include="BouncyCastle.Cryptography" />
+  </ItemGroup>
+
+  <!-- 消息队列 / Outbox -->
+  <ItemGroup>
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="DotNetCore.CAP" />
+    <PackageReference Include="DotNetCore.CAP.RabbitMQ" />
+    <PackageReference Include="DotNetCore.CAP.MySql" />
+  </ItemGroup>
+
+  <!-- 存储 / Excel -->
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="NPOI" />
+    <PackageReference Include="Microsoft.IO.RecyclableMemoryStream" />
+  </ItemGroup>
+
+  <!-- 集成：MQTT / ES / IP 定位 / 出站弹性 -->
+  <ItemGroup>
+    <PackageReference Include="MQTTnet" />
+    <PackageReference Include="Elastic.Clients.Elasticsearch" />
+    <PackageReference Include="IP2Region.Net" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+  </ItemGroup>
+
+</Project>

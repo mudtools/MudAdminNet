@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RuoYi.Domain</RootNamespace>
+  </PropertyGroup>
+
+  <!-- 领域层：聚合/实体/值对象/领域事件/仓储接口，零基础设施依赖 -->
+  <ItemGroup>
+    <ProjectReference Include="..\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>RuoYi.ArchTests</RootNamespace>
+  </PropertyGroup>
+
+  <!-- 架构守护测试：分层依赖方向 / SourceGenerator 包引用位置 / 数据权限走 ISelect（docs §3.1/§7.1） -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\RuoYi.Api\RuoYi.Api.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Domain\RuoYi.Domain.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
+    <ProjectReference Include="..\..\workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

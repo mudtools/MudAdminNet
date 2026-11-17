@@ -1,0 +1,22 @@
+<Project>
+  <!--
+    RuoYi.Net 全局工程规范
+    依赖方向：Api → Application → Domain ← Infrastructure；SharedKernel 横切；Api.Contracts 供跨模块调用。
+    架构由 NetArchTest 守护（tests/RuoYi.ArchTests）。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- 源生成器仅允许宿主项目安装（Mediator.SourceGenerator），此处默认关闭，宿主项目显式开启 -->
+    <MediatorEnableSourceGenerator>false</MediatorEnableSourceGenerator>
+  </PropertyGroup>
+</Project>

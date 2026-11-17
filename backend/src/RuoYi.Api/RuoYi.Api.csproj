@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>RuoYi.Api</RootNamespace>
+    <!-- 唯一装 Mediator.SourceGenerator 的 Web 宿主（与 JobWorker 并列，见 docs §3.2） -->
+    <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="..\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- CQRS 源生成器：仅宿主安装，输出私有 -->
+    <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
+    <!-- API 文档：内建 OpenAPI + Scalar -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+    <!-- 认证 -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- 结构化日志 -->
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <!-- 二级缓存：HybridCache L1+L2（Redis backplane） -->
+    <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
+    <PackageReference Include="StackExchange.Redis" />
+  </ItemGroup>
+
+</Project>
