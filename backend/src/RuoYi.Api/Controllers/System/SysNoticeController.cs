@@ -47,6 +47,7 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
 
     /// <summary>新增公告（POST /system/notice）</summary>
     [HttpPost]
+    [RepeatSubmit]
     [RequirePermission("system:notice:add")]
     public async Task<R<object?>> Add([FromBody] SysNoticeBo body, CancellationToken ct)
     {

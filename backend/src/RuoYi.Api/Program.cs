@@ -94,6 +94,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRuoYiCurrentUserScope();
 
+// 防重复提交（源 @RepeatSubmit）：需在认证之后取登录用户
+app.UseMiddleware<RepeatSubmitMiddleware>();
+
 // 操作日志（源 @Log + LogAspect）：需在认证之后，才能取到登录用户/部门上下文
 app.UseMiddleware<OperLogMiddleware>();
 

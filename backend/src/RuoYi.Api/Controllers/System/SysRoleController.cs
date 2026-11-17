@@ -56,6 +56,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
 
     /// <summary>新增角色（POST /system/role；内置标识符保护 + 名称/权限字符唯一 + 菜单授权）</summary>
     [HttpPost]
+    [RepeatSubmit]
     [RequirePermission("system:role:add")]
     public async Task<R<object?>> Add([FromBody] SysRoleBo body, CancellationToken ct)
     {
@@ -65,6 +66,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
 
     /// <summary>修改角色基础信息（PUT /system/role；不含菜单与数据权限）</summary>
     [HttpPut]
+    [RepeatSubmit]
     [RequirePermission("system:role:edit")]
     public async Task<R<object?>> Edit([FromBody] SysRoleBo body, CancellationToken ct)
     {

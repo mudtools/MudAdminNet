@@ -20,6 +20,7 @@
     `/resource/oss/{list,listByIds,upload,download,remove}` + `/resource/oss/config/{list,detail,add,edit,changeStatus,remove}`
     （changeStatus = 全部置 N 再把目标置 Y）+ 个人头像 `POST /system/user/profile/avatar`；
     `OSS_ID_TO_URL` 翻译已有（avatarUrl 自动点亮）；静态目录按 `Oss:RootPath/PublicBase` 映射。
+  - 横切：`[RepeatSubmit]` + `RepeatSubmitMiddleware`（幂等键=路径+用户+请求体哈希，Redis SETNX，命中返回 R.Fail）；
   - 通知类：`/resource/sms/code`、`/resource/email/code`（匿名 + 60s 限流 + `captcha_codes:{account}` 2 分钟）；
     `IEmailSender`（System.Net.Mail SMTP，见 `Mail:*` 配置）、`ISmsSender`（默认日志实现，生产替换厂商 SDK）、`IRateLimiter`（Redis 计数）。
   - 待迁移：`/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器、图形验证码（`/auth/code`，

@@ -100,6 +100,7 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
 
     /// <summary>新增用户（POST /system/user；部门数据范围 + 账号/手机/邮箱唯一）</summary>
     [HttpPost]
+    [RepeatSubmit]
     [RequirePermission("system:user:add")]
     public async Task<R<object?>> Add([FromBody] SysUserBo body, CancellationToken ct)
     {
@@ -109,6 +110,7 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
 
     /// <summary>修改用户（PUT /system/user）</summary>
     [HttpPut]
+    [RepeatSubmit]
     [RequirePermission("system:user:edit")]
     public async Task<R<object?>> Edit([FromBody] SysUserBo body, CancellationToken ct)
     {
