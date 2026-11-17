@@ -53,7 +53,8 @@ Handler → aggregate.ChangeValue() → Raise(DomainEvent)
         失败回滚：清空未提交事件，不派发
 ```
 
-- `IUnitOfWork` 增加 `Track(IAggregateRoot)`（Domain 接口）；实现收集事件、提交后派发、回滚丢弃。
+- `IUnitOfWork` 增加 `Track(IAggregateRoot)`；端口统一位于 `Application/Common/Ports`（Domain 不放端口），
+  实现收集事件、提交后派发、回滚丢弃。
 - 领域事件消费者与集成事件消费者同放 `Infrastructure/Notifications`，命名 `XxxDomainEventHandler`。
 - 演示消费者：`TestDemoValueChangedEventHandler` 写 `sys_oper_log`（链路可查库验证）+ 结构化日志；
   后续操作日志中间件接管 HTTP 入口，本 Handler 继续服务非 HTTP 场景。

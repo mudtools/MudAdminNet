@@ -56,7 +56,7 @@ RuoYi.Api ──────────► RuoYi.Application ──► RuoYi.Do
 | 用例意图（Command / Query 定义） | Application | `Demo/TestDemoQueries.cs`（仅 record） |
 | 写用例实现 + 校验 + 管道 | Application | `Demo/TestDemoCommands.cs`、`Behaviors/` |
 | 读用例实现（FreeSql 直出 DTO） | Infrastructure.ReadModels | `ReadModels/Demo/TestDemoQueryHandlers.cs` |
-| 领域仓储接口 | Domain | `Demo/ITestDemoRepository.cs` |
+| 仓储 / 读模型 / 工作单元端口（`I*Repository`、`I*Reader`、`IUnitOfWork`） | Application | `{Module}/Ports/IXxxRepository.cs`、`Common/Ports/IUnitOfWork.cs`（Domain 不放端口） |
 | 仓储 / UoW / 数据权限 / 会话 | Infrastructure.Persistence | `Persistence/Repositories/`、`Persistence/UnitOfWork/` |
 | 值对象式全局上下文实现 | Infrastructure.Identity | `CurrentUserAccessor.cs` |
 | MVC 过滤器 / 中间件 / JSON 管线 | Api | `Filters/`、`Middleware/`、`Serialization/` |
@@ -69,7 +69,7 @@ Application/{Module}/XxxCommands.cs          Command + CommandHandler（写）
 Application/{Module}/XxxQueries.cs           Query 定义（读，仅 record）
 Application/{Module}/XxxValidators.cs        FluentValidation
 Domain/{Module}/Xxx.cs                       实体
-Domain/{Module}/IXxxRepository.cs            仓储端口
+Application/{Module}/Ports/IXxxRepository.cs 仓储端口（Domain 不放端口）
 Infrastructure/Persistence/Repositories/XxxRepository.cs
 Infrastructure/ReadModels/{Module}/XxxQueryHandlers.cs
 Api/Controllers/XxxController.cs
@@ -97,7 +97,7 @@ Api/Controllers/XxxController.cs
 
 1. **门禁先行**：ArchTests 增加第三方程序集规则、"Application 无 QueryHandler"、"Contracts 无基础设施包"、"Infrastructure 无 MVC"。✔
 2. **Contracts 净化**：移除 `StackExchange.Redis`；`IRedisService` → `ICacheStore`/`IDistributedLock`/`IAtomicScript`；`ITranslationService` 上移；`ICurrentUser` 取代静态 `CurrentUserContext`。✔
-3. **Domain 端口化**：删除泛型 `IRepository<T>` 与无消费的 `IDomainEvent`；新增按聚合的仓储端口；`IUnitOfWork` 保留并接入管道。✔
+3. **端口化**：删除泛型 `IRepository<T>` 与无消费的 `IDomainEvent`；新增按聚合的仓储端口（后续统一归位 `Application/{模块}/Ports`，Domain 只留实体/行为）；`IUnitOfWork` 保留并接入管道。✔
 4. **Application 去 ORM**：删除 `FreeSql`/`FreeSql.Repository` 引用；CommandHandler 改用仓储端口；`DataPermissionExtensions` 下移。✔
 5. **ReadModels**：Demo 与用户信息两个 QueryHandler 落到 `Infrastructure.ReadModels`，作为迁移样板。✔
 6. **表示层归位**：`PermissionAuthorizationFilter`、`CurrentUserScopeMiddleware`、JWT 事件装配、JSON 管线（大数/日期/脱敏/翻译）迁移到 Api。✔
@@ -207,7 +207,7 @@ dotnet test tests\RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 - [ ] DTO 在 `Contracts/Dtos/{Module}`，Controller 不返回 Application/Infrastructure 类型
 - [ ] Command 定义与 Handler 在 `Application/{Module}`，Handler 只依赖端口
 - [ ] Query 定义在 `Application/{Module}`，Handler 在 `Infrastructure/ReadModels/{Module}`
-- [ ] 仓储端口在 Domain，实现在 Infrastructure，签名无 ORM 类型
+- [ ] 仓储/读模型端口在 `Application/{模块}/Ports`，实现在 Infrastructure，签名无 ORM 类型
 - [ ] 新实体已在 `Persistence/EntityMappings/EntityMappings.{模块}.cs` 显式映射（ArchTests 会校验）
 - [ ] 数据权限通过 `DataPermissionExtensions`（Infrastructure）在 ISelect 上应用
 - [ ] 新增 ArchTests 规则未触发；新增单测覆盖权限/软删/分页

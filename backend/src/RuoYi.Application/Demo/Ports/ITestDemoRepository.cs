@@ -1,10 +1,17 @@
-namespace RuoYi.Domain.Demo;
+using RuoYi.Domain.Demo;
+
+namespace RuoYi.Application.Demo.Ports;
 
 /// <summary>
 /// 测试单表仓储端口（对应源 TestDemoMapper）。
 /// 按聚合切分：提供"加载聚合 → 行为变更 → 保存"所需的最小操作，
 /// 不暴露 ORM 查询类型；实现见 Infrastructure.Persistence.Repositories.TestDemoRepository。
 /// </summary>
+/// <remarks>
+/// 端口定义在应用层（Clean Architecture 端口/适配器）：
+/// Domain 只保留实体/值对象/领域行为，持久化能力由用例声明需要什么；
+/// 依赖方向为 Application ← Infrastructure（实现），Domain 不感知持久化。
+/// </remarks>
 public interface ITestDemoRepository
 {
     /// <summary>按主键加载聚合（不存在或不可见返回 null）</summary>

@@ -93,6 +93,50 @@ public class DependencyTests
         Assert.True(result.IsSuccessful, Describe(result));
     }
 
+    /// <summary>
+    /// 端口归属：仓储/读模型端口必须定义在应用层（Clean Architecture 端口/适配器），
+    /// Domain 只保留实体、值对象、领域行为与领域事件。
+    /// </summary>
+    [Fact]
+    public void 领域层不得包含仓储与读模型端口()
+    {
+        var offenders = Domain.GetTypes()
+            .Where(t => t.IsInterface && t.Name.StartsWith('I'))
+            .Where(t => t.Name.EndsWith("Repository", StringComparison.Ordinal)
+                        || t.Name.EndsWith("Reader", StringComparison.Ordinal)
+                        || t.Name.EndsWith("Store", StringComparison.Ordinal)
+                        || t.Name.EndsWith("UnitOfWork", StringComparison.Ordinal))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    /// <summary>仓储端口必须位于应用层，且在基础设施层存在实现（避免"端口无实现"或"实现层定义端口"）</summary>
+    [Fact]
+    public void 仓储端口必须定义在应用层并有基础设施实现()
+    {
+        var ports = Application.GetTypes()
+            .Where(t => t.IsInterface && t.Name.EndsWith("Repository", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.NotEmpty(ports);
+
+        var misplaced = ports.Where(p => p.Namespace is null
+                                         || !p.Namespace.StartsWith("RuoYi.Application.", StringComparison.Ordinal))
+            .Select(p => p.FullName)
+            .ToList();
+        Assert.Empty(misplaced);
+
+        var implementations = Infrastructure.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false })
+            .ToList();
+        var missing = ports.Where(port => !implementations.Any(impl => port.IsAssignableFrom(impl)))
+            .Select(p => p.Name)
+            .ToList();
+        Assert.Empty(missing);
+    }
+
     /// <summary>领域层：不得依赖技术实现库（加密/ID 生成/数据访问）</summary>
     [Fact]
     public void 领域层不得依赖技术实现库()

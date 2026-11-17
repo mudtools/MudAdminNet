@@ -1,9 +1,11 @@
-namespace RuoYi.Domain.System;
+using RuoYi.Domain.System;
+
+namespace RuoYi.Application.System.Ports;
 
 /// <summary>
 /// 字典类型仓储端口（对应源 SysDictTypeMapper）。
 /// 按聚合切分：加载聚合 → 行为变更 → 保存；跨表联动（子表已分配校验、子表 dict_type 级联改名）
-/// 收敛在 <see cref="ISysDictDataRepository"/>，本端口只负责 sys_dict_type 单表。
+/// 收敛在 <see cref="ISysDictDataRepository"/> 与用例层，本端口只负责 sys_dict_type 单表。
 /// sys_dict_type 为物理删除（无 del_flag），且无 Version 列（不做乐观锁 CAS）。
 /// </summary>
 public interface ISysDictTypeRepository

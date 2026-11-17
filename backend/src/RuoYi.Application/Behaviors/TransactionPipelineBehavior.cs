@@ -1,5 +1,5 @@
 using Mediator;
-using RuoYi.Domain.Common;
+using RuoYi.Application.Common.Ports;
 
 namespace RuoYi.Application.Behaviors;
 

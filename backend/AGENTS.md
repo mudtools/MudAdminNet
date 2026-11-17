@@ -44,8 +44,8 @@ Api ──► Application ──► Domain ──► SharedKernel
 |---|---|---|
 | SharedKernel | **仅 BCL** | 任何 `RuoYi.*`、加密/ID 生成/ORM/Web/分页工具 |
 | Api.Contracts | SharedKernel、Mediator.Abstractions | 基础设施包（FreeSql/SE.Redis/ASP.NET Core/CAP/Quartz） |
-| Domain | SharedKernel、**Mediator.Abstractions**（领域事件） | 上层、Contracts、ORM、加密库、`System.Data` |
-| Application | Domain、Contracts、SharedKernel、FluentValidation、Mediator.Abstractions、Options | ORM、Redis 客户端、ASP.NET Core、Infrastructure |
+| Domain | SharedKernel、**Mediator.Abstractions**（领域事件） | 上层、Contracts、ORM、加密库、`System.Data`、**任何端口（I*Repository/I*Reader）** |
+| Application | Domain、Contracts、SharedKernel、FluentValidation、Mediator.Abstractions、Options、**自有 Ports** | ORM、Redis 客户端、ASP.NET Core、Infrastructure |
 | Infrastructure | Domain、Contracts、Application（读侧）、基础设施包 | MVC/Http/Builder、`RuoYi.Api` |
 | Api | 全部 + ASP.NET Core | 直接使用 FreeSql |
 
@@ -56,7 +56,11 @@ Api ──► Application ──► Domain ──► SharedKernel
 - **行为命名**：`Create(...)` 工厂 + 业务动词（`UpdateDetails`/`Disable`/`RecordLogin`），属性 setter 仅为 ORM 映射存在。
 - **领域事件**：`record XxxEvent(...) : DomainEvent`，命名必须以 `Event` 结尾，且**必须**在 `Infrastructure/Notifications` 有 `INotificationHandler`（门禁检查）。
 - **派发**：仓储保存后 `IUnitOfWork.Track(aggregate)`；工作单元在**提交成功**后 `IPublisher.Publish`，回滚丢弃。派发失败只记日志（Outbox 未接入前的取舍）。
-- **仓储端口**：按聚合定义在 Domain，提供 `GetAsync/AddAsync/UpdateAsync/DeleteAsync` 的聚合语义；更新必须做乐观锁 CAS（`WHERE version = 期望值`，0 行 → `ConcurrencyConflictException`）。
+- **仓储端口**：按聚合定义在 **`Application/{Module}/Ports`**（Clean Architecture 端口/适配器；Domain 只留实体/行为），
+  提供 `GetAsync/AddAsync/UpdateAsync/DeleteAsync` 的聚合语义；更新必须做乐观锁 CAS（`WHERE version = 期望值`，
+  0 行 → `ConcurrencyConflictException`）。实现位于 `Infrastructure/Persistence/Repositories`，ArchTests 校验
+  “Domain 无端口 + 每个端口都有基础设施实现”。工作单元 `IUnitOfWork` 同样位于 `Application/Common/Ports`
+  （Domain 只保留实体/行为/领域事件）。
 - **值对象**：`ValueObject` 基类已就绪；仅在出现真实不变量值（工作流节点、金额）时引入，禁止为演示造 VO。
 
 ## 持久化边界（拆分就绪）
@@ -129,7 +133,7 @@ Application/{Module}/XxxQueries.cs          # Query 定义（读，仅 record）
 Application/{Module}/XxxValidators.cs       # FluentValidation（可选）
 Domain/{Module}/Xxx.cs                       # 聚合（EntityBase + IAggregateRoot + 行为/工厂）
 Domain/{Module}/XxxEvents.cs                 # 领域事件（Event 结尾）
-Domain/{Module}/IXxxRepository.cs            # 仓储端口（聚合语义 + CAS）
+Application/{Module}/Ports/IXxxRepository.cs # 仓储端口（聚合语义 + CAS；Domain 不放端口）
 Infrastructure/Persistence/EntityMappings/EntityMappings.{Module}.cs  # 显式表/列/主键映射块
 Infrastructure/Persistence/Repositories/XxxRepository.cs
 Infrastructure/ReadModels/{Module}/XxxQueryHandlers.cs

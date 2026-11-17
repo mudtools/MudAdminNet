@@ -1,9 +1,11 @@
-namespace RuoYi.Domain.System;
+using RuoYi.Domain.System;
+
+namespace RuoYi.Application.System.Ports;
 
 /// <summary>
-/// 字典数据仓储端口（对应源 SysDictDataMapper + 字典类型服务对 sys_dict_data 的联动查询）。
-/// 按聚合切分：加载聚合 → 行为变更 → 保存；跨聚合联动（字典类型删除前的已分配校验、
-/// 字典类型改名时的子表级联）暴露为此端口的按类型能力。
+/// 字典数据仓储端口（对应源 SysDictDataMapper + 字典类型服务的子表联动）。
+/// 按聚合切分：加载聚合 → 行为变更 → 保存；跨聚合联动（类型删除前的已分配校验、
+/// 类型改名时的级联）由用例层编排，本端口只提供聚合加载/保存与存在性查询。
 /// sys_dict_data 为物理删除（无 del_flag），且无 Version 列（不做乐观锁 CAS）。
 /// </summary>
 public interface ISysDictDataRepository
@@ -16,7 +18,7 @@ public interface ISysDictDataRepository
 
     /// <summary>
     /// 加载某字典类型下的全部聚合（dict_sort 升序），供写用例使用（字典类型改名级联）。
-    /// 注意：缓存回填/展示类读取走 <c>ISysDictDataReader</c>（返回 VO），不要用本方法兼职读模型。
+    /// 注意：缓存回填/展示类读取走 <see cref="ISysDictDataReader"/>（返回 VO），不要用本方法兼职读模型。
     /// </summary>
     Task<IReadOnlyList<SysDictData>> LoadByTypeAsync(string dictType, CancellationToken ct = default);
 

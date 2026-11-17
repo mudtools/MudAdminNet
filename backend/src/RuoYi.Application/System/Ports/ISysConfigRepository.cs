@@ -1,4 +1,6 @@
-namespace RuoYi.Domain.System;
+using RuoYi.Domain.System;
+
+namespace RuoYi.Application.System.Ports;
 
 /// <summary>
 /// 参数配置仓储端口（对应源 SysConfigMapper）。

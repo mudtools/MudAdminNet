@@ -1,9 +1,12 @@
-namespace RuoYi.Domain.Common;
+using RuoYi.Domain.Common;
+
+namespace RuoYi.Application.Common.Ports;
 
 /// <summary>
 /// 工作单元（用例级事务边界）：
-/// 由 Application 的 TransactionPipelineBehavior 包裹标记为事务性的 Command；
+/// 由 <see cref="Behaviors.TransactionPipelineBehavior{TRequest,TResponse}"/> 包裹标记为事务性的 Command；
 /// 聚合通过 <see cref="Track"/> 登记，提交成功后由实现派发其领域事件。
+/// 端口定义在应用层（与仓储端口一致），实现见 Infrastructure.Persistence.UnitOfWork。
 /// </summary>
 public interface IUnitOfWork
 {

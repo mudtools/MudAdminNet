@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Dtos.System;
 
-namespace RuoYi.Application.System;
+namespace RuoYi.Application.System.Ports;
 
 /// <summary>
 /// 字典数据读侧端口（缓存回填/字典服务共用）。

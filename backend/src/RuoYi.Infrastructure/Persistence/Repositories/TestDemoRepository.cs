@@ -1,7 +1,8 @@
 using FreeSql;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
-using RuoYi.Domain.Common;
+using RuoYi.Application.Common.Ports;
+using RuoYi.Application.Demo.Ports;
 using RuoYi.Domain.Demo;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 

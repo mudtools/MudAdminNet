@@ -1,5 +1,6 @@
 using FreeSql;
-using RuoYi.Domain.Common;
+using RuoYi.Application.Common.Ports;
+using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
 namespace RuoYi.Infrastructure.Persistence.Repositories;
