@@ -58,8 +58,38 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         return R.Ok(await mediator.Send(new ImportGenTableCommand(names), ct));
     }
 
-    // TODO(gen-config)：PUT /tool/gen（改生成配置含列）、DELETE /tool/gen/{tableIds}、GET /tool/gen/synchDb/{tableName}。
-    // TODO(gen-preview)：GET /tool/gen/preview/{tableId} → 模板渲染（后续 4.3：Scriban 模板层）。
+    /// <summary>修改生成配置（PUT /tool/gen；表配置 + 列配置整体替换）</summary>
+    [HttpPut]
+    [RequirePermission("tool:gen:edit")]
+    public async Task<R<object?>> Edit([FromBody] GenTableVo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateGenTableCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>删除生成表（DELETE /tool/gen/{tableIds}，逗号分隔）</summary>
+    [HttpDelete("{tableIds}")]
+    [RequirePermission("tool:gen:remove")]
+    public async Task<R<object?>> Remove([FromRoute] string tableIds, CancellationToken ct)
+    {
+        var ids = tableIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+        await mediator.Send(new DeleteGenTableCommand(ids), ct);
+        return R.Ok();
+    }
+
+    /// <summary>同步表结构（GET /tool/gen/synchDb/{tableName}；保留人工列配置）</summary>
+    [HttpGet("synchDb/{tableName}")]
+    [RequirePermission("tool:gen:edit")]
+    public async Task<R<object?>> SynchDb([FromRoute] string tableName, CancellationToken ct)
+    {
+        await mediator.Send(new SyncGenTableCommand(tableName), ct);
+        return R.Ok();
+    }
+
+    // TODO(gen-preview)：GET /tool/gen/preview/{tableId} → 模板渲染（4.3：Scriban 模板层）。
     // TODO(gen-download)：GET /tool/gen/download/{tableName} → zip 打包（System.IO.Compression）。
 
     private static DateTime? ParseDate(string? text)

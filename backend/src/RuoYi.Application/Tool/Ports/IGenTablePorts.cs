@@ -28,8 +28,14 @@ public interface IGenTableRepository
     /// <summary>表名是否已导入（源 checkTableNameUnique）</summary>
     Task<bool> ExistsByTableNameAsync(string tableName, CancellationToken ct = default);
 
+    /// <summary>按表名加载（含列；同步结构时使用）</summary>
+    Task<GenTable?> GetByTableNameAsync(string tableName, CancellationToken ct = default);
+
     /// <summary>新增表及其列（同一事务）</summary>
     Task AddAsync(GenTable entity, CancellationToken ct = default);
+
+    /// <summary>更新表配置并整体替换列定义（源 updateGenTable + synchDb 共用）</summary>
+    Task<bool> UpdateAsync(GenTable entity, CancellationToken ct = default);
 
     /// <summary>删除表及其列</summary>
     Task<int> DeleteAsync(IReadOnlyCollection<long> tableIds, CancellationToken ct = default);
