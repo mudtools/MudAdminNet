@@ -6,6 +6,7 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Tool;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Api.Controllers.Tool;
 
@@ -29,8 +30,40 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetGenDbTableListQuery(tableName, tableComment, page), ct));
 
-    // TODO(gen-import)：POST /tool/gen/importTable?tables= → 落 gen_table/gen_table_column（需先建聚合与映射）。
-    // TODO(gen-preview)：GET /tool/gen/preview/{tableId} → 模板渲染（velocity → 自研模板层）。
+    /// <summary>已导入表分页（GET /tool/gen/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("tool:gen:list")]
+    public async Task<R<PageResult<GenTableVo>>> List(
+        [FromQuery] string? tableName,
+        [FromQuery] string? tableComment,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetGenTablePageQuery(page, tableName, tableComment,
+            ParseDate(beginTime), ParseDate(endTime)), ct));
+
+    /// <summary>表详情（GET /tool/gen/{tableId}；含列定义）</summary>
+    [HttpGet("{tableId:long}")]
+    [RequirePermission("tool:gen:query")]
+    public async Task<R<GenTableVo?>> GetInfo(long tableId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetGenTableQuery(tableId), ct));
+
+    /// <summary>导入数据库表（POST /tool/gen/importTable?tables=a,b；已导入则汇总提示）</summary>
+    [HttpPost("importTable")]
+    [RequirePermission("tool:gen:import")]
+    public async Task<R<string>> ImportTable([FromQuery] string tables, CancellationToken ct)
+    {
+        var names = tables.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return R.Ok(await mediator.Send(new ImportGenTableCommand(names), ct));
+    }
+
+    // TODO(gen-config)：PUT /tool/gen（改生成配置含列）、DELETE /tool/gen/{tableIds}、GET /tool/gen/synchDb/{tableName}。
+    // TODO(gen-preview)：GET /tool/gen/preview/{tableId} → 模板渲染（后续 4.3：Scriban 模板层）。
     // TODO(gen-download)：GET /tool/gen/download/{tableName} → zip 打包（System.IO.Compression）。
-    // TODO(gen-list)：GET /tool/gen/list、{tableId}、PUT、DELETE、synchDb。
+
+    private static DateTime? ParseDate(string? text)
+        => string.IsNullOrWhiteSpace(text)
+            ? null
+            : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
 }

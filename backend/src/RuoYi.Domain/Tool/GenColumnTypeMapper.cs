@@ -24,15 +24,17 @@ public static partial class GenColumnTypeMapper
     /// </summary>
     public static (string CsType, string HtmlType, string QueryType) Map(string? columnName, string? dbType)
     {
+        // 同时兼容「数据库类型」（bigint/varchar(64)）与「FreeSql CsType」（long/string/DateTime）
         var csType = NormalizeDbType(dbType) switch
         {
-            "bigint" or "int8" or "integer" or "int" or "int4" or "serial" or "bigserial" => TypeOfLong,
-            "smallint" or "tinyint" or "int2" or "mediumint" or "bit" => "int?",
+            "long" or "int64" or "bigint" or "int8" or "integer" or "int" or "int4" or "serial" or "bigserial" =>
+                TypeOfLong,
+            "int32" or "int16" or "smallint" or "tinyint" or "int2" or "mediumint" or "bit" => "int?",
             "decimal" or "numeric" or "number" or "money" or "smallmoney" => "decimal?",
             "float" or "double" or "real" or "float8" or "float4" or "binary_double" => "double?",
             "datetime" or "timestamp" or "timestamptz" or "date" or "time" or "datetime2" or "smalldatetime" =>
                 TypeOfDateTime,
-            "bool" or "boolean" => "bool?",
+            "bool" or "boolean" or "Boolean" => "bool?",
             _ => TypeOfString
         };
 
