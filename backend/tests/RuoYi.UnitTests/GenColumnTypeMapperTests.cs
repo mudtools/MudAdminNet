@@ -1,4 +1,4 @@
-using RuoYi.Application.Tool;
+using RuoYi.Domain.Tool;
 
 namespace RuoYi.UnitTests;
 
