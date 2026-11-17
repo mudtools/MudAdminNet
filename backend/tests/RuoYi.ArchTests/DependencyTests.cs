@@ -296,6 +296,26 @@ public class DependencyTests
         }
     }
 
+    /// <summary>
+    /// 映射自检：映射类型的只读（计算）属性必须显式忽略，
+    /// 否则 FreeSql 会把它们当作列，生成不存在的列名导致运行期 SQL 失败。
+    /// </summary>
+    [Fact]
+    public void 映射类型的计算属性必须显式忽略()
+    {
+        foreach (var (type, ignored) in RuoYi.Infrastructure.Persistence.EntityMappings.EntityMappings.IgnoredProperties)
+        {
+            var computed = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.CanRead && !p.CanWrite)
+                .Select(p => p.Name);
+
+            foreach (var name in computed)
+            {
+                Assert.Contains(name, ignored);
+            }
+        }
+    }
+
     /// <summary>基础设施层：后端适配器，不得依赖 MVC 过滤器/Builder 等宿主类型</summary>
     [Fact]
     public void 基础设施层不得依赖MVC与宿主管道()

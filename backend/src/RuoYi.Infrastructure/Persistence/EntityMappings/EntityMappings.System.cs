@@ -63,7 +63,9 @@ public static partial class EntityMappings
         });
 
         // ── 菜单 ─────────────────────────────────────────────
-        Map<SysMenu>(fsql, "sys_menu", ["Children", "DomainEvents"], a =>
+        Map<SysMenu>(fsql, "sys_menu",
+            ["Children", "IsMenuFrame", "IsInnerLink", "IsParentView", "RouteName", "RouterPath", "ComponentInfo",
+                "DomainEvents"], a =>
         {
             a.Property(p => p.MenuId).Name("menu_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.MenuName).Name("menu_name").IsNullable(false).StringLength(50).Position(2);
@@ -302,7 +304,7 @@ public static partial class EntityMappings
         });
 
         // ── 客户端 ───────────────────────────────────────────
-        Map<SysClient>(fsql, "sys_client", ["DomainEvents"], a =>
+        Map<SysClient>(fsql, "sys_client", ["IsDisabled", "DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ClientId).Name("client_id").IsNullable(true).StringLength(64).Position(2);

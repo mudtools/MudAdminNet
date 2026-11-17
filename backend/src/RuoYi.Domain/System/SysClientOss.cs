@@ -1,8 +1,24 @@
+using System.Text.RegularExpressions;
+using RuoYi.SharedKernel.Constants;
+
 namespace RuoYi.Domain.System;
 
-/// <summary>系统授权表（sys_client；登录 grantType + clientid 校验）</summary>
-public class SysClient : LogicalDeleteEntity
+/// <summary>
+/// 系统授权表（sys_client；登录 grantType + clientid 校验）。
+/// 规则串（授权类型/访问路径/IP 白名单）在库中以逗号拼接存储，归一化规则收敛在本聚合静态方法内
+/// （源 SysClientServiceImpl 的 resolveRuleValue/normalizeAccessPath/parseRuleList）。
+/// </summary>
+public class SysClient : LogicalDeleteEntity, IAggregateRoot
 {
+    /// <summary>规则串分隔符（源 StringUtils.SEPARATOR）</summary>
+    public const string RULE_SEPARATOR = ",";
+
+    /// <summary>规则串输入分隔符（源 CLIENT_RULE_SEPARATOR_REGEX：逗号/分号/换行）</summary>
+    private static readonly Regex RuleSplitter = new(@"[,;\r\n]+", RegexOptions.Compiled);
+
+    /// <summary>通配访问路径</summary>
+    public const string ACCESS_PATH_ALL = "/**";
+
     /// <summary>id</summary>
     public long Id { get; set; }
 
@@ -35,6 +51,174 @@ public class SysClient : LogicalDeleteEntity
 
     /// <summary>状态（0正常 1停用）</summary>
     public string? Status { get; set; } = "0";
+
+    /// <summary>是否停用</summary>
+    public bool IsDisabled => Status == SystemConstants.DISABLE;
+
+    /// <summary>新增客户端（对应源 insertByBo：先归一化规则串再入库）</summary>
+    public static SysClient Create(string? clientId, string? clientKey, string? clientSecret,
+        string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
+        List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
+        int? activeTimeout, int? timeout, string? status)
+    {
+        if (string.IsNullOrWhiteSpace(clientKey))
+        {
+            throw new DomainException("客户端key不能为空");
+        }
+        if (string.IsNullOrWhiteSpace(clientSecret))
+        {
+            throw new DomainException("客户端秘钥不能为空");
+        }
+
+        return new SysClient
+        {
+            ClientId = clientId,
+            ClientKey = clientKey,
+            ClientSecret = clientSecret,
+            GrantType = ResolveRules(grantType, grantTypeList, NormalizeRule),
+            DeviceType = deviceType,
+            AccessPath = ResolveRules(accessPath, accessPathList, NormalizeAccessPath),
+            IpWhitelist = ResolveRules(ipWhitelist, ipWhitelistList, NormalizeRule),
+            ActiveTimeout = activeTimeout ?? 1800,
+            Timeout = timeout ?? 604800,
+            Status = status ?? SystemConstants.NORMAL
+        };
+    }
+
+    /// <summary>修改客户端（对应源 updateByBo；null 字段不参与变更，规则串重新归一化）</summary>
+    public void UpdateDetails(string? clientId, string? clientKey, string? clientSecret,
+        string? grantType, List<string>? grantTypeList, string? deviceType, string? accessPath,
+        List<string>? accessPathList, string? ipWhitelist, List<string>? ipWhitelistList,
+        int? activeTimeout, int? timeout, string? status)
+    {
+        if (clientKey is not null && string.IsNullOrWhiteSpace(clientKey))
+        {
+            throw new DomainException("客户端key不能为空");
+        }
+        if (clientSecret is not null && string.IsNullOrWhiteSpace(clientSecret))
+        {
+            throw new DomainException("客户端秘钥不能为空");
+        }
+
+        if (clientId is not null)
+        {
+            ClientId = clientId;
+        }
+        if (clientKey is not null)
+        {
+            ClientKey = clientKey;
+        }
+        if (clientSecret is not null)
+        {
+            ClientSecret = clientSecret;
+        }
+        if (grantType is not null || grantTypeList is not null)
+        {
+            GrantType = ResolveRules(grantType, grantTypeList, NormalizeRule);
+        }
+        if (deviceType is not null)
+        {
+            DeviceType = deviceType;
+        }
+        if (accessPath is not null || accessPathList is not null)
+        {
+            AccessPath = ResolveRules(accessPath, accessPathList, NormalizeAccessPath);
+        }
+        if (ipWhitelist is not null || ipWhitelistList is not null)
+        {
+            IpWhitelist = ResolveRules(ipWhitelist, ipWhitelistList, NormalizeRule);
+        }
+        if (activeTimeout.HasValue)
+        {
+            ActiveTimeout = activeTimeout.Value;
+        }
+        if (timeout.HasValue)
+        {
+            Timeout = timeout.Value;
+        }
+        if (status is not null)
+        {
+            Status = status;
+        }
+    }
+
+    /// <summary>切换启停状态（源 updateClientStatus）</summary>
+    public void ChangeStatus(string? status)
+    {
+        if (status is not null)
+        {
+            Status = status == SystemConstants.DISABLE ? SystemConstants.DISABLE : SystemConstants.NORMAL;
+        }
+    }
+
+    /// <summary>规则串拆分（源 parseRuleList：逗号/分号/换行，去空去重）</summary>
+    public static List<string> SplitRules(string? value, Func<string, string?>? normalizer = null)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return [];
+        }
+
+        var result = new List<string>();
+        foreach (var item in RuleSplitter.Split(value))
+        {
+            var trimmed = (normalizer ?? NormalizeRule)(item);
+            if (!string.IsNullOrEmpty(trimmed) && !result.Contains(trimmed))
+            {
+                result.Add(trimmed);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>规则串归一化（源 resolveRuleValue：优先原始串，其次列表；统一逗号拼接）</summary>
+    public static string? ResolveRules(string? rawValue, List<string>? listValue, Func<string, string?> normalizer)
+    {
+        var source = rawValue is not null ? SplitRules(rawValue, normalizer) : NormalizeAll(listValue, normalizer);
+        if (source.Count == 0)
+        {
+            return listValue is not null || rawValue is not null ? string.Empty : null;
+        }
+        return string.Join(RULE_SEPARATOR, source);
+    }
+
+    /// <summary>访问路径归一化（源 normalizeAccessPath：* → /**，缺失前导斜杠补齐）</summary>
+    public static string? NormalizeAccessPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var trimmed = path.Trim();
+        if (trimmed is "*" or ACCESS_PATH_ALL)
+        {
+            return ACCESS_PATH_ALL;
+        }
+        return trimmed.StartsWith('/') ? trimmed : "/" + trimmed;
+    }
+
+    /// <summary>通用规则归一化（去空白）</summary>
+    public static string? NormalizeRule(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static List<string> NormalizeAll(List<string>? values, Func<string, string?> normalizer)
+    {
+        if (values is null)
+        {
+            return [];
+        }
+
+        var result = new List<string>();
+        foreach (var value in values)
+        {
+            var normalized = normalizer(value);
+            if (!string.IsNullOrEmpty(normalized) && !result.Contains(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+        return result;
+    }
 }
 
 /// <summary>OSS对象存储表（sys_oss）</summary>

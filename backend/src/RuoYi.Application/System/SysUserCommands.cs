@@ -337,14 +337,28 @@ public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, I
     }
 }
 
-/// <summary>修改个人资料 Handler（源 updateUserProfile：仅当前登录用户）</summary>
+/// <summary>
+/// 修改个人资料 Handler（源 updateUserProfile）：
+/// 仅当前登录用户；手机号/邮箱仍需唯一（源端控制器前置校验，提示语含登录账号）。
+/// </summary>
 public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository repository, ICurrentUser currentUser)
     : ICommandHandler<UpdateSysUserProfileCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysUserProfileCommand command, CancellationToken ct)
     {
-        var userId = currentUser.UserId ?? throw new NotLoginException();
+        var loginUser = currentUser.LoginUser ?? throw new NotLoginException();
+        var userId = loginUser.UserId ?? throw new NotLoginException();
         var body = command.Body;
+
+        if (!string.IsNullOrEmpty(body.PhoneNumber)
+            && await repository.ExistsByPhoneAsync(body.PhoneNumber!, userId, ct))
+        {
+            throw new ServiceException($"修改用户'{loginUser.Username}'失败，手机号码已存在");
+        }
+        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, userId, ct))
+        {
+            throw new ServiceException($"修改用户'{loginUser.Username}'失败，邮箱账号已存在");
+        }
 
         var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
         entity.UpdateProfile(body.NickName, body.Avatar, body.PhoneNumber, body.Email, body.Gender);

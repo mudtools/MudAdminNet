@@ -269,26 +269,50 @@ public sealed class GetSysUserUnallocatedPageQueryHandler(
     }
 }
 
-/// <summary>个人中心信息 Handler（对应源 GET /system/user/profile）</summary>
-public sealed class GetSysUserProfileQueryHandler(
-    IFreeSql fsql,
-    ICurrentUser currentUser,
-    IDataScopeService dataScope)
-    : IQueryHandler<GetSysUserProfileQuery, SysUserVo?>
+/// <summary>
+/// 个人中心信息 Handler（对应源 GET /system/user/profile）：
+/// 忽略数据权限读取本人资料，并附角色组/岗位组（角色名、岗位名逗号拼接）。
+/// </summary>
+public sealed class GetSysUserProfileQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
+    : IQueryHandler<GetSysUserProfileQuery, SysProfileVo>
 {
-    public async ValueTask<SysUserVo?> Handle(GetSysUserProfileQuery query, CancellationToken ct)
+    public async ValueTask<SysProfileVo> Handle(GetSysUserProfileQuery query, CancellationToken ct)
     {
         if (currentUser.UserId is not { } userId)
         {
             throw new NotLoginException();
         }
 
-        var user = await UserQueries.LoadUserVoAsync(fsql, userId, ct);
-        if (user is not null)
+        var user = await UserQueries.LoadUserVoAsync(fsql, userId, ct)
+                   ?? throw new ServiceException("用户不存在");
+
+        var roles = await UserQueries.LoadRolesByUserAsync(fsql, userId, ct);
+        var postNames = await fsql.Select<SysPost, SysUserPost>()
+            .LeftJoin((p, up) => p.PostId == up.PostId)
+            .Where((p, up) => up.UserId == userId)
+            .OrderBy((p, up) => p.PostSort)
+            .ToListAsync((p, up) => p.PostName, ct);
+
+        return new SysProfileVo
         {
-            user.Roles = await UserQueries.LoadRolesByUserAsync(fsql, userId, ct);
-        }
-        return user;
+            User = new SysProfileUserVo
+            {
+                UserId = user.UserId,
+                DeptId = user.DeptId,
+                UserName = user.UserName,
+                NickName = user.NickName,
+                UserType = user.UserType,
+                Email = user.Email,
+                PhoneNumber = user.PhoneNumber,
+                Gender = user.Gender,
+                Avatar = user.Avatar,
+                LoginIp = user.LoginIp,
+                LoginDate = user.LoginDate,
+                DeptName = user.DeptName
+            },
+            RoleGroup = string.Join(',', roles.Select(r => r.RoleName)),
+            PostGroup = string.Join(',', postNames)
+        };
     }
 }
 

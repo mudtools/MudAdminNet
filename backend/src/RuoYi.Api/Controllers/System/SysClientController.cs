@@ -1,0 +1,76 @@
+using Mediator;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Api.Filters;
+using RuoYi.Application.System;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Api.Controllers.System;
+
+/// <summary>
+/// 客户端管理控制器（对应源 SysClientController，/system/client 路由 1:1 复刻）。
+/// 规则串（授权类型/访问路径/IP 白名单）归一化在 Domain.SysClient；key 唯一校验在应用层。
+/// </summary>
+[ApiController]
+[Route("system/client")]
+[Authorize]
+public sealed class SysClientController(IMediator mediator) : ControllerBase
+{
+    /// <summary>分页查询客户端列表（GET /system/client/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("system:client:list")]
+    public async Task<R<PageResult<SysClientVo>>> List([FromQuery] SysClientBo client, [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysClientPageQuery(page, client.ClientId, client.ClientKey,
+            client.DeviceType, client.Status), ct));
+
+    // TODO(export)：POST /system/client/export 待 NPOI 映射层（docs §5.5）。
+
+    /// <summary>客户端详情（GET /system/client/{id}）</summary>
+    [HttpGet("{id:long}")]
+    [RequirePermission("system:client:query")]
+    public async Task<R<SysClientVo?>> GetInfo(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysClientQuery(id), ct));
+
+    /// <summary>新增客户端（POST /system/client）</summary>
+    [HttpPost]
+    [RequirePermission("system:client:add")]
+    public async Task<R<object?>> Add([FromBody] SysClientBo body, CancellationToken ct)
+    {
+        await mediator.Send(new AddSysClientCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改客户端（PUT /system/client）</summary>
+    [HttpPut]
+    [RequirePermission("system:client:edit")]
+    public async Task<R<object?>> Edit([FromBody] SysClientBo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateSysClientCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改客户端状态（PUT /system/client/changeStatus）</summary>
+    [HttpPut("changeStatus")]
+    [RequirePermission("system:client:edit")]
+    public async Task<R<object?>> ChangeStatus([FromBody] SysClientBo body, CancellationToken ct)
+    {
+        await mediator.Send(new ChangeSysClientStatusCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>批量删除客户端（DELETE /system/client/{ids}，逗号分隔）</summary>
+    [HttpDelete("{ids}")]
+    [RequirePermission("system:client:remove")]
+    public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
+    {
+        var parsed = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+        await mediator.Send(new DeleteSysClientCommand(parsed), ct);
+        return R.Ok();
+    }
+}

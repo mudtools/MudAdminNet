@@ -1,0 +1,220 @@
+using NSubstitute;
+using RuoYi.Api.Contracts.Auth;
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Models;
+using RuoYi.Application.Monitor;
+using RuoYi.Application.System;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.Common;
+using RuoYi.Domain.System;
+using RuoYi.Infrastructure.ReadModels.Monitor;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Exceptions;
+
+namespace RuoYi.UnitTests;
+
+/// <summary>客户端领域规则测试（规则串归一化，对应源 resolveRuleValue/normalizeAccessPath）。</summary>
+public class SysClientDomainTests
+{
+    [Fact]
+    public void 规则串应按分隔符拆分并去重()
+    {
+        var rules = SysClient.SplitRules("password,social;password\r\nsms");
+
+        Assert.Equal(["password", "social", "sms"], rules);
+    }
+
+    [Fact]
+    public void 访问路径应补齐前导斜杠且通配归一()
+    {
+        Assert.Equal("/app/**", SysClient.NormalizeAccessPath("app/**"));
+        Assert.Equal("/**", SysClient.NormalizeAccessPath("*"));
+        Assert.Equal(SysClient.ACCESS_PATH_ALL, SysClient.NormalizeAccessPath("/**"));
+        Assert.Null(SysClient.NormalizeAccessPath("  "));
+    }
+
+    [Fact]
+    public void 新增客户端应归一化规则串()
+    {
+        var client = SysClient.Create("app", "app-key", "secret", null, ["password", "social"], "pc",
+            "app/**", null, "127.0.0.1", null, 1800, 604800, null);
+
+        Assert.Equal("password,social", client.GrantType);
+        Assert.Equal("/app/**", client.AccessPath);
+        Assert.Equal("127.0.0.1", client.IpWhitelist);
+        Assert.Equal(SystemConstants.NORMAL, client.Status);
+        Assert.False(client.IsDisabled);
+    }
+
+    [Fact]
+    public void 客户端key与秘钥必填()
+    {
+        Assert.Throws<DomainException>(() => SysClient.Create("app", "  ", "secret", null, ["password"], null,
+            null, null, null, null, null, null, null));
+        Assert.Throws<DomainException>(() => SysClient.Create("app", "key", null, null, ["password"], null,
+            null, null, null, null, null, null, null));
+    }
+}
+
+/// <summary>客户端用例测试（key 唯一、状态切换）。</summary>
+public class SysClientCommandHandlerTests
+{
+    [Fact]
+    public async Task 新增重复客户端key应报错()
+    {
+        var repository = Substitute.For<ISysClientRepository>();
+        repository.ExistsByClientKeyAsync("app", null, Arg.Any<CancellationToken>()).Returns(true);
+        var handler = new AddSysClientCommandHandler(repository);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysClientCommand(new SysClientBo
+            {
+                ClientKey = "app",
+                ClientSecret = "secret",
+                GrantTypeList = ["password"]
+            }), CancellationToken.None));
+
+        Assert.Equal("新增客户端'app'失败，客户端key已存在", ex.Message);
+        await repository.DidNotReceive().AddAsync(Arg.Any<SysClient>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 修改客户端状态应落库()
+    {
+        var client = SysClient.Create("app", "app-key", "secret", null, ["password"], null, null, null, null, null,
+            null, null, null);
+        client.Id = 3;
+        var repository = Substitute.For<ISysClientRepository>();
+        repository.GetAsync(3L, Arg.Any<CancellationToken>()).Returns(client);
+        repository.UpdateAsync(client, Arg.Any<CancellationToken>()).Returns(true);
+
+        var handler = new ChangeSysClientStatusCommandHandler(repository);
+        await handler.Handle(new ChangeSysClientStatusCommand(new SysClientBo
+        {
+            Id = 3,
+            Status = SystemConstants.DISABLE
+        }), CancellationToken.None);
+
+        Assert.True(client.IsDisabled);
+        await repository.Received(1).UpdateAsync(client, Arg.Any<CancellationToken>());
+    }
+}
+
+/// <summary>在线用户与缓存监控测试（端口替身，无 Redis 依赖）。</summary>
+public class MonitorQueryHandlerTests
+{
+    private static LoginUser Session(long userId, string userName, string ip) => new()
+    {
+        UserId = userId,
+        Username = userName,
+        Ipaddr = ip,
+        DeptName = "研发部",
+        ClientKey = "pc",
+        DeviceType = "pc",
+        LoginTime = 1
+    };
+
+    private static (ICacheAdmin Admin, ITokenService Tokens) FakeSessions()
+    {
+        var admin = Substitute.For<ICacheAdmin>();
+        admin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", Arg.Any<CancellationToken>())
+            .Returns([
+                TokenConstants.LOGIN_TOKEN_PREFIX + "t1",
+                TokenConstants.LOGIN_TOKEN_PREFIX + "t2",
+                TokenConstants.LOGIN_TOKEN_PREFIX + "t3"
+            ]);
+
+        var tokens = Substitute.For<ITokenService>();
+        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1"));
+        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(Session(2, "zhangsan", "10.0.0.2"));
+        tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns((LoginUser?)null);
+        return (admin, tokens);
+    }
+
+    [Fact]
+    public async Task 在线列表应按条件过滤并倒序()
+    {
+        var (admin, tokens) = FakeSessions();
+        var handler = new GetSysOnlineUserPageQueryHandler(admin, tokens);
+
+        var result = await handler.Handle(new GetSysOnlineUserPageQuery(null, null), CancellationToken.None);
+
+        Assert.Equal(2, result.Total);
+        Assert.Equal("t2", result.Rows.First().TokenId);
+        Assert.Equal("研发部", result.Rows.First().DeptName);
+    }
+
+    [Fact]
+    public async Task 在线列表支持用户名过滤()
+    {
+        var (admin, tokens) = FakeSessions();
+        var handler = new GetSysOnlineUserPageQueryHandler(admin, tokens);
+
+        var result = await handler.Handle(new GetSysOnlineUserPageQuery("10.0.0.1", "admin"), CancellationToken.None);
+
+        var row = Assert.Single(result.Rows);
+        Assert.Equal("admin", row.UserName);
+    }
+
+    [Fact]
+    public async Task 当前用户在线设备仅返回本人会话()
+    {
+        var (admin, tokens) = FakeSessions();
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(2L);
+        var handler = new GetSysOnlineSelfQueryHandler(admin, tokens, currentUser);
+
+        var result = await handler.Handle(new GetSysOnlineSelfQuery(), CancellationToken.None);
+
+        var row = Assert.Single(result.Rows);
+        Assert.Equal("zhangsan", row.UserName);
+    }
+
+    [Fact]
+    public async Task 强退非本人会话应拒绝()
+    {
+        var (_, tokens) = FakeSessions();
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(1L);
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, currentUser);
+
+        await Assert.ThrowsAsync<NotLoginException>(async () =>
+            await handler.Handle(new RemoveSelfOnlineCommand("t2"), CancellationToken.None));
+        await tokens.DidNotReceive().RevokeAsync("t2", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 强制下线应撤销会话且空令牌幂等()
+    {
+        var tokens = Substitute.For<ITokenService>();
+        var handler = new ForceLogoutCommandHandler(tokens);
+
+        await handler.Handle(new ForceLogoutCommand("t1"), CancellationToken.None);
+        await tokens.Received(1).RevokeAsync("t1", Arg.Any<CancellationToken>());
+
+        await handler.Handle(new ForceLogoutCommand(""), CancellationToken.None);
+        await tokens.Received(1).RevokeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 缓存监控应输出INFO库大小与命令统计()
+    {
+        var admin = Substitute.For<ICacheAdmin>();
+        admin.GetServerInfoAsync(null, Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, string> { ["redis_version"] = "8.0.0" });
+        admin.GetDatabaseSizeAsync(Arg.Any<CancellationToken>()).Returns(42L);
+        admin.GetCommandStatsAsync(Arg.Any<CancellationToken>())
+            .Returns([new CacheCommandStat("get", "12")]);
+
+        var handler = new GetCacheMonitorQueryHandler(admin);
+        var result = await handler.Handle(new GetCacheMonitorQuery(), CancellationToken.None);
+
+        Assert.Equal(42L, result.DbSize);
+        Assert.Equal("8.0.0", result.Info["redis_version"]);
+        var stat = Assert.Single(result.CommandStats);
+        Assert.Equal("get", stat.Name);
+        Assert.Equal("12", stat.Value);
+    }
+}

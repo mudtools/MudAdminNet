@@ -49,6 +49,8 @@ public static class InfrastructureExtensions
         services.AddSingleton<ICacheStore>(sp => sp.GetRequiredService<RedisService>());
         services.AddSingleton<IDistributedLock>(sp => sp.GetRequiredService<RedisService>());
         services.AddSingleton<IAtomicScript>(sp => sp.GetRequiredService<RedisService>());
+        // 监控专用端口（键枚举/INFO/DBSIZE）；业务侧不注入，避免拿到键空间扫描能力
+        services.AddSingleton<ICacheAdmin, RedisCacheAdmin>();
         services.AddMemoryCache();
 
         // 3) 当前用户上下文（消费方注入 ICurrentUser；写入入口由宿主认证管道调用）
@@ -81,6 +83,7 @@ public static class InfrastructureExtensions
         services.AddScoped<ISysUserRepository, SysUserRepository>();
         services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
         services.AddScoped<ISysLogRepository, SysLogRepository>();
+        services.AddScoped<ISysClientRepository, SysClientRepository>();
         // 读侧端口与写仓储分离：缓存回填/字典服务只读 VO，不触碰写仓储
         services.AddScoped<ISysDictDataReader, ReadModels.System.SysDictDataReader>();
         // 校验型读侧端口（子部门/用户/岗位关联计数），供部门与岗位用例使用

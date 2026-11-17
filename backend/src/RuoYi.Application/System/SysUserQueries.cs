@@ -56,5 +56,5 @@ public sealed record GetSysUserUnallocatedPageQuery(
     string? PhoneNumber,
     long? RoleId) : IQuery<PageResult<SysUserVo>>;
 
-/// <summary>个人中心信息（对应源 GET /system/user/profile）</summary>
-public sealed record GetSysUserProfileQuery : IQuery<SysUserVo?>;
+/// <summary>个人中心信息（对应源 GET /system/user/profile：user + roleGroup + postGroup）</summary>
+public sealed record GetSysUserProfileQuery : IQuery<SysProfileVo>;

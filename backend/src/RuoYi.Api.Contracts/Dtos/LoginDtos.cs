@@ -55,16 +55,5 @@ public class UserInfoVo
     public ICollection<string> Permissions { get; set; } = [];
 }
 
-/// <summary>客户端 DTO（对应 SysClientVo）</summary>
-public sealed record SysClientVo(
-    long Id,
-    string? ClientId,
-    string? ClientKey,
-    string? ClientSecret,
-    string? GrantType,
-    string? DeviceType,
-    string? AccessPath,
-    string? IpWhitelist,
-    int? ActiveTimeout,
-    int? Timeout,
-    string? Status);
+// 说明：客户端配置 DTO 统一使用 RuoYi.Api.Contracts.Dtos.System.SysClientVo（管理端 VO，含规则串列表），
+// 登录链路直接注入 Domain.System.SysClient，不再保留重复的契约类型。

@@ -136,6 +136,77 @@ public class SysUserBo
 }
 
 /// <summary>
+/// 个人中心用户信息（对应源 ProfileUserVo）：刻意不下发 status/createTime/remark 等管理字段，
+/// 单独建模避免数据被脱敏或越权暴露。
+/// </summary>
+public class SysProfileUserVo
+{
+    /// <summary>用户ID</summary>
+    public long UserId { get; set; }
+
+    /// <summary>部门ID</summary>
+    public long? DeptId { get; set; }
+
+    /// <summary>用户账号</summary>
+    public string? UserName { get; set; }
+
+    /// <summary>用户昵称</summary>
+    public string? NickName { get; set; }
+
+    /// <summary>用户类型</summary>
+    public string? UserType { get; set; }
+
+    /// <summary>用户邮箱</summary>
+    public string? Email { get; set; }
+
+    /// <summary>手机号码</summary>
+    public string? PhoneNumber { get; set; }
+
+    /// <summary>用户性别（0男 1女 2未知）</summary>
+    public string? Gender { get; set; }
+
+    /// <summary>头像 OSS ID</summary>
+    public long? Avatar { get; set; }
+
+    /// <summary>头像地址（翻译回填）</summary>
+    [Translation(TranslationType.OSS_ID_TO_URL, Mapper = nameof(Avatar))]
+    public string? AvatarUrl { get; set; }
+
+    /// <summary>最后登录IP</summary>
+    public string? LoginIp { get; set; }
+
+    /// <summary>最后登录时间（yyyy-MM-dd HH:mm:ss）</summary>
+    public DateTime? LoginDate { get; set; }
+
+    /// <summary>部门名（翻译回填）</summary>
+    [Translation(TranslationType.DEPT_ID_TO_NAME, Mapper = nameof(DeptId))]
+    public string? DeptName { get; set; }
+}
+
+/// <summary>个人中心返回（对应源 ProfileVo：user + roleGroup + postGroup）</summary>
+public class SysProfileVo
+{
+    /// <summary>用户信息</summary>
+    public SysProfileUserVo? User { get; set; }
+
+    /// <summary>所属角色组（角色名逗号拼接）</summary>
+    public string? RoleGroup { get; set; }
+
+    /// <summary>所属岗位组（岗位名逗号拼接）</summary>
+    public string? PostGroup { get; set; }
+}
+
+/// <summary>个人改密入参（对应源 SysUserPasswordBo：oldPassword/newPassword 均必填）</summary>
+public class SysUserPasswordBo
+{
+    /// <summary>旧密码</summary>
+    public string? OldPassword { get; set; }
+
+    /// <summary>新密码</summary>
+    public string? NewPassword { get; set; }
+}
+
+/// <summary>
 /// 用户详情返回（对应源 SysUserInfoVo：user + roleIds + roles + postIds + posts）。
 /// 用于 /system/user/{userId} 与 /system/user/authRole/{userId}。
 /// </summary>

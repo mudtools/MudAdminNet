@@ -1,6 +1,7 @@
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using RuoYi.Api.Contracts.Dtos;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
@@ -140,9 +141,9 @@ public sealed class SysUserController(IMediator mediator) : ControllerBase
 
     // ── 个人中心（对应源 SysProfileController 的 /system/user/profile/*）───────────
 
-    /// <summary>个人中心信息（GET /system/user/profile）</summary>
+    /// <summary>个人中心信息（GET /system/user/profile；user + roleGroup + postGroup）</summary>
     [HttpGet("profile")]
-    public async Task<R<SysUserVo?>> Profile(CancellationToken ct)
+    public async Task<R<SysProfileVo>> Profile(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserProfileQuery(), ct));
 
     /// <summary>修改个人资料（PUT /system/user/profile）</summary>
@@ -153,12 +154,19 @@ public sealed class SysUserController(IMediator mediator) : ControllerBase
         return R.Ok();
     }
 
-    /// <summary>修改个人密码（PUT /system/user/profile/updatePwd；源 @ApiEncrypt）</summary>
+    /// <summary>
+    /// 修改个人密码（PUT /system/user/profile/updatePwd；源 @ApiEncrypt + @RequestBody SysUserPasswordBo）。
+    /// 同时兼容 query 传参形态（老版前端），两者取先到者。
+    /// </summary>
     [HttpPut("profile/updatePwd")]
-    public async Task<R<object?>> UpdatePwd([FromQuery] string? oldPassword, [FromQuery] string? newPassword,
+    public async Task<R<object?>> UpdatePwd(
+        [FromQuery] string? oldPassword,
+        [FromQuery] string? newPassword,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SysUserPasswordBo? body,
         CancellationToken ct)
     {
-        await mediator.Send(new ChangeSysUserPwdCommand(oldPassword, newPassword), ct);
+        await mediator.Send(new ChangeSysUserPwdCommand(oldPassword ?? body?.OldPassword,
+            newPassword ?? body?.NewPassword), ct);
         return R.Ok();
     }
 
