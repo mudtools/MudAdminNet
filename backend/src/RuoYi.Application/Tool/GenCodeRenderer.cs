@@ -23,7 +23,10 @@ public sealed class GenCodeRenderer
         var model = ToModel(table);
         // 模板统一以 {{Model.*}} 访问上下文，便于后续扩展 {{Options.*}} 等其它根对象
         var context = new { Model = model };
-        return GenTemplates.All.ToDictionary(a => a.Key, a => PlaceholderTemplateRenderer.Render(a.Value, context));
+        // 键同样参与渲染（支持 Domain/{{Model.ClassName}}.cs 这类按类名命名的产物路径）
+        return GenTemplates.All.ToDictionary(
+            a => PlaceholderTemplateRenderer.Render(a.Key, context),
+            a => PlaceholderTemplateRenderer.Render(a.Value, context));
     }
 
     /// <summary>聚合 → 模板上下文</summary>

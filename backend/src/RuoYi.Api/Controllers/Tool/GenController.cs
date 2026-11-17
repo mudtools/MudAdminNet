@@ -95,7 +95,15 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     public async Task<R<IReadOnlyDictionary<string, string>>> Preview(long tableId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetGenPreviewQuery(tableId), ct));
 
-    // TODO(gen-download)：GET /tool/gen/download/{tableName} → zip 打包（System.IO.Compression）。
+    /// <summary>下载生成代码（GET /tool/gen/download/{tableName}；zip 压缩包）</summary>
+    [HttpGet("download/{tableName}")]
+    [RequirePermission("tool:gen:code")]
+    public async Task<IActionResult> Download([FromRoute] string tableName, CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetGenDownloadQuery(tableName), ct);
+        return new FileContentResult(result.Content, "application/zip") { FileDownloadName = result.FileName };
+    }
+
     // TODO(gen-templates)：补齐仓储/DTO/控制器/前端 api/store/view 模板（同一模板字典登记即可自动进入预览与下载）。
 
     private static DateTime? ParseDate(string? text)

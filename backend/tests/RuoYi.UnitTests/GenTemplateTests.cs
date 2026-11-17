@@ -60,7 +60,8 @@ public class GenTemplateTests
         ]);
 
         var rendered = new GenCodeRenderer().RenderAll(table);
-        var entity = Assert.Single(rendered).Value;
+        Assert.Equal(4, rendered.Count);
+        var entity = rendered["Domain/Order.cs"];
 
         Assert.Contains("class Order", entity);
         Assert.Contains("public long? OrderId", entity);
