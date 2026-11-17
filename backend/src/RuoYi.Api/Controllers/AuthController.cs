@@ -38,16 +38,4 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new RefreshTokenCommand(body.RefreshToken), ct));
 }
 
-/// <summary>
-/// 用户信息控制器（对应源 SysUserController /system/user/getInfo）。
-/// </summary>
-[ApiController]
-[Route("system/user")]
-[Authorize]
-public sealed class UserInfoController(IMediator mediator) : ControllerBase
-{
-    /// <summary>当前用户信息 + 角色 + 权限（GET /system/user/getInfo）</summary>
-    [HttpGet("getInfo")]
-    public async Task<R<UserInfoVo>> GetInfo(CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetUserInfoQuery(), ct));
-}
+// 说明：/system/user/getInfo 已随用户模块迁至 SysUserController（返回完整 SysUserVo，与源契约一致）。

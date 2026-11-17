@@ -1,0 +1,68 @@
+using FreeSql;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Application.System;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Infrastructure.ReadModels.System;
+
+/// <summary>
+/// 公告分页 Handler（对应源 selectPageNoticeList）：
+/// 标题模糊、类型/状态/创建者等值；默认 create_time 降序 + 前端排序列。
+/// </summary>
+public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetSysNoticePageQuery, PageResult<SysNoticeVo>>
+{
+    public async ValueTask<PageResult<SysNoticeVo>> Handle(GetSysNoticePageQuery query, CancellationToken ct)
+    {
+        var select = fsql.Select<SysNotice>()
+            .WhereIf(!string.IsNullOrEmpty(query.NoticeTitle), a => a.NoticeTitle.Contains(query.NoticeTitle!))
+            .WhereIf(!string.IsNullOrEmpty(query.NoticeType), a => a.NoticeType == query.NoticeType)
+            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(query.CreateBy.HasValue, a => a.CreateBy == query.CreateBy);
+
+        var pageRequest = PageRequest.Of(query.Page);
+        var total = await select.CountAsync(ct);
+
+        select = select.OrderByDescending(a => a.CreateTime);
+        foreach (var order in OrderByMapper.Map<SysNotice>(pageRequest))
+        {
+            select = select.OrderByPropertyName(order.Column, order.Ascending);
+        }
+
+        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize)
+            .ToListAsync(a => new SysNoticeVo
+            {
+                NoticeId = a.NoticeId,
+                NoticeTitle = a.NoticeTitle,
+                NoticeType = a.NoticeType,
+                NoticeContent = a.NoticeContent,
+                Status = a.Status,
+                Remark = a.Remark,
+                CreateBy = a.CreateBy,
+                CreateTime = a.CreateTime
+            }, ct);
+
+        return PageResult<SysNoticeVo>.Build(rows, total);
+    }
+}
+
+/// <summary>公告详情 Handler（对应源 selectNoticeById）</summary>
+public sealed class GetSysNoticeQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysNoticeQuery, SysNoticeVo?>
+{
+    public async ValueTask<SysNoticeVo?> Handle(GetSysNoticeQuery query, CancellationToken ct)
+        => await fsql.Select<SysNotice>()
+            .Where(a => a.NoticeId == query.NoticeId)
+            .FirstAsync(a => new SysNoticeVo
+            {
+                NoticeId = a.NoticeId,
+                NoticeTitle = a.NoticeTitle,
+                NoticeType = a.NoticeType,
+                NoticeContent = a.NoticeContent,
+                Status = a.Status,
+                Remark = a.Remark,
+                CreateBy = a.CreateBy,
+                CreateTime = a.CreateTime
+            }, ct);
+}

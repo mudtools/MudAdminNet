@@ -240,6 +240,8 @@ public class DependencyTests
 
         var domainEntities = Domain.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false })
+            // 排除编译器生成的闭包/匿名类型（<>c、<>c__DisplayClass 等）：它们不是实体
+            .Where(t => t.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is null)
             .Where(t => t.Namespace is not null
                         && t.Namespace.StartsWith("RuoYi.Domain.", StringComparison.Ordinal)
                         && !t.Namespace.StartsWith("RuoYi.Domain.Common", StringComparison.Ordinal))

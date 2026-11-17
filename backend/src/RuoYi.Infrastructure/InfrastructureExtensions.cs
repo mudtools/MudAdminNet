@@ -74,8 +74,20 @@ public static class InfrastructureExtensions
         services.AddScoped<ISysConfigRepository, SysConfigRepository>();
         services.AddScoped<ISysDictTypeRepository, SysDictTypeRepository>();
         services.AddScoped<ISysDictDataRepository, SysDictDataRepository>();
+        services.AddScoped<ISysDeptRepository, SysDeptRepository>();
+        services.AddScoped<ISysPostRepository, SysPostRepository>();
+        services.AddScoped<ISysRoleRepository, SysRoleRepository>();
+        services.AddScoped<ISysMenuRepository, SysMenuRepository>();
+        services.AddScoped<ISysUserRepository, SysUserRepository>();
+        services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
+        services.AddScoped<ISysLogRepository, SysLogRepository>();
         // 读侧端口与写仓储分离：缓存回填/字典服务只读 VO，不触碰写仓储
         services.AddScoped<ISysDictDataReader, ReadModels.System.SysDictDataReader>();
+        // 校验型读侧端口（子部门/用户/岗位关联计数），供部门与岗位用例使用
+        services.AddScoped<ISysDeptReader, ReadModels.System.SysDeptReader>();
+        services.AddScoped<ISysPostReader, ReadModels.System.SysPostReader>();
+        services.AddScoped<ISysUserReader, ReadModels.System.SysUserReader>();
+        services.AddScoped<ISysMenuReader, ReadModels.System.SysMenuReader>();
 
         // 7.1) 通用字典服务（缓存优先读路径；缓存写/失效由字典 CRUD 用例负责）
         services.AddScoped<IDictService, Dictionaries.DictService>();

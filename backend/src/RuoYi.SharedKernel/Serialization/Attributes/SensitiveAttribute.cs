@@ -39,4 +39,10 @@ public sealed class SensitiveAttribute(SensitiveType type) : Attribute
 
     /// <summary>Custom 类型时的替换串</summary>
     public string? Replacement { get; set; } = "****";
+
+    /// <summary>
+    /// 免脱敏权限（对应源 @Sensitive(perms = "system:user:edit")）：
+    /// 当前登录用户持有该权限（或超管）时输出原值，否则脱敏。
+    /// </summary>
+    public string? Perms { get; set; }
 }

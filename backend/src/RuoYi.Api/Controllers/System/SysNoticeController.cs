@@ -1,0 +1,65 @@
+using Mediator;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Api.Filters;
+using RuoYi.Application.System;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Api.Controllers.System;
+
+/// <summary>
+/// 通知公告控制器（对应源 SysNoticeController，/system/notice 路由 1:1 复刻）。
+/// 公告广播（源端 push 在线用户）随推送通道落地后补入 Application 层，不影响落库契约。
+/// </summary>
+[ApiController]
+[Route("system/notice")]
+[Authorize]
+public sealed class SysNoticeController(IMediator mediator) : ControllerBase
+{
+    /// <summary>分页查询公告列表（GET /system/notice/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("system:notice:list")]
+    public async Task<R<PageResult<SysNoticeVo>>> List([FromQuery] SysNoticeBo notice, [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysNoticePageQuery(page, notice.NoticeTitle, notice.NoticeType,
+            notice.Status, null), ct));
+
+    /// <summary>公告详情（GET /system/notice/{noticeId}）</summary>
+    [HttpGet("{noticeId:long}")]
+    [RequirePermission("system:notice:query")]
+    public async Task<R<SysNoticeVo?>> GetInfo(long noticeId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysNoticeQuery(noticeId), ct));
+
+    /// <summary>新增公告（POST /system/notice）</summary>
+    [HttpPost]
+    [RequirePermission("system:notice:add")]
+    public async Task<R<object?>> Add([FromBody] SysNoticeBo body, CancellationToken ct)
+    {
+        await mediator.Send(new AddSysNoticeCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改公告（PUT /system/notice）</summary>
+    [HttpPut]
+    [RequirePermission("system:notice:edit")]
+    public async Task<R<object?>> Edit([FromBody] SysNoticeBo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateSysNoticeCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>删除公告（DELETE /system/notice/{noticeIds}，逗号分隔）</summary>
+    [HttpDelete("{noticeIds}")]
+    [RequirePermission("system:notice:remove")]
+    public async Task<R<object?>> Remove([FromRoute] string noticeIds, CancellationToken ct)
+    {
+        var ids = noticeIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+        await mediator.Send(new DeleteSysNoticeCommand(ids), ct);
+        return R.Ok();
+    }
+}

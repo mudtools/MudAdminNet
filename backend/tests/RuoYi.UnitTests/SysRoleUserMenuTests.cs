@@ -1,0 +1,440 @@
+using NSubstitute;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Security;
+using RuoYi.Application.System;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.Common;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Exceptions;
+
+namespace RuoYi.UnitTests;
+
+/// <summary>角色应用层用例测试（内置角色保护、已分配禁止停用/删除、数据范围）。</summary>
+public class SysRoleCommandHandlerTests
+{
+    private static ICurrentUser Admin()
+    {
+        var user = Substitute.For<ICurrentUser>();
+        user.IsAdmin.Returns(true);
+        return user;
+    }
+
+    [Fact]
+    public async Task 新增角色使用超管标识符应拒绝()
+    {
+        var repository = Substitute.For<ISysRoleRepository>();
+        var handler = new AddSysRoleCommandHandler(repository);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysRoleCommand(new SysRoleBo
+            {
+                RoleName = "超管",
+                RoleKey = SystemConstants.SUPER_ADMIN_ROLE_KEY,
+                RoleSort = 1
+            }), CancellationToken.None));
+
+        Assert.Equal("不允许使用系统内置管理员角色标识符!", ex.Message);
+        await repository.DidNotReceive().AddAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 新增角色应写入菜单授权()
+    {
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.ExistsByNameAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>()).Returns(false);
+        repository.ExistsByKeyAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>()).Returns(false);
+
+        var handler = new AddSysRoleCommandHandler(repository);
+        await handler.Handle(new AddSysRoleCommand(new SysRoleBo
+        {
+            RoleName = "普通角色",
+            RoleKey = "common",
+            RoleSort = 2,
+            MenuIds = [1, 2, 3]
+        }), CancellationToken.None);
+
+        await repository.Received(1).AddAsync(Arg.Is<SysRole>(r => r.RoleKey == "common"),
+            Arg.Any<CancellationToken>());
+        await repository.Received(1).ReplaceMenusAsync(Arg.Any<long>(),
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 3), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 修改角色为停用且已分配应拒绝()
+    {
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        role.RoleId = 9;
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
+        repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long?>(), Arg.Any<CancellationToken>()).Returns(false);
+        repository.ExistsByKeyAsync(Arg.Any<string>(), Arg.Any<long?>(), Arg.Any<CancellationToken>()).Returns(false);
+        var userReader = Substitute.For<ISysUserReader>();
+        userReader.CountByRoleAsync(9L, Arg.Any<CancellationToken>()).Returns(2);
+
+        var handler = new UpdateSysRoleCommandHandler(repository, userReader, Admin());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysRoleCommand(new SysRoleBo
+            {
+                RoleId = 9,
+                RoleName = "普通角色",
+                RoleKey = "common",
+                RoleSort = 2,
+                Status = SystemConstants.DISABLE
+            }), CancellationToken.None));
+
+        Assert.Equal("角色已分配，不能禁用!", ex.Message);
+    }
+
+    [Fact]
+    public async Task 删除已分配角色应拒绝()
+    {
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.GetByIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns([new SysRole { RoleId = 9, RoleName = "普通角色", RoleKey = "common" }]);
+        var userReader = Substitute.For<ISysUserReader>();
+        userReader.CountByRoleAsync(9L, Arg.Any<CancellationToken>()).Returns(1);
+
+        var handler = new DeleteSysRoleCommandHandler(repository, userReader, Admin());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new DeleteSysRoleCommand([9]), CancellationToken.None));
+
+        Assert.Equal("普通角色已分配，不能删除!", ex.Message);
+        await repository.DidNotReceive().DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+}
+
+/// <summary>用户应用层用例测试（超管保护、唯一性、密码哈希、角色授权过滤）。</summary>
+public class SysUserCommandHandlerTests
+{
+    private static ICurrentUser Admin(long? userId = 1)
+    {
+        var user = Substitute.For<ICurrentUser>();
+        user.IsAdmin.Returns(true);
+        user.UserId.Returns(userId);
+        return user;
+    }
+
+    private static IPasswordVerifier Hasher()
+    {
+        var verifier = Substitute.For<IPasswordVerifier>();
+        verifier.Hash(Arg.Any<string>()).Returns("$2a$10$hashed");
+        return verifier;
+    }
+
+    [Fact]
+    public async Task 新增用户手机号重复应报错()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.ExistsByUserNameAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>()).Returns(false);
+        repository.ExistsByPhoneAsync("13800000000", null, Arg.Any<CancellationToken>()).Returns(true);
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(1);
+        var postReader = Substitute.For<ISysPostReader>();
+        var deptRepository = Substitute.For<ISysDeptRepository>();
+
+        var handler = new AddSysUserCommandHandler(repository, deptRepository, roleRepository, postReader,
+            Hasher(), Admin());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysUserCommand(new SysUserBo
+            {
+                UserName = "zhangsan",
+                NickName = "张三",
+                PhoneNumber = "13800000000",
+                Password = "Passw0rd!",
+                RoleIds = [2]
+            }), CancellationToken.None));
+
+        Assert.Equal("新增用户'zhangsan'失败，手机号码已存在", ex.Message);
+    }
+
+    [Fact]
+    public async Task 新增用户应按哈希落库并写入角色岗位()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.ExistsByUserNameAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>()).Returns(false);
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(1);
+        var postReader = Substitute.For<ISysPostReader>();
+        postReader.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>()).Returns(1);
+
+        var handler = new AddSysUserCommandHandler(repository, Substitute.For<ISysDeptRepository>(), roleRepository,
+            postReader, Hasher(), Admin());
+        await handler.Handle(new AddSysUserCommand(new SysUserBo
+        {
+            UserName = "zhangsan",
+            NickName = "张三",
+            Password = "Passw0rd!",
+            RoleIds = [2],
+            PostIds = [3]
+        }), CancellationToken.None);
+
+        await repository.Received(1).AddAsync(
+            Arg.Is<SysUser>(u => u.UserName == "zhangsan" && u.Password == "$2a$10$hashed"),
+            Arg.Any<CancellationToken>());
+        await repository.Received(1).ReplaceRolesAsync(Arg.Any<long>(),
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Contains(2L)), Arg.Any<CancellationToken>());
+        await repository.Received(1).ReplacePostsAsync(Arg.Any<long>(),
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Contains(3L)), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 修改超管用户应拒绝()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        var handler = new UpdateSysUserCommandHandler(repository, Substitute.For<ISysDeptRepository>(),
+            Substitute.For<ISysRoleRepository>(), Substitute.For<ISysPostReader>(), Admin());
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysUserCommand(new SysUserBo
+            {
+                UserId = SystemConstants.SUPER_ADMIN_USER_ID,
+                UserName = "admin",
+                NickName = "超级管理员",
+                RoleIds = [2]
+            }), CancellationToken.None));
+
+        Assert.Equal("不允许操作超级管理员用户", ex.Message);
+    }
+
+    [Fact]
+    public async Task 删除当前用户应拒绝()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        var handler = new DeleteSysUserCommandHandler(repository, Admin(userId: 9));
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new DeleteSysUserCommand([9]), CancellationToken.None));
+
+        Assert.Equal("当前用户不能删除", ex.Message);
+        await repository.DidNotReceive().DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 授权角色应剔除超管角色()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(1);
+
+        var handler = new InsertSysUserAuthCommandHandler(repository, roleRepository, Admin());
+        await handler.Handle(new InsertSysUserAuthCommand(5,
+            [SystemConstants.SUPER_ADMIN_ROLE_ID, 2]), CancellationToken.None);
+
+        await repository.Received(1).ReplaceRolesAsync(5,
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 1 && ids.Contains(2L)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 授权仅超管角色应拒绝()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+
+        var handler = new InsertSysUserAuthCommandHandler(repository, roleRepository, Admin());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new InsertSysUserAuthCommand(5, [SystemConstants.SUPER_ADMIN_ROLE_ID]),
+                CancellationToken.None));
+
+        Assert.Equal("不允许为普通用户分配超级管理员角色，请至少选择一个其他角色", ex.Message);
+    }
+
+    [Fact]
+    public async Task 修改密码旧密码错误应拒绝()
+    {
+        var user = SysUser.Create("zhangsan", "张三", null, "sys_user", null, null, "0", null, "old-hash",
+            SystemConstants.NORMAL, null);
+        user.UserId = 5;
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.GetAsync(5L, Arg.Any<CancellationToken>()).Returns(user);
+
+        var verifier = Substitute.For<IPasswordVerifier>();
+        verifier.Verify("old-hash", "wrong").Returns(false);
+
+        var handler = new ChangeSysUserPwdCommandHandler(repository, verifier, Admin(userId: 5));
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new ChangeSysUserPwdCommand("wrong", "NewPassw0rd!"), CancellationToken.None));
+
+        Assert.Equal("修改密码失败，旧密码错误", ex.Message);
+    }
+}
+
+/// <summary>菜单领域规则与路由构建测试（对应源 SysMenu 派生属性 + buildMenus）。</summary>
+public class SysMenuDomainTests
+{
+    [Fact]
+    public void 级目录路由应补斜杠且使用Layout组件()
+    {
+        var menu = SysMenu.Create("系统管理", SystemConstants.TOP_PARENT_ID, 1, SystemConstants.TYPE_DIR, "system",
+            null, null, SystemConstants.NO, SystemConstants.YES, "0", SystemConstants.NORMAL, null, "system", null,
+            null, null);
+        menu.MenuId = 100;
+
+        Assert.Equal("System", menu.RouteName);
+        Assert.Equal("/system", menu.RouterPath);
+        Assert.Equal(SystemConstants.LAYOUT, menu.ComponentInfo);
+    }
+
+    [Fact]
+    public void 一级菜单应为内部跳转()
+    {
+        var menu = SysMenu.Create("用户管理", SystemConstants.TOP_PARENT_ID, 1, SystemConstants.TYPE_MENU, "user",
+            "system/user/index", null, SystemConstants.NO, SystemConstants.YES, "0", SystemConstants.NORMAL,
+            "system:user:list", "user", null, null, null);
+        menu.MenuId = 101;
+
+        Assert.True(menu.IsMenuFrame);
+        Assert.Equal(string.Empty, menu.RouteName);
+        Assert.Equal("/", menu.RouterPath);
+        // 源 getComponentInfo：一级菜单内部跳转外层固定 Layout，页面组件下放到 children
+        Assert.Equal(SystemConstants.LAYOUT, menu.ComponentInfo);
+
+        var routers = SysMenuPresentation.BuildRouters([menu]);
+        var root = Assert.Single(routers);
+        Assert.Null(root.Meta);
+        var child = Assert.Single(root.Children!);
+        Assert.Equal("User101", child.Name);
+    }
+
+    [Fact]
+    public void 内链地址应替换域名特殊字符()
+    {
+        Assert.Equal("ruoyi/vip/", SysMenu.InnerLinkReplaceEach("http://www.ruoyi.vip/"));
+        Assert.True(SysMenu.IsHttp("https://ruoyi.vip"));
+        Assert.False(SysMenu.IsHttp("system/user"));
+    }
+
+    [Fact]
+    public void 菜单名称必填且限长()
+    {
+        Assert.Throws<DomainException>(() => SysMenu.Create(null, 0, 1, SystemConstants.TYPE_DIR, null, null,
+            null, null, null, null, null, null, null, null, null, null));
+
+        var tooLong = new string('菜', SysMenu.MAX_MENU_NAME_LENGTH + 1);
+        Assert.Throws<DomainException>(() => SysMenu.Create(tooLong, 0, 1, SystemConstants.TYPE_DIR, null, null,
+            null, null, null, null, null, null, null, null, null, null));
+    }
+
+    [Fact]
+    public async Task 新增菜单路由冲突应拒绝()
+    {
+        var repository = Substitute.For<ISysMenuRepository>();
+        repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), null, Arg.Any<CancellationToken>())
+            .Returns(false);
+        var reader = Substitute.For<ISysMenuReader>();
+        reader.GetRouteCandidatesAsync(Arg.Any<CancellationToken>())
+            .Returns([new SysMenuRouteCandidate(9, 0, "system", SystemConstants.TYPE_DIR, SystemConstants.NO, "系统管理")]);
+
+        var handler = new AddSysMenuCommandHandler(repository, reader);
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysMenuCommand(new SysMenuBo
+            {
+                ParentId = 0,
+                MenuName = "系统管理2",
+                MenuType = SystemConstants.TYPE_DIR,
+                Path = "system",
+                OrderNum = 2
+            }), CancellationToken.None));
+
+        Assert.Equal("新增菜单'系统管理2'失败，路由名称或地址已存在", ex.Message);
+    }
+
+    [Fact]
+    public async Task 新增外链菜单地址非法应拒绝()
+    {
+        var repository = Substitute.For<ISysMenuRepository>();
+        repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), null, Arg.Any<CancellationToken>())
+            .Returns(false);
+        var reader = Substitute.For<ISysMenuReader>();
+
+        var handler = new AddSysMenuCommandHandler(repository, reader);
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysMenuCommand(new SysMenuBo
+            {
+                ParentId = 0,
+                MenuName = "外链",
+                MenuType = SystemConstants.TYPE_MENU,
+                Path = "ruoyi.vip",
+                IsFrame = SystemConstants.YES,
+                OrderNum = 3
+            }), CancellationToken.None));
+
+        Assert.Equal("新增菜单'外链'失败，地址必须以http(s)://开头", ex.Message);
+    }
+
+    [Fact]
+    public async Task 删除存在子菜单应返回警告码()
+    {
+        var repository = Substitute.For<ISysMenuRepository>();
+        var reader = Substitute.For<ISysMenuReader>();
+        reader.CountChildrenAsync(100L, Arg.Any<CancellationToken>()).Returns(1);
+
+        var handler = new DeleteSysMenuCommandHandler(repository, reader);
+        var ex = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
+            await handler.Handle(new DeleteSysMenuCommand(100), CancellationToken.None));
+
+        Assert.Equal("存在子菜单,不允许删除", ex.Message);
+        Assert.Equal(601, ex.Code);
+    }
+}
+
+/// <summary>用户/角色/公告领域不变量测试。</summary>
+public class SysUserRoleDomainTests
+{
+    [Fact]
+    public void 用户账号长度应受限()
+    {
+        Assert.Throws<DomainException>(() => SysUser.Create("a", "张三", null, null, null, null, null, null,
+            "hash", null, null));
+        Assert.Throws<DomainException>(() => SysUser.Create(new string('u', 31), "张三", null, null, null, null,
+            null, null, "hash", null, null));
+    }
+
+    [Fact]
+    public void 用户停用与启用应幂等()
+    {
+        var user = SysUser.Create("zhangsan", "张三", null, null, null, null, null, null, "hash", null, null);
+        user.Disable();
+        user.Disable();
+        Assert.True(user.IsDisabled);
+
+        user.Enable();
+        Assert.False(user.IsDisabled);
+    }
+
+    [Fact]
+    public void 重置密码应拒绝空哈希()
+    {
+        var user = SysUser.Create("zhangsan", "张三", null, null, null, null, null, null, "hash", null, null);
+        Assert.Throws<DomainException>(() => user.ResetPassword("  "));
+        user.ResetPassword("new-hash");
+        Assert.Equal("new-hash", user.Password);
+    }
+
+    [Fact]
+    public void 角色数据范围非法应违例()
+    {
+        var role = SysRole.Create("普通角色", "common", 1, "1", true, true, SystemConstants.NORMAL, null);
+        Assert.Throws<DomainException>(() => role.UpdatePermissionSettings("9", null, null));
+
+        role.UpdatePermissionSettings("2", false, false);
+        Assert.Equal("2", role.DataScope);
+        Assert.False(role.MenuCheckStrictly);
+    }
+
+    [Fact]
+    public void 公告标题必填且限长()
+    {
+        Assert.Throws<DomainException>(() => SysNotice.Create(" ", "1", null, null, null));
+        var tooLong = new string('告', SysNotice.MAX_NOTICE_TITLE_LENGTH + 1);
+        Assert.Throws<DomainException>(() => SysNotice.Create(tooLong, "1", null, null, null));
+
+        var notice = SysNotice.Create("停服公告", "1", "内容", null, null);
+        Assert.Equal("0", notice.Status);
+    }
+}

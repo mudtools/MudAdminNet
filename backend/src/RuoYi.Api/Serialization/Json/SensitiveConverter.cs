@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.SharedKernel.Security;
 using RuoYi.SharedKernel.Serialization.Attributes;
 
 namespace RuoYi.Api.Serialization.Json;
@@ -28,12 +30,32 @@ public static class SensitiveModifier
     }
 }
 
-/// <summary>字符串脱敏转换器（写入时脱敏，读取原样）</summary>
+/// <summary>
+/// 字符串脱敏转换器（写入时脱敏，读取原样）。
+/// 支持 <see cref="SensitiveAttribute.Perms"/>：当前用户持有该权限（或超管）时输出原值（对应源 @Sensitive(perms)）。
+/// 转换器属进程级回调，只能读取契约层环境值 CurrentUserAmbient（受控例外）。
+/// </summary>
 public sealed class SensitiveConverter(SensitiveAttribute attribute) : JsonConverter<string>
 {
     public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         => reader.GetString();
 
     public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
-        => writer.WriteStringValue(SensitiveMasker.Mask(value, attribute.Type, attribute.Pattern, attribute.Replacement));
+        => writer.WriteStringValue(ShouldMask() ? SensitiveMasker.Mask(value, attribute.Type, attribute.Pattern, attribute.Replacement) : value);
+
+    private bool ShouldMask()
+    {
+        if (attribute.Perms is null)
+        {
+            return true;
+        }
+
+        var user = CurrentUserAmbient.Current;
+        if (user is null)
+        {
+            return true;
+        }
+        return !user.IsSuperAdmin
+               && !PermissionChecker.HasAnyPermission(user.MenuPermission, [attribute.Perms]);
+    }
 }

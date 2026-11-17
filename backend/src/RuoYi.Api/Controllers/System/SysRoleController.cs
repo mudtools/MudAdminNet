@@ -1,0 +1,159 @@
+using Mediator;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Api.Filters;
+using RuoYi.Application.System;
+using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Utils;
+
+namespace RuoYi.Api.Controllers.System;
+
+/// <summary>
+/// 角色控制器（对应源 SysRoleController，/system/role 路由 1:1 复刻）。
+/// 契约：显式返回 R&lt;T&gt;；权限码与源 @SaCheckPermission 一致；
+/// 内置角色保护/数据范围/已分配校验在 Application/Domain 层。
+/// </summary>
+[ApiController]
+[Route("system/role")]
+[Authorize]
+public sealed class SysRoleController(IMediator mediator) : ControllerBase
+{
+    /// <summary>分页查询角色列表（GET /system/role/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("system:role:list")]
+    public async Task<R<PageResult<SysRoleVo>>> List(
+        [FromQuery] SysRoleBo role,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysRolePageQuery(page, role.RoleId, role.RoleName, role.RoleKey,
+            role.Status, ParseDate(beginTime), ParseDate(endTime)), ct));
+
+    // TODO(export)：POST /system/role/export（@Log EXPORT + Excel 二进流）待 NPOI 映射层（docs §5.5）。
+
+    /// <summary>根据角色编号获取详细信息（GET /system/role/{roleId}；含数据范围校验）</summary>
+    [HttpGet("{roleId:long}")]
+    [RequirePermission("system:role:query")]
+    public async Task<R<SysRoleVo?>> GetInfo(long roleId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysRoleQuery(roleId), ct));
+
+    /// <summary>新增角色（POST /system/role；内置标识符保护 + 名称/权限字符唯一 + 菜单授权）</summary>
+    [HttpPost]
+    [RequirePermission("system:role:add")]
+    public async Task<R<object?>> Add([FromBody] SysRoleBo body, CancellationToken ct)
+    {
+        await mediator.Send(new AddSysRoleCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改角色基础信息（PUT /system/role；不含菜单与数据权限）</summary>
+    [HttpPut]
+    [RequirePermission("system:role:edit")]
+    public async Task<R<object?>> Edit([FromBody] SysRoleBo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateSysRoleCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改角色权限信息（PUT /system/role/permission；菜单授权 + 数据权限）</summary>
+    [HttpPut("permission")]
+    [RequirePermission("system:role:edit")]
+    public async Task<R<object?>> EditPermission([FromBody] SysRoleBo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateSysRolePermissionCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改角色状态（PUT /system/role/changeStatus；已分配禁止停用）</summary>
+    [HttpPut("changeStatus")]
+    [RequirePermission("system:role:edit")]
+    public async Task<R<object?>> ChangeStatus([FromBody] SysRoleBo body, CancellationToken ct)
+    {
+        await mediator.Send(new ChangeSysRoleStatusCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>删除角色（DELETE /system/role/{roleIds}，逗号分隔；内置/已分配角色禁止删除）</summary>
+    [HttpDelete("{roleIds}")]
+    [RequirePermission("system:role:remove")]
+    public async Task<R<object?>> Remove([FromRoute] string roleIds, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteSysRoleCommand(ParseIds(roleIds)), ct);
+        return R.Ok();
+    }
+
+    /// <summary>角色选择框列表（GET /system/role/optionselect；仅正常状态）</summary>
+    [HttpGet("optionselect")]
+    [RequirePermission("system:role:query")]
+    public async Task<R<IReadOnlyList<SysRoleVo>>> Optionselect([FromQuery] long[]? roleIds, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysRoleOptionsQuery(roleIds), ct));
+
+    /// <summary>角色部门树（GET /system/role/deptTree/{roleId}；checkedKeys + depts）</summary>
+    [HttpGet("deptTree/{roleId:long}")]
+    [RequirePermission("system:role:list")]
+    public async Task<R<SysRoleDeptTreeVo>> RoleDeptTreeselect(long roleId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysRoleDeptTreeQuery(roleId), ct));
+
+    /// <summary>查询已分配用户角色列表（GET /system/role/authUser/allocatedList）</summary>
+    [HttpGet("authUser/allocatedList")]
+    [RequirePermission("system:role:list")]
+    public async Task<R<PageResult<SysUserVo>>> AllocatedList(
+        [FromQuery] SysUserBo user,
+        [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysUserAllocatedPageQuery(page, user.UserName, user.Status,
+            user.PhoneNumber, user.RoleId), ct));
+
+    /// <summary>查询未分配用户角色列表（GET /system/role/authUser/unallocatedList）</summary>
+    [HttpGet("authUser/unallocatedList")]
+    [RequirePermission("system:role:list")]
+    public async Task<R<PageResult<SysUserVo>>> UnallocatedList(
+        [FromQuery] SysUserBo user,
+        [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysUserUnallocatedPageQuery(page, user.UserName, user.Status,
+            user.PhoneNumber, user.RoleId), ct));
+
+    /// <summary>取消授权用户（PUT /system/role/authUser/cancel）</summary>
+    [HttpPut("authUser/cancel")]
+    [RequirePermission("system:role:edit")]
+    public async Task<R<object?>> CancelAuthUser([FromBody] SysUserRoleBo body, CancellationToken ct)
+    {
+        await mediator.Send(new CancelSysUserAuthCommand(body.UserId, body.RoleId), ct);
+        return R.Ok();
+    }
+
+    /// <summary>批量取消授权用户（PUT /system/role/authUser/cancelAll?roleId=&amp;userIds=）</summary>
+    [HttpPut("authUser/cancelAll")]
+    [RequirePermission("system:role:edit")]
+    public async Task<R<object?>> CancelAuthUserAll([FromQuery] long roleId, [FromQuery] long[]? userIds,
+        CancellationToken ct)
+    {
+        await mediator.Send(new CancelAllSysUserAuthCommand(roleId, userIds ?? []), ct);
+        return R.Ok();
+    }
+
+    /// <summary>批量选择用户授权（PUT /system/role/authUser/selectAll?roleId=&amp;userIds=）</summary>
+    [HttpPut("authUser/selectAll")]
+    [RequirePermission("system:role:edit")]
+    public async Task<R<object?>> SelectAuthUserAll([FromQuery] long roleId, [FromQuery] long[]? userIds,
+        CancellationToken ct)
+    {
+        await mediator.Send(new SelectAllSysUserAuthCommand(roleId, userIds ?? []), ct);
+        return R.Ok();
+    }
+
+    /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
+    private static long[] ParseIds(string ids)
+        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+
+    /// <summary>解析前端 params[beginTime]/params[endTime]（先完整日期时间，再纯日期）</summary>
+    private static DateTime? ParseDate(string? text)
+        => string.IsNullOrWhiteSpace(text) ? null : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
+}

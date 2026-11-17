@@ -42,6 +42,12 @@ public static class SystemConstants
     /// <summary>超级管理员角色 roleKey</summary>
     public const string SUPER_ADMIN_ROLE_KEY = "superadmin";
 
+    /// <summary>顶级父节点ID（源 Constants.TOP_PARENT_ID）</summary>
+    public const long TOP_PARENT_ID = 0L;
+
+    /// <summary>路由重定向标识（目录路由：面包屑不可点击）</summary>
+    public const string NO_REDIRECT = "noRedirect";
+
     /// <summary>根部门祖级列表</summary>
     public const string ROOT_DEPT_ANCESTORS = "0";
 

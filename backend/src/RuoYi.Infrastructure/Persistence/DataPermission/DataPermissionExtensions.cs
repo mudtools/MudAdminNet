@@ -86,6 +86,71 @@ public static class DataPermissionExtensions
         }
     }
 
+    /// <summary>
+    /// 仅部门列的查询（如 sys_dept 列表：源 @DataPermission 只声明 deptName 列）：
+    /// 与源 PlusDataPermissionHandler 语义一致 —— 模板中不含用户列的 SELF（以及无 elseSql 的兜底）
+    /// 一律退化为 <c>1 = 0</c>；DEPT_AND_CHILD_OR_SELF 退化为"部门及以下"（源端 SPEL 中 #userName 缺省为 -1，
+    /// 实际只剩 dept_id IN (...) 生效）。
+    /// </summary>
+    public static async Task<ISelect<T>> ApplyDeptDataPermissionAsync<T>(
+        this ISelect<T> select,
+        ICurrentUser currentUser,
+        IDataScopeService dataScopeService,
+        Expression<Func<T, long?>> deptIdSelector,
+        string? permissionKey = null,
+        CancellationToken ct = default) where T : class
+    {
+        var user = currentUser.LoginUser;
+        if (user is null || currentUser.IsAdmin)
+        {
+            return select;
+        }
+
+        var scope = ResolveScope(user, permissionKey);
+        if (scope is null)
+        {
+            return select;
+        }
+
+        switch (scope.Value)
+        {
+            case DataScopeType.ALL:
+                return select;
+
+            case DataScopeType.CUSTOM:
+            {
+                var roleId = user.RoleId ?? user.Roles.Select(r => r.RoleId).FirstOrDefault(0);
+                var deptIds = await dataScopeService.GetRoleCustomAsync(roleId, ct);
+                return deptIds.Count == 0
+                    ? select.Where(_ => false)
+                    : select.Where(ContainsIn(deptIdSelector, deptIds));
+            }
+
+            case DataScopeType.DEPT:
+                return user.DeptId is null
+                    ? select.Where(_ => false)
+                    : select.Where(Equal(deptIdSelector, user.DeptId));
+
+            case DataScopeType.DEPT_AND_CHILD:
+            case DataScopeType.DEPT_AND_CHILD_OR_SELF:
+            {
+                if (user.DeptId is not { } deptId)
+                {
+                    return select.Where(_ => false);
+                }
+                var deptIds = await dataScopeService.GetDeptAndChildAsync(deptId, ct);
+                return deptIds.Count == 0
+                    ? select.Where(_ => false)
+                    : select.Where(ContainsIn(deptIdSelector, deptIds));
+            }
+
+            case DataScopeType.SELF:
+            default:
+                // 源端模板 #userName 在仅有部门列的注解下无法解析 → elseSql "1 = 0"
+                return select.Where(_ => false);
+        }
+    }
+
     /// <summary>从 LoginUser 解析当前生效的数据范围（相关角色中取最严格范围：数值越大的 DataScope 越严格）</summary>
     public static DataScopeType? ResolveScope(LoginUser user, string? permissionKey)
     {

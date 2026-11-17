@@ -1,0 +1,332 @@
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Application.Behaviors;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Application.System;
+
+/// <summary>新增角色（对应源 POST /system/role；内置管理员标识符禁用 + 名称/权限字符唯一 + 菜单授权）</summary>
+public sealed record AddSysRoleCommand(SysRoleBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改角色基础信息（对应源 PUT /system/role；不含菜单与数据权限）</summary>
+public sealed record UpdateSysRoleCommand(SysRoleBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改角色权限信息（对应源 PUT /system/role/permission；菜单授权 + 自定义数据权限重建）</summary>
+public sealed record UpdateSysRolePermissionCommand(SysRoleBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改角色状态（对应源 PUT /system/role/changeStatus）</summary>
+public sealed record ChangeSysRoleStatusCommand(SysRoleBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>删除角色（对应源 DELETE /system/role/{roleIds}；已分配/内置角色禁止删除）</summary>
+public sealed record DeleteSysRoleCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>角色用例的公共守卫（内置角色保护 + 数据范围校验，对应源 checkRoleAllowed/checkRoleDataScope）</summary>
+internal static class SysRoleGuards
+{
+    /// <summary>内置超级管理员角色不可编辑/删除；新增不可占用 @superadmin 标识符</summary>
+    public static async Task EnsureAllowedAsync(ISysRoleRepository repository, SysRoleBo body,
+        bool loadExisting = true, CancellationToken ct = default)
+    {
+        if (body.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
+        {
+            throw new ServiceException("不允许操作超级管理员角色");
+        }
+
+        if (body.RoleId is not { } roleId)
+        {
+            if (SysRole.IsSuperAdminKey(body.RoleKey))
+            {
+                throw new ServiceException("不允许使用系统内置管理员角色标识符!");
+            }
+            return;
+        }
+
+        if (!loadExisting)
+        {
+            if (SysRole.IsSuperAdminKey(body.RoleKey))
+            {
+                throw new ServiceException("不允许使用系统内置管理员角色标识符!");
+            }
+            return;
+        }
+
+        // 修改：原标识符为内置管理员则不可改；改为内置标识符同样禁止
+        var existing = await repository.GetAsync(roleId, ct);
+        if (existing is null)
+        {
+            return;
+        }
+        if (string.Equals(existing.RoleKey, body.RoleKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+        if (SysRole.IsSuperAdminKey(existing.RoleKey))
+        {
+            throw new ServiceException("不允许修改系统内置管理员角色标识符!");
+        }
+        if (SysRole.IsSuperAdminKey(body.RoleKey))
+        {
+            throw new ServiceException("不允许使用系统内置管理员角色标识符!");
+        }
+    }
+
+    /// <summary>数据范围校验（源 checkRoleDataScope：可见数量与请求数量不一致即越权）</summary>
+    public static async Task EnsureDataScopeAsync(ISysRoleRepository repository, ICurrentUser currentUser,
+        IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
+    {
+        if (roleIds.Count == 0 || currentUser.IsAdmin)
+        {
+            return;
+        }
+        if (await repository.CountVisibleAsync(roleIds, ct) != roleIds.Count)
+        {
+            throw new ServiceException("没有权限访问部分角色数据！");
+        }
+    }
+}
+
+/// <summary>新增角色 Handler：内置保护 → 名称唯一 → 权限字符唯一 → 聚合工厂 → 落库 → 建立菜单授权</summary>
+public sealed class AddSysRoleCommandHandler(ISysRoleRepository repository)
+    : ICommandHandler<AddSysRoleCommand, object?>
+{
+    public async ValueTask<object?> Handle(AddSysRoleCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        await SysRoleGuards.EnsureAllowedAsync(repository, body, loadExisting: false, ct);
+
+        if (body.RoleName is not null && await repository.ExistsByNameAsync(body.RoleName, null, ct))
+        {
+            throw new ServiceException($"新增角色'{body.RoleName}'失败，角色名称已存在");
+        }
+        if (body.RoleKey is not null && await repository.ExistsByKeyAsync(body.RoleKey, null, ct))
+        {
+            throw new ServiceException($"新增角色'{body.RoleName}'失败，角色权限已存在");
+        }
+
+        var entity = SysRole.Create(body.RoleName, body.RoleKey, body.RoleSort ?? 0, body.DataScope,
+            body.MenuCheckStrictly, body.DeptCheckStrictly, body.Status, body.Remark);
+        await repository.AddAsync(entity, ct);
+
+        // 源 insertRole：新增后立即写入菜单授权（roleId 由雪花主键填充）
+        await repository.ReplaceMenusAsync(entity.RoleId, body.MenuIds ?? [], ct);
+        return null;
+    }
+}
+
+/// <summary>
+/// 修改角色基础信息 Handler（对应源 updateRoleBaseInfo + 控制器前置校验）：
+/// 内置保护 → 数据范围 → 名称/权限字符唯一 → 已分配禁止停用 → 领域行为更新。
+/// </summary>
+public sealed class UpdateSysRoleCommandHandler(ISysRoleRepository repository, ISysUserReader userReader,
+    ICurrentUser currentUser)
+    : ICommandHandler<UpdateSysRoleCommand, object?>
+{
+    public async ValueTask<object?> Handle(UpdateSysRoleCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.RoleId is not { } roleId)
+        {
+            throw new ServiceException("角色主键不能为空");
+        }
+
+        await SysRoleGuards.EnsureAllowedAsync(repository, body, loadExisting: true, ct);
+        await SysRoleGuards.EnsureDataScopeAsync(repository, currentUser, [roleId], ct);
+
+        if (body.RoleName is not null && await repository.ExistsByNameAsync(body.RoleName, roleId, ct))
+        {
+            throw new ServiceException($"修改角色'{body.RoleName}'失败，角色名称已存在");
+        }
+        if (body.RoleKey is not null && await repository.ExistsByKeyAsync(body.RoleKey, roleId, ct))
+        {
+            throw new ServiceException($"修改角色'{body.RoleName}'失败，角色权限已存在");
+        }
+        if (body.Status == SystemConstants.DISABLE && await userReader.CountByRoleAsync(roleId, ct) > 0)
+        {
+            throw new ServiceException("角色已分配，不能禁用!");
+        }
+
+        var entity = await repository.GetAsync(roleId, ct)
+                     ?? throw new ServiceException($"修改角色'{body.RoleName}'失败，请联系管理员");
+        entity.UpdateDetails(body.RoleName, body.RoleKey, body.RoleSort, body.Status, body.Remark);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException($"修改角色'{body.RoleName}'失败，请联系管理员");
+        }
+        return null;
+    }
+}
+
+/// <summary>
+/// 修改角色权限 Handler（对应源 updateRolePermission）：
+/// 内置保护 → 数据范围 → 更新数据范围/树联动 → 重建菜单授权 → 重建自定义数据权限部门。
+/// </summary>
+public sealed class UpdateSysRolePermissionCommandHandler(ISysRoleRepository repository, ICurrentUser currentUser)
+    : ICommandHandler<UpdateSysRolePermissionCommand, object?>
+{
+    public async ValueTask<object?> Handle(UpdateSysRolePermissionCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.RoleId is not { } roleId)
+        {
+            throw new ServiceException("角色主键不能为空");
+        }
+
+        await SysRoleGuards.EnsureAllowedAsync(repository, body, loadExisting: true, ct);
+        await SysRoleGuards.EnsureDataScopeAsync(repository, currentUser, [roleId], ct);
+
+        var entity = await repository.GetAsync(roleId, ct)
+                     ?? throw new ServiceException($"修改角色'{body.RoleName}'权限失败，请联系管理员");
+        entity.UpdatePermissionSettings(body.DataScope, body.MenuCheckStrictly, body.DeptCheckStrictly);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException($"修改角色'{body.RoleName}'权限失败，请联系管理员");
+        }
+
+        await repository.ReplaceMenusAsync(roleId, body.MenuIds ?? [], ct);
+        await repository.ReplaceDeptScopesAsync(roleId, body.DeptIds ?? [], ct);
+        return null;
+    }
+}
+
+/// <summary>修改角色状态 Handler（对应源 updateRoleStatus；已分配禁止停用）</summary>
+public sealed class ChangeSysRoleStatusCommandHandler(ISysRoleRepository repository, ISysUserReader userReader,
+    ICurrentUser currentUser)
+    : ICommandHandler<ChangeSysRoleStatusCommand, object?>
+{
+    public async ValueTask<object?> Handle(ChangeSysRoleStatusCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.RoleId is not { } roleId)
+        {
+            throw new ServiceException("角色主键不能为空");
+        }
+
+        await SysRoleGuards.EnsureAllowedAsync(repository, body, loadExisting: true, ct);
+        await SysRoleGuards.EnsureDataScopeAsync(repository, currentUser, [roleId], ct);
+
+        if (body.Status == SystemConstants.DISABLE && await userReader.CountByRoleAsync(roleId, ct) > 0)
+        {
+            throw new ServiceException("角色已分配，不能禁用!");
+        }
+
+        var entity = await repository.GetAsync(roleId, ct)
+                     ?? throw new ServiceException($"修改角色'{body.RoleName}'状态失败，请联系管理员");
+        entity.ChangeStatus(body.Status);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException($"修改角色'{body.RoleName}'状态失败，请联系管理员");
+        }
+        return null;
+    }
+}
+
+/// <summary>取消授权用户（对应源 PUT /system/role/authUser/cancel）</summary>
+public sealed record CancelSysUserAuthCommand(long UserId, long RoleId) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>批量取消授权用户（对应源 PUT /system/role/authUser/cancelAll）</summary>
+public sealed record CancelAllSysUserAuthCommand(long RoleId, long[] UserIds) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>批量选择用户授权（对应源 PUT /system/role/authUser/selectAll）</summary>
+public sealed record SelectAllSysUserAuthCommand(long RoleId, long[] UserIds) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>取消授权单个用户 Handler（源 deleteAuthUser：不允许修改当前用户角色）</summary>
+public sealed class CancelSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser)
+    : ICommandHandler<CancelSysUserAuthCommand, object?>
+{
+    public async ValueTask<object?> Handle(CancelSysUserAuthCommand command, CancellationToken ct)
+    {
+        if (currentUser.UserId == command.UserId)
+        {
+            throw new ServiceException("不允许修改当前用户角色!");
+        }
+
+        await userRepository.RemoveRolesAsync([command.UserId], [command.RoleId], ct);
+        return null;
+    }
+}
+
+/// <summary>批量取消授权 Handler（源 deleteAuthUsers）</summary>
+public sealed class CancelAllSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser)
+    : ICommandHandler<CancelAllSysUserAuthCommand, object?>
+{
+    public async ValueTask<object?> Handle(CancelAllSysUserAuthCommand command, CancellationToken ct)
+    {
+        if (command.UserIds.Length == 0)
+        {
+            return null;
+        }
+        if (currentUser.UserId is { } currentId && command.UserIds.Contains(currentId))
+        {
+            throw new ServiceException("不允许修改当前用户角色!");
+        }
+
+        await userRepository.RemoveRolesAsync(command.UserIds, [command.RoleId], ct);
+        return null;
+    }
+}
+
+/// <summary>批量选择用户授权 Handler（源 insertAuthUsers：角色数据范围校验由控制器前置完成）</summary>
+public sealed class SelectAllSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser)
+    : ICommandHandler<SelectAllSysUserAuthCommand, object?>
+{
+    public async ValueTask<object?> Handle(SelectAllSysUserAuthCommand command, CancellationToken ct)
+    {
+        if (command.UserIds.Length == 0)
+        {
+            return null;
+        }
+        if (currentUser.UserId is { } currentId && command.UserIds.Contains(currentId))
+        {
+            throw new ServiceException("不允许修改当前用户角色!");
+        }
+
+        // 先移除旧绑定再插入，保持"授权结果=提交集合"的幂等语义
+        await userRepository.RemoveRolesAsync(command.UserIds, [command.RoleId], ct);
+        foreach (var userId in command.UserIds.Distinct())
+        {
+            await userRepository.AddRolesAsync(userId, [command.RoleId], ct);
+        }
+        return null;
+    }
+}
+
+/// <summary>
+/// 删除角色 Handler（对应源 deleteRoleByIds）：
+/// 数据范围（越权即拒绝）→ 逐项内置/已分配校验 → 清理菜单与部门授权 → 逻辑删除。
+/// </summary>
+public sealed class DeleteSysRoleCommandHandler(ISysRoleRepository repository, ISysUserReader userReader,
+    ICurrentUser currentUser)
+    : ICommandHandler<DeleteSysRoleCommand, object?>
+{
+    public async ValueTask<object?> Handle(DeleteSysRoleCommand command, CancellationToken ct)
+    {
+        if (command.Ids.Length == 0)
+        {
+            return null;
+        }
+
+        await SysRoleGuards.EnsureDataScopeAsync(repository, currentUser, command.Ids, ct);
+
+        var roles = await repository.GetByIdsAsync(command.Ids, ct);
+        foreach (var role in roles)
+        {
+            if (role.IsSuperAdmin)
+            {
+                throw new ServiceException("不允许操作超级管理员角色");
+            }
+            if (await userReader.CountByRoleAsync(role.RoleId, ct) > 0)
+            {
+                throw new ServiceException($"{role.RoleName}已分配，不能删除!");
+            }
+        }
+
+        await repository.DeleteLinksAsync(command.Ids, ct);
+        await repository.DeleteAsync(command.Ids, ct);
+        return null;
+    }
+}

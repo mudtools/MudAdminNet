@@ -1,0 +1,193 @@
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Application.Behaviors;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Application.System;
+
+/// <summary>新增菜单（对应源 POST /system/menu；名称唯一 + 外链地址 + 路由唯一）</summary>
+public sealed record AddSysMenuCommand(SysMenuBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改菜单（对应源 PUT /system/menu；名称唯一 + 外链地址 + 上级不能自己 + 路由唯一）</summary>
+public sealed record UpdateSysMenuCommand(SysMenuBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>删除菜单（对应源 DELETE /system/menu/{menuId}；子菜单/已分配 → 警告码 601）</summary>
+public sealed record DeleteSysMenuCommand(long MenuId) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>批量级联删除菜单（对应源 DELETE /system/menu/cascade/{menuIds}；连带清理角色授权）</summary>
+public sealed record DeleteSysMenuCascadeCommand(long[] MenuIds) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>路由唯一性判定（源 checkRouteConfigUnique：同级路径、根目录路径、同类菜单路由名称）</summary>
+internal static class SysMenuRouteRules
+{
+    public static async Task<bool> HasConflictAsync(ISysMenuReader reader, SysMenuBo body, CancellationToken ct)
+    {
+        if (body.MenuType == SystemConstants.TYPE_BUTTON)
+        {
+            return false;
+        }
+
+        var menuId = body.MenuId ?? -1L;
+        var parentId = body.ParentId ?? SystemConstants.TOP_PARENT_ID;
+        var path = body.Path;
+        var routeName = SysMenuPresentation.RouteNameOf(parentId, body.MenuType, body.IsFrame, path);
+        if (string.IsNullOrEmpty(routeName))
+        {
+            routeName = path;
+        }
+
+        foreach (var candidate in await reader.GetRouteCandidatesAsync(ct))
+        {
+            if (candidate.MenuId == menuId)
+            {
+                continue;
+            }
+
+            var dbPath = candidate.Path;
+            var dbRouteName = SysMenuPresentation.RouteNameOf(candidate.ParentId, candidate.MenuType,
+                candidate.IsFrame, candidate.Path);
+            if (string.IsNullOrEmpty(dbRouteName))
+            {
+                dbRouteName = dbPath;
+            }
+
+            // 同级下相同路由路径
+            if (Same(path, dbPath) && parentId == candidate.ParentId)
+            {
+                return true;
+            }
+            // 根目录下路由必须唯一
+            if (Same(path, dbPath)
+                && parentId == SystemConstants.TOP_PARENT_ID
+                && candidate.ParentId == SystemConstants.TOP_PARENT_ID)
+            {
+                return true;
+            }
+            // 路由名称需全局唯一（同类菜单）
+            if (Same(routeName, dbRouteName) && candidate.MenuType == body.MenuType)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool Same(string? left, string? right)
+        => !string.IsNullOrEmpty(left) && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>新增菜单 Handler（校验顺序与源控制器一致：名称 → 外链地址 → 路由唯一）</summary>
+public sealed class AddSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
+    : ICommandHandler<AddSysMenuCommand, object?>
+{
+    public async ValueTask<object?> Handle(AddSysMenuCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        var parentId = body.ParentId ?? SystemConstants.TOP_PARENT_ID;
+
+        if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, null, ct))
+        {
+            throw new ServiceException($"新增菜单'{body.MenuName}'失败，菜单名称已存在");
+        }
+        if (body.IsFrame == SystemConstants.YES && !SysMenu.IsHttp(body.Path))
+        {
+            throw new ServiceException($"新增菜单'{body.MenuName}'失败，地址必须以http(s)://开头");
+        }
+        if (await SysMenuRouteRules.HasConflictAsync(reader, body, ct))
+        {
+            throw new ServiceException($"新增菜单'{body.MenuName}'失败，路由名称或地址已存在");
+        }
+
+        var entity = SysMenu.Create(body.MenuName, parentId, body.OrderNum ?? 0, body.MenuType, body.Path,
+            body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
+            body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark);
+        await repository.AddAsync(entity, ct);
+        return null;
+    }
+}
+
+/// <summary>修改菜单 Handler（校验顺序与源控制器一致）</summary>
+public sealed class UpdateSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
+    : ICommandHandler<UpdateSysMenuCommand, object?>
+{
+    public async ValueTask<object?> Handle(UpdateSysMenuCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.MenuId is not { } menuId)
+        {
+            throw new ServiceException("菜单主键不能为空");
+        }
+
+        var parentId = body.ParentId ?? SystemConstants.TOP_PARENT_ID;
+        if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, menuId, ct))
+        {
+            throw new ServiceException($"修改菜单'{body.MenuName}'失败，菜单名称已存在");
+        }
+        if (body.IsFrame == SystemConstants.YES && !SysMenu.IsHttp(body.Path))
+        {
+            throw new ServiceException($"修改菜单'{body.MenuName}'失败，地址必须以http(s)://开头");
+        }
+        if (parentId == menuId)
+        {
+            throw new ServiceException($"修改菜单'{body.MenuName}'失败，上级菜单不能选择自己");
+        }
+        if (await SysMenuRouteRules.HasConflictAsync(reader, body, ct))
+        {
+            throw new ServiceException($"修改菜单'{body.MenuName}'失败，路由名称或地址已存在");
+        }
+
+        var entity = await repository.GetAsync(menuId, ct) ?? throw new ServiceException("菜单不存在，无法修改");
+        entity.UpdateDetails(body.MenuName, body.ParentId, body.OrderNum, body.MenuType, body.Path,
+            body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
+            body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException("操作失败");
+        }
+        return null;
+    }
+}
+
+/// <summary>删除菜单 Handler（源 remove：子菜单/已分配 → R.warn）</summary>
+public sealed class DeleteSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
+    : ICommandHandler<DeleteSysMenuCommand, object?>
+{
+    public async ValueTask<object?> Handle(DeleteSysMenuCommand command, CancellationToken ct)
+    {
+        if (await reader.CountChildrenAsync(command.MenuId, ct) > 0)
+        {
+            throw new ServiceWarnException("存在子菜单,不允许删除");
+        }
+        if (await reader.ExistsRoleAssignmentAsync(command.MenuId, ct))
+        {
+            throw new ServiceWarnException("菜单已分配,不允许删除");
+        }
+
+        await repository.DeleteAsync([command.MenuId], ct);
+        return null;
+    }
+}
+
+/// <summary>批量级联删除 Handler（源 remove(List)：集合外仍存在子菜单则拒绝，否则连带清理授权）</summary>
+public sealed class DeleteSysMenuCascadeCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
+    : ICommandHandler<DeleteSysMenuCascadeCommand, object?>
+{
+    public async ValueTask<object?> Handle(DeleteSysMenuCascadeCommand command, CancellationToken ct)
+    {
+        if (command.MenuIds.Length == 0)
+        {
+            return null;
+        }
+
+        if (await reader.CountChildrenOutsideAsync(command.MenuIds, ct) > 0)
+        {
+            throw new ServiceWarnException("存在子菜单,不允许删除");
+        }
+
+        await repository.DeleteAsync(command.MenuIds, ct);
+        await repository.DeleteRoleLinksAsync(command.MenuIds, ct);
+        return null;
+    }
+}

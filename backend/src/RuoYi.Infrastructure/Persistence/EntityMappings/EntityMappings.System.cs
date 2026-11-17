@@ -13,7 +13,7 @@ public static partial class EntityMappings
     private static void ConfigureSystem(IFreeSql fsql)
     {
         // ── 用户 ─────────────────────────────────────────────
-        Map<SysUser>(fsql, "sys_user", ["IsAdmin", "DomainEvents"], a =>
+        Map<SysUser>(fsql, "sys_user", ["IsSuperAdmin", "IsDisabled", "DomainEvents"], a =>
         {
             a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DeptId).Name("dept_id").IsNullable(true).Position(2);
@@ -41,7 +41,7 @@ public static partial class EntityMappings
         });
 
         // ── 角色 ─────────────────────────────────────────────
-        Map<SysRole>(fsql, "sys_role", ["IsAdmin", "DomainEvents"], a =>
+        Map<SysRole>(fsql, "sys_role", ["IsSuperAdmin", "IsDisabled", "DomainEvents"], a =>
         {
             a.Property(p => p.RoleId).Name("role_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.RoleName).Name("role_name").IsNullable(false).StringLength(30).Position(2);
@@ -63,7 +63,7 @@ public static partial class EntityMappings
         });
 
         // ── 菜单 ─────────────────────────────────────────────
-        Map<SysMenu>(fsql, "sys_menu", ["DomainEvents"], a =>
+        Map<SysMenu>(fsql, "sys_menu", ["Children", "DomainEvents"], a =>
         {
             a.Property(p => p.MenuId).Name("menu_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.MenuName).Name("menu_name").IsNullable(false).StringLength(50).Position(2);
@@ -93,7 +93,7 @@ public static partial class EntityMappings
         });
 
         // ── 部门 ─────────────────────────────────────────────
-        Map<SysDept>(fsql, "sys_dept", ["DomainEvents"], a =>
+        Map<SysDept>(fsql, "sys_dept", ["IsDisabled", "DomainEvents"], a =>
         {
             a.Property(p => p.DeptId).Name("dept_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(2);
@@ -116,7 +116,7 @@ public static partial class EntityMappings
         });
 
         // ── 岗位 ─────────────────────────────────────────────
-        Map<SysPost>(fsql, "sys_post", ["DomainEvents"], a =>
+        Map<SysPost>(fsql, "sys_post", ["IsDisabled", "DomainEvents"], a =>
         {
             a.Property(p => p.PostId).Name("post_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DeptId).Name("dept_id").IsNullable(false).Position(2);

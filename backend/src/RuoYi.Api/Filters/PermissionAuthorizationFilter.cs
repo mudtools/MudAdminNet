@@ -59,6 +59,12 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
             return; // 匿名/未登录由认证层处理
         }
 
+        // 超管全通：对应源 @SaCheckRole(superadmin) 的 OR 语义与 PermissionChecker 的 superadmin 规则
+        if (loginUser.IsSuperAdmin)
+        {
+            return;
+        }
+
         // 关键：授权过滤器抛出的异常不会被 MVC 异常过滤器处理（官方约束），
         // 因此这里直接返回统一 R 错误结果，绝不 throw，否则 403 会变成 500/开发异常页。
         foreach (var attr in context.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>())

@@ -1,0 +1,81 @@
+using FreeSql;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+using RuoYi.Infrastructure.Persistence;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Infrastructure.ReadModels.System;
+
+/// <summary>
+/// 菜单读侧实现：写用例的存在性/冲突判定 + 角色菜单勾选集合。
+/// 与源端一致：均为无数据权限的普通查询（菜单表不参与数据范围过滤）。
+/// </summary>
+public sealed class SysMenuReader(IFreeSql fsql, DbSession session) : ISysMenuReader
+{
+    public async Task<long> CountChildrenAsync(long menuId, CancellationToken ct = default)
+        => await Select().Where(a => a.ParentId == menuId).CountAsync(ct);
+
+    public async Task<long> CountChildrenOutsideAsync(IReadOnlyCollection<long> menuIds,
+        CancellationToken ct = default)
+    {
+        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        return await Select()
+            .Where(a => idArray.Contains(a.ParentId) && !idArray.Contains(a.MenuId))
+            .CountAsync(ct);
+    }
+
+    public async Task<bool> ExistsRoleAssignmentAsync(long menuId, CancellationToken ct = default)
+    {
+        var select = session.Transaction is null
+            ? fsql.Select<SysRoleMenu>()
+            : session.Transaction.Select<SysRoleMenu>();
+        return await select.Where(a => a.MenuId == menuId).AnyAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<SysMenuRouteCandidate>> GetRouteCandidatesAsync(CancellationToken ct = default)
+        => await Select()
+            .Where(a => a.MenuType == SystemConstants.TYPE_DIR || a.MenuType == SystemConstants.TYPE_MENU)
+            .ToListAsync(a => new SysMenuRouteCandidate(a.MenuId, a.ParentId, a.Path, a.MenuType, a.IsFrame,
+                a.MenuName), ct);
+
+    public async Task<IReadOnlyList<long>> GetRoleMenuIdsAsync(long roleId, bool menuCheckStrictly,
+        CancellationToken ct = default)
+    {
+        // 源 SQL：sys_menu ⟕ sys_role_menu ⟕ sys_role，且角色状态正常
+        var roleStatus = await fsql.Select<SysRole>()
+            .Where(a => a.RoleId == roleId)
+            .ToOneAsync(a => a.Status, ct);
+        if (roleStatus != SystemConstants.NORMAL)
+        {
+            return [];
+        }
+
+        var linkSelect = session.Transaction is null
+            ? fsql.Select<SysRoleMenu>()
+            : session.Transaction.Select<SysRoleMenu>();
+        var menuIds = await linkSelect.Where(a => a.RoleId == roleId).ToListAsync(a => a.MenuId, ct);
+        if (menuIds.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await Select()
+            .Where(a => menuIds.Contains(a.MenuId))
+            .OrderBy(a => a.ParentId)
+            .OrderBy(a => a.OrderNum)
+            .ToListAsync(a => new { a.MenuId, a.ParentId }, ct);
+
+        HashSet<long> parentIds = menuCheckStrictly
+            ? rows.Select(r => r.ParentId).ToHashSet()
+            : [];
+        return rows.Select(r => r.MenuId).Where(id => !parentIds.Contains(id)).ToList();
+    }
+
+    private ISelect<SysMenu> Select()
+        => session.Transaction is null ? fsql.Select<SysMenu>() : session.Transaction.Select<SysMenu>();
+}

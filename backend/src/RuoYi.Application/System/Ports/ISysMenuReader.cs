@@ -1,0 +1,34 @@
+namespace RuoYi.Application.System.Ports;
+
+/// <summary>路由冲突判定所需的菜单候选行（源 checkRouteConfigUnique 的比较维度）</summary>
+public sealed record SysMenuRouteCandidate(
+    long MenuId,
+    long ParentId,
+    string? Path,
+    string? MenuType,
+    string? IsFrame,
+    string? MenuName);
+
+/// <summary>
+/// 菜单读侧端口：写用例需要的存在性/冲突判定查询（只读，由 Infrastructure.ReadModels 实现）。
+/// </summary>
+public interface ISysMenuReader
+{
+    /// <summary>是否存在子菜单（源 hasChildByMenuId）</summary>
+    Task<long> CountChildrenAsync(long menuId, CancellationToken ct = default);
+
+    /// <summary>给定集合之外是否仍有子菜单（源 hasChildByMenuId(Collection)：父在集合内则不算）</summary>
+    Task<long> CountChildrenOutsideAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default);
+
+    /// <summary>菜单是否已分配给角色（源 checkMenuExistRole）</summary>
+    Task<bool> ExistsRoleAssignmentAsync(long menuId, CancellationToken ct = default);
+
+    /// <summary>取全部目录/菜单类候选行（源 checkRouteConfigUnique 的候选集：menu_type in M/C）</summary>
+    Task<IReadOnlyList<SysMenuRouteCandidate>> GetRouteCandidatesAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// 角色已授权菜单ID（源 selectMenuListByRoleId：角色须正常；menuCheckStrictly=true 时剔除作为父节点的中间项）。
+    /// </summary>
+    Task<IReadOnlyList<long>> GetRoleMenuIdsAsync(long roleId, bool menuCheckStrictly,
+        CancellationToken ct = default);
+}

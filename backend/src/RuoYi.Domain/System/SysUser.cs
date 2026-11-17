@@ -1,8 +1,29 @@
+using RuoYi.SharedKernel.Constants;
+
 namespace RuoYi.Domain.System;
 
-/// <summary>用户信息表（sys_user；源 Schema 原样保留，DbFirst 映射见 Infrastructure.EfMap）</summary>
-public class SysUser : LogicalDeleteEntity
+/// <summary>
+/// 用户聚合（sys_user）。
+/// 不变量与状态流转集中在工厂/行为内：账号长度 2–30、昵称 ≤30、邮箱 ≤50、手机号 ≤11；
+/// 属性 setter 仅为 FreeSql 映射保留，业务代码一律走 <see cref="Create"/> 与行为方法。
+/// </summary>
+public class SysUser : LogicalDeleteEntity, IAggregateRoot
 {
+    /// <summary>用户账号最小长度（源 @Size(min=2)）</summary>
+    public const int MIN_USER_NAME_LENGTH = 2;
+
+    /// <summary>用户账号长度上限（源 @Size(max=30)）</summary>
+    public const int MAX_USER_NAME_LENGTH = 30;
+
+    /// <summary>用户昵称长度上限（源 @Size(max=30)）</summary>
+    public const int MAX_NICK_NAME_LENGTH = 30;
+
+    /// <summary>邮箱长度上限（源 @Size(max=50)）</summary>
+    public const int MAX_EMAIL_LENGTH = 50;
+
+    /// <summary>手机号长度上限（源 @Size(max=11) + 手机号正则）</summary>
+    public const int MAX_PHONE_LENGTH = 11;
+
     /// <summary>用户ID</summary>
     public long UserId { get; set; }
 
@@ -34,7 +55,7 @@ public class SysUser : LogicalDeleteEntity
     public string? Password { get; set; } = string.Empty;
 
     /// <summary>账号状态（0正常 1停用）</summary>
-    public string? Status { get; set; } = "0";
+    public string? Status { get; set; } = SystemConstants.NORMAL;
 
     /// <summary>最后登录IP</summary>
     public string? LoginIp { get; set; } = string.Empty;
@@ -45,26 +66,150 @@ public class SysUser : LogicalDeleteEntity
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
-    /// <summary>是否管理员（领域规则：超级管理员 roleKey=superadmin 或 userId 匹配）</summary>
-    public bool IsAdmin => UserId == SystemConstants.SUPER_ADMIN_USER_ID;
+    /// <summary>是否超级管理员用户（源 SystemConstants.SUPER_ADMIN_USER_ID 判定）</summary>
+    public bool IsSuperAdmin => UserId == SystemConstants.SUPER_ADMIN_USER_ID;
 
-    /// <summary>停用账号（幂等；状态流转规则集中在领域内，登录/用户管理不再直接改 Status 字段）</summary>
-    public void Disable()
+    /// <summary>是否停用</summary>
+    public bool IsDisabled => Status == SystemConstants.DISABLE;
+
+    /// <summary>
+    /// 新增用户（对应源 insertUser 的实体装配；密码已由用例哈希）。
+    /// 角色/岗位关联由用例随后写入。
+    /// </summary>
+    public static SysUser Create(string? userName, string? nickName, long? deptId, string? userType,
+        string? email, string? phoneNumber, string? gender, long? avatar, string? passwordHash, string? status,
+        string? remark)
     {
-        if (Status == SystemConstants.DISABLE)
+        ValidateUserName(userName);
+        ValidateNickName(nickName);
+        ValidateContact(email, phoneNumber);
+
+        return new SysUser
+        {
+            UserName = userName!,
+            NickName = nickName!,
+            DeptId = deptId,
+            UserType = userType ?? "sys_user",
+            Email = email,
+            PhoneNumber = phoneNumber,
+            Gender = gender ?? "0",
+            Avatar = avatar,
+            Password = passwordHash,
+            Status = status ?? SystemConstants.NORMAL,
+            Remark = remark
+        };
+    }
+
+    /// <summary>
+    /// 修改用户（对应源 updateUser；与源 MP 默认 NOT_NULL 策略一致：null 字段不参与 SET）。
+    /// 密码不在本方法内变更（重置密码走 <see cref="ResetPassword"/>）。
+    /// </summary>
+    public void UpdateDetails(string? userName, string? nickName, long? deptId, string? userType,
+        string? email, string? phoneNumber, string? gender, long? avatar, string? status, string? remark)
+    {
+        ValidateUserName(userName);
+        ValidateNickName(nickName);
+        ValidateContact(email, phoneNumber);
+
+        if (userName is not null)
+        {
+            UserName = userName;
+        }
+        if (nickName is not null)
+        {
+            NickName = nickName;
+        }
+        if (deptId.HasValue)
+        {
+            DeptId = deptId.Value;
+        }
+        if (userType is not null)
+        {
+            UserType = userType;
+        }
+        if (email is not null)
+        {
+            Email = email;
+        }
+        if (phoneNumber is not null)
+        {
+            PhoneNumber = phoneNumber;
+        }
+        if (gender is not null)
+        {
+            Gender = gender;
+        }
+        if (avatar.HasValue)
+        {
+            Avatar = avatar.Value;
+        }
+        if (status is not null)
+        {
+            Status = status;
+        }
+        if (remark is not null)
+        {
+            Remark = remark;
+        }
+    }
+
+    /// <summary>修改个人资料（对应源 updateUserProfile：昵称/头像/手机/邮箱/性别）</summary>
+    public void UpdateProfile(string? nickName, long? avatar, string? phoneNumber, string? email, string? gender)
+    {
+        ValidateNickName(nickName);
+        ValidateContact(email, phoneNumber);
+
+        if (nickName is not null)
+        {
+            NickName = nickName;
+        }
+        if (avatar.HasValue)
+        {
+            Avatar = avatar.Value;
+        }
+        if (phoneNumber is not null)
+        {
+            PhoneNumber = phoneNumber;
+        }
+        if (email is not null)
+        {
+            Email = email;
+        }
+        if (gender is not null)
+        {
+            Gender = gender;
+        }
+    }
+
+    /// <summary>重置密码（哈希值由用例提供）</summary>
+    public void ResetPassword(string passwordHash)
+    {
+        if (string.IsNullOrWhiteSpace(passwordHash))
+        {
+            throw new DomainException("密码不能为空");
+        }
+        Password = passwordHash;
+    }
+
+    /// <summary>修改账号状态（源 changeStatus）</summary>
+    public void ChangeStatus(string? status)
+    {
+        if (status is null)
         {
             return;
         }
+        Status = status == SystemConstants.DISABLE ? SystemConstants.DISABLE : SystemConstants.NORMAL;
+    }
+
+    /// <summary>停用账号（幂等）</summary>
+    public void Disable()
+    {
         Status = SystemConstants.DISABLE;
     }
 
     /// <summary>启用账号（幂等）</summary>
     public void Enable()
     {
-        if (Status == SystemConstants.NORMAL)
-        {
-            return;
-        }
         Status = SystemConstants.NORMAL;
     }
 
@@ -73,5 +218,49 @@ public class SysUser : LogicalDeleteEntity
     {
         LoginIp = ip;
         LoginDate = loginAt;
+    }
+
+    private static void ValidateUserName(string? userName)
+    {
+        if (userName is null)
+        {
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(userName))
+        {
+            throw new DomainException("用户账号不能为空");
+        }
+        if (userName.Length is < MIN_USER_NAME_LENGTH or > MAX_USER_NAME_LENGTH)
+        {
+            throw new DomainException($"用户账号长度必须在 {MIN_USER_NAME_LENGTH} 到 {MAX_USER_NAME_LENGTH} 个字符之间");
+        }
+    }
+
+    private static void ValidateNickName(string? nickName)
+    {
+        if (nickName is null)
+        {
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(nickName))
+        {
+            throw new DomainException("用户昵称不能为空");
+        }
+        if (nickName.Length > MAX_NICK_NAME_LENGTH)
+        {
+            throw new DomainException($"用户昵称长度不能超过 {MAX_NICK_NAME_LENGTH} 个字符");
+        }
+    }
+
+    private static void ValidateContact(string? email, string? phoneNumber)
+    {
+        if (email is { Length: > MAX_EMAIL_LENGTH })
+        {
+            throw new DomainException($"邮箱长度不能超过 {MAX_EMAIL_LENGTH} 个字符");
+        }
+        if (phoneNumber is { Length: > MAX_PHONE_LENGTH })
+        {
+            throw new DomainException($"手机号长度不能超过 {MAX_PHONE_LENGTH} 个字符");
+        }
     }
 }

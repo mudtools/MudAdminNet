@@ -1,0 +1,177 @@
+using Mediator;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using RuoYi.Api.Contracts.Dtos;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Api.Filters;
+using RuoYi.Application.Auth;
+using RuoYi.Application.System;
+using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Utils;
+
+namespace RuoYi.Api.Controllers.System;
+
+/// <summary>
+/// 用户控制器（对应源 SysUserController，/system/user 路由 1:1 复刻）。
+/// 契约：显式返回 R&lt;T&gt;；权限码与源 @SaCheckPermission 一致；
+/// 内置用户保护/数据范围/唯一性/角色岗位授权校验在 Application/Domain 层。
+/// </summary>
+[ApiController]
+[Route("system/user")]
+[Authorize]
+public sealed class SysUserController(IMediator mediator) : ControllerBase
+{
+    /// <summary>分页查询用户列表（GET /system/user/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("system:user:list")]
+    public async Task<R<PageResult<SysUserVo>>> List(
+        [FromQuery] SysUserBo user,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysUserPageQuery(page, user.UserId, user.UserIds, user.UserName,
+            user.NickName, user.Status, user.PhoneNumber, user.ExcludeUserIds, user.DeptId,
+            ParseDate(beginTime), ParseDate(endTime)), ct));
+
+    // TODO(export/import)：POST /system/user/export、/importData、/importTemplate 待 NPOI 映射层（docs §5.5）。
+
+    /// <summary>当前登录用户信息 + 角色 + 权限（GET /system/user/getInfo）</summary>
+    [HttpGet("getInfo")]
+    public async Task<R<UserInfoVo>> GetInfo(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetUserInfoQuery(), ct));
+
+    /// <summary>用户详情（GET /system/user/{userId}；含角色ID、可授角色、岗位）</summary>
+    [HttpGet("{userId:long}")]
+    [RequirePermission("system:user:query")]
+    public async Task<R<SysUserInfoVo>> GetInfo(long userId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysUserQuery(userId), ct));
+
+    /// <summary>新增用户（POST /system/user；部门数据范围 + 账号/手机/邮箱唯一）</summary>
+    [HttpPost]
+    [RequirePermission("system:user:add")]
+    public async Task<R<object?>> Add([FromBody] SysUserBo body, CancellationToken ct)
+    {
+        await mediator.Send(new AddSysUserCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改用户（PUT /system/user）</summary>
+    [HttpPut]
+    [RequirePermission("system:user:edit")]
+    public async Task<R<object?>> Edit([FromBody] SysUserBo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateSysUserCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>删除用户（DELETE /system/user/{userIds}，逗号分隔；不能删除自己/超管）</summary>
+    [HttpDelete("{userIds}")]
+    [RequirePermission("system:user:remove")]
+    public async Task<R<object?>> Remove([FromRoute] string userIds, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteSysUserCommand(ParseIds(userIds)), ct);
+        return R.Ok();
+    }
+
+    /// <summary>用户下拉选择（GET /system/user/optionselect；仅正常状态）</summary>
+    [HttpGet("optionselect")]
+    [RequirePermission("system:user:query")]
+    public async Task<R<IReadOnlyList<SysUserVo>>> Optionselect([FromQuery] long[]? userIds,
+        [FromQuery] long? deptId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysUserOptionsQuery(userIds, deptId), ct));
+
+    /// <summary>重置用户密码（PUT /system/user/resetPwd；源 @ApiEncrypt，加解密随中间件管道迁移）</summary>
+    [HttpPut("resetPwd")]
+    [RequirePermission("system:user:resetPwd")]
+    public async Task<R<object?>> ResetPwd([FromBody] SysUserBo body, CancellationToken ct)
+    {
+        await mediator.Send(new ResetSysUserPwdCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改用户状态（PUT /system/user/changeStatus）</summary>
+    [HttpPut("changeStatus")]
+    [RequirePermission("system:user:edit")]
+    public async Task<R<object?>> ChangeStatus([FromBody] SysUserBo body, CancellationToken ct)
+    {
+        await mediator.Send(new ChangeSysUserStatusCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>解锁用户（GET /system/user/unlock/{userId}；清空密码错误计数）</summary>
+    [HttpGet("unlock/{userId:long}")]
+    [RequirePermission("system:user:edit")]
+    public async Task<R<object?>> Unlock(long userId, CancellationToken ct)
+    {
+        await mediator.Send(new UnlockSysUserCommand(userId), ct);
+        return R.Ok();
+    }
+
+    /// <summary>用户授权角色回显（GET /system/user/authRole/{userId}）</summary>
+    [HttpGet("authRole/{userId:long}")]
+    [RequirePermission("system:user:query")]
+    public async Task<R<SysUserInfoVo>> AuthRole(long userId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysUserAuthRoleQuery(userId), ct));
+
+    /// <summary>用户授权角色（PUT /system/user/authRole?userId=&amp;roleIds=）</summary>
+    [HttpPut("authRole")]
+    [RequirePermission("system:user:edit")]
+    public async Task<R<object?>> InsertAuthRole([FromQuery] long userId, [FromQuery] long[]? roleIds,
+        CancellationToken ct)
+    {
+        await mediator.Send(new InsertSysUserAuthCommand(userId, roleIds ?? []), ct);
+        return R.Ok();
+    }
+
+    /// <summary>用户筛选用的部门树（GET /system/user/deptTree）</summary>
+    [HttpGet("deptTree")]
+    [RequirePermission("system:user:list")]
+    public async Task<R<IReadOnlyList<SysDeptTreeVo>>> DeptTree([FromQuery] SysDeptBo dept, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysDeptTreeQuery(dept.DeptId, dept.ParentId, dept.DeptName,
+            dept.DeptCategory, dept.Status, dept.BelongDeptId), ct));
+
+    /// <summary>查询指定部门下的全部用户（GET /system/user/list/dept/{deptId}）</summary>
+    [HttpGet("list/dept/{deptId:long}")]
+    [RequirePermission("system:user:list")]
+    public async Task<R<IReadOnlyList<SysUserVo>>> ListByDept(long deptId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysUserListByDeptQuery(deptId), ct));
+
+    // ── 个人中心（对应源 SysProfileController 的 /system/user/profile/*）───────────
+
+    /// <summary>个人中心信息（GET /system/user/profile）</summary>
+    [HttpGet("profile")]
+    public async Task<R<SysUserVo?>> Profile(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysUserProfileQuery(), ct));
+
+    /// <summary>修改个人资料（PUT /system/user/profile）</summary>
+    [HttpPut("profile")]
+    public async Task<R<object?>> UpdateProfile([FromBody] SysUserBo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateSysUserProfileCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改个人密码（PUT /system/user/profile/updatePwd；源 @ApiEncrypt）</summary>
+    [HttpPut("profile/updatePwd")]
+    public async Task<R<object?>> UpdatePwd([FromQuery] string? oldPassword, [FromQuery] string? newPassword,
+        CancellationToken ct)
+    {
+        await mediator.Send(new ChangeSysUserPwdCommand(oldPassword, newPassword), ct);
+        return R.Ok();
+    }
+
+    // TODO(avatar)：POST /system/user/profile/avatar 依赖 OSS 上传（P3 资源模块）。
+
+    /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
+    private static long[] ParseIds(string ids)
+        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+
+    /// <summary>解析前端 params[beginTime]/params[endTime]（先完整日期时间，再纯日期）</summary>
+    private static DateTime? ParseDate(string? text)
+        => string.IsNullOrWhiteSpace(text) ? null : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
+}

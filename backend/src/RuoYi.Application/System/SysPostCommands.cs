@@ -1,0 +1,107 @@
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Application.Behaviors;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Application.System;
+
+/// <summary>新增岗位（对应源 POST /system/post；名称/编码唯一校验）</summary>
+public sealed record AddSysPostCommand(SysPostBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改岗位（对应源 PUT /system/post；唯一校验 + 已分配用户禁止停用）</summary>
+public sealed record UpdateSysPostCommand(SysPostBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>删除岗位（对应源 DELETE /system/post/{postIds}；已分配岗位禁止删除）</summary>
+public sealed record DeleteSysPostCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>新增岗位 Handler：同部门名称唯一 → 编码唯一 → 聚合工厂（不变量在领域内）→ 持久化</summary>
+public sealed class AddSysPostCommandHandler(ISysPostRepository repository)
+    : ICommandHandler<AddSysPostCommand, object?>
+{
+    public async ValueTask<object?> Handle(AddSysPostCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        var deptId = body.DeptId ?? 0;
+
+        if (body.PostName is not null && await repository.ExistsByNameAsync(body.PostName, deptId, null, ct))
+        {
+            throw new ServiceException($"新增岗位'{body.PostName}'失败，岗位名称已存在");
+        }
+        if (body.PostCode is not null && await repository.ExistsByCodeAsync(body.PostCode, null, ct))
+        {
+            throw new ServiceException($"新增岗位'{body.PostName}'失败，岗位编码已存在");
+        }
+
+        var entity = SysPost.Create(deptId, body.PostCode, body.PostName, body.PostCategory,
+            body.PostSort ?? 0, body.Status, body.Remark);
+        await repository.AddAsync(entity, ct);
+        return null;
+    }
+}
+
+/// <summary>
+/// 修改岗位 Handler：唯一校验 → 停用前置校验（已分配用户不可停用）→ 加载聚合 → 领域行为更新。
+/// 校验顺序与源控制器一致（名称 → 编码 → 停用分配校验），错误文案逐字复刻。
+/// </summary>
+public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, ISysUserReader userReader)
+    : ICommandHandler<UpdateSysPostCommand, object?>
+{
+    public async ValueTask<object?> Handle(UpdateSysPostCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.PostId is not { } postId)
+        {
+            throw new ServiceException("岗位主键不能为空");
+        }
+
+        var deptId = body.DeptId ?? 0;
+        if (body.PostName is not null && await repository.ExistsByNameAsync(body.PostName, deptId, postId, ct))
+        {
+            throw new ServiceException($"修改岗位'{body.PostName}'失败，岗位名称已存在");
+        }
+        if (body.PostCode is not null && await repository.ExistsByCodeAsync(body.PostCode, postId, ct))
+        {
+            throw new ServiceException($"修改岗位'{body.PostName}'失败，岗位编码已存在");
+        }
+        if (body.Status == SystemConstants.DISABLE && await userReader.CountByPostAsync(postId, ct) > 0)
+        {
+            throw new ServiceException("该岗位下存在已分配用户，不能禁用!");
+        }
+
+        var entity = await repository.GetAsync(postId, ct) ?? throw new ServiceException("岗位不存在，无法修改");
+        entity.UpdateDetails(deptId, body.PostCode, body.PostName, body.PostCategory,
+            body.PostSort ?? entity.PostSort, body.Status, body.Remark);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException("操作失败");
+        }
+        return null;
+    }
+}
+
+/// <summary>删除岗位 Handler（对应源 deletePostByIds）：逐项校验已分配即中止，然后批量逻辑删除</summary>
+public sealed class DeleteSysPostCommandHandler(ISysPostRepository repository, ISysUserReader userReader)
+    : ICommandHandler<DeleteSysPostCommand, object?>
+{
+    public async ValueTask<object?> Handle(DeleteSysPostCommand command, CancellationToken ct)
+    {
+        if (command.Ids.Length == 0)
+        {
+            return null;
+        }
+
+        var list = await repository.GetByIdsAsync(command.Ids, ct);
+        foreach (var post in list)
+        {
+            if (await userReader.CountByPostAsync(post.PostId, ct) > 0)
+            {
+                throw new ServiceException($"{post.PostName}已分配，不能删除!");
+            }
+        }
+
+        await repository.DeleteAsync(command.Ids, ct);
+        return null;
+    }
+}

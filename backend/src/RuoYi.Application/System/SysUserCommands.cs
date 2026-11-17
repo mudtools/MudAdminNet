@@ -1,0 +1,388 @@
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Security;
+using RuoYi.Application.Behaviors;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Application.System;
+
+/// <summary>新增用户（对应源 POST /system/user；部门数据范围 + 账号/手机/邮箱唯一 + 角色岗位关联）</summary>
+public sealed record AddSysUserCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改用户（对应源 PUT /system/user；内置用户保护 + 数据范围 + 唯一 + 关联重建）</summary>
+public sealed record UpdateSysUserCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>删除用户（对应源 DELETE /system/user/{userIds}；不能删除自己/超管/越权数据）</summary>
+public sealed record DeleteSysUserCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>重置用户密码（对应源 PUT /system/user/resetPwd）</summary>
+public sealed record ResetSysUserPwdCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改用户状态（对应源 PUT /system/user/changeStatus）</summary>
+public sealed record ChangeSysUserStatusCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>用户授权角色（对应源 PUT /system/user/authRole；整体替换）</summary>
+public sealed record InsertSysUserAuthCommand(long UserId, long[] RoleIds) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>解锁用户（对应源 GET /system/user/unlock/{userId}；清空密码错误计数）</summary>
+public sealed record UnlockSysUserCommand(long UserId) : ICommand<object?>;
+
+/// <summary>修改个人资料（对应源 PUT /system/user/profile）</summary>
+public sealed record UpdateSysUserProfileCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改个人密码（对应源 PUT /system/user/profile/updatePwd）</summary>
+public sealed record ChangeSysUserPwdCommand(string? OldPassword, string? NewPassword) : ICommand<object?>;
+
+/// <summary>用户用例公共守卫（内置用户保护、数据范围、角色/岗位授权范围）</summary>
+internal static class SysUserGuards
+{
+    /// <summary>内置超级管理员用户不可编辑/删除（源 checkUserAllowed）</summary>
+    public static void EnsureAllowed(long? userId)
+    {
+        if (userId == SystemConstants.SUPER_ADMIN_USER_ID)
+        {
+            throw new ServiceException("不允许操作超级管理员用户");
+        }
+    }
+
+    /// <summary>数据范围校验（源 checkUserDataScope：超管放行，否则按可见行判定）</summary>
+    public static async Task EnsureDataScopeAsync(ISysUserRepository repository, ICurrentUser currentUser,
+        long? userId, CancellationToken ct)
+    {
+        if (userId is not { } id || currentUser.IsAdmin)
+        {
+            return;
+        }
+        if (!await repository.IsVisibleAsync(id, ct))
+        {
+            throw new ServiceException("没有权限访问用户数据！");
+        }
+    }
+
+    /// <summary>部门数据范围校验（源 deptService.checkDeptDataScope）</summary>
+    public static async Task EnsureDeptDataScopeAsync(ISysDeptRepository deptRepository, ICurrentUser currentUser,
+        long? deptId, CancellationToken ct)
+    {
+        if (deptId is not { } id || currentUser.IsAdmin)
+        {
+            return;
+        }
+        if (!await deptRepository.IsVisibleAsync(id, ct))
+        {
+            throw new ServiceException("没有权限访问部门数据！");
+        }
+    }
+
+    /// <summary>
+    /// 角色授权校验（源 insertUserRole）：非超管用户不可含超管角色；角色必须在当前用户数据范围内。
+    /// 返回过滤后的角色集合。
+    /// </summary>
+    public static async Task<long[]> FilterRolesAsync(ISysRoleRepository roleRepository, long? targetUserId,
+        long[]? roleIds, CancellationToken ct)
+    {
+        if (roleIds is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var roles = roleIds.Where(id => id > 0).Distinct().ToList();
+        if (targetUserId != SystemConstants.SUPER_ADMIN_USER_ID)
+        {
+            roles.Remove(SystemConstants.SUPER_ADMIN_ROLE_ID);
+        }
+        if (roles.Count == 0)
+        {
+            throw new ServiceException("不允许为普通用户分配超级管理员角色，请至少选择一个其他角色");
+        }
+        if (await roleRepository.CountVisibleAsync(roles, ct) != roles.Count)
+        {
+            throw new ServiceException("没有权限访问角色的数据");
+        }
+        return roles.ToArray();
+    }
+
+    /// <summary>岗位授权校验（源 insertUserPost：岗位数量须与可见数量一致）</summary>
+    public static async Task<long[]> EnsurePostsAsync(ISysPostReader postReader, long[]? postIds,
+        CancellationToken ct)
+    {
+        if (postIds is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var posts = postIds.Where(id => id > 0).Distinct().ToList();
+        if (await postReader.CountVisibleAsync(posts, ct) != posts.Count)
+        {
+            throw new ServiceException("没有权限访问岗位的数据");
+        }
+        return posts.ToArray();
+    }
+}
+
+/// <summary>
+/// 新增用户 Handler（校验顺序与源控制器一致：部门数据范围 → 账号 → 手机号 → 邮箱）：
+/// 密码 BCrypt 哈希后落库，随后写入岗位与角色关联。
+/// </summary>
+public sealed class AddSysUserCommandHandler(
+    ISysUserRepository repository,
+    ISysDeptRepository deptRepository,
+    ISysRoleRepository roleRepository,
+    ISysPostReader postReader,
+    IPasswordVerifier passwordVerifier,
+    ICurrentUser currentUser)
+    : ICommandHandler<AddSysUserCommand, object?>
+{
+    public async ValueTask<object?> Handle(AddSysUserCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, ct);
+
+        if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, null, ct))
+        {
+            throw new ServiceException($"新增用户'{body.UserName}'失败，登录账号已存在");
+        }
+        if (!string.IsNullOrEmpty(body.PhoneNumber) && await repository.ExistsByPhoneAsync(body.PhoneNumber!, null, ct))
+        {
+            throw new ServiceException($"新增用户'{body.UserName}'失败，手机号码已存在");
+        }
+        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, null, ct))
+        {
+            throw new ServiceException($"新增用户'{body.UserName}'失败，邮箱账号已存在");
+        }
+
+        var roles = await SysUserGuards.FilterRolesAsync(roleRepository, null, body.RoleIds, ct);
+        var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, ct);
+
+        var passwordHash = passwordVerifier.Hash(body.Password ?? string.Empty);
+        var entity = SysUser.Create(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
+            body.PhoneNumber, body.Gender, body.Avatar, passwordHash, body.Status, body.Remark);
+        await repository.AddAsync(entity, ct);
+
+        await repository.ReplacePostsAsync(entity.UserId, posts, ct);
+        await repository.ReplaceRolesAsync(entity.UserId, roles, ct);
+        return null;
+    }
+}
+
+/// <summary>
+/// 修改用户 Handler（源控制器顺序：内置保护 → 用户数据范围 → 部门数据范围 → 账号/手机/邮箱唯一）；
+/// 关联重建在前、主表更新在后（与源 updateUser 一致），更新 0 行即报错避免"关联已改主表未改"。
+/// </summary>
+public sealed class UpdateSysUserCommandHandler(
+    ISysUserRepository repository,
+    ISysDeptRepository deptRepository,
+    ISysRoleRepository roleRepository,
+    ISysPostReader postReader,
+    ICurrentUser currentUser)
+    : ICommandHandler<UpdateSysUserCommand, object?>
+{
+    public async ValueTask<object?> Handle(UpdateSysUserCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.UserId is not { } userId)
+        {
+            throw new ServiceException("用户主键不能为空");
+        }
+
+        SysUserGuards.EnsureAllowed(userId);
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, ct);
+        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, ct);
+
+        if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, userId, ct))
+        {
+            throw new ServiceException($"修改用户'{body.UserName}'失败，登录账号已存在");
+        }
+        if (!string.IsNullOrEmpty(body.PhoneNumber)
+            && await repository.ExistsByPhoneAsync(body.PhoneNumber!, userId, ct))
+        {
+            throw new ServiceException($"修改用户'{body.UserName}'失败，手机号码已存在");
+        }
+        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, userId, ct))
+        {
+            throw new ServiceException($"修改用户'{body.UserName}'失败，邮箱账号已存在");
+        }
+
+        var roles = await SysUserGuards.FilterRolesAsync(roleRepository, userId, body.RoleIds, ct);
+        var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, ct);
+
+        await repository.ReplaceRolesAsync(userId, roles, ct);
+        await repository.ReplacePostsAsync(userId, posts, ct);
+
+        var entity = await repository.GetAsync(userId, ct)
+                     ?? throw new ServiceException($"修改用户{body.UserName}信息失败");
+        entity.UpdateDetails(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
+            body.PhoneNumber, body.Gender, body.Avatar, body.Status, body.Remark);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException($"修改用户{body.UserName}信息失败");
+        }
+        return null;
+    }
+}
+
+/// <summary>删除用户 Handler（源 remove + deleteUserByIds：不能删除自己，逐项内置保护与数据范围校验）</summary>
+public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, ICurrentUser currentUser)
+    : ICommandHandler<DeleteSysUserCommand, object?>
+{
+    public async ValueTask<object?> Handle(DeleteSysUserCommand command, CancellationToken ct)
+    {
+        if (command.Ids.Length == 0)
+        {
+            return null;
+        }
+        if (currentUser.UserId is { } currentId && command.Ids.Contains(currentId))
+        {
+            throw new ServiceException("当前用户不能删除");
+        }
+
+        foreach (var userId in command.Ids)
+        {
+            SysUserGuards.EnsureAllowed(userId);
+            await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, ct);
+        }
+
+        await repository.DeleteLinksAsync(command.Ids, ct);
+        if (await repository.DeleteAsync(command.Ids, ct) < 1)
+        {
+            throw new ServiceException("删除用户失败!");
+        }
+        return null;
+    }
+}
+
+/// <summary>重置密码 Handler（源 resetPwd：内置保护 + 数据范围 + BCrypt 哈希）</summary>
+public sealed class ResetSysUserPwdCommandHandler(
+    ISysUserRepository repository,
+    IPasswordVerifier passwordVerifier,
+    ICurrentUser currentUser)
+    : ICommandHandler<ResetSysUserPwdCommand, object?>
+{
+    public async ValueTask<object?> Handle(ResetSysUserPwdCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.UserId is not { } userId)
+        {
+            throw new ServiceException("用户主键不能为空");
+        }
+
+        SysUserGuards.EnsureAllowed(userId);
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, ct);
+
+        var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
+        entity.ResetPassword(passwordVerifier.Hash(body.Password ?? string.Empty));
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException("操作失败");
+        }
+        return null;
+    }
+}
+
+/// <summary>修改用户状态 Handler（源 changeStatus）</summary>
+public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository repository, ICurrentUser currentUser)
+    : ICommandHandler<ChangeSysUserStatusCommand, object?>
+{
+    public async ValueTask<object?> Handle(ChangeSysUserStatusCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.UserId is not { } userId)
+        {
+            throw new ServiceException("用户主键不能为空");
+        }
+
+        SysUserGuards.EnsureAllowed(userId);
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, ct);
+
+        var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
+        entity.ChangeStatus(body.Status);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException("操作失败");
+        }
+        return null;
+    }
+}
+
+/// <summary>用户授权角色 Handler（源 insertUserAuth：数据范围校验后整体替换角色关联）</summary>
+public sealed class InsertSysUserAuthCommandHandler(
+    ISysUserRepository repository,
+    ISysRoleRepository roleRepository,
+    ICurrentUser currentUser)
+    : ICommandHandler<InsertSysUserAuthCommand, object?>
+{
+    public async ValueTask<object?> Handle(InsertSysUserAuthCommand command, CancellationToken ct)
+    {
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, command.UserId, ct);
+        var roles = await SysUserGuards.FilterRolesAsync(roleRepository, command.UserId, command.RoleIds, ct);
+        await repository.ReplaceRolesAsync(command.UserId, roles, ct);
+        return null;
+    }
+}
+
+/// <summary>解锁用户 Handler（源 unlock：清空 pwd_err_cnt:{userName}）</summary>
+public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, ICacheStore cache)
+    : ICommandHandler<UnlockSysUserCommand, object?>
+{
+    public async ValueTask<object?> Handle(UnlockSysUserCommand command, CancellationToken ct)
+    {
+        var entity = await repository.GetAsync(command.UserId, ct) ?? throw new ServiceException("用户不存在");
+        await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + entity.UserName, ct);
+        return null;
+    }
+}
+
+/// <summary>修改个人资料 Handler（源 updateUserProfile：仅当前登录用户）</summary>
+public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository repository, ICurrentUser currentUser)
+    : ICommandHandler<UpdateSysUserProfileCommand, object?>
+{
+    public async ValueTask<object?> Handle(UpdateSysUserProfileCommand command, CancellationToken ct)
+    {
+        var userId = currentUser.UserId ?? throw new NotLoginException();
+        var body = command.Body;
+
+        var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
+        entity.UpdateProfile(body.NickName, body.Avatar, body.PhoneNumber, body.Email, body.Gender);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException("修改个人信息异常，请联系管理员");
+        }
+        return null;
+    }
+}
+
+/// <summary>修改个人密码 Handler（源 updateUserPwd：旧密码校验 + 新旧不同 + BCrypt 落库）</summary>
+public sealed class ChangeSysUserPwdCommandHandler(
+    ISysUserRepository repository,
+    IPasswordVerifier passwordVerifier,
+    ICurrentUser currentUser)
+    : ICommandHandler<ChangeSysUserPwdCommand, object?>
+{
+    public async ValueTask<object?> Handle(ChangeSysUserPwdCommand command, CancellationToken ct)
+    {
+        var userId = currentUser.UserId ?? throw new NotLoginException();
+        var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
+
+        if (!passwordVerifier.Verify(entity.Password, command.OldPassword ?? string.Empty))
+        {
+            throw new ServiceException("修改密码失败，旧密码错误");
+        }
+        if (passwordVerifier.Verify(entity.Password, command.NewPassword ?? string.Empty))
+        {
+            throw new ServiceException("新密码不能与旧密码相同");
+        }
+
+        entity.ResetPassword(passwordVerifier.Hash(command.NewPassword ?? string.Empty));
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ServiceException("修改密码异常，请联系管理员");
+        }
+        return null;
+    }
+}

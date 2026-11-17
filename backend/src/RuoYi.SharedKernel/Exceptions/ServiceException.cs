@@ -29,6 +29,17 @@ public class ServiceException : Exception
     public string GetMessage() => Message;
 }
 
+/// <summary>
+/// 业务警告（对应源 R.warn → code 601）：操作被业务规则拒绝但不算错误，
+/// 前端按"警告"提示而非错误弹窗（如"默认部门,不允许删除"）。
+/// </summary>
+public class ServiceWarnException : ServiceException
+{
+    public ServiceWarnException(string message) : base(Domain.HttpStatus.WARN, message)
+    {
+    }
+}
+
 /// <summary>统一业务错误码约定（新增错误码须在契约回归中与源端 R 常量对齐）</summary>
 public static class ErrorCodes
 {

@@ -7,7 +7,13 @@
   `../docs/dotnet10-migration-plan.md` → `../docs/layering-refactor-plan.md`（分层/读写侧）→
   **`../docs/ddd-refactor-plan.md`（领域模型/领域事件/聚合约定）**。
 - 解决方案：`RuoYi.Net.slnx`（src / gateways / workers / hosts/RuoYi.AppHost / tests，含 ArchTests）。
-- 现状：骨架 + Auth/Demo 两个纵向切片已按新规范迁移；其余 51 个 Controller 待迁移。以源码与 csproj 为准。
+- 现状（2026-11-17，M2 进行中）：
+  - 已迁移纵向切片：Auth（登录/刷新/登出/getInfo）、Demo、system 的 **config / dict / dept / post / role / menu / user / notice**
+    与 monitor 的 **operlog / loginInfo**（含 getRouters、roleMenuTreeselect、authRole、角色 authUser*、个人中心）。
+  - 待迁移：`/system/client`、`/system/message`、`/system/oss*`、`/system/social`、`/monitor/online`、`/monitor/cache`、
+    Excel 导入导出（NPOI）、`/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`。
+  - 已知 TODO（源码内以 `TODO(...)` 标注）：Excel 导入导出、公告在线广播（推送通道）、API 加解密中间件、
+    操作日志中间件（`[OperLog]` 生产者）、在线用户/缓存监控（需缓存键枚举端口扩展）。
 
 ## Commands
 
