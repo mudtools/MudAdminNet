@@ -2,10 +2,12 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Storage;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.UnitTests;
@@ -59,6 +61,59 @@ public sealed class LocalOssStorageProviderTests : IDisposable
     }
 }
 
+/// <summary>OSS 配置用例测试（默认唯一性、key 唯一、领域默认值）。</summary>
+public class SysOssConfigCommandHandlerTests
+{
+    [Fact]
+    public void 新增配置应填充默认值()
+    {
+        var config = SysOssConfig.Create("minio", "ak", "sk", "ruoyi", null, null, "127.0.0.1:9000", null, null,
+            null, null, null, null);
+
+        Assert.Equal(string.Empty, config.Prefix);
+        Assert.Equal(string.Empty, config.Domain);
+        Assert.Equal(SystemConstants.NO, config.Status);
+        Assert.Equal(SystemConstants.NO, config.IsHttps);
+        Assert.False(config.IsDefault);
+    }
+
+    [Fact]
+    public async Task 切换默认配置应先把全部置非默认()
+    {
+        var config = SysOssConfig.Create("minio", "ak", "sk", "ruoyi", null, null, "127.0.0.1:9000",
+            SystemConstants.YES, null, SystemConstants.NO, null, null, null);
+        config.OssConfigId = 3;
+
+        var repository = Substitute.For<ISysOssConfigRepository>();
+        repository.GetAsync(3L, Arg.Any<CancellationToken>()).Returns(config);
+        repository.UpdateAsync(config, Arg.Any<CancellationToken>()).Returns(true);
+
+        var handler = new ChangeSysOssConfigStatusCommandHandler(repository);
+        await handler.Handle(new ChangeSysOssConfigStatusCommand(new SysOssConfigBo { OssConfigId = 3 }),
+            CancellationToken.None);
+
+        await repository.Received(1).SetAllStatusAsync(SystemConstants.NO, Arg.Any<CancellationToken>());
+        Assert.True(config.IsDefault);
+    }
+
+    [Fact]
+    public async Task 新增重复配置key应报错()
+    {
+        var repository = Substitute.For<ISysOssConfigRepository>();
+        repository.ExistsByKeyAsync("minio", null, Arg.Any<CancellationToken>()).Returns(true);
+
+        var handler = new AddSysOssConfigCommandHandler(repository);
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysOssConfigCommand(new SysOssConfigBo
+            {
+                ConfigKey = "minio",
+                BucketName = "ruoyi"
+            }), CancellationToken.None));
+
+        Assert.Contains("配置key已存在", ex.Message);
+    }
+}
+
 /// <summary>上传/删除用例测试（key 生成、服务商落库、存储清理）。</summary>
 public class SysOssCommandHandlerTests
 {
@@ -83,7 +138,10 @@ public class SysOssCommandHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(7L);
 
-        return (new UploadSysOssCommandHandler(provider, repository, currentUser), repository, provider, root);
+        var resolver = Substitute.For<IOssProviderResolver>();
+        resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
+
+        return (new UploadSysOssCommandHandler(resolver, repository, currentUser), repository, provider, root);
     }
 
     [Fact]
@@ -144,7 +202,10 @@ public class SysOssCommandHandlerTests
             repository.GetByIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
                 .Returns([new SysOss { OssId = 5, FileName = "k/file.txt", OriginalName = "file.txt" }]);
 
-            var handler = new DeleteSysOssCommandHandler(provider, repository);
+            var resolver = Substitute.For<IOssProviderResolver>();
+            resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
+
+            var handler = new DeleteSysOssCommandHandler(resolver, repository);
             await handler.Handle(new DeleteSysOssCommand([5]), CancellationToken.None);
 
             Assert.False(await provider.ExistsAsync("k/file.txt"));

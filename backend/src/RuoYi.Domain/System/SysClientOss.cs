@@ -288,11 +288,11 @@ public class SysOssConfig : LogicalDeleteEntity
     /// <summary>区域</summary>
     public string? Region { get; set; }
 
-    /// <summary>是否默认（0=是,1=否）</summary>
-    public string? IsDefault { get; set; }
+    /// <summary>桶权限类型（0=private 1=public 2=custom；对应列 access_policy）</summary>
+    public string? AccessPolicy { get; set; } = "1";
 
-    /// <summary>状态（0正常 1停用）</summary>
-    public string? Status { get; set; }
+    /// <summary>是否默认配置（Y=是,N=否；对应列 status）</summary>
+    public string? Status { get; set; } = SystemConstants.NO;
 
     /// <summary>扩展字段</summary>
     public string? Ext1 { get; set; }
@@ -302,6 +302,110 @@ public class SysOssConfig : LogicalDeleteEntity
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
+
+    /// <summary>是否为默认配置（源 status：Y=默认 N=非默认）</summary>
+    public bool IsDefault => Status == SystemConstants.YES;
+
+    /// <summary>
+    /// 新增配置（对应源 insertByBo）：配置 key 唯一由用例校验；
+    /// 前缀/域/扩展/备注空值统一落空串（源 updateByBo 的 set 空串语义）。
+    /// </summary>
+    public static SysOssConfig Create(string? configKey, string? accessKey, string? secretKey, string? bucketName,
+        string? prefix, string? domain, string? endpoint, string? isHttps, string? region, string? status,
+        string? ext1, string? ext2, string? remark)
+    {
+        if (string.IsNullOrWhiteSpace(configKey))
+        {
+            throw new DomainException("配置key不能为空");
+        }
+
+        return new SysOssConfig
+        {
+            ConfigKey = configKey,
+            AccessKey = accessKey,
+            SecretKey = secretKey,
+            BucketName = bucketName,
+            Prefix = prefix ?? string.Empty,
+            Domain = domain ?? string.Empty,
+            Endpoint = endpoint,
+            IsHttps = isHttps ?? SystemConstants.NO,
+            Region = region ?? string.Empty,
+            Status = status ?? SystemConstants.NO,
+            Ext1 = ext1 ?? string.Empty,
+            Ext2 = ext2 ?? string.Empty,
+            Remark = remark ?? string.Empty
+        };
+    }
+
+    /// <summary>修改配置（对应源 updateByBo；null 字段不参与变更）</summary>
+    public void UpdateDetails(string? configKey, string? accessKey, string? secretKey, string? bucketName,
+        string? prefix, string? domain, string? endpoint, string? isHttps, string? region, string? status,
+        string? ext1, string? ext2, string? remark)
+    {
+        if (configKey is not null && string.IsNullOrWhiteSpace(configKey))
+        {
+            throw new DomainException("配置key不能为空");
+        }
+
+        if (configKey is not null)
+        {
+            ConfigKey = configKey;
+        }
+        if (accessKey is not null)
+        {
+            AccessKey = accessKey;
+        }
+        if (secretKey is not null)
+        {
+            SecretKey = secretKey;
+        }
+        if (bucketName is not null)
+        {
+            BucketName = bucketName;
+        }
+        if (prefix is not null)
+        {
+            Prefix = prefix;
+        }
+        if (domain is not null)
+        {
+            Domain = domain;
+        }
+        if (endpoint is not null)
+        {
+            Endpoint = endpoint;
+        }
+        if (isHttps is not null)
+        {
+            IsHttps = isHttps;
+        }
+        if (region is not null)
+        {
+            Region = region;
+        }
+        if (status is not null)
+        {
+            Status = status;
+        }
+        if (ext1 is not null)
+        {
+            Ext1 = ext1;
+        }
+        if (ext2 is not null)
+        {
+            Ext2 = ext2;
+        }
+        if (remark is not null)
+        {
+            Remark = remark;
+        }
+    }
+
+    /// <summary>标记为默认/非默认（源 updateOssConfigStatus 的单条更新部分）</summary>
+    public void MarkDefault(bool isDefault)
+    {
+        Status = isDefault ? SystemConstants.YES : SystemConstants.NO;
+    }
 }
 
 /// <summary>社会化关系表（sys_social）</summary>

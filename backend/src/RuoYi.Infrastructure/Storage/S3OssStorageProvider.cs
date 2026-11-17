@@ -1,0 +1,109 @@
+using Amazon.Runtime;
+using Amazon.S3;
+using Amazon.S3.Model;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Infrastructure.Storage;
+
+/// <summary>
+/// S3 兼容对象存储实现（对应源 OssClient 的 S3 分支：MinIO/阿里云/腾讯云/七牛均走 S3 协议）。
+/// 关键点（docs §5.9/§7.3）：显式 ServiceURL + ForcePathStyle（MinIO 必需）、
+/// 关闭默认 checksum 计算（S3 兼容端点不接受 aws-chunked 校验头），URL 优先自定义域名。
+/// </summary>
+public sealed class S3OssStorageProvider : IOssStorageProvider, IDisposable
+{
+    private readonly AmazonS3Client _client;
+    private readonly string _bucket;
+    private readonly string _prefix;
+    private readonly string _scheme;
+    private readonly string _endpoint;
+    private readonly string? _domain;
+
+    public S3OssStorageProvider(SysOssConfig config)
+    {
+        ServiceName = config.ConfigKey ?? "s3";
+        _bucket = config.BucketName ?? string.Empty;
+        _prefix = string.IsNullOrEmpty(config.Prefix) ? string.Empty : config.Prefix.Trim('/') + "/";
+        _scheme = config.IsHttps == SystemConstants.YES ? "https" : "http";
+        _endpoint = config.Endpoint ?? string.Empty;
+        _domain = string.IsNullOrWhiteSpace(config.Domain) ? null : config.Domain!.TrimEnd('/');
+
+        var s3Config = new AmazonS3Config
+        {
+            ServiceURL = $"{_scheme}://{_endpoint}",
+            ForcePathStyle = true,
+            AuthenticationRegion = string.IsNullOrWhiteSpace(config.Region) ? "us-east-1" : config.Region,
+            RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED
+        };
+
+        _client = new AmazonS3Client(new BasicAWSCredentials(config.AccessKey ?? string.Empty,
+            config.SecretKey ?? string.Empty), s3Config);
+    }
+
+    public string ServiceName { get; }
+
+    public async Task<OssPutResult> PutAsync(Stream content, string key, string? contentType,
+        CancellationToken ct = default)
+    {
+        var objectKey = _prefix + key;
+        var request = new PutObjectRequest
+        {
+            BucketName = _bucket,
+            Key = objectKey,
+            InputStream = content,
+            AutoCloseStream = false,
+            DisablePayloadSigning = true
+        };
+        if (!string.IsNullOrEmpty(contentType))
+        {
+            request.ContentType = contentType;
+        }
+
+        var response = await _client.PutObjectAsync(request, ct);
+        return new OssPutResult(key, GetUrl(key), content.Length);
+    }
+
+    public async Task<OssGetResult> GetAsync(string key, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await _client.GetObjectAsync(_bucket, _prefix + key, ct);
+            using var buffer = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(buffer, ct);
+            return new OssGetResult(buffer.ToArray(), response.Headers.ContentType);
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return new OssGetResult(null, null);
+        }
+    }
+
+    public async Task DeleteAsync(string key, CancellationToken ct = default)
+        => await _client.DeleteObjectAsync(_bucket, _prefix + key, ct);
+
+    public async Task<bool> ExistsAsync(string key, CancellationToken ct = default)
+    {
+        try
+        {
+            await _client.GetObjectMetadataAsync(_bucket, _prefix + key, ct);
+            return true;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>URL：优先自定义域名，否则 {scheme}://{endpoint}/{bucket}/{key}（path-style）</summary>
+    public string GetUrl(string key)
+    {
+        var objectKey = _prefix + key;
+        return _domain is not null
+            ? $"{_domain}/{objectKey}"
+            : $"{_scheme}://{_endpoint}/{_bucket}/{objectKey}";
+    }
+
+    public void Dispose() => _client.Dispose();
+}

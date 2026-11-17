@@ -33,7 +33,7 @@ public sealed record DownloadSysOssQuery(long OssId) : IQuery<SysOssDownloadVo>;
 /// 存储实现由 IOssStorageProvider 决定（当前为本地磁盘；S3 多配置随后按 sys_oss_config 装配）。
 /// </summary>
 public sealed class UploadSysOssCommandHandler(
-    IOssStorageProvider provider,
+    IOssProviderResolver resolver,
     ISysOssRepository repository,
     ICurrentUser currentUser) : ICommandHandler<UploadSysOssCommand, SysOssUploadVo>
 {
@@ -44,6 +44,8 @@ public sealed class UploadSysOssCommandHandler(
             throw new ServiceException("上传文件不能为空");
         }
 
+        // 上传走默认配置（源 OssFactory.instance()）
+        var provider = await resolver.ResolveAsync(null, ct);
         var originalName = Path.GetFileName(command.OriginalName);
         var suffix = Path.GetExtension(originalName);
         var key = $"{DateTime.Now:yyyy/MM/dd}/{Guid.NewGuid():N}{suffix}";
@@ -72,8 +74,8 @@ public sealed class UploadSysOssCommandHandler(
     }
 }
 
-/// <summary>删除 Handler：先删存储对象（失败不阻断），再删记录</summary>
-public sealed class DeleteSysOssCommandHandler(IOssStorageProvider provider, ISysOssRepository repository)
+/// <summary>删除 Handler：按记录的服务商删除存储对象（失败不阻断），再删记录</summary>
+public sealed class DeleteSysOssCommandHandler(IOssProviderResolver resolver, ISysOssRepository repository)
     : ICommandHandler<DeleteSysOssCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysOssCommand command, CancellationToken ct)
@@ -88,6 +90,7 @@ public sealed class DeleteSysOssCommandHandler(IOssStorageProvider provider, ISy
         {
             try
             {
+                var provider = await resolver.ResolveAsync(entity.Service, ct);
                 await provider.DeleteAsync(entity.FileName, ct);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

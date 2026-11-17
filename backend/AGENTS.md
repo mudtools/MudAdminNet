@@ -14,11 +14,13 @@
   - Excel（§5.5）：`[ExcelColumn]` 映射层 + NPOI 导出/导入（`Application.Common.Ports.IExcelExporter/IExcelImporter`，
     实现见 `Infrastructure.Excel`）；已接入 user（export/importData/importTemplate）、role/post/config/dictType/dictData/
     notice/client、monitor operlog/loginInfo 共 9 个导出端点（导出复用各模块分页 Handler，含数据权限）。
-  - 对象存储（部分完成）：`IOssStorageProvider` 端口 + **本地磁盘实现**（含路径穿越防护）+ `sys_oss` 落库、
-    `/resource/oss/{list,listByIds,upload,download,remove}`、个人头像 `POST /system/user/profile/avatar`；
+  - 对象存储（已完成，未接实际端点验证）：`IOssStorageProvider` + 本地磁盘（默认/兜底）与 **S3 兼容实现**
+    （AWSSDK.S3 4.x，`ServiceURL/ForcePathStyle/RequestChecksumCalculation=WHEN_REQUIRED`）；
+    `IOssProviderResolver` 按 `sys_oss_config` 解析（status=Y 为默认，无配置回退 local；S3 客户端按配置指纹缓存）；
+    `/resource/oss/{list,listByIds,upload,download,remove}` + `/resource/oss/config/{list,detail,add,edit,changeStatus,remove}`
+    （changeStatus = 全部置 N 再把目标置 Y）+ 个人头像 `POST /system/user/profile/avatar`；
     `OSS_ID_TO_URL` 翻译已有（avatarUrl 自动点亮）；静态目录按 `Oss:RootPath/PublicBase` 映射。
-  - 待迁移：`/resource/oss/config`（sys_oss_config 多配置 CRUD + 默认 Y/N 切换）、S3 兼容存储（AWSSDK.S3 4.x）、
-    `/resource/sms|email`、`/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器。
+  - 待迁移：`/resource/sms|email`、`/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器。
   - 审计管道（已闭环）：`[OperLog("模块")]` 标注（类级=模块标题、写操作才记录）+ `OperLogMiddleware`
     （请求参数脱敏/截断、响应限量旁路、异常与耗时）→ `OperLogEvent` → `OperLogNotificationHandler` 落库；
     登录成功/失败由 `PasswordAuthStrategy` 发 `LoginInfoEvent` 落 `sys_login_info`。

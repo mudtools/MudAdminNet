@@ -78,8 +78,81 @@ public sealed class GetSysOssByIdsQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>下载 Handler（读侧含存储 IO）：读记录 → 读存储 → 组装文件名与内容类型</summary>
-public sealed class DownloadSysOssQueryHandler(IOssStorageProvider provider, ISysOssRepository repository)
+/// <summary>对象存储配置分页 Handler（对应源 queryPageList：默认 oss_config_id 升序）</summary>
+public sealed class GetSysOssConfigPageQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetSysOssConfigPageQuery, PageResult<SysOssConfigVo>>
+{
+    public async ValueTask<PageResult<SysOssConfigVo>> Handle(GetSysOssConfigPageQuery query, CancellationToken ct)
+    {
+        var select = fsql.Select<SysOssConfig>()
+            .WhereIf(!string.IsNullOrEmpty(query.ConfigKey), a => a.ConfigKey == query.ConfigKey)
+            .WhereIf(!string.IsNullOrEmpty(query.BucketName), a => a.BucketName!.Contains(query.BucketName!))
+            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status);
+
+        var pageRequest = PageRequest.Of(query.Page);
+        var total = await select.CountAsync(ct);
+
+        var entities = await select.OrderBy(a => a.OssConfigId)
+            .Page(pageRequest.PageNum, pageRequest.PageSize)
+            .ToListAsync(ct);
+
+        return PageResult<SysOssConfigVo>.Build(entities.Select(Map).ToList(), total);
+    }
+
+    private static SysOssConfigVo Map(SysOssConfig a) => new()
+    {
+        OssConfigId = a.OssConfigId,
+        ConfigKey = a.ConfigKey,
+        AccessKey = a.AccessKey,
+        SecretKey = a.SecretKey,
+        BucketName = a.BucketName,
+        Prefix = a.Prefix,
+        Domain = a.Domain,
+        Endpoint = a.Endpoint,
+        IsHttps = a.IsHttps,
+        Region = a.Region,
+        Status = a.Status,
+        AccessPolicy = a.AccessPolicy,
+        Ext1 = a.Ext1,
+        Ext2 = a.Ext2,
+        Remark = a.Remark
+    };
+}
+
+/// <summary>对象存储配置详情 Handler（对应源 queryById）</summary>
+public sealed class GetSysOssConfigQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysOssConfigQuery, SysOssConfigVo?>
+{
+    public async ValueTask<SysOssConfigVo?> Handle(GetSysOssConfigQuery query, CancellationToken ct)
+    {
+        var entity = await fsql.Select<SysOssConfig>()
+            .Where(a => a.OssConfigId == query.OssConfigId)
+            .FirstAsync(ct);
+
+        return entity is null
+            ? null
+            : new SysOssConfigVo
+            {
+                OssConfigId = entity.OssConfigId,
+                ConfigKey = entity.ConfigKey,
+                AccessKey = entity.AccessKey,
+                SecretKey = entity.SecretKey,
+                BucketName = entity.BucketName,
+                Prefix = entity.Prefix,
+                Domain = entity.Domain,
+                Endpoint = entity.Endpoint,
+                IsHttps = entity.IsHttps,
+                Region = entity.Region,
+                Status = entity.Status,
+                AccessPolicy = entity.AccessPolicy,
+                Ext1 = entity.Ext1,
+                Ext2 = entity.Ext2,
+                Remark = entity.Remark
+            };
+    }
+}
+
+/// <summary>下载 Handler（读侧含存储 IO）：读记录 → 按记录服务商读存储 → 组装文件名与内容类型</summary>
+public sealed class DownloadSysOssQueryHandler(IOssProviderResolver resolver, ISysOssRepository repository)
     : IQueryHandler<DownloadSysOssQuery, SysOssDownloadVo>
 {
     public async ValueTask<SysOssDownloadVo> Handle(DownloadSysOssQuery query, CancellationToken ct)
@@ -87,6 +160,7 @@ public sealed class DownloadSysOssQueryHandler(IOssStorageProvider provider, ISy
         var entity = await repository.GetAsync(query.OssId, ct)
                      ?? throw new ServiceException("文件不存在或已被删除");
 
+        var provider = await resolver.ResolveAsync(entity.Service, ct);
         var result = await provider.GetAsync(entity.FileName, ct);
         if (result.Content is null)
         {

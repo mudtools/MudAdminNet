@@ -91,9 +91,12 @@ public static class InfrastructureExtensions
         services.AddScoped<ISysClientRepository, SysClientRepository>();
         services.AddScoped<ISysOssRepository, SysOssRepository>();
 
-        // 7.1) 对象存储（当前为本地磁盘实现；S3 兼容存储按 sys_oss_config 多配置装配为后续工作包）
+        // 7.1) 对象存储：本地磁盘兜底 + 按 sys_oss_config 解析 S3 兼容配置
         services.Configure<Storage.OssOptions>(configuration.GetSection("Oss"));
-        services.AddSingleton<IOssStorageProvider, Storage.LocalOssStorageProvider>();
+        services.AddSingleton<Storage.LocalOssStorageProvider>();
+        services.AddSingleton<IOssStorageProvider>(sp => sp.GetRequiredService<Storage.LocalOssStorageProvider>());
+        services.AddScoped<IOssProviderResolver, Storage.OssProviderResolver>();
+        services.AddScoped<ISysOssConfigRepository, SysOssConfigRepository>();
         // 读侧端口与写仓储分离：缓存回填/字典服务只读 VO，不触碰写仓储
         services.AddScoped<ISysDictDataReader, ReadModels.System.SysDictDataReader>();
         // 校验型读侧端口（子部门/用户/岗位关联计数），供部门与岗位用例使用

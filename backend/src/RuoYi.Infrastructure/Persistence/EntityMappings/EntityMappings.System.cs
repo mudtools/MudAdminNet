@@ -341,7 +341,7 @@ public static partial class EntityMappings
         });
 
         // ── OSS 配置 ─────────────────────────────────────────
-        Map<SysOssConfig>(fsql, "sys_oss_config", ["DomainEvents"], a =>
+        Map<SysOssConfig>(fsql, "sys_oss_config", ["IsDefault", "DomainEvents"], a =>
         {
             a.Property(p => p.OssConfigId).Name("oss_config_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ConfigKey).Name("config_key").IsNullable(true).StringLength(50).Position(2);
@@ -353,7 +353,7 @@ public static partial class EntityMappings
             a.Property(p => p.Endpoint).Name("endpoint").IsNullable(true).StringLength(255).Position(8);
             a.Property(p => p.IsHttps).Name("is_https").IsNullable(true).StringLength(1).Position(9);
             a.Property(p => p.Region).Name("region").IsNullable(true).StringLength(255).Position(10);
-            a.Property(p => p.IsDefault).Name("is_default").IsNullable(true).StringLength(1).Position(11);
+            a.Property(p => p.AccessPolicy).Name("access_policy").IsNullable(true).StringLength(1).Position(11);
             a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(12);
             a.Property(p => p.Ext1).Name("ext1").IsNullable(true).StringLength(255).Position(13);
             a.Property(p => p.Ext2).Name("ext2").IsNullable(true).StringLength(255).Position(14);
