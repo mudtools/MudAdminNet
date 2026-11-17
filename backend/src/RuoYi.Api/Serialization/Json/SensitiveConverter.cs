@@ -45,7 +45,7 @@ public sealed class SensitiveConverter(SensitiveAttribute attribute) : JsonConve
 
     private bool ShouldMask()
     {
-        if (attribute.Perms is null)
+        if (attribute.Perms is null && attribute.RoleKey is null)
         {
             return true;
         }
@@ -55,7 +55,16 @@ public sealed class SensitiveConverter(SensitiveAttribute attribute) : JsonConve
         {
             return true;
         }
-        return !user.IsSuperAdmin
-               && !PermissionChecker.HasAnyPermission(user.MenuPermission, [attribute.Perms]);
+        if (user.IsSuperAdmin)
+        {
+            return false;
+        }
+
+        // 源 SensitiveService：roleKey 或 perms 命中任一即免脱敏
+        var byRole = attribute.RoleKey is not null
+                     && PermissionChecker.HasAnyRole(user.RolePermission, [attribute.RoleKey]);
+        var byPerm = attribute.Perms is not null
+                     && PermissionChecker.HasAnyPermission(user.MenuPermission, [attribute.Perms]);
+        return !byRole && !byPerm;
     }
 }

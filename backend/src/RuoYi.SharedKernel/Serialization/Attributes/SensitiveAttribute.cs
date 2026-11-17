@@ -45,4 +45,10 @@ public sealed class SensitiveAttribute(SensitiveType type) : Attribute
     /// 当前登录用户持有该权限（或超管）时输出原值，否则脱敏。
     /// </summary>
     public string? Perms { get; set; }
+
+    /// <summary>
+    /// 免脱敏角色（对应源 @Sensitive(roleKey = "common")）：持有该角色即免脱敏；
+    /// 与 <see cref="Perms"/> 同时声明时为「或」关系（源 SensitiveService 语义）。
+    /// </summary>
+    public string? RoleKey { get; set; }
 }
