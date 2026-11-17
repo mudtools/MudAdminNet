@@ -24,8 +24,11 @@ public static class CacheConstants
     /// <summary>系统配置缓存</summary>
     public const string SYS_CONFIG_KEY = "sys_config:";
 
-    /// <summary>字典缓存</summary>
+    /// <summary>字典数据缓存（key = sys_dict:{dictType}，对应源 CacheNames.SYS_DICT）</summary>
     public const string SYS_DICT_KEY = "sys_dict:";
+
+    /// <summary>字典类型缓存（key = sys_dict_type:{dictType}，对应源 CacheNames.SYS_DICT_TYPE）</summary>
+    public const string SYS_DICT_TYPE_KEY = "sys_dict_type:";
 
     /// <summary>OSS 配置缓存</summary>
     public const string SYS_OSS_KEY = "sys_oss:";

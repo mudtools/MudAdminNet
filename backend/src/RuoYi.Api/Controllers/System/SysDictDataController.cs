@@ -1,0 +1,80 @@
+using Mediator;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Api.Filters;
+using RuoYi.Application.System;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Api.Controllers.System;
+
+/// <summary>
+/// 字典数据控制器（对应源 SysDictDataController，/system/dict/data 路由 1:1 复刻）。
+/// 契约：显式返回 R&lt;T&gt;（code/msg/data）；权限码与源 @SaCheckPermission 一致；
+/// 校验/唯一性在 Application/Domain 层，控制器只做绑定与转发。
+/// </summary>
+[ApiController]
+[Route("system/dict/data")]
+[Authorize]
+public sealed class SysDictDataController(IMediator mediator) : ControllerBase
+{
+    /// <summary>分页查询字典数据列表（GET /system/dict/data/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("system:dict:list")]
+    public async Task<R<PageResult<SysDictDataVo>>> List(
+        [FromQuery] int? dictSort,
+        [FromQuery] string? dictLabel,
+        [FromQuery] string? dictType,
+        [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysDictDataPageQuery(page, dictSort, dictLabel, dictType), ct));
+
+    // TODO(export)：POST /system/dict/data/export（@Log EXPORT + Excel 二进流）待 NPOI 映射层
+    // （docs §5.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
+
+    /// <summary>根据字典编码获取字典数据详细信息（GET /system/dict/data/{dictCode}）</summary>
+    [HttpGet("{dictCode:long}")]
+    [RequirePermission("system:dict:query")]
+    public async Task<R<SysDictDataVo?>> GetInfo(long dictCode, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysDictDataQuery(dictCode), ct));
+
+    /// <summary>
+    /// 根据字典类型查询字典数据信息（GET /system/dict/data/type/{dictType}；源端无权限注解，
+    /// 缓存优先 sys_dict:{type}，未命中查询并回填；无数据返回空列表）。
+    /// </summary>
+    [HttpGet("type/{dictType}")]
+    public async Task<R<IReadOnlyList<SysDictDataVo>>> DictType(string dictType, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetDictDataByTypeQuery(dictType), ct));
+
+    /// <summary>新增字典数据（POST /system/dict/data；唯一校验 + 按 type 回填缓存）</summary>
+    [HttpPost]
+    [RequirePermission("system:dict:add")]
+    public async Task<R<object?>> Add([FromBody] SysDictDataBo body, CancellationToken ct)
+    {
+        await mediator.Send(new AddSysDictDataCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>修改字典数据（PUT /system/dict/data；唯一校验 + 按 type 回填缓存）</summary>
+    [HttpPut]
+    [RequirePermission("system:dict:edit")]
+    public async Task<R<object?>> Edit([FromBody] SysDictDataBo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateSysDictDataCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>删除字典数据（DELETE /system/dict/data/{dictCodes}，逗号分隔；逐项失效 type 缓存）</summary>
+    [HttpDelete("{dictCodes}")]
+    [RequirePermission("system:dict:remove")]
+    public async Task<R<object?>> Remove([FromRoute] string dictCodes, CancellationToken ct)
+    {
+        var ids = dictCodes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+        await mediator.Send(new DeleteSysDictDataCommand(ids), ct);
+        return R.Ok();
+    }
+}

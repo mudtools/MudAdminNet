@@ -13,8 +13,9 @@ public static class ApplicationExtensions
 {
     public static IServiceCollection AddRuoYiApplication(this IServiceCollection services)
     {
-        // 用例级校验：Handler 前执行（管道顺序 Validation(中间件/Validator) → Transaction → Handler）
+        // 用例级校验：Handler 前执行（管道顺序 Validation → Transaction → Handler；先注册者为外层）
         services.AddValidatorsFromAssembly(typeof(ApplicationExtensions).Assembly);
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
         // 事务管道
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));

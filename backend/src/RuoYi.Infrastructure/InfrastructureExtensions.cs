@@ -1,8 +1,11 @@
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Security;
+using RuoYi.Application.System;
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Domain.Demo;
+using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Caching;
 using RuoYi.Infrastructure.Identity;
 using RuoYi.Infrastructure.Persistence;
@@ -66,6 +69,14 @@ public static class InfrastructureExtensions
         services.AddScoped<DbSession>();
         services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();
         services.AddScoped<ITestDemoRepository, TestDemoRepository>();
+        services.AddScoped<ISysConfigRepository, SysConfigRepository>();
+        services.AddScoped<ISysDictTypeRepository, SysDictTypeRepository>();
+        services.AddScoped<ISysDictDataRepository, SysDictDataRepository>();
+        // 读侧端口与写仓储分离：缓存回填/字典服务只读 VO，不触碰写仓储
+        services.AddScoped<ISysDictDataReader, ReadModels.System.SysDictDataReader>();
+
+        // 7.1) 通用字典服务（缓存优先读路径；缓存写/失效由字典 CRUD 用例负责）
+        services.AddScoped<IDictService, Dictionaries.DictService>();
 
         // 8) 序列化支撑：翻译服务（数据源）+ 字段加密
         services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));

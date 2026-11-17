@@ -19,6 +19,9 @@ public interface ICacheStore
     /// <summary>删除</summary>
     Task<bool> RemoveAsync(string key, CancellationToken ct = default);
 
+    /// <summary>按模式删除（Redis SCAN+DEL；对应源 CacheUtils.clear(cacheNames) 的批量清空语义）</summary>
+    Task RemoveByPatternAsync(string pattern, CancellationToken ct = default);
+
     /// <summary>是否存在</summary>
     Task<bool> ExistsAsync(string key, CancellationToken ct = default);
 

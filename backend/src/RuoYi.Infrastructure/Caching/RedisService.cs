@@ -61,6 +61,16 @@ public sealed class RedisService : ICacheStore, IDistributedLock, IAtomicScript
     public Task<bool> RemoveAsync(string key, CancellationToken ct = default)
         => Database.KeyDeleteAsync(key).WaitAsync(ct);
 
+    public async Task RemoveByPatternAsync(string pattern, CancellationToken ct = default)
+    {
+        // SCAN 逐批匹配并删除（避免 KEYS 阻塞；对应源 CacheUtils.clear(SYS_CONFIG/SYS_DICT) 语义）
+        var server = _connection.GetServer(_connection.GetEndPoints().First());
+        await foreach (var key in server.KeysAsync(_database, pattern: pattern, pageSize: 200).WithCancellation(ct))
+        {
+            await Database.KeyDeleteAsync(key).WaitAsync(ct);
+        }
+    }
+
     public Task<bool> ExistsAsync(string key, CancellationToken ct = default)
         => Database.KeyExistsAsync(key).WaitAsync(ct);
 

@@ -73,6 +73,9 @@ Api ──► Application ──► Domain ──► SharedKernel
 ## 读写侧与端口
 
 - 写：`Application/{模块}/XxxCommands.cs`，Handler 只依赖端口；写命令必须实现 `ITransactionalCommand`（只有标记的命令开事务）。
+- **读写端口分离**：展示/缓存回填类读取用 `ISysXxxReader`（Application 定义、ReadModels 实现、直出 VO）；
+  写仓储只做聚合加载/保存，**禁止**在仓储里实现跨聚合批量更新（如字典类型改名级联）——那类编排放在用例里，
+  逐条加载聚合 → 调用领域行为 → 保存。
 - 读：Query 定义在 `Application/{模块}/XxxQueries.cs`（仅 record），实现必须在 `Infrastructure/ReadModels/{模块}/`（可 FreeSql `ISelect`→DTO 直出）。
 - Application 内不得出现 `IQueryHandler` 实现、`IFreeSql`/`ISelect<>`/`IBaseRepository<>`（含签名）。
 - DTO：`Contracts/Dtos`（Vo/Bo）、`Contracts/Models`（LoginUser/RoleDto/PostDto）；Controller 不返回 Application/Infrastructure 内部类型。

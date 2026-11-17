@@ -198,7 +198,7 @@ public static partial class EntityMappings
         });
 
         // ── 参数 ─────────────────────────────────────────────
-        Map<SysConfig>(fsql, "sys_config", ["DomainEvents"], a =>
+        Map<SysConfig>(fsql, "sys_config", ["IsBuiltIn", "DomainEvents"], a =>
         {
             a.Property(p => p.ConfigId).Name("config_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ConfigName).Name("config_name").IsNullable(true).StringLength(100).Position(2);
