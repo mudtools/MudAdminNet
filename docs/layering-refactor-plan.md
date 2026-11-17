@@ -176,12 +176,37 @@ dotnet test tests\RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 | 大量文件移动导致评审噪声 | 本次一次性完成；后续模块按第 3 节模板新增文件，不再移动 |
 | FreeSql 事务语义与源端 Spring `@Transactional` 差异 | PoC 阶段写命令多为单语句；多语句场景走 `IUnitOfWork`，并由集成测试覆盖回滚 |
 
-## 10. 后续模块迁移检查表（复制到每个模块的 PR）
+## 11. 持久化边界与拆分就绪（2026-11-17）
+
+当前保持单 `RuoYi.Infrastructure`，但把 `Persistence/` 当作"预备项目"治理，不做提前拆分：
+
+- **边界**：`Persistence/*` 只能依赖 Domain/Contracts/SharedKernel/FreeSql，不得依赖 `Identity`、`Notifications`、
+  `Serialization`、`ReadModels`、ASP.NET Core（ArchTests `持久化层不得依赖身份通知与序列化` 强制）。
+- **当前用户**：环境值 `CurrentUserAmbient` 收口到 Contracts（认证管道写、中间件清、审计 AOP 读），
+  Persistence 不再引用 `Identity.CurrentUserAccessor`。
+- **实体映射**：每个模块声明 `IPersistenceModule`（`Persistence/Modules/{模块}PersistenceModule.cs`），
+  `EntityModelMapper` 只合并模块清单并注入命名/主键规则；ArchTests `所有领域实体必须注册持久化模块` 兜底。
+
+**拆分触发条件（命中任一）**：宿主只需要存储层；出现第二种数据访问技术（读写分离/Dapper/ES 读模型）；
+实体 ≥25 且 Persistence ≥2000 行；≥2 个团队并行改持久化；单工程完整构建 >30s。
+
+**平移步骤（预计 <0.5 天）**
+
+1. 新建 `RuoYi.Persistence`，整体迁移 `Persistence/`（Modules/Repositories/UnitOfWork/DataPermission/DbSession/
+   FreeSqlConfigurator/EntityModelMapper/SnowflakeId）；
+2. 抽出 `AddRuoYiPersistence(configuration, postBuild)`：把 `AddRuoYiFreeSql`、`DbSession`、`IUnitOfWork`、仓储注册移入；
+3. `RuoYi.Infrastructure` 引用 `RuoYi.Persistence`；宿主显式调用 `AddRuoYiPersistence` + `AddRuoYiInfrastructure`；
+4. 更新 Api/Worker 引用，ArchTests 改为项目级规则（禁止 Persistence 引用 Infrastructure 程序集）；
+5. ReadModels 归属二选一：跟随 Persistence（继续依赖 Application 的 Query 定义）；或独立 `RuoYi.ReadModels`
+   （当读侧要换成 ES/Dapper 等异构实现时选它）。
+
+## 12. 后续模块迁移检查表（复制到每个模块的 PR）
 
 - [ ] DTO 在 `Contracts/Dtos/{Module}`，Controller 不返回 Application/Infrastructure 类型
 - [ ] Command 定义与 Handler 在 `Application/{Module}`，Handler 只依赖端口
 - [ ] Query 定义在 `Application/{Module}`，Handler 在 `Infrastructure/ReadModels/{Module}`
 - [ ] 仓储端口在 Domain，实现在 Infrastructure，签名无 ORM 类型
+- [ ] 新实体已在 `Persistence/Modules/{模块}PersistenceModule` 登记（ArchTests 会校验）
 - [ ] 数据权限通过 `DataPermissionExtensions`（Infrastructure）在 ISelect 上应用
 - [ ] 新增 ArchTests 规则未触发；新增单测覆盖权限/软删/分页
 - [ ] 若新增第三方包，先判断归属层，再更新 `Directory.Packages.props`

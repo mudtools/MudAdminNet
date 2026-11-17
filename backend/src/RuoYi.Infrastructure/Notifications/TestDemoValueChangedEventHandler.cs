@@ -1,9 +1,9 @@
 using FreeSql;
 using Mediator;
 using Microsoft.Extensions.Logging;
+using RuoYi.Api.Contracts.Context;
 using RuoYi.Domain.Demo;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Identity;
 
 namespace RuoYi.Infrastructure.Notifications;
 
@@ -18,7 +18,7 @@ public sealed class TestDemoValueChangedEventHandler(
 {
     public async ValueTask Handle(TestDemoValueChangedEvent notification, CancellationToken cancellationToken)
     {
-        var ambient = CurrentUserAccessor.AmbientUser;
+        var ambient = CurrentUserAmbient.Current;
         logger.LogInformation("测试单表值变更：id={Id} old={OldValue} new={NewValue}",
             notification.Id, notification.OldValue, notification.NewValue);
 

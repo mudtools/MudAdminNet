@@ -1,7 +1,10 @@
 using FreeSql;
 using FreeSql.Aop;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using RuoYi.Api.Contracts.Context;
 using RuoYi.Domain.Common;
+using RuoYi.Infrastructure.Persistence.Modules;
 using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Infrastructure.Persistence;
@@ -32,6 +35,12 @@ public static class FreeSqlConfigurator
         var options = new FreeSqlOptions();
         configure?.Invoke(options);
 
+        // 3.5) 内置模块的实体映射清单（新模块可用 services.AddPersistenceModule<T>() 追加，
+        //      无需修改中心化清单，也为持久化独立成项目预留接缝）
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPersistenceModule, SystemPersistenceModule>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPersistenceModule, DemoPersistenceModule>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPersistenceModule, GenPersistenceModule>());
+
         // 延迟构建（首个使用者触发）：确保 postBuild（如加密字段 AOP）可解析容器内全部已注册服务
         services.AddSingleton<IFreeSql>(sp =>
         {
@@ -54,8 +63,8 @@ public static class FreeSqlConfigurator
                 .UseNoneCommandParameter(true)
                 .Build();
 
-            // 1) 实体映射（表名/主键事件注入 + 无 DB 元数据预热）
-            EntityModelMapper.RegisterAll(fsql);
+            // 1) 实体映射（模块清单合并 + 表名/主键事件注入 + 无 DB 元数据预热）
+            EntityModelMapper.RegisterAll(fsql, sp.GetServices<IPersistenceModule>());
 
             // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
             fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
@@ -87,8 +96,9 @@ public static class AuditAop
         fsql.Aop.AuditValue += (_, e) =>
         {
             var now = DateTime.Now;
-            // AOP 是进程级回调，无法按请求注入 ICurrentUser；此处读取 ambient 值属受控例外
-            var ambient = RuoYi.Infrastructure.Identity.CurrentUserAccessor.AmbientUser;
+            // AOP 是进程级回调，无法按请求注入 ICurrentUser；读取契约层环境值属受控例外
+            // （环境值定义在 Contracts，避免持久化层依赖 Identity）
+            var ambient = CurrentUserAmbient.Current;
             var userId = ambient?.UserId;
             var deptId = ambient?.DeptId;
 

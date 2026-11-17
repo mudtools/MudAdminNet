@@ -155,6 +155,56 @@ public class DependencyTests
         Assert.Empty(missing);
     }
 
+    /// <summary>
+    /// 持久化层边界（拆分就绪）：Persistence 只能依赖 Domain/Contracts/SharedKernel/FreeSql，
+    /// 不得依赖 Identity / Notifications / Serialization —— 保证未来可整体平移为独立程序集。
+    /// </summary>
+    [Fact]
+    public void 持久化层不得依赖身份通知与序列化()
+    {
+        var result = Types.InAssembly(Infrastructure)
+            .That().ResideInNamespaceMatching("^RuoYi\\.Infrastructure\\.Persistence")
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "RuoYi.Infrastructure.Identity",
+                "RuoYi.Infrastructure.Notifications",
+                "RuoYi.Infrastructure.Serialization",
+                "RuoYi.Infrastructure.ReadModels",
+                "Microsoft.AspNetCore")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>
+    /// 实体映射完整性：Domain 中的实体必须被某个 IPersistenceModule 登记，
+    /// 避免"新增实体忘记注册映射"导致的运行期表名/主键推断错误。
+    /// </summary>
+    [Fact]
+    public void 所有领域实体必须注册持久化模块()
+    {
+        var moduleTypes = Infrastructure.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false }
+                        && typeof(RuoYi.Infrastructure.Persistence.IPersistenceModule).IsAssignableFrom(t))
+            .ToList();
+
+        var registered = moduleTypes
+            .Select(t => (RuoYi.Infrastructure.Persistence.IPersistenceModule)Activator.CreateInstance(t)!)
+            .SelectMany(m => m.Entities)
+            .ToHashSet();
+
+        var domainEntities = Domain.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false })
+            .Where(t => t.Namespace is not null
+                        && t.Namespace.StartsWith("RuoYi.Domain.", StringComparison.Ordinal)
+                        && !t.Namespace.StartsWith("RuoYi.Domain.Common", StringComparison.Ordinal))
+            .Where(t => !typeof(RuoYi.Domain.Common.IDomainEvent).IsAssignableFrom(t))
+            .ToList();
+
+        var missing = domainEntities.Where(e => !registered.Contains(e)).Select(e => e.Name).ToList();
+        Assert.Empty(missing);
+    }
+
     /// <summary>基础设施层：后端适配器，不得依赖 MVC 过滤器/Builder 等宿主类型</summary>
     [Fact]
     public void 基础设施层不得依赖MVC与宿主管道()

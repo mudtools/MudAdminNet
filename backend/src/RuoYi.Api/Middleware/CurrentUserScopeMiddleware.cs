@@ -1,4 +1,4 @@
-using RuoYi.Infrastructure.Identity;
+using RuoYi.Api.Contracts.Context;
 
 namespace RuoYi.Api.Middleware;
 
@@ -18,7 +18,7 @@ public sealed class CurrentUserScopeMiddleware(RequestDelegate next)
         }
         finally
         {
-            CurrentUserAccessor.Clear();
+            CurrentUserAmbient.Clear();
         }
     }
 }

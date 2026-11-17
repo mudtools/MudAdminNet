@@ -94,8 +94,8 @@ public static class AuthenticationExtensions
                             loginUser.ClientKey = tokenClientId;
                         }
 
-                        // 会话加载成功 → 注入请求级当前用户上下文
-                        CurrentUserAccessor.Set(loginUser);
+                        // 会话加载成功 → 注入请求级当前用户环境值（契约层，AOP/持久化层只读契约）
+                        CurrentUserAmbient.Set(loginUser);
                     },
 
                     OnChallenge = async context =>
@@ -144,5 +144,5 @@ public static class AuthenticationExtensions
                 : token);
 
     /// <summary>读取当前登录用户（调试/诊断用；业务代码请注入 ICurrentUser）</summary>
-    public static LoginUser? GetLoginUser(this HttpContext context) => CurrentUserAccessor.AmbientUser;
+    public static LoginUser? GetLoginUser(this HttpContext context) => CurrentUserAmbient.Current;
 }

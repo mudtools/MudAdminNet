@@ -59,6 +59,16 @@ Api ──► Application ──► Domain ──► SharedKernel
 - **仓储端口**：按聚合定义在 Domain，提供 `GetAsync/AddAsync/UpdateAsync/DeleteAsync` 的聚合语义；更新必须做乐观锁 CAS（`WHERE version = 期望值`，0 行 → `ConcurrencyConflictException`）。
 - **值对象**：`ValueObject` 基类已就绪；仅在出现真实不变量值（工作流节点、金额）时引入，禁止为演示造 VO。
 
+## 持久化边界（拆分就绪）
+
+- `Persistence/` 只能依赖 Domain、Contracts、SharedKernel 与 FreeSql；**不得**依赖 `Identity`、`Notifications`、`Serialization`、`ReadModels`、ASP.NET Core（ArchTests 强制）。
+- 当前用户环境值统一走 `Contracts/Context/CurrentUserAmbient`（AsyncLocal）：认证管道写入、中间件清理、审计 AOP 只读；业务代码仍注入 `ICurrentUser`。
+- 新模块必须声明实体映射：`Persistence/Modules/{模块}PersistenceModule.cs`（继承 `PersistenceModule`）并注册
+  `services.AddPersistenceModule<XxxPersistenceModule>()`；`EntityModelMapper` 只合并模块清单，不再维护中心化实体列表。
+  ArchTests 会检查"所有领域实体都已注册"。
+- 拆分触发条件（命中任一即把 Persistence 平移为 `RuoYi.Persistence`）：宿主只需要存储层、出现第二种数据访问技术、
+  实体 ≥25 且 Persistence ≥2000 行、≥2 个团队并行改持久化、单工程构建 >30s。平移步骤见 `docs/layering-refactor-plan.md` §11。
+
 ## 读写侧与端口
 
 - 写：`Application/{模块}/XxxCommands.cs`，Handler 只依赖端口；写命令必须实现 `ITransactionalCommand`（只有标记的命令开事务）。
@@ -115,6 +125,7 @@ Application/{Module}/XxxValidators.cs       # FluentValidation（可选）
 Domain/{Module}/Xxx.cs                       # 聚合（EntityBase + IAggregateRoot + 行为/工厂）
 Domain/{Module}/XxxEvents.cs                 # 领域事件（Event 结尾）
 Domain/{Module}/IXxxRepository.cs            # 仓储端口（聚合语义 + CAS）
+Infrastructure/Persistence/Modules/{Module}PersistenceModule.cs   # 实体清单注册
 Infrastructure/Persistence/Repositories/XxxRepository.cs
 Infrastructure/ReadModels/{Module}/XxxQueryHandlers.cs
 Infrastructure/Notifications/XxxEventHandler.cs   # 每个领域事件一个
