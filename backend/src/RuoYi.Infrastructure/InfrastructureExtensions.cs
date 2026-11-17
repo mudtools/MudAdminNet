@@ -100,6 +100,8 @@ public static class InfrastructureExtensions
         // 8) 代码生成（M4）
         services.AddScoped<RuoYi.Application.Tool.Ports.IGenTableRepository, GenTableRepository>();
         services.AddScoped<RuoYi.Application.Tool.Ports.IGenDbTableReader, ReadModels.Tool.GenDbTableReader>();
+        // 模板渲染器无状态（纯函数），单例即可
+        services.AddSingleton<RuoYi.Application.Tool.GenCodeRenderer>();
 
         // 7.1) 对象存储：本地磁盘兜底 + 按 sys_oss_config 解析 S3 兼容配置
         services.Configure<Storage.OssOptions>(configuration.GetSection("Oss"));

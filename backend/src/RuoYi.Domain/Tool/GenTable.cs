@@ -105,7 +105,7 @@ public class GenTable : AuditableEntity, IAggregateRoot
         {
             TableName = tableName,
             TableComment = tableComment ?? string.Empty,
-            ClassName = BusinessNameOf(tableName),
+            ClassName = Capitalize(BusinessNameOf(tableName)),
             TplCategory = TPL_CRUD,
             FrontendType = "vue",
             PackageName = "RuoYi.Application.System",
@@ -173,6 +173,10 @@ public class GenTable : AuditableEntity, IAggregateRoot
             Remark = remark;
         }
     }
+
+    /// <summary>业务名首字母大写（实体类名，源 GenUtils.initTable 的 className 规则）</summary>
+    public static string Capitalize(string? value)
+        => string.IsNullOrEmpty(value) ? string.Empty : char.ToUpperInvariant(value[0]) + value[1..];
 
     /// <summary>
     /// 表名 → 业务名（源 GenUtils.getBusinessName：去掉常见前缀后转小驼峰）。

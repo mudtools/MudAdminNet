@@ -89,8 +89,14 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         return R.Ok();
     }
 
-    // TODO(gen-preview)：GET /tool/gen/preview/{tableId} → 模板渲染（4.3：Scriban 模板层）。
+    /// <summary>生成预览（GET /tool/gen/preview/{tableId}；返回「产物路径 → 渲染内容」）</summary>
+    [HttpGet("preview/{tableId:long}")]
+    [RequirePermission("tool:gen:preview")]
+    public async Task<R<IReadOnlyDictionary<string, string>>> Preview(long tableId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetGenPreviewQuery(tableId), ct));
+
     // TODO(gen-download)：GET /tool/gen/download/{tableName} → zip 打包（System.IO.Compression）。
+    // TODO(gen-templates)：补齐仓储/DTO/控制器/前端 api/store/view 模板（同一模板字典登记即可自动进入预览与下载）。
 
     private static DateTime? ParseDate(string? text)
         => string.IsNullOrWhiteSpace(text)
