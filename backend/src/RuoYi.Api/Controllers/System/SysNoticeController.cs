@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
@@ -16,7 +17,7 @@ namespace RuoYi.Api.Controllers.System;
 [ApiController]
 [Route("system/notice")]
 [Authorize]
-public sealed class SysNoticeController(IMediator mediator) : ControllerBase
+public sealed class SysNoticeController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询公告列表（GET /system/notice/list）</summary>
     [HttpGet("list")]
@@ -25,6 +26,17 @@ public sealed class SysNoticeController(IMediator mediator) : ControllerBase
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysNoticePageQuery(page, notice.NoticeTitle, notice.NoticeType,
             notice.Status, null), ct));
+
+    /// <summary>导出公告（POST /system/notice/export）</summary>
+    [HttpPost("export")]
+    [RequirePermission("system:notice:export")]
+    public async Task<IActionResult> Export([FromQuery] SysNoticeBo notice, CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysNoticeExportQuery(notice.NoticeTitle, notice.NoticeType,
+            notice.Status, null), ct);
+        var content = await excelExporter.ExportAsync(rows, "通知公告", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("通知公告"));
+    }
 
     /// <summary>公告详情（GET /system/notice/{noticeId}）</summary>
     [HttpGet("{noticeId:long}")]

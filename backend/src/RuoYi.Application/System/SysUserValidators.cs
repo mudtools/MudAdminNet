@@ -39,9 +39,11 @@ public sealed partial class SysUserBoValidator : AbstractValidator<SysUserBo>
             .WithMessage("手机号格式不正确")
             .When(x => !string.IsNullOrEmpty(x.PhoneNumber));
 
+        // 源 @Size(min = 1) 对 null 不生效：未提交角色表示"不改动关联"，提交空数组才算非法
         RuleFor(x => x.RoleIds)
-            .Must(roles => roles is { Length: > 0 })
-            .WithMessage("用户角色不能为空");
+            .Must(roles => roles is not { Length: 0 })
+            .WithMessage("用户角色不能为空")
+            .When(x => x.RoleIds is not null);
     }
 }
 

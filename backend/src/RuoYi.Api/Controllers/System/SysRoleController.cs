@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -18,7 +19,7 @@ namespace RuoYi.Api.Controllers.System;
 [ApiController]
 [Route("system/role")]
 [Authorize]
-public sealed class SysRoleController(IMediator mediator) : ControllerBase
+public sealed class SysRoleController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询角色列表（GET /system/role/list）</summary>
     [HttpGet("list")]
@@ -32,7 +33,19 @@ public sealed class SysRoleController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysRolePageQuery(page, role.RoleId, role.RoleName, role.RoleKey,
             role.Status, ParseDate(beginTime), ParseDate(endTime)), ct));
 
-    // TODO(export)：POST /system/role/export（@Log EXPORT + Excel 二进流）待 NPOI 映射层（docs §5.5）。
+    /// <summary>导出角色（POST /system/role/export；筛选条件走 query，数据权限照常生效）</summary>
+    [HttpPost("export")]
+    [RequirePermission("system:role:export")]
+    public async Task<IActionResult> Export([FromQuery] SysRoleBo role,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysRoleExportQuery(role.RoleId, role.RoleName, role.RoleKey,
+            role.Status, ParseDate(beginTime), ParseDate(endTime)), ct);
+        var content = await excelExporter.ExportAsync(rows, "角色数据", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("角色数据"));
+    }
 
     /// <summary>根据角色编号获取详细信息（GET /system/role/{roleId}；含数据范围校验）</summary>
     [HttpGet("{roleId:long}")]

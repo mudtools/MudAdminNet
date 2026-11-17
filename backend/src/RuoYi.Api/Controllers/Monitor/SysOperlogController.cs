@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -16,7 +17,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 [ApiController]
 [Route("monitor/operlog")]
 [Authorize]
-public sealed class SysOperlogController(IMediator mediator) : ControllerBase
+public sealed class SysOperlogController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询操作日志（GET /monitor/operlog/list）</summary>
     [HttpGet("list")]
@@ -31,7 +32,20 @@ public sealed class SysOperlogController(IMediator mediator) : ControllerBase
             operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
             ParseDate(beginTime), ParseDate(endTime)), ct));
 
-    // TODO(export)：POST /monitor/operlog/export 待 NPOI 映射层（docs §5.5）。
+    /// <summary>导出操作日志（POST /monitor/operlog/export）</summary>
+    [HttpPost("export")]
+    [RequirePermission("monitor:operlog:export")]
+    public async Task<IActionResult> Export([FromQuery] SysOperLogBo operLog,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysOperLogExportQuery(operLog.Title, operLog.BusinessType,
+            operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
+            ParseDate(beginTime), ParseDate(endTime)), ct);
+        var content = await excelExporter.ExportAsync(rows, "操作日志", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("操作日志"));
+    }
 
     /// <summary>批量删除操作日志（DELETE /monitor/operlog/{operIds}，逗号分隔）</summary>
     [HttpDelete("{operIds}")]

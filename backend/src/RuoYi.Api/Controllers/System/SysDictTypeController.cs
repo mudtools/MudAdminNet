@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
@@ -17,7 +18,7 @@ namespace RuoYi.Api.Controllers.System;
 [ApiController]
 [Route("system/dict/type")]
 [Authorize]
-public sealed class SysDictTypeController(IMediator mediator) : ControllerBase
+public sealed class SysDictTypeController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询字典类型列表（GET /system/dict/type/list）</summary>
     [HttpGet("list")]
@@ -29,8 +30,16 @@ public sealed class SysDictTypeController(IMediator mediator) : ControllerBase
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysDictTypePageQuery(page, dictName, dictType), ct));
 
-    // TODO(export)：POST /system/dict/type/export（@Log EXPORT + Excel 二进流）待 NPOI 映射层
-    // （docs §5.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
+    /// <summary>导出字典类型（POST /system/dict/type/export）</summary>
+    [HttpPost("export")]
+    [RequirePermission("system:dict:export")]
+    public async Task<IActionResult> Export([FromQuery] string? dictName, [FromQuery] string? dictType,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysDictTypeExportQuery(dictName, dictType), ct);
+        var content = await excelExporter.ExportAsync(rows, "字典类型", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("字典类型"));
+    }
 
     /// <summary>根据字典ID获取字典类型详细信息（GET /system/dict/type/{dictId}）</summary>
     [HttpGet("{dictId:long}")]

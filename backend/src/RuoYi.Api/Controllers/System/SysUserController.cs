@@ -7,8 +7,10 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Auth;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Api.Controllers.System;
@@ -21,7 +23,7 @@ namespace RuoYi.Api.Controllers.System;
 [ApiController]
 [Route("system/user")]
 [Authorize]
-public sealed class SysUserController(IMediator mediator) : ControllerBase
+public sealed class SysUserController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询用户列表（GET /system/user/list）</summary>
     [HttpGet("list")]
@@ -36,7 +38,53 @@ public sealed class SysUserController(IMediator mediator) : ControllerBase
             user.NickName, user.Status, user.PhoneNumber, user.ExcludeUserIds, user.DeptId,
             ParseDate(beginTime), ParseDate(endTime)), ct));
 
-    // TODO(export/import)：POST /system/user/export、/importData、/importTemplate 待 NPOI 映射层（docs §5.5）。
+    /// <summary>导出用户（POST /system/user/export；筛选条件走 query，数据权限照常生效）</summary>
+    [HttpPost("export")]
+    [RequirePermission("system:user:export")]
+    public async Task<IActionResult> Export([FromQuery] SysUserBo user,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        CancellationToken ct)
+    {
+        var filter = new SysUserFilter(user.UserId, user.UserIds, user.UserName, user.NickName, user.Status,
+            user.PhoneNumber, user.ExcludeUserIds, user.DeptId, ParseDate(beginTime), ParseDate(endTime));
+        var rows = await mediator.Send(new GetSysUserExportQuery(filter), ct);
+        var content = await excelExporter.ExportAsync(rows, "用户数据", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("用户数据"));
+    }
+
+    /// <summary>导入用户（POST /system/user/importData；updateSupport 决定同名账号是否更新）</summary>
+    [HttpPost("importData")]
+    [RequirePermission("system:user:import")]
+    public async Task<R<string>> ImportData([FromForm] IFormFile file,
+        [FromForm] bool updateSupport,
+        [FromQuery] bool updateSupportQuery,
+        CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new ServiceException("请选择要导入的文件");
+        }
+
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+
+        var result = await mediator.Send(
+            new ImportSysUserCommand(buffer.ToArray(), updateSupport || updateSupportQuery), ct);
+        if (result.HasFailure)
+        {
+            throw new ServiceException(result.Analysis);
+        }
+        return R.Ok(result.Analysis);
+    }
+
+    /// <summary>导出用户导入模板（POST /system/user/importTemplate；仅表头）</summary>
+    [HttpPost("importTemplate")]
+    public async Task<IActionResult> ImportTemplate(CancellationToken ct)
+    {
+        var content = await excelExporter.ExportAsync(Array.Empty<SysUserImportVo>(), "用户数据", ct);
+        return Excel.ExcelFileResults.Xlsx(content, "用户数据模板");
+    }
 
     /// <summary>当前登录用户信息 + 角色 + 权限（GET /system/user/getInfo）</summary>
     [HttpGet("getInfo")]

@@ -11,10 +11,13 @@
   - 已迁移纵向切片：Auth（登录/刷新/登出/getInfo）、Demo、system 的 **config / dict / dept / post / role / menu / user /
     notice / client / social**、monitor 的 **operlog / loginInfo / online / cache**，以及 `resource/message/box` 消息盒
     （含 getRouters、roleMenuTreeselect、authRole、角色 authUser*、个人中心 profile、强制下线/在线设备）。
-  - 待迁移：`/resource/oss*`（P3：AWSSDK.S3 + keyed DI 多配置）、`/resource/sms|email`、Excel 导入导出（NPOI，§5.5）、
+  - Excel（§5.5）：`[ExcelColumn]` 映射层 + NPOI 导出/导入（`Application.Common.Ports.IExcelExporter/IExcelImporter`，
+    实现见 `Infrastructure.Excel`）；已接入 user（export/importData/importTemplate）、role/post/config/dictType/dictData/
+    notice/client、monitor operlog/loginInfo 共 9 个导出端点（导出复用各模块分页 Handler，含数据权限）。
+  - 待迁移：`/resource/oss*`（P3：AWSSDK.S3 + keyed DI 多配置）、`/resource/sms|email`、
     `/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器。
-  - 已知 TODO（源码内以 `TODO(...)` 标注）：Excel 导入导出、公告在线广播（推送通道）、API 加解密中间件、
-    操作日志中间件（`[OperLog]` 生产者）、OSS 存储引擎与头像上传。
+  - 已知 TODO（源码内以 `TODO(...)` 标注）：公告在线广播（推送通道）、API 加解密中间件、
+    操作日志中间件（`[OperLog]` 生产者）、OSS 存储引擎与个人头像上传。
 
 ## Commands
 

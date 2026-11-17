@@ -205,11 +205,17 @@ public sealed class UpdateSysUserCommandHandler(
             throw new ServiceException($"修改用户'{body.UserName}'失败，邮箱账号已存在");
         }
 
-        var roles = await SysUserGuards.FilterRolesAsync(roleRepository, userId, body.RoleIds, ct);
-        var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, ct);
-
-        await repository.ReplaceRolesAsync(userId, roles, ct);
-        await repository.ReplacePostsAsync(userId, posts, ct);
+        // 源 insertUserRole/insertUserPost 在集合为空时直接返回：未提交表示"不改动关联"
+        if (body.RoleIds is not null)
+        {
+            var roles = await SysUserGuards.FilterRolesAsync(roleRepository, userId, body.RoleIds, ct);
+            await repository.ReplaceRolesAsync(userId, roles, ct);
+        }
+        if (body.PostIds is not null)
+        {
+            var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, ct);
+            await repository.ReplacePostsAsync(userId, posts, ct);
+        }
 
         var entity = await repository.GetAsync(userId, ct)
                      ?? throw new ServiceException($"修改用户{body.UserName}信息失败");

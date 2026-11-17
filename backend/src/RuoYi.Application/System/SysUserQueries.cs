@@ -58,3 +58,19 @@ public sealed record GetSysUserUnallocatedPageQuery(
 
 /// <summary>个人中心信息（对应源 GET /system/user/profile：user + roleGroup + postGroup）</summary>
 public sealed record GetSysUserProfileQuery : IQuery<SysProfileVo>;
+
+/// <summary>用户列表筛选条件（分页与导出共用，字段与源 SysUserBo 查询条件一致）</summary>
+public sealed record SysUserFilter(
+    long? UserId,
+    string? UserIds,
+    string? UserName,
+    string? NickName,
+    string? Status,
+    string? PhoneNumber,
+    string? ExcludeUserIds,
+    long? DeptId,
+    DateTime? BeginTime,
+    DateTime? EndTime);
+
+/// <summary>用户导出（对应源 selectUserExportList：忽略分页，联表补部门名与部门负责人）</summary>
+public sealed record GetSysUserExportQuery(SysUserFilter Filter) : IQuery<IReadOnlyList<SysUserExportVo>>;

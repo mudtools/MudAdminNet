@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
@@ -16,7 +17,7 @@ namespace RuoYi.Api.Controllers.System;
 [ApiController]
 [Route("system/client")]
 [Authorize]
-public sealed class SysClientController(IMediator mediator) : ControllerBase
+public sealed class SysClientController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询客户端列表（GET /system/client/list）</summary>
     [HttpGet("list")]
@@ -26,7 +27,16 @@ public sealed class SysClientController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysClientPageQuery(page, client.ClientId, client.ClientKey,
             client.DeviceType, client.Status), ct));
 
-    // TODO(export)：POST /system/client/export 待 NPOI 映射层（docs §5.5）。
+    /// <summary>导出客户端（POST /system/client/export；筛选条件走 query）</summary>
+    [HttpPost("export")]
+    [RequirePermission("system:client:export")]
+    public async Task<IActionResult> Export([FromQuery] SysClientBo client, CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysClientExportQuery(client.ClientId, client.ClientKey,
+            client.DeviceType, client.Status), ct);
+        var content = await excelExporter.ExportAsync(rows, "客户端管理", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("客户端管理"));
+    }
 
     /// <summary>客户端详情（GET /system/client/{id}）</summary>
     [HttpGet("{id:long}")]

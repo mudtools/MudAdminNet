@@ -35,6 +35,9 @@ public sealed class SysUserRepository(
         return await ScopedSelect().Where(a => idArray.Contains(a.UserId)).ToListAsync(ct);
     }
 
+    public async Task<SysUser?> GetByUserNameAsync(string userName, CancellationToken ct = default)
+        => await ScopedSelect().Where(a => a.UserName == userName).FirstAsync(ct);
+
     public async Task<bool> IsVisibleAsync(long userId, CancellationToken ct = default)
     {
         var select = ScopedSelect().Where(a => a.UserId == userId);

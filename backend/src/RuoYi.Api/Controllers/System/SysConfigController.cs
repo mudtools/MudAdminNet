@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -18,7 +19,7 @@ namespace RuoYi.Api.Controllers.System;
 [ApiController]
 [Route("system/config")]
 [Authorize]
-public sealed class SysConfigController(IMediator mediator) : ControllerBase
+public sealed class SysConfigController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询参数配置列表（GET /system/config/list）</summary>
     [HttpGet("list")]
@@ -34,7 +35,22 @@ public sealed class SysConfigController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysConfigPageQuery(page, configName, configType, configKey,
             ParseDate(beginTime), ParseDate(endTime)), ct));
 
-    // TODO(export)：POST /system/config/export（@Log EXPORT + Excel 二进流）待 NPOI 映射层
+    /// <summary>导出参数配置（POST /system/config/export）</summary>
+    [HttpPost("export")]
+    [RequirePermission("system:config:export")]
+    public async Task<IActionResult> Export(
+        [FromQuery] string? configName,
+        [FromQuery] string? configType,
+        [FromQuery] string? configKey,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysConfigExportQuery(configName, configType, configKey,
+            ParseDate(beginTime), ParseDate(endTime)), ct);
+        var content = await excelExporter.ExportAsync(rows, "参数数据", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("参数数据"));
+    }
     // （docs §5.5 / WP1.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
 
     /// <summary>根据参数编号获取详细信息（GET /system/config/{configId}）</summary>

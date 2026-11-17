@@ -11,4 +11,7 @@ public interface ISysDeptReader
 
     /// <summary>正常状态的后代部门数（源 selectNormalChildrenDeptById：find_in_set + status=0）</summary>
     Task<long> CountNormalDescendantsAsync(long deptId, CancellationToken ct = default);
+
+    /// <summary>按部门名称查主键（源 DeptExcelConverter：导入时名称→ID，找不到返回 null）</summary>
+    Task<long?> GetIdByNameAsync(string deptName, CancellationToken ct = default);
 }

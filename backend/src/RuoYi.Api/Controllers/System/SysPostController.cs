@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -18,7 +19,7 @@ namespace RuoYi.Api.Controllers.System;
 [ApiController]
 [Route("system/post")]
 [Authorize]
-public sealed class SysPostController(IMediator mediator) : ControllerBase
+public sealed class SysPostController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询岗位列表（GET /system/post/list）</summary>
     [HttpGet("list")]
@@ -32,7 +33,20 @@ public sealed class SysPostController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysPostPageQuery(page, post.PostCode, post.PostCategory, post.PostName,
             post.Status, post.DeptId, post.BelongDeptId, ParseDate(beginTime), ParseDate(endTime)), ct));
 
-    // TODO(export)：POST /system/post/export（@Log EXPORT + Excel 二进流）待 NPOI 映射层
+    /// <summary>导出岗位（POST /system/post/export；筛选条件走 query，数据权限照常生效）</summary>
+    [HttpPost("export")]
+    [RequirePermission("system:post:export")]
+    public async Task<IActionResult> Export([FromQuery] SysPostBo post,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysPostExportQuery(post.PostCode, post.PostCategory,
+            post.PostName, post.Status, post.DeptId, post.BelongDeptId,
+            ParseDate(beginTime), ParseDate(endTime)), ct);
+        var content = await excelExporter.ExportAsync(rows, "岗位数据", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("岗位数据"));
+    }
     // （docs §5.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
 
     /// <summary>根据岗位编号获取详细信息（GET /system/post/{postId}）</summary>

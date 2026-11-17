@@ -25,6 +25,12 @@ public sealed class SysDeptReader(IFreeSql fsql, DbSession session) : ISysDeptRe
         return rows.Count(ancestors => SysDept.ParseAncestors(ancestors).Contains(deptId));
     }
 
+    public async Task<long?> GetIdByNameAsync(string deptName, CancellationToken ct = default)
+        => await Select()
+            .Where(a => a.DeptName == deptName)
+            .OrderBy(a => a.DeptId)
+            .ToOneAsync(a => (long?)a.DeptId, ct);
+
     private ISelect<SysDept> Select()
         => session.Transaction is null ? fsql.Select<SysDept>() : session.Transaction.Select<SysDept>();
 }

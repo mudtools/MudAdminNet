@@ -15,6 +15,9 @@ public interface ISysUserRepository
     /// <summary>按主键批量加载（不叠加数据权限）</summary>
     Task<IReadOnlyList<SysUser>> GetByIdsAsync(IReadOnlyCollection<long> userIds, CancellationToken ct = default);
 
+    /// <summary>按登录账号加载（源 selectUserByUserName；导入时用于判定新增/更新）</summary>
+    Task<SysUser?> GetByUserNameAsync(string userName, CancellationToken ct = default);
+
     /// <summary>目标用户在当前用户数据范围内是否可见</summary>
     Task<bool> IsVisibleAsync(long userId, CancellationToken ct = default);
 

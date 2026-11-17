@@ -69,6 +69,11 @@ public static class InfrastructureExtensions
         // 6) 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();
 
+        // 6.1) Excel 导出/导入（NPOI + [ExcelColumn] 映射层，§5.5）
+        // 导出依赖 IDictService（Scoped，需读租户/请求上下文），故同为 Scoped；导入无状态，Singleton 即可
+        services.AddScoped<IExcelExporter, Excel.ExcelExporter>();
+        services.AddSingleton<IExcelImporter, Excel.ExcelImporter>();
+
         // 7) 持久化端口：会话（事务承载）+ 工作单元 + 按聚合仓储
         services.AddScoped<DbSession>();
         services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();

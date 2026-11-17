@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
@@ -17,7 +18,7 @@ namespace RuoYi.Api.Controllers.System;
 [ApiController]
 [Route("system/dict/data")]
 [Authorize]
-public sealed class SysDictDataController(IMediator mediator) : ControllerBase
+public sealed class SysDictDataController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询字典数据列表（GET /system/dict/data/list）</summary>
     [HttpGet("list")]
@@ -30,8 +31,16 @@ public sealed class SysDictDataController(IMediator mediator) : ControllerBase
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysDictDataPageQuery(page, dictSort, dictLabel, dictType), ct));
 
-    // TODO(export)：POST /system/dict/data/export（@Log EXPORT + Excel 二进流）待 NPOI 映射层
-    // （docs §5.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
+    /// <summary>导出字典数据（POST /system/dict/data/export）</summary>
+    [HttpPost("export")]
+    [RequirePermission("system:dict:export")]
+    public async Task<IActionResult> Export([FromQuery] int? dictSort, [FromQuery] string? dictLabel,
+        [FromQuery] string? dictType, CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysDictDataExportQuery(dictSort, dictLabel, dictType), ct);
+        var content = await excelExporter.ExportAsync(rows, "字典数据", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("字典数据"));
+    }
 
     /// <summary>根据字典编码获取字典数据详细信息（GET /system/dict/data/{dictCode}）</summary>
     [HttpGet("{dictCode:long}")]

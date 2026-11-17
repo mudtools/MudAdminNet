@@ -316,6 +316,90 @@ public sealed class GetSysUserProfileQueryHandler(IFreeSql fsql, ICurrentUser cu
     }
 }
 
+/// <summary>
+/// 用户导出 Handler（对应源 selectUserExportList）：
+/// 与列表同筛选 + 数据权限，不分页；部门名/部门负责人在内存中补齐（避免多表 join 与数据权限列冲突）。
+/// </summary>
+public sealed class GetSysUserExportQueryHandler(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope) : IQueryHandler<GetSysUserExportQuery, IReadOnlyList<SysUserExportVo>>
+{
+    public async ValueTask<IReadOnlyList<SysUserExportVo>> Handle(GetSysUserExportQuery query, CancellationToken ct)
+    {
+        var filter = query.Filter;
+        var select = fsql.Select<SysUser>()
+            .WhereIf(filter.UserId.HasValue, a => a.UserId == filter.UserId)
+            .WhereIf(!string.IsNullOrEmpty(filter.UserName), a => a.UserName.Contains(filter.UserName!))
+            .WhereIf(!string.IsNullOrEmpty(filter.NickName), a => a.NickName.Contains(filter.NickName!))
+            .WhereIf(!string.IsNullOrEmpty(filter.Status), a => a.Status == filter.Status)
+            .WhereIf(!string.IsNullOrEmpty(filter.PhoneNumber), a => a.PhoneNumber!.Contains(filter.PhoneNumber!))
+            .WhereIf(filter.BeginTime.HasValue, a => a.CreateTime >= filter.BeginTime)
+            .WhereIf(filter.EndTime.HasValue, a => a.CreateTime <= filter.EndTime);
+
+        var userIds = UserQueries.ParseIds(filter.UserIds);
+        if (userIds.Count > 0)
+        {
+            select = select.Where(a => userIds.Contains(a.UserId));
+        }
+
+        var excludeIds = UserQueries.ParseIds(filter.ExcludeUserIds);
+        if (excludeIds.Count > 0)
+        {
+            select = select.Where(a => !excludeIds.Contains(a.UserId));
+        }
+
+        if (filter.DeptId.HasValue)
+        {
+            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, filter.DeptId.Value, ct);
+            select = select.Where(a => deptIds.Contains(a.DeptId!.Value));
+        }
+
+        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.DeptId, a => a.CreateBy, "system:user:list", ct);
+
+        var users = await select.OrderBy(a => a.UserId).ToListAsync(ct);
+        if (users.Count == 0)
+        {
+            return [];
+        }
+
+        var deptIdsOfUsers = users.Where(a => a.DeptId.HasValue).Select(a => a.DeptId!.Value).Distinct().ToArray();
+        var depts = deptIdsOfUsers.Length == 0
+            ? []
+            : await fsql.Select<SysDept>().Where(a => deptIdsOfUsers.Contains(a.DeptId)).ToListAsync(ct);
+        var deptMap = depts.ToDictionary(a => a.DeptId);
+
+        var leaderIds = depts.Where(a => a.Leader.HasValue).Select(a => a.Leader!.Value).Distinct().ToArray();
+        var leaderNames = leaderIds.Length == 0
+            ? []
+            : (await fsql.Select<SysUser>().Where(a => leaderIds.Contains(a.UserId))
+                .ToListAsync(a => new { a.UserId, a.NickName }, ct))
+              .ToDictionary(a => a.UserId, a => a.NickName);
+
+        return users.Select(user =>
+        {
+            var dept = user.DeptId.HasValue && deptMap.TryGetValue(user.DeptId.Value, out var d) ? d : null;
+            return new SysUserExportVo
+            {
+                UserId = user.UserId,
+                UserName = user.UserName,
+                DeptName = dept?.DeptName,
+                NickName = user.NickName,
+                Email = user.Email,
+                PhoneNumber = user.PhoneNumber,
+                Gender = user.Gender,
+                Status = user.Status,
+                LoginIp = user.LoginIp,
+                LoginDate = user.LoginDate,
+                LeaderName = dept?.Leader is { } leaderId && leaderNames.TryGetValue(leaderId, out var name)
+                    ? name
+                    : null
+            };
+        }).ToList();
+    }
+}
+
 /// <summary>用户读侧共享查询（详情/授权回显/角色用户列表复用）</summary>
 internal static class UserQueries
 {

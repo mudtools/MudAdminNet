@@ -30,7 +30,7 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysDeptListQuery(dept.DeptId, dept.ParentId, dept.DeptName,
             dept.DeptCategory, dept.Status, dept.BelongDeptId, ParseDate(beginTime), ParseDate(endTime)), ct));
 
-    // TODO(export)：POST /system/dept/export（@Log EXPORT + Excel 二进流）待 NPOI 映射层（docs §5.5）。
+    // 说明：源端 SysDeptController 无 /export 端点（部门为树形结构，前端不提供导出），故此处不实现。
 
     /// <summary>查询部门列表（排除指定节点及其后代；GET /system/dept/list/exclude/{deptId}）</summary>
     [HttpGet("list/exclude/{deptId:long}")]

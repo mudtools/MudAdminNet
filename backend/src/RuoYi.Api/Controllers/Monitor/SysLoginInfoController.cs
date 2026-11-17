@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Common.Ports;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -16,7 +17,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 [ApiController]
 [Route("monitor/loginInfo")]
 [Authorize]
-public sealed class SysLoginInfoController(IMediator mediator) : ControllerBase
+public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
 {
     /// <summary>分页查询登录日志（GET /monitor/loginInfo/list）</summary>
     [HttpGet("list")]
@@ -30,7 +31,20 @@ public sealed class SysLoginInfoController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysLoginInfoPageQuery(page, loginInfo.UserName, loginInfo.ClientKey,
             loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, ParseDate(beginTime), ParseDate(endTime)), ct));
 
-    // TODO(export)：POST /monitor/loginInfo/export 待 NPOI 映射层（docs §5.5）。
+    /// <summary>导出登录日志（POST /monitor/loginInfo/export）</summary>
+    [HttpPost("export")]
+    [RequirePermission("monitor:logininfo:export")]
+    public async Task<IActionResult> Export([FromQuery] SysLoginInfoBo loginInfo,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysLoginInfoExportQuery(loginInfo.UserName, loginInfo.ClientKey,
+            loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, ParseDate(beginTime),
+            ParseDate(endTime)), ct);
+        var content = await excelExporter.ExportAsync(rows, "登录日志", ct);
+        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("登录日志"));
+    }
 
     /// <summary>批量删除登录日志（DELETE /monitor/loginInfo/{infoIds}，逗号分隔）</summary>
     [HttpDelete("{infoIds}")]

@@ -1,3 +1,4 @@
+using RuoYi.SharedKernel.Excel;
 using RuoYi.SharedKernel.Serialization.Attributes;
 
 namespace RuoYi.Api.Contracts.Dtos.System;
@@ -194,6 +195,92 @@ public class SysProfileVo
 
     /// <summary>所属岗位组（岗位名逗号拼接）</summary>
     public string? PostGroup { get; set; }
+}
+
+/// <summary>
+/// 用户导出模型（对应源 SysUserExportVo）：部门名/负责人名在读模型中联表回填，
+/// 性别/账号状态按字典转标签输出。
+/// </summary>
+public class SysUserExportVo
+{
+    /// <summary>用户序号</summary>
+    [ExcelColumn("用户序号", Order = 1)]
+    public long UserId { get; set; }
+
+    /// <summary>用户账号</summary>
+    [ExcelColumn("用户账号", Order = 2)]
+    public string? UserName { get; set; }
+
+    /// <summary>部门名称</summary>
+    [ExcelColumn("部门名称", Order = 3)]
+    public string? DeptName { get; set; }
+
+    /// <summary>用户昵称</summary>
+    [ExcelColumn("用户昵称", Order = 4)]
+    public string? NickName { get; set; }
+
+    /// <summary>用户邮箱</summary>
+    [ExcelColumn("用户邮箱", Order = 5)]
+    public string? Email { get; set; }
+
+    /// <summary>手机号码</summary>
+    [ExcelColumn("手机号码", Order = 6)]
+    public string? PhoneNumber { get; set; }
+
+    /// <summary>用户性别（字典 sys_user_gender）</summary>
+    [ExcelColumn("用户性别", Order = 7, DictType = "sys_user_gender")]
+    public string? Gender { get; set; }
+
+    /// <summary>账号状态（字典 sys_normal_disable）</summary>
+    [ExcelColumn("账号状态", Order = 8, DictType = "sys_normal_disable")]
+    public string? Status { get; set; }
+
+    /// <summary>最后登录IP</summary>
+    [ExcelColumn("最后登录IP", Order = 9)]
+    public string? LoginIp { get; set; }
+
+    /// <summary>最后登录时间</summary>
+    [ExcelColumn("最后登录时间", Order = 10)]
+    public DateTime? LoginDate { get; set; }
+
+    /// <summary>部门负责人</summary>
+    [ExcelColumn("部门负责人", Order = 11)]
+    public string? LeaderName { get; set; }
+}
+
+/// <summary>
+/// 用户导入模型（对应源 SysUserImportVo）：部门按名称录入（源 DeptExcelConverter），
+/// 性别/账号状态按字典标签录入，导入时反查为值。
+/// </summary>
+public class SysUserImportVo
+{
+    /// <summary>部门名称</summary>
+    [ExcelColumn("部门名称", Order = 1)]
+    public string? DeptName { get; set; }
+
+    /// <summary>用户账号</summary>
+    [ExcelColumn("用户账号", Order = 2, Required = true)]
+    public string? UserName { get; set; }
+
+    /// <summary>用户昵称</summary>
+    [ExcelColumn("用户昵称", Order = 3, Required = true)]
+    public string? NickName { get; set; }
+
+    /// <summary>用户邮箱</summary>
+    [ExcelColumn("用户邮箱", Order = 4)]
+    public string? Email { get; set; }
+
+    /// <summary>手机号码</summary>
+    [ExcelColumn("手机号码", Order = 5)]
+    public string? PhoneNumber { get; set; }
+
+    /// <summary>用户性别（字典标签，如 男/女/未知）</summary>
+    [ExcelColumn("用户性别", Order = 6)]
+    public string? Gender { get; set; }
+
+    /// <summary>账号状态（字典标签，如 正常/停用）</summary>
+    [ExcelColumn("账号状态", Order = 7)]
+    public string? Status { get; set; }
 }
 
 /// <summary>个人改密入参（对应源 SysUserPasswordBo：oldPassword/newPassword 均必填）</summary>
