@@ -5,11 +5,6 @@
     <AcceptNPOIOSMFLicense>true</AcceptNPOIOSMFLicense>
   </PropertyGroup>
 
-  <!-- Identity/JwtBearer/Authentication 类型来自 ASP.NET Core 共享框架 -->
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\RuoYi.Domain\RuoYi.Domain.csproj" />
     <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
@@ -33,11 +28,18 @@
     <PackageReference Include="DistributedLock.Redis" />
   </ItemGroup>
 
-  <!-- 认证：JWT 签发（只依赖令牌原语，不依赖 JwtBearer 中间件包） -->
+  <!-- 认证：JWT 签发 + Identity 基元（不依赖 ASP.NET Core 共享框架 / JwtBearer 中间件包） -->
   <ItemGroup>
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="BouncyCastle.Cryptography" />
+  </ItemGroup>
+
+  <!-- 事件消费（INotificationHandler）；SourceGenerator 仍只装宿主 -->
+  <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
   </ItemGroup>
 
   <!-- 消息队列 / Outbox -->

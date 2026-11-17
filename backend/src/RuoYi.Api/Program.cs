@@ -1,5 +1,6 @@
 using Mediator;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using RuoYi.Api.Authentication;
 using RuoYi.Api.Filters;
 using RuoYi.Api.Middleware;
@@ -19,12 +20,12 @@ builder.Host.UseSerilog((context, services, cfg) => cfg
     .WriteTo.Console()
     .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30));
 
-// —— MVC + 统一响应/异常/权限过滤器（源 GlobalExceptionHandler / GlobalResponseBodyAdvice / @SaCheckPermission）——
+// —— MVC + 异常/权限/翻译过滤器（源 GlobalExceptionHandler / @SaCheckPermission / @Translation）——
 builder.Services.AddControllers(options =>
 {
-    options.Filters.Add<ResultWrapperFilter>();
     options.Filters.Add<GlobalExceptionFilter>();
     options.Filters.Add<PermissionAuthorizationFilter>();
+    options.Filters.Add<RuoYi.Api.Serialization.TranslationResultFilter>();
 });
 
 builder.Services.AddOpenApi();
@@ -44,9 +45,12 @@ builder.Services.AddMediator(options =>
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
 builder.Services.AddRuoYiInfrastructure(builder.Configuration);
 
-// —— 表示层：认证管道（JwtBearer 事件）+ JSON 管线（大数/日期/脱敏/翻译）——
+// —— 表示层：认证管道（JwtBearer 事件）+ JSON 管线（大数/日期/脱敏）+ 异步翻译过滤 + 客户端信息端口 ——
 builder.Services.AddRuoYiAuthentication(builder.Configuration);
 builder.Services.AddRuoYiJson();
+builder.Services.AddHttpContextAccessor();
+builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Context.IClientInfo,
+    RuoYi.Api.Context.HttpClientInfoAccessor>());
 
 // —— 二级缓存（HybridCache L1 内存 + L2 Redis）：复用基础设施的单一 Redis 连接 ——
 builder.Services.AddHybridCache();

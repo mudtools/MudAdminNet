@@ -85,6 +85,11 @@ Api/Controllers/XxxController.cs
 | D6 | MVC 过滤器 / 中间件 / JSON 管线归属 Api，Infrastructure 不得引用 ASP.NET Core MVC | Worker 复用基础设施而不背 Web 栈；表示层策略应可替换 | Infrastructure 成为"Web 附属品" |
 | D7 | 统一响应 `R<T>` 由 Filter 隐式包装保留（与源端断言一致），但 Controller 返回值**显式**声明业务类型并在 OpenAPI 文档化 | 不改前端契约的前提下，避免 OpenAPI 与运行时不一致（后续补 SchemaTransformer） | 生成客户端类型错误 |
 | D8 | 超管判定收敛为 `LoginUser.IsSuperAdmin`（ID / roleKey / `*:*:*` 三条件），删除硬编码雪花 ID | 三处规则不一致会产生越权/误判 | 新增入口遗漏超管放行 |
+| D9 | Controller **显式**返回 `R<T>`，删除隐式包装过滤器 | 隐式包装使 OpenAPI 与运行时不一致；显式即文档 | 契约漂移、客户端代码生成错误 |
+| D10 | `[Translation]` 回填改为结果写出前 **await**（`TranslationResultFilter` + `TranslationWalker`） | `JsonTypeInfo.OnSerializing` 是同步回调，只能阻塞等待；改为显式异步可取消、可测 | 请求线程阻塞、取消令牌丢失 |
+| D11 | 事件必须有消费者：`LoginInfo`/`OperLog` 落库，`Process` 过渡期记日志；登录流程发布登录日志并兜底异常 | 无消费者的契约是僵尸资产，且丢失双跑期观测 | MSG0005 告警、登录审计缺失 |
+| D12 | Infrastructure 不引用 ASP.NET Core 共享框架：Identity 基元改用 `Microsoft.Extensions.Identity.Core`，JWT 只用 `System.IdentityModel.Tokens.Jwt` | 基础设施可被 Worker 复用而不背 Web 栈 | 基础设施被 Web 框架绑架 |
+| D13 | 请求来源（IP/浏览器/OS）经 `IClientInfo` 端口注入，实现在 Api | 基础设施不得读 `HttpContext`，但日志需要这些字段 | 基础设施反向依赖 HTTP |
 
 ## 5. 实施步骤（已完成项打勾）
 
@@ -96,6 +101,7 @@ Api/Controllers/XxxController.cs
 6. **表示层归位**：`PermissionAuthorizationFilter`、`CurrentUserScopeMiddleware`、JWT 事件装配、JSON 管线（大数/日期/脱敏/翻译）迁移到 Api。✔
 7. **装配修正**：移除重复注册；`TokenService` 会话写入改为 `await`（原 fire-and-forget 会导致登录后随机 401）；Redis 语义端口统一。✔
 8. **测试**：新增 Application 写侧 Handler 单测（NSubstitute 替仓储）、DiSmoke 增加读侧 Handler 可解析断言、ArchTests 新规则。✔
+9. **债务清零**：去 ASP.NET Core 共享框架依赖（D12）、事件消费者补齐并接入登录流程（D11）、翻译改异步（D10）、响应显式 `R<T>`（D9）、`IClientInfo` 端口（D13）。✔
 
 ## 6. 验收门禁
 
@@ -107,13 +113,15 @@ dotnet build src\RuoYi.Api\RuoYi.Api.csproj
 dotnet build workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj
 dotnet build gateways\RuoYi.Gateway\RuoYi.Gateway.csproj
 
-dotnet test tests\RuoYi.ArchTests                              # 12 通过
+dotnet test tests\RuoYi.ArchTests                              # 14 通过
 dotnet test tests\RuoYi.UnitTests                               # 19 通过
-dotnet test tests\RuoYi.IntegrationTests --filter DiSmokeTests  # 3 通过（含读侧 Handler 解析断言）
+dotnet test tests\RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests"  # 10 通过
 ```
 
-本轮实施结果（2026-11-17）：Api / JobWorker / Gateway 三宿主 0 error；ArchTests 12、UnitTests 19、
-DiSmokeTests 3 全通过。读侧 Handler 位于 Infrastructure 已被 Mediator 源生成器发现（DiSmoke 断言可解析）。
+本轮实施结果（2026-11-17）：`RuoYi.Net.slnx` 全量 0 error；ArchTests 14、UnitTests 19、离线 Integration 用例 10 全通过。
+运行期冒烟：Api 启动后 `/health` 200；`/openapi/v1.json` 正常生成且分页接口响应 schema 为
+`ROfPageResultOfTestDemoVo`（证明显式 `R<T>` 与文档一致）。读侧 Handler 位于 Infrastructure 已被 Mediator
+源生成器发现（DiSmoke 断言可解析）。
 
 架构规则（`RuoYi.ArchTests`，任一失败即阻断合并）：
 
@@ -122,8 +130,10 @@ DiSmokeTests 3 全通过。读侧 Handler 位于 Infrastructure 已被 Mediator 
 - 应用层类型签名中不得出现 `IFreeSql`、`ISelect<>`、`IBaseRepository<>`；
 - 应用层不得包含 `IQueryHandler<,>` 实现类；
 - 领域层不得依赖 ORM / ASP.NET Core / 任何上层；
-- 基础设施层不得依赖 `Microsoft.AspNetCore.Mvc.*`、`Microsoft.AspNetCore.Builder` 的宿主类型；
-- 共享内核不得依赖任何 `RuoYi.*` 业务命名空间。
+- 基础设施层不得依赖 `Microsoft.AspNetCore.Mvc.*`、`Microsoft.AspNetCore.Builder`、`Microsoft.AspNetCore.Http`；
+- 共享内核不得依赖任何 `RuoYi.*` 业务命名空间；
+- 控制器不得依赖 `FreeSql` / `RuoYi.Infrastructure`；
+- 控制器动作必须显式返回 `R<T>`（`Task<R<T>>`/`ValueTask<R<T>>`）。
 
 可选（下一阶段）：`Verify` OpenAPI 快照对比、`ValidateOnBuild`/`ValidateScopes` 常开。
 
@@ -144,14 +154,16 @@ DiSmokeTests 3 全通过。读侧 Handler 位于 Infrastructure 已被 Mediator 
 - 事务内的所有仓储调用必须来自同一 Scoped 作用域；跨作用域共享 `DbSession` 属未定义行为（文档 + 代码注释双重约束）。
 - CAP Outbox 接入时，Outbox 写入走同一 `DbSession.Transaction` 即可获得同库同事务语义。
 
-## 9. 遗留债务（下一轮处理）
+## 9. 债务清零记录（2026-11-17）
 
-1. `RuoYi.Infrastructure.csproj` 仍保留 `FrameworkReference Microsoft.AspNetCore.App`（Identity 基元来自共享框架）。
-   已无 MVC 类型引用（DependencyTests 守护），可替换为 `Microsoft.Extensions.Identity.Core` 包以彻底去 Web 框架。
-2. 事件（`OperLogEvent`/`LoginInfoEvent`/`ProcessEvent`）仍无 Handler，编译期产生 MSG0005 告警；
-   按迁移计划接上 Mediator Notification 消费后消失，不要删除契约。
-3. `TranslationEnricher` 在 OnSerializing 中同步等待翻译（PoC 决策），字段级 diff 前需评估 AsyncContext 方案。
-4. `ResultWrapperFilter` 隐式包 `R<T>` 与 OpenAPI 声明仍不一致（D7），需补 SchemaTransformer 或改为显式返回。
+| 原债务 | 处理方式 | 验证 |
+|---|---|---|
+| Infrastructure 依赖 ASP.NET Core 共享框架 | 移除 `FrameworkReference`，Identity 基元改 `Microsoft.Extensions.Identity.Core`，JWT 用 `System.IdentityModel.Tokens.Jwt` | 工程可编译；`DependencyTests` 禁止 MVC/Builder/Http 依赖 |
+| 事件无消费者（MSG0005） | `Notifications` 下补齐 3 个 Handler；登录策略成功/失败发布 `LoginInfoEvent`（异常兜底）；`ProcessEvent` 过渡期记日志 | 构建无 MSG0005；登录日志落 `sys_login_info` |
+| 翻译在序列化回调中同步等待 | 新增 `TranslationResultFilter` + `TranslationWalker`，写出前 await 回填；删除 `TranslationEnricher`/`TranslationScope` | `TranslationWalkerTests` 覆盖单对象/分页 R 包装/空值/匿名对象 |
+| 隐式 `R<T>` 包装与 OpenAPI 不一致 | 控制器显式返回 `R<T>`，删除 `ResultWrapperFilter` | `DependencyTests.控制器动作必须显式返回R包装` |
+
+无遗留阻断项；后续模块迁移按第 3 节模板施工。
 
 ## 10. 风险与回退
 

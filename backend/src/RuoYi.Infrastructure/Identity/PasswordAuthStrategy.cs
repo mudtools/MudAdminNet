@@ -1,12 +1,15 @@
 using FreeSql;
+using Mediator;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos;
+using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Caching;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
 
@@ -18,7 +21,7 @@ namespace RuoYi.Infrastructure.Identity;
 /// 2) 用户名查询 + 状态校验（停用/删除）；
 /// 3) **存量 BCrypt 哈希校验**（hutool $2a$ 兼容，docs R2/WP0.3 关键验证点）；
 /// 4) 装配 LoginUser（菜单/角色/数据权限）→ 签发 JWT + 写 Redis 会话；
-/// 5) 登录成功/失败发 LoginInfoEvent（源端异步登录日志）。
+/// 5) 登录成功/失败发布 LoginInfoEvent（源端异步登录日志，由 Notification Handler 落库）。
 /// </summary>
 public sealed class PasswordAuthStrategy : IAuthStrategy
 {
@@ -26,6 +29,9 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
     private readonly ILoginUserBuilder _loginUserBuilder;
     private readonly ITokenService _tokenService;
     private readonly ICacheStore _cache;
+    private readonly IMediator _mediator;
+    private readonly IClientInfo _clientInfo;
+    private readonly ILogger<PasswordAuthStrategy> _logger;
     private readonly AuthOptions _options;
 
     public PasswordAuthStrategy(
@@ -33,12 +39,18 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         ILoginUserBuilder loginUserBuilder,
         ITokenService tokenService,
         ICacheStore cache,
+        IMediator mediator,
+        IClientInfo clientInfo,
+        ILogger<PasswordAuthStrategy> logger,
         IOptions<AuthOptions> options)
     {
         _fsql = fsql;
         _loginUserBuilder = loginUserBuilder;
         _tokenService = tokenService;
         _cache = cache;
+        _mediator = mediator;
+        _clientInfo = clientInfo;
+        _logger = logger;
         _options = options.Value;
     }
 
@@ -46,14 +58,29 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
 
     public async Task<LoginVo> LoginAsync(LoginBody body, CancellationToken ct = default)
     {
+        var clientId = string.IsNullOrEmpty(body.ClientId) ? _options.DefaultClientId : body.ClientId!;
+        var username = body.Username?.Trim();
+
+        try
+        {
+            var loginVo = await AuthenticateAsync(body, clientId, username, ct);
+            await TryPublishLoginEventAsync(username, clientId, "0", "登录成功");
+            return loginVo;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await TryPublishLoginEventAsync(username, clientId, "1", ex.Message);
+            throw;
+        }
+    }
+
+    private async Task<LoginVo> AuthenticateAsync(LoginBody body, string clientId, string? username, CancellationToken ct)
+    {
         // 1) 验证码
         if (_options.CaptchaEnabled)
         {
             await ValidateCaptchaAsync(body.Code, body.Uuid, ct);
         }
-
-        var clientId = string.IsNullOrEmpty(body.ClientId) ? _options.DefaultClientId : body.ClientId!;
-        var username = body.Username?.Trim();
 
         // 2) 用户查询（全局过滤器已排除 del_flag='1'）
         var user = string.IsNullOrEmpty(username)
@@ -76,17 +103,20 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
             throw new UserException("用户不存在/密码错误");
         }
 
-        // 4) 装配 LoginUser + 签发令牌（会话写入 Redis）
+        // 4) 装配 LoginUser + 签发令牌（会话写入 Redis，CreateAccessTokenAsync 内部 await 写入）
         var loginUser = await _loginUserBuilder.BuildAsync(user, clientId, _options.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
 
-        var accessToken = await _tokenService.CreateAccessTokenAsync(loginUser, clientId, _options.AccessTokenExpiresSeconds, ct);
+        var accessToken = await _tokenService.CreateAccessTokenAsync(loginUser, clientId,
+            _options.AccessTokenExpiresSeconds, ct);
         var refreshToken = _tokenService.CreateRefreshToken();
         loginUser.Token = accessToken;
-        loginUser.ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + _options.AccessTokenExpiresSeconds * 1000;
+        loginUser.ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                               + _options.AccessTokenExpiresSeconds * 1000;
 
         // refresh_token 只允许一次换取（Redis SETNX 语义，防重放）
-        await _cache.SetAsync($"refresh_token:{refreshToken}", user.UserId, TimeSpan.FromSeconds(_options.RefreshTokenExpiresSeconds), ct);
+        await _cache.SetAsync($"refresh_token:{refreshToken}", user.UserId,
+            TimeSpan.FromSeconds(_options.RefreshTokenExpiresSeconds), ct);
 
         // 5) 返回 LoginVo（snake_case 契约）
         return new LoginVo
@@ -98,6 +128,29 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
             ClientId = clientId,
             Scope = string.Join(",", loginUser.MenuPermission)
         };
+    }
+
+    /// <summary>发布登录日志事件：日志失败不得影响登录结果，故整体兜底</summary>
+    private async Task TryPublishLoginEventAsync(string? userName, string clientId, string status, string message)
+    {
+        try
+        {
+            await _mediator.Publish(new LoginInfoEvent(
+                userName,
+                clientId,
+                _options.DefaultDeviceType,
+                _clientInfo.Ip,
+                null,
+                _clientInfo.Browser,
+                _clientInfo.Os,
+                status,
+                message,
+                DateTime.Now), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "登录日志写入失败（不影响登录结果）：user={UserName} status={Status}", userName, status);
+        }
     }
 
     private async Task ValidateCaptchaAsync(string? code, string? uuid, CancellationToken ct)

@@ -8,8 +8,9 @@ namespace RuoYi.Api.Serialization.Json;
 /// RuoYi JSON 序列化管线装配（docs §3.3/WP1.3）：
 /// 1) 大数字（long/ulong）→ 字符串（雪花 ID 精度保护）；
 /// 2) 定制日期格式（yyyy-MM-dd HH:mm:ss）；
-/// 3) [Sensitive] 字段脱敏（SensitiveModifier）；
-/// 4) [Translation] 字段翻译回填（TranslationEnricher，OnSerializing 钩子）。
+/// 3) [Sensitive] 字段脱敏（SensitiveModifier）。
+/// [Translation] 回填已改由 <see cref="TranslationResultFilter"/> 在写出前异步完成，
+/// 序列化阶段不再产生数据库/缓存访问。
 /// 属表示层策略：仅宿主（Api）使用，基础设施层不依赖 System.Text.Json 契约细节。
 /// </summary>
 public static class RuoYiJsonOptions
@@ -30,11 +31,7 @@ public static class RuoYiJsonOptions
 
         options.TypeInfoResolver = new DefaultJsonTypeInfoResolver
         {
-            Modifiers =
-            {
-                SensitiveModifier.Apply,
-                TranslationEnricher.Apply
-            }
+            Modifiers = { SensitiveModifier.Apply }
         };
 
         return options;

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
@@ -53,6 +54,9 @@ public static class InfrastructureExtensions
 
         // 3) 当前用户上下文（消费方注入 ICurrentUser；写入入口由宿主认证管道调用）
         services.AddSingleton<ICurrentUser, CurrentUserAccessor>();
+
+        // 3.1) 请求来源信息（IP/浏览器/OS）：默认空实现，Web 宿主用 HttpClientInfoAccessor 覆盖
+        services.TryAddSingleton<IClientInfo, Context.NullClientInfo>();
 
         // 4) Identity 凭证管理（自定义 Store 映射既有 sys_* 表；BCrypt 兼容存量哈希）
         services.AddIdentityCore<SysUser>(options =>

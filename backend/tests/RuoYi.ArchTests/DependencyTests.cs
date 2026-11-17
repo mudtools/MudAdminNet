@@ -16,6 +16,7 @@ public class DependencyTests
     private static readonly Assembly Infrastructure = typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly;
     private static readonly Assembly Domain = typeof(RuoYi.Domain.System.SysUser).Assembly;
     private static readonly Assembly SharedKernel = typeof(RuoYi.SharedKernel.Domain.R<>).Assembly;
+    private static readonly Assembly Api = typeof(RuoYi.Api.Controllers.TestDemoController).Assembly;
 
     /// <summary>契约层：只允许纯抽象包（Mediator.Abstractions），不得出现任何基础设施实现包</summary>
     [Fact]
@@ -113,6 +114,51 @@ public class DependencyTests
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>宿主层：控制器不得直接使用 ORM（查询/写入必须走 Command/Query）</summary>
+    [Fact]
+    public void 控制器不得依赖FreeSql()
+    {
+        var result = Types.InAssembly(Api)
+            .That().ResideInNamespace("RuoYi.Api.Controllers")
+            .ShouldNot()
+            .HaveDependencyOnAny("FreeSql", "RuoYi.Infrastructure")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>
+    /// 宿主层：所有 Controller 动作必须显式返回 R&lt;T&gt;（含 Task/ValueTask 包装）。
+    /// 隐式包装会让 OpenAPI 文档与实际响应体不一致，且前端代码生成错误。
+    /// </summary>
+    [Fact]
+    public void 控制器动作必须显式返回R包装()
+    {
+        var offenders = Api.GetTypes()
+            .Where(t => t.Namespace == "RuoYi.Api.Controllers")
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttributes().Any(a => a is Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute))
+            .Where(m => !ReturnsR(m.ReturnType))
+            .Select(m => $"{m.DeclaringType?.Name}.{m.Name}")
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    /// <summary>解包 Task/ValueTask 后判断是否为 R&lt;T&gt;</summary>
+    private static bool ReturnsR(Type type)
+    {
+        if (type.IsGenericType)
+        {
+            var definition = type.GetGenericTypeDefinition();
+            if (definition == typeof(Task<>) || definition == typeof(ValueTask<>))
+            {
+                type = type.GetGenericArguments()[0];
+            }
+        }
+        return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(RuoYi.SharedKernel.Domain.R<>);
     }
 
     private static bool SignatureMentions(Type type)
