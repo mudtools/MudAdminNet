@@ -2,9 +2,10 @@ using FreeSql;
 using Mediator;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.Demo;
 using RuoYi.Domain.Demo;
-using RuoYi.Domain.Shared;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 using RuoYi.SharedKernel.Domain;
 
@@ -35,7 +36,8 @@ public sealed class GetTestDemoPageQueryHandler(
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);
 
-        foreach (var order in pageRequest.OrderBy ?? [])
+        // 排序字段按实体元数据白名单校验（防非法列名/拼写错误）
+        foreach (var order in OrderByMapper.Map<TestDemo>(pageRequest))
         {
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }

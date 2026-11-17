@@ -1,0 +1,9 @@
+global using Mediator;
+
+global using RuoYi.Api.Contracts.Auth;
+global using RuoYi.Api.Contracts.Context;
+global using RuoYi.Api.Contracts.Dtos;
+global using RuoYi.Api.Contracts.Models;
+global using RuoYi.Infrastructure.Identity;
+global using RuoYi.SharedKernel.Constants;
+global using RuoYi.SharedKernel.Exceptions;

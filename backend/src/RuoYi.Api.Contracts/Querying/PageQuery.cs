@@ -1,13 +1,16 @@
+using System.Text.RegularExpressions;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Utils;
 
-namespace RuoYi.SharedKernel.Domain;
+namespace RuoYi.Api.Contracts.Querying;
 
 /// <summary>
-/// 分页查询实体类，与源端 PageQuery 契约对齐。
-/// 入参（Query 绑定，snake_case→camelCase）：pageNum / pageSize / orderByColumn / isAsc。
+/// 分页查询契约（与源端 PageQuery 对齐）：pageNum / pageSize / orderByColumn / isAsc。
+/// 属于接口层契约（Controller 绑定 + Query 入参），不含任何 SQL 语义：
+/// 列名合法性由使用方（Infrastructure.ReadModels.OrderByMapper）按实体元数据校验，
+/// 契约层只做参数形态检查。
 /// </summary>
-public class PageQuery
+public partial class PageQuery
 {
     /// <summary>分页大小（默认查全部）</summary>
     public int? PageSize { get; set; }
@@ -26,12 +29,16 @@ public class PageQuery
     /// <summary>每页显示记录数 默认值 默认查全部</summary>
     public const int DEFAULT_PAGE_SIZE = int.MaxValue;
 
+    /// <summary>排序字段长度上限（参数形态检查）</summary>
+    private const int MAX_ORDER_BY_LENGTH = 100;
+
+    /// <summary>允许的排序参数形态：字母/数字/下划线/空格/逗号（不含括号、引号、分号等）</summary>
+    [GeneratedRegex("[^a-zA-Z0-9_ ,]")]
+    private static partial Regex OrderByShapeRegex();
+
     /// <summary>
-    /// 解析为排序描述列表（SqlUtil.escapeOrderBySql 白名单安全过滤）。
-    /// 用法与源端一致：
-    /// {isAsc:"asc",orderByColumn:"id"} → id asc
-    /// {isAsc:"asc",orderByColumn:"id,createTime"} → id asc, create_time asc
-    /// {isAsc:"asc,desc",orderByColumn:"id,createTime"} → id asc, create_time desc
+    /// 解析为排序描述列表。
+    /// 用法：{isAsc:"asc,desc",orderByColumn:"id,createTime"} → id asc, create_time desc
     /// </summary>
     public IReadOnlyList<OrderByItem> BuildOrderItems()
     {
@@ -40,7 +47,12 @@ public class PageQuery
             return [];
         }
 
-        var orderBy = SqlUtil.EscapeOrderBySql(OrderByColumn!);
+        var orderBy = OrderByColumn!.Trim();
+        if (orderBy.Length > MAX_ORDER_BY_LENGTH)
+        {
+            throw new ServiceException("排序参数有误");
+        }
+        orderBy = OrderByShapeRegex().Replace(orderBy, string.Empty);
         orderBy = StringUtils.ToUnderScoreCase(orderBy);
 
         // 兼容前端排序类型
@@ -58,23 +70,18 @@ public class PageQuery
         {
             var orderByStr = orderByArr[i];
             var isAscStr = isAscArr.Length == 1 ? isAscArr[0] : isAscArr[i];
-            switch (isAscStr)
+            list.Add(isAscStr switch
             {
-                case "asc":
-                    list.Add(new OrderByItem(orderByStr, Ascending: true));
-                    break;
-                case "desc":
-                    list.Add(new OrderByItem(orderByStr, Ascending: false));
-                    break;
-                default:
-                    throw new ServiceException("排序参数有误");
-            }
+                "asc" => new OrderByItem(orderByStr, Ascending: true),
+                "desc" => new OrderByItem(orderByStr, Ascending: false),
+                _ => throw new ServiceException("排序参数有误")
+            });
         }
         return list;
     }
 }
 
-/// <summary>排序项</summary>
+/// <summary>排序项（中性描述，不绑定 ORM）</summary>
 public sealed record OrderByItem(string Column, bool Ascending);
 
 /// <summary>分页请求（不依赖 ORM 的中性分页模型，供数据访问层适配）</summary>

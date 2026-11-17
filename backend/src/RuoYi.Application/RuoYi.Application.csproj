@@ -15,12 +15,14 @@
     <PackageReference Include="Mediator.Abstractions" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+    <!-- 刷新令牌用例需要读取认证有效期配置（AuthOptions 位于契约层） -->
+    <PackageReference Include="Microsoft.Extensions.Options" />
   </ItemGroup>
 
 
-  <!-- 对象映射（Mapperly 源生成器） -->
-  <ItemGroup>
-    <PackageReference Include="Mapperly" PrivateAssets="all" />
-  </ItemGroup>
+  <!--
+    对象映射：当前模块使用手写投影（可读、可调试、无源生成器耦合）；
+    引入 Mapperly 需同时落地映射测试与 AOT 校验，待系统/用户模块批量迁移时再评估。
+  -->
 
 </Project>

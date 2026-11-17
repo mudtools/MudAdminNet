@@ -1,15 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using System.Text;
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
-using RuoYi.Api.Contracts.Auth;
-using RuoYi.Api.Contracts.Models;
-using RuoYi.Infrastructure.Identity;
-using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Api.Authentication;
 

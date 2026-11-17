@@ -1,74 +1,66 @@
 using Mediator;
 using RuoYi.Api.Contracts.Dtos;
+using RuoYi.Application.Behaviors;
 using RuoYi.Domain.Demo;
 using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Application.Demo;
 
 /// <summary>新增（对应源 POST /demo/testDemo，body=TestDemoBo；自动填充 create_*/update_*、雪花主键）</summary>
-public sealed record AddTestDemoCommand(TestDemoBo Body) : ICommand<long>;
+public sealed record AddTestDemoCommand(TestDemoBo Body) : ICommand<long>, ITransactionalCommand;
 
 /// <summary>修改（对应源 PUT /demo/testDemo，body=TestDemoBo）</summary>
-public sealed record UpdateTestDemoCommand(TestDemoBo Body) : ICommand<long?>;
+public sealed record UpdateTestDemoCommand(TestDemoBo Body) : ICommand<long?>, ITransactionalCommand;
 
 /// <summary>删除（对应源 DELETE /demo/testDemo/{ids}；逻辑删除 del_flag='1'）</summary>
-public sealed record DeleteTestDemoCommand(long[] Ids) : ICommand<int>;
+public sealed record DeleteTestDemoCommand(long[] Ids) : ICommand<int>, ITransactionalCommand;
 
 /// <summary>
-/// 新增 Handler：仅做用例编排与领域对象装配，持久化细节由仓储端口负责
-/// （雪花主键 + 审计字段由 Infrastructure 的 FreeSql AOP 自动填充）。
+/// 新增 Handler：调用聚合工厂（不变量在领域内校验），持久化细节由仓储端口负责。
 /// </summary>
 public sealed class AddTestDemoCommandHandler(ITestDemoRepository repository) : ICommandHandler<AddTestDemoCommand, long>
 {
     public async ValueTask<long> Handle(AddTestDemoCommand command, CancellationToken ct)
     {
-        var bo = command.Body;
-        var entity = new TestDemo
-        {
-            DeptId = bo.DeptId,
-            UserId = bo.UserId,
-            OrderNum = bo.OrderNum,
-            TestKey = bo.TestKey,
-            Value = bo.Value,
-            Remark = bo.Remark,
-            Version = bo.Version ?? 1
-        };
+        var body = command.Body;
+        var entity = TestDemo.Create(body.DeptId, body.UserId, body.OrderNum, body.TestKey, body.Value,
+            body.Remark, body.Version);
         await repository.AddAsync(entity, ct);
         return entity.Id;
     }
 }
 
-/// <summary>修改 Handler：目标不存在（全局过滤器已排除逻辑删除行）→ 返回 null（源端 Controller → R 失败）</summary>
+/// <summary>
+/// 修改 Handler：加载聚合 → 行为方法（不变量 + 领域事件）→ 保存（乐观锁 CAS）。
+/// 目标不存在或不在数据权限范围内 → 返回 null（源端 Controller → R 失败）。
+/// </summary>
 public sealed class UpdateTestDemoCommandHandler(ITestDemoRepository repository) : ICommandHandler<UpdateTestDemoCommand, long?>
 {
     public async ValueTask<long?> Handle(UpdateTestDemoCommand command, CancellationToken ct)
     {
-        var bo = command.Body;
-        if (bo.Id is not { } id)
+        var body = command.Body;
+        if (body.Id is not { } id)
         {
             throw new ServiceException("主键不能为空");
         }
-        if (!await repository.ExistsAsync(id, ct))
+
+        var entity = await repository.GetAsync(id, ct);
+        if (entity is null)
         {
             return null;
         }
 
-        await repository.UpdateAsync(new TestDemo
+        entity.UpdateDetails(body.DeptId, body.UserId, body.OrderNum, body.TestKey, body.Value, body.Remark);
+
+        if (!await repository.UpdateAsync(entity, ct))
         {
-            Id = id,
-            DeptId = bo.DeptId,
-            UserId = bo.UserId,
-            OrderNum = bo.OrderNum,
-            TestKey = bo.TestKey,
-            Value = bo.Value,
-            Remark = bo.Remark,
-            Version = bo.Version
-        }, ct);
+            throw new ConcurrencyConflictException();
+        }
         return id;
     }
 }
 
-/// <summary>删除 Handler：逻辑删除（del_flag='1'），与源端 deleteByIds 一致</summary>
+/// <summary>删除 Handler：批量逻辑删除（仅影响当前用户数据权限内可见的行）</summary>
 public sealed class DeleteTestDemoCommandHandler(ITestDemoRepository repository) : ICommandHandler<DeleteTestDemoCommand, int>
 {
     public async ValueTask<int> Handle(DeleteTestDemoCommand command, CancellationToken ct)

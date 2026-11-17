@@ -1,6 +1,7 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using RuoYi.Api.Contracts.Context;
-using RuoYi.SharedKernel.Exceptions;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Security;
 
 namespace RuoYi.Api.Filters;
@@ -58,7 +59,8 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
             return; // 匿名/未登录由认证层处理
         }
 
-        // 元数据按 Action → Controller 顺序，AllowMultiple 累计
+        // 关键：授权过滤器抛出的异常不会被 MVC 异常过滤器处理（官方约束），
+        // 因此这里直接返回统一 R 错误结果，绝不 throw，否则 403 会变成 500/开发异常页。
         foreach (var attr in context.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>())
         {
             var allowed = attr.Mode == PermissionMode.All
@@ -66,7 +68,8 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
                 : PermissionChecker.HasAnyPermission(loginUser.MenuPermission, attr.Permissions);
             if (!allowed)
             {
-                throw new NotPermissionException(string.Join("|", attr.Permissions));
+                context.Result = Forbidden(string.Join("|", attr.Permissions));
+                return;
             }
         }
 
@@ -75,8 +78,16 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
             var roles = loginUser.Roles.Select(r => r.RoleKey);
             if (!PermissionChecker.HasAnyRole(roles, attr.Roles))
             {
-                throw new NotRoleException(string.Join("|", attr.Roles));
+                context.Result = Forbidden(string.Join("|", attr.Roles));
+                return;
             }
         }
     }
+
+    private static ObjectResult Forbidden(string required)
+        => new(R<object?>.Fail(HttpStatus.FORBIDDEN, "没有访问权限"))
+        {
+            StatusCode = 200, // 与源端一致：HTTP 200 + 业务码
+            DeclaredType = typeof(R<object?>)
+        };
 }

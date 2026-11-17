@@ -30,6 +30,12 @@ builder.Services.AddControllers(options =>
 
 builder.Services.AddOpenApi();
 
+// —— 最外层异常处理：覆盖授权/中间件阶段（MVC 异常过滤器覆盖不到）——
+// AddProblemDetails 仅用于满足 UseExceptionHandler 的中间件构造要求；
+// 所有异常都会先被 GlobalExceptionHandler 处理为统一 R 错误体。
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 // —— 应用层：FluentValidation + 事务管道（仅 Command 生效）——
 builder.Services.AddRuoYiApplication();
 
@@ -66,6 +72,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
+
+app.UseExceptionHandler(); // 最外层：授权/中间件阶段异常 → 统一 R 错误体
 
 app.UseSerilogRequestLogging();
 

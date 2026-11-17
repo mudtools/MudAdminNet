@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.Domain\RuoYi.Domain.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
     <ProjectReference Include="..\..\gateways\RuoYi.Gateway\RuoYi.Gateway.csproj" />
   </ItemGroup>
 

@@ -1,5 +1,3 @@
-using RuoYi.SharedKernel.Utils;
-
 namespace RuoYi.Domain.Shared;
 
 /// <summary>
@@ -39,16 +37,5 @@ public static class DataScopeTypeExtensions
     }
 }
 
-/// <summary>
-/// 数据权限服务（对应源 ISysDataScopeService / @sdss）：
-/// getRoleCustom(roleId) → 自定义范围内的部门ID列表；getDeptAndChild(deptId) → 部门及以下ID列表。
-/// 实现（Infrastructure.DataScopeService）负责查询 sys_role_dept / sys_dept 树。
-/// </summary>
-public interface IDataScopeService
-{
-    /// <summary>自定义数据权限：角色可访问的部门ID列表（sys_role_dept）</summary>
-    Task<IReadOnlyList<long>> GetRoleCustomAsync(long roleId, CancellationToken ct = default);
-
-    /// <summary>本部门及以下：部门及其全部子孙部门ID列表</summary>
-    Task<IReadOnlyList<long>> GetDeptAndChildAsync(long deptId, CancellationToken ct = default);
-}
+// 说明：数据权限解析端口（IDataScopeService）属于应用/基础设施协作契约，已上移到
+// RuoYi.Api.Contracts.Security；领域层只保留 DataScopeType 枚举与编码解析扩展。

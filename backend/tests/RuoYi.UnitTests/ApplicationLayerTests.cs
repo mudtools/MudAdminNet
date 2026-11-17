@@ -5,17 +5,18 @@ using RuoYi.Application.Behaviors;
 using RuoYi.Application.Demo;
 using RuoYi.Domain.Common;
 using RuoYi.Domain.Demo;
+using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.UnitTests;
 
 /// <summary>
-/// 应用层写侧用例测试（方案 B 的收益验证）：
-/// Handler 只依赖仓储端口，可用 NSubstitute 完全替身，不需要数据库/ORM。
+/// 应用层写侧用例测试：Handler 只依赖仓储端口，可用 NSubstitute 完全替身，不需要数据库/ORM。
+/// 领域规则（不变量/幂等）由聚合自身保证，见 <see cref="DomainModelTests"/>。
 /// </summary>
 public class TestDemoCommandHandlerTests
 {
     [Fact]
-    public async Task 新增应写入实体并返回仓储回填的主键()
+    public async Task 新增应通过聚合工厂构造并返回仓储回填的主键()
     {
         var repository = Substitute.For<ITestDemoRepository>();
         repository.AddAsync(Arg.Any<TestDemo>(), Arg.Any<CancellationToken>())
@@ -43,7 +44,7 @@ public class TestDemoCommandHandlerTests
     public async Task 修改不存在时应返回null且不写库()
     {
         var repository = Substitute.For<ITestDemoRepository>();
-        repository.ExistsAsync(9L, Arg.Any<CancellationToken>()).Returns(false);
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns((TestDemo?)null);
 
         var handler = new UpdateTestDemoCommandHandler(repository);
         var result = await handler.Handle(new UpdateTestDemoCommand(new TestDemoBo { Id = 9 }), CancellationToken.None);
@@ -53,18 +54,36 @@ public class TestDemoCommandHandlerTests
     }
 
     [Fact]
-    public async Task 修改存在时应整行更新并返回主键()
+    public async Task 修改存在时应调用聚合行为并返回主键()
     {
+        var entity = new TestDemo { Id = 9, Value = "v1", Version = 3 };
         var repository = Substitute.For<ITestDemoRepository>();
-        repository.ExistsAsync(9L, Arg.Any<CancellationToken>()).Returns(true);
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(entity);
+        repository.UpdateAsync(entity, Arg.Any<CancellationToken>()).Returns(true);
 
         var handler = new UpdateTestDemoCommandHandler(repository);
         var result = await handler.Handle(new UpdateTestDemoCommand(new TestDemoBo { Id = 9, Value = "v2" }),
             CancellationToken.None);
 
         Assert.Equal(9L, result);
-        await repository.Received(1).UpdateAsync(Arg.Is<TestDemo>(e => e.Id == 9 && e.Value == "v2"),
-            Arg.Any<CancellationToken>());
+        Assert.Equal("v2", entity.Value);
+        Assert.Single(entity.DomainEvents);
+        await repository.Received(1).UpdateAsync(entity, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 乐观锁冲突时抛出并发异常()
+    {
+        var entity = new TestDemo { Id = 9, Value = "v1", Version = 3 };
+        var repository = Substitute.For<ITestDemoRepository>();
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(entity);
+        repository.UpdateAsync(entity, Arg.Any<CancellationToken>()).Returns(false);
+
+        var handler = new UpdateTestDemoCommandHandler(repository);
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
+            await handler.Handle(new UpdateTestDemoCommand(new TestDemoBo { Id = 9, Value = "v2" }),
+                CancellationToken.None));
     }
 
     [Fact]
@@ -95,16 +114,18 @@ public class TestDemoCommandHandlerTests
 }
 
 /// <summary>
-/// 事务管道：只有 Command 开事务，异常回滚，Query 直通（docs §3.2 管道顺序）。
+/// 事务管道：只有实现 ITransactionalCommand 的 Command 才开启事务；异常回滚，Query/非事务命令直通。
 /// </summary>
 public class TransactionPipelineBehaviorTests
 {
-    private sealed record SampleCommand(int Value) : ICommand<int>;
+    private sealed record SampleCommand(int Value) : ICommand<int>, ITransactionalCommand;
+
+    private sealed record NonTransactionalCommand(int Value) : ICommand<int>;
 
     private sealed record SampleQuery(int Value) : IQuery<int>;
 
     [Fact]
-    public async Task 命令应开启并提交事务()
+    public async Task 事务性命令应开启并提交()
     {
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var behavior = new TransactionPipelineBehavior<SampleCommand, int>(unitOfWork);
@@ -119,7 +140,7 @@ public class TransactionPipelineBehaviorTests
     }
 
     [Fact]
-    public async Task 命令异常应回滚并原样抛出()
+    public async Task 事务性命令异常应回滚并原样抛出()
     {
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var behavior = new TransactionPipelineBehavior<SampleCommand, int>(unitOfWork);
@@ -134,15 +155,16 @@ public class TransactionPipelineBehaviorTests
     }
 
     [Fact]
-    public async Task 查询不应开启事务()
+    public async Task 查询与非事务命令不应开启事务()
     {
         var unitOfWork = Substitute.For<IUnitOfWork>();
-        var behavior = new TransactionPipelineBehavior<SampleQuery, int>(unitOfWork);
+        var queryBehavior = new TransactionPipelineBehavior<SampleQuery, int>(unitOfWork);
+        var commandBehavior = new TransactionPipelineBehavior<NonTransactionalCommand, int>(unitOfWork);
 
-        var result = await behavior.Handle(new SampleQuery(5), (_, _) => ValueTask.FromResult(5),
+        await queryBehavior.Handle(new SampleQuery(5), (_, _) => ValueTask.FromResult(5), CancellationToken.None);
+        await commandBehavior.Handle(new NonTransactionalCommand(5), (_, _) => ValueTask.FromResult(5),
             CancellationToken.None);
 
-        Assert.Equal(5, result);
         await unitOfWork.DidNotReceive().BeginAsync(Arg.Any<CancellationToken>());
     }
 }

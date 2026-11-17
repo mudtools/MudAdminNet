@@ -34,6 +34,14 @@ public class LoginVo
     public string? Openid { get; set; }
 }
 
+/// <summary>刷新令牌入参（POST /auth/refresh）</summary>
+public class RefreshTokenBody
+{
+    /// <summary>刷新令牌</summary>
+    [JsonPropertyName("refresh_token")]
+    public string? RefreshToken { get; set; }
+}
+
 /// <summary>用户信息返回（getInfo 响应 data：user/roles/permissions）</summary>
 public class UserInfoVo
 {

@@ -38,7 +38,7 @@ RuoYi.Api ──────────► RuoYi.Application ──► RuoYi.Do
 
 | 层 | 允许引用 | 明确禁止 |
 |---|---|---|
-| SharedKernel | BCL、BouncyCastle、BCrypt、Yitter | 任何 `RuoYi.*`、`System.Data`、ASP.NET Core |
+| SharedKernel | **仅 BCL**（R/PageResult/异常/常量/校验属性/字符串工具） | 任何 `RuoYi.*`、加密/ID 生成/ORM/Web/分页工具（已在 DDD 深化中下沉） |
 | Api.Contracts | SharedKernel、Mediator.Abstractions | 任何基础设施包（FreeSql / StackExchange.Redis / ASP.NET Core / CAP / Quartz） |
 | Domain | SharedKernel | Application、Infrastructure、Contracts、任何 ORM |
 | Application | Domain、Contracts、SharedKernel、FluentValidation、Mediator.Abstractions | FreeSql 及任何 ORM、StackExchange.Redis、ASP.NET Core、Infrastructure |
@@ -49,7 +49,9 @@ RuoYi.Api ──────────► RuoYi.Application ──► RuoYi.Do
 
 | 关注点 | 归属 | 目录示例 |
 |---|---|---|
-| 端口（缓存/锁/原子脚本/当前用户/翻译/令牌/认证策略） | Contracts | `Caching/CachePorts.cs`、`Context/ICurrentUser.cs` |
+| 端口（缓存/锁/原子脚本/当前用户/客户端信息/翻译/令牌/认证策略/密码/数据范围） | Contracts | `Caching/`、`Context/`、`Security/`、`Auth/` |
+| 分页契约（PageQuery/PageRequest/OrderByItem） | Contracts | `Querying/PageQuery.cs`（排序列白名单在 Infrastructure 校验） |
+| 聚合 / 领域事件 / 值对象 | Domain | `Common/DomainModel.cs`、`{模块}/{Xxx}Events.cs` |
 | 跨层数据契约（Vo/Bo/LoginUser/RoleDto） | Contracts | `Dtos/`、`Models/` |
 | 用例意图（Command / Query 定义） | Application | `Demo/TestDemoQueries.cs`（仅 record） |
 | 写用例实现 + 校验 + 管道 | Application | `Demo/TestDemoCommands.cs`、`Behaviors/` |

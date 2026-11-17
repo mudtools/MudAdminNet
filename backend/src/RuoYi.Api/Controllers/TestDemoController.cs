@@ -2,6 +2,7 @@ using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos;
+using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.Demo;
 using RuoYi.SharedKernel.Domain;
 

@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using RuoYi.Domain.Common;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
@@ -22,6 +23,7 @@ public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger,
         {
             NotLoginException e => (HttpStatus.UNAUTHORIZED, e.Message),
             NotPermissionException e => (HttpStatus.FORBIDDEN, e.Message),
+            DomainException e => (HttpStatus.WARN, e.Message),
             ServiceException e => (e.Code, e.Message),
             _ => (HttpStatus.ERROR, env.IsDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
         };

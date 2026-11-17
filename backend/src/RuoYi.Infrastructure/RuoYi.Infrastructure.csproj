@@ -28,13 +28,13 @@
     <PackageReference Include="DistributedLock.Redis" />
   </ItemGroup>
 
-  <!-- 认证：JWT 签发 + Identity 基元（不依赖 ASP.NET Core 共享框架 / JwtBearer 中间件包） -->
+  <!-- 认证：JWT 签发 + 密码哈希（不依赖 ASP.NET Core 共享框架 / Identity / JwtBearer 中间件包） -->
   <ItemGroup>
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
-    <PackageReference Include="Microsoft.Extensions.Identity.Core" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Yitter.IdGenerator" />
   </ItemGroup>
 
   <!-- 事件消费（INotificationHandler）；SourceGenerator 仍只装宿主 -->

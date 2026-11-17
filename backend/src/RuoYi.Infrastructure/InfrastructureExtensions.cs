@@ -1,15 +1,8 @@
-using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Security;
 using RuoYi.Api.Contracts.Translation;
-using RuoYi.Domain.Common;
 using RuoYi.Domain.Demo;
-using RuoYi.Domain.Shared;
-using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Caching;
 using RuoYi.Infrastructure.Identity;
 using RuoYi.Infrastructure.Persistence;
@@ -19,6 +12,7 @@ using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.Infrastructure.Serialization.Encryption;
 using RuoYi.Infrastructure.Serialization.Translation;
 using RuoYi.SharedKernel.Serialization.Attributes;
+
 using StackExchange.Redis;
 
 namespace RuoYi.Infrastructure;
@@ -58,25 +52,12 @@ public static class InfrastructureExtensions
         // 3.1) 请求来源信息（IP/浏览器/OS）：默认空实现，Web 宿主用 HttpClientInfoAccessor 覆盖
         services.TryAddSingleton<IClientInfo, Context.NullClientInfo>();
 
-        // 4) Identity 凭证管理（自定义 Store 映射既有 sys_* 表；BCrypt 兼容存量哈希）
-        services.AddIdentityCore<SysUser>(options =>
-            {
-                options.User.AllowedUserNameCharacters = "";
-                options.Password.RequireDigit = false;
-                options.Password.RequireLowercase = false;
-                options.Password.RequireNonAlphanumeric = false;
-                options.Password.RequireUppercase = false;
-                options.Password.RequiredLength = 0;
-            })
-            .AddUserStore<SysUserStore>();
-
-        services.AddScoped<IPasswordHasher<SysUser>, BcryptPasswordHasher>();
-        services.AddScoped<IUserStore<SysUser>, SysUserStore>();
+        // 4) 密码哈希端口（BCrypt，兼容 hutool 存量哈希；不引入 ASP.NET Core Identity 管线）
+        services.AddSingleton<IPasswordVerifier, Security.BcryptPasswordService>();
 
         // 5) JWT 令牌 + 会话
         services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
         services.AddScoped<ITokenService, TokenService>();
-        services.AddScoped<Microsoft.AspNetCore.Identity.UserManager<SysUser>>();
 
         // 6) 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();

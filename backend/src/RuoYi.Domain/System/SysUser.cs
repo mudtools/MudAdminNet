@@ -1,6 +1,3 @@
-using RuoYi.Domain.Common;
-using RuoYi.SharedKernel.Constants;
-
 namespace RuoYi.Domain.System;
 
 /// <summary>用户信息表（sys_user；源 Schema 原样保留，DbFirst 映射见 Infrastructure.EfMap）</summary>
@@ -50,4 +47,31 @@ public class SysUser : LogicalDeleteEntity
 
     /// <summary>是否管理员（领域规则：超级管理员 roleKey=superadmin 或 userId 匹配）</summary>
     public bool IsAdmin => UserId == SystemConstants.SUPER_ADMIN_USER_ID;
+
+    /// <summary>停用账号（幂等；状态流转规则集中在领域内，登录/用户管理不再直接改 Status 字段）</summary>
+    public void Disable()
+    {
+        if (Status == SystemConstants.DISABLE)
+        {
+            return;
+        }
+        Status = SystemConstants.DISABLE;
+    }
+
+    /// <summary>启用账号（幂等）</summary>
+    public void Enable()
+    {
+        if (Status == SystemConstants.NORMAL)
+        {
+            return;
+        }
+        Status = SystemConstants.NORMAL;
+    }
+
+    /// <summary>记录登录信息（对应源 updateLoginInfo：IP + 时间）</summary>
+    public void RecordLogin(string? ip, DateTime loginAt)
+    {
+        LoginIp = ip;
+        LoginDate = loginAt;
+    }
 }

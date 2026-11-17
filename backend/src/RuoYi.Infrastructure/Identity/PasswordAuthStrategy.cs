@@ -1,6 +1,5 @@
 using FreeSql;
 using Mediator;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Auth;
@@ -9,6 +8,7 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos;
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Models;
+using RuoYi.Api.Contracts.Security;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
@@ -31,6 +31,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
     private readonly ICacheStore _cache;
     private readonly IMediator _mediator;
     private readonly IClientInfo _clientInfo;
+    private readonly IPasswordVerifier _passwordVerifier;
     private readonly ILogger<PasswordAuthStrategy> _logger;
     private readonly AuthOptions _options;
 
@@ -41,6 +42,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         ICacheStore cache,
         IMediator mediator,
         IClientInfo clientInfo,
+        IPasswordVerifier passwordVerifier,
         ILogger<PasswordAuthStrategy> logger,
         IOptions<AuthOptions> options)
     {
@@ -50,6 +52,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         _cache = cache;
         _mediator = mediator;
         _clientInfo = clientInfo;
+        _passwordVerifier = passwordVerifier;
         _logger = logger;
         _options = options.Value;
     }
@@ -95,10 +98,8 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
             throw new UserException("对不起，您的账号已停用");
         }
 
-        // 3) 存量 BCrypt 校验（$2a$ 兼容 hutool）
-        var hasher = new BcryptPasswordHasher();
-        var verify = hasher.VerifyHashedPassword(user, user.Password ?? string.Empty, body.Password ?? string.Empty);
-        if (verify == PasswordVerificationResult.Failed)
+        // 3) 存量 BCrypt 校验（$2a$ 兼容 hutool）；哈希算法经 IPasswordVerifier 端口隔离
+        if (!_passwordVerifier.Verify(user.Password ?? string.Empty, body.Password ?? string.Empty))
         {
             throw new UserException("用户不存在/密码错误");
         }
@@ -111,11 +112,15 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
             _options.AccessTokenExpiresSeconds, ct);
         var refreshToken = _tokenService.CreateRefreshToken();
         loginUser.Token = accessToken;
+        loginUser.RefreshToken = refreshToken;
         loginUser.ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                                + _options.AccessTokenExpiresSeconds * 1000;
 
-        // refresh_token 只允许一次换取（Redis SETNX 语义，防重放）
-        await _cache.SetAsync($"refresh_token:{refreshToken}", user.UserId,
+        // 会话必须在 Token/RefreshToken/ExpireTime 补齐后写入，否则 Redis 里是空快照，登出无法清理 refresh
+        await _tokenService.SaveSessionAsync(accessToken, loginUser,
+            TimeSpan.FromSeconds(_options.AccessTokenExpiresSeconds), ct);
+        await _tokenService.StoreRefreshTokenAsync(refreshToken,
+            new RefreshTokenInfo(user.UserId, accessToken, clientId),
             TimeSpan.FromSeconds(_options.RefreshTokenExpiresSeconds), ct);
 
         // 5) 返回 LoginVo（snake_case 契约）

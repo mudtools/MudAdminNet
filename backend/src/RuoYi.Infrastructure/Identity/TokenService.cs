@@ -32,12 +32,14 @@ public sealed class JwtOptions
 
 /// <summary>
 /// 令牌服务（对应 sa-token + JWT 会话层 §5.1）：
-/// 签发 JWT（claims 对齐 sa-token），LoginUser 存 Redis 会话（key = Authorization:login:token:*），
-/// 会话存在性是踢人/顶线/续期/登出即时失效的唯二依据（JWT 本身无状态）。
-/// 接口抽象位于 RuoYi.Api.Contracts.Auth.ITokenService。
+/// 签发 JWT（claims 对齐 sa-token）、维护会话与 refresh 记录的 Redis 生命周期。
+/// 职责分离：签发只签名（不写会话），调用方补齐 Token/RefreshToken/ExpireTime 后显式 SaveSession，
+/// 避免"会话快照早于字段赋值"导致 refresh 无法清理。
 /// </summary>
 public sealed class TokenService : ITokenService
 {
+    private const string RefreshKeyPrefix = "refresh_token:";
+
     private readonly JwtOptions _jwt;
     private readonly ICacheStore _cache;
 
@@ -47,7 +49,8 @@ public sealed class TokenService : ITokenService
         _cache = cache;
     }
 
-    public async Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds, CancellationToken ct = default)
+    public Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds,
+        CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
         var claims = new List<Claim>
@@ -73,29 +76,51 @@ public sealed class TokenService : ITokenService
             expires: now.AddSeconds(expiresSeconds),
             signingCredentials: credentials);
 
-        var tokenValue = new JwtSecurityTokenHandler().WriteToken(token);
-
-        // 写会话（会话级过期与 token 一致）；必须 await：否则签发成功而会话未落地，
-        // 客户端拿到的 token 在 OnTokenValidated 查不到会话 → 随机 401。
-        await SaveSessionAsync(tokenValue, user, TimeSpan.FromSeconds(expiresSeconds), ct);
-        return tokenValue;
+        return Task.FromResult(new JwtSecurityTokenHandler().WriteToken(token));
     }
 
     public string CreateRefreshToken()
     {
-        // 自研 refresh 语义：随机 256bit + 仅存 Redis(只允许一次换取，防重放)，此处回随机串由上层续期流程处理
+        // 自研 refresh 语义：随机 256bit，仅存 Redis 且单次使用（防重放）
         var bytes = RandomNumberGenerator.GetBytes(32);
         return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    public Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
+        => _cache.SetAsync(SessionKey(token), user, expiry, ct);
+
+    public Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry,
+        CancellationToken ct = default)
+        => _cache.SetAsync(RefreshKey(refreshToken), info, expiry, ct);
+
+    public async Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+    {
+        var key = RefreshKey(refreshToken);
+        var info = await _cache.GetAsync<RefreshTokenInfo>(key, ct);
+        if (info is not null)
+        {
+            await _cache.RemoveAsync(key, ct);
+        }
+        return info;
     }
 
     public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
         => _cache.GetAsync<LoginUser>(SessionKey(token), ct);
 
-    public Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
-        => _cache.SetAsync(SessionKey(token), user, expiry, ct);
-
     public Task RemoveSessionAsync(string token, CancellationToken ct = default)
         => _cache.RemoveAsync(SessionKey(token), ct);
 
+    public async Task RevokeAsync(string accessToken, CancellationToken ct = default)
+    {
+        var loginUser = await LoadSessionAsync(accessToken, ct);
+        await RemoveSessionAsync(accessToken, ct);
+        if (!string.IsNullOrEmpty(loginUser?.RefreshToken))
+        {
+            await _cache.RemoveAsync(RefreshKey(loginUser.RefreshToken), ct);
+        }
+    }
+
     public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
+
+    private static string RefreshKey(string refreshToken) => RefreshKeyPrefix + refreshToken;
 }

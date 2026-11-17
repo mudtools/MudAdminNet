@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using FreeSql;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
+using RuoYi.Api.Contracts.Security;
 using RuoYi.Domain.Shared;
 
 namespace RuoYi.Infrastructure.Persistence.DataPermission;

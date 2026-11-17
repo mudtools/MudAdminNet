@@ -1,9 +1,10 @@
 using Yitter.IdGenerator;
 
-namespace RuoYi.SharedKernel.Utils;
+namespace RuoYi.Infrastructure.Persistence;
 
 /// <summary>
 /// 雪花 ID 生成（Yitter.IdGenerator 封装；对应 MP 雪花 ASSIGN_ID）。
+/// 属于持久化实现细节（AOP 填充主键），因此位于 Infrastructure，不下沉到共享内核/领域层。
 /// workerId 按实例分段：双跑期与 Java 端 ID 不冲突（docs §3.3）。
 /// </summary>
 public static class SnowflakeId

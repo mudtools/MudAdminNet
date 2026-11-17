@@ -9,4 +9,9 @@
     <ProjectReference Include="..\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
   </ItemGroup>
 
+  <!-- 领域事件以 Mediator INotification 承载（仅抽象包；源生成器只装宿主） -->
+  <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
 </Project>

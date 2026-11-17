@@ -5,10 +5,9 @@
   </PropertyGroup>
 
   <!-- 横切工具集（hutool 替代）：仅依赖 BCL + BouncyCastle/BCrypt/IdGenerator -->
-  <ItemGroup>
-    <PackageReference Include="BouncyCastle.Cryptography" />
-    <PackageReference Include="BCrypt.Net-Next" />
-    <PackageReference Include="Yitter.IdGenerator" />
-  </ItemGroup>
+  <!--
+    共享内核只放领域原语与元数据（R/PageResult/异常/常量/校验属性/字符串工具），
+    不引用任何加密、ID 生成、ORM、Web 实现库；技术工具分别下沉到 Infrastructure。
+  -->
 
 </Project>

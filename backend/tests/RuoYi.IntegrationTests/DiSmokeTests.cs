@@ -50,10 +50,12 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.IDistributedLock>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.IAtomicScript>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Context.ICurrentUser>());
-        Assert.NotNull(sp.GetRequiredService<RuoYi.Domain.Shared.IDataScopeService>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Security.IDataScopeService>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Auth.IAuthStrategy>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Domain.Common.IUnitOfWork>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Domain.Demo.ITestDemoRepository>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Security.IPasswordVerifier>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Context.IClientInfo>());
     }
 
     /// <summary>

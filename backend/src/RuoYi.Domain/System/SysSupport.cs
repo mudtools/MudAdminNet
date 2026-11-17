@@ -1,5 +1,3 @@
-using RuoYi.Domain.Common;
-
 namespace RuoYi.Domain.System;
 
 /// <summary>字典类型表（sys_dict_type）</summary>

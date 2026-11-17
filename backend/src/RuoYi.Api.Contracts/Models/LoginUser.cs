@@ -30,8 +30,11 @@ public class LoginUser
     /// <summary>部门名</summary>
     public string? DeptName { get; set; }
 
-    /// <summary>用户唯一标识</summary>
+    /// <summary>用户唯一标识（access token）</summary>
     public string? Token { get; set; }
+
+    /// <summary>刷新令牌（登出/续期时用于清理 refresh 记录）</summary>
+    public string? RefreshToken { get; set; }
 
     /// <summary>用户类型</summary>
     public string? UserType { get; set; }

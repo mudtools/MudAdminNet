@@ -1,5 +1,3 @@
-using RuoYi.Domain.Common;
-
 namespace RuoYi.Domain.System;
 
 /// <summary>系统授权表（sys_client；登录 grantType + clientid 校验）</summary>

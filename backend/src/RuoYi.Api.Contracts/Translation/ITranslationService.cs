@@ -1,5 +1,3 @@
-using RuoYi.SharedKernel.Serialization.Attributes;
-
 namespace RuoYi.Api.Contracts.Translation;
 
 /// <summary>

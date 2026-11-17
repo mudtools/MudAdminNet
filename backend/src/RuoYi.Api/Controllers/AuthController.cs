@@ -1,9 +1,7 @@
-using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+
 using RuoYi.Api.Authentication;
-using RuoYi.Api.Contracts.Dtos;
-using RuoYi.Api.Contracts.Models;
 using RuoYi.Application.Auth;
 using RuoYi.SharedKernel.Domain;
 
@@ -32,6 +30,12 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
         await mediator.Send(new LogoutCommand(token), ct);
         return R.Ok();
     }
+
+    /// <summary>刷新令牌（POST /auth/refresh；refresh 单次使用，轮换 access + refresh）</summary>
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    public async Task<R<LoginVo>> Refresh([FromBody] RefreshTokenBody body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new RefreshTokenCommand(body.RefreshToken), ct));
 }
 
 /// <summary>

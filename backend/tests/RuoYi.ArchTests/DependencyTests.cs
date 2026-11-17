@@ -92,6 +92,69 @@ public class DependencyTests
         Assert.True(result.IsSuccessful, Describe(result));
     }
 
+    /// <summary>领域层：不得依赖技术实现库（加密/ID 生成/数据访问）</summary>
+    [Fact]
+    public void 领域层不得依赖技术实现库()
+    {
+        var result = Types.InAssembly(Domain)
+            .ShouldNot()
+            .HaveDependencyOnAny("BCrypt", "BouncyCastle", "Yitter", "System.Data")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>聚合根必须继承 EntityBase（获得领域事件收集能力）</summary>
+    [Fact]
+    public void 聚合根必须继承实体基类()
+    {
+        var offenders = Domain.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(RuoYi.Domain.Common.IAggregateRoot).IsAssignableFrom(t))
+            .Where(t => !typeof(RuoYi.Domain.Common.EntityBase).IsAssignableFrom(t))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    /// <summary>领域事件命名约定：以 Event 结尾（便于识别与消费者检索）</summary>
+    [Fact]
+    public void 领域事件命名应以Event结尾()
+    {
+        var offenders = Domain.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false }
+                        && typeof(RuoYi.Domain.Common.IDomainEvent).IsAssignableFrom(t))
+            .Where(t => !t.Name.EndsWith("Event", StringComparison.Ordinal))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    /// <summary>每个领域事件必须有消费者（避免"僵尸事件"与 MSG0005 告警）</summary>
+    [Fact]
+    public void 每个领域事件必须有消费者()
+    {
+        var events = Domain.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false }
+                        && typeof(RuoYi.Domain.Common.IDomainEvent).IsAssignableFrom(t))
+            .ToList();
+        if (events.Count == 0)
+        {
+            return;
+        }
+
+        var handled = new[] { Infrastructure, Api }
+            .SelectMany(assembly => assembly.GetTypes())
+            .SelectMany(type => type.GetInterfaces())
+            .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(Mediator.INotificationHandler<>))
+            .Select(i => i.GetGenericArguments()[0])
+            .ToHashSet();
+
+        var missing = events.Where(e => !handled.Contains(e)).Select(e => e.Name).ToList();
+        Assert.Empty(missing);
+    }
+
     /// <summary>基础设施层：后端适配器，不得依赖 MVC 过滤器/Builder 等宿主类型</summary>
     [Fact]
     public void 基础设施层不得依赖MVC与宿主管道()

@@ -1,5 +1,3 @@
-using RuoYi.Domain.Common;
-
 namespace RuoYi.Domain.System;
 
 /// <summary>菜单权限表（sys_menu）</summary>
