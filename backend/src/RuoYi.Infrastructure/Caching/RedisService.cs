@@ -1,10 +1,11 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using RuoYi.Api.Contracts.Caching;
 using StackExchange.Redis;
 
 namespace RuoYi.Infrastructure.Caching;
 
-/// <summary>Redis 连接配置（对应源 redis 配置；双跑期 key 前缀隔离共享会话除外）</summary>
+/// <summary>Redis 连接配置（对应源 redis 配置）</summary>
 public sealed class RedisOptions
 {
     /// <summary>连接串（host:port[,host:port],password=...）</summary>
@@ -12,17 +13,14 @@ public sealed class RedisOptions
 
     /// <summary>数据库编号</summary>
     public int Database { get; set; }
-
-    /// <summary>key 统一前缀（隔离；共享会话（Authorization:login:token:*）不加前缀）</summary>
-    public string KeyPrefix { get; set; } = string.Empty;
 }
 
 /// <summary>
-/// Redis 服务（StackExchange.Redis 封装；对应源 RedisUtils/Redisson）。
-/// 接口抽象位于 RuoYi.Api.Contracts.Caching（打破反向依赖），此处仅提供实现。
-/// 序列化：内部 JSON（camelCase，兼容双跑期与 Java Redisson codec 的可读性验证，docs §0.4）。
+/// 缓存/锁/原子脚本端口的 Redis 实现（对应源 RedisUtils/Redisson）。
+/// 契约位于 RuoYi.Api.Contracts.Caching，本类不向调用方暴露 IDatabase/RedisKey 等客户端类型：
+/// 统一 JSON 序列化（camelCase，兼容双跑期 Java Redisson codec）只能从这里走，禁止绕过。
 /// </summary>
-public sealed class RedisService : RuoYi.Api.Contracts.Caching.IRedisService
+public sealed class RedisService : ICacheStore, IDistributedLock, IAtomicScript
 {
     private readonly IConnectionMultiplexer _connection;
     private readonly JsonSerializerOptions _jsonOptions;
@@ -38,39 +36,33 @@ public sealed class RedisService : RuoYi.Api.Contracts.Caching.IRedisService
         };
     }
 
-    public IDatabase Database => _connection.GetDatabase(_database);
+    private IDatabase Database => _connection.GetDatabase(_database);
 
-    /// <summary>TimeSpan? → Expiration（null = 持久化，与 SE.Redis 2.x 语义一致）</summary>
-    private static Expiration ToExpiration(TimeSpan? expiry)
-        => expiry is null ? Expiration.Persist : expiry.Value;
+    // —— ICacheStore ——
 
     public async Task<T?> GetAsync<T>(string key, CancellationToken ct = default)
     {
         var value = await Database.StringGetAsync(key).WaitAsync(ct);
-        if (value.IsNullOrEmpty)
-        {
-            return default;
-        }
-        return JsonSerializer.Deserialize<T>(value.ToString(), _jsonOptions);
+        return value.IsNullOrEmpty ? default : JsonSerializer.Deserialize<T>(value.ToString(), _jsonOptions);
     }
 
-    public async Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
+    public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
     {
         var json = JsonSerializer.Serialize(value, _jsonOptions);
-        await Database.StringSetAsync(key, json, ToExpiration(expiry)).WaitAsync(ct);
+        return Database.StringSetAsync(key, json, ToExpiration(expiry)).WaitAsync(ct);
     }
 
-    public async Task<bool> SetIfNotExistsAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
+    public Task<bool> SetIfNotExistsAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
     {
         var json = JsonSerializer.Serialize(value, _jsonOptions);
-        return await Database.StringSetAsync(key, json, ToExpiration(expiry), When.NotExists).WaitAsync(ct);
+        return Database.StringSetAsync(key, json, ToExpiration(expiry), When.NotExists).WaitAsync(ct);
     }
 
-    public async Task<bool> RemoveAsync(string key, CancellationToken ct = default)
-        => await Database.KeyDeleteAsync(key).WaitAsync(ct);
+    public Task<bool> RemoveAsync(string key, CancellationToken ct = default)
+        => Database.KeyDeleteAsync(key).WaitAsync(ct);
 
-    public async Task<bool> ExistsAsync(string key, CancellationToken ct = default)
-        => await Database.KeyExistsAsync(key).WaitAsync(ct);
+    public Task<bool> ExistsAsync(string key, CancellationToken ct = default)
+        => Database.KeyExistsAsync(key).WaitAsync(ct);
 
     public async Task<long> IncrementAsync(string key, TimeSpan? expiry = null, CancellationToken ct = default)
     {
@@ -82,12 +74,25 @@ public sealed class RedisService : RuoYi.Api.Contracts.Caching.IRedisService
         return value;
     }
 
-    public Task<bool> LockTakeAsync(string key, string token, TimeSpan expiry)
-        => Database.LockTakeAsync(key, token, expiry);
+    // —— IDistributedLock ——
 
-    public Task<bool> LockReleaseAsync(string key, string token)
-        => Database.LockReleaseAsync(key, token);
+    public Task<bool> LockTakeAsync(string key, string token, TimeSpan expiry, CancellationToken ct = default)
+        => Database.LockTakeAsync(key, token, expiry).WaitAsync(ct);
 
-    public async Task<object?> ExecuteLuaAsync(string script, RedisKey[] keys, RedisValue[]? values = null)
-        => await Database.ScriptEvaluateAsync(script, keys, values ?? []).WaitAsync(CancellationToken.None);
+    public Task<bool> LockReleaseAsync(string key, string token, CancellationToken ct = default)
+        => Database.LockReleaseAsync(key, token).WaitAsync(ct);
+
+    // —— IAtomicScript ——
+
+    public async Task<long?> ExecuteAsync(string script, string[] keys, string[]? args = null, CancellationToken ct = default)
+    {
+        var redisKeys = keys.Select(static k => (RedisKey)k).ToArray();
+        var redisArgs = (args ?? []).Select(static a => (RedisValue)a).ToArray();
+        var result = await Database.ScriptEvaluateAsync(script, redisKeys, redisArgs).WaitAsync(ct);
+        return result.IsNull ? null : (long)result;
+    }
+
+    /// <summary>TimeSpan? → Expiration（null = 持久化，与 SE.Redis 语义一致）</summary>
+    private static Expiration ToExpiration(TimeSpan? expiry)
+        => expiry is null ? Expiration.Persist : expiry.Value;
 }

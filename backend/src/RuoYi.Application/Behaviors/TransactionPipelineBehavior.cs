@@ -1,19 +1,39 @@
 using Mediator;
+using RuoYi.Domain.Common;
 
 namespace RuoYi.Application.Behaviors;
 
 /// <summary>
-/// 事务管道（对应源 @Transactional 语义；docs §3.2“写侧 Command Handler 内 FreeSql UnitOfWork”）。
-/// PoC 阶段：Demo 写命令均为单语句（数据库自带原子性），此处直通占位；
-/// M1 起接入 CAP 事务 Outbox（业务写入与 cap.published 同库同事务）与 FreeSql MasterPool DbTransaction 绑定。
-/// 管道顺序（用例级）：Validation → Transaction → Handler（请求级限流/鉴权/操作日志走中间件管道，不入 Behavior）。
+/// 事务管道（对应源 @Transactional 语义）：
+/// 仅对 Command 生效，事务边界由 IUnitOfWork 端口表达（实现见 Infrastructure），Handler 不感知事务。
+/// 顺序（用例级）：Validation → Transaction → Handler；请求级限流/鉴权/操作日志在中间件管道，不进 Behavior。
+/// 后续接入 CAP Outbox 时，Outbox 写入复用同一事务作用域即可获得同库同事务语义。
 /// </summary>
-public sealed class TransactionPipelineBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+public sealed class TransactionPipelineBehavior<TRequest, TResponse>(IUnitOfWork unitOfWork)
+    : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IMessage
 {
-    public ValueTask<TResponse> Handle(TRequest message, MessageHandlerDelegate<TRequest, TResponse> next, CancellationToken cancellationToken)
+    private static readonly bool IsCommand = typeof(IBaseCommand).IsAssignableFrom(typeof(TRequest));
+
+    public async ValueTask<TResponse> Handle(TRequest message, MessageHandlerDelegate<TRequest, TResponse> next,
+        CancellationToken cancellationToken)
     {
-        // TODO(M1.8): 若 message is ICommand / ICommand<TResponse> → 开启 UoW（MasterPool+DbTransaction + CAP Outbox）
-        return next(message, cancellationToken);
+        if (!IsCommand)
+        {
+            return await next(message, cancellationToken);
+        }
+
+        await unitOfWork.BeginAsync(cancellationToken);
+        try
+        {
+            var response = await next(message, cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
+            return response;
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(cancellationToken);
+            throw;
+        }
     }
 }

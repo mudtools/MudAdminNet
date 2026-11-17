@@ -1,0 +1,173 @@
+# 分层重构实施方案（方案 B：读模型下沉）
+
+- 版本：v1.0（2026-11-17）
+- 适用范围：`backend/` 全部工程
+- 关联文档：`dotnet10-migration-plan.md` §3.1 解决方案结构、§3.2 Mediator 使用约定（本文对二者做细则修订，见第 7 节）
+- 目标：在功能迁移尚未铺开的窗口期，把"谁是内层、谁持有实现"这条依赖线一次性画对，并用 NetArchTest 门禁固化，后续模块按模板扩展，不再回退。
+
+---
+
+## 1. 为什么选方案 B
+
+当前骨架存在三类结构性问题（详细证据见评估结论）：
+
+1. **依赖泄漏**：`RuoYi.Api.Contracts` 引用 `StackExchange.Redis`；`RuoYi.Application` 引用 `FreeSql`/`FreeSql.Repository`，Handler 里直接写 `ISelect<T>` 查询 DSL。
+2. **抽象空转**：`IRepository<T>`（仅 GetById/GetAll）、`IUnitOfWork`、`IDomainEvent`、`Api.Contracts.Events` 全部无消费方；真实数据访问由 Handler 直连 `IFreeSql`，分层只停留在目录。
+3. **表示层逆流**：MVC 过滤器、请求中间件、JSON 序列化管线住在 `RuoYi.Infrastructure`，使基础设施层绑定 ASP.NET Core，`RuoYi.JobWorker` 被动拖入 Web 栈。
+
+方案 A（应用层保留 QueryHandler，仅靠端口隔离 ORM）能解决第 1 条，但解决不了第 2 条：只要 QueryHandler 还在应用层，就必须在应用层定义足够宽的查询端口，最终仍会退化为"端口里塞一个 ISelect 包装"。**方案 B 把读侧整体下沉到基础设施的 ReadModels，应用层不再有"需要 ORM 才能写"的代码，从物理上消除 ORM 进入应用层的动机。**
+
+代价与取舍：
+
+- 用例意图（Query 定义）与实现（QueryHandler）分处两个程序集，`Infrastructure → Application` 成为唯一新增的反向引用；该方向属"外层依赖内层"，不构成环，且在门禁中显式白名单化（只禁 `Application → Infrastructure`）。
+- Controller 同时引用 `Application`（Command/Query 定义）与 `Contracts`（DTO），这是方案 B 的固有形态。
+
+---
+
+## 2. 目标依赖图
+
+```
+RuoYi.Api ──────────► RuoYi.Application ──► RuoYi.Domain ──► RuoYi.SharedKernel
+    │                      │                    ▲                  ▲
+    │                      └──► RuoYi.Api.Contracts ───────────────┘
+    │                                  ▲
+    └──────────► RuoYi.Infrastructure ─┘
+                        │
+                        └──► RuoYi.Application（仅 ReadModels 使用 Query 定义）
+```
+
+| 层 | 允许引用 | 明确禁止 |
+|---|---|---|
+| SharedKernel | BCL、BouncyCastle、BCrypt、Yitter | 任何 `RuoYi.*`、`System.Data`、ASP.NET Core |
+| Api.Contracts | SharedKernel、Mediator.Abstractions | 任何基础设施包（FreeSql / StackExchange.Redis / ASP.NET Core / CAP / Quartz） |
+| Domain | SharedKernel | Application、Infrastructure、Contracts、任何 ORM |
+| Application | Domain、Contracts、SharedKernel、FluentValidation、Mediator.Abstractions | FreeSql 及任何 ORM、StackExchange.Redis、ASP.NET Core、Infrastructure |
+| Infrastructure | Domain、Contracts、SharedKernel、Application（仅读侧）、基础设施包 | ASP.NET Core MVC、`RuoYi.Api.*` 宿主命名空间 |
+| Api | 全部、ASP.NET Core | — |
+
+## 3. 各层职责与文件归属（模板）
+
+| 关注点 | 归属 | 目录示例 |
+|---|---|---|
+| 端口（缓存/锁/原子脚本/当前用户/翻译/令牌/认证策略） | Contracts | `Caching/CachePorts.cs`、`Context/ICurrentUser.cs` |
+| 跨层数据契约（Vo/Bo/LoginUser/RoleDto） | Contracts | `Dtos/`、`Models/` |
+| 用例意图（Command / Query 定义） | Application | `Demo/TestDemoQueries.cs`（仅 record） |
+| 写用例实现 + 校验 + 管道 | Application | `Demo/TestDemoCommands.cs`、`Behaviors/` |
+| 读用例实现（FreeSql 直出 DTO） | Infrastructure.ReadModels | `ReadModels/Demo/TestDemoQueryHandlers.cs` |
+| 领域仓储接口 | Domain | `Demo/ITestDemoRepository.cs` |
+| 仓储 / UoW / 数据权限 / 会话 | Infrastructure.Persistence | `Persistence/Repositories/`、`Persistence/UnitOfWork/` |
+| 值对象式全局上下文实现 | Infrastructure.Identity | `CurrentUserAccessor.cs` |
+| MVC 过滤器 / 中间件 / JSON 管线 | Api | `Filters/`、`Middleware/`、`Serialization/` |
+
+**新增一个模块时的固定文件清单**（这是"样"的核心，迁移其余 51 个 Controller 时照抄）：
+
+```
+Contracts/Dtos/{Module}/XxxVo.cs            入参出参契约
+Application/{Module}/XxxCommands.cs          Command + CommandHandler（写）
+Application/{Module}/XxxQueries.cs           Query 定义（读，仅 record）
+Application/{Module}/XxxValidators.cs        FluentValidation
+Domain/{Module}/Xxx.cs                       实体
+Domain/{Module}/IXxxRepository.cs            仓储端口
+Infrastructure/Persistence/Repositories/XxxRepository.cs
+Infrastructure/ReadModels/{Module}/XxxQueryHandlers.cs
+Api/Controllers/XxxController.cs
+```
+
+## 4. 关键设计决策
+
+| 编号 | 决策 | 理由 | 若违反的后果 |
+|---|---|---|---|
+| D1 | QueryHandler 一律实现于 `Infrastructure.ReadModels`，`Application` 内不得出现 `IQueryHandler` 实现 | 读侧允许 FreeSql 直出 DTO（务实 CQRS），但实现必须留在能看见 ORM 的层 | 应用层重新长出 `ISelect<T>` |
+| D2 | 写侧经 `IXxxRepository` 端口，参数/返回值为实体或基元，**不得出现 FreeSql 类型** | 端口按用例切，不按实体切；泛型仓储会复发泄漏 | 出现"能注入 IFreeSql 的端口" |
+| D3 | 事务端口 `IUnitOfWork` 定义在 Domain，由 `TransactionPipelineBehavior` 包裹 Command | 事务是用例边界，不是 Handler 内部细节；为 CAP Outbox 预留同库同事务挂载点 | 事务散落在 Handler、Outbox 无法原子 |
+| D4 | 缓存/锁/Lua 拆成 `ICacheStore` / `IDistributedLock` / `IAtomicScript` 三个语义端口 | `IRedisService.Database` 把 `IDatabase` 全 API 面变成契约，绕开统一序列化 | 双跑期会话编码不一致、SE.Redis 大版本升级波及契约层 |
+| D5 | `ICurrentUser` 注入，取值实现 `CurrentUserAccessor` 内部仍用 AsyncLocal | 去掉 Service Locator 隐式依赖，Handler/扩展可单测；AOP（FreeSql 审计）无法注入，只能读 ambient 值，属受控例外 | 静态上下文被业务代码到处引用，无法替换 |
+| D6 | MVC 过滤器 / 中间件 / JSON 管线归属 Api，Infrastructure 不得引用 ASP.NET Core MVC | Worker 复用基础设施而不背 Web 栈；表示层策略应可替换 | Infrastructure 成为"Web 附属品" |
+| D7 | 统一响应 `R<T>` 由 Filter 隐式包装保留（与源端断言一致），但 Controller 返回值**显式**声明业务类型并在 OpenAPI 文档化 | 不改前端契约的前提下，避免 OpenAPI 与运行时不一致（后续补 SchemaTransformer） | 生成客户端类型错误 |
+| D8 | 超管判定收敛为 `LoginUser.IsSuperAdmin`（ID / roleKey / `*:*:*` 三条件），删除硬编码雪花 ID | 三处规则不一致会产生越权/误判 | 新增入口遗漏超管放行 |
+
+## 5. 实施步骤（已完成项打勾）
+
+1. **门禁先行**：ArchTests 增加第三方程序集规则、"Application 无 QueryHandler"、"Contracts 无基础设施包"、"Infrastructure 无 MVC"。✔
+2. **Contracts 净化**：移除 `StackExchange.Redis`；`IRedisService` → `ICacheStore`/`IDistributedLock`/`IAtomicScript`；`ITranslationService` 上移；`ICurrentUser` 取代静态 `CurrentUserContext`。✔
+3. **Domain 端口化**：删除泛型 `IRepository<T>` 与无消费的 `IDomainEvent`；新增按聚合的仓储端口；`IUnitOfWork` 保留并接入管道。✔
+4. **Application 去 ORM**：删除 `FreeSql`/`FreeSql.Repository` 引用；CommandHandler 改用仓储端口；`DataPermissionExtensions` 下移。✔
+5. **ReadModels**：Demo 与用户信息两个 QueryHandler 落到 `Infrastructure.ReadModels`，作为迁移样板。✔
+6. **表示层归位**：`PermissionAuthorizationFilter`、`CurrentUserScopeMiddleware`、JWT 事件装配、JSON 管线（大数/日期/脱敏/翻译）迁移到 Api。✔
+7. **装配修正**：移除重复注册；`TokenService` 会话写入改为 `await`（原 fire-and-forget 会导致登录后随机 401）；Redis 语义端口统一。✔
+8. **测试**：新增 Application 写侧 Handler 单测（NSubstitute 替仓储）、DiSmoke 增加读侧 Handler 可解析断言、ArchTests 新规则。✔
+
+## 6. 验收门禁
+
+构建与测试（仓库当前无 .sln，按工程逐个构建）：
+
+```powershell
+cd backend
+dotnet build src\RuoYi.Api\RuoYi.Api.csproj
+dotnet build workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj
+dotnet build gateways\RuoYi.Gateway\RuoYi.Gateway.csproj
+
+dotnet test tests\RuoYi.ArchTests                              # 12 通过
+dotnet test tests\RuoYi.UnitTests                               # 19 通过
+dotnet test tests\RuoYi.IntegrationTests --filter DiSmokeTests  # 3 通过（含读侧 Handler 解析断言）
+```
+
+本轮实施结果（2026-11-17）：Api / JobWorker / Gateway 三宿主 0 error；ArchTests 12、UnitTests 19、
+DiSmokeTests 3 全通过。读侧 Handler 位于 Infrastructure 已被 Mediator 源生成器发现（DiSmoke 断言可解析）。
+
+架构规则（`RuoYi.ArchTests`，任一失败即阻断合并）：
+
+- 契约层不得依赖 `StackExchange.Redis`、`FreeSql`、`Microsoft.AspNetCore.*`；
+- 应用层不得依赖 `FreeSql`、`StackExchange.Redis`、`Microsoft.AspNetCore.*`、`RuoYi.Infrastructure`；
+- 应用层类型签名中不得出现 `IFreeSql`、`ISelect<>`、`IBaseRepository<>`；
+- 应用层不得包含 `IQueryHandler<,>` 实现类；
+- 领域层不得依赖 ORM / ASP.NET Core / 任何上层；
+- 基础设施层不得依赖 `Microsoft.AspNetCore.Mvc.*`、`Microsoft.AspNetCore.Builder` 的宿主类型；
+- 共享内核不得依赖任何 `RuoYi.*` 业务命名空间。
+
+可选（下一阶段）：`Verify` OpenAPI 快照对比、`ValidateOnBuild`/`ValidateScopes` 常开。
+
+## 7. 与总迁移方案的差异（修订记录）
+
+| 原方案条目 | 修订后 |
+|---|---|
+| §3.1 `RuoYi.Application` 含 Query/Handler | Application **只保留 Command + Query 定义**；QueryHandler 移入 `RuoYi.Infrastructure/ReadModels` |
+| §3.1 `RuoYi.Api.Contracts` 对应 ruoyi-api | 明确为"纯契约层"：零第三方基础设施包，只放端口/DTO/模型/事件 |
+| §3.2 CQRS 务实原则"查询侧 ISelect→DTO 直出" | 保留该原则，但直出代码位于 Infrastructure.ReadModels（不在 Application） |
+| §3.4 过滤器/中间件归属 | 全部归 Api；Infrastructure 仅保留后端适配（认证机制、AOP、转换器实现） |
+| §3.2 事务"Command Handler 内 FreeSql UnitOfWork" | 改为 `TransactionPipelineBehavior` + `IUnitOfWork` 端口，Handler 不感知事务 |
+
+## 8. FreeSql 事务的实现约束（重要技术备忘）
+
+- FreeSql 3.5.311 的公共事务入口为 `IAdo.Transaction(Action)`（同步回调），`IAdo.TransactionCurrentThread` 只读，**没有 `TransactionAsync`**；且当前事务挂在线程本地，async 续体切换线程后会丢失。
+- 因此 UoW 采用"显式事务传递"：`FreeSqlUnitOfWork` 在 Begin 时从 `MasterPool` 取出连接并开启 `DbTransaction`，写入 Scoped 的 `DbSession`；仓储方法与读侧查询统一通过 `AdoNetExtensions` 的 `IDbTransaction` 重载（`tx.Select<T>()` / `tx.Insert<T>()`）执行，**不依赖线程本地状态**，异步安全。
+- 事务内的所有仓储调用必须来自同一 Scoped 作用域；跨作用域共享 `DbSession` 属未定义行为（文档 + 代码注释双重约束）。
+- CAP Outbox 接入时，Outbox 写入走同一 `DbSession.Transaction` 即可获得同库同事务语义。
+
+## 9. 遗留债务（下一轮处理）
+
+1. `RuoYi.Infrastructure.csproj` 仍保留 `FrameworkReference Microsoft.AspNetCore.App`（Identity 基元来自共享框架）。
+   已无 MVC 类型引用（DependencyTests 守护），可替换为 `Microsoft.Extensions.Identity.Core` 包以彻底去 Web 框架。
+2. 事件（`OperLogEvent`/`LoginInfoEvent`/`ProcessEvent`）仍无 Handler，编译期产生 MSG0005 告警；
+   按迁移计划接上 Mediator Notification 消费后消失，不要删除契约。
+3. `TranslationEnricher` 在 OnSerializing 中同步等待翻译（PoC 决策），字段级 diff 前需评估 AsyncContext 方案。
+4. `ResultWrapperFilter` 隐式包 `R<T>` 与 OpenAPI 声明仍不一致（D7），需补 SchemaTransformer 或改为显式返回。
+
+## 10. 风险与回退
+
+| 风险 | 缓解 |
+|---|---|
+| Mediator 源生成器是否发现引用程序集中的 Handler（Infrastructure 位于引用程序集） | 已实证：当前生成代码已包含 `RuoYi.Application` 内的 Handler；DiSmoke 新增读侧 Handler 解析断言持续守护 |
+| 读侧下沉后 Controller 同时引用 Application/Contracts/Infrastructure | Controller 只使用 Query/Command 与 DTO；读写实现的程序集归属对 Api 透明 |
+| 大量文件移动导致评审噪声 | 本次一次性完成；后续模块按第 3 节模板新增文件，不再移动 |
+| FreeSql 事务语义与源端 Spring `@Transactional` 差异 | PoC 阶段写命令多为单语句；多语句场景走 `IUnitOfWork`，并由集成测试覆盖回滚 |
+
+## 10. 后续模块迁移检查表（复制到每个模块的 PR）
+
+- [ ] DTO 在 `Contracts/Dtos/{Module}`，Controller 不返回 Application/Infrastructure 类型
+- [ ] Command 定义与 Handler 在 `Application/{Module}`，Handler 只依赖端口
+- [ ] Query 定义在 `Application/{Module}`，Handler 在 `Infrastructure/ReadModels/{Module}`
+- [ ] 仓储端口在 Domain，实现在 Infrastructure，签名无 ORM 类型
+- [ ] 数据权限通过 `DataPermissionExtensions`（Infrastructure）在 ISelect 上应用
+- [ ] 新增 ArchTests 规则未触发；新增单测覆盖权限/软删/分页
+- [ ] 若新增第三方包，先判断归属层，再更新 `Directory.Packages.props`

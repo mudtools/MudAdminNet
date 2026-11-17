@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace RuoYi.Infrastructure.Serialization.Json;
+namespace RuoYi.Api.Serialization.Json;
 
 /// <summary>
 /// 定制日期格式转换器（对应源 Jackson date 定制格式：默认 yyyy-MM-dd HH:mm:ss）。

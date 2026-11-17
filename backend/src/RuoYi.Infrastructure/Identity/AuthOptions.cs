@@ -1,7 +1,7 @@
 namespace RuoYi.Infrastructure.Identity;
 
-// IAuthStrategy 抽象已下沉至 RuoYi.Api.Contracts.Auth（打破 Application → Infrastructure 反向依赖），
-// 本文件仅保留认证配置项，实现类位于 Infrastructure.Identity（PasswordAuthStrategy 等）。
+// IAuthStrategy 抽象位于 RuoYi.Api.Contracts.Auth（打破 Application → Infrastructure 反向依赖），
+// 实现类位于 Infrastructure.Identity（PasswordAuthStrategy 等），本文件只保留认证配置项。
 
 /// <summary>认证相关配置（对应源 sys_client / captcha 开关）</summary>
 public sealed class AuthOptions

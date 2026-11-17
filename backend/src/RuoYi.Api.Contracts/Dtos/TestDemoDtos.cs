@@ -1,9 +1,10 @@
 using RuoYi.SharedKernel.Serialization.Attributes;
 
-namespace RuoYi.Application.Demo;
+namespace RuoYi.Api.Contracts.Dtos;
 
 /// <summary>
 /// 测试单表 DTO（对应源 TestDemoVo；序列化管线演示：翻译 Tag 字段、脱敏、大数转字符串）。
+/// 跨层数据契约：Api 绑定/输出、Application Command、Infrastructure 读模型共用，不含任何 ORM 类型。
 /// </summary>
 public class TestDemoVo
 {

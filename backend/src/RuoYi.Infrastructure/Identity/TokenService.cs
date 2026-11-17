@@ -39,15 +39,15 @@ public sealed class JwtOptions
 public sealed class TokenService : ITokenService
 {
     private readonly JwtOptions _jwt;
-    private readonly IRedisService _redis;
+    private readonly ICacheStore _cache;
 
-    public TokenService(IOptions<JwtOptions> jwt, IRedisService redis)
+    public TokenService(IOptions<JwtOptions> jwt, ICacheStore cache)
     {
         _jwt = jwt.Value;
-        _redis = redis;
+        _cache = cache;
     }
 
-    public Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds, CancellationToken ct = default)
+    public async Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
         var claims = new List<Claim>
@@ -75,10 +75,10 @@ public sealed class TokenService : ITokenService
 
         var tokenValue = new JwtSecurityTokenHandler().WriteToken(token);
 
-        // 写会话（会话级过期与 token 一致）
-        var expiry = TimeSpan.FromSeconds(expiresSeconds);
-        _ = SaveSessionAsync(tokenValue, user, expiry, ct);
-        return Task.FromResult(tokenValue);
+        // 写会话（会话级过期与 token 一致）；必须 await：否则签发成功而会话未落地，
+        // 客户端拿到的 token 在 OnTokenValidated 查不到会话 → 随机 401。
+        await SaveSessionAsync(tokenValue, user, TimeSpan.FromSeconds(expiresSeconds), ct);
+        return tokenValue;
     }
 
     public string CreateRefreshToken()
@@ -89,13 +89,13 @@ public sealed class TokenService : ITokenService
     }
 
     public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
-        => _redis.GetAsync<LoginUser>(SessionKey(token), ct);
+        => _cache.GetAsync<LoginUser>(SessionKey(token), ct);
 
     public Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
-        => _redis.SetAsync(SessionKey(token), user, expiry, ct);
+        => _cache.SetAsync(SessionKey(token), user, expiry, ct);
 
     public Task RemoveSessionAsync(string token, CancellationToken ct = default)
-        => _redis.RemoveAsync(SessionKey(token), ct);
+        => _cache.RemoveAsync(SessionKey(token), ct);
 
     public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
 }

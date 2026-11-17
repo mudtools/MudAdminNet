@@ -25,20 +25,20 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
     private readonly IFreeSql _fsql;
     private readonly ILoginUserBuilder _loginUserBuilder;
     private readonly ITokenService _tokenService;
-    private readonly IRedisService _redis;
+    private readonly ICacheStore _cache;
     private readonly AuthOptions _options;
 
     public PasswordAuthStrategy(
         IFreeSql fsql,
         ILoginUserBuilder loginUserBuilder,
         ITokenService tokenService,
-        IRedisService redis,
+        ICacheStore cache,
         IOptions<AuthOptions> options)
     {
         _fsql = fsql;
         _loginUserBuilder = loginUserBuilder;
         _tokenService = tokenService;
-        _redis = redis;
+        _cache = cache;
         _options = options.Value;
     }
 
@@ -86,7 +86,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         loginUser.ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + _options.AccessTokenExpiresSeconds * 1000;
 
         // refresh_token 只允许一次换取（Redis SETNX 语义，防重放）
-        await _redis.SetAsync($"refresh_token:{refreshToken}", user.UserId, TimeSpan.FromSeconds(_options.RefreshTokenExpiresSeconds), ct);
+        await _cache.SetAsync($"refresh_token:{refreshToken}", user.UserId, TimeSpan.FromSeconds(_options.RefreshTokenExpiresSeconds), ct);
 
         // 5) 返回 LoginVo（snake_case 契约）
         return new LoginVo
@@ -107,8 +107,8 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
             throw new CaptchaException("验证码不能为空");
         }
         var key = CacheConstants.CAPTCHA_CODE_KEY + uuid;
-        var expected = await _redis.GetAsync<string>(key, ct);
-        await _redis.RemoveAsync(key, ct);
+        var expected = await _cache.GetAsync<string>(key, ct);
+        await _cache.RemoveAsync(key, ct);
         if (expected is null || !string.Equals(expected, code, StringComparison.OrdinalIgnoreCase))
         {
             throw new CaptchaException("验证码错误或已失效");

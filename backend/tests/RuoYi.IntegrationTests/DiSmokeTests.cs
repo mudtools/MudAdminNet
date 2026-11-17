@@ -2,10 +2,10 @@ using FreeSql;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Serialization;
 
 namespace RuoYi.IntegrationTests;
 
@@ -46,9 +46,36 @@ public class DiSmokeTests
 
         Assert.NotNull(sp.GetRequiredService<Mediator.IMediator>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Auth.ITokenService>());
-        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.IRedisService>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.ICacheStore>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.IDistributedLock>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.IAtomicScript>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Context.ICurrentUser>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Domain.Shared.IDataScopeService>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Auth.IAuthStrategy>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Domain.Common.IUnitOfWork>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Domain.Demo.ITestDemoRepository>());
+    }
+
+    /// <summary>
+    /// 读侧 Handler 位于 Infrastructure（方案 B）：验证 Mediator 源生成器确实扫描了引用程序集，
+    /// 否则运行期 Send 会因未注册而失败。
+    /// </summary>
+    [Fact]
+    public void 读侧查询处理器应在容器中可解析()
+    {
+        var app = BuildHost();
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<
+            RuoYi.Application.Demo.GetTestDemoPageQuery,
+            RuoYi.SharedKernel.Domain.PageResult<RuoYi.Api.Contracts.Dtos.TestDemoVo>>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<
+            RuoYi.Application.Demo.GetTestDemoQuery,
+            RuoYi.Api.Contracts.Dtos.TestDemoVo?>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<
+            RuoYi.Application.Auth.GetUserInfoQuery,
+            RuoYi.Api.Contracts.Dtos.UserInfoVo>>());
     }
 
     [Fact]

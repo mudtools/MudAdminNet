@@ -1,11 +1,14 @@
 using Mediator;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
+using RuoYi.Api.Authentication;
 using RuoYi.Api.Filters;
+using RuoYi.Api.Middleware;
+using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Identity;
-using RuoYi.Infrastructure.Serialization;
 using Scalar.AspNetCore;
 using Serilog;
+using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,7 +19,7 @@ builder.Host.UseSerilog((context, services, cfg) => cfg
     .WriteTo.Console()
     .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30));
 
-// —— MVC + 统一响应/异常过滤器（源 GlobalExceptionHandler / GlobalResponseBodyAdvice）——
+// —— MVC + 统一响应/异常/权限过滤器（源 GlobalExceptionHandler / GlobalResponseBodyAdvice / @SaCheckPermission）——
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<ResultWrapperFilter>();
@@ -26,10 +29,11 @@ builder.Services.AddControllers(options =>
 
 builder.Services.AddOpenApi();
 
-// —— 应用层：FluentValidation + 事务管道 ——
+// —— 应用层：FluentValidation + 事务管道（仅 Command 生效）——
 builder.Services.AddRuoYiApplication();
 
-// —— CQRS：Mediator（SourceGenerator 已装在 RuoYi.Api，Handler 只在编译期生成）——
+// —— CQRS：Mediator（SourceGenerator 已装在 RuoYi.Api，扫描引用程序集中的 Handler，
+//    包括 Infrastructure.ReadModels 的读侧实现）——
 builder.Services.AddMediator(options =>
 {
     // Scoped：与 FreeSql/仓储/用户上下文生命周期一致（docs §3.2 Scoped 生命周期验证点）
@@ -37,15 +41,19 @@ builder.Services.AddMediator(options =>
     options.GenerateTypesAsInternal = false;
 });
 
-// —— 基础设施：FreeSql / Redis / Identity+BCrypt / JWT 会话 / 数据权限 / 仓储 / 翻译 / 加密 ——
+// —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
 builder.Services.AddRuoYiInfrastructure(builder.Configuration);
 
-// —— JSON 管线：大数转字符串 / 日期格式 / 脱敏 / 翻译 ——
+// —— 表示层：认证管道（JwtBearer 事件）+ JSON 管线（大数/日期/脱敏/翻译）——
+builder.Services.AddRuoYiAuthentication(builder.Configuration);
 builder.Services.AddRuoYiJson();
 
-// —— 二级缓存（HybridCache L1 内存 + L2 Redis）——
+// —— 二级缓存（HybridCache L1 内存 + L2 Redis）：复用基础设施的单一 Redis 连接 ——
 builder.Services.AddHybridCache();
 builder.Services.AddStackExchangeRedisCache(_ => { });
+builder.Services.AddOptions<RedisCacheOptions>()
+    .Configure<IConnectionMultiplexer>((options, multiplexer) =>
+        options.ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer));
 
 var app = builder.Build();
 
@@ -57,8 +65,10 @@ if (app.Environment.IsDevelopment())
 
 app.UseSerilogRequestLogging();
 
-// 认证 → 授权 → CurrentUserScope（翻译作用域/上下文清理），顺序见 docs §3.4
-app.UseRuoYiInfrastructure();
+// 认证 → 授权 → 请求上下文（迁移作用域/上下文清理），顺序见 docs §3.4
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRuoYiCurrentUserScope();
 
 app.MapControllers();
 

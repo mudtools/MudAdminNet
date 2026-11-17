@@ -1,19 +1,9 @@
 using FreeSql;
 using Microsoft.Extensions.Caching.Memory;
+using RuoYi.Api.Contracts.Translation;
 using RuoYi.SharedKernel.Serialization.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Translation;
-
-/// <summary>
-/// 翻译服务（对应源 org.dromara.common.translation 的 TranslationService + 各 TranslationInterface 实现）。
-/// PoC 落地：字典标签/用户昵称/部门名称/OSS URL 直查数据源 + 进程内缓存；
-/// M1.7 起字典/配置类改为 HybridCache tag 失效（docs WP0.11/1.7）。为保证跨事务一致性，翻译以 DB 为最终源。
-/// </summary>
-public interface ITranslationService
-{
-    /// <summary>按翻译类型解析 source（源值为 mapper 字段的原始值）</summary>
-    Task<string?> TranslateAsync(TranslationType type, string? source, string? dictType, CancellationToken ct = default);
-}
 
 /// <summary>
 /// 翻译服务默认实现：字典标签（sys_dict_data）/用户昵称（sys_user）/部门名称（sys_dept）/OSS URL（sys_oss）。

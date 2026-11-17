@@ -38,7 +38,7 @@ public class LayeringTests
     [Fact]
     public void 应用层不得依赖基础设施层()
     {
-        // 抽象接口（IAuthStrategy/ITokenService/IRedisService/CurrentUserContext）已下沉到 Api.Contracts
+        // 抽象接口（IAuthStrategy/ITokenService/ICacheStore/ICurrentUser）已下沉到 Api.Contracts
         var forbidden = new List<string> { "RuoYi.Infrastructure" };
         forbidden.AddRange(ApiHostNamespaces);
 

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using RuoYi.SharedKernel.Serialization.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Json;
+namespace RuoYi.Api.Serialization.Json;
 
 /// <summary>
 /// 字段脱敏转换器（对应源 Jackson JsonValueEnhancer 的 @Sensitive 处理）。

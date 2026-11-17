@@ -62,6 +62,7 @@
   <!-- 认证 / 加密 / 国密 -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
     <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.1" />
   </ItemGroup>

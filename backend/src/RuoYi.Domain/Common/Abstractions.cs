@@ -1,29 +1,18 @@
 namespace RuoYi.Domain.Common;
 
 /// <summary>
-/// 领域事件标记接口（对应源 Spring Event / ruoyi-api 事件）。
-/// 落地：Mediator INotification 承载（OperLogEvent/LoginInfoEvent/ProcessEvent…）。
+/// 工作单元（用例级事务边界）：
+/// 由 Application 的 TransactionPipelineBehavior 包裹 Command，业务写入与后续 CAP Outbox 同库同事务，
+/// 实现见 Infrastructure.Persistence.UnitOfWork（显式事务传递，不依赖线程本地状态）。
 /// </summary>
-public interface IDomainEvent;
-
-/// <summary>
-/// 仓储接口（领域层定义，基础设施层以 FreeSql 实现；IQueryable 与 ORM 解耦）。
-/// </summary>
-public interface IRepository<TEntity> where TEntity : class
+public interface IUnitOfWork
 {
-    Task<TEntity?> GetByIdAsync(long id, CancellationToken ct = default);
-
-    Task<IReadOnlyList<TEntity>> GetAllAsync(CancellationToken ct = default);
-}
-
-/// <summary>
-/// 工作单元（跨聚合/跨服务一致性：业务写入 + CAP Outbox 同库同事务，见 docs §3.2）
-/// </summary>
-public interface IUnitOfWork : IDisposable, IAsyncDisposable
-{
+    /// <summary>开启事务（同一作用域内重复调用为空操作）</summary>
     Task BeginAsync(CancellationToken ct = default);
 
+    /// <summary>提交事务</summary>
     Task CommitAsync(CancellationToken ct = default);
 
+    /// <summary>回滚事务（未开启时忽略）</summary>
     Task RollbackAsync(CancellationToken ct = default);
 }

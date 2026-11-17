@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace RuoYi.Infrastructure.Serialization.Json;
+namespace RuoYi.Api.Serialization.Json;
 
 /// <summary>
 /// 大数字转字符串转换器（对应源 Jackson 全局 bigNumber 序列化策略，docs §3.3“大数字（Long/雪花 ID）转字符串”）。
@@ -35,12 +35,12 @@ public sealed class LongToStringConverter : JsonConverterFactory
         {
             // 兼容字符串/数字两种入参（前端可能回传字符串）
             return reader.TokenType == JsonTokenType.String
-                ? long.Parse(reader.GetString()!)
+                ? long.Parse(reader.GetString()!, System.Globalization.CultureInfo.InvariantCulture)
                 : reader.GetInt64();
         }
 
         public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options)
-            => writer.WriteStringValue(value.ToString());
+            => writer.WriteStringValue(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private sealed class ULongConverter : JsonConverter<ulong>
@@ -48,11 +48,11 @@ public sealed class LongToStringConverter : JsonConverterFactory
         public override ulong Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             return reader.TokenType == JsonTokenType.String
-                ? ulong.Parse(reader.GetString()!)
+                ? ulong.Parse(reader.GetString()!, System.Globalization.CultureInfo.InvariantCulture)
                 : reader.GetUInt64();
         }
 
         public override void Write(Utf8JsonWriter writer, ulong value, JsonSerializerOptions options)
-            => writer.WriteStringValue(value.ToString());
+            => writer.WriteStringValue(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 }

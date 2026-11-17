@@ -1,11 +1,10 @@
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RuoYi.Api.Authentication;
 using RuoYi.Api.Contracts.Dtos;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Application.Auth;
-using RuoYi.Infrastructure.Identity;
-using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Api.Controllers;

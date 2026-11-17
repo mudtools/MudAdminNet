@@ -1,0 +1,132 @@
+using System.Reflection;
+using Mediator;
+using NetArchTest.Rules;
+
+namespace RuoYi.ArchTests;
+
+/// <summary>
+/// 依赖门禁（方案 B，docs/layering-refactor-plan.md §6）：
+/// LayeringTests 只守 RuoYi.* 命名空间方向，本类补充"第三方程序集 + 实现归属"约束，
+/// 防止 ORM/Redis/Web 类型重新渗入内层，以及读侧实现回流到应用层。
+/// </summary>
+public class DependencyTests
+{
+    private static readonly Assembly Contracts = typeof(RuoYi.Api.Contracts.Dtos.LoginVo).Assembly;
+    private static readonly Assembly Application = typeof(RuoYi.Application.ApplicationExtensions).Assembly;
+    private static readonly Assembly Infrastructure = typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly;
+    private static readonly Assembly Domain = typeof(RuoYi.Domain.System.SysUser).Assembly;
+    private static readonly Assembly SharedKernel = typeof(RuoYi.SharedKernel.Domain.R<>).Assembly;
+
+    /// <summary>契约层：只允许纯抽象包（Mediator.Abstractions），不得出现任何基础设施实现包</summary>
+    [Fact]
+    public void 契约层不得依赖基础设施程序集()
+    {
+        var result = Types.InAssembly(Contracts)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "StackExchange.Redis",
+                "FreeSql",
+                "Microsoft.AspNetCore",
+                "DotNetCore.CAP",
+                "Quartz",
+                "Npgsql",
+                "MySqlConnector")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>应用层：不得直接依赖 ORM / Redis 客户端 / Web 框架</summary>
+    [Fact]
+    public void 应用层不得依赖基础设施程序集()
+    {
+        var result = Types.InAssembly(Application)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "FreeSql",
+                "StackExchange.Redis",
+                "Microsoft.AspNetCore",
+                "RuoYi.Infrastructure")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>应用层：方法签名/字段中不得出现 ORM 类型（防"端口里塞 ISelect"的复发形态）</summary>
+    [Fact]
+    public void 应用层不得引用ORM类型()
+    {
+        var offending = Application.GetTypes()
+            .Where(t => t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+                                     | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Any(m => SignatureMentions(m.ReturnType) || m.GetParameters().Any(p => SignatureMentions(p.ParameterType))))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offending);
+    }
+
+    /// <summary>应用层：读侧实现必须位于 Infrastructure.ReadModels（方案 B 的核心约束）</summary>
+    [Fact]
+    public void 应用层不得包含查询处理器()
+    {
+        var offending = Application.GetTypes()
+            .Where(t => t is { IsAbstract: false, IsInterface: false } && t.GetInterfaces()
+                .Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IQueryHandler<,>)))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offending);
+    }
+
+    /// <summary>领域层：实体/值对象不得依赖 ORM、Web 框架或契约层</summary>
+    [Fact]
+    public void 领域层不得依赖基础设施与契约程序集()
+    {
+        var result = Types.InAssembly(Domain)
+            .ShouldNot()
+            .HaveDependencyOnAny("FreeSql", "StackExchange.Redis", "Microsoft.AspNetCore", "RuoYi.Api.Contracts")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>基础设施层：后端适配器，不得依赖 MVC 过滤器/Builder 等宿主类型</summary>
+    [Fact]
+    public void 基础设施层不得依赖MVC与宿主管道()
+    {
+        var result = Types.InAssembly(Infrastructure)
+            .ShouldNot()
+            .HaveDependencyOnAny("Microsoft.AspNetCore.Mvc", "Microsoft.AspNetCore.Builder", "Microsoft.AspNetCore.Http")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    /// <summary>共享内核：通用原语，不得依赖任何 RuoYi 业务程序集</summary>
+    [Fact]
+    public void 共享内核不得依赖业务程序集()
+    {
+        var result = Types.InAssembly(SharedKernel)
+            .ShouldNot()
+            .HaveDependencyOnAny("RuoYi.Api", "RuoYi.Application", "RuoYi.Domain", "RuoYi.Infrastructure")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    private static bool SignatureMentions(Type type)
+    {
+        if (type.IsGenericType)
+        {
+            return type.Namespace == "FreeSql"
+                   || type.GetGenericArguments().Any(SignatureMentions);
+        }
+        return type.Namespace == "FreeSql";
+    }
+
+    private static string Describe(TestResult result)
+        => result.IsSuccessful
+            ? string.Empty
+            : "违规类型：" + string.Join(", ", result.FailingTypeNames ?? []);
+}

@@ -1,7 +1,6 @@
 using FreeSql;
 using FreeSql.Aop;
 using Microsoft.Extensions.DependencyInjection;
-using RuoYi.Api.Contracts.Context;
 using RuoYi.Domain.Common;
 using RuoYi.SharedKernel.Utils;
 
@@ -70,9 +69,8 @@ public static class FreeSqlConfigurator
             return fsql;
         });
 
-        // 注册 FreeSql 内置仓储基类（ISelect/TopicRepository 等）
-        services.AddFreeRepository();
-        services.AddScoped(typeof(IRepository<>), typeof(FreeSqlRepository<>));
+        // 注意：不注册泛型仓储。仓储按聚合在 Domain 定义端口、Infrastructure 实现（方案 B），
+        // 泛型仓储会把 ORM 类型重新引到应用层，且无法覆盖真实用例。
         return services;
     }
 }
@@ -89,8 +87,10 @@ public static class AuditAop
         fsql.Aop.AuditValue += (_, e) =>
         {
             var now = DateTime.Now;
-            var userId = CurrentUserContext.UserId;
-            var deptId = CurrentUserContext.DeptId;
+            // AOP 是进程级回调，无法按请求注入 ICurrentUser；此处读取 ambient 值属受控例外
+            var ambient = RuoYi.Infrastructure.Identity.CurrentUserAccessor.AmbientUser;
+            var userId = ambient?.UserId;
+            var deptId = ambient?.DeptId;
 
             switch (e.AuditValueType)
             {

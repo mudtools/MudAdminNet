@@ -17,16 +17,6 @@
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
   </ItemGroup>
 
-  <!-- 查询侧直出：FreeSql ISelect（docs §3.2 务实原则） -->
-  <ItemGroup>
-    <PackageReference Include="FreeSql" />
-    <PackageReference Include="FreeSql.Repository" />
-  </ItemGroup>
-
-  <!-- 登录策略装配所需（IAuthStrategy/AuthOptions 由 Infrastructure 定义，Application 仅依赖抽象；见 AuthHandlers） -->
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Options" />
-  </ItemGroup>
 
   <!-- 对象映射（Mapperly 源生成器） -->
   <ItemGroup>

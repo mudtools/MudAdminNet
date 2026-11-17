@@ -8,20 +8,23 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Models;
+using RuoYi.Infrastructure.Identity;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Api.Authentication;
 
 /// <summary>
-/// JWT 认证 + Redis 会话双重校验装配（对应源 sa-token 配置，docs §5.1）：
+/// JWT 认证 + 会话双重校验装配（对应源 sa-token 配置，docs §5.1）：
 /// 1) token 读取顺序 Query → Header → Cookie（SSE EventSource 依赖 Query 传 token，源端同语义）；
-/// 2) JwtBearer 校验签名/过期 → OnTokenValidated 二次校验 Redis 会话（不存在即 401，实现踢人/顶线/登出即时失效）；
+/// 2) JwtBearer 校验签名/过期 → OnTokenValidated 二次校验会话（不存在即 401，实现踢人/顶线/登出即时失效）；
 /// 3) clientid Header 与 token 内 clientid claim 一致性（源 SecurityConfig 拦截器）；
-/// 4) 校验通过后把 LoginUser 写入 AsyncLocal（CurrentUserContext，数据权限/审计消费）。
+/// 4) 校验通过后把 LoginUser 写入请求上下文（ICurrentUser 实现，数据权限/审计消费）。
+/// 属表示层集成：JwtBearer 事件绑定 HTTP 管道，故位于 Api 而非 Infrastructure。
 /// </summary>
 public static class AuthenticationExtensions
 {
-    public static IServiceCollection AddRuoYiAuthentication(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddRuoYiAuthentication(this IServiceCollection services,
+        IConfiguration configuration)
     {
         services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
 
@@ -60,7 +63,7 @@ public static class AuthenticationExtensions
                     {
                         var http = context.HttpContext;
                         var token = context.SecurityToken as JwtSecurityToken;
-                        var rawToken = context.HttpContext.Request.Headers[TokenConstants.AUTHENTICATION].ToString();
+                        var rawToken = http.Request.Headers[TokenConstants.AUTHENTICATION].ToString();
                         rawToken = string.IsNullOrEmpty(rawToken)
                             ? http.Request.Query[TokenConstants.AUTHENTICATION].ToString()
                             : rawToken;
@@ -86,7 +89,8 @@ public static class AuthenticationExtensions
                         {
                             headerClientId = http.Request.Query[TokenConstants.CLIENT_ID].ToString();
                         }
-                        var tokenClientId = token?.Claims.FirstOrDefault(c => c.Type == TokenConstants.CLIENT_ID_CLAIM)?.Value;
+                        var tokenClientId = token?.Claims
+                            .FirstOrDefault(c => c.Type == TokenConstants.CLIENT_ID_CLAIM)?.Value;
                         if (!string.IsNullOrEmpty(headerClientId) && headerClientId != tokenClientId)
                         {
                             context.Fail("非法请求，客户端id无效");
@@ -97,8 +101,8 @@ public static class AuthenticationExtensions
                             loginUser.ClientKey = tokenClientId;
                         }
 
-                        // 会话加载成功 → 注入当前用户上下文（AsyncLocal）
-                        RuoYi.Api.Contracts.Context.CurrentUserContext.LoginUser = loginUser;
+                        // 会话加载成功 → 注入请求级当前用户上下文
+                        CurrentUserAccessor.Set(loginUser);
                     },
 
                     OnChallenge = async context =>
@@ -106,7 +110,9 @@ public static class AuthenticationExtensions
                         context.HandleResponse();
                         context.Response.StatusCode = StatusCodes.Status200OK;
                         context.Response.ContentType = "application/json;charset=utf-8";
-                        var message = string.IsNullOrEmpty(context.ErrorDescription) ? "未登录或登录已过期" : context.ErrorDescription;
+                        var message = string.IsNullOrEmpty(context.ErrorDescription)
+                            ? "未登录或登录已过期"
+                            : context.ErrorDescription;
                         var body = System.Text.Json.JsonSerializer.Serialize(new
                         {
                             code = RuoYi.SharedKernel.Domain.HttpStatus.UNAUTHORIZED,
@@ -144,6 +150,6 @@ public static class AuthenticationExtensions
                 ? token[TokenConstants.PREFIX.Length..]
                 : token);
 
-    /// <summary>读取当前登录用户（供业务/调试）</summary>
-    public static LoginUser? GetLoginUser(this HttpContext context) => RuoYi.Api.Contracts.Context.CurrentUserContext.LoginUser;
+    /// <summary>读取当前登录用户（调试/诊断用；业务代码请注入 ICurrentUser）</summary>
+    public static LoginUser? GetLoginUser(this HttpContext context) => CurrentUserAccessor.AmbientUser;
 }

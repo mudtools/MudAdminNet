@@ -125,6 +125,9 @@ RuoYi.Net/
 
 依赖方向：`Api → Application → Domain ← Infrastructure`；SharedKernel 横切；跨模块调用走 Api.Contracts，禁止模块间直接引用实现。以 NetArchTest 架构守护测试固化。
 
+> 修订（2026-11-17）：读侧 QueryHandler 已下沉到 `Infrastructure/ReadModels`（方案 B），Application 只保留 Command + Query 定义；
+> 表示层过滤器/中间件/JSON 管线归 Api；Contracts 保持零基础设施包。细则与门禁见 `docs/layering-refactor-plan.md`。
+
 ### 3.2 Mediator 使用约定
 
 - 写操作 = `ICommand<R<T>>`；读操作 = `IQuery<PageResult<T>>` / `IQuery<R<T>>`；Controller 只做绑定与转发。

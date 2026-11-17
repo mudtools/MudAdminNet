@@ -1,11 +1,9 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.Extensions.DependencyInjection;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Security;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Api.Filters;
 
 /// <summary>
 /// 权限校验标记（对应源 @SaCheckPermission）。支持两种形态：
@@ -41,34 +39,32 @@ public enum PermissionMode
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
 public sealed class RequireRoleAttribute(params string[] roles) : Attribute
 {
+    /// <summary>所需角色 roleKey</summary>
     public string[] Roles { get; } = roles;
 }
 
 /// <summary>
 /// 权限过滤器（等价源端 @SaCheckPermission 拦截器；未登录由 Authentication 处理，403 由全局异常转换 R 错误体）：
-/// 顺序在 [Authorize] 之后，因此 CurrentUserContext 已由 JwtBearer OnTokenValidated 填充。
+/// 顺序在 [Authorize] 之后，CurrentUser 已由 JwtBearer OnTokenValidated 填充。
+/// 属表示层策略：依赖 MVC 元数据，故位于 Api。
 /// </summary>
-public sealed class PermissionAuthorizationFilter : IAuthorizationFilter
+public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IAuthorizationFilter
 {
     public void OnAuthorization(AuthorizationFilterContext context)
     {
-        var loginUser = CurrentUserContext.LoginUser;
+        var loginUser = currentUser.LoginUser;
         if (loginUser is null)
         {
             return; // 匿名/未登录由认证层处理
         }
 
         // 元数据按 Action → Controller 顺序，AllowMultiple 累计
-        var attributes = context.ActionDescriptor.EndpointMetadata
-            .OfType<RequirePermissionAttribute>()
-            .ToList();
-
-        foreach (var attr in attributes)
+        foreach (var attr in context.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>())
         {
-            var ok = attr.Mode == PermissionMode.All
+            var allowed = attr.Mode == PermissionMode.All
                 ? PermissionChecker.HasAllPermissions(loginUser.MenuPermission, attr.Permissions)
                 : PermissionChecker.HasAnyPermission(loginUser.MenuPermission, attr.Permissions);
-            if (!ok)
+            if (!allowed)
             {
                 throw new NotPermissionException(string.Join("|", attr.Permissions));
             }

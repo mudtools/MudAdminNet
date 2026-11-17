@@ -13,12 +13,13 @@
   <ItemGroup>
     <ProjectReference Include="..\RuoYi.Domain\RuoYi.Domain.csproj" />
     <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
+    <!-- 读模型层需要引用应用层的 Query 定义（方案 B：外层依赖内层，不构成环） -->
+    <ProjectReference Include="..\RuoYi.Application\RuoYi.Application.csproj" />
   </ItemGroup>
 
-  <!-- 数据访问：FreeSql 多数据库 -->
+  <!-- 数据访问：FreeSql 多数据库（不装 FreeSql.Repository：仓储按聚合自定义实现） -->
   <ItemGroup>
     <PackageReference Include="FreeSql" />
-    <PackageReference Include="FreeSql.Repository" />
     <PackageReference Include="FreeSql.Provider.MySql" />
     <PackageReference Include="FreeSql.Provider.SqlServer" />
     <PackageReference Include="FreeSql.Provider.PostgreSQL" />
@@ -32,9 +33,9 @@
     <PackageReference Include="DistributedLock.Redis" />
   </ItemGroup>
 
-  <!-- 认证：JWT 签发 / 校验 -->
+  <!-- 认证：JWT 签发（只依赖令牌原语，不依赖 JwtBearer 中间件包） -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="BouncyCastle.Cryptography" />
   </ItemGroup>

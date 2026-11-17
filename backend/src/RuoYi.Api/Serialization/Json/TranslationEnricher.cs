@@ -1,9 +1,9 @@
 using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
+using RuoYi.Api.Serialization.Translation;
 using RuoYi.SharedKernel.Serialization.Attributes;
-using RuoYi.Infrastructure.Serialization.Translation;
 
-namespace RuoYi.Infrastructure.Serialization.Json;
+namespace RuoYi.Api.Serialization.Json;
 
 /// <summary>
 /// 翻译增强器（对应源 Jackson JsonValueEnhancer 的 @Translation 段）：JsonTypeInfo Modifier。

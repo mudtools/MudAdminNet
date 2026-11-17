@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using RuoYi.SharedKernel.Serialization.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization;
+namespace RuoYi.Api.Serialization;
 
 /// <summary>
 /// 字段脱敏实现（对应源 SensitiveHandler 五类 + 自定义正则）。
