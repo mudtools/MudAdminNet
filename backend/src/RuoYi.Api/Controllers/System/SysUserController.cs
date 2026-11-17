@@ -219,7 +219,28 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
         return R.Ok();
     }
 
-    // TODO(avatar)：POST /system/user/profile/avatar 依赖 OSS 上传（P3 资源模块）。
+    /// <summary>修改个人头像（POST /system/user/profile/avatar；上传文件后回写 sys_user.avatar）</summary>
+    [HttpPost("profile/avatar")]
+    public async Task<R<SysOssUploadVo>> UpdateAvatar([FromForm] IFormFile avatarfile, CancellationToken ct)
+    {
+        if (avatarfile is null || avatarfile.Length == 0)
+        {
+            throw new ServiceException("上传文件不能为空");
+        }
+
+        using var buffer = new MemoryStream();
+        await avatarfile.CopyToAsync(buffer, ct);
+
+        var uploaded = await mediator.Send(
+            new UploadSysOssCommand(avatarfile.FileName, avatarfile.ContentType, buffer.ToArray()), ct);
+
+        if (long.TryParse(uploaded.OssId, out var ossId))
+        {
+            await mediator.Send(new UpdateSysUserProfileCommand(new SysUserBo { Avatar = ossId }), ct);
+        }
+
+        return R.Ok(uploaded);
+    }
 
     /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
     private static long[] ParseIds(string ids)

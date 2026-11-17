@@ -78,6 +78,18 @@ app.UseExceptionHandler(); // 最外层：授权/中间件阶段异常 → 统�
 app.UseSerilogRequestLogging();
 
 // 认证 → 授权 → 请求上下文（迁移作用域/上下文清理），顺序见 docs §3.4
+// 本地对象存储静态文件（Oss:RootPath 映射到 Oss:PublicBase；S3 场景由存储服务直出 URL，不经此处）
+var ossOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<RuoYi.Infrastructure.Storage.OssOptions>>().Value;
+var ossRoot = Path.IsPathRooted(ossOptions.RootPath)
+    ? ossOptions.RootPath
+    : Path.Combine(app.Environment.ContentRootPath, ossOptions.RootPath);
+Directory.CreateDirectory(ossRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(ossRoot),
+    RequestPath = ossOptions.PublicBase
+});
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRuoYiCurrentUserScope();
