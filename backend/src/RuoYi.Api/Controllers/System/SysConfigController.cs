@@ -17,6 +17,7 @@ namespace RuoYi.Api.Controllers.System;
 /// 校验/唯一性/内置参数保护在 Application/Domain 层，控制器只做绑定与转发。
 /// </summary>
 [ApiController]
+[OperLog("参数管理")]
 [Route("system/config")]
 [Authorize]
 public sealed class SysConfigController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

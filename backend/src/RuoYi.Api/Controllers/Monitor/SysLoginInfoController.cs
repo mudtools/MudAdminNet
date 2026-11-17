@@ -15,6 +15,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 /// 登录日志控制器（对应源 SysLoginInfoController，/monitor/loginInfo 路由 1:1 复刻）。
 /// </summary>
 [ApiController]
+[OperLog("登录日志")]
 [Route("monitor/loginInfo")]
 [Authorize]
 public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

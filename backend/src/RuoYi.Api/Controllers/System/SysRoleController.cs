@@ -17,6 +17,7 @@ namespace RuoYi.Api.Controllers.System;
 /// 内置角色保护/数据范围/已分配校验在 Application/Domain 层。
 /// </summary>
 [ApiController]
+[OperLog("角色管理")]
 [Route("system/role")]
 [Authorize]
 public sealed class SysRoleController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

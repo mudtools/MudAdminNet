@@ -16,8 +16,11 @@
     notice/client、monitor operlog/loginInfo 共 9 个导出端点（导出复用各模块分页 Handler，含数据权限）。
   - 待迁移：`/resource/oss*`（P3：AWSSDK.S3 + keyed DI 多配置）、`/resource/sms|email`、
     `/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器。
+  - 审计管道（已闭环）：`[OperLog("模块")]` 标注（类级=模块标题、写操作才记录）+ `OperLogMiddleware`
+    （请求参数脱敏/截断、响应限量旁路、异常与耗时）→ `OperLogEvent` → `OperLogNotificationHandler` 落库；
+    登录成功/失败由 `PasswordAuthStrategy` 发 `LoginInfoEvent` 落 `sys_login_info`。
   - 已知 TODO（源码内以 `TODO(...)` 标注）：公告在线广播（推送通道）、API 加解密中间件、
-    操作日志中间件（`[OperLog]` 生产者）、OSS 存储引擎与个人头像上传。
+    OSS 存储引擎与个人头像上传。
 
 ## Commands
 

@@ -15,6 +15,7 @@ namespace RuoYi.Api.Controllers.System;
 /// 公告广播（源端 push 在线用户）随推送通道落地后补入 Application 层，不影响落库契约。
 /// </summary>
 [ApiController]
+[OperLog("通知公告")]
 [Route("system/notice")]
 [Authorize]
 public sealed class SysNoticeController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

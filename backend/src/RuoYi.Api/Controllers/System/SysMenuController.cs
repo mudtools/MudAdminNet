@@ -14,6 +14,7 @@ namespace RuoYi.Api.Controllers.System;
 /// （源端另叠加 @SaCheckRole(superadmin)，由全局权限过滤器对超管放行等价实现）。
 /// </summary>
 [ApiController]
+[OperLog("菜单管理")]
 [Route("system/menu")]
 [Authorize]
 public sealed class SysMenuController(IMediator mediator) : ControllerBase

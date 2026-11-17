@@ -17,6 +17,7 @@ namespace RuoYi.Api.Controllers.System;
 /// 唯一性/已分配用户等规则在 Application/Domain 层，控制器只做绑定与转发。
 /// </summary>
 [ApiController]
+[OperLog("岗位管理")]
 [Route("system/post")]
 [Authorize]
 public sealed class SysPostController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

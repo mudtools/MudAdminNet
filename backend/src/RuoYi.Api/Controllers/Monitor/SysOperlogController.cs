@@ -15,6 +15,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 /// 操作日志控制器（对应源 SysOperlogController，/monitor/operlog 路由 1:1 复刻）。
 /// </summary>
 [ApiController]
+[OperLog("操作日志")]
 [Route("monitor/operlog")]
 [Authorize]
 public sealed class SysOperlogController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

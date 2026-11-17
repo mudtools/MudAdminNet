@@ -15,6 +15,7 @@ namespace RuoYi.Api.Controllers.System;
 /// 规则串（授权类型/访问路径/IP 白名单）归一化在 Domain.SysClient；key 唯一校验在应用层。
 /// </summary>
 [ApiController]
+[OperLog("客户端管理")]
 [Route("system/client")]
 [Authorize]
 public sealed class SysClientController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

@@ -21,6 +21,7 @@ namespace RuoYi.Api.Controllers.System;
 /// 内置用户保护/数据范围/唯一性/角色岗位授权校验在 Application/Domain 层。
 /// </summary>
 [ApiController]
+[OperLog("用户管理")]
 [Route("system/user")]
 [Authorize]
 public sealed class SysUserController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

@@ -16,6 +16,7 @@ namespace RuoYi.Api.Controllers.System;
 /// 校验/唯一性在 Application/Domain 层，控制器只做绑定与转发。
 /// </summary>
 [ApiController]
+[OperLog("字典数据")]
 [Route("system/dict/data")]
 [Authorize]
 public sealed class SysDictDataController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase

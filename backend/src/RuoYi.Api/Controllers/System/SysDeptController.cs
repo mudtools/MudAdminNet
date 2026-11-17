@@ -15,6 +15,7 @@ namespace RuoYi.Api.Controllers.System;
 /// 数据范围/名称唯一/下级与用户岗位占用等规则在 Application/Domain 层。
 /// </summary>
 [ApiController]
+[OperLog("部门管理")]
 [Route("system/dept")]
 [Authorize]
 public sealed class SysDeptController(IMediator mediator) : ControllerBase

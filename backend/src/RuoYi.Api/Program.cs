@@ -82,6 +82,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRuoYiCurrentUserScope();
 
+// 操作日志（源 @Log + LogAspect）：需在认证之后，才能取到登录用户/部门上下文
+app.UseMiddleware<OperLogMiddleware>();
+
 app.MapControllers();
 
 // 健康检查（Aspire 探活/网关上游检测；不触达数据库）
