@@ -20,7 +20,10 @@
     `/resource/oss/{list,listByIds,upload,download,remove}` + `/resource/oss/config/{list,detail,add,edit,changeStatus,remove}`
     （changeStatus = 全部置 N 再把目标置 Y）+ 个人头像 `POST /system/user/profile/avatar`；
     `OSS_ID_TO_URL` 翻译已有（avatarUrl 自动点亮）；静态目录按 `Oss:RootPath/PublicBase` 映射。
-  - 待迁移：`/resource/sms|email`、`/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器。
+  - 通知类：`/resource/sms/code`、`/resource/email/code`（匿名 + 60s 限流 + `captcha_codes:{account}` 2 分钟）；
+    `IEmailSender`（System.Net.Mail SMTP，见 `Mail:*` 配置）、`ISmsSender`（默认日志实现，生产替换厂商 SDK）、`IRateLimiter`（Redis 计数）。
+  - 待迁移：`/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器、图形验证码（`/auth/code`，
+    源 `captchaEnabled=false` 默认关闭）、API 加解密中间件、推送通道（SSE/WS）。
   - 审计管道（已闭环）：`[OperLog("模块")]` 标注（类级=模块标题、写操作才记录）+ `OperLogMiddleware`
     （请求参数脱敏/截断、响应限量旁路、异常与耗时）→ `OperLogEvent` → `OperLogNotificationHandler` 落库；
     登录成功/失败由 `PasswordAuthStrategy` 发 `LoginInfoEvent` 落 `sys_login_info`。

@@ -69,6 +69,12 @@ public static class InfrastructureExtensions
         // 6) 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();
 
+        // 6.0) 通知类发送：邮件（SMTP）+ 短信（默认日志实现，生产替换厂商 SDK）+ 限流
+        services.Configure<Notifications.MailOptions>(configuration.GetSection("Mail"));
+        services.AddSingleton<IEmailSender, Notifications.SmtpEmailSender>();
+        services.AddSingleton<ISmsSender, Notifications.LoggingSmsSender>();
+        services.AddSingleton<IRateLimiter, Caching.RedisRateLimiter>();
+
         // 6.1) Excel 导出/导入（NPOI + [ExcelColumn] 映射层，§5.5）
         // 导出依赖 IDictService（Scoped，需读租户/请求上下文），故同为 Scoped；导入无状态，Singleton 即可
         services.AddScoped<IExcelExporter, Excel.ExcelExporter>();
