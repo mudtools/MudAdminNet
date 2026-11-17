@@ -1,6 +1,7 @@
 using System.Reflection;
 using Mediator;
 using NetArchTest.Rules;
+using RuoYi.Infrastructure.Persistence.EntityMappings;
 
 namespace RuoYi.ArchTests;
 
@@ -177,21 +178,21 @@ public class DependencyTests
     }
 
     /// <summary>
-    /// 实体映射完整性：Domain 中的实体必须被某个 IPersistenceModule 登记，
-    /// 避免"新增实体忘记注册映射"导致的运行期表名/主键推断错误。
+    /// 实体映射完整性：Domain 中的每个持久化实体都必须在 EntityMappings 中显式配置，
+    /// 避免"新增实体忘记配置映射"退化为隐式推断（表名/列名/主键错配）。
     /// </summary>
     [Fact]
-    public void 所有领域实体必须注册持久化模块()
+    public void 所有领域实体必须显式配置映射()
     {
-        var moduleTypes = Infrastructure.GetTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false }
-                        && typeof(RuoYi.Infrastructure.Persistence.IPersistenceModule).IsAssignableFrom(t))
-            .ToList();
+        // ConfiguredTypes 在首次构建映射后填充；这里显式构建一次，避免测试执行顺序依赖
+        new FreeSql.FreeSqlBuilder()
+            .UseConnectionString(FreeSql.DataType.MySql,
+                "Server=127.0.0.1;Port=3306;Database=ruoyi;Uid=root;Pwd=root;")
+            .UseAutoSyncStructure(false)
+            .Build()
+            .ConfigureEntityMappings();
 
-        var registered = moduleTypes
-            .Select(t => (RuoYi.Infrastructure.Persistence.IPersistenceModule)Activator.CreateInstance(t)!)
-            .SelectMany(m => m.Entities)
-            .ToHashSet();
+        var configured = RuoYi.Infrastructure.Persistence.EntityMappings.EntityMappings.ConfiguredTypes.ToHashSet();
 
         var domainEntities = Domain.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false })
@@ -201,8 +202,52 @@ public class DependencyTests
             .Where(t => !typeof(RuoYi.Domain.Common.IDomainEvent).IsAssignableFrom(t))
             .ToList();
 
-        var missing = domainEntities.Where(e => !registered.Contains(e)).Select(e => e.Name).ToList();
+        var missing = domainEntities.Where(e => !configured.Contains(e)).Select(e => e.Name).ToList();
         Assert.Empty(missing);
+    }
+
+    /// <summary>
+    /// 映射自检：表名/主键/列名必须全部显式声明（ConfigureEntityMappings 内部会校验，这里再做一次外部断言）。
+    /// </summary>
+    [Fact]
+    public void 实体映射必须声明表名主键与列名()
+    {
+        var fsql = new FreeSql.FreeSqlBuilder()
+            .UseConnectionString(FreeSql.DataType.MySql,
+                "Server=127.0.0.1;Port=3306;Database=ruoyi;Uid=root;Pwd=root;")
+            .UseAutoSyncStructure(false)
+            .Build()
+            .ConfigureEntityMappings();
+
+        foreach (var type in RuoYi.Infrastructure.Persistence.EntityMappings.EntityMappings.ConfiguredTypes)
+        {
+            var table = fsql.CodeFirst.GetTableByEntity(type);
+            Assert.NotNull(table);
+            Assert.False(string.IsNullOrWhiteSpace(table!.DbName), $"{type.Name}: 表名未声明");
+            Assert.NotEmpty(table.Primarys);
+
+            foreach (var column in table.Columns.Values)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(column.Attribute.Name),
+                    $"{type.Name}.{column.CsName}: 列名未声明");
+                Assert.Matches("^[a-z][a-z0-9_]*$", column.Attribute.Name);
+            }
+        }
+    }
+
+    /// <summary>映射自检：显式忽略的属性必须真实存在且不可写（防止忽略列表写错导致列缺失）</summary>
+    [Fact]
+    public void 映射忽略属性必须有效()
+    {
+        foreach (var (type, ignored) in RuoYi.Infrastructure.Persistence.EntityMappings.EntityMappings.IgnoredProperties)
+        {
+            foreach (var name in ignored)
+            {
+                var property = type.GetProperty(name);
+                Assert.NotNull(property);
+                Assert.False(property!.CanWrite, $"{type.Name}.{name}: 忽略标记只能用于计算属性");
+            }
+        }
     }
 
     /// <summary>基础设施层：后端适配器，不得依赖 MVC 过滤器/Builder 等宿主类型</summary>

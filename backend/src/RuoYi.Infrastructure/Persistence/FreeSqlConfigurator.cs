@@ -1,11 +1,9 @@
 using FreeSql;
 using FreeSql.Aop;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Domain.Common;
-using RuoYi.Infrastructure.Persistence.Modules;
-using RuoYi.SharedKernel.Utils;
+using RuoYi.Infrastructure.Persistence.EntityMappings;
 
 namespace RuoYi.Infrastructure.Persistence;
 
@@ -24,8 +22,10 @@ public sealed class FreeSqlOptions
 
 /// <summary>
 /// FreeSql 基础设施装配（docs §5.2，适配 FreeSql 3.5.311）：
-/// 单例 IFreeSql（全局命名空间）+ 命名转换（PascalCase→snake_case）+ 实体映射事件（EntityModelMapper）
+/// 单例 IFreeSql + **显式实体映射**（EntityMappings：表名/列名/长度/可空/主键全部声明并自检）
 /// + del_flag 全局过滤器 + 审计自动填充（Aop.AuditValue）+ 雪花主键 + 多数据源注册点 + postBuild 钩子（加密 AOP）。
+/// 说明：不再使用 UseNameConvert 的隐式蛇形转换——命名完全由映射声明，避免"约定推断"造成的
+/// 表/列错配在运行期才暴露。
 /// </summary>
 public static class FreeSqlConfigurator
 {
@@ -34,12 +34,6 @@ public static class FreeSqlConfigurator
     {
         var options = new FreeSqlOptions();
         configure?.Invoke(options);
-
-        // 3.5) 内置模块的实体映射清单（新模块可用 services.AddPersistenceModule<T>() 追加，
-        //      无需修改中心化清单，也为持久化独立成项目预留接缝）
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPersistenceModule, SystemPersistenceModule>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPersistenceModule, DemoPersistenceModule>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPersistenceModule, GenPersistenceModule>());
 
         // 延迟构建（首个使用者触发）：确保 postBuild（如加密字段 AOP）可解析容器内全部已注册服务
         services.AddSingleton<IFreeSql>(sp =>
@@ -58,13 +52,11 @@ public static class FreeSqlConfigurator
                 .UseConnectionString(dataType, options.ConnectionString)
                 // DbFirst：既有 Schema 原样保留，禁止自动建表/改表
                 .UseAutoSyncStructure(false)
-                // 表名/列名统一蛇形（SysUser→sys_user，与源 Schema 对齐）
-                .UseNameConvert(FreeSql.Internal.NameConvertType.PascalCaseToUnderscoreWithLower)
                 .UseNoneCommandParameter(true)
                 .Build();
 
-            // 1) 实体映射（模块清单合并 + 表名/主键事件注入 + 无 DB 元数据预热）
-            EntityModelMapper.RegisterAll(fsql, sp.GetServices<IPersistenceModule>());
+            // 1) 显式实体映射（表名/列名/长度/可空/主键），配置后立即自检并预热元数据（不连库）
+            fsql.ConfigureEntityMappings();
 
             // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
             fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
