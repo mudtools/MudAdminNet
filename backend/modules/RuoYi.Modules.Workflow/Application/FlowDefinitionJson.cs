@@ -44,6 +44,10 @@ public static class FlowDefinitionJson
                 FormCustom = node.FormCustom,
                 FormPath = node.FormPath,
                 Ext = node.Ext,
+                EventType = node.EventType,
+                EventName = node.EventName,
+                AttachedToNodeCode = node.AttachedToNodeCode,
+                Interrupting = node.Interrupting,
                 CreateBy = node.CreateBy?.ToString(),
                 UpdateBy = node.UpdateBy?.ToString()
             };
@@ -124,7 +128,11 @@ public static class FlowDefinitionJson
                 ListenerPath = nodeJson.ListenerPath,
                 FormCustom = nodeJson.FormCustom,
                 FormPath = nodeJson.FormPath,
-                Ext = nodeJson.Ext
+                Ext = nodeJson.Ext,
+                EventType = nodeJson.EventType,
+                EventName = nodeJson.EventName,
+                AttachedToNodeCode = nodeJson.AttachedToNodeCode,
+                Interrupting = nodeJson.Interrupting
             });
 
             foreach (var skipJson in nodeJson.SkipList)

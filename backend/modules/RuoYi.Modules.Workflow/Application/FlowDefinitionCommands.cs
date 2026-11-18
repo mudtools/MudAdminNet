@@ -273,7 +273,11 @@ public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository r
             ListenerPath = node.ListenerPath,
             FormCustom = node.FormCustom,
             FormPath = node.FormPath,
-            Ext = node.Ext
+            Ext = node.Ext,
+            EventType = node.EventType,
+            EventName = node.EventName,
+            AttachedToNodeCode = node.AttachedToNodeCode,
+            Interrupting = node.Interrupting
         }).ToList();
 
         var skips = (await repository.GetSkipsAsync(source.Id, ct)).Select(skip => new FlowSkip

@@ -30,12 +30,16 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(IFlowDefinitionReposito
         }
         else
         {
-            // 更新场景（源 MyBatis-Plus 非空更新语义）：版本/发布态/激活态不由设计器覆盖
+            // 更新场景（源 MyBatis-Plus 非空更新语义）：版本/发布态/激活态/引擎配置不由设计器覆盖
             var existing = await repository.GetAsync(definition.Id, ct)
                            ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
             definition.Version = existing.Version;
             definition.IsPublish = existing.IsPublish;
-            definition.ActivityStatus = command.OnlyNodeSkip ? existing.ActivityStatus : definition.ActivityStatus;
+            definition.ActivityStatus = existing.ActivityStatus;
+            if (string.IsNullOrWhiteSpace(definition.DefConfig))
+            {
+                definition.DefConfig = existing.DefConfig;
+            }
         }
 
         // 结构校验先于任何写操作（源 checkFlowLegal）
