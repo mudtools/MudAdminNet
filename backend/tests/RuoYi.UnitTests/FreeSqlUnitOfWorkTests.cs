@@ -153,6 +153,34 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         Assert.Equal(0, RawCount());
     }
 
+    /// <summary>Begin 抛异常（连接失败）时深度不得泄漏：后续 Commit/Rollback 仍为安全空操作</summary>
+    [Fact]
+    public async Task 开事务失败不应残留深度与事务状态()
+    {
+        // 坏引擎：数据源指向目录，Sqlite 连接必然失败
+        var badPath = Path.Combine(Path.GetTempPath(), $"ruoyi_tx_bad_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(badPath);
+        try
+        {
+            using var badFsql = new FreeSqlBuilder()
+                .UseConnectionString(DataType.Sqlite, $"Data Source={badPath}")
+                .UseAutoSyncStructure(false)
+                .Build();
+            using var badUowm = new UnitOfWorkManager(badFsql);
+            using var badUow = new FreeSqlUnitOfWork(badUowm, _publisher, NullLogger<FreeSqlUnitOfWork>.Instance);
+
+            await Assert.ThrowsAnyAsync<Exception>(() => badUow.BeginAsync());
+            Assert.Null(badUowm.Current);
+
+            await badUow.CommitAsync();
+            await badUow.RollbackAsync();
+        }
+        finally
+        {
+            try { Directory.Delete(badPath, recursive: true); } catch (IOException) { }
+        }
+    }
+
     private long RawCount() => _fsql.Select<TxRow>().Count();
 
     private void InsertViaOrm(long id) => _uowm.Orm.Insert(new TxRow { Id = id }).ExecuteAffrows();

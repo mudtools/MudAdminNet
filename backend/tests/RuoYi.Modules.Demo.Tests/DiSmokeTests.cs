@@ -2,6 +2,7 @@ using FreeSql;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
@@ -27,6 +28,14 @@ public class DiSmokeTests
             EnvironmentName = "Development"
         });
         builder.Logging.ClearProviders();
+
+        // 容器门禁与宿主对齐（transaction-refactor-plan §4.1-5）：构建期全量校验 + 作用域校验，
+        // Singleton 误注入 Scoped IFreeSql 等生命周期错配在此即失败
+        builder.Host.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateOnBuild = true;
+            o.ValidateScopes = true;
+        });
 
         // 自包含组合不依赖宿主 appsettings：给 FreeSql 一个占位连接串（Build/映射自检均不连库）
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>

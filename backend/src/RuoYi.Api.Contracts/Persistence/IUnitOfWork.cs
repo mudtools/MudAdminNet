@@ -10,7 +10,7 @@ namespace RuoYi.Api.Contracts.Persistence;
 /// </summary>
 public interface IUnitOfWork
 {
-    /// <summary>开启事务（同一作用域内重复调用为空操作）</summary>
+    /// <summary>开启事务（深度计数 Required：嵌套调用仅加深计数，只有根提交真正落地）</summary>
     Task BeginAsync(CancellationToken ct = default);
 
     /// <summary>提交事务；成功后派发已登记聚合的领域事件（失败仅记录日志，不回滚已提交数据）</summary>

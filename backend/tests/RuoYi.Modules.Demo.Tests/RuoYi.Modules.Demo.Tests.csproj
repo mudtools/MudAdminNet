@@ -18,6 +18,8 @@
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
+    <!-- 事务事件派发端到端测试：Sqlite 真库（CPM 版本对齐 FreeSql 3.5.311） -->
+    <PackageReference Include="FreeSql.Provider.Sqlite" />
   </ItemGroup>
 
   <ItemGroup>

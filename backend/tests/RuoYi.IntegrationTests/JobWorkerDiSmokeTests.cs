@@ -1,0 +1,87 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace RuoYi.IntegrationTests;
+
+/// <summary>
+/// JobWorker 宿主启动冒烟（transaction-refactor-plan §4.1-5）：真实拉起 Worker 进程，
+/// 验证 Program.cs 的 ConfigureContainer（ValidateOnBuild + ValidateScopes）全图校验通过
+/// 且宿主完成启动（Worker 心跳日志出现）。默认配置内存 Quartz + InProcess 广播，不连库。
+/// 不引用 Worker 程序集类型（双宿主 Mediator 生成类型会同名冲突），以进程方式端到端验证。
+/// Worker 未构建时跳过（门禁波次先构建全解决方案，产物必然在场）。
+/// </summary>
+public class JobWorkerDiSmokeTests
+{
+    [Fact]
+    public async Task Worker宿主应通过构建期容器校验并完成启动()
+    {
+        // 测试输出目录 backend/tests/RuoYi.IntegrationTests/bin/Debug/net10.0 → backend 根
+        var backendRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var workerDll = Path.Combine(backendRoot, "workers", "RuoYi.JobWorker", "bin", "Debug", "net10.0",
+            "RuoYi.JobWorker.dll");
+        if (!File.Exists(workerDll))
+        {
+            return;
+        }
+
+        var psi = new ProcessStartInfo("dotnet", $"\"{workerDll}\"")
+        {
+            WorkingDirectory = Path.GetDirectoryName(workerDll)!,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        using var process = Process.Start(psi)!;
+
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+            {
+                return;
+            }
+            stdout.AppendLine(e.Data);
+            // 心跳日志在 host.Run() 之后出现：容器校验与全部 IHostedService 启动均已通过
+            if (e.Data.Contains("Worker running", StringComparison.Ordinal))
+            {
+                started.TrySetResult();
+            }
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is not null)
+            {
+                stderr.AppendLine(e.Data);
+            }
+        };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        var exited = process.WaitForExitAsync();
+        var completed = await Task.WhenAny(started.Task, exited, Task.Delay(TimeSpan.FromSeconds(60)));
+        try
+        {
+            if (completed == started.Task)
+            {
+                return; // 启动成功
+            }
+
+            if (completed == exited)
+            {
+                Assert.Fail($"Worker 宿主启动即退出（exit={process.ExitCode}），容器校验或启动失败：{stderr}");
+            }
+
+            Assert.Fail($"Worker 宿主 60s 未完成启动：stdout={stdout} stderr={stderr}");
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync();
+            }
+        }
+    }
+}

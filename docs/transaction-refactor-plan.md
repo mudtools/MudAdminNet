@@ -147,7 +147,7 @@ public sealed class TestDemoRepository(
 2. **Persistence 签名禁 DbTransaction**：`RuoYi.Infrastructure.Persistence` 与模块 `*.Persistence` 命名空间的方法/构造签名（含 Task/ValueTask 解包与泛型实参）不得出现 `IDbTransaction`。
 3. **禁泛型仓储与 DbContext 渗入**：全部 `RuoYi.*` 程序集的基类/接口/签名/字段/属性不得依赖 `FreeSql.DbContext` 命名空间类型与 `FreeSql.IBaseRepository`/`BaseRepository`/`DbContext`/`DbContextScopedFreeSql`。
 4. **DI 组合断言**（DiSmokeTests）：默认 `IFreeSql` Scoped、keyed 原始 Singleton、`UnitOfWorkManager` Scoped；作用域内 `GetRequiredService<IFreeSql>()` 与 `GetRequiredService<UnitOfWorkManager>().Orm` 同一引用（`DbContextScopedFreeSql`），且不同于 keyed 原始实例。事务开启/提交后 `Current` 状态由 §4.2 环境化用例断言。
-5. **容器校验常开**：两宿主 `ValidateOnBuild` + `ValidateScopes`，Singleton 误注入 Scoped `IFreeSql` 启动即失败。
+5. **容器校验常开**：两宿主 `ValidateOnBuild` + `ValidateScopes`，Singleton 误注入 Scoped `IFreeSql` 启动即失败。校验由测试实际行使：Demo DiSmokeTests 的测试宿主同开校验；`JobWorkerDiSmokeTests`（离线 IntegrationTests）真实拉起 Worker 进程并断言完成启动。
 
 ### 4.2 单元测试（Sqlite 本地库）
 
@@ -158,12 +158,18 @@ public sealed class TestDemoRepository(
 - 事件派发：仅根提交后派发；派发抛异常不影响已提交数据（尽力而为）。
 - Dispose 兜底：未提交即 Dispose，数据回滚（阻断官方自动 Commit）。
 - 提交失败后 RollbackAsync 幂等安全；Track 去重；未 Begin 直接 Commit 为安全空操作。
+- 开事务失败（连接不可用）不残留深度与事务状态，后续 Commit/Rollback 安全。
 
 `AmbientTransactionTests`（环境化传播，不经任何仓储）：
 
 - 作用域内 `IUnitOfWork.BeginAsync` 后直接经 Scoped `IFreeSql` 写入：事务内同事务可见（`uowm.Current.GetOrBeginTransaction(false)` 非 null）、keyed 原始实例不可见；回滚后无痕迹、提交后落地。
 - 无事务作用域内 Scoped `IFreeSql` 写入即落地（默认连接语义）。
 - 提交后同作用域再写入走默认连接（通知消费者场景）。
+
+`TransactionEventDispatchTests`（Modules.Demo.Tests，Sqlite 全链路端到端）：
+
+- 值变更根提交后经真实 Mediator 消费者链落操作日志（聚合事件 → 模块 Handler → OperLogEvent → sys_oper_log），断言日志参数与来源标记。
+- 回滚后已登记事件不派发，操作日志零写入。
 
 Sqlite 注意：Provider 基于 System.Data.SQLite；夹具须在任何事务开启前 `SyncStructure` 建表（事务内 DDL 会锁库），`UseAutoSyncStructure(false)`。
 

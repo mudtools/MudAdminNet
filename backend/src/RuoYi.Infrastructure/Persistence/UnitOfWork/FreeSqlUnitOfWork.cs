@@ -29,10 +29,11 @@ public sealed class FreeSqlUnitOfWork(
 
     public Task BeginAsync(CancellationToken ct = default)
     {
-        if (_depth++ == 0)
+        if (_depth == 0)
         {
             _rootUow = uowManager.Begin(Propagation.Required);
         }
+        _depth++;
         return Task.CompletedTask;
     }
 

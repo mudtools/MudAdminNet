@@ -37,8 +37,10 @@ public sealed class EncryptorManager
     /// <summary>
     /// 属性对应的加密上下文；未标注 <see cref="EncryptFieldAttribute"/> 返回 null。
     /// 按属性缓存，避免逐行反射（AOP 是逐列回调）。
+    /// 聚合/投影查询（Any/Count 等）的列不映射实体属性，property 为 null 时直接返回 null。
     /// </summary>
-    public EncryptContext? ContextOf(PropertyInfo property) => _contexts.GetOrAdd(property, CreateContext);
+    public EncryptContext? ContextOf(PropertyInfo? property)
+        => property is null ? null : _contexts.GetOrAdd(property, CreateContext);
 
     /// <summary>加密（幂等：已带密文头原样返回）</summary>
     public string? Encrypt(string? value, EncryptContext context)
