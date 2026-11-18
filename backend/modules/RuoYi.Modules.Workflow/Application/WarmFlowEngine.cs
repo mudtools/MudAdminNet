@@ -168,12 +168,21 @@ public sealed class WarmFlowEngine(
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
         if (betweenNodes.Count == 0)
         {
-            var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.END) ?? nextNode;
-            instance.FlowStatus = WorkflowStatus.FINISH;
-            instance.NodeType = endNode.NodeType;
-            instance.NodeCode = endNode.NodeCode;
-            instance.NodeName = endNode.NodeName;
-            await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct);
+            // 并行/包容分支汇合：仍有其它分支待办时保持运行中，等最后一条分支办结才结束实例
+            var remaining = await runtime.GetTasksAsync(instance.Id, ct);
+            if (remaining.Count > 0)
+            {
+                instance.FlowStatus = reject ? WorkflowStatus.BACK : WorkflowStatus.WAITING;
+            }
+            else
+            {
+                var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.END) ?? nextNode;
+                instance.FlowStatus = WorkflowStatus.FINISH;
+                instance.NodeType = endNode.NodeType;
+                instance.NodeCode = endNode.NodeCode;
+                instance.NodeName = endNode.NodeName;
+                await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct);
+            }
         }
         else
         {

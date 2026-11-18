@@ -18,6 +18,8 @@
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
+    <!-- 引擎主链路集成测试：Sqlite 临时库承载真实映射与审计 AOP（免装数据库） -->
+    <PackageReference Include="FreeSql.Provider.Sqlite" />
   </ItemGroup>
 
   <ItemGroup>
