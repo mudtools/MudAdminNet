@@ -36,6 +36,39 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     [AllowAnonymous]
     public async Task<R<LoginVo>> Refresh([FromBody] RefreshTokenBody body, CancellationToken ct)
         => R.Ok(await mediator.Send(new RefreshTokenCommand(body.RefreshToken), ct));
+
+    /// <summary>用户注册（POST /auth/register；源 @ApiEncrypt 加密体，加密管线就绪前按明文绑定）</summary>
+    [HttpPost("register")]
+    [AllowAnonymous]
+    public async Task<R<object?>> Register([FromBody] RegisterBody body, CancellationToken ct)
+    {
+        await mediator.Send(new RegisterCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>获取第三方绑定跳转地址（GET /auth/binding/{source}；匿名，源 AuthController.authBinding）</summary>
+    [HttpGet("binding/{source}")]
+    [AllowAnonymous]
+    public async Task<R<string>> Binding(string source, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSocialBindingUrlQuery(source), ct));
+
+    /// <summary>社交账号绑定回调（POST /auth/social/callback；需登录，源 socialCallback → socialRegister）</summary>
+    [HttpPost("social/callback")]
+    [Authorize]
+    public async Task<R<object?>> SocialCallback([FromBody] LoginBody body, CancellationToken ct)
+    {
+        await mediator.Send(new SocialCallbackCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>取消社交账号授权（DELETE /auth/unlock/{socialId}；需登录，源 unlockSocial）</summary>
+    [HttpDelete("unlock/{socialId:long}")]
+    [Authorize]
+    public async Task<R<object?>> Unlock(long socialId, CancellationToken ct)
+    {
+        await mediator.Send(new SocialUnbindCommand(socialId), ct);
+        return R.Ok();
+    }
 }
 
 // 说明：/system/user/getInfo 已随用户模块迁至 SysUserController（返回完整 SysUserVo，与源契约一致）。

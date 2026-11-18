@@ -152,7 +152,17 @@ public static class InfrastructureExtensions
         // 9) 登录策略与用户装配
         services.Configure<AuthOptions>(configuration.GetSection("Auth"));
         services.AddScoped<ILoginUserBuilder, LoginUserBuilder>();
+        services.AddScoped<LoginTokenIssuer>();
         services.AddScoped<IAuthStrategy, PasswordAuthStrategy>();
+        services.AddScoped<IAuthStrategy, SmsAuthStrategy>();
+        services.AddScoped<IAuthStrategy, EmailAuthStrategy>();
+        services.AddScoped<IAuthStrategy, SocialAuthStrategy>();
+        services.AddScoped<IAuthStrategy, XcxAuthStrategy>();
+
+        // 9.1) 第三方登录基础设施（对应源 justauth 配置；OAuth 握手待 P1，见 ISocialAuthProvider 注释）
+        services.Configure<SocialOptions>(configuration.GetSection("JustAuth"));
+        services.AddScoped<ISocialAuthProvider, Infrastructure.Social.SocialAuthProvider>();
+        services.AddScoped<ISysSocialRepository, Persistence.Repositories.SysSocialRepository>();
 
         return services;
     }

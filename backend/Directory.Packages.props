@@ -72,6 +72,11 @@
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.1" />
   </ItemGroup>
 
+  <!-- 图形（验证码图片生成；生产 Linux 容器跨平台，不用 System.Drawing） -->
+  <ItemGroup>
+    <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+  </ItemGroup>
+
   <!-- 工具 / 映射 / 校验 -->
   <ItemGroup>
     <PackageVersion Include="Yitter.IdGenerator" Version="1.0.15" />

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using RuoYi.Api.Authentication;
+using RuoYi.Api.Captcha;
 using RuoYi.Api.Filters;
 using RuoYi.Api.Middleware;
 using RuoYi.Api.Serialization;
@@ -76,9 +77,10 @@ builder.Services.AddRuoYiInfrastructure(builder.Configuration, moduleAssemblies)
 //    调度执行由 JobWorker 承担（生产共享 AdoJobStore 集群，见 docs §5.7）。——
 builder.Services.AddRuoYiScheduling(builder.Configuration, [typeof(Program).Assembly, .. moduleAssemblies]);
 
-// —— 表示层：认证管道（JwtBearer 事件）+ JSON 管线（大数/日期/脱敏）+ 异步翻译过滤 + 客户端信息端口 ——
+// —— 认证完整：JwtBearer 事件 + JSON 管线（大数/日期/脱敏）+ 异步翻译过滤 + 客户端信息端口 + 验证码配置 ——
 builder.Services.AddRuoYiAuthentication(builder.Configuration);
 builder.Services.AddRuoYiJson();
+builder.Services.AddRuoYiCaptcha(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Context.IClientInfo,
     RuoYi.Api.Context.HttpClientInfoAccessor>());
