@@ -170,9 +170,13 @@ RuoYi.Net/
 > 三类网关分支展开并递归嵌套网关；引擎按展开结果一次生成多分支待办；新增
 > `POST /workflow/task/getNextNodeList`（BFS + 条件试算，变量缺失分支跳过）与
 > `GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}`（固定驳回节点 > 受托人限制 > 历史可达节点）。
-> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、会签/票签/或签、
-> 委派/转办/加减签、自动审批与 Java Listener 体系、`execute/*`、表单端点、流程图节点着色、
-> 事件等待 `flow_event_wait`。
+> ⑨ 会签/票签已落地：`WorkflowCooperate` 移植源 `CooperateType` 的 nodeRatio 编码
+> （0 或签 / 100 会签 / 0~100 票签通过率 / `passCount=N` / `rejectCount=N`）与
+> `TaskServiceImpl.cooperate` 的比例、人数、驳回率公式；引擎在多办理人节点上先做协作判定——
+> 未达阈值只写一条办理留痕并移除该办理人待办权限（任务保持），达阈值/或签/会签驳回才关闭任务并流转。
+> 已知裁剪（后续补齐）：票签表达式策略（`spel@@`/`default@@` 目前按或签处理）、顺签（`@sequence` 仅识别不串行）、
+> 完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、委派/转办/加减签、自动审批与 Java Listener 体系、
+> `execute/*`、表单端点、流程图节点着色、事件等待 `flow_event_wait`。
 
 ### 3.2 Mediator 使用约定
 

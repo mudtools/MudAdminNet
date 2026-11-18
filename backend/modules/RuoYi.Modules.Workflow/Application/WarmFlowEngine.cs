@@ -124,6 +124,12 @@ public sealed class WarmFlowEngine(
         var skipType = reject ? WorkflowSkipType.REJECT : WorkflowSkipType.PASS;
         var variableJson = WorkflowVariables.Merge(instance.Variable, bo.Variables);
 
+        // 会签/票签：未达阈值时仅记录当前人并保留任务，不推进流程（源 TaskServiceImpl.cooperate）
+        if (await HandleCooperateAsync(task, userId, reject, bo.Message, ct))
+        {
+            return true;
+        }
+
         FlowNode nextNode;
         FlowHisTask? lastHis = null;
         if (!string.IsNullOrWhiteSpace(bo.TargetNodeCode))
@@ -320,6 +326,74 @@ public sealed class WarmFlowEngine(
                    .OrderByDescending(item => item.Id)
                    .FirstOrDefault()
                ?? throw new DomainException($"流程【{bo.FlowCode}】未发布，无法发起!");
+    }
+
+    /// <summary>
+    /// 会签/票签协作判定（源 <c>TaskServiceImpl.cooperate</c>）：返回 true 表示本节点未办结、流程不推进。
+    /// 达阈值或或签时返回 false，由主流程关闭任务并流转；表达式策略（spel/default）暂按或签处理。
+    /// </summary>
+    private async Task<bool> HandleCooperateAsync(FlowTask task, long userId, bool reject, string? message,
+        CancellationToken ct)
+    {
+        var nodes = await definitions.GetNodesAsync(task.DefinitionId, ct);
+        var node = nodes.FirstOrDefault(item => item.NodeCode == task.NodeCode);
+        if (node is null)
+        {
+            return false;
+        }
+
+        var mode = WorkflowCooperate.Parse(node.NodeRatio);
+        if (mode is WorkflowCooperateMode.OrSign or WorkflowCooperateMode.Expression)
+        {
+            return false;
+        }
+
+        var users = await runtime.GetUsersAsync([task.Id], ct);
+        var todoUsers = users
+            .Where(user => user.Type is WorkflowUserType.APPROVER or WorkflowUserType.TRANSFER or WorkflowUserType.DEPUTE)
+            .ToList();
+        if (todoUsers.Count <= 1)
+        {
+            // 只剩一位待办用户时由当前用户决定走向
+            return false;
+        }
+
+        var doneList = await runtime.GetHisTasksByTaskAsync(task.Id, ct);
+        var donePass = doneList.Count(his => his.SkipType == WorkflowSkipType.PASS);
+        var doneReject = doneList.Count(his => his.SkipType == WorkflowSkipType.REJECT);
+
+        // 会签驳回直接结束（剩余办理人由主流程统一清理）
+        if (mode == WorkflowCooperateMode.Countersign && reject)
+        {
+            return false;
+        }
+
+        if (WorkflowCooperate.ShouldFinish(mode, node.NodeRatio, !reject, donePass, doneReject, todoUsers.Count))
+        {
+            return false;
+        }
+
+        // 未达阈值：写会签/票签办理记录，移除本办理人的待办权限，任务保持待办
+        await runtime.AddHisTasksAsync([new FlowHisTask
+        {
+            DefinitionId = task.DefinitionId,
+            InstanceId = task.InstanceId,
+            TaskId = task.Id,
+            NodeCode = task.NodeCode,
+            NodeName = task.NodeName,
+            NodeType = task.NodeType,
+            Approver = userId.ToString(),
+            CooperateType = mode == WorkflowCooperateMode.Countersign ? "countersign" : "vote",
+            SkipType = reject ? WorkflowSkipType.REJECT : WorkflowSkipType.PASS,
+            FlowStatus = reject ? WorkflowTaskStatus.BACK : WorkflowTaskStatus.PASS,
+            FormCustom = task.FormCustom,
+            FormPath = task.FormPath,
+            Message = message,
+            CreateTime = task.CreateTime,
+            UpdateTime = DateTime.Now
+        }], ct);
+        await runtime.DeleteUserAsync(task.Id, userId.ToString(), ct);
+        return true;
     }
 
     private async Task<IReadOnlyList<long>> ResolveNextApproversAsync(FlowNode nextNode, FlowInstance instance,

@@ -187,6 +187,20 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .OrderByDescending(a => a.UpdateTime)
             .FirstAsync(ct);
 
+    public async Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default)
+        => await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == taskId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+
+    public async Task<int> DeleteUserAsync(long associated, string processedBy, CancellationToken ct = default)
+        => await fsql.Update<FlowUser>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => a.Associated == associated
+                        && a.ProcessedBy == processedBy
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
+
     public async Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default)
         => await fsql.Insert(bizExt).ExecuteAffrowsAsync(ct);
 }

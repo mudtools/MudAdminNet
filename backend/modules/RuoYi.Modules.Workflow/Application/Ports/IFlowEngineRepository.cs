@@ -55,6 +55,12 @@ public interface IFlowEngineRepository
     /// <summary>实例最近一条中间节点历史任务（退回时定位上一节点办理人）</summary>
     Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, CancellationToken ct = default);
 
+    /// <summary>会签/票签场景下某任务已办理的历史记录（按任务 id 归集）</summary>
+    Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default);
+
+    /// <summary>移除指定办理人的待办权限（会签未达阈值时只记录当前人）</summary>
+    Task<int> DeleteUserAsync(long associated, string processedBy, CancellationToken ct = default);
+
     /// <summary>新增业务扩展（业务编码/标题）</summary>
     Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default);
 }
