@@ -154,10 +154,14 @@ RuoYi.Net/
 > getTask/currentTaskAllUser）端点齐备，含状态名/分类名/办理人姓名翻译与办理时长格式化。
 > 已记录的实现偏差：待办/已办不 join `flow_user` 以避免一人多角色造成重复行（"我的"先解析任务 id 集合），
 > 因此"全部待办"包含未落办理人行（引擎未写出）的历史数据。
-> 剩余切片：办理写侧（start/complete/back/terminate/cancel/invalid/transfer/delegate/加签减签/urge +
-> `getNextNodeList`/`getBackTaskNode`）、表单端点（`published-form`/`form-content`，需 flow_form 表）、
-> `execute/load|hisLoad|handle`、流程图节点着色（ChartExt）、事件等待 `flow_event_wait`、
-> `test_leave` 请假单（含提交发起）。
+> ⑥ 办理写侧（引擎最小闭环）已落地：`/workflow/task/startWorkFlow|completeTask|terminationTask`、
+> `/workflow/instance/cancelProcessApply|invalid|active/{id}|updateVariable`；引擎 `WarmFlowEngine` 实现
+> 实例创建（def_json 快照）、申请人节点待办、通过/退回/任意跳转、退回沿用原办理人、结束节点收尾、
+> 终止/撤销/作废清空待办并写历史留痕、变量合并、`flow_instance_biz_ext` 写入；
+> 办理人解析支持纯用户 id、`role:/dept:/post:`（新增目录端口 3 个方法）与 `${initiator}`。
+> 已知裁剪（后续补齐）：跳转条件未求值（按跳转线顺序取首条）、会签/票签/或签、委派/转办/加减签、
+> 自动审批与监听器、`getNextNodeList`/`getBackTaskNode`、`execute/*`、表单端点、
+> 流程图节点着色、事件等待 `flow_event_wait`、`test_leave` 请假单。
 
 ### 3.2 Mediator 使用约定
 

@@ -1,0 +1,394 @@
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Modules.Workflow.Application.Ports;
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.Application;
+
+/// <summary>
+/// 流程引擎（对应源 warm-flow TaskServiceImpl / InsServiceImpl 的核心流转语义，去掉 LiteFlow 编排与监听器）。
+/// 已实现：发起、通过、退回、任意跳转、终止、撤销、作废、挂起/激活、变量合并。
+/// 裁剪（后续切片）：会签/票签/或签、委派/转办/加减签、跳转条件求值、自动审批、事件等待、流程图元数据着色。
+/// </summary>
+public sealed class WarmFlowEngine(
+    IFlowDefinitionRepository definitions,
+    IFlowEngineRepository runtime,
+    WorkflowAssigneeService assignees,
+    ICurrentUser currentUser)
+{
+    /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
+    public async Task<long> StartAsync(FlowStartBo bo, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(bo.BusinessId))
+        {
+            throw new DomainException("业务id不能为空");
+        }
+
+        var definition = await ResolveDefinitionAsync(bo, ct);
+        if (definition.ActivityStatus != WorkflowActivityStatus.ACTIVE)
+        {
+            throw new DomainException("流程定义已挂起，不允许发起!");
+        }
+
+        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
+        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+        var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
+        var initiatorId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+
+        var variables = new Dictionary<string, object?>(bo.Variables ?? []);
+        variables.TryAdd(WorkflowConstants.INITIATOR, initiatorId);
+        variables.TryAdd(WorkflowConstants.BUSINESS_ID, bo.BusinessId);
+        if (currentUser.DeptId is { } deptId)
+        {
+            variables.TryAdd(WorkflowConstants.INITIATOR_DEPT_ID, deptId);
+        }
+
+        var instance = new FlowInstance
+        {
+            DefinitionId = definition.Id,
+            BusinessId = bo.BusinessId!,
+            NodeType = applyNode.NodeType,
+            NodeCode = applyNode.NodeCode,
+            NodeName = applyNode.NodeName,
+            Variable = WorkflowVariables.Merge(null, variables),
+            FlowStatus = WorkflowStatus.WAITING,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            DefJson = BuildSnapshot(definition, nodes, skips)
+        };
+        await runtime.AddInstanceAsync(instance, ct);
+
+        var task = NewTask(instance, applyNode, definition);
+        await runtime.AddTasksAsync([task], ct);
+        await runtime.AddUsersAsync(
+            [NewUser(task.Id, initiatorId)], ct);
+
+        if (!string.IsNullOrWhiteSpace(bo.BusinessCode) || !string.IsNullOrWhiteSpace(bo.BusinessTitle))
+        {
+            await runtime.AddBizExtAsync(new FlowInstanceBizExt
+            {
+                BusinessCode = bo.BusinessCode,
+                BusinessTitle = bo.BusinessTitle,
+                InstanceId = instance.Id,
+                BusinessId = instance.BusinessId
+            }, ct);
+        }
+
+        return instance.Id;
+    }
+
+    /// <summary>办理任务（源 TaskService.skip）：关闭当前待办 → 写历史 → 生成下一节点待办/结束流程</summary>
+    public async Task<bool> CompleteAsync(FlowCompleteBo bo, CancellationToken ct)
+    {
+        if (bo.TaskId is not { } taskId)
+        {
+            throw new DomainException("任务id不能为空");
+        }
+
+        var task = await runtime.GetTaskAsync(taskId, ct)
+                   ?? throw new DomainException("任务不存在或已办理!");
+        var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
+                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
+        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+
+        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        await EnsureAssigneeAsync(taskId, userId, ct);
+
+        var reject = string.Equals(bo.SkipType, WorkflowSkipType.REJECT, StringComparison.OrdinalIgnoreCase);
+        var skipType = reject ? WorkflowSkipType.REJECT : WorkflowSkipType.PASS;
+        var variableJson = WorkflowVariables.Merge(instance.Variable, bo.Variables);
+
+        FlowNode nextNode;
+        FlowHisTask? lastHis = null;
+        if (!string.IsNullOrWhiteSpace(bo.TargetNodeCode))
+        {
+            nextNode = WorkflowPath.ResolveNextNode(nodes, skips, task.NodeCode, skipType, bo.TargetNodeCode);
+        }
+        else if (reject)
+        {
+            lastHis = await runtime.GetLatestBetweenHisTaskAsync(instance.Id, ct);
+            nextNode = WorkflowPath.ResolveBackNode(nodes, skips, task.NodeCode, lastHis?.NodeCode)
+                       ?? throw new DomainException("未找到可退回的节点");
+        }
+        else
+        {
+            nextNode = WorkflowPath.ResolveNextNode(nodes, skips, task.NodeCode, skipType, null);
+        }
+
+        // 关闭当前待办并留痕
+        await CloseTasksAsync([task], skipType,
+            reject ? WorkflowTaskStatus.BACK : WorkflowTaskStatus.PASS,
+            nextNode, userId.ToString(), bo.Message, variableJson, ct);
+
+        if (nextNode.NodeType == WorkflowNodeType.END)
+        {
+            instance.FlowStatus = WorkflowStatus.FINISH;
+            instance.NodeType = nextNode.NodeType;
+            instance.NodeCode = nextNode.NodeCode;
+            instance.NodeName = nextNode.NodeName;
+            await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct);
+        }
+        else
+        {
+            var approvers = await ResolveNextApproversAsync(nextNode, instance, lastHis, reject, ct);
+            var newTask = NewTask(instance, nextNode, definition);
+            await runtime.AddTasksAsync([newTask], ct);
+            await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
+
+            instance.FlowStatus = reject ? WorkflowStatus.BACK : WorkflowStatus.WAITING;
+            instance.NodeType = nextNode.NodeType;
+            instance.NodeCode = nextNode.NodeCode;
+            instance.NodeName = nextNode.NodeName;
+
+            // 退回：其余并行待办失效（源 oneVoteVeto）
+            if (reject)
+            {
+                await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct, newTask.Id);
+            }
+        }
+
+        instance.Variable = variableJson;
+        await runtime.UpdateInstanceAsync(instance, ct);
+        return true;
+    }
+
+    /// <summary>终止流程（源 terminationTask）：结束全部待办并置实例 termination</summary>
+    public async Task<bool> TerminateAsync(FlowTerminateBo bo, CancellationToken ct)
+    {
+        if (bo.TaskId is not { } taskId)
+        {
+            throw new DomainException("任务id不能为空");
+        }
+
+        var task = await runtime.GetTaskAsync(taskId, ct)
+                   ?? throw new DomainException("任务不存在或已办理!");
+        var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+
+        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var isAssignee = await IsAssigneeAsync(taskId, userId, ct);
+        var isInitiator = instance.CreateBy == userId;
+        if (!isAssignee && !isInitiator && !currentUser.IsAdmin)
+        {
+            throw new ServiceException("权限不足，无法终止流程!");
+        }
+
+        var tasks = await runtime.GetTasksAsync(instance.Id, ct);
+        await CloseTasksAsync(tasks, WorkflowSkipType.NONE, WorkflowTaskStatus.TERMINATION,
+            null, userId.ToString(), bo.Comment, instance.Variable, ct);
+
+        instance.FlowStatus = WorkflowStatus.TERMINATION;
+        await runtime.UpdateInstanceAsync(instance, ct);
+        return true;
+    }
+
+    /// <summary>撤销流程（源 cancelProcessApply → revoke）：仅发起人或管理员</summary>
+    public async Task<bool> CancelAsync(FlowCancelBo bo, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(bo.BusinessId))
+        {
+            throw new DomainException("业务id不能为空");
+        }
+
+        var instance = await runtime.GetInstanceByBusinessIdAsync(bo.BusinessId!, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        if (instance.CreateBy != userId && !currentUser.IsAdmin)
+        {
+            throw new ServiceException("权限不足，无法撤销流程!");
+        }
+        if (instance.FlowStatus is WorkflowStatus.FINISH or WorkflowStatus.INVALID
+            or WorkflowStatus.TERMINATION or WorkflowStatus.CANCEL)
+        {
+            throw new DomainException("流程已结束或已撤销，不能重复操作!");
+        }
+
+        var tasks = await runtime.GetTasksAsync(instance.Id, ct);
+        await CloseTasksAsync(tasks, WorkflowSkipType.REJECT, WorkflowTaskStatus.CANCEL,
+            null, userId.ToString(), bo.Message, instance.Variable, ct);
+
+        instance.FlowStatus = WorkflowStatus.CANCEL;
+        await runtime.UpdateInstanceAsync(instance, ct);
+        return true;
+    }
+
+    /// <summary>作废流程（源 invalid）：结束全部待办并置实例 invalid</summary>
+    public async Task<bool> InvalidAsync(FlowInvalidBo bo, CancellationToken ct)
+    {
+        if (bo.InstanceId is not { } instanceId)
+        {
+            throw new DomainException("流程实例id不能为空");
+        }
+
+        var instance = await runtime.GetInstanceAsync(instanceId, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+
+        var tasks = await runtime.GetTasksAsync(instance.Id, ct);
+        await CloseTasksAsync(tasks, WorkflowSkipType.NONE, WorkflowTaskStatus.INVALID,
+            null, userId.ToString(), bo.Comment, instance.Variable, ct);
+
+        instance.FlowStatus = WorkflowStatus.INVALID;
+        await runtime.UpdateInstanceAsync(instance, ct);
+        return true;
+    }
+
+    /// <summary>挂起/激活实例（源 insService.active/unActive）</summary>
+    public async Task<bool> ActivateAsync(long instanceId, bool active, CancellationToken ct)
+    {
+        var instance = await runtime.GetInstanceAsync(instanceId, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+
+        instance.ActivityStatus = active ? WorkflowActivityStatus.ACTIVE : WorkflowActivityStatus.SUSPENDED;
+        return await runtime.UpdateInstanceAsync(instance, ct);
+    }
+
+    /// <summary>更新流程变量（源 updateVariable：合并写入实例）</summary>
+    public async Task<bool> UpdateVariableAsync(FlowVariableBo bo, CancellationToken ct)
+    {
+        if (bo.InstanceId is not { } instanceId)
+        {
+            throw new DomainException("流程实例id不能为空");
+        }
+
+        var instance = await runtime.GetInstanceAsync(instanceId, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+
+        instance.Variable = WorkflowVariables.Merge(instance.Variable, bo.Variables);
+        return await runtime.UpdateInstanceAsync(instance, ct);
+    }
+
+    private async Task<FlowDefinition> ResolveDefinitionAsync(FlowStartBo bo, CancellationToken ct)
+    {
+        if (bo.DefinitionId is { } definitionId)
+        {
+            return await definitions.GetAsync(definitionId, ct)
+                   ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+        }
+        if (string.IsNullOrWhiteSpace(bo.FlowCode))
+        {
+            throw new DomainException("流程编码与流程定义id不能同时为空");
+        }
+
+        var siblings = await definitions.GetByFlowCodeAsync(bo.FlowCode!, ct);
+        return siblings.Where(item => item.IsPublish == WorkflowPublishStatus.PUBLISHED)
+                   .OrderByDescending(item => item.Id)
+                   .FirstOrDefault()
+               ?? throw new DomainException($"流程【{bo.FlowCode}】未发布，无法发起!");
+    }
+
+    private async Task<IReadOnlyList<long>> ResolveNextApproversAsync(FlowNode nextNode, FlowInstance instance,
+        FlowHisTask? lastHis, bool reject, CancellationToken ct)
+    {
+        var initiatorId = instance.CreateBy ?? currentUser.UserId ?? throw new ServiceException("流程发起人缺失");
+
+        // 退回：优先回到上一节点原办理人（源 taskBack 沿用历史审批人）
+        if (reject && lastHis is not null && lastHis.NodeCode == nextNode.NodeCode
+                   && !string.IsNullOrWhiteSpace(lastHis.Approver))
+        {
+            var originals = lastHis.Approver!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(text => long.TryParse(text, out var id) ? id : 0L)
+                .Where(id => id > 0)
+                .ToArray();
+            if (originals.Length > 0)
+            {
+                return originals;
+            }
+        }
+
+        return await assignees.ResolveAsync(nextNode.PermissionFlag, initiatorId, ct);
+    }
+
+    private async Task EnsureAssigneeAsync(long taskId, long userId, CancellationToken ct)
+    {
+        if (!await IsAssigneeAsync(taskId, userId, ct))
+        {
+            throw new ServiceException("当前用户不是该任务的办理人!");
+        }
+    }
+
+    private async Task<bool> IsAssigneeAsync(long taskId, long userId, CancellationToken ct)
+    {
+        var users = await runtime.GetUsersAsync([taskId], ct);
+        var text = userId.ToString();
+        return users.Any(user => user.ProcessedBy == text);
+    }
+
+    /// <summary>关闭待办：删除任务与办理人，并写历史留痕（源 updateFlowInfo + hisTask 落库）</summary>
+    private async Task CloseTasksAsync(IReadOnlyList<FlowTask> tasks, string skipType, string taskStatus,
+        FlowNode? targetNode, string approver, string? message, string? variable, CancellationToken ct)
+    {
+        if (tasks.Count == 0)
+        {
+            return;
+        }
+
+        var taskIds = tasks.Select(task => task.Id).ToArray();
+        await runtime.DeleteUsersAsync(taskIds, ct);
+        await runtime.DeleteTasksAsync(taskIds, ct);
+
+        var hisTasks = tasks.Select(task => new FlowHisTask
+        {
+            DefinitionId = task.DefinitionId,
+            InstanceId = task.InstanceId,
+            TaskId = task.Id,
+            NodeCode = task.NodeCode,
+            NodeName = task.NodeName,
+            NodeType = task.NodeType,
+            TargetNodeCode = targetNode?.NodeCode,
+            TargetNodeName = targetNode?.NodeName,
+            Approver = approver,
+            CooperateType = "none",
+            SkipType = skipType,
+            FlowStatus = taskStatus,
+            FormCustom = task.FormCustom,
+            FormPath = task.FormPath,
+            Message = message,
+            Variable = variable,
+            CreateTime = task.CreateTime,
+            UpdateTime = DateTime.Now
+        }).ToList();
+        await runtime.AddHisTasksAsync(hisTasks, ct);
+    }
+
+    /// <summary>将剩余待办置为失效/终止（源 handUndoneTask / oneVoteVeto）</summary>
+    private async Task InvalidateRemainingTasksAsync(long instanceId, string taskStatus,
+        CancellationToken ct, long? exceptTaskId = null)
+    {
+        var remaining = (await runtime.GetTasksAsync(instanceId, ct))
+            .Where(task => task.Id != exceptTaskId)
+            .ToList();
+        if (remaining.Count == 0)
+        {
+            return;
+        }
+
+        var approver = currentUser.UserId?.ToString() ?? string.Empty;
+        await CloseTasksAsync(remaining, WorkflowSkipType.NONE, taskStatus, null, approver, null, null, ct);
+    }
+
+    private static FlowTask NewTask(FlowInstance instance, FlowNode node, FlowDefinition definition) => new()
+    {
+        DefinitionId = instance.DefinitionId,
+        InstanceId = instance.Id,
+        NodeCode = node.NodeCode,
+        NodeName = node.NodeName,
+        NodeType = node.NodeType,
+        FlowStatus = WorkflowTaskStatus.PENDING,
+        FormCustom = string.IsNullOrWhiteSpace(node.FormCustom) ? definition.FormCustom : node.FormCustom,
+        FormPath = string.IsNullOrWhiteSpace(node.FormPath) ? definition.FormPath : node.FormPath
+    };
+
+    private static FlowUser NewUser(long associated, long userId)
+        => new() { Type = WorkflowUserType.APPROVER, ProcessedBy = userId.ToString(), Associated = associated };
+
+    private static string BuildSnapshot(FlowDefinition definition, IReadOnlyList<FlowNode> nodes,
+        IReadOnlyList<FlowSkip> skips)
+    {
+        var snapshot = FlowDefinitionJson.FromEntities(definition, nodes, skips);
+        snapshot.IsPublish = null;
+        return FlowDefinitionJson.Serialize(snapshot);
+    }
+}

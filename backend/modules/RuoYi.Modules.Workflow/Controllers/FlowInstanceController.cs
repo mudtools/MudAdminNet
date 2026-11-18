@@ -63,4 +63,28 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     [RequirePermission("workflow:instance:variableQuery")]
     public async Task<R<InstanceVariableVo>> InstanceVariable(long instanceId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetInstanceVariableQuery(instanceId), ct));
+
+    /// <summary>撤销流程（POST /workflow/instance/cancelProcessApply；仅发起人或管理员）</summary>
+    [HttpPost("cancelProcessApply")]
+    [RepeatSubmit]
+    public async Task<R<bool>> CancelProcessApply([FromBody] FlowCancelBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CancelFlowCommand(body), ct));
+
+    /// <summary>作废流程（POST /workflow/instance/invalid）</summary>
+    [HttpPost("invalid")]
+    [RepeatSubmit]
+    public async Task<R<bool>> Invalid([FromBody] FlowInvalidBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new InvalidFlowCommand(body), ct));
+
+    /// <summary>挂起/激活实例（PUT /workflow/instance/active/{instanceId}?active=）</summary>
+    [HttpPut("active/{instanceId:long}")]
+    [RepeatSubmit]
+    public async Task<R<bool>> Active(long instanceId, [FromQuery] bool active, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ActivateFlowCommand(instanceId, active), ct));
+
+    /// <summary>更新流程变量（PUT /workflow/instance/updateVariable）</summary>
+    [HttpPut("updateVariable")]
+    [RepeatSubmit]
+    public async Task<R<bool>> UpdateVariable([FromBody] FlowVariableBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateFlowVariableCommand(body), ct));
 }

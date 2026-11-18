@@ -1,0 +1,53 @@
+using RuoYi.Modules.Workflow.Domain;
+
+namespace RuoYi.Modules.Workflow.Application.Ports;
+
+/// <summary>
+/// 流程引擎运行时仓储端口（对应源 warm-flow 的 InsService/TaskService/UserService/HisTaskService 写侧）：
+/// 实例、待办任务、办理人、历史任务、业务扩展的读写；逻辑删除统一改 del_flag。
+/// 事务边界由管道 Behavior 承载（命令实现 ITransactionalCommand），仓储不注入工作单元。
+/// </summary>
+public interface IFlowEngineRepository
+{
+    /// <summary>按主键加载实例</summary>
+    Task<FlowInstance?> GetInstanceAsync(long instanceId, CancellationToken ct = default);
+
+    /// <summary>按业务 id 加载实例</summary>
+    Task<FlowInstance?> GetInstanceByBusinessIdAsync(string businessId, CancellationToken ct = default);
+
+    /// <summary>新增实例（主键由雪花算法回填）</summary>
+    Task AddInstanceAsync(FlowInstance instance, CancellationToken ct = default);
+
+    /// <summary>更新实例的运行时字段（节点、状态、变量、快照、激活态）</summary>
+    Task<bool> UpdateInstanceAsync(FlowInstance instance, CancellationToken ct = default);
+
+    /// <summary>按主键加载待办任务</summary>
+    Task<FlowTask?> GetTaskAsync(long taskId, CancellationToken ct = default);
+
+    /// <summary>实例下的全部待办任务</summary>
+    Task<IReadOnlyList<FlowTask>> GetTasksAsync(long instanceId, CancellationToken ct = default);
+
+    /// <summary>新增待办任务</summary>
+    Task AddTasksAsync(IReadOnlyList<FlowTask> tasks, CancellationToken ct = default);
+
+    /// <summary>逻辑删除待办任务</summary>
+    Task<int> DeleteTasksAsync(IReadOnlyCollection<long> taskIds, CancellationToken ct = default);
+
+    /// <summary>按关联 id（任务/历史任务）加载办理人</summary>
+    Task<IReadOnlyList<FlowUser>> GetUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default);
+
+    /// <summary>新增办理人</summary>
+    Task AddUsersAsync(IReadOnlyList<FlowUser> users, CancellationToken ct = default);
+
+    /// <summary>按关联 id 逻辑删除办理人</summary>
+    Task<int> DeleteUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default);
+
+    /// <summary>新增历史任务（办理留痕）</summary>
+    Task AddHisTasksAsync(IReadOnlyList<FlowHisTask> hisTasks, CancellationToken ct = default);
+
+    /// <summary>实例最近一条中间节点历史任务（退回时定位上一节点办理人）</summary>
+    Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, CancellationToken ct = default);
+
+    /// <summary>新增业务扩展（业务编码/标题）</summary>
+    Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default);
+}

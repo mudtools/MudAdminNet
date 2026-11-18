@@ -1,0 +1,82 @@
+namespace RuoYi.Modules.Workflow.Dtos;
+
+/// <summary>发起流程入参（对应源 startWorkFlow：flowCode/definitionId + 业务 id + 流程变量）</summary>
+public class FlowStartBo
+{
+    /// <summary>流程编码（与 DefinitionId 二选一，优先 DefinitionId）</summary>
+    public string? FlowCode { get; set; }
+
+    /// <summary>流程定义 id（指定版本时使用）</summary>
+    public long? DefinitionId { get; set; }
+
+    /// <summary>业务 id（业务表主键字符串）</summary>
+    public string? BusinessId { get; set; }
+
+    /// <summary>业务编码（写入 flow_instance_biz_ext）</summary>
+    public string? BusinessCode { get; set; }
+
+    /// <summary>业务标题（写入 flow_instance_biz_ext）</summary>
+    public string? BusinessTitle { get; set; }
+
+    /// <summary>流程变量</summary>
+    public Dictionary<string, object?>? Variables { get; set; }
+}
+
+/// <summary>办理任务入参（对应源 completeTask：pass/reject + 任意跳转节点 + 意见 + 变量）</summary>
+public class FlowCompleteBo
+{
+    /// <summary>任务 id</summary>
+    public long? TaskId { get; set; }
+
+    /// <summary>跳转类型（PASS 通过 / REJECT 退回；缺省 PASS）</summary>
+    public string? SkipType { get; set; }
+
+    /// <summary>目标节点编码（任意跳转/退回指定节点时必填）</summary>
+    public string? TargetNodeCode { get; set; }
+
+    /// <summary>审批意见</summary>
+    public string? Message { get; set; }
+
+    /// <summary>流程变量（合并写入实例与历史任务）</summary>
+    public Dictionary<string, object?>? Variables { get; set; }
+}
+
+/// <summary>终止任务入参（对应源 terminationTask）</summary>
+public class FlowTerminateBo
+{
+    /// <summary>任务 id</summary>
+    public long? TaskId { get; set; }
+
+    /// <summary>终止原因（写入历史任务意见）</summary>
+    public string? Comment { get; set; }
+}
+
+/// <summary>撤销流程入参（对应源 cancelProcessApply）</summary>
+public class FlowCancelBo
+{
+    /// <summary>业务 id</summary>
+    public string? BusinessId { get; set; }
+
+    /// <summary>撤销原因</summary>
+    public string? Message { get; set; }
+}
+
+/// <summary>作废流程入参（对应源 invalid）</summary>
+public class FlowInvalidBo
+{
+    /// <summary>流程实例 id</summary>
+    public long? InstanceId { get; set; }
+
+    /// <summary>作废意见</summary>
+    public string? Comment { get; set; }
+}
+
+/// <summary>流程变量更新入参（对应源 updateVariable）</summary>
+public class FlowVariableBo
+{
+    /// <summary>流程实例 id</summary>
+    public long? InstanceId { get; set; }
+
+    /// <summary>待合并变量</summary>
+    public Dictionary<string, object?>? Variables { get; set; }
+}

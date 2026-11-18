@@ -88,4 +88,22 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpGet("currentTaskAllUser/{taskId:long}")]
     public async Task<R<IReadOnlyList<WorkflowTaskUserVo>>> CurrentTaskAllUser(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetCurrentTaskUsersQuery(taskId), ct));
+
+    /// <summary>发起流程（POST /workflow/task/startWorkFlow；返回实例 id）</summary>
+    [HttpPost("startWorkFlow")]
+    [RepeatSubmit]
+    public async Task<R<long>> StartWorkFlow([FromBody] FlowStartBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new StartFlowCommand(body), ct));
+
+    /// <summary>办理任务（POST /workflow/task/completeTask：通过/退回/任意跳转）</summary>
+    [HttpPost("completeTask")]
+    [RepeatSubmit]
+    public async Task<R<bool>> CompleteTask([FromBody] FlowCompleteBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CompleteFlowTaskCommand(body), ct));
+
+    /// <summary>终止流程（POST /workflow/task/terminationTask）</summary>
+    [HttpPost("terminationTask")]
+    [RepeatSubmit]
+    public async Task<R<bool>> TerminationTask([FromBody] FlowTerminateBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new TerminateFlowTaskCommand(body), ct));
 }
