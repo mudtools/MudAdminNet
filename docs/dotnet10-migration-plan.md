@@ -182,6 +182,11 @@ RuoYi.Net/
 > 委派办理完成自动回到委托人（源 handleDepute）。
 > 关于顺签：上游 core 仅定义了 `CooperateType.isSequenceSign` 而**无任何调用方**（`@sequence` 未被引擎使用），
 > 故本端同样只识别不串行，待上游实现后再跟。
+> ⑪ 主链路集成测试与并行汇合修正：新增 `FlowEngineSqliteTests`（Sqlite 临时库 + 真实映射 + 审计 AOP）覆盖
+> 「发起 → 条件网关分支 → 并行网关双分支 → 会签两人 → 汇合结束」与「大天数走另一分支」「未发布不可发起」；
+> 相应修正并行汇合语义——某分支到达结束节点但仍有其它待办时实例保持运行中，最后一条分支办结才结束。
+> 工程要点（坑）：FreeSql 3.5 批量插入传 `IReadOnlyList<T>` 会在 Sqlite/MySql 分片 SQL 生成阶段抛 NRE，
+> 仓储一律先转 `List<T>`。
 > 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、自动审批与 Java Listener 体系、
 > `execute/*`、表单端点、流程图节点着色、事件等待 `flow_event_wait`。另注：`flow_task/flow_his_task.flow_status`
 > 本端使用语义化字符串（pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典 `wf_task_status` 需按本端取值配置。
