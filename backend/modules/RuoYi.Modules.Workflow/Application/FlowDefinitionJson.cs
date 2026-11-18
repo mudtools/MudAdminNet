@@ -1,0 +1,156 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.Application;
+
+/// <summary>
+/// 流程定义 JSON 编解码（对应源 warm-flow <c>DefJson.copyDef</c> 双向转换 + JsonConvert）：
+/// 导出时节点按 flow_node 记录原样输出并挂载其 skipList；导入时拍平为节点/跳转两张表。
+/// 序列化契约：camelCase、不做 long→string（保持设计器可读的数字 id）、null 字段保留（对齐 Jackson 默认）。
+/// </summary>
+public static class FlowDefinitionJson
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never
+    };
+
+    /// <summary>定义 + 节点 + 跳转 → DefJson（跳转按 NowNodeCode 挂到对应节点）</summary>
+    public static DefJson FromEntities(FlowDefinition definition, IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+    {
+        var skipByNow = skips.GroupBy(skip => skip.NowNodeCode)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        var nodeList = new List<NodeJson>(nodes.Count);
+
+        // 后端雪花 id 超出 JS 安全整数范围，导出不携带（源 DefJson 也不输出节点/跳转主键）
+        foreach (var node in nodes)
+        {
+            var nodeJson = new NodeJson
+            {
+                NodeType = node.NodeType,
+                NodeCode = node.NodeCode,
+                NodeName = node.NodeName,
+                PermissionFlag = node.PermissionFlag,
+                NodeRatio = node.NodeRatio,
+                Coordinate = node.Coordinate,
+                AnyNodeSkip = node.AnyNodeSkip,
+                ListenerType = node.ListenerType,
+                ListenerPath = node.ListenerPath,
+                FormCustom = node.FormCustom,
+                FormPath = node.FormPath,
+                Ext = node.Ext,
+                CreateBy = node.CreateBy?.ToString(),
+                UpdateBy = node.UpdateBy?.ToString()
+            };
+
+            if (skipByNow.TryGetValue(node.NodeCode, out var nodeSkips))
+            {
+                foreach (var skip in nodeSkips)
+                {
+                    nodeJson.SkipList.Add(new SkipJson
+                    {
+                        NowNodeCode = skip.NowNodeCode,
+                        NextNodeCode = skip.NextNodeCode,
+                        SkipName = skip.SkipName,
+                        SkipType = skip.SkipType,
+                        SkipCondition = skip.SkipCondition,
+                        Coordinate = skip.Coordinate,
+                        CreateBy = skip.CreateBy?.ToString(),
+                        UpdateBy = skip.UpdateBy?.ToString()
+                    });
+                }
+            }
+
+            nodeList.Add(nodeJson);
+        }
+
+        return new DefJson
+        {
+            Id = definition.Id == 0 ? null : definition.Id,
+            FlowCode = definition.FlowCode,
+            FlowName = definition.FlowName,
+            ModelValue = definition.ModelValue,
+            Category = definition.Category,
+            Version = definition.Version,
+            IsPublish = definition.IsPublish,
+            FormCustom = definition.FormCustom,
+            FormPath = definition.FormPath,
+            ListenerType = definition.ListenerType,
+            ListenerPath = definition.ListenerPath,
+            Ext = definition.Ext,
+            CreateBy = definition.CreateBy?.ToString(),
+            UpdateBy = definition.UpdateBy?.ToString(),
+            NodeList = nodeList
+        };
+    }
+
+    /// <summary>DefJson → 定义 + 节点 + 跳转（id/版本/归属由调用方补齐）</summary>
+    public static (FlowDefinition Definition, List<FlowNode> Nodes, List<FlowSkip> Skips) ToEntities(DefJson defJson)
+    {
+        var definition = new FlowDefinition
+        {
+            Id = defJson.Id ?? 0,
+            FlowCode = defJson.FlowCode ?? string.Empty,
+            FlowName = defJson.FlowName ?? string.Empty,
+            ModelValue = string.IsNullOrWhiteSpace(defJson.ModelValue) ? "CLASSICS" : defJson.ModelValue!,
+            Category = defJson.Category,
+            Version = defJson.Version ?? WorkflowConstants.INITIAL_VERSION,
+            FormCustom = defJson.FormCustom,
+            FormPath = defJson.FormPath,
+            ListenerType = defJson.ListenerType,
+            ListenerPath = defJson.ListenerPath,
+            Ext = defJson.Ext
+        };
+
+        var nodes = new List<FlowNode>(defJson.NodeList.Count);
+        var skips = new List<FlowSkip>();
+        foreach (var nodeJson in defJson.NodeList)
+        {
+            nodes.Add(new FlowNode
+            {
+                NodeType = nodeJson.NodeType ?? WorkflowNodeType.BETWEEN,
+                NodeCode = nodeJson.NodeCode ?? string.Empty,
+                NodeName = nodeJson.NodeName,
+                PermissionFlag = nodeJson.PermissionFlag,
+                NodeRatio = string.IsNullOrWhiteSpace(nodeJson.NodeRatio) ? "0" : nodeJson.NodeRatio,
+                Coordinate = nodeJson.Coordinate,
+                AnyNodeSkip = nodeJson.AnyNodeSkip,
+                ListenerType = nodeJson.ListenerType,
+                ListenerPath = nodeJson.ListenerPath,
+                FormCustom = nodeJson.FormCustom,
+                FormPath = nodeJson.FormPath,
+                Ext = nodeJson.Ext
+            });
+
+            foreach (var skipJson in nodeJson.SkipList)
+            {
+                skips.Add(new FlowSkip
+                {
+                    NowNodeCode = string.IsNullOrWhiteSpace(skipJson.NowNodeCode)
+                        ? nodeJson.NodeCode ?? string.Empty
+                        : skipJson.NowNodeCode!,
+                    NextNodeCode = skipJson.NextNodeCode ?? string.Empty,
+                    SkipName = skipJson.SkipName,
+                    SkipType = skipJson.SkipType,
+                    SkipCondition = skipJson.SkipCondition,
+                    Coordinate = skipJson.Coordinate
+                });
+            }
+        }
+
+        return (definition, nodes, skips);
+    }
+
+    /// <summary>序列化为设计器/导入文件格式（源 exportJson）</summary>
+    public static string Serialize(DefJson defJson) => JsonSerializer.Serialize(defJson, Options);
+
+    /// <summary>解析导入文件（源 importJson）</summary>
+    public static DefJson Deserialize(string json)
+        => JsonSerializer.Deserialize<DefJson>(json, Options)
+           ?? throw new ServiceException("流程定义文件内容为空");
+}

@@ -137,11 +137,16 @@ RuoYi.Net/
 > 代码生成产物同步改模块范式（16 套：模块全切片 + csproj + 装配扩展 + 前端 + SQL），渲染器为自研
 > `PlaceholderTemplateRenderer`（零第三方依赖，非 Scriban）。细则见 `docs/module-refactor-plan.md`（最高优先）。
 
-> 进度（2026-11-18，P5 工作流起步）：`RuoYi.Modules.Workflow` 模块已建立并接入双宿主；
-> `flow_category`（含 `categoryTree` 与 Excel 导出）与 `flow_spel` 端点已 1:1 对齐源端，
-> `flow_definition` 表已映射（承担"分类被流程定义占用"校验）。剩余切片：定义 JSON/节点跳转（`flow_node`/`flow_skip`）、
-> 实例与任务办理语义（`flow_instance`/`flow_task`/`flow_his_task`/`flow_user`）、事件等待（`flow_event_wait`）、
-> 业务扩展（`flow_instance_biz_ext`）与 `test_leave` 请假单（含提交发起）。
+> 进度（2026-11-18，P5 工作流）：
+> ① `RuoYi.Modules.Workflow` 模块已建立并接入双宿主；
+> ② `flow_category`（含 `categoryTree`、Excel 导出、分类名翻译实现）与 `flow_spel` 端点 1:1 对齐；
+> ③ `flow_definition` 定义管理全量落地（list/unPublishList/getHisListByKey/{id}/POST/PUT/publish/unPublish/
+> remove/copy/active/importDef/exportDef/xmlString），含 `DefJson` 导入导出、按 flowCode 递增版本、
+> 发布时旧版本"已用→失效(9)/未用→未发布(0)"、节点办理人前置校验、结构校验（移植 warm-flow
+> `FlowConfigUtil`/`checkFlowLegal`）；`flow_node`/`flow_skip`/`flow_instance`/`flow_his_task` 已映射。
+> 剩余切片：设计器后端 `/warm-flow/**`（save-json/queryDef/chart 等）、实例与任务办理语义
+> （`flow_task`/`flow_user` 映射 + 启动/办理/退回/转办/加减签/终止/撤销）、事件等待 `flow_event_wait`、
+> 业务扩展 `flow_instance_biz_ext` 与 `test_leave` 请假单（含提交发起）。
 
 ### 3.2 Mediator 使用约定
 
@@ -306,6 +311,9 @@ app.Run();
 
 ### 5.6 工作流（自研移植，最后迁移）
 
+- **移植基准**：warm-flow 上游源码（本地仓库 `D:\Repos\warm-flow`，含 `DefServiceImpl`/`TaskServiceImpl`/
+  `InsServiceImpl`/`UserServiceImpl`/`FlowConfigUtil`、`DefJson` 契约与 `sql/mysql/warm-flow-all.sql`；
+  RuoYi 侧 `ruoyi-workflow` 的 7 个控制器与 Mapper 内联 SQL 是接口契约基准）。
 - warm-flow 12 表映射为 FlowDefinition/FlowInstance/FlowTask 聚合 + 办理状态机领域服务。
 - 办理语义全覆盖：通过/退回/驳回/撤销/拿回/任意跳转/转办/终止/会签/票签/委派/加减签/互斥并行网关/超时自动审批。
 - SpEL 办理人规则 → C# 表达式（FlwSpel 契约保留）；LiteFlow 办理链（16 组件）→ 显式责任链。

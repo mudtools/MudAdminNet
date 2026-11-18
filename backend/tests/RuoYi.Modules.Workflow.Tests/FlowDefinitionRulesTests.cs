@@ -1,0 +1,264 @@
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.SharedKernel.Exceptions;
+
+namespace RuoYi.Modules.Workflow.Tests;
+
+/// <summary>
+/// 流程定义结构规则（移植源 warm-flow FlowConfigUtil / DefServiceImpl.checkFlowLegal 的用例）：
+/// 单测纯函数，不触达数据库。
+/// </summary>
+public class FlowDefinitionRulesTests
+{
+    private static FlowDefinition Definition() => new() { Id = 1, FlowCode = "leave", FlowName = "请假" };
+
+    private static FlowNode Node(int nodeType, string code, string? name = null, string? permissionFlag = null)
+        => new() { NodeType = nodeType, NodeCode = code, NodeName = name ?? code, PermissionFlag = permissionFlag };
+
+    private static FlowSkip Skip(string now, string next, string skipType = WorkflowSkipType.PASS,
+        string? condition = null)
+        => new() { NowNodeCode = now, NextNodeCode = next, SkipType = skipType, SkipCondition = condition };
+
+    [Fact]
+    public void 结构校验_合法流程应回填节点类型()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"),
+            Skip("apply", "end")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+
+        Assert.All(skips, skip => Assert.NotNull(skip.NowNodeType));
+        Assert.Equal(WorkflowNodeType.BETWEEN, skips[0].NextNodeType);
+        Assert.Equal(WorkflowNodeType.END, skips[1].NextNodeType);
+    }
+
+    [Fact]
+    public void 结构校验_缺少开始节点应拒绝()
+    {
+        var nodes = new List<FlowNode> { Node(WorkflowNodeType.BETWEEN, "apply") };
+        var skips = new List<FlowSkip> { Skip("apply", "end") };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("流程缺少开始节点", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_开始节点多于一个应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start1"),
+            Node(WorkflowNodeType.START, "start2"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip> { Skip("start1", "end"), Skip("start2", "end") };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("开始节点不能超过1个", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_节点编码重复应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply"),
+            Node(WorkflowNodeType.BETWEEN, "apply")
+        };
+        var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "apply") };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("节点编码重复", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_非结束节点必须画跳转线()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.END, "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, []));
+        Assert.Contains("必须画跳转线", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_目标节点不存在应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip> { Skip("start", "missing") };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("目标节点编码不存在", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_中间节点同跳转类型同目标应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"),
+            Skip("apply", "end"),
+            Skip("apply", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("同一个节点不能有相同跳转类型", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_互斥网关同条件同目标应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.SERIAL, "gw"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "gw"),
+            Skip("gw", "end", condition: "#amount > 100"),
+            Skip("gw", "end", condition: "#amount > 100")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("互斥网关", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_互斥网关同条件不同目标应允许()
+    {
+        // 源端 key = 条件 + 目标节点：条件相同但目标不同是合法分支
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.SERIAL, "gw"),
+            Node(WorkflowNodeType.END, "end1"),
+            Node(WorkflowNodeType.END, "end2")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "gw"),
+            Skip("gw", "end1", condition: "#amount > 100"),
+            Skip("gw", "end2", condition: "#amount > 100")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+    }
+
+    [Fact]
+    public void 结构校验_并行网关同目标应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.PARALLEL, "gw"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "gw"),
+            Skip("gw", "end"),
+            Skip("gw", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("并行网关", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_中间节点不可同时跳转多个中间节点()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply"),
+            Node(WorkflowNodeType.BETWEEN, "audit1"),
+            Node(WorkflowNodeType.BETWEEN, "audit2"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"),
+            Skip("apply", "audit1"),
+            Skip("apply", "audit2"),
+            Skip("audit1", "end"),
+            Skip("audit2", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("必须先流转到网关节点", ex.Message);
+    }
+
+    [Fact]
+    public void 申请人节点_应取开始节点PASS跳转的下一节点()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "end") };
+
+        Assert.Equal("apply", FlowDefinitionRules.ResolveApplyNodeCode(nodes, skips));
+    }
+
+    [Fact]
+    public void 发布前办理人检查_申请人节点与已配置节点应被排除()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人"),
+            Node(WorkflowNodeType.BETWEEN, "audit1", "部门经理", "deptLeader"),
+            Node(WorkflowNodeType.BETWEEN, "audit2", "总经理")
+        };
+
+        var missing = FlowDefinitionRules.FindNodesMissingAssignee(nodes, "apply");
+
+        Assert.Equal(["总经理"], missing);
+    }
+
+    [Fact]
+    public void 版本计算_空历史应为初始版本()
+        => Assert.Equal("1", FlowDefinitionRules.NextVersion([]));
+
+    [Fact]
+    public void 版本计算_整数版本取最大值加一()
+    {
+        var existing = new (string?, DateTime?)[] { ("1", null), ("7", null), ("3", null) };
+
+        Assert.Equal("8", FlowDefinitionRules.NextVersion(existing));
+    }
+
+    [Fact]
+    public void 版本计算_非整数版本追加后缀()
+    {
+        var existing = new (string?, DateTime?)[] { ("1_1", new DateTime(2026, 1, 1)), ("1_2", new DateTime(2026, 2, 1)) };
+
+        Assert.Equal("1_2_1", FlowDefinitionRules.NextVersion(existing));
+    }
+}

@@ -1,0 +1,130 @@
+namespace RuoYi.Modules.Workflow.Dtos;
+
+/// <summary>
+/// 流程定义 JSON（对应源 warm-flow <c>DefJson</c>）：设计器保存/导入导出/流程实例快照的统一载体。
+/// 字段名与源端 1:1（JSON 序列化为 camelCase），保证设计器与既有导入文件可互通。
+/// </summary>
+public class DefJson
+{
+    /// <summary>主键（导入时为 null，由服务端生成）</summary>
+    public long? Id { get; set; }
+
+    /// <summary>流程编码</summary>
+    public string? FlowCode { get; set; }
+
+    /// <summary>流程名称</summary>
+    public string? FlowName { get; set; }
+
+    /// <summary>设计器模型（CLASSICS经典模型 MIMIC仿钉钉模型）</summary>
+    public string? ModelValue { get; set; } = "CLASSICS";
+
+    /// <summary>流程类别（分类 id 字符串）</summary>
+    public string? Category { get; set; }
+
+    /// <summary>流程版本</summary>
+    public string? Version { get; set; }
+
+    /// <summary>是否发布（0未发布 1已发布 9已失效；导出时不输出）</summary>
+    public int? IsPublish { get; set; }
+
+    /// <summary>审批表单是否自定义（Y是 N否）</summary>
+    public string? FormCustom { get; set; }
+
+    /// <summary>审批表单路径</summary>
+    public string? FormPath { get; set; }
+
+    /// <summary>监听器类型</summary>
+    public string? ListenerType { get; set; }
+
+    /// <summary>监听器路径</summary>
+    public string? ListenerPath { get; set; }
+
+    /// <summary>扩展字段，预留给业务系统使用</summary>
+    public string? Ext { get; set; }
+
+    /// <summary>创建人</summary>
+    public string? CreateBy { get; set; }
+
+    /// <summary>更新人</summary>
+    public string? UpdateBy { get; set; }
+
+    /// <summary>全部节点（每个节点自带 skipList）</summary>
+    public List<NodeJson> NodeList { get; set; } = [];
+}
+
+/// <summary>流程节点 JSON（对应源 warm-flow <c>NodeJson</c>）</summary>
+public class NodeJson
+{
+    /// <summary>节点类型（0开始 1中间 2结束 3互斥网关 4并行网关 5包容网关）</summary>
+    public int? NodeType { get; set; }
+
+    /// <summary>节点编码</summary>
+    public string? NodeCode { get; set; }
+
+    /// <summary>节点名称</summary>
+    public string? NodeName { get; set; }
+
+    /// <summary>权限标识（办理人表达式，多个用 @@ 隔开）</summary>
+    public string? PermissionFlag { get; set; }
+
+    /// <summary>流程签署比例值</summary>
+    public string? NodeRatio { get; set; }
+
+    /// <summary>坐标</summary>
+    public string? Coordinate { get; set; }
+
+    /// <summary>任意结点跳转</summary>
+    public string? AnyNodeSkip { get; set; }
+
+    /// <summary>监听器类型</summary>
+    public string? ListenerType { get; set; }
+
+    /// <summary>监听器路径</summary>
+    public string? ListenerPath { get; set; }
+
+    /// <summary>审批表单是否自定义（Y是 N否）</summary>
+    public string? FormCustom { get; set; }
+
+    /// <summary>审批表单路径</summary>
+    public string? FormPath { get; set; }
+
+    /// <summary>节点扩展属性（json）</summary>
+    public string? Ext { get; set; }
+
+    /// <summary>创建人</summary>
+    public string? CreateBy { get; set; }
+
+    /// <summary>更新人</summary>
+    public string? UpdateBy { get; set; }
+
+    /// <summary>跳转条件</summary>
+    public List<SkipJson> SkipList { get; set; } = [];
+}
+
+/// <summary>节点跳转 JSON（对应源 warm-flow <c>SkipJson</c>）</summary>
+public class SkipJson
+{
+    /// <summary>当前节点编码</summary>
+    public string? NowNodeCode { get; set; }
+
+    /// <summary>下一节点编码</summary>
+    public string? NextNodeCode { get; set; }
+
+    /// <summary>跳转名称</summary>
+    public string? SkipName { get; set; }
+
+    /// <summary>跳转类型（PASS审批通过 REJECT退回）</summary>
+    public string? SkipType { get; set; }
+
+    /// <summary>跳转条件</summary>
+    public string? SkipCondition { get; set; }
+
+    /// <summary>坐标</summary>
+    public string? Coordinate { get; set; }
+
+    /// <summary>创建人</summary>
+    public string? CreateBy { get; set; }
+
+    /// <summary>更新人</summary>
+    public string? UpdateBy { get; set; }
+}

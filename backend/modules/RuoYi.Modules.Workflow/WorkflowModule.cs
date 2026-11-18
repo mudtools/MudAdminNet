@@ -24,6 +24,10 @@ public static class WorkflowModule
     {
         services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
         services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();
+        services.AddScoped<IFlowDefinitionRepository, FlowDefinitionRepository>();
+
+        // 模块翻译类型（分类 id → 名称）由模块注册，共享内核只负责按类型键派发
+        services.AddScoped<RuoYi.Api.Contracts.Translation.ITranslationProvider, FlowCategoryNameTranslationProvider>();
 
         // 模块校验器由模块自己注册（宿主 AddRuoYiApplication 只扫 Application 程序集）
         services.AddValidatorsFromAssembly(Assembly);

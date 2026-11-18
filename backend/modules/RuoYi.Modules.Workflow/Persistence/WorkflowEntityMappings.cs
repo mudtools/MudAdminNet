@@ -72,5 +72,103 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_definition_category", "category");
             a.Index("idx_flow_definition_code", "flow_code");
         });
+
+        EntityMappings.Map<FlowNode>(fsql, "flow_node", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.NodeType).Name("node_type").IsNullable(false).Position(2);
+            a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(3);
+            a.Property(p => p.NodeCode).Name("node_code").IsNullable(false).StringLength(100).Position(4);
+            a.Property(p => p.NodeName).Name("node_name").IsNullable(true).StringLength(100).Position(5);
+            a.Property(p => p.PermissionFlag).Name("permission_flag").IsNullable(true).StringLength(200).Position(6);
+            a.Property(p => p.NodeRatio).Name("node_ratio").IsNullable(true).StringLength(200).Position(7);
+            a.Property(p => p.Coordinate).Name("coordinate").IsNullable(true).StringLength(100).Position(8);
+            a.Property(p => p.AnyNodeSkip).Name("any_node_skip").IsNullable(true).StringLength(100).Position(9);
+            a.Property(p => p.ListenerType).Name("listener_type").IsNullable(true).StringLength(100).Position(10);
+            a.Property(p => p.ListenerPath).Name("listener_path").IsNullable(true).StringLength(400).Position(11);
+            a.Property(p => p.FormCustom).Name("form_custom").IsNullable(true).StringLength(1).Position(12);
+            a.Property(p => p.FormPath).Name("form_path").IsNullable(true).StringLength(100).Position(13);
+            a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(-1).Position(14);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(15);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(19);
+
+            a.Index("idx_flow_node_definition", "definition_id");
+            a.Index("idx_flow_node_code", "node_code");
+        });
+
+        EntityMappings.Map<FlowSkip>(fsql, "flow_skip", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
+            a.Property(p => p.NowNodeCode).Name("now_node_code").IsNullable(false).StringLength(100).Position(3);
+            a.Property(p => p.NowNodeType).Name("now_node_type").IsNullable(true).Position(4);
+            a.Property(p => p.NextNodeCode).Name("next_node_code").IsNullable(false).StringLength(100).Position(5);
+            a.Property(p => p.NextNodeType).Name("next_node_type").IsNullable(true).Position(6);
+            a.Property(p => p.SkipName).Name("skip_name").IsNullable(true).StringLength(100).Position(7);
+            a.Property(p => p.SkipType).Name("skip_type").IsNullable(true).StringLength(40).Position(8);
+            a.Property(p => p.SkipCondition).Name("skip_condition").IsNullable(true).StringLength(200).Position(9);
+            a.Property(p => p.Coordinate).Name("coordinate").IsNullable(true).StringLength(100).Position(10);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
+
+            a.Index("idx_flow_skip_definition", "definition_id");
+        });
+
+        EntityMappings.Map<FlowInstance>(fsql, "flow_instance", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
+            a.Property(p => p.BusinessId).Name("business_id").IsNullable(false).StringLength(40).Position(3);
+            a.Property(p => p.NodeType).Name("node_type").IsNullable(false).Position(4);
+            a.Property(p => p.NodeCode).Name("node_code").IsNullable(false).StringLength(100).Position(5);
+            a.Property(p => p.NodeName).Name("node_name").IsNullable(true).StringLength(100).Position(6);
+            a.Property(p => p.Variable).Name("variable").IsNullable(true).StringLength(-1).Position(7);
+            a.Property(p => p.FlowStatus).Name("flow_status").IsNullable(false).StringLength(20).Position(8);
+            a.Property(p => p.ActivityStatus).Name("activity_status").IsNullable(false).Position(9);
+            a.Property(p => p.DefJson).Name("def_json").IsNullable(true).StringLength(-1).Position(10);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(15);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
+
+            a.Index("idx_flow_instance_definition", "definition_id");
+            a.Index("idx_flow_instance_business", "business_id");
+        });
+
+        EntityMappings.Map<FlowHisTask>(fsql, "flow_his_task", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
+            a.Property(p => p.InstanceId).Name("instance_id").IsNullable(false).Position(3);
+            a.Property(p => p.TaskId).Name("task_id").IsNullable(false).Position(4);
+            a.Property(p => p.NodeCode).Name("node_code").IsNullable(true).StringLength(100).Position(5);
+            a.Property(p => p.NodeName).Name("node_name").IsNullable(true).StringLength(100).Position(6);
+            a.Property(p => p.NodeType).Name("node_type").IsNullable(true).Position(7);
+            a.Property(p => p.TargetNodeCode).Name("target_node_code").IsNullable(true).StringLength(200).Position(8);
+            a.Property(p => p.TargetNodeName).Name("target_node_name").IsNullable(true).StringLength(200).Position(9);
+            a.Property(p => p.Approver).Name("approver").IsNullable(true).StringLength(40).Position(10);
+            a.Property(p => p.CooperateType).Name("cooperate_type").IsNullable(false).StringLength(20).Position(11);
+            a.Property(p => p.Collaborator).Name("collaborator").IsNullable(true).StringLength(500).Position(12);
+            a.Property(p => p.SkipType).Name("skip_type").IsNullable(false).StringLength(10).Position(13);
+            a.Property(p => p.FlowStatus).Name("flow_status").IsNullable(false).StringLength(20).Position(14);
+            a.Property(p => p.FormCustom).Name("form_custom").IsNullable(true).StringLength(1).Position(15);
+            a.Property(p => p.FormPath).Name("form_path").IsNullable(true).StringLength(100).Position(16);
+            a.Property(p => p.Message).Name("message").IsNullable(true).StringLength(500).Position(17);
+            a.Property(p => p.Variable).Name("variable").IsNullable(true).StringLength(-1).Position(18);
+            a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(-1).Position(19);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(20);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(21);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(22);
+
+            a.Index("idx_flow_his_task_instance", "instance_id");
+        });
     }
 }

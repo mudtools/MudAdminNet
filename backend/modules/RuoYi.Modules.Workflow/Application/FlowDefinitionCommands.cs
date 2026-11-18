@@ -1,0 +1,365 @@
+using RuoYi.Api.Contracts.Commands;
+using RuoYi.Modules.Workflow.Application.Ports;
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.Application;
+
+/// <summary>新增流程定义（对应源 POST /workflow/definition → defService.checkAndSave：只保存定义主表并按 flowCode 生成版本）</summary>
+public sealed record AddFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<long>, ITransactionalCommand;
+
+/// <summary>修改流程定义（对应源 PUT /workflow/definition → defService.updateById：非空字段更新）</summary>
+public sealed record UpdateFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>
+/// 发布流程定义（对应源 PUT /workflow/definition/publish/{id}）：
+/// 办理人齐全校验 → 同 flowCode 旧版本按占用情况置失效/未发布 → 自身置已发布。
+/// </summary>
+public sealed record PublishFlowDefinitionCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>取消发布（对应源 PUT /workflow/definition/unPublish/{id}；已被实例使用时禁止）</summary>
+public sealed record UnPublishFlowDefinitionCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>批量删除流程定义（对应源 DELETE /workflow/definition/{ids}）</summary>
+public sealed record DeleteFlowDefinitionCommand(long[] Ids) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>复制流程定义（对应源 POST /workflow/definition/copy/{id}：定义 + 节点 + 跳转整体复制并升版本）</summary>
+public sealed record CopyFlowDefinitionCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>激活/挂起流程定义（对应源 PUT /workflow/definition/active/{id}?active=）</summary>
+public sealed record ActivateFlowDefinitionCommand(long Id, bool Active) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>导入流程定义 JSON（对应源 POST /workflow/definition/importDef：解析 → 结构校验 → 落定义/节点/跳转）</summary>
+public sealed record ImportFlowDefinitionCommand(string Json, string? Category) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>新增 Handler：flowCode 必填 → 按同编码历史版本生成新版本 → 落库</summary>
+public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+    : ICommandHandler<AddFlowDefinitionCommand, long>
+{
+    public async ValueTask<long> Handle(AddFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (string.IsNullOrWhiteSpace(body.FlowCode))
+        {
+            throw new DomainException("流程编码不能为空!");
+        }
+
+        var siblings = await repository.GetByFlowCodeAsync(body.FlowCode.Trim(), ct);
+        var definition = new FlowDefinition
+        {
+            FlowCode = body.FlowCode.Trim(),
+            FlowName = body.FlowName ?? string.Empty,
+            ModelValue = string.IsNullOrWhiteSpace(body.ModelValue) ? "CLASSICS" : body.ModelValue!,
+            Category = body.Category,
+            Version = FlowDefinitionRules.NextVersion(siblings.Select(d => ((string?)d.Version, d.CreateTime))),
+            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            FormCustom = body.FormCustom,
+            FormPath = body.FormPath,
+            ListenerType = body.ListenerType,
+            ListenerPath = body.ListenerPath,
+            Ext = body.Ext,
+            DefConfig = body.DefConfig
+        };
+
+        await repository.AddAsync(definition, ct);
+        return definition.Id;
+    }
+}
+
+/// <summary>修改 Handler：加载定义 → 合并非空字段（等价 MyBatis-Plus 非空更新）→ 保存</summary>
+public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+    : ICommandHandler<UpdateFlowDefinitionCommand, bool>
+{
+    public async ValueTask<bool> Handle(UpdateFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.Id is not { } id)
+        {
+            throw new ServiceException("流程定义id不能为空!");
+        }
+
+        var definition = await repository.GetAsync(id, ct)
+                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+
+        if (!string.IsNullOrWhiteSpace(body.FlowCode))
+        {
+            definition.FlowCode = body.FlowCode.Trim();
+        }
+        if (!string.IsNullOrWhiteSpace(body.FlowName))
+        {
+            definition.FlowName = body.FlowName;
+        }
+        if (!string.IsNullOrWhiteSpace(body.ModelValue))
+        {
+            definition.ModelValue = body.ModelValue;
+        }
+        if (body.Category is not null)
+        {
+            definition.Category = body.Category;
+        }
+        if (body.FormCustom is not null)
+        {
+            definition.FormCustom = body.FormCustom;
+        }
+        if (body.FormPath is not null)
+        {
+            definition.FormPath = body.FormPath;
+        }
+        if (body.ListenerType is not null)
+        {
+            definition.ListenerType = body.ListenerType;
+        }
+        if (body.ListenerPath is not null)
+        {
+            definition.ListenerPath = body.ListenerPath;
+        }
+        if (body.Ext is not null)
+        {
+            definition.Ext = body.Ext;
+        }
+        if (body.DefConfig is not null)
+        {
+            definition.DefConfig = body.DefConfig;
+        }
+
+        return await repository.UpdateAsync(definition, ct);
+    }
+}
+
+/// <summary>发布 Handler（移植源 DefServiceImpl.publish + RuoYi 办理人前置校验）</summary>
+public sealed class PublishFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+    : ICommandHandler<PublishFlowDefinitionCommand, bool>
+{
+    public async ValueTask<bool> Handle(PublishFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var nodes = await repository.GetNodesAsync(command.Id, ct);
+        if (nodes.Count == 0)
+        {
+            throw new DomainException(WorkflowMessages.NOT_DRAW_FLOW);
+        }
+
+        var skips = await repository.GetSkipsAsync(command.Id, ct);
+        var applyNodeCode = FlowDefinitionRules.ResolveApplyNodeCode(nodes, skips);
+        var missing = FlowDefinitionRules.FindNodesMissingAssignee(nodes, applyNodeCode);
+        if (missing.Count > 0)
+        {
+            throw new DomainException($"节点【{string.Join("、", missing)}】未配置办理人!");
+        }
+
+        var definition = await repository.GetAsync(command.Id, ct)
+                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+
+        // 同编码的其他已发布版本：被实例使用过 → 已失效(9)；未使用 → 回退未发布(0)
+        var siblings = await repository.GetByFlowCodeAsync(definition.FlowCode, ct);
+        var otherIds = siblings
+            .Where(item => item.Id != definition.Id && item.IsPublish == WorkflowPublishStatus.PUBLISHED)
+            .Select(item => item.Id)
+            .ToArray();
+        if (otherIds.Length > 0)
+        {
+            var usedIds = (await repository.GetUsedDefinitionIdsAsync(otherIds, ct)).ToHashSet();
+            var expired = otherIds.Where(usedIds.Contains).ToArray();
+            var unused = otherIds.Where(id => !usedIds.Contains(id)).ToArray();
+            await repository.UpdatePublishStatusAsync(expired, WorkflowPublishStatus.EXPIRED, ct);
+            await repository.UpdatePublishStatusAsync(unused, WorkflowPublishStatus.UNPUBLISHED, ct);
+        }
+
+        definition.IsPublish = WorkflowPublishStatus.PUBLISHED;
+        await repository.UpdateAsync(definition, ct);
+        return true;
+    }
+}
+
+/// <summary>取消发布 Handler（对应源 unPublish：已产生实例则禁止）</summary>
+public sealed class UnPublishFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+    : ICommandHandler<UnPublishFlowDefinitionCommand, bool>
+{
+    public async ValueTask<bool> Handle(UnPublishFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var definition = await repository.GetAsync(command.Id, ct)
+                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+
+        if (await repository.HasInstanceAsync(definition.Id, ct))
+        {
+            throw new DomainException(WorkflowMessages.EXIST_START_TASK);
+        }
+
+        definition.IsPublish = WorkflowPublishStatus.UNPUBLISHED;
+        await repository.UpdateAsync(definition, ct);
+        return true;
+    }
+}
+
+/// <summary>
+/// 删除 Handler（移植源 FlwDefinitionServiceImpl.removeDef + DefServiceImpl.removeDef）：
+/// 历史任务占用 → 提示已被使用；产生过实例 → 不可操作；否则级联逻辑删除节点/跳转/定义。
+/// </summary>
+public sealed class DeleteFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+    : ICommandHandler<DeleteFlowDefinitionCommand, bool>
+{
+    public async ValueTask<bool> Handle(DeleteFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var ids = command.Ids.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return false;
+        }
+
+        var historyUsed = await repository.GetHistoryUsedDefinitionIdsAsync(ids, ct);
+        if (historyUsed.Count > 0)
+        {
+            var definitions = await repository.GetByIdsAsync(historyUsed, ct);
+            throw new DomainException($"流程定义【{string.Join(",", definitions.Select(item => item.FlowCode))}】已被使用不可被删除！");
+        }
+
+        foreach (var id in ids)
+        {
+            if (await repository.HasInstanceAsync(id, ct))
+            {
+                throw new DomainException(WorkflowMessages.EXIST_START_TASK);
+            }
+        }
+
+        foreach (var id in ids)
+        {
+            await repository.DeleteNodesAsync(id, ct);
+            await repository.DeleteSkipsAsync(id, ct);
+        }
+
+        await repository.DeleteAsync(ids, ct);
+        return true;
+    }
+}
+
+/// <summary>复制 Handler（对应源 copyDef：定义复制升版本，节点/跳转整体复制到新定义）</summary>
+public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+    : ICommandHandler<CopyFlowDefinitionCommand, bool>
+{
+    public async ValueTask<bool> Handle(CopyFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var source = await repository.GetAsync(command.Id, ct)
+                     ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+
+        var siblings = await repository.GetByFlowCodeAsync(source.FlowCode, ct);
+        var definition = new FlowDefinition
+        {
+            FlowCode = source.FlowCode,
+            FlowName = source.FlowName,
+            ModelValue = source.ModelValue,
+            Category = source.Category,
+            Version = FlowDefinitionRules.NextVersion(siblings.Select(item => ((string?)item.Version, item.CreateTime))),
+            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            FormCustom = source.FormCustom,
+            FormPath = source.FormPath,
+            ActivityStatus = source.ActivityStatus,
+            ListenerType = source.ListenerType,
+            ListenerPath = source.ListenerPath,
+            Ext = source.Ext,
+            DefConfig = source.DefConfig
+        };
+        await repository.AddAsync(definition, ct);
+
+        var nodes = (await repository.GetNodesAsync(source.Id, ct)).Select(node => new FlowNode
+        {
+            NodeType = node.NodeType,
+            DefinitionId = definition.Id,
+            NodeCode = node.NodeCode,
+            NodeName = node.NodeName,
+            PermissionFlag = node.PermissionFlag,
+            NodeRatio = node.NodeRatio,
+            Coordinate = node.Coordinate,
+            AnyNodeSkip = node.AnyNodeSkip,
+            ListenerType = node.ListenerType,
+            ListenerPath = node.ListenerPath,
+            FormCustom = node.FormCustom,
+            FormPath = node.FormPath,
+            Ext = node.Ext
+        }).ToList();
+
+        var skips = (await repository.GetSkipsAsync(source.Id, ct)).Select(skip => new FlowSkip
+        {
+            DefinitionId = definition.Id,
+            NowNodeCode = skip.NowNodeCode,
+            NowNodeType = skip.NowNodeType,
+            NextNodeCode = skip.NextNodeCode,
+            NextNodeType = skip.NextNodeType,
+            SkipName = skip.SkipName,
+            SkipType = skip.SkipType,
+            SkipCondition = skip.SkipCondition,
+            Coordinate = skip.Coordinate
+        }).ToList();
+
+        await repository.AddNodesAsync(nodes, ct);
+        await repository.AddSkipsAsync(skips, ct);
+        return true;
+    }
+}
+
+/// <summary>激活/挂起 Handler（对应源 active/unActive：状态重复时拒绝）</summary>
+public sealed class ActivateFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+    : ICommandHandler<ActivateFlowDefinitionCommand, bool>
+{
+    public async ValueTask<bool> Handle(ActivateFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var definition = await repository.GetAsync(command.Id, ct)
+                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+
+        if (command.Active)
+        {
+            if (definition.ActivityStatus == WorkflowActivityStatus.ACTIVE)
+            {
+                throw new DomainException(WorkflowMessages.DEFINITION_ALREADY_ACTIVE);
+            }
+            definition.ActivityStatus = WorkflowActivityStatus.ACTIVE;
+        }
+        else
+        {
+            if (definition.ActivityStatus == WorkflowActivityStatus.SUSPENDED)
+            {
+                throw new DomainException(WorkflowMessages.DEFINITION_ALREADY_SUSPENDED);
+            }
+            definition.ActivityStatus = WorkflowActivityStatus.SUSPENDED;
+        }
+
+        return await repository.UpdateAsync(definition, ct);
+    }
+}
+
+/// <summary>导入 Handler（移植源 importJson → importDef：结构校验通过后一次性落定义/节点/跳转）</summary>
+public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+    : ICommandHandler<ImportFlowDefinitionCommand, bool>
+{
+    public async ValueTask<bool> Handle(ImportFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var defJson = FlowDefinitionJson.Deserialize(command.Json);
+        if (!string.IsNullOrWhiteSpace(command.Category))
+        {
+            defJson.Category = command.Category;
+        }
+
+        var (definition, nodes, skips) = FlowDefinitionJson.ToEntities(defJson);
+        definition.IsPublish = WorkflowPublishStatus.UNPUBLISHED;
+
+        var siblings = await repository.GetByFlowCodeAsync(definition.FlowCode, ct);
+        definition.Version = FlowDefinitionRules.NextVersion(
+            siblings.Select(item => ((string?)item.Version, item.CreateTime)));
+
+        // 结构校验先于落库（源 structureFlow 语义）：单开始节点、节点编码唯一、跳转合法性等
+        FlowDefinitionRules.Structure(definition, nodes, skips);
+
+        await repository.AddAsync(definition, ct);
+
+        foreach (var node in nodes)
+        {
+            node.DefinitionId = definition.Id;
+        }
+        foreach (var skip in skips)
+        {
+            skip.DefinitionId = definition.Id;
+        }
+
+        await repository.AddNodesAsync(nodes, ct);
+        await repository.AddSkipsAsync(skips, ct);
+        return true;
+    }
+}

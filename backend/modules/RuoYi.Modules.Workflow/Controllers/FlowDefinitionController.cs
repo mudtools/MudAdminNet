@@ -1,0 +1,137 @@
+using System.Text;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Modules.Workflow.Application;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.Controllers;
+
+/// <summary>
+/// 流程定义控制器（对应源 FlwDefinitionController，/workflow/definition 路由 1:1 复刻）。
+/// 契约：显式返回 R&lt;T&gt;（导出/导入文件下载返回 FileResult 豁免）；
+/// 发布/复制/导入的结构校验与版本规则在 Application/Domain 层（源 warm-flow DefServiceImpl 语义）。
+/// </summary>
+[ApiController]
+[OperLog("流程定义")]
+[Route("workflow/definition")]
+[Authorize]
+public sealed class FlowDefinitionController(IMediator mediator) : ControllerBase
+{
+    /// <summary>分页查询已发布的流程定义（GET /workflow/definition/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("workflow:definition:list")]
+    public async Task<R<PageResult<FlowDefinitionVo>>> List([FromQuery] FlowDefinitionBo definition,
+        [FromQuery] PageQuery page, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowDefinitionPageQuery(page, definition.FlowCode, definition.FlowName,
+            definition.Category, false), ct));
+
+    /// <summary>分页查询未发布/已失效的流程定义（GET /workflow/definition/unPublishList）</summary>
+    [HttpGet("unPublishList")]
+    [RequirePermission("workflow:definition:list")]
+    public async Task<R<PageResult<FlowDefinitionVo>>> UnPublishList([FromQuery] FlowDefinitionBo definition,
+        [FromQuery] PageQuery page, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowDefinitionPageQuery(page, definition.FlowCode, definition.FlowName,
+            definition.Category, true), ct));
+
+    /// <summary>同一流程编码的历史版本（GET /workflow/definition/getHisListByKey/{flowCode}）</summary>
+    [HttpGet("getHisListByKey/{flowCode}")]
+    [RequirePermission("workflow:definition:list")]
+    public async Task<R<IReadOnlyList<FlowDefinitionVo>>> History([FromRoute] string flowCode, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowDefinitionHistoryQuery(flowCode), ct));
+
+    /// <summary>获取流程定义详情（GET /workflow/definition/{id}）</summary>
+    [HttpGet("{id:long}")]
+    [RequirePermission("workflow:definition:query")]
+    public async Task<R<FlowDefinitionVo?>> GetInfo(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowDefinitionQuery(id), ct));
+
+    /// <summary>新增流程定义（POST /workflow/definition；按 flowCode 生成新版本）</summary>
+    [HttpPost]
+    [RepeatSubmit]
+    [RequirePermission("workflow:definition:add")]
+    public async Task<R<long>> Add([FromBody] FlowDefinitionBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new AddFlowDefinitionCommand(body), ct));
+
+    /// <summary>修改流程定义（PUT /workflow/definition；非空字段更新）</summary>
+    [HttpPut]
+    [RepeatSubmit]
+    [RequirePermission("workflow:definition:edit")]
+    public async Task<R<bool>> Edit([FromBody] FlowDefinitionBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateFlowDefinitionCommand(body), ct));
+
+    /// <summary>发布流程定义（PUT /workflow/definition/publish/{id}）</summary>
+    [HttpPut("publish/{id:long}")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:definition:publish")]
+    public async Task<R<bool>> Publish(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new PublishFlowDefinitionCommand(id), ct));
+
+    /// <summary>取消发布（PUT /workflow/definition/unPublish/{id}；已产生实例时禁止）</summary>
+    [HttpPut("unPublish/{id:long}")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:definition:publish")]
+    public async Task<R<bool>> UnPublish(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UnPublishFlowDefinitionCommand(id), ct));
+
+    /// <summary>批量删除流程定义（DELETE /workflow/definition/{ids}，逗号分隔）</summary>
+    [HttpDelete("{ids}")]
+    [RequirePermission("workflow:definition:remove")]
+    public async Task<R<bool>> Remove([FromRoute] string ids, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteFlowDefinitionCommand(ParseIds(ids)), ct));
+
+    /// <summary>复制流程定义（POST /workflow/definition/copy/{id}；定义 + 节点 + 跳转整体复制并升版本）</summary>
+    [HttpPost("copy/{id:long}")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:definition:copy")]
+    public async Task<R<bool>> Copy(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CopyFlowDefinitionCommand(id), ct));
+
+    /// <summary>导入流程定义文件（POST /workflow/definition/importDef；DefJson 文本文件 + 分类）</summary>
+    [HttpPost("importDef")]
+    [RequirePermission("workflow:definition:import")]
+    public async Task<R<bool>> ImportDef([FromForm] IFormFile? file, [FromForm] string? category,
+        CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new ServiceException("流程定义文件不能为空");
+        }
+
+        using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8);
+        var json = await reader.ReadToEndAsync(ct);
+        return R.Ok(await mediator.Send(new ImportFlowDefinitionCommand(json, category), ct));
+    }
+
+    /// <summary>导出流程定义文件（POST /workflow/definition/exportDef/{id}；内容为 DefJson 文本，源端不加文件名）</summary>
+    [HttpPost("exportDef/{id:long}")]
+    [RequirePermission("workflow:definition:export")]
+    public async Task<FileContentResult> ExportDef(long id, CancellationToken ct)
+    {
+        var json = await mediator.Send(new GetFlowDefinitionJsonQuery(id), ct);
+        return File(Encoding.UTF8.GetBytes(json), "application/text");
+    }
+
+    /// <summary>获取流程定义 JSON 字符串（GET /workflow/definition/xmlString/{id}）</summary>
+    [HttpGet("xmlString/{id:long}")]
+    [RequirePermission("workflow:definition:query")]
+    public async Task<R<string>> XmlString(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowDefinitionJsonQuery(id), ct));
+
+    /// <summary>激活/挂起流程定义（PUT /workflow/definition/active/{id}?active=）</summary>
+    [HttpPut("active/{id:long}")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:definition:active")]
+    public async Task<R<bool>> Active(long id, [FromQuery] bool active, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ActivateFlowDefinitionCommand(id, active), ct));
+
+    /// <summary>逗号分隔 id 串解析（源 @PathVariable List&lt;Long&gt; 的等价绑定）</summary>
+    private static long[] ParseIds(string ids)
+        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+}

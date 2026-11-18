@@ -74,6 +74,14 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<AddFlowSpelCommand, object?>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowSpelPageQuery,
             RuoYi.SharedKernel.Domain.PageResult<FlowSpelVo>>>());
+
+        Assert.NotNull(sp.GetRequiredService<IFlowDefinitionRepository>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<AddFlowDefinitionCommand, long>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<ImportFlowDefinitionCommand, bool>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowDefinitionPageQuery,
+            RuoYi.SharedKernel.Domain.PageResult<FlowDefinitionVo>>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowDefinitionJsonQuery, string>>());
     }
 
     [Fact]
@@ -86,6 +94,18 @@ public class DiSmokeTests
         Assert.NotEmpty(sp.GetServices<FluentValidation.IValidator<FlowCategoryBo>>());
         Assert.NotEmpty(sp.GetServices<FluentValidation.IValidator<AddFlowCategoryCommand>>());
         Assert.NotEmpty(sp.GetServices<FluentValidation.IValidator<FlowSpelBo>>());
+    }
+
+    [Fact]
+    public void 模块翻译实现应注册为分类名称翻译()
+    {
+        var app = BuildHost();
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        var provider = sp.GetServices<RuoYi.Api.Contracts.Translation.ITranslationProvider>()
+            .Single(item => item.TypeKey == WorkflowConstants.CATEGORY_ID_TO_NAME);
+        Assert.IsType<RuoYi.Modules.Workflow.Persistence.FlowCategoryNameTranslationProvider>(provider);
     }
 
     [Fact]
@@ -107,5 +127,10 @@ public class DiSmokeTests
         var definition = fsql.CodeFirst.GetTableByEntity(typeof(FlowDefinition));
         Assert.NotNull(definition);
         Assert.Equal("flow_definition", definition!.DbName);
+
+        Assert.Equal("flow_node", fsql.CodeFirst.GetTableByEntity(typeof(FlowNode))!.DbName);
+        Assert.Equal("flow_skip", fsql.CodeFirst.GetTableByEntity(typeof(FlowSkip))!.DbName);
+        Assert.Equal("flow_instance", fsql.CodeFirst.GetTableByEntity(typeof(FlowInstance))!.DbName);
+        Assert.Equal("flow_his_task", fsql.CodeFirst.GetTableByEntity(typeof(FlowHisTask))!.DbName);
     }
 }
