@@ -45,6 +45,9 @@ public sealed class DomainEventOutboxOptions
     /// <summary>提交后立即派发的单次超时（秒）；0 表示不限制。超时后行保持 pending 由中继重试</summary>
     public int ImmediateDispatchTimeoutSeconds { get; set; } = 30;
 
+    /// <summary>中继逐行派发超时（秒）；0 表示不限制。防止单个卡死消费者阻塞整轮中继</summary>
+    public int RowDispatchTimeoutSeconds { get; set; } = 60;
+
     /// <summary>清理时单批删除行数，避免一次性大删除长时间持锁</summary>
     public int CleanupBatchSize { get; set; } = 1000;
 }

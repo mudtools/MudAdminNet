@@ -80,7 +80,7 @@
 
 | 端口 | 现位置 | 去向 | 理由 |
 |---|---|---|---|
-| IUnitOfWork | Application/Common/Ports | Contracts/Persistence/ | 模块仓储保存后同样要 Track 聚合 |
+| IUnitOfWork | Application/Common/Ports | Contracts/Persistence/ | 模块仓储保存后同样调用 `AggregateEvents.MarkSaved`（不注入 IUnitOfWork） |
 | IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/ | 模块导出导入同权使用 |
 | IEmailSender / ISmsSender / IRateLimiter | Application/Common/Ports | Contracts/Notifications/ | 同上 |
 | ITransactionalCommand | Application/Behaviors | Contracts/Commands/ | 模块写命令必须标记，纯 marker |
@@ -277,7 +277,7 @@ modules/RuoYi.Modules.Project/
 │   ├── XxxValidators.cs              # FluentValidation（模块装配扩展中注册）
 │   └── Ports/IXxxRepository.cs       # 仓储端口（聚合语义 + CAS 乐观锁）
 ├── Persistence/
-│   ├── XxxRepository.cs              # IFreeSql + IUnitOfWork.Track；数据权限叠加
+│   ├── XxxRepository.cs              # IFreeSql + AggregateEvents.MarkSaved；数据权限叠加
 │   └── ProjectEntityMappings.cs      # IEntityMappingContributor，显式表/列/主键
 ├── ReadModels/XxxQueryHandlers.cs    # IQueryHandler 实现，FreeSql ISelect → DTO 直出
 ├── Notifications/XxxEventHandler.cs  # 每个领域事件一个消费者

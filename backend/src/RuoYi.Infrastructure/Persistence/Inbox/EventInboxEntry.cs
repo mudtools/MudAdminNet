@@ -13,6 +13,6 @@ public sealed class EventInboxEntry
     /// <summary>处理器稳定标识（类型 FullName）</summary>
     public string HandlerName { get; set; } = string.Empty;
 
-    /// <summary>处理完成时间（本地时间，仅展示/清理用）</summary>
+    /// <summary>处理完成时间（UTC，仅展示/清理用）</summary>
     public DateTime ProcessedAt { get; set; }
 }

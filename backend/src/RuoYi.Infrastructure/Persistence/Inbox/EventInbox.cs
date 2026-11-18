@@ -38,7 +38,7 @@ public sealed class EventInbox(IFreeSql fsql)
             {
                 MessageId = messageId.Value,
                 HandlerName = handlerName,
-                ProcessedAt = DateTime.Now
+                ProcessedAt = DateTime.UtcNow
             }).ExecuteAffrowsAsync(ct);
             return true;
         }

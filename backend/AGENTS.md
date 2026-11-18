@@ -97,7 +97,7 @@ RuoYi.Net.slnx
 - 唯一开关：`TransactionPipelineBehavior`（仅 `ITransactionalCommand`）→ `IUnitOfWork`（FreeSqlUnitOfWork）→ Scoped `UnitOfWorkManager`。
 - 仓储/读侧注入 Scoped `IFreeSql`（UnitOfWorkManager.Orm 代理），按调用自动加入当前事务（async 安全、读己之写）。
 - 仓储写成功后调用 `AggregateEvents.MarkSaved(entity)` 登记聚合（环境注册表），**仓储不得构造注入 `IUnitOfWork`**（ArchTests 门禁）。
-- 根提交前先入队发件箱、再 Commit；提交后卸载环境并立即派发，失败行由 `DomainEventOutboxRelay` 指数退避重试（至少一次，消费者需幂等）。Deploy 前先执行 `db/outbox/domain_event_outbox_mysql.sql`。
+- 根提交前先入队发件箱、再 Commit；提交后卸载环境并立即派发，失败行由 `DomainEventOutboxRelay` 指数退避重试（至少一次）。顶层消费者由 Inbox 自动去重（`sys_event_inbox`），`[SkipInbox]` 消费者自行保证幂等。Deploy 前先执行 `db/outbox/domain_event_outbox_mysql.sql` 与 `db/outbox/sys_event_inbox_mysql.sql`。
 - Dispose 兜底回滚；**禁止 `IAdo.Transaction(Action)` 包裹异步代码**（线程本地事务 async 续体丢失）。
 
 ## 请求处理管道（RuoYi.Api）

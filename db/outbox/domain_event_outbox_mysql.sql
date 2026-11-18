@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS domain_event_outbox (
   retry_count     INT           NOT NULL DEFAULT 0 COMMENT '已重试次数',
   next_attempt_at BIGINT        NULL COMMENT '下次可尝试时间（Unix 毫秒）',
   last_error      VARCHAR(2000) NULL COMMENT '最近错误',
-  published_at    DATETIME(3)   NULL COMMENT '成功派发时间',
+  published_at    DATETIME(3)   NULL COMMENT '成功派发时间（UTC）',
   locked_until    BIGINT        NULL COMMENT '租约到期时间（Unix 毫秒）',
   lock_owner      VARCHAR(64)   NULL COMMENT '租约持有者',
   PRIMARY KEY (outbox_id),

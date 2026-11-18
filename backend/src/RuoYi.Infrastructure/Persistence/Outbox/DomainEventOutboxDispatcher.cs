@@ -80,9 +80,27 @@ public sealed class DomainEventOutboxDispatcher(
 
         foreach (var row in rows)
         {
-            if (await TryClaimAsync(row.Id, ct))
+            // 逐行超时：单个消费者卡死不能阻塞整轮中继；超时行按失败退避
+            using var rowCts = _options.RowDispatchTimeoutSeconds > 0
+                ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+                : null;
+            if (rowCts is not null)
             {
-                await DispatchRowAsync(row.Id, ct);
+                rowCts.CancelAfter(TimeSpan.FromSeconds(_options.RowDispatchTimeoutSeconds));
+            }
+            var token = rowCts?.Token ?? ct;
+
+            try
+            {
+                if (await TryClaimAsync(row.Id, token))
+                {
+                    await DispatchRowAsync(row.Id, token);
+                }
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // 本行超时（非宿主停止）：该行未抢占成功或已按失败处理，继续下一行
+                logger.LogWarning("发件箱行派发超时，等待下一轮重试 #{Id}", row.Id);
             }
         }
 
@@ -95,12 +113,12 @@ public sealed class DomainEventOutboxDispatcher(
     /// <summary>清理过期行：已发布按 RetentionDays、死信按 DeadRetentionDays（由中继按间隔调用）</summary>
     public async Task CleanupAsync(CancellationToken ct = default)
     {
-        var publishedBefore = DateTime.Now.AddDays(-Math.Max(1, _options.RetentionDays));
-        var deadBefore = DateTime.Now.AddDays(-Math.Max(1, _options.DeadRetentionDays));
+        var publishedBefore = DateTime.UtcNow.AddDays(-Math.Max(1, _options.RetentionDays));
+        var deadBefore = DateTime.UtcNow.AddDays(-Math.Max(1, _options.DeadRetentionDays));
         // 收件箱必须覆盖死信可人工重放的窗口：至少比死信保留期多 7 天
         var inboxRetention = Math.Max(_options.InboxRetentionDays,
             Math.Max(_options.RetentionDays, _options.DeadRetentionDays) + 7);
-        var inboxBefore = DateTime.Now.AddDays(-Math.Max(1, inboxRetention));
+        var inboxBefore = DateTime.UtcNow.AddDays(-Math.Max(1, inboxRetention));
 
         var published = await PurgeOutboxAsync(true, publishedBefore, ct);
         var dead = await PurgeOutboxAsync(false, deadBefore, ct);
@@ -179,9 +197,12 @@ public sealed class DomainEventOutboxDispatcher(
     private async Task<bool> TryClaimAsync(long id, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        // 租约至少比逐行派发超时多 30s：避免消费者还在执行时租约先到期被其他实例接管
+        var leaseSeconds = Math.Max(Math.Max(1, _options.LeaseSeconds),
+            Math.Max(0, _options.RowDispatchTimeoutSeconds) + 30);
         var affected = await fsql.Update<DomainEventOutboxEntry>()
             .Set(a => a.LockOwner, _owner)
-            .Set(a => a.LockedUntilUnixMs, now + Math.Max(1, _options.LeaseSeconds) * 1000L)
+            .Set(a => a.LockedUntilUnixMs, now + leaseSeconds * 1000L)
             .Where(a => a.Id == id
                         && a.Status == DomainEventOutboxEntry.Pending
                         && (a.NextAttemptAtUnixMs == null || a.NextAttemptAtUnixMs <= now)
@@ -213,7 +234,7 @@ public sealed class DomainEventOutboxDispatcher(
 
         try
         {
-            // 安装消息环境值：消费侧幂等基类据此登记收件箱（Inbox）
+            // 安装消息环境值：幂等发布器据此登记收件箱（Inbox）
             using (OutboxMessageContext.BeginScope(id))
             {
                 await publisher.Publish(domainEvent, ct);
@@ -241,7 +262,7 @@ public sealed class DomainEventOutboxDispatcher(
     {
         var affected = await fsql.Update<DomainEventOutboxEntry>()
             .Set(a => a.Status, DomainEventOutboxEntry.Published)
-            .Set(a => a.PublishedAt, DateTime.Now)
+            .Set(a => a.PublishedAt, DateTime.UtcNow)
             .Set(a => a.LockOwner, (string?)null)
             .Set(a => a.LockedUntilUnixMs, (long?)null)
             .Where(a => a.Id == id && a.LockOwner == _owner)

@@ -127,7 +127,7 @@ public sealed class DomainEventOutboxTests : IDisposable
     [Fact]
     public async Task 不可反序列化的事件应置为死信()
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         _fsql.Insert(new DomainEventOutboxEntry
         {
             Id = SnowflakeId.NextId(),
@@ -151,7 +151,7 @@ public sealed class DomainEventOutboxTests : IDisposable
     [Fact]
     public async Task 未到期的待派发行不应被处理()
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         _fsql.Insert(new DomainEventOutboxEntry
         {
             Id = SnowflakeId.NextId(),
@@ -173,7 +173,7 @@ public sealed class DomainEventOutboxTests : IDisposable
     [Fact]
     public async Task 清理应仅删除超过保留期的已发布与死信行()
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         InsertRow(DomainEventOutboxEntry.Published, now.AddDays(-9), now.AddDays(-9));
         InsertRow(DomainEventOutboxEntry.Dead, now.AddDays(-31));
         InsertRow(DomainEventOutboxEntry.Published, now, now); // 保留期内
@@ -191,7 +191,7 @@ public sealed class DomainEventOutboxTests : IDisposable
     [Fact]
     public async Task 收件箱清理应保留死信重放窗口()
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         // 有效保留期 = max(30, max(7, 30) + 7) = 37 天
         _fsql.Insert(new EventInboxEntry { MessageId = 1, HandlerName = "h", ProcessedAt = now.AddDays(-35) })
             .ExecuteAffrows();
@@ -208,7 +208,7 @@ public sealed class DomainEventOutboxTests : IDisposable
     [Fact]
     public async Task 清理应按批次删除全部过期行()
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         for (var i = 0; i < 5; i++)
         {
             InsertRow(DomainEventOutboxEntry.Published, now.AddDays(-9), now.AddDays(-9));
