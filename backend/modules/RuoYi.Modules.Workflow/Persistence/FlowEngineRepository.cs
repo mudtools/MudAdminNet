@@ -204,4 +204,69 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
 
     public async Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default)
         => await fsql.Insert(bizExt).ExecuteAffrowsAsync(ct);
+
+    public async Task AddEventWaitAsync(FlowEventWait wait, CancellationToken ct = default)
+        => await fsql.Insert(wait).ExecuteAffrowsAsync(ct);
+
+    public async Task<FlowEventWait?> GetEventWaitAsync(long id, CancellationToken ct = default)
+        => await fsql.Select<FlowEventWait>()
+            .Where(a => a.Id == id && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
+
+    public async Task<IReadOnlyList<FlowEventWait>> GetDueEventWaitsAsync(DateTime now, int limit,
+        CancellationToken ct = default)
+        => await fsql.Select<FlowEventWait>()
+            .Where(a => (a.DelFlag == null || a.DelFlag != "1")
+                        && a.Status == WorkflowEventWaitStatus.WAITING
+                        && a.EventType == WorkflowEventType.TIMER_CATCH
+                        && a.NextTriggerAt != null
+                        && a.NextTriggerAt <= now)
+            .OrderBy(a => a.NextTriggerAt)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<FlowEventWait>> GetEventWaitsByInstanceAsync(long instanceId,
+        CancellationToken ct = default)
+        => await fsql.Select<FlowEventWait>()
+            .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<FlowEventWait>> GetMessageWaitsAsync(long instanceId, string eventName,
+        CancellationToken ct = default)
+        => await fsql.Select<FlowEventWait>()
+            .Where(a => (a.DelFlag == null || a.DelFlag != "1")
+                        && a.InstanceId == instanceId
+                        && a.EventType == WorkflowEventType.MESSAGE_CATCH
+                        && a.EventName == eventName
+                        && a.Status == WorkflowEventWaitStatus.WAITING)
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+
+    public async Task<bool> UpdateEventWaitAsync(FlowEventWait wait, CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<FlowEventWait>()
+            .Set(a => a.Status, wait.Status)
+            .Set(a => a.NextTriggerAt, wait.NextTriggerAt)
+            .Set(a => a.RepeatCount, wait.RepeatCount)
+            .Set(a => a.RetryCount, wait.RetryCount)
+            .Set(a => a.RetryAt, wait.RetryAt)
+            .Set(a => a.Payload, wait.Payload)
+            .Set(a => a.LastError, wait.LastError)
+            .Set(a => a.LockOwner, wait.LockOwner)
+            .Set(a => a.LockUntil, wait.LockUntil)
+            .Set(a => a.Version, (wait.Version ?? 0) + 1)
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => a.Id == wait.Id)
+            .ExecuteAffrowsAsync(ct);
+        return affected > 0;
+    }
+
+    public async Task<FlowTask?> GetTaskByNodeAsync(long instanceId, string nodeCode, CancellationToken ct = default)
+        => await fsql.Select<FlowTask>()
+            .Where(a => a.InstanceId == instanceId
+                        && a.NodeCode == nodeCode
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderByDescending(a => a.Id)
+            .FirstAsync(ct);
 }
