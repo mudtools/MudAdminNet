@@ -1,4 +1,4 @@
-namespace RuoYi.Api.Contracts.Auth;
+namespace RuoYi.SharedKernel.Options;
 
 /// <summary>
 /// 认证配置（对应源 sys_client / captcha 开关）。

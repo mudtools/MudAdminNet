@@ -1,10 +1,10 @@
-using RuoYi.Api.Contracts.Scheduling;
 using System.Text.Json;
+
 using Microsoft.Extensions.Logging;
+
 using Quartz;
+
 using RuoYi.Infrastructure.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
-using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Modules.Demo.Jobs;
 

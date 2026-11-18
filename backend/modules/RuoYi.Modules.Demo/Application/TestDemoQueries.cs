@@ -1,7 +1,5 @@
-using Mediator;
-using RuoYi.Modules.Demo.Dtos;
 using RuoYi.Api.Contracts.Querying;
-using RuoYi.SharedKernel.Domain;
+using RuoYi.Modules.Demo.Dtos;
 
 namespace RuoYi.Modules.Demo.Application;
 
