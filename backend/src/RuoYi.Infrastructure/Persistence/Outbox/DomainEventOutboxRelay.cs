@@ -15,6 +15,8 @@ public sealed class DomainEventOutboxRelay(
     IOptions<DomainEventOutboxOptions> options,
     ILogger<DomainEventOutboxRelay> logger) : BackgroundService
 {
+    private long _nextCleanupMs;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
@@ -32,8 +34,28 @@ public sealed class DomainEventOutboxRelay(
                 try
                 {
                     using var scope = scopeFactory.CreateScope();
-                    await scope.ServiceProvider.GetRequiredService<DomainEventOutboxDispatcher>()
-                        .DispatchPendingAsync(stoppingToken);
+                    var dispatcher = scope.ServiceProvider.GetRequiredService<DomainEventOutboxDispatcher>();
+
+                    // 低频清理：已发布/死信行保留期内不删除，避免表无限增长
+                    var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    if (now >= _nextCleanupMs)
+                    {
+                        _nextCleanupMs = now + Math.Max(1, settings.CleanupIntervalMinutes) * 60_000L;
+                        try
+                        {
+                            await dispatcher.CleanupAsync(stoppingToken);
+                        }
+                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogError(ex, "发件箱清理失败，等待下一周期");
+                        }
+                    }
+
+                    await dispatcher.DispatchPendingAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {

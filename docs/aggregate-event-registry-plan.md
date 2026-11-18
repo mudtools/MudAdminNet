@@ -250,7 +250,7 @@ public Task BeginAsync(CancellationToken ct = default)
 | 文件 | 职责 |
 |---|---|
 | `Persistence/Outbox/DomainEventOutboxEntry.cs` | 实体与状态常量 |
-| `Persistence/Outbox/DomainEventOutboxOptions.cs` | 中继开关/轮询/批量/重试/租约/退避 |
+| `Persistence/Outbox/DomainEventOutboxOptions.cs` | 中继开关/轮询/批量/重试/租约/退避/保留期/清理间隔 |
 | `Persistence/Outbox/DomainEventOutboxSerializer.cs` | 序列化与类型解析 |
 | `Persistence/Outbox/DomainEventOutboxWriter.cs` | 事务内批量入队（同步 API，适配非 async 的 `CommitAsync`） |
 | `Persistence/Outbox/DomainEventOutboxDispatcher.cs` | 抢占/派发/标记/重试/死信 |
@@ -266,3 +266,7 @@ public Task BeginAsync(CancellationToken ct = default)
 3. 消费者必须幂等（至少一次投递）；死信需人工排查后重置 `status=0`。
 4. 迁移前必须先执行 `db/outbox/domain_event_outbox_mysql.sql`；`UseAutoSyncStructure(false)` 不会自动建表。
 5. 仓储仍只调用 `AggregateEvents.MarkSaved`，业务代码无需感知 Outbox。
+6. **保留与清理**：已发布行保留 `RetentionDays`（默认 7 天）、死信保留 `DeadRetentionDays`（默认 30 天），中继每 `CleanupIntervalMinutes`（默认 60）清理一次；`RelayEnabled=false` 时清理一并暂停。
+7. **取消语义**：提交后立即派发使用 `CancellationToken.None`，避免请求/客户端取消被误判为消费失败并留下过期租约。
+8. **可观测性**：`ruoyi.outbox.pending` 每轮中继刷新积压数，`ruoyi.outbox.dead` 统计死信；`MarkPublished/MarkFailed/MarkDead` 条件更新未命中（租约过期或被接管）记 Warning，提示重复投递风险；中继每轮扫描到待派发行时输出积压日志。
+9. **投递语义**：至少一次；消费者需幂等（平台级幂等方案见后续评估，不在本版范围）。

@@ -26,4 +26,13 @@ public sealed class DomainEventOutboxOptions
 
     /// <summary>指数退避上限（秒）</summary>
     public int MaxRetryDelaySeconds { get; set; } = 300;
+
+    /// <summary>已发布行保留天数（超期由中继清理）</summary>
+    public int RetentionDays { get; set; } = 7;
+
+    /// <summary>死信行保留天数（超期由中继清理，便于人工排查）</summary>
+    public int DeadRetentionDays { get; set; } = 30;
+
+    /// <summary>清理间隔（分钟）</summary>
+    public int CleanupIntervalMinutes { get; set; } = 60;
 }

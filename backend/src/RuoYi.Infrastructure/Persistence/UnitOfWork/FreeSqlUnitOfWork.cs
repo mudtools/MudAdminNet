@@ -95,7 +95,8 @@ public sealed class FreeSqlUnitOfWork(
             RestoreAmbient();
         }
 
-        return outboxIds.Length == 0 ? Task.CompletedTask : dispatcher.DispatchAsync(outboxIds, ct);
+        // 派发发生在业务提交之后：不得沿用请求 token，否则客户端断开会把正常投递误判为失败并留下过期租约
+        return outboxIds.Length == 0 ? Task.CompletedTask : dispatcher.DispatchAsync(outboxIds, CancellationToken.None);
     }
 
     public Task RollbackAsync(CancellationToken ct = default)

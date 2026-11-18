@@ -168,6 +168,38 @@ public sealed class DomainEventOutboxTests : IDisposable
         Assert.Equal(DomainEventOutboxEntry.Pending, SingleRow().Status);
     }
 
+    [Fact]
+    public async Task 清理应仅删除超过保留期的已发布与死信行()
+    {
+        var now = DateTime.Now;
+        InsertRow(DomainEventOutboxEntry.Published, now.AddDays(-9), now.AddDays(-9));
+        InsertRow(DomainEventOutboxEntry.Dead, now.AddDays(-31));
+        InsertRow(DomainEventOutboxEntry.Published, now, now); // 保留期内
+        InsertRow(DomainEventOutboxEntry.Pending, now,
+            nextAttemptMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        await CreateDispatcher().CleanupAsync();
+
+        var rows = _fsql.Select<DomainEventOutboxEntry>().ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, r => r.Status == DomainEventOutboxEntry.Published);
+        Assert.Contains(rows, r => r.Status == DomainEventOutboxEntry.Pending);
+    }
+
+    private void InsertRow(int status, DateTime createdAt, DateTime? publishedAt = null, long? nextAttemptMs = null)
+        => _fsql.Insert(new DomainEventOutboxEntry
+        {
+            Id = SnowflakeId.NextId(),
+            EventType = typeof(OutboxEvent).AssemblyQualifiedName!,
+            EventName = nameof(OutboxEvent),
+            Payload = "{}",
+            OccurredAt = createdAt,
+            CreatedAt = createdAt,
+            Status = status,
+            PublishedAt = publishedAt,
+            NextAttemptAtUnixMs = nextAttemptMs
+        }).ExecuteAffrows();
+
     private DomainEventOutboxDispatcher CreateDispatcher(DomainEventOutboxOptions? options = null)
         => new(_fsql, _publisher, Options.Create(options ?? new DomainEventOutboxOptions()),
             NullLogger<DomainEventOutboxDispatcher>.Instance);
