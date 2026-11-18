@@ -33,6 +33,13 @@ public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<b
 public sealed record FlowTaskOperationCommand(long TaskId, FlowTaskOperationBo Body)
     : ICommand<bool>, ITransactionalCommand;
 
+/// <summary>批量改派（对应源 PUT /workflow/task/updateAssignee/{userId}）</summary>
+public sealed record UpdateTaskAssigneeCommand(IReadOnlyList<long> TaskIdList, string UserId)
+    : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>催办（对应源 POST /workflow/task/urgeTask）</summary>
+public sealed record UrgeFlowTaskCommand(FlowUrgeTaskBo Body) : ICommand<int>, ITransactionalCommand;
+
 /// <summary>发起流程 Handler</summary>
 public sealed class StartFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<StartFlowCommand, long>
 {
@@ -104,6 +111,41 @@ public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
                 await engine.ReduceSignatureAsync(command.TaskId, handlers, body.Message, ct),
             _ => throw new DomainException($"未知的任务操作类型[{body.Type}]")
         };
+    }
+}
+
+/// <summary>批量改派 Handler</summary>
+public sealed class UpdateTaskAssigneeCommandHandler(WarmFlowEngine engine)
+    : ICommandHandler<UpdateTaskAssigneeCommand, bool>
+{
+    public async ValueTask<bool> Handle(UpdateTaskAssigneeCommand command, CancellationToken ct)
+    {
+        if (command.TaskIdList.Count == 0)
+        {
+            throw new DomainException("任务id不能为空");
+        }
+        return await engine.UpdateAssigneeAsync(command.TaskIdList, command.UserId, ct);
+    }
+}
+
+/// <summary>催办 Handler（经站内消息端口发布，落库 + 跨节点推送）</summary>
+public sealed class UrgeFlowTaskCommandHandler(WorkflowUrgeService urgeService)
+    : ICommandHandler<UrgeFlowTaskCommand, int>
+{
+    public async ValueTask<int> Handle(UrgeFlowTaskCommand command, CancellationToken ct)
+    {
+        var taskIds = command.Body.TaskIdList ?? [];
+        if (taskIds.Count == 0)
+        {
+            throw new DomainException("任务id不能为空");
+        }
+
+        var sent = await urgeService.UrgeAsync(taskIds, command.Body.Message, ct);
+        if (sent == 0)
+        {
+            throw new DomainException("当前任务没有可催办的办理人!");
+        }
+        return sent;
     }
 }
 

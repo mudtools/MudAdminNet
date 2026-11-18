@@ -446,6 +446,37 @@ public sealed class WarmFlowEngine(
         return true;
     }
 
+    /// <summary>
+    /// 批量改派（对应源 FlwTaskServiceImpl.updateAssignee）：
+    /// 删除任务现有办理人记录，按新用户重建 type=1 待办权限。
+    /// </summary>
+    public async Task<bool> UpdateAssigneeAsync(IReadOnlyCollection<long> taskIds, string userId,
+        CancellationToken ct)
+    {
+        var ids = taskIds as long[] ?? [.. taskIds];
+        if (ids.Length == 0 || !long.TryParse(userId, out var assignee))
+        {
+            return false;
+        }
+
+        foreach (var taskId in ids)
+        {
+            if (await runtime.GetTaskAsync(taskId, ct) is null)
+            {
+                continue;
+            }
+
+            await runtime.DeleteUsersAsync([taskId], ct);
+            await runtime.AddUsersAsync([new FlowUser
+            {
+                Type = WorkflowUserType.APPROVER,
+                ProcessedBy = assignee.ToString(),
+                Associated = taskId
+            }], ct);
+        }
+        return true;
+    }
+
     /// <summary>转办（源 transfer）：任务转给他人，原办理人失去待办</summary>
     public Task<bool> TransferAsync(long taskId, IReadOnlyList<string> handlers, string? message, CancellationToken ct)
         => ChangeHandlersAsync(taskId, WorkflowUserType.TRANSFER, "transfer", handlers, [], message, ct);

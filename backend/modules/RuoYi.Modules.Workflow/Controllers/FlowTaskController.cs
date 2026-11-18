@@ -125,6 +125,19 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     public async Task<R<bool>> TaskOperation(long taskId, [FromBody] FlowTaskOperationBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskId, body), ct));
 
+    /// <summary>批量改派（PUT /workflow/task/updateAssignee/{userId}）</summary>
+    [HttpPut("updateAssignee/{userId}")]
+    [RepeatSubmit]
+    public async Task<R<bool>> UpdateAssignee([FromRoute] string userId, [FromBody] List<long> taskIdList,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateTaskAssigneeCommand(taskIdList, userId), ct));
+
+    /// <summary>催办（POST /workflow/task/urgeTask；返回通知人数）</summary>
+    [HttpPost("urgeTask")]
+    [RepeatSubmit]
+    public async Task<R<int>> UrgeTask([FromBody] FlowUrgeTaskBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UrgeFlowTaskCommand(body), ct));
+
     /// <summary>可退回节点列表（GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}）</summary>
     [HttpGet("getBackTaskNode/{taskId:long}/{nowNodeCode}")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetBackTaskNode(long taskId, [FromRoute] string nowNodeCode,

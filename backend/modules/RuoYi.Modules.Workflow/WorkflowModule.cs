@@ -31,6 +31,7 @@ public static class WorkflowModule
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();
         services.AddScoped<WorkflowAssigneeService>();
         services.AddScoped<WarmFlowEngine>();
+        services.AddScoped<WorkflowUrgeService>();
 
         // 示例业务：请假单 + 流程状态回调（业务状态回写）
         services.AddScoped<ITestLeaveRepository, TestLeaveRepository>();
