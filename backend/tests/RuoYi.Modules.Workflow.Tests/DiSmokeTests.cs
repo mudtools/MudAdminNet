@@ -126,6 +126,11 @@ public class DiSmokeTests
             RuoYi.SharedKernel.Domain.PageResult<FlowEventWaitVo>>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<DeliverEventMessageCommand, int>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<ScanEventTimersCommand, int>>());
+
+        // 任务维护：改派 / 催办
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<UpdateTaskAssigneeCommand, bool>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<UrgeFlowTaskCommand, int>>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowUrgeService>());
     }
 
     [Fact]

@@ -359,6 +359,45 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 改派_新办理人可继续办理原办理人失去权限()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_timer",
+            BusinessId = "9005"
+        }, default);
+
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        const long newAssignee = 200;
+
+        Assert.True(await engine.UpdateAssigneeAsync([applyTask.Id], newAssignee.ToString(), default));
+        var users = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync();
+        Assert.Equal([newAssignee.ToString()], users.Select(user => user.ProcessedBy));
+
+        // 原办理人已无权限
+        _currentUser.LoginUser = User(Initiator);
+        await Assert.ThrowsAsync<ServiceException>(async () => await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "越权"
+        }, default));
+
+        // 新办理人可办理
+        _currentUser.LoginUser = User(newAssignee);
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "改派后办理"
+        }, default);
+        await SingleTaskAsync(fsql, instanceId, "timer");
+    }
+
+    [Fact]
     public async Task 未发布流程不允许发起()
     {
         using var scope = _provider!.CreateScope();
