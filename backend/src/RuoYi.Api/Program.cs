@@ -7,6 +7,7 @@ using RuoYi.Api.Middleware;
 using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Scheduling;
 using Scalar.AspNetCore;
 using Serilog;
 using StackExchange.Redis;
@@ -50,6 +51,10 @@ builder.Services.AddMediator(options =>
 
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
 builder.Services.AddRuoYiInfrastructure(builder.Configuration);
+
+// —— 调度（管理端模式）：只注册执行器元数据，不创建触发器/不参与广播；
+//    调度执行由 JobWorker 承担（生产共享 AdoJobStore 集群，见 docs §5.7）。——
+builder.Services.AddRuoYiScheduling(builder.Configuration, typeof(Program).Assembly);
 
 // —— 表示层：认证管道（JwtBearer 事件）+ JSON 管线（大数/日期/脱敏）+ 异步翻译过滤 + 客户端信息端口 ——
 builder.Services.AddRuoYiAuthentication(builder.Configuration);

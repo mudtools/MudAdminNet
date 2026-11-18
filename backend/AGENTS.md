@@ -30,6 +30,19 @@
     + 14 套 DDD 全层产物模板（Domain/Contracts/Application/Infrastructure/Api/前端/SQL）实现；
     `GenCodeRenderer.ToModel` 派生列分组/主键/字典/控件开关/权限前缀/基类选择（含 del_flag → LogicalDeleteEntity）。
     `importTable`/`edit`/`getInfo` 带 `[RepeatSubmit]`；下载接口按源 `genCode` 固定 `ruoyi.zip`。
+  - 调度 `/monitor/job`（P4.1/P4.2，docs §5.7，替代 SnailJob）：`Infrastructure.Scheduling` 承载 Quartz 宿主
+    （`AddRuoYiScheduling`，RAMJobStore 默认 / AdoJobStore 集群按 `Scheduling:UseAdoStore` 切换）+ `RuoYiJob` 基类
+    （日志/耗时/结果 + `IJobRetryPolicy` 指数退避重试，对齐 maxRetryTimes/retryInterval）+ `[JobExecutor]` 元数据与
+    `JobExecutorRegistry` 扫描 + `JobSchedulerBootstrap` 引导注册（`Scheduling:Jobs` 定时 + 未配置执行器落 durable job）；
+    自研语义：广播 `IBroadcastRouter`（fanout + `BroadcastSubscriptionService` 每实例接收，`broadcastDelivered` 防重入）、
+    静态分片 `StaticSharding` + `IInstanceRegistry`、MapReduce `IMapReduceExecutor`。
+    **9 个执行器全部迁移**（`Scheduling/Jobs`，名称与源 `@JobExecutor` 一致）：`testJobExecutor`/`testClassJobExecutor`、
+    `testBroadcastJob`、`testStaticShardingJob`（jobParams="from,to" 按实例切分）、`testMapJobAnnotation`、
+    `testMapReduceAnnotation1`（1..200 每 50 一片，reduce=20100）、DAG 账单流 `alipayBillTask`/`wechatBillTask`/
+    `summaryBillTask`（`wfContext` JSON 经 JobDataMap 透传并回写）。
+    管理端：Api 以 `Scheduling:ManageOnly=true` 只注册执行器不建触发器（执行归 JobWorker）；
+    端点 `GET /monitor/job/list`、`POST /monitor/job/{trigger,pause,resume}`（权限点 `monitor:job:*`）。
+    端口 `IJobScheduler`/`IJobExecutorRegistry` 定义于 `Api.Contracts.Scheduling`（控制器不依赖 Infrastructure，架构门禁）。
   - 待迁移：`/workflow/*`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器、图形验证码（`/auth/code`，
     源 `captchaEnabled=false` 默认关闭）、API 加解密中间件、推送通道（SSE/WS）。
   - 审计管道（已闭环）：`[OperLog("模块")]` 标注（类级=模块标题、写操作才记录）+ `OperLogMiddleware`
@@ -151,7 +164,8 @@ Api ──► Application ──► Domain ──► SharedKernel
 - 领域事件：`Domain` 内 `IDomainEvent : INotification`，消费者在 `Infrastructure/Notifications`（`XxxEventHandler`）。
 - 集成事件：`Contracts/Events`（OperLog/LoginInfo/Process），消费者同样在 `Infrastructure/Notifications`；每个事件必须有消费者。
 - `LoginInfoEvent` 由登录策略发布（异常兜底）；`OperLogEvent` 待操作日志中间件迁移；`ProcessEvent` 过渡期只记日志。
-- `JobWorker` 已与 Api 对齐装配（Application/Infrastructure/Mediator Scoped）；Quartz 接线随任务模块加入。
+- `JobWorker` 已与 Api 对齐装配（Application/Infrastructure/Mediator Scoped）；Quartz 调度经 `AddRuoYiScheduling` 接线
+  （JobWorker = 执行端，Api = 管理端 `ManageOnly`；生产共享 AdoJobStore 集群）。
 
 ## 新增模块清单（照抄）
 

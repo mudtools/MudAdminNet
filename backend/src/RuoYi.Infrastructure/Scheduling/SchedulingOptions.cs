@@ -1,0 +1,60 @@
+namespace RuoYi.Infrastructure.Scheduling;
+
+/// <summary>
+/// 调度配置（对应源端 snail-job 服务端配置；docs §5.7）。
+/// 默认 RAMJobStore（开发/演示），生产通过 UseAdoStore 切 AdoJobStore 持久化集群。
+/// </summary>
+public sealed class SchedulingOptions
+{
+    /// <summary>Quartz 调度器实例名（集群内唯一；生产建议容器名/IP）</summary>
+    public string InstanceId { get; set; } = "job-worker-1";
+
+    /// <summary>默认线程池并发 Job 数（对齐 SnailJob 线程池）</summary>
+    public int ThreadCount { get; set; } = 10;
+
+    /// <summary>
+    /// 管理端模式（Api 宿主使用）：只注册执行器 JobDetail（可持久化到共享 AdoJobStore），
+    /// 不创建触发器、不参与广播投递；调度执行由 JobWorker 承担，避免双宿主重复触发。
+    /// </summary>
+    public bool ManageOnly { get; set; }
+
+    /// <summary>是否启用 AdoJobStore 持久化（false = RAMJobStore，开发）</summary>
+    public bool UseAdoStore { get; set; }
+
+    /// <summary>AdoJobStore 数据源提供者（mysql/sqlserver/postgres/oracle）</summary>
+    public string AdoProvider { get; set; } = "mysql";
+
+    /// <summary>AdoJobStore 连接串</summary>
+    public string ConnectionString { get; set; } = "";
+
+    /// <summary>QRTZ_* 表前缀（与部署脚本一致）</summary>
+    public string TablePrefix { get; set; } = "QRTZ_";
+
+    /// <summary>是否启用集群（多实例共享 AdoJobStore，misfire 恢复）</summary>
+    public bool EnableClustering { get; set; } = true;
+
+    /// <summary>任务注册（对应源端 sj_job 种子；启动时由 JobSchedulerBootstrap 落调度器）</summary>
+    public List<JobScheduleOptions> Jobs { get; set; } = [];
+}
+
+/// <summary>单个任务的调度注册描述（对应源端 sj_job 一条记录）</summary>
+public sealed class JobScheduleOptions
+{
+    /// <summary>任务名（JobKey.Name，也用于管理 API）</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>执行器名（对应源端 @JobExecutor(name)，映射 JobExecutorRegistry 中的类型）</summary>
+    public string Type { get; set; } = "";
+
+    /// <summary>Cron 表达式（trigger_type=1；与 IntervalSeconds 二选一，优先 Cron）</summary>
+    public string? Cron { get; set; }
+
+    /// <summary>固定间隔秒数（trigger_type=2，RepeatForever）</summary>
+    public int? IntervalSeconds { get; set; }
+
+    /// <summary>任务参数（对齐源 jobArgs.jobParams；静态分片任务用"from,to"）</summary>
+    public string? Params { get; set; }
+
+    /// <summary>分组（默认 ruoyi）</summary>
+    public string Group { get; set; } = "ruoyi";
+}
