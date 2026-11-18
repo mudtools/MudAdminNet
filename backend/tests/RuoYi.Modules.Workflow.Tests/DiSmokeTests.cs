@@ -131,6 +131,7 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<UpdateTaskAssigneeCommand, bool>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<UrgeFlowTaskCommand, int>>());
         Assert.NotNull(sp.GetRequiredService<WorkflowUrgeService>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<BackProcessCommand, bool>>());
     }
 
     [Fact]

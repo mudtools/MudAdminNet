@@ -398,6 +398,97 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 驳回到申请人_任务回到申请人节点()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9006",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+        }, default);
+        var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
+
+        // 主管驳回到申请人 → 生成申请人节点待办、实例置 back
+        _currentUser.LoginUser = User(ShortApprover);
+        Assert.True(await engine.BackProcessAsync(shortTask.Id, "材料不全", default));
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal(WorkflowStatus.BACK, instance!.FlowStatus);
+        Assert.Equal("apply", instance.NodeCode);
+        var backTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        Assert.NotEqual(applyTask.Id, backTask.Id);
+
+        // 申请人节点不能再退回
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.BackProcessAsync(backTask.Id, null, default));
+        Assert.Contains("申请人节点", ex.Message);
+    }
+
+    [Fact]
+    public async Task 任务详情_应返回按钮权限与节点参数()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var handler = scope.ServiceProvider
+            .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
+
+        // 给 short 节点补 ext（按钮权限 + 自定义参数），模拟设计器保存的节点扩展
+        await fsql.Update<FlowNode>()
+            .Set(a => a.Ext,
+                "[{\"code\":\"ButtonPermissionEnum\",\"value\":\"back,copy,file\"},{\"code\":\"VariablesEnum\",\"value\":\"leaveDays=1,leaveType=1\"}]")
+            .Where(a => a.Id == 13)
+            .ExecuteAffrowsAsync();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9007",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+
+        // 测试桩没有宿主登录上下文，审计 AOP 不会回填 create_by：手工补齐发起人以便读权限判定
+        await fsql.Update<FlowInstance>()
+            .Set(a => a.CreateBy, Initiator)
+            .Where(a => a.Id == instanceId)
+            .ExecuteAffrowsAsync();
+
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        var applyVo = await handler.Handle(new GetFlowTaskQuery(applyTask.Id), default);
+        Assert.True(applyVo!.ApplyNode);
+        Assert.Empty(applyVo.ButtonList!);
+
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+        }, default);
+        var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
+
+        var shortVo = await handler.Handle(new GetFlowTaskQuery(shortTask.Id), default);
+        Assert.False(shortVo!.ApplyNode);
+        Assert.Equal(["back", "copy", "file"], shortVo.ButtonList!);
+        Assert.Equal("1", shortVo.VarList!["leaveDays"]);
+        Assert.Equal("1", shortVo.VarList!["leaveType"]);
+
+        // 无关用户读取任务详情应被拒绝
+        _currentUser.LoginUser = User(999);
+        await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new GetFlowTaskQuery(shortTask.Id), default));
+    }
+
+    [Fact]
     public async Task 未发布流程不允许发起()
     {
         using var scope = _provider!.CreateScope();
