@@ -4,7 +4,7 @@ namespace RuoYi.Infrastructure.Persistence.Inbox;
 
 /// <summary>
 /// 收件箱服务：判断/登记"当前发件箱消息 + 当前 Handler"是否已处理。
-/// 必须在 Handler 的同一事务内调用（基类 <see cref="IdempotentNotificationHandler{TNotification}"/> 已保证）；
+/// 必须在 Handler 的同一事务内调用（<see cref="IdempotentNotificationPublisher"/> 已保证）；
 /// 无 Outbox 环境值（普通进程内发布）时直接放行，不做去重。
 /// </summary>
 public sealed class EventInbox(IFreeSql fsql)

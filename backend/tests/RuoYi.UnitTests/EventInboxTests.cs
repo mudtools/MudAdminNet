@@ -7,7 +7,6 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
 using RuoYi.Infrastructure.Persistence.Inbox;
@@ -15,20 +14,18 @@ using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
-using IUnitOfWork = RuoYi.Api.Contracts.Persistence.IUnitOfWork;
-
 namespace RuoYi.UnitTests;
 
 /// <summary>
-/// 消费者收件箱（Inbox）幂等测试：
-/// 同一消息重复投递只执行一次、无 Outbox 环境值时不去重、失败回滚收件箱、不同 Handler 各自独立。
+/// 幂等通知发布器测试（Mediator INotificationPublisher）：
+/// 同一消息重复投递只执行一次、无 Outbox 环境值时不去重、Handler 失败回滚收件箱、不同 Handler 各自独立。
 /// </summary>
 public sealed class EventInboxTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_inbox_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
-    private readonly EventInbox _inbox;
     private readonly FreeSqlUnitOfWork _uow;
+    private readonly IdempotentNotificationPublisher _publisher;
 
     public EventInboxTests()
     {
@@ -41,13 +38,13 @@ public sealed class EventInboxTests : IDisposable
         _fsql.CodeFirst.SyncStructure<EventInboxEntry>();
 
         var uowm = new UnitOfWorkManager(_fsql);
-        _inbox = new EventInbox(uowm.Orm);
-        var options = Options.Create(new DomainEventOutboxOptions());
         _uow = new FreeSqlUnitOfWork(uowm, new AggregateEventRegistry(),
             new DomainEventOutboxWriter(uowm.Orm),
-            new DomainEventOutboxDispatcher(uowm.Orm, Substitute.For<IPublisher>(), options,
+            new DomainEventOutboxDispatcher(uowm.Orm, Substitute.For<IPublisher>(),
+                Options.Create(new DomainEventOutboxOptions()),
                 NullLogger<DomainEventOutboxDispatcher>.Instance),
             NullLogger<FreeSqlUnitOfWork>.Instance);
+        _publisher = new IdempotentNotificationPublisher(new EventInbox(uowm.Orm), _uow);
     }
 
     public void Dispose()
@@ -61,15 +58,16 @@ public sealed class EventInboxTests : IDisposable
     [Fact]
     public async Task 同一消息重复投递只执行一次()
     {
-        var handler = new CountingHandler(_inbox, _uow);
+        var handler = new CountingHandler();
+        var handlers = Handlers(handler);
 
         using (OutboxMessageContext.BeginScope(1001))
         {
-            await handler.Handle(new InboxEvent("dup"), CancellationToken.None);
+            await _publisher.Publish(handlers, new InboxEvent("dup"), CancellationToken.None);
         }
         using (OutboxMessageContext.BeginScope(1001))
         {
-            await handler.Handle(new InboxEvent("dup"), CancellationToken.None);
+            await _publisher.Publish(handlers, new InboxEvent("dup"), CancellationToken.None);
         }
 
         Assert.Equal(1, handler.Calls);
@@ -79,10 +77,11 @@ public sealed class EventInboxTests : IDisposable
     [Fact]
     public async Task 无消息环境值时应正常执行且不登记收件箱()
     {
-        var handler = new CountingHandler(_inbox, _uow);
+        var handler = new CountingHandler();
+        var handlers = Handlers(handler);
 
-        await handler.Handle(new InboxEvent("plain"), CancellationToken.None);
-        await handler.Handle(new InboxEvent("plain"), CancellationToken.None);
+        await _publisher.Publish(handlers, new InboxEvent("plain"), CancellationToken.None);
+        await _publisher.Publish(handlers, new InboxEvent("plain"), CancellationToken.None);
 
         Assert.Equal(2, handler.Calls);
         Assert.Equal(0, _fsql.Select<EventInboxEntry>().Count());
@@ -91,12 +90,12 @@ public sealed class EventInboxTests : IDisposable
     [Fact]
     public async Task 处理器失败应回滚收件箱记录()
     {
-        var handler = new FailingHandler(_inbox, _uow);
+        var handlers = Handlers(new FailingHandler());
 
         using (OutboxMessageContext.BeginScope(1003))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(
-                async () => await handler.Handle(new InboxEvent("fail"), CancellationToken.None));
+                async () => await _publisher.Publish(handlers, new InboxEvent("fail"), CancellationToken.None));
         }
 
         Assert.Equal(0, _fsql.Select<EventInboxEntry>().Count());
@@ -105,13 +104,13 @@ public sealed class EventInboxTests : IDisposable
     [Fact]
     public async Task 不同处理器应各自独立去重()
     {
-        var first = new CountingHandler(_inbox, _uow);
-        var second = new SecondCountingHandler(_inbox, _uow);
+        var first = new CountingHandler();
+        var second = new SecondCountingHandler();
+        var handlers = Handlers(first, second);
 
         using (OutboxMessageContext.BeginScope(1004))
         {
-            await first.Handle(new InboxEvent("multi"), CancellationToken.None);
-            await second.Handle(new InboxEvent("multi"), CancellationToken.None);
+            await _publisher.Publish(handlers, new InboxEvent("multi"), CancellationToken.None);
         }
 
         Assert.Equal(1, first.Calls);
@@ -119,25 +118,34 @@ public sealed class EventInboxTests : IDisposable
         Assert.Equal(2, _fsql.Select<EventInboxEntry>().Count());
     }
 
-    private class CountingHandler(EventInbox inbox, IUnitOfWork unitOfWork)
-        : IdempotentNotificationHandler<InboxEvent>(inbox, unitOfWork)
+    private static NotificationHandlers<InboxEvent> Handlers(params INotificationHandler<InboxEvent>[] handlers)
+        => new(handlers, isArray: true);
+
+    private sealed class CountingHandler : INotificationHandler<InboxEvent>
     {
         public int Calls { get; private set; }
 
-        protected override ValueTask HandleCore(InboxEvent notification, CancellationToken cancellationToken)
+        public ValueTask Handle(InboxEvent notification, CancellationToken cancellationToken)
         {
             Calls++;
             return ValueTask.CompletedTask;
         }
     }
 
-    private sealed class SecondCountingHandler(EventInbox inbox, IUnitOfWork unitOfWork)
-        : CountingHandler(inbox, unitOfWork);
-
-    private sealed class FailingHandler(EventInbox inbox, IUnitOfWork unitOfWork)
-        : IdempotentNotificationHandler<InboxEvent>(inbox, unitOfWork)
+    private sealed class SecondCountingHandler : INotificationHandler<InboxEvent>
     {
-        protected override ValueTask HandleCore(InboxEvent notification, CancellationToken cancellationToken)
+        public int Calls { get; private set; }
+
+        public ValueTask Handle(InboxEvent notification, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FailingHandler : INotificationHandler<InboxEvent>
+    {
+        public ValueTask Handle(InboxEvent notification, CancellationToken cancellationToken)
             => throw new InvalidOperationException("消费失败");
     }
 
