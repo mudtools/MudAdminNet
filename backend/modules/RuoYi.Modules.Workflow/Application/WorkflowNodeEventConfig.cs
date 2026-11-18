@@ -69,6 +69,9 @@ public sealed record WorkflowNodeEventConfig(
         return wait;
     }
 
+    /// <summary>读取节点 ext（[{code,value}] 数组或对象）为字典；供事件配置与任务详情复用</summary>
+    public static Dictionary<string, string> ReadExt(string? ext) => ParseExt(ext);
+
     private static Dictionary<string, string> ParseExt(string? ext)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

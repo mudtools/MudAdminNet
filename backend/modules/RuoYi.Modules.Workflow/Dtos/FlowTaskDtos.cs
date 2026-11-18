@@ -93,6 +93,18 @@ public class FlowTaskVo
 
     /// <summary>业务标题</summary>
     public string? BusinessTitle { get; set; }
+
+    /// <summary>按钮权限（节点 ext 的 ButtonPermissionEnum，前端据此渲染操作按钮）</summary>
+    public IReadOnlyList<string>? ButtonList { get; set; }
+
+    /// <summary>抄送人列表（节点抄送配置；本端 node_config 未启用时为空）</summary>
+    public IReadOnlyList<FlowCopyVo>? CopyList { get; set; }
+
+    /// <summary>节点自定义参数（节点 ext 的 VariablesEnum，key=value 解析）</summary>
+    public IReadOnlyDictionary<string, string>? VarList { get; set; }
+
+    /// <summary>是否申请人节点（申请人节点不校验办理人）</summary>
+    public bool ApplyNode { get; set; }
 }
 
 /// <summary>流程任务查询条件（对应源 FlowTaskBo；beginTime/endTime 由 params[beginTime] 绑定）</summary>
@@ -237,6 +249,13 @@ public class FlowHisTaskVo
 
     /// <summary>业务标题</summary>
     public string? BusinessTitle { get; set; }
+}
+
+/// <summary>抄送人（对应源 FlowCopyVo）</summary>
+public class FlowCopyVo
+{
+    /// <summary>用户id</summary>
+    public long UserId { get; set; }
 }
 
 /// <summary>查询下一节点入参（对应源 FlowNextNodeBo：任务 id + 流程变量）</summary>

@@ -348,15 +348,52 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
     }
 }
 
-/// <summary>任务详情 Handler（源 selectById：任务 + 定义 + 实例 + 业务扩展）</summary>
-public sealed class GetFlowTaskQueryHandler(IFreeSql fsql) : IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>
+/// <summary>
+/// 任务详情 Handler（源 <c>FlwTaskServiceImpl.selectById</c>）：任务 + 定义 + 实例 + 业务扩展，
+/// 并补充按钮权限、节点自定义参数、抄送人、申请人节点标记与读权限校验。
+/// </summary>
+public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
+    : IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>
 {
     public async ValueTask<FlowTaskVo?> Handle(GetFlowTaskQuery query, CancellationToken ct)
+    {
+        var vo = await LoadAsync(query.TaskId, ct);
+        if (vo is null)
+        {
+            return null;
+        }
+
+        await EnsureReadAccessAsync(vo, ct);
+
+        var node = await fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == vo.DefinitionId
+                        && a.NodeCode == vo.NodeCode
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
+        var ext = WorkflowNodeEventConfig.ReadExt(node?.Ext);
+        vo.ButtonList = SplitList(ext.GetValueOrDefault("ButtonPermissionEnum"));
+        vo.VarList = ParseKeyValues(ext.GetValueOrDefault("VariablesEnum"));
+        vo.CopyList = [];
+
+        var nodes = await fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == vo.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+        var skips = await fsql.Select<FlowSkip>()
+            .Where(a => a.DefinitionId == vo.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+        vo.ApplyNode = string.Equals(WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode, vo.NodeCode,
+            StringComparison.Ordinal);
+        return vo;
+    }
+
+    private async Task<FlowTaskVo?> LoadAsync(long taskId, CancellationToken ct)
         => await fsql.Select<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt>()
             .LeftJoin((t, d, i, biz) => d.Id == t.DefinitionId)
             .LeftJoin((t, d, i, biz) => i.Id == t.InstanceId)
             .LeftJoin((t, d, i, biz) => biz.InstanceId == i.Id)
-            .Where((t, d, i, biz) => t.Id == query.TaskId && (t.DelFlag == null || t.DelFlag != "1"))
+            .Where((t, d, i, biz) => t.Id == taskId && (t.DelFlag == null || t.DelFlag != "1"))
             .FirstAsync((t, d, i, biz) => new FlowTaskVo
             {
                 Id = t.Id,
@@ -379,6 +416,62 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql) : IQueryHandler<GetFl
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
             }, ct);
+
+    /// <summary>读权限（源 checkTaskReadAccess）：管理员 / 发起人 / 当前任务办理人可查看</summary>
+    private async Task EnsureReadAccessAsync(FlowTaskVo vo, CancellationToken ct)
+    {
+        var userId = currentUser.UserId;
+        if (currentUser.IsAdmin || userId is null)
+        {
+            return;
+        }
+
+        var instance = await fsql.Select<FlowInstance>()
+            .Where(a => a.Id == vo.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
+        if (instance?.CreateBy == userId)
+        {
+            return;
+        }
+
+        var users = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == vo.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+        if (users.Any(user => user.ProcessedBy == userId.ToString()))
+        {
+            return;
+        }
+
+        throw new ServiceException("无权查看该任务!");
+    }
+
+    /// <summary>逗号分隔的多值配置（ButtonPermissionEnum）</summary>
+    private static IReadOnlyList<string> SplitList(string? text)
+        => string.IsNullOrWhiteSpace(text)
+            ? []
+            : text.Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>key=value 形式的节点自定义参数（VariablesEnum）</summary>
+    private static IReadOnlyDictionary<string, string> ParseKeyValues(string? text)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return result;
+        }
+
+        foreach (var pair in text.Split([',', '，'], StringSplitOptions.RemoveEmptyEntries
+                                                         | StringSplitOptions.TrimEntries))
+        {
+            var index = pair.IndexOf('=');
+            if (index <= 0)
+            {
+                continue;
+            }
+            result[pair[..index].Trim()] = pair[(index + 1)..].Trim();
+        }
+        return result;
+    }
 }
 
 /// <summary>任务办理人 Handler（源 currentTaskAllUser：flow_user 关联 id → 用户昵称）</summary>
