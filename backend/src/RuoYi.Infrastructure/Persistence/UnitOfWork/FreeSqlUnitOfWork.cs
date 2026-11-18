@@ -1,11 +1,4 @@
-using FreeSql;
-
-using Mediator;
-
 using Microsoft.Extensions.Logging;
-
-using RuoYi.Api.Contracts.Persistence;
-using RuoYi.SharedKernel.Domain;
 
 using FreeSqlUow = FreeSql.IUnitOfWork;
 
