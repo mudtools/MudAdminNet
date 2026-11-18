@@ -3,6 +3,7 @@ using System.Reflection;
 using Quartz;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.UnitTests;
 

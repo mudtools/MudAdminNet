@@ -9,6 +9,7 @@ using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Application.Auth;
