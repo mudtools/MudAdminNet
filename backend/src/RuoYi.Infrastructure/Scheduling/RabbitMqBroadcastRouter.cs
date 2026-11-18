@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Scheduling;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Hosting;

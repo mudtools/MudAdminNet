@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Quartz;
@@ -48,9 +49,9 @@ public sealed class BroadcastSubscriptionService(
             [RuoYiJob.ExecutorNameKey] = descriptor.Name,
             [RuoYiJob.JobParamsKey] = message.JobParams ?? string.Empty,
             [RuoYiJob.WfContextKey] = message.WfContext ?? string.Empty,
-            [RuoYiJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes,
-            [RuoYiJob.RetryIntervalKey] = descriptor.RetryInterval,
-            [RuoYiJob.BroadcastDeliveredKey] = true
+            [RuoYiJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture),
+            [RuoYiJob.RetryIntervalKey] = descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture),
+            [RuoYiJob.BroadcastDeliveredKey] = "true"
         };
 
         // 触发本实例的执行器（JobKey = 执行器名，与引导服务注册的 durable job 一致）

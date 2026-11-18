@@ -1,4 +1,4 @@
-using RuoYi.Domain.Common;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Domain.System;
@@ -7,7 +7,7 @@ namespace RuoYi.Domain.System;
 /// 参数配置聚合（sys_config）。
 /// 领域规则集中在工厂/行为里：键名/键值长度不变量、内置参数不可删除；
 /// 属性 setter 仅为 FreeSql 映射保留，业务代码一律走 <see cref="Create"/> 与 <see cref="UpdateDetails"/>。
-/// 与 TestDemo 样板一致：继承 <see cref="AuditableEntity"/>（sys_config 无 del_flag，物理删除）并实现 <see cref="IAggregateRoot"/>。
+/// 继承 <see cref="AuditableEntity"/>（sys_config 无 del_flag，物理删除）并实现 <see cref="IAggregateRoot"/>。
 /// </summary>
 public class SysConfig : AuditableEntity, IAggregateRoot
 {

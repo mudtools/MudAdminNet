@@ -1,6 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Diagnostics;
-using RuoYi.Domain.Common;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 

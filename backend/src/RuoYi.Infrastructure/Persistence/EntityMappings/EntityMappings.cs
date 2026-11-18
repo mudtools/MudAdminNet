@@ -1,3 +1,4 @@
+using System.Reflection;
 using FreeSql.DataAnnotations;
 
 namespace RuoYi.Infrastructure.Persistence.EntityMappings;
@@ -12,7 +13,8 @@ namespace RuoYi.Infrastructure.Persistence.EntityMappings;
 /// 3. 计算属性（DomainEvents/IsAdmin 等）显式 IsIgnore，避免被当成列；
 /// 4. 配置完成后立即校验（表名/列名/主键），任何遗漏在启动时直接失败，而不是运行期拼出错误 SQL；
 /// 5. 已配置类型集合供 ArchTests 与领域实体清单交叉校验，新增实体漏配会被门禁拦截。
-/// 各业务域映射按类别拆分到同目录的 partial 文件（EntityMappings.System/Demo/Gen.cs）。
+/// 各业务域映射按类别拆分到同目录的 partial 文件（EntityMappings.System.cs，含代码生成）；
+/// 业务模块映射经 IEntityMappingContributor 贡献点扫描注册。
 /// </remarks>
 public static partial class EntityMappings
 {
@@ -57,8 +59,11 @@ public static partial class EntityMappings
         }
     }
 
-    /// <summary>注册全部实体映射并执行一致性校验</summary>
-    public static IFreeSql ConfigureEntityMappings(this IFreeSql fsql)
+    /// <summary>
+    /// 注册全部实体映射并执行一致性校验：核心映射（System，含代码生成）先配置，
+    /// 再扫描模块程序集中的 <see cref="IEntityMappingContributor"/> 逐一执行，最后统一自检。
+    /// </summary>
+    public static IFreeSql ConfigureEntityMappings(this IFreeSql fsql, params Assembly[] moduleAssemblies)
     {
         lock (Gate)
         {
@@ -67,7 +72,17 @@ public static partial class EntityMappings
             Ignored.Clear();
 
             ConfigureSystem(fsql);
-            ConfigureDemo(fsql);
+
+            foreach (var contributor in moduleAssemblies
+                .SelectMany(a => a.GetTypes())
+                .Where(t => t is { IsAbstract: false, IsInterface: false }
+                    && typeof(IEntityMappingContributor).IsAssignableFrom(t)
+                    && t.GetConstructor(Type.EmptyTypes) is not null)
+                .OrderBy(t => t.FullName, StringComparer.Ordinal)
+                .Select(t => (IEntityMappingContributor)Activator.CreateInstance(t)!))
+            {
+                contributor.Configure(fsql);
+            }
 
             Validate(fsql);
         }
@@ -77,8 +92,9 @@ public static partial class EntityMappings
 
     /// <summary>
     /// 配置单个实体并登记：表名 + 忽略属性 + 业务列。
+    /// 模块贡献者（IEntityMappingContributor）同样经此登记，保证统一自检与 ConfiguredTypes 快照覆盖模块实体。
     /// </summary>
-    private static void Map<T>(IFreeSql fsql, string table, string[] ignored, Action<TableFluent<T>> configure)
+    public static void Map<T>(IFreeSql fsql, string table, string[] ignored, Action<TableFluent<T>> configure)
         where T : class
     {
         fsql.CodeFirst.ConfigEntity<T>(fluent =>

@@ -26,6 +26,8 @@
     <PackageVersion Include="FreeSql.Provider.PostgreSQL" Version="3.5.311" />
     <PackageVersion Include="FreeSql.Provider.Oracle" Version="3.5.311" />
     <PackageVersion Include="FreeSql.Provider.Sqlite" Version="3.5.311" />
+    <!-- Quartz UseSqlite（SQLiteDelegate）的 ADO.NET 驱动；本地开发/测试第五方言 -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
   </ItemGroup>
 
   <!-- 缓存 / 分布式锁 -->

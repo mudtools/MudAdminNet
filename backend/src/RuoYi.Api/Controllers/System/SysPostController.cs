@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -37,7 +39,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     /// <summary>导出岗位（POST /system/post/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
     [RequirePermission("system:post:export")]
-    public async Task<IActionResult> Export([FromQuery] SysPostBo post,
+    public async Task<FileContentResult> Export([FromQuery] SysPostBo post,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         CancellationToken ct)

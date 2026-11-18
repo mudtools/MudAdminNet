@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
@@ -31,7 +33,7 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
     /// <summary>导出公告（POST /system/notice/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:notice:export")]
-    public async Task<IActionResult> Export([FromQuery] SysNoticeBo notice, CancellationToken ct)
+    public async Task<FileContentResult> Export([FromQuery] SysNoticeBo notice, CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysNoticeExportQuery(notice.NoticeTitle, notice.NoticeType,
             notice.Status, null), ct);

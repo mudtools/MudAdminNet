@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -66,8 +67,9 @@ public sealed class JobSchedulerBootstrap(
                 .StoreDurably()
                 .UsingJobData("executorName", descriptor.Name)
                 .UsingJobData("jobParams", string.Empty)
-                .UsingJobData("maxRetryTimes", descriptor.MaxRetryTimes)
-                .UsingJobData("retryInterval", descriptor.RetryInterval)
+                // AdoJobStore UseProperties=true 要求 JobDataMap 全为字符串（读取侧 GetInt 会解析）
+                .UsingJobData("maxRetryTimes", descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture))
+                .UsingJobData("retryInterval", descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture))
                 .Build();
             await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, cancellationToken);
             logger.LogInformation("已注册执行器任务 {Name}（手动触发）", descriptor.Name);
@@ -83,8 +85,8 @@ public sealed class JobSchedulerBootstrap(
             .StoreDurably()
             .UsingJobData("executorName", descriptor.Name)
             .UsingJobData("jobParams", job.Params ?? string.Empty)
-            .UsingJobData("maxRetryTimes", descriptor.MaxRetryTimes)
-            .UsingJobData("retryInterval", descriptor.RetryInterval)
+            .UsingJobData("maxRetryTimes", descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture))
+            .UsingJobData("retryInterval", descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture))
             .Build();
 
     /// <summary>构建触发器：Cron 优先；其次固定间隔（RepeatForever）；都没有 → 立即触发一次</summary>

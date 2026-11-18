@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
@@ -31,7 +33,7 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     /// <summary>导出客户端（POST /system/client/export；筛选条件走 query）</summary>
     [HttpPost("export")]
     [RequirePermission("system:client:export")]
-    public async Task<IActionResult> Export([FromQuery] SysClientBo client, CancellationToken ct)
+    public async Task<FileContentResult> Export([FromQuery] SysClientBo client, CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysClientExportQuery(client.ClientId, client.ClientKey,
             client.DeviceType, client.Status), ct);

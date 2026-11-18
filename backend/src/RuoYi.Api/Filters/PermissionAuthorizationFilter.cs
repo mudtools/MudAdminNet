@@ -3,51 +3,14 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Security;
+using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Filters;
 
 /// <summary>
-/// 权限校验标记（对应源 @SaCheckPermission）。支持两种形态：
-///   [RequirePermission("system:user:list")]  → 需要任一权限（源 hasPermi）
-///   [RequirePermission("a", "b", Mode = PermissionMode.All)] → 需要全部
-/// Controller/Action 均可标注；由 <see cref="PermissionAuthorizationFilter"/> 执行。
-/// </summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
-public sealed class RequirePermissionAttribute : Attribute
-{
-    public RequirePermissionAttribute(params string[] permissions)
-    {
-        Permissions = permissions;
-    }
-
-    /// <summary>所需权限码</summary>
-    public string[] Permissions { get; }
-
-    /// <summary>匹配模式（默认任一）</summary>
-    public PermissionMode Mode { get; set; } = PermissionMode.Any;
-}
-
-/// <summary>权限匹配模式</summary>
-public enum PermissionMode
-{
-    Any,
-    All
-}
-
-/// <summary>
-/// 角色校验标记（对应源 @SaCheckRole）
-/// </summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
-public sealed class RequireRoleAttribute(params string[] roles) : Attribute
-{
-    /// <summary>所需角色 roleKey</summary>
-    public string[] Roles { get; } = roles;
-}
-
-/// <summary>
 /// 权限过滤器（等价源端 @SaCheckPermission 拦截器；未登录由 Authentication 处理，403 由全局异常转换 R 错误体）：
 /// 顺序在 [Authorize] 之后，CurrentUser 已由 JwtBearer OnTokenValidated 填充。
-/// 属表示层策略：依赖 MVC 元数据，故位于 Api。
+/// 属表示层策略：依赖 MVC 元数据，故位于 Api；标记特性（RequirePermission/RequireRole）在 SharedKernel.Web。
 /// </summary>
 public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IAuthorizationFilter
 {

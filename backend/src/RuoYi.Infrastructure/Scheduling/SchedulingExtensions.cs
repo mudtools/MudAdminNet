@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Microsoft.Extensions.Options;
 using Quartz;
@@ -64,9 +65,10 @@ public static class SchedulingExtensions
         {
             if (options.UseAdoStore)
             {
-                // AdoJobStore 四方言（QRTZ_* 表脚本见 db/quartz/，docs §5.7）：
+                // AdoJobStore 五方言（QRTZ_* 表脚本见 db/quartz/，docs §5.7）：
                 //   mysql（默认，MySqlConnector）/ sqlserver（Microsoft.Data.SqlClient）/ postgres（Npgsql）/ oracle
-                // 驱动程序集由 FreeSql.Provider.* 传递引入；UseAdoStore=true 时连接串必填。
+                //   sqlite（Microsoft.Data.Sqlite，本地开发/测试免装数据库；生产集群不推荐——SQLite 全局写锁 + 强制 serializable）
+                // 注：mysql/sqlserver/postgres/oracle 驱动由 FreeSql.Provider.* 传递引入；sqlite 驱动为显式包引用。
                 q.UsePersistentStore(store =>
                 {
                     switch (options.AdoProvider.ToLowerInvariant())
@@ -80,6 +82,9 @@ public static class SchedulingExtensions
                             break;
                         case "oracle":
                             store.UseOracle(options.ConnectionString);
+                            break;
+                        case "sqlite":
+                            store.UseSqlite(options.ConnectionString);
                             break;
                         default:
                             store.UseMySqlConnector(options.ConnectionString);
@@ -142,8 +147,8 @@ public sealed class QuartzJobScheduler(ISchedulerFactory schedulerFactory, IJobE
             [RuoYiJob.ExecutorNameKey] = descriptor.Name,
             [RuoYiJob.JobParamsKey] = jobParams ?? string.Empty,
             [RuoYiJob.WfContextKey] = wfContext ?? string.Empty,
-            [RuoYiJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes,
-            [RuoYiJob.RetryIntervalKey] = descriptor.RetryInterval
+            [RuoYiJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture),
+            [RuoYiJob.RetryIntervalKey] = descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture)
         };
         await scheduler.TriggerJob(new JobKey(descriptor.Name, descriptor.Group), data, ct);
     }

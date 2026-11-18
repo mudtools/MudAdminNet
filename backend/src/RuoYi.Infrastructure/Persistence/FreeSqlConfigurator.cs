@@ -1,8 +1,9 @@
+using System.Reflection;
 using FreeSql;
 using FreeSql.Aop;
 using Microsoft.Extensions.DependencyInjection;
 using RuoYi.Api.Contracts.Context;
-using RuoYi.Domain.Common;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
 
 namespace RuoYi.Infrastructure.Persistence;
@@ -30,7 +31,7 @@ public sealed class FreeSqlOptions
 public static class FreeSqlConfigurator
 {
     public static IServiceCollection AddRuoYiFreeSql(this IServiceCollection services, Action<FreeSqlOptions>? configure = null,
-        Action<IFreeSql, IServiceProvider>? postBuild = null)
+        Action<IFreeSql, IServiceProvider>? postBuild = null, Assembly[]? moduleAssemblies = null)
     {
         var options = new FreeSqlOptions();
         configure?.Invoke(options);
@@ -55,13 +56,15 @@ public static class FreeSqlConfigurator
                 .UseNoneCommandParameter(true)
                 .Build();
 
-            // 1) 显式实体映射（表名/列名/长度/可空/主键），配置后立即自检并预热元数据（不连库）
-            fsql.ConfigureEntityMappings();
+            // 1) 显式实体映射（核心 + 模块贡献者），配置后立即自检并预热元数据（不连库）
+            fsql.ConfigureEntityMappings(moduleAssemblies ?? []);
 
             // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
             fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
 
             // 3) 审计字段 + 雪花主键自动填充（Aop.AuditValue 逐列拦截）
+            // Yitter 静态生成器须先初始化，否则任何 Insert 主键填充即抛 ApplicationException
+            SnowflakeId.Initialize();
             AuditAop.Register(fsql);
 
             // 4) 挂载依赖容器服务的横切（加密字段 AOP 等）

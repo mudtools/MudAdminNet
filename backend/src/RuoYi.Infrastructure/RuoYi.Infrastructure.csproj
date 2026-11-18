@@ -68,6 +68,8 @@
   <!-- 调度：Quartz（AdoJobStore 集群依赖 MySqlConnector，由 FreeSql.Provider.MySql 传递） -->
   <ItemGroup>
     <PackageReference Include="Quartz" />
+    <!-- UseSqlite 方言驱动（SQLiteDelegate / Microsoft.Data.Sqlite）：本地开发/测试 AdoStore 免装数据库 -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 
 </Project>

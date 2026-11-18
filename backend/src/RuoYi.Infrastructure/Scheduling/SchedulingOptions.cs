@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Scheduling;
 namespace RuoYi.Infrastructure.Scheduling;
 
 /// <summary>
@@ -21,7 +22,7 @@ public sealed class SchedulingOptions
     /// <summary>是否启用 AdoJobStore 持久化（false = RAMJobStore，开发）</summary>
     public bool UseAdoStore { get; set; }
 
-    /// <summary>AdoJobStore 数据源提供者（mysql/sqlserver/postgres/oracle）</summary>
+    /// <summary>AdoJobStore 数据源提供者（mysql/sqlserver/postgres/oracle/sqlite；sqlite 仅本地开发/测试）</summary>
     public string AdoProvider { get; set; } = "mysql";
 
     /// <summary>AdoJobStore 连接串</summary>

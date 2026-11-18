@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Commands;
 using Mediator;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Dtos.System;

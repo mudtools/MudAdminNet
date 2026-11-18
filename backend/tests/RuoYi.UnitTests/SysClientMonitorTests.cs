@@ -7,7 +7,7 @@ using RuoYi.Api.Contracts.Models;
 using RuoYi.Application.Monitor;
 using RuoYi.Application.System;
 using RuoYi.Application.System.Ports;
-using RuoYi.Domain.Common;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.ReadModels.Monitor;
 using RuoYi.SharedKernel.Constants;

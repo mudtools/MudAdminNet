@@ -114,7 +114,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     [HttpGet("download/{tableId:long}")]
     [OperLog("代码生成", BusinessType.GenCode, IsSaveResponseData = false)]
     [RequirePermission("tool:gen:code")]
-    public async Task<IActionResult> Download(long tableId, CancellationToken ct)
+    public async Task<FileContentResult> Download(long tableId, CancellationToken ct)
     {
         var result = await mediator.Send(new GetGenDownloadQuery(tableId), ct);
         return new FileContentResult(result.Content, "application/zip") { FileDownloadName = result.FileName };
@@ -124,7 +124,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     [HttpGet("batchGenCode")]
     [OperLog("代码生成", BusinessType.GenCode, IsSaveResponseData = false)]
     [RequirePermission("tool:gen:code")]
-    public async Task<IActionResult> BatchGenCode([FromQuery] string? tableIdStr, CancellationToken ct)
+    public async Task<FileContentResult> BatchGenCode([FromQuery] string? tableIdStr, CancellationToken ct)
     {
         var ids = (tableIdStr ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

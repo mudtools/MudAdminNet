@@ -10,7 +10,7 @@
    核心六程序集（SharedKernel/Contracts/Domain/Application/Infrastructure/Api）中不存在任何 Demo/TestDemo 类型。
 2. **裁剪演练通过**：删除宿主对 Demo 模块的 1 个 ProjectReference + 1 行装配调用后，
    解决方案编译通过、门禁全绿、`/demo/*` 与 `/testDemo/*` 返回 404、`/system/*` 等标准端点行为不变。
-3. **扩展模块范式成立**：新增业务模块（项目管理/费控）= 新建 1 个模块程序集 + 宿主 2 行接线，
+3. **扩展模块范式成立**：新增业务模块（项目管理/费控）= 新建 1 个模块程序集 + 宿主接线（引用 + 清单 + 装配行），
    不触碰核心程序集任何文件；代码生成器产物直接落在该范式上。
 4. **契约归位**：跨层端口全部位于 Contracts；Infrastructure 只保留实现内部接缝
    （`IDataEncryptService`/`IDataEncryptRouter`/`ILoginUserBuilder`）；领域原语位于 SharedKernel。
@@ -140,7 +140,7 @@
    `EntityMappings.ConfigureEntityMappings(fsql, params Assembly[] moduleAssemblies)`：
    先跑核心 partial 块（System/Gen），再实例化各模块贡献者，最后统一 `Validate` 自检——
    "表名/列名/主键齐全 + 列数一致"的启动即失败语义不变，`ConfiguredTypes` 覆盖模块实体。
-2. **DI 装配**：模块提供 `AddRuoYi{Module}Module(IServiceCollection, IConfiguration)` 扩展，
+2. **DI 装配**：模块提供 `AddRuoYi{Module}Module(IServiceCollection)` 扩展，
    注册本模块仓储/读侧端口/事件处理器/校验器；宿主显式调用（不引入程序集扫描魔法，组合根保持可读）。
 3. **调度执行器**：宿主把模块程序集传入 `AddRuoYiScheduling`（Api 管理端 ManageOnly 与 JobWorker 执行端都传）；
    Job 类型由 SchedulingExtensions 按注册表自动 `AddTransient`，模块无需重复注册。
@@ -166,7 +166,9 @@
 | 源 | 去向 | 命名空间 |
 |---|---|---|
 | Domain/Common/BaseEntity.cs | SharedKernel/Domain/EntityBase.cs | RuoYi.SharedKernel.Domain |
-| Domain/Common/DomainModel.cs | SharedKernel/Domain/DomainModel.cs | RuoYi.SharedKernel.Domain |
+| Domain/Common/AuditableEntity.cs | SharedKernel/Domain/AuditableEntity.cs | RuoYi.SharedKernel.Domain |
+| Domain/Common/LogicalDeleteEntity.cs | SharedKernel/Domain/LogicalDeleteEntity.cs | RuoYi.SharedKernel.Domain |
+| Domain/Common/DomainModel.cs | SharedKernel/Domain/ 按类型拆分独立文件（IDomainEvent/DomainEvent/IHasDomainEvents/IAggregateRoot/ValueObject） | RuoYi.SharedKernel.Domain |
 | Domain/Common/DomainException.cs | SharedKernel/Exceptions/DomainException.cs | RuoYi.SharedKernel.Exceptions |
 
 ### 4.2 迁移——跨切端口与调度抽象（→ Contracts）
@@ -197,7 +199,8 @@
 | Api/Excel/ExcelFileResults.cs 中的 XlsxContentType / TimestampedName | SharedKernel/Excel/ExcelFileNames.cs（新建纯件） | RuoYi.SharedKernel.Excel |
 
 `Api/Excel/ExcelFileResults.cs` 本体留在 Api（宿主私有件），改引用 SharedKernel 纯件；
-`FileContentResult` 构造逻辑不变，11 个宿主调用点零改动。
+`FileContentResult` 构造逻辑不变，14 个宿主下载动作签名统一收紧为 `Task<FileContentResult>`
+（单分支返回，配合 R 包装门禁的 FileResult 豁免，见 §7.1）。
 
 ### 4.4 迁移——Demo 全量（六程序集 → RuoYi.Modules.Demo，新建）
 
@@ -265,7 +268,7 @@
 modules/RuoYi.Modules.Project/
 ├── RuoYi.Modules.Project.csproj      # 引用：SharedKernel/Contracts/Infrastructure
 │                                     # + Mediator.Abstractions + FluentValidation + FrameworkReference
-├── ProjectModule.cs                  # public static Assembly Assembly; AddRuoYiProjectModule(...)
+├── ProjectModule.cs                  # public static Assembly Assembly; AddRuoYiProjectModule(IServiceCollection)
 ├── Domain/                           # 聚合（EntityBase + IAggregateRoot + 行为/工厂）+ XxxEvent
 ├── Dtos/                             # Vo/Bo（模块私有契约，不进核心 Contracts）
 ├── Application/
@@ -282,13 +285,13 @@ modules/RuoYi.Modules.Project/
 └── Controllers/XxxController.cs      # 显式 R<T>；[OperLog]/[RepeatSubmit]/[RequirePermission] 来自 SharedKernel
 ```
 
-宿主接线（Api 与 JobWorker 各两处，共 4 行）：
+宿主接线（每个宿主：csproj 加 1 个 ProjectReference + 清单加 1 项 + 1 行装配调用；Api 另加 1 行 ApplicationPart）：
 
 ```csharp
-// 1) 模块清单（映射/调度/ApplicationPart 共用）
-private static readonly Assembly[] ModuleAssemblies = [DemoModule.Assembly, ProjectModule.Assembly];
+// 1) 模块清单（Program.cs 局部数组，映射/调度/ApplicationPart 共用）
+var moduleAssemblies = new[] { DemoModule.Assembly, ProjectModule.Assembly };
 // 2) 装配
-builder.Services.AddRuoYiProjectModule(builder.Configuration);
+builder.Services.AddRuoYiProjectModule();
 ```
 
 硬规则（沿用 DDD 方案并扩展到模块）：不变量只在领域行为/工厂；写命令必标 ITransactionalCommand；
@@ -296,27 +299,43 @@ builder.Services.AddRuoYiProjectModule(builder.Configuration);
 （文件下载动作返回 FileResult 除外）。
 **模块间通信只允许经 Contracts 集成事件（Mediator INotification），禁止跨模块直接引用、禁止直写他模块表。**
 
-## 6. 代码生成对齐（GenTemplates 产物改模块范式）
+命名与表结构约束（编译/门禁强制）：
 
-现状产物落入核心六程序集（`RuoYi.Domain/{{Module}}/...` 等 14 套），与模块范式冲突，必须同步改造：
+- 模块名（Pascal 化后）**不得与模块内任何实体类名相同**：根命名空间 `RuoYi.Modules.{Module}`
+  会与同名类型冲突（CS0118，命名空间优先于 using 解析）。如 Project 模块内聚合命名 ProjectTask 而非 Project。
+- 模块表必须含实体基类对应的**审计列全集**（create_by/create_dept/create_time/update_by/update_time；
+  含 del_flag 时实体继承 LogicalDeleteEntity）：映射门禁要求实体每个可写属性都有显式蛇形列名，
+  基类审计属性缺列即启动自检/门禁失败。
 
-| 现产物路径 | 新产物路径 |
+## 6. 代码生成对齐（GenTemplates 产物 = 模块范式）
+
+产物共 16 套：后端模块切片 11 份 + 前端 4 份 + 菜单 SQL 1 份。产物路径即模板字典键，随模型渲染展开：
+
+| 产物 | 路径 |
 |---|---|
-| RuoYi.Domain/{{Module}}/{{Class}}.cs | modules/RuoYi.Modules.{{Module}}/Domain/{{Class}}.cs |
-| RuoYi.Api.Contracts/Dtos/{{Module}}/{{Class}}Dtos.cs | modules/RuoYi.Modules.{{Module}}/Dtos/{{Class}}Dtos.cs |
-| RuoYi.Application/{{Module}}/Ports/I{{Class}}Repository.cs | modules/RuoYi.Modules.{{Module}}/Application/Ports/I{{Class}}Repository.cs |
-| RuoYi.Application/{{Module}}/{{Class}}Queries.cs / Commands.cs | modules/RuoYi.Modules.{{Module}}/Application/ 同名 |
-| RuoYi.Infrastructure/Persistence/Repositories/{{Class}}Repository.cs | modules/RuoYi.Modules.{{Module}}/Persistence/{{Class}}Repository.cs |
-| RuoYi.Infrastructure/.../EntityMappings.{{Module}}.tmp.cs | modules/RuoYi.Modules.{{Module}}/Persistence/{{Module}}EntityMappings.cs（贡献者形态） |
-| RuoYi.Infrastructure/ReadModels/{{Module}}/{{Class}}QueryHandlers.cs | modules/RuoYi.Modules.{{Module}}/ReadModels/{{Class}}QueryHandlers.cs |
-| RuoYi.Api/Controllers/{{Module}}/{{Class}}Controller.cs | modules/RuoYi.Modules.{{Module}}/Controllers/{{Class}}Controller.cs |
-| —（新增） | modules/RuoYi.Modules.{{Module}}/RuoYi.Modules.{{Module}}.csproj |
-| —（新增） | modules/RuoYi.Modules.{{Module}}/{{Module}}Module.cs（装配扩展骨架） |
-| frontend/…、sql/… | 不变 |
+| 实体 | modules/RuoYi.Modules.{{Module}}/Domain/{{Class}}.cs |
+| DTO（Vo/Bo） | modules/RuoYi.Modules.{{Module}}/Dtos/{{Class}}Dtos.cs |
+| 仓储端口 | modules/RuoYi.Modules.{{Module}}/Application/Ports/I{{Class}}Repository.cs |
+| Query / Command | modules/RuoYi.Modules.{{Module}}/Application/{{Class}}Queries.cs / {{Class}}Commands.cs |
+| 仓储实现 | modules/RuoYi.Modules.{{Module}}/Persistence/{{Class}}Repository.cs |
+| 实体映射 | modules/RuoYi.Modules.{{Module}}/Persistence/{{Module}}EntityMappings.cs（贡献者形态） |
+| 读侧 Handler | modules/RuoYi.Modules.{{Module}}/ReadModels/{{Class}}QueryHandlers.cs |
+| 控制器 | modules/RuoYi.Modules.{{Module}}/Controllers/{{Class}}Controller.cs |
+| 项目文件 | modules/RuoYi.Modules.{{Module}}/RuoYi.Modules.{{Module}}.csproj |
+| 装配扩展 | modules/RuoYi.Modules.{{Module}}/{{Module}}Module.cs |
+| 前端 / 菜单 SQL | frontend/src/api/…、frontend/src/views/…、sql/…（与源端路径一致） |
 
-配套改动：`GenCodeRenderer.ToModel` 的产物路径派生、模板内命名空间/using（原语与端口新位置）、
-生成器单元/集成测试断言。生成结果验收标准：**产物目录拷贝进 modules/ 后，宿主加 2 行接线即可编译运行**。
-模板渲染链路（PlaceholderTemplateRenderer）不动。
+配套改动：产物路径即模板字典键（随模型渲染展开，支持按类名/模块名命名）；模板内命名空间/using 对齐原语与端口新位置；
+`GenCodeRenderer.ToModel` 派生列分组（FormFields 去审计列与 version 列，保证工厂参数与 @last 尾逗号守卫正确）/
+主键/字典/控件开关/权限前缀/基类选择/字符串长度；生成器单元/集成测试断言同步。
+生成结果验收标准：**产物目录拷贝进 modules/ 后，宿主加引用与接线（清单 + 装配行 + ApplicationPart）即可编译运行**
+（S7 已以含 dept_id/user_id/version/del_flag 的全特征表演练验证：编译 0 错误、门禁全绿、路由按 R 包装契约响应）。
+
+渲染器能力（零第三方依赖）：`{{Path}}` 取值、`{{#each}}`/`{{#if}}`/`{{#unless}}` 嵌套、
+循环变量 `@index`/`@first`/`@last`；**不支持 `{{else}}`**——分支模板一律写成 if/unless 对。
+
+已知限制（源端模板遗留，后续迭代）：读侧查询暂为 EQ 语义（LIKE/BETWEEN 未实现）；
+前端 types/vue 模板的 `TsType`/`IsDateTime`/`HtmlTypeIs*` 字段尚未派生，前端表单/搜索控件生成后需人工补全。
 
 ## 7. 门禁改造（ArchTests）
 
@@ -324,7 +343,7 @@ builder.Services.AddRuoYiProjectModule(builder.Configuration);
 
 | 门禁 | 改动 |
 |---|---|
-| 程序集锚点 | Api 锚点 `typeof(TestDemoController)` → `typeof(AuthController)`；新增模块锚点 `typeof(DemoModule)` |
+| 程序集锚点 | Api 锚点 `typeof(AuthController)`；JobWorker 锚点 `Assembly.Load("RuoYi.JobWorker")`；模块程序集**运行时发现**——扫描 `modules/RuoYi.Modules.*/bin` 按程序集名加载（门禁不得编译期引用模块，否则裁剪契约"删引用后仍编译"不成立）；配套健全性门禁"宿主引用的模块必须被门禁发现"，防止空扫描假绿 |
 | 控制器动作必须显式返回R包装 | 现用 `Namespace == "RuoYi.Api.Controllers"` 精确匹配，Controllers/System 等子命名空间漏检；改为前缀匹配并覆盖模块控制器命名空间。**文件下载豁免**：14 个既有下载动作（11 个 Excel 导出/模板 + OSS download + Gen download/batchGenCode）返回 `Task<IActionResult>`/`FileContentResult`，属合法形态——豁免 `FileResult` 及其子类，其余动作仍强制 R<T> |
 | 共享内核不得依赖业务程序集 | 保留；包许可修订为 BCL + Mediator.Abstractions |
 | 契约层不得依赖基础设施程序集 | 保留（Quartz 已在禁止清单，D3 上移后自动受守） |

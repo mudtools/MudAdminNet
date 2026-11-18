@@ -4,7 +4,7 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System;
 using RuoYi.Application.System.Ports;
-using RuoYi.Domain.Common;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;

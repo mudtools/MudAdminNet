@@ -114,6 +114,8 @@ RuoYi.Net/
 │   │   └── Serialization/                #   System.Text.Json 管线（翻译/脱敏/大数/日期 Converter）
 │   ├── RuoYi.SharedKernel/               # R<T>/PageResult<T>/PageQuery/异常体系/错误码/自研工具集(hutool 替代)/常量
 │   └── RuoYi.Api.Contracts/              # 对应 ruoyi-api：跨模块契约接口 + DTO + LoginUser + 事件定义
+├── modules/
+│   └── RuoYi.Modules.Demo/               # 纵向切片演示模块（模块范式样板；扩展模块照此新建，见 module-refactor-plan §5）
 ├── workers/
 │   └── RuoYi.JobWorker/                  # Quartz 宿主（可独立部署，装 SourceGenerator）
 ├── tests/
@@ -127,6 +129,12 @@ RuoYi.Net/
 
 > 修订（2026-11-17）：读侧 QueryHandler 已下沉到 `Infrastructure/ReadModels`（方案 B），Application 只保留 Command + Query 定义；
 > 表示层过滤器/中间件/JSON 管线归 Api；Contracts 保持零基础设施包。细则与门禁见 `docs/layering-refactor-plan.md`。
+
+> 修订（2026-11-18，模块化重构）：新增 `modules/` 模块程序集层——Demo/TestDemo 全量收敛于 `RuoYi.Modules.Demo`，
+> 扩展模块（项目管理/费控）照模块范式新建（一个模块 = 一个程序集，只引用 SharedKernel/Contracts/Infrastructure）；
+> 领域原语与纯标记特性归 SharedKernel，跨切端口/调度编写抽象归 Contracts；核心程序集禁止引用模块。
+> 代码生成产物同步改模块范式（16 套：模块全切片 + csproj + 装配扩展 + 前端 + SQL），渲染器为自研
+> `PlaceholderTemplateRenderer`（零第三方依赖，非 Scriban）。细则见 `docs/module-refactor-plan.md`（最高优先）。
 
 ### 3.2 Mediator 使用约定
 
@@ -235,7 +243,7 @@ app.Run();
 | 第三方登录 | JustAuth 3.0.1 | AspNet.Security.OAuth.Providers + 自研 | state 缓存、/auth/binding、/auth/social/callback |
 | MQTT | mica-mqtt | MQTTnet 5.x | |
 | ES | Easy-Es 3.0.2 | Elastic.Clients.Elasticsearch | 源端默认关闭，按启用情况实施 |
-| 代码生成 | anyline + FreeMarker | FreeSql IDbFirst + Scriban | 模板改产 C#（Vue 模板保留） |
+| 代码生成 | anyline + FreeMarker | FreeSql IDbFirst + 自研 PlaceholderTemplateRenderer | 零模板引擎依赖；产物为模块范式 C# 全切片 + Vue 模板（module-refactor-plan §6） |
 | 规则编排 | LiteFlow | 责任链/Mediator Pipeline（工作流内） | 通用规则可选 RulesEngine |
 | IP 定位 | ip2region | IP2Region.Net | xdb 同源 |
 | 内部序列化 | Fory | MessagePack-CSharp / MemoryPack | Redis 值/内部传输 |

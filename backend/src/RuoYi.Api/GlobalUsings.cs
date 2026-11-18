@@ -7,3 +7,4 @@ global using RuoYi.Api.Contracts.Models;
 global using RuoYi.Infrastructure.Identity;
 global using RuoYi.SharedKernel.Constants;
 global using RuoYi.SharedKernel.Exceptions;
+global using RuoYi.SharedKernel.Web;

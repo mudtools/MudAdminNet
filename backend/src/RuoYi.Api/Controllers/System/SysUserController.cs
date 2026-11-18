@@ -7,7 +7,9 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Auth;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
@@ -42,7 +44,7 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
     /// <summary>导出用户（POST /system/user/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
     [RequirePermission("system:user:export")]
-    public async Task<IActionResult> Export([FromQuery] SysUserBo user,
+    public async Task<FileContentResult> Export([FromQuery] SysUserBo user,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         CancellationToken ct)
@@ -81,7 +83,7 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
 
     /// <summary>导出用户导入模板（POST /system/user/importTemplate；仅表头）</summary>
     [HttpPost("importTemplate")]
-    public async Task<IActionResult> ImportTemplate(CancellationToken ct)
+    public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
     {
         var content = await excelExporter.ExportAsync(Array.Empty<SysUserImportVo>(), "用户数据", ct);
         return Excel.ExcelFileResults.Xlsx(content, "用户数据模板");

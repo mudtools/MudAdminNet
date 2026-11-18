@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -35,7 +37,7 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
     /// <summary>导出登录日志（POST /monitor/loginInfo/export）</summary>
     [HttpPost("export")]
     [RequirePermission("monitor:logininfo:export")]
-    public async Task<IActionResult> Export([FromQuery] SysLoginInfoBo loginInfo,
+    public async Task<FileContentResult> Export([FromQuery] SysLoginInfoBo loginInfo,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         CancellationToken ct)

@@ -1,7 +1,7 @@
+using RuoYi.Api.Contracts.Scheduling;
 using System.Reflection;
 using Quartz;
 using RuoYi.Infrastructure.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Jobs;
 using RuoYi.Infrastructure.Scheduling.Semantics;
 
 namespace RuoYi.UnitTests;
@@ -148,24 +148,6 @@ public class SchedulingTests
     #endregion
 
     #region 执行器注册表（扫描 [JobExecutor]）
-
-    [Fact]
-    public void 注册表_扫描基础设施程序集得到全部9个执行器()
-    {
-        var registry = new JobExecutorRegistry([typeof(RuoYi.Infrastructure.Scheduling.Jobs.TestAnnoJobExecutor).Assembly]);
-        var names = registry.All.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
-
-        // 注册表保留 [JobExecutor] 原始大小写，仅查找时忽略大小写
-        Assert.Equal(9, names.Count);
-        Assert.Equal(
-            ["alipayBillTask", "summaryBillTask", "testBroadcastJob", "testClassJobExecutor",
-                "testJobExecutor", "testMapJobAnnotation", "testMapReduceAnnotation1",
-                "testStaticShardingJob", "wechatBillTask"],
-            names);
-        Assert.Contains(registry.All.Keys, k => k.Equals("alipayBillTask", StringComparison.OrdinalIgnoreCase));
-        Assert.True(registry.Resolve("testJobExecutor") is { JobType.Name: "TestAnnoJobExecutor" });
-        Assert.Null(registry.Resolve("not-exists"));
-    }
 
     [Fact]
     public void 注册表_名称冲突抛出异常()

@@ -46,6 +46,7 @@ public static partial class PlaceholderTemplateRenderer
     /// <summary>
     /// 展开 {{#each Path}}…{{/each}}：对每个元素以元素自身为上下文递归渲染（
     /// 这样循环体内可再嵌套 if/each，且占位符 this.* 指向当前元素）。
+    /// 上下文附带 @index/@first/@last 循环变量（参数列表尾逗号守卫等需要）。
     /// </summary>
     private static string ExpandEach(string body, object model, string path)
     {
@@ -54,18 +55,30 @@ public static partial class PlaceholderTemplateRenderer
             return string.Empty;
         }
 
+        var elements = items.Cast<object?>().Where(i => i is not null).ToList();
         var builder = new StringBuilder();
-        foreach (var item in items)
+        for (var i = 0; i < elements.Count; i++)
         {
-            if (item is null)
-            {
-                continue;
-            }
-
-            builder.Append(RenderWithModel(body, item));
+            builder.Append(RenderWithModel(body, LoopContext(elements[i]!, i, elements.Count)));
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>循环元素上下文：元素属性 + @index/@first/@last（Resolve 走字典分支）</summary>
+    private static IDictionary<string, object?> LoopContext(object item, int index, int count)
+    {
+        var context = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["@index"] = index,
+            ["@first"] = index == 0,
+            ["@last"] = index == count - 1
+        };
+        foreach (var property in item.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            context[property.Name] = property.GetValue(item);
+        }
+        return context;
     }
 
     /// <summary>查找模板中第一个 {{#each|if|unless Path}}…{{/kind}} 块，返回块前后文本与内容。</summary>

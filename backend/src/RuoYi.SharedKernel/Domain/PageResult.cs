@@ -3,19 +3,13 @@ namespace RuoYi.SharedKernel.Domain;
 /// <summary>
 /// 表格分页数据对象，与源端 PageResult 契约对齐：total:long / rows:Collection&lt;T&gt;。
 /// </summary>
-public class PageResult<T>
+public class PageResult<T>(ICollection<T>? rows, long total)
 {
     /// <summary>总记录数</summary>
-    public long Total { get; set; }
+    public long Total { get; set; } = total;
 
     /// <summary>列表数据（序列化字段名 rows）</summary>
-    public ICollection<T> Rows { get; set; }
-
-    public PageResult(ICollection<T>? rows, long total)
-    {
-        Rows = rows ?? [];
-        Total = total;
-    }
+    public ICollection<T> Rows { get; set; } = rows ?? [];
 
     private PageResult() : this([], 0) { }
 

@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Scheduling;
 namespace RuoYi.Infrastructure.Scheduling;
 
 /// <summary>

@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Scheduling;
 namespace RuoYi.Api.Contracts.Scheduling;
 
 /// <summary>执行器注册表端口（只读视图：name → 执行器类型 + 元数据；实现由基础设施层扫描 [JobExecutor]）</summary>

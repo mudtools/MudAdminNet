@@ -47,6 +47,12 @@ RuoYi.Api ──────────► RuoYi.Application ──► RuoYi.Do
 
 ## 3. 各层职责与文件归属（模板）
 
+> 修订（2026-11-18，模块化重构）：本节模板仅适用于**核心程序集内的标准系统模块**。
+> 新增扩展模块（项目管理/费控等）一律按 `module-refactor-plan.md` §5 的**模块程序集范式**（纵向切片，
+> `modules/RuoYi.Modules.{Module}/` 内含全部层次），不再往核心六程序集加文件。
+> 领域原语已迁 `SharedKernel/Domain`（不再在 `Domain/Common`）；`IUnitOfWork` 已迁 `Contracts/Persistence`；
+> Excel/通知端口与 `ITransactionalCommand` 已迁 Contracts（见 module-refactor-plan §4.2）。
+
 | 关注点 | 归属 | 目录示例 |
 |---|---|---|
 | 端口（缓存/锁/原子脚本/当前用户/客户端信息/翻译/令牌/认证策略/密码/数据范围） | Contracts | `Caching/`、`Context/`、`Security/`、`Auth/` |
@@ -178,6 +184,10 @@ dotnet test tests\RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 
 ## 11. 持久化边界与拆分就绪（2026-11-17）
 
+> 修订（2026-11-18）：实体映射改**贡献点扫描**——核心系统保留 partial 块，模块在自身程序集实现
+> `IEntityMappingContributor`；`ConfigureEntityMappings(fsql, params Assembly[] moduleAssemblies)`
+> 先核心块、再模块贡献者、最后统一 Validate 自检（细则见 module-refactor-plan §3 D6）。
+
 当前保持单 `RuoYi.Infrastructure`，但把 `Persistence/` 当作"预备项目"治理，不做提前拆分：
 
 - **边界**：`Persistence/*` 只能依赖 Domain/Contracts/SharedKernel/FreeSql，不得依赖 `Identity`、`Notifications`、
@@ -203,6 +213,9 @@ dotnet test tests\RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
    （当读侧要换成 ES/Dapper 等异构实现时选它）。
 
 ## 12. 后续模块迁移检查表（复制到每个模块的 PR）
+
+> 修订（2026-11-18）：本检查表适用于核心程序集内的标准系统模块迁移；扩展模块检查表见
+> module-refactor-plan §5（模块范式）与 §7（模块边界门禁）。
 
 - [ ] DTO 在 `Contracts/Dtos/{Module}`，Controller 不返回 Application/Infrastructure 类型
 - [ ] Command 定义与 Handler 在 `Application/{Module}`，Handler 只依赖端口

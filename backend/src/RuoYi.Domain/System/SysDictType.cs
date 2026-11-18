@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using RuoYi.Domain.Common;
+using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Domain.System;
 

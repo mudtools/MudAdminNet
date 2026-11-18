@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
@@ -35,7 +37,7 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     /// <summary>导出字典数据（POST /system/dict/data/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:dict:export")]
-    public async Task<IActionResult> Export([FromQuery] int? dictSort, [FromQuery] string? dictLabel,
+    public async Task<FileContentResult> Export([FromQuery] int? dictSort, [FromQuery] string? dictLabel,
         [FromQuery] string? dictType, CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysDictDataExportQuery(dictSort, dictLabel, dictType), ct);

@@ -65,35 +65,43 @@ public class GenTemplateTests
         Assert.Equal("Y|||Z", PlaceholderTemplateRenderer.Render(template, model));
     }
 
-    /// <summary>模板库应覆盖 DDD 全层（Domain/Contracts/Application/Infrastructure/Api）与前端、菜单 SQL 产物</summary>
+    /// <summary>模板库应覆盖模块范式全切片（Domain/Dtos/Application/Persistence/ReadModels/Controllers + csproj/装配）与前端、菜单 SQL</summary>
     [Fact]
-    public void 模板库应覆盖DDD全层与前端产物路径()
+    public void 模板库应覆盖模块范式与前端产物路径()
     {
         var keys = GenTemplates.All.Keys.ToList();
 
-        Assert.Equal(14, keys.Count);
-        Assert.Contains(keys, k => k == "RuoYi.Domain/{{Model.ModuleNamePascal}}/{{Model.ClassName}}.cs");
-        Assert.Contains(keys, k => k.StartsWith("RuoYi.Application/", StringComparison.Ordinal));
-        Assert.Contains(keys, k => k.StartsWith("RuoYi.Infrastructure/", StringComparison.Ordinal));
-        Assert.Contains(keys, k => k.StartsWith("RuoYi.Api/Controllers/", StringComparison.Ordinal));
+        Assert.Equal(16, keys.Count);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Domain/{{Model.ClassName}}.cs", keys);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Dtos/{{Model.ClassName}}Dtos.cs", keys);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Application/Ports/I{{Model.ClassName}}Repository.cs", keys);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Persistence/{{Model.ClassName}}Repository.cs", keys);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Persistence/{{Model.ModuleNamePascal}}EntityMappings.cs", keys);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs", keys);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Controllers/{{Model.ClassName}}Controller.cs", keys);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/RuoYi.Modules.{{Model.ModuleNamePascal}}.csproj", keys);
+        Assert.Contains("modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/{{Model.ModuleNamePascal}}Module.cs", keys);
         Assert.Contains(keys, k => k.StartsWith("frontend/src/views/", StringComparison.Ordinal));
         Assert.Contains(keys, k => k.StartsWith("sql/", StringComparison.Ordinal));
+        Assert.DoesNotContain(keys, k => k.StartsWith("RuoYi.", StringComparison.Ordinal));
     }
 
-    /// <summary>全模板渲染：产物路径按模型展开、覆盖后端四层 + 前端 + SQL 共 14 份</summary>
+    /// <summary>全模板渲染：产物路径按模型展开、覆盖模块全切片 + 前端 + SQL 共 16 份</summary>
     [Fact]
-    public void 全模板渲染应生成14份产物且路径按模型展开()
+    public void 全模板渲染应生成16份产物且路径按模型展开()
     {
         var table = GenTable.FromDbTable("sys_user_role", "用户角色关联", "admin");
         table.SetColumns([GenTableColumn.FromDbColumn("id", "主键", "bigint", true, true, true, 1)]);
 
         var rendered = new GenCodeRenderer().RenderAll(table);
 
-        Assert.Equal(14, rendered.Count);
-        Assert.Contains("RuoYi.Domain/System/UserRole.cs", rendered.Keys);
-        Assert.Contains("RuoYi.Application/System/UserRoleQueries.cs", rendered.Keys);
-        Assert.Contains("RuoYi.Infrastructure/ReadModels/System/UserRoleQueryHandlers.cs", rendered.Keys);
-        Assert.Contains("RuoYi.Api/Controllers/System/UserRoleController.cs", rendered.Keys);
+        Assert.Equal(16, rendered.Count);
+        Assert.Contains("modules/RuoYi.Modules.System/Domain/UserRole.cs", rendered.Keys);
+        Assert.Contains("modules/RuoYi.Modules.System/Application/UserRoleQueries.cs", rendered.Keys);
+        Assert.Contains("modules/RuoYi.Modules.System/ReadModels/UserRoleQueryHandlers.cs", rendered.Keys);
+        Assert.Contains("modules/RuoYi.Modules.System/Controllers/UserRoleController.cs", rendered.Keys);
+        Assert.Contains("modules/RuoYi.Modules.System/RuoYi.Modules.System.csproj", rendered.Keys);
+        Assert.Contains("modules/RuoYi.Modules.System/SystemModule.cs", rendered.Keys);
         Assert.Contains("frontend/src/api/system/userRole/index.ts", rendered.Keys);
         Assert.Contains("frontend/src/views/system/userRole/index.vue", rendered.Keys);
         Assert.Contains("sql/userRoleMenu.sql", rendered.Keys);
@@ -111,13 +119,13 @@ public class GenTemplateTests
         ]);
 
         var rendered = new GenCodeRenderer().RenderAll(table);
-        Assert.Equal(14, rendered.Count);
-        var entity = rendered["RuoYi.Domain/System/Order.cs"];
+        Assert.Equal(16, rendered.Count);
+        var entity = rendered["modules/RuoYi.Modules.System/Domain/Order.cs"];
 
         Assert.Contains("class Order", entity);
         Assert.Contains("public long? OrderId", entity);
         Assert.Contains("public string OrderNo", entity);
-        Assert.Contains("namespace RuoYi.Domain.System;", entity);
+        Assert.Contains("namespace RuoYi.Modules.System.Domain;", entity);
         Assert.Contains("/// <summary>订单号</summary>", entity);
     }
 
@@ -137,7 +145,7 @@ public class GenTemplateTests
 
         var renderer = new GenCodeRenderer();
         var model = renderer.ToModel(table);
-        var entity = renderer.RenderAll(table)["RuoYi.Domain/System/Order.cs"];
+        var entity = renderer.RenderAll(table)["modules/RuoYi.Modules.System/Domain/Order.cs"];
 
         Assert.True(model.HasDelFlag);
         Assert.Equal("LogicalDeleteEntity", model.EntityBaseClass);
@@ -185,6 +193,82 @@ public class GenTemplateTests
         Assert.True(table.IsCrud);
     }
 
+    /// <summary>循环变量 @index/@last：参数列表尾逗号守卫依赖 @last 正确求值</summary>
+    [Fact]
+    public void 循环应支持index与last变量()
+    {
+        var model = new { Items = new[] { new { Name = "a" }, new { Name = "b" } } };
+
+        var result = PlaceholderTemplateRenderer.Render(
+            "{{#each Items}}{{@index}}:{{this.Name}}{{#unless @last}},{{/unless}}{{/each}}", model);
+
+        Assert.Equal("0:a,1:b", result);
+    }
+
+    /// <summary>审计列被手工标为插入列且排在末位时，工厂参数列表仍不得出现尾逗号（FormFields 去审计列）</summary>
+    [Fact]
+    public void 实体工厂参数列表不应有尾逗号()
+    {
+        var table = GenTable.FromDbTable("biz_order", "订单", "admin");
+        var createTime = GenTableColumn.FromDbColumn("create_time", "创建时间", "datetime", false, false, false, 4);
+        createTime.IsInsert = "1";
+        table.SetColumns(
+        [
+            GenTableColumn.FromDbColumn("order_id", "订单ID", "bigint", true, true, true, 1),
+            GenTableColumn.FromDbColumn("order_no", "订单号", "varchar(64)", false, false, true, 2),
+            GenTableColumn.FromDbColumn("remark", "备注", "varchar(500)", false, false, false, 3),
+            createTime
+        ]);
+
+        var entity = new GenCodeRenderer().RenderAll(table)["modules/RuoYi.Modules.System/Domain/Order.cs"];
+
+        Assert.Contains("Create(string orderNo, string remark)", entity);
+        Assert.Contains("UpdateDetails(string orderNo, string remark)", entity);
+        Assert.DoesNotContain(", )", entity);
+    }
+
+    /// <summary>映射产物应为贡献者形态（IEntityMappingContributor + EntityMappings.Map，字符串列按列类型声明长度）</summary>
+    [Fact]
+    public void 映射产物应为贡献者形态()
+    {
+        var table = GenTable.FromDbTable("biz_order", "订单", "admin");
+        table.SetColumns(
+        [
+            GenTableColumn.FromDbColumn("order_id", "订单ID", "bigint", true, true, true, 1),
+            GenTableColumn.FromDbColumn("order_no", "订单号", "varchar(64)", false, false, true, 2)
+        ]);
+
+        var mapping = new GenCodeRenderer().RenderAll(
+            table)["modules/RuoYi.Modules.System/Persistence/SystemEntityMappings.cs"];
+
+        Assert.Contains("class SystemEntityMappings : IEntityMappingContributor", mapping);
+        Assert.Contains("EntityMappings.Map<Order>(fsql, \"biz_order\", [\"DomainEvents\"]", mapping);
+        Assert.Contains(".Name(\"order_no\").IsNullable(false).StringLength(64)", mapping);
+        Assert.Contains(".IsPrimary(true).IsIdentity(false)", mapping);
+        Assert.DoesNotContain("\"Columns\"", mapping);
+    }
+
+    /// <summary>模块装配产物：csproj 仅引用横切三件 + 装配扩展注册仓储端口（宿主 2 行接线即可运行）</summary>
+    [Fact]
+    public void 模块装配产物应含项目文件与装配扩展()
+    {
+        var table = GenTable.FromDbTable("sys_user_role", "用户角色关联", "admin");
+        table.SetColumns([GenTableColumn.FromDbColumn("id", "主键", "bigint", true, true, true, 1)]);
+
+        var rendered = new GenCodeRenderer().RenderAll(table);
+        var csproj = rendered["modules/RuoYi.Modules.System/RuoYi.Modules.System.csproj"];
+        var module = rendered["modules/RuoYi.Modules.System/SystemModule.cs"];
+
+        Assert.Contains("<FrameworkReference Include=\"Microsoft.AspNetCore.App\" />", csproj);
+        Assert.Contains("RuoYi.SharedKernel.csproj", csproj);
+        Assert.Contains("RuoYi.Api.Contracts.csproj", csproj);
+        Assert.Contains("RuoYi.Infrastructure.csproj", csproj);
+        Assert.DoesNotContain("RuoYi.Domain.csproj", csproj);
+        Assert.Contains("public static class SystemModule", module);
+        Assert.Contains("AddRuoYiSystemModule(this IServiceCollection services)", module);
+        Assert.Contains("services.AddScoped<IUserRoleRepository, UserRoleRepository>();", module);
+    }
+
     /// <summary>契约辅助：getDataNames 单数据源固定返回主库 master（源 DataBaseHelper.getDataSourceNameList）</summary>
     [Fact]
     public async Task 数据源名称Handler应返回主库master()
@@ -194,5 +278,56 @@ public class GenTemplateTests
         var result = await handler.Handle(new GetGenDataNamesQuery(), CancellationToken.None);
 
         Assert.Equal(new[] { "master" }, result);
+    }
+
+    /// <summary>
+    /// 产物编译契约（S7 落地演练回归）：Bo 含主键且不含 version；工厂/行为方法参数与调用点一致；
+    /// Query 记录参数 Pascal 命名与 Handler 对齐；主键可空取值用 !.Value；version 不进通用 Set 循环。
+    /// </summary>
+    [Fact]
+    public void 生成产物应满足编译契约()
+    {
+        var table = GenTable.FromDbTable("biz_order", "订单", "admin");
+        table.SetColumns(
+        [
+            GenTableColumn.FromDbColumn("order_id", "主键", "bigint", true, false, true, 1),
+            GenTableColumn.FromDbColumn("order_no", "订单号", "varchar(64)", false, false, true, 2),
+            GenTableColumn.FromDbColumn("dept_id", "部门", "bigint", false, false, false, 3),
+            GenTableColumn.FromDbColumn("user_id", "用户", "bigint", false, false, false, 4),
+            GenTableColumn.FromDbColumn("version", "版本", "int", false, false, false, 5),
+            GenTableColumn.FromDbColumn("del_flag", "删除标志", "char(1)", false, false, false, 6),
+            GenTableColumn.FromDbColumn("create_by", "创建者", "bigint", false, false, false, 7),
+            GenTableColumn.FromDbColumn("create_dept", "创建部门", "bigint", false, false, false, 8),
+            GenTableColumn.FromDbColumn("create_time", "创建时间", "datetime", false, false, false, 9),
+            GenTableColumn.FromDbColumn("update_by", "更新者", "bigint", false, false, false, 10),
+            GenTableColumn.FromDbColumn("update_time", "更新时间", "datetime", false, false, false, 11)
+        ]);
+
+        var rendered = new GenCodeRenderer().RenderAll(table);
+        var dtos = rendered["modules/RuoYi.Modules.System/Dtos/OrderDtos.cs"];
+        var commands = rendered["modules/RuoYi.Modules.System/Application/OrderCommands.cs"];
+        var queries = rendered["modules/RuoYi.Modules.System/Application/OrderQueries.cs"];
+        var repository = rendered["modules/RuoYi.Modules.System/Persistence/OrderRepository.cs"];
+        var entity = rendered["modules/RuoYi.Modules.System/Domain/Order.cs"];
+
+        var bo = dtos[(dtos.IndexOf("public class OrderBo", StringComparison.Ordinal))..];
+        Assert.Contains("public long? OrderId { get; set; }", bo);
+        Assert.DoesNotContain("Version", bo);
+
+        Assert.Contains("Order.Create(bo.OrderNo, bo.DeptId, bo.UserId)", commands);
+        Assert.Contains("entity.UpdateDetails(bo.OrderNo, bo.DeptId, bo.UserId)", commands);
+        Assert.Contains("return entity.OrderId!.Value;", commands);
+
+        Assert.Contains("long? DeptId", queries);
+        Assert.Contains("long? Version", queries);
+
+        Assert.Contains("public long? Version { get; set; }", entity);
+        Assert.Contains("Create(string orderNo, long? deptId, long? userId)", entity);
+
+        Assert.DoesNotContain("update.Set(a => a.Version, entity.Version)", repository);
+        Assert.DoesNotContain("(int?)", repository);
+        Assert.Contains("update.Set(a => a.Version, nextVersion)", repository);
+        Assert.Contains("idArray.Contains(a.OrderId!.Value)", repository);
+        Assert.Contains("IsVisibleAsync(entity.OrderId!.Value, ct)", repository);
     }
 }

@@ -21,6 +21,12 @@
 
 ### 2.1 新增领域原语（`RuoYi.Domain/Common`）
 
+> 修订（2026-11-18，模块化重构）：下列原语已整体迁至 **`RuoYi.SharedKernel/Domain`**
+> （命名空间 `RuoYi.SharedKernel.Domain`；`DomainException` 归 `RuoYi.SharedKernel.Exceptions`），
+> 使模块实体继承原语时不必引用含系统聚合的 RuoYi.Domain。类型职责不变，见 module-refactor-plan §3 D1。
+> 另：`IUnitOfWork` 已迁 `Api.Contracts/Persistence`；模块领域事件消费者放模块自身 `Notifications/`，
+> 模块不直写系统审计表（Demo 消费者改写为经 IPublisher 发 Contracts `OperLogEvent`，由系统侧 Handler 落库）。
+
 | 类型 | 作用 |
 |---|---|
 | `IDomainEvent : INotification` | 领域事件标记。允许 Domain 依赖 `Mediator.Abstractions`（纯抽象），换取"聚合直接 raise、无需适配器"的低成本 |

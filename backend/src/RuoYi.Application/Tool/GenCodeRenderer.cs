@@ -32,6 +32,7 @@ public sealed record GenTemplateModel(
     IReadOnlyList<GenTemplateColumn> Columns,       // 全列（按 Sort 升序）
     IReadOnlyList<GenTemplateColumn> ListColumns,   // 列表展示列（isList=1）
     IReadOnlyList<GenTemplateColumn> FormColumns,   // 表单列（isInsert 或 isEdit）
+    IReadOnlyList<GenTemplateColumn> FormFields,    // 表单业务列（去审计列；参数列表渲染用，@last 尾逗号守卫才正确）
     IReadOnlyList<GenTemplateColumn> QueryColumns,  // 查询列（isQuery=1）
     string Dicts,               // 字典表达式（带引号逗号分隔，供前端 import 使用）
     bool NeedDict,              // 是否引用字典
@@ -62,9 +63,12 @@ public sealed record GenTemplateColumn(
     bool IsList,                // 是否列表字段
     bool IsQuery,               // 是否查询字段
     bool IsAudit,               // 是否审计/基类列（create_*/update_*/del_flag，实体内不重复声明）
+    bool IsVersion,             // 是否乐观锁版本列（更新走 CAS，不进通用 Set 循环）
     string QueryType,           // 查询方式（EQ/LIKE/BETWEEN）
     string HtmlType,            // 显示类型（input/select/radio/datetime/...）
-    string DictType);           // 字典类型（空串表示无字典）
+    string DictType,            // 字典类型（空串表示无字典）
+    bool IsString,              // 是否字符串类型（映射是否声明 StringLength）
+    int StringLength);          // 字符串长度（列类型解析，缺省 255）
 
 /// <summary>
 /// 代码生成渲染服务（对应源 VelocityUtils.prepareContext + generateCode）：
@@ -102,9 +106,12 @@ public sealed class GenCodeRenderer
                 IsList: c.IsList == "1",
                 IsQuery: c.IsQuery == "1",
                 IsAudit: IsAuditColumn(c.ColumnName),
+                IsVersion: string.Equals(c.ColumnName, "version", StringComparison.OrdinalIgnoreCase),
                 QueryType: c.QueryType ?? "EQ",
                 HtmlType: c.HtmlType ?? "input",
-                DictType: c.DictType ?? string.Empty))
+                DictType: c.DictType ?? string.Empty,
+                IsString: (c.JavaType ?? "string") == "string",
+                StringLength: ParseStringLength(c.ColumnType)))
             .ToList();
 
         var options = ParseOptions(table.Options);
@@ -143,6 +150,7 @@ public sealed class GenCodeRenderer
             Columns: columns,
             ListColumns: columns.Where(c => c.IsList).ToList(),
             FormColumns: columns.Where(c => c.IsInsert || c.IsEdit).ToList(),
+            FormFields: columns.Where(c => (c.IsInsert || c.IsEdit) && !c.IsAudit && !c.IsVersion).ToList(),
             QueryColumns: columns.Where(c => c.IsQuery).ToList(),
             Dicts: string.Join(", ", dicts),
             NeedDict: dicts.Count > 0,
@@ -225,6 +233,22 @@ public sealed class GenCodeRenderer
     /// <summary>首字母大写（源 StringUtils.capitalize）</summary>
     private static string Capitalize(string? value)
         => string.IsNullOrEmpty(value) ? string.Empty : char.ToUpperInvariant(value[0]) + value[1..];
+
+    /// <summary>字符串列长度（varchar(64) → 64；无法解析缺省 255）</summary>
+    private static int ParseStringLength(string? columnType)
+    {
+        if (columnType is not null)
+        {
+            var open = columnType.IndexOf('(');
+            var close = columnType.IndexOf(')');
+            if (open >= 0 && close > open
+                && int.TryParse(columnType[(open + 1)..close], out var length) && length > 0)
+            {
+                return length;
+            }
+        }
+        return 255;
+    }
 
     /// <summary>包前缀（源 TemplateEngineUtils.getPackagePrefix：去掉最后一段）</summary>
     private static string GetPackagePrefix(string? packageName)

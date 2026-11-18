@@ -1,14 +1,17 @@
 using System.Reflection;
 using Mediator;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
 using NetArchTest.Rules;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
 
 namespace RuoYi.ArchTests;
 
 /// <summary>
-/// 依赖门禁（方案 B，docs/layering-refactor-plan.md §6）：
+/// 依赖门禁（方案 B，docs/layering-refactor-plan.md §6 + module-refactor-plan.md §7）：
 /// LayeringTests 只守 RuoYi.* 命名空间方向，本类补充"第三方程序集 + 实现归属"约束，
-/// 防止 ORM/Redis/Web 类型重新渗入内层，以及读侧实现回流到应用层。
+/// 防止 ORM/Redis/Web 类型重新渗入内层，以及读侧实现回流到应用层，并强制模块边界。
 /// </summary>
 public class DependencyTests
 {
@@ -17,7 +20,63 @@ public class DependencyTests
     private static readonly Assembly Infrastructure = typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly;
     private static readonly Assembly Domain = typeof(RuoYi.Domain.System.SysUser).Assembly;
     private static readonly Assembly SharedKernel = typeof(RuoYi.SharedKernel.Domain.R<>).Assembly;
-    private static readonly Assembly Api = typeof(RuoYi.Api.Controllers.TestDemoController).Assembly;
+    private static readonly Assembly Api = typeof(RuoYi.Api.Controllers.AuthController).Assembly;
+    private static readonly Assembly JobWorker = Assembly.Load("RuoYi.JobWorker");
+
+    /// <summary>
+    /// 模块程序集运行时发现（而非编译期引用）：裁剪契约（module-refactor-plan.md §1.2）要求
+    /// 删除宿主模块引用后解决方案与门禁仍编译全绿，故门禁不得硬依赖任何模块；
+    /// 模块被裁剪且产物清除后，发现集为空，模块门禁自动退化为仅守核心。
+    /// </summary>
+    private static readonly Assembly[] ModuleAssemblies = DiscoverModules();
+
+    private static Assembly[] DiscoverModules()
+    {
+        // bin/Debug/net10.0/ 向上 5 级 = backend/
+        var backendRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var modulesRoot = Path.Combine(backendRoot, "modules");
+        if (!Directory.Exists(modulesRoot))
+        {
+            return [];
+        }
+
+        var modules = new List<Assembly>();
+        foreach (var dir in Directory.GetDirectories(modulesRoot, "RuoYi.Modules.*"))
+        {
+            var name = Path.GetFileName(dir);
+            var bin = Path.Combine(dir, "bin");
+            if (!Directory.Exists(bin))
+            {
+                continue;
+            }
+
+            var path = Directory.GetFiles(bin, name + ".dll", SearchOption.AllDirectories)
+                .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}ref{Path.DirectorySeparatorChar}"))
+                .OrderBy(p => p.Contains("Release") ? 1 : 0)
+                .FirstOrDefault();
+            if (path is not null)
+            {
+                modules.Add(Assembly.LoadFrom(path));
+            }
+        }
+        return modules.ToArray();
+    }
+
+    /// <summary>发现机制自检：宿主编译期引用的模块必须被门禁发现（防止探测路径失效导致门禁空转）</summary>
+    [Fact]
+    public void 宿主引用的模块必须被门禁发现()
+    {
+        var referenced = new[] { Api, JobWorker }
+            .SelectMany(a => a.GetReferencedAssemblies())
+            .Where(n => n.Name is not null && n.Name.StartsWith("RuoYi.Modules.", StringComparison.Ordinal))
+            .Select(n => n.Name!)
+            .Distinct()
+            .ToList();
+        var discovered = ModuleAssemblies.Select(a => a.GetName().Name).ToHashSet();
+
+        var missing = referenced.Where(n => !discovered.Contains(n)).ToList();
+        Assert.Empty(missing);
+    }
 
     /// <summary>契约层：只允许纯抽象包（Mediator.Abstractions），不得出现任何基础设施实现包</summary>
     [Fact]
@@ -95,12 +154,12 @@ public class DependencyTests
 
     /// <summary>
     /// 端口归属：仓储/读模型端口必须定义在应用层（Clean Architecture 端口/适配器），
-    /// Domain 只保留实体、值对象、领域行为与领域事件。
+    /// Domain 只保留实体、值对象、领域行为与领域事件。模块 Domain 命名空间同样适用。
     /// </summary>
     [Fact]
     public void 领域层不得包含仓储与读模型端口()
     {
-        var offenders = Domain.GetTypes()
+        var offenders = DomainEntitiesAndEvents()
             .Where(t => t.IsInterface && t.Name.StartsWith('I'))
             .Where(t => t.Name.EndsWith("Repository", StringComparison.Ordinal)
                         || t.Name.EndsWith("Reader", StringComparison.Ordinal)
@@ -137,6 +196,33 @@ public class DependencyTests
         Assert.Empty(missing);
     }
 
+    /// <summary>模块变体：模块内 *Repository 端口必须位于模块 Application 命名空间且有同模块实现</summary>
+    [Fact]
+    public void 模块仓储端口必须定义在模块应用层并有同模块实现()
+    {
+        foreach (var module in ModuleAssemblies)
+        {
+            var root = module.GetName().Name!;
+            var ports = module.GetTypes()
+                .Where(t => t.IsInterface && t.Name.EndsWith("Repository", StringComparison.Ordinal))
+                .ToList();
+
+            var misplaced = ports.Where(p => p.Namespace is null
+                                             || !p.Namespace.StartsWith(root + ".Application", StringComparison.Ordinal))
+                .Select(p => p.FullName)
+                .ToList();
+            Assert.Empty(misplaced);
+
+            var implementations = module.GetTypes()
+                .Where(t => t is { IsClass: true, IsAbstract: false })
+                .ToList();
+            var missing = ports.Where(port => !implementations.Any(impl => port.IsAssignableFrom(impl)))
+                .Select(p => $"{root}: {p.Name}")
+                .ToList();
+            Assert.Empty(missing);
+        }
+    }
+
     /// <summary>领域层：不得依赖技术实现库（加密/ID 生成/数据访问）</summary>
     [Fact]
     public void 领域层不得依赖技术实现库()
@@ -149,26 +235,26 @@ public class DependencyTests
         Assert.True(result.IsSuccessful, Describe(result));
     }
 
-    /// <summary>聚合根必须继承 EntityBase（获得领域事件收集能力）</summary>
+    /// <summary>聚合根必须继承 EntityBase（获得领域事件收集能力）；扫描 Domain + 全部模块</summary>
     [Fact]
     public void 聚合根必须继承实体基类()
     {
-        var offenders = Domain.GetTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(RuoYi.Domain.Common.IAggregateRoot).IsAssignableFrom(t))
-            .Where(t => !typeof(RuoYi.Domain.Common.EntityBase).IsAssignableFrom(t))
+        var offenders = DomainEntitiesAndEvents()
+            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(RuoYi.SharedKernel.Domain.IAggregateRoot).IsAssignableFrom(t))
+            .Where(t => !typeof(RuoYi.SharedKernel.Domain.EntityBase).IsAssignableFrom(t))
             .Select(t => t.FullName)
             .ToList();
 
         Assert.Empty(offenders);
     }
 
-    /// <summary>领域事件命名约定：以 Event 结尾（便于识别与消费者检索）</summary>
+    /// <summary>领域事件命名约定：以 Event 结尾（便于识别与消费者检索）；扫描 Domain + 全部模块</summary>
     [Fact]
     public void 领域事件命名应以Event结尾()
     {
-        var offenders = Domain.GetTypes()
+        var offenders = DomainEntitiesAndEvents()
             .Where(t => t is { IsClass: true, IsAbstract: false }
-                        && typeof(RuoYi.Domain.Common.IDomainEvent).IsAssignableFrom(t))
+                        && typeof(RuoYi.SharedKernel.Domain.IDomainEvent).IsAssignableFrom(t))
             .Where(t => !t.Name.EndsWith("Event", StringComparison.Ordinal))
             .Select(t => t.FullName)
             .ToList();
@@ -176,20 +262,20 @@ public class DependencyTests
         Assert.Empty(offenders);
     }
 
-    /// <summary>每个领域事件必须有消费者（避免"僵尸事件"与 MSG0005 告警）</summary>
+    /// <summary>每个领域事件必须有消费者（避免"僵尸事件"与 MSG0005 告警）；事件与消费者均含模块</summary>
     [Fact]
     public void 每个领域事件必须有消费者()
     {
-        var events = Domain.GetTypes()
+        var events = DomainEntitiesAndEvents()
             .Where(t => t is { IsClass: true, IsAbstract: false }
-                        && typeof(RuoYi.Domain.Common.IDomainEvent).IsAssignableFrom(t))
+                        && typeof(RuoYi.SharedKernel.Domain.IDomainEvent).IsAssignableFrom(t))
             .ToList();
         if (events.Count == 0)
         {
             return;
         }
 
-        var handled = new[] { Infrastructure, Api }
+        var handled = new[] { Infrastructure, Api }.Concat(ModuleAssemblies)
             .SelectMany(assembly => assembly.GetTypes())
             .SelectMany(type => type.GetInterfaces())
             .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(Mediator.INotificationHandler<>))
@@ -222,30 +308,21 @@ public class DependencyTests
     }
 
     /// <summary>
-    /// 实体映射完整性：Domain 中的每个持久化实体都必须在 EntityMappings 中显式配置，
+    /// 实体映射完整性：Domain 与模块中的每个持久化实体都必须经映射贡献点显式配置，
     /// 避免"新增实体忘记配置映射"退化为隐式推断（表名/列名/主键错配）。
     /// </summary>
     [Fact]
     public void 所有领域实体必须显式配置映射()
     {
-        // ConfiguredTypes 在首次构建映射后填充；这里显式构建一次，避免测试执行顺序依赖
-        new FreeSql.FreeSqlBuilder()
-            .UseConnectionString(FreeSql.DataType.MySql,
-                "Server=127.0.0.1;Port=3306;Database=ruoyi;Uid=root;Pwd=root;")
-            .UseAutoSyncStructure(false)
-            .Build()
-            .ConfigureEntityMappings();
+        BuildMappedFreeSql();
 
-        var configured = RuoYi.Infrastructure.Persistence.EntityMappings.EntityMappings.ConfiguredTypes.ToHashSet();
+        var configured = EntityMappings.ConfiguredTypes.ToHashSet();
 
-        var domainEntities = Domain.GetTypes()
+        var domainEntities = DomainEntitiesAndEvents()
             .Where(t => t is { IsClass: true, IsAbstract: false })
             // 排除编译器生成的闭包/匿名类型（<>c、<>c__DisplayClass 等）：它们不是实体
             .Where(t => t.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is null)
-            .Where(t => t.Namespace is not null
-                        && t.Namespace.StartsWith("RuoYi.Domain.", StringComparison.Ordinal)
-                        && !t.Namespace.StartsWith("RuoYi.Domain.Common", StringComparison.Ordinal))
-            .Where(t => !typeof(RuoYi.Domain.Common.IDomainEvent).IsAssignableFrom(t))
+            .Where(t => !typeof(RuoYi.SharedKernel.Domain.IDomainEvent).IsAssignableFrom(t))
             .ToList();
 
         var missing = domainEntities.Where(e => !configured.Contains(e)).Select(e => e.Name).ToList();
@@ -258,14 +335,9 @@ public class DependencyTests
     [Fact]
     public void 实体映射必须声明表名主键与列名()
     {
-        var fsql = new FreeSql.FreeSqlBuilder()
-            .UseConnectionString(FreeSql.DataType.MySql,
-                "Server=127.0.0.1;Port=3306;Database=ruoyi;Uid=root;Pwd=root;")
-            .UseAutoSyncStructure(false)
-            .Build()
-            .ConfigureEntityMappings();
+        var fsql = BuildMappedFreeSql();
 
-        foreach (var type in RuoYi.Infrastructure.Persistence.EntityMappings.EntityMappings.ConfiguredTypes)
+        foreach (var type in EntityMappings.ConfiguredTypes)
         {
             var table = fsql.CodeFirst.GetTableByEntity(type);
             Assert.NotNull(table);
@@ -285,7 +357,9 @@ public class DependencyTests
     [Fact]
     public void 映射忽略属性必须有效()
     {
-        foreach (var (type, ignored) in RuoYi.Infrastructure.Persistence.EntityMappings.EntityMappings.IgnoredProperties)
+        BuildMappedFreeSql();
+
+        foreach (var (type, ignored) in EntityMappings.IgnoredProperties)
         {
             foreach (var name in ignored)
             {
@@ -303,7 +377,9 @@ public class DependencyTests
     [Fact]
     public void 映射类型的计算属性必须显式忽略()
     {
-        foreach (var (type, ignored) in RuoYi.Infrastructure.Persistence.EntityMappings.EntityMappings.IgnoredProperties)
+        BuildMappedFreeSql();
+
+        foreach (var (type, ignored) in EntityMappings.IgnoredProperties)
         {
             var computed = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.CanRead && !p.CanWrite)
@@ -340,39 +416,146 @@ public class DependencyTests
         Assert.True(result.IsSuccessful, Describe(result));
     }
 
-    /// <summary>宿主层：控制器不得直接使用 ORM（查询/写入必须走 Command/Query）</summary>
+    /// <summary>共享内核：标记特性/领域原语归队后仍保持零 Web 框架依赖（MVC 件禁止渗入）</summary>
     [Fact]
-    public void 控制器不得依赖FreeSql()
+    public void 共享内核不得依赖Web框架()
     {
-        var result = Types.InAssembly(Api)
-            .That().ResideInNamespace("RuoYi.Api.Controllers")
+        var result = Types.InAssembly(SharedKernel)
             .ShouldNot()
-            .HaveDependencyOnAny("FreeSql", "RuoYi.Infrastructure")
+            .HaveDependencyOnAny("Microsoft.AspNetCore")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));
     }
 
+    /// <summary>核心程序集（宿主除外）不得依赖任何模块：模块是最外层叶子，核心对模块编译期不可见</summary>
+    [Fact]
+    public void 核心程序集不得依赖模块()
+    {
+        foreach (var core in new[] { Contracts, Application, Infrastructure, Domain, SharedKernel })
+        {
+            var result = Types.InAssembly(core)
+                .ShouldNot()
+                .HaveDependencyOnAny("RuoYi.Modules")
+                .GetResult();
+
+            Assert.True(result.IsSuccessful, $"{core.GetName().Name}: {Describe(result)}");
+        }
+    }
+
     /// <summary>
-    /// 宿主层：所有 Controller 动作必须显式返回 R&lt;T&gt;（含 Task/ValueTask 包装）。
-    /// 隐式包装会让 OpenAPI 文档与实际响应体不一致，且前端代码生成错误。
+    /// 模块边界：不得依赖系统聚合/系统用例/宿主专属命名空间/其他模块。
+    /// 宿主边界用专属命名空间前缀（RuoYi.Api 前缀会误伤横切的 RuoYi.Api.Contracts）。
+    /// </summary>
+    [Fact]
+    public void 模块不得依赖核心业务层与宿主或其他模块()
+    {
+        foreach (var module in ModuleAssemblies)
+        {
+            var forbidden = new List<string>
+            {
+                "RuoYi.Domain",
+                "RuoYi.Application",
+                "RuoYi.Api.Controllers",
+                "RuoYi.Api.Filters",
+                "RuoYi.Api.Middleware"
+            };
+            forbidden.AddRange(ModuleAssemblies.Where(m => m != module).Select(m => m.GetName().Name!));
+
+            var result = Types.InAssembly(module)
+                .ShouldNot()
+                .HaveDependencyOnAny(forbidden.ToArray())
+                .GetResult();
+
+            Assert.True(result.IsSuccessful, $"{module.GetName().Name}: {Describe(result)}");
+        }
+    }
+
+    /// <summary>宿主层与模块：控制器不得直接使用 ORM（查询/写入必须走 Command/Query）</summary>
+    [Fact]
+    public void 控制器不得依赖FreeSql()
+    {
+        var result = Types.InAssembly(Api)
+            .That().ResideInNamespaceMatching("^RuoYi\\.Api\\.Controllers")
+            .ShouldNot()
+            .HaveDependencyOnAny("FreeSql", "RuoYi.Infrastructure")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+
+        foreach (var module in ModuleAssemblies)
+        {
+            var moduleResult = Types.InAssembly(module)
+                .That().ResideInNamespaceMatching("^RuoYi\\.Modules\\.[^.]+\\.Controllers")
+                .ShouldNot()
+                .HaveDependencyOnAny("FreeSql")
+                .GetResult();
+
+            Assert.True(moduleResult.IsSuccessful, $"{module.GetName().Name}: {Describe(moduleResult)}");
+        }
+    }
+
+    /// <summary>
+    /// 宿主层与模块：所有 Controller 动作必须显式返回 R&lt;T&gt;（含 Task/ValueTask 包装），
+    /// 文件下载动作豁免（FileResult 及其子类）。隐式包装会让 OpenAPI 文档与实际响应体不一致。
     /// </summary>
     [Fact]
     public void 控制器动作必须显式返回R包装()
     {
-        var offenders = Api.GetTypes()
-            .Where(t => t.Namespace == "RuoYi.Api.Controllers")
+        var offenders = ControllerTypes()
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-            .Where(m => m.GetCustomAttributes().Any(a => a is Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute))
-            .Where(m => !ReturnsR(m.ReturnType))
+            .Where(m => m.GetCustomAttributes().Any(a => a is HttpMethodAttribute))
+            .Where(m => !ReturnsROrFile(m.ReturnType))
             .Select(m => $"{m.DeclaringType?.Name}.{m.Name}")
             .ToList();
 
         Assert.Empty(offenders);
     }
 
-    /// <summary>解包 Task/ValueTask 后判断是否为 R&lt;T&gt;</summary>
-    private static bool ReturnsR(Type type)
+    /// <summary>宿主层与模块：每个 Controller 动作必须有显式权限标注（类级或方法级 Authorize/AllowAnonymous）</summary>
+    [Fact]
+    public void 控制器动作必须显式标注权限()
+    {
+        var offenders = ControllerTypes()
+            .Where(t => !t.IsDefined(typeof(AuthorizeAttribute)) && !t.IsDefined(typeof(AllowAnonymousAttribute)))
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttributes().Any(a => a is HttpMethodAttribute))
+            .Where(m => !m.IsDefined(typeof(AuthorizeAttribute)) && !m.IsDefined(typeof(AllowAnonymousAttribute)))
+            .Select(m => $"{m.DeclaringType?.Name}.{m.Name}")
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    /// <summary>核心 + 模块的 Domain 命名空间类型（实体/事件/原语判定统一走 SharedKernel）</summary>
+    private static IEnumerable<Type> DomainEntitiesAndEvents()
+        => new[] { Domain }.Concat(ModuleAssemblies)
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t.Namespace is not null
+                        && (t.Namespace.StartsWith("RuoYi.Domain.", StringComparison.Ordinal)
+                            || ModuleAssemblies.Any(m => t.Namespace!.StartsWith(
+                                m.GetName().Name + ".Domain", StringComparison.Ordinal))));
+
+    /// <summary>核心 + 模块的控制器类型（前缀匹配，覆盖 Controllers/System 等子命名空间）</summary>
+    private static IEnumerable<Type> ControllerTypes()
+        => new[] { Api }.Concat(ModuleAssemblies)
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t.Namespace is not null
+                        && (t.Namespace.StartsWith("RuoYi.Api.Controllers", StringComparison.Ordinal)
+                            || (t.Namespace.StartsWith("RuoYi.Modules.", StringComparison.Ordinal)
+                                && t.Namespace.Contains(".Controllers", StringComparison.Ordinal))));
+
+    /// <summary>构建含模块贡献点的映射（不连库）；每个映射门禁自行构建，消除测试顺序依赖</summary>
+    private static IFreeSql BuildMappedFreeSql()
+        => new FreeSql.FreeSqlBuilder()
+            .UseConnectionString(FreeSql.DataType.MySql,
+                "Server=127.0.0.1;Port=3306;Database=ruoyi;Uid=root;Pwd=root;")
+            .UseAutoSyncStructure(false)
+            .Build()
+            .ConfigureEntityMappings(ModuleAssemblies);
+
+    /// <summary>解包 Task/ValueTask 后判断是否为 R&lt;T&gt; 或 FileResult（文件下载豁免）</summary>
+    private static bool ReturnsROrFile(Type type)
     {
         if (type.IsGenericType)
         {
@@ -382,7 +565,8 @@ public class DependencyTests
                 type = type.GetGenericArguments()[0];
             }
         }
-        return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(RuoYi.SharedKernel.Domain.R<>);
+        return (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(RuoYi.SharedKernel.Domain.R<>))
+               || typeof(FileResult).IsAssignableFrom(type);
     }
 
     private static bool SignatureMentions(Type type)

@@ -9,6 +9,7 @@
     <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\modules\RuoYi.Modules.Demo\RuoYi.Modules.Demo.csproj" />
   </ItemGroup>
 
   <!-- Quartz 持久化集群宿主（AdoJobStore） -->

@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -39,7 +41,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     /// <summary>导出参数配置（POST /system/config/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:config:export")]
-    public async Task<IActionResult> Export(
+    public async Task<FileContentResult> Export(
         [FromQuery] string? configName,
         [FromQuery] string? configType,
         [FromQuery] string? configKey,

@@ -1,12 +1,13 @@
+using System.Reflection;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Security;
-using RuoYi.Application.Common.Ports;
-using RuoYi.Application.Demo.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Api.Contracts.Translation;
-using RuoYi.Domain.Demo;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Caching;
 using RuoYi.Infrastructure.Identity;
@@ -32,12 +33,13 @@ namespace RuoYi.Infrastructure;
 public static class InfrastructureExtensions
 {
     public static IServiceCollection AddRuoYiInfrastructure(this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration, Assembly[]? moduleAssemblies = null)
     {
-        // 1) FreeSql 数据访问（延迟构建；postBuild 挂载加密字段 AOP）
+        // 1) FreeSql 数据访问（延迟构建；postBuild 挂载加密字段 AOP；模块程序集透传给实体映射贡献点）
         services.AddRuoYiFreeSql(
             o => configuration.GetSection("FreeSql").Bind(o),
-            (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<IDataEncryptRouter>()));
+            (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<IDataEncryptRouter>()),
+            moduleAssemblies);
 
         // 2) Redis：单一连接多路复用 + 三个语义端口（同一实例，避免多套连接/配置源）
         services.Configure<RedisOptions>(configuration.GetSection("Redis"));
@@ -83,7 +85,6 @@ public static class InfrastructureExtensions
         // 7) 持久化端口：会话（事务承载）+ 工作单元 + 按聚合仓储
         services.AddScoped<DbSession>();
         services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();
-        services.AddScoped<ITestDemoRepository, TestDemoRepository>();
         services.AddScoped<ISysConfigRepository, SysConfigRepository>();
         services.AddScoped<ISysDictTypeRepository, SysDictTypeRepository>();
         services.AddScoped<ISysDictDataRepository, SysDictDataRepository>();

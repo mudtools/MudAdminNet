@@ -1,5 +1,7 @@
 using FreeSql;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
@@ -7,7 +9,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>
 /// 参数配置仓储实现（对应源 SysConfigMapper）。
-/// 约束与 TestDemoRepository 一致：事务经 <see cref="DbSession"/> 显式传递（IDbTransaction 重载，
+/// 仓储硬约束：事务经 <see cref="DbSession"/> 显式传递（IDbTransaction 重载，
 /// 不依赖线程本地）；sys_config 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
 /// 无数据权限（源端 @DataPermission 未作用于 config 列表）。
 /// </summary>

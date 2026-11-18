@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
@@ -36,7 +38,7 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
     /// <summary>导出操作日志（POST /monitor/operlog/export）</summary>
     [HttpPost("export")]
     [RequirePermission("monitor:operlog:export")]
-    public async Task<IActionResult> Export([FromQuery] SysOperLogBo operLog,
+    public async Task<FileContentResult> Export([FromQuery] SysOperLogBo operLog,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         CancellationToken ct)

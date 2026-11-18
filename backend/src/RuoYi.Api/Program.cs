@@ -8,6 +8,7 @@ using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Modules.Demo;
 using Scalar.AspNetCore;
 using Serilog;
 using StackExchange.Redis;
@@ -22,12 +23,13 @@ builder.Host.UseSerilog((context, services, cfg) => cfg
     .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30));
 
 // —— MVC + 异常/权限/翻译过滤器（源 GlobalExceptionHandler / @SaCheckPermission / @Translation）——
+// 模块控制器经 ApplicationPart 接入（全局过滤器天然覆盖）；裁剪模块时同步删除对应 AddApplicationPart
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<GlobalExceptionFilter>();
     options.Filters.Add<PermissionAuthorizationFilter>();
     options.Filters.Add<RuoYi.Api.Serialization.TranslationResultFilter>();
-});
+}).AddApplicationPart(RuoYi.Modules.Demo.DemoModule.Assembly);
 
 builder.Services.AddOpenApi();
 
@@ -49,12 +51,16 @@ builder.Services.AddMediator(options =>
     options.GenerateTypesAsInternal = false;
 });
 
+// —— 业务模块（可裁剪）：清单供实体映射/调度扫描共用；新增模块 = 清单加一项 + 一行装配 ——
+var moduleAssemblies = new[] { RuoYi.Modules.Demo.DemoModule.Assembly };
+builder.Services.AddRuoYiDemoModule();
+
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
-builder.Services.AddRuoYiInfrastructure(builder.Configuration);
+builder.Services.AddRuoYiInfrastructure(builder.Configuration, moduleAssemblies);
 
 // —— 调度（管理端模式）：只注册执行器元数据，不创建触发器/不参与广播；
 //    调度执行由 JobWorker 承担（生产共享 AdoJobStore 集群，见 docs §5.7）。——
-builder.Services.AddRuoYiScheduling(builder.Configuration, typeof(Program).Assembly);
+builder.Services.AddRuoYiScheduling(builder.Configuration, [typeof(Program).Assembly, .. moduleAssemblies]);
 
 // —— 表示层：认证管道（JwtBearer 事件）+ JSON 管线（大数/日期/脱敏）+ 异步翻译过滤 + 客户端信息端口 ——
 builder.Services.AddRuoYiAuthentication(builder.Configuration);

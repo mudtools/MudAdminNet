@@ -1,6 +1,7 @@
 using FreeSql;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RuoYi.Api.Serialization;
 using RuoYi.Application;
@@ -16,13 +17,22 @@ namespace RuoYi.IntegrationTests;
 /// </summary>
 public class DiSmokeTests
 {
-    private static WebApplication BuildHost()
+    private static WebApplication BuildHost(out IServiceCollection services)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             EnvironmentName = "Development"
         });
         builder.Logging.ClearProviders();
+
+        // 核心冒烟刻意不装配模块：宿主的 AddMediator（Api 源生成器产物）含模块 Handler，
+        // 其所需模块服务由模块装配扩展注册，模块图由 RuoYi.Modules.Demo.Tests 自包含冒烟验证。
+        // 此处关闭构建期全量校验，仅以核心服务的真实解析作断言（裁剪模块后本测试无需改动）。
+        builder.Host.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateOnBuild = false;
+            o.ValidateScopes = false;
+        });
 
         builder.Services.AddRuoYiApplication();
         builder.Services.AddMediator(o =>
@@ -34,13 +44,14 @@ public class DiSmokeTests
         builder.Services.AddRuoYiJson();
         builder.Services.AddControllers();
 
+        services = builder.Services;
         return builder.Build();
     }
 
     [Fact]
     public void 应用应能完整构建服务容器()
     {
-        var app = BuildHost();
+        var app = BuildHost(out _);
         using var scope = app.Services.CreateScope();
         var sp = scope.ServiceProvider;
 
@@ -52,10 +63,42 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Context.ICurrentUser>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Security.IDataScopeService>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Auth.IAuthStrategy>());
-        Assert.NotNull(sp.GetRequiredService<RuoYi.Application.Common.Ports.IUnitOfWork>());
-        Assert.NotNull(sp.GetRequiredService<RuoYi.Application.Demo.Ports.ITestDemoRepository>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Persistence.IUnitOfWork>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Security.IPasswordVerifier>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Context.IClientInfo>());
+    }
+
+    /// <summary>
+    /// 裁剪演练 DI 形态（module-refactor-plan.md §7.2-5）：核心组合不调用模块装配扩展，
+    /// 模块端口不得注册、模块写处理器不得可解析（标准端点服务可解析由上一用例断言）。
+    /// 宿主生成器顺带注册的模块 Handler 描述符属预期——其构造依赖缺席的模块端口，运行期不可用；
+    /// 模块完整图由 RuoYi.Modules.Demo.Tests 自包含验证。不编译期引用模块类型，裁剪后本测试无需改动。
+    /// </summary>
+    [Fact]
+    public void 核心组合不应注册模块服务()
+    {
+        var app = BuildHost(out var services);
+
+        var modulePorts = services
+            .Where(sd => sd.ServiceType.IsInterface
+                         && sd.ServiceType.Namespace is not null
+                         && sd.ServiceType.Namespace.StartsWith("RuoYi.Modules.", StringComparison.Ordinal))
+            .Select(sd => sd.ServiceType.FullName)
+            .ToList();
+        Assert.Empty(modulePorts);
+
+        using var scope = app.Services.CreateScope();
+        var moduleCommandHandlers = services
+            .Where(sd => sd.ServiceType.Namespace is not null
+                         && sd.ServiceType.Namespace.StartsWith("RuoYi.Modules.", StringComparison.Ordinal)
+                         && sd.ServiceType.GetInterfaces().Any(i => i.IsGenericType
+                             && i.GetGenericTypeDefinition() == typeof(Mediator.ICommandHandler<,>)))
+            .Select(sd => sd.ServiceType)
+            .ToList();
+        foreach (var handler in moduleCommandHandlers)
+        {
+            Assert.ThrowsAny<InvalidOperationException>(() => scope.ServiceProvider.GetService(handler));
+        }
     }
 
     /// <summary>
@@ -65,16 +108,10 @@ public class DiSmokeTests
     [Fact]
     public void 读侧查询处理器应在容器中可解析()
     {
-        var app = BuildHost();
+        var app = BuildHost(out _);
         using var scope = app.Services.CreateScope();
         var sp = scope.ServiceProvider;
 
-        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<
-            RuoYi.Application.Demo.GetTestDemoPageQuery,
-            RuoYi.SharedKernel.Domain.PageResult<RuoYi.Api.Contracts.Dtos.TestDemoVo>>>());
-        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<
-            RuoYi.Application.Demo.GetTestDemoQuery,
-            RuoYi.Api.Contracts.Dtos.TestDemoVo?>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<
             RuoYi.Application.Auth.GetUserInfoQuery,
             RuoYi.Api.Contracts.Dtos.UserInfoVo>>());
@@ -83,7 +120,7 @@ public class DiSmokeTests
     [Fact]
     public void FreeSql_实体映射应为蛇形表名并识别主键()
     {
-        var app = BuildHost();
+        var app = BuildHost(out _);
         var fsql = app.Services.GetRequiredService<IFreeSql>();
 
         // 表名：SysUser → sys_user（PascalCaseToUnderscoreWithLower）

@@ -59,7 +59,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
     /// <summary>下载文件（GET /resource/oss/download/{ossId}）</summary>
     [HttpGet("download/{ossId:long}")]
     [RequirePermission("system:oss:download")]
-    public async Task<IActionResult> Download(long ossId, CancellationToken ct)
+    public async Task<FileContentResult> Download(long ossId, CancellationToken ct)
     {
         var file = await mediator.Send(new DownloadSysOssQuery(ossId), ct);
         return new FileContentResult(file.Content, file.ContentType) { FileDownloadName = file.FileName };

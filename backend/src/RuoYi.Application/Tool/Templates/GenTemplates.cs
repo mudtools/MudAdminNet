@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Commands;
 namespace RuoYi.Application.Tool.Templates;
 
 /// <summary>
@@ -11,15 +12,17 @@ public static class GenTemplates
     /// <summary>模板标识 → 模板内容</summary>
     public static IReadOnlyDictionary<string, string> All { get; } = new Dictionary<string, string>
     {
-        ["RuoYi.Domain/{{Model.ModuleNamePascal}}/{{Model.ClassName}}.cs"] = DomainModel,
-        ["RuoYi.Api.Contracts/Dtos/{{Model.ModuleNamePascal}}/{{Model.ClassName}}Dtos.cs"] = DtoModel,
-        ["RuoYi.Application/{{Model.ModuleNamePascal}}/Ports/I{{Model.ClassName}}Repository.cs"] = PortModel,
-        ["RuoYi.Application/{{Model.ModuleNamePascal}}/{{Model.ClassName}}Queries.cs"] = QueryModel,
-        ["RuoYi.Application/{{Model.ModuleNamePascal}}/{{Model.ClassName}}Commands.cs"] = CommandModel,
-        ["RuoYi.Infrastructure/Persistence/Repositories/{{Model.ClassName}}Repository.cs"] = RepositoryModel,
-        ["RuoYi.Infrastructure/Persistence/EntityMappings/EntityMappings.{{Model.ModuleNamePascal}}.tmp.cs"] = MappingModel,
-        ["RuoYi.Infrastructure/ReadModels/{{Model.ModuleNamePascal}}/{{Model.ClassName}}QueryHandlers.cs"] = QueryHandlerModel,
-        ["RuoYi.Api/Controllers/{{Model.ModuleNamePascal}}/{{Model.ClassName}}Controller.cs"] = ControllerModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Domain/{{Model.ClassName}}.cs"] = DomainModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Dtos/{{Model.ClassName}}Dtos.cs"] = DtoModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Application/Ports/I{{Model.ClassName}}Repository.cs"] = PortModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Application/{{Model.ClassName}}Queries.cs"] = QueryModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Application/{{Model.ClassName}}Commands.cs"] = CommandModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Persistence/{{Model.ClassName}}Repository.cs"] = RepositoryModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Persistence/{{Model.ModuleNamePascal}}EntityMappings.cs"] = MappingModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs"] = QueryHandlerModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/Controllers/{{Model.ClassName}}Controller.cs"] = ControllerModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/RuoYi.Modules.{{Model.ModuleNamePascal}}.csproj"] = ProjectModel,
+        ["modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/{{Model.ModuleNamePascal}}Module.cs"] = ModuleModel,
         ["frontend/src/api/{{Model.ModuleName}}/{{Model.BusinessName}}/index.ts"] = ApiModel,
         ["frontend/src/api/{{Model.ModuleName}}/{{Model.BusinessName}}/types.ts"] = TypesModel,
         ["frontend/src/views/{{Model.ModuleName}}/{{Model.BusinessName}}/index.vue"] = IndexVueModel,
@@ -31,9 +34,9 @@ public static class GenTemplates
     public const string DomainModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 // 提示：按业务在不变量层补充校验与领域事件，属性 setter 仅为 ORM 映射保留。
-using RuoYi.Domain.Common;
+using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Domain.{{Model.ModuleNamePascal}};
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
 
 /// <summary>
 /// {{Model.FunctionName}}
@@ -50,28 +53,24 @@ public class {{Model.ClassName}} : {{Model.EntityBaseClass}}, IAggregateRoot
     /// <summary>
     /// 新增（对应源新增接口；不变量校验在后续业务迭代补充）
     /// </summary>
-    public static {{Model.ClassName}} Create({{#each Model.FormColumns}}{{#unless this.IsAudit}}{{this.CsType}} {{this.FieldNameLower}}{{#unless @last}}, {{/unless}}{{/unless}}{{/each}})
+    public static {{Model.ClassName}} Create({{#each Model.FormFields}}{{this.CsType}} {{this.FieldNameLower}}{{#unless @last}}, {{/unless}}{{/each}})
         => new {{Model.ClassName}}
         {
-{{#each Model.FormColumns}}
-{{#unless this.IsAudit}}
+{{#each Model.FormFields}}
             {{this.FieldName}} = {{this.FieldNameLower}},
-{{/unless}}
 {{/each}}
         };
 
     /// <summary>
     /// 修改（对应源修改接口；null 字段不参与变更可按业务调整）
     /// </summary>
-    public void UpdateDetails({{#each Model.FormColumns}}{{#unless this.IsAudit}}{{this.CsType}} {{this.FieldNameLower}}{{#unless @last}}, {{/unless}}{{/unless}}{{/each}})
+    public void UpdateDetails({{#each Model.FormFields}}{{this.CsType}} {{this.FieldNameLower}}{{#unless @last}}, {{/unless}}{{/each}})
     {
-{{#each Model.FormColumns}}
-{{#unless this.IsAudit}}
+{{#each Model.FormFields}}
         if ({{this.FieldNameLower}} is not null)
         {
             {{this.FieldName}} = {{this.FieldNameLower}};
         }
-{{/unless}}
 {{/each}}
     }
 }
@@ -82,7 +81,7 @@ public class {{Model.ClassName}} : {{Model.EntityBaseClass}}, IAggregateRoot
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 using System;
 
-namespace RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Dtos;
 
 /// <summary>{{Model.FunctionName}}视图对象</summary>
 public class {{Model.ClassName}}Vo
@@ -96,10 +95,14 @@ public class {{Model.ClassName}}Vo
 /// <summary>{{Model.FunctionName}}业务对象（新增/修改入参）</summary>
 public class {{Model.ClassName}}Bo
 {
+    /// <summary>{{Model.PkColumn.Comment}}（修改时必填）</summary>
+    public {{Model.PkColumn.CsType}} {{Model.PkColumn.FieldName}} { get; set; }
 {{#each Model.FormColumns}}
 {{#unless this.IsAudit}}
+{{#unless this.IsVersion}}
     /// <summary>{{this.Comment}}</summary>
     public {{this.CsType}} {{this.FieldName}} { get; set; }
+{{/unless}}
 {{/unless}}
 {{/each}}
 }
@@ -108,9 +111,9 @@ public class {{Model.ClassName}}Bo
     /// <summary>仓储端口模板（方案 B：读侧走 ReadModels，写侧仅聚合最小操作）</summary>
     public const string PortModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
-using RuoYi.Domain.{{Model.ModuleNamePascal}};
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
 
-namespace RuoYi.Application.{{Model.ModuleNamePascal}}.Ports;
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
 
 /// <summary>{{Model.FunctionName}}仓储端口</summary>
 public interface I{{Model.ClassName}}Repository
@@ -124,24 +127,25 @@ public interface I{{Model.ClassName}}Repository
     /// <summary>保存聚合变更（按 Version 做乐观锁 CAS；返回 false 表示并发冲突或不可见）</summary>
     Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken ct = default);
 
-    /// <summary>批量{{#if Model.HasDelFlag}}逻辑{{else}}物理{{/if}}删除（仅删除数据权限内可见的行），返回受影响行数</summary>
+    /// <summary>批量{{#if Model.HasDelFlag}}逻辑{{/if}}{{#unless Model.HasDelFlag}}物理{{/unless}}删除（仅删除数据权限内可见的行），返回受影响行数</summary>
     Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
 }
 """;
 
-    /// <summary>Query 定义模板（读侧实现位于 Infrastructure/ReadModels）</summary>
+    /// <summary>Query 定义模板（读侧实现位于模块 ReadModels）</summary>
     public const string QueryModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 // 读侧说明（方案 B）：此处只定义用例意图（Query），实现位于
-// Infrastructure/ReadModels/{{Model.ModuleNamePascal}}/{{Model.ClassName}}QueryHandlers.cs。
-using RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
+// modules/RuoYi.Modules.{{Model.ModuleNamePascal}}/ReadModels/{{Model.ClassName}}QueryHandlers.cs。
+using Mediator;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Dtos;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Application.{{Model.ModuleNamePascal}};
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Application;
 
 /// <summary>分页查询（对应 GET /{{Model.ModuleName}}/{{Model.BusinessName}}/list）</summary>
-public sealed record Get{{Model.ClassName}}PageQuery(PageQuery Page{{#each Model.QueryColumns}}, {{this.CsTypeNonNull}}? {{this.FieldNameLower}}{{/each}})
+public sealed record Get{{Model.ClassName}}PageQuery(PageQuery Page{{#each Model.QueryColumns}}, {{this.CsTypeNonNull}}? {{this.FieldName}}{{/each}})
     : IQuery<PageResult<{{Model.ClassName}}Vo>>;
 
 /// <summary>单条详情（对应 GET /{{Model.ModuleName}}/{{Model.BusinessName}}/{id}）</summary>
@@ -152,13 +156,13 @@ public sealed record Get{{Model.ClassName}}Query(long Id) : IQuery<{{Model.Class
     public const string CommandModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 using Mediator;
-using RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
-using RuoYi.Application.Behaviors;
-using RuoYi.Application.{{Model.ModuleNamePascal}}.Ports;
-using RuoYi.Domain.{{Model.ModuleNamePascal}};
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Dtos;
+using RuoYi.Api.Contracts.Commands;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Application.{{Model.ModuleNamePascal}};
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Application;
 
 /// <summary>新增（对应 POST /{{Model.ModuleName}}/{{Model.BusinessName}}；自动填充 create_*/update_*、雪花主键）</summary>
 public sealed record Add{{Model.ClassName}}Command({{Model.ClassName}}Bo Body) : ICommand<long>, ITransactionalCommand;
@@ -176,9 +180,9 @@ public sealed class Add{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Rep
     public async ValueTask<long> Handle(Add{{Model.ClassName}}Command command, CancellationToken ct)
     {
         var bo = command.Body;
-        var entity = {{Model.ClassName}}.Create({{#each Model.FormColumns}}{{#unless this.IsAudit}}bo.{{this.FieldName}}{{#unless @last}}, {{/unless}}{{/unless}}{{/each}});
+        var entity = {{Model.ClassName}}.Create({{#each Model.FormFields}}bo.{{this.FieldName}}{{#unless @last}}, {{/unless}}{{/each}});
         await repository.AddAsync(entity, ct);
-        return entity.{{Model.PkColumn.FieldName}};
+        return entity.{{Model.PkColumn.FieldName}}!.Value;
     }
 }
 
@@ -200,7 +204,7 @@ public sealed class Update{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
             return null;
         }
 
-        entity.UpdateDetails({{#each Model.FormColumns}}{{#unless this.IsAudit}}bo.{{this.FieldName}}{{#unless @last}}, {{/unless}}{{/unless}}{{/each}});
+        entity.UpdateDetails({{#each Model.FormFields}}bo.{{this.FieldName}}{{#unless @last}}, {{/unless}}{{/each}});
 
         if (!await repository.UpdateAsync(entity, ct))
         {
@@ -210,7 +214,7 @@ public sealed class Update{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
     }
 }
 
-/// <summary>删除 Handler（批量{{#if Model.HasDelFlag}}逻辑{{else}}物理{{/if}}删除）</summary>
+/// <summary>删除 Handler（批量{{#if Model.HasDelFlag}}逻辑{{/if}}{{#unless Model.HasDelFlag}}物理{{/unless}}删除）</summary>
 public sealed class Delete{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Repository repository)
     : ICommandHandler<Delete{{Model.ClassName}}Command, int>
 {
@@ -222,23 +226,24 @@ public sealed class Delete{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
     /// <summary>仓储实现模板（DbSession 显式事务传递；数据权限与乐观锁按表结构分支）</summary>
     public const string RepositoryModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
-// 接入：在 InfrastructureExtensions.AddRuoYiInfrastructure 注册对应端口即可。
+// 接入：在 {{Model.ModuleNamePascal}}Module.AddRuoYi{{Model.ModuleNamePascal}}Module 注册对应端口（Module 模板已含）。
 using FreeSql;
-using RuoYi.Application.{{Model.ModuleNamePascal}}.Ports;
-using RuoYi.Domain.{{Model.ModuleNamePascal}};
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
+using RuoYi.Infrastructure.Persistence;
 {{#if Model.HasDeptAndUser}}
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 {{/if}}
-using RuoYi.Application.Common.Ports;
+using RuoYi.Api.Contracts.Persistence;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Persistence;
 
 /// <summary>
 /// {{Model.FunctionName}}仓储实现。
 /// 三条硬约束：1) 事务通过 DbSession 显式传递；2) 写操作前按数据权限过滤（防 IDOR）；
-/// 3) 更新{{#if Model.HasVersion}}使用 Version 乐观锁 CAS{{else}}按主键{{/if}}。
+/// 3) 更新{{#if Model.HasVersion}}使用 Version 乐观锁 CAS{{/if}}{{#unless Model.HasVersion}}按主键{{/unless}}。
 /// </summary>
 public sealed class {{Model.ClassName}}Repository(
     IFreeSql fsql,
@@ -271,7 +276,7 @@ public sealed class {{Model.ClassName}}Repository(
     public async Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken ct = default)
     {
 {{#if Model.HasDeptAndUser}}
-        if (!await IsVisibleAsync(entity.{{Model.PkColumn.FieldName}}, ct))
+        if (!await IsVisibleAsync(entity.{{Model.PkColumn.FieldName}}!.Value, ct))
         {
             return false;
         }
@@ -281,14 +286,16 @@ public sealed class {{Model.ClassName}}Repository(
 {{#each Model.Columns}}
 {{#unless this.IsAudit}}
 {{#unless this.IsPrimaryKey}}
+{{#unless this.IsVersion}}
         update.Set(a => a.{{this.FieldName}}, entity.{{this.FieldName}});
+{{/unless}}
 {{/unless}}
 {{/unless}}
 {{/each}}
 {{#if Model.HasVersion}}
         var currentVersion = entity.Version ?? 1;
         var nextVersion = currentVersion + 1;
-        update.Set(a => a.Version, (int?)nextVersion)
+        update.Set(a => a.Version, nextVersion)
             .Where(a => a.{{Model.PkColumn.FieldName}} == entity.{{Model.PkColumn.FieldName}} && a.Version == currentVersion);
         var affected = await update.ExecuteAffrowsAsync(ct);
         if (affected == 0)
@@ -297,7 +304,8 @@ public sealed class {{Model.ClassName}}Repository(
         }
 
         entity.Version = nextVersion;
-{{else}}
+{{/if}}
+{{#unless Model.HasVersion}}
         update.Where(a => a.{{Model.PkColumn.FieldName}} == entity.{{Model.PkColumn.FieldName}});
         var affected = await update.ExecuteAffrowsAsync(ct);
         if (affected == 0)
@@ -305,7 +313,7 @@ public sealed class {{Model.ClassName}}Repository(
             return false;
         }
 
-{{/if}}
+{{/unless}}
         unitOfWork.Track(entity);
         return true;
     }
@@ -320,7 +328,7 @@ public sealed class {{Model.ClassName}}Repository(
 
 {{#if Model.HasDeptAndUser}}
         // 只删除数据权限内可见的行（不可见行静默跳过，避免泄露存在性）
-        var select = ScopedSelect().Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}));
+        var select = ScopedSelect().Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}!.Value));
         select = await ApplyPermissionsAsync(select, ct);
         var visibleIds = (await select.ToListAsync(a => a.{{Model.PkColumn.FieldName}}, ct)).ToArray();
         if (visibleIds.Length == 0)
@@ -328,28 +336,28 @@ public sealed class {{Model.ClassName}}Repository(
             return 0;
         }
 
+{{/if}}
 {{#if Model.HasDelFlag}}
         return await Update()
             .Set(a => a.DelFlag, "1")
+{{#if Model.HasDeptAndUser}}
             .Where(a => visibleIds.Contains(a.{{Model.PkColumn.FieldName}}))
+{{/if}}
+{{#unless Model.HasDeptAndUser}}
+            .Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}!.Value))
+{{/unless}}
             .ExecuteAffrowsAsync(ct);
-{{else}}
+{{/if}}
+{{#unless Model.HasDelFlag}}
         return await Delete()
+{{#if Model.HasDeptAndUser}}
             .Where(a => visibleIds.Contains(a.{{Model.PkColumn.FieldName}}))
-            .ExecuteAffrowsAsync(ct);
 {{/if}}
-{{else}}
-{{#if Model.HasDelFlag}}
-        return await Update()
-            .Set(a => a.DelFlag, "1")
-            .Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}))
+{{#unless Model.HasDeptAndUser}}
+            .Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}!.Value))
+{{/unless}}
             .ExecuteAffrowsAsync(ct);
-{{else}}
-        return await Delete()
-            .Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}))
-            .ExecuteAffrowsAsync(ct);
-{{/if}}
-{{/if}}
+{{/unless}}
     }
 
 {{#if Model.HasDeptAndUser}}
@@ -379,25 +387,29 @@ public sealed class {{Model.ClassName}}Repository(
 }
 """;
 
-    /// <summary>实体映射片段模板（显式声明；粘贴到 EntityMappings.System.cs 的 ConfigureSystem() 内）</summary>
+    /// <summary>实体映射贡献者模板（IEntityMappingContributor；经模块程序集清单扫描自动生效，统一自检）</summary>
     public const string MappingModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
-// 接入步骤（任选其一）：
-//  1) 推荐：新建 EntityMappings.{{Model.ModuleNamePascal}}.cs（partial class EntityMappings），
-//     定义一个 Configure{{Model.ModuleNamePascal}}(IFreeSql) 方法体并粘贴下方 Map 调用，
-//     并在 EntityMappings.ConfigureEntityMappings() 中加入 Configure{{Model.ModuleNamePascal}}(fsql);
-//  2) 或直接粘贴到 EntityMappings.System.cs 的 ConfigureSystem() 方法内。
-// 注意：表名/列名以源库为准；主键为应用侧雪花 ID，IsIdentity(false)。
-// ---------------------------------------------------------------------------
-Map<RuoYi.Domain.{{Model.ModuleNamePascal}}.{{Model.ClassName}}>(fsql, "{{Model.TableName}}",
-    ["Columns", "DomainEvents"], a =>
-{
-{{#each Model.Columns}}
-    a.Property(p => p.{{this.FieldName}}).Name("{{this.ColumnName}}"){{#if this.IsPrimaryKey}}.IsPrimary(true).IsIdentity(false).IsNullable(false){{else}}.IsNullable({{#if this.IsRequired}}false{{else}}true{{/if}}){{/if}}{{#if this.HtmlType}}.StringLength(64){{/if}}.Position({{this.Index}});
-{{/each}}
-});
+// 接入：本文件随模块产物落入 Persistence/，ConfigureEntityMappings(fsql, moduleAssemblies)
+// 自动扫描 IEntityMappingContributor 实现并执行，无需手工注册；表名/列名以源库为准，
+// 主键为应用侧雪花 ID，IsIdentity(false)。
+using FreeSql;
+using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
 
-Map<RuoYi.Domain.{{Model.ModuleNamePascal}}.{{Model.ClassName}}>(fsql, "{{Model.TableName}}", ["Columns", "DomainEvents"], a => { /* 主键唯一；如需额外索引在此追加 */ });
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Persistence;
+
+/// <summary>{{Model.FunctionName}}实体映射（显式声明表/列/主键）</summary>
+public sealed class {{Model.ModuleNamePascal}}EntityMappings : IEntityMappingContributor
+{
+    public void Configure(IFreeSql fsql)
+    {
+        EntityMappings.Map<{{Model.ClassName}}>(fsql, "{{Model.TableName}}", ["DomainEvents"], a =>
+        {
+{{#each Model.Columns}}            a.Property(p => p.{{this.FieldName}}).Name("{{this.ColumnName}}"){{#if this.IsPrimaryKey}}.IsPrimary(true).IsIdentity(false).IsNullable(false){{/if}}{{#unless this.IsPrimaryKey}}.IsNullable({{#if this.IsRequired}}false{{/if}}{{#unless this.IsRequired}}true{{/unless}}){{/unless}}{{#if this.IsString}}.StringLength({{this.StringLength}}){{/if}}.Position({{@index}});
+{{/each}}        });
+    }
+}
 """;
 
     /// <summary>读侧 QueryHandler 模板（FreeSql ISelect→DTO 直出；数据权限按表结构分支）</summary>
@@ -405,10 +417,10 @@ Map<RuoYi.Domain.{{Model.ModuleNamePascal}}.{{Model.ClassName}}>(fsql, "{{Model.
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 using FreeSql;
 using Mediator;
-using RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Dtos;
 using RuoYi.Api.Contracts.Querying;
-using RuoYi.Application.{{Model.ModuleNamePascal}};
-using RuoYi.Domain.{{Model.ModuleNamePascal}};
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
 using RuoYi.SharedKernel.Domain;
 {{#if Model.HasDeptAndUser}}
 using RuoYi.Api.Contracts.Context;
@@ -417,7 +429,7 @@ using RuoYi.Infrastructure.Persistence.DataPermission;
 {{/if}}
 using RuoYi.Infrastructure.ReadModels;
 
-namespace RuoYi.Infrastructure.ReadModels.{{Model.ModuleNamePascal}};
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.ReadModels;
 
 /// <summary>分页查询 Handler</summary>
 public sealed class Get{{Model.ClassName}}PageQueryHandler(IFreeSql fsql{{#if Model.HasDeptAndUser}}, ICurrentUser currentUser, IDataScopeService dataScope{{/if}})
@@ -486,13 +498,13 @@ public sealed class Get{{Model.ClassName}}QueryHandler(IFreeSql fsql) : IQueryHa
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Dtos;
 using RuoYi.Api.Contracts.Querying;
-using RuoYi.Api.Filters;
-using RuoYi.Application.{{Model.ModuleNamePascal}};
+using RuoYi.SharedKernel.Web;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Api.Controllers.{{Model.ModuleNamePascal}};
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Controllers;
 
 /// <summary>{{Model.FunctionName}}控制器（路由 {{Model.ModuleName}}/{{Model.BusinessName}}）</summary>
 [ApiController]
@@ -536,6 +548,63 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
             .Select(long.Parse)
             .ToArray();
         return R.Ok(await mediator.Send(new Delete{{Model.ClassName}}Command(parsed), ct));
+    }
+}
+""";
+
+    /// <summary>模块项目文件模板（模块范式：仅引用 SharedKernel/Contracts/Infrastructure，docs §5）</summary>
+    public const string ProjectModel = """
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RuoYi.Modules.{{Model.ModuleNamePascal}}</RootNamespace>
+  </PropertyGroup>
+
+  <!-- 模块范式（docs/module-refactor-plan.md §5）：禁止引用 RuoYi.Domain/RuoYi.Application/宿主/其他模块。
+       裁剪 = 删除宿主对本项目的 ProjectReference + 删除 AddRuoYi{{Model.ModuleNamePascal}}Module() 装配行。 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/RuoYi.SharedKernel/RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="../../src/RuoYi.Api.Contracts/RuoYi.Api.Contracts.csproj" />
+    <ProjectReference Include="../../src/RuoYi.Infrastructure/RuoYi.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
+
+</Project>
+""";
+
+    /// <summary>模块装配扩展模板（宿主接线：清单加一项 + 一行 AddRuoYi{Module}Module()）</summary>
+    public const string ModuleModel = """
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
+using RuoYi.Modules.{{Model.ModuleNamePascal}}.Persistence;
+
+namespace RuoYi.Modules.{{Model.ModuleNamePascal}};
+
+/// <summary>
+/// {{Model.FunctionName}}模块装配入口（模块范式，docs/module-refactor-plan.md §5）：
+/// 宿主接线两步——ModuleAssemblies 清单加入 <see cref="Assembly"/>（映射/调度/ApplicationPart 共用），
+/// 再调用 <see cref="AddRuoYi{{Model.ModuleNamePascal}}Module"/> 注册模块私有服务。
+/// 实体映射经 {{Model.ModuleNamePascal}}EntityMappings（IEntityMappingContributor）由清单扫描自动生效；
+/// Command/Query Handler 由宿主 Mediator 源生成器扫描本程序集注册。
+/// </summary>
+public static class {{Model.ModuleNamePascal}}Module
+{
+    public static Assembly Assembly => typeof({{Model.ModuleNamePascal}}Module).Assembly;
+
+    public static IServiceCollection AddRuoYi{{Model.ModuleNamePascal}}Module(this IServiceCollection services)
+    {
+        services.AddScoped<I{{Model.ClassName}}Repository, {{Model.ClassName}}Repository>();
+        return services;
     }
 }
 """;
@@ -599,7 +668,7 @@ export function del{{Model.ClassName}}({{Model.PkColumn.FieldNameLower}}s: Array
 export interface {{Model.ClassName}}Vo {
 {{#each Model.Columns}}
   /** {{this.Comment}} */
-  {{this.FieldNameLower}}{{#if this.IsRequired}}: {{this.TsType}}{{else}}?: {{this.TsType}}{{/if}}
+  {{this.FieldNameLower}}{{#if this.IsRequired}}: {{this.TsType}}{{/if}}{{#unless this.IsRequired}}?: {{this.TsType}}{{/unless}}
 {{/each}}
 }
 
@@ -607,7 +676,7 @@ export interface {{Model.ClassName}}Bo {
 {{#each Model.FormColumns}}
 {{#unless this.IsAudit}}
   /** {{this.Comment}} */
-  {{this.FieldNameLower}}{{#if this.IsRequired}}: {{this.TsType}}{{else}}?: {{this.TsType}}{{/if}}
+  {{this.FieldNameLower}}{{#if this.IsRequired}}: {{this.TsType}}{{/if}}{{#unless this.IsRequired}}?: {{this.TsType}}{{/unless}}
 {{/unless}}
 {{/each}}
 }
