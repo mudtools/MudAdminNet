@@ -74,7 +74,8 @@ public sealed class FreeSqlUnitOfWork(
             RestoreAmbient();
         }
 
-        return PublishAsync(registry.TakeDomainEvents(), ct);
+        var events = registry.TakeDomainEvents();
+        return events.Count == 0 ? Task.CompletedTask : PublishAsync(events, ct);
     }
 
     public Task RollbackAsync(CancellationToken ct = default)
@@ -105,9 +106,11 @@ public sealed class FreeSqlUnitOfWork(
             try
             {
                 await publisher.Publish(domainEvent, ct);
+                AggregateEventMetrics.OnDispatched();
             }
             catch (Exception ex)
             {
+                AggregateEventMetrics.OnDispatchFailed();
                 logger.LogError(ex, "领域事件派发失败（事务已提交）：{EventType}", domainEvent.GetType().Name);
             }
         }

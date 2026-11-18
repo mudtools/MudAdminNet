@@ -119,6 +119,94 @@ public sealed class AggregateEventRegistryTests : IDisposable
         await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task 嵌套工作单元应恢复外层环境()
+    {
+        var innerPath = Path.Combine(Path.GetTempPath(), $"ruoyi_registry_inner_{Guid.NewGuid():N}.db");
+        IFreeSql? innerFsql = null;
+        UnitOfWorkManager? innerUowm = null;
+        try
+        {
+            // 独立连接/引擎：避免两个适配器争用同一 Sqlite 事务
+            innerFsql = new FreeSqlBuilder()
+                .UseConnectionString(DataType.Sqlite, $"Data Source={innerPath}")
+                .UseAutoSyncStructure(false)
+                .Build();
+            innerUowm = new UnitOfWorkManager(innerFsql);
+            var innerRegistry = new AggregateEventRegistry();
+            using var innerUow = new FreeSqlUnitOfWork(innerUowm, innerRegistry, _publisher,
+                NullLogger<FreeSqlUnitOfWork>.Instance);
+
+            await _uow.BeginAsync();
+            Assert.Same(_registry, AggregateEventRegistry.Current);
+
+            await innerUow.BeginAsync();
+            Assert.Same(innerRegistry, AggregateEventRegistry.Current);
+
+            var innerAggregate = new RegistryAggregate();
+            IDomainEvent innerEvent = new RegistryEvent("inner");
+            innerAggregate.Raise(innerEvent);
+            AggregateEvents.MarkSaved(innerAggregate);
+
+            await innerUow.CommitAsync();
+            Assert.Same(_registry, AggregateEventRegistry.Current);
+            await _publisher.Received(1).Publish(innerEvent, Arg.Any<CancellationToken>());
+
+            var outerAggregate = new RegistryAggregate();
+            IDomainEvent outerEvent = new RegistryEvent("outer");
+            outerAggregate.Raise(outerEvent);
+            AggregateEvents.MarkSaved(outerAggregate);
+
+            await _uow.CommitAsync();
+
+            Assert.Null(AggregateEventRegistry.Current);
+            await _publisher.Received(1).Publish(outerEvent, Arg.Any<CancellationToken>());
+        }
+        finally
+        {
+            innerUowm?.Dispose();
+            innerFsql?.Dispose();
+            System.Data.SQLite.SQLiteConnection.ClearAllPools();
+            try { File.Delete(innerPath); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task 未提交即Dispose应恢复环境并丢弃登记()
+    {
+        await _uow.BeginAsync();
+        var aggregate = new RegistryAggregate();
+        aggregate.Raise(new RegistryEvent("disposed"));
+        AggregateEvents.MarkSaved(aggregate);
+
+        _uow.Dispose();
+
+        Assert.Null(AggregateEventRegistry.Current);
+        Assert.Empty(aggregate.DomainEvents);
+        await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 嵌套提交应在根提交后一次性派发()
+    {
+        await _uow.BeginAsync();
+        var aggregate = new RegistryAggregate();
+        IDomainEvent domainEvent = new RegistryEvent("nested");
+        aggregate.Raise(domainEvent);
+        AggregateEvents.MarkSaved(aggregate);
+
+        await _uow.BeginAsync();
+        await _uow.CommitAsync(); // 内层提交：不派发、环境保持
+
+        Assert.Same(_registry, AggregateEventRegistry.Current);
+        await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
+
+        await _uow.CommitAsync(); // 根提交：一次性派发
+
+        Assert.Null(AggregateEventRegistry.Current);
+        await _publisher.Received(1).Publish(domainEvent, Arg.Any<CancellationToken>());
+    }
+
     private sealed class RegistryAggregate : EntityBase, IAggregateRoot
     {
         public void Raise(IDomainEvent domainEvent) => RaiseDomainEvent(domainEvent);

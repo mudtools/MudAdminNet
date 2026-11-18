@@ -1,3 +1,4 @@
+using RuoYi.Infrastructure.Persistence;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 
@@ -9,7 +10,7 @@ namespace RuoYi.Modules.Workflow.Persistence;
 /// 流程分类为全局主数据（源端无 @DataPermission），不叠加数据权限；
 /// 逻辑删除改 del_flag（全局过滤器让查询自动排除已删除行）。
 /// </summary>
-public sealed class FlowCategoryRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : IFlowCategoryRepository
+public sealed class FlowCategoryRepository(IFreeSql fsql) : IFlowCategoryRepository
 {
     public async Task<FlowCategory?> GetAsync(long categoryId, CancellationToken ct = default)
         => await fsql.Select<FlowCategory>().Where(a => a.CategoryId == categoryId).FirstAsync(ct);
@@ -57,7 +58,7 @@ public sealed class FlowCategoryRepository(IFreeSql fsql, IUnitOfWork unitOfWork
     public async Task AddAsync(FlowCategory entity, CancellationToken ct = default)
     {
         await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(FlowCategory entity, CancellationToken ct = default)
@@ -75,7 +76,7 @@ public sealed class FlowCategoryRepository(IFreeSql fsql, IUnitOfWork unitOfWork
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

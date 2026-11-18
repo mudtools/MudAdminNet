@@ -96,7 +96,7 @@ services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Or
 
 实现位于 `Infrastructure/Persistence/UnitOfWork/FreeSqlUnitOfWork.cs`，要点：
 
-- 主构造函数注入 `UnitOfWorkManager` + `IPublisher` + `ILogger`；`FreeSqlUow = FreeSql.IUnitOfWork` 别名消解命名冲突。
+- 主构造函数注入 `UnitOfWorkManager` + `AggregateEventRegistry` + `IPublisher` + `ILogger`；`FreeSqlUow = FreeSql.IUnitOfWork` 别名消解命名冲突。
 - 根提交后收集全部登记聚合的领域事件并 `ClearDomainEvents`，逐个 `Publish`，单个失败仅 `LogError` 不影响已提交数据（Outbox 接入前的已知取舍）。
 - DI 析构顺序保证：适配器构造依赖 `UnitOfWorkManager`，容器先创建后者、析构时先释放前者——兜底回滚必然先于官方自动 Commit。
 

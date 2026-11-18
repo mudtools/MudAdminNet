@@ -29,20 +29,21 @@ public sealed class AggregateEventRegistry
     /// <summary>恢复外层环境值（只允许事务适配器调用）</summary>
     internal static void Restore(AggregateEventRegistry? previous) => Ambient.Value = previous;
 
-    /// <summary>登记聚合（同一实例去重）</summary>
-    public void Track(IAggregateRoot aggregate)
+    /// <summary>登记聚合（同一实例去重）；仅供适配器与 AggregateEvents 门面调用</summary>
+    internal void Track(IAggregateRoot aggregate)
     {
         lock (_gate)
         {
             if (!_tracked.Contains(aggregate))
             {
                 _tracked.Add(aggregate);
+                AggregateEventMetrics.OnTracked();
             }
         }
     }
 
     /// <summary>取走全部登记聚合的领域事件并清空登记表（根提交后调用）</summary>
-    public IReadOnlyList<IDomainEvent> TakeDomainEvents()
+    internal IReadOnlyList<IDomainEvent> TakeDomainEvents()
     {
         lock (_gate)
         {
@@ -57,15 +58,20 @@ public sealed class AggregateEventRegistry
     }
 
     /// <summary>丢弃全部登记事件（回滚/析构兜底调用）</summary>
-    public void Discard()
+    internal void Discard()
     {
         lock (_gate)
         {
+            var dropped = _tracked.Count;
             foreach (var aggregate in _tracked)
             {
                 aggregate.ClearDomainEvents();
             }
             _tracked.Clear();
+            if (dropped > 0)
+            {
+                AggregateEventMetrics.OnDiscarded(dropped);
+            }
         }
     }
 }

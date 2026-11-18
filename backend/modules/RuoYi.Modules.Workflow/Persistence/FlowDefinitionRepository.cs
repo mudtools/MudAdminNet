@@ -1,3 +1,4 @@
+using RuoYi.Infrastructure.Persistence;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 
@@ -8,7 +9,7 @@ namespace RuoYi.Modules.Workflow.Persistence;
 /// 引擎表不挂 RuoYi 的 del_flag 全局过滤器（它们不继承 LogicalDeleteEntity），
 /// 因此所有读写显式过滤 del_flag（等价 warm-flow 的 @TableLogic 语义）。
 /// </summary>
-public sealed class FlowDefinitionRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : IFlowDefinitionRepository
+public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRepository
 {
     public async Task<FlowDefinition?> GetAsync(long id, CancellationToken ct = default)
         => await Alive<FlowDefinition>().Where(a => a.Id == id).FirstAsync(ct);
@@ -80,7 +81,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, IUnitOfWork unitOfWo
     public async Task AddAsync(FlowDefinition definition, CancellationToken ct = default)
     {
         await fsql.Insert(definition).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(definition);
+        AggregateEvents.MarkSaved(definition);
     }
 
     public async Task<bool> UpdateAsync(FlowDefinition definition, CancellationToken ct = default)
@@ -108,7 +109,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, IUnitOfWork unitOfWo
             return false;
         }
 
-        unitOfWork.Track(definition);
+        AggregateEvents.MarkSaved(definition);
         return true;
     }
 

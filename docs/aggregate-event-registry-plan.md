@@ -34,7 +34,7 @@ public sealed class TestDemoRepository(
 | 项 | 结论 |
 |---|---|
 | 仓储中 `IUnitOfWork` 的用法 | 仅 `Track(aggregate)`；无任何 `BeginAsync/CommitAsync/RollbackAsync` |
-| 受影响范围 | 10 个系统仓储 + Demo 仓储 + `GenTemplates.RepositoryModel` |
+| 受影响范围 | 10 个系统仓储 + 3 个 Workflow 仓储 + Demo 仓储 + `GenTemplates.RepositoryModel` |
 | 是否分层违规 | 否。`IUnitOfWork` 是 Contracts 端口，注入合法；问题是每个仓储都背一个事务端口，认知负担与误用面（有人可能在仓储里自行开事务） |
 | 事务是否受本文影响 | 不受。事务边界与传播机制完全不变 |
 
@@ -60,6 +60,7 @@ S4 被明确禁止：现有端到端用例（`TransactionEventDispatchTests.回�
 |---|---|---|
 | `AggregateEventRegistry` | `Infrastructure/Persistence/UnitOfWork` | Scoped；去重持有已保存聚合；提供 `Track` / `TakeDomainEvents` / `Discard`；静态 `AsyncLocal` 环境槽 |
 | `AggregateEvents` | `Infrastructure/Persistence` | 静态门面：`MarkSaved(aggregate)` → `AggregateEventRegistry.Current?.Track(aggregate)`，无环境时为空操作 |
+| `AggregateEventMetrics` | `Infrastructure/Persistence/UnitOfWork` | `Meter`(`RuoYi.Persistence`) 计数器：tracked / dispatched / dispatch_failed / discarded |
 | `FreeSqlUnitOfWork` | `Infrastructure/Persistence/UnitOfWork` | 根 `BeginAsync` 安装环境；根 `CommitAsync` 先卸载再派发；`RollbackAsync`/`Dispose` 卸载并丢弃 |
 | 仓储 | `Infrastructure/Persistence/Repositories`、模块 `Persistence` | 写成功后调用 `AggregateEvents.MarkSaved(entity)`，无构造注入 |
 
@@ -163,6 +164,9 @@ public Task BeginAsync(CancellationToken ct = default)
 - 非事务上下文 `MarkSaved` 为空操作。
 - 提交后（消费者阶段）再 `MarkSaved`，后续新事务提交不得派发它。
 - 回滚丢弃经环境登记的聚合事件。
+- 嵌套工作单元安装后恢复外层环境；嵌套提交只在根提交后一次性派发。
+- 未提交即 `Dispose`：环境恢复且登记被丢弃。
+- DI：`AggregateEventRegistry` 为作用域内单例、跨作用域隔离（Demo DiSmokeTests）。
 
 `FreeSqlUnitOfWorkTests` 仅调整构造参数（新增注册表），原有语义用例不改断言。
 
@@ -175,12 +179,15 @@ public Task BeginAsync(CancellationToken ct = default)
 | 文件 | 改动 |
 |---|---|
 | `Infrastructure/Persistence/UnitOfWork/AggregateEventRegistry.cs` | 新增（注册表 + 环境槽） |
+| `Infrastructure/Persistence/UnitOfWork/AggregateEventMetrics.cs` | 新增（Meter 指标） |
 | `Infrastructure/Persistence/AggregateEvents.cs` | 新增（静态门面） |
 | `Infrastructure/Persistence/UnitOfWork/FreeSqlUnitOfWork.cs` | 委托注册表；安装/卸载环境；派发顺序调整 |
 | `Infrastructure/Persistence/FreeSqlConfigurator.cs` | 注册 `AggregateEventRegistry`（Scoped） |
 | `Infrastructure/Persistence/Repositories/Sys*Repository.cs` | 10 个：删除 `IUnitOfWork` 参数与 using，`Track` → `MarkSaved` |
 | `modules/RuoYi.Modules.Demo/Persistence/TestDemoRepository.cs` | 同上 |
+| `modules/RuoYi.Modules.Workflow/Persistence/Flow*Repository.cs` | 3 个：同上 |
 | `modules/RuoYi.Modules.Demo/GlobalUsings.cs` | 删除已无消费方的 `IUnitOfWork` 别名 |
+| `modules/RuoYi.Modules.Workflow/GlobalUsings.cs` | 删除已无消费方的 `IUnitOfWork` 别名 |
 | `Application/Tool/Templates/GenTemplates.cs` | 仓储模板去参数/别名，改为 `AggregateEvents.MarkSaved` |
 | `tests/RuoYi.ArchTests/TransactionArchitectureTests.cs` | 新增仓储禁注入门禁 |
 | `tests/RuoYi.UnitTests/AggregateEventRegistryTests.cs` | 新增 |
@@ -194,6 +201,8 @@ public Task BeginAsync(CancellationToken ct = default)
 4. **删除路径保持现状**：`DeleteAsync` 不登记领域事件（与改造前一致，属已知遗留，不在本文范围）。
 5. **手工 `new` 仓储不登记**：单测须经 DI 解析仓储；这是环境状态的已知代价，已在测试约定中固化。
 6. **并行写入**：注册表内部加锁；AsyncLocal 会流入并行分支，但登记顺序不保证，事件本身无序派发。
+7. **仅适配器可安装/卸载，仅门面可登记**：`AggregateEventRegistry.Install/Restore` 为 `internal`，`Track/TakeDomainEvents/Discard` 亦为 `internal`；模块与业务代码只能经 `AggregateEvents.MarkSaved` 登记。
+8. **指标只在持久化层埋点**：指标名与标签属稳定契约，禁止在仓储/Handler 侧自行埋点或改名。
 
 ## 8. 验收标准
 
