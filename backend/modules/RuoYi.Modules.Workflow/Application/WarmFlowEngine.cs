@@ -31,6 +31,15 @@ public sealed class WarmFlowEngine(
             throw new DomainException("流程定义已挂起，不允许发起!");
         }
 
+        // 同一业务单据不允许并行存在多个未结束实例（撤回/作废/终止/完成后可重新发起）
+        var existing = await runtime.GetInstanceByBusinessIdAsync(bo.BusinessId!, ct);
+        if (existing is not null
+            && existing.FlowStatus is not (WorkflowStatus.FINISH or WorkflowStatus.INVALID
+                or WorkflowStatus.TERMINATION or WorkflowStatus.CANCEL))
+        {
+            throw new DomainException("该业务已存在进行中的流程实例，请勿重复发起!");
+        }
+
         var nodes = await definitions.GetNodesAsync(definition.Id, ct);
         var skips = await definitions.GetSkipsAsync(definition.Id, ct);
         var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
@@ -91,6 +100,17 @@ public sealed class WarmFlowEngine(
         return true;
     }
 
+    /// <summary>按实例 id 删除流程实例（源 deleteByInstanceIds：级联逻辑删除待办/办理人/历史任务）</summary>
+    public async Task<bool> DeleteByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct)
+    {
+        var ids = instanceIds as long[] ?? [.. instanceIds];
+        if (ids.Length == 0)
+        {
+            return false;
+        }
+        return await runtime.DeleteInstancesCascadeAsync(ids, ct) > 0;
+    }
+
     /// <summary>广播流程状态变化（对应源 ProcessEvent 发布）</summary>
     private async Task NotifyListenersAsync(FlowInstance instance, CancellationToken ct)
     {
@@ -116,6 +136,11 @@ public sealed class WarmFlowEngine(
                          ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
         var nodes = await definitions.GetNodesAsync(definition.Id, ct);
         var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+
+        if (instance.ActivityStatus == WorkflowActivityStatus.SUSPENDED)
+        {
+            throw new DomainException("流程已挂起，暂不能办理!");
+        }
 
         var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
         await EnsureAssigneeAsync(taskId, userId, ct);
@@ -237,6 +262,12 @@ public sealed class WarmFlowEngine(
         var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
                        ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
 
+        if (instance.FlowStatus is WorkflowStatus.FINISH or WorkflowStatus.INVALID
+            or WorkflowStatus.TERMINATION)
+        {
+            throw new DomainException("流程已结束，无法终止!");
+        }
+
         var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
         var isAssignee = await IsAssigneeAsync(taskId, userId, ct);
         var isInitiator = instance.CreateBy == userId;
@@ -296,6 +327,12 @@ public sealed class WarmFlowEngine(
 
         var instance = await runtime.GetInstanceAsync(instanceId, ct)
                        ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        if (instance.FlowStatus is WorkflowStatus.FINISH or WorkflowStatus.INVALID
+            or WorkflowStatus.TERMINATION)
+        {
+            throw new DomainException("流程已结束，无法作废!");
+        }
+
         var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
 
         var tasks = await runtime.GetTasksAsync(instance.Id, ct);
@@ -431,15 +468,14 @@ public sealed class WarmFlowEngine(
 
         await runtime.UpdateInstanceAsync(instance, ct);
 
+        // 等待行一次性消耗：任务已关闭，后续重复触发无对应待办（重复型定时事件应在节点再次进入时重新建行）
         wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
         if (!string.IsNullOrWhiteSpace(payload))
         {
             wait.Payload = payload;
         }
-        var following = WorkflowEventTriggers.ComputeFollowingTrigger(wait.TriggerType, wait.TriggerInterval,
-            DateTime.Now, wait.RepeatCount.Value, wait.MaxRepeatCount);
-        wait.NextTriggerAt = following;
-        wait.Status = following is null ? WorkflowEventWaitStatus.DEAD : WorkflowEventWaitStatus.WAITING;
+        wait.NextTriggerAt = null;
+        wait.Status = WorkflowEventWaitStatus.DEAD;
         await runtime.UpdateEventWaitAsync(wait, ct);
 
         await NotifyListenersAsync(instance, ct);

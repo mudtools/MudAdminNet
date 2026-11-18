@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Api.Contracts.Querying;
@@ -41,7 +41,7 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     /// <summary>按业务 id 获取实例详情（GET /workflow/instance/getInfo/{businessId}）</summary>
     [HttpGet("getInfo/{businessId}")]
     [RequirePermission("workflow:instance:query")]
-    public async Task<R<FlowInstanceVo>> GetInfo([FromRoute] string businessId, CancellationToken ct)
+    public async Task<R<FlowInstanceVo?>> GetInfo([FromRoute] string businessId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowInstanceByBusinessIdQuery(businessId), ct));
 
     /// <summary>按业务 id 获取办理轨迹（GET /workflow/instance/flowHisTaskList/{businessId}）</summary>
@@ -67,24 +67,49 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     /// <summary>撤销流程（POST /workflow/instance/cancelProcessApply；仅发起人或管理员）</summary>
     [HttpPost("cancelProcessApply")]
     [RepeatSubmit]
+    [RequirePermission("workflow:instance:cancel")]
     public async Task<R<bool>> CancelProcessApply([FromBody] FlowCancelBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CancelFlowCommand(body), ct));
 
     /// <summary>作废流程（POST /workflow/instance/invalid）</summary>
     [HttpPost("invalid")]
     [RepeatSubmit]
+    [RequirePermission("workflow:instance:invalid")]
     public async Task<R<bool>> Invalid([FromBody] FlowInvalidBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new InvalidFlowCommand(body), ct));
 
     /// <summary>挂起/激活实例（PUT /workflow/instance/active/{instanceId}?active=）</summary>
     [HttpPut("active/{instanceId:long}")]
     [RepeatSubmit]
+    [RequirePermission("workflow:instance:active")]
     public async Task<R<bool>> Active(long instanceId, [FromQuery] bool active, CancellationToken ct)
         => R.Ok(await mediator.Send(new ActivateFlowCommand(instanceId, active), ct));
 
     /// <summary>更新流程变量（PUT /workflow/instance/updateVariable）</summary>
     [HttpPut("updateVariable")]
     [RepeatSubmit]
+    [RequirePermission("workflow:instance:variable")]
     public async Task<R<bool>> UpdateVariable([FromBody] FlowVariableBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateFlowVariableCommand(body), ct));
+
+    /// <summary>按实例 id 批量删除（DELETE /workflow/instance/deleteByInstanceIds/{ids}；级联清理）</summary>
+    [HttpDelete("deleteByInstanceIds/{ids}")]
+    [RequirePermission("workflow:instance:remove")]
+    public async Task<R<bool>> DeleteByInstanceIds([FromRoute] string ids, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteFlowInstancesCommand(ParseIds(ids)), ct));
+
+    /// <summary>按业务 id 批量删除（DELETE /workflow/instance/deleteByBusinessIds/{businessIds}；级联清理）</summary>
+    [HttpDelete("deleteByBusinessIds/{businessIds}")]
+    [RequirePermission("workflow:instance:remove")]
+    public async Task<R<bool>> DeleteByBusinessIds([FromRoute] string businessIds, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteFlowInstancesByBusinessIdsCommand(
+            businessIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)), ct));
+
+    /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
+    private static long[] ParseIds(string ids)
+        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
 }
+

@@ -33,6 +33,13 @@ public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<b
 public sealed record FlowTaskOperationCommand(long TaskId, FlowTaskOperationBo Body)
     : ICommand<bool>, ITransactionalCommand;
 
+/// <summary>按实例 id 删除流程实例（对应源 DELETE /workflow/instance/deleteByInstanceIds/{ids}）</summary>
+public sealed record DeleteFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>按业务 id 删除流程实例（对应源 DELETE /workflow/instance/deleteByBusinessIds/{businessIds}）</summary>
+public sealed record DeleteFlowInstancesByBusinessIdsCommand(string[] BusinessIds)
+    : ICommand<bool>, ITransactionalCommand;
+
 /// <summary>驳回到申请人（对应源 POST /workflow/task/backProcess）</summary>
 public sealed record BackProcessCommand(FlowBackProcessBo Body) : ICommand<bool>, ITransactionalCommand;
 
@@ -115,6 +122,22 @@ public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
             _ => throw new DomainException($"未知的任务操作类型[{body.Type}]")
         };
     }
+}
+
+/// <summary>按实例 id 删除 Handler</summary>
+public sealed class DeleteFlowInstancesCommandHandler(WarmFlowEngine engine)
+    : ICommandHandler<DeleteFlowInstancesCommand, bool>
+{
+    public async ValueTask<bool> Handle(DeleteFlowInstancesCommand command, CancellationToken ct)
+        => await engine.DeleteByInstanceIdsAsync(command.InstanceIds, ct);
+}
+
+/// <summary>按业务 id 删除 Handler</summary>
+public sealed class DeleteFlowInstancesByBusinessIdsCommandHandler(WarmFlowEngine engine)
+    : ICommandHandler<DeleteFlowInstancesByBusinessIdsCommand, bool>
+{
+    public async ValueTask<bool> Handle(DeleteFlowInstancesByBusinessIdsCommand command, CancellationToken ct)
+        => await engine.DeleteByBusinessIdsAsync(command.BusinessIds, ct);
 }
 
 /// <summary>驳回到申请人 Handler</summary>

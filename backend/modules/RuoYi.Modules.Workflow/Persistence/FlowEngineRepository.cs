@@ -217,10 +217,14 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         CancellationToken ct = default)
         => await fsql.Select<FlowEventWait>()
             .Where(a => (a.DelFlag == null || a.DelFlag != "1")
-                        && a.Status == WorkflowEventWaitStatus.WAITING
-                        && a.EventType == WorkflowEventType.TIMER_CATCH
-                        && a.NextTriggerAt != null
-                        && a.NextTriggerAt <= now)
+                        && ((a.Status == WorkflowEventWaitStatus.WAITING
+                             && a.EventType == WorkflowEventType.TIMER_CATCH
+                             && a.NextTriggerAt != null
+                             && a.NextTriggerAt <= now)
+                            // 失败重试：pending 的 RETRY 行到点后重新参与扫描
+                            || (a.Status == WorkflowEventWaitStatus.RETRY
+                                && a.RetryAt != null
+                                && a.RetryAt <= now)))
             .OrderBy(a => a.NextTriggerAt)
             .Take(limit)
             .ToListAsync(ct);

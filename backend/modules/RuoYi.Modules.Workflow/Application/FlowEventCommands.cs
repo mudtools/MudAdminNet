@@ -61,6 +61,13 @@ public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository reposito
         {
             try
             {
+                if (wait.Status == WorkflowEventWaitStatus.RETRY)
+                {
+                    // 重试行恢复为 WAITING 后交给引擎（引擎只处理 WAITING）
+                    wait.Status = WorkflowEventWaitStatus.WAITING;
+                    await repository.UpdateEventWaitAsync(wait, ct);
+                }
+
                 if (await engine.FireEventAsync(wait.Id, null, ct))
                 {
                     fired++;

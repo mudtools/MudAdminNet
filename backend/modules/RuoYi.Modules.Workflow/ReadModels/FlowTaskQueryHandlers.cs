@@ -313,6 +313,19 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
         {
             select = select.Where((a, b, c, d, biz) => a.CreateTime <= endTime);
         }
+        if (filter.InstanceId is { } instanceId)
+        {
+            select = select.Where((a, b, c, d, biz) => b.InstanceId == instanceId);
+        }
+        if (filter.CreateByIds is { Length: > 0 } createByIds)
+        {
+            select = select.Where((a, b, c, d, biz) => c.CreateBy != null && createByIds.Contains(c.CreateBy.Value));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.Category) && long.TryParse(filter.Category, out var categoryId))
+        {
+            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
+            select = select.Where((a, b, c, d, biz) => d.Category != null && categoryIds.Contains(d.Category));
+        }
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

@@ -102,11 +102,11 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
 
 /// <summary>按业务 id 查实例详情 Handler（源 queryByBusinessId：实例 + 定义字段合并）</summary>
 public sealed class GetFlowInstanceByBusinessIdQueryHandler(IFreeSql fsql)
-    : IQueryHandler<GetFlowInstanceByBusinessIdQuery, FlowInstanceVo>
+    : IQueryHandler<GetFlowInstanceByBusinessIdQuery, FlowInstanceVo?>
 {
-    public async ValueTask<FlowInstanceVo> Handle(GetFlowInstanceByBusinessIdQuery query, CancellationToken ct)
+    public async ValueTask<FlowInstanceVo?> Handle(GetFlowInstanceByBusinessIdQuery query, CancellationToken ct)
     {
-        var row = await fsql.Select<FlowInstance, FlowDefinition, FlowInstanceBizExt>()
+        return await fsql.Select<FlowInstance, FlowDefinition, FlowInstanceBizExt>()
                       .LeftJoin((fi, fd, biz) => fd.Id == fi.DefinitionId)
                       .LeftJoin((fi, fd, biz) => biz.InstanceId == fi.Id)
                       .Where((fi, fd, biz) => (fi.DelFlag == null || fi.DelFlag != "1")
@@ -134,10 +134,7 @@ public sealed class GetFlowInstanceByBusinessIdQueryHandler(IFreeSql fsql)
                           Category = fd.Category,
                           BusinessCode = biz.BusinessCode,
                           BusinessTitle = biz.BusinessTitle
-                      }, ct)
-                  ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
-
-        return row;
+                      }, ct);
     }
 }
 

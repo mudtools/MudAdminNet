@@ -20,8 +20,11 @@ public enum FlowInstanceScope
 public sealed record GetFlowInstancePageQuery(PageQuery Page, FlowInstanceBo Filter, FlowInstanceScope Scope)
     : IQuery<PageResult<FlowInstanceVo>>;
 
-/// <summary>按业务 id 查实例详情（对应源 GET /workflow/instance/getInfo/{businessId}）</summary>
-public sealed record GetFlowInstanceByBusinessIdQuery(string BusinessId) : IQuery<FlowInstanceVo>;
+/// <summary>
+/// 按业务 id 查实例详情（对应源 GET /workflow/instance/getInfo/{businessId}）：
+/// 单据尚未发起时返回 null（源端同语义），由前端决定是否展示"未发起"。
+/// </summary>
+public sealed record GetFlowInstanceByBusinessIdQuery(string BusinessId) : IQuery<FlowInstanceVo?>;
 
 /// <summary>流程办理轨迹（对应源 GET /workflow/instance/flowHisTaskList[/{businessId}]）</summary>
 public sealed record GetFlowHisTaskTimelineQuery(long? InstanceId, string? BusinessId)

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Api.Contracts.Querying;
@@ -92,18 +92,21 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>发起流程（POST /workflow/task/startWorkFlow；返回实例 id）</summary>
     [HttpPost("startWorkFlow")]
     [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
     public async Task<R<long>> StartWorkFlow([FromBody] FlowStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartFlowCommand(body), ct));
 
     /// <summary>办理任务（POST /workflow/task/completeTask：通过/退回/任意跳转）</summary>
     [HttpPost("completeTask")]
     [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
     public async Task<R<bool>> CompleteTask([FromBody] FlowCompleteBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CompleteFlowTaskCommand(body), ct));
 
     /// <summary>终止流程（POST /workflow/task/terminationTask）</summary>
     [HttpPost("terminationTask")]
     [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
     public async Task<R<bool>> TerminationTask([FromBody] FlowTerminateBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new TerminateFlowTaskCommand(body), ct));
 
@@ -122,18 +125,21 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>任务协作操作（POST /workflow/task/taskOperation/{taskId}：转办/委派/加签/减签）</summary>
     [HttpPost("taskOperation/{taskId:long}")]
     [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
     public async Task<R<bool>> TaskOperation(long taskId, [FromBody] FlowTaskOperationBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskId, body), ct));
 
     /// <summary>驳回到申请人（POST /workflow/task/backProcess）</summary>
     [HttpPost("backProcess")]
     [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
     public async Task<R<bool>> BackProcess([FromBody] FlowBackProcessBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new BackProcessCommand(body), ct));
 
     /// <summary>批量改派（PUT /workflow/task/updateAssignee/{userId}）</summary>
     [HttpPut("updateAssignee/{userId}")]
     [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
     public async Task<R<bool>> UpdateAssignee([FromRoute] string userId, [FromBody] List<long> taskIdList,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateTaskAssigneeCommand(taskIdList, userId), ct));
@@ -141,6 +147,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>催办（POST /workflow/task/urgeTask；返回通知人数）</summary>
     [HttpPost("urgeTask")]
     [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
     public async Task<R<int>> UrgeTask([FromBody] FlowUrgeTaskBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UrgeFlowTaskCommand(body), ct));
 
@@ -150,3 +157,4 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetBackTaskNodesQuery(taskId, nowNodeCode), ct));
 }
+
