@@ -1,9 +1,12 @@
 using System.Globalization;
 using System.Reflection;
-using Microsoft.Extensions.Options;
+
 using Quartz;
+
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Infrastructure.Scheduling.Semantics;
+
+using SchedulingOptions = RuoYi.SharedKernel.Options.SchedulingOptions;
 
 namespace RuoYi.Infrastructure.Scheduling;
 

@@ -4,6 +4,8 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
+using RuoYi.SharedKernel.Options;
+
 namespace RuoYi.Api.Authentication;
 
 /// <summary>

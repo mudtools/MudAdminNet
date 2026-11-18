@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Caching;
+namespace RuoYi.SharedKernel.Options;
 
 /// <summary>Redis 连接配置（对应源 redis 配置）</summary>
 public sealed class RedisOptions

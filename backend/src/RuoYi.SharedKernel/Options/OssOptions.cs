@@ -1,0 +1,17 @@
+namespace RuoYi.SharedKernel.Options;
+
+/// <summary>
+/// 对象存储本地磁盘配置（源端多配置为 sys_oss_config；本地实现取应用配置，便于开发/内网部署）。
+/// PublicBase 为对外访问前缀，需与静态文件中间件映射一致（默认 /upload）。
+/// </summary>
+public sealed class OssOptions
+{
+    /// <summary>本地存储根目录（相对内容根或绝对路径）</summary>
+    public string RootPath { get; set; } = "upload";
+
+    /// <summary>对外访问前缀（含前导斜杠，无尾斜杠）</summary>
+    public string PublicBase { get; set; } = "/upload";
+
+    /// <summary>单文件大小上限（字节，默认 20MB）</summary>
+    public long MaxFileSize { get; set; } = 20 * 1024 * 1024;
+}

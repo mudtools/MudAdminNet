@@ -1,6 +1,6 @@
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.SharedKernel.Options;
 
 /// <summary>JWT 配置（复用源 jwt-secret-key；生产经环境变量/密钥服务注入，见 docs §7.3）</summary>
 public sealed class JwtOptions

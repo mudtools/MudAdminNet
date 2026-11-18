@@ -1,10 +1,14 @@
 using System.Globalization;
+
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
 using Quartz;
-using Quartz.Impl;
+
 using RuoYi.Api.Contracts.Scheduling;
+
+using SchedulingOptions = RuoYi.SharedKernel.Options.SchedulingOptions;
 
 namespace RuoYi.Infrastructure.Scheduling;
 

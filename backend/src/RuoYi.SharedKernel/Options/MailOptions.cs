@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Notifications;
+namespace RuoYi.SharedKernel.Options;
 
 /// <summary>邮件配置（对应源 spring.mail.*）</summary>
 public sealed class MailOptions

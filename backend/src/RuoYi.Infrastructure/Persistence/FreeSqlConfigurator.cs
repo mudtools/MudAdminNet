@@ -1,28 +1,11 @@
 using System.Reflection;
 
-using FreeSql;
 using FreeSql.Aop;
 
-using Microsoft.Extensions.DependencyInjection;
-
 using RuoYi.Api.Contracts.Context;
-using RuoYi.SharedKernel.Domain;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
 
 namespace RuoYi.Infrastructure.Persistence;
-
-/// <summary>FreeSql 连接配置（对应源 dynamic-datasource；多数据源按 key 注册 IdleBus）</summary>
-public sealed class FreeSqlOptions
-{
-    /// <summary>默认数据源 provider：mysql/sqlserver/postgresql/oracle</summary>
-    public string Provider { get; set; } = "mysql";
-
-    /// <summary>默认连接串</summary>
-    public string ConnectionString { get; set; } = string.Empty;
-
-    /// <summary>从库（只读）连接串，选配</summary>
-    public string? SlaveConnectionString { get; set; }
-}
 
 /// <summary>
 /// FreeSql 基础设施装配（docs §5.2，适配 FreeSql 3.5.311）：

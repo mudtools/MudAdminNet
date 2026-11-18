@@ -1,5 +1,5 @@
-using FreeSql;
 using Microsoft.Extensions.Caching.Memory;
+
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.SharedKernel.Serialization.Attributes;
 

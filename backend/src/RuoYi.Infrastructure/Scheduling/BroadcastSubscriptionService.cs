@@ -1,9 +1,11 @@
 using System.Globalization;
+
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+
 using Quartz;
+
 using RuoYi.Api.Contracts.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
 
 namespace RuoYi.Infrastructure.Scheduling;
 

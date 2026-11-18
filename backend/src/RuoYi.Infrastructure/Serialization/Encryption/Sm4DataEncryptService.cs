@@ -1,9 +1,12 @@
 using System.Text;
+
 using Microsoft.Extensions.Options;
+
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Paddings;
 using Org.BouncyCastle.Crypto.Parameters;
+
 using RuoYi.SharedKernel.Serialization.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Encryption;

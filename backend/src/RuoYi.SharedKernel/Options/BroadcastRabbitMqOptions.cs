@@ -1,5 +1,4 @@
-using RuoYi.Api.Contracts.Scheduling;
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.SharedKernel.Options;
 
 /// <summary>
 /// RabbitMQ 广播路由配置（Scheduling:Broadcast 节，生产替换进程内路由）。

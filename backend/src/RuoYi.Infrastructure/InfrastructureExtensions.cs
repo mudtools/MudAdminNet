@@ -1,17 +1,18 @@
 using System.Reflection;
+
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dictionaries;
-using RuoYi.Api.Contracts.Security;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Api.Contracts.Push;
-using RuoYi.Application.System.Ports;
+using RuoYi.Api.Contracts.Security;
 using RuoYi.Api.Contracts.Translation;
-using RuoYi.Domain.System;
+using RuoYi.Application.System.Ports;
 using RuoYi.Infrastructure.Caching;
 using RuoYi.Infrastructure.Identity;
+using RuoYi.Infrastructure.Notifications;
 using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 using RuoYi.Infrastructure.Persistence.Repositories;
@@ -75,10 +76,10 @@ public static class InfrastructureExtensions
         services.AddScoped<IDataScopeService, DataScopeService>();
 
         // 6.0) 通知类发送：邮件（SMTP）+ 短信（默认日志实现，生产替换厂商 SDK）+ 限流
-        services.Configure<Notifications.MailOptions>(configuration.GetSection("Mail"));
-        services.AddSingleton<IEmailSender, Notifications.SmtpEmailSender>();
-        services.AddSingleton<ISmsSender, Notifications.LoggingSmsSender>();
-        services.AddSingleton<IRateLimiter, Caching.RedisRateLimiter>();
+        services.Configure<MailOptions>(configuration.GetSection("Mail"));
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<ISmsSender, LoggingSmsSender>();
+        services.AddSingleton<IRateLimiter, RedisRateLimiter>();
 
         // 6.1) Excel 导出/导入（NPOI + [ExcelColumn] 映射层，§5.5）
         // 导出依赖 IDictService（Scoped，需读租户/请求上下文），故同为 Scoped；导入无状态，Singleton 即可
@@ -113,7 +114,7 @@ public static class InfrastructureExtensions
         services.AddSingleton<RuoYi.Application.Tool.GenCodeRenderer>();
 
         // 7.1) 对象存储：本地磁盘兜底 + 按 sys_oss_config 解析 S3 兼容配置
-        services.Configure<Storage.OssOptions>(configuration.GetSection("Oss"));
+        services.Configure<OssOptions>(configuration.GetSection("Oss"));
         services.AddSingleton<Storage.LocalOssStorageProvider>();
         services.AddSingleton<IOssStorageProvider>(sp => sp.GetRequiredService<Storage.LocalOssStorageProvider>());
         services.AddScoped<IOssProviderResolver, Storage.OssProviderResolver>();

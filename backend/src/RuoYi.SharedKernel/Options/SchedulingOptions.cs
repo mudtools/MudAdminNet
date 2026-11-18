@@ -1,5 +1,4 @@
-using RuoYi.Api.Contracts.Scheduling;
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.SharedKernel.Options;
 
 /// <summary>
 /// 调度配置（对应源端 snail-job 服务端配置；docs §5.7）。
