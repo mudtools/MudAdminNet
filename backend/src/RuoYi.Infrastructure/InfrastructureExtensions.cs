@@ -15,6 +15,7 @@ using RuoYi.Infrastructure.Identity;
 using RuoYi.Infrastructure.Notifications;
 using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.Repositories;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.Infrastructure.Serialization.Encryption;
@@ -52,6 +53,10 @@ public static class InfrastructureExtensions
                 ? (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<EncryptorManager>())
                 : null,
             moduleAssemblies);
+
+        // 1.1) 发件箱中继：所有宿主启动（多实例经行级租约抢占）；可用 Outbox:RelayEnabled 关闭
+        services.Configure<DomainEventOutboxOptions>(configuration.GetSection("Outbox"));
+        services.AddHostedService<DomainEventOutboxRelay>();
 
         // 2) Redis：单一连接多路复用 + 三个语义端口（同一实例，避免多套连接/配置源）
         services.Configure<RedisOptions>(configuration.GetSection("Redis"));

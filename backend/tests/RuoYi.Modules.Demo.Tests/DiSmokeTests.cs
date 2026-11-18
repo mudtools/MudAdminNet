@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.Modules.Demo.Application;
 using RuoYi.Modules.Demo.Application.Ports;
 using RuoYi.Modules.Demo.Domain;
@@ -69,6 +70,19 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetTestDemoPageQuery, PageResult<TestDemoVo>>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetTestDemoQuery, TestDemoVo?>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.INotificationHandler<TestDemoValueChangedEvent>>());
+    }
+
+    [Fact]
+    public void 聚合事件注册表应为作用域内单例()
+    {
+        var app = BuildHost();
+        using var first = app.Services.CreateScope();
+        using var second = app.Services.CreateScope();
+
+        var registry = first.ServiceProvider.GetRequiredService<AggregateEventRegistry>();
+        Assert.NotNull(registry);
+        Assert.Same(registry, first.ServiceProvider.GetRequiredService<AggregateEventRegistry>());
+        Assert.NotSame(registry, second.ServiceProvider.GetRequiredService<AggregateEventRegistry>());
     }
 
     [Fact]

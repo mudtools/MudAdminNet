@@ -73,21 +73,25 @@ public class TransactionArchitectureTests
     /// <summary>
     /// 仓储实现不得构造注入 IUnitOfWork（aggregate-event-registry-plan §5.1）：
     /// 领域事件登记经 AggregateEvents 环境注册表，事务边界只由管道 Behavior 承载。
+    /// 同时覆盖 Contracts 端口与 FreeSql 原生同名接口（按类型名匹配），
+    /// 仓储识别同时看类名与实现的端口接口名，避免改名绕过。
     /// </summary>
     [Fact]
     public void 仓储实现不得构造注入IUnitOfWork()
     {
         var offenders = PersistenceTypes()
-            .Where(t => t.IsClass && !t.IsAbstract
-                        && t.Name.EndsWith("Repository", StringComparison.Ordinal))
+            .Where(t => t.IsClass && !t.IsAbstract && IsRepository(t))
             .Where(t => t.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-                .Any(c => c.GetParameters().Any(p =>
-                    p.ParameterType == typeof(RuoYi.Api.Contracts.Persistence.IUnitOfWork))))
+                .Any(c => c.GetParameters().Any(p => p.ParameterType.Name == "IUnitOfWork")))
             .Select(t => t.FullName)
             .ToList();
 
         Assert.Empty(offenders);
     }
+
+    private static bool IsRepository(Type type)
+        => type.Name.EndsWith("Repository", StringComparison.Ordinal)
+           || type.GetInterfaces().Any(i => i.Name.EndsWith("Repository", StringComparison.Ordinal));
 
     /// <summary>全部 RuoYi.* 程序集不得依赖泛型仓储（IBaseRepository/BaseRepository）与 DbContext 编程模型</summary>
     [Fact]

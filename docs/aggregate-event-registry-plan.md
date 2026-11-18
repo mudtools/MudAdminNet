@@ -1,6 +1,6 @@
 # 聚合事件环境注册表（Repository 零 IUnitOfWork 注入）
 
-- 版本：v1.0（2026-11-18）
+- 版本：v1.1（2026-11-18，追加 §9 Outbox 化）
 - 状态：已落地
 - 适用范围：`backend/` 全部工程（核心 10 个系统仓储 + 模块仓储 + 代码生成模板 + 架构门禁）
 - 关联文档：`transaction-refactor-plan.md`（事务机制唯一载体，本文只调整事件登记通道）、`ddd-refactor-plan.md` §4.4（派发规则不变）、`module-refactor-plan.md` §5（模块范式）
@@ -34,7 +34,7 @@ public sealed class TestDemoRepository(
 | 项 | 结论 |
 |---|---|
 | 仓储中 `IUnitOfWork` 的用法 | 仅 `Track(aggregate)`；无任何 `BeginAsync/CommitAsync/RollbackAsync` |
-| 受影响范围 | 10 个系统仓储 + Demo 仓储 + `GenTemplates.RepositoryModel` |
+| 受影响范围 | 10 个系统仓储 + 3 个 Workflow 仓储 + Demo 仓储 + `GenTemplates.RepositoryModel` |
 | 是否分层违规 | 否。`IUnitOfWork` 是 Contracts 端口，注入合法；问题是每个仓储都背一个事务端口，认知负担与误用面（有人可能在仓储里自行开事务） |
 | 事务是否受本文影响 | 不受。事务边界与传播机制完全不变 |
 
@@ -60,6 +60,7 @@ S4 被明确禁止：现有端到端用例（`TransactionEventDispatchTests.回�
 |---|---|---|
 | `AggregateEventRegistry` | `Infrastructure/Persistence/UnitOfWork` | Scoped；去重持有已保存聚合；提供 `Track` / `TakeDomainEvents` / `Discard`；静态 `AsyncLocal` 环境槽 |
 | `AggregateEvents` | `Infrastructure/Persistence` | 静态门面：`MarkSaved(aggregate)` → `AggregateEventRegistry.Current?.Track(aggregate)`，无环境时为空操作 |
+| `AggregateEventMetrics` | `Infrastructure/Persistence/UnitOfWork` | `Meter`(`RuoYi.Persistence`) 计数器：tracked / discarded / outbox_enqueued / outbox_published / outbox_failed |
 | `FreeSqlUnitOfWork` | `Infrastructure/Persistence/UnitOfWork` | 根 `BeginAsync` 安装环境；根 `CommitAsync` 先卸载再派发；`RollbackAsync`/`Dispose` 卸载并丢弃 |
 | 仓储 | `Infrastructure/Persistence/Repositories`、模块 `Persistence` | 写成功后调用 `AggregateEvents.MarkSaved(entity)`，无构造注入 |
 
@@ -74,10 +75,11 @@ TransactionPipelineBehavior.BeginAsync
     → 仓储写库成功 → AggregateEvents.MarkSaved(entity)
       → Registry.Track(entity)（去重）
   → TransactionPipelineBehavior.CommitAsync
+    → Registry.TakeDomainEvents()（取事件并清空登记表）
+    → Outbox.Enqueue(events)（同一事务插入发件箱，失败则整体回滚）
     → uow.Commit() + uow.Dispose()
     → 卸载环境（恢复外层值）        ← 必须先于派发
-    → Registry.TakeDomainEvents()（取事件并清空登记表）
-    → 逐个 IPublisher.Publish（尽力而为，失败仅记日志）
+    → OutboxDispatcher 立即派发对应行：成功标记 published，失败保留 pending 由中继重试
 ```
 
 关键顺序：**卸载环境必须早于派发**。提交后的通知消费者（如操作日志落库）若仍处于环境内，其写库会被登记进已取空的注册表，永远不会派发。
@@ -95,7 +97,7 @@ TransactionPipelineBehavior.BeginAsync
 ### 3.3 语义保证（与旧实现一致的部分）
 
 1. **登记时机**：仍为"写库成功后"，CAS 失败（0 行）不登记。
-2. **派发时机**：仍为根事务提交成功后；派发失败不影响已提交数据。
+2. **派发时机**：仍为根事务提交成功后；事件先与业务同事务写入发件箱，派发失败不影响已提交数据，且可由中继重试（§9）。
 3. **去重**：同一聚合实例只登记一次。
 4. **`IUnitOfWork.Track` 保留**：端口签名不变，供单测、手工场景与未来 Outbox 复用；实现委托给注册表。
 
@@ -163,6 +165,9 @@ public Task BeginAsync(CancellationToken ct = default)
 - 非事务上下文 `MarkSaved` 为空操作。
 - 提交后（消费者阶段）再 `MarkSaved`，后续新事务提交不得派发它。
 - 回滚丢弃经环境登记的聚合事件。
+- 嵌套工作单元安装后恢复外层环境；嵌套提交只在根提交后一次性派发。
+- 未提交即 `Dispose`：环境恢复且登记被丢弃。
+- DI：`AggregateEventRegistry` 为作用域内单例、跨作用域隔离（Demo DiSmokeTests）。
 
 `FreeSqlUnitOfWorkTests` 仅调整构造参数（新增注册表），原有语义用例不改断言。
 
@@ -175,12 +180,15 @@ public Task BeginAsync(CancellationToken ct = default)
 | 文件 | 改动 |
 |---|---|
 | `Infrastructure/Persistence/UnitOfWork/AggregateEventRegistry.cs` | 新增（注册表 + 环境槽） |
+| `Infrastructure/Persistence/UnitOfWork/AggregateEventMetrics.cs` | 新增（Meter 指标） |
 | `Infrastructure/Persistence/AggregateEvents.cs` | 新增（静态门面） |
 | `Infrastructure/Persistence/UnitOfWork/FreeSqlUnitOfWork.cs` | 委托注册表；安装/卸载环境；派发顺序调整 |
 | `Infrastructure/Persistence/FreeSqlConfigurator.cs` | 注册 `AggregateEventRegistry`（Scoped） |
 | `Infrastructure/Persistence/Repositories/Sys*Repository.cs` | 10 个：删除 `IUnitOfWork` 参数与 using，`Track` → `MarkSaved` |
 | `modules/RuoYi.Modules.Demo/Persistence/TestDemoRepository.cs` | 同上 |
+| `modules/RuoYi.Modules.Workflow/Persistence/Flow*Repository.cs` | 3 个：同上 |
 | `modules/RuoYi.Modules.Demo/GlobalUsings.cs` | 删除已无消费方的 `IUnitOfWork` 别名 |
+| `modules/RuoYi.Modules.Workflow/GlobalUsings.cs` | 删除已无消费方的 `IUnitOfWork` 别名 |
 | `Application/Tool/Templates/GenTemplates.cs` | 仓储模板去参数/别名，改为 `AggregateEvents.MarkSaved` |
 | `tests/RuoYi.ArchTests/TransactionArchitectureTests.cs` | 新增仓储禁注入门禁 |
 | `tests/RuoYi.UnitTests/AggregateEventRegistryTests.cs` | 新增 |
@@ -194,6 +202,8 @@ public Task BeginAsync(CancellationToken ct = default)
 4. **删除路径保持现状**：`DeleteAsync` 不登记领域事件（与改造前一致，属已知遗留，不在本文范围）。
 5. **手工 `new` 仓储不登记**：单测须经 DI 解析仓储；这是环境状态的已知代价，已在测试约定中固化。
 6. **并行写入**：注册表内部加锁；AsyncLocal 会流入并行分支，但登记顺序不保证，事件本身无序派发。
+7. **仅适配器可安装/卸载，仅门面可登记**：`AggregateEventRegistry.Install/Restore` 为 `internal`，`Track/TakeDomainEvents/Discard` 亦为 `internal`；模块与业务代码只能经 `AggregateEvents.MarkSaved` 登记。
+8. **指标只在持久化层埋点**：指标名与标签属稳定契约，禁止在仓储/Handler 侧自行埋点或改名。
 
 ## 8. 验收标准
 
@@ -202,3 +212,74 @@ public Task BeginAsync(CancellationToken ct = default)
 3. `TransactionEventDispatchTests` 两条端到端用例通过，行为与改造前一致。
 4. 代码生成产物拷入 `modules/` + 宿主接线即可编译运行，且不注入 `IUnitOfWork`。
 5. 本文与最终代码一致；`transaction-refactor-plan.md` §3.1/§3.5 与 `backend/AGENTS.md` 事务节同步为最终态表述。
+
+## 9. Outbox 化（v1.1）
+
+### 9.1 目标与决策
+
+把"提交后尽力而为"升级为**事务内写发件箱 + 提交后立即派发 + 后台中继重试**：
+
+| 决策 | 内容 |
+|---|---|
+| 原子性 | 根提交前用同一 Scoped `IFreeSql` 批量插入 `domain_event_outbox`，与业务数据同事务提交/回滚 |
+| 正常路径 | 提交后立即按行 ID 派发；成功置 `status=1`，失败保留 `status=0` 并按指数退避设置 `next_attempt_at` |
+| 恢复路径 | `DomainEventOutboxRelay : BackgroundService` 每 `Outbox:PollIntervalSeconds` 处理到期待派发行；超 `MaxRetryCount` 置死信（`status=2`） |
+| 多实例 | 条件 UPDATE 抢占（`status` + `next_attempt_at` + `locked_until/lock_owner`），租约 `LeaseSeconds`；语义为"至少一次"，消费者需幂等 |
+| 序列化 | `event_type`（AssemblyQualifiedName）+ `event_name` + `payload`（System.Text.Json）；`DomainEvent.OccurredOn` 改 `init` 以随 payload 往返 |
+| 不可反序列化 | 类型缺失/坏 JSON 直接置死信，不占用重试次数上限 |
+
+### 9.2 表结构（MySQL DDL：`db/outbox/domain_event_outbox_mysql.sql`）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `outbox_id` | bigint PK | 雪花 ID |
+| `event_type` / `event_name` | varchar(500) / varchar(200) | 类型与短名 |
+| `payload` | longtext | 事件 JSON |
+| `occurred_at` / `created_at` | datetime | 事件发生时间 / 入队时间 |
+| `status` | tinyint | 0 待派发 / 1 已派发 / 2 死信 |
+| `retry_count` | int | 已失败次数 |
+| `next_attempt_at` / `locked_until` | bigint | **Unix 毫秒**：避免各驱动 DateTime 精度与时区差异导致到期判断失效 |
+| `last_error` | varchar(2000) | 最近错误 |
+| `published_at` | datetime | 成功派发时间 |
+| `lock_owner` | varchar(64) | 租约持有者（进程号 + GUID） |
+
+索引：`idx_domain_event_outbox_status` / `idx_domain_event_outbox_next_attempt` / `idx_domain_event_outbox_locked`（FreeSql `TableFluent` 仅支持单列索引）。
+
+### 9.3 代码与测试
+
+| 文件 | 职责 |
+|---|---|
+| `Persistence/Outbox/DomainEventOutboxEntry.cs` | 实体与状态常量 |
+| `Persistence/Outbox/DomainEventOutboxOptions.cs` | 中继开关/轮询/批量/重试/租约/退避/保留期/清理间隔 |
+| `Persistence/Outbox/DomainEventOutboxSerializer.cs` | 序列化与类型解析 |
+| `Persistence/Outbox/DomainEventOutboxWriter.cs` | 事务内批量入队（同步 API，适配非 async 的 `CommitAsync`） |
+| `Persistence/Outbox/DomainEventOutboxDispatcher.cs` | 抢占/派发/标记/重试/死信 |
+| `Persistence/Outbox/DomainEventOutboxRelay.cs` | 后台中继（Api 与 JobWorker 均启用，可通过 `Outbox:RelayEnabled=false` 关闭） |
+| `Persistence/EntityMappings/EntityMappings.Outbox.cs` | 显式映射与自检 |
+
+测试：`DomainEventOutboxTests`（成功/失败退避/重试死信/并发抢占/坏类型死信/未到期跳过）；`FreeSqlUnitOfWorkTests` 与 `AggregateEventRegistryTests` 补"提交写发件箱并标记""失败保留 pending""回滚无发件箱行"断言；`TransactionEventDispatchTests` / `TransactionScopeTests` 夹具显式建表。
+
+### 9.4 边界
+
+1. 发件箱写入失败（序列化/DB）→ 事务回滚并抛出，不静默丢事件。
+2. 中继/立即派发异常只记日志与指标，不影响已提交业务与请求响应。
+3. 消费者必须幂等（至少一次投递）；死信需人工排查后重置 `status=0`。
+4. 迁移前必须先执行 `db/outbox/domain_event_outbox_mysql.sql`；`UseAutoSyncStructure(false)` 不会自动建表。
+5. 仓储仍只调用 `AggregateEvents.MarkSaved`，业务代码无需感知 Outbox。
+6. **保留与清理**：已发布行保留 `RetentionDays`（默认 7 天）、死信保留 `DeadRetentionDays`（默认 30 天），中继每 `CleanupIntervalMinutes`（默认 60）清理一次；`RelayEnabled=false` 时清理一并暂停。
+7. **取消语义**：提交后立即派发使用 `CancellationToken.None`，避免请求/客户端取消被误判为消费失败并留下过期租约。
+8. **可观测性**：`ruoyi.outbox.pending` 每轮中继刷新积压数，`ruoyi.outbox.dead` 统计死信；`MarkPublished/MarkFailed/MarkDead` 条件更新未命中（租约过期或被接管）记 Warning，提示重复投递风险；中继每轮扫描到待派发行时输出积压日志。
+9. **投递语义**：至少一次；数据库类消费者继承 `IdempotentNotificationHandler<T>` 获得 Inbox 幂等（§9.5），涉及外部副作用的消费者仍需自带幂等键。
+
+### 9.5 消费者幂等（Inbox，阶段 1）
+
+| 组件 | 说明 |
+|---|---|
+| `OutboxMessageContext` | AsyncLocal 环境值：派发器在 `Publish` 前安装当前 `outbox_id`，`using` 结束还原；普通进程内发布无值，自动跳过幂等 |
+| `sys_event_inbox` | 复合主键 `(message_id, handler_name)`，与消费副作用同事务写入；DDL 见 `db/outbox/sys_event_inbox_mysql.sql` |
+| `EventInbox` | `TryBeginAsync`：无消息环境值放行；已存在返回 false；插入冲突时复查，确认已被抢占才跳过 |
+| `IdempotentNotificationHandler<T>` | 有消息环境值时：开事务 → 登记收件箱 → 执行 `HandleCore` → 提交；已处理则回滚空事务返回；异常回滚并抛出，交由 Outbox 重试 |
+| 保留 | `Outbox:InboxRetentionDays`（默认 30 天），由中继 `CleanupAsync` 一并清理；必须不短于 Outbox 保留期 + 最大重试窗口 |
+
+已改造 `OperLogNotificationHandler`、`LoginInfoNotificationHandler`；新增消费者只需继承基类并实现 `HandleCore`。
+外部 I/O（邮件/短信/推送）不要包进该事务，应使用 `outbox_id` 作为下游幂等键或独立发送状态机。

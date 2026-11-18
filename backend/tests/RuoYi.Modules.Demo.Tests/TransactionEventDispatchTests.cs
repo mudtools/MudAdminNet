@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using RuoYi.Application;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Persistence.Inbox;
+using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Modules.Demo.Application;
 using RuoYi.Modules.Demo.Application.Ports;
 using RuoYi.Modules.Demo.Domain;
@@ -65,6 +67,8 @@ public sealed class TransactionEventDispatchTests : IDisposable
         // 探针表先于任何事务建好（DbFirst 语义；事务内 DDL 会锁 Sqlite 库）
         _raw.CodeFirst.SyncStructure<TestDemo>();
         _raw.CodeFirst.SyncStructure<SysOperLog>();
+        _raw.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
+        _raw.CodeFirst.SyncStructure<EventInboxEntry>();
     }
 
     public void Dispose()

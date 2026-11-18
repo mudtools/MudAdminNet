@@ -1,0 +1,252 @@
+using Mediator;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Infrastructure.Persistence.Outbox;
+
+/// <summary>
+/// 发件箱派发器（aggregate-event-registry-plan Outbox 章）：
+/// 条件更新抢占（status + next_attempt_at + 租约）→ 反序列化 → IPublisher.Publish → 标记状态。
+/// 多实例经行级租约互斥；派发失败只更新行状态并记日志，绝不反向影响已提交业务。
+/// 语义为"至少一次"，消费者需保持幂等。
+/// </summary>
+public sealed class DomainEventOutboxDispatcher(
+    IFreeSql fsql,
+    IPublisher publisher,
+    IOptions<DomainEventOutboxOptions> options,
+    ILogger<DomainEventOutboxDispatcher> logger)
+{
+    private readonly DomainEventOutboxOptions _options = options.Value;
+
+    /// <summary>本实例派发者标识（进程号 + GUID，长度 ≤ 64）</summary>
+    private readonly string _owner = $"{Environment.ProcessId}-{Guid.NewGuid():N}";
+
+    /// <summary>提交后立即派发指定行（失败保留 pending，交由中继重试）</summary>
+    public async Task DispatchAsync(IReadOnlyList<long> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var id in ids)
+            {
+                // 每行独立取当前时间：避免慢消费者导致后续行租约基准过旧
+                if (await TryClaimAsync(id, ct))
+                {
+                    await DispatchRowAsync(id, ct);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // 立即派发失败不影响已提交业务；行仍为 pending，中继会重试
+            logger.LogError(ex, "发件箱立即派发失败（保留待中继重试）");
+        }
+    }
+
+    /// <summary>中继单轮：处理到期的待派发行</summary>
+    public async Task DispatchPendingAsync(CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var pending = await fsql.Select<DomainEventOutboxEntry>()
+            .Where(a => a.Status == DomainEventOutboxEntry.Pending)
+            .CountAsync(ct);
+        AggregateEventMetrics.OnOutboxPending(pending);
+
+        var rows = await fsql.Select<DomainEventOutboxEntry>()
+            .Where(a => a.Status == DomainEventOutboxEntry.Pending
+                        && (a.NextAttemptAtUnixMs == null || a.NextAttemptAtUnixMs <= now)
+                        && (a.LockedUntilUnixMs == null || a.LockedUntilUnixMs < now))
+            .OrderBy(a => a.Id)
+            .Limit(Math.Max(1, _options.BatchSize))
+            .ToListAsync(ct);
+
+        foreach (var row in rows)
+        {
+            if (await TryClaimAsync(row.Id, ct))
+            {
+                await DispatchRowAsync(row.Id, ct);
+            }
+        }
+
+        if (rows.Count > 0)
+        {
+            logger.LogInformation("发件箱中继本轮扫描 {Scanned} 条待派发事件（积压 {Pending} 条）", rows.Count, pending);
+        }
+    }
+
+    /// <summary>清理过期行：已发布按 RetentionDays、死信按 DeadRetentionDays（由中继按间隔调用）</summary>
+    public async Task CleanupAsync(CancellationToken ct = default)
+    {
+        var publishedBefore = DateTime.Now.AddDays(-Math.Max(1, _options.RetentionDays));
+        var deadBefore = DateTime.Now.AddDays(-Math.Max(1, _options.DeadRetentionDays));
+
+        var published = await fsql.Delete<DomainEventOutboxEntry>()
+            .Where(a => a.Status == DomainEventOutboxEntry.Published
+                        && a.PublishedAt != null && a.PublishedAt < publishedBefore)
+            .ExecuteAffrowsAsync(ct);
+        var dead = await fsql.Delete<DomainEventOutboxEntry>()
+            .Where(a => a.Status == DomainEventOutboxEntry.Dead && a.CreatedAt < deadBefore)
+            .ExecuteAffrowsAsync(ct);
+
+        var inboxBefore = DateTime.Now.AddDays(-Math.Max(1, _options.InboxRetentionDays));
+        var inbox = await fsql.Delete<Inbox.EventInboxEntry>()
+            .Where(a => a.ProcessedAt < inboxBefore)
+            .ExecuteAffrowsAsync(ct);
+
+        if (published + dead + inbox > 0)
+        {
+            logger.LogInformation("发件箱清理完成：已发布 {Published} 条、死信 {Dead} 条、收件箱 {Inbox} 条",
+                published, dead, inbox);
+        }
+    }
+
+    /// <summary>条件 UPDATE 抢占：仅当行仍待派发、已到期且无人持锁时成功（返回 1）</summary>
+    private async Task<bool> TryClaimAsync(long id, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var affected = await fsql.Update<DomainEventOutboxEntry>()
+            .Set(a => a.LockOwner, _owner)
+            .Set(a => a.LockedUntilUnixMs, now + Math.Max(1, _options.LeaseSeconds) * 1000L)
+            .Where(a => a.Id == id
+                        && a.Status == DomainEventOutboxEntry.Pending
+                        && (a.NextAttemptAtUnixMs == null || a.NextAttemptAtUnixMs <= now)
+                        && (a.LockedUntilUnixMs == null || a.LockedUntilUnixMs < now))
+            .ExecuteAffrowsAsync(ct);
+        return affected == 1;
+    }
+
+    private async Task DispatchRowAsync(long id, CancellationToken ct)
+    {
+        var row = await fsql.Select<DomainEventOutboxEntry>().Where(a => a.Id == id).FirstAsync(ct);
+        if (row is null)
+        {
+            return;
+        }
+
+        IDomainEvent domainEvent;
+        try
+        {
+            domainEvent = DomainEventOutboxSerializer.Deserialize(row.EventType, row.Payload);
+        }
+        catch (Exception ex)
+        {
+            // 类型缺失/坏 JSON：重试无法恢复，直接死信（aggregate-event-registry-plan Outbox §8.2）
+            logger.LogError(ex, "领域事件反序列化失败，置为死信：{EventName} #{Id}", row.EventName, id);
+            await MarkDeadAsync(row, ex, ct);
+            return;
+        }
+
+        try
+        {
+            // 安装消息环境值：消费侧幂等基类据此登记收件箱（Inbox）
+            using (OutboxMessageContext.BeginScope(id))
+            {
+                await publisher.Publish(domainEvent, ct);
+            }
+            await MarkPublishedAsync(id, ct);
+        }
+        catch (Exception ex)
+        {
+            AggregateEventMetrics.OnOutboxFailed();
+            logger.LogError(ex, "领域事件派发失败（保留待重试）：{EventName} #{Id}", row.EventName, id);
+            try
+            {
+                await MarkFailedAsync(row, ex, ct);
+            }
+            catch (Exception markEx)
+            {
+                // 标记失败时租约到期后中继会再次尝试，不向外抛出
+                logger.LogError(markEx, "更新发件箱失败状态时出错：{EventName} #{Id}", row.EventName, id);
+            }
+        }
+    }
+
+    private async Task MarkPublishedAsync(long id, CancellationToken ct)
+    {
+        var affected = await fsql.Update<DomainEventOutboxEntry>()
+            .Set(a => a.Status, DomainEventOutboxEntry.Published)
+            .Set(a => a.PublishedAt, DateTime.Now)
+            .Set(a => a.LockOwner, (string?)null)
+            .Set(a => a.LockedUntilUnixMs, (long?)null)
+            .Where(a => a.Id == id && a.LockOwner == _owner)
+            .ExecuteAffrowsAsync(ct);
+
+        if (affected == 1)
+        {
+            AggregateEventMetrics.OnOutboxPublished();
+            return;
+        }
+
+        // 租约已过期且被其他实例接管：本次投递可能重复，交由消费者幂等兜底
+        logger.LogWarning("发件箱已投递但状态更新未命中（租约过期或已被接管，存在重复投递风险）：#{Id}", id);
+    }
+
+    private async Task MarkDeadAsync(DomainEventOutboxEntry row, Exception exception, CancellationToken ct)
+    {
+        var affected = await fsql.Update<DomainEventOutboxEntry>()
+            .Set(a => a.Status, DomainEventOutboxEntry.Dead)
+            .Set(a => a.RetryCount, row.RetryCount + 1)
+            .Set(a => a.LastError, Truncate(exception.Message, 2000))
+            .Set(a => a.LockOwner, (string?)null)
+            .Set(a => a.LockedUntilUnixMs, (long?)null)
+            .Where(a => a.Id == row.Id && a.LockOwner == _owner)
+            .ExecuteAffrowsAsync(ct);
+
+        if (affected == 1)
+        {
+            AggregateEventMetrics.OnOutboxDead();
+            return;
+        }
+        logger.LogWarning("发件箱死信状态更新未命中（租约过期或已被接管）：{EventName} #{Id}", row.EventName, row.Id);
+    }
+
+    private async Task MarkFailedAsync(DomainEventOutboxEntry row, Exception exception, CancellationToken ct)
+    {
+        var retry = row.RetryCount + 1;
+        var isDead = retry >= Math.Max(1, _options.MaxRetryCount);
+        var update = fsql.Update<DomainEventOutboxEntry>()
+            .Set(a => a.RetryCount, retry)
+            .Set(a => a.LastError, Truncate(exception.Message, 2000))
+            .Set(a => a.LockOwner, (string?)null)
+            .Set(a => a.LockedUntilUnixMs, (long?)null)
+            .Where(a => a.Id == row.Id && a.LockOwner == _owner);
+
+        if (isDead)
+        {
+            update = update.Set(a => a.Status, DomainEventOutboxEntry.Dead);
+        }
+        else
+        {
+            update = update.Set(a => a.NextAttemptAtUnixMs,
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + BackoffMs(retry));
+        }
+
+        var affected = await update.ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            logger.LogWarning("发件箱失败状态更新未命中（租约过期或已被接管）：{EventName} #{Id}", row.EventName, row.Id);
+            return;
+        }
+        if (isDead)
+        {
+            AggregateEventMetrics.OnOutboxDead();
+        }
+    }
+
+    /// <summary>指数退避：initial * 2^(retry-1)，封顶 maxRetryDelay（返回毫秒）</summary>
+    private long BackoffMs(int retry)
+    {
+        var seconds = _options.InitialRetryDelaySeconds * Math.Pow(2, Math.Max(0, retry - 1));
+        return (long)Math.Round(Math.Min(seconds, _options.MaxRetryDelaySeconds) * 1000);
+    }
+
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+}

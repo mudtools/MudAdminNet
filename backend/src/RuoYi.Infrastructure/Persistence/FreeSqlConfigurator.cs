@@ -4,6 +4,7 @@ using FreeSql.Aop;
 
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 
 namespace RuoYi.Infrastructure.Persistence;
@@ -79,6 +80,15 @@ public static class FreeSqlConfigurator
         // 聚合事件环境注册表（Scoped）：仓储写成功后经 AggregateEvents.MarkSaved 登记，
         // 由 FreeSqlUnitOfWork 在根事务期间安装/卸载（aggregate-event-registry-plan §4）
         services.AddScoped<AggregateEventRegistry>();
+
+        // 发件箱（Outbox）：写入与业务同事务、提交后立即派发、失败由中继重试。
+        // 选项默认值在此注册，宿主可经 Outbox 配置节覆盖（InfrastructureExtensions）。
+        services.AddOptions<DomainEventOutboxOptions>();
+        services.AddScoped<DomainEventOutboxWriter>();
+        services.AddScoped<DomainEventOutboxDispatcher>();
+
+        // 消费者收件箱（Inbox）：幂等处理器基类依赖（与消费副作用同事务登记）
+        services.AddScoped<Inbox.EventInbox>();
 
         // 注意：不注册泛型仓储。仓储按聚合在 Domain 定义端口、Infrastructure 实现（方案 B），
         // 泛型仓储会把 ORM 类型重新引到应用层，且无法覆盖真实用例。
