@@ -1,5 +1,3 @@
-using FreeSql;
-
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 

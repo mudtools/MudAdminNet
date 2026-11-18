@@ -1,11 +1,12 @@
 using FluentValidation;
+
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Domain.System;
 
 namespace RuoYi.Application.System;
 
 /// <summary>
-/// 参数配置入参校验（对应源 SysConfigBo 的 jakarta.validation 约束）：
+/// 参数配置入参校验：
 /// 仅 add/edit 两个 Command 挂载（updateByKey 源端无 @Validated，不校验）。
 /// 校验失败经 <see cref="Behaviors.ValidationBehavior{TRequest,TResponse}"/> 转 ServiceException
 /// → R 错误体（code 500），与源 MethodArgumentNotValidException → R.fail(首条消息) 语义一致。

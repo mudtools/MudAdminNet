@@ -2,9 +2,6 @@ using RuoYi.Api.Contracts.Dtos.System;
 
 namespace RuoYi.Application.System;
 
-// 读侧说明（方案 B）：此处只定义用例意图（Query），实现位于
-// Infrastructure/ReadModels/System/SysDeptQueryHandlers.cs —— 允许 FreeSql ISelect→DTO 直出。
-
 /// <summary>
 /// 查询部门列表（对应源 GET /system/dept/list；源端不分页，返回扁平列表，
 /// 排序 ancestors/parentId/orderNum/deptId 升序，数据权限按 dept_id 过滤）。

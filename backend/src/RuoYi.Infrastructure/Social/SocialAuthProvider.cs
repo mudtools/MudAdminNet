@@ -3,11 +3,9 @@ using System.Text.Json.Nodes;
 
 using Microsoft.Extensions.Options;
 
-using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Infrastructure.Social.OAuth2;
 using RuoYi.SharedKernel.Constants;
-using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Infrastructure.Social;
 
@@ -22,26 +20,19 @@ namespace RuoYi.Infrastructure.Social;
 ///   token-url/user-info-url 后走通用标准流程）；
 /// - 微信小程序登录凭证校验（jscode2session，密钥 at justauth:xcxSecrets:{appid}）。
 /// </summary>
-public sealed class SocialAuthProvider : ISocialAuthProvider
+public sealed class SocialAuthProvider(
+    IOptions<SocialOptions> options,
+    ICacheStore cache,
+    IHttpClientFactory httpClientFactory) : ISocialAuthProvider
 {
     /// <summary>命名 HttpClient：第三方平台出站调用（令牌交换/用户信息），超时与弹性经 DI 配置</summary>
     public const string HttpClientName = "social";
 
     private const string UnknownPlatform = "{0}平台账号暂不支持";
 
-    private readonly IOptions<SocialOptions> _options;
-    private readonly ICacheStore _cache;
-    private readonly IHttpClientFactory _httpClientFactory;
-
-    public SocialAuthProvider(
-        IOptions<SocialOptions> options,
-        ICacheStore cache,
-        IHttpClientFactory httpClientFactory)
-    {
-        _options = options;
-        _cache = cache;
-        _httpClientFactory = httpClientFactory;
-    }
+    private readonly IOptions<SocialOptions> _options = options;
+    private readonly ICacheStore _cache = cache;
+    private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
 
     public string GetAuthorizeUrl(string source, string state)
     {
