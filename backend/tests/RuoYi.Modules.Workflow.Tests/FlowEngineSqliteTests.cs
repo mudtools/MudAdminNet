@@ -489,6 +489,138 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 同一业务重复发起与挂起办理应被拒绝()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_timer", BusinessId = "9008"
+        }, default);
+
+        // 同一业务单据重复发起 → 拒绝
+        var ex = await Assert.ThrowsAsync<DomainException>(() => engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_timer", BusinessId = "9008"
+        }, default));
+        Assert.Contains("重复发起", ex.Message);
+
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+
+        // 挂起后不允许办理
+        Assert.True(await engine.ActivateAsync(instanceId, false, default));
+        var suspended = await Assert.ThrowsAsync<DomainException>(() => engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "挂起中"
+        }, default));
+        Assert.Contains("已挂起", suspended.Message);
+
+        // 恢复后可继续办理
+        Assert.True(await engine.ActivateAsync(instanceId, true, default));
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "恢复后办理"
+        }, default);
+        await SingleTaskAsync(fsql, instanceId, "timer");
+    }
+
+    [Fact]
+    public async Task 复制流程应保留节点事件配置()
+    {
+        using var scope = _provider!.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
+        var copyHandler = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+
+        // 源 copyDef：定义 + 节点 + 跳转整体复制，事件节点配置不得丢失
+        Assert.True(await copyHandler.Handle(new CopyFlowDefinitionCommand(2), default));
+
+        var definitions = await repository.GetByFlowCodeAsync("demo_timer", default);
+        var copy = definitions.Where(definition => definition.Id != 2).OrderByDescending(item => item.Id).First();
+        var copiedTimer = (await repository.GetNodesAsync(copy.Id, default))
+            .Single(node => node.NodeCode == "timer");
+        Assert.Equal(WorkflowEventType.TIMER_CATCH, copiedTimer.EventType);
+        Assert.Contains("eventTriggerType", copiedTimer.Ext);
+        Assert.Equal(WorkflowPublishStatus.UNPUBLISHED, copy.IsPublish);
+    }
+
+    [Fact]
+    public async Task 事件扫描_重试行到点后应重新触发()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_timer", BusinessId = "9009"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+        }, default);
+
+        var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default));
+        wait.Status = WorkflowEventWaitStatus.RETRY;
+        wait.RetryAt = DateTime.Now.AddMinutes(-1);
+        Assert.True(await repository.UpdateEventWaitAsync(wait, default));
+
+        var scanner = new ScanEventTimersCommandHandler(repository, engine);
+        Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal(WorkflowStatus.FINISH, instance!.FlowStatus);
+    }
+
+    [Fact]
+    public async Task 按实例id删除应级联清理待办办理人与历史()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_timer", BusinessId = "9010"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+        }, default);
+
+        Assert.True(await engine.DeleteByInstanceIdsAsync([instanceId], default));
+
+        Assert.Null(await InstanceAsync(fsql, instanceId));
+        Assert.Empty(await fsql.Select<FlowTask>()
+            .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Empty(await fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Empty(await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+    }
+
+    [Fact]
+    public async Task 实例详情_未发起业务返回空()
+    {
+        using var scope = _provider!.CreateScope();
+        var handler = scope.ServiceProvider
+            .GetRequiredService<Mediator.IQueryHandler<GetFlowInstanceByBusinessIdQuery, FlowInstanceVo?>>();
+
+        Assert.Null(await handler.Handle(new GetFlowInstanceByBusinessIdQuery("not-started"), default));
+    }
+
+    [Fact]
     public async Task 未发布流程不允许发起()
     {
         using var scope = _provider!.CreateScope();
