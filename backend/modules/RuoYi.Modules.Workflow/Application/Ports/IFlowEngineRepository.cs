@@ -63,4 +63,26 @@ public interface IFlowEngineRepository
 
     /// <summary>新增业务扩展（业务编码/标题）</summary>
     Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default);
+
+    /// <summary>新增事件等待行（定时/消息捕获节点）</summary>
+    Task AddEventWaitAsync(FlowEventWait wait, CancellationToken ct = default);
+
+    /// <summary>加载等待行</summary>
+    Task<FlowEventWait?> GetEventWaitAsync(long id, CancellationToken ct = default);
+
+    /// <summary>到期（next_trigger_at &lt;= now）的定时等待行（按触发时间升序）</summary>
+    Task<IReadOnlyList<FlowEventWait>> GetDueEventWaitsAsync(DateTime now, int limit, CancellationToken ct = default);
+
+    /// <summary>实例下的等待行</summary>
+    Task<IReadOnlyList<FlowEventWait>> GetEventWaitsByInstanceAsync(long instanceId, CancellationToken ct = default);
+
+    /// <summary>实例下的消息等待行（按事件名匹配）</summary>
+    Task<IReadOnlyList<FlowEventWait>> GetMessageWaitsAsync(long instanceId, string eventName,
+        CancellationToken ct = default);
+
+    /// <summary>更新等待行（状态/触发时间/载荷/错误摘要）</summary>
+    Task<bool> UpdateEventWaitAsync(FlowEventWait wait, CancellationToken ct = default);
+
+    /// <summary>实例下指定节点的待办任务（事件唤醒时定位）</summary>
+    Task<FlowTask?> GetTaskByNodeAsync(long instanceId, string nodeCode, CancellationToken ct = default);
 }

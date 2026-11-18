@@ -49,6 +49,18 @@ public class FlowNode : WarmFlowEntity
 
     /// <summary>节点扩展属性（json）</summary>
     public string? Ext { get; set; }
+
+    /// <summary>事件类型（TIMER_CATCH/MESSAGE_CATCH 等；空表示普通审批节点）</summary>
+    public string? EventType { get; set; }
+
+    /// <summary>事件名称（消息事件使用）</summary>
+    public string? EventName { get; set; }
+
+    /// <summary>边界事件挂载的节点编码</summary>
+    public string? AttachedToNodeCode { get; set; }
+
+    /// <summary>是否中断（边界事件）</summary>
+    public string? Interrupting { get; set; }
 }
 
 /// <summary>节点跳转关联（flow_skip，warm-flow 核心表）</summary>

@@ -65,6 +65,9 @@ public class DefJson
 
     /// <summary>表单路径树（仅设计器 query-def 返回；本端暂无表单库，恒为空）</summary>
     public List<TreeVo>? FormPathList { get; set; }
+
+    /// <summary>流程图顶部文字（仅流程图接口返回）</summary>
+    public string? TopText { get; set; }
 }
 
 /// <summary>流程节点 JSON（对应源 warm-flow <c>NodeJson</c>）</summary>
@@ -114,6 +117,29 @@ public class NodeJson
 
     /// <summary>跳转条件</summary>
     public List<SkipJson> SkipList { get; set; } = [];
+
+    /// <summary>流程图节点状态（0未办理 1待办理 2已办理；仅流程图接口返回）</summary>
+    public int? Status { get; set; }
+
+    /// <summary>悬浮提示内容（仅流程图接口返回）</summary>
+    public PromptContentVo? PromptContent { get; set; }
+}
+
+/// <summary>流程图悬浮提示（对应源 warm-flow PromptContent；只下发文案，样式由前端默认值兜底）</summary>
+public class PromptContentVo
+{
+    /// <summary>提示条目</summary>
+    public List<PromptInfoItemVo> Info { get; set; } = [];
+}
+
+/// <summary>流程图悬浮提示条目（前缀 + 内容）</summary>
+public class PromptInfoItemVo
+{
+    /// <summary>前缀（如"审批人: "）</summary>
+    public string? Prefix { get; set; }
+
+    /// <summary>内容</summary>
+    public string? Content { get; set; }
 }
 
 /// <summary>节点跳转 JSON（对应源 warm-flow <c>SkipJson</c>）</summary>

@@ -87,6 +87,19 @@ public class FlowTaskOperationBo
     public string? Message { get; set; }
 }
 
+/// <summary>催办入参（对应源 FlowUrgeTaskBo）</summary>
+public class FlowUrgeTaskBo
+{
+    /// <summary>任务 id 列表</summary>
+    public List<long>? TaskIdList { get; set; }
+
+    /// <summary>催办消息类型（保留字段，当前统一走站内消息推送）</summary>
+    public List<string>? MessageType { get; set; }
+
+    /// <summary>催办内容（缺省"单据审批提醒"）</summary>
+    public string? Message { get; set; }
+}
+
 /// <summary>流程变量更新入参（对应源 updateVariable）</summary>
 public class FlowVariableBo
 {

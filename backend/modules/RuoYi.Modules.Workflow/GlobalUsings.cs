@@ -6,5 +6,4 @@ global using RuoYi.Infrastructure.Persistence; // AggregateEvents（聚合事件
 global using RuoYi.SharedKernel.Attributes;
 global using RuoYi.SharedKernel.Domain;
 global using RuoYi.SharedKernel.Exceptions;
-global using RuoYi.SharedKernel.Utils;
 global using RuoYi.SharedKernel.Web;

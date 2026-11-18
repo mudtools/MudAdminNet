@@ -190,11 +190,20 @@ public sealed class WarmFlowEngine(
             var createdTaskIds = new List<long>(betweenNodes.Count);
             foreach (var node in betweenNodes)
             {
-                var approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, ct);
                 var newTask = NewTask(instance, node, definition);
                 await runtime.AddTasksAsync([newTask], ct);
-                await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
                 createdTaskIds.Add(newTask.Id);
+
+                // 定时/消息捕获节点：不派办理人，落一条事件等待行（由扫描/消息投递唤醒）
+                if (WorkflowNodeEventConfig.Parse(node) is { IsCatchEvent: true } eventConfig)
+                {
+                    await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
+                        newTask.Id, DateTime.Now), ct);
+                    continue;
+                }
+
+                var approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, ct);
+                await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
             }
 
             instance.FlowStatus = reject ? WorkflowStatus.BACK : WorkflowStatus.WAITING;
@@ -341,6 +350,131 @@ public sealed class WarmFlowEngine(
                    .OrderByDescending(item => item.Id)
                    .FirstOrDefault()
                ?? throw new DomainException($"流程【{bo.FlowCode}】未发布，无法发起!");
+    }
+
+    /// <summary>
+    /// 触发事件等待（定时到点或收到消息）：关闭等待任务（系统留痕）→ 按 PASS 跳转继续流转。
+    /// 重复型定时事件按 FIXED 间隔推进下一次触发时间；其余触发后置 DEAD。
+    /// </summary>
+    public async Task<bool> FireEventAsync(long eventWaitId, string? payload, CancellationToken ct)
+    {
+        var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
+                   ?? throw new DomainException("事件等待记录不存在!");
+        if (wait.Status != WorkflowEventWaitStatus.WAITING)
+        {
+            return false;
+        }
+
+        var instance = await runtime.GetInstanceAsync(wait.InstanceId ?? 0, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        var task = wait.AttachedTaskId is { } attached
+            ? await runtime.GetTaskAsync(attached, ct)
+            : null;
+        if (task is null && !string.IsNullOrWhiteSpace(wait.NodeCode))
+        {
+            task = await runtime.GetTaskByNodeAsync(instance.Id, wait.NodeCode!, ct);
+        }
+        if (task is null)
+        {
+            wait.Status = WorkflowEventWaitStatus.DEAD;
+            wait.LastError = "等待任务已不存在";
+            await runtime.UpdateEventWaitAsync(wait, ct);
+            return false;
+        }
+
+        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
+                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
+        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+
+        await CloseTasksAsync([task], WorkflowSkipType.PASS, WorkflowTaskStatus.AUTO_PASS, null, "system",
+            $"事件触发[{wait.EventType}]", instance.Variable, ct);
+
+        var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, task.NodeCode, WorkflowSkipType.PASS, null);
+        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, WorkflowVariables.ToMap(instance.Variable));
+        var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
+
+        if (betweenNodes.Count == 0)
+        {
+            var remaining = await runtime.GetTasksAsync(instance.Id, ct);
+            if (remaining.Count == 0)
+            {
+                var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.END) ?? nextNode;
+                instance.FlowStatus = WorkflowStatus.FINISH;
+                instance.NodeType = endNode.NodeType;
+                instance.NodeCode = endNode.NodeCode;
+                instance.NodeName = endNode.NodeName;
+            }
+        }
+        else
+        {
+            foreach (var node in betweenNodes)
+            {
+                var newTask = NewTask(instance, node, definition);
+                await runtime.AddTasksAsync([newTask], ct);
+                if (WorkflowNodeEventConfig.Parse(node) is { IsCatchEvent: true } eventConfig)
+                {
+                    await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
+                        newTask.Id, DateTime.Now), ct);
+                    continue;
+                }
+
+                var approvers = await ResolveNextApproversAsync(node, instance, lastHis: null, reject: false, ct);
+                await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
+            }
+
+            instance.FlowStatus = WorkflowStatus.WAITING;
+            instance.NodeType = betweenNodes[0].NodeType;
+            instance.NodeCode = betweenNodes[0].NodeCode;
+            instance.NodeName = betweenNodes[0].NodeName;
+        }
+
+        await runtime.UpdateInstanceAsync(instance, ct);
+
+        wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
+        if (!string.IsNullOrWhiteSpace(payload))
+        {
+            wait.Payload = payload;
+        }
+        var following = WorkflowEventTriggers.ComputeFollowingTrigger(wait.TriggerType, wait.TriggerInterval,
+            DateTime.Now, wait.RepeatCount.Value, wait.MaxRepeatCount);
+        wait.NextTriggerAt = following;
+        wait.Status = following is null ? WorkflowEventWaitStatus.DEAD : WorkflowEventWaitStatus.WAITING;
+        await runtime.UpdateEventWaitAsync(wait, ct);
+
+        await NotifyListenersAsync(instance, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// 批量改派（对应源 FlwTaskServiceImpl.updateAssignee）：
+    /// 删除任务现有办理人记录，按新用户重建 type=1 待办权限。
+    /// </summary>
+    public async Task<bool> UpdateAssigneeAsync(IReadOnlyCollection<long> taskIds, string userId,
+        CancellationToken ct)
+    {
+        var ids = taskIds as long[] ?? [.. taskIds];
+        if (ids.Length == 0 || !long.TryParse(userId, out var assignee))
+        {
+            return false;
+        }
+
+        foreach (var taskId in ids)
+        {
+            if (await runtime.GetTaskAsync(taskId, ct) is null)
+            {
+                continue;
+            }
+
+            await runtime.DeleteUsersAsync([taskId], ct);
+            await runtime.AddUsersAsync([new FlowUser
+            {
+                Type = WorkflowUserType.APPROVER,
+                ProcessedBy = assignee.ToString(),
+                Associated = taskId
+            }], ct);
+        }
+        return true;
     }
 
     /// <summary>转办（源 transfer）：任务转给他人，原办理人失去待办</summary>

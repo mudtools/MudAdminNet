@@ -120,6 +120,17 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<SubmitTestLeaveCommand, TestLeaveVo>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetTestLeavePageQuery,
             RuoYi.SharedKernel.Domain.PageResult<TestLeaveVo>>>());
+
+        // 事件等待（定时扫描 / 消息投递）
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowEventWaitPageQuery,
+            RuoYi.SharedKernel.Domain.PageResult<FlowEventWaitVo>>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<DeliverEventMessageCommand, int>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<ScanEventTimersCommand, int>>());
+
+        // 任务维护：改派 / 催办
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<UpdateTaskAssigneeCommand, bool>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<UrgeFlowTaskCommand, int>>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowUrgeService>());
     }
 
     [Fact]
@@ -174,5 +185,6 @@ public class DiSmokeTests
         Assert.Equal("flow_user", fsql.CodeFirst.GetTableByEntity(typeof(FlowUser))!.DbName);
         Assert.Equal("flow_instance_biz_ext", fsql.CodeFirst.GetTableByEntity(typeof(FlowInstanceBizExt))!.DbName);
         Assert.Equal("test_leave", fsql.CodeFirst.GetTableByEntity(typeof(TestLeave))!.DbName);
+        Assert.Equal("flow_event_wait", fsql.CodeFirst.GetTableByEntity(typeof(FlowEventWait))!.DbName);
     }
 }
