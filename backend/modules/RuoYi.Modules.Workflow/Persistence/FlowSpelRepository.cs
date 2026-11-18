@@ -4,7 +4,7 @@ using RuoYi.Modules.Workflow.Domain;
 namespace RuoYi.Modules.Workflow.Persistence;
 
 /// <summary>流程 SpEL 表达式仓储实现（对应源 FlwSpelMapper；事务随工作单元传递，逻辑删除改 del_flag）</summary>
-public sealed class FlowSpelRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : IFlowSpelRepository
+public sealed class FlowSpelRepository(IFreeSql fsql) : IFlowSpelRepository
 {
     public async Task<FlowSpel?> GetAsync(long id, CancellationToken ct = default)
         => await fsql.Select<FlowSpel>().Where(a => a.Id == id).FirstAsync(ct);
@@ -22,7 +22,7 @@ public sealed class FlowSpelRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : 
     public async Task AddAsync(FlowSpel entity, CancellationToken ct = default)
     {
         await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(FlowSpel entity, CancellationToken ct = default)
@@ -42,7 +42,7 @@ public sealed class FlowSpelRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : 
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

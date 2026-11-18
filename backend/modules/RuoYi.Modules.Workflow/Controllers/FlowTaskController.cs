@@ -1,0 +1,91 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Modules.Workflow.Application;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.Controllers;
+
+/// <summary>
+/// 流程任务控制器（对应源 FlwTaskController 的查询端点；办理类写端点随引擎切片补齐）。
+/// beginTime/endTime 沿用源端 params[beginTime] 绑定。
+/// </summary>
+[ApiController]
+[OperLog("流程任务")]
+[Route("workflow/task")]
+[Authorize]
+public sealed class FlowTaskController(IMediator mediator) : ControllerBase
+{
+    /// <summary>我的待办（GET /workflow/task/pageByTaskWait）</summary>
+    [HttpGet("pageByTaskWait")]
+    public async Task<R<PageResult<FlowTaskVo>>> PageByTaskWait([FromQuery] FlowTaskBo task,
+        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
+        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery] PageQuery page, CancellationToken ct)
+    {
+        task.BeginTime = beginTime;
+        task.EndTime = endTime;
+        return R.Ok(await mediator.Send(new GetFlowTaskWaitPageQuery(page, task, false), ct));
+    }
+
+    /// <summary>我的已办（GET /workflow/task/pageByTaskFinish）</summary>
+    [HttpGet("pageByTaskFinish")]
+    public async Task<R<PageResult<FlowHisTaskVo>>> PageByTaskFinish([FromQuery] FlowTaskBo task,
+        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
+        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery] PageQuery page, CancellationToken ct)
+    {
+        task.BeginTime = beginTime;
+        task.EndTime = endTime;
+        return R.Ok(await mediator.Send(new GetFlowTaskFinishPageQuery(page, task, false), ct));
+    }
+
+    /// <summary>全部待办（GET /workflow/task/pageByAllTaskWait）</summary>
+    [HttpGet("pageByAllTaskWait")]
+    [RequirePermission("workflow:task:list")]
+    public async Task<R<PageResult<FlowTaskVo>>> PageByAllTaskWait([FromQuery] FlowTaskBo task,
+        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
+        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery] PageQuery page, CancellationToken ct)
+    {
+        task.BeginTime = beginTime;
+        task.EndTime = endTime;
+        return R.Ok(await mediator.Send(new GetFlowTaskWaitPageQuery(page, task, true), ct));
+    }
+
+    /// <summary>全部已办（GET /workflow/task/pageByAllTaskFinish）</summary>
+    [HttpGet("pageByAllTaskFinish")]
+    [RequirePermission("workflow:task:list")]
+    public async Task<R<PageResult<FlowHisTaskVo>>> PageByAllTaskFinish([FromQuery] FlowTaskBo task,
+        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
+        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery] PageQuery page, CancellationToken ct)
+    {
+        task.BeginTime = beginTime;
+        task.EndTime = endTime;
+        return R.Ok(await mediator.Send(new GetFlowTaskFinishPageQuery(page, task, true), ct));
+    }
+
+    /// <summary>我的抄送（GET /workflow/task/pageByTaskCopy）</summary>
+    [HttpGet("pageByTaskCopy")]
+    public async Task<R<PageResult<FlowTaskVo>>> PageByTaskCopy([FromQuery] FlowTaskBo task,
+        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
+        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery] PageQuery page, CancellationToken ct)
+    {
+        task.BeginTime = beginTime;
+        task.EndTime = endTime;
+        return R.Ok(await mediator.Send(new GetFlowTaskCopyPageQuery(page, task), ct));
+    }
+
+    /// <summary>任务详情（GET /workflow/task/getTask/{taskId}）</summary>
+    [HttpGet("getTask/{taskId:long}")]
+    public async Task<R<FlowTaskVo?>> GetTask(long taskId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowTaskQuery(taskId), ct));
+
+    /// <summary>任务办理人列表（GET /workflow/task/currentTaskAllUser/{taskId}）</summary>
+    [HttpGet("currentTaskAllUser/{taskId:long}")]
+    public async Task<R<IReadOnlyList<WorkflowTaskUserVo>>> CurrentTaskAllUser(long taskId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetCurrentTaskUsersQuery(taskId), ct));
+}

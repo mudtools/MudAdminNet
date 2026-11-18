@@ -1,0 +1,411 @@
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Directory;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Modules.Workflow.Application;
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.ReadModels;
+
+/// <summary>
+/// 待办任务分页 Handler（对应源 FlwTaskMapper.getListRunTask）：
+/// 任务 + 定义 + 实例 + 业务扩展 四表左连（不 join flow_user，避免一人多角色导致的重复行）；
+/// "我的待办"先按 flow_user(1/2/3) 解析任务 id 集合，再叠加实例 waiting 过滤。
+/// </summary>
+public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
+    : IQueryHandler<GetFlowTaskWaitPageQuery, PageResult<FlowTaskVo>>
+{
+    public async ValueTask<PageResult<FlowTaskVo>> Handle(GetFlowTaskWaitPageQuery query, CancellationToken ct)
+    {
+        var filter = query.Filter;
+        var select = fsql.Select<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt>()
+            .LeftJoin((t, d, i, biz) => d.Id == t.DefinitionId)
+            .LeftJoin((t, d, i, biz) => i.Id == t.InstanceId)
+            .LeftJoin((t, d, i, biz) => biz.InstanceId == i.Id)
+            .Where((t, d, i, biz) => (t.DelFlag == null || t.DelFlag != "1")
+                                     && t.NodeType == WorkflowNodeType.BETWEEN);
+
+        if (!query.All)
+        {
+            var userId = currentUser.UserId?.ToString();
+            var taskIds = await LoadMyTaskIdsAsync(fsql, userId, ct);
+            select = select.Where((t, d, i, biz) => taskIds.Contains(t.Id));
+            var waiting = WorkflowStatus.WAITING;
+            select = select.Where((t, d, i, biz) => i.FlowStatus == waiting);
+        }
+
+        select = ApplyFilters(select, filter);
+
+        var pageRequest = PageRequest.Of(query.Page);
+        var total = await select.CountAsync(ct);
+        var rows = await select
+            .OrderByDescending((t, d, i, biz) => t.CreateTime)
+            .OrderByDescending((t, d, i, biz) => t.UpdateTime)
+            .Page(pageRequest.PageNum, pageRequest.PageSize)
+            .ToListAsync((t, d, i, biz) => new FlowTaskVo
+            {
+                Id = t.Id,
+                CreateTime = t.CreateTime,
+                UpdateTime = t.UpdateTime,
+                DefinitionId = t.DefinitionId,
+                InstanceId = t.InstanceId,
+                FlowName = d.FlowName,
+                BusinessId = i.BusinessId,
+                NodeCode = t.NodeCode,
+                NodeName = t.NodeName,
+                NodeType = t.NodeType,
+                FormCustom = t.FormCustom,
+                // 源端 COALESCE(NULLIF(TRIM(t.form_path),''), d.form_path)：任务节点表单优先，回退流程定义表单
+                FormPath = t.FormPath ?? d.FormPath,
+                FlowCode = d.FlowCode,
+                Version = d.Version,
+                FlowStatus = i.FlowStatus,
+                Category = d.Category,
+                CreateBy = i.CreateBy,
+                BusinessCode = biz.BusinessCode,
+                BusinessTitle = biz.BusinessTitle
+            }, ct);
+
+        await FillAssigneeAsync(fsql, rows, ct);
+        return PageResult<FlowTaskVo>.Build(rows, total);
+    }
+
+    internal static ISelect<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt> ApplyFilters(
+        ISelect<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt> select, FlowTaskBo filter)
+    {
+        if (!string.IsNullOrWhiteSpace(filter.NodeName))
+        {
+            select = select.Where((t, d, i, biz) => t.NodeName!.Contains(filter.NodeName!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowName))
+        {
+            select = select.Where((t, d, i, biz) => d.FlowName.Contains(filter.FlowName!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowCode))
+        {
+            select = select.Where((t, d, i, biz) => d.FlowCode.Contains(filter.FlowCode!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowStatus))
+        {
+            select = select.Where((t, d, i, biz) => i.FlowStatus.Contains(filter.FlowStatus!));
+        }
+        if (filter.InstanceId is { } instanceId)
+        {
+            select = select.Where((t, d, i, biz) => t.InstanceId == instanceId);
+        }
+        if (filter.CreateByIds is { Length: > 0 } createByIds)
+        {
+            select = select.Where((t, d, i, biz) => i.CreateBy != null && createByIds.Contains(i.CreateBy.Value));
+        }
+        if (filter.BeginTime is { } beginTime)
+        {
+            select = select.Where((t, d, i, biz) => t.CreateTime >= beginTime);
+        }
+        if (filter.EndTime is { } endTime)
+        {
+            select = select.Where((t, d, i, biz) => t.CreateTime <= endTime);
+        }
+        return select;
+    }
+
+    /// <summary>我的待办任务 id（flow_user.type ∈ 1审批人/2转办人/3委托人）</summary>
+    internal static async Task<long[]> LoadMyTaskIdsAsync(IFreeSql fsql, string? userId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return [];
+        }
+
+        var rows = await fsql.Select<FlowUser>()
+            .Where(a => a.ProcessedBy == userId
+                        && (a.Type == WorkflowUserType.APPROVER
+                            || a.Type == WorkflowUserType.TRANSFER
+                            || a.Type == WorkflowUserType.DEPUTE))
+            .ToListAsync(a => a.Associated, ct);
+        return rows.Distinct().ToArray();
+    }
+
+    /// <summary>批量回填办理人 id 串（源 wrapAssigneeInfo）</summary>
+    internal static async Task FillAssigneeAsync(IFreeSql fsql, List<FlowTaskVo> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var taskIds = rows.Select(row => row.Id).ToArray();
+        var users = await fsql.Select<FlowUser>()
+            .Where(a => taskIds.Contains(a.Associated) && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+        var byTask = users.GroupBy(user => user.Associated)
+            .ToDictionary(group => group.Key, group => string.Join(",",
+                group.Select(user => user.ProcessedBy).Where(id => !string.IsNullOrWhiteSpace(id))));
+
+        foreach (var row in rows)
+        {
+            row.AssigneeIds = byTask.GetValueOrDefault(row.Id);
+        }
+    }
+}
+
+/// <summary>
+/// 已办任务分页 Handler（对应源 FlwHisTaskMapper.getListFinishTask）：
+/// 历史任务 + 实例 + 定义 + 业务扩展；节点类型 ∈ (1,3,4) 且排除抄送记录；"我的已办"按 approver 过滤。
+/// </summary>
+public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
+    : IQueryHandler<GetFlowTaskFinishPageQuery, PageResult<FlowHisTaskVo>>
+{
+    public async ValueTask<PageResult<FlowHisTaskVo>> Handle(GetFlowTaskFinishPageQuery query, CancellationToken ct)
+    {
+        var filter = query.Filter;
+        var select = fsql.Select<FlowHisTask, FlowInstance, FlowDefinition, FlowInstanceBizExt>()
+            .LeftJoin((a, i, d, biz) => i.Id == a.InstanceId)
+            .LeftJoin((a, i, d, biz) => d.Id == a.DefinitionId)
+            .LeftJoin((a, i, d, biz) => biz.InstanceId == i.Id)
+            .Where((a, i, d, biz) => (a.DelFlag == null || a.DelFlag != "1")
+                                     && a.NodeType != null
+                                     && (a.NodeType == WorkflowNodeType.BETWEEN
+                                         || a.NodeType == WorkflowNodeType.SERIAL
+                                         || a.NodeType == WorkflowNodeType.PARALLEL)
+                                     && a.FlowStatus != WorkflowTaskStatus.COPY);
+
+        if (!query.All)
+        {
+            var userId = currentUser.UserId?.ToString();
+            select = select.Where((a, i, d, biz) => a.NodeType == WorkflowNodeType.BETWEEN && a.Approver == userId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.NodeName))
+        {
+            select = select.Where((a, i, d, biz) => a.NodeName!.Contains(filter.NodeName!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowName))
+        {
+            select = select.Where((a, i, d, biz) => d.FlowName.Contains(filter.FlowName!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowCode))
+        {
+            select = select.Where((a, i, d, biz) => d.FlowCode.Contains(filter.FlowCode!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowStatus))
+        {
+            select = select.Where((a, i, d, biz) => i.FlowStatus.Contains(filter.FlowStatus!));
+        }
+        if (filter.CreateByIds is { Length: > 0 } createByIds)
+        {
+            select = select.Where((a, i, d, biz) => i.CreateBy != null && createByIds.Contains(i.CreateBy.Value));
+        }
+        if (filter.BeginTime is { } beginTime)
+        {
+            select = select.Where((a, i, d, biz) => a.CreateTime >= beginTime);
+        }
+        if (filter.EndTime is { } endTime)
+        {
+            select = select.Where((a, i, d, biz) => a.CreateTime <= endTime);
+        }
+        if (!string.IsNullOrWhiteSpace(filter.Category) && long.TryParse(filter.Category, out var categoryId))
+        {
+            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
+            select = select.Where((a, i, d, biz) => d.Category != null && categoryIds.Contains(d.Category));
+        }
+
+        var pageRequest = PageRequest.Of(query.Page);
+        var total = await select.CountAsync(ct);
+        var rows = await select
+            .OrderByDescending((a, i, d, biz) => a.CreateTime)
+            .OrderByDescending((a, i, d, biz) => a.UpdateTime)
+            .Page(pageRequest.PageNum, pageRequest.PageSize)
+            .ToListAsync((a, i, d, biz) => new FlowHisTaskVo
+            {
+                Id = a.Id,
+                CreateTime = a.CreateTime,
+                UpdateTime = a.UpdateTime,
+                DefinitionId = a.DefinitionId,
+                FlowName = d.FlowName,
+                InstanceId = a.InstanceId,
+                TaskId = a.TaskId,
+                CooperateType = a.CooperateType,
+                BusinessId = i.BusinessId,
+                NodeCode = a.NodeCode,
+                NodeName = a.NodeName,
+                NodeType = a.NodeType,
+                TargetNodeCode = a.TargetNodeCode,
+                TargetNodeName = a.TargetNodeName,
+                Approver = a.Approver,
+                Collaborator = a.Collaborator,
+                SkipType = a.SkipType,
+                FlowStatus = i.FlowStatus,
+                FlowTaskStatus = a.FlowStatus,
+                Message = a.Message,
+                Ext = a.Ext,
+                CreateBy = i.CreateBy,
+                Category = d.Category,
+                FormCustom = a.FormCustom,
+                FormPath = a.FormPath,
+                FlowCode = d.FlowCode,
+                Version = d.Version,
+                BusinessCode = biz.BusinessCode,
+                BusinessTitle = biz.BusinessTitle
+            }, ct);
+
+        foreach (var row in rows)
+        {
+            row.RunDuration = WorkflowDuration.Format(row.CreateTime, row.UpdateTime);
+            row.CooperateTypeName = CooperateTypeName(row.CooperateType);
+        }
+        return PageResult<FlowHisTaskVo>.Build(rows, total);
+    }
+
+    /// <summary>协作方式展示名（对应源 warm-flow CooperateType.getValueByKey）</summary>
+    internal static string? CooperateTypeName(string? cooperateType) => cooperateType switch
+    {
+        "none" => "无",
+        "transfer" => "转办",
+        "delegate" => "委派",
+        "add_signer" => "加签",
+        "remove_signer" => "减签",
+        _ => cooperateType
+    };
+}
+
+/// <summary>
+/// 抄送任务分页 Handler（对应源 FlwTaskMapper.getTaskCopyByPage）：
+/// flow_user(type=4) 关联 flow_his_task，再带出实例/定义/业务扩展；按抄送时间倒序。
+/// </summary>
+public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
+    : IQueryHandler<GetFlowTaskCopyPageQuery, PageResult<FlowTaskVo>>
+{
+    public async ValueTask<PageResult<FlowTaskVo>> Handle(GetFlowTaskCopyPageQuery query, CancellationToken ct)
+    {
+        var filter = query.Filter;
+        var userId = currentUser.UserId?.ToString();
+
+        var select = fsql.Select<FlowUser, FlowHisTask, FlowInstance, FlowDefinition, FlowInstanceBizExt>()
+            .LeftJoin((a, b, c, d, biz) => b.Id == a.Associated)
+            .LeftJoin((a, b, c, d, biz) => c.Id == b.InstanceId)
+            .LeftJoin((a, b, c, d, biz) => d.Id == c.DefinitionId)
+            .LeftJoin((a, b, c, d, biz) => biz.InstanceId == c.Id)
+            .Where((a, b, c, d, biz) => (a.DelFlag == null || a.DelFlag != "1")
+                                       && a.Type == WorkflowUserType.COPY
+                                       && a.ProcessedBy == userId);
+
+        if (!string.IsNullOrWhiteSpace(filter.NodeName))
+        {
+            select = select.Where((a, b, c, d, biz) => b.NodeName!.Contains(filter.NodeName!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowName))
+        {
+            select = select.Where((a, b, c, d, biz) => d.FlowName.Contains(filter.FlowName!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowCode))
+        {
+            select = select.Where((a, b, c, d, biz) => d.FlowCode.Contains(filter.FlowCode!));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.FlowStatus))
+        {
+            select = select.Where((a, b, c, d, biz) => c.FlowStatus.Contains(filter.FlowStatus!));
+        }
+        if (filter.BeginTime is { } beginTime)
+        {
+            select = select.Where((a, b, c, d, biz) => a.CreateTime >= beginTime);
+        }
+        if (filter.EndTime is { } endTime)
+        {
+            select = select.Where((a, b, c, d, biz) => a.CreateTime <= endTime);
+        }
+
+        var pageRequest = PageRequest.Of(query.Page);
+        var total = await select.CountAsync(ct);
+        var rows = await select
+            .OrderByDescending((a, b, c, d, biz) => a.CreateTime)
+            .OrderByDescending((a, b, c, d, biz) => b.UpdateTime)
+            .Page(pageRequest.PageNum, pageRequest.PageSize)
+            .ToListAsync((a, b, c, d, biz) => new FlowTaskVo
+            {
+                Id = b.Id,
+                CreateTime = a.CreateTime,
+                UpdateTime = b.UpdateTime,
+                DefinitionId = b.DefinitionId,
+                InstanceId = b.InstanceId,
+                FlowName = d.FlowName,
+                BusinessId = c.BusinessId,
+                NodeCode = b.NodeCode,
+                NodeName = b.NodeName,
+                NodeType = b.NodeType ?? 0,
+                FormCustom = b.FormCustom,
+                FormPath = b.FormPath,
+                FlowCode = d.FlowCode,
+                Version = d.Version,
+                FlowStatus = c.FlowStatus,
+                Category = d.Category,
+                ProcessedBy = a.ProcessedBy,
+                CreateBy = c.CreateBy,
+                BusinessCode = biz.BusinessCode,
+                BusinessTitle = biz.BusinessTitle
+            }, ct);
+
+        return PageResult<FlowTaskVo>.Build(rows, total);
+    }
+}
+
+/// <summary>任务详情 Handler（源 selectById：任务 + 定义 + 实例 + 业务扩展）</summary>
+public sealed class GetFlowTaskQueryHandler(IFreeSql fsql) : IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>
+{
+    public async ValueTask<FlowTaskVo?> Handle(GetFlowTaskQuery query, CancellationToken ct)
+        => await fsql.Select<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt>()
+            .LeftJoin((t, d, i, biz) => d.Id == t.DefinitionId)
+            .LeftJoin((t, d, i, biz) => i.Id == t.InstanceId)
+            .LeftJoin((t, d, i, biz) => biz.InstanceId == i.Id)
+            .Where((t, d, i, biz) => t.Id == query.TaskId && (t.DelFlag == null || t.DelFlag != "1"))
+            .FirstAsync((t, d, i, biz) => new FlowTaskVo
+            {
+                Id = t.Id,
+                CreateTime = t.CreateTime,
+                UpdateTime = t.UpdateTime,
+                DefinitionId = t.DefinitionId,
+                InstanceId = t.InstanceId,
+                FlowName = d.FlowName,
+                BusinessId = i.BusinessId,
+                NodeCode = t.NodeCode,
+                NodeName = t.NodeName,
+                NodeType = t.NodeType,
+                FormCustom = t.FormCustom,
+                FormPath = t.FormPath,
+                FlowCode = d.FlowCode,
+                Version = d.Version,
+                FlowStatus = i.FlowStatus,
+                Category = d.Category,
+                CreateBy = i.CreateBy,
+                BusinessCode = biz.BusinessCode,
+                BusinessTitle = biz.BusinessTitle
+            }, ct);
+}
+
+/// <summary>任务办理人 Handler（源 currentTaskAllUser：flow_user 关联 id → 用户昵称）</summary>
+public sealed class GetCurrentTaskUsersQueryHandler(IFreeSql fsql, ISystemDirectory directory)
+    : IQueryHandler<GetCurrentTaskUsersQuery, IReadOnlyList<WorkflowTaskUserVo>>
+{
+    public async ValueTask<IReadOnlyList<WorkflowTaskUserVo>> Handle(GetCurrentTaskUsersQuery query,
+        CancellationToken ct)
+    {
+        var users = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+
+        var ids = users.Select(user => long.TryParse(user.ProcessedBy, out var id) ? id : 0L)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var names = await directory.GetUserNamesAsync(ids, ct);
+        return ids.Select(id => new WorkflowTaskUserVo
+        {
+            UserId = id,
+            NickName = names.GetValueOrDefault(id)
+        }).ToList();
+    }
+}

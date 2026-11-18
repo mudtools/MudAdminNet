@@ -1,0 +1,137 @@
+using RuoYi.SharedKernel.Attributes;
+
+namespace RuoYi.Modules.Workflow.Dtos;
+
+/// <summary>流程实例视图（对应源 FlowInstanceVo；状态名/分类名/申请人姓名经翻译回填）</summary>
+public class FlowInstanceVo
+{
+    /// <summary>流程实例ID</summary>
+    public long Id { get; set; }
+
+    /// <summary>创建时间</summary>
+    public DateTime? CreateTime { get; set; }
+
+    /// <summary>更新时间</summary>
+    public DateTime? UpdateTime { get; set; }
+
+    /// <summary>删除标记</summary>
+    public string? DelFlag { get; set; }
+
+    /// <summary>流程定义id</summary>
+    public long DefinitionId { get; set; }
+
+    /// <summary>流程定义名称</summary>
+    public string? FlowName { get; set; }
+
+    /// <summary>流程定义编码</summary>
+    public string? FlowCode { get; set; }
+
+    /// <summary>业务id</summary>
+    public string? BusinessId { get; set; }
+
+    /// <summary>当前节点类型</summary>
+    public int NodeType { get; set; }
+
+    /// <summary>当前节点编码</summary>
+    public string? NodeCode { get; set; }
+
+    /// <summary>当前节点名称</summary>
+    public string? NodeName { get; set; }
+
+    /// <summary>流程变量（json 字符串）</summary>
+    public string? Variable { get; set; }
+
+    /// <summary>流程状态（draft/waiting/back/cancel/finish/invalid/termination）</summary>
+    public string? FlowStatus { get; set; }
+
+    /// <summary>流程状态名称（字典 wf_business_status）</summary>
+    [Translation(TranslationType.DICT_LABEL, Mapper = nameof(FlowStatus), DictType = "wf_business_status")]
+    public string? FlowStatusName { get; set; }
+
+    /// <summary>流程激活状态（0挂起 1激活）</summary>
+    public int ActivityStatus { get; set; }
+
+    /// <summary>审批表单是否自定义（Y是 N否）</summary>
+    public string? FormCustom { get; set; }
+
+    /// <summary>审批表单路径</summary>
+    public string? FormPath { get; set; }
+
+    /// <summary>扩展字段</summary>
+    public string? Ext { get; set; }
+
+    /// <summary>流程定义版本</summary>
+    public string? Version { get; set; }
+
+    /// <summary>发起人 id</summary>
+    public long? CreateBy { get; set; }
+
+    /// <summary>发起人姓名（翻译回填）</summary>
+    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(CreateBy))]
+    public string? CreateByName { get; set; }
+
+    /// <summary>流程分类id</summary>
+    public string? Category { get; set; }
+
+    /// <summary>流程分类名称（翻译回填）</summary>
+    [Translation(Domain.WorkflowConstants.CATEGORY_ID_TO_NAME, Mapper = nameof(Category))]
+    public string? CategoryName { get; set; }
+
+    /// <summary>业务编码</summary>
+    public string? BusinessCode { get; set; }
+
+    /// <summary>业务标题</summary>
+    public string? BusinessTitle { get; set; }
+}
+
+/// <summary>流程实例查询条件（对应源 FlowInstanceBo）</summary>
+public class FlowInstanceBo
+{
+    /// <summary>流程定义名称</summary>
+    public string? FlowName { get; set; }
+
+    /// <summary>流程定义编码</summary>
+    public string? FlowCode { get; set; }
+
+    /// <summary>业务id</summary>
+    public string? BusinessId { get; set; }
+
+    /// <summary>流程分类id</summary>
+    public string? Category { get; set; }
+
+    /// <summary>当前节点名称</summary>
+    public string? NodeName { get; set; }
+
+    /// <summary>申请人id集合</summary>
+    public long[]? CreateByIds { get; set; }
+}
+
+/// <summary>流程办理轨迹（对应源 flowHisTaskList 的 Map：list + instanceId）</summary>
+public class FlowHisTaskTimelineVo
+{
+    /// <summary>轨迹列表（运行中任务在前，历史任务在后）</summary>
+    public IReadOnlyList<FlowHisTaskVo> List { get; set; } = [];
+
+    /// <summary>流程实例id</summary>
+    public long InstanceId { get; set; }
+}
+
+/// <summary>流程变量（对应源 instanceVariable 的 Map：variableList + variable）</summary>
+public class InstanceVariableVo
+{
+    /// <summary>变量明细</summary>
+    public IReadOnlyList<InstanceVariableItemVo> VariableList { get; set; } = [];
+
+    /// <summary>变量原文（json 字符串）</summary>
+    public string? Variable { get; set; }
+}
+
+/// <summary>流程变量明细项（key/value）</summary>
+public class InstanceVariableItemVo
+{
+    /// <summary>变量名</summary>
+    public string? Key { get; set; }
+
+    /// <summary>变量值（json 原始值）</summary>
+    public object? Value { get; set; }
+}

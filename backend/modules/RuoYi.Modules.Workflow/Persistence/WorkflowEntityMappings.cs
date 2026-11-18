@@ -170,5 +170,58 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
 
             a.Index("idx_flow_his_task_instance", "instance_id");
         });
+
+        EntityMappings.Map<FlowTask>(fsql, "flow_task", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
+            a.Property(p => p.InstanceId).Name("instance_id").IsNullable(false).Position(3);
+            a.Property(p => p.NodeCode).Name("node_code").IsNullable(false).StringLength(100).Position(4);
+            a.Property(p => p.NodeName).Name("node_name").IsNullable(true).StringLength(100).Position(5);
+            a.Property(p => p.NodeType).Name("node_type").IsNullable(false).Position(6);
+            a.Property(p => p.FlowStatus).Name("flow_status").IsNullable(false).StringLength(20).Position(7);
+            a.Property(p => p.FormCustom).Name("form_custom").IsNullable(true).StringLength(1).Position(8);
+            a.Property(p => p.FormPath).Name("form_path").IsNullable(true).StringLength(100).Position(9);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(14);
+
+            a.Index("idx_flow_task_instance", "instance_id");
+        });
+
+        EntityMappings.Map<FlowUser>(fsql, "flow_user", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Type).Name("type").IsNullable(false).StringLength(1).Position(2);
+            a.Property(p => p.ProcessedBy).Name("processed_by").IsNullable(true).StringLength(80).Position(3);
+            a.Property(p => p.Associated).Name("associated").IsNullable(false).Position(4);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(5);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(6);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(7);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(8);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(9);
+
+            a.Index("idx_flow_user_processed_by", "processed_by");
+            a.Index("idx_flow_user_associated", "associated");
+        });
+
+        EntityMappings.Map<FlowInstanceBizExt>(fsql, "flow_instance_biz_ext", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.BusinessCode).Name("business_code").IsNullable(true).StringLength(255).Position(2);
+            a.Property(p => p.BusinessTitle).Name("business_title").IsNullable(true).StringLength(1000).Position(3);
+            a.Property(p => p.InstanceId).Name("instance_id").IsNullable(true).Position(4);
+            a.Property(p => p.BusinessId).Name("business_id").IsNullable(true).StringLength(255).Position(5);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(6);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(7);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(8);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(10);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(11);
+
+            a.Index("idx_flow_instance_biz_ext_instance", "instance_id");
+        });
     }
 }
