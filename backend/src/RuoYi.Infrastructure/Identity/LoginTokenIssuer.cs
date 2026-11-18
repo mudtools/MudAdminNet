@@ -1,9 +1,5 @@
 using Microsoft.Extensions.Options;
 
-using RuoYi.Api.Contracts.Auth;
-using RuoYi.Api.Contracts.Dtos;
-using RuoYi.Api.Contracts.Models;
-
 namespace RuoYi.Infrastructure.Identity;
 
 /// <summary>

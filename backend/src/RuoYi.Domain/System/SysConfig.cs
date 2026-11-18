@@ -1,6 +1,3 @@
-using RuoYi.SharedKernel.Domain;
-using RuoYi.SharedKernel.Constants;
-
 namespace RuoYi.Domain.System;
 
 /// <summary>
