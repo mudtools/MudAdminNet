@@ -37,6 +37,85 @@ public static class WorkflowPath
         return FindNode(nodes, skip.NextNodeCode);
     }
 
+    /// <summary>是否网关节点（互斥/并行/包容）</summary>
+    public static bool IsGateway(int nodeType)
+        => nodeType is WorkflowNodeType.SERIAL or WorkflowNodeType.PARALLEL or WorkflowNodeType.INCLUSIVE;
+
+    /// <summary>
+    /// 展开网关分支（对应源 <c>NodeServiceImpl.getNextByCheckGateway</c>）：
+    /// 互斥网关取首个条件命中的分支（无命中时取首个空条件分支），并行网关取全部分支，
+    /// 包容网关取"空条件 + 条件命中"的分支；嵌套网关递归展开并防环。
+    /// </summary>
+    public static IReadOnlyList<FlowNode> ExpandGateway(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        FlowNode node, IReadOnlyDictionary<string, object?>? variables)
+        => ExpandGateway(nodes, skips, node, variables, new HashSet<string>(StringComparer.Ordinal));
+
+    private static List<FlowNode> ExpandGateway(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        FlowNode node, IReadOnlyDictionary<string, object?>? variables, HashSet<string> visited)
+    {
+        if (!IsGateway(node.NodeType))
+        {
+            return [node];
+        }
+        if (!visited.Add(node.NodeCode))
+        {
+            return [];
+        }
+
+        var outgoing = skips.Where(skip => skip.NowNodeCode == node.NodeCode).ToList();
+        var nodeLabel = node.NodeName ?? node.NodeCode;
+        if (outgoing.Count == 0)
+        {
+            throw new DomainException($"网关节点【{nodeLabel}】未配置跳转线");
+        }
+
+        List<FlowSkip> matched;
+        switch (node.NodeType)
+        {
+            case WorkflowNodeType.SERIAL:
+            {
+                // 源端语义：顺序扫描，空条件分支作为兜底候选，命中条件的立即采用
+                FlowSkip? picked = null;
+                foreach (var skip in outgoing)
+                {
+                    if (string.IsNullOrWhiteSpace(skip.SkipCondition))
+                    {
+                        picked = skip;
+                        continue;
+                    }
+                    if (WorkflowCondition.Evaluate(skip.SkipCondition, variables))
+                    {
+                        picked = skip;
+                        break;
+                    }
+                }
+                matched = picked is null ? [] : [picked];
+                break;
+            }
+            case WorkflowNodeType.INCLUSIVE:
+                matched = outgoing
+                    .Where(skip => string.IsNullOrWhiteSpace(skip.SkipCondition)
+                                   || WorkflowCondition.Evaluate(skip.SkipCondition, variables))
+                    .ToList();
+                break;
+            default:
+                matched = outgoing;
+                break;
+        }
+
+        if (matched.Count == 0)
+        {
+            throw new DomainException($"网关节点【{nodeLabel}】未匹配到跳转条件，请检查流程变量!");
+        }
+
+        var result = new List<FlowNode>();
+        foreach (var skip in matched)
+        {
+            result.AddRange(ExpandGateway(nodes, skips, FindNode(nodes, skip.NextNodeCode), variables, visited));
+        }
+        return result;
+    }
+
     /// <summary>
     /// 退回目标节点：优先取"上一个把流程流转到当前节点的中间节点"，
     /// 无历史时回退到图中指向当前节点的中间节点；都没有则返回 null。

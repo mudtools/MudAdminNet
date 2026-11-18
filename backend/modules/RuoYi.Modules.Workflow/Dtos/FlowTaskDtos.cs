@@ -239,6 +239,47 @@ public class FlowHisTaskVo
     public string? BusinessTitle { get; set; }
 }
 
+/// <summary>查询下一节点入参（对应源 FlowNextNodeBo：任务 id + 流程变量）</summary>
+public class FlowNextNodeBo
+{
+    /// <summary>任务 id</summary>
+    public long? TaskId { get; set; }
+
+    /// <summary>流程变量（覆盖实例变量的临时值，用于条件试算）</summary>
+    public Dictionary<string, object?>? Variables { get; set; }
+}
+
+/// <summary>流程节点视图（对应源 warm-flow Node：下一节点/可退回节点下拉）</summary>
+public class WorkflowNodeVo
+{
+    /// <summary>节点编码</summary>
+    public string? NodeCode { get; set; }
+
+    /// <summary>节点名称</summary>
+    public string? NodeName { get; set; }
+
+    /// <summary>节点类型（0开始 1中间 2结束 3互斥 4并行 5包容）</summary>
+    public int NodeType { get; set; }
+
+    /// <summary>权限标识（办理人表达式）</summary>
+    public string? PermissionFlag { get; set; }
+
+    /// <summary>签署比例</summary>
+    public string? NodeRatio { get; set; }
+
+    /// <summary>任意跳转节点编码（固定驳回节点）</summary>
+    public string? AnyNodeSkip { get; set; }
+
+    /// <summary>表单是否自定义</summary>
+    public string? FormCustom { get; set; }
+
+    /// <summary>表单路径</summary>
+    public string? FormPath { get; set; }
+
+    /// <summary>节点扩展属性</summary>
+    public string? Ext { get; set; }
+}
+
 /// <summary>任务办理人（对应源 UserDTO 的最小子集：userId + 昵称）</summary>
 public class WorkflowTaskUserVo
 {

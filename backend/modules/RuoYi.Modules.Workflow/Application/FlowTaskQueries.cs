@@ -19,3 +19,13 @@ public sealed record GetFlowTaskQuery(long TaskId) : IQuery<FlowTaskVo?>;
 
 /// <summary>任务办理人列表（对应源 GET /workflow/task/currentTaskAllUser/{taskId}）</summary>
 public sealed record GetCurrentTaskUsersQuery(long TaskId) : IQuery<IReadOnlyList<WorkflowTaskUserVo>>;
+
+/// <summary>
+/// 下一节点列表（对应源 POST /workflow/task/getNextNodeList）：
+/// 从当前任务节点按 PASS 跳转做广度优先遍历，网关分支按条件求值（变量缺失的分支跳过）。
+/// </summary>
+public sealed record GetNextNodeListQuery(long TaskId, Dictionary<string, object?>? Variables)
+    : IQuery<IReadOnlyList<WorkflowNodeVo>>;
+
+/// <summary>可退回节点列表（对应源 GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}）</summary>
+public sealed record GetBackTaskNodesQuery(long TaskId, string NowNodeCode) : IQuery<IReadOnlyList<WorkflowNodeVo>>;

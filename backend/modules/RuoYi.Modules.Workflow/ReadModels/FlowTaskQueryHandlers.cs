@@ -409,3 +409,185 @@ public sealed class GetCurrentTaskUsersQueryHandler(IFreeSql fsql, ISystemDirect
         }).ToList();
     }
 }
+
+/// <summary>
+/// 下一节点 Handler（源 FlwTaskServiceImpl.getNextNodeList）：从当前任务节点按 PASS 跳转广度优先遍历，
+/// 网关分支按条件求值（变量缺失/条件不满足的分支跳过，而非抛错），只回传中间节点供"选择下一审批人"。
+/// </summary>
+public sealed class GetNextNodeListQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetNextNodeListQuery, IReadOnlyList<WorkflowNodeVo>>
+{
+    public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetNextNodeListQuery query, CancellationToken ct)
+    {
+        var task = await fsql.Select<FlowTask>()
+                       .Where(a => a.Id == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
+                       .FirstAsync(ct)
+                   ?? throw new DomainException("任务不存在！");
+
+        var nodes = await fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+        var skips = await fsql.Select<FlowSkip>()
+            .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+
+        var instance = await fsql.Select<FlowInstance>()
+            .Where(a => a.Id == task.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
+        var variables = WorkflowVariables.ToMap(instance?.Variable);
+        if (query.Variables is not null)
+        {
+            foreach (var (key, value) in query.Variables)
+            {
+                variables[key] = value;
+            }
+        }
+
+        var result = new List<WorkflowNodeVo>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<FlowNode>();
+
+        foreach (var node in ExpandFrom(nodes, skips, task.NodeCode, variables))
+        {
+            queue.Enqueue(node);
+        }
+
+        while (queue.Count > 0)
+        {
+            var node = queue.Dequeue();
+            if (!visited.Add(node.NodeCode) || node.NodeType == WorkflowNodeType.END)
+            {
+                continue;
+            }
+
+            if (node.NodeType == WorkflowNodeType.BETWEEN)
+            {
+                result.Add(MapNode(node));
+            }
+
+            foreach (var next in ExpandFrom(nodes, skips, node.NodeCode, variables))
+            {
+                queue.Enqueue(next);
+            }
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyList<FlowNode> ExpandFrom(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        string nodeCode, IReadOnlyDictionary<string, object?> variables)
+    {
+        try
+        {
+            var next = WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.PASS, null);
+            return WorkflowPath.ExpandGateway(nodes, skips, next, variables);
+        }
+        catch (DomainException)
+        {
+            // 源端同样在条件变量缺失时跳过该分支（NULL_CONDITION_VALUE / NULL_SKIP_TYPE）
+            return [];
+        }
+    }
+
+    internal static WorkflowNodeVo MapNode(FlowNode node) => new()
+    {
+        NodeCode = node.NodeCode,
+        NodeName = node.NodeName,
+        NodeType = node.NodeType,
+        PermissionFlag = node.PermissionFlag,
+        NodeRatio = node.NodeRatio,
+        AnyNodeSkip = node.AnyNodeSkip,
+        FormCustom = node.FormCustom,
+        FormPath = node.FormPath,
+        Ext = node.Ext
+    };
+}
+
+/// <summary>
+/// 可退回节点 Handler（源 FlwTaskServiceImpl.getBackTaskNode）：
+/// 固定驳回节点（any_node_skip）优先；受托人只能退回当前节点；否则沿 PASS 跳转反向遍历，
+/// 取"历史任务办理过的中间节点"作为可退回目标，无历史时回退到直接前驱。
+/// </summary>
+public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetBackTaskNodesQuery, IReadOnlyList<WorkflowNodeVo>>
+{
+    public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetBackTaskNodesQuery query, CancellationToken ct)
+    {
+        var task = await fsql.Select<FlowTask>()
+                       .Where(a => a.Id == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
+                       .FirstAsync(ct)
+                   ?? throw new DomainException("任务不存在！");
+
+        var nodes = await fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+        var currentNode = nodes.FirstOrDefault(node => node.NodeCode == query.NowNodeCode)
+                          ?? throw new DomainException($"节点【{query.NowNodeCode}】不存在！");
+
+        if (!string.IsNullOrWhiteSpace(currentNode.AnyNodeSkip))
+        {
+            return nodes.Where(node => node.NodeCode == currentNode.AnyNodeSkip)
+                .Select(GetNextNodeListQueryHandler.MapNode)
+                .ToList();
+        }
+
+        var hasDepute = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == task.Id
+                        && a.Type == WorkflowUserType.DEPUTE
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .AnyAsync(ct);
+        if (hasDepute)
+        {
+            return [GetNextNodeListQueryHandler.MapNode(currentNode)];
+        }
+
+        var skips = await fsql.Select<FlowSkip>()
+            .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+        var hisCodes = (await fsql.Select<FlowHisTask>()
+                .Where(a => a.InstanceId == task.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+                .ToListAsync(ct))
+            .Select(his => his.NodeCode ?? string.Empty)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var result = new List<WorkflowNodeVo>();
+        var visited = new HashSet<string>(StringComparer.Ordinal) { query.NowNodeCode };
+        var queue = new Queue<string>();
+        queue.Enqueue(query.NowNodeCode);
+
+        while (queue.Count > 0)
+        {
+            var code = queue.Dequeue();
+            foreach (var skip in skips.Where(item => item.NextNodeCode == code
+                                                    && item.SkipType == WorkflowSkipType.PASS))
+            {
+                var previous = nodes.FirstOrDefault(node => node.NodeCode == skip.NowNodeCode);
+                if (previous is null || !visited.Add(previous.NodeCode))
+                {
+                    continue;
+                }
+
+                if (previous.NodeType == WorkflowNodeType.BETWEEN && hisCodes.Contains(previous.NodeCode))
+                {
+                    result.Add(GetNextNodeListQueryHandler.MapNode(previous));
+                }
+                queue.Enqueue(previous.NodeCode);
+            }
+        }
+
+        if (result.Count == 0)
+        {
+            var previous = WorkflowPath.ResolveBackNode(nodes, skips, query.NowNodeCode, null);
+            if (previous is not null)
+            {
+                result.Add(GetNextNodeListQueryHandler.MapNode(previous));
+            }
+        }
+
+        return result;
+    }
+}

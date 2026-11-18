@@ -43,6 +43,24 @@ public static class WorkflowVariables
         return merged.ToJsonString(WriteOptions);
     }
 
+    /// <summary>变量转换为求值字典（json 值拍平为 string/decimal/bool，供条件表达式使用）</summary>
+    public static Dictionary<string, object?> ToMap(string? json)
+    {
+        var map = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, node) in Parse(json))
+        {
+            map[key] = node switch
+            {
+                null => null,
+                JsonValue value when value.TryGetValue<bool>(out var flag) => flag,
+                JsonValue value when value.TryGetValue<decimal>(out var number) => number,
+                JsonValue value when value.TryGetValue<string>(out var text) => text,
+                _ => node.ToJsonString()
+            };
+        }
+        return map;
+    }
+
     /// <summary>读取字符串变量（缺失返回 null）</summary>
     public static string? ReadString(string? json, string key)
     {

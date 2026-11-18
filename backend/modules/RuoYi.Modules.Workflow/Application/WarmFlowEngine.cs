@@ -141,35 +141,50 @@ public sealed class WarmFlowEngine(
             nextNode = WorkflowPath.ResolveNextNode(nodes, skips, task.NodeCode, skipType, null);
         }
 
+        // 网关分支展开（源 getNextByCheckGateway）：退回直接落到目标节点，通过则按条件求值展开
+        var variableMap = WorkflowVariables.ToMap(variableJson);
+        var nextNodes = reject
+            ? new List<FlowNode> { nextNode }
+            : WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap).ToList();
+        var targetNode = nextNodes.FirstOrDefault() ?? nextNode;
+
         // 关闭当前待办并留痕
         await CloseTasksAsync([task], skipType,
             reject ? WorkflowTaskStatus.BACK : WorkflowTaskStatus.PASS,
-            nextNode, userId.ToString(), bo.Message, variableJson, ct);
+            targetNode, userId.ToString(), bo.Message, variableJson, ct);
 
-        if (nextNode.NodeType == WorkflowNodeType.END)
+        var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
+        if (betweenNodes.Count == 0)
         {
+            var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.END) ?? nextNode;
             instance.FlowStatus = WorkflowStatus.FINISH;
-            instance.NodeType = nextNode.NodeType;
-            instance.NodeCode = nextNode.NodeCode;
-            instance.NodeName = nextNode.NodeName;
+            instance.NodeType = endNode.NodeType;
+            instance.NodeCode = endNode.NodeCode;
+            instance.NodeName = endNode.NodeName;
             await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct);
         }
         else
         {
-            var approvers = await ResolveNextApproversAsync(nextNode, instance, lastHis, reject, ct);
-            var newTask = NewTask(instance, nextNode, definition);
-            await runtime.AddTasksAsync([newTask], ct);
-            await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
+            // 并行/包容网关会一次生成多条待办（每个分支一条）
+            var createdTaskIds = new List<long>(betweenNodes.Count);
+            foreach (var node in betweenNodes)
+            {
+                var approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, ct);
+                var newTask = NewTask(instance, node, definition);
+                await runtime.AddTasksAsync([newTask], ct);
+                await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
+                createdTaskIds.Add(newTask.Id);
+            }
 
             instance.FlowStatus = reject ? WorkflowStatus.BACK : WorkflowStatus.WAITING;
-            instance.NodeType = nextNode.NodeType;
-            instance.NodeCode = nextNode.NodeCode;
-            instance.NodeName = nextNode.NodeName;
+            instance.NodeType = betweenNodes[0].NodeType;
+            instance.NodeCode = betweenNodes[0].NodeCode;
+            instance.NodeName = betweenNodes[0].NodeName;
 
             // 退回：其余并行待办失效（源 oneVoteVeto）
             if (reject)
             {
-                await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct, newTask.Id);
+                await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct, createdTaskIds[0]);
             }
         }
 

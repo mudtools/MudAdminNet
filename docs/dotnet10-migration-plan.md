@@ -164,9 +164,15 @@ RuoYi.Net/
 > 提交内联调引擎发起（缺省流程编码 `leave1`，变量带 leaveDays/leaveType/remark）；
 > 新增 `IFlowProcessListener` 回调替代源端 `ProcessEvent` 监听，流程状态变化自动回写 `test_leave.status`；
 > 删除请假单同步级联逻辑删除实例/待办/办理人/历史任务。
-> 已知裁剪（后续补齐）：跳转条件未求值（按跳转线顺序取首条）、会签/票签/或签、委派/转办/加减签、
-> 自动审批与监听器（Java Listener 体系）、`getNextNodeList`/`getBackTaskNode`、`execute/*`、表单端点、
-> 流程图节点着色、事件等待 `flow_event_wait`。
+> ⑧ 跳转条件求值已落地：`WorkflowCondition` 实现源端条件 DSL（`eq/ne/gt/ge/lt/le/like/notLike`
+> 的 `type@@变量|值` 形式）与 `spel/snel/default` 前缀的基础布尔表达式（比较/逻辑/括号/字面量，
+> 无前缀条件亦按表达式求值）；`WorkflowPath.ExpandGateway` 复刻互斥（空条件兜底）/并行/包容（条件过滤）
+> 三类网关分支展开并递归嵌套网关；引擎按展开结果一次生成多分支待办；新增
+> `POST /workflow/task/getNextNodeList`（BFS + 条件试算，变量缺失分支跳过）与
+> `GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}`（固定驳回节点 > 受托人限制 > 历史可达节点）。
+> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、会签/票签/或签、
+> 委派/转办/加减签、自动审批与 Java Listener 体系、`execute/*`、表单端点、流程图节点着色、
+> 事件等待 `flow_event_wait`。
 
 ### 3.2 Mediator 使用约定
 

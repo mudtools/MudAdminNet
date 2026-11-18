@@ -106,4 +106,22 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [RepeatSubmit]
     public async Task<R<bool>> TerminationTask([FromBody] FlowTerminateBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new TerminateFlowTaskCommand(body), ct));
+
+    /// <summary>下一节点列表（POST /workflow/task/getNextNodeList；条件按变量试算）</summary>
+    [HttpPost("getNextNodeList")]
+    public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetNextNodeList([FromBody] FlowNextNodeBo body,
+        CancellationToken ct)
+    {
+        if (body.TaskId is not { } taskId)
+        {
+            throw new ServiceException("任务id不能为空");
+        }
+        return R.Ok(await mediator.Send(new GetNextNodeListQuery(taskId, body.Variables), ct));
+    }
+
+    /// <summary>可退回节点列表（GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}）</summary>
+    [HttpGet("getBackTaskNode/{taskId:long}/{nowNodeCode}")]
+    public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetBackTaskNode(long taskId, [FromRoute] string nowNodeCode,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetBackTaskNodesQuery(taskId, nowNodeCode), ct));
 }
