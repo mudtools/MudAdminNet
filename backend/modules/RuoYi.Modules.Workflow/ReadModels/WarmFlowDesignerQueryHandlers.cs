@@ -118,7 +118,7 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
 /// 流程图 Handler（源 queryFlowChart）：取实例 def_json 快照 + 三原色 + 顶部文字开关。
 /// 节点着色/悬浮提示（ChartExtService）随后续办理引擎切片补齐。
 /// </summary>
-public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration configuration)
+public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration configuration, ISystemDirectory directory)
     : IQueryHandler<GetWarmFlowChartQuery, DefJson>
 {
     public async ValueTask<DefJson> Handle(GetWarmFlowChartQuery query, CancellationToken ct)
@@ -147,11 +147,141 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
             createBy = instance.CreateBy,
             createTime = DesignerDefaults.FormatTime(instance.CreateTime)
         };
+
+        // 节点着色 + 悬浮提示（源 ChartService.skipMetadata + FlwChartExtServiceImpl）
+        await DecorateAsync(instance, defJson, ct);
+
         defJson.ChartStatusColor = configuration.GetSection("WarmFlow:ChartStatusColor").Get<string[]>() is { Length: > 0 } colors
             ? [.. colors]
-            : [.. DesignerDefaults.ChartStatusColor];
+            : [.. WorkflowChartStatus.Colors];
         defJson.TopTextShow = configuration.GetValue("WarmFlow:TopTextShow", true);
+        defJson.TopText = $"流程名称: {defJson.FlowName}";
         return defJson;
+    }
+
+    /// <summary>
+    /// 节点状态：历史任务节点 → 已办理；当前待办节点 → 待办理；其余未办理；流程结束后结束节点置已办理。
+    /// 悬浮提示：每个节点附任务名称；历史按审批人聚合（状态/耗时/时间/意见）；待办附待办人。
+    /// </summary>
+    private async Task DecorateAsync(FlowInstance instance, DefJson defJson, CancellationToken ct)
+    {
+        var hisTasks = await fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instance.Id
+                        && a.NodeType == WorkflowNodeType.BETWEEN
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderByDescending(a => a.UpdateTime)
+            .ToListAsync(ct);
+        var tasks = await fsql.Select<FlowTask>()
+            .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+        var taskIds = tasks.Select(task => task.Id).ToArray();
+        var pendingUsers = taskIds.Length == 0
+            ? []
+            : await fsql.Select<FlowUser>()
+                .Where(a => taskIds.Contains(a.Associated)
+                            && (a.Type == WorkflowUserType.APPROVER
+                                || a.Type == WorkflowUserType.TRANSFER
+                                || a.Type == WorkflowUserType.DEPUTE)
+                            && (a.DelFlag == null || a.DelFlag != "1"))
+                .ToListAsync(ct);
+
+        var userIds = hisTasks.Select(his => long.TryParse(his.Approver, out var id) ? id : 0L)
+            .Concat(pendingUsers.Select(user => long.TryParse(user.ProcessedBy, out var id) ? id : 0L))
+            .Where(id => id > 0)
+            .Distinct()
+            .ToArray();
+        var names = userIds.Length == 0
+            ? new Dictionary<long, string>()
+            : new Dictionary<long, string>(await directory.GetUserNamesAsync(userIds, ct));
+
+        string NameOf(string? id)
+            => long.TryParse(id, out var value) && names.TryGetValue(value, out var name) ? name : id ?? string.Empty;
+
+        var hisByNode = hisTasks.GroupBy(his => his.NodeCode ?? string.Empty)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        var pendingByNode = pendingUsers
+            .Join(tasks, user => user.Associated, task => task.Id, (user, task) => new { user, task })
+            .GroupBy(pair => pair.task.NodeCode)
+            .ToDictionary(group => group.Key, group => group.Select(pair => pair.user).ToList(),
+                StringComparer.Ordinal);
+
+        foreach (var node in defJson.NodeList)
+        {
+            var nodeCode = node.NodeCode ?? string.Empty;
+            node.Status = WorkflowChartStatus.NOT_DONE;
+            node.PromptContent = new PromptContentVo();
+            node.PromptContent.Info.Add(new PromptInfoItemVo
+            {
+                Prefix = "任务名称: ",
+                Content = node.NodeName ?? nodeCode
+            });
+
+            if (hisByNode.TryGetValue(nodeCode, out var nodeHis))
+            {
+                node.Status = WorkflowChartStatus.DONE;
+                foreach (var his in nodeHis
+                             .GroupBy(item => item.Approver ?? string.Empty)
+                             .Select(group => group.OrderByDescending(item => item.UpdateTime).First()))
+                {
+                    node.PromptContent.Info.Add(new PromptInfoItemVo
+                    {
+                        Prefix = "👥 ",
+                        Content = NameOf(his.Approver)
+                    });
+                    node.PromptContent.Info.Add(new PromptInfoItemVo
+                    {
+                        Prefix = "审批状态: ",
+                        Content = his.FlowStatus == WorkflowTaskStatus.PASS ? "审批通过"
+                            : his.FlowStatus == WorkflowTaskStatus.BACK ? "已退回"
+                            : his.FlowStatus ?? string.Empty
+                    });
+                    node.PromptContent.Info.Add(new PromptInfoItemVo
+                    {
+                        Prefix = "审批耗时: ",
+                        Content = WorkflowDuration.Format(his.CreateTime, his.UpdateTime) ?? "-"
+                    });
+                    node.PromptContent.Info.Add(new PromptInfoItemVo
+                    {
+                        Prefix = "办理时间: ",
+                        Content = DesignerDefaults.FormatTime(his.UpdateTime) ?? "-"
+                    });
+                    if (!string.IsNullOrWhiteSpace(his.Message))
+                    {
+                        node.PromptContent.Info.Add(new PromptInfoItemVo
+                        {
+                            Prefix = "审批意见: ",
+                            Content = his.Message
+                        });
+                    }
+                }
+            }
+
+            if (pendingByNode.TryGetValue(nodeCode, out var pending))
+            {
+                node.Status = WorkflowChartStatus.TO_DO;
+                foreach (var user in pending)
+                {
+                    node.PromptContent.Info.Add(new PromptInfoItemVo
+                    {
+                        Prefix = "👥 ",
+                        Content = NameOf(user.ProcessedBy)
+                    });
+                    node.PromptContent.Info.Add(new PromptInfoItemVo
+                    {
+                        Prefix = "审批状态: ",
+                        Content = "待审批"
+                    });
+                }
+            }
+        }
+
+        if (instance.FlowStatus == WorkflowStatus.FINISH)
+        {
+            foreach (var node in defJson.NodeList.Where(node => node.NodeType == WorkflowNodeType.END))
+            {
+                node.Status = WorkflowChartStatus.DONE;
+            }
+        }
     }
 }
 
@@ -184,93 +314,93 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
         switch (handlerType)
         {
             case "用户":
-            {
-                needsDeptTree = true;
-                var page = await directory.ListUsersAsync(condition.HandlerCode, condition.HandlerName, groupId,
-                    pageNum, pageSize, ct);
-                total = page.Total;
-                rows = page.Items.Select(item => new HandlerAuthVo
                 {
-                    StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.User, item.Id),
-                    HandlerCode = item.Code,
-                    HandlerName = item.Name,
-                    CreateTime = DesignerDefaults.FormatTime(item.CreateTime),
-                    GroupId = item.GroupId
-                }).ToList();
-                break;
-            }
+                    needsDeptTree = true;
+                    var page = await directory.ListUsersAsync(condition.HandlerCode, condition.HandlerName, groupId,
+                        pageNum, pageSize, ct);
+                    total = page.Total;
+                    rows = page.Items.Select(item => new HandlerAuthVo
+                    {
+                        StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.User, item.Id),
+                        HandlerCode = item.Code,
+                        HandlerName = item.Name,
+                        CreateTime = DesignerDefaults.FormatTime(item.CreateTime),
+                        GroupId = item.GroupId
+                    }).ToList();
+                    break;
+                }
             case "角色":
-            {
-                var page = await directory.ListRolesAsync(condition.HandlerCode, condition.HandlerName,
-                    pageNum, pageSize, ct);
-                total = page.Total;
-                rows = page.Items.Select(item => new HandlerAuthVo
                 {
-                    StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Role, item.Id),
-                    HandlerCode = item.Code,
-                    HandlerName = item.Name,
-                    CreateTime = DesignerDefaults.FormatTime(item.CreateTime)
-                }).ToList();
-                break;
-            }
+                    var page = await directory.ListRolesAsync(condition.HandlerCode, condition.HandlerName,
+                        pageNum, pageSize, ct);
+                    total = page.Total;
+                    rows = page.Items.Select(item => new HandlerAuthVo
+                    {
+                        StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Role, item.Id),
+                        HandlerCode = item.Code,
+                        HandlerName = item.Name,
+                        CreateTime = DesignerDefaults.FormatTime(item.CreateTime)
+                    }).ToList();
+                    break;
+                }
             case "部门":
-            {
-                needsDeptTree = true;
-                var depts = await directory.GetDeptsAsync(ct);
-                var filtered = depts
-                    .Where(item => groupId is null || item.ParentId == groupId)
-                    .Where(item => string.IsNullOrWhiteSpace(condition.HandlerCode) || item.Id.ToString() == condition.HandlerCode)
-                    .Where(item => string.IsNullOrWhiteSpace(condition.HandlerName)
-                                   || (item.Name ?? string.Empty).Contains(condition.HandlerName!))
-                    .ToList();
-                total = filtered.Count;
-                rows = filtered.Skip((pageNum - 1) * pageSize).Take(pageSize).Select(item => new HandlerAuthVo
                 {
-                    StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Dept, item.Id),
-                    HandlerCode = item.Id.ToString(),
-                    HandlerName = item.Name,
-                    GroupId = item.ParentId
-                }).ToList();
-                break;
-            }
+                    needsDeptTree = true;
+                    var depts = await directory.GetDeptsAsync(ct);
+                    var filtered = depts
+                        .Where(item => groupId is null || item.ParentId == groupId)
+                        .Where(item => string.IsNullOrWhiteSpace(condition.HandlerCode) || item.Id.ToString() == condition.HandlerCode)
+                        .Where(item => string.IsNullOrWhiteSpace(condition.HandlerName)
+                                       || (item.Name ?? string.Empty).Contains(condition.HandlerName!))
+                        .ToList();
+                    total = filtered.Count;
+                    rows = filtered.Skip((pageNum - 1) * pageSize).Take(pageSize).Select(item => new HandlerAuthVo
+                    {
+                        StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Dept, item.Id),
+                        HandlerCode = item.Id.ToString(),
+                        HandlerName = item.Name,
+                        GroupId = item.ParentId
+                    }).ToList();
+                    break;
+                }
             case "岗位":
-            {
-                needsDeptTree = true;
-                var page = await directory.ListPostsAsync(condition.HandlerCode, condition.HandlerName,
-                    pageNum, pageSize, ct);
-                total = page.Total;
-                rows = page.Items.Select(item => new HandlerAuthVo
                 {
-                    StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Post, item.Id),
-                    HandlerCode = item.Code,
-                    HandlerName = item.Name,
-                    CreateTime = DesignerDefaults.FormatTime(item.CreateTime),
-                    GroupId = item.GroupId
-                }).ToList();
-                break;
-            }
+                    needsDeptTree = true;
+                    var page = await directory.ListPostsAsync(condition.HandlerCode, condition.HandlerName,
+                        pageNum, pageSize, ct);
+                    total = page.Total;
+                    rows = page.Items.Select(item => new HandlerAuthVo
+                    {
+                        StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Post, item.Id),
+                        HandlerCode = item.Code,
+                        HandlerName = item.Name,
+                        CreateTime = DesignerDefaults.FormatTime(item.CreateTime),
+                        GroupId = item.GroupId
+                    }).ToList();
+                    break;
+                }
             case "SpEL表达式":
-            {
-                var select = fsql.Select<FlowSpel>()
-                    .Where(a => a.Status == FlowSpel.STATUS_NORMAL)
-                    .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerCode),
-                        a => a.ViewSpel.Contains(condition.HandlerCode!))
-                    .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerName),
-                        a => a.Remark!.Contains(condition.HandlerName!));
-                total = await select.CountAsync(ct);
-                var spels = await select.OrderBy(a => a.Id)
-                    .Skip((pageNum - 1) * pageSize)
-                    .Take(pageSize)
-                    .ToListAsync(ct);
-                rows = spels.Select(item => new HandlerAuthVo
                 {
-                    StorageId = item.ViewSpel,
-                    HandlerCode = item.ViewSpel,
-                    HandlerName = string.IsNullOrWhiteSpace(item.Remark) ? "无" : item.Remark,
-                    CreateTime = DesignerDefaults.FormatTime(item.CreateTime)
-                }).ToList();
-                break;
-            }
+                    var select = fsql.Select<FlowSpel>()
+                        .Where(a => a.Status == FlowSpel.STATUS_NORMAL)
+                        .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerCode),
+                            a => a.ViewSpel.Contains(condition.HandlerCode!))
+                        .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerName),
+                            a => a.Remark!.Contains(condition.HandlerName!));
+                    total = await select.CountAsync(ct);
+                    var spels = await select.OrderBy(a => a.Id)
+                        .Skip((pageNum - 1) * pageSize)
+                        .Take(pageSize)
+                        .ToListAsync(ct);
+                    rows = spels.Select(item => new HandlerAuthVo
+                    {
+                        StorageId = item.ViewSpel,
+                        HandlerCode = item.ViewSpel,
+                        HandlerName = string.IsNullOrWhiteSpace(item.Remark) ? "无" : item.Remark,
+                        CreateTime = DesignerDefaults.FormatTime(item.CreateTime)
+                    }).ToList();
+                    break;
+                }
             default:
                 throw new ServiceException("未知的办理人类型: " + handlerType);
         }
