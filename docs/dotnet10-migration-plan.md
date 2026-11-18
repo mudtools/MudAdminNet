@@ -197,7 +197,10 @@ RuoYi.Net/
 > `POST /workflow/event/timer/scan` 扫描到期行、`POST /workflow/event/message/{eventName}` 投递消息，
 > 均经引擎 `FireEventAsync` 以 system 身份留痕并继续流转；`GET /workflow/event/wait/list` 查询等待记录。
 > 上游此快照的 `flow_event_wait` 仅有表结构、无 Java 实现，上述语义按表注释与 BPMN 约定推定（已在此注明）。
-> 事件等待的周期调度当前由外部调度器调用 scan 端点（未注册 Quartz Job）。
+> ⑬ 收口三件：① 定时事件扫描已注册为 JobWorker 作业 `workflowEventTimer`（`[JobExecutor]` + `Scheduling:Jobs`
+> 30 秒间隔，多实例按 status+next_trigger_at 抢占式扫描）；② `PUT /workflow/task/updateAssignee/{userId}`
+> 批量改派（清空原办理人 + 重建 type=1 权限）；③ `POST /workflow/task/urgeTask` 催办，经契约端口
+> `IMessageService` 落库 sys_message 并跨节点推送（跳转待办页），发送人数为 0 时明确报错。
 > 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、自动审批与 Java Listener 体系、
 > `execute/*`、表单端点、流程图节点着色、事件等待 `flow_event_wait`。另注：`flow_task/flow_his_task.flow_status`
 > 本端使用语义化字符串（pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典 `wf_task_status` 需按本端取值配置。
