@@ -58,6 +58,9 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.IMediator>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Auth.ITokenService>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.ICacheStore>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Translation.ITranslationService>());
+        // 内置翻译类型：字典/用户账号/用户昵称/部门名称/OSS 地址
+        Assert.Equal(5, sp.GetServices<RuoYi.Api.Contracts.Translation.ITranslationProvider>().Count());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.IDistributedLock>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Caching.IAtomicScript>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Context.ICurrentUser>());

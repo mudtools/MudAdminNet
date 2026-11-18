@@ -6,16 +6,47 @@ using RuoYi.SharedKernel.Domain;
 namespace RuoYi.IntegrationTests;
 
 /// <summary>
-/// 异步翻译回填测试（替代原序列化期同步等待实现）：
-/// 纯内存用例，不依赖数据库/Redis/Testcontainers，可单独筛选运行。
+/// 翻译回填管线（collect → 批量翻译 → 写回）的离线用例：
+/// 纯内存实现，不依赖数据库/Redis/Testcontainers，可单独筛选运行。
 /// </summary>
 public class TranslationWalkerTests
 {
-    private sealed class FakeTranslationService : ITranslationService
+    private sealed class RecordingTranslationService : ITranslationService
     {
-        public Task<string?> TranslateAsync(TranslationType type, string? source, string? dictType,
+        public List<(string TypeKey, string? Other, string[] Sources)> Batches { get; } = [];
+
+        public Func<string, string?, string, string?> Resolver { get; set; } =
+            (typeKey, _, source) => $"{typeKey}:{source}";
+
+        public bool ShouldThrow { get; set; }
+
+        public async Task<string?> TranslateAsync(string typeKey, string? source, string? other = null,
             CancellationToken ct = default)
-            => Task.FromResult<string?>(type == TranslationType.DICT_LABEL ? $"{dictType}:{source}" : $"tr:{source}");
+        {
+            if (string.IsNullOrEmpty(source))
+            {
+                return null;
+            }
+            var map = await TranslateBatchAsync(typeKey, [source], other, ct);
+            return map.GetValueOrDefault(source);
+        }
+
+        public Task<IReadOnlyDictionary<string, string?>> TranslateBatchAsync(string typeKey,
+            IReadOnlyCollection<string> sources, string? other = null, CancellationToken ct = default)
+        {
+            Batches.Add((typeKey, other, [.. sources]));
+            if (ShouldThrow)
+            {
+                throw new InvalidOperationException("翻译数据源不可用");
+            }
+
+            var result = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var source in sources)
+            {
+                result[source] = Resolver(typeKey, other, source);
+            }
+            return Task.FromResult<IReadOnlyDictionary<string, string?>>(result);
+        }
     }
 
     private sealed class SampleVo
@@ -31,40 +62,155 @@ public class TranslationWalkerTests
         public string? UserIdTag { get; set; }
     }
 
+    private sealed class CustomTypeVo
+    {
+        public string? Category { get; set; }
+
+        [Translation("flow_category_id_to_name", Mapper = nameof(Category))]
+        public string? CategoryName { get; set; }
+    }
+
+    private sealed class ReadOnlyVo
+    {
+        public string? UserId { get; set; }
+
+        [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(UserId))]
+        public string? UserIdTag => null;
+    }
+
     [Fact]
     public async Task 单对象应按字典类型回填标签()
     {
+        var service = new RecordingTranslationService();
         var vo = new SampleVo { Code = "a" };
-        await TranslationWalker.ApplyAsync(vo, new FakeTranslationService(), CancellationToken.None);
 
-        Assert.Equal("test_key:a", vo.CodeTag);
+        await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
+
+        Assert.Equal("dict_type_to_label:a", vo.CodeTag);
+        var batch = Assert.Single(service.Batches);
+        Assert.Equal(TranslationTypes.DICT_TYPE_TO_LABEL, batch.TypeKey);
+        Assert.Equal("test_key", batch.Other);
+    }
+
+    [Fact]
+    public async Task 分页R包装应按组批量翻译而非逐行查询()
+    {
+        var service = new RecordingTranslationService();
+        var response = R.Ok(new PageResult<SampleVo>(
+            [new SampleVo { Code = "a" }, new SampleVo { Code = "b" }], 2));
+
+        await TranslationWalker.ApplyAsync(response, service, null, CancellationToken.None);
+
+        Assert.Equal("dict_type_to_label:a", response.Data!.Rows.ElementAt(0).CodeTag);
+        Assert.Equal("dict_type_to_label:b", response.Data.Rows.ElementAt(1).CodeTag);
+        // 两行同类型同 other：只应产生一次批量调用
+        var batch = Assert.Single(service.Batches);
+        Assert.Equal(2, batch.Sources.Length);
     }
 
     [Fact]
     public async Task 分页R包装应递归回填集合元素()
     {
+        var service = new RecordingTranslationService();
         var response = R.Ok(new PageResult<SampleVo>(
             [new SampleVo { Code = "a" }, new SampleVo { Code = "b" }], 2));
 
-        await TranslationWalker.ApplyAsync(response, new FakeTranslationService(), CancellationToken.None);
+        await TranslationWalker.ApplyAsync(response, service, null, CancellationToken.None);
 
-        Assert.Equal("test_key:a", response.Data!.Rows.ElementAt(0).CodeTag);
-        Assert.Equal("test_key:b", response.Data.Rows.ElementAt(1).CodeTag);
+        Assert.Equal("dict_type_to_label:a", response.Data!.Rows.ElementAt(0).CodeTag);
+        Assert.Equal("dict_type_to_label:b", response.Data.Rows.ElementAt(1).CodeTag);
     }
 
     [Fact]
     public async Task mapper值为空时不应发起翻译()
     {
+        var service = new RecordingTranslationService();
         var vo = new SampleVo { UserId = null };
-        await TranslationWalker.ApplyAsync(vo, new FakeTranslationService(), CancellationToken.None);
+
+        await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
 
         Assert.Null(vo.UserIdTag);
+        Assert.Empty(service.Batches);
     }
 
     [Fact]
     public async Task 未标注翻译的对象图应安全跳过()
     {
-        await TranslationWalker.ApplyAsync(new { code = 1, msg = "ok" }, new FakeTranslationService(),
-            CancellationToken.None);
+        var service = new RecordingTranslationService();
+
+        await TranslationWalker.ApplyAsync(new { code = 1, msg = "ok" }, service, null, CancellationToken.None);
+
+        Assert.Empty(service.Batches);
+    }
+
+    [Fact]
+    public async Task 翻译未命中的字段应保持为空()
+    {
+        var service = new RecordingTranslationService { Resolver = (_, _, _) => null };
+        var vo = new SampleVo { Code = "a" };
+
+        await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
+
+        Assert.Null(vo.CodeTag);
+    }
+
+    [Fact]
+    public async Task 翻译数据源异常不应影响响应写出()
+    {
+        var service = new RecordingTranslationService { ShouldThrow = true };
+        var vo = new SampleVo { Code = "a", UserId = "1" };
+
+        await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
+
+        Assert.Null(vo.CodeTag);
+        Assert.Null(vo.UserIdTag);
+    }
+
+    [Fact]
+    public async Task 声明为object的容器仍应下钻翻译()
+    {
+        var service = new RecordingTranslationService();
+        var response = R<object?>.Ok(new PageResult<SampleVo>([new SampleVo { Code = "a" }], 1));
+
+        await TranslationWalker.ApplyAsync(response, service, null, CancellationToken.None);
+
+        var page = Assert.IsType<PageResult<SampleVo>>(response.Data);
+        Assert.Equal("dict_type_to_label:a", Assert.Single(page.Rows).CodeTag);
+    }
+
+    [Fact]
+    public async Task 字典容器内的对象也应翻译()
+    {
+        var service = new RecordingTranslationService();
+        var vo = new SampleVo { Code = "a" };
+        var payload = new Dictionary<string, object?> { ["rows"] = new List<SampleVo> { vo } };
+
+        await TranslationWalker.ApplyAsync(payload, service, null, CancellationToken.None);
+
+        Assert.Equal("dict_type_to_label:a", vo.CodeTag);
+    }
+
+    [Fact]
+    public async Task 自定义类型键应透传到翻译服务()
+    {
+        var service = new RecordingTranslationService();
+        var vo = new CustomTypeVo { Category = "7" };
+
+        await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
+
+        Assert.Equal("flow_category_id_to_name:7", vo.CategoryName);
+        Assert.Equal("flow_category_id_to_name", Assert.Single(service.Batches).TypeKey);
+    }
+
+    [Fact]
+    public async Task 只读属性应跳过而不抛异常()
+    {
+        var service = new RecordingTranslationService();
+        var vo = new ReadOnlyVo { UserId = "1" };
+
+        await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
+
+        Assert.Empty(service.Batches);
+        Assert.Null(vo.UserIdTag);
     }
 }

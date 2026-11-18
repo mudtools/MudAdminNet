@@ -7,18 +7,25 @@ using RuoYi.Api.Serialization.Translation;
 namespace RuoYi.Api.Serialization;
 
 /// <summary>
-/// 翻译结果过滤器：在 JSON 写出前 await [Translation] 字段回填。
-/// 取代原先挂在 System.Text.Json OnSerializing 上的同步 <c>GetAwaiter().GetResult()</c> 实现
-/// （序列化回调是同步的，无法 await，且会因同步阻塞拖慢请求线程）。
-/// 顺序：Action 返回 → （异常/包装）→ 本过滤器回填 → 序列化。
+/// 翻译结果过滤器：在 JSON 写出前 await [Translation] 字段回填（批量取数，见 <see cref="TranslationWalker"/>）。
+/// 覆盖 MVC 的 ObjectResult 与 JsonResult；序列化回调是同步的，不能在其中访问数据库。
+/// 顺序：Action 返回 →（异常/包装）→ 本过滤器回填 → 序列化。
 /// </summary>
-public sealed class TranslationResultFilter(ITranslationService translation) : IAsyncResultFilter
+public sealed class TranslationResultFilter(ITranslationService translation, ILogger<TranslationResultFilter> logger)
+    : IAsyncResultFilter
 {
     public async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
     {
-        if (context.Result is ObjectResult { Value: not null } objectResult)
+        var value = context.Result switch
         {
-            await TranslationWalker.ApplyAsync(objectResult.Value, translation, context.HttpContext.RequestAborted);
+            ObjectResult { Value: not null } objectResult => objectResult.Value,
+            JsonResult { Value: not null } jsonResult => jsonResult.Value,
+            _ => null
+        };
+
+        if (value is not null)
+        {
+            await TranslationWalker.ApplyAsync(value, translation, logger, context.HttpContext.RequestAborted);
         }
         await next();
     }

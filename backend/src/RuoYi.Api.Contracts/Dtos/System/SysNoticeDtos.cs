@@ -28,8 +28,8 @@ public class SysNoticeVo
     /// <summary>创建者</summary>
     public long? CreateBy { get; set; }
 
-    /// <summary>创建者名称（翻译回填，源 USER_ID_TO_NAME）</summary>
-    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(CreateBy))]
+    /// <summary>创建者账号（翻译回填，源 @Translation(USER_ID_TO_NAME, mapper = "createBy")）</summary>
+    [Translation(TranslationType.USER_ID_TO_NAME, Mapper = nameof(CreateBy))]
     public string? CreateByName { get; set; }
 
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>

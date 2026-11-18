@@ -105,7 +105,10 @@ dotnet run --project workers/RuoYi.JobWorker
   GlobalExceptionHandler 兜授权/中间件阶段。**授权过滤器内禁止抛异常**，必须 `context.Result = ObjectResult(R.Fail(...))`。
 - 超管判定唯一来源 `LoginUser.IsSuperAdmin`。
 - 全局 JSON：camelCase、忽略 null、long→string、`yyyy-MM-dd HH:mm:ss`、`[Sensitive]` 脱敏；
-  `[Translation]` 由 TranslationResultFilter 写出前 await 回填，序列化回调内禁止访问数据库。
+  `[Translation]` 由 TranslationResultFilter 写出前回填：TranslationWalker 先遍历对象图按
+  (类型键, other) 分组收集，再对每组只调一次批量翻译后写回（N+1 消除），单组失败仅记日志保留原值；
+  类型键派发到 `ITranslationProvider`，新增翻译类型只需模块实现并注册 provider，不改共享内核。
+  序列化回调内禁止访问数据库。
 - 未登录响应约定：HTTP 200 + `{"code":401,"msg":"未登录或登录已过期"}`。
 - `PageQuery` 默认 PageSize = int.MaxValue；分页返回 `PageResult<T>`（total/rows）。
 

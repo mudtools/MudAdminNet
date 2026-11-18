@@ -19,6 +19,7 @@ using RuoYi.Infrastructure.Persistence.Repositories;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.Infrastructure.Serialization.Encryption;
 using RuoYi.Infrastructure.Serialization.Translation;
+using RuoYi.Infrastructure.Serialization.Translation.Providers;
 
 using StackExchange.Redis;
 
@@ -138,9 +139,15 @@ public static class InfrastructureExtensions
         // 7.1) 通用字典服务（缓存优先读路径；缓存写/失效由字典 CRUD 用例负责）
         services.AddScoped<IDictService, Dictionaries.DictService>();
 
-        // 8) 序列化支撑：翻译服务（数据源）+ 字段加密管理器（按注解上下文解析加密器）
+        // 8) 序列化支撑：翻译服务（按类型键派发到各翻译实现，按请求注册以便复用请求级数据访问依赖）
+        //    内置类型：字典/用户账号/用户昵称/部门名称/OSS 地址；模块可再注册 ITranslationProvider 扩展类型
         services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));
-        services.AddSingleton<ITranslationService, TranslationService>();
+        services.AddScoped<ITranslationService, TranslationService>();
+        services.AddScoped<ITranslationProvider, DictTranslationProvider>();
+        services.AddScoped<ITranslationProvider, UserNameTranslationProvider>();
+        services.AddScoped<ITranslationProvider, NicknameTranslationProvider>();
+        services.AddScoped<ITranslationProvider, DeptNameTranslationProvider>();
+        services.AddScoped<ITranslationProvider, OssUrlTranslationProvider>();
         services.AddSingleton<EncryptorManager>();
 
         // 9) 登录策略与用户装配

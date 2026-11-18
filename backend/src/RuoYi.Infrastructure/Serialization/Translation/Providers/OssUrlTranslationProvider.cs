@@ -1,0 +1,24 @@
+using FreeSql;
+
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Attributes;
+
+namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
+
+/// <summary>OSS ID → 访问 URL（对应源 OssUrlTranslationImpl，TransConstant.OSS_ID_TO_URL）</summary>
+public sealed class OssUrlTranslationProvider(IFreeSql fsql) : IdLookupTranslationProvider
+{
+    /// <inheritdoc />
+    public override string TypeKey => TranslationType.OSS_ID_TO_URL.ToKey();
+
+    /// <inheritdoc />
+    protected override async Task<IReadOnlyDictionary<long, string?>> LoadAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        var rows = await fsql.Select<SysOss>()
+            .Where(a => idArray.Contains(a.OssId))
+            .ToListAsync(a => new KeyValuePair<long, string?>(a.OssId, a.Url), ct);
+        return rows.ToDictionary(a => a.Key, a => a.Value);
+    }
+}

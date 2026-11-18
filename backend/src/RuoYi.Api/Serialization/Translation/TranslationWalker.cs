@@ -2,86 +2,190 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Reflection;
 
+using Microsoft.Extensions.Logging;
+
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Api.Serialization.Translation;
 
 /// <summary>
-/// [Translation] 字段异步回填器（消除序列化期同步等待）：
-/// 在结果写出前由 <see cref="Filters.TranslationResultFilter"/> 调用，按属性元数据 await 翻译服务并写回 Tag 字段；
-/// 序列化阶段只读已回填的值，不再访问数据库/缓存，也不再依赖 AsyncLocal 作用域。
-/// 遍历范围：R&lt;T&gt;/PageResult&lt;T&gt;/集合 + 同一产品程序集（RuoYi.*）内的嵌套 DTO，深度上限 6。
+/// [Translation] 字段批量回填器（对应源 TranslationJsonFieldProcessor 的 collect → prepare → process 三阶段）：
+/// 第一遍遍历响应对象图，按 (类型键, other) 分组去重收集原始值与待写回目标；
+/// 第二遍对每组只调用一次批量翻译，再按"原始值 → 译文"写回字段，避免逐字段 N+1 查询。
+/// 遍历范围：R&lt;T&gt;/PageResult&lt;T&gt;/集合/字典 + 产品程序集（RuoYi.*）内的嵌套 DTO，
+/// 按运行时类型判断（声明为 object 的容器也能下钻），同层引用去重防环，深度上限 8。
+/// 容错：单组翻译失败只记录日志并保留原值，不影响响应写出。
 /// </summary>
-public static class TranslationWalker
+public static partial class TranslationWalker
 {
-    private const int MaxDepth = 6;
+    private const int MaxDepth = 8;
 
     private static readonly ConcurrentDictionary<Type, TagBinding[]> Bindings = new();
 
     /// <summary>递归回填对象图中的翻译字段</summary>
-    public static async Task ApplyAsync(object? value, ITranslationService service, CancellationToken ct)
-        => await WalkAsync(value, service, ct, 0);
-
-    private static async Task WalkAsync(object? value, ITranslationService service, CancellationToken ct, int depth)
+    /// <param name="value">响应对象（R&lt;T&gt;/PageResult&lt;T&gt;/集合/自定义 DTO）</param>
+    /// <param name="service">翻译服务</param>
+    /// <param name="logger">日志（翻译失败时记录，可为 null）</param>
+    /// <param name="ct">取消令牌</param>
+    public static async Task ApplyAsync(object? value, ITranslationService service, ILogger? logger, CancellationToken ct)
     {
-        if (value is null || depth > MaxDepth || IsScalar(value.GetType()))
+        var context = new CollectContext();
+        Collect(value, context, 0);
+        if (context.Assignments.Count == 0)
         {
+            return;
+        }
+
+        foreach (var group in context.Assignments.GroupBy(a => (a.Binding.Attribute.TypeKey, a.Binding.Attribute.Other)))
+        {
+            string[] sources = [.. group.Select(a => a.Source).Distinct(StringComparer.Ordinal)];
+            IReadOnlyDictionary<string, string?>? translated = null;
+            try
+            {
+                translated = await service.TranslateBatchAsync(group.Key.TypeKey, sources, group.Key.Other, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (logger is not null)
+                {
+                    LogBatchFailed(logger, group.Key.TypeKey, ex);
+                }
+                continue;
+            }
+
+            if (translated is null)
+            {
+                continue;
+            }
+
+            foreach (var assignment in group)
+            {
+                if (!translated.TryGetValue(assignment.Source, out var text) || string.IsNullOrEmpty(text))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    assignment.Binding.Tag.SetValue(assignment.Target, text);
+                }
+                catch (Exception ex)
+                {
+                    if (logger is not null)
+                    {
+                        LogAssignFailed(logger, assignment.Binding.Tag.Name, ex);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>第一遍：收集待翻译字段与待写回目标</summary>
+    private static void Collect(object? value, CollectContext context, int depth)
+    {
+        if (value is null || depth > MaxDepth)
+        {
+            return;
+        }
+
+        var type = value.GetType();
+        if (IsScalar(type))
+        {
+            return;
+        }
+
+        // 字典只遍历 value（对应源 JsonValueEnhancer 的 Map 分支）
+        if (value is IDictionary dictionary)
+        {
+            if (!context.Visited.Add(value))
+            {
+                return;
+            }
+            try
+            {
+                foreach (DictionaryEntry entry in dictionary)
+                {
+                    Collect(entry.Value, context, depth + 1);
+                }
+            }
+            finally
+            {
+                context.Visited.Remove(value);
+            }
             return;
         }
 
         if (value is IEnumerable enumerable)
         {
-            foreach (var item in enumerable)
+            if (!context.Visited.Add(value))
             {
-                await WalkAsync(item, service, ct, depth + 1);
+                return;
+            }
+            try
+            {
+                foreach (var item in enumerable)
+                {
+                    Collect(item, context, depth + 1);
+                }
+            }
+            finally
+            {
+                context.Visited.Remove(value);
             }
             return;
         }
 
-        foreach (var binding in Bindings.GetOrAdd(value.GetType(), static type => Bind(type)))
+        if (!ShouldDescend(type))
         {
-            var source = binding.Mapper.GetValue(value)?.ToString();
-            if (string.IsNullOrEmpty(source))
-            {
-                continue;
-            }
-
-            var translated = await service.TranslateAsync(
-                binding.Attribute.Type, source, binding.Attribute.DictType, ct);
-            if (!string.IsNullOrEmpty(translated))
-            {
-                binding.Tag.SetValue(value, translated);
-            }
+            return;
         }
 
-        foreach (var property in value.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        if (!context.Visited.Add(value))
         {
-            if (!property.CanRead || property.GetIndexParameters().Length > 0 || !ShouldDescend(property.PropertyType))
+            return;
+        }
+
+        try
+        {
+            foreach (var binding in Bindings.GetOrAdd(type, static t => Bind(t)))
             {
-                continue;
+                var source = binding.Mapper.GetValue(value)?.ToString();
+                if (!string.IsNullOrEmpty(source))
+                {
+                    context.Assignments.Add(new Assignment(value, binding, source));
+                }
             }
-            await WalkAsync(property.GetValue(value), service, ct, depth + 1);
+
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (!property.CanRead || property.GetIndexParameters().Length > 0 || IsScalar(property.PropertyType))
+                {
+                    continue;
+                }
+                Collect(property.GetValue(value), context, depth + 1);
+            }
+        }
+        finally
+        {
+            context.Visited.Remove(value);
         }
     }
 
-    /// <summary>标量/框架类型不进入遍历</summary>
+    /// <summary>标量/框架基础类型不进入遍历</summary>
     private static bool IsScalar(Type type)
         => type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(decimal)
            || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan)
-           || type == typeof(Guid) || type == typeof(DateOnly) || type == typeof(TimeOnly);
+           || type == typeof(Guid) || type == typeof(DateOnly) || type == typeof(TimeOnly)
+           || type == typeof(byte[]);
 
-    /// <summary>只下钻集合与产品程序集内的 DTO，避免遍历框架对象图（也杜绝环）</summary>
+    /// <summary>只下钻产品程序集内的类型，避免遍历框架对象图</summary>
     private static bool ShouldDescend(Type type)
     {
-        if (IsScalar(type))
-        {
-            return false;
-        }
-        if (typeof(IEnumerable).IsAssignableFrom(type) && type != typeof(string))
-        {
-            return true;
-        }
         var assembly = type.Assembly.GetName().Name;
         return assembly is not null && assembly.StartsWith("RuoYi.", StringComparison.Ordinal);
     }
@@ -95,12 +199,12 @@ public static class TranslationWalker
             var attribute = property.GetCustomAttributes(typeof(TranslationAttribute), true)
                 .OfType<TranslationAttribute>()
                 .FirstOrDefault();
-            if (attribute is null)
+            if (attribute is null || !property.CanWrite)
             {
                 continue;
             }
 
-            // mapper 缺省推导：属性名去 Tag 后缀（源端约定 tag 字段名 = 源字段名 + "Tag"）
+            // mapper 缺省推导：属性名去 Tag 后缀（输出字段约定为"来源字段名 + Tag"）
             var mapperName = string.IsNullOrEmpty(attribute.Mapper)
                 ? (property.Name.EndsWith("Tag", StringComparison.Ordinal) ? property.Name[..^3] : property.Name)
                 : attribute.Mapper;
@@ -116,5 +220,21 @@ public static class TranslationWalker
         return [.. bindings];
     }
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "翻译类型 {TypeKey} 批量回填失败，字段保留原值")]
+    private static partial void LogBatchFailed(ILogger logger, string typeKey, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "翻译字段 {Property} 写回失败，字段保留原值")]
+    private static partial void LogAssignFailed(ILogger logger, string property, Exception exception);
+
     private sealed record TagBinding(PropertyInfo Tag, TranslationAttribute Attribute, PropertyInfo Mapper);
+
+    private sealed record Assignment(object Target, TagBinding Binding, string Source);
+
+    private sealed class CollectContext
+    {
+        /// <summary>当前遍历路径上的引用（防环；同一实例在兄弟节点重复出现时允许再次收集）</summary>
+        public HashSet<object> Visited { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public List<Assignment> Assignments { get; } = [];
+    }
 }

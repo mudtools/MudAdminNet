@@ -1,103 +1,61 @@
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Translation;
-using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Translation;
 
 /// <summary>
-/// 翻译服务默认实现：字典标签（sys_dict_data）/用户昵称（sys_user）/部门名称（sys_dept）/OSS URL（sys_oss）。
+/// 翻译服务：把请求按类型键派发给已注册的 <see cref="ITranslationProvider"/>
+/// （对应源 TranslationJsonFieldProcessor 构造时建立的 translationMap）。
+/// 按请求注册（Scoped），使 provider 能使用请求作用域内的数据访问依赖。
 /// </summary>
-public sealed class TranslationService : ITranslationService
+public sealed partial class TranslationService : ITranslationService
 {
-    private static readonly TimeSpan DictCacheTtl = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan MapCacheTtl = TimeSpan.FromMinutes(5);
+    private static readonly IReadOnlyDictionary<string, string?> Empty = new Dictionary<string, string?>();
 
-    private readonly IFreeSql _fsql;
-    private readonly IMemoryCache _cache;
+    private readonly Dictionary<string, ITranslationProvider> _providers;
+    private readonly ILogger _logger;
 
-    public TranslationService(IFreeSql fsql, IMemoryCache cache)
+    public TranslationService(IEnumerable<ITranslationProvider> providers, ILogger<TranslationService> logger)
     {
-        _fsql = fsql;
-        _cache = cache;
+        _logger = logger;
+        _providers = new Dictionary<string, ITranslationProvider>(StringComparer.Ordinal);
+        foreach (var provider in providers)
+        {
+            if (!_providers.TryAdd(provider.TypeKey, provider))
+            {
+                LogDuplicateProvider(provider.TypeKey, provider.GetType().Name,
+                    _providers[provider.TypeKey].GetType().Name);
+            }
+        }
     }
 
-    public Task<string?> TranslateAsync(TranslationType type, string? source, string? dictType, CancellationToken ct = default)
+    /// <inheritdoc />
+    public Task<string?> TranslateAsync(string typeKey, string? source, string? other = null,
+        CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(source))
         {
             return Task.FromResult<string?>(null);
         }
 
-        return type switch
-        {
-            TranslationType.DICT_LABEL => TranslateDictAsync(dictType, source, ct),
-            TranslationType.USER_ID_TO_NICKNAME => TranslateUserAsync(source, ct),
-            TranslationType.DEPT_ID_TO_NAME => TranslateDeptAsync(source, ct),
-            TranslationType.OSS_ID_TO_URL => TranslateOssAsync(source, ct),
-            _ => Task.FromResult<string?>(source)
-        };
+        return _providers.TryGetValue(typeKey, out var provider)
+            ? provider.TranslateAsync(source, other, ct)
+            : Task.FromResult<string?>(null);
     }
 
-    private async Task<string?> TranslateDictAsync(string? dictType, string dictValue, CancellationToken _ct)
+    /// <inheritdoc />
+    public Task<IReadOnlyDictionary<string, string?>> TranslateBatchAsync(string typeKey,
+        IReadOnlyCollection<string> sources, string? other = null, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(dictType))
+        if (sources.Count == 0 || !_providers.TryGetValue(typeKey, out var provider))
         {
-            return dictValue;
+            return Task.FromResult(Empty);
         }
 
-        var key = $"tr:dict:{dictType}";
-        var dict = await _cache.GetOrCreateAsync(key, async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = DictCacheTtl;
-            // 字典项全量缓存（源端字典缓存语义：启用项），标签翻译按 value 查找
-            return await _fsql.Select<Domain.System.SysDictData>()
-                .Where(a => a.DictType == dictType)
-                .ToListAsync(a => new KeyValuePair<string, string>(a.DictValue ?? string.Empty, a.DictLabel ?? string.Empty));
-        });
-
-        return dict?.FirstOrDefault(d => d.Key == dictValue).Value ?? dictValue;
+        return provider.TranslateBatchAsync(sources, other, ct);
     }
 
-    private async Task<string?> TranslateUserAsync(string userId, CancellationToken ct)
-    {
-        if (!long.TryParse(userId, out var id))
-        {
-            return userId;
-        }
-        var key = $"tr:user:{id}";
-        return await _cache.GetOrCreateAsync(key, async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = MapCacheTtl;
-            return await _fsql.Select<Domain.System.SysUser>().Where(a => a.UserId == id).ToOneAsync(a => a.NickName);
-        });
-    }
-
-    private async Task<string?> TranslateDeptAsync(string deptId, CancellationToken ct)
-    {
-        if (!long.TryParse(deptId, out var id))
-        {
-            return deptId;
-        }
-        var key = $"tr:dept:{id}";
-        return await _cache.GetOrCreateAsync(key, async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = MapCacheTtl;
-            return await _fsql.Select<Domain.System.SysDept>().Where(a => a.DeptId == id).ToOneAsync(a => a.DeptName);
-        });
-    }
-
-    private async Task<string?> TranslateOssAsync(string ossId, CancellationToken ct)
-    {
-        if (!long.TryParse(ossId, out var id))
-        {
-            return ossId;
-        }
-        var key = $"tr:oss:{id}";
-        return await _cache.GetOrCreateAsync(key, async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = MapCacheTtl;
-            return await _fsql.Select<Domain.System.SysOss>().Where(a => a.OssId == id).ToOneAsync(a => a.Url);
-        });
-    }
+    [LoggerMessage(Level = LogLevel.Warning, Message = "翻译类型 {TypeKey} 重复注册，忽略 {Ignored}，保留 {Kept}")]
+    private partial void LogDuplicateProvider(string typeKey, string ignored, string kept);
 }
