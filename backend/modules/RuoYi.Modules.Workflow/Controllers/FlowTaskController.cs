@@ -119,6 +119,12 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
         return R.Ok(await mediator.Send(new GetNextNodeListQuery(taskId, body.Variables), ct));
     }
 
+    /// <summary>任务协作操作（POST /workflow/task/taskOperation/{taskId}：转办/委派/加签/减签）</summary>
+    [HttpPost("taskOperation/{taskId:long}")]
+    [RepeatSubmit]
+    public async Task<R<bool>> TaskOperation(long taskId, [FromBody] FlowTaskOperationBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskId, body), ct));
+
     /// <summary>可退回节点列表（GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}）</summary>
     [HttpGet("getBackTaskNode/{taskId:long}/{nowNodeCode}")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetBackTaskNode(long taskId, [FromRoute] string nowNodeCode,

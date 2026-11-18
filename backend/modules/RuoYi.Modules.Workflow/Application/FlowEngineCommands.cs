@@ -29,6 +29,10 @@ public sealed record ActivateFlowCommand(long InstanceId, bool Active) : IComman
 /// <summary>更新流程变量（对应源 PUT /workflow/instance/updateVariable）</summary>
 public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<bool>, ITransactionalCommand;
 
+/// <summary>任务协作操作（对应源 POST /workflow/task/taskOperation/{taskId}：转办/委派/加签/减签）</summary>
+public sealed record FlowTaskOperationCommand(long TaskId, FlowTaskOperationBo Body)
+    : ICommand<bool>, ITransactionalCommand;
+
 /// <summary>发起流程 Handler</summary>
 public sealed class StartFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<StartFlowCommand, long>
 {
@@ -79,6 +83,28 @@ public sealed class UpdateFlowVariableCommandHandler(WarmFlowEngine engine)
 {
     public async ValueTask<bool> Handle(UpdateFlowVariableCommand command, CancellationToken ct)
         => await engine.UpdateVariableAsync(command.Body, ct);
+}
+
+/// <summary>任务协作操作 Handler（按 type 分派到引擎，类型别名兼容驼峰与下划线写法）</summary>
+public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
+    : ICommandHandler<FlowTaskOperationCommand, bool>
+{
+    public async ValueTask<bool> Handle(FlowTaskOperationCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        var handlers = body.Handlers ?? [];
+        var type = body.Type?.Trim().ToLowerInvariant().Replace("_", string.Empty);
+
+        return type switch
+        {
+            "transfer" => await engine.TransferAsync(command.TaskId, handlers, body.Message, ct),
+            "depute" or "delegate" => await engine.DeputeAsync(command.TaskId, handlers, body.Message, ct),
+            "addsignature" or "addsign" => await engine.AddSignatureAsync(command.TaskId, handlers, body.Message, ct),
+            "reducesignature" or "reducesign" or "removesignature" =>
+                await engine.ReduceSignatureAsync(command.TaskId, handlers, body.Message, ct),
+            _ => throw new DomainException($"未知的任务操作类型[{body.Type}]")
+        };
+    }
 }
 
 /// <summary>发起/办理入参校验（业务 id、任务 id 必填）</summary>

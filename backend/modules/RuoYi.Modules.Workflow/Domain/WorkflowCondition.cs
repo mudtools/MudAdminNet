@@ -44,6 +44,34 @@ public static class WorkflowCondition
         };
     }
 
+    /// <summary>求值纯布尔表达式（票签表达式策略与无前缀条件复用）</summary>
+    public static bool EvaluateExpression(string? expression, IReadOnlyDictionary<string, object?>? variables)
+    {
+        if (string.IsNullOrWhiteSpace(expression))
+        {
+            return false;
+        }
+        return ExpressionParser.Evaluate(Unwrap(expression.Trim()), variables);
+    }
+
+    /// <summary>剥离 ${...} / #{...} 包裹（源端 default 策略即 ${flag == 5} 形式）</summary>
+    public static string Unwrap(string expression)
+    {
+        var text = expression.Trim();
+        if (text.Length > 3 && (text.StartsWith("${", StringComparison.Ordinal) || text.StartsWith("#{", StringComparison.Ordinal))
+                           && text.EndsWith('}'))
+        {
+            var inner = text[2..^1].Trim();
+            // #{@bean.method()} 属于 SpEL 调用，本端不支持
+            if (text.StartsWith("#{", StringComparison.Ordinal) && inner.Contains('@'))
+            {
+                throw new DomainException($"暂不支持 Bean 表达式[{text}]，请改用变量比较");
+            }
+            return inner;
+        }
+        return text;
+    }
+
     /// <summary>变量取值（用于 DSL 的右值比较；数字按不变文化输出）</summary>
     internal static string? VariableText(IReadOnlyDictionary<string, object?>? variables, string name)
     {

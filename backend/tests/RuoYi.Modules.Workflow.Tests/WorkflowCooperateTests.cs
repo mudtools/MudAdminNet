@@ -1,4 +1,5 @@
 using RuoYi.Modules.Workflow.Domain;
+using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Modules.Workflow.Tests;
 
@@ -97,4 +98,43 @@ public class WorkflowCooperateTests
     [Fact]
     public void 解析固定人数_格式错误返回false()
         => Assert.False(WorkflowCooperate.TryParseCount("passCount", out _));
+
+    [Fact]
+    public void 票签表达式_应剥离前缀与包裹()
+    {
+        Assert.Equal("flag == 5", WorkflowCooperate.ExtractExpression("default@@${flag == 5}"));
+        Assert.Equal("#a > 1", WorkflowCooperate.ExtractExpression("spel@@#a > 1"));
+        Assert.Equal("100", WorkflowCooperate.ExtractExpression("100"));
+    }
+
+    [Fact]
+    public void 票签表达式_按人数变量求值()
+    {
+        // 源端注入 passNum/rejectNum/todoNum/allNum/skipType
+        Assert.True(WorkflowCooperate.ShouldFinish(WorkflowCooperateMode.Expression,
+            "default@@${passNum >= 1 && isPass}", true, 1, 0, 2));
+        Assert.False(WorkflowCooperate.ShouldFinish(WorkflowCooperateMode.Expression,
+            "default@@${passNum >= 1}", true, 0, 0, 2));
+        Assert.True(WorkflowCooperate.ShouldFinish(WorkflowCooperateMode.Expression,
+            "spel@@#rejectNum >= 1", false, 0, 1, 2));
+        Assert.True(WorkflowCooperate.ShouldFinish(WorkflowCooperateMode.Expression,
+            "spel@@#allNum >= 3 && #todoNum >= 2", true, 0, 0, 3));
+    }
+
+    [Fact]
+    public void 票签表达式_支持流程变量参与()
+    {
+        var variables = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["amount"] = 500 };
+
+        Assert.True(WorkflowCooperate.ShouldFinish(WorkflowCooperateMode.Expression,
+            "default@@${amount > 100 && passNum >= 0}", true, 0, 0, 2, variables));
+    }
+
+    [Fact]
+    public void 票签表达式_Bean调用应拒绝()
+    {
+        var ex = Assert.Throws<DomainException>(() => WorkflowCooperate.ShouldFinish(
+            WorkflowCooperateMode.Expression, "spel@@#{@user.eval()}", true, 0, 0, 2));
+        Assert.Contains("暂不支持 Bean 表达式", ex.Message);
+    }
 }

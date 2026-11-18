@@ -124,8 +124,14 @@ public sealed class WarmFlowEngine(
         var skipType = reject ? WorkflowSkipType.REJECT : WorkflowSkipType.PASS;
         var variableJson = WorkflowVariables.Merge(instance.Variable, bo.Variables);
 
+        // 委派办理：受托人处理完成后回到委托人，流程不推进（源 TaskServiceImpl.handleDepute）
+        if (await HandleDeputeAsync(task, userId, bo.Message, ct))
+        {
+            return true;
+        }
+
         // 会签/票签：未达阈值时仅记录当前人并保留任务，不推进流程（源 TaskServiceImpl.cooperate）
-        if (await HandleCooperateAsync(task, userId, reject, bo.Message, ct))
+        if (await HandleCooperateAsync(task, userId, reject, bo.Message, variableJson, ct))
         {
             return true;
         }
@@ -328,12 +334,191 @@ public sealed class WarmFlowEngine(
                ?? throw new DomainException($"流程【{bo.FlowCode}】未发布，无法发起!");
     }
 
+    /// <summary>转办（源 transfer）：任务转给他人，原办理人失去待办</summary>
+    public Task<bool> TransferAsync(long taskId, IReadOnlyList<string> handlers, string? message, CancellationToken ct)
+        => ChangeHandlersAsync(taskId, WorkflowUserType.TRANSFER, "transfer", handlers, [], message, ct);
+
+    /// <summary>委派（源 depute）：委托人失去待办，受托人处理后回到委托人</summary>
+    public Task<bool> DeputeAsync(long taskId, IReadOnlyList<string> handlers, string? message, CancellationToken ct)
+        => ChangeHandlersAsync(taskId, WorkflowUserType.DEPUTE, "delegate", handlers, [], message, ct);
+
+    /// <summary>加签（源 addSignature）：追加同节点办理人，原办理人保留</summary>
+    public Task<bool> AddSignatureAsync(long taskId, IReadOnlyList<string> handlers, string? message,
+        CancellationToken ct)
+        => ChangeHandlersAsync(taskId, WorkflowUserType.APPROVER, "add_signer", handlers, [], message, ct);
+
+    /// <summary>减签（源 reductionSignature）：移除指定办理人，至少保留一位</summary>
+    public Task<bool> ReduceSignatureAsync(long taskId, IReadOnlyList<string> handlers, string? message,
+        CancellationToken ct)
+        => ChangeHandlersAsync(taskId, null, "remove_signer", [], handlers, message, ct);
+
+    /// <summary>
+    /// 协作动作统一实现（源 <c>TaskServiceImpl.updateHandler</c>）：
+    /// 校验当前人权限 → 写协作留痕（skipType=NONE、状态 approval）→ 移除/新增办理人权限。
+    /// </summary>
+    private async Task<bool> ChangeHandlersAsync(long taskId, string? addUserType, string cooperateType,
+        IReadOnlyList<string> addHandlers, IReadOnlyList<string> reduceHandlers, string? message,
+        CancellationToken ct)
+    {
+        var task = await runtime.GetTaskAsync(taskId, ct)
+                   ?? throw new DomainException("任务不存在或已办理!");
+        var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        await EnsureAssigneeAsync(taskId, userId, ct);
+
+        var users = await runtime.GetUsersAsync([taskId], ct);
+        var todoUsers = users
+            .Where(user => user.Type is WorkflowUserType.APPROVER or WorkflowUserType.TRANSFER or WorkflowUserType.DEPUTE)
+            .ToList();
+        if (todoUsers.Count == 0)
+        {
+            throw new DomainException("该任务没有待办办理人!");
+        }
+
+        var add = addHandlers.Where(handler => !string.IsNullOrWhiteSpace(handler))
+            .Select(handler => handler.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var reduce = reduceHandlers.Where(handler => !string.IsNullOrWhiteSpace(handler))
+            .Select(handler => handler.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        switch (cooperateType)
+        {
+            case "transfer":
+            case "delegate":
+                if (add.Count == 0)
+                {
+                    throw new DomainException("请选择转办/委派的目标用户!");
+                }
+                if (users.Any(user => user.Type == addUserType && add.Contains(user.ProcessedBy ?? string.Empty)))
+                {
+                    throw new DomainException("该用户已在此任务中，请勿重复操作!");
+                }
+                reduce.Add(userId.ToString());
+                break;
+            case "add_signer":
+                if (add.Count == 0)
+                {
+                    throw new DomainException("请选择加签用户!");
+                }
+                if (users.Any(user => user.Type == WorkflowUserType.APPROVER
+                                      && add.Contains(user.ProcessedBy ?? string.Empty)))
+                {
+                    throw new DomainException("该用户已是该任务的办理人!");
+                }
+                break;
+            case "remove_signer":
+                if (reduce.Count == 0)
+                {
+                    throw new DomainException("请选择减签用户!");
+                }
+                var remains = todoUsers.Count(user => !reduce.Contains(user.ProcessedBy ?? string.Empty));
+                if (remains < 1)
+                {
+                    throw new DomainException("减签后至少保留一位办理人!");
+                }
+                break;
+        }
+
+        await runtime.AddHisTasksAsync([new FlowHisTask
+        {
+            DefinitionId = task.DefinitionId,
+            InstanceId = task.InstanceId,
+            TaskId = task.Id,
+            NodeCode = task.NodeCode,
+            NodeName = task.NodeName,
+            NodeType = task.NodeType,
+            TargetNodeCode = task.NodeCode,
+            TargetNodeName = task.NodeName,
+            Approver = userId.ToString(),
+            CooperateType = cooperateType,
+            Collaborator = string.Join(",", cooperateType == "remove_signer" ? reduce : add),
+            SkipType = WorkflowSkipType.NONE,
+            FlowStatus = WorkflowTaskStatus.APPROVAL,
+            FormCustom = task.FormCustom,
+            FormPath = task.FormPath,
+            Message = message,
+            Variable = instance.Variable,
+            CreateTime = task.CreateTime,
+            UpdateTime = DateTime.Now
+        }], ct);
+
+        foreach (var handler in reduce)
+        {
+            await runtime.DeleteUserAsync(taskId, handler, ct);
+        }
+        if (add.Count > 0 && addUserType is not null)
+        {
+            await runtime.AddUsersAsync(add.Select(handler => new FlowUser
+            {
+                Type = addUserType,
+                ProcessedBy = handler,
+                Associated = taskId,
+                CreateBy = userId
+            }).ToList(), ct);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// 委派办理（源 <c>TaskServiceImpl.handleDepute</c>）：受托人处理完成后回到委托人，流程不推进。
+    /// </summary>
+    private async Task<bool> HandleDeputeAsync(FlowTask task, long userId, string? message, CancellationToken ct)
+    {
+        var users = await runtime.GetUsersAsync([task.Id], ct);
+        var myDepute = users.FirstOrDefault(user => user.Type == WorkflowUserType.DEPUTE
+                                                    && user.ProcessedBy == userId.ToString());
+        if (myDepute is null)
+        {
+            return false;
+        }
+
+        await runtime.AddHisTasksAsync([new FlowHisTask
+        {
+            DefinitionId = task.DefinitionId,
+            InstanceId = task.InstanceId,
+            TaskId = task.Id,
+            NodeCode = task.NodeCode,
+            NodeName = task.NodeName,
+            NodeType = task.NodeType,
+            Approver = userId.ToString(),
+            CooperateType = "delegate",
+            SkipType = WorkflowSkipType.NONE,
+            FlowStatus = WorkflowTaskStatus.APPROVAL,
+            FormCustom = task.FormCustom,
+            FormPath = task.FormPath,
+            Message = message,
+            CreateTime = task.CreateTime,
+            UpdateTime = DateTime.Now
+        }], ct);
+        await runtime.DeleteUserAsync(task.Id, userId.ToString(), ct);
+
+        if (myDepute.CreateBy is { } originalId && originalId > 0)
+        {
+            var original = originalId.ToString();
+            if (!users.Any(user => user.Type == WorkflowUserType.APPROVER && user.ProcessedBy == original))
+            {
+                await runtime.AddUsersAsync([new FlowUser
+                {
+                    Type = WorkflowUserType.APPROVER,
+                    ProcessedBy = original,
+                    Associated = task.Id,
+                    CreateBy = userId
+                }], ct);
+            }
+        }
+        return true;
+    }
+
     /// <summary>
     /// 会签/票签协作判定（源 <c>TaskServiceImpl.cooperate</c>）：返回 true 表示本节点未办结、流程不推进。
     /// 达阈值或或签时返回 false，由主流程关闭任务并流转；表达式策略（spel/default）暂按或签处理。
     /// </summary>
     private async Task<bool> HandleCooperateAsync(FlowTask task, long userId, bool reject, string? message,
-        CancellationToken ct)
+        string variableJson, CancellationToken ct)
     {
         var nodes = await definitions.GetNodesAsync(task.DefinitionId, ct);
         var node = nodes.FirstOrDefault(item => item.NodeCode == task.NodeCode);
@@ -343,7 +528,7 @@ public sealed class WarmFlowEngine(
         }
 
         var mode = WorkflowCooperate.Parse(node.NodeRatio);
-        if (mode is WorkflowCooperateMode.OrSign or WorkflowCooperateMode.Expression)
+        if (mode is WorkflowCooperateMode.OrSign)
         {
             return false;
         }
@@ -368,7 +553,8 @@ public sealed class WarmFlowEngine(
             return false;
         }
 
-        if (WorkflowCooperate.ShouldFinish(mode, node.NodeRatio, !reject, donePass, doneReject, todoUsers.Count))
+        if (WorkflowCooperate.ShouldFinish(mode, node.NodeRatio, !reject, donePass, doneReject, todoUsers.Count,
+                WorkflowVariables.ToMap(variableJson)))
         {
             return false;
         }

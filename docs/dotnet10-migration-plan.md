@@ -174,9 +174,17 @@ RuoYi.Net/
 > （0 或签 / 100 会签 / 0~100 票签通过率 / `passCount=N` / `rejectCount=N`）与
 > `TaskServiceImpl.cooperate` 的比例、人数、驳回率公式；引擎在多办理人节点上先做协作判定——
 > 未达阈值只写一条办理留痕并移除该办理人待办权限（任务保持），达阈值/或签/会签驳回才关闭任务并流转。
-> 已知裁剪（后续补齐）：票签表达式策略（`spel@@`/`default@@` 目前按或签处理）、顺签（`@sequence` 仅识别不串行）、
-> 完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、委派/转办/加减签、自动审批与 Java Listener 体系、
-> `execute/*`、表单端点、流程图节点着色、事件等待 `flow_event_wait`。
+> ⑩ 票签表达式与协作动作已落地：
+> ① 票签表达式策略按源 `VoteSignStrategy{Default,Spel}` 实现——`default@@${...}` 剥离包裹、`spel@@...`
+> 直接求值，注入 `skipType/passNum/rejectNum/todoNum/allNum/isPass` + 流程变量；Bean 调用明确拒绝；
+> ② `POST /workflow/task/taskOperation/{taskId}` 支持 transfer 转办 / depute 委派 / addSignature 加签 /
+> reduceSignature 减签，全部走「校验权限 → 写协作留痕（skipType=NONE、状态 approval）→ 增删 flow_user」，
+> 委派办理完成自动回到委托人（源 handleDepute）。
+> 关于顺签：上游 core 仅定义了 `CooperateType.isSequenceSign` 而**无任何调用方**（`@sequence` 未被引擎使用），
+> 故本端同样只识别不串行，待上游实现后再跟。
+> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、自动审批与 Java Listener 体系、
+> `execute/*`、表单端点、流程图节点着色、事件等待 `flow_event_wait`。另注：`flow_task/flow_his_task.flow_status`
+> 本端使用语义化字符串（pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典 `wf_task_status` 需按本端取值配置。
 
 ### 3.2 Mediator 使用约定
 

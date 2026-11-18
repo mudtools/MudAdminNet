@@ -95,7 +95,7 @@ public static class WorkflowCooperate
     /// <param name="doneReject">已驳回人数（不含本次）</param>
     /// <param name="todoCount">当前待办人数（含本次办理人）</param>
     public static bool ShouldFinish(WorkflowCooperateMode mode, string? nodeRatio, bool isPass, int donePass,
-        int doneReject, int todoCount)
+        int doneReject, int todoCount, IReadOnlyDictionary<string, object?>? variables = null)
     {
         var allNum = todoCount + donePass + doneReject;
         if (allNum <= 0)
@@ -143,10 +143,42 @@ public static class WorkflowCooperate
                 // 与源端一致：通过率 >= 配置值或驳回率 > (100 - 配置值) 即结束
                 return (!isPass && rejectRatio > 100m - ratio) || (isPass && passRatio >= ratio);
             }
+            case WorkflowCooperateMode.Expression:
+            {
+                // 源端：variable 追加 skipType/passNum/rejectNum/todoNum/allNum 后交给表达式策略求值
+                var voteVariables = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                if (variables is not null)
+                {
+                    foreach (var (key, value) in variables)
+                    {
+                        voteVariables[key] = value;
+                    }
+                }
+                voteVariables["skipType"] = isPass ? WorkflowSkipType.PASS : WorkflowSkipType.REJECT;
+                voteVariables["passNum"] = donePass;
+                voteVariables["rejectNum"] = doneReject;
+                voteVariables["todoNum"] = todoCount;
+                voteVariables["allNum"] = allNum;
+                voteVariables["isPass"] = isPass;
+                return WorkflowCondition.EvaluateExpression(ExtractExpression(nodeRatio), voteVariables);
+            }
             default:
-                // 表达式策略未实现：保守结束，避免流程卡死（同时由调用方记录告警日志）
                 return true;
         }
+    }
+
+    /// <summary>取出票签表达式主体（去掉 spel/default/snel 前缀与 ${} 包裹）</summary>
+    public static string ExtractExpression(string? nodeRatio)
+    {
+        if (string.IsNullOrWhiteSpace(nodeRatio))
+        {
+            return string.Empty;
+        }
+
+        var text = RemoveSequence(nodeRatio);
+        var separator = text.IndexOf("@@", StringComparison.Ordinal);
+        var body = separator >= 0 ? text[(separator + 2)..].Trim() : text;
+        return WorkflowCondition.Unwrap(body);
     }
 
     /// <summary>解析 passCount=N / rejectCount=N 的人数</summary>

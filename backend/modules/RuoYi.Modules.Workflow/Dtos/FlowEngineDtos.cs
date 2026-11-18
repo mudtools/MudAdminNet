@@ -71,6 +71,22 @@ public class FlowInvalidBo
     public string? Comment { get; set; }
 }
 
+/// <summary>
+/// 任务协作操作入参（对应源 FlowTaskOperationBo）：type = transfer 转办 / depute 委派 /
+/// addSignature 加签 / reduceSignature 减签；handlers 为目标用户 id。
+/// </summary>
+public class FlowTaskOperationBo
+{
+    /// <summary>操作类型</summary>
+    public string? Type { get; set; }
+
+    /// <summary>目标用户 id（多个）</summary>
+    public List<string>? Handlers { get; set; }
+
+    /// <summary>备注/意见（写入协作留痕）</summary>
+    public string? Message { get; set; }
+}
+
 /// <summary>流程变量更新入参（对应源 updateVariable）</summary>
 public class FlowVariableBo
 {
