@@ -12,6 +12,7 @@ using RuoYi.Application;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Demo;
+using RuoYi.Modules.Workflow;
 using RuoYi.SharedKernel.Options;
 
 using Scalar.AspNetCore;
@@ -44,7 +45,8 @@ builder.Services.AddControllers(options =>
     options.Filters.Add<GlobalExceptionFilter>();
     options.Filters.Add<PermissionAuthorizationFilter>();
     options.Filters.Add<RuoYi.Api.Serialization.TranslationResultFilter>();
-}).AddApplicationPart(RuoYi.Modules.Demo.DemoModule.Assembly);
+}).AddApplicationPart(RuoYi.Modules.Demo.DemoModule.Assembly)
+    .AddApplicationPart(RuoYi.Modules.Workflow.WorkflowModule.Assembly);
 
 builder.Services.AddOpenApi();
 
@@ -67,8 +69,9 @@ builder.Services.AddMediator(options =>
 });
 
 // —— 业务模块（可裁剪）：清单供实体映射/调度扫描共用；新增模块 = 清单加一项 + 一行装配 ——
-var moduleAssemblies = new[] { RuoYi.Modules.Demo.DemoModule.Assembly };
+var moduleAssemblies = new[] { DemoModule.Assembly, WorkflowModule.Assembly };
 builder.Services.AddRuoYiDemoModule();
+builder.Services.AddRuoYiWorkflowModule();
 
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
 builder.Services.AddRuoYiInfrastructure(builder.Configuration, moduleAssemblies);

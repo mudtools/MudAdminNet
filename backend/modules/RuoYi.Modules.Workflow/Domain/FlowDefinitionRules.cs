@@ -1,0 +1,216 @@
+namespace RuoYi.Modules.Workflow.Domain;
+
+/// <summary>
+/// 流程定义结构规则（移植源 warm-flow <c>FlowConfigUtil</c> + <c>DefServiceImpl.checkFlowLegal</c>）：
+/// 单开始节点、节点编码唯一、非结束节点必须画跳转线、网关/中间节点的跳转唯一性、目标节点必须存在、
+/// 以及"同一节点不可同时通过或退回到多个中间节点"的流转约束。
+/// 纯函数：不触达数据库，便于单测（导入/发布/复制均复用）。
+/// </summary>
+public static class FlowDefinitionRules
+{
+    /// <summary>
+    /// 校验并补全节点跳转结构：为每个跳转回填 NowNodeType/NextNodeType。
+    /// 校验失败抛 <see cref="DomainException"/>（文案与源端 ExceptionCons 对齐）。
+    /// </summary>
+    public static void Structure(FlowDefinition definition, IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+    {
+        var flowName = definition.FlowName;
+        if (string.IsNullOrWhiteSpace(definition.FlowCode))
+        {
+            throw new DomainException($"【{flowName}】流程flowCode为空!");
+        }
+        if (nodes.Count == 0)
+        {
+            throw new DomainException(WorkflowMessages.NOT_DRAW_FLOW);
+        }
+
+        var skipByNow = skips.GroupBy(skip => skip.NowNodeCode)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        var nodeCodes = new HashSet<string>(StringComparer.Ordinal);
+        var nodeTypeByCode = new Dictionary<string, int>(StringComparer.Ordinal);
+        var startCount = 0;
+
+        foreach (var node in nodes)
+        {
+            if (string.IsNullOrWhiteSpace(node.NodeCode))
+            {
+                throw new DomainException($"[{node.NodeName}]{WorkflowMessages.LOST_NODE_CODE}");
+            }
+
+            var nodeSkips = skipByNow.TryGetValue(node.NodeCode, out var list) ? list : [];
+            if (node.NodeType != WorkflowNodeType.END && nodeSkips.Count == 0)
+            {
+                throw new DomainException(WorkflowMessages.MUST_SKIP);
+            }
+
+            var betweenSet = new HashSet<string>(StringComparer.Ordinal);
+            var gatewaySet = new HashSet<string>(StringComparer.Ordinal);
+            var startSkipCount = 0;
+
+            foreach (var skip in nodeSkips)
+            {
+                if (node.NodeType == WorkflowNodeType.START && ++startSkipCount > 1)
+                {
+                    throw new DomainException($"[{node.NodeName}]{WorkflowMessages.MULTI_START_SKIP}");
+                }
+                if (string.IsNullOrWhiteSpace(skip.NextNodeCode))
+                {
+                    throw new DomainException($"【{node.NodeName}】{WorkflowMessages.LOST_DEST_NODE}");
+                }
+
+                skip.NowNodeType = node.NodeType;
+
+                switch (node.NodeType)
+                {
+                    case WorkflowNodeType.SERIAL:
+                        if (!gatewaySet.Add($"{skip.SkipCondition}:{skip.NextNodeCode}"))
+                        {
+                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SAME_CONDITION_NODE}");
+                        }
+                        break;
+                    case WorkflowNodeType.PARALLEL:
+                        if (!gatewaySet.Add(skip.NextNodeCode))
+                        {
+                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SAME_DEST_NODE}");
+                        }
+                        break;
+                    default:
+                        if (!betweenSet.Add($"{skip.SkipType}:{skip.NextNodeCode}"))
+                        {
+                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SAME_CONDITION_VALUE}");
+                        }
+                        break;
+                }
+            }
+
+            if (node.NodeType == WorkflowNodeType.START && ++startCount > 1)
+            {
+                throw new DomainException($"[{flowName}]{WorkflowMessages.MULTI_START_NODE}");
+            }
+            if (!nodeCodes.Add(node.NodeCode))
+            {
+                throw new DomainException($"【{flowName}】{WorkflowMessages.SAME_NODE_CODE}");
+            }
+            nodeTypeByCode[node.NodeCode] = node.NodeType;
+        }
+
+        if (startCount == 0)
+        {
+            throw new DomainException($"[{flowName}]{WorkflowMessages.LOST_START_NODE}");
+        }
+
+        // 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）
+        foreach (var (nowNodeCode, group) in skipByNow)
+        {
+            if (!nodeTypeByCode.TryGetValue(nowNodeCode, out var nowType) || nowType != WorkflowNodeType.BETWEEN)
+            {
+                continue;
+            }
+            var passCount = 0;
+            var rejectCount = 0;
+            foreach (var skip in group)
+            {
+                if (!nodeTypeByCode.TryGetValue(skip.NextNodeCode, out var nextType)
+                    || nextType != WorkflowNodeType.BETWEEN)
+                {
+                    continue;
+                }
+                if (skip.SkipType == WorkflowSkipType.PASS)
+                {
+                    passCount++;
+                }
+                else
+                {
+                    rejectCount++;
+                }
+            }
+            if (passCount > 1 || rejectCount > 1)
+            {
+                throw new DomainException(WorkflowMessages.MULTI_SKIP_BETWEEN);
+            }
+        }
+
+        // 目标节点必须存在；回填下一节点类型
+        foreach (var skip in skips)
+        {
+            if (!nodeTypeByCode.TryGetValue(skip.NextNodeCode, out var nextType))
+            {
+                throw new DomainException($"【{skip.NextNodeCode}】{WorkflowMessages.NULL_NODE_CODE}");
+            }
+            skip.NextNodeType = nextType;
+        }
+
+        // 无用跳转：跳转的当前节点不在节点集合中
+        var useless = skips.FirstOrDefault(skip => !nodeCodes.Contains(skip.NowNodeCode));
+        if (useless is not null)
+        {
+            throw new DomainException($"[{flowName}]{WorkflowMessages.USELESS_SKIP}");
+        }
+    }
+
+    /// <summary>
+    /// 申请人节点编码（源 FlwCommonServiceImpl.applyNodeCode → NodeService.getFirstBetweenNode）：
+    /// 开始节点经 PASS 跳转到达的第一个节点。
+    /// </summary>
+    public static string ResolveApplyNodeCode(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+    {
+        var start = nodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.START)
+                    ?? throw new DomainException(WorkflowMessages.LOST_APPLY_NODE);
+        var first = skips.FirstOrDefault(skip => skip.NowNodeCode == start.NodeCode
+                                                && skip.SkipType == WorkflowSkipType.PASS)
+                    ?? throw new DomainException(WorkflowMessages.LOST_APPLY_NODE);
+        return first.NextNodeCode;
+    }
+
+    /// <summary>
+    /// 发布前办理人检查（源 FlwDefinitionServiceImpl.publish）：中间节点（申请人节点除外）必须配置办理人。
+    /// 返回未配置办理人的节点名称列表。
+    /// </summary>
+    public static IReadOnlyList<string> FindNodesMissingAssignee(IReadOnlyList<FlowNode> nodes, string applyNodeCode)
+        => nodes
+            .Where(node => node.NodeType == WorkflowNodeType.BETWEEN
+                           && node.NodeCode != applyNodeCode
+                           && string.IsNullOrWhiteSpace(node.PermissionFlag))
+            .Select(node => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!)
+            .ToList();
+
+    /// <summary>
+    /// 计算下一个版本号（源 DefServiceImpl.getNewVersion）：同 flowCode 的整数版本取最大值 +1；
+    /// 无整数版本时，取最近创建的非整数版本追加 "_1"；都没有则为 "1"。
+    /// </summary>
+    public static string NextVersion(IEnumerable<(string? Version, DateTime? CreateTime)> existing)
+    {
+        var highest = 0;
+        string? latestNonNumeric = null;
+        var latestTimestamp = long.MinValue;
+
+        foreach (var (version, createTime) in existing)
+        {
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                continue;
+            }
+            if (int.TryParse(version, out var parsed))
+            {
+                if (parsed > highest)
+                {
+                    highest = parsed;
+                }
+                continue;
+            }
+
+            var timestamp = createTime?.Ticks ?? long.MinValue;
+            if (timestamp > latestTimestamp)
+            {
+                latestTimestamp = timestamp;
+                latestNonNumeric = version;
+            }
+        }
+
+        if (highest > 0)
+        {
+            return (highest + 1).ToString();
+        }
+        return latestNonNumeric is null ? WorkflowConstants.INITIAL_VERSION : latestNonNumeric + "_1";
+    }
+}
