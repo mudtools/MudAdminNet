@@ -53,6 +53,8 @@ public sealed class TransactionEventDispatchTests : IDisposable
         {
             o.ServiceLifetime = ServiceLifetime.Scoped;
             o.GenerateTypesAsInternal = false;
+            // 与生产宿主一致：启用 Inbox 幂等发布器，验证真实 Mediator 分发链路
+            o.NotificationPublisherType = typeof(IdempotentNotificationPublisher);
         });
         services.AddRuoYiInfrastructure(configuration, [DemoModule.Assembly]);
         services.AddRuoYiDemoModule();
@@ -104,6 +106,49 @@ public sealed class TransactionEventDispatchTests : IDisposable
         Assert.NotNull(log);
         Assert.Equal("old=v1;new=v2", log!.OperParam);
         Assert.Equal("DOMAIN", log.RequestMethod);
+    }
+
+    [Fact]
+    public async Task 同一发件箱消息重复派发应只执行一次()
+    {
+        using var scope = _provider.CreateScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        var id = await sender.Send(new AddTestDemoCommand(new TestDemoBo
+        {
+            TestKey = "idem", Value = "v1", OrderNum = 1
+        }));
+        await sender.Send(new UpdateTestDemoCommand(new TestDemoBo
+        {
+            Id = id, TestKey = "idem", Value = "v2", OrderNum = 1
+        }));
+
+        var entry = await _raw.Select<DomainEventOutboxEntry>()
+            .Where(a => a.EventName == nameof(TestDemoValueChangedEvent))
+            .OrderByDescending(a => a.Id)
+            .FirstAsync();
+        Assert.NotNull(entry);
+        Assert.Equal(DomainEventOutboxEntry.Published, entry!.Status);
+
+        var logCount = await _raw.Select<SysOperLog>().CountAsync();
+        var inboxCount = await _raw.Select<EventInboxEntry>().CountAsync();
+        Assert.Equal(1, inboxCount);
+
+        // 模拟"已投递但标记前崩溃"：把行重置为待派发，再次经真实派发器投递
+        await _raw.Update<DomainEventOutboxEntry>()
+            .Set(a => a.Status, DomainEventOutboxEntry.Pending)
+            .Set(a => a.LockOwner, (string?)null)
+            .Set(a => a.LockedUntilUnixMs, (long?)null)
+            .Where(a => a.Id == entry.Id)
+            .ExecuteAffrowsAsync();
+
+        var dispatcher = scope.ServiceProvider.GetRequiredService<DomainEventOutboxDispatcher>();
+        await dispatcher.DispatchAsync([entry.Id], CancellationToken.None);
+
+        // Inbox 命中：消费者不再执行，日志与收件箱数量不变
+        Assert.Equal(logCount, await _raw.Select<SysOperLog>().CountAsync());
+        Assert.Equal(inboxCount, await _raw.Select<EventInboxEntry>().CountAsync());
+        Assert.Equal(DomainEventOutboxEntry.Published,
+            (await _raw.Select<DomainEventOutboxEntry>().Where(a => a.Id == entry.Id).FirstAsync())!.Status);
     }
 
     [Fact]

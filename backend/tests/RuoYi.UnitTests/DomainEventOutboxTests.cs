@@ -188,6 +188,37 @@ public sealed class DomainEventOutboxTests : IDisposable
         Assert.Contains(rows, r => r.Status == DomainEventOutboxEntry.Pending);
     }
 
+    [Fact]
+    public async Task 收件箱清理应保留死信重放窗口()
+    {
+        var now = DateTime.Now;
+        // 有效保留期 = max(30, max(7, 30) + 7) = 37 天
+        _fsql.Insert(new EventInboxEntry { MessageId = 1, HandlerName = "h", ProcessedAt = now.AddDays(-35) })
+            .ExecuteAffrows();
+        _fsql.Insert(new EventInboxEntry { MessageId = 2, HandlerName = "h", ProcessedAt = now.AddDays(-40) })
+            .ExecuteAffrows();
+
+        await CreateDispatcher().CleanupAsync();
+
+        var rows = _fsql.Select<EventInboxEntry>().ToList();
+        Assert.Single(rows);
+        Assert.Equal(1, rows[0].MessageId);
+    }
+
+    [Fact]
+    public async Task 清理应按批次删除全部过期行()
+    {
+        var now = DateTime.Now;
+        for (var i = 0; i < 5; i++)
+        {
+            InsertRow(DomainEventOutboxEntry.Published, now.AddDays(-9), now.AddDays(-9));
+        }
+
+        await CreateDispatcher(new DomainEventOutboxOptions { CleanupBatchSize = 2 }).CleanupAsync();
+
+        Assert.Equal(0, _fsql.Select<DomainEventOutboxEntry>().Count());
+    }
+
     private void InsertRow(int status, DateTime createdAt, DateTime? publishedAt = null, long? nextAttemptMs = null)
         => _fsql.Insert(new DomainEventOutboxEntry
         {

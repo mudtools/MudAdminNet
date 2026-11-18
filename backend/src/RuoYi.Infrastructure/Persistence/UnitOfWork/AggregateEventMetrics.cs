@@ -24,6 +24,8 @@ internal static class AggregateEventMetrics
         "ruoyi.outbox.failed", "count", "发件箱事件派发失败数（保留待重试）");
     private static readonly Counter<long> OutboxDead = Meter.CreateCounter<long>(
         "ruoyi.outbox.dead", "count", "发件箱死信数（不可反序列化或重试超限）");
+    private static readonly Counter<long> OutboxConsumerSkipped = Meter.CreateCounter<long>(
+        "ruoyi.outbox.consumer_skipped", "count", "Inbox 命中重复而跳过的处理器次数");
     private static long _outboxPending;
     private static readonly ObservableGauge<long> OutboxPending = Meter.CreateObservableGauge(
         "ruoyi.outbox.pending", () => Interlocked.Read(ref _outboxPending), "count", "当前待派发事件数（中继每轮刷新）");
@@ -37,6 +39,8 @@ internal static class AggregateEventMetrics
     public static void OnOutboxFailed() => OutboxFailed.Add(1);
 
     public static void OnOutboxDead() => OutboxDead.Add(1);
+
+    public static void OnOutboxConsumerSkipped() => OutboxConsumerSkipped.Add(1);
 
     public static void OnOutboxPending(long count) => Interlocked.Exchange(ref _outboxPending, count);
 

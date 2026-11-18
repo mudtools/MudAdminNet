@@ -3,6 +3,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using RuoYi.Infrastructure.Persistence.UnitOfWork;
+
 namespace RuoYi.Infrastructure.Persistence.Outbox;
 
 /// <summary>
@@ -22,6 +24,8 @@ public sealed class DomainEventOutboxRelay(
         var settings = options.Value;
         if (!settings.RelayEnabled)
         {
+            // 中继关闭时无轮询者刷新积压指标，显式归零避免监控看到陈旧值
+            AggregateEventMetrics.OnOutboxPending(0);
             logger.LogInformation("发件箱中继未启用（Outbox:RelayEnabled=false）");
             return;
         }
@@ -36,7 +40,9 @@ public sealed class DomainEventOutboxRelay(
                     using var scope = scopeFactory.CreateScope();
                     var dispatcher = scope.ServiceProvider.GetRequiredService<DomainEventOutboxDispatcher>();
 
-                    // 低频清理：已发布/死信行保留期内不删除，避免表无限增长
+                    // 先派发再清理：清理为低频批处理，不应阻塞本轮事件投递
+                    await dispatcher.DispatchPendingAsync(stoppingToken);
+
                     var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                     if (now >= _nextCleanupMs)
                     {
@@ -54,8 +60,6 @@ public sealed class DomainEventOutboxRelay(
                             logger.LogError(ex, "发件箱清理失败，等待下一周期");
                         }
                     }
-
-                    await dispatcher.DispatchPendingAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {

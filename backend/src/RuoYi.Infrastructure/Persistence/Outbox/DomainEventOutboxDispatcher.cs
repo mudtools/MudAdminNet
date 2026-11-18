@@ -33,14 +33,24 @@ public sealed class DomainEventOutboxDispatcher(
             return;
         }
 
+        // 立即派发不应无限占用请求线程：默认 30s 超时后行保持 pending，由中继重试（Inbox 保证不重复消费）
+        using var timeoutCts = _options.ImmediateDispatchTimeoutSeconds > 0
+            ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+            : null;
+        if (timeoutCts is not null)
+        {
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(_options.ImmediateDispatchTimeoutSeconds));
+        }
+        var token = timeoutCts?.Token ?? ct;
+
         try
         {
             foreach (var id in ids)
             {
                 // 每行独立取当前时间：避免慢消费者导致后续行租约基准过旧
-                if (await TryClaimAsync(id, ct))
+                if (await TryClaimAsync(id, token))
                 {
-                    await DispatchRowAsync(id, ct);
+                    await DispatchRowAsync(id, token);
                 }
             }
         }
@@ -87,25 +97,82 @@ public sealed class DomainEventOutboxDispatcher(
     {
         var publishedBefore = DateTime.Now.AddDays(-Math.Max(1, _options.RetentionDays));
         var deadBefore = DateTime.Now.AddDays(-Math.Max(1, _options.DeadRetentionDays));
+        // 收件箱必须覆盖死信可人工重放的窗口：至少比死信保留期多 7 天
+        var inboxRetention = Math.Max(_options.InboxRetentionDays,
+            Math.Max(_options.RetentionDays, _options.DeadRetentionDays) + 7);
+        var inboxBefore = DateTime.Now.AddDays(-Math.Max(1, inboxRetention));
 
-        var published = await fsql.Delete<DomainEventOutboxEntry>()
-            .Where(a => a.Status == DomainEventOutboxEntry.Published
-                        && a.PublishedAt != null && a.PublishedAt < publishedBefore)
-            .ExecuteAffrowsAsync(ct);
-        var dead = await fsql.Delete<DomainEventOutboxEntry>()
-            .Where(a => a.Status == DomainEventOutboxEntry.Dead && a.CreatedAt < deadBefore)
-            .ExecuteAffrowsAsync(ct);
-
-        var inboxBefore = DateTime.Now.AddDays(-Math.Max(1, _options.InboxRetentionDays));
-        var inbox = await fsql.Delete<Inbox.EventInboxEntry>()
-            .Where(a => a.ProcessedAt < inboxBefore)
-            .ExecuteAffrowsAsync(ct);
+        var published = await PurgeOutboxAsync(true, publishedBefore, ct);
+        var dead = await PurgeOutboxAsync(false, deadBefore, ct);
+        var inbox = await PurgeInboxAsync(inboxBefore, ct);
 
         if (published + dead + inbox > 0)
         {
             logger.LogInformation("发件箱清理完成：已发布 {Published} 条、死信 {Dead} 条、收件箱 {Inbox} 条",
                 published, dead, inbox);
         }
+    }
+
+    /// <summary>分批删除过期发件箱行，避免一次性大删除长时间持锁</summary>
+    private async Task<int> PurgeOutboxAsync(bool published, DateTime before, CancellationToken ct)
+    {
+        var batch = Math.Max(1, _options.CleanupBatchSize);
+        var total = 0;
+        while (true)
+        {
+            var ids = published
+                ? await fsql.Select<DomainEventOutboxEntry>()
+                    .Where(a => a.Status == DomainEventOutboxEntry.Published
+                                && a.PublishedAt != null && a.PublishedAt < before)
+                    .OrderBy(a => a.Id).Limit(batch)
+                    .ToListAsync(a => a.Id, ct)
+                : await fsql.Select<DomainEventOutboxEntry>()
+                    .Where(a => a.Status == DomainEventOutboxEntry.Dead && a.CreatedAt < before)
+                    .OrderBy(a => a.Id).Limit(batch)
+                    .ToListAsync(a => a.Id, ct);
+
+            if (ids.Count == 0)
+            {
+                break;
+            }
+            var deleted = await fsql.Delete<DomainEventOutboxEntry>()
+                .Where(a => ids.Contains(a.Id))
+                .ExecuteAffrowsAsync(ct);
+            total += deleted;
+            if (deleted == 0 || ids.Count < batch)
+            {
+                break;
+            }
+        }
+        return total;
+    }
+
+    /// <summary>分批删除过期收件箱行（按 message_id 集合删除，涵盖该消息的全部 Handler）</summary>
+    private async Task<int> PurgeInboxAsync(DateTime before, CancellationToken ct)
+    {
+        var batch = Math.Max(1, _options.CleanupBatchSize);
+        var total = 0;
+        while (true)
+        {
+            var messageIds = await fsql.Select<Inbox.EventInboxEntry>()
+                .Where(a => a.ProcessedAt < before)
+                .Limit(batch)
+                .ToListAsync(a => a.MessageId, ct);
+
+            if (messageIds.Count == 0)
+            {
+                break;
+            }
+            var deleted = await fsql.Delete<Inbox.EventInboxEntry>()
+                .Where(a => a.ProcessedAt < before && messageIds.Contains(a.MessageId))
+                .ExecuteAffrowsAsync(ct);
+            total += deleted;
+            if (deleted == 0 || messageIds.Count < batch)
+            {
+                break;
+            }
+        }
+        return total;
     }
 
     /// <summary>条件 UPDATE 抢占：仅当行仍待派发、已到期且无人持锁时成功（返回 1）</summary>
@@ -140,7 +207,7 @@ public sealed class DomainEventOutboxDispatcher(
         {
             // 类型缺失/坏 JSON：重试无法恢复，直接死信（aggregate-event-registry-plan Outbox §8.2）
             logger.LogError(ex, "领域事件反序列化失败，置为死信：{EventName} #{Id}", row.EventName, id);
-            await MarkDeadAsync(row, ex, ct);
+            await MarkDeadAsync(row, ex, CancellationToken.None);
             return;
         }
 
@@ -151,7 +218,8 @@ public sealed class DomainEventOutboxDispatcher(
             {
                 await publisher.Publish(domainEvent, ct);
             }
-            await MarkPublishedAsync(id, ct);
+            // 状态回写不受请求取消/派发超时影响：已投递事实必须落库，否则租约到期会重复投递
+            await MarkPublishedAsync(id, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -159,7 +227,7 @@ public sealed class DomainEventOutboxDispatcher(
             logger.LogError(ex, "领域事件派发失败（保留待重试）：{EventName} #{Id}", row.EventName, id);
             try
             {
-                await MarkFailedAsync(row, ex, ct);
+                await MarkFailedAsync(row, ex, CancellationToken.None);
             }
             catch (Exception markEx)
             {
