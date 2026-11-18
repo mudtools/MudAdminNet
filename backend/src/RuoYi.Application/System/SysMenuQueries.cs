@@ -2,9 +2,6 @@ using RuoYi.Api.Contracts.Dtos.System;
 
 namespace RuoYi.Application.System;
 
-// 读侧说明（方案 B）：此处只定义用例意图（Query），实现位于
-// Infrastructure/ReadModels/System/SysMenuQueryHandlers.cs。
-
 /// <summary>
 /// 查询菜单列表（对应源 GET /system/menu/list）：
 /// 超管返回全量；普通用户按"角色-菜单"关联过滤（仅角色正常）。筛选：menuName 模糊、visible/status/menuType/parentId 等值。

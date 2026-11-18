@@ -1,4 +1,5 @@
 using FluentValidation;
+
 using RuoYi.Api.Contracts.Dtos.System;
 
 namespace RuoYi.Application.System;

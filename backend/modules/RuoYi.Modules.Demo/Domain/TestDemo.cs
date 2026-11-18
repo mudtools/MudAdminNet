@@ -1,5 +1,3 @@
-using RuoYi.SharedKernel.Domain;
-
 namespace RuoYi.Modules.Demo.Domain;
 
 /// <summary>

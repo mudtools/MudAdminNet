@@ -1,4 +1,3 @@
-using RuoYi.Api.Contracts.Scheduling;
 using System.Text.Json.Serialization;
 
 namespace RuoYi.Modules.Demo.Jobs;
