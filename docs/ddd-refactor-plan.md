@@ -53,7 +53,7 @@
 
 ```
 Handler → aggregate.ChangeValue() → Raise(DomainEvent)
-        → repository.SaveAsync(aggregate) → unitOfWork.Track(aggregate)
+        → repository.SaveAsync(aggregate) → AggregateEvents.MarkSaved(aggregate)
         → TransactionPipelineBehavior: Begin → next → Commit
         → FreeSqlUnitOfWork.CommitAsync(): 提交成功后 IPublisher.Publish(domainEvents) → 清空
         失败回滚：清空未提交事件，不派发
@@ -137,7 +137,7 @@ Handler → aggregate.ChangeValue() → Raise(DomainEvent)
 | 分页契约上移 | `PageQuery/PageRequest/OrderByItem`→`Contracts/Querying`；新增 `Infrastructure.ReadModels.OrderByMapper` 按实体属性白名单校验排序列 |
 | V2 服务端口 | `IDataScopeService`→`Contracts/Security`；Domain 仅保留 `DataScopeType` |
 | 聚合样板 | `TestDemo`：`Create` 工厂 + `UpdateDetails` 行为 + 长度不变量 + `TestDemoValueChangedEvent`；`SysUser`：`Disable/Enable/RecordLogin` |
-| 领域事件链路 | `EntityBase` 事件收集 → 仓储 `Track` → `FreeSqlUnitOfWork` 提交后 `Publish` → `TestDemoValueChangedEventHandler` 落 `sys_oper_log`；回滚丢弃、派发失败仅记日志 |
+| 领域事件链路 | `EntityBase` 事件收集 → 仓储 `AggregateEvents.MarkSaved` → `FreeSqlUnitOfWork` 同事务写 Outbox → 提交后派发 → `TestDemoValueChangedEventHandler` 落 `sys_oper_log`；回滚丢弃、失败由中继重试，顶层消费者经 Inbox 幂等 |
 | 事务语义 | `ITransactionalCommand` 标记；Login/Logout 不再开事务；`IPublisher` 由工作单元持有 |
 | 403 契约 | 权限过滤器改为返回 `R` 结果（不再 throw）；新增 `GlobalExceptionHandler`+`UseExceptionHandler` 兜底授权/中间件阶段 |
 | 会话链 | `TokenService` 拆分签发/会话/refresh；`LoginUser.RefreshToken`；`RevokeAsync` 统一登出；`POST /auth/refresh` 单次兑换并轮换 |

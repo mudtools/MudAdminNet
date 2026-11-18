@@ -1,6 +1,6 @@
 # 聚合事件环境注册表（Repository 零 IUnitOfWork 注入）
 
-- 版本：v1.1（2026-11-18，追加 §9 Outbox 化）
+- 版本：v1.2（2026-11-18，追加 §9 Outbox 化与 Inbox 幂等）
 - 状态：已落地
 - 适用范围：`backend/` 全部工程（核心 10 个系统仓储 + 模块仓储 + 代码生成模板 + 架构门禁）
 - 关联文档：`transaction-refactor-plan.md`（事务机制唯一载体，本文只调整事件登记通道）、`ddd-refactor-plan.md` §4.4（派发规则不变）、`module-refactor-plan.md` §5（模块范式）
@@ -224,7 +224,7 @@ public Task BeginAsync(CancellationToken ct = default)
 | 原子性 | 根提交前用同一 Scoped `IFreeSql` 批量插入 `domain_event_outbox`，与业务数据同事务提交/回滚 |
 | 正常路径 | 提交后立即按行 ID 派发；成功置 `status=1`，失败保留 `status=0` 并按指数退避设置 `next_attempt_at` |
 | 恢复路径 | `DomainEventOutboxRelay : BackgroundService` 每 `Outbox:PollIntervalSeconds` 处理到期待派发行；超 `MaxRetryCount` 置死信（`status=2`） |
-| 多实例 | 条件 UPDATE 抢占（`status` + `next_attempt_at` + `locked_until/lock_owner`），租约 `LeaseSeconds`；语义为"至少一次"，消费者需幂等 |
+| 多实例 | 条件 UPDATE 抢占（`status` + `next_attempt_at` + `locked_until/lock_owner`），租约 `LeaseSeconds`；语义为"至少一次"，顶层消费者由 Inbox 自动幂等 |
 | 序列化 | `event_type`（AssemblyQualifiedName）+ `event_name` + `payload`（System.Text.Json）；`DomainEvent.OccurredOn` 改 `init` 以随 payload 往返 |
 | 不可反序列化 | 类型缺失/坏 JSON 直接置死信，不占用重试次数上限 |
 
@@ -235,43 +235,50 @@ public Task BeginAsync(CancellationToken ct = default)
 | `outbox_id` | bigint PK | 雪花 ID |
 | `event_type` / `event_name` | varchar(500) / varchar(200) | 类型与短名 |
 | `payload` | longtext | 事件 JSON |
-| `occurred_at` / `created_at` | datetime | 事件发生时间 / 入队时间 |
+| `occurred_at` / `created_at` | datetime | 事件发生时间 / 入队时间（UTC） |
 | `status` | tinyint | 0 待派发 / 1 已派发 / 2 死信 |
 | `retry_count` | int | 已失败次数 |
 | `next_attempt_at` / `locked_until` | bigint | **Unix 毫秒**：避免各驱动 DateTime 精度与时区差异导致到期判断失效 |
 | `last_error` | varchar(2000) | 最近错误 |
-| `published_at` | datetime | 成功派发时间 |
+| `published_at` | datetime | 成功派发时间（UTC） |
 | `lock_owner` | varchar(64) | 租约持有者（进程号 + GUID） |
 
 索引：`idx_domain_event_outbox_status` / `idx_domain_event_outbox_next_attempt` / `idx_domain_event_outbox_locked`（FreeSql `TableFluent` 仅支持单列索引）。
+
+消费者收件箱：`sys_event_inbox(message_id, handler_name, processed_at)`，复合主键去重，DDL 见 `db/outbox/sys_event_inbox_mysql.sql`（§9.5）。
 
 ### 9.3 代码与测试
 
 | 文件 | 职责 |
 |---|---|
 | `Persistence/Outbox/DomainEventOutboxEntry.cs` | 实体与状态常量 |
-| `Persistence/Outbox/DomainEventOutboxOptions.cs` | 中继开关/轮询/批量/重试/租约/退避/保留期/清理间隔 |
+| `Persistence/Outbox/DomainEventOutboxOptions.cs` | 中继开关/轮询/批量/重试/租约/退避/保留期/清理间隔/清理批量/立即与逐行派发超时 |
 | `Persistence/Outbox/DomainEventOutboxSerializer.cs` | 序列化与类型解析 |
 | `Persistence/Outbox/DomainEventOutboxWriter.cs` | 事务内批量入队（同步 API，适配非 async 的 `CommitAsync`） |
 | `Persistence/Outbox/DomainEventOutboxDispatcher.cs` | 抢占/派发/标记/重试/死信 |
 | `Persistence/Outbox/DomainEventOutboxRelay.cs` | 后台中继（Api 与 JobWorker 均启用，可通过 `Outbox:RelayEnabled=false` 关闭） |
 | `Persistence/EntityMappings/EntityMappings.Outbox.cs` | 显式映射与自检 |
+| `Persistence/Outbox/OutboxMessageContext.cs` | 消息 ID 与消费者内部标记（AsyncLocal） |
+| `Persistence/Inbox/EventInboxEntry.cs` / `EventInbox.cs` | 收件箱实体/服务（快速判断 + 唯一键登记） |
+| `Persistence/Inbox/IdempotentNotificationPublisher.cs` | Mediator 发布器：顶层逐 Handler 幂等包装 |
+| `Persistence/Inbox/SkipInboxAttribute.cs` | 消费者豁免标记 |
+| `Persistence/EntityMappings/EntityMappings.Inbox.cs` | `sys_event_inbox` 显式映射 |
 
-测试：`DomainEventOutboxTests`（成功/失败退避/重试死信/并发抢占/坏类型死信/未到期跳过）；`FreeSqlUnitOfWorkTests` 与 `AggregateEventRegistryTests` 补"提交写发件箱并标记""失败保留 pending""回滚无发件箱行"断言；`TransactionEventDispatchTests` / `TransactionScopeTests` 夹具显式建表。
+测试：`DomainEventOutboxTests`（成功/失败退避/重试死信/并发抢占/坏类型死信/未到期跳过/保留期兜底/分批清理）；`EventInboxTests`（重复去重/无环境值放行/失败回滚/嵌套多次发布/SkipInbox）；`FreeSqlUnitOfWorkTests` 与 `AggregateEventRegistryTests` 补"提交写发件箱并标记""失败保留 pending""回滚无发件箱行"断言；`TransactionEventDispatchTests` 启用幂等发布器并验证同一消息重复派发只执行一次。
 
 ### 9.4 边界
 
 1. 发件箱写入失败（序列化/DB）→ 事务回滚并抛出，不静默丢事件。
-2. 中继/立即派发异常只记日志与指标，不影响已提交业务与请求响应。
-3. 消费者必须幂等（至少一次投递）；死信需人工排查后重置 `status=0`。
-4. 迁移前必须先执行 `db/outbox/domain_event_outbox_mysql.sql`；`UseAutoSyncStructure(false)` 不会自动建表。
+2. 中继/立即派发异常只记日志与指标，不影响已提交业务与请求响应；失败行按退避自动重试。
+3. 至少一次投递；顶层消费者由 Inbox 自动去重，`[SkipInbox]` 消费者需自行保证幂等；死信需人工排查后重置 `status=0`。
+4. 迁移前必须先执行 `db/outbox/domain_event_outbox_mysql.sql` 与 `db/outbox/sys_event_inbox_mysql.sql`；`UseAutoSyncStructure(false)` 不会自动建表。
 5. 仓储仍只调用 `AggregateEvents.MarkSaved`，业务代码无需感知 Outbox。
 6. **保留与清理**：已发布行保留 `RetentionDays`（默认 7 天）、死信保留 `DeadRetentionDays`（默认 30 天），中继每 `CleanupIntervalMinutes`（默认 60）清理一次；清理先派发后执行，并按 `CleanupBatchSize`（默认 1000）分批删除，避免长时间持锁。
 7. **取消语义**：提交后立即派发使用 `CancellationToken.None`；`ImmediateDispatchTimeoutSeconds`（默认 30，0 关闭）限制单次立即派发时长，超时后行保持 pending 由中继重试。
 8. **可观测性**：`ruoyi.outbox.pending` 每轮中继刷新积压数（中继关闭时归零），`ruoyi.outbox.dead` 统计死信，`ruoyi.outbox.consumer_skipped` 统计 Inbox 去重跳过；`MarkPublished/MarkFailed/MarkDead` 条件更新未命中（租约过期或被接管）记 Warning。
 9. **投递语义**：至少一次；数据库类消费者由 `IdempotentNotificationPublisher` 自动获得 Inbox 幂等（§9.5），涉及外部副作用的消费者需自带幂等键或标记 `[SkipInbox]`。
 
-### 9.5 消费者幂等（Inbox，阶段 1 + 阶段 2 自动发布器）
+### 9.5 消费者幂等（Inbox，自动发布器）
 
 | 组件 | 说明 |
 |---|---|

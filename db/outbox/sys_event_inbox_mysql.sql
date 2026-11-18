@@ -8,7 +8,7 @@
 CREATE TABLE IF NOT EXISTS sys_event_inbox (
   message_id   BIGINT       NOT NULL COMMENT '发件箱行 ID',
   handler_name VARCHAR(300) NOT NULL COMMENT '处理器 FullName',
-  processed_at DATETIME     NOT NULL COMMENT '处理完成时间',
+  processed_at DATETIME     NOT NULL COMMENT '处理完成时间（UTC）',
   PRIMARY KEY (message_id, handler_name),
   KEY idx_sys_event_inbox_processed (processed_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='领域事件消费者收件箱';

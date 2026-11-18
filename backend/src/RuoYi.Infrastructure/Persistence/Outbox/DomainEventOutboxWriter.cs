@@ -19,7 +19,7 @@ public sealed class DomainEventOutboxWriter(IFreeSql fsql)
             return [];
         }
 
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var entries = new List<DomainEventOutboxEntry>(events.Count);
         foreach (var domainEvent in events)

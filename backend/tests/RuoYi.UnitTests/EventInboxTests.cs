@@ -28,6 +28,7 @@ public sealed class EventInboxTests : IDisposable
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_inbox_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
     private readonly FreeSqlUnitOfWork _uow;
+    private readonly EventInbox _inbox;
     private readonly ServiceProvider _provider;
     private readonly IdempotentNotificationPublisher _publisher;
 
@@ -48,9 +49,10 @@ public sealed class EventInboxTests : IDisposable
                 Options.Create(new DomainEventOutboxOptions()),
                 NullLogger<DomainEventOutboxDispatcher>.Instance),
             NullLogger<FreeSqlUnitOfWork>.Instance);
+        _inbox = new EventInbox(uowm.Orm);
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(new EventInbox(uowm.Orm));
+        services.AddSingleton(_inbox);
         services.AddSingleton<IUnitOfWork>(_uow);
         services.AddSingleton<IdempotentNotificationPublisher>();
         _provider = services.BuildServiceProvider();
@@ -152,6 +154,20 @@ public sealed class EventInboxTests : IDisposable
         Assert.Equal(2, inner.Calls);
         // 只有顶层消费者登记收件箱；嵌套直接发布复用外层事务
         Assert.Equal(1, _fsql.Select<EventInboxEntry>().Count());
+    }
+
+    [Fact]
+    public async Task 同事务内重复登记应以唯一键冲突返回false()
+    {
+        await _uow.BeginAsync();
+        using (OutboxMessageContext.BeginScope(4001))
+        {
+            Assert.True(await _inbox.TryBeginAsync("dup-handler", CancellationToken.None));
+            Assert.False(await _inbox.TryBeginAsync("dup-handler", CancellationToken.None));
+        }
+        await _uow.RollbackAsync();
+
+        Assert.Equal(0, _fsql.Select<EventInboxEntry>().Count());
     }
 
     [Fact]

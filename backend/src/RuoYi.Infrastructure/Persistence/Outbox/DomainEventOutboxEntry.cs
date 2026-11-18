@@ -46,7 +46,7 @@ public sealed class DomainEventOutboxEntry
     /// <summary>最近一次错误</summary>
     public string? LastError { get; set; }
 
-    /// <summary>成功派发时间</summary>
+    /// <summary>成功派发时间（UTC）</summary>
     public DateTime? PublishedAt { get; set; }
 
     /// <summary>租约到期时间（Unix 毫秒；多实例抢占）</summary>

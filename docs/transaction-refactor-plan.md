@@ -39,7 +39,7 @@ ITransactionalCommand（标记即事务，Handler 无感知）
             → 仓储 / ReadModels 的 CRUD（注入 IFreeSql，自动入事务）
 ```
 
-业务代码构造注入只有 `IFreeSql`（ORM 访问本身）与 `IUnitOfWork.Track`（领域事件登记），不出现任何事务类型：
+业务代码构造注入只有 `IFreeSql`（ORM 访问本身）；领域事件登记经 `AggregateEvents.MarkSaved`（环境注册表），不出现任何事务类型：
 
 | 位置 | 构造注入 |
 |---|---|
@@ -75,7 +75,7 @@ services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Or
 |---|---|
 | 事务性命令作用域内，仓储/读侧任意 CRUD | 代理按调用时解析 `Current`，自动附加当前事务（含 async 续体切线程） |
 | 非事务命令 / 查询作用域 | `Current` 为 null，代理等价默认连接 |
-| 事务提交后派发通知消费者 | 根工作单元已 Commit + Dispose，`Current` 为 null，消费者天然走默认连接 |
+| 事务提交后派发通知消费者 | 根工作单元已 Commit + Dispose，`Current` 为 null；幂等发布器为每个 Handler 开启独立事务（无 Outbox 环境值时走默认连接） |
 | 事务内读侧查询 | 自动同事务，读己之写（全局规则，无需特殊注入） |
 | 嵌套事务性命令 | 适配器深度计数，内层 Commit 不落地、不派发事件（§3.4） |
 | 作用域结束未提交 | 适配器 Dispose 兜底回滚，阻断官方自动 Commit |
@@ -86,6 +86,7 @@ services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Or
 
 | 操作 | 语义 |
 |---|---|
+| `Depth` | 当前嵌套深度；0 表示不在事务中（幂等发布器据此判断是否拥有根事务） |
 | `BeginAsync` | 深度 0→1 时 `uowManager.Begin(Propagation.Required)` 开根事务；嵌套仅计数加深 |
 | `CommitAsync` | 深度减一；未归零直接返回（事件保留登记）；归零时先取事件写入发件箱（同事务），再 Commit + Dispose，随后立即派发发件箱行；失败保留待中继重试 |
 | `RollbackAsync` | 深度清零；根事务 Rollback + Dispose；丢弃全部登记事件。幂等，提交失败后的回滚调用安全 |
@@ -136,7 +137,7 @@ public sealed class TestDemoRepository(
 3. **keyed 原始实例白名单**：`[FromKeyedServices(FreeSqlRawKey)]` 仅允许白名单内类型使用（当前为空）；其余任何消费方注入默认 `IFreeSql`（Scoped 代理）。原始实例绕过事务环境，白名单外使用即逃逸事务。
 4. **禁止 `IAdo.Transaction(Action)`/`TransactionCurrentThread`**。
 5. 同一 Scoped 作用域内共享 `UnitOfWorkManager` 与代理；跨作用域共享属未定义行为。
-6. 领域事件 Outbox 已接入：写入经同一 Scoped `IFreeSql` 获得同库同事务语义；表结构见 `db/outbox/domain_event_outbox_mysql.sql`，中继由 Infrastructure 装配在所有宿主启动（`Outbox:RelayEnabled` 可关闭）。
+6. 领域事件 Outbox 已接入：写入经同一 Scoped `IFreeSql` 获得同库同事务语义；表结构见 `db/outbox/domain_event_outbox_mysql.sql`，中继由 Infrastructure 装配在所有宿主启动（`Outbox:RelayEnabled` 可关闭）。消费者幂等由 `IdempotentNotificationPublisher` + `sys_event_inbox` 自动提供（`db/outbox/sys_event_inbox_mysql.sql`），`[SkipInbox]` 可豁免。
 
 ## 4. 门禁与测试
 
@@ -154,7 +155,7 @@ public sealed class TestDemoRepository(
 
 - 嵌套 Begin/Commit：内层 Commit 不落地数据、不派发事件；根 Commit 一次性落地并派发。
 - 异常回滚：根事务回滚后库内无痕迹，登记事件丢弃。
-- 事件派发：仅根提交后派发；派发抛异常不影响已提交数据（尽力而为）。
+- 事件派发：仅根提交后派发；事件先与业务同事务写入发件箱，派发失败保留 pending 由中继重试；顶层消费者经 Inbox 幂等（`aggregate-event-registry-plan.md` §9）。
 - Dispose 兜底：未提交即 Dispose，数据回滚（阻断官方自动 Commit）。
 - 提交失败后 RollbackAsync 幂等安全；Track 去重；未 Begin 直接 Commit 为安全空操作。
 - 开事务失败（连接不可用）不残留深度与事务状态，后续 Commit/Rollback 安全。
