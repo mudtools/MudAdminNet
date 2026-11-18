@@ -144,7 +144,12 @@ RuoYi.Net/
 > remove/copy/active/importDef/exportDef/xmlString），含 `DefJson` 导入导出、按 flowCode 递增版本、
 > 发布时旧版本"已用→失效(9)/未用→未发布(0)"、节点办理人前置校验、结构校验（移植 warm-flow
 > `FlowConfigUtil`/`checkFlowLegal`）；`flow_node`/`flow_skip`/`flow_instance`/`flow_his_task` 已映射。
-> 剩余切片：设计器后端 `/warm-flow/**`（save-json/queryDef/chart 等）、实例与任务办理语义
+> ④ 设计器后端 `/warm-flow/**` 已落地：`save-json`（结构校验 + 版本/发布态保护 + 节点跳转整体替换）、
+> `query-def`（含分类树）、`query-flow-chart`（实例 def_json 快照 + 三原色/顶部文字）、
+> `handler-type/result/feedback/dict`（用户/角色/部门/岗位/SpEL 五页签，经新增 Contracts 只读端口
+> `ISystemDirectory` 读取系统目录）、`node-ext`、`listener-list`，以及 `/warm-flow-ui/config`。
+> 剩余切片：表单端点（`published-form`/`form-content`，需 flow_form 表）、任务表单执行
+> （`execute/load|hisLoad|handle`，依赖办理引擎）、流程图节点着色（ChartExt）、实例与任务办理语义
 > （`flow_task`/`flow_user` 映射 + 启动/办理/退回/转办/加减签/终止/撤销）、事件等待 `flow_event_wait`、
 > 业务扩展 `flow_instance_biz_ext` 与 `test_leave` 请假单（含提交发起）。
 

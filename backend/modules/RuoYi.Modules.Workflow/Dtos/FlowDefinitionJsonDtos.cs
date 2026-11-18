@@ -50,6 +50,21 @@ public class DefJson
 
     /// <summary>全部节点（每个节点自带 skipList）</summary>
     public List<NodeJson> NodeList { get; set; } = [];
+
+    /// <summary>流程实例（仅流程图接口返回）</summary>
+    public object? Instance { get; set; }
+
+    /// <summary>流程图三原色（仅流程图接口返回：未办理/待办理/已办理）</summary>
+    public List<string>? ChartStatusColor { get; set; }
+
+    /// <summary>流程图是否显示顶部文字（仅流程图接口返回）</summary>
+    public bool? TopTextShow { get; set; }
+
+    /// <summary>流程分类树（仅设计器 query-def 返回）</summary>
+    public List<TreeVo>? CategoryList { get; set; }
+
+    /// <summary>表单路径树（仅设计器 query-def 返回；本端暂无表单库，恒为空）</summary>
+    public List<TreeVo>? FormPathList { get; set; }
 }
 
 /// <summary>流程节点 JSON（对应源 warm-flow <c>NodeJson</c>）</summary>

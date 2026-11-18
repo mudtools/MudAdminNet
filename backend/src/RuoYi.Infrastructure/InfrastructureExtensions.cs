@@ -115,6 +115,8 @@ public static class InfrastructureExtensions
         services.AddScoped<ISysLogRepository, SysLogRepository>();
         services.AddScoped<ISysClientRepository, SysClientRepository>();
         services.AddScoped<ISysOssRepository, SysOssRepository>();
+        // 系统目录只读端口（跨模块读用户/角色/岗位/部门；工作流设计器办理人选择）
+        services.AddScoped<RuoYi.Api.Contracts.Directory.ISystemDirectory, Directories.SystemDirectory>();
 
         // 8) 代码生成（M4）
         services.AddScoped<RuoYi.Application.Tool.Ports.IGenTableRepository, GenTableRepository>();

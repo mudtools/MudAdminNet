@@ -1,0 +1,459 @@
+using System.Globalization;
+
+using Microsoft.Extensions.Configuration;
+
+using RuoYi.Api.Contracts.Directory;
+using RuoYi.Modules.Workflow.Application;
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.ReadModels;
+
+/// <summary>
+/// 设计器读侧（对应源 warm-flow-plugin-ui 的 WarmFlowService 只读部分）：
+/// 配置、流程定义回显、流程图、办理人选择与回显、节点扩展属性。
+/// 表单（published-form/form-content）与任务表单执行（execute/*）随后续表单库/引擎切片接入。
+/// </summary>
+internal static class DesignerDefaults
+{
+    /// <summary>流程图三原色（源 warm-flow.chart-status-color：未办理/待办理/已办理）</summary>
+    public static readonly string[] ChartStatusColor = ["107,114,128", "245,158,11", "64,158,255"];
+
+    /// <summary>token 头名（源 warm-flow.token-name：Authorization + clientid）</summary>
+    public static readonly string[] TokenNames = ["Authorization", "clientid"];
+
+    public static string? FormatTime(DateTime? time)
+        => time?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    /// <summary>扁平节点 → 多根树（父节点不在集合中的作为根）</summary>
+    public static List<TreeVo> BuildTree(IReadOnlyList<(string Id, string? Name, string? ParentId)> rows)
+    {
+        var nodes = rows.Select(row => new TreeVo { Id = row.Id, Name = row.Name, ParentId = row.ParentId }).ToList();
+        var byId = nodes.ToDictionary(node => node.Id!, node => node);
+        var roots = new List<TreeVo>();
+        foreach (var node in nodes)
+        {
+            if (node.ParentId is not null && byId.TryGetValue(node.ParentId, out var parent)
+                && !ReferenceEquals(parent, node))
+            {
+                parent.Children.Add(node);
+            }
+            else
+            {
+                roots.Add(node);
+            }
+        }
+        return roots;
+    }
+}
+
+/// <summary>设计器配置 Handler（源 WarmFlowService.config）</summary>
+public sealed class GetWarmFlowConfigQueryHandler(IConfiguration configuration)
+    : IQueryHandler<GetWarmFlowConfigQuery, WarmFlowConfigVo>
+{
+    public ValueTask<WarmFlowConfigVo> Handle(GetWarmFlowConfigQuery query, CancellationToken ct)
+    {
+        var configured = configuration.GetSection("WarmFlow:TokenName").Get<string[]>();
+        return new ValueTask<WarmFlowConfigVo>(new WarmFlowConfigVo
+        {
+            Framework = "SPRING_BOOT",
+            TokenNameList = configured is { Length: > 0 } ? configured : DesignerDefaults.TokenNames
+        });
+    }
+}
+
+/// <summary>
+/// 设计器读取定义 Handler（源 queryDef）：id 为空返回草稿（CLASSICS + 非自定义表单），
+/// 存在时返回定义 + 节点 + skipList，并附流程分类树供分类选择。
+/// </summary>
+public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetWarmFlowDesignQuery, DefJson>
+{
+    public async ValueTask<DefJson> Handle(GetWarmFlowDesignQuery query, CancellationToken ct)
+    {
+        DefJson defJson;
+        if (query.Id is not { } id)
+        {
+            defJson = new DefJson
+            {
+                ModelValue = "CLASSICS",
+                FormCustom = "N",
+                IsPublish = null
+            };
+        }
+        else
+        {
+            var definition = await fsql.Select<FlowDefinition>()
+                                 .Where(a => a.Id == id && (a.DelFlag == null || a.DelFlag != "1"))
+                                 .FirstAsync(ct)
+                             ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+
+            var nodes = await fsql.Select<FlowNode>()
+                .Where(a => a.DefinitionId == id && (a.DelFlag == null || a.DelFlag != "1"))
+                .OrderBy(a => a.Id)
+                .ToListAsync(ct);
+            var skips = await fsql.Select<FlowSkip>()
+                .Where(a => a.DefinitionId == id && (a.DelFlag == null || a.DelFlag != "1"))
+                .OrderBy(a => a.Id)
+                .ToListAsync(ct);
+
+            defJson = FlowDefinitionJson.FromEntities(definition, nodes, skips);
+            defJson.IsPublish = null;
+        }
+
+        var categories = await fsql.Select<FlowCategory>()
+            .OrderBy(a => a.ParentId)
+            .OrderBy(a => a.OrderNum)
+            .ToListAsync(a => new { a.CategoryId, a.CategoryName, a.ParentId }, ct);
+        defJson.CategoryList = DesignerDefaults.BuildTree(categories
+            .Select(item => (item.CategoryId.ToString(), (string?)item.CategoryName, item.ParentId.ToString()))
+            .ToList());
+        defJson.FormPathList = [];
+
+        return defJson;
+    }
+}
+
+/// <summary>
+/// 流程图 Handler（源 queryFlowChart）：取实例 def_json 快照 + 三原色 + 顶部文字开关。
+/// 节点着色/悬浮提示（ChartExtService）随后续办理引擎切片补齐。
+/// </summary>
+public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration configuration)
+    : IQueryHandler<GetWarmFlowChartQuery, DefJson>
+{
+    public async ValueTask<DefJson> Handle(GetWarmFlowChartQuery query, CancellationToken ct)
+    {
+        var instance = await fsql.Select<FlowInstance>()
+                           .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+                           .FirstAsync(ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+
+        var defJson = string.IsNullOrWhiteSpace(instance.DefJson)
+            ? new DefJson()
+            : FlowDefinitionJson.Deserialize(instance.DefJson!);
+
+        defJson.Instance = new
+        {
+            id = instance.Id,
+            definitionId = instance.DefinitionId,
+            businessId = instance.BusinessId,
+            nodeType = instance.NodeType,
+            nodeCode = instance.NodeCode,
+            nodeName = instance.NodeName,
+            variable = instance.Variable,
+            flowStatus = instance.FlowStatus,
+            activityStatus = instance.ActivityStatus,
+            ext = instance.Ext,
+            createBy = instance.CreateBy,
+            createTime = DesignerDefaults.FormatTime(instance.CreateTime)
+        };
+        defJson.ChartStatusColor = configuration.GetSection("WarmFlow:ChartStatusColor").Get<string[]>() is { Length: > 0 } colors
+            ? [.. colors]
+            : [.. DesignerDefaults.ChartStatusColor];
+        defJson.TopTextShow = configuration.GetValue("WarmFlow:TopTextShow", true);
+        return defJson;
+    }
+}
+
+/// <summary>办理人页签 Handler（源 handler-type）</summary>
+public sealed class GetHandlerTypeQueryHandler : IQueryHandler<GetHandlerTypeQuery, IReadOnlyList<string>>
+{
+    public ValueTask<IReadOnlyList<string>> Handle(GetHandlerTypeQuery query, CancellationToken ct)
+        => new(WorkflowAssigneeStorage.HandlerTypes);
+}
+
+/// <summary>
+/// 办理人列表 Handler（源 FlwTaskAssigneeServiceImpl.getHandlerSelect）：
+/// 用户/角色/部门/岗位走系统目录只读端口，SpEL 走模块内表达式表；用户/部门/岗位附部门树。
+/// </summary>
+public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory directory)
+    : IQueryHandler<GetHandlerResultQuery, HandlerSelectVo>
+{
+    public async ValueTask<HandlerSelectVo> Handle(GetHandlerResultQuery query, CancellationToken ct)
+    {
+        var condition = query.Query;
+        var handlerType = string.IsNullOrWhiteSpace(condition.HandlerType) ? "用户" : condition.HandlerType!;
+        var pageNum = condition.PageNum is > 0 ? condition.PageNum.Value : 1;
+        var pageSize = condition.PageSize is > 0 ? condition.PageSize.Value : 10;
+        var groupId = long.TryParse(condition.GroupId, out var parsedGroupId) ? parsedGroupId : (long?)null;
+
+        List<HandlerAuthVo> rows;
+        long total;
+        var needsDeptTree = false;
+
+        switch (handlerType)
+        {
+            case "用户":
+            {
+                needsDeptTree = true;
+                var page = await directory.ListUsersAsync(condition.HandlerCode, condition.HandlerName, groupId,
+                    pageNum, pageSize, ct);
+                total = page.Total;
+                rows = page.Items.Select(item => new HandlerAuthVo
+                {
+                    StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.User, item.Id),
+                    HandlerCode = item.Code,
+                    HandlerName = item.Name,
+                    CreateTime = DesignerDefaults.FormatTime(item.CreateTime),
+                    GroupId = item.GroupId
+                }).ToList();
+                break;
+            }
+            case "角色":
+            {
+                var page = await directory.ListRolesAsync(condition.HandlerCode, condition.HandlerName,
+                    pageNum, pageSize, ct);
+                total = page.Total;
+                rows = page.Items.Select(item => new HandlerAuthVo
+                {
+                    StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Role, item.Id),
+                    HandlerCode = item.Code,
+                    HandlerName = item.Name,
+                    CreateTime = DesignerDefaults.FormatTime(item.CreateTime)
+                }).ToList();
+                break;
+            }
+            case "部门":
+            {
+                needsDeptTree = true;
+                var depts = await directory.GetDeptsAsync(ct);
+                var filtered = depts
+                    .Where(item => groupId is null || item.ParentId == groupId)
+                    .Where(item => string.IsNullOrWhiteSpace(condition.HandlerCode) || item.Id.ToString() == condition.HandlerCode)
+                    .Where(item => string.IsNullOrWhiteSpace(condition.HandlerName)
+                                   || (item.Name ?? string.Empty).Contains(condition.HandlerName!))
+                    .ToList();
+                total = filtered.Count;
+                rows = filtered.Skip((pageNum - 1) * pageSize).Take(pageSize).Select(item => new HandlerAuthVo
+                {
+                    StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Dept, item.Id),
+                    HandlerCode = item.Id.ToString(),
+                    HandlerName = item.Name,
+                    GroupId = item.ParentId
+                }).ToList();
+                break;
+            }
+            case "岗位":
+            {
+                needsDeptTree = true;
+                var page = await directory.ListPostsAsync(condition.HandlerCode, condition.HandlerName,
+                    pageNum, pageSize, ct);
+                total = page.Total;
+                rows = page.Items.Select(item => new HandlerAuthVo
+                {
+                    StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Post, item.Id),
+                    HandlerCode = item.Code,
+                    HandlerName = item.Name,
+                    CreateTime = DesignerDefaults.FormatTime(item.CreateTime),
+                    GroupId = item.GroupId
+                }).ToList();
+                break;
+            }
+            case "SpEL表达式":
+            {
+                var select = fsql.Select<FlowSpel>()
+                    .Where(a => a.Status == FlowSpel.STATUS_NORMAL)
+                    .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerCode),
+                        a => a.ViewSpel.Contains(condition.HandlerCode!))
+                    .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerName),
+                        a => a.Remark!.Contains(condition.HandlerName!));
+                total = await select.CountAsync(ct);
+                var spels = await select.OrderBy(a => a.Id)
+                    .Skip((pageNum - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToListAsync(ct);
+                rows = spels.Select(item => new HandlerAuthVo
+                {
+                    StorageId = item.ViewSpel,
+                    HandlerCode = item.ViewSpel,
+                    HandlerName = string.IsNullOrWhiteSpace(item.Remark) ? "无" : item.Remark,
+                    CreateTime = DesignerDefaults.FormatTime(item.CreateTime)
+                }).ToList();
+                break;
+            }
+            default:
+                throw new ServiceException("未知的办理人类型: " + handlerType);
+        }
+
+        // 分组名称：用户/岗位/部门取所属部门名称，角色固定"默认分组"
+        var groupIds = rows.Where(item => item.GroupId.HasValue).Select(item => item.GroupId!.Value).Distinct().ToArray();
+        var groupNames = groupIds.Length == 0
+            ? new Dictionary<long, string>()
+            : new Dictionary<long, string>(await directory.GetDeptNamesAsync(groupIds, ct));
+        foreach (var row in rows)
+        {
+            row.GroupName = handlerType == "角色"
+                ? WorkflowAssigneeStorage.DEFAULT_GROUP_NAME
+                : row.GroupId.HasValue && groupNames.TryGetValue(row.GroupId.Value, out var deptName)
+                    ? deptName
+                    : WorkflowAssigneeStorage.DEFAULT_GROUP_NAME;
+            row.GroupId = null;
+        }
+
+        IReadOnlyList<TreeVo> tree = [];
+        if (needsDeptTree)
+        {
+            var depts = await directory.GetDeptsAsync(ct);
+            tree = DesignerDefaults.BuildTree(depts
+                .Select(item => (item.Id.ToString(), item.Name, item.ParentId.ToString()))
+                .ToList());
+        }
+
+        return new HandlerSelectVo
+        {
+            HandlerAuths = new FlowPageVo<HandlerAuthVo> { Total = total, Rows = rows },
+            TreeSelections = tree
+        };
+    }
+}
+
+/// <summary>办理人名称回显 Handler（源 handlerFeedback：按存储前缀分组批量取名，保持入参顺序）</summary>
+public sealed class GetHandlerFeedbackQueryHandler(IFreeSql fsql, ISystemDirectory directory)
+    : IQueryHandler<GetHandlerFeedbackQuery, IReadOnlyList<HandlerFeedBackVo>>
+{
+    public async ValueTask<IReadOnlyList<HandlerFeedBackVo>> Handle(GetHandlerFeedbackQuery query,
+        CancellationToken ct)
+    {
+        var storageIds = query.StorageIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToArray();
+        if (storageIds.Length == 0)
+        {
+            return [];
+        }
+
+        var byType = new Dictionary<WorkflowAssigneeType, List<string>>();
+        foreach (var storageId in storageIds)
+        {
+            var parsed = WorkflowAssigneeStorage.Parse(storageId);
+            if (parsed is not { } item)
+            {
+                continue;
+            }
+            if (!byType.TryGetValue(item.Type, out var keys))
+            {
+                keys = [];
+                byType[item.Type] = keys;
+            }
+            keys.Add(item.Key);
+        }
+
+        var names = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var (type, keys) in byType)
+        {
+            var ids = keys.Select(key => long.TryParse(key, out var parsedId) ? parsedId : 0L)
+                .Where(id => id > 0).Distinct().ToArray();
+
+            IReadOnlyDictionary<long, string> loaded = type switch
+            {
+                WorkflowAssigneeType.User => await directory.GetUserNamesAsync(ids, ct),
+                WorkflowAssigneeType.Role => await directory.GetRoleNamesAsync(ids, ct),
+                WorkflowAssigneeType.Dept => await directory.GetDeptNamesAsync(ids, ct),
+                WorkflowAssigneeType.Post => await directory.GetPostNamesAsync(ids, ct),
+                _ => new Dictionary<long, string>()
+            };
+
+            if (type == WorkflowAssigneeType.Spel)
+            {
+                var spels = await fsql.Select<FlowSpel>()
+                    .Where(a => keys.Contains(a.ViewSpel))
+                    .ToListAsync(a => new { a.ViewSpel, a.Remark }, ct);
+                foreach (var spel in spels)
+                {
+                    names[spel.ViewSpel] = spel.Remark;
+                }
+                continue;
+            }
+
+            foreach (var (id, name) in loaded)
+            {
+                names[WorkflowAssigneeStorage.Build(type, id)] = name;
+            }
+        }
+
+        return storageIds.Select(storageId =>
+            new HandlerFeedBackVo(storageId, names.GetValueOrDefault(storageId))).ToList();
+    }
+}
+
+/// <summary>表达式下拉 Handler（源 handler-dict 的默认兜底项）</summary>
+public sealed class GetHandlerDictQueryHandler : IQueryHandler<GetHandlerDictQuery, IReadOnlyList<DictVo>>
+{
+    public ValueTask<IReadOnlyList<DictVo>> Handle(GetHandlerDictQuery query, CancellationToken ct)
+        => new(new List<DictVo>
+        {
+            new() { Label = "默认表达式", Value = "${handler}" },
+            new() { Label = "spel表达式", Value = "#{@user.evalVar(#handler)}" },
+            new() { Label = "其他", Value = string.Empty }
+        });
+}
+
+/// <summary>
+/// 节点扩展属性 Handler（源 FlwNodeExtServiceImpl.getNodeExt）：
+/// 基础设置页签（自定义参数，文本域）+ 权限页签（按钮权限多选，默认勾选 copy/back/termination/file）。
+/// </summary>
+public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IReadOnlyList<NodeExtVo>>
+{
+    private static readonly (string Value, string Label, bool Selected)[] ButtonPermissions =
+    [
+        ("pop", "是否弹窗选人", false),
+        ("trust", "是否能委托", false),
+        ("transfer", "是否能转办", false),
+        ("copy", "是否能抄送", true),
+        ("back", "是否显示退回", true),
+        ("addSign", "是否能加签", false),
+        ("subSign", "是否能减签", false),
+        ("termination", "是否能终止", true),
+        ("file", "是否能上传附件", true)
+    ];
+
+    public ValueTask<IReadOnlyList<NodeExtVo>> Handle(GetNodeExtQuery query, CancellationToken ct)
+        => new(new List<NodeExtVo>
+        {
+            new()
+            {
+                Code = "wf_basic_tab",
+                Name = "基础设置",
+                Type = 1,
+                Childs =
+                [
+                    new ChildNodeVo
+                    {
+                        Code = "VariablesEnum",
+                        Label = "自定义参数",
+                        Type = 2,
+                        Must = false,
+                        Multiple = false,
+                        Desc = "节点执行时可设置自定义参数，多个参数以逗号分隔，如：key1=value1,key2=value2",
+                        Dict = []
+                    }
+                ]
+            },
+            new()
+            {
+                Code = "wf_button_tab",
+                Name = "权限",
+                Type = 2,
+                Childs =
+                [
+                    new ChildNodeVo
+                    {
+                        Code = "ButtonPermissionEnum",
+                        Label = "权限按钮",
+                        Type = 4,
+                        Must = false,
+                        Multiple = true,
+                        Desc = "控制该节点的按钮权限",
+                        Dict = ButtonPermissions
+                            .Select(item => new DictItemVo(item.Label, item.Value, item.Selected))
+                            .ToList()
+                    }
+                ]
+            }
+        });
+}
+
+/// <summary>监听器下拉 Handler（本端未接入 Java 监听器体系，返回空列表）</summary>
+public sealed class GetListenerListQueryHandler : IQueryHandler<GetListenerListQuery, IReadOnlyList<ListenerVo>>
+{
+    public ValueTask<IReadOnlyList<ListenerVo>> Handle(GetListenerListQuery query, CancellationToken ct)
+        => new(Array.Empty<ListenerVo>());
+}
