@@ -14,7 +14,8 @@ public sealed class WarmFlowEngine(
     IFlowDefinitionRepository definitions,
     IFlowEngineRepository runtime,
     WorkflowAssigneeService assignees,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IEnumerable<IFlowProcessListener> processListeners)
 {
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
     public async Task<long> StartAsync(FlowStartBo bo, CancellationToken ct)
@@ -73,7 +74,30 @@ public sealed class WarmFlowEngine(
             }, ct);
         }
 
+        await NotifyListenersAsync(instance, ct);
         return instance.Id;
+    }
+
+    /// <summary>按业务 id 删除流程实例（对应源 workflowService.deleteInstance：业务单据删除时联动清理）</summary>
+    public async Task<bool> DeleteByBusinessIdsAsync(IReadOnlyCollection<string> businessIds, CancellationToken ct)
+    {
+        var instances = await runtime.GetInstancesByBusinessIdsAsync(businessIds, ct);
+        if (instances.Count == 0)
+        {
+            return false;
+        }
+
+        await runtime.DeleteInstancesCascadeAsync(instances.Select(instance => instance.Id).ToArray(), ct);
+        return true;
+    }
+
+    /// <summary>广播流程状态变化（对应源 ProcessEvent 发布）</summary>
+    private async Task NotifyListenersAsync(FlowInstance instance, CancellationToken ct)
+    {
+        foreach (var listener in processListeners)
+        {
+            await listener.OnStatusChangedAsync(instance.BusinessId, instance.FlowStatus, ct);
+        }
     }
 
     /// <summary>办理任务（源 TaskService.skip）：关闭当前待办 → 写历史 → 生成下一节点待办/结束流程</summary>
@@ -151,6 +175,7 @@ public sealed class WarmFlowEngine(
 
         instance.Variable = variableJson;
         await runtime.UpdateInstanceAsync(instance, ct);
+        await NotifyListenersAsync(instance, ct);
         return true;
     }
 
@@ -181,6 +206,7 @@ public sealed class WarmFlowEngine(
 
         instance.FlowStatus = WorkflowStatus.TERMINATION;
         await runtime.UpdateInstanceAsync(instance, ct);
+        await NotifyListenersAsync(instance, ct);
         return true;
     }
 
@@ -211,6 +237,7 @@ public sealed class WarmFlowEngine(
 
         instance.FlowStatus = WorkflowStatus.CANCEL;
         await runtime.UpdateInstanceAsync(instance, ct);
+        await NotifyListenersAsync(instance, ct);
         return true;
     }
 
@@ -232,6 +259,7 @@ public sealed class WarmFlowEngine(
 
         instance.FlowStatus = WorkflowStatus.INVALID;
         await runtime.UpdateInstanceAsync(instance, ct);
+        await NotifyListenersAsync(instance, ct);
         return true;
     }
 

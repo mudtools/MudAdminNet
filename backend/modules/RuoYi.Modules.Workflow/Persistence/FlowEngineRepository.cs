@@ -20,6 +20,59 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .OrderByDescending(a => a.CreateTime)
             .FirstAsync(ct);
 
+    public async Task<IReadOnlyList<FlowInstance>> GetInstancesByBusinessIdsAsync(
+        IReadOnlyCollection<string> businessIds, CancellationToken ct = default)
+    {
+        var idArray = businessIds as string[] ?? [.. businessIds];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        return await fsql.Select<FlowInstance>()
+            .Where(a => idArray.Contains(a.BusinessId) && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+    }
+
+    public async Task<int> DeleteInstancesCascadeAsync(IReadOnlyCollection<long> instanceIds,
+        CancellationToken ct = default)
+    {
+        var idArray = instanceIds as long[] ?? [.. instanceIds];
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        var now = DateTime.Now;
+        var taskIds = await fsql.Select<FlowTask>()
+            .Where(a => idArray.Contains(a.InstanceId) && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(a => a.Id, ct);
+        if (taskIds.Count > 0)
+        {
+            await fsql.Update<FlowUser>()
+                .Set(a => a.DelFlag, "1")
+                .Set(a => a.UpdateTime, now)
+                .Where(a => taskIds.Contains(a.Associated))
+                .ExecuteAffrowsAsync(ct);
+        }
+
+        await fsql.Update<FlowTask>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, now)
+            .Where(a => idArray.Contains(a.InstanceId))
+            .ExecuteAffrowsAsync(ct);
+        await fsql.Update<FlowHisTask>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, now)
+            .Where(a => idArray.Contains(a.InstanceId))
+            .ExecuteAffrowsAsync(ct);
+        return await fsql.Update<FlowInstance>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, now)
+            .Where(a => idArray.Contains(a.Id))
+            .ExecuteAffrowsAsync(ct);
+    }
+
     public async Task AddInstanceAsync(FlowInstance instance, CancellationToken ct = default)
     {
         // 引擎实体不承载领域事件，故无需 MarkSaved（IAggregateRoot 仅用于业务聚合）

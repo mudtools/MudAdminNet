@@ -15,6 +15,13 @@ public interface IFlowEngineRepository
     /// <summary>按业务 id 加载实例</summary>
     Task<FlowInstance?> GetInstanceByBusinessIdAsync(string businessId, CancellationToken ct = default);
 
+    /// <summary>按业务 id 批量加载实例（业务单据删除时级联清理）</summary>
+    Task<IReadOnlyList<FlowInstance>> GetInstancesByBusinessIdsAsync(IReadOnlyCollection<string> businessIds,
+        CancellationToken ct = default);
+
+    /// <summary>级联逻辑删除实例及其待办/办理人/历史任务</summary>
+    Task<int> DeleteInstancesCascadeAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct = default);
+
     /// <summary>新增实例（主键由雪花算法回填）</summary>
     Task AddInstanceAsync(FlowInstance instance, CancellationToken ct = default);
 

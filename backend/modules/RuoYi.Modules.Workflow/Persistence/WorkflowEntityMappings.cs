@@ -223,5 +223,24 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
 
             a.Index("idx_flow_instance_biz_ext_instance", "instance_id");
         });
+
+        EntityMappings.Map<TestLeave>(fsql, "test_leave", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ApplyCode).Name("apply_code").IsNullable(false).StringLength(50).Position(2);
+            a.Property(p => p.LeaveType).Name("leave_type").IsNullable(false).StringLength(255).Position(3);
+            a.Property(p => p.StartDate).Name("start_date").IsNullable(false).Position(4);
+            a.Property(p => p.EndDate).Name("end_date").IsNullable(false).Position(5);
+            a.Property(p => p.LeaveDays).Name("leave_days").IsNullable(false).Position(6);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(255).Position(7);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(255).Position(8);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(9);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(10);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
+
+            a.Index("idx_test_leave_status", "status");
+        });
     }
 }

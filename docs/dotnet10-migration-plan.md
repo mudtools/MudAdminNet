@@ -159,9 +159,14 @@ RuoYi.Net/
 > 实例创建（def_json 快照）、申请人节点待办、通过/退回/任意跳转、退回沿用原办理人、结束节点收尾、
 > 终止/撤销/作废清空待办并写历史留痕、变量合并、`flow_instance_biz_ext` 写入；
 > 办理人解析支持纯用户 id、`role:/dept:/post:`（新增目录端口 3 个方法）与 `${initiator}`。
+> ⑦ 请假单示例闭环已落地（`test_leave`）：`/workflow/leave` 的 list/export/{id}/POST/PUT/DELETE/
+> `submitAndFlowStart`；新增/修改按"起止日差 +1"重算天数、申请编号取时间戳、状态缺省 draft；
+> 提交内联调引擎发起（缺省流程编码 `leave1`，变量带 leaveDays/leaveType/remark）；
+> 新增 `IFlowProcessListener` 回调替代源端 `ProcessEvent` 监听，流程状态变化自动回写 `test_leave.status`；
+> 删除请假单同步级联逻辑删除实例/待办/办理人/历史任务。
 > 已知裁剪（后续补齐）：跳转条件未求值（按跳转线顺序取首条）、会签/票签/或签、委派/转办/加减签、
-> 自动审批与监听器、`getNextNodeList`/`getBackTaskNode`、`execute/*`、表单端点、
-> 流程图节点着色、事件等待 `flow_event_wait`、`test_leave` 请假单。
+> 自动审批与监听器（Java Listener 体系）、`getNextNodeList`/`getBackTaskNode`、`execute/*`、表单端点、
+> 流程图节点着色、事件等待 `flow_event_wait`。
 
 ### 3.2 Mediator 使用约定
 
