@@ -196,19 +196,30 @@ RuoYi.Net/
 > 定时/消息捕获节点（`node.event_type` + `node.ext` 的 eventTrigger* 参数）在生成待办时不派办理人而是落等待行；
 > `POST /workflow/event/timer/scan` 扫描到期行、`POST /workflow/event/message/{eventName}` 投递消息，
 > 均经引擎 `FireEventAsync` 以 system 身份留痕并继续流转；`GET /workflow/event/wait/list` 查询等待记录。
+> 等待行触发后一次性消耗（置 `DEAD`，`next_trigger_at` 清空）；重复型定时事件由节点再次进入时重新建行。
 > 上游此快照的 `flow_event_wait` 仅有表结构、无 Java 实现，上述语义按表注释与 BPMN 约定推定（已在此注明）。
+> ⑬ 调度与任务维护三件：① 定时事件扫描已注册为 JobWorker 作业 `workflowEventTimer`（`[JobExecutor]` +
+> `Scheduling:Jobs` 30 秒间隔，多实例按 status+next_trigger_at 抢占式扫描，`RETRY` 行到点重试）；
+> ② `PUT /workflow/task/updateAssignee/{userId}` 批量改派（清空原办理人 + 重建 type=1 权限）；
+> ③ `POST /workflow/task/urgeTask` 催办，经契约端口 `IMessageService` 落库 sys_message 并跨节点推送
+> （跳转待办页），发送人数为 0 时明确报错。
 > ⑭ 收尾补齐：① `getTask` 详情补全 `buttonList`（节点 ext 的 ButtonPermissionEnum）、`varList`（VariablesEnum，
 > key=value）、`copyList`（node_config 未启用时为空）、`applyNode` 标记，并按源 `checkTaskReadAccess`
 > 加读权限（管理员/发起人/当前办理人）；② `POST /workflow/task/backProcess` 驳回到申请人（当前已在申请人节点则拒绝）；
 > ③ 新增 `db/seeds/workflow_dict_mysql.sql`（wf_business_status / wf_task_status 本端语义化取值 + leave_type）
 > 与 `db/seeds/workflow_demo_leave_mysql.sql`（demo_leave 演示流程，可直接跑通请假单闭环）。
-> ⑬ 收口三件：① 定时事件扫描已注册为 JobWorker 作业 `workflowEventTimer`（`[JobExecutor]` + `Scheduling:Jobs`
-> 30 秒间隔，多实例按 status+next_trigger_at 抢占式扫描）；② `PUT /workflow/task/updateAssignee/{userId}`
-> 批量改派（清空原办理人 + 重建 type=1 权限）；③ `POST /workflow/task/urgeTask` 催办，经契约端口
-> `IMessageService` 落库 sys_message 并跨节点推送（跳转待办页），发送人数为 0 时明确报错。
+> ⑮ 交付前核验与修复（本轮）：逐项核对源端路由与实现，修复 8 个缺陷 ——
+> ① 设计器保存/复制/导入导出丢失节点事件字段（DefJson 缺 eventType/eventName/attachedToNodeCode/interrupting，
+> 重新保存会静默把定时/消息节点变成普通审批节点）；② 设计器保存覆盖 `def_config` 与激活状态（挂起定义被改回激活）；
+> ③ 同一业务可重复发起多个运行中实例；④ 挂起实例仍可办理；⑤ 已结束实例仍可终止/作废；
+> ⑥ `getInfo/{businessId}` 未发起时抛 500（源端返回 null）；⑦ `RETRY` 等待行不再被扫描（失败永不重试）；
+> ⑧ FIXED 定时事件触发后遗留 `WAITING` 行（下次扫描因任务已关闭而空转）。同时补齐：
+> 实例删除端点（`deleteByInstanceIds`/`deleteByBusinessIds`）、任务/实例写端点权限码（`workflow:task:edit`、
+> `workflow:instance:cancel|invalid|active|variable|remove`）、抄送分页缺失的实例/申请人/分类过滤。
 > 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、自动审批与 Java Listener 体系、
-> `execute/*`、表单端点、流程图节点着色、事件等待 `flow_event_wait`。另注：`flow_task/flow_his_task.flow_status`
-> 本端使用语义化字符串（pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典 `wf_task_status` 需按本端取值配置。
+> `execute/*` 与表单端点（需 `flow_form` 表方案）、边界事件（`TIMER_BOUNDARY`/`MESSAGE_BOUNDARY`）、顺签 `@sequence`
+> （上游 `isSequenceSign` 无调用方）。另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串
+> （pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典已由 `db/seeds/workflow_dict_mysql.sql` 提供。
 
 ### 3.2 Mediator 使用约定
 
