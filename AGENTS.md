@@ -1,0 +1,61 @@
+# AGENTS.md — RuoYi.Net
+
+Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / CQRS / 事务 / 模块范式）先读 **`backend/AGENTS.md`**，改后端前必读；本文只覆盖跨目录导航与易踩的坑。
+
+## 仓库地图
+
+| 路径 | 说明 |
+|---|---|
+| `backend/` | .NET 10 解决方案 `RuoYi.Net.slnx`：`src/` 核心分层、`modules/` 扩展模块、`workers/` 调度执行端、`gateways/` YARP 绞杀者网关、`hosts/` Aspire 编排 |
+| `frontend/admin/` | Vben 5.7 单仓版管理端（antdv-next + alova），pnpm workspace 根 |
+| `frontend/home/` | 空占位（仅一个空 readme），没有可改代码 |
+| `db/` | 只有 Quartz 多方言建表脚本与调度菜单种子；**无完整业务建表脚本**，库结构以源 MySQL 为准 |
+| `docs/` | 重构计划；`module-refactor-plan.md` 优先级最高，索引见 `backend/AGENTS.md` |
+
+## 后端
+
+命令在 `backend/` 下执行；在仓库根执行时给路径加 `backend/` 前缀（如 `dotnet test backend/tests/RuoYi.ArchTests`）。
+
+```powershell
+dotnet build RuoYi.Net.slnx
+dotnet test tests/RuoYi.ArchTests          # 分层/依赖门禁，收尾必须全绿
+dotnet test tests/RuoYi.UnitTests
+dotnet test tests/RuoYi.Modules.Demo.Tests
+# 离线集成测试（不连库/Docker）：
+dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests"
+
+dotnet run --project src/RuoYi.Api          # http://localhost:5082
+dotnet run --project workers/RuoYi.JobWorker
+```
+
+- Api 默认连 `127.0.0.1:3306/ry-vue-plus`（root/root）与 `127.0.0.1:6379`（password `letmein`）。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/RuoYi.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
+- 全量 `RuoYi.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `RUOYI_TEST_MYSQL` 指向本地库，RabbitMQ 用例在无 Docker 时自动跳过。
+- `dotnet build` 当前有 400+ 既有 warning、0 error（`TreatWarningsAsErrors=false`）；不要顺手修无关 warning 而扩大 diff。
+- 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 用无版本 `<PackageReference>`。
+- FreeSql 配置为 `UseAutoSyncStructure(false)`：不会自动建表/迁移，改实体或映射不会改数据库。
+
+## 网关
+
+- `backend/gateways/RuoYi.Gateway` 默认监听 5014，`DotNetCluster` 指向 5082、Java 源端 8080。
+- 已提交的 `strangler.override.json` 中 **`KillSwitch: true`**，会覆盖主配置并把全部流量回切 Java；验证 .NET 分流前先改为 `false`。
+
+## 前端
+
+```powershell
+pnpm install        # 不提交 pnpm-lock.yaml（.gitignore 已忽略）
+pnpm dev            # http://localhost:5666
+pnpm typecheck
+pnpm lint           # prettier + eslint + stylelint 并行检查；pnpm format 自动修复
+pnpm test:unit
+pnpm vitest run --dom src/utils/__tests__/util.test.ts   # 单个测试
+```
+
+- 要求 Node `^22.18 || ^24`、pnpm `>= 11`（`packageManager` 固定 pnpm@11.2.2）；`preinstall` 强制使用 pnpm。
+- 这是 pnpm workspace 根：新增/升级依赖用 `pnpm add -w`，版本写进 `pnpm-workspace.yaml` 的 `catalog:`；`package.json` 里统一是 `catalog:` 引用，不要直接写版本。
+- 开发代理 `/dev-api` 默认指向 **Java 源端 8080**（`vite.config.ts`）。联调 .NET 时改为 `http://127.0.0.1:5082`（直连 Api）或 `http://127.0.0.1:5014`（经网关）。
+- 请求统一走 `src/utils/http`（alova + axios adapter，含 JWT、加解密、401 登出）；接口模块放 `src/api/`，不要另起 axios 实例。
+
+## 通用约定
+
+- 注释、日志、用户可见错误文案用中文。
+- 仓库没有 CI 配置：本地门禁就是唯一把关，交付前后端跑四套测试（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），前端跑 `lint` + `typecheck` + `test:unit`。

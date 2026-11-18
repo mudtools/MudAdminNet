@@ -38,7 +38,7 @@ RuoYi.Net.slnx
 
 两个宿主（`RuoYi.Api`、`RuoYi.JobWorker`）是组合根：注册 Mediator，调用 `AddRuoYiApplication / AddRuoYiInfrastructure / AddRuoYiScheduling`，并**直接引用**各扩展模块完成装配。
 
-## 分层与依赖方向（ArchTests 强制，违规编译不过）
+## 分层与依赖方向（ArchTests 强制，违规即测试红）
 
 ```
             RuoYi.SharedKernel            ← 领域原语底座
