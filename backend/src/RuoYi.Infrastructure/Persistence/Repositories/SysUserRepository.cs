@@ -3,7 +3,6 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Persistence.DataPermission;
@@ -17,8 +16,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 public sealed class SysUserRepository(
     IFreeSql fsql,
     ICurrentUser currentUser,
-    IDataScopeService dataScope,
-    IUnitOfWork unitOfWork) : ISysUserRepository
+    IDataScopeService dataScope) : ISysUserRepository
 {
     private const string PermissionKey = "system:user:list";
 
@@ -60,7 +58,7 @@ public sealed class SysUserRepository(
     public async Task AddAsync(SysUser entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(SysUser entity, CancellationToken ct = default)
@@ -87,7 +85,7 @@ public sealed class SysUserRepository(
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

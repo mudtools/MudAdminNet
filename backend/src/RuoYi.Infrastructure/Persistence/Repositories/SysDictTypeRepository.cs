@@ -1,7 +1,6 @@
 using FreeSql;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
@@ -12,7 +11,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 约束与 SysConfigRepository 一致：事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；sys_dict_type 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
 /// 无数据权限（源端字典列表无 @DataPermission）。
 /// </summary>
-public sealed class SysDictTypeRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : ISysDictTypeRepository
+public sealed class SysDictTypeRepository(IFreeSql fsql) : ISysDictTypeRepository
 {
     public async Task<SysDictType?> GetAsync(long dictId, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.DictId == dictId).FirstAsync(ct);
@@ -40,7 +39,7 @@ public sealed class SysDictTypeRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
     public async Task AddAsync(SysDictType entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(SysDictType entity, CancellationToken ct = default)
@@ -57,7 +56,7 @@ public sealed class SysDictTypeRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

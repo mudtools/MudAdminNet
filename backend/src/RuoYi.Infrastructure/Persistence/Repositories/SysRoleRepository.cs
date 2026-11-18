@@ -3,7 +3,6 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Persistence.DataPermission;
@@ -17,8 +16,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 public sealed class SysRoleRepository(
     IFreeSql fsql,
     ICurrentUser currentUser,
-    IDataScopeService dataScope,
-    IUnitOfWork unitOfWork) : ISysRoleRepository
+    IDataScopeService dataScope) : ISysRoleRepository
 {
     private const string PermissionKey = "system:role:list";
 
@@ -76,7 +74,7 @@ public sealed class SysRoleRepository(
     public async Task AddAsync(SysRole entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(SysRole entity, CancellationToken ct = default)
@@ -98,7 +96,7 @@ public sealed class SysRoleRepository(
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

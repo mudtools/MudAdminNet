@@ -223,36 +223,33 @@ public sealed class Delete{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
 }
 """;
 
-    /// <summary>仓储实现模板（Scoped IFreeSql 自动随当前工作单元事务；数据权限与乐观锁按表结构分支）</summary>
+    /// <summary>仓储实现模板（Scoped IFreeSql 自动随当前工作单元事务；事件登记经 AggregateEvents 环境注册表）</summary>
     public const string RepositoryModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 // 接入：在 {{Model.ModuleNamePascal}}Module.AddRuoYi{{Model.ModuleNamePascal}}Module 注册对应端口（Module 模板已含）。
 using FreeSql;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
+using RuoYi.Infrastructure.Persistence;
 {{#if Model.HasDeptAndUser}}
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 {{/if}}
-using RuoYi.Api.Contracts.Persistence;
-using IUnitOfWork = RuoYi.Api.Contracts.Persistence.IUnitOfWork;
 
 namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Persistence;
 
 /// <summary>
 /// {{Model.FunctionName}}仓储实现。
-/// 三条硬约束：1) 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；
+/// 三条硬约束：1) 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递，
+/// 事件登记经 AggregateEvents.MarkSaved（环境注册表，零工作单元注入）；
 /// 2) 写操作前按数据权限过滤（防 IDOR）；
 /// 3) 更新{{#if Model.HasVersion}}使用 Version 乐观锁 CAS{{/if}}{{#unless Model.HasVersion}}按主键{{/unless}}。
 /// </summary>
 public sealed class {{Model.ClassName}}Repository(
-    IFreeSql fsql
-{{#if Model.HasDeptAndUser}}
-    ,ICurrentUser currentUser,
-    IDataScopeService dataScope
-{{/if}}
-    ,IUnitOfWork unitOfWork) : I{{Model.ClassName}}Repository
+    IFreeSql fsql{{#if Model.HasDeptAndUser}},
+    ICurrentUser currentUser,
+    IDataScopeService dataScope{{/if}}) : I{{Model.ClassName}}Repository
 {
 {{#if Model.HasDeptAndUser}}
     private const string PermissionKey = "{{Model.PermissionPrefix}}:list";
@@ -270,7 +267,7 @@ public sealed class {{Model.ClassName}}Repository(
     public async Task AddAsync({{Model.ClassName}} entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken ct = default)
@@ -314,7 +311,7 @@ public sealed class {{Model.ClassName}}Repository(
         }
 
 {{/unless}}
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

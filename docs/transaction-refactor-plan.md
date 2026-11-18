@@ -2,7 +2,7 @@
 
 - 版本：v1.1 最终态（2026-11-18 执行完成，四套门禁全绿）
 - 适用范围：`backend/` 全部工程（含模块范式与代码生成模板）
-- 关联文档：`layering-refactor-plan.md` §8、`ddd-refactor-plan.md` §4.4（派发规则不变）、`module-refactor-plan.md` §5/§6（模块范式）
+- 关联文档：`layering-refactor-plan.md` §8、`ddd-refactor-plan.md` §4.4（派发规则不变）、`module-refactor-plan.md` §5/§6（模块范式）、`aggregate-event-registry-plan.md`（聚合事件登记通道，仓储零 `IUnitOfWork` 注入）
 - 机制：**事务边界唯一载体是 Mediator 事务管道**（`ITransactionalCommand` → `TransactionPipelineBehavior` → `IUnitOfWork`），
   事务经 Scoped 的 `IFreeSql` 代理（FreeSql 官方 `UnitOfWorkManager`）在作用域内环境化传播——
   仓储、读侧、Handler 的构造函数中事务相关注入为零，CRUD 代码无事务分流样板；嵌套命令由深度计数 Required 语义保证整体提交/回滚。
@@ -43,7 +43,7 @@ ITransactionalCommand（标记即事务，Handler 无感知）
 
 | 位置 | 构造注入 |
 |---|---|
-| 写仓储（核心 15 个 + 模块） | `IFreeSql` + `IUnitOfWork`(Track)（+ 数据权限所需 `ICurrentUser`/`IDataScopeService`） |
+| 写仓储（核心 10 个 + 模块） | `IFreeSql`（+ 数据权限所需 `ICurrentUser`/`IDataScopeService`）；事件登记经 `AggregateEvents.MarkSaved`（环境注册表，见 `aggregate-event-registry-plan.md`），**无 `IUnitOfWork` 注入** |
 | 读侧（ReadModels 全部，含事务内查询） | `IFreeSql`——完全同构，无特殊注入 |
 | `UnitOfWorkManager` 注入点 | **仅 FreeSqlUnitOfWork 适配器与 DI 注册两处**（grep 固化） |
 | 事务开关 | 管道 Behavior（唯一载体） |
@@ -102,14 +102,13 @@ services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Or
 
 ### 3.5 仓储与读侧范式
 
-仓储构造注入 `IFreeSql fsql`（+ 数据权限所需 `ICurrentUser`/`IDataScopeService` + `IUnitOfWork`），CRUD 直用 `fsql`，无事务分流。三条硬约束不变：写操作叠加数据权限、Version 乐观锁 CAS、`unitOfWork.Track` 登记聚合。示例（TestDemoRepository 节选）：
+仓储构造注入 `IFreeSql fsql`（+ 数据权限所需 `ICurrentUser`/`IDataScopeService`），CRUD 直用 `fsql`，无事务分流。三条硬约束不变：写操作叠加数据权限、Version 乐观锁 CAS、写成功后经环境注册表登记聚合（`AggregateEvents.MarkSaved`，无构造注入）。示例（TestDemoRepository 节选）：
 
 ```csharp
 public sealed class TestDemoRepository(
     IFreeSql fsql,
     ICurrentUser currentUser,
-    IDataScopeService dataScope,
-    IUnitOfWork unitOfWork) : ITestDemoRepository
+    IDataScopeService dataScope) : ITestDemoRepository
 {
     public async Task<TestDemo?> GetAsync(long id, CancellationToken ct = default)
     {
@@ -121,7 +120,7 @@ public sealed class TestDemoRepository(
     public async Task AddAsync(TestDemo entity, CancellationToken ct = default)
     {
         await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     // UpdateAsync：数据权限校验与 CAS 逻辑不变，fsql.Update<TestDemo>() 直用

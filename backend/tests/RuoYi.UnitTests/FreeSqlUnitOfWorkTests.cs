@@ -21,6 +21,7 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_tx_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
     private readonly UnitOfWorkManager _uowm;
+    private readonly AggregateEventRegistry _registry = new();
     private readonly IPublisher _publisher = Substitute.For<IPublisher>();
     private readonly FreeSqlUnitOfWork _uow;
 
@@ -33,7 +34,7 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         // 探针表先于任何事务建好（生产 DbFirst 语义：表已存在；事务内 DDL 会锁库）
         _fsql.CodeFirst.SyncStructure<TxRow>();
         _uowm = new UnitOfWorkManager(_fsql);
-        _uow = new FreeSqlUnitOfWork(_uowm, _publisher, NullLogger<FreeSqlUnitOfWork>.Instance);
+        _uow = new FreeSqlUnitOfWork(_uowm, _registry, _publisher, NullLogger<FreeSqlUnitOfWork>.Instance);
     }
 
     public void Dispose()
@@ -167,7 +168,8 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
                 .UseAutoSyncStructure(false)
                 .Build();
             using var badUowm = new UnitOfWorkManager(badFsql);
-            using var badUow = new FreeSqlUnitOfWork(badUowm, _publisher, NullLogger<FreeSqlUnitOfWork>.Instance);
+            using var badUow = new FreeSqlUnitOfWork(badUowm, new AggregateEventRegistry(), _publisher,
+                NullLogger<FreeSqlUnitOfWork>.Instance);
 
             await Assert.ThrowsAnyAsync<Exception>(() => badUow.BeginAsync());
             Assert.Null(badUowm.Current);

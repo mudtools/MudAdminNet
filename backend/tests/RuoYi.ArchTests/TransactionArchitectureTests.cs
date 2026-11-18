@@ -70,6 +70,25 @@ public class TransactionArchitectureTests
         Assert.Empty(offending);
     }
 
+    /// <summary>
+    /// 仓储实现不得构造注入 IUnitOfWork（aggregate-event-registry-plan §5.1）：
+    /// 领域事件登记经 AggregateEvents 环境注册表，事务边界只由管道 Behavior 承载。
+    /// </summary>
+    [Fact]
+    public void 仓储实现不得构造注入IUnitOfWork()
+    {
+        var offenders = PersistenceTypes()
+            .Where(t => t.IsClass && !t.IsAbstract
+                        && t.Name.EndsWith("Repository", StringComparison.Ordinal))
+            .Where(t => t.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .Any(c => c.GetParameters().Any(p =>
+                    p.ParameterType == typeof(RuoYi.Api.Contracts.Persistence.IUnitOfWork))))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
     /// <summary>全部 RuoYi.* 程序集不得依赖泛型仓储（IBaseRepository/BaseRepository）与 DbContext 编程模型</summary>
     [Fact]
     public void 全部程序集不得依赖泛型仓储与DbContext编程模型()

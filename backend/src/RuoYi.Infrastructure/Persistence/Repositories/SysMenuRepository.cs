@@ -1,7 +1,6 @@
 using FreeSql;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
@@ -11,7 +10,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 菜单仓储实现（对应源 SysMenuMapper）：sys_menu 无 del_flag（物理删除）。
 /// 角色授权关联（sys_role_menu）的级联清理由用例显式调用 <see cref="DeleteRoleLinksAsync"/>。
 /// </summary>
-public sealed class SysMenuRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : ISysMenuRepository
+public sealed class SysMenuRepository(IFreeSql fsql) : ISysMenuRepository
 {
     public async Task<SysMenu?> GetAsync(long menuId, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.MenuId == menuId).FirstAsync(ct);
@@ -41,7 +40,7 @@ public sealed class SysMenuRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : I
     public async Task AddAsync(SysMenu entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(SysMenu entity, CancellationToken ct = default)
@@ -71,7 +70,7 @@ public sealed class SysMenuRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : I
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

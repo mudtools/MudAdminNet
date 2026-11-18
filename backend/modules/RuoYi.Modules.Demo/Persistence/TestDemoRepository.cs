@@ -3,9 +3,9 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Modules.Demo.Application.Ports;
 using RuoYi.Modules.Demo.Domain;
+using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 
 namespace RuoYi.Modules.Demo.Persistence;
@@ -13,15 +13,15 @@ namespace RuoYi.Modules.Demo.Persistence;
 /// <summary>
 /// 测试单表仓储实现（对应源 TestDemoMapper）。
 /// 三条硬约束：
-/// 1) 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递，零事务构造注入；
+/// 1) 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；
+///    领域事件登记经环境注册表（AggregateEvents.MarkSaved），构造零事务/工作单元注入；
 /// 2) 写操作前按数据权限过滤（防 IDOR：不可见行等价于不存在）；
 /// 3) 更新使用 Version 乐观锁 CAS，0 行受影响即并发冲突。
 /// </summary>
 public sealed class TestDemoRepository(
     IFreeSql fsql,
     ICurrentUser currentUser,
-    IDataScopeService dataScope,
-    IUnitOfWork unitOfWork) : ITestDemoRepository
+    IDataScopeService dataScope) : ITestDemoRepository
 {
     private const string PermissionKey = "demo:testDemo:list";
 
@@ -35,7 +35,7 @@ public sealed class TestDemoRepository(
     public async Task AddAsync(TestDemo entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(TestDemo entity, CancellationToken ct = default)
@@ -66,7 +66,7 @@ public sealed class TestDemoRepository(
         }
 
         entity.Version = nextVersion;
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 
