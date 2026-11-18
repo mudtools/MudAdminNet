@@ -68,7 +68,6 @@ public static partial class EntityMappings
 
             ConfigureSystem(fsql);
             ConfigureDemo(fsql);
-            ConfigureGen(fsql);
 
             Validate(fsql);
         }

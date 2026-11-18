@@ -8,15 +8,26 @@ using RuoYi.SharedKernel.Domain;
 namespace RuoYi.Infrastructure.ReadModels.Tool;
 
 /// <summary>
-/// 数据库表清单 Handler（对应源 GenTableServiceImpl.selectDbTableList）：
-/// 通过 FreeSql DbFirst 读取当前库的表名/注释，过滤与分页在内存完成（表数量级为百级）。
+/// 数据库表清单 Handler（对应源 GenTableServiceImpl.selectPageDbTableList）：
+/// 通过 FreeSql DbFirst 读取当前库的表名/注释，忽略系统前缀表（sai_/sj_/flow_/gen_）与已导入表，
+/// 过滤与分页在内存完成（表数量级为百级）。
 /// </summary>
 public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetGenDbTableListQuery, PageResult<GenTableDbVo>>
 {
-    public ValueTask<PageResult<GenTableDbVo>> Handle(GetGenDbTableListQuery query, CancellationToken ct)
+    /// <summary>系统前缀表（源 GenTableServiceImpl.TABLE_IGNORE），代码生成场景默认不可见</summary>
+    private static readonly string[] IgnoredPrefixes = ["sai_", "sj_", "flow_", "gen_"];
+
+    public async ValueTask<PageResult<GenTableDbVo>> Handle(GetGenDbTableListQuery query, CancellationToken ct)
     {
+        // 已导入表清单（单数据源；避免重复导入入口仍可见）
+        var importedTables = await fsql.Select<GenTable>().ToListAsync(ct);
+        var importedNames = importedTables.Select(a => a.TableName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var tables = fsql.DbFirst.GetTablesByDatabase()
+            .Where(a => !IsIgnored(a.Name))
+            .Where(a => !importedNames.Contains(a.Name))
             .Select(a => new GenTableDbVo { TableName = a.Name, TableComment = a.Comment })
             .Where(a => Contains(a.TableName, query.TableName) && Contains(a.TableComment, query.TableComment))
             .OrderBy(a => a.TableName, StringComparer.OrdinalIgnoreCase)
@@ -28,8 +39,12 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
             .Take(pageRequest.PageSize)
             .ToList();
 
-        return ValueTask.FromResult(PageResult<GenTableDbVo>.Build(rows, tables.Count));
+        return PageResult<GenTableDbVo>.Build(rows, tables.Count);
     }
+
+    /// <summary>系统前缀判断（大小写不敏感）</summary>
+    private static bool IsIgnored(string tableName)
+        => IgnoredPrefixes.Any(prefix => tableName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>模糊匹配（空条件不参与过滤）</summary>
     private static bool Contains(string? value, string? keyword)
@@ -37,14 +52,14 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
            || value?.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase) == true;
 }
 
-/// <summary>已导入表分页 Handler（对应源 selectPageTableList：默认 table_id 降序）</summary>
+/// <summary>已导入表分页 Handler（对应源 selectPageGenTableList：order by update_time desc）</summary>
 public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetGenTablePageQuery, PageResult<GenTableVo>>
 {
     public async ValueTask<PageResult<GenTableVo>> Handle(GetGenTablePageQuery query, CancellationToken ct)
     {
         var select = fsql.Select<GenTable>()
-            .WhereIf(!string.IsNullOrEmpty(query.TableName), a => a.TableName.Contains(query.TableName!))
+            .WhereIf(!string.IsNullOrEmpty(query.TableName), a => a.TableName!.Contains(query.TableName!))
             .WhereIf(!string.IsNullOrEmpty(query.TableComment), a => a.TableComment!.Contains(query.TableComment!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime <= query.EndTime);
@@ -52,7 +67,10 @@ public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);
 
-        var entities = await select.OrderByDescending(a => a.TableId)
+        // 源端 order by update_time desc；更新时间缺失时回落创建时间
+        var entities = await select
+            .OrderByDescending(a => a.UpdateTime)
+            .OrderByDescending(a => a.CreateTime)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
             .ToListAsync(ct);
 
@@ -61,10 +79,10 @@ public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>表详情 Handler（对应源 selectGenTableById：含列定义）</summary>
-public sealed class GetGenTableQueryHandler(IFreeSql fsql) : IQueryHandler<GetGenTableQuery, GenTableVo?>
+/// <summary>表与字段详情 Handler（对应源 selectGenTableById：返回 {info, rows} 包装）</summary>
+public sealed class GetGenTableQueryHandler(IFreeSql fsql) : IQueryHandler<GetGenTableQuery, GenTableInfoVo?>
 {
-    public async ValueTask<GenTableVo?> Handle(GetGenTableQuery query, CancellationToken ct)
+    public async ValueTask<GenTableInfoVo?> Handle(GetGenTableQuery query, CancellationToken ct)
     {
         var table = await fsql.Select<GenTable>().Where(a => a.TableId == query.TableId).FirstAsync(ct);
         if (table is null)
@@ -78,8 +96,37 @@ public sealed class GetGenTableQueryHandler(IFreeSql fsql) : IQueryHandler<GetGe
             .ToListAsync(ct);
         table.SetColumns(columns);
 
-        return GenTableMapper.Map(table, includeColumns: true);
+        return new GenTableInfoVo
+        {
+            Info = GenTableMapper.Map(table, includeColumns: true),
+            Rows = columns.Select(GenTableMapper.MapColumn).ToList()
+        };
     }
+}
+
+/// <summary>字段列表 Handler（对应源 columnList：按 sort 升序的全量列，包成 PageResult）</summary>
+public sealed class GetGenTableColumnListQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetGenTableColumnListQuery, PageResult<GenTableColumnVo>>
+{
+    public async ValueTask<PageResult<GenTableColumnVo>> Handle(GetGenTableColumnListQuery query, CancellationToken ct)
+    {
+        var columns = await fsql.Select<GenTableColumn>()
+            .Where(a => a.TableId == query.TableId)
+            .OrderBy(a => a.Sort)
+            .ToListAsync(ct);
+
+        return PageResult<GenTableColumnVo>.Build(columns.Select(GenTableMapper.MapColumn).ToList());
+    }
+}
+
+/// <summary>
+/// 数据源名称列表 Handler（对应源 DataBaseHelper.getDataSourceNameList）。
+/// 当前为单数据源实现：固定返回主库名称 master。
+/// </summary>
+public sealed class GetGenDataNamesQueryHandler : IQueryHandler<GetGenDataNamesQuery, IReadOnlyList<string>>
+{
+    public ValueTask<IReadOnlyList<string>> Handle(GetGenDataNamesQuery query, CancellationToken ct)
+        => ValueTask.FromResult<IReadOnlyList<string>>(["master"]);
 }
 
 /// <summary>实体 → 视图（列表不返回列，详情返回列）</summary>
@@ -88,6 +135,7 @@ internal static class GenTableMapper
     public static GenTableVo Map(GenTable a, bool includeColumns) => new()
     {
         TableId = a.TableId,
+        DataName = a.DataName,
         TableName = a.TableName,
         TableComment = a.TableComment,
         ClassName = a.ClassName,
@@ -103,28 +151,31 @@ internal static class GenTableMapper
         Options = a.Options,
         Remark = a.Remark,
         CreateTime = a.CreateTime,
+        UpdateTime = a.UpdateTime,
         Columns = includeColumns
-            ? a.Columns.Select(c => new GenTableColumnVo
-            {
-                ColumnId = c.ColumnId,
-                TableId = c.TableId,
-                ColumnName = c.ColumnName,
-                ColumnComment = c.ColumnComment,
-                ColumnType = c.ColumnType,
-                JavaType = c.JavaType,
-                JavaField = c.JavaField,
-                IsPk = c.IsPk,
-                IsIncrement = c.IsIncrement,
-                IsRequired = c.IsRequired,
-                IsInsert = c.IsInsert,
-                IsEdit = c.IsEdit,
-                IsList = c.IsList,
-                IsQuery = c.IsQuery,
-                QueryType = c.QueryType,
-                HtmlType = c.HtmlType,
-                DictType = c.DictType,
-                Sort = c.Sort
-            }).ToList()
+            ? a.Columns.Select(MapColumn).ToList()
             : []
+    };
+
+    public static GenTableColumnVo MapColumn(GenTableColumn c) => new()
+    {
+        ColumnId = c.ColumnId,
+        TableId = c.TableId,
+        ColumnName = c.ColumnName,
+        ColumnComment = c.ColumnComment,
+        ColumnType = c.ColumnType,
+        JavaType = c.JavaType,
+        JavaField = c.JavaField,
+        IsPk = c.IsPk,
+        IsIncrement = c.IsIncrement,
+        IsRequired = c.IsRequired,
+        IsInsert = c.IsInsert,
+        IsEdit = c.IsEdit,
+        IsList = c.IsList,
+        IsQuery = c.IsQuery,
+        QueryType = c.QueryType,
+        HtmlType = c.HtmlType,
+        DictType = c.DictType,
+        Sort = c.Sort
     };
 }

@@ -3,40 +3,86 @@ namespace RuoYi.Application.Tool.Templates;
 /// <summary>
 /// 代码生成产物模板（源 resources/template/*.vm 的 C# 等价物）。
 /// 键即 preview/download 中的产物路径；新增模板只需在此登记，渲染链路无需改动。
-/// 占位符只依赖 <see cref="GenTemplateModel"/> 与 <see cref="GenTemplateColumn"/> 的字段。
+/// 占位符只依赖 <see cref="GenTemplateModel"/> 与 <see cref="GenTemplateColumn"/> 的字段；
+/// 支持 {{Model.*}} 取值、{{#each}} 循环、{{#if}}/{{#unless}} 条件（三者可嵌套）。
 /// </summary>
 public static class GenTemplates
 {
     /// <summary>模板标识 → 模板内容</summary>
     public static IReadOnlyDictionary<string, string> All { get; } = new Dictionary<string, string>
     {
-        ["Domain/{{Model.ClassName}}.cs"] = DomainModel,
-        ["Application/{{Model.ClassName}}Dtos.cs"] = DtoModel,
-        ["Application/Ports/I{{Model.ClassName}}Repository.cs"] = PortModel,
-        ["Api/Controllers/{{Model.ClassName}}Controller.cs"] = ControllerModel
+        ["RuoYi.Domain/{{Model.ModuleNamePascal}}/{{Model.ClassName}}.cs"] = DomainModel,
+        ["RuoYi.Api.Contracts/Dtos/{{Model.ModuleNamePascal}}/{{Model.ClassName}}Dtos.cs"] = DtoModel,
+        ["RuoYi.Application/{{Model.ModuleNamePascal}}/Ports/I{{Model.ClassName}}Repository.cs"] = PortModel,
+        ["RuoYi.Application/{{Model.ModuleNamePascal}}/{{Model.ClassName}}Queries.cs"] = QueryModel,
+        ["RuoYi.Application/{{Model.ModuleNamePascal}}/{{Model.ClassName}}Commands.cs"] = CommandModel,
+        ["RuoYi.Infrastructure/Persistence/Repositories/{{Model.ClassName}}Repository.cs"] = RepositoryModel,
+        ["RuoYi.Infrastructure/Persistence/EntityMappings/EntityMappings.{{Model.ModuleNamePascal}}.tmp.cs"] = MappingModel,
+        ["RuoYi.Infrastructure/ReadModels/{{Model.ModuleNamePascal}}/{{Model.ClassName}}QueryHandlers.cs"] = QueryHandlerModel,
+        ["RuoYi.Api/Controllers/{{Model.ModuleNamePascal}}/{{Model.ClassName}}Controller.cs"] = ControllerModel,
+        ["frontend/src/api/{{Model.ModuleName}}/{{Model.BusinessName}}/index.ts"] = ApiModel,
+        ["frontend/src/api/{{Model.ModuleName}}/{{Model.BusinessName}}/types.ts"] = TypesModel,
+        ["frontend/src/views/{{Model.ModuleName}}/{{Model.BusinessName}}/index.vue"] = IndexVueModel,
+        ["frontend/src/views/{{Model.ModuleName}}/{{Model.BusinessName}}/form.vue"] = FormVueModel,
+        ["sql/{{Model.BusinessName}}Menu.sql"] = SqlModel
     };
 
-    /// <summary>领域实体模板</summary>
+    /// <summary>领域实体模板（含默认工厂/行为方法；审计与逻辑删除列由基类承载）</summary>
     public const string DomainModel = """
-using RuoYi.SharedKernel.Domain;
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+// 提示：按业务在不变量层补充校验与领域事件，属性 setter 仅为 ORM 映射保留。
+using RuoYi.Domain.Common;
 
-namespace {{Model.Namespace}};
+namespace RuoYi.Domain.{{Model.ModuleNamePascal}};
 
 /// <summary>
 /// {{Model.FunctionName}}
 /// </summary>
-public class {{Model.ClassName}} : AuditableEntity
+public class {{Model.ClassName}} : {{Model.EntityBaseClass}}, IAggregateRoot
 {
 {{#each Model.Columns}}
+{{#unless this.IsAudit}}
     /// <summary>{{this.Comment}}</summary>
     public {{this.CsType}} {{this.FieldName}} { get; set; }
+{{/unless}}
 {{/each}}
+
+    /// <summary>
+    /// 新增（对应源新增接口；不变量校验在后续业务迭代补充）
+    /// </summary>
+    public static {{Model.ClassName}} Create({{#each Model.FormColumns}}{{#unless this.IsAudit}}{{this.CsType}} {{this.FieldNameLower}}{{#unless @last}}, {{/unless}}{{/unless}}{{/each}})
+        => new {{Model.ClassName}}
+        {
+{{#each Model.FormColumns}}
+{{#unless this.IsAudit}}
+            {{this.FieldName}} = {{this.FieldNameLower}},
+{{/unless}}
+{{/each}}
+        };
+
+    /// <summary>
+    /// 修改（对应源修改接口；null 字段不参与变更可按业务调整）
+    /// </summary>
+    public void UpdateDetails({{#each Model.FormColumns}}{{#unless this.IsAudit}}{{this.CsType}} {{this.FieldNameLower}}{{#unless @last}}, {{/unless}}{{/unless}}{{/each}})
+    {
+{{#each Model.FormColumns}}
+{{#unless this.IsAudit}}
+        if ({{this.FieldNameLower}} is not null)
+        {
+            {{this.FieldName}} = {{this.FieldNameLower}};
+        }
+{{/unless}}
+{{/each}}
+    }
 }
 """;
 
-    /// <summary>DTO 模板（列表视图 + 表单对象）</summary>
+    /// <summary>DTO 模板（Vo 含审计列用于回显；Bo 为新增/修改入参）</summary>
     public const string DtoModel = """
-namespace {{Model.Namespace}}.Dtos;
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+using System;
+
+namespace RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
 
 /// <summary>{{Model.FunctionName}}视图对象</summary>
 public class {{Model.ClassName}}Vo
@@ -47,48 +93,406 @@ public class {{Model.ClassName}}Vo
 {{/each}}
 }
 
-/// <summary>{{Model.FunctionName}}业务对象</summary>
+/// <summary>{{Model.FunctionName}}业务对象（新增/修改入参）</summary>
 public class {{Model.ClassName}}Bo
 {
-{{#each Model.Columns}}
+{{#each Model.FormColumns}}
+{{#unless this.IsAudit}}
     /// <summary>{{this.Comment}}</summary>
     public {{this.CsType}} {{this.FieldName}} { get; set; }
+{{/unless}}
 {{/each}}
 }
 """;
 
-    /// <summary>仓储端口模板（方案 B：读模型走 Infrastructure）</summary>
+    /// <summary>仓储端口模板（方案 B：读侧走 ReadModels，写侧仅聚合最小操作）</summary>
     public const string PortModel = """
-using {{Model.Namespace}};
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+using RuoYi.Domain.{{Model.ModuleNamePascal}};
 
-namespace {{Model.Namespace}}.Ports;
+namespace RuoYi.Application.{{Model.ModuleNamePascal}}.Ports;
 
 /// <summary>{{Model.FunctionName}}仓储端口</summary>
 public interface I{{Model.ClassName}}Repository
 {
-    /// <summary>按主键加载</summary>
+    /// <summary>按主键加载聚合（不存在或不在数据权限内返回 null）</summary>
     Task<{{Model.ClassName}}?> GetAsync(long id, CancellationToken ct = default);
 
-    /// <summary>新增</summary>
+    /// <summary>新增聚合（主键/审计字段由持久化 AOP 填充）</summary>
     Task AddAsync({{Model.ClassName}} entity, CancellationToken ct = default);
 
-    /// <summary>修改（返回 false 表示目标不存在）</summary>
+    /// <summary>保存聚合变更（按 Version 做乐观锁 CAS；返回 false 表示并发冲突或不可见）</summary>
     Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken ct = default);
 
-    /// <summary>批量删除</summary>
+    /// <summary>批量{{#if Model.HasDelFlag}}逻辑{{else}}物理{{/if}}删除（仅删除数据权限内可见的行），返回受影响行数</summary>
     Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
 }
 """;
 
-    /// <summary>控制器模板（薄壳：权限码 + R 包装；具体用例按项目规范补 Command/Query）</summary>
+    /// <summary>Query 定义模板（读侧实现位于 Infrastructure/ReadModels）</summary>
+    public const string QueryModel = """
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+// 读侧说明（方案 B）：此处只定义用例意图（Query），实现位于
+// Infrastructure/ReadModels/{{Model.ModuleNamePascal}}/{{Model.ClassName}}QueryHandlers.cs。
+using RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Application.{{Model.ModuleNamePascal}};
+
+/// <summary>分页查询（对应 GET /{{Model.ModuleName}}/{{Model.BusinessName}}/list）</summary>
+public sealed record Get{{Model.ClassName}}PageQuery(PageQuery Page{{#each Model.QueryColumns}}, {{this.CsTypeNonNull}}? {{this.FieldNameLower}}{{/each}})
+    : IQuery<PageResult<{{Model.ClassName}}Vo>>;
+
+/// <summary>单条详情（对应 GET /{{Model.ModuleName}}/{{Model.BusinessName}}/{id}）</summary>
+public sealed record Get{{Model.ClassName}}Query(long Id) : IQuery<{{Model.ClassName}}Vo?>;
+""";
+
+    /// <summary>Command + Handler 模板（写侧经聚合工厂/行为方法，经仓储端口持久化）</summary>
+    public const string CommandModel = """
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+using Mediator;
+using RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
+using RuoYi.Application.Behaviors;
+using RuoYi.Application.{{Model.ModuleNamePascal}}.Ports;
+using RuoYi.Domain.{{Model.ModuleNamePascal}};
+using RuoYi.SharedKernel.Exceptions;
+
+namespace RuoYi.Application.{{Model.ModuleNamePascal}};
+
+/// <summary>新增（对应 POST /{{Model.ModuleName}}/{{Model.BusinessName}}；自动填充 create_*/update_*、雪花主键）</summary>
+public sealed record Add{{Model.ClassName}}Command({{Model.ClassName}}Bo Body) : ICommand<long>, ITransactionalCommand;
+
+/// <summary>修改（对应 PUT /{{Model.ModuleName}}/{{Model.BusinessName}}）</summary>
+public sealed record Update{{Model.ClassName}}Command({{Model.ClassName}}Bo Body) : ICommand<long?>, ITransactionalCommand;
+
+/// <summary>删除（对应 DELETE /{{Model.ModuleName}}/{{Model.BusinessName}}/{ids}）</summary>
+public sealed record Delete{{Model.ClassName}}Command(long[] Ids) : ICommand<int>, ITransactionalCommand;
+
+/// <summary>新增 Handler</summary>
+public sealed class Add{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Repository repository)
+    : ICommandHandler<Add{{Model.ClassName}}Command, long>
+{
+    public async ValueTask<long> Handle(Add{{Model.ClassName}}Command command, CancellationToken ct)
+    {
+        var bo = command.Body;
+        var entity = {{Model.ClassName}}.Create({{#each Model.FormColumns}}{{#unless this.IsAudit}}bo.{{this.FieldName}}{{#unless @last}}, {{/unless}}{{/unless}}{{/each}});
+        await repository.AddAsync(entity, ct);
+        return entity.{{Model.PkColumn.FieldName}};
+    }
+}
+
+/// <summary>修改 Handler（加载聚合 → 行为方法 → 乐观锁保存）</summary>
+public sealed class Update{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Repository repository)
+    : ICommandHandler<Update{{Model.ClassName}}Command, long?>
+{
+    public async ValueTask<long?> Handle(Update{{Model.ClassName}}Command command, CancellationToken ct)
+    {
+        var bo = command.Body;
+        if (bo.{{Model.PkColumn.FieldName}} is not { } id)
+        {
+            throw new ServiceException("主键不能为空");
+        }
+
+        var entity = await repository.GetAsync(id, ct);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        entity.UpdateDetails({{#each Model.FormColumns}}{{#unless this.IsAudit}}bo.{{this.FieldName}}{{#unless @last}}, {{/unless}}{{/unless}}{{/each}});
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ConcurrencyConflictException();
+        }
+        return id;
+    }
+}
+
+/// <summary>删除 Handler（批量{{#if Model.HasDelFlag}}逻辑{{else}}物理{{/if}}删除）</summary>
+public sealed class Delete{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Repository repository)
+    : ICommandHandler<Delete{{Model.ClassName}}Command, int>
+{
+    public async ValueTask<int> Handle(Delete{{Model.ClassName}}Command command, CancellationToken ct)
+        => command.Ids.Length == 0 ? 0 : await repository.DeleteAsync(command.Ids, ct);
+}
+""";
+
+    /// <summary>仓储实现模板（DbSession 显式事务传递；数据权限与乐观锁按表结构分支）</summary>
+    public const string RepositoryModel = """
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+// 接入：在 InfrastructureExtensions.AddRuoYiInfrastructure 注册对应端口即可。
+using FreeSql;
+using RuoYi.Application.{{Model.ModuleNamePascal}}.Ports;
+using RuoYi.Domain.{{Model.ModuleNamePascal}};
+{{#if Model.HasDeptAndUser}}
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Security;
+using RuoYi.Infrastructure.Persistence.DataPermission;
+{{/if}}
+using RuoYi.Application.Common.Ports;
+
+namespace RuoYi.Infrastructure.Persistence.Repositories;
+
+/// <summary>
+/// {{Model.FunctionName}}仓储实现。
+/// 三条硬约束：1) 事务通过 DbSession 显式传递；2) 写操作前按数据权限过滤（防 IDOR）；
+/// 3) 更新{{#if Model.HasVersion}}使用 Version 乐观锁 CAS{{else}}按主键{{/if}}。
+/// </summary>
+public sealed class {{Model.ClassName}}Repository(
+    IFreeSql fsql,
+    DbSession session
+{{#if Model.HasDeptAndUser}}
+    ,ICurrentUser currentUser,
+    IDataScopeService dataScope
+{{/if}}
+    ,IUnitOfWork unitOfWork) : I{{Model.ClassName}}Repository
+{
+{{#if Model.HasDeptAndUser}}
+    private const string PermissionKey = "{{Model.PermissionPrefix}}:list";
+
+{{/if}}
+    public async Task<{{Model.ClassName}}?> GetAsync(long id, CancellationToken ct = default)
+    {
+        var select = ScopedSelect().Where(a => a.{{Model.PkColumn.FieldName}} == id);
+{{#if Model.HasDeptAndUser}}
+        select = await ApplyPermissionsAsync(select, ct);
+{{/if}}
+        return await select.FirstAsync(ct);
+    }
+
+    public async Task AddAsync({{Model.ClassName}} entity, CancellationToken ct = default)
+    {
+        await Insert(entity).ExecuteAffrowsAsync(ct);
+        unitOfWork.Track(entity);
+    }
+
+    public async Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken ct = default)
+    {
+{{#if Model.HasDeptAndUser}}
+        if (!await IsVisibleAsync(entity.{{Model.PkColumn.FieldName}}, ct))
+        {
+            return false;
+        }
+
+{{/if}}
+        var update = Update();
+{{#each Model.Columns}}
+{{#unless this.IsAudit}}
+{{#unless this.IsPrimaryKey}}
+        update.Set(a => a.{{this.FieldName}}, entity.{{this.FieldName}});
+{{/unless}}
+{{/unless}}
+{{/each}}
+{{#if Model.HasVersion}}
+        var currentVersion = entity.Version ?? 1;
+        var nextVersion = currentVersion + 1;
+        update.Set(a => a.Version, (int?)nextVersion)
+            .Where(a => a.{{Model.PkColumn.FieldName}} == entity.{{Model.PkColumn.FieldName}} && a.Version == currentVersion);
+        var affected = await update.ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            return false;
+        }
+
+        entity.Version = nextVersion;
+{{else}}
+        update.Where(a => a.{{Model.PkColumn.FieldName}} == entity.{{Model.PkColumn.FieldName}});
+        var affected = await update.ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            return false;
+        }
+
+{{/if}}
+        unitOfWork.Track(entity);
+        return true;
+    }
+
+    public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? ids.ToArray();
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+{{#if Model.HasDeptAndUser}}
+        // 只删除数据权限内可见的行（不可见行静默跳过，避免泄露存在性）
+        var select = ScopedSelect().Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}));
+        select = await ApplyPermissionsAsync(select, ct);
+        var visibleIds = (await select.ToListAsync(a => a.{{Model.PkColumn.FieldName}}, ct)).ToArray();
+        if (visibleIds.Length == 0)
+        {
+            return 0;
+        }
+
+{{#if Model.HasDelFlag}}
+        return await Update()
+            .Set(a => a.DelFlag, "1")
+            .Where(a => visibleIds.Contains(a.{{Model.PkColumn.FieldName}}))
+            .ExecuteAffrowsAsync(ct);
+{{else}}
+        return await Delete()
+            .Where(a => visibleIds.Contains(a.{{Model.PkColumn.FieldName}}))
+            .ExecuteAffrowsAsync(ct);
+{{/if}}
+{{else}}
+{{#if Model.HasDelFlag}}
+        return await Update()
+            .Set(a => a.DelFlag, "1")
+            .Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}))
+            .ExecuteAffrowsAsync(ct);
+{{else}}
+        return await Delete()
+            .Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}))
+            .ExecuteAffrowsAsync(ct);
+{{/if}}
+{{/if}}
+    }
+
+{{#if Model.HasDeptAndUser}}
+    private async Task<bool> IsVisibleAsync(long id, CancellationToken ct)
+    {
+        var select = ScopedSelect().Where(a => a.{{Model.PkColumn.FieldName}} == id);
+        select = await ApplyPermissionsAsync(select, ct);
+        return await select.AnyAsync(ct);
+    }
+
+    private Task<ISelect<{{Model.ClassName}}>> ApplyPermissionsAsync(ISelect<{{Model.ClassName}}> select, CancellationToken ct)
+        => select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.DeptId, a => a.UserId, PermissionKey, ct);
+
+{{/if}}
+    private IInsert<{{Model.ClassName}}> Insert({{Model.ClassName}} entity)
+        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+
+    private IUpdate<{{Model.ClassName}}> Update()
+        => session.Transaction is null ? fsql.Update<{{Model.ClassName}}>() : session.Transaction.Update<{{Model.ClassName}}>();
+
+    private IDelete<{{Model.ClassName}}> Delete()
+        => session.Transaction is null ? fsql.Delete<{{Model.ClassName}}>() : session.Transaction.Delete<{{Model.ClassName}}>();
+
+    private ISelect<{{Model.ClassName}}> ScopedSelect()
+        => session.Transaction is null ? fsql.Select<{{Model.ClassName}}>() : session.Transaction.Select<{{Model.ClassName}}>();
+}
+""";
+
+    /// <summary>实体映射片段模板（显式声明；粘贴到 EntityMappings.System.cs 的 ConfigureSystem() 内）</summary>
+    public const string MappingModel = """
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+// 接入步骤（任选其一）：
+//  1) 推荐：新建 EntityMappings.{{Model.ModuleNamePascal}}.cs（partial class EntityMappings），
+//     定义一个 Configure{{Model.ModuleNamePascal}}(IFreeSql) 方法体并粘贴下方 Map 调用，
+//     并在 EntityMappings.ConfigureEntityMappings() 中加入 Configure{{Model.ModuleNamePascal}}(fsql);
+//  2) 或直接粘贴到 EntityMappings.System.cs 的 ConfigureSystem() 方法内。
+// 注意：表名/列名以源库为准；主键为应用侧雪花 ID，IsIdentity(false)。
+// ---------------------------------------------------------------------------
+Map<RuoYi.Domain.{{Model.ModuleNamePascal}}.{{Model.ClassName}}>(fsql, "{{Model.TableName}}",
+    ["Columns", "DomainEvents"], a =>
+{
+{{#each Model.Columns}}
+    a.Property(p => p.{{this.FieldName}}).Name("{{this.ColumnName}}"){{#if this.IsPrimaryKey}}.IsPrimary(true).IsIdentity(false).IsNullable(false){{else}}.IsNullable({{#if this.IsRequired}}false{{else}}true{{/if}}){{/if}}{{#if this.HtmlType}}.StringLength(64){{/if}}.Position({{this.Index}});
+{{/each}}
+});
+
+Map<RuoYi.Domain.{{Model.ModuleNamePascal}}.{{Model.ClassName}}>(fsql, "{{Model.TableName}}", ["Columns", "DomainEvents"], a => { /* 主键唯一；如需额外索引在此追加 */ });
+""";
+
+    /// <summary>读侧 QueryHandler 模板（FreeSql ISelect→DTO 直出；数据权限按表结构分支）</summary>
+    public const string QueryHandlerModel = """
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
+using FreeSql;
+using Mediator;
+using RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Application.{{Model.ModuleNamePascal}};
+using RuoYi.Domain.{{Model.ModuleNamePascal}};
+using RuoYi.SharedKernel.Domain;
+{{#if Model.HasDeptAndUser}}
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Security;
+using RuoYi.Infrastructure.Persistence.DataPermission;
+{{/if}}
+using RuoYi.Infrastructure.ReadModels;
+
+namespace RuoYi.Infrastructure.ReadModels.{{Model.ModuleNamePascal}};
+
+/// <summary>分页查询 Handler</summary>
+public sealed class Get{{Model.ClassName}}PageQueryHandler(IFreeSql fsql{{#if Model.HasDeptAndUser}}, ICurrentUser currentUser, IDataScopeService dataScope{{/if}})
+    : IQueryHandler<Get{{Model.ClassName}}PageQuery, PageResult<{{Model.ClassName}}Vo>>
+{
+    public async ValueTask<PageResult<{{Model.ClassName}}Vo>> Handle(Get{{Model.ClassName}}PageQuery query, CancellationToken ct)
+    {
+        var select = fsql.Select<{{Model.ClassName}}>()
+{{#each Model.QueryColumns}}
+            .WhereIf(query.{{this.FieldName}} is not null, a => a.{{this.FieldName}} == query.{{this.FieldName}}){{#unless @last}}{{/unless}}
+{{/each}};
+
+{{#if Model.HasDeptAndUser}}
+        // 数据权限：按 dept_id/user_id 过滤（与源端 @DataPermission 一致）
+        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.DeptId, a => a.UserId, "{{Model.PermissionPrefix}}:list", ct);
+
+{{/if}}
+        var pageRequest = PageRequest.Of(query.Page);
+        var total = await select.CountAsync(ct);
+
+        // 排序字段按实体元数据白名单校验（防非法列名/拼写错误）
+        foreach (var order in OrderByMapper.Map<{{Model.ClassName}}>(pageRequest))
+        {
+            select = select.OrderByPropertyName(order.Column, order.Ascending);
+        }
+
+        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize)
+            .ToListAsync(a => new {{Model.ClassName}}Vo
+            {
+{{#each Model.Columns}}
+                {{this.FieldName}} = a.{{this.FieldName}},
+{{/each}}
+            }, ct);
+
+        return PageResult<{{Model.ClassName}}Vo>.Build(rows, total);
+    }
+}
+
+/// <summary>单条详情 Handler（逻辑删除行由全局过滤器排除）</summary>
+public sealed class Get{{Model.ClassName}}QueryHandler(IFreeSql fsql) : IQueryHandler<Get{{Model.ClassName}}Query, {{Model.ClassName}}Vo?>
+{
+    public async ValueTask<{{Model.ClassName}}Vo?> Handle(Get{{Model.ClassName}}Query query, CancellationToken ct)
+    {
+        var entity = await fsql.Select<{{Model.ClassName}}>()
+            .Where(a => a.{{Model.PkColumn.FieldName}} == query.Id)
+            .FirstAsync(ct);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        return new {{Model.ClassName}}Vo
+        {
+{{#each Model.Columns}}
+            {{this.FieldName}} = entity.{{this.FieldName}},
+{{/each}}
+        };
+    }
+}
+""";
+
+    /// <summary>控制器模板（薄壳：权限码 + R 包装；显式返回 R&lt;T&gt; 与 OpenAPI 一致）</summary>
     public const string ControllerModel = """
+// 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RuoYi.Api.Contracts.Dtos.{{Model.ModuleNamePascal}};
+using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
+using RuoYi.Application.{{Model.ModuleNamePascal}};
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Api.Controllers.{{Model.ClassName}};
+namespace RuoYi.Api.Controllers.{{Model.ModuleNamePascal}};
 
 /// <summary>{{Model.FunctionName}}控制器（路由 {{Model.ModuleName}}/{{Model.BusinessName}}）</summary>
 [ApiController]
@@ -97,8 +501,396 @@ namespace RuoYi.Api.Controllers.{{Model.ClassName}};
 [Authorize]
 public sealed class {{Model.ClassName}}Controller(IMediator mediator) : ControllerBase
 {
-    // TODO: 按项目约定补充 Command/Query（分页、详情、新增、修改、删除）
-    // private readonly IMediator _mediator = mediator;
+    /// <summary>分页列表（GET /{{Model.ModuleName}}/{{Model.BusinessName}}/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("{{Model.PermissionPrefix}}:list")]
+    public async Task<R<PageResult<{{Model.ClassName}}Vo>>> List([FromQuery] PageQuery page{{#each Model.QueryColumns}}, [FromQuery] {{this.CsTypeNonNull}}? {{this.FieldNameLower}}{{/each}},
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new Get{{Model.ClassName}}PageQuery(page{{#each Model.QueryColumns}}, {{this.FieldNameLower}}{{/each}}), ct));
+
+    /// <summary>详情（GET /{{Model.ModuleName}}/{{Model.BusinessName}}/{id}）</summary>
+    [HttpGet("{id:long}")]
+    [RequirePermission("{{Model.PermissionPrefix}}:query")]
+    public async Task<R<{{Model.ClassName}}Vo?>> Get(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new Get{{Model.ClassName}}Query(id), ct));
+
+    /// <summary>新增（POST /{{Model.ModuleName}}/{{Model.BusinessName}}）</summary>
+    [HttpPost]
+    [RequirePermission("{{Model.PermissionPrefix}}:add")]
+    public async Task<R<long>> Add([FromBody] {{Model.ClassName}}Bo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new Add{{Model.ClassName}}Command(body), ct));
+
+    /// <summary>修改（PUT /{{Model.ModuleName}}/{{Model.BusinessName}}）</summary>
+    [HttpPut]
+    [RequirePermission("{{Model.PermissionPrefix}}:edit")]
+    public async Task<R<long?>> Update([FromBody] {{Model.ClassName}}Bo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new Update{{Model.ClassName}}Command(body), ct));
+
+    /// <summary>删除（DELETE /{{Model.ModuleName}}/{{Model.BusinessName}}/{ids}）</summary>
+    [HttpDelete("{ids}")]
+    [RequirePermission("{{Model.PermissionPrefix}}:remove")]
+    public async Task<R<int>> Delete([FromRoute] string ids, CancellationToken ct)
+    {
+        var parsed = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+        return R.Ok(await mediator.Send(new Delete{{Model.ClassName}}Command(parsed), ct));
+    }
 }
+""";
+
+    /// <summary>前端 API 模板（Vue3 + TS，与 plus-ui 调用约定对齐）</summary>
+    public const string ApiModel = """
+// {{Model.FunctionName}} 接口（生成时间：{{Model.DateTime}}）
+// 使用 axios 封装函数，request 为项目统一请求实例；若项目无统一封装请替换为 axios 直接调用。
+import request from '@/utils/request'
+import { {{Model.ClassName}}Bo, {{Model.ClassName}}Query, {{Model.ClassName}}Vo } from './types'
+
+// 查询{{Model.FunctionName}}列表
+export function list{{Model.ClassName}}(query: {{Model.ClassName}}Query) {
+  return request<PageResult<{{Model.ClassName}}Vo>>({
+    url: '/{{Model.ModuleName}}/{{Model.BusinessName}}/list',
+    method: 'get',
+    params: query
+  })
+}
+
+// 查询{{Model.FunctionName}}详情
+export function get{{Model.ClassName}}({{Model.PkColumn.FieldNameLower}}: number | string) {
+  return request<{{Model.ClassName}}Vo>({
+    url: `/{{Model.ModuleName}}/{{Model.BusinessName}}/${ {{Model.PkColumn.FieldNameLower}}}`,
+    method: 'get'
+  })
+}
+
+// 新增{{Model.FunctionName}}
+export function add{{Model.ClassName}}(data: {{Model.ClassName}}Bo) {
+  return request<number>({
+    url: '/{{Model.ModuleName}}/{{Model.BusinessName}}',
+    method: 'post',
+    data: data
+  })
+}
+
+// 修改{{Model.FunctionName}}
+export function update{{Model.ClassName}}(data: {{Model.ClassName}}Bo) {
+  return request<number>({
+    url: '/{{Model.ModuleName}}/{{Model.BusinessName}}',
+    method: 'put',
+    data: data
+  })
+}
+
+// 删除{{Model.FunctionName}}
+export function del{{Model.ClassName}}({{Model.PkColumn.FieldNameLower}}s: Array<number | string>) {
+  return request<number>({
+    url: `/{{Model.ModuleName}}/{{Model.BusinessName}}/${ {{Model.PkColumn.FieldNameLower}}s.join(',')}`,
+    method: 'delete'
+  })
+}
+""";
+
+    /// <summary>前端类型模板（Vo/Bo/Query 接口）</summary>
+    public const string TypesModel = """
+// {{Model.FunctionName}} 类型定义（生成时间：{{Model.DateTime}}）
+// 大数字（long/雪花 ID）在接口层为 string，与后端 Long→String 契约一致。
+
+export interface {{Model.ClassName}}Vo {
+{{#each Model.Columns}}
+  /** {{this.Comment}} */
+  {{this.FieldNameLower}}{{#if this.IsRequired}}: {{this.TsType}}{{else}}?: {{this.TsType}}{{/if}}
+{{/each}}
+}
+
+export interface {{Model.ClassName}}Bo {
+{{#each Model.FormColumns}}
+{{#unless this.IsAudit}}
+  /** {{this.Comment}} */
+  {{this.FieldNameLower}}{{#if this.IsRequired}}: {{this.TsType}}{{else}}?: {{this.TsType}}{{/if}}
+{{/unless}}
+{{/each}}
+}
+
+export interface {{Model.ClassName}}Query {
+{{#each Model.QueryColumns}}
+  /** {{this.Comment}} */
+  {{this.FieldNameLower}}?: {{this.TsType}}
+{{/each}}
+  pageNum?: number
+  pageSize?: number
+  orderByColumn?: string
+  isAsc?: string
+}
+""";
+
+    /// <summary>前端列表页模板（Element Plus；搜索区 + 表格 + 分页 + 新增/编辑/删除）</summary>
+    public const string IndexVueModel = """
+<template>
+  <div class="app-container">
+    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
+{{#each Model.QueryColumns}}
+      <el-form-item label="{{this.Comment}}" prop="{{this.FieldNameLower}}">
+{{#if this.IsDateTime}}
+        <el-date-picker v-model="queryParams.{{this.FieldNameLower}}" type="date" value-format="YYYY-MM-DD"
+          placeholder="请选择{{this.Comment}}" />
+{{else}}
+        <el-input v-model="queryParams.{{this.FieldNameLower}}" placeholder="请输入{{this.Comment}}" clearable
+          style="width: 200px" @keyup.enter="handleQuery" />
+{{/if}}
+      </el-form-item>
+{{/each}}
+      <el-form-item>
+        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
+        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+      </el-form-item>
+    </el-form>
+
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button type="primary" plain icon="Plus" @click="handleAdd"
+          v-hasPermi="['{{Model.PermissionPrefix}}:add']">新增</el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
+          v-hasPermi="['{{Model.PermissionPrefix}}:edit']">修改</el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
+          v-hasPermi="['{{Model.PermissionPrefix}}:remove']">删除</el-button>
+      </el-col>
+    </el-row>
+
+    <el-table v-loading="loading" :data="list" @selection-change="handleSelectionChange">
+      <el-table-column type="selection" width="55" align="center" />
+{{#each Model.ListColumns}}
+      <el-table-column label="{{this.Comment}}" align="center" prop="{{this.FieldNameLower}}" />
+{{/each}}
+      <el-table-column label="操作" align="center" class-name="operation-col">
+        <template #default="scope">
+          <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
+            v-hasPermi="['{{Model.PermissionPrefix}}:edit']">修改</el-button>
+          <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
+            v-hasPermi="['{{Model.PermissionPrefix}}:remove']">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
+      v-model:limit="queryParams.pageSize" @pagination="getList" />
+
+    <el-dialog :title="title" v-model="open" width="600px" append-to-body>
+      <{{Model.BusinessName}}-form ref="formRef" :{{Model.BusinessName}}="current" @ok="handleOk" @cancel="handleCancel" />
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive } from 'vue'
+import { list{{Model.ClassName}}, del{{Model.ClassName}} } from '@/api/{{Model.ModuleName}}/{{Model.BusinessName}}'
+import {{Model.BusinessName}}Form from './form.vue'
+import type { {{Model.ClassName}}Vo, {{Model.ClassName}}Query } from '@/api/{{Model.ModuleName}}/{{Model.BusinessName}}/types'
+import type { FormInstance } from 'element-plus'
+
+const loading = ref(false)
+const showSearch = ref(true)
+const total = ref(0)
+const list = ref<{{Model.ClassName}}Vo[]>([])
+const ids = ref<Array<number | string>>([])
+const single = ref(true)
+const multiple = ref(true)
+const open = ref(false)
+const title = ref('')
+const current = ref<{{Model.ClassName}}Vo | null>(null)
+const queryRef = ref<FormInstance>()
+const formRef = ref()
+
+const queryParams = reactive<{{Model.ClassName}}Query>({
+{{#each Model.QueryColumns}}
+  {{this.FieldNameLower}}: undefined,
+{{/each}}
+  pageNum: 1,
+  pageSize: 10
+})
+
+async function getList() {
+  loading.value = true
+  try {
+    const res = await list{{Model.ClassName}}(queryParams)
+    list.value = res.rows ?? []
+    total.value = res.total ?? 0
+  } finally {
+    loading.value = false
+  }
+}
+
+function handleQuery() {
+  queryParams.pageNum = 1
+  getList()
+}
+
+function resetQuery() {
+  queryRef.value?.resetFields()
+  handleQuery()
+}
+
+function handleSelectionChange(selection: {{Model.ClassName}}Vo[]) {
+  ids.value = selection.map(item => item.{{Model.PkColumn.FieldNameLower}})
+  single.value = selection.length !== 1
+  multiple.value = selection.length === 0
+}
+
+function handleAdd() {
+  current.value = null
+  title.value = '新增{{Model.FunctionName}}'
+  open.value = true
+}
+
+function handleUpdate(row?: {{Model.ClassName}}Vo) {
+  current.value = row ?? null
+  title.value = '修改{{Model.FunctionName}}'
+  open.value = true
+}
+
+function handleOk() {
+  open.value = false
+  getList()
+}
+
+function handleCancel() {
+  open.value = false
+}
+
+async function handleDelete(row?: {{Model.ClassName}}Vo) {
+  const delIds = row ? [row.{{Model.PkColumn.FieldNameLower}}] : ids.value
+  if (delIds.length === 0) return
+  await del{{Model.ClassName}}(delIds)
+  getList()
+}
+
+getList()
+</script>
+""";
+
+    /// <summary>前端表单页模板（新增/修改对话框表单）</summary>
+    public const string FormVueModel = """
+<template>
+  <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
+{{#each Model.FormColumns}}
+{{#unless this.IsAudit}}
+{{#unless this.IsPrimaryKey}}
+    <el-form-item label="{{this.Comment}}" prop="{{this.FieldNameLower}}">
+{{#if this.HtmlTypeIsDatetime}}
+      <el-date-picker v-model="form.{{this.FieldNameLower}}" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"
+        placeholder="请选择{{this.Comment}}" />
+{{else if this.HtmlTypeIsTextarea}}
+      <el-input v-model="form.{{this.FieldNameLower}}" type="textarea" placeholder="请输入{{this.Comment}}" />
+{{else if this.HtmlTypeIsNumber}}
+      <el-input-number v-model="form.{{this.FieldNameLower}}" :controls="false" controls-position="right"
+        placeholder="请输入{{this.Comment}}" style="width: 100%" />
+{{else}}
+      <el-input v-model="form.{{this.FieldNameLower}}" placeholder="请输入{{this.Comment}}" />
+{{/if}}
+    </el-form-item>
+{{/unless}}
+{{/unless}}
+{{/each}}
+  </el-form>
+  <div slot="footer" class="dialog-footer" style="text-align: right; padding-top: 12px">
+    <el-button type="primary" :loading="submitting" @click="submitForm">确 定</el-button>
+    <el-button @click="emit('cancel')">取 消</el-button>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, watch } from 'vue'
+import { add{{Model.ClassName}}, update{{Model.ClassName}}, get{{Model.ClassName}} } from '@/api/{{Model.ModuleName}}/{{Model.BusinessName}}'
+import type { {{Model.ClassName}}Bo, {{Model.ClassName}}Vo } from '@/api/{{Model.ModuleName}}/{{Model.BusinessName}}/types'
+import type { FormInstance, FormRules } from 'element-plus'
+
+const props = defineProps<{ {{Model.BusinessName}}: {{Model.ClassName}}Vo | null }>()
+const emit = defineEmits<{ (e: 'ok'): void; (e: 'cancel'): void }>()
+
+const formRef = ref<FormInstance>()
+const submitting = ref(false)
+const isEdit = ref(false)
+const form = reactive<{{Model.ClassName}}Bo>({
+{{#each Model.FormColumns}}
+{{#unless this.IsAudit}}
+  {{this.FieldNameLower}}: undefined,
+{{/unless}}
+{{/each}}
+})
+
+const rules: FormRules = {
+{{#each Model.FormColumns}}
+{{#if this.IsRequired}}
+{{#unless this.IsAudit}}
+  {{this.FieldNameLower}}: [{ required: true, message: '{{this.Comment}}不能为空', trigger: 'blur' }],
+{{/unless}}
+{{/if}}
+{{/each}}
+}
+
+watch(() => props.{{Model.BusinessName}}, async (value) => {
+  if (value) {
+    isEdit.value = true
+    const detail = await get{{Model.ClassName}}(value.{{Model.PkColumn.FieldNameLower}})
+    Object.assign(form, detail)
+  } else {
+    isEdit.value = false
+    formRef.value?.resetFields()
+  }
+}, { immediate: true })
+
+async function submitForm() {
+  await formRef.value?.validate()
+  submitting.value = true
+  try {
+    if (isEdit.value) {
+      await update{{Model.ClassName}}(form)
+    } else {
+      await add{{Model.ClassName}}(form)
+    }
+    emit('ok')
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+""";
+
+    /// <summary>菜单 SQL 模板（RuoYi 标准 5 条 + 父菜单）</summary>
+    public const string SqlModel = """
+-- ----------------------------
+-- {{Model.FunctionName}} 菜单 SQL（生成时间：{{Model.DateTime}}；请按实际菜单确认上级菜单与图标）
+-- 父菜单
+-- ----------------------------
+INSERT INTO sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache,
+    menu_type, visible, status, perms, icon, create_by, create_time, remark)
+VALUES ('{{Model.FunctionName}}', {{Model.ParentMenuId}}, 1, '{{Model.BusinessName}}',
+    '{{Model.ModuleName}}/{{Model.BusinessName}}/index', 1, 0, 'C', '0', '0',
+    '{{Model.PermissionPrefix}}:list', '#', 'admin', now(), '{{Model.FunctionName}}菜单');
+
+-- 按钮权限：{{Model.BusinessName}} 查询/新增/修改/删除
+INSERT INTO sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache,
+    menu_type, visible, status, perms, icon, create_by, create_time, remark)
+VALUES ('{{Model.FunctionName}}查询', LAST_INSERT_ID(), 1, '', '', 1, 0, 'F', '0', '0',
+    '{{Model.PermissionPrefix}}:query', '#', 'admin', now(), '');
+
+INSERT INTO sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache,
+    menu_type, visible, status, perms, icon, create_by, create_time, remark)
+VALUES ('{{Model.FunctionName}}新增', LAST_INSERT_ID(), 2, '', '', 1, 0, 'F', '0', '0',
+    '{{Model.PermissionPrefix}}:add', '#', 'admin', now(), '');
+
+INSERT INTO sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache,
+    menu_type, visible, status, perms, icon, create_by, create_time, remark)
+VALUES ('{{Model.FunctionName}}修改', LAST_INSERT_ID(), 3, '', '', 1, 0, 'F', '0', '0',
+    '{{Model.PermissionPrefix}}:edit', '#', 'admin', now(), '');
+
+INSERT INTO sys_menu(menu_name, parent_id, order_num, path, component, is_frame, is_cache,
+    menu_type, visible, status, perms, icon, create_by, create_time, remark)
+VALUES ('{{Model.FunctionName}}删除', LAST_INSERT_ID(), 4, '', '', 1, 0, 'F', '0', '0',
+    '{{Model.PermissionPrefix}}:remove', '#', 'admin', now(), '');
 """;
 }

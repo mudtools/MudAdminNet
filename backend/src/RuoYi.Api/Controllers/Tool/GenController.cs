@@ -6,13 +6,14 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Tool;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Log;
 using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Api.Controllers.Tool;
 
 /// <summary>
-/// 代码生成控制器（对应源 GenController，/tool/gen 路由）。
-/// M4 分步交付：本批先落地「库表发现」；importTable/预览/下载/同步 随模板层后续提交。
+/// 代码生成控制器（对应源 GenController，/tool/gen 路由 1:1）。
+/// M4 分步交付：库表发现/导入/配置/预览/下载/同步/批量生成已具备，契约与源端对齐。
 /// </summary>
 [ApiController]
 [OperLog("代码生成")]
@@ -20,7 +21,7 @@ namespace RuoYi.Api.Controllers.Tool;
 [Authorize]
 public sealed class GenController(IMediator mediator) : ControllerBase
 {
-    /// <summary>查询当前库可导入的表（GET /tool/gen/db/list）</summary>
+    /// <summary>查询当前库可导入的表（GET /tool/gen/db/list；已导入表与系统前缀表不展示）</summary>
     [HttpGet("db/list")]
     [RequirePermission("tool:gen:list")]
     public async Task<R<PageResult<GenTableDbVo>>> DbList(
@@ -30,7 +31,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetGenDbTableListQuery(tableName, tableComment, page), ct));
 
-    /// <summary>已导入表分页（GET /tool/gen/list）</summary>
+    /// <summary>已导入表分页（GET /tool/gen/list；默认 update_time 倒序）</summary>
     [HttpGet("list")]
     [RequirePermission("tool:gen:list")]
     public async Task<R<PageResult<GenTableVo>>> List(
@@ -43,23 +44,35 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetGenTablePageQuery(page, tableName, tableComment,
             ParseDate(beginTime), ParseDate(endTime)), ct));
 
-    /// <summary>表详情（GET /tool/gen/{tableId}；含列定义）</summary>
+    /// <summary>表与字段详情（GET /tool/gen/{tableId}；返回 {info, rows} 包装）</summary>
     [HttpGet("{tableId:long}")]
+    [RepeatSubmit]
     [RequirePermission("tool:gen:query")]
-    public async Task<R<GenTableVo?>> GetInfo(long tableId, CancellationToken ct)
+    public async Task<R<GenTableInfoVo?>> GetInfo(long tableId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetGenTableQuery(tableId), ct));
 
-    /// <summary>导入数据库表（POST /tool/gen/importTable?tables=a,b；已导入则汇总提示）</summary>
+    /// <summary>字段列表（GET /tool/gen/column/{tableId}；按 sort 升序）</summary>
+    [HttpGet("column/{tableId:long}")]
+    [RequirePermission("tool:gen:list")]
+    public async Task<R<PageResult<GenTableColumnVo>>> ColumnList(long tableId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetGenTableColumnListQuery(tableId), ct));
+
+    /// <summary>导入数据库表（POST /tool/gen/importTable?tables=a,b；dataName 缺省为主数据源 master）</summary>
     [HttpPost("importTable")]
+    [RepeatSubmit]
+    [OperLog("代码生成", BusinessType.Import)]
     [RequirePermission("tool:gen:import")]
-    public async Task<R<string>> ImportTable([FromQuery] string tables, CancellationToken ct)
+    public async Task<R<string>> ImportTable([FromQuery] string tables, [FromQuery] string? dataName,
+        CancellationToken ct)
     {
         var names = tables.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return R.Ok(await mediator.Send(new ImportGenTableCommand(names), ct));
+        return R.Ok(await mediator.Send(new ImportGenTableCommand(names, dataName), ct));
     }
 
     /// <summary>修改生成配置（PUT /tool/gen；表配置 + 列配置整体替换）</summary>
     [HttpPut]
+    [RepeatSubmit]
+    [OperLog("代码生成", BusinessType.Update)]
     [RequirePermission("tool:gen:edit")]
     public async Task<R<object?>> Edit([FromBody] GenTableVo body, CancellationToken ct)
     {
@@ -69,6 +82,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
 
     /// <summary>删除生成表（DELETE /tool/gen/{tableIds}，逗号分隔）</summary>
     [HttpDelete("{tableIds}")]
+    [OperLog("代码生成", BusinessType.Delete)]
     [RequirePermission("tool:gen:remove")]
     public async Task<R<object?>> Remove([FromRoute] string tableIds, CancellationToken ct)
     {
@@ -80,12 +94,13 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         return R.Ok();
     }
 
-    /// <summary>同步表结构（GET /tool/gen/synchDb/{tableName}；保留人工列配置）</summary>
-    [HttpGet("synchDb/{tableName}")]
+    /// <summary>同步表结构（GET /tool/gen/synchDb/{tableId}；保留人工列配置）</summary>
+    [HttpGet("synchDb/{tableId:long}")]
+    [OperLog("代码生成", BusinessType.Update)]
     [RequirePermission("tool:gen:edit")]
-    public async Task<R<object?>> SynchDb([FromRoute] string tableName, CancellationToken ct)
+    public async Task<R<object?>> SynchDb(long tableId, CancellationToken ct)
     {
-        await mediator.Send(new SyncGenTableCommand(tableName), ct);
+        await mediator.Send(new SyncGenTableCommand(tableId), ct);
         return R.Ok();
     }
 
@@ -95,16 +110,36 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     public async Task<R<IReadOnlyDictionary<string, string>>> Preview(long tableId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetGenPreviewQuery(tableId), ct));
 
-    /// <summary>下载生成代码（GET /tool/gen/download/{tableName}；zip 压缩包）</summary>
-    [HttpGet("download/{tableName}")]
+    /// <summary>下载生成代码（GET /tool/gen/download/{tableId}；zip 压缩包）</summary>
+    [HttpGet("download/{tableId:long}")]
+    [OperLog("代码生成", BusinessType.GenCode, IsSaveResponseData = false)]
     [RequirePermission("tool:gen:code")]
-    public async Task<IActionResult> Download([FromRoute] string tableName, CancellationToken ct)
+    public async Task<IActionResult> Download(long tableId, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetGenDownloadQuery(tableName), ct);
+        var result = await mediator.Send(new GetGenDownloadQuery(tableId), ct);
         return new FileContentResult(result.Content, "application/zip") { FileDownloadName = result.FileName };
     }
 
-    // TODO(gen-templates)：补齐仓储/DTO/控制器/前端 api/store/view 模板（同一模板字典登记即可自动进入预览与下载）。
+    /// <summary>批量下载生成代码（GET /tool/gen/batchGenCode?tableIdStr=1,2；合并为一个 zip）</summary>
+    [HttpGet("batchGenCode")]
+    [OperLog("代码生成", BusinessType.GenCode, IsSaveResponseData = false)]
+    [RequirePermission("tool:gen:code")]
+    public async Task<IActionResult> BatchGenCode([FromQuery] string? tableIdStr, CancellationToken ct)
+    {
+        var ids = (tableIdStr ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static a => long.TryParse(a, out _))
+            .Select(long.Parse)
+            .ToArray();
+        var result = await mediator.Send(new GetGenBatchDownloadQuery(ids), ct);
+        return new FileContentResult(result.Content, "application/zip") { FileDownloadName = result.FileName };
+    }
+
+    /// <summary>当前可用数据源名称（GET /tool/gen/getDataNames；单数据源固定 master）</summary>
+    [HttpGet("getDataNames")]
+    [RequirePermission("tool:gen:list")]
+    public async Task<R<IReadOnlyList<string>>> GetDataNames(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetGenDataNamesQuery(), ct));
 
     private static DateTime? ParseDate(string? text)
         => string.IsNullOrWhiteSpace(text)

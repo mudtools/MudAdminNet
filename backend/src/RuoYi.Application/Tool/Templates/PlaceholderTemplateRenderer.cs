@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,49 +8,120 @@ namespace RuoYi.Application.Tool.Templates;
 
 /// <summary>
 /// 轻量模板渲染器（替代源端 velocity；零第三方依赖）：
-/// 支持 <c>{{Path.To.Value}}</c> 取值与 <c>{{#each Path}}…{{this.Field}}…{{/each}}</c> 循环。
-/// 选型说明：代码生成模板规模小（8 个产物、无复杂表达式），自研渲染器避免引入模板引擎依赖；
-/// 若后续需要条件/过滤表达式，可在同端口下替换为 Scriban 实现而不影响调用方。
+/// 支持 <c>{{Path.To.Value}}</c> 取值、<c>{{#each Path}}…{{/each}}</c> 循环、
+/// <c>{{#if Path}}…{{/if}}</c> / <c>{{#unless Path}}…{{/unless}}</c> 条件块（三者可嵌套）。
+/// 选型说明：代码生成模板规模小、无复杂表达式，自研渲染器避免引入模板引擎依赖；
+/// 若后续需要过滤/格式化表达式，可在同端口下替换为 Scriban 实现而不影响调用方。
 /// </summary>
 public static partial class PlaceholderTemplateRenderer
 {
     /// <summary>渲染模板（未知路径渲染为空串，与 velocity 静默行为一致）</summary>
     public static string Render(string template, object model)
-    {
-        var withLoops = RenderLoops(template, model);
-        return PlaceholderRegex().Replace(withLoops, match =>
-        {
-            var value = Resolve(model, match.Groups[1].Value.Trim());
-            return value?.ToString() ?? string.Empty;
-        });
-    }
+        => RenderWithModel(template, model);
 
-    /// <summary>展开 {{#each Path}}…{{/each}}（支持嵌套一层以上的逐层递归）</summary>
-    private static string RenderLoops(string template, object model)
+    /// <summary>
+    /// 展开块语法（each/if/unless，支持嵌套）后替换占位符。
+    /// 每次只展开最外层第一个块，块内容与元素上下文递归展开，随后的占位符以「当前上下文」解析——
+    /// 因此循环体内 <c>{{this.Field}}</c> 的 this 指向当前元素。
+    /// </summary>
+    private static string RenderWithModel(string template, object model)
     {
         var result = template;
-        while (EachRegex().Match(result) is { Success: true } match)
+        while (TryFindBlock(result, out var prefix, out var kind, out var path, out var body, out var suffix))
         {
-            var path = match.Groups[1].Value.Trim();
-            var body = match.Groups[2].Value;
-            var items = Resolve(model, path) as IEnumerable;
-
-            var builder = new StringBuilder();
-            if (items is not null)
+            var expanded = kind switch
             {
-                foreach (var item in items)
-                {
-                    builder.Append(item is null
-                        ? string.Empty
-                        : PlaceholderRegex().Replace(body,
-                            m => Resolve(item, m.Groups[1].Value.Trim())?.ToString() ?? string.Empty));
-                }
+                "each" => ExpandEach(body, model, path),
+                "if" => IsTruthy(Resolve(model, path)) ? RenderWithModel(body, model) : string.Empty,
+                "unless" => IsTruthy(Resolve(model, path)) ? string.Empty : RenderWithModel(body, model),
+                _ => body
+            };
+            result = string.Concat(prefix, expanded, suffix);
+        }
+
+        return PlaceholderRegex().Replace(result, match =>
+            Resolve(model, match.Groups[1].Value.Trim())?.ToString() ?? string.Empty);
+    }
+
+    /// <summary>
+    /// 展开 {{#each Path}}…{{/each}}：对每个元素以元素自身为上下文递归渲染（
+    /// 这样循环体内可再嵌套 if/each，且占位符 this.* 指向当前元素）。
+    /// </summary>
+    private static string ExpandEach(string body, object model, string path)
+    {
+        if (Resolve(model, path) is not IEnumerable items)
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder();
+        foreach (var item in items)
+        {
+            if (item is null)
+            {
+                continue;
             }
 
-            result = string.Concat(result.AsSpan(0, match.Index), builder.ToString(),
-                result.AsSpan(match.Index + match.Length));
+            builder.Append(RenderWithModel(body, item));
         }
-        return result;
+
+        return builder.ToString();
+    }
+
+    /// <summary>查找模板中第一个 {{#each|if|unless Path}}…{{/kind}} 块，返回块前后文本与内容。</summary>
+    private static bool TryFindBlock(string template, out string prefix, out string kind, out string path,
+        out string body, out string suffix)
+    {
+        var open = BlockOpenRegex().Match(template);
+        if (!open.Success)
+        {
+            prefix = kind = path = body = suffix = string.Empty;
+            return false;
+        }
+
+        kind = open.Groups[1].Value;
+        path = open.Groups[2].Value.Trim();
+
+        // 向后扫描配对结束标记（同类型块支持嵌套计数）
+        var depth = 1;
+        var index = open.Index + open.Length;
+        while (depth > 0 && index < template.Length)
+        {
+            var nextOpen = BlockOpenRegex().Match(template, index);
+            var nextClose = BlockCloseRegex().Match(template, index);
+            if (nextClose.Success && (!nextOpen.Success || nextClose.Index < nextOpen.Index))
+            {
+                if (string.Equals(nextClose.Groups[1].Value, kind, StringComparison.Ordinal))
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        prefix = template[..open.Index];
+                        body = template[(open.Index + open.Length)..nextClose.Index];
+                        suffix = template[(nextClose.Index + nextClose.Length)..];
+                        return true;
+                    }
+                }
+
+                index = nextClose.Index + nextClose.Length;
+            }
+            else if (nextOpen.Success)
+            {
+                if (string.Equals(nextOpen.Groups[1].Value, kind, StringComparison.Ordinal))
+                {
+                    depth++;
+                }
+
+                index = nextOpen.Index + nextOpen.Length;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        prefix = kind = path = body = suffix = string.Empty;
+        return false;
     }
 
     /// <summary>按点路径取值（属性或字典键；找不到返回 null）</summary>
@@ -74,6 +146,7 @@ public static partial class PlaceholderTemplateRenderer
             {
                 return null;
             }
+
             if (current is IDictionary<string, object?> dictionary)
             {
                 dictionary.TryGetValue(segment, out current);
@@ -86,16 +159,33 @@ public static partial class PlaceholderTemplateRenderer
             {
                 return null;
             }
+
             current = property.GetValue(current);
         }
+
         return current;
     }
+
+    /// <summary>条件求真值（null/空串/"false"/零值 → false）</summary>
+    private static bool IsTruthy(object? value) => value switch
+    {
+        null => false,
+        bool flag => flag,
+        string text => !string.IsNullOrEmpty(text)
+                       && !string.Equals(text, "0", StringComparison.Ordinal)
+                       && !string.Equals(text, "false", StringComparison.OrdinalIgnoreCase),
+        _ => Convert.ToDecimal(value, CultureInfo.InvariantCulture) != 0
+    };
 
     /// <summary>普通占位符 {{Model.Prop}}</summary>
     [GeneratedRegex(@"\{\{([^#/{}][^{}]*)\}\}")]
     private static partial Regex PlaceholderRegex();
 
-    /// <summary>循环块 {{#each Model.Columns}}…{{/each}}（非贪婪，支持内部再次包含占位符）</summary>
-    [GeneratedRegex(@"\{\{#each\s+([^}]+)\}\}(.*?)\{\{/each\}\}", RegexOptions.Singleline)]
-    private static partial Regex EachRegex();
+    /// <summary>循环/条件块开始 {{#each Path}} / {{#if Path}} / {{#unless Path}}</summary>
+    [GeneratedRegex(@"\{\{#(each|if|unless)\s+([^}]+)\}\}")]
+    private static partial Regex BlockOpenRegex();
+
+    /// <summary>块结束 {{/each}} / {{/if}} / {{/unless}}</summary>
+    [GeneratedRegex(@"\{\{/(each|if|unless)\}\}")]
+    private static partial Regex BlockCloseRegex();
 }
