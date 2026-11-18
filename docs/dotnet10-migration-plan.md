@@ -197,6 +197,11 @@ RuoYi.Net/
 > `POST /workflow/event/timer/scan` 扫描到期行、`POST /workflow/event/message/{eventName}` 投递消息，
 > 均经引擎 `FireEventAsync` 以 system 身份留痕并继续流转；`GET /workflow/event/wait/list` 查询等待记录。
 > 上游此快照的 `flow_event_wait` 仅有表结构、无 Java 实现，上述语义按表注释与 BPMN 约定推定（已在此注明）。
+> ⑭ 收尾补齐：① `getTask` 详情补全 `buttonList`（节点 ext 的 ButtonPermissionEnum）、`varList`（VariablesEnum，
+> key=value）、`copyList`（node_config 未启用时为空）、`applyNode` 标记，并按源 `checkTaskReadAccess`
+> 加读权限（管理员/发起人/当前办理人）；② `POST /workflow/task/backProcess` 驳回到申请人（当前已在申请人节点则拒绝）；
+> ③ 新增 `db/seeds/workflow_dict_mysql.sql`（wf_business_status / wf_task_status 本端语义化取值 + leave_type）
+> 与 `db/seeds/workflow_demo_leave_mysql.sql`（demo_leave 演示流程，可直接跑通请假单闭环）。
 > ⑬ 收口三件：① 定时事件扫描已注册为 JobWorker 作业 `workflowEventTimer`（`[JobExecutor]` + `Scheduling:Jobs`
 > 30 秒间隔，多实例按 status+next_trigger_at 抢占式扫描）；② `PUT /workflow/task/updateAssignee/{userId}`
 > 批量改派（清空原办理人 + 重建 type=1 权限）；③ `POST /workflow/task/urgeTask` 催办，经契约端口
