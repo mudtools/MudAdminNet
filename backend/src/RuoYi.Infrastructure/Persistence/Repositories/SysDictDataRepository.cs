@@ -9,11 +9,10 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>
 /// 字典数据仓储实现（对应源 SysDictDataMapper + 字典类型服务的子表联动）。
-/// 约束与 SysConfigRepository 一致：事务经 <see cref="DbSession"/> 显式传递（IDbTransaction 重载，
-/// 不依赖线程本地）；sys_dict_data 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
+/// 约束与 SysConfigRepository 一致：事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；sys_dict_data 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
 /// 无数据权限（源端字典列表无 @DataPermission）。
 /// </summary>
-public sealed class SysDictDataRepository(IFreeSql fsql, DbSession session, IUnitOfWork unitOfWork) : ISysDictDataRepository
+public sealed class SysDictDataRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : ISysDictDataRepository
 {
     public async Task<SysDictData?> GetAsync(long dictCode, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.DictCode == dictCode).FirstAsync(ct);
@@ -91,14 +90,14 @@ public sealed class SysDictDataRepository(IFreeSql fsql, DbSession session, IUni
     }
 
     private IInsert<SysDictData> Insert(SysDictData entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<SysDictData> Update()
-        => session.Transaction is null ? fsql.Update<SysDictData>() : session.Transaction.Update<SysDictData>();
+        => fsql.Update<SysDictData>();
 
     private IDelete<SysDictData> Delete()
-        => session.Transaction is null ? fsql.Delete<SysDictData>() : session.Transaction.Delete<SysDictData>();
+        => fsql.Delete<SysDictData>();
 
     private ISelect<SysDictData> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysDictData>() : session.Transaction.Select<SysDictData>();
+        => fsql.Select<SysDictData>();
 }

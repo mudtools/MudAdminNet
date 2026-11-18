@@ -28,9 +28,9 @@ public class DependencyTests
     /// 删除宿主模块引用后解决方案与门禁仍编译全绿，故门禁不得硬依赖任何模块；
     /// 模块被裁剪且产物清除后，发现集为空，模块门禁自动退化为仅守核心。
     /// </summary>
-    private static readonly Assembly[] ModuleAssemblies = DiscoverModules();
+    internal static readonly Assembly[] ModuleAssemblies = DiscoverModules();
 
-    private static Assembly[] DiscoverModules()
+    internal static Assembly[] DiscoverModules()
     {
         // bin/Debug/net10.0/ 向上 5 级 = backend/
         var backendRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));

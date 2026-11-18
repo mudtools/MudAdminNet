@@ -10,6 +10,13 @@ using RuoYi.Modules.Demo;
 // Quartz 调度器/执行器/自研语义（重试/广播/分片/MapReduce）在此装配（docs §5.7）。
 var builder = Host.CreateApplicationBuilder(args);
 
+// 容器门禁：与 Api 对齐（构建期全量校验 + 作用域校验，transaction-refactor-plan §3.2）
+builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
+{
+    ValidateScopes = true,
+    ValidateOnBuild = true
+}));
+
 builder.Services.AddRuoYiApplication();
 builder.Services.AddMediator(options =>
 {

@@ -66,7 +66,8 @@ public class DiSmokeTests
     public void 模块实体映射应经贡献点生效()
     {
         var app = BuildHost();
-        var fsql = app.Services.GetRequiredService<IFreeSql>();
+        using var scope = app.Services.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         var table = fsql.CodeFirst.GetTableByEntity(typeof(TestDemo));
         Assert.NotNull(table);

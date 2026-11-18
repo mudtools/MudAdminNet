@@ -8,7 +8,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 日志仓储实现（sys_oper_log / sys_login_info 的删除与清空）。
 /// 写入侧由通知消费者负责；此处只服务运维清理，不涉及业务事务编排。
 /// </summary>
-public sealed class SysLogRepository(IFreeSql fsql, DbSession session) : ISysLogRepository
+public sealed class SysLogRepository(IFreeSql fsql) : ISysLogRepository
 {
     public async Task<int> DeleteOperLogsAsync(IReadOnlyCollection<long> operIds, CancellationToken ct = default)
     {
@@ -39,8 +39,8 @@ public sealed class SysLogRepository(IFreeSql fsql, DbSession session) : ISysLog
         => await LoginInfoDelete().Where(a => a.InfoId > 0).ExecuteAffrowsAsync(ct);
 
     private IDelete<SysOperLog> OperLogDelete()
-        => session.Transaction is null ? fsql.Delete<SysOperLog>() : session.Transaction.Delete<SysOperLog>();
+        => fsql.Delete<SysOperLog>();
 
     private IDelete<SysLoginInfo> LoginInfoDelete()
-        => session.Transaction is null ? fsql.Delete<SysLoginInfo>() : session.Transaction.Delete<SysLoginInfo>();
+        => fsql.Delete<SysLoginInfo>();
 }

@@ -12,9 +12,11 @@
     <ProjectReference Include="..\RuoYi.Application\RuoYi.Application.csproj" />
   </ItemGroup>
 
-  <!-- 数据访问：FreeSql 多数据库（不装 FreeSql.Repository：仓储按聚合自定义实现） -->
+  <!-- 数据访问：FreeSql 多数据库 + DbContext 包（仅用 UnitOfWorkManager 事务引擎；
+       不装 FreeSql.Repository：仓储按聚合自定义实现，不用泛型仓储） -->
   <ItemGroup>
     <PackageReference Include="FreeSql" />
+    <PackageReference Include="FreeSql.DbContext" />
     <PackageReference Include="FreeSql.Provider.MySql" />
     <PackageReference Include="FreeSql.Provider.SqlServer" />
     <PackageReference Include="FreeSql.Provider.PostgreSQL" />

@@ -94,8 +94,7 @@ public static class InfrastructureExtensions
         services.AddScoped<IExcelExporter, Excel.ExcelExporter>();
         services.AddSingleton<IExcelImporter, Excel.ExcelImporter>();
 
-        // 7) 持久化端口：会话（事务承载）+ 工作单元 + 按聚合仓储
-        services.AddScoped<DbSession>();
+        // 7) 持久化端口：工作单元 + 按聚合仓储（事务引擎 UnitOfWorkManager 与 Scoped IFreeSql 代理由 AddRuoYiFreeSql 注册）
         services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();
         services.AddScoped<ISysConfigRepository, SysConfigRepository>();
         services.AddScoped<ISysDictTypeRepository, SysDictTypeRepository>();

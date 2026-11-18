@@ -11,7 +11,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 菜单仓储实现（对应源 SysMenuMapper）：sys_menu 无 del_flag（物理删除）。
 /// 角色授权关联（sys_role_menu）的级联清理由用例显式调用 <see cref="DeleteRoleLinksAsync"/>。
 /// </summary>
-public sealed class SysMenuRepository(IFreeSql fsql, DbSession session, IUnitOfWork unitOfWork) : ISysMenuRepository
+public sealed class SysMenuRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : ISysMenuRepository
 {
     public async Task<SysMenu?> GetAsync(long menuId, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.MenuId == menuId).FirstAsync(ct);
@@ -94,21 +94,19 @@ public sealed class SysMenuRepository(IFreeSql fsql, DbSession session, IUnitOfW
             return 0;
         }
 
-        var delete = session.Transaction is null
-            ? fsql.Delete<SysRoleMenu>()
-            : session.Transaction.Delete<SysRoleMenu>();
+        var delete = fsql.Delete<SysRoleMenu>();
         return await delete.Where(a => idArray.Contains(a.MenuId)).ExecuteAffrowsAsync(ct);
     }
 
     private IInsert<SysMenu> Insert(SysMenu entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<SysMenu> Update()
-        => session.Transaction is null ? fsql.Update<SysMenu>() : session.Transaction.Update<SysMenu>();
+        => fsql.Update<SysMenu>();
 
     private IDelete<SysMenu> Delete()
-        => session.Transaction is null ? fsql.Delete<SysMenu>() : session.Transaction.Delete<SysMenu>();
+        => fsql.Delete<SysMenu>();
 
     private ISelect<SysMenu> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysMenu>() : session.Transaction.Select<SysMenu>();
+        => fsql.Select<SysMenu>();
 }

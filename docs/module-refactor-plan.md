@@ -57,7 +57,7 @@
 - 模块 **禁止** 引用：`RuoYi.Domain`、`RuoYi.Application`、`RuoYi.Api`、其他模块。
   ——系统聚合与系统用例对模块**编译期不可见**，跨模块隔离由构造保证，而非约定。
 - 核心程序集 **禁止** 引用任何 `RuoYi.Modules.*`（宿主除外，宿主是组合根）。
-- 模块引用 Infrastructure 是**有意决策**：模块是最外层叶子，需要 `DbSession`/`RuoYiJob` 等适配基件；
+- 模块引用 Infrastructure 是**有意决策**：模块是最外层叶子，需要 `RuoYiJob` 等适配基件；
   分层门禁守的是核心程序集之间的方向，不禁止叶子向下取用适配器。
 
 ## 3. 设计规则
@@ -277,7 +277,7 @@ modules/RuoYi.Modules.Project/
 │   ├── XxxValidators.cs              # FluentValidation（模块装配扩展中注册）
 │   └── Ports/IXxxRepository.cs       # 仓储端口（聚合语义 + CAS 乐观锁）
 ├── Persistence/
-│   ├── XxxRepository.cs              # DbSession + IUnitOfWork.Track；数据权限叠加
+│   ├── XxxRepository.cs              # IFreeSql + IUnitOfWork.Track；数据权限叠加
 │   └── ProjectEntityMappings.cs      # IEntityMappingContributor，显式表/列/主键
 ├── ReadModels/XxxQueryHandlers.cs    # IQueryHandler 实现，FreeSql ISelect → DTO 直出
 ├── Notifications/XxxEventHandler.cs  # 每个领域事件一个消费者

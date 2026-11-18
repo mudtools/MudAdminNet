@@ -100,7 +100,8 @@ Handler → aggregate.ChangeValue() → Raise(DomainEvent)
 
 - 新增 `ITransactionalCommand` 标记（Application/Behaviors），**只有标记的命令**才 `Begin/Commit`；
   `LoginCommand`/`LogoutCommand` 不再占用数据库连接。
-- 约束：事务内只允许通过仓储（`DbSession`）访问数据库；直接 `IFreeSql` 仅限读侧与通知消费者。
+- 约束：事务经管道开启、Scoped `IFreeSql` 代理自动传播；仓储/读侧 CRUD 无事务分流
+  （传播规则见 transaction-refactor-plan §3.3）。
 
 ## 5. 其余 P1
 

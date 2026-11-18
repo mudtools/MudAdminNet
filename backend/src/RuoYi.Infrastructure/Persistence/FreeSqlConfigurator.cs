@@ -8,14 +8,22 @@ using RuoYi.Infrastructure.Persistence.EntityMappings;
 namespace RuoYi.Infrastructure.Persistence;
 
 /// <summary>
-/// FreeSql 基础设施装配（docs §5.2，适配 FreeSql 3.5.311）：
-/// 单例 IFreeSql + **显式实体映射**（EntityMappings：表名/列名/长度/可空/主键全部声明并自检）
-/// + del_flag 全局过滤器 + 审计自动填充（Aop.AuditValue）+ 雪花主键 + 多数据源注册点 + postBuild 钩子（加密 AOP）。
+/// FreeSql 基础设施装配（docs §5.2 + transaction-refactor-plan §3.2，适配 FreeSql 3.5.311）：
+/// keyed 原始单例（FreeSqlRawKey，白名单消费）+ Scoped UnitOfWorkManager 事务引擎
+/// + 默认 Scoped IFreeSql = uowm.Orm 代理（有事务自动加入，无事务等价默认连接）
+/// + **显式实体映射**（EntityMappings：表名/列名/长度/可空/主键全部声明并自检）
+/// + del_flag 全局过滤器 + 审计自动填充（Aop.AuditValue）+ 雪花主键 + postBuild 钩子（加密 AOP）。
 /// 说明：不再使用 UseNameConvert 的隐式蛇形转换——命名完全由映射声明，避免"约定推断"造成的
-/// 表/列错配在运行期才暴露。
+/// 表/列错配在运行期才暴露。Aop/GlobalFilter/CodeFirst 经代理透传原始实例，横切不受事务环境影响。
 /// </summary>
 public static class FreeSqlConfigurator
 {
+    /// <summary>
+    /// 原始单例的 keyed 键：仅供白名单消费者（如 TranslationService，Singleton 后台翻译）
+    /// 显式绕过事务环境使用；业务代码一律注入默认 Scoped IFreeSql（ArchTests 门禁约束）。
+    /// </summary>
+    public const string FreeSqlRawKey = "fsql-raw";
+
     public static IServiceCollection AddRuoYiFreeSql(this IServiceCollection services, Action<FreeSqlOptions>? configure = null,
         Action<IFreeSql, IServiceProvider>? postBuild = null, Assembly[]? moduleAssemblies = null)
     {
@@ -23,7 +31,7 @@ public static class FreeSqlConfigurator
         configure?.Invoke(options);
 
         // 延迟构建（首个使用者触发）：确保 postBuild（如加密字段 AOP）可解析容器内全部已注册服务
-        services.AddSingleton<IFreeSql>(sp =>
+        services.AddKeyedSingleton<IFreeSql>(FreeSqlRawKey, (sp, _) =>
         {
             var dataType = options.Provider.ToLowerInvariant() switch
             {
@@ -58,6 +66,14 @@ public static class FreeSqlConfigurator
 
             return fsql;
         });
+
+        // 事务引擎（Scoped）：必须从 keyed 原始实例构建——解析默认 IFreeSql 会形成循环依赖
+        services.AddScoped<UnitOfWorkManager>(sp =>
+            new UnitOfWorkManager(sp.GetRequiredKeyedService<IFreeSql>(FreeSqlRawKey)));
+
+        // 默认 IFreeSql（Scoped）= uowm.Orm 代理：CRUD 逐次解析当前工作单元事务（异步安全）；
+        // 无事务时等价默认连接。业务仓储/读侧只注入它，事务边界由 Mediator 管道统一开启。
+        services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Orm);
 
         // 注意：不注册泛型仓储。仓储按聚合在 Domain 定义端口、Infrastructure 实现（方案 B），
         // 泛型仓储会把 ORM 类型重新引到应用层，且无法覆盖真实用例。

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Caching.Memory;
 
+using Microsoft.Extensions.DependencyInjection;
 using RuoYi.Api.Contracts.Translation;
+using RuoYi.Infrastructure.Persistence;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Translation;
@@ -16,7 +18,8 @@ public sealed class TranslationService : ITranslationService
     private readonly IFreeSql _fsql;
     private readonly IMemoryCache _cache;
 
-    public TranslationService(IFreeSql fsql, IMemoryCache cache)
+    // Singleton 后台翻译：显式取 keyed 原始实例，绕过请求级事务环境（白名单唯一消费者，ArchTests 门禁）
+    public TranslationService([FromKeyedServices(FreeSqlConfigurator.FreeSqlRawKey)] IFreeSql fsql, IMemoryCache cache)
     {
         _fsql = fsql;
         _cache = cache;

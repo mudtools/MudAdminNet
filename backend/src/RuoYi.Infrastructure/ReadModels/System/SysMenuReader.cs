@@ -1,7 +1,6 @@
 using FreeSql;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Infrastructure.ReadModels.System;
@@ -10,7 +9,7 @@ namespace RuoYi.Infrastructure.ReadModels.System;
 /// 菜单读侧实现：写用例的存在性/冲突判定 + 角色菜单勾选集合。
 /// 与源端一致：均为无数据权限的普通查询（菜单表不参与数据范围过滤）。
 /// </summary>
-public sealed class SysMenuReader(IFreeSql fsql, DbSession session) : ISysMenuReader
+public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
 {
     public async Task<long> CountChildrenAsync(long menuId, CancellationToken ct = default)
         => await Select().Where(a => a.ParentId == menuId).CountAsync(ct);
@@ -31,9 +30,7 @@ public sealed class SysMenuReader(IFreeSql fsql, DbSession session) : ISysMenuRe
 
     public async Task<bool> ExistsRoleAssignmentAsync(long menuId, CancellationToken ct = default)
     {
-        var select = session.Transaction is null
-            ? fsql.Select<SysRoleMenu>()
-            : session.Transaction.Select<SysRoleMenu>();
+        var select = fsql.Select<SysRoleMenu>();
         return await select.Where(a => a.MenuId == menuId).AnyAsync(ct);
     }
 
@@ -55,9 +52,7 @@ public sealed class SysMenuReader(IFreeSql fsql, DbSession session) : ISysMenuRe
             return [];
         }
 
-        var linkSelect = session.Transaction is null
-            ? fsql.Select<SysRoleMenu>()
-            : session.Transaction.Select<SysRoleMenu>();
+        var linkSelect = fsql.Select<SysRoleMenu>();
         var menuIds = await linkSelect.Where(a => a.RoleId == roleId).ToListAsync(a => a.MenuId, ct);
         if (menuIds.Count == 0)
         {
@@ -77,5 +72,5 @@ public sealed class SysMenuReader(IFreeSql fsql, DbSession session) : ISysMenuRe
     }
 
     private ISelect<SysMenu> Select()
-        => session.Transaction is null ? fsql.Select<SysMenu>() : session.Transaction.Select<SysMenu>();
+        => fsql.Select<SysMenu>();
 }

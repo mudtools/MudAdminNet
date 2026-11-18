@@ -12,11 +12,10 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>
 /// 角色仓储实现（对应源 SysRoleMapper；数据权限列 create_dept + create_by）。
-/// 关联表（sys_role_menu / sys_role_dept）随角色聚合维护，事务经 <see cref="DbSession"/> 显式传递。
+/// 关联表（sys_role_menu / sys_role_dept）随角色聚合维护，事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递。
 /// </summary>
 public sealed class SysRoleRepository(
     IFreeSql fsql,
-    DbSession session,
     ICurrentUser currentUser,
     IDataScopeService dataScope,
     IUnitOfWork unitOfWork) : ISysRoleRepository
@@ -133,7 +132,7 @@ public sealed class SysRoleRepository(
             return;
         }
 
-        var insert = session.Transaction is null ? fsql.Insert(rows) : session.Transaction.Insert(rows);
+        var insert = fsql.Insert(rows);
         await insert.ExecuteAffrowsAsync(ct);
     }
 
@@ -154,7 +153,7 @@ public sealed class SysRoleRepository(
             return;
         }
 
-        var insert = session.Transaction is null ? fsql.Insert(rows) : session.Transaction.Insert(rows);
+        var insert = fsql.Insert(rows);
         await insert.ExecuteAffrowsAsync(ct);
     }
 
@@ -172,9 +171,7 @@ public sealed class SysRoleRepository(
             return;
         }
 
-        var delete = session.Transaction is null
-            ? fsql.Delete<SysRoleMenu>()
-            : session.Transaction.Delete<SysRoleMenu>();
+        var delete = fsql.Delete<SysRoleMenu>();
         await delete.Where(a => idArray.Contains(a.RoleId)).ExecuteAffrowsAsync(ct);
     }
 
@@ -186,9 +183,7 @@ public sealed class SysRoleRepository(
             return;
         }
 
-        var delete = session.Transaction is null
-            ? fsql.Delete<SysRoleDept>()
-            : session.Transaction.Delete<SysRoleDept>();
+        var delete = fsql.Delete<SysRoleDept>();
         await delete.Where(a => idArray.Contains(a.RoleId)).ExecuteAffrowsAsync(ct);
     }
 
@@ -197,17 +192,17 @@ public sealed class SysRoleRepository(
             a => a.CreateDept, a => a.CreateBy, PermissionKey, ct);
 
     private IInsert<SysRole> Insert(SysRole entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<SysRole> Update()
-        => session.Transaction is null ? fsql.Update<SysRole>() : session.Transaction.Update<SysRole>();
+        => fsql.Update<SysRole>();
 
     private ISelect<SysRole> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysRole>() : session.Transaction.Select<SysRole>();
+        => fsql.Select<SysRole>();
 
     private ISelect<SysRoleMenu> ScopedSelectMenu()
-        => session.Transaction is null ? fsql.Select<SysRoleMenu>() : session.Transaction.Select<SysRoleMenu>();
+        => fsql.Select<SysRoleMenu>();
 
     private ISelect<SysRoleDept> ScopedSelectDept()
-        => session.Transaction is null ? fsql.Select<SysRoleDept>() : session.Transaction.Select<SysRoleDept>();
+        => fsql.Select<SysRoleDept>();
 }

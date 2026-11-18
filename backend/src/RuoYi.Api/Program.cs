@@ -21,6 +21,14 @@ using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：
+//    Scoped IFreeSql/UnitOfWorkManager 不得被 Singleton 俘获）——
+builder.Host.UseDefaultServiceProvider((_, options) =>
+{
+    options.ValidateScopes = true;
+    options.ValidateOnBuild = true;
+});
+
 // —— 日志：Serilog（源端 logback；结构化 + 文件滚动）——
 builder.Host.UseSerilog((context, services, cfg) => cfg
     .ReadFrom.Configuration(context.Configuration)

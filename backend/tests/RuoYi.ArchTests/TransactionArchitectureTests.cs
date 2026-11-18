@@ -1,0 +1,144 @@
+using System.Data;
+using System.Reflection;
+
+using FreeSql;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using RuoYi.Infrastructure.Persistence;
+using RuoYi.Infrastructure.Serialization.Translation;
+
+namespace RuoYi.ArchTests;
+
+/// <summary>
+/// 事务机制架构门禁（transaction-refactor-plan §4.1）：
+/// 1) keyed 原始 IFreeSql 白名单（仅 TranslationService）；
+/// 2) Persistence 签名禁 DbTransaction/IDbTransaction（事务细节收敛进官方引擎）；
+/// 3) 全部 RuoYi.* 程序集禁泛型仓储与 DbContext 编程模型（含签名/字段/基类）。
+/// </summary>
+public class TransactionArchitectureTests
+{
+    private static readonly Assembly[] AllAssemblies =
+    [
+        typeof(RuoYi.Api.Contracts.Dtos.LoginVo).Assembly,
+        typeof(RuoYi.Application.ApplicationExtensions).Assembly,
+        typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly,
+        typeof(RuoYi.Domain.System.SysUser).Assembly,
+        typeof(RuoYi.SharedKernel.Domain.R<>).Assembly,
+        typeof(RuoYi.Api.Controllers.AuthController).Assembly,
+        Assembly.Load("RuoYi.JobWorker"),
+        .. DependencyTests.ModuleAssemblies
+    ];
+
+    /// <summary>keyed 原始实例白名单：构造参数标注 [FromKeyedServices(FreeSqlRawKey)] 的类型仅允许 TranslationService</summary>
+    [Fact]
+    public void keyed原始实例仅允许白名单消费者()
+    {
+        var offenders = AllAssemblies
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t.IsClass && !t.IsAbstract)
+            .Where(t => t.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .Any(c => c.GetParameters().Any(p => p.ParameterType == typeof(IFreeSql)
+                    && p.GetCustomAttribute<FromKeyedServicesAttribute>() is { } attr
+                    && Equals(attr.Key, FreeSqlConfigurator.FreeSqlRawKey))))
+            .Where(t => t != typeof(TranslationService))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    /// <summary>Persistence 命名空间（核心 + 模块 + 契约端口）的方法/构造签名不得出现 DbTransaction/IDbTransaction</summary>
+    [Fact]
+    public void 持久化签名不得出现DbTransaction()
+    {
+        var offending = PersistenceTypes()
+            .Where(t => t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+                                     | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Any(m => MentionsDbTransaction(m.ReturnType)
+                          || m.GetParameters().Any(p => MentionsDbTransaction(p.ParameterType)))
+                || t.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                    .Any(c => c.GetParameters().Any(p => MentionsDbTransaction(p.ParameterType))))
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offending);
+    }
+
+    /// <summary>全部 RuoYi.* 程序集不得依赖泛型仓储（IBaseRepository/BaseRepository）与 DbContext 编程模型</summary>
+    [Fact]
+    public void 全部程序集不得依赖泛型仓储与DbContext编程模型()
+    {
+        var offenders = new List<string>();
+        foreach (var assembly in AllAssemblies)
+        {
+            foreach (var type in assembly.GetTypes())
+            {
+                var signatures = new List<Type>();
+                if (type.BaseType is not null)
+                {
+                    signatures.Add(type.BaseType);
+                }
+                signatures.AddRange(type.GetInterfaces());
+                signatures.AddRange(type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
+                                                    | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                    .SelectMany(m => new[] { m.ReturnType }.Concat(m.GetParameters().Select(p => p.ParameterType))));
+                signatures.AddRange(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                    .SelectMany(c => c.GetParameters().Select(p => p.ParameterType)));
+                signatures.AddRange(type.GetFields(BindingFlags.Public | BindingFlags.NonPublic
+                                                   | BindingFlags.Instance | BindingFlags.Static)
+                    .Select(f => f.FieldType));
+                signatures.AddRange(type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic
+                                                       | BindingFlags.Instance | BindingFlags.Static)
+                    .Select(p => p.PropertyType));
+
+                if (signatures.Any(ForbiddenOrmType))
+                {
+                    offenders.Add($"{assembly.GetName().Name}: {type.FullName}");
+                }
+            }
+        }
+
+        Assert.Empty(offenders);
+    }
+
+    private static IEnumerable<Type> PersistenceTypes()
+        => AllAssemblies.SelectMany(a => a.GetTypes())
+            .Where(t => t.Namespace is not null
+                        && (t.Namespace.StartsWith("RuoYi.Infrastructure.Persistence", StringComparison.Ordinal)
+                            || t.Namespace.Contains(".Persistence", StringComparison.Ordinal)));
+
+    private static bool MentionsDbTransaction(Type type)
+    {
+        type = UnwrapAsync(type);
+        if (type.IsGenericType)
+        {
+            return type.GetGenericArguments().Any(MentionsDbTransaction);
+        }
+        return typeof(IDbTransaction).IsAssignableFrom(type);
+    }
+
+    private static bool ForbiddenOrmType(Type type)
+    {
+        type = UnwrapAsync(type);
+        if (type.IsGenericType && !type.IsGenericTypeDefinition)
+        {
+            return ForbiddenOrmType(type.GetGenericTypeDefinition())
+                   || type.GetGenericArguments().Any(ForbiddenOrmType);
+        }
+        if (type.Namespace == "FreeSql.DbContext")
+        {
+            return true;
+        }
+        // UnitOfWorkManager/FreeSql.IUnitOfWork/Propagation 属官方事务引擎（FreeSql 命名空间），放行；
+        // 禁的是泛型仓储与 DbContext 编程模型本身。
+        return type.Namespace == "FreeSql"
+               && type.Name is "IBaseRepository" or "BaseRepository" or "DbContext" or "DbContextScopedFreeSql";
+    }
+
+    private static Type UnwrapAsync(Type type)
+        => type.IsGenericType
+           && (type.GetGenericTypeDefinition() == typeof(Task<>) || type.GetGenericTypeDefinition() == typeof(ValueTask<>))
+            ? type.GetGenericArguments()[0]
+            : type;
+}

@@ -8,7 +8,7 @@ using RuoYi.Domain.System;
 namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>通知公告仓储实现（对应源 SysNoticeMapper；sys_notice 无 del_flag，物理删除）</summary>
-public sealed class SysNoticeRepository(IFreeSql fsql, DbSession session, IUnitOfWork unitOfWork)
+public sealed class SysNoticeRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
     : ISysNoticeRepository
 {
     public async Task<SysNotice?> GetAsync(long noticeId, CancellationToken ct = default)
@@ -52,14 +52,14 @@ public sealed class SysNoticeRepository(IFreeSql fsql, DbSession session, IUnitO
     }
 
     private IInsert<SysNotice> Insert(SysNotice entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<SysNotice> Update()
-        => session.Transaction is null ? fsql.Update<SysNotice>() : session.Transaction.Update<SysNotice>();
+        => fsql.Update<SysNotice>();
 
     private IDelete<SysNotice> Delete()
-        => session.Transaction is null ? fsql.Delete<SysNotice>() : session.Transaction.Delete<SysNotice>();
+        => fsql.Delete<SysNotice>();
 
     private ISelect<SysNotice> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysNotice>() : session.Transaction.Select<SysNotice>();
+        => fsql.Select<SysNotice>();
 }
