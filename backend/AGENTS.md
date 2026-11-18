@@ -79,7 +79,7 @@ dotnet run --project workers/RuoYi.JobWorker
   Caching（ICacheStore/IDistributedLock/IAtomicScript）、Context（ICurrentUser/IClientInfo）、Translation、
   Security（IPasswordVerifier/IDataScopeService）、Auth、Persistence（IUnitOfWork）、Excel（IExcelExporter/IExcelImporter）、
   Notifications（IEmailSender/ISmsSender/IRateLimiter）、Commands（ITransactionalCommand）、Scheduling（编写抽象）均在 Contracts；
-  IDataEncryptService/IDataEncryptRouter/ILoginUserBuilder 留 Infrastructure。
+  EncryptorManager（字段加解密）/ILoginUserBuilder 留 Infrastructure。
 - 分页契约在 Contracts/Querying；排序列经 `Infrastructure.ReadModels.OrderByMapper` 按实体属性白名单校验，禁止前端字符串直接当列名。
 
 ## 持久化

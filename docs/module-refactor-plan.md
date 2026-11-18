@@ -84,7 +84,7 @@
 | IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/ | 模块导出导入同权使用 |
 | IEmailSender / ISmsSender / IRateLimiter | Application/Common/Ports | Contracts/Notifications/ | 同上 |
 | ITransactionalCommand | Application/Behaviors | Contracts/Commands/ | 模块写命令必须标记，纯 marker |
-| IDataEncryptService / IDataEncryptRouter | Infrastructure/Serialization | **留** | 仅 EncryptFieldAop 内部消费 |
+| EncryptorManager / IEncryptor | Infrastructure/Serialization | **留** | 仅 EncryptFieldAop 内部消费 |
 | ILoginUserBuilder | Infrastructure/Identity | **留** | 仅 Identity 内部消费 |
 
 `ITransactionalCommand` 迁出后，`TransactionPipelineBehavior`（留在 Application）改引用 Contracts——

@@ -9,6 +9,7 @@ using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Storage;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.UnitTests;
 

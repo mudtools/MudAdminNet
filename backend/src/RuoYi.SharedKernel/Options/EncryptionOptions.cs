@@ -1,0 +1,50 @@
+using RuoYi.SharedKernel.Attributes;
+
+namespace RuoYi.SharedKernel.Options;
+
+/// <summary>
+/// 字段加解密配置（对应源 mybatis-encryptor 配置段）。
+/// 默认关闭：与源一致（mybatis-encryptor.enable=false），未开启时不挂载 AOP，[EncryptField] 不产生任何行为。
+/// </summary>
+public sealed class EncryptionOptions
+{
+    /// <summary>是否启用字段加解密（源 mybatis-encryptor.enable）</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>默认算法（字段未指定或 Default 时使用；源默认 BASE64）</summary>
+    public EncryptAlgorithm Algorithm { get; set; } = EncryptAlgorithm.Base64;
+
+    /// <summary>默认密文编码（源默认 BASE64）</summary>
+    public EncryptEncode Encode { get; set; } = EncryptEncode.Base64;
+
+    /// <summary>默认对称秘钥（AES/SM4）</summary>
+    public string? Password { get; set; }
+
+    /// <summary>默认公钥（RSA/SM2）</summary>
+    public string? PublicKey { get; set; }
+
+    /// <summary>默认私钥（RSA/SM2）</summary>
+    public string? PrivateKey { get; set; }
+
+    /// <summary>校验默认配置完整性（对应源 validateEncryptorProperties）</summary>
+    public void Validate()
+    {
+        switch (Algorithm)
+        {
+            case EncryptAlgorithm.Aes:
+            case EncryptAlgorithm.Sm4:
+                if (string.IsNullOrWhiteSpace(Password))
+                {
+                    throw new InvalidOperationException("Encryption:Password 不能为空（默认算法 AES/SM4 需要秘钥）");
+                }
+                break;
+            case EncryptAlgorithm.Rsa:
+            case EncryptAlgorithm.Sm2:
+                if (string.IsNullOrWhiteSpace(PublicKey) || string.IsNullOrWhiteSpace(PrivateKey))
+                {
+                    throw new InvalidOperationException("Encryption:PublicKey 与 Encryption:PrivateKey 不能为空（默认算法 RSA/SM2 需要密钥对）");
+                }
+                break;
+        }
+    }
+}

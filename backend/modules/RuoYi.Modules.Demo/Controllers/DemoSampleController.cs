@@ -55,22 +55,22 @@ public sealed class DemoSensitiveController : ControllerBase
 public sealed class SensitiveSample
 {
     /// <summary>身份证（无条件脱敏）</summary>
-    [Sensitive(SensitiveType.IdCard)]
+    [Sensitive(SensitiveStrategy.IdCard)]
     public string? IdCard { get; set; }
 
     /// <summary>手机号（拥有 common 角色时免脱敏）</summary>
-    [Sensitive(SensitiveType.Mobile, RoleKey = "common")]
+    [Sensitive(SensitiveStrategy.Phone, RoleKey = ["common"])]
     public string? Phone { get; set; }
 
     /// <summary>地址（拥有 system:user:query 权限时免脱敏）</summary>
-    [Sensitive(SensitiveType.Address, Perms = "system:user:query")]
+    [Sensitive(SensitiveStrategy.Address, Perms = ["system:user:query"])]
     public string? Address { get; set; }
 
-    /// <summary>邮箱（common 角色或 system:user:query1 权限任一命中免脱敏）</summary>
-    [Sensitive(SensitiveType.Email, RoleKey = "common", Perms = "system:user:query1")]
+    /// <summary>邮箱（common 角色与 system:user:query1 权限须同时命中才免脱敏）</summary>
+    [Sensitive(SensitiveStrategy.Email, RoleKey = ["common"], Perms = ["system:user:query1"])]
     public string? Email { get; set; }
 
-    /// <summary>银行卡（common1 角色或 system:user:query 权限任一命中免脱敏）</summary>
-    [Sensitive(SensitiveType.BankCard, RoleKey = "common1", Perms = "system:user:query")]
+    /// <summary>银行卡（common1 角色与 system:user:query 权限须同时命中才免脱敏）</summary>
+    [Sensitive(SensitiveStrategy.BankCard, RoleKey = ["common1"], Perms = ["system:user:query"])]
     public string? BankCard { get; set; }
 }

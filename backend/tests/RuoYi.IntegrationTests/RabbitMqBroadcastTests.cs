@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.SharedKernel.Options;
 using Testcontainers.RabbitMq;
 using Xunit.Abstractions;
 

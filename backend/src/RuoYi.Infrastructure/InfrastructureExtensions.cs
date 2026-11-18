@@ -19,7 +19,6 @@ using RuoYi.Infrastructure.Persistence.Repositories;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.Infrastructure.Serialization.Encryption;
 using RuoYi.Infrastructure.Serialization.Translation;
-using RuoYi.SharedKernel.Attributes;
 
 using StackExchange.Redis;
 
@@ -37,10 +36,19 @@ public static class InfrastructureExtensions
     public static IServiceCollection AddRuoYiInfrastructure(this IServiceCollection services,
         IConfiguration configuration, Assembly[]? moduleAssemblies = null)
     {
-        // 1) FreeSql 数据访问（延迟构建；postBuild 挂载加密字段 AOP；模块程序集透传给实体映射贡献点）
+        // 0) 字段加密配置（对应源 mybatis-encryptor；默认关闭，开启时才挂载 AOP）
+        var encryption = configuration.GetSection("Encryption").Get<EncryptionOptions>() ?? new EncryptionOptions();
+        if (encryption.Enabled)
+        {
+            encryption.Validate();
+        }
+
+        // 1) FreeSql 数据访问（延迟构建；加密开启时 postBuild 挂载加密字段 AOP；模块程序集透传给实体映射贡献点）
         services.AddRuoYiFreeSql(
             o => configuration.GetSection("FreeSql").Bind(o),
-            (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<IDataEncryptRouter>()),
+            encryption.Enabled
+                ? (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<EncryptorManager>())
+                : null,
             moduleAssemblies);
 
         // 2) Redis：单一连接多路复用 + 三个语义端口（同一实例，避免多套连接/配置源）
@@ -130,12 +138,10 @@ public static class InfrastructureExtensions
         // 7.1) 通用字典服务（缓存优先读路径；缓存写/失效由字典 CRUD 用例负责）
         services.AddScoped<IDictService, Dictionaries.DictService>();
 
-        // 8) 序列化支撑：翻译服务（数据源）+ 字段加密
+        // 8) 序列化支撑：翻译服务（数据源）+ 字段加密管理器（按注解上下文解析加密器）
         services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));
         services.AddSingleton<ITranslationService, TranslationService>();
-        services.AddKeyedSingleton<IDataEncryptService, AesDataEncryptService>(EncryptAlgorithm.Aes);
-        services.AddKeyedSingleton<IDataEncryptService, Sm4DataEncryptService>(EncryptAlgorithm.Sm4);
-        services.AddSingleton<IDataEncryptRouter, DataEncryptRouter>();
+        services.AddSingleton<EncryptorManager>();
 
         // 9) 登录策略与用户装配
         services.Configure<AuthOptions>(configuration.GetSection("Auth"));

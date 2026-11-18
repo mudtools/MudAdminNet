@@ -18,22 +18,23 @@ public static class SensitiveModifier
     {
         foreach (var property in typeInfo.Properties)
         {
-            var attr = property.AttributeProvider?
+            var attribute = property.AttributeProvider?
                 .GetCustomAttributes(typeof(SensitiveAttribute), false)
                 .OfType<SensitiveAttribute>()
                 .FirstOrDefault();
-            if (attr is null || property.PropertyType != typeof(string))
+            if (attribute is null || property.PropertyType != typeof(string))
             {
                 continue;
             }
-            property.CustomConverter = new SensitiveConverter(attr);
+            property.CustomConverter = new SensitiveConverter(attribute);
         }
     }
 }
 
 /// <summary>
 /// 字符串脱敏转换器（写入时脱敏，读取原样）。
-/// 支持 <see cref="SensitiveAttribute.Perms"/>：当前用户持有该权限（或超管）时输出原值（对应源 @Sensitive(perms)）。
+/// 免脱敏判定复刻源 SysSensitiveServiceImpl.isSensitive：
+/// 未登录一律脱敏；roleKey/perms 单一维度命中即免脱敏，两者同时声明须同时满足；超级管理员始终免脱敏。
 /// 转换器属进程级回调，只能读取契约层环境值 CurrentUserAmbient（受控例外）。
 /// </summary>
 public sealed class SensitiveConverter(SensitiveAttribute attribute) : JsonConverter<string>
@@ -42,30 +43,39 @@ public sealed class SensitiveConverter(SensitiveAttribute attribute) : JsonConve
         => reader.GetString();
 
     public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
-        => writer.WriteStringValue(ShouldMask() ? SensitiveMasker.Mask(value, attribute.Type, attribute.Pattern, attribute.Replacement) : value);
+    {
+        var masked = ShouldMask() ? SensitiveMasker.Mask(value, attribute.Strategy) : value;
+        if (masked is null)
+        {
+            // 源 CLEAR_TO_NULL 策略输出 null
+            writer.WriteNullValue();
+            return;
+        }
+        writer.WriteStringValue(masked);
+    }
 
     private bool ShouldMask()
     {
-        if (attribute.Perms is null && attribute.RoleKey is null)
-        {
-            return true;
-        }
-
         var user = CurrentUserAmbient.Current;
         if (user is null)
         {
             return true;
         }
-        if (user.IsSuperAdmin)
+
+        var roles = attribute.RoleKey;
+        var perms = attribute.Perms;
+        var roleExist = roles is { Length: > 0 };
+        var permExist = perms is { Length: > 0 };
+        if (roleExist || permExist)
         {
-            return false;
+            var roleAllowed = !roleExist || PermissionChecker.HasAnyRole(user.RolePermission, roles!);
+            var permAllowed = !permExist || PermissionChecker.HasAnyPermission(user.MenuPermission, perms!);
+            if (roleAllowed && permAllowed)
+            {
+                return false;
+            }
         }
 
-        // 源 SensitiveService：roleKey 或 perms 命中任一即免脱敏
-        var byRole = attribute.RoleKey is not null
-                     && PermissionChecker.HasAnyRole(user.RolePermission, [attribute.RoleKey]);
-        var byPerm = attribute.Perms is not null
-                     && PermissionChecker.HasAnyPermission(user.MenuPermission, [attribute.Perms]);
-        return !byRole && !byPerm;
+        return !user.IsSuperAdmin;
     }
 }

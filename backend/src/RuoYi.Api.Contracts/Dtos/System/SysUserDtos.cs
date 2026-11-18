@@ -26,11 +26,11 @@ public class SysUserVo
     public string? UserType { get; set; }
 
     /// <summary>用户邮箱（无 system:user:edit 权限时脱敏）</summary>
-    [Sensitive(SensitiveType.Email, Perms = "system:user:edit")]
+    [Sensitive(SensitiveStrategy.Email, Perms = ["system:user:edit"])]
     public string? Email { get; set; }
 
     /// <summary>手机号码（无 system:user:edit 权限时脱敏）</summary>
-    [Sensitive(SensitiveType.Mobile, Perms = "system:user:edit")]
+    [Sensitive(SensitiveStrategy.Phone, Perms = ["system:user:edit"])]
     public string? PhoneNumber { get; set; }
 
     /// <summary>用户性别（0男 1女 2未知）</summary>

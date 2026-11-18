@@ -50,7 +50,7 @@ public class TestDemoVo
     public string? DeptIdTag { get; set; }
 
     /// <summary>手机号（[Sensitive] 脱敏演示）</summary>
-    [Sensitive(SensitiveType.Mobile)]
+    [Sensitive(SensitiveStrategy.Phone)]
     public string? PhoneNumber { get; set; }
 }
 
