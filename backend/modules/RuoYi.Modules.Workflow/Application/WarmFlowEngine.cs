@@ -447,6 +447,31 @@ public sealed class WarmFlowEngine(
     }
 
     /// <summary>
+    /// 驳回到申请人（对应源 POST /workflow/task/backProcess）：以 REJECT 跳到申请人节点；
+    /// 当前已是申请人节点时拒绝。
+    /// </summary>
+    public async Task<bool> BackProcessAsync(long taskId, string? message, CancellationToken ct)
+    {
+        var task = await runtime.GetTaskAsync(taskId, ct)
+                   ?? throw new DomainException("任务不存在或已办理!");
+        var nodes = await definitions.GetNodesAsync(task.DefinitionId, ct);
+        var skips = await definitions.GetSkipsAsync(task.DefinitionId, ct);
+        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
+        if (string.Equals(applyNodeCode, task.NodeCode, StringComparison.Ordinal))
+        {
+            throw new DomainException("当前已是申请人节点，无法退回!");
+        }
+
+        return await CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = taskId,
+            SkipType = WorkflowSkipType.REJECT,
+            TargetNodeCode = applyNodeCode,
+            Message = message
+        }, ct);
+    }
+
+    /// <summary>
     /// 批量改派（对应源 FlwTaskServiceImpl.updateAssignee）：
     /// 删除任务现有办理人记录，按新用户重建 type=1 待办权限。
     /// </summary>

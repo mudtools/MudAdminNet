@@ -125,6 +125,12 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     public async Task<R<bool>> TaskOperation(long taskId, [FromBody] FlowTaskOperationBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskId, body), ct));
 
+    /// <summary>驳回到申请人（POST /workflow/task/backProcess）</summary>
+    [HttpPost("backProcess")]
+    [RepeatSubmit]
+    public async Task<R<bool>> BackProcess([FromBody] FlowBackProcessBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new BackProcessCommand(body), ct));
+
     /// <summary>批量改派（PUT /workflow/task/updateAssignee/{userId}）</summary>
     [HttpPut("updateAssignee/{userId}")]
     [RepeatSubmit]

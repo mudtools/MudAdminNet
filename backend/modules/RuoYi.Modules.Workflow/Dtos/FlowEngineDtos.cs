@@ -87,6 +87,19 @@ public class FlowTaskOperationBo
     public string? Message { get; set; }
 }
 
+/// <summary>驳回到申请人人参（对应源 FlowBackProcessBo；目标节点固定为申请人节点）</summary>
+public class FlowBackProcessBo
+{
+    /// <summary>任务 id</summary>
+    public long? TaskId { get; set; }
+
+    /// <summary>目标节点编码（保留字段，服务端固定取申请人节点）</summary>
+    public string? NodeCode { get; set; }
+
+    /// <summary>退回意见</summary>
+    public string? Message { get; set; }
+}
+
 /// <summary>催办入参（对应源 FlowUrgeTaskBo）</summary>
 public class FlowUrgeTaskBo
 {

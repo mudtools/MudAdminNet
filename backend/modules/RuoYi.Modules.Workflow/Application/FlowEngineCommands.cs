@@ -33,6 +33,9 @@ public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<b
 public sealed record FlowTaskOperationCommand(long TaskId, FlowTaskOperationBo Body)
     : ICommand<bool>, ITransactionalCommand;
 
+/// <summary>驳回到申请人（对应源 POST /workflow/task/backProcess）</summary>
+public sealed record BackProcessCommand(FlowBackProcessBo Body) : ICommand<bool>, ITransactionalCommand;
+
 /// <summary>批量改派（对应源 PUT /workflow/task/updateAssignee/{userId}）</summary>
 public sealed record UpdateTaskAssigneeCommand(IReadOnlyList<long> TaskIdList, string UserId)
     : ICommand<bool>, ITransactionalCommand;
@@ -111,6 +114,19 @@ public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
                 await engine.ReduceSignatureAsync(command.TaskId, handlers, body.Message, ct),
             _ => throw new DomainException($"未知的任务操作类型[{body.Type}]")
         };
+    }
+}
+
+/// <summary>驳回到申请人 Handler</summary>
+public sealed class BackProcessCommandHandler(WarmFlowEngine engine) : ICommandHandler<BackProcessCommand, bool>
+{
+    public async ValueTask<bool> Handle(BackProcessCommand command, CancellationToken ct)
+    {
+        if (command.Body.TaskId is not { } taskId)
+        {
+            throw new DomainException("任务id不能为空");
+        }
+        return await engine.BackProcessAsync(taskId, command.Body.Message, ct);
     }
 }
 
