@@ -114,7 +114,8 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         {
             return;
         }
-        await fsql.Insert(tasks).ExecuteAffrowsAsync(ct);
+        // FreeSql 批量插入需具体集合类型（IReadOnlyList 会触发分片 SQL 生成的 NRE）
+        await fsql.Insert(tasks as List<FlowTask> ?? tasks.ToList()).ExecuteAffrowsAsync(ct);
     }
 
     public async Task<int> DeleteTasksAsync(IReadOnlyCollection<long> taskIds, CancellationToken ct = default)
@@ -152,7 +153,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         {
             return;
         }
-        await fsql.Insert(users).ExecuteAffrowsAsync(ct);
+        await fsql.Insert(users as List<FlowUser> ?? users.ToList()).ExecuteAffrowsAsync(ct);
     }
 
     public async Task<int> DeleteUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default)
@@ -176,7 +177,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         {
             return;
         }
-        await fsql.Insert(hisTasks).ExecuteAffrowsAsync(ct);
+        await fsql.Insert(hisTasks as List<FlowHisTask> ?? hisTasks.ToList()).ExecuteAffrowsAsync(ct);
     }
 
     public async Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, CancellationToken ct = default)

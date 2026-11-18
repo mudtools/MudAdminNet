@@ -135,7 +135,8 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRep
         {
             return;
         }
-        await fsql.Insert(nodes).ExecuteAffrowsAsync(ct);
+        // FreeSql 批量插入需具体集合类型（IReadOnlyList 会触发分片 SQL 生成的 NRE）
+        await fsql.Insert(nodes as List<FlowNode> ?? nodes.ToList()).ExecuteAffrowsAsync(ct);
     }
 
     public async Task AddSkipsAsync(IReadOnlyList<FlowSkip> skips, CancellationToken ct = default)
@@ -144,7 +145,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRep
         {
             return;
         }
-        await fsql.Insert(skips).ExecuteAffrowsAsync(ct);
+        await fsql.Insert(skips as List<FlowSkip> ?? skips.ToList()).ExecuteAffrowsAsync(ct);
     }
 
     public async Task<int> DeleteNodesAsync(long definitionId, CancellationToken ct = default)
