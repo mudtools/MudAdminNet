@@ -148,10 +148,43 @@ RuoYi.Net/
 > `query-def`（含分类树）、`query-flow-chart`（实例 def_json 快照 + 三原色/顶部文字）、
 > `handler-type/result/feedback/dict`（用户/角色/部门/岗位/SpEL 五页签，经新增 Contracts 只读端口
 > `ISystemDirectory` 读取系统目录）、`node-ext`、`listener-list`，以及 `/warm-flow-ui/config`。
-> 剩余切片：表单端点（`published-form`/`form-content`，需 flow_form 表）、任务表单执行
-> （`execute/load|hisLoad|handle`，依赖办理引擎）、流程图节点着色（ChartExt）、实例与任务办理语义
-> （`flow_task`/`flow_user` 映射 + 启动/办理/退回/转办/加减签/终止/撤销）、事件等待 `flow_event_wait`、
-> 业务扩展 `flow_instance_biz_ext` 与 `test_leave` 请假单（含提交发起）。
+> ⑤ 实例/任务**查询侧**已落地：`flow_task`/`flow_user`/`flow_instance_biz_ext` 映射补齐，
+> `/workflow/instance`（pageByRunning/pageByFinish/pageByCurrent/getInfo/flowHisTaskList/instanceVariable）与
+> `/workflow/task`（pageByTaskWait/pageByTaskFinish/pageByAllTaskWait/pageByAllTaskFinish/pageByTaskCopy/
+> getTask/currentTaskAllUser）端点齐备，含状态名/分类名/办理人姓名翻译与办理时长格式化。
+> 已记录的实现偏差：待办/已办不 join `flow_user` 以避免一人多角色造成重复行（"我的"先解析任务 id 集合），
+> 因此"全部待办"包含未落办理人行（引擎未写出）的历史数据。
+> ⑥ 办理写侧（引擎最小闭环）已落地：`/workflow/task/startWorkFlow|completeTask|terminationTask`、
+> `/workflow/instance/cancelProcessApply|invalid|active/{id}|updateVariable`；引擎 `WarmFlowEngine` 实现
+> 实例创建（def_json 快照）、申请人节点待办、通过/退回/任意跳转、退回沿用原办理人、结束节点收尾、
+> 终止/撤销/作废清空待办并写历史留痕、变量合并、`flow_instance_biz_ext` 写入；
+> 办理人解析支持纯用户 id、`role:/dept:/post:`（新增目录端口 3 个方法）与 `${initiator}`。
+> ⑦ 请假单示例闭环已落地（`test_leave`）：`/workflow/leave` 的 list/export/{id}/POST/PUT/DELETE/
+> `submitAndFlowStart`；新增/修改按"起止日差 +1"重算天数、申请编号取时间戳、状态缺省 draft；
+> 提交内联调引擎发起（缺省流程编码 `leave1`，变量带 leaveDays/leaveType/remark）；
+> 新增 `IFlowProcessListener` 回调替代源端 `ProcessEvent` 监听，流程状态变化自动回写 `test_leave.status`；
+> 删除请假单同步级联逻辑删除实例/待办/办理人/历史任务。
+> ⑧ 跳转条件求值已落地：`WorkflowCondition` 实现源端条件 DSL（`eq/ne/gt/ge/lt/le/like/notLike`
+> 的 `type@@变量|值` 形式）与 `spel/snel/default` 前缀的基础布尔表达式（比较/逻辑/括号/字面量，
+> 无前缀条件亦按表达式求值）；`WorkflowPath.ExpandGateway` 复刻互斥（空条件兜底）/并行/包容（条件过滤）
+> 三类网关分支展开并递归嵌套网关；引擎按展开结果一次生成多分支待办；新增
+> `POST /workflow/task/getNextNodeList`（BFS + 条件试算，变量缺失分支跳过）与
+> `GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}`（固定驳回节点 > 受托人限制 > 历史可达节点）。
+> ⑨ 会签/票签已落地：`WorkflowCooperate` 移植源 `CooperateType` 的 nodeRatio 编码
+> （0 或签 / 100 会签 / 0~100 票签通过率 / `passCount=N` / `rejectCount=N`）与
+> `TaskServiceImpl.cooperate` 的比例、人数、驳回率公式；引擎在多办理人节点上先做协作判定——
+> 未达阈值只写一条办理留痕并移除该办理人待办权限（任务保持），达阈值/或签/会签驳回才关闭任务并流转。
+> ⑩ 票签表达式与协作动作已落地：
+> ① 票签表达式策略按源 `VoteSignStrategy{Default,Spel}` 实现——`default@@${...}` 剥离包裹、`spel@@...`
+> 直接求值，注入 `skipType/passNum/rejectNum/todoNum/allNum/isPass` + 流程变量；Bean 调用明确拒绝；
+> ② `POST /workflow/task/taskOperation/{taskId}` 支持 transfer 转办 / depute 委派 / addSignature 加签 /
+> reduceSignature 减签，全部走「校验权限 → 写协作留痕（skipType=NONE、状态 approval）→ 增删 flow_user」，
+> 委派办理完成自动回到委托人（源 handleDepute）。
+> 关于顺签：上游 core 仅定义了 `CooperateType.isSequenceSign` 而**无任何调用方**（`@sequence` 未被引擎使用），
+> 故本端同样只识别不串行，待上游实现后再跟。
+> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、自动审批与 Java Listener 体系、
+> `execute/*`、表单端点、流程图节点着色、事件等待 `flow_event_wait`。另注：`flow_task/flow_his_task.flow_status`
+> 本端使用语义化字符串（pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典 `wf_task_status` 需按本端取值配置。
 
 ### 3.2 Mediator 使用约定
 

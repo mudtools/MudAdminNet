@@ -10,6 +10,7 @@ using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.Modules.Workflow.Persistence;
 
 namespace RuoYi.Modules.Workflow.Tests;
 
@@ -91,6 +92,34 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetHandlerResultQuery, HandlerSelectVo>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetNodeExtQuery,
             IReadOnlyList<NodeExtVo>>>());
+
+        // 实例/任务查询侧
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowInstancePageQuery,
+            RuoYi.SharedKernel.Domain.PageResult<FlowInstanceVo>>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowHisTaskTimelineQuery,
+            FlowHisTaskTimelineVo>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowTaskWaitPageQuery,
+            RuoYi.SharedKernel.Domain.PageResult<FlowTaskVo>>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowTaskFinishPageQuery,
+            RuoYi.SharedKernel.Domain.PageResult<FlowHisTaskVo>>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>());
+
+        // 办理写侧（引擎）
+        Assert.NotNull(sp.GetRequiredService<IFlowEngineRepository>());
+        Assert.NotNull(sp.GetRequiredService<WarmFlowEngine>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<StartFlowCommand, long>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<CompleteFlowTaskCommand, bool>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<TerminateFlowTaskCommand, bool>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<CancelFlowCommand, bool>>());
+
+        // 示例业务：请假单 + 流程状态回调
+        Assert.NotNull(sp.GetRequiredService<ITestLeaveRepository>());
+        Assert.Contains(sp.GetServices<IFlowProcessListener>(),
+            listener => listener is TestLeaveProcessListener);
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<AddTestLeaveCommand, TestLeaveVo>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<SubmitTestLeaveCommand, TestLeaveVo>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetTestLeavePageQuery,
+            RuoYi.SharedKernel.Domain.PageResult<TestLeaveVo>>>());
     }
 
     [Fact]
@@ -141,5 +170,9 @@ public class DiSmokeTests
         Assert.Equal("flow_skip", fsql.CodeFirst.GetTableByEntity(typeof(FlowSkip))!.DbName);
         Assert.Equal("flow_instance", fsql.CodeFirst.GetTableByEntity(typeof(FlowInstance))!.DbName);
         Assert.Equal("flow_his_task", fsql.CodeFirst.GetTableByEntity(typeof(FlowHisTask))!.DbName);
+        Assert.Equal("flow_task", fsql.CodeFirst.GetTableByEntity(typeof(FlowTask))!.DbName);
+        Assert.Equal("flow_user", fsql.CodeFirst.GetTableByEntity(typeof(FlowUser))!.DbName);
+        Assert.Equal("flow_instance_biz_ext", fsql.CodeFirst.GetTableByEntity(typeof(FlowInstanceBizExt))!.DbName);
+        Assert.Equal("test_leave", fsql.CodeFirst.GetTableByEntity(typeof(TestLeave))!.DbName);
     }
 }

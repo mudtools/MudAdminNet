@@ -1,0 +1,206 @@
+using RuoYi.Modules.Workflow.Application.Ports;
+using RuoYi.Modules.Workflow.Domain;
+
+namespace RuoYi.Modules.Workflow.Persistence;
+
+/// <summary>
+/// 流程引擎运行时仓储实现（对应源 warm-flow InsService/TaskService/UserService/HisTaskService 的 DAO 部分）。
+/// 引擎表不挂 del_flag 全局过滤器：所有读写显式过滤 del_flag（等价 warm-flow @TableLogic）。
+/// </summary>
+public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
+{
+    public async Task<FlowInstance?> GetInstanceAsync(long instanceId, CancellationToken ct = default)
+        => await fsql.Select<FlowInstance>()
+            .Where(a => a.Id == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
+
+    public async Task<FlowInstance?> GetInstanceByBusinessIdAsync(string businessId, CancellationToken ct = default)
+        => await fsql.Select<FlowInstance>()
+            .Where(a => a.BusinessId == businessId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderByDescending(a => a.CreateTime)
+            .FirstAsync(ct);
+
+    public async Task<IReadOnlyList<FlowInstance>> GetInstancesByBusinessIdsAsync(
+        IReadOnlyCollection<string> businessIds, CancellationToken ct = default)
+    {
+        var idArray = businessIds as string[] ?? [.. businessIds];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        return await fsql.Select<FlowInstance>()
+            .Where(a => idArray.Contains(a.BusinessId) && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+    }
+
+    public async Task<int> DeleteInstancesCascadeAsync(IReadOnlyCollection<long> instanceIds,
+        CancellationToken ct = default)
+    {
+        var idArray = instanceIds as long[] ?? [.. instanceIds];
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        var now = DateTime.Now;
+        var taskIds = await fsql.Select<FlowTask>()
+            .Where(a => idArray.Contains(a.InstanceId) && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(a => a.Id, ct);
+        if (taskIds.Count > 0)
+        {
+            await fsql.Update<FlowUser>()
+                .Set(a => a.DelFlag, "1")
+                .Set(a => a.UpdateTime, now)
+                .Where(a => taskIds.Contains(a.Associated))
+                .ExecuteAffrowsAsync(ct);
+        }
+
+        await fsql.Update<FlowTask>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, now)
+            .Where(a => idArray.Contains(a.InstanceId))
+            .ExecuteAffrowsAsync(ct);
+        await fsql.Update<FlowHisTask>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, now)
+            .Where(a => idArray.Contains(a.InstanceId))
+            .ExecuteAffrowsAsync(ct);
+        return await fsql.Update<FlowInstance>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, now)
+            .Where(a => idArray.Contains(a.Id))
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task AddInstanceAsync(FlowInstance instance, CancellationToken ct = default)
+    {
+        // 引擎实体不承载领域事件，故无需 MarkSaved（IAggregateRoot 仅用于业务聚合）
+        await fsql.Insert(instance).ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<bool> UpdateInstanceAsync(FlowInstance instance, CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<FlowInstance>()
+            .Set(a => a.NodeType, instance.NodeType)
+            .Set(a => a.NodeCode, instance.NodeCode)
+            .Set(a => a.NodeName, instance.NodeName)
+            .Set(a => a.Variable, instance.Variable)
+            .Set(a => a.FlowStatus, instance.FlowStatus)
+            .Set(a => a.ActivityStatus, instance.ActivityStatus)
+            .Set(a => a.DefJson, instance.DefJson)
+            .Set(a => a.Ext, instance.Ext)
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => a.Id == instance.Id)
+            .ExecuteAffrowsAsync(ct);
+
+        return affected > 0;
+    }
+
+    public async Task<FlowTask?> GetTaskAsync(long taskId, CancellationToken ct = default)
+        => await fsql.Select<FlowTask>()
+            .Where(a => a.Id == taskId && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
+
+    public async Task<IReadOnlyList<FlowTask>> GetTasksAsync(long instanceId, CancellationToken ct = default)
+        => await fsql.Select<FlowTask>()
+            .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+
+    public async Task AddTasksAsync(IReadOnlyList<FlowTask> tasks, CancellationToken ct = default)
+    {
+        if (tasks.Count == 0)
+        {
+            return;
+        }
+        await fsql.Insert(tasks).ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<int> DeleteTasksAsync(IReadOnlyCollection<long> taskIds, CancellationToken ct = default)
+    {
+        var idArray = taskIds as long[] ?? [.. taskIds];
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        return await fsql.Update<FlowTask>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => idArray.Contains(a.Id))
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<FlowUser>> GetUsersAsync(IReadOnlyCollection<long> associatedIds,
+        CancellationToken ct = default)
+    {
+        var idArray = associatedIds as long[] ?? [.. associatedIds];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        return await fsql.Select<FlowUser>()
+            .Where(a => idArray.Contains(a.Associated) && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+    }
+
+    public async Task AddUsersAsync(IReadOnlyList<FlowUser> users, CancellationToken ct = default)
+    {
+        if (users.Count == 0)
+        {
+            return;
+        }
+        await fsql.Insert(users).ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<int> DeleteUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default)
+    {
+        var idArray = associatedIds as long[] ?? [.. associatedIds];
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        return await fsql.Update<FlowUser>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => idArray.Contains(a.Associated))
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task AddHisTasksAsync(IReadOnlyList<FlowHisTask> hisTasks, CancellationToken ct = default)
+    {
+        if (hisTasks.Count == 0)
+        {
+            return;
+        }
+        await fsql.Insert(hisTasks).ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, CancellationToken ct = default)
+        => await fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instanceId
+                        && a.NodeType == WorkflowNodeType.BETWEEN
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderByDescending(a => a.UpdateTime)
+            .FirstAsync(ct);
+
+    public async Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default)
+        => await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == taskId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+
+    public async Task<int> DeleteUserAsync(long associated, string processedBy, CancellationToken ct = default)
+        => await fsql.Update<FlowUser>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => a.Associated == associated
+                        && a.ProcessedBy == processedBy
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
+
+    public async Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default)
+        => await fsql.Insert(bizExt).ExecuteAffrowsAsync(ct);
+}

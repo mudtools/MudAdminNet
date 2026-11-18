@@ -46,4 +46,16 @@ public interface ISystemDirectory
     /// <summary>部门名称映射（id → 名称）</summary>
     Task<IReadOnlyDictionary<long, string>> GetDeptNamesAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default);
+
+    /// <summary>角色下用户 id（源 selectUserIdsByRoleIds；流程办理人 role: 前缀解析）</summary>
+    Task<IReadOnlyList<long>> GetUserIdsByRoleIdsAsync(IReadOnlyCollection<long> roleIds,
+        CancellationToken ct = default);
+
+    /// <summary>部门下用户 id（includeChildren=true 时含全部后代部门）</summary>
+    Task<IReadOnlyList<long>> GetUserIdsByDeptIdsAsync(IReadOnlyCollection<long> deptIds, bool includeChildren,
+        CancellationToken ct = default);
+
+    /// <summary>岗位下用户 id（流程办理人 post: 前缀解析）</summary>
+    Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
+        CancellationToken ct = default);
 }

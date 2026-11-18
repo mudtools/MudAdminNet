@@ -4,6 +4,7 @@ using FluentValidation;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Persistence;
 
@@ -25,6 +26,15 @@ public static class WorkflowModule
         services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
         services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();
         services.AddScoped<IFlowDefinitionRepository, FlowDefinitionRepository>();
+
+        // 引擎运行时（实例/任务/办理人/历史任务）与流转引擎
+        services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();
+        services.AddScoped<WorkflowAssigneeService>();
+        services.AddScoped<WarmFlowEngine>();
+
+        // 示例业务：请假单 + 流程状态回调（业务状态回写）
+        services.AddScoped<ITestLeaveRepository, TestLeaveRepository>();
+        services.AddScoped<IFlowProcessListener, TestLeaveProcessListener>();
 
         // 模块翻译类型（分类 id → 名称）由模块注册，共享内核只负责按类型键派发
         services.AddScoped<RuoYi.Api.Contracts.Translation.ITranslationProvider, FlowCategoryNameTranslationProvider>();

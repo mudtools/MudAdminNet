@@ -126,4 +126,68 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
             .ToListAsync(a => new { a.DeptId, a.DeptName }, ct);
         return rows.ToDictionary(row => row.DeptId, row => row.DeptName);
     }
+
+    public async Task<IReadOnlyList<long>> GetUserIdsByRoleIdsAsync(IReadOnlyCollection<long> roleIds,
+        CancellationToken ct = default)
+    {
+        var idArray = roleIds as long[] ?? [.. roleIds];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        var rows = await fsql.Select<SysUserRole>()
+            .Where(a => idArray.Contains(a.RoleId))
+            .ToListAsync(a => a.UserId, ct);
+        return rows.Distinct().ToArray();
+    }
+
+    public async Task<IReadOnlyList<long>> GetUserIdsByDeptIdsAsync(IReadOnlyCollection<long> deptIds,
+        bool includeChildren, CancellationToken ct = default)
+    {
+        var idArray = deptIds as long[] ?? [.. deptIds];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        var deptScope = idArray.ToList();
+        if (includeChildren)
+        {
+            // 祖先链定位后代部门（与 FlowCategory 展开同一策略，避免 N 次递归查询）
+            foreach (var deptId in idArray)
+            {
+                var token = deptId.ToString();
+                var ancestors = await fsql.Select<SysDept>()
+                    .Where(a => a.Ancestors!.Contains(token))
+                    .ToListAsync(a => new { a.DeptId, a.Ancestors }, ct);
+                deptScope.AddRange(ancestors
+                    .Where(row => row.Ancestors is not null
+                                  && row.Ancestors.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                                      .Contains(token))
+                    .Select(row => row.DeptId));
+            }
+        }
+
+        var scope = deptScope.Distinct().ToArray();
+        var users = await fsql.Select<SysUser>()
+            .Where(a => a.DeptId.HasValue && scope.Contains(a.DeptId!.Value))
+            .ToListAsync(a => a.UserId, ct);
+        return users.Distinct().ToArray();
+    }
+
+    public async Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
+        CancellationToken ct = default)
+    {
+        var idArray = postIds as long[] ?? [.. postIds];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        var rows = await fsql.Select<SysUserPost>()
+            .Where(a => idArray.Contains(a.PostId))
+            .ToListAsync(a => a.UserId, ct);
+        return rows.Distinct().ToArray();
+    }
 }

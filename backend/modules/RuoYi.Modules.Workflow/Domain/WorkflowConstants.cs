@@ -40,6 +40,9 @@ public static class WorkflowTaskStatus
     /// <summary>待审批</summary>
     public const string PENDING = "pending";
 
+    /// <summary>审批中（协作类动作留痕的任务状态，源 FlowStatus.APPROVAL）</summary>
+    public const string APPROVAL = "approval";
+
     /// <summary>通过</summary>
     public const string PASS = "pass";
 
