@@ -300,9 +300,16 @@ app.Run();
 
 ### 5.7 调度（Quartz + 自研）
 
-- AdoJobStore 持久化集群；11 个 SnailJob 执行器逐个映射。
-- 自研语义：**重试**（Polly + 失败记录持久化重投）、**广播**（RabbitMQ fanout 触发全部实例，规避 Quartz 集群单实例执行语义）、**静态分片**（JobDataMap 分片参数 + 实例注册表）、**MapReduce**（自研拆分/汇总 Job）。
-- 管理端：自研轻量 Quartz 管理 API（新增端点，不破坏既有签名；plus-ui 无原生 job 页面）。
+- AdoJobStore 持久化集群（`Scheduling:UseAdoStore=true`，`AdoProvider` 支持
+  mysql/sqlserver/postgres（postgresql）/oracle 四方言）；QRTZ_* 建表脚本见 `db/quartz/`
+  （QRTZ_mysql.sql / QRTZ_sqlserver.sql / QRTZ_postgres.sql / QRTZ_oracle.sql，依据
+  Quartz.NET 4.7.3 官方脚本，含执行历史三表）。11 个 SnailJob 执行器逐个映射。
+- 广播（RabbitMQ fanout + 每实例独占队列，`Scheduling:Broadcast:Transport=RabbitMQ`
+  切换，规避 Quartz 集群单实例执行语义）、**静态分片**（JobDataMap 分片参数 + 实例注册表）、
+  **MapReduce**（自研拆分/汇总 Job）、**重试**（指数退避 + maxRetryTimes/retryInterval）。
+- 管理端：自研轻量 Quartz 管理 API `/monitor/job/*`（新增端点，不破坏既有签名；
+  plus-ui 无原生 job 页面）。权限点 `monitor:job:list/trigger/pause/resume` 的菜单
+  种子见 `db/seeds/menu_job.sql`（新增 C 菜单+按钮，不修改源端菜单/角色）。
 
 ### 5.8 AI（Microsoft Agent Framework）
 

@@ -23,6 +23,7 @@ public static class SchedulingExtensions
         params Assembly[] executorAssemblies)
     {
         services.Configure<SchedulingOptions>(configuration.GetSection("Scheduling"));
+        services.Configure<BroadcastRabbitMqOptions>(configuration.GetSection("Scheduling:Broadcast"));
         var options = configuration.GetSection("Scheduling").Get<SchedulingOptions>() ?? new SchedulingOptions();
 
         // 1) 执行器注册表（构造函数即扫描 + 校验名称冲突）
@@ -38,20 +39,53 @@ public static class SchedulingExtensions
 
         // 3) 自研语义组件
         services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
-        services.AddSingleton<IBroadcastRouter, InProcessBroadcastRouter>();
         services.AddSingleton<IInstanceRegistry>(
             _ => new SingleInstanceRegistry(options.InstanceId));
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
+
+        // 3.1) 广播路由：开发默认 InProcess（单机直发）；生产配置 Scheduling:Broadcast:Transport=RabbitMQ 启用
+        //       fanout exchange + 每实例独占队列。RabbitMqBroadcastRouter 以单例承载三个身份
+        //       （IBroadcastRouter / RabbitMqBroadcastRouter / IHostedService），保证订阅端与宿主管
+        //       理的是同一个实例；IHostedService 注册必须先于 BroadcastSubscriptionService（见 5.2），
+        //       确保先建立连接与队列再开始消费。
+        if (string.Equals(configuration["Scheduling:Broadcast:Transport"], "RabbitMQ", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<RabbitMqBroadcastRouter>();
+            services.AddSingleton<IBroadcastRouter>(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
+            services.AddHostedService(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
+        }
+        else
+        {
+            services.AddSingleton<IBroadcastRouter, InProcessBroadcastRouter>();
+        }
 
         // 4) Quartz 调度器（4.x builder API）
         services.AddQuartz(q =>
         {
             if (options.UseAdoStore)
             {
-                // MySQL（MySqlConnector 驱动，QRTZ_* 表脚本见 docs）；其他方言按需扩展
+                // AdoJobStore 四方言（QRTZ_* 表脚本见 db/quartz/，docs §5.7）：
+                //   mysql（默认，MySqlConnector）/ sqlserver（Microsoft.Data.SqlClient）/ postgres（Npgsql）/ oracle
+                // 驱动程序集由 FreeSql.Provider.* 传递引入；UseAdoStore=true 时连接串必填。
                 q.UsePersistentStore(store =>
                 {
-                    store.UseMySqlConnector(options.ConnectionString);
+                    switch (options.AdoProvider.ToLowerInvariant())
+                    {
+                        case "sqlserver":
+                            store.UseSqlServer(options.ConnectionString);
+                            break;
+                        case "postgres":
+                        case "postgresql":
+                            store.UsePostgres(options.ConnectionString);
+                            break;
+                        case "oracle":
+                            store.UseOracle(options.ConnectionString);
+                            break;
+                        default:
+                            store.UseMySqlConnector(options.ConnectionString);
+                            break;
+                    }
+
                     store.ConfigureStore(storeOptions =>
                     {
                         storeOptions.TablePrefix = options.TablePrefix;
