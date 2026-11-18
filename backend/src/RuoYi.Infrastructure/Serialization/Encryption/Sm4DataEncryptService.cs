@@ -7,7 +7,7 @@ using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Paddings;
 using Org.BouncyCastle.Crypto.Parameters;
 
-using RuoYi.SharedKernel.Serialization.Attributes;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Encryption;
 

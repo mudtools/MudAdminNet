@@ -19,7 +19,7 @@ using RuoYi.Infrastructure.Persistence.Repositories;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.Infrastructure.Serialization.Encryption;
 using RuoYi.Infrastructure.Serialization.Translation;
-using RuoYi.SharedKernel.Serialization.Attributes;
+using RuoYi.SharedKernel.Attributes;
 
 using StackExchange.Redis;
 

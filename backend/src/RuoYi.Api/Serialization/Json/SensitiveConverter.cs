@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 using RuoYi.Api.Contracts.Context;
+using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Security;
-using RuoYi.SharedKernel.Serialization.Attributes;
 
 namespace RuoYi.Api.Serialization.Json;
 

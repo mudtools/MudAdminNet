@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Caching.Memory;
 
 using RuoYi.Api.Contracts.Translation;
-using RuoYi.SharedKernel.Serialization.Attributes;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Translation;
 

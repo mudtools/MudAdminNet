@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 
 using RuoYi.Api.Contracts.Translation;
-using RuoYi.SharedKernel.Serialization.Attributes;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Api.Serialization.Translation;
 

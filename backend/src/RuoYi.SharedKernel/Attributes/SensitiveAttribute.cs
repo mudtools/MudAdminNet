@@ -1,4 +1,4 @@
-namespace RuoYi.SharedKernel.Serialization.Attributes;
+namespace RuoYi.SharedKernel.Attributes;
 
 /// <summary>
 /// 敏感数据类型（对应源 org.dromara.common.sensitive 枚举 SensitiveStrategy）。

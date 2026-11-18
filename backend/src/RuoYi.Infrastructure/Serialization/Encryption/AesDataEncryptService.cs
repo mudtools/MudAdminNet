@@ -3,7 +3,7 @@ using System.Text;
 
 using Microsoft.Extensions.Options;
 
-using RuoYi.SharedKernel.Serialization.Attributes;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Encryption;
 

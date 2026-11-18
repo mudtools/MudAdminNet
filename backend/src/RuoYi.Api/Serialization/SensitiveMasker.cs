@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-using RuoYi.SharedKernel.Serialization.Attributes;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Api.Serialization;
 

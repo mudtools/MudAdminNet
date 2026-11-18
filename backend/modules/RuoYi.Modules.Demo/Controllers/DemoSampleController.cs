@@ -1,10 +1,12 @@
 using Mediator;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+
+using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
-using RuoYi.SharedKernel.Serialization.Attributes;
 
 namespace RuoYi.Modules.Demo.Controllers;
 

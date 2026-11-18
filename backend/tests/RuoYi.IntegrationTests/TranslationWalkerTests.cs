@@ -1,7 +1,7 @@
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Api.Serialization.Translation;
+using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Domain;
-using RuoYi.SharedKernel.Serialization.Attributes;
 
 namespace RuoYi.IntegrationTests;
 

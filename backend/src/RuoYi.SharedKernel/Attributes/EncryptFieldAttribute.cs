@@ -1,4 +1,4 @@
-namespace RuoYi.SharedKernel.Serialization.Attributes;
+namespace RuoYi.SharedKernel.Attributes;
 
 /// <summary>
 /// 字段加密算法（对应源 @EncryptField 的算法维度：aes/rsa/sm2/sm4）

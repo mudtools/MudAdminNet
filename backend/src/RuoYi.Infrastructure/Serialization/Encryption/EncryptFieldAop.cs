@@ -3,7 +3,7 @@ using System.Reflection;
 
 using FreeSql.Aop;
 
-using RuoYi.SharedKernel.Serialization.Attributes;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Encryption;
 

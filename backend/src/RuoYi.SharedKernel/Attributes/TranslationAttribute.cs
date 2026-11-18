@@ -1,4 +1,4 @@
-namespace RuoYi.SharedKernel.Serialization.Attributes;
+namespace RuoYi.SharedKernel.Attributes;
 
 /// <summary>
 /// 翻译类型（对应源 org.dromara.common.translation.constant.TransConstant：

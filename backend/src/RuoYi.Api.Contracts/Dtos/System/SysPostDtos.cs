@@ -1,4 +1,4 @@
-using RuoYi.SharedKernel.Serialization.Attributes;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Api.Contracts.Dtos.System;
 
