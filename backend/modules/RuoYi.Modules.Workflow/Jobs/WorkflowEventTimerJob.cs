@@ -1,0 +1,28 @@
+using Microsoft.Extensions.Logging;
+
+using Quartz;
+
+using RuoYi.Api.Contracts.Scheduling;
+using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Modules.Workflow.Application;
+
+namespace RuoYi.Modules.Workflow.Jobs;
+
+/// <summary>
+/// 流程定时事件扫描作业（flow_event_wait TIMER_CATCH 周期触发）：
+/// 由 JobWorker 的 <c>Scheduling:Jobs</c> 以固定间隔（默认 30s）调度，单节点执行；
+/// 多实例部署时可改用广播/分片（本作业按 status+next_trigger_at 抢占语义天然支持并发扫描）。
+/// </summary>
+[JobExecutor("workflowEventTimer", Group = "workflow", Description = "流程定时事件扫描（flow_event_wait TIMER_CATCH）")]
+public sealed class WorkflowEventTimerJob(
+    ILogger<WorkflowEventTimerJob> logger,
+    IJobRetryPolicy retryPolicy,
+    IMediator mediator) : RuoYiJob(logger, retryPolicy)
+{
+    protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context,
+        CancellationToken ct)
+    {
+        var fired = await mediator.Send(new ScanEventTimersCommand(100), ct);
+        return JobExecutionResult.Success($"触发 {fired} 条定时事件");
+    }
+}
