@@ -120,6 +120,13 @@ dotnet run --project workers/RuoYi.JobWorker
   refresh 单次使用（`refresh_token:{token}`）；RevokeAsync 同时清会话与 refresh（登出唯一入口）；refresh 兑换时轮换并吊销旧会话。
 - 密码 IPasswordVerifier（BCrypt，兼容 hutool `$2a$`）；不用 ASP.NET Core Identity 管线。
 - JWT OnTokenValidated 校验 Redis 会话并写 CurrentUserAccessor；CurrentUserScopeMiddleware 请求结束清理。
+- 第三方登录 `ISocialAuthProvider`（Infrastructure/Social）：配置节 `JustAuth`，state 一次性校验（`social_state:{state}`，
+  `RemoveAsync` 消费即失效）；OAuth2 握手由 `OAuth2Flow` + 声明式 `PlatformCatalog` 承载（内置
+  gitee/github/gitea/gitlab/oschina/baidu/wechat_open/wechat_mp/qq/weibo；未收录平台在
+  `justauth.type.{source}` 配置 token-url/user-info-url 即走通用标准流程）；
+  微信网页授权用 appid/secret + openid/unionid 语义，微信小程序 `jscode2session` 密钥放
+  `justauth.xcxSecrets:{appid}`（数字态 errcode 需经 `ReadRawValue` 读取，勿用 ReadString）；出站走命名客户端
+  `SocialAuthProvider.HttpClientName`（15s 超时 + StandardResilienceHandler）。
 
 ## 事件与调度
 

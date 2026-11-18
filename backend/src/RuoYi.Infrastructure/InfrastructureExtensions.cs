@@ -20,6 +20,7 @@ using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.Infrastructure.Serialization.Encryption;
 using RuoYi.Infrastructure.Serialization.Translation;
 using RuoYi.Infrastructure.Serialization.Translation.Providers;
+using RuoYi.Infrastructure.Social;
 
 using StackExchange.Redis;
 
@@ -159,8 +160,13 @@ public static class InfrastructureExtensions
         services.AddScoped<IAuthStrategy, SocialAuthStrategy>();
         services.AddScoped<IAuthStrategy, XcxAuthStrategy>();
 
-        // 9.1) 第三方登录基础设施（对应源 justauth 配置；OAuth 握手待 P1，见 ISocialAuthProvider 注释）
+        // 9.1) 第三方登录基础设施（对应源 justauth 配置；内置 gitee/github/wechat/qq/weibo 等平台目录
+        //       OAuth2 握手已落地，未收录平台配置 token-url/user-info-url 后走通用标准流程）
         services.Configure<SocialOptions>(configuration.GetSection("JustAuth"));
+        // 出站 OAuth 调用命名客户端：15s 超时 + Polly 标准弹性（重试/超时，Microsoft.Extensions.Http.Resilience）
+        services.AddHttpClient(SocialAuthProvider.HttpClientName, client =>
+            client.Timeout = TimeSpan.FromSeconds(15))
+            .AddStandardResilienceHandler();
         services.AddScoped<ISocialAuthProvider, Infrastructure.Social.SocialAuthProvider>();
         services.AddScoped<ISysSocialRepository, Persistence.Repositories.SysSocialRepository>();
 

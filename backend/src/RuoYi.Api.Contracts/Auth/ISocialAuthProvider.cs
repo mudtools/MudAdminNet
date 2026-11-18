@@ -3,9 +3,13 @@ namespace RuoYi.Api.Contracts.Auth;
 /// <summary>
 /// 第三方登录提供端口（对应源 ruoyi-common-social 的 SocialUtils；实现位于 Infrastructure，供
 /// 登录策略与 /auth/binding、/auth/social/callback 用例共享）。
-/// 注意：真实 OAuth 握手（授权码换令牌 → 拉取用户信息）依赖具体平台协议，迁移排期 P1 交付；
-/// 当前骨架已落地：state 签发/校验（SOCIAL_STATE_KEY 一次性缓存）+ 配置驱动授权地址 + 平台存在性校验，
-/// 握手处由实现抛"尚未接入"明确错误，避免静默降级。
+/// 能力：
+/// - state 签发/校验（SOCIAL_STATE_KEY 一次性缓存）+ 配置驱动授权地址（微信系平台参数名 appid 自动覆盖）；
+/// - OAuth2 授权码握手（令牌交换 → 用户信息拉取 → 字段映射）：内置 gitee/oschina/baidu/github/gitea/
+///   gitlab/wechat_open/wechat_mp/qq/weibo 平台目录（Infrastructure.Social.OAuth2.PlatformCatalog），
+///   未收录平台配置 token-url + user-info-url 后走通用标准流程；
+/// - 微信小程序登录凭证校验（jscode2session，密钥 at justauth:xcxSecrets:{appid}）。
+/// 握手失败（state 失效/平台错误码/HTTP 非 2xx/字段缺失）一律抛 ServiceException，不静默降级。
 /// </summary>
 public interface ISocialAuthProvider
 {
