@@ -1,7 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace RuoYi.Api.Contracts.Models;
 
 /// <summary>
-/// 通用登录请求对象（对应源 LoginBody：clientId/grantType/code/uuid）
+/// 通用登录请求对象（对应源 LoginBody + 各策略扩展子类字段合并；
+/// 前端加密体解密后同样落到该结构，grantType 路由策略）。
+/// 字段名与源端 JSON 契约一致（phoneNumber/smsCode/email/emailCode/appid/xcxCode）。
 /// </summary>
 public class LoginBody
 {
@@ -17,32 +21,47 @@ public class LoginBody
     /// <summary>验证码唯一标识</summary>
     public string? Uuid { get; set; }
 
-    // —— 以下为各登录策略扩展字段 ——
+    // —— 以下为各登录策略扩展字段（源 Password/Sms/Email/Social/Xcx/Register 子类）——
 
-    /// <summary>用户名（password 策略）</summary>
+    /// <summary>用户名（password 策略 / 注册）</summary>
     public string? Username { get; set; }
 
-    /// <summary>密码（password 策略）</summary>
+    /// <summary>密码（password 策略 / 注册）</summary>
     public string? Password { get; set; }
 
+    /// <summary>用户类型（注册；sys_user 系统用户）</summary>
+    public string? UserType { get; set; }
+
     /// <summary>手机号（sms 策略）</summary>
-    public string? Phone { get; set; }
+    [JsonPropertyName("phoneNumber")]
+    public string? PhoneNumber { get; set; }
+
+    /// <summary>短信验证码（sms 策略）</summary>
+    [JsonPropertyName("smsCode")]
+    public string? SmsCode { get; set; }
 
     /// <summary>邮箱（email 策略）</summary>
     public string? Email { get; set; }
 
-    /// <summary>租户标识/xcx code（xcx 策略）</summary>
-    public string? TenantId { get; set; }
+    /// <summary>邮箱验证码（email 策略）</summary>
+    [JsonPropertyName("emailCode")]
+    public string? EmailCode { get; set; }
 
     /// <summary>第三方登录来源（social 策略，gitee/github/...）</summary>
     public string? Source { get; set; }
 
     /// <summary>第三方授权 code（social 策略）</summary>
+    [JsonPropertyName("socialCode")]
     public string? SocialCode { get; set; }
 
     /// <summary>第三方授权 state（social 策略）</summary>
+    [JsonPropertyName("socialState")]
     public string? SocialState { get; set; }
-}
 
-/// <summary>手机号短信注册/登录请求（对应 RegisterBody 短信字段）</summary>
-public sealed record SmsLoginBody(string? Phone, string? SmsCode);
+    /// <summary>小程序 appid（xcx 策略，多小程序识别使用）</summary>
+    public string? Appid { get; set; }
+
+    /// <summary>小程序 code（xcx 策略，wx.login 授权后获取）</summary>
+    [JsonPropertyName("xcxCode")]
+    public string? XcxCode { get; set; }
+}

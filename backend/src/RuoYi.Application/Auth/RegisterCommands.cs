@@ -1,0 +1,166 @@
+using Mediator;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using RuoYi.Api.Contracts.Auth;
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Commands;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Events;
+using RuoYi.Api.Contracts.Models;
+using RuoYi.Api.Contracts.Security;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Exceptions;
+
+namespace RuoYi.Application.Auth;
+
+/// <summary>用户注册命令（对应源 POST /auth/register；@ApiEncrypt 加密体）</summary>
+public sealed record RegisterCommand(RegisterBody Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>
+/// 注册 Handler（对应源 SysRegisterService.register）：
+/// 1) 校验用户名/密码长度 + 用户类型；
+/// 2) 验证码开关开启时校验图片验证码（一次性，取出即删）；
+/// 3) 用户名唯一校验 → BCrypt 哈希 → 创建用户；
+/// 4) 发布注册登录日志（REGISTER）。失败同样记录登录日志（源端语义）。
+/// </summary>
+public sealed class RegisterCommandHandler(
+    ISysUserRepository userRepository,
+    IPasswordVerifier passwordVerifier,
+    ICacheStore cache,
+    IMediator mediator,
+    IClientInfo clientInfo,
+    IOptions<AuthOptions> options,
+    ILogger<RegisterCommandHandler> logger)
+    : ICommandHandler<RegisterCommand, object?>
+{
+    public async ValueTask<object?> Handle(RegisterCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        var username = body.Username?.Trim();
+        var password = body.Password;
+
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            throw new ServiceException("用户名不能为空");
+        }
+        if (username.Length is < SysUser.MIN_USER_NAME_LENGTH or > SysUser.MAX_USER_NAME_LENGTH)
+        {
+            throw new ServiceException($"账号长度必须在 {SysUser.MIN_USER_NAME_LENGTH} 到 {SysUser.MAX_USER_NAME_LENGTH} 个字符之间");
+        }
+        if (string.IsNullOrWhiteSpace(password) || password.Length is < 5 or > 30)
+        {
+            throw new ServiceException("密码长度必须在 5 到 30 个字符之间");
+        }
+
+        // 用户类型（源 UserType.getUserType：仅 sys_user / app_user）
+        var userType = ResolveUserType(body.UserType);
+
+        try
+        {
+            // 验证码开关（源 captchaProperties.enable）
+            if (options.Value.CaptchaEnabled)
+            {
+                await ValidateCaptchaAsync(username, body.Code, body.Uuid, ct);
+            }
+
+            var exists = await userRepository.ExistsByUserNameAsync(username, ct: ct);
+            if (exists)
+            {
+                throw new ServiceException("用户注册失败：该用户名已存在");
+            }
+
+            var user = SysUser.Create(
+                userName: username,
+                nickName: username,
+                deptId: null,
+                userType: userType,
+                email: null,
+                phoneNumber: null,
+                gender: null,
+                avatar: null,
+                passwordHash: passwordVerifier.Hash(password!),
+                status: SystemConstants.NORMAL,
+                remark: null);
+
+            await userRepository.AddAsync(user, ct);
+
+            await TryPublishLoginEventAsync(username, "3", "注册成功");
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await TryPublishLoginEventAsync(username, "1", ex.Message);
+            throw;
+        }
+    }
+
+    /// <summary>解析用户类型（源 UserType.getUserType：包含匹配，未匹配抛错）</summary>
+    private static string ResolveUserType(string? userType)
+    {
+        if (userType is not null && userType.Contains(UserTypeConstants.SYS_USER, StringComparison.Ordinal))
+        {
+            return UserTypeConstants.SYS_USER;
+        }
+        if (userType is not null && userType.Contains(UserTypeConstants.APP_USER, StringComparison.Ordinal))
+        {
+            return UserTypeConstants.APP_USER;
+        }
+        throw new ServiceException($"'UserType' not found By {userType}");
+    }
+
+    /// <summary>校验图片验证码（源 validateCaptcha：取出即删，失败记登录日志）</summary>
+    private async Task ValidateCaptchaAsync(string username, string? code, string? uuid, CancellationToken ct)
+    {
+        var key = CacheConstants.CaptchaCodeKey + (string.IsNullOrWhiteSpace(uuid) ? string.Empty : uuid);
+        var expected = await cache.GetAsync<string>(key, ct);
+        await cache.RemoveAsync(key, ct);
+
+        if (expected is null)
+        {
+            await TryPublishLoginEventAsync(username, "1", "验证码已失效");
+            throw new CaptchaException("验证码已失效");
+        }
+        if (!string.Equals(expected, code, StringComparison.OrdinalIgnoreCase))
+        {
+            await TryPublishLoginEventAsync(username, "1", "验证码错误");
+            throw new CaptchaException("验证码错误");
+        }
+    }
+
+    /// <summary>发布登录日志事件（失败不影响主流程）</summary>
+    private async Task TryPublishLoginEventAsync(string username, string status, string message)
+    {
+        try
+        {
+            await mediator.Publish(new LoginInfoEvent(
+                username,
+                options.Value.DefaultClientId,
+                options.Value.DefaultDeviceType,
+                clientInfo.Ip,
+                null,
+                clientInfo.Browser,
+                clientInfo.Os,
+                status,
+                message,
+                DateTime.Now), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "注册日志写入失败（不影响注册结果）：user={UserName} status={Status}", username, status);
+        }
+    }
+}
+
+/// <summary>用户类型常量（源 UserType 枚举）</summary>
+public static class UserTypeConstants
+{
+    /// <summary>后台系统用户</summary>
+    public const string SYS_USER = "sys_user";
+
+    /// <summary>移动客户端用户</summary>
+    public const string APP_USER = "app_user";
+}

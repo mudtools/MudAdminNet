@@ -29,6 +29,8 @@
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
     <PackageReference Include="StackExchange.Redis" />
+    <!-- 验证码图片生成（跨平台，生产 Linux 容器可用） -->
+    <PackageReference Include="SkiaSharp" />
   </ItemGroup>
 
 </Project>
