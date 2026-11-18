@@ -1,0 +1,129 @@
+using FreeSql;
+
+using RuoYi.Api.Contracts.Directory;
+using RuoYi.Domain.System;
+
+namespace RuoYi.Infrastructure.Directories;
+
+/// <summary>
+/// 系统目录只读实现（对应源 system-api 的 UserService/DeptService/RoleService/PostService 读侧）：
+/// 用 ISelect 表达式读取 sys_user/sys_role/sys_post/sys_dept，事务随当前工作单元传递，
+/// 逻辑删除由 del_flag 全局过滤器自动排除。
+/// </summary>
+public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
+{
+    public async Task<IReadOnlyList<DirectoryDept>> GetDeptsAsync(CancellationToken ct = default)
+    {
+        var rows = await fsql.Select<SysDept>()
+            .OrderBy(a => a.ParentId)
+            .OrderBy(a => a.OrderNum)
+            .ToListAsync(a => new DirectoryDept(a.DeptId, a.ParentId, a.DeptName, a.OrderNum), ct);
+        return rows;
+    }
+
+    public async Task<DirectoryPage> ListUsersAsync(string? code, string? name, long? deptId, int pageNum,
+        int pageSize, CancellationToken ct = default)
+    {
+        var select = fsql.Select<SysUser>()
+            .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.UserName.Contains(code!))
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.NickName.Contains(name!))
+            .WhereIf(deptId.HasValue, a => a.DeptId == deptId!.Value);
+
+        var total = await select.CountAsync(ct);
+        var items = await select.OrderBy(a => a.UserId)
+            .Skip(Math.Max(pageNum - 1, 0) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(a => new DirectoryItem(a.UserId, a.UserName, a.NickName, a.DeptId, a.CreateTime), ct);
+        return new DirectoryPage(total, items);
+    }
+
+    public async Task<DirectoryPage> ListRolesAsync(string? code, string? name, int pageNum, int pageSize,
+        CancellationToken ct = default)
+    {
+        var select = fsql.Select<SysRole>()
+            .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.RoleKey.Contains(code!))
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.RoleName.Contains(name!));
+
+        var total = await select.CountAsync(ct);
+        var items = await select.OrderBy(a => a.RoleSort)
+            .Skip(Math.Max(pageNum - 1, 0) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(a => new DirectoryItem(a.RoleId, a.RoleKey, a.RoleName, null, a.CreateTime), ct);
+        return new DirectoryPage(total, items);
+    }
+
+    public async Task<DirectoryPage> ListPostsAsync(string? code, string? name, int pageNum, int pageSize,
+        CancellationToken ct = default)
+    {
+        var select = fsql.Select<SysPost>()
+            .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.PostCode.Contains(code!))
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.PostName.Contains(name!));
+
+        var total = await select.CountAsync(ct);
+        var items = await select.OrderBy(a => a.PostSort)
+            .Skip(Math.Max(pageNum - 1, 0) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(a => new DirectoryItem(a.PostId, a.PostCode, a.PostName, a.DeptId, a.CreateTime), ct);
+        return new DirectoryPage(total, items);
+    }
+
+    public async Task<IReadOnlyDictionary<long, string>> GetUserNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return new Dictionary<long, string>();
+        }
+
+        var rows = await fsql.Select<SysUser>()
+            .Where(a => idArray.Contains(a.UserId))
+            .ToListAsync(a => new { a.UserId, a.NickName }, ct);
+        return rows.ToDictionary(row => row.UserId, row => row.NickName);
+    }
+
+    public async Task<IReadOnlyDictionary<long, string>> GetRoleNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return new Dictionary<long, string>();
+        }
+
+        var rows = await fsql.Select<SysRole>()
+            .Where(a => idArray.Contains(a.RoleId))
+            .ToListAsync(a => new { a.RoleId, a.RoleName }, ct);
+        return rows.ToDictionary(row => row.RoleId, row => row.RoleName);
+    }
+
+    public async Task<IReadOnlyDictionary<long, string>> GetPostNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return new Dictionary<long, string>();
+        }
+
+        var rows = await fsql.Select<SysPost>()
+            .Where(a => idArray.Contains(a.PostId))
+            .ToListAsync(a => new { a.PostId, a.PostName }, ct);
+        return rows.ToDictionary(row => row.PostId, row => row.PostName);
+    }
+
+    public async Task<IReadOnlyDictionary<long, string>> GetDeptNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return new Dictionary<long, string>();
+        }
+
+        var rows = await fsql.Select<SysDept>()
+            .Where(a => idArray.Contains(a.DeptId))
+            .ToListAsync(a => new { a.DeptId, a.DeptName }, ct);
+        return rows.ToDictionary(row => row.DeptId, row => row.DeptName);
+    }
+}

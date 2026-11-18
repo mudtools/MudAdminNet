@@ -82,6 +82,15 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowDefinitionPageQuery,
             RuoYi.SharedKernel.Domain.PageResult<FlowDefinitionVo>>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowDefinitionJsonQuery, string>>());
+
+        // 设计器后端（/warm-flow/**）
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Directory.ISystemDirectory>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<SaveWarmFlowDefinitionCommand, object?>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetWarmFlowDesignQuery, DefJson>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetWarmFlowChartQuery, DefJson>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetHandlerResultQuery, HandlerSelectVo>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetNodeExtQuery,
+            IReadOnlyList<NodeExtVo>>>());
     }
 
     [Fact]

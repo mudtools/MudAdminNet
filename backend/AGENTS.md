@@ -90,6 +90,8 @@ RuoYi.Net.slnx
 - 跨多模块/层消费的端口放 Contracts：Caching、Context（ICurrentUser/IClientInfo）、Auth、Security（密码/数据权限）、
   Persistence（IUnitOfWork）、Excel、Notifications、Push、Translation、Scheduling 编写抽象。
 - 仅内部使用的接缝留 Infrastructure（如 EncryptorManager、ILoginUserBuilder）。
+- 跨模块只读目录：`ISystemDirectory`（`Contracts/Directory`，实现于 `Infrastructure/Directories`）是模块读取
+  用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `RuoYi.Domain` 的系统聚合。
 
 ### 事务
 - 唯一开关：`TransactionPipelineBehavior`（仅 `ITransactionalCommand`）→ `IUnitOfWork`（FreeSqlUnitOfWork）→ Scoped `UnitOfWorkManager`。
