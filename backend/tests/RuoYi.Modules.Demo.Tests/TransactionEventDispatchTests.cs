@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RuoYi.Application;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Persistence.Inbox;
 using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Modules.Demo.Application;
 using RuoYi.Modules.Demo.Application.Ports;
@@ -67,6 +68,7 @@ public sealed class TransactionEventDispatchTests : IDisposable
         _raw.CodeFirst.SyncStructure<TestDemo>();
         _raw.CodeFirst.SyncStructure<SysOperLog>();
         _raw.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
+        _raw.CodeFirst.SyncStructure<EventInboxEntry>();
     }
 
     public void Dispose()

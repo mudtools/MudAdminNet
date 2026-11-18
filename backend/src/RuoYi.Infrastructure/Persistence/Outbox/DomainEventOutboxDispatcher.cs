@@ -96,9 +96,15 @@ public sealed class DomainEventOutboxDispatcher(
             .Where(a => a.Status == DomainEventOutboxEntry.Dead && a.CreatedAt < deadBefore)
             .ExecuteAffrowsAsync(ct);
 
-        if (published + dead > 0)
+        var inboxBefore = DateTime.Now.AddDays(-Math.Max(1, _options.InboxRetentionDays));
+        var inbox = await fsql.Delete<Inbox.EventInboxEntry>()
+            .Where(a => a.ProcessedAt < inboxBefore)
+            .ExecuteAffrowsAsync(ct);
+
+        if (published + dead + inbox > 0)
         {
-            logger.LogInformation("发件箱清理完成：已发布 {Published} 条、死信 {Dead} 条", published, dead);
+            logger.LogInformation("发件箱清理完成：已发布 {Published} 条、死信 {Dead} 条、收件箱 {Inbox} 条",
+                published, dead, inbox);
         }
     }
 
@@ -140,7 +146,11 @@ public sealed class DomainEventOutboxDispatcher(
 
         try
         {
-            await publisher.Publish(domainEvent, ct);
+            // 安装消息环境值：消费侧幂等基类据此登记收件箱（Inbox）
+            using (OutboxMessageContext.BeginScope(id))
+            {
+                await publisher.Publish(domainEvent, ct);
+            }
             await MarkPublishedAsync(id, ct);
         }
         catch (Exception ex)

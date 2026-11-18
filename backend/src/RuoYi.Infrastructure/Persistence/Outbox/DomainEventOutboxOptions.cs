@@ -35,4 +35,7 @@ public sealed class DomainEventOutboxOptions
 
     /// <summary>清理间隔（分钟）</summary>
     public int CleanupIntervalMinutes { get; set; } = 60;
+
+    /// <summary>收件箱（Inbox）记录保留天数；必须不短于 Outbox 保留期 + 最大重试窗口</summary>
+    public int InboxRetentionDays { get; set; } = 30;
 }

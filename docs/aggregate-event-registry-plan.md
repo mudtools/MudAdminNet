@@ -269,4 +269,17 @@ public Task BeginAsync(CancellationToken ct = default)
 6. **保留与清理**：已发布行保留 `RetentionDays`（默认 7 天）、死信保留 `DeadRetentionDays`（默认 30 天），中继每 `CleanupIntervalMinutes`（默认 60）清理一次；`RelayEnabled=false` 时清理一并暂停。
 7. **取消语义**：提交后立即派发使用 `CancellationToken.None`，避免请求/客户端取消被误判为消费失败并留下过期租约。
 8. **可观测性**：`ruoyi.outbox.pending` 每轮中继刷新积压数，`ruoyi.outbox.dead` 统计死信；`MarkPublished/MarkFailed/MarkDead` 条件更新未命中（租约过期或被接管）记 Warning，提示重复投递风险；中继每轮扫描到待派发行时输出积压日志。
-9. **投递语义**：至少一次；消费者需幂等（平台级幂等方案见后续评估，不在本版范围）。
+9. **投递语义**：至少一次；数据库类消费者继承 `IdempotentNotificationHandler<T>` 获得 Inbox 幂等（§9.5），涉及外部副作用的消费者仍需自带幂等键。
+
+### 9.5 消费者幂等（Inbox，阶段 1）
+
+| 组件 | 说明 |
+|---|---|
+| `OutboxMessageContext` | AsyncLocal 环境值：派发器在 `Publish` 前安装当前 `outbox_id`，`using` 结束还原；普通进程内发布无值，自动跳过幂等 |
+| `sys_event_inbox` | 复合主键 `(message_id, handler_name)`，与消费副作用同事务写入；DDL 见 `db/outbox/sys_event_inbox_mysql.sql` |
+| `EventInbox` | `TryBeginAsync`：无消息环境值放行；已存在返回 false；插入冲突时复查，确认已被抢占才跳过 |
+| `IdempotentNotificationHandler<T>` | 有消息环境值时：开事务 → 登记收件箱 → 执行 `HandleCore` → 提交；已处理则回滚空事务返回；异常回滚并抛出，交由 Outbox 重试 |
+| 保留 | `Outbox:InboxRetentionDays`（默认 30 天），由中继 `CleanupAsync` 一并清理；必须不短于 Outbox 保留期 + 最大重试窗口 |
+
+已改造 `OperLogNotificationHandler`、`LoginInfoNotificationHandler`；新增消费者只需继承基类并实现 `HandleCore`。
+外部 I/O（邮件/短信/推送）不要包进该事务，应使用 `outbox_id` 作为下游幂等键或独立发送状态机。

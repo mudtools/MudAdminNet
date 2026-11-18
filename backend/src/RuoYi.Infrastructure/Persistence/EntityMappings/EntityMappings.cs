@@ -74,6 +74,7 @@ public static partial class EntityMappings
 
             ConfigureSystem(fsql);
             ConfigureOutbox(fsql);
+            ConfigureInbox(fsql);
 
             foreach (var contributor in moduleAssemblies
                 .SelectMany(a => a.GetTypes())

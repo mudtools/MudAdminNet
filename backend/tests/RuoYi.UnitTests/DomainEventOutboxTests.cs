@@ -9,6 +9,7 @@ using NSubstitute;
 
 using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Persistence.Inbox;
 using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.SharedKernel.Domain;
 
@@ -33,6 +34,7 @@ public sealed class DomainEventOutboxTests : IDisposable
             .Build();
         _fsql.ConfigureEntityMappings();
         _fsql.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
+        _fsql.CodeFirst.SyncStructure<EventInboxEntry>();
     }
 
     public void Dispose()

@@ -11,6 +11,7 @@ using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Persistence;
+using RuoYi.Infrastructure.Persistence.Inbox;
 using RuoYi.Infrastructure.Persistence.Outbox;
 
 using Testcontainers.MySql;
@@ -87,6 +88,7 @@ public sealed class TransactionScopeTests : IAsyncLifetime
             // 独立测试库内建表（DbFirst 语义：事务开始前表已存在）
             _raw.CodeFirst.SyncStructure<SysConfig>();
             _raw.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
+            _raw.CodeFirst.SyncStructure<EventInboxEntry>();
         }
         catch (Exception ex)
         {

@@ -87,6 +87,9 @@ public static class FreeSqlConfigurator
         services.AddScoped<DomainEventOutboxWriter>();
         services.AddScoped<DomainEventOutboxDispatcher>();
 
+        // 消费者收件箱（Inbox）：幂等处理器基类依赖（与消费副作用同事务登记）
+        services.AddScoped<Inbox.EventInbox>();
+
         // 注意：不注册泛型仓储。仓储按聚合在 Domain 定义端口、Infrastructure 实现（方案 B），
         // 泛型仓储会把 ORM 类型重新引到应用层，且无法覆盖真实用例。
         return services;
