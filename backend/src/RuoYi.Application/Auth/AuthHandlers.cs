@@ -2,10 +2,10 @@ using Mediator;
 
 using Microsoft.Extensions.Options;
 
-using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Dtos;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.SharedKernel.Exceptions;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Application.Auth;
 

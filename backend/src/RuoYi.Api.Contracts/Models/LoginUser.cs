@@ -95,9 +95,9 @@ public class LoginUser
     /// 数据权限、审计、菜单过滤等横切逻辑统一使用该判定，禁止在调用点硬编码用户ID。
     /// </summary>
     public bool IsSuperAdmin =>
-        UserId == RuoYi.SharedKernel.Constants.SystemConstants.SUPER_ADMIN_USER_ID
-        || RolePermission.Contains(RuoYi.SharedKernel.Constants.SystemConstants.SUPER_ADMIN_ROLE_KEY)
-        || RolePermission.Contains(RuoYi.SharedKernel.Security.PermissionConstants.ALL_PERMISSION);
+        UserId == SystemConstants.SUPER_ADMIN_USER_ID
+        || RolePermission.Contains(SystemConstants.SUPER_ADMIN_ROLE_KEY)
+        || RolePermission.Contains(PermissionConstants.ALL_PERMISSION);
 
     /// <summary>获取 Sa-Token 使用的登录标识（userType-userId）</summary>
     public string GetLoginId()

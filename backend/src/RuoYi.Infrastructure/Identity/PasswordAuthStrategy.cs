@@ -5,7 +5,6 @@ using Mediator;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos;

@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Domain.System;
 

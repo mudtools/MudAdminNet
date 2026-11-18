@@ -1,5 +1,4 @@
-using RuoYi.Api.Contracts.Scheduling;
-namespace RuoYi.Api.Contracts.Scheduling;
+namespace RuoYi.SharedKernel.Attributes;
 
 /// <summary>
 /// 执行器元数据（对应源端 SnailJob @JobExecutor 注解）：

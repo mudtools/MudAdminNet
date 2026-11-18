@@ -3,8 +3,6 @@ using System.Reflection;
 
 using Quartz;
 
-using RuoYi.Api.Contracts.Scheduling;
-
 namespace RuoYi.Infrastructure.Scheduling;
 
 /// <summary>

@@ -1,5 +1,4 @@
 using RuoYi.Api.Contracts.Context;
-using RuoYi.Api.Contracts.Models;
 
 namespace RuoYi.Infrastructure.Identity;
 
