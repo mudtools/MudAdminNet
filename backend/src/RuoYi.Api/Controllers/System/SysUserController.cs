@@ -136,9 +136,10 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
         [FromQuery] long? deptId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserOptionsQuery(userIds, deptId), ct));
 
-    /// <summary>重置用户密码（PUT /system/user/resetPwd；源 @ApiEncrypt，加解密随中间件管道迁移）</summary>
+    /// <summary>重置用户密码（PUT /system/user/resetPwd；源 @ApiEncrypt 加密请求体）</summary>
     [HttpPut("resetPwd")]
     [RequirePermission("system:user:resetPwd")]
+    [ApiEncrypt]
     public async Task<R<object?>> ResetPwd([FromBody] SysUserBo body, CancellationToken ct)
     {
         await mediator.Send(new ResetSysUserPwdCommand(body), ct);
@@ -208,10 +209,11 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
     }
 
     /// <summary>
-    /// 修改个人密码（PUT /system/user/profile/updatePwd；源 @ApiEncrypt + @RequestBody SysUserPasswordBo）。
+    /// 修改个人密码（PUT /system/user/profile/updatePwd；源 @ApiEncrypt 加密请求体 + @RequestBody SysUserPasswordBo）。
     /// 同时兼容 query 传参形态（老版前端），两者取先到者。
     /// </summary>
     [HttpPut("profile/updatePwd")]
+    [ApiEncrypt]
     public async Task<R<object?>> UpdatePwd(
         [FromQuery] string? oldPassword,
         [FromQuery] string? newPassword,

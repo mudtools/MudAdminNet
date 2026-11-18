@@ -81,6 +81,8 @@ builder.Services.AddRuoYiScheduling(builder.Configuration, [typeof(Program).Asse
 builder.Services.AddRuoYiAuthentication(builder.Configuration);
 builder.Services.AddRuoYiJson();
 builder.Services.AddRuoYiCaptcha(builder.Configuration);
+// —— API 接口加解密（对应源 api-decrypt + @ApiEncrypt：RSA 传 AES 密钥，头 encrypt-key）——
+builder.Services.Configure<ApiDecryptOptions>(builder.Configuration.GetSection("ApiDecrypt"));
 builder.Services.AddHttpContextAccessor();
 builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Context.IClientInfo,
     RuoYi.Api.Context.HttpClientInfoAccessor>());
@@ -110,6 +112,14 @@ if (app.Environment.IsDevelopment())
 app.UseExceptionHandler(); // 最外层：授权/中间件阶段异常 → 统一 R 错误体
 
 app.UseSerilogRequestLogging();
+
+// 显式路由：使后续中间件可取端点元数据（管道顺序见 docs §3.4；
+// [ApiEncrypt] 判定依赖已解析端点，故 UseRouting 提到 API 加解密之前——相对方案第 9 级的唯一必要偏差）
+app.UseRouting();
+
+// API 接口加解密（对应源 CryptoFilter，docs §3.4 第 6 级）：请求体解密先于模型绑定与认证；
+// 标注 [ApiEncrypt] 的端点缺密钥头直接 403，响应加密随 [ApiEncrypt(Response=true)] 启用
+app.UseApiCrypto();
 
 // 认证 → 授权 → 请求上下文（迁移作用域/上下文清理），顺序见 docs §3.4
 // 本地对象存储静态文件（Oss:RootPath 映射到 Oss:PublicBase；S3 场景由存储服务直出 URL，不经此处）

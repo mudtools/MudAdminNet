@@ -15,9 +15,10 @@ namespace RuoYi.Api.Controllers;
 [Route("auth")]
 public sealed class AuthController(IMediator mediator) : ControllerBase
 {
-    /// <summary>登录（POST /auth/login，body=LoginBody，grantType 路由到 IAuthStrategy）</summary>
+    /// <summary>登录（POST /auth/login，body=LoginBody，grantType 路由到 IAuthStrategy；源 @ApiEncrypt 加密请求体）</summary>
     [HttpPost("login")]
     [AllowAnonymous]
+    [ApiEncrypt]
     public async Task<R<LoginVo>> Login([FromBody] LoginBody body, CancellationToken ct)
         => R.Ok(await mediator.Send(new LoginCommand(body), ct));
 
@@ -37,9 +38,10 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     public async Task<R<LoginVo>> Refresh([FromBody] RefreshTokenBody body, CancellationToken ct)
         => R.Ok(await mediator.Send(new RefreshTokenCommand(body.RefreshToken), ct));
 
-    /// <summary>用户注册（POST /auth/register；源 @ApiEncrypt 加密体，加密管线就绪前按明文绑定）</summary>
+    /// <summary>用户注册（POST /auth/register；源 @ApiEncrypt 加密请求体）</summary>
     [HttpPost("register")]
     [AllowAnonymous]
+    [ApiEncrypt]
     public async Task<R<object?>> Register([FromBody] RegisterBody body, CancellationToken ct)
     {
         await mediator.Send(new RegisterCommand(body), ct);

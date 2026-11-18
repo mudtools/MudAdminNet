@@ -31,7 +31,7 @@ dotnet build RuoYi.Net.slnx
 dotnet test tests/RuoYi.ArchTests          # 架构门禁，必须全绿
 dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests"  # 离线用例，不连库/Docker
+dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests"  # 离线用例，不连库/Docker
 
 dotnet run --project src/RuoYi.Api         # http://localhost:5082
 dotnet run --project workers/RuoYi.JobWorker
@@ -127,6 +127,27 @@ dotnet run --project workers/RuoYi.JobWorker
   微信网页授权用 appid/secret + openid/unionid 语义，微信小程序 `jscode2session` 密钥放
   `justauth.xcxSecrets:{appid}`（数字态 errcode 需经 `ReadRawValue` 读取，勿用 ReadString）；出站走命名客户端
   `SocialAuthProvider.HttpClientName`（15s 超时 + StandardResilienceHandler）。
+
+## API 接口加解密（对应源 ruoyi-common-encrypt CryptoFilter + @ApiEncrypt，docs §3.4 第 6 级）
+
+- 管道顺序：`UseRouting()`（显式提前）→ `UseApiCrypto()`（认证之前）→ 认证/授权。`[ApiEncrypt]` 判定依赖
+  `GetEndpoint()` 端点元数据，路由必须显式排在加密之前；标注接口缺密钥头才能被 403 拦截。
+- 请求解密：PUT/POST 且携带密钥头（`ApiDecrypt:HeaderFlag`，默认 `encrypt-key`）即触发，**与是否标注无关**——
+  头值 = Base64(RSA 公钥加密(Base64(AES 密钥串)))，请求体 = Base64(AES-ECB/PKCS7(明文, AES 密钥))；
+  解出后整包替换为明文 JSON 体（ContentType/ContentLength 同步），后续模型绑定读到明文；GET 不触发。
+- 缺头拦截：PUT/POST 且端点标注 `[ApiEncrypt]` 但无密钥头 → HTTP 200 + `{"code":403,"msg":"没有访问权限，请联系管理员授权"}`
+  （源端语义，防未实现加密的前端调用加密接口）。
+- 响应加密：`[ApiEncrypt(Response = true)]` → 缓冲响应体 → 新生成 AES 密钥（24 随机字节 Base64 = 32 字符）加密，
+  密钥经 RSA 公钥加密随同一响应头归还，并补 `Access-Control-Expose-Headers` 供浏览器 JS 读取；前端持对应私钥解密。
+- 密码学与 hutool 对齐：密文/密钥解码「全 Hex 按 Hex、否则 Base64」（`SecureUtil.decode`）；RSA-ECB/PKCS1（X509 公钥 / PKCS#8 私钥）；
+  AES-ECB/PKCS7。旧请求流不可 Seek，读完即整体替换，禁止对 Kestrel 请求流强置 Position。
+- 已标注端点：`/auth/login`、`/auth/register`、`/system/user/resetPwd`、`/system/user/profile/updatePwd`。
+- 配置 `ApiDecrypt`（`ApiDecryptOptions`，SharedKernel.Options）：`Enabled`（禁用整链跳过）、`PublicKey`（响应加密公钥）、
+  `PrivateKey`（请求解密私钥）。启用时启动期 `ApiCryptoKeyValidator` 校验公/私钥可导入，失败即拒绝启动。
+  开发密钥为源端示例 RSA 对（appsettings.json，与 plus-ui 内置前端密钥配对，开箱兼容）；生产必须更换并移入
+  user-secrets（docs §7.3 密钥治理）。
+- 实现 `Api/Middleware/ApiCryptoMiddleware.cs`（无状态：构造注入 `IOptions<ApiDecryptOptions>` 单例，传统委托式中间件，不用 IMiddlewareFactory）；标记 `[ApiEncrypt]` 在 SharedKernel.Web（纯 BCL 元数据，操作日志/防重同类）。
+  集成测试 `tests/RuoYi.IntegrationTests/ApiCryptoMiddlewareTests.cs`（离线，纳入门禁）。
 
 ## 事件与调度
 
