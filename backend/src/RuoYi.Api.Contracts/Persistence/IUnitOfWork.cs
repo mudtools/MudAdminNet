@@ -10,6 +10,9 @@ namespace RuoYi.Api.Contracts.Persistence;
 /// </summary>
 public interface IUnitOfWork
 {
+    /// <summary>当前嵌套深度；0 表示不在事务中（用于区分"是否由当前调用开启根事务"）</summary>
+    int Depth { get; }
+
     /// <summary>开启事务（深度计数 Required：嵌套调用仅加深计数，只有根提交真正落地）</summary>
     Task BeginAsync(CancellationToken ct = default);
 

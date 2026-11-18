@@ -106,6 +106,15 @@ builder.Services.AddOptions<RedisCacheOptions>()
     .Configure<IConnectionMultiplexer>((options, multiplexer) =>
         options.ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer));
 
+// 启动自检：Outbox 幂等依赖自定义通知发布器，防止宿主漏配 NotificationPublisherType 导致静默失去去重。
+// 只检查注册描述符，不实例化（避免拖起懒加载的数据库连接，DiSmoke 无连接串也能启动）。
+if (!builder.Services.Any(d =>
+        d.ServiceType == typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher)))
+{
+    throw new InvalidOperationException(
+        "Outbox 幂等未启用：AddMediator 必须设置 NotificationPublisherType = typeof(IdempotentNotificationPublisher)。");
+}
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())

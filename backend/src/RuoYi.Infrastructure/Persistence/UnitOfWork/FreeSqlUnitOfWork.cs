@@ -26,6 +26,8 @@ public sealed class FreeSqlUnitOfWork(
     private bool _ambientInstalled;
     private int _depth;
 
+    public int Depth => _depth;
+
     public Task BeginAsync(CancellationToken ct = default)
     {
         if (_depth == 0)

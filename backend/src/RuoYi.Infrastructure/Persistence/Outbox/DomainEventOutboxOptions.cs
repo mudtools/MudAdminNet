@@ -36,6 +36,15 @@ public sealed class DomainEventOutboxOptions
     /// <summary>清理间隔（分钟）</summary>
     public int CleanupIntervalMinutes { get; set; } = 60;
 
-    /// <summary>收件箱（Inbox）记录保留天数；必须不短于 Outbox 保留期 + 最大重试窗口</summary>
+    /// <summary>
+    /// 收件箱（Inbox）记录保留天数；实际清理时会取
+    /// max(本值, max(RetentionDays, DeadRetentionDays) + 7)，避免死信可重放期间去重记录已过期。
+    /// </summary>
     public int InboxRetentionDays { get; set; } = 30;
+
+    /// <summary>提交后立即派发的单次超时（秒）；0 表示不限制。超时后行保持 pending 由中继重试</summary>
+    public int ImmediateDispatchTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>清理时单批删除行数，避免一次性大删除长时间持锁</summary>
+    public int CleanupBatchSize { get; set; } = 1000;
 }

@@ -80,7 +80,7 @@ RuoYi.Net.slnx
 ### DDD
 - 聚合 `: LogicalDeleteEntity/AuditableEntity, IAggregateRoot`；不变量写在工厂/领域行为（抛 `DomainException` → 601），
   Handler 禁止逐字段装配实体；属性 setter 仅为 ORM 映射存在。
-- 领域事件 `record XxxEvent : DomainEvent`，**必须存在消费者**（系统事件在 Infrastructure/Notifications，模块事件在模块内）；宿主通过 `NotificationPublisherType = IdempotentNotificationPublisher` 统一做 Inbox 幂等，外部 I/O 消费者自行保证幂等。
+- 领域事件 `record XxxEvent : DomainEvent`，**必须存在消费者**（系统事件在 Infrastructure/Notifications，模块事件在模块内）；宿主通过 `NotificationPublisherType = IdempotentNotificationPublisher` 统一做 Inbox 幂等。消费者内部直接 `IPublisher.Publish` 复用外层事务与去重，不再单独包装；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并自行保证幂等。
 - 派发时序：仓储保存后 `AggregateEvents.MarkSaved(aggregate)` → 根提交前写 `domain_event_outbox`（同事务）→ 提交后立即 `IPublisher.Publish`，失败保留待中继重试；回滚丢弃、不写发件箱。
 - 仓储端口：系统在 `Application/System/Ports`（实现于 Infrastructure/Persistence/Repositories），模块在 `Application/Ports`；
   更新必须乐观锁 CAS（WHERE version = 期望值，0 行 → `ConcurrencyConflictException`）。

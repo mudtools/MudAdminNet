@@ -2,6 +2,7 @@ using FreeSql;
 
 using Mediator;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -14,6 +15,8 @@ using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
+using IUnitOfWork = RuoYi.Api.Contracts.Persistence.IUnitOfWork;
+
 namespace RuoYi.UnitTests;
 
 /// <summary>
@@ -25,6 +28,7 @@ public sealed class EventInboxTests : IDisposable
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_inbox_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
     private readonly FreeSqlUnitOfWork _uow;
+    private readonly ServiceProvider _provider;
     private readonly IdempotentNotificationPublisher _publisher;
 
     public EventInboxTests()
@@ -44,11 +48,18 @@ public sealed class EventInboxTests : IDisposable
                 Options.Create(new DomainEventOutboxOptions()),
                 NullLogger<DomainEventOutboxDispatcher>.Instance),
             NullLogger<FreeSqlUnitOfWork>.Instance);
-        _publisher = new IdempotentNotificationPublisher(new EventInbox(uowm.Orm), _uow);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(new EventInbox(uowm.Orm));
+        services.AddSingleton<IUnitOfWork>(_uow);
+        services.AddSingleton<IdempotentNotificationPublisher>();
+        _provider = services.BuildServiceProvider();
+        _publisher = _provider.GetRequiredService<IdempotentNotificationPublisher>();
     }
 
     public void Dispose()
     {
+        _provider.Dispose();
         _uow.Dispose();
         _fsql.Dispose();
         System.Data.SQLite.SQLiteConnection.ClearAllPools();
@@ -118,6 +129,48 @@ public sealed class EventInboxTests : IDisposable
         Assert.Equal(2, _fsql.Select<EventInboxEntry>().Count());
     }
 
+    [Fact]
+    public async Task 消费者内部重复发布同类型事件应全部执行且保留外层事务()
+    {
+        var inner = new CountingInnerHandler();
+        var innerHandlers = new NotificationHandlers<InnerEvent>(
+            new INotificationHandler<InnerEvent>[] { inner }, isArray: true);
+        var outer = new NestedPublishHandler(async () =>
+        {
+            await _publisher.Publish(innerHandlers, new InnerEvent("a"), CancellationToken.None);
+            await _publisher.Publish(innerHandlers, new InnerEvent("b"), CancellationToken.None);
+        });
+        var outerHandlers = new NotificationHandlers<OuterEvent>(
+            new INotificationHandler<OuterEvent>[] { outer }, isArray: true);
+
+        using (OutboxMessageContext.BeginScope(2001))
+        {
+            await _publisher.Publish(outerHandlers, new OuterEvent("outer"), CancellationToken.None);
+        }
+
+        Assert.Equal(1, outer.Calls);
+        Assert.Equal(2, inner.Calls);
+        // 只有顶层消费者登记收件箱；嵌套直接发布复用外层事务
+        Assert.Equal(1, _fsql.Select<EventInboxEntry>().Count());
+    }
+
+    [Fact]
+    public async Task 标记跳过收件箱的处理器不应登记且可重复执行()
+    {
+        var handler = new SkippedHandler();
+        var handlers = new NotificationHandlers<InboxEvent>(
+            new INotificationHandler<InboxEvent>[] { handler }, isArray: true);
+
+        using (OutboxMessageContext.BeginScope(3001))
+        {
+            await _publisher.Publish(handlers, new InboxEvent("skip"), CancellationToken.None);
+            await _publisher.Publish(handlers, new InboxEvent("skip"), CancellationToken.None);
+        }
+
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal(0, _fsql.Select<EventInboxEntry>().Count());
+    }
+
     private static NotificationHandlers<InboxEvent> Handlers(params INotificationHandler<InboxEvent>[] handlers)
         => new(handlers, isArray: true);
 
@@ -149,6 +202,44 @@ public sealed class EventInboxTests : IDisposable
             => throw new InvalidOperationException("消费失败");
     }
 
+    [SkipInbox]
+    private sealed class SkippedHandler : INotificationHandler<InboxEvent>
+    {
+        public int Calls { get; private set; }
+
+        public ValueTask Handle(InboxEvent notification, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class NestedPublishHandler(Func<ValueTask> publishNested) : INotificationHandler<OuterEvent>
+    {
+        public int Calls { get; private set; }
+
+        public async ValueTask Handle(OuterEvent notification, CancellationToken cancellationToken)
+        {
+            Calls++;
+            await publishNested();
+        }
+    }
+
+    private sealed class CountingInnerHandler : INotificationHandler<InnerEvent>
+    {
+        public int Calls { get; private set; }
+
+        public ValueTask Handle(InnerEvent notification, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>public 以便 Outbox 反序列化（System.Text.Json 需要可访问的具体类型）</summary>
     public sealed record InboxEvent(string Tag) : DomainEvent;
+
+    public sealed record OuterEvent(string Tag) : DomainEvent;
+
+    public sealed record InnerEvent(string Tag) : DomainEvent;
 }

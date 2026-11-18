@@ -37,5 +37,13 @@ builder.Services.AddRuoYiScheduling(builder.Configuration, [typeof(Program).Asse
 
 builder.Services.AddHostedService<Worker>();
 
+// 启动自检：与 Api 保持一致，防止 Worker 侧派发丢失 Inbox 幂等（仅检查注册，不实例化数据库依赖）
+if (!builder.Services.Any(d =>
+        d.ServiceType == typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher)))
+{
+    throw new InvalidOperationException(
+        "Outbox 幂等未启用：AddMediator 必须设置 NotificationPublisherType = typeof(IdempotentNotificationPublisher)。");
+}
+
 var host = builder.Build();
 host.Run();

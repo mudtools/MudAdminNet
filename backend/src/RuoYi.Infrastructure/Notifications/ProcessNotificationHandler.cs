@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Events;
+using RuoYi.Infrastructure.Persistence.Inbox;
 
 namespace RuoYi.Infrastructure.Notifications;
 
@@ -9,6 +10,7 @@ namespace RuoYi.Infrastructure.Notifications;
 /// 过渡期只输出结构化日志供双跑期排查，工作流模块落地后替换为流程状态回写。
 /// 保留 Handler 的理由：事件契约已对外承诺，缺失消费者会产生编译期 MSG0005 告警且丢失双跑观测能力。
 /// </summary>
+[SkipInbox] // 纯日志处理器：重复投递无副作用，无需收件箱事务
 public sealed class ProcessNotificationHandler(ILogger<ProcessNotificationHandler> logger)
     : INotificationHandler<ProcessEvent>
 {

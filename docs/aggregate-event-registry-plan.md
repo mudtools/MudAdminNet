@@ -266,21 +266,23 @@ public Task BeginAsync(CancellationToken ct = default)
 3. 消费者必须幂等（至少一次投递）；死信需人工排查后重置 `status=0`。
 4. 迁移前必须先执行 `db/outbox/domain_event_outbox_mysql.sql`；`UseAutoSyncStructure(false)` 不会自动建表。
 5. 仓储仍只调用 `AggregateEvents.MarkSaved`，业务代码无需感知 Outbox。
-6. **保留与清理**：已发布行保留 `RetentionDays`（默认 7 天）、死信保留 `DeadRetentionDays`（默认 30 天），中继每 `CleanupIntervalMinutes`（默认 60）清理一次；`RelayEnabled=false` 时清理一并暂停。
-7. **取消语义**：提交后立即派发使用 `CancellationToken.None`，避免请求/客户端取消被误判为消费失败并留下过期租约。
-8. **可观测性**：`ruoyi.outbox.pending` 每轮中继刷新积压数，`ruoyi.outbox.dead` 统计死信；`MarkPublished/MarkFailed/MarkDead` 条件更新未命中（租约过期或被接管）记 Warning，提示重复投递风险；中继每轮扫描到待派发行时输出积压日志。
-9. **投递语义**：至少一次；数据库类消费者继承 `IdempotentNotificationHandler<T>` 获得 Inbox 幂等（§9.5），涉及外部副作用的消费者仍需自带幂等键。
+6. **保留与清理**：已发布行保留 `RetentionDays`（默认 7 天）、死信保留 `DeadRetentionDays`（默认 30 天），中继每 `CleanupIntervalMinutes`（默认 60）清理一次；清理先派发后执行，并按 `CleanupBatchSize`（默认 1000）分批删除，避免长时间持锁。
+7. **取消语义**：提交后立即派发使用 `CancellationToken.None`；`ImmediateDispatchTimeoutSeconds`（默认 30，0 关闭）限制单次立即派发时长，超时后行保持 pending 由中继重试。
+8. **可观测性**：`ruoyi.outbox.pending` 每轮中继刷新积压数（中继关闭时归零），`ruoyi.outbox.dead` 统计死信，`ruoyi.outbox.consumer_skipped` 统计 Inbox 去重跳过；`MarkPublished/MarkFailed/MarkDead` 条件更新未命中（租约过期或被接管）记 Warning。
+9. **投递语义**：至少一次；数据库类消费者由 `IdempotentNotificationPublisher` 自动获得 Inbox 幂等（§9.5），涉及外部副作用的消费者需自带幂等键或标记 `[SkipInbox]`。
 
 ### 9.5 消费者幂等（Inbox，阶段 1 + 阶段 2 自动发布器）
 
 | 组件 | 说明 |
 |---|---|
-| `OutboxMessageContext` | AsyncLocal 环境值：派发器在 `Publish` 前安装当前 `outbox_id`，`using` 结束还原；普通进程内发布无值，自动跳过幂等 |
+| `OutboxMessageContext` | AsyncLocal：安装 `outbox_id` 与 `IsInsideConsumer`；消费者内部的直接发布复用外层事务，不再单独包装/去重 |
 | `sys_event_inbox` | 复合主键 `(message_id, handler_name)`，与消费副作用同事务写入；DDL 见 `db/outbox/sys_event_inbox_mysql.sql` |
-| `EventInbox` | `TryBeginAsync`：无消息环境值放行；已存在返回 false；插入冲突时复查，确认已被抢占才跳过 |
-| `IdempotentNotificationPublisher` | 通过 `AddMediator(options.NotificationPublisherType)` 启用；逐个 Handler 开事务：登记收件箱 → 执行 → 提交；已处理则回滚空事务跳过；异常回滚并抛出，交由 Outbox 重试 |
-| 保留 | `Outbox:InboxRetentionDays`（默认 30 天），由中继 `CleanupAsync` 一并清理；必须不短于 Outbox 保留期 + 最大重试窗口 |
+| `EventInbox` | `IsProcessedAsync` 事务外快速跳过；`TryBeginAsync` 直接 INSERT，以唯一键冲突判定重复（避免 MySQL RR 快照复查不可靠） |
+| `IdempotentNotificationPublisher` | 通过 `AddMediator(options.NotificationPublisherType)` 启用；顶层派发逐个 Handler 开事务：登记收件箱 → 执行 → 提交；用 `IUnitOfWork.Depth` 区分是否由自己开启根事务，嵌套跳过不得回滚外层 |
+| `[SkipInbox]` | 纯日志/只读/自带幂等键的外部 I/O Handler 显式豁免，不建 Inbox 事务 |
+| 启动自检 | Api 与 JobWorker 在 Build 前检查 `IdempotentNotificationPublisher` 注册描述符，漏配 `NotificationPublisherType` 直接启动失败 |
+| 保留 | 清理时取 `max(InboxRetentionDays, max(RetentionDays, DeadRetentionDays) + 7)`，确保死信可人工重放期间去重记录仍有效 |
 
 阶段 2 使用 Mediator 的 `INotificationPublisher` 扩展点而非"通知管道行为"：本项目锁定的 Mediator 3.0.2 稳定版没有 `INotificationPipelineBehavior`（仅 Request 有 `IPipelineBehavior<,>`），发布器是唯一的自动拦截点。Api 与 JobWorker 均已配置，所有 `INotificationHandler<>`（含模块 Handler）自动获得幂等，无需改造 Handler。
 
-外部 I/O（邮件/短信/推送）不要包进该事务，应使用 `outbox_id` 作为下游幂等键或独立发送状态机；发布器无法按 Handler 排除，此类 Handler 内部需自行跳过数据库事务假设（或后续按 `INotificationPublisher` 增加白名单）。
+外部 I/O（邮件/短信/推送）不要包进该事务，应使用 `outbox_id` 作为下游幂等键或独立发送状态机；此类 Handler 标记 `[SkipInbox]` 即可豁免数据库事务与去重。
