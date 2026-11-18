@@ -87,7 +87,7 @@ services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Or
 | 操作 | 语义 |
 |---|---|
 | `BeginAsync` | 深度 0→1 时 `uowManager.Begin(Propagation.Required)` 开根事务；嵌套仅计数加深 |
-| `CommitAsync` | 深度减一；未归零直接返回（事件保留登记）；归零时根事务 Commit + Dispose，随后派发领域事件（尽力而为，失败仅记日志） |
+| `CommitAsync` | 深度减一；未归零直接返回（事件保留登记）；归零时先取事件写入发件箱（同事务），再 Commit + Dispose，随后立即派发发件箱行；失败保留待中继重试 |
 | `RollbackAsync` | 深度清零；根事务 Rollback + Dispose；丢弃全部登记事件。幂等，提交失败后的回滚调用安全 |
 | `Track` | 去重登记聚合 |
 | `Dispose` | 兜底：仍有未提交根事务则回滚，先于 `UnitOfWorkManager.Dispose` 执行，阻断其自动 Commit |
@@ -96,8 +96,8 @@ services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Or
 
 实现位于 `Infrastructure/Persistence/UnitOfWork/FreeSqlUnitOfWork.cs`，要点：
 
-- 主构造函数注入 `UnitOfWorkManager` + `AggregateEventRegistry` + `IPublisher` + `ILogger`；`FreeSqlUow = FreeSql.IUnitOfWork` 别名消解命名冲突。
-- 根提交后收集全部登记聚合的领域事件并 `ClearDomainEvents`，逐个 `Publish`，单个失败仅 `LogError` 不影响已提交数据（Outbox 接入前的已知取舍）。
+- 主构造函数注入 `UnitOfWorkManager` + `AggregateEventRegistry` + `DomainEventOutboxWriter` + `DomainEventOutboxDispatcher` + `ILogger`；`FreeSqlUow = FreeSql.IUnitOfWork` 别名消解命名冲突。
+- 根提交前 `TakeDomainEvents` 并经同一 Scoped `IFreeSql` 批量写入 `domain_event_outbox`（与业务同事务）；提交后立即派发，成功置 `published`，失败保留 `pending` 由 `DomainEventOutboxRelay` 指数退避重试（详见 `aggregate-event-registry-plan.md` §9）。
 - DI 析构顺序保证：适配器构造依赖 `UnitOfWorkManager`，容器先创建后者、析构时先释放前者——兜底回滚必然先于官方自动 Commit。
 
 ### 3.5 仓储与读侧范式
@@ -136,7 +136,7 @@ public sealed class TestDemoRepository(
 3. **keyed 原始实例白名单**：`[FromKeyedServices(FreeSqlRawKey)]` 仅允许白名单内类型使用（当前为空）；其余任何消费方注入默认 `IFreeSql`（Scoped 代理）。原始实例绕过事务环境，白名单外使用即逃逸事务。
 4. **禁止 `IAdo.Transaction(Action)`/`TransactionCurrentThread`**。
 5. 同一 Scoped 作用域内共享 `UnitOfWorkManager` 与代理；跨作用域共享属未定义行为。
-6. CAP Outbox 接入时，Outbox 写入经同一 Scoped `IFreeSql` 即获得同库同事务语义。
+6. 领域事件 Outbox 已接入：写入经同一 Scoped `IFreeSql` 获得同库同事务语义；表结构见 `db/outbox/domain_event_outbox_mysql.sql`，中继由 Infrastructure 装配在所有宿主启动（`Outbox:RelayEnabled` 可关闭）。
 
 ## 4. 门禁与测试
 
@@ -164,6 +164,13 @@ public sealed class TestDemoRepository(
 - 作用域内 `IUnitOfWork.BeginAsync` 后直接经 Scoped `IFreeSql` 写入：事务内同事务可见（`uowm.Current.GetOrBeginTransaction(false)` 非 null）、keyed 原始实例不可见；回滚后无痕迹、提交后落地。
 - 无事务作用域内 Scoped `IFreeSql` 写入即落地（默认连接语义）。
 - 提交后同作用域再写入走默认连接（通知消费者场景）。
+
+`DomainEventOutboxTests`（Outbox 语义）：
+
+- 待派发行由中继派发成功并置 `published`。
+- 消费者失败保留 `pending`、`retry_count+1`、`next_attempt_at` 延后；超上限置死信。
+- 两个派发者并发抢占同一行只允许一个成功。
+- 不可反序列化的事件直接置死信；未到期行不被处理。
 
 `TransactionEventDispatchTests`（Modules.Demo.Tests，Sqlite 全链路端到端）：
 

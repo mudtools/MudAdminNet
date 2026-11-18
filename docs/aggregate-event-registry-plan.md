@@ -1,6 +1,6 @@
 # 聚合事件环境注册表（Repository 零 IUnitOfWork 注入）
 
-- 版本：v1.0（2026-11-18）
+- 版本：v1.1（2026-11-18，追加 §9 Outbox 化）
 - 状态：已落地
 - 适用范围：`backend/` 全部工程（核心 10 个系统仓储 + 模块仓储 + 代码生成模板 + 架构门禁）
 - 关联文档：`transaction-refactor-plan.md`（事务机制唯一载体，本文只调整事件登记通道）、`ddd-refactor-plan.md` §4.4（派发规则不变）、`module-refactor-plan.md` §5（模块范式）
@@ -60,7 +60,7 @@ S4 被明确禁止：现有端到端用例（`TransactionEventDispatchTests.回�
 |---|---|---|
 | `AggregateEventRegistry` | `Infrastructure/Persistence/UnitOfWork` | Scoped；去重持有已保存聚合；提供 `Track` / `TakeDomainEvents` / `Discard`；静态 `AsyncLocal` 环境槽 |
 | `AggregateEvents` | `Infrastructure/Persistence` | 静态门面：`MarkSaved(aggregate)` → `AggregateEventRegistry.Current?.Track(aggregate)`，无环境时为空操作 |
-| `AggregateEventMetrics` | `Infrastructure/Persistence/UnitOfWork` | `Meter`(`RuoYi.Persistence`) 计数器：tracked / dispatched / dispatch_failed / discarded |
+| `AggregateEventMetrics` | `Infrastructure/Persistence/UnitOfWork` | `Meter`(`RuoYi.Persistence`) 计数器：tracked / discarded / outbox_enqueued / outbox_published / outbox_failed |
 | `FreeSqlUnitOfWork` | `Infrastructure/Persistence/UnitOfWork` | 根 `BeginAsync` 安装环境；根 `CommitAsync` 先卸载再派发；`RollbackAsync`/`Dispose` 卸载并丢弃 |
 | 仓储 | `Infrastructure/Persistence/Repositories`、模块 `Persistence` | 写成功后调用 `AggregateEvents.MarkSaved(entity)`，无构造注入 |
 
@@ -75,10 +75,11 @@ TransactionPipelineBehavior.BeginAsync
     → 仓储写库成功 → AggregateEvents.MarkSaved(entity)
       → Registry.Track(entity)（去重）
   → TransactionPipelineBehavior.CommitAsync
+    → Registry.TakeDomainEvents()（取事件并清空登记表）
+    → Outbox.Enqueue(events)（同一事务插入发件箱，失败则整体回滚）
     → uow.Commit() + uow.Dispose()
     → 卸载环境（恢复外层值）        ← 必须先于派发
-    → Registry.TakeDomainEvents()（取事件并清空登记表）
-    → 逐个 IPublisher.Publish（尽力而为，失败仅记日志）
+    → OutboxDispatcher 立即派发对应行：成功标记 published，失败保留 pending 由中继重试
 ```
 
 关键顺序：**卸载环境必须早于派发**。提交后的通知消费者（如操作日志落库）若仍处于环境内，其写库会被登记进已取空的注册表，永远不会派发。
@@ -96,7 +97,7 @@ TransactionPipelineBehavior.BeginAsync
 ### 3.3 语义保证（与旧实现一致的部分）
 
 1. **登记时机**：仍为"写库成功后"，CAS 失败（0 行）不登记。
-2. **派发时机**：仍为根事务提交成功后；派发失败不影响已提交数据。
+2. **派发时机**：仍为根事务提交成功后；事件先与业务同事务写入发件箱，派发失败不影响已提交数据，且可由中继重试（§9）。
 3. **去重**：同一聚合实例只登记一次。
 4. **`IUnitOfWork.Track` 保留**：端口签名不变，供单测、手工场景与未来 Outbox 复用；实现委托给注册表。
 
@@ -211,3 +212,57 @@ public Task BeginAsync(CancellationToken ct = default)
 3. `TransactionEventDispatchTests` 两条端到端用例通过，行为与改造前一致。
 4. 代码生成产物拷入 `modules/` + 宿主接线即可编译运行，且不注入 `IUnitOfWork`。
 5. 本文与最终代码一致；`transaction-refactor-plan.md` §3.1/§3.5 与 `backend/AGENTS.md` 事务节同步为最终态表述。
+
+## 9. Outbox 化（v1.1）
+
+### 9.1 目标与决策
+
+把"提交后尽力而为"升级为**事务内写发件箱 + 提交后立即派发 + 后台中继重试**：
+
+| 决策 | 内容 |
+|---|---|
+| 原子性 | 根提交前用同一 Scoped `IFreeSql` 批量插入 `domain_event_outbox`，与业务数据同事务提交/回滚 |
+| 正常路径 | 提交后立即按行 ID 派发；成功置 `status=1`，失败保留 `status=0` 并按指数退避设置 `next_attempt_at` |
+| 恢复路径 | `DomainEventOutboxRelay : BackgroundService` 每 `Outbox:PollIntervalSeconds` 处理到期待派发行；超 `MaxRetryCount` 置死信（`status=2`） |
+| 多实例 | 条件 UPDATE 抢占（`status` + `next_attempt_at` + `locked_until/lock_owner`），租约 `LeaseSeconds`；语义为"至少一次"，消费者需幂等 |
+| 序列化 | `event_type`（AssemblyQualifiedName）+ `event_name` + `payload`（System.Text.Json）；`DomainEvent.OccurredOn` 改 `init` 以随 payload 往返 |
+| 不可反序列化 | 类型缺失/坏 JSON 直接置死信，不占用重试次数上限 |
+
+### 9.2 表结构（MySQL DDL：`db/outbox/domain_event_outbox_mysql.sql`）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `outbox_id` | bigint PK | 雪花 ID |
+| `event_type` / `event_name` | varchar(500) / varchar(200) | 类型与短名 |
+| `payload` | longtext | 事件 JSON |
+| `occurred_at` / `created_at` | datetime | 事件发生时间 / 入队时间 |
+| `status` | tinyint | 0 待派发 / 1 已派发 / 2 死信 |
+| `retry_count` | int | 已失败次数 |
+| `next_attempt_at` / `locked_until` | bigint | **Unix 毫秒**：避免各驱动 DateTime 精度与时区差异导致到期判断失效 |
+| `last_error` | varchar(2000) | 最近错误 |
+| `published_at` | datetime | 成功派发时间 |
+| `lock_owner` | varchar(64) | 租约持有者（进程号 + GUID） |
+
+索引：`idx_domain_event_outbox_status` / `idx_domain_event_outbox_next_attempt` / `idx_domain_event_outbox_locked`（FreeSql `TableFluent` 仅支持单列索引）。
+
+### 9.3 代码与测试
+
+| 文件 | 职责 |
+|---|---|
+| `Persistence/Outbox/DomainEventOutboxEntry.cs` | 实体与状态常量 |
+| `Persistence/Outbox/DomainEventOutboxOptions.cs` | 中继开关/轮询/批量/重试/租约/退避 |
+| `Persistence/Outbox/DomainEventOutboxSerializer.cs` | 序列化与类型解析 |
+| `Persistence/Outbox/DomainEventOutboxWriter.cs` | 事务内批量入队（同步 API，适配非 async 的 `CommitAsync`） |
+| `Persistence/Outbox/DomainEventOutboxDispatcher.cs` | 抢占/派发/标记/重试/死信 |
+| `Persistence/Outbox/DomainEventOutboxRelay.cs` | 后台中继（Api 与 JobWorker 均启用，可通过 `Outbox:RelayEnabled=false` 关闭） |
+| `Persistence/EntityMappings/EntityMappings.Outbox.cs` | 显式映射与自检 |
+
+测试：`DomainEventOutboxTests`（成功/失败退避/重试死信/并发抢占/坏类型死信/未到期跳过）；`FreeSqlUnitOfWorkTests` 与 `AggregateEventRegistryTests` 补"提交写发件箱并标记""失败保留 pending""回滚无发件箱行"断言；`TransactionEventDispatchTests` / `TransactionScopeTests` 夹具显式建表。
+
+### 9.4 边界
+
+1. 发件箱写入失败（序列化/DB）→ 事务回滚并抛出，不静默丢事件。
+2. 中继/立即派发异常只记日志与指标，不影响已提交业务与请求响应。
+3. 消费者必须幂等（至少一次投递）；死信需人工排查后重置 `status=0`。
+4. 迁移前必须先执行 `db/outbox/domain_event_outbox_mysql.sql`；`UseAutoSyncStructure(false)` 不会自动建表。
+5. 仓储仍只调用 `AggregateEvents.MarkSaved`，业务代码无需感知 Outbox。

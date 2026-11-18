@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 
+using RuoYi.Infrastructure.Persistence.Outbox;
+
 using FreeSqlUow = FreeSql.IUnitOfWork;
 
 namespace RuoYi.Infrastructure.Persistence.UnitOfWork;
@@ -9,13 +11,14 @@ namespace RuoYi.Infrastructure.Persistence.UnitOfWork;
 /// 事务委托给 Scoped <see cref="UnitOfWorkManager"/>，业务代码经默认 Scoped IFreeSql（uowm.Orm 代理）
 /// 自动加入当前事务，零事务构造注入。
 /// 深度计数支持嵌套 ITransactionalCommand：仅根提交真正 Commit，内层提交为语义空操作。
-/// 领域事件登记经 <see cref="AggregateEventRegistry"/> 环境槽：根 Begin 安装、根提交先卸载再派发；
-/// 派发为"提交后尽力而为"：失败只记录日志，不改变已提交的业务结果（Outbox 接入前的已知取舍）。
+/// 领域事件登记经 <see cref="AggregateEventRegistry"/> 环境槽：根 Begin 安装；
+/// 根提交前取事件写入发件箱（与业务同事务），提交后立即派发并标记，失败保留 pending 由中继重试。
 /// </summary>
 public sealed class FreeSqlUnitOfWork(
     UnitOfWorkManager uowManager,
     AggregateEventRegistry registry,
-    IPublisher publisher,
+    DomainEventOutboxWriter outbox,
+    DomainEventOutboxDispatcher dispatcher,
     ILogger<FreeSqlUnitOfWork> logger) : IUnitOfWork, IDisposable
 {
     private FreeSqlUow? _rootUow;
@@ -63,9 +66,27 @@ public sealed class FreeSqlUnitOfWork(
             RestoreAmbient();
             return Task.CompletedTask;
         }
+
+        // 先取事件并在提交前写入发件箱：Outbox 行与业务数据同事务提交/回滚（Outbox 原子性）
+        var events = registry.TakeDomainEvents();
+        long[] outboxIds = [];
         try
         {
+            outboxIds = outbox.Enqueue(events);
             uow.Commit();
+        }
+        catch
+        {
+            // 入队或提交失败：兜底回滚（UnitOfWorkManager.Dispose 会自动提交未提交事务，必须先滚）
+            try
+            {
+                uow.Rollback();
+            }
+            catch (Exception rollbackEx)
+            {
+                logger.LogError(rollbackEx, "根事务提交失败后的回滚出错");
+            }
+            throw;
         }
         finally
         {
@@ -74,8 +95,7 @@ public sealed class FreeSqlUnitOfWork(
             RestoreAmbient();
         }
 
-        var events = registry.TakeDomainEvents();
-        return events.Count == 0 ? Task.CompletedTask : PublishAsync(events, ct);
+        return outboxIds.Length == 0 ? Task.CompletedTask : dispatcher.DispatchAsync(outboxIds, ct);
     }
 
     public Task RollbackAsync(CancellationToken ct = default)
@@ -97,23 +117,6 @@ public sealed class FreeSqlUnitOfWork(
         RollbackCore();
         RestoreAmbient();
         registry.Discard();
-    }
-
-    private async Task PublishAsync(IReadOnlyList<IDomainEvent> events, CancellationToken ct)
-    {
-        foreach (var domainEvent in events)
-        {
-            try
-            {
-                await publisher.Publish(domainEvent, ct);
-                AggregateEventMetrics.OnDispatched();
-            }
-            catch (Exception ex)
-            {
-                AggregateEventMetrics.OnDispatchFailed();
-                logger.LogError(ex, "领域事件派发失败（事务已提交）：{EventType}", domainEvent.GetType().Name);
-            }
-        }
     }
 
     private void RestoreAmbient()

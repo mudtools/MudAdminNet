@@ -3,9 +3,13 @@ using FreeSql;
 using Mediator;
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
+using RuoYi.Infrastructure.Persistence;
+using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
@@ -27,14 +31,22 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
 
     public FreeSqlUnitOfWorkTests()
     {
+        SnowflakeId.Initialize();
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
+        // FreeSql 实体元数据按类型进程级缓存：显式映射一次，保证各测试实例表名一致
+        _fsql.ConfigureEntityMappings();
         // 探针表先于任何事务建好（生产 DbFirst 语义：表已存在；事务内 DDL 会锁库）
         _fsql.CodeFirst.SyncStructure<TxRow>();
+        _fsql.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
         _uowm = new UnitOfWorkManager(_fsql);
-        _uow = new FreeSqlUnitOfWork(_uowm, _registry, _publisher, NullLogger<FreeSqlUnitOfWork>.Instance);
+        var options = Options.Create(new DomainEventOutboxOptions());
+        var outbox = new DomainEventOutboxWriter(_uowm.Orm);
+        var dispatcher = new DomainEventOutboxDispatcher(_uowm.Orm, _publisher, options,
+            NullLogger<DomainEventOutboxDispatcher>.Instance);
+        _uow = new FreeSqlUnitOfWork(_uowm, _registry, outbox, dispatcher, NullLogger<FreeSqlUnitOfWork>.Instance);
     }
 
     public void Dispose()
@@ -61,12 +73,19 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         await _uow.CommitAsync(); // 内层提交：语义空操作
 
         Assert.Equal(0, RawCount());
+        Assert.Equal(0, OutboxCount());
         await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
 
-        await _uow.CommitAsync(); // 根提交：一次性落地 + 派发
+        await _uow.CommitAsync(); // 根提交：一次性落地 + 写发件箱 + 派发
 
         Assert.Equal(2, RawCount());
-        await _publisher.Received(1).Publish(domainEvent, Arg.Any<CancellationToken>());
+        await _publisher.Received(1).Publish(
+            Arg.Is<IDomainEvent>(e => e.GetType() == typeof(TxEvent) && ((TxEvent)e).Tag == "root"),
+            Arg.Any<CancellationToken>());
+        var row = _fsql.Select<DomainEventOutboxEntry>().First();
+        Assert.NotNull(row);
+        Assert.Equal(DomainEventOutboxEntry.Published, row!.Status);
+        Assert.NotNull(row.PublishedAt);
     }
 
     [Fact]
@@ -81,6 +100,7 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         await _uow.RollbackAsync();
 
         Assert.Equal(0, RawCount());
+        Assert.Equal(0, OutboxCount());
         await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
 
         // 引擎可复用：回滚后新事务正常提交
@@ -88,6 +108,7 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         InsertViaOrm(2);
         await _uow.CommitAsync();
         Assert.Equal(1, RawCount());
+        Assert.Equal(0, OutboxCount());
     }
 
     [Fact]
@@ -105,6 +126,13 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         await _uow.CommitAsync();
 
         Assert.Equal(1, RawCount());
+        // 业务数据已提交；发件箱保留待派发行（中继可重试）
+        var row = _fsql.Select<DomainEventOutboxEntry>().First();
+        Assert.NotNull(row);
+        Assert.Equal(DomainEventOutboxEntry.Pending, row!.Status);
+        Assert.Equal(1, row.RetryCount);
+        Assert.NotNull(row.NextAttemptAtUnixMs);
+        Assert.True(row.NextAttemptAtUnixMs > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
     }
 
     [Fact]
@@ -133,6 +161,7 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         await _uow.CommitAsync();   // 深度 0：安全空操作
 
         Assert.Equal(0, RawCount());
+        Assert.Equal(0, OutboxCount());
         await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
 
         await _uow.BeginAsync();
@@ -144,7 +173,10 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         await _uow.CommitAsync();
 
         Assert.Equal(1, RawCount());
-        await _publisher.Received(1).Publish(domainEvent, Arg.Any<CancellationToken>());
+        Assert.Equal(1, OutboxCount());
+        await _publisher.Received(1).Publish(
+            Arg.Is<IDomainEvent>(e => e.GetType() == typeof(TxEvent) && ((TxEvent)e).Tag == "dedup"),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -168,7 +200,11 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
                 .UseAutoSyncStructure(false)
                 .Build();
             using var badUowm = new UnitOfWorkManager(badFsql);
-            using var badUow = new FreeSqlUnitOfWork(badUowm, new AggregateEventRegistry(), _publisher,
+            var badOptions = Options.Create(new DomainEventOutboxOptions());
+            using var badUow = new FreeSqlUnitOfWork(badUowm, new AggregateEventRegistry(),
+                new DomainEventOutboxWriter(badUowm.Orm),
+                new DomainEventOutboxDispatcher(badUowm.Orm, _publisher, badOptions,
+                    NullLogger<DomainEventOutboxDispatcher>.Instance),
                 NullLogger<FreeSqlUnitOfWork>.Instance);
 
             await Assert.ThrowsAnyAsync<Exception>(() => badUow.BeginAsync());
@@ -185,6 +221,8 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
 
     private long RawCount() => _fsql.Select<TxRow>().Count();
 
+    private long OutboxCount() => _fsql.Select<DomainEventOutboxEntry>().Count();
+
     private void InsertViaOrm(long id) => _uowm.Orm.Insert(new TxRow { Id = id }).ExecuteAffrows();
 
     private sealed class TxAggregate : EntityBase, IAggregateRoot
@@ -192,5 +230,6 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         public void Raise(IDomainEvent domainEvent) => RaiseDomainEvent(domainEvent);
     }
 
-    private sealed record TxEvent(string Tag) : DomainEvent;
+    /// <summary>public 以便 Outbox 反序列化（System.Text.Json 需要可访问的具体类型）</summary>
+    public sealed record TxEvent(string Tag) : DomainEvent;
 }

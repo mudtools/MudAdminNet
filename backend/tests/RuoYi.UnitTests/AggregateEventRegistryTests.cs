@@ -3,10 +3,13 @@ using FreeSql;
 using Mediator;
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
 using RuoYi.Infrastructure.Persistence;
+using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
@@ -27,14 +30,28 @@ public sealed class AggregateEventRegistryTests : IDisposable
 
     public AggregateEventRegistryTests()
     {
+        SnowflakeId.Initialize();
         _fsql = new FreeSqlBuilder()
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
+        // FreeSql 实体元数据按类型进程级缓存：显式映射一次，保证各测试实例表名一致
+        _fsql.ConfigureEntityMappings();
         // 探针表先于任何事务建好（DbFirst 语义；事务内 DDL 会锁库）
         _fsql.CodeFirst.SyncStructure<TxRow>();
+        _fsql.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
         _uowm = new UnitOfWorkManager(_fsql);
-        _uow = new FreeSqlUnitOfWork(_uowm, _registry, _publisher, NullLogger<FreeSqlUnitOfWork>.Instance);
+        _uow = CreateUnitOfWork(_uowm, _registry);
+    }
+
+    private FreeSqlUnitOfWork CreateUnitOfWork(UnitOfWorkManager uowm, AggregateEventRegistry registry)
+    {
+        var options = Options.Create(new DomainEventOutboxOptions());
+        return new FreeSqlUnitOfWork(uowm, registry,
+            new DomainEventOutboxWriter(uowm.Orm),
+            new DomainEventOutboxDispatcher(uowm.Orm, _publisher, options,
+                NullLogger<DomainEventOutboxDispatcher>.Instance),
+            NullLogger<FreeSqlUnitOfWork>.Instance);
     }
 
     public void Dispose()
@@ -63,7 +80,9 @@ public sealed class AggregateEventRegistryTests : IDisposable
 
         Assert.Null(AggregateEventRegistry.Current);
         Assert.Empty(aggregate.DomainEvents);
-        await _publisher.Received(1).Publish(domainEvent, Arg.Any<CancellationToken>());
+        await _publisher.Received(1).Publish(
+            Arg.Is<IDomainEvent>(e => e.GetType() == typeof(RegistryEvent) && ((RegistryEvent)e).Tag == "ambient"),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -101,7 +120,9 @@ public sealed class AggregateEventRegistryTests : IDisposable
         await _uow.CommitAsync();
 
         await _publisher.Received(1).Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
-        await _publisher.Received(1).Publish(firstEvent, Arg.Any<CancellationToken>());
+        await _publisher.Received(1).Publish(
+            Arg.Is<IDomainEvent>(e => e.GetType() == typeof(RegistryEvent) && ((RegistryEvent)e).Tag == "committed"),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -132,10 +153,11 @@ public sealed class AggregateEventRegistryTests : IDisposable
                 .UseConnectionString(DataType.Sqlite, $"Data Source={innerPath}")
                 .UseAutoSyncStructure(false)
                 .Build();
+            innerFsql.ConfigureEntityMappings();
+            innerFsql.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
             innerUowm = new UnitOfWorkManager(innerFsql);
             var innerRegistry = new AggregateEventRegistry();
-            using var innerUow = new FreeSqlUnitOfWork(innerUowm, innerRegistry, _publisher,
-                NullLogger<FreeSqlUnitOfWork>.Instance);
+            using var innerUow = CreateUnitOfWork(innerUowm, innerRegistry);
 
             await _uow.BeginAsync();
             Assert.Same(_registry, AggregateEventRegistry.Current);
@@ -150,7 +172,9 @@ public sealed class AggregateEventRegistryTests : IDisposable
 
             await innerUow.CommitAsync();
             Assert.Same(_registry, AggregateEventRegistry.Current);
-            await _publisher.Received(1).Publish(innerEvent, Arg.Any<CancellationToken>());
+            await _publisher.Received(1).Publish(
+                Arg.Is<IDomainEvent>(e => e.GetType() == typeof(RegistryEvent) && ((RegistryEvent)e).Tag == "inner"),
+                Arg.Any<CancellationToken>());
 
             var outerAggregate = new RegistryAggregate();
             IDomainEvent outerEvent = new RegistryEvent("outer");
@@ -160,7 +184,9 @@ public sealed class AggregateEventRegistryTests : IDisposable
             await _uow.CommitAsync();
 
             Assert.Null(AggregateEventRegistry.Current);
-            await _publisher.Received(1).Publish(outerEvent, Arg.Any<CancellationToken>());
+            await _publisher.Received(1).Publish(
+                Arg.Is<IDomainEvent>(e => e.GetType() == typeof(RegistryEvent) && ((RegistryEvent)e).Tag == "outer"),
+                Arg.Any<CancellationToken>());
         }
         finally
         {
@@ -204,7 +230,9 @@ public sealed class AggregateEventRegistryTests : IDisposable
         await _uow.CommitAsync(); // 根提交：一次性派发
 
         Assert.Null(AggregateEventRegistry.Current);
-        await _publisher.Received(1).Publish(domainEvent, Arg.Any<CancellationToken>());
+        await _publisher.Received(1).Publish(
+            Arg.Is<IDomainEvent>(e => e.GetType() == typeof(RegistryEvent) && ((RegistryEvent)e).Tag == "nested"),
+            Arg.Any<CancellationToken>());
     }
 
     private sealed class RegistryAggregate : EntityBase, IAggregateRoot
@@ -212,5 +240,6 @@ public sealed class AggregateEventRegistryTests : IDisposable
         public void Raise(IDomainEvent domainEvent) => RaiseDomainEvent(domainEvent);
     }
 
-    private sealed record RegistryEvent(string Tag) : DomainEvent;
+    /// <summary>public 以便 Outbox 反序列化（System.Text.Json 需要可访问的具体类型）</summary>
+    public sealed record RegistryEvent(string Tag) : DomainEvent;
 }
