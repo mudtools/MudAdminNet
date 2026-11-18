@@ -4,6 +4,7 @@ using FreeSql.Aop;
 
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Persistence.UnitOfWork;
 
 namespace RuoYi.Infrastructure.Persistence;
 
@@ -74,6 +75,10 @@ public static class FreeSqlConfigurator
         // 默认 IFreeSql（Scoped）= uowm.Orm 代理：CRUD 逐次解析当前工作单元事务（异步安全）；
         // 无事务时等价默认连接。业务仓储/读侧只注入它，事务边界由 Mediator 管道统一开启。
         services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Orm);
+
+        // 聚合事件环境注册表（Scoped）：仓储写成功后经 AggregateEvents.MarkSaved 登记，
+        // 由 FreeSqlUnitOfWork 在根事务期间安装/卸载（aggregate-event-registry-plan §4）
+        services.AddScoped<AggregateEventRegistry>();
 
         // 注意：不注册泛型仓储。仓储按聚合在 Domain 定义端口、Infrastructure 实现（方案 B），
         // 泛型仓储会把 ORM 类型重新引到应用层，且无法覆盖真实用例。

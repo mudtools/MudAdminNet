@@ -96,6 +96,7 @@ RuoYi.Net.slnx
 ### 事务
 - 唯一开关：`TransactionPipelineBehavior`（仅 `ITransactionalCommand`）→ `IUnitOfWork`（FreeSqlUnitOfWork）→ Scoped `UnitOfWorkManager`。
 - 仓储/读侧注入 Scoped `IFreeSql`（UnitOfWorkManager.Orm 代理），按调用自动加入当前事务（async 安全、读己之写）。
+- 仓储写成功后调用 `AggregateEvents.MarkSaved(entity)` 登记聚合（环境注册表），**仓储不得构造注入 `IUnitOfWork`**（ArchTests 门禁）；根提交先卸载环境再派发领域事件。
 - 根提交后派发领域事件，Dispose 兜底回滚；**禁止 `IAdo.Transaction(Action)` 包裹异步代码**（线程本地事务 async 续体丢失）。
 
 ## 请求处理管道（RuoYi.Api）
@@ -179,7 +180,7 @@ dotnet run --project workers/RuoYi.JobWorker
 
 按序阅读，冲突时取后者细则：`dotnet10-migration-plan.md`（迁移总纲）→ `layering-refactor-plan.md`（分层）→
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
-`transaction-refactor-plan.md`（事务与生命周期）。
+`transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
 
 ## 工程约定
 

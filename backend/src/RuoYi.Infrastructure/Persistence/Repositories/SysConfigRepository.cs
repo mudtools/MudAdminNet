@@ -1,7 +1,6 @@
 using FreeSql;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
@@ -12,7 +11,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 仓储硬约束：事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；sys_config 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
 /// 无数据权限（源端 @DataPermission 未作用于 config 列表）。
 /// </summary>
-public sealed class SysConfigRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : ISysConfigRepository
+public sealed class SysConfigRepository(IFreeSql fsql) : ISysConfigRepository
 {
     public async Task<SysConfig?> GetAsync(long id, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.ConfigId == id).FirstAsync(ct);
@@ -33,7 +32,7 @@ public sealed class SysConfigRepository(IFreeSql fsql, IUnitOfWork unitOfWork) :
     public async Task AddAsync(SysConfig entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(SysConfig entity, CancellationToken ct = default)
@@ -52,7 +51,7 @@ public sealed class SysConfigRepository(IFreeSql fsql, IUnitOfWork unitOfWork) :
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

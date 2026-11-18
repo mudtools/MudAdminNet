@@ -1,14 +1,13 @@
 using FreeSql;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
 namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>通知公告仓储实现（对应源 SysNoticeMapper；sys_notice 无 del_flag，物理删除）</summary>
-public sealed class SysNoticeRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
+public sealed class SysNoticeRepository(IFreeSql fsql)
     : ISysNoticeRepository
 {
     public async Task<SysNotice?> GetAsync(long noticeId, CancellationToken ct = default)
@@ -17,7 +16,7 @@ public sealed class SysNoticeRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
     public async Task AddAsync(SysNotice entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(SysNotice entity, CancellationToken ct = default)
@@ -36,7 +35,7 @@ public sealed class SysNoticeRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 

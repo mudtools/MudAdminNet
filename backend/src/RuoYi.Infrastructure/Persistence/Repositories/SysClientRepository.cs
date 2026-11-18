@@ -2,7 +2,6 @@ using FreeSql;
 
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
@@ -13,7 +12,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 源端 queryByClientId 带 Spring Cache（SYS_CLIENT）；本实现由登录链路直查库（客户端数量极少），
 /// 缓存化留待统一缓存策略（docs §5.5），行为等价。
 /// </summary>
-public sealed class SysClientRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
+public sealed class SysClientRepository(IFreeSql fsql)
     : ISysClientRepository
 {
     public async Task<SysClient?> GetAsync(long id, CancellationToken ct = default)
@@ -33,7 +32,7 @@ public sealed class SysClientRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
     public async Task AddAsync(SysClient entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
     }
 
     public async Task<bool> UpdateAsync(SysClient entity, CancellationToken ct = default)
@@ -57,7 +56,7 @@ public sealed class SysClientRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
             return false;
         }
 
-        unitOfWork.Track(entity);
+        AggregateEvents.MarkSaved(entity);
         return true;
     }
 
