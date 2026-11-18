@@ -30,6 +30,7 @@ RuoYi.Net.slnx
 │   ├── RuoYi.Infrastructure/   # 端口实现：FreeSql/Redis/Quartz/Identity/Excel/OSS/通知/读模型
 │   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
 ├── modules/RuoYi.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
+├── modules/RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 12 表移植中：分类/表达式已落地）
 ├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
 ├── gateways/RuoYi.Gateway/     # YARP 分流网关
 ├── hosts/RuoYi.AppHost/        # Aspire 开发编排
@@ -164,6 +165,7 @@ dotnet build RuoYi.Net.slnx
 dotnet test tests/RuoYi.ArchTests          # 架构门禁，改动收尾必须全绿
 dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
+dotnet test tests/RuoYi.Modules.Workflow.Tests
 # 离线集成测试（不连库/Docker）：
 dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests"
 

@@ -1,0 +1,147 @@
+using RuoYi.Api.Contracts.Commands;
+using RuoYi.Modules.Workflow.Application.Ports;
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.Application;
+
+/// <summary>新增流程分类（对应源 POST /workflow/category；名称唯一 + 父分类必须存在）</summary>
+public sealed record AddFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>修改流程分类（对应源 PUT /workflow/category；名称唯一 + 上级不能自己 + 顶级分类父级不可改 + 后代祖级链级联）</summary>
+public sealed record UpdateFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>删除流程分类（对应源 DELETE /workflow/category/{categoryId}；默认分类/下级/流程定义占用 → 警告码 601）</summary>
+public sealed record DeleteFlowCategoryCommand(long CategoryId) : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>
+/// 新增 Handler（对应源 insertByBo）：名称唯一 → 父分类存在 → 聚合工厂
+/// （祖级列表 = 父 ancestors + parentId）。
+/// </summary>
+public sealed class AddFlowCategoryCommandHandler(IFlowCategoryRepository repository)
+    : ICommandHandler<AddFlowCategoryCommand, object?>
+{
+    public async ValueTask<object?> Handle(AddFlowCategoryCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.ParentId is not { } parentId)
+        {
+            throw new ServiceException("父级流程分类id不能为空");
+        }
+        if (string.IsNullOrWhiteSpace(body.CategoryName))
+        {
+            throw new ServiceException("流程分类名称不能为空");
+        }
+
+        if (await repository.ExistsByNameAsync(body.CategoryName!, parentId, null, ct))
+        {
+            throw new ServiceException($"新增流程分类'{body.CategoryName}'失败，流程分类名称已存在");
+        }
+
+        var parent = await repository.GetAsync(parentId, ct) ?? throw new ServiceException("父级流程分类不存在!");
+        var entity = FlowCategory.Create(parentId, parent.Ancestors, body.CategoryName, body.OrderNum ?? 0);
+        await repository.AddAsync(entity, ct);
+        return null;
+    }
+}
+
+/// <summary>
+/// 修改 Handler（对应源 updateByBo + 控制器前置校验）：
+/// 名称唯一 → 上级不能自己 → 顶级分类不允许改父级 → 父级变更时重算祖级列表并级联后代。
+/// </summary>
+public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository repository)
+    : ICommandHandler<UpdateFlowCategoryCommand, object?>
+{
+    public async ValueTask<object?> Handle(UpdateFlowCategoryCommand command, CancellationToken ct)
+    {
+        var body = command.Body;
+        if (body.CategoryId is not { } categoryId)
+        {
+            throw new ServiceException("流程分类ID不能为空");
+        }
+        if (body.ParentId is not { } parentId)
+        {
+            throw new ServiceException("父级流程分类id不能为空");
+        }
+        if (string.IsNullOrWhiteSpace(body.CategoryName))
+        {
+            throw new ServiceException("流程分类名称不能为空");
+        }
+
+        var entity = await repository.GetAsync(categoryId, ct) ?? throw new ServiceException("流程分类不存在，无法修改");
+
+        if (await repository.ExistsByNameAsync(body.CategoryName!, parentId, categoryId, ct))
+        {
+            throw new ServiceException($"修改流程分类'{body.CategoryName}'失败，流程分类名称已存在");
+        }
+        if (parentId == categoryId)
+        {
+            throw new ServiceException($"修改流程分类'{body.CategoryName}'失败，上级流程分类不能是自己");
+        }
+
+        var oldParentId = entity.ParentId;
+        var oldAncestors = entity.Ancestors;
+        var parentChanged = oldParentId != parentId;
+
+        if (oldParentId == FlowCategory.ROOT_PARENT_ID && parentChanged)
+        {
+            throw new ServiceException("不允许修改顶级分类的父级节点");
+        }
+
+        if (parentChanged)
+        {
+            var newParent = await repository.GetAsync(parentId, ct) ?? throw new ServiceException("父级流程分类不存在!");
+            entity.MoveTo(newParent);
+        }
+
+        var newAncestors = entity.Ancestors;
+        entity.UpdateDetails(body.CategoryName, body.OrderNum ?? entity.OrderNum);
+
+        if (!await repository.UpdateAsync(entity, ct))
+        {
+            throw new ConcurrencyConflictException();
+        }
+
+        if (!parentChanged)
+        {
+            return null;
+        }
+
+        // 后代祖级链级联（源 updateCategoryChildren：只替换首次出现的旧前缀，后续层级保持不变）
+        foreach (var child in await repository.GetDescendantsAsync(categoryId, ct))
+        {
+            child.RebaseAncestors(oldAncestors, newAncestors);
+            await repository.UpdateAsync(child, ct);
+        }
+        return null;
+    }
+}
+
+/// <summary>删除 Handler（对应源 remove）：默认分类/存在下级/存在流程定义 → 业务警告（601）</summary>
+public sealed class DeleteFlowCategoryCommandHandler(IFlowCategoryRepository repository)
+    : ICommandHandler<DeleteFlowCategoryCommand, object?>
+{
+    public async ValueTask<object?> Handle(DeleteFlowCategoryCommand command, CancellationToken ct)
+    {
+        var categoryId = command.CategoryId;
+
+        if (categoryId == FlowCategory.DEFAULT_CATEGORY_ID)
+        {
+            throw new ServiceWarnException("默认流程分类,不允许删除");
+        }
+        if (await repository.ExistsChildAsync(categoryId, ct))
+        {
+            throw new ServiceWarnException("存在下级流程分类,不允许删除");
+        }
+        if (await repository.ExistsDefinitionAsync(categoryId, ct))
+        {
+            throw new ServiceWarnException("流程分类存在流程定义,不允许删除");
+        }
+
+        if (await repository.DeleteAsync(categoryId, ct) == 0)
+        {
+            throw new ServiceException("流程分类不存在，无法删除");
+        }
+        return null;
+    }
+}

@@ -115,7 +115,8 @@ RuoYi.Net/
 │   ├── RuoYi.SharedKernel/               # R<T>/PageResult<T>/PageQuery/异常体系/错误码/自研工具集(hutool 替代)/常量
 │   └── RuoYi.Api.Contracts/              # 对应 ruoyi-api：跨模块契约接口 + DTO + LoginUser + 事件定义
 ├── modules/
-│   └── RuoYi.Modules.Demo/               # 纵向切片演示模块（模块范式样板；扩展模块照此新建，见 module-refactor-plan §5）
+│   ├── RuoYi.Modules.Demo/               # 纵向切片演示模块（模块范式样板；扩展模块照此新建，见 module-refactor-plan §5）
+│   └── RuoYi.Modules.Workflow/           # 工作流模块（warm-flow 12 表移植：分类/表达式已落地，定义/实例/任务引擎待续）
 ├── workers/
 │   └── RuoYi.JobWorker/                  # Quartz 宿主（可独立部署，装 SourceGenerator）
 ├── tests/
@@ -135,6 +136,12 @@ RuoYi.Net/
 > 领域原语与纯标记特性归 SharedKernel，跨切端口/调度编写抽象归 Contracts；核心程序集禁止引用模块。
 > 代码生成产物同步改模块范式（16 套：模块全切片 + csproj + 装配扩展 + 前端 + SQL），渲染器为自研
 > `PlaceholderTemplateRenderer`（零第三方依赖，非 Scriban）。细则见 `docs/module-refactor-plan.md`（最高优先）。
+
+> 进度（2026-11-18，P5 工作流起步）：`RuoYi.Modules.Workflow` 模块已建立并接入双宿主；
+> `flow_category`（含 `categoryTree` 与 Excel 导出）与 `flow_spel` 端点已 1:1 对齐源端，
+> `flow_definition` 表已映射（承担"分类被流程定义占用"校验）。剩余切片：定义 JSON/节点跳转（`flow_node`/`flow_skip`）、
+> 实例与任务办理语义（`flow_instance`/`flow_task`/`flow_his_task`/`flow_user`）、事件等待（`flow_event_wait`）、
+> 业务扩展（`flow_instance_biz_ext`）与 `test_leave` 请假单（含提交发起）。
 
 ### 3.2 Mediator 使用约定
 

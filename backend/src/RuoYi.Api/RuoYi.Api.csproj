@@ -12,6 +12,7 @@
     <ProjectReference Include="..\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
     <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
     <ProjectReference Include="..\..\modules\RuoYi.Modules.Demo\RuoYi.Modules.Demo.csproj" />
+    <ProjectReference Include="..\..\modules\RuoYi.Modules.Workflow\RuoYi.Modules.Workflow.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,111 @@
+using FreeSql;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using RuoYi.Application;
+using RuoYi.Infrastructure;
+using RuoYi.Modules.Workflow.Application;
+using RuoYi.Modules.Workflow.Application.Ports;
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.Tests;
+
+/// <summary>
+/// 工作流模块 DI 冒烟（自包含组合，不依赖 Api 宿主）：核心装配 + 模块装配 + 自装 Mediator 源生成器，
+/// 验证模块仓储/Command/Query Handler 可解析、校验器已注册，且实体映射贡献者经模块清单生效（不连库）。
+/// </summary>
+public class DiSmokeTests
+{
+    private static WebApplication BuildHost()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Development"
+        });
+        builder.Logging.ClearProviders();
+
+        builder.Host.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateOnBuild = true;
+            o.ValidateScopes = true;
+        });
+
+        // 自包含组合不依赖宿主 appsettings：给 FreeSql 一个占位连接串（Build/映射自检均不连库）
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["FreeSql:Provider"] = "mysql",
+            ["FreeSql:ConnectionString"] = "Server=localhost;Database=ruoyi_workflow_smoke;Uid=root;Pwd=placeholder;"
+        });
+
+        builder.Services.AddRuoYiApplication();
+        builder.Services.AddMediator(o =>
+        {
+            o.ServiceLifetime = ServiceLifetime.Scoped;
+            o.GenerateTypesAsInternal = false;
+        });
+        builder.Services.AddRuoYiInfrastructure(builder.Configuration, [WorkflowModule.Assembly]);
+        builder.Services.AddRuoYiWorkflowModule();
+        builder.Services.AddControllers().AddApplicationPart(WorkflowModule.Assembly);
+
+        return builder.Build();
+    }
+
+    [Fact]
+    public void 模块服务与处理器应在容器中可解析()
+    {
+        var app = BuildHost();
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.NotNull(sp.GetRequiredService<IFlowCategoryRepository>());
+        Assert.NotNull(sp.GetRequiredService<IFlowSpelRepository>());
+
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<AddFlowCategoryCommand, object?>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<UpdateFlowCategoryCommand, object?>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<DeleteFlowCategoryCommand, object?>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowCategoryListQuery,
+            IReadOnlyList<FlowCategoryVo>>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowCategoryTreeQuery,
+            IReadOnlyList<FlowCategoryTreeVo>>>());
+
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<AddFlowSpelCommand, object?>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowSpelPageQuery,
+            RuoYi.SharedKernel.Domain.PageResult<FlowSpelVo>>>());
+    }
+
+    [Fact]
+    public void 模块校验器应经模块装配注册()
+    {
+        var app = BuildHost();
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.NotEmpty(sp.GetServices<FluentValidation.IValidator<FlowCategoryBo>>());
+        Assert.NotEmpty(sp.GetServices<FluentValidation.IValidator<AddFlowCategoryCommand>>());
+        Assert.NotEmpty(sp.GetServices<FluentValidation.IValidator<FlowSpelBo>>());
+    }
+
+    [Fact]
+    public void 模块实体映射应经贡献点生效()
+    {
+        var app = BuildHost();
+        using var scope = app.Services.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        var category = fsql.CodeFirst.GetTableByEntity(typeof(FlowCategory));
+        Assert.NotNull(category);
+        Assert.Equal("flow_category", category!.DbName);
+        Assert.NotEmpty(category.Primarys);
+
+        var spel = fsql.CodeFirst.GetTableByEntity(typeof(FlowSpel));
+        Assert.NotNull(spel);
+        Assert.Equal("flow_spel", spel!.DbName);
+
+        var definition = fsql.CodeFirst.GetTableByEntity(typeof(FlowDefinition));
+        Assert.NotNull(definition);
+        Assert.Equal("flow_definition", definition!.DbName);
+    }
+}

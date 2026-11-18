@@ -3,6 +3,7 @@ using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.JobWorker;
 using RuoYi.Modules.Demo;
+using RuoYi.Modules.Workflow;
 
 // 后台任务宿主：与 Api 共用同一套应用层/基础设施装配（Composition Root 对齐）。
 // Quartz 调度器/执行器/自研语义（重试/广播/分片/MapReduce）在此装配（docs §5.7）。
@@ -23,8 +24,9 @@ builder.Services.AddMediator(options =>
 });
 
 // 业务模块（可裁剪）：与 Api 同一清单语义；Worker 无 MVC，不需要 ApplicationPart
-var moduleAssemblies = new[] { DemoModule.Assembly };
+var moduleAssemblies = new[] { DemoModule.Assembly, WorkflowModule.Assembly };
 builder.Services.AddRuoYiDemoModule();
+builder.Services.AddRuoYiWorkflowModule();
 builder.Services.AddRuoYiInfrastructure(builder.Configuration, moduleAssemblies);
 
 // 调度：Quartz 宿主（AdoJobStore 按 Scheduling:UseAdoStore 配置切换）+ 执行器注册 + 广播/分片/MapReduce

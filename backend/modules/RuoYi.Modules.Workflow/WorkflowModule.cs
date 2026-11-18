@@ -1,0 +1,32 @@
+using System.Reflection;
+
+using FluentValidation;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using RuoYi.Modules.Workflow.Application.Ports;
+using RuoYi.Modules.Workflow.Persistence;
+
+namespace RuoYi.Modules.Workflow;
+
+/// <summary>
+/// 工作流模块装配入口（模块范式见 docs/module-refactor-plan.md §5）：
+/// 宿主接线三步——moduleAssemblies 清单加入 <see cref="Assembly"/>（实体映射/调度/ApplicationPart 共用）、
+/// 调用 <see cref="AddRuoYiWorkflowModule"/> 注册模块私有服务、Api 另加 AddApplicationPart。
+/// 实体映射经 <see cref="WorkflowEntityMappings"/>（IEntityMappingContributor）由清单扫描自动生效；
+/// Command/Query Handler 由宿主 Mediator 源生成器扫描本程序集注册。
+/// </summary>
+public static class WorkflowModule
+{
+    public static Assembly Assembly => typeof(WorkflowModule).Assembly;
+
+    public static IServiceCollection AddRuoYiWorkflowModule(this IServiceCollection services)
+    {
+        services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
+        services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();
+
+        // 模块校验器由模块自己注册（宿主 AddRuoYiApplication 只扫 Application 程序集）
+        services.AddValidatorsFromAssembly(Assembly);
+        return services;
+    }
+}
