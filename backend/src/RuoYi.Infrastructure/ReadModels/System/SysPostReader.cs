@@ -3,7 +3,6 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 
 namespace RuoYi.Infrastructure.ReadModels.System;
@@ -15,13 +14,12 @@ namespace RuoYi.Infrastructure.ReadModels.System;
 /// </summary>
 public sealed class SysPostReader(
     IFreeSql fsql,
-    DbSession session,
     ICurrentUser currentUser,
     IDataScopeService dataScope) : ISysPostReader
 {
     public async Task<long> CountByDeptAsync(long deptId, CancellationToken ct = default)
     {
-        var select = session.Transaction is null ? fsql.Select<SysPost>() : session.Transaction.Select<SysPost>();
+        var select = fsql.Select<SysPost>();
         return await select.Where(a => a.DeptId == deptId).CountAsync(ct);
     }
 
@@ -33,7 +31,7 @@ public sealed class SysPostReader(
             return 0;
         }
 
-        var select = session.Transaction is null ? fsql.Select<SysPost>() : session.Transaction.Select<SysPost>();
+        var select = fsql.Select<SysPost>();
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
             a => a.DeptId, a => a.CreateBy, "system:post:list", ct);
         return await select.Where(a => idArray.Contains(a.PostId)).CountAsync(ct);

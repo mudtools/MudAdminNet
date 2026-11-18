@@ -143,7 +143,8 @@ dotnet test tests\RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 - 控制器不得依赖 `FreeSql` / `RuoYi.Infrastructure`；
 - 控制器动作必须显式返回 `R<T>`（`Task<R<T>>`/`ValueTask<R<T>>`）。
 
-可选（下一阶段）：`Verify` OpenAPI 快照对比、`ValidateOnBuild`/`ValidateScopes` 常开。
+可选（下一阶段）：`Verify` OpenAPI 快照对比。`ValidateOnBuild`/`ValidateScopes` 常开已转正：
+Api 与 JobWorker 宿主均启用（见 transaction-refactor-plan §4.1）。
 
 ## 7. 与总迁移方案的差异（修订记录）
 
@@ -157,10 +158,18 @@ dotnet test tests\RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 
 ## 8. FreeSql 事务的实现约束（重要技术备忘）
 
-- FreeSql 3.5.311 的公共事务入口为 `IAdo.Transaction(Action)`（同步回调），`IAdo.TransactionCurrentThread` 只读，**没有 `TransactionAsync`**；且当前事务挂在线程本地，async 续体切换线程后会丢失。
-- 因此 UoW 采用"显式事务传递"：`FreeSqlUnitOfWork` 在 Begin 时从 `MasterPool` 取出连接并开启 `DbTransaction`，写入 Scoped 的 `DbSession`；仓储方法与读侧查询统一通过 `AdoNetExtensions` 的 `IDbTransaction` 重载（`tx.Select<T>()` / `tx.Insert<T>()`）执行，**不依赖线程本地状态**，异步安全。
-- 事务内的所有仓储调用必须来自同一 Scoped 作用域；跨作用域共享 `DbSession` 属未定义行为（文档 + 代码注释双重约束）。
-- CAP Outbox 接入时，Outbox 写入走同一 `DbSession.Transaction` 即可获得同库同事务语义。
+事务机制以 `transaction-refactor-plan.md`（v1.1，已执行）为准：`TransactionPipelineBehavior` 经 `IUnitOfWork` 端口
+对 `ITransactionalCommand` 开启事务；`FreeSqlUnitOfWork` 委托 Scoped `UnitOfWorkManager`（深度计数 Required，
+根提交后派发领域事件）；仓储/读侧统一注入 Scoped `IFreeSql`（= `UnitOfWorkManager.Orm` 代理），
+按调用时解析当前事务自动附加，async 续体切线程安全。
+
+硬约束（ArchTests `TransactionArchitectureTests` 强制）：
+
+- 禁止 `IAdo.Transaction(Action)` 包裹异步代码：FreeSql 线程本地事务在 async 续体切换线程后会丢失。
+- 持久化代码不得出现 `IDbTransaction`；`FreeSql.DbContext` 的 DbContext/官方仓储基类不得渗入业务代码。
+- keyed 原始 `IFreeSql`（`FreeSqlConfigurator.FreeSqlRawKey`）构造注入仅限白名单（TranslationService）。
+- 事务内的所有仓储调用必须来自同一 Scoped 作用域；跨作用域共享工作单元属未定义行为。
+- CAP Outbox 接入时，Outbox 写入走同一 Scoped `IFreeSql` 即可获得同库同事务语义。
 
 ## 9. 债务清零记录（2026-11-17）
 
@@ -204,9 +213,9 @@ dotnet test tests\RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 
 **平移步骤（预计 <0.5 天）**
 
-1. 新建 `RuoYi.Persistence`，整体迁移 `Persistence/`（Modules/Repositories/UnitOfWork/DataPermission/DbSession/
+1. 新建 `RuoYi.Persistence`，整体迁移 `Persistence/`（Modules/Repositories/UnitOfWork/DataPermission/
    FreeSqlConfigurator/EntityMappings/SnowflakeId）；
-2. 抽出 `AddRuoYiPersistence(configuration, postBuild)`：把 `AddRuoYiFreeSql`、`DbSession`、`IUnitOfWork`、仓储注册移入；
+2. 抽出 `AddRuoYiPersistence(configuration, postBuild)`：把 `AddRuoYiFreeSql`、`IUnitOfWork`、仓储注册移入；
 3. `RuoYi.Infrastructure` 引用 `RuoYi.Persistence`；宿主显式调用 `AddRuoYiPersistence` + `AddRuoYiInfrastructure`；
 4. 更新 Api/Worker 引用，ArchTests 改为项目级规则（禁止 Persistence 引用 Infrastructure 程序集）；
 5. ReadModels 归属二选一：跟随 Persistence（继续依赖 Application 的 Query 定义）；或独立 `RuoYi.ReadModels`

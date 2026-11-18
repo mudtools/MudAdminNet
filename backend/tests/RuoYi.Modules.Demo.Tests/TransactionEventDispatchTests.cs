@@ -1,0 +1,131 @@
+using FreeSql;
+
+using Mediator;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using RuoYi.Application;
+using RuoYi.Domain.System;
+using RuoYi.Infrastructure;
+using RuoYi.Modules.Demo.Application;
+using RuoYi.Modules.Demo.Application.Ports;
+using RuoYi.Modules.Demo.Domain;
+using RuoYi.Modules.Demo.Dtos;
+
+using IUnitOfWork = RuoYi.Api.Contracts.Persistence.IUnitOfWork;
+
+namespace RuoYi.Modules.Demo.Tests;
+
+/// <summary>
+/// 领域事件派发端到端测试（transaction-refactor-plan §4.2，Sqlite 真库 + 真实 Mediator）：
+/// 适配器提交后经真实 IPublisher 派发到具体消费者（TestDemoValueChangedEventHandler →
+/// OperLogEvent → OperLogNotificationHandler 落 sys_oper_log），证明"静态类型 IDomainEvent
+/// 的 Publish 按运行时类型命中消费者"与"消费者走默认连接读到已提交数据"两条链路；
+/// 回滚路径不派发。此前各测试均以替身 IPublisher 验证，本用例补齐真实派发段。
+/// </summary>
+public sealed class TransactionEventDispatchTests : IDisposable
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_dispatch_{Guid.NewGuid():N}.db");
+    private readonly ServiceProvider _provider;
+    private readonly IFreeSql _raw;
+
+    public TransactionEventDispatchTests()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["FreeSql:Provider"] = "sqlite",
+                ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
+                // 开启加密 AOP（Base64 默认算法无需密钥）：让聚合查询的未映射列真实经过
+                // AuditDataReader，回归 EncryptorManager.ContextOf 的空属性防护
+                ["Encryption:Enabled"] = "true"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddRuoYiApplication();
+        services.AddMediator(o =>
+        {
+            o.ServiceLifetime = ServiceLifetime.Scoped;
+            o.GenerateTypesAsInternal = false;
+        });
+        services.AddRuoYiInfrastructure(configuration, [DemoModule.Assembly]);
+        services.AddRuoYiDemoModule();
+
+        _provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateOnBuild = true,
+            ValidateScopes = true
+        });
+        _raw = _provider.GetRequiredKeyedService<IFreeSql>(
+            RuoYi.Infrastructure.Persistence.FreeSqlConfigurator.FreeSqlRawKey);
+        // 探针表先于任何事务建好（DbFirst 语义；事务内 DDL 会锁 Sqlite 库）
+        _raw.CodeFirst.SyncStructure<TestDemo>();
+        _raw.CodeFirst.SyncStructure<SysOperLog>();
+    }
+
+    public void Dispose()
+    {
+        _provider.Dispose();
+        System.Data.SQLite.SQLiteConnection.ClearAllPools();
+        try { File.Delete(_dbPath); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task 值变更提交后应经真实消费者落操作日志()
+    {
+        using var scope = _provider.CreateScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+
+        var id = await sender.Send(new AddTestDemoCommand(new TestDemoBo
+        {
+            TestKey = "dispatch", Value = "v1", OrderNum = 1
+        }));
+        var updated = await sender.Send(new UpdateTestDemoCommand(new TestDemoBo
+        {
+            Id = id, TestKey = "dispatch", Value = "v2", OrderNum = 1
+        }));
+
+        Assert.Equal(id, updated);
+        // 业务写入已提交（独立连接可见）
+        var row = await _raw.Select<TestDemo>().Where(a => a.Id == id).FirstAsync();
+        Assert.Equal("v2", row!.Value);
+
+        // 事件链落地：聚合 raise → 根提交后派发 → 模块消费者转集成事件 → 系统侧消费者落库
+        var log = await _raw.Select<SysOperLog>()
+            .Where(a => a.Method == nameof(TestDemoValueChangedEvent)).FirstAsync();
+        Assert.NotNull(log);
+        Assert.Equal("old=v1;new=v2", log!.OperParam);
+        Assert.Equal("DOMAIN", log.RequestMethod);
+    }
+
+    [Fact]
+    public async Task 回滚不应派发已登记事件()
+    {
+        using var scope = _provider.CreateScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        var id = await sender.Send(new AddTestDemoCommand(new TestDemoBo
+        {
+            TestKey = "rollback", Value = "v1", OrderNum = 1
+        }));
+
+        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var repository = scope.ServiceProvider.GetRequiredService<ITestDemoRepository>();
+        await uow.BeginAsync();
+        var entity = await repository.GetAsync(id);
+        entity!.UpdateDetails(null, null, 1, "rollback", "v2", null);
+        Assert.True(await repository.UpdateAsync(entity));
+        Assert.Single(entity.DomainEvents);
+
+        await uow.RollbackAsync();
+
+        // 值变更未落地，事件未派发（真实 Mediator 下消费者无任何写入）
+        var row = await _raw.Select<TestDemo>().Where(a => a.Id == id).FirstAsync();
+        Assert.Equal("v1", row!.Value);
+        Assert.Equal(0, await _raw.Select<SysOperLog>()
+            .Where(a => a.Method == nameof(TestDemoValueChangedEvent)).CountAsync());
+    }
+}

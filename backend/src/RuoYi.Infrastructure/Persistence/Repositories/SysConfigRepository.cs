@@ -9,11 +9,10 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>
 /// 参数配置仓储实现（对应源 SysConfigMapper）。
-/// 仓储硬约束：事务经 <see cref="DbSession"/> 显式传递（IDbTransaction 重载，
-/// 不依赖线程本地）；sys_config 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
+/// 仓储硬约束：事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；sys_config 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
 /// 无数据权限（源端 @DataPermission 未作用于 config 列表）。
 /// </summary>
-public sealed class SysConfigRepository(IFreeSql fsql, DbSession session, IUnitOfWork unitOfWork) : ISysConfigRepository
+public sealed class SysConfigRepository(IFreeSql fsql, IUnitOfWork unitOfWork) : ISysConfigRepository
 {
     public async Task<SysConfig?> GetAsync(long id, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.ConfigId == id).FirstAsync(ct);
@@ -71,14 +70,14 @@ public sealed class SysConfigRepository(IFreeSql fsql, DbSession session, IUnitO
     }
 
     private IInsert<SysConfig> Insert(SysConfig entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<SysConfig> Update()
-        => session.Transaction is null ? fsql.Update<SysConfig>() : session.Transaction.Update<SysConfig>();
+        => fsql.Update<SysConfig>();
 
     private IDelete<SysConfig> Delete()
-        => session.Transaction is null ? fsql.Delete<SysConfig>() : session.Transaction.Delete<SysConfig>();
+        => fsql.Delete<SysConfig>();
 
     private ISelect<SysConfig> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysConfig>() : session.Transaction.Select<SysConfig>();
+        => fsql.Select<SysConfig>();
 }

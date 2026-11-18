@@ -9,7 +9,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 对象存储配置仓储实现（对应源 SysOssConfigMapper；sys_oss_config 逻辑删除）。
 /// 默认配置以 status = Y 标识（源端「是否默认（Y=是,N=否）」）。
 /// </summary>
-public sealed class SysOssConfigRepository(IFreeSql fsql, DbSession session) : ISysOssConfigRepository
+public sealed class SysOssConfigRepository(IFreeSql fsql) : ISysOssConfigRepository
 {
     public async Task<SysOssConfig?> GetAsync(long ossConfigId, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.OssConfigId == ossConfigId).FirstAsync(ct);
@@ -36,13 +36,13 @@ public sealed class SysOssConfigRepository(IFreeSql fsql, DbSession session) : I
 
     public async Task AddAsync(SysOssConfig entity, CancellationToken ct = default)
     {
-        var insert = session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        var insert = fsql.Insert(entity);
         await insert.ExecuteAffrowsAsync(ct);
     }
 
     public async Task<bool> UpdateAsync(SysOssConfig entity, CancellationToken ct = default)
     {
-        var update = session.Transaction is null ? fsql.Update<SysOssConfig>() : session.Transaction.Update<SysOssConfig>();
+        var update = fsql.Update<SysOssConfig>();
         var affected = await update
             .Set(a => a.ConfigKey, entity.ConfigKey)
             .Set(a => a.AccessKey, entity.AccessKey)
@@ -65,7 +65,7 @@ public sealed class SysOssConfigRepository(IFreeSql fsql, DbSession session) : I
 
     public async Task<int> SetAllStatusAsync(string status, CancellationToken ct = default)
     {
-        var update = session.Transaction is null ? fsql.Update<SysOssConfig>() : session.Transaction.Update<SysOssConfig>();
+        var update = fsql.Update<SysOssConfig>();
         return await update.Set(a => a.Status, status).Where(a => a.OssConfigId > 0).ExecuteAffrowsAsync(ct);
     }
 
@@ -77,7 +77,7 @@ public sealed class SysOssConfigRepository(IFreeSql fsql, DbSession session) : I
             return 0;
         }
 
-        var update = session.Transaction is null ? fsql.Update<SysOssConfig>() : session.Transaction.Update<SysOssConfig>();
+        var update = fsql.Update<SysOssConfig>();
         return await update
             .Set(a => a.DelFlag, "1")
             .Where(a => idArray.Contains(a.OssConfigId))
@@ -85,5 +85,5 @@ public sealed class SysOssConfigRepository(IFreeSql fsql, DbSession session) : I
     }
 
     private ISelect<SysOssConfig> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysOssConfig>() : session.Transaction.Select<SysOssConfig>();
+        => fsql.Select<SysOssConfig>();
 }

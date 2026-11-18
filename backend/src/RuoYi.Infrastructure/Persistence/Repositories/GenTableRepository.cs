@@ -9,7 +9,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 代码生成表仓储（gen_table + gen_table_column 随聚合维护）。
 /// 列在主表插入后按 table_id 批量写入；删除同时清理列（源端 deleteTableByIds 语义）。
 /// </summary>
-public sealed class GenTableRepository(IFreeSql fsql, DbSession session) : IGenTableRepository
+public sealed class GenTableRepository(IFreeSql fsql) : IGenTableRepository
 {
     public async Task<GenTable?> GetAsync(long tableId, CancellationToken ct = default)
     {
@@ -59,13 +59,13 @@ public sealed class GenTableRepository(IFreeSql fsql, DbSession session) : IGenT
             column.TableId = entity.TableId;
         }
 
-        var insert = session.Transaction is null ? fsql.Insert(columns) : session.Transaction.Insert(columns);
+        var insert = fsql.Insert(columns);
         await insert.ExecuteAffrowsAsync(ct);
     }
 
     public async Task<bool> UpdateAsync(GenTable entity, CancellationToken ct = default)
     {
-        var update = session.Transaction is null ? fsql.Update<GenTable>() : session.Transaction.Update<GenTable>();
+        var update = fsql.Update<GenTable>();
         var affected = await update
             .Set(a => a.TableComment, entity.TableComment)
             .Set(a => a.ClassName, entity.ClassName)
@@ -89,15 +89,13 @@ public sealed class GenTableRepository(IFreeSql fsql, DbSession session) : IGenT
         }
 
         // 列定义整体替换（保留 column_id 由调用方决定：更新时按 column_id 复用，新增时置 0 由雪花填充）
-        var deleteColumns = session.Transaction is null
-            ? fsql.Delete<GenTableColumn>()
-            : session.Transaction.Delete<GenTableColumn>();
+        var deleteColumns = fsql.Delete<GenTableColumn>();
         await deleteColumns.Where(a => a.TableId == entity.TableId).ExecuteAffrowsAsync(ct);
 
         var columns = entity.Columns.ToList();
         if (columns.Count > 0)
         {
-            var insert = session.Transaction is null ? fsql.Insert(columns) : session.Transaction.Insert(columns);
+            var insert = fsql.Insert(columns);
             await insert.ExecuteAffrowsAsync(ct);
         }
 
@@ -112,23 +110,19 @@ public sealed class GenTableRepository(IFreeSql fsql, DbSession session) : IGenT
             return 0;
         }
 
-        var deleteColumns = session.Transaction is null
-            ? fsql.Delete<GenTableColumn>()
-            : session.Transaction.Delete<GenTableColumn>();
+        var deleteColumns = fsql.Delete<GenTableColumn>();
         await deleteColumns.Where(a => idArray.Contains(a.TableId)).ExecuteAffrowsAsync(ct);
 
-        var deleteTables = session.Transaction is null
-            ? fsql.Delete<GenTable>()
-            : session.Transaction.Delete<GenTable>();
+        var deleteTables = fsql.Delete<GenTable>();
         return await deleteTables.Where(a => idArray.Contains(a.TableId)).ExecuteAffrowsAsync(ct);
     }
 
     private IInsert<GenTable> Insert(GenTable entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private ISelect<GenTable> SelectTable()
-        => session.Transaction is null ? fsql.Select<GenTable>() : session.Transaction.Select<GenTable>();
+        => fsql.Select<GenTable>();
 
     private ISelect<GenTableColumn> SelectColumn()
-        => session.Transaction is null ? fsql.Select<GenTableColumn>() : session.Transaction.Select<GenTableColumn>();
+        => fsql.Select<GenTableColumn>();
 }

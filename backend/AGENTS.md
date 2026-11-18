@@ -90,8 +90,10 @@ dotnet run --project workers/RuoYi.JobWorker
   `ConfigureEntityMappings(fsql, params Assembly[] moduleAssemblies)` 统一 Validate 自检（表名/列名/主键齐全 + 列数一致），漏配启动即失败。
   模块表必须含基类审计列全集（create_by/create_dept/create_time/update_by/update_time）。
 - `UseAutoSyncStructure(false)`：Schema 以源库为准；无隐式命名转换，表名/列名全部来自显式映射。
-- 事务内只经仓储（`DbSession` 显式 DbTransaction）访问数据库；FreeSql 线程本地事务在 async 续体不安全，
-  禁止 `IAdo.Transaction(Action)` 包裹异步代码。读模型/通知消费者走默认连接。
+- 事务由 `TransactionPipelineBehavior` 经 `IUnitOfWork` 端口开启（仅 `ITransactionalCommand`）；`FreeSqlUnitOfWork`
+  委托 Scoped `UnitOfWorkManager`（深度计数 Required，根提交后派发领域事件，Dispose 兜底回滚）。
+  仓储/读侧注入 Scoped `IFreeSql`（`UnitOfWorkManager.Orm` 代理），按调用时自动加入当前事务（async 安全、读己之写）；
+  查询用例与提交后派发的通知消费者天然走默认连接。禁止 `IAdo.Transaction(Action)` 包裹异步代码（线程本地事务 async 续体丢失）。
 - 写操作（Update/Delete）必须叠加数据权限 `ApplyDataPermissionAsync`，不可见行等价于不存在（防 IDOR）。
 - 审计字段/雪花主键/del_flag 由 AOP 与全局过滤器处理；Version 由仓储 CAS 维护。
 - 当前用户环境值走 `Contracts/Context/CurrentUserAmbient`（AsyncLocal）：认证管道写、中间件清、审计 AOP 读；业务代码注入 ICurrentUser。

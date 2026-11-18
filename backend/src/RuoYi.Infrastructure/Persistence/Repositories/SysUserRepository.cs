@@ -12,11 +12,10 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>
 /// 用户仓储实现（对应源 SysUserMapper；数据权限列 dept_id + create_by）。
-/// sys_user_role / sys_user_post 随聚合维护；事务经 <see cref="DbSession"/> 显式传递；逻辑删除改 del_flag。
+/// sys_user_role / sys_user_post 随聚合维护；事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；逻辑删除改 del_flag。
 /// </summary>
 public sealed class SysUserRepository(
     IFreeSql fsql,
-    DbSession session,
     ICurrentUser currentUser,
     IDataScopeService dataScope,
     IUnitOfWork unitOfWork) : ISysUserRepository
@@ -120,9 +119,7 @@ public sealed class SysUserRepository(
 
     public async Task ReplacePostsAsync(long userId, IReadOnlyCollection<long> postIds, CancellationToken ct = default)
     {
-        var delete = session.Transaction is null
-            ? fsql.Delete<SysUserPost>()
-            : session.Transaction.Delete<SysUserPost>();
+        var delete = fsql.Delete<SysUserPost>();
         await delete.Where(a => a.UserId == userId).ExecuteAffrowsAsync(ct);
 
         var rows = (postIds as long[] ?? postIds.ToArray())
@@ -134,7 +131,7 @@ public sealed class SysUserRepository(
             return;
         }
 
-        var insert = session.Transaction is null ? fsql.Insert(rows) : session.Transaction.Insert(rows);
+        var insert = fsql.Insert(rows);
         await insert.ExecuteAffrowsAsync(ct);
     }
 
@@ -150,9 +147,7 @@ public sealed class SysUserRepository(
             return 0;
         }
 
-        var delete = session.Transaction is null
-            ? fsql.Delete<SysUserRole>()
-            : session.Transaction.Delete<SysUserRole>();
+        var delete = fsql.Delete<SysUserRole>();
 
         var query = delete.Where(a => userArray.Contains(a.UserId));
         if (roleIds is { Count: > 0 })
@@ -173,9 +168,7 @@ public sealed class SysUserRepository(
 
         await RemoveRolesAsync(userArray, null, ct);
 
-        var delete = session.Transaction is null
-            ? fsql.Delete<SysUserPost>()
-            : session.Transaction.Delete<SysUserPost>();
+        var delete = fsql.Delete<SysUserPost>();
         await delete.Where(a => userArray.Contains(a.UserId)).ExecuteAffrowsAsync(ct);
     }
 
@@ -190,7 +183,7 @@ public sealed class SysUserRepository(
             return;
         }
 
-        var insert = session.Transaction is null ? fsql.Insert(rows) : session.Transaction.Insert(rows);
+        var insert = fsql.Insert(rows);
         await insert.ExecuteAffrowsAsync(ct);
     }
 
@@ -210,17 +203,17 @@ public sealed class SysUserRepository(
             a => a.DeptId, a => a.CreateBy, PermissionKey, ct);
 
     private IInsert<SysUser> Insert(SysUser entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<SysUser> Update()
-        => session.Transaction is null ? fsql.Update<SysUser>() : session.Transaction.Update<SysUser>();
+        => fsql.Update<SysUser>();
 
     private ISelect<SysUser> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysUser>() : session.Transaction.Select<SysUser>();
+        => fsql.Select<SysUser>();
 
     private ISelect<SysUserRole> ScopedSelectUserRole()
-        => session.Transaction is null ? fsql.Select<SysUserRole>() : session.Transaction.Select<SysUserRole>();
+        => fsql.Select<SysUserRole>();
 
     private ISelect<SysUserPost> ScopedSelectUserPost()
-        => session.Transaction is null ? fsql.Select<SysUserPost>() : session.Transaction.Select<SysUserPost>();
+        => fsql.Select<SysUserPost>();
 }

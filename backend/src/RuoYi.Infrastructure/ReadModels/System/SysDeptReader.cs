@@ -1,7 +1,6 @@
 using FreeSql;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
 
 namespace RuoYi.Infrastructure.ReadModels.System;
 
@@ -10,7 +9,7 @@ namespace RuoYi.Infrastructure.ReadModels.System;
 /// 1) 是否存下级（parent_id = deptId）；
 /// 2) 正常状态后代数量（源 find_in_set + status 正常）。计数不带数据权限（源端 lambda 查询无注解）。
 /// </summary>
-public sealed class SysDeptReader(IFreeSql fsql, DbSession session) : ISysDeptReader
+public sealed class SysDeptReader(IFreeSql fsql) : ISysDeptReader
 {
     public async Task<long> CountChildrenAsync(long deptId, CancellationToken ct = default)
         => await Select().Where(a => a.ParentId == deptId).CountAsync(ct);
@@ -32,5 +31,5 @@ public sealed class SysDeptReader(IFreeSql fsql, DbSession session) : ISysDeptRe
             .ToOneAsync(a => (long?)a.DeptId, ct);
 
     private ISelect<SysDept> Select()
-        => session.Transaction is null ? fsql.Select<SysDept>() : session.Transaction.Select<SysDept>();
+        => fsql.Select<SysDept>();
 }

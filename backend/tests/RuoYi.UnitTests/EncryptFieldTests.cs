@@ -142,6 +142,14 @@ public class EncryptFieldTests
     }
 
     [Fact]
+    public void 未映射列的空属性应返回null上下文()
+    {
+        var manager = Manager();
+
+        Assert.Null(manager.ContextOf(null));
+    }
+
+    [Fact]
     public void AES秘钥长度非法应报错()
     {
         var manager = Manager(o =>

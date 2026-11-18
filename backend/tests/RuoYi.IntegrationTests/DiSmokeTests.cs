@@ -124,7 +124,8 @@ public class DiSmokeTests
     public void FreeSql_实体映射应为蛇形表名并识别主键()
     {
         var app = BuildHost(out _);
-        var fsql = app.Services.GetRequiredService<IFreeSql>();
+        using var scope = app.Services.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         // 表名：SysUser → sys_user（PascalCaseToUnderscoreWithLower）
         var select = fsql.Select<SysUser>().Limit(1);
@@ -139,5 +140,31 @@ public class DiSmokeTests
 
         // 列名蛇形：NickName → nick_name
         Assert.Contains("nick_name", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 事务环境 DI 形态（transaction-refactor-plan §3.2/§4.1）：
+    /// keyed 原始单例 + Scoped UnitOfWorkManager + 默认 Scoped IFreeSql 为 uowm.Orm 代理。
+    /// </summary>
+    [Fact]
+    public void 事务环境应为键控原始单例加作用域代理()
+    {
+        var app = BuildHost(out var services);
+
+        Assert.Contains(services, sd => !sd.IsKeyedService && sd.ServiceType == typeof(IFreeSql)
+            && sd.Lifetime == ServiceLifetime.Scoped);
+        Assert.Contains(services, sd => sd.IsKeyedService && sd.ServiceType == typeof(IFreeSql)
+            && sd.Lifetime == ServiceLifetime.Singleton);
+        Assert.Contains(services, sd => sd.ServiceType == typeof(UnitOfWorkManager)
+            && sd.Lifetime == ServiceLifetime.Scoped);
+
+        using var scope = app.Services.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        Assert.Equal("DbContextScopedFreeSql", fsql.GetType().Name);
+        Assert.Same(scope.ServiceProvider.GetRequiredService<UnitOfWorkManager>().Orm, fsql);
+
+        var raw = app.Services.GetRequiredKeyedService<IFreeSql>(
+            RuoYi.Infrastructure.Persistence.FreeSqlConfigurator.FreeSqlRawKey);
+        Assert.NotSame(raw, fsql);
     }
 }

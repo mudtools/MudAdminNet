@@ -7,7 +7,8 @@ namespace RuoYi.Infrastructure.Serialization.Translation;
 /// <summary>
 /// 翻译服务：把请求按类型键派发给已注册的 <see cref="ITranslationProvider"/>
 /// （对应源 TranslationJsonFieldProcessor 构造时建立的 translationMap）。
-/// 按请求注册（Scoped），使 provider 能使用请求作用域内的数据访问依赖。
+/// 按请求注册（Scoped）：注入默认 Scoped <c>IFreeSql</c> 代理，回填查询自动加入当前工作单元事务，
+/// 无需 keyed 原始实例绕过事务环境。
 /// </summary>
 public sealed partial class TranslationService : ITranslationService
 {

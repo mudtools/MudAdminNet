@@ -13,7 +13,7 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 /// 源端 queryByClientId 带 Spring Cache（SYS_CLIENT）；本实现由登录链路直查库（客户端数量极少），
 /// 缓存化留待统一缓存策略（docs §5.5），行为等价。
 /// </summary>
-public sealed class SysClientRepository(IFreeSql fsql, DbSession session, IUnitOfWork unitOfWork)
+public sealed class SysClientRepository(IFreeSql fsql, IUnitOfWork unitOfWork)
     : ISysClientRepository
 {
     public async Task<SysClient?> GetAsync(long id, CancellationToken ct = default)
@@ -76,11 +76,11 @@ public sealed class SysClientRepository(IFreeSql fsql, DbSession session, IUnitO
     }
 
     private IInsert<SysClient> Insert(SysClient entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<SysClient> Update()
-        => session.Transaction is null ? fsql.Update<SysClient>() : session.Transaction.Update<SysClient>();
+        => fsql.Update<SysClient>();
 
     private ISelect<SysClient> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysClient>() : session.Transaction.Select<SysClient>();
+        => fsql.Select<SysClient>();
 }

@@ -5,7 +5,7 @@ using RuoYi.Domain.System;
 namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>OSS 对象仓储实现（对应源 SysOssMapper；sys_oss 物理删除，主键由雪花 AOP 填充）</summary>
-public sealed class SysOssRepository(IFreeSql fsql, DbSession session) : ISysOssRepository
+public sealed class SysOssRepository(IFreeSql fsql) : ISysOssRepository
 {
     public async Task<SysOss?> GetAsync(long ossId, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.OssId == ossId).FirstAsync(ct);
@@ -23,7 +23,7 @@ public sealed class SysOssRepository(IFreeSql fsql, DbSession session) : ISysOss
 
     public async Task AddAsync(SysOss entity, CancellationToken ct = default)
     {
-        var insert = session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        var insert = fsql.Insert(entity);
         await insert.ExecuteAffrowsAsync(ct);
     }
 
@@ -35,10 +35,10 @@ public sealed class SysOssRepository(IFreeSql fsql, DbSession session) : ISysOss
             return 0;
         }
 
-        var delete = session.Transaction is null ? fsql.Delete<SysOss>() : session.Transaction.Delete<SysOss>();
+        var delete = fsql.Delete<SysOss>();
         return await delete.Where(a => idArray.Contains(a.OssId)).ExecuteAffrowsAsync(ct);
     }
 
     private ISelect<SysOss> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysOss>() : session.Transaction.Select<SysOss>();
+        => fsql.Select<SysOss>();
 }

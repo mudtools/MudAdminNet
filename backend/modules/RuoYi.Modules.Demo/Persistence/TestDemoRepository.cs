@@ -6,7 +6,6 @@ using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Modules.Demo.Application.Ports;
 using RuoYi.Modules.Demo.Domain;
-using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 
 namespace RuoYi.Modules.Demo.Persistence;
@@ -14,13 +13,12 @@ namespace RuoYi.Modules.Demo.Persistence;
 /// <summary>
 /// 测试单表仓储实现（对应源 TestDemoMapper）。
 /// 三条硬约束：
-/// 1) 事务通过 <see cref="DbSession"/> 显式传递（有事务走 IDbTransaction 重载），不依赖线程本地状态；
+/// 1) 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递，零事务构造注入；
 /// 2) 写操作前按数据权限过滤（防 IDOR：不可见行等价于不存在）；
 /// 3) 更新使用 Version 乐观锁 CAS，0 行受影响即并发冲突。
 /// </summary>
 public sealed class TestDemoRepository(
     IFreeSql fsql,
-    DbSession session,
     ICurrentUser currentUser,
     IDataScopeService dataScope,
     IUnitOfWork unitOfWork) : ITestDemoRepository
@@ -107,11 +105,11 @@ public sealed class TestDemoRepository(
             a => a.DeptId, a => a.UserId, PermissionKey, ct);
 
     private IInsert<TestDemo> Insert(TestDemo entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<TestDemo> Update()
-        => session.Transaction is null ? fsql.Update<TestDemo>() : session.Transaction.Update<TestDemo>();
+        => fsql.Update<TestDemo>();
 
     private ISelect<TestDemo> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<TestDemo>() : session.Transaction.Select<TestDemo>();
+        => fsql.Select<TestDemo>();
 }

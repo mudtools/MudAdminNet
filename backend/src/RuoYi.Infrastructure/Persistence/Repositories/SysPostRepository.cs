@@ -12,13 +12,12 @@ namespace RuoYi.Infrastructure.Persistence.Repositories;
 
 /// <summary>
 /// 岗位仓储实现（对应源 SysPostMapper：dept_id + create_by 数据权限）。
-/// 事务经 <see cref="DbSession"/> 显式传递（IDbTransaction 重载，不依赖线程本地）；
+/// 事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；
 /// sys_post 无 Version 列（不做 CAS），逻辑删除改 del_flag。
 /// 写操作前叠加数据权限：不可见行等价于不存在（防 IDOR）。
 /// </summary>
 public sealed class SysPostRepository(
     IFreeSql fsql,
-    DbSession session,
     ICurrentUser currentUser,
     IDataScopeService dataScope,
     IUnitOfWork unitOfWork) : ISysPostRepository
@@ -134,11 +133,11 @@ public sealed class SysPostRepository(
             a => a.DeptId, a => a.CreateBy, PermissionKey, ct);
 
     private IInsert<SysPost> Insert(SysPost entity)
-        => session.Transaction is null ? fsql.Insert(entity) : session.Transaction.Insert(entity);
+        => fsql.Insert(entity);
 
     private IUpdate<SysPost> Update()
-        => session.Transaction is null ? fsql.Update<SysPost>() : session.Transaction.Update<SysPost>();
+        => fsql.Update<SysPost>();
 
     private ISelect<SysPost> ScopedSelect()
-        => session.Transaction is null ? fsql.Select<SysPost>() : session.Transaction.Select<SysPost>();
+        => fsql.Select<SysPost>();
 }
