@@ -21,6 +21,8 @@ builder.Services.AddMediator(options =>
 {
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
+    // Inbox 幂等：与 Api 保持一致；Outbox 中继在 Worker 侧执行时需要该发布器
+    options.NotificationPublisherType = typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher);
 });
 
 // 业务模块（可裁剪）：与 Api 同一清单语义；Worker 无 MVC，不需要 ApplicationPart

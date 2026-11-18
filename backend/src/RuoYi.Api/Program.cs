@@ -66,6 +66,8 @@ builder.Services.AddMediator(options =>
     // Scoped：与 FreeSql/仓储/用户上下文生命周期一致（docs §3.2 Scoped 生命周期验证点）
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
+    // Inbox 幂等：所有通知 Handler 自动经 message_id + handler 去重（无 Outbox 环境值时保持原顺序调用）
+    options.NotificationPublisherType = typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher);
 });
 
 // —— 业务模块（可裁剪）：清单供实体映射/调度扫描共用；新增模块 = 清单加一项 + 一行装配 ——
