@@ -23,7 +23,14 @@
   - 横切：`[RepeatSubmit]` + `RepeatSubmitMiddleware`（幂等键=路径+用户+请求体哈希，Redis SETNX，命中返回 R.Fail）；
   - 通知类：`/resource/sms/code`、`/resource/email/code`（匿名 + 60s 限流 + `captcha_codes:{account}` 2 分钟）；
     `IEmailSender`（System.Net.Mail SMTP，见 `Mail:*` 配置）、`ISmsSender`（默认日志实现，生产替换厂商 SDK）、`IRateLimiter`（Redis 计数）。
-  - 待迁移：`/workflow/*`、`/tool/gen`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器、图形验证码（`/auth/code`，
+  - 代码生成 `/tool/gen`（M4，契约与源 1:1）：库表发现 `db/list`、导入 `importTable`（tables + dataName，主数据源缺省 master）、
+    配置 `list`（update_time 倒序）/`getInfo`（返回 {info, rows}）/`column/{tableId}`/`edit`/`remove`、
+    预览 `preview`、下载 `download/{tableId}` 与批量 `batchGenCode`（合并 zip）、同步 `synchDb/{tableId}`、数据源 `getDataNames`；
+    表结构经 `IGenDbTableReader`（FreeSql DbFirst）读取，渲染由自研 `PlaceholderTemplateRenderer`（`{{}}` 取值 + each/if/unless 嵌套）
+    + 14 套 DDD 全层产物模板（Domain/Contracts/Application/Infrastructure/Api/前端/SQL）实现；
+    `GenCodeRenderer.ToModel` 派生列分组/主键/字典/控件开关/权限前缀/基类选择（含 del_flag → LogicalDeleteEntity）。
+    `importTable`/`edit`/`getInfo` 带 `[RepeatSubmit]`；下载接口按源 `genCode` 固定 `ruoyi.zip`。
+  - 待迁移：`/workflow/*`、`/snail-ai`、`/mcp`、`/demo/*` 剩余演示控制器、图形验证码（`/auth/code`，
     源 `captchaEnabled=false` 默认关闭）、API 加解密中间件、推送通道（SSE/WS）。
   - 审计管道（已闭环）：`[OperLog("模块")]` 标注（类级=模块标题、写操作才记录）+ `OperLogMiddleware`
     （请求参数脱敏/截断、响应限量旁路、异常与耗时）→ `OperLogEvent` → `OperLogNotificationHandler` 落库；
