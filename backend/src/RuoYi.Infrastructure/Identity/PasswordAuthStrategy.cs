@@ -1,7 +1,10 @@
 using FreeSql;
+
 using Mediator;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
 using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
@@ -164,7 +167,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         {
             throw new CaptchaException("验证码不能为空");
         }
-        var key = CacheConstants.CAPTCHA_CODE_KEY + uuid;
+        var key = CacheConstants.CaptchaCodeKey + uuid;
         var expected = await _cache.GetAsync<string>(key, ct);
         await _cache.RemoveAsync(key, ct);
         if (expected is null || !string.Equals(expected, code, StringComparison.OrdinalIgnoreCase))

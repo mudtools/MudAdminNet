@@ -1,19 +1,12 @@
 using System.Text.Json;
+
 using Microsoft.Extensions.Options;
+
 using RuoYi.Api.Contracts.Caching;
+
 using StackExchange.Redis;
 
 namespace RuoYi.Infrastructure.Caching;
-
-/// <summary>Redis 连接配置（对应源 redis 配置）</summary>
-public sealed class RedisOptions
-{
-    /// <summary>连接串（host:port[,host:port],password=...）</summary>
-    public string Configuration { get; set; } = "localhost:6379,password=";
-
-    /// <summary>数据库编号</summary>
-    public int Database { get; set; }
-}
 
 /// <summary>
 /// 缓存/锁/原子脚本端口的 Redis 实现（对应源 RedisUtils/Redisson）。

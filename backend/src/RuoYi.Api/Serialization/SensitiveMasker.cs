@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+
 using RuoYi.SharedKernel.Serialization.Attributes;
 
 namespace RuoYi.Api.Serialization;
@@ -25,14 +26,14 @@ public static class SensitiveMasker
             case SensitiveType.BankCard:
                 return Regex.Replace(value, @"(\d{4})\d+(\d{4})", "$1********$2");
             case SensitiveType.Email:
-            {
-                var at = value.IndexOf('@');
-                if (at > 0)
                 {
-                    return value[..1] + "***" + value[at..];
+                    var at = value.IndexOf('@');
+                    if (at > 0)
+                    {
+                        return value[..1] + "***" + value[at..];
+                    }
+                    return value;
                 }
-                return value;
-            }
             case SensitiveType.Address:
                 return value.Length <= 6
                     ? value[..1] + "****" + value[^1..]

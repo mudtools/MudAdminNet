@@ -1,5 +1,7 @@
 using System.Linq.Expressions;
+
 using FreeSql;
+
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Security;
@@ -53,13 +55,13 @@ public static class DataPermissionExtensions
                 return select;
 
             case DataScopeType.CUSTOM:
-            {
-                var roleId = user.RoleId ?? user.Roles.Select(r => r.RoleId).FirstOrDefault(0);
-                var deptIds = await dataScopeService.GetRoleCustomAsync(roleId, ct);
-                return deptIds.Count == 0
-                    ? select.Where(_ => false)
-                    : select.Where(ContainsIn(deptIdSelector, deptIds));
-            }
+                {
+                    var roleId = user.RoleId ?? user.Roles.Select(r => r.RoleId).FirstOrDefault(0);
+                    var deptIds = await dataScopeService.GetRoleCustomAsync(roleId, ct);
+                    return deptIds.Count == 0
+                        ? select.Where(_ => false)
+                        : select.Where(ContainsIn(deptIdSelector, deptIds));
+                }
 
             case DataScopeType.DEPT:
                 return select.Where(Equal(deptIdSelector, user.DeptId));
@@ -68,18 +70,18 @@ public static class DataPermissionExtensions
                 return select.Where(Equal(userIdSelector, user.UserId));
 
             case DataScopeType.DEPT_AND_CHILD:
-            {
-                var deptIds = await dataScopeService.GetDeptAndChildAsync(user.DeptId!.Value, ct);
-                return deptIds.Count == 0
-                    ? select.Where(_ => false)
-                    : select.Where(ContainsIn(deptIdSelector, deptIds));
-            }
+                {
+                    var deptIds = await dataScopeService.GetDeptAndChildAsync(user.DeptId!.Value, ct);
+                    return deptIds.Count == 0
+                        ? select.Where(_ => false)
+                        : select.Where(ContainsIn(deptIdSelector, deptIds));
+                }
 
             case DataScopeType.DEPT_AND_CHILD_OR_SELF:
-            {
-                var deptIds = await dataScopeService.GetDeptAndChildAsync(user.DeptId!.Value, ct);
-                return select.Where(DeptAndChildOrSelf(deptIdSelector, userIdSelector, user.UserId, deptIds));
-            }
+                {
+                    var deptIds = await dataScopeService.GetDeptAndChildAsync(user.DeptId!.Value, ct);
+                    return select.Where(DeptAndChildOrSelf(deptIdSelector, userIdSelector, user.UserId, deptIds));
+                }
 
             default:
                 return select.Where(_ => false); // 1 = 0（源端 elseSql）
@@ -118,13 +120,13 @@ public static class DataPermissionExtensions
                 return select;
 
             case DataScopeType.CUSTOM:
-            {
-                var roleId = user.RoleId ?? user.Roles.Select(r => r.RoleId).FirstOrDefault(0);
-                var deptIds = await dataScopeService.GetRoleCustomAsync(roleId, ct);
-                return deptIds.Count == 0
-                    ? select.Where(_ => false)
-                    : select.Where(ContainsIn(deptIdSelector, deptIds));
-            }
+                {
+                    var roleId = user.RoleId ?? user.Roles.Select(r => r.RoleId).FirstOrDefault(0);
+                    var deptIds = await dataScopeService.GetRoleCustomAsync(roleId, ct);
+                    return deptIds.Count == 0
+                        ? select.Where(_ => false)
+                        : select.Where(ContainsIn(deptIdSelector, deptIds));
+                }
 
             case DataScopeType.DEPT:
                 return user.DeptId is null
@@ -133,16 +135,16 @@ public static class DataPermissionExtensions
 
             case DataScopeType.DEPT_AND_CHILD:
             case DataScopeType.DEPT_AND_CHILD_OR_SELF:
-            {
-                if (user.DeptId is not { } deptId)
                 {
-                    return select.Where(_ => false);
+                    if (user.DeptId is not { } deptId)
+                    {
+                        return select.Where(_ => false);
+                    }
+                    var deptIds = await dataScopeService.GetDeptAndChildAsync(deptId, ct);
+                    return deptIds.Count == 0
+                        ? select.Where(_ => false)
+                        : select.Where(ContainsIn(deptIdSelector, deptIds));
                 }
-                var deptIds = await dataScopeService.GetDeptAndChildAsync(deptId, ct);
-                return deptIds.Count == 0
-                    ? select.Where(_ => false)
-                    : select.Where(ContainsIn(deptIdSelector, deptIds));
-            }
 
             case DataScopeType.SELF:
             default:

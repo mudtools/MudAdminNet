@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Options;
+
 using RuoYi.Api.Contracts.Caching;
+
 using StackExchange.Redis;
 
 namespace RuoYi.Infrastructure.Caching;

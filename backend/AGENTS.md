@@ -31,7 +31,7 @@ dotnet build RuoYi.Net.slnx
 dotnet test tests/RuoYi.ArchTests          # 架构门禁，必须全绿
 dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests"  # 离线用例，不连库/Docker
+dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests"  # 离线用例，不连库/Docker
 
 dotnet run --project src/RuoYi.Api         # http://localhost:5082
 dotnet run --project workers/RuoYi.JobWorker
@@ -99,7 +99,8 @@ dotnet run --project workers/RuoYi.JobWorker
 
 ## 响应与异常契约
 
-- Controller 必须显式返回 `R<T>`；文件下载豁免（`Task<FileContentResult>`，FileResult 及子类）。模块控制器同受门禁覆盖。
+- Controller 必须显式返回 `R<T>`；文件下载豁免（`Task<FileContentResult>`，FileResult 及子类）；
+  SSE 流式端点豁免（`[SseEndpoint]`，动作直接写 `text/event-stream` 不返回 R，见下节）。模块控制器同受门禁覆盖。
 - 异常：领域 DomainException（601）；业务 ServiceException 系（401/403/500）。GlobalExceptionFilter 管 MVC 阶段，
   GlobalExceptionHandler 兜授权/中间件阶段。**授权过滤器内禁止抛异常**，必须 `context.Result = ObjectResult(R.Fail(...))`。
 - 超管判定唯一来源 `LoginUser.IsSuperAdmin`。
@@ -123,6 +124,23 @@ dotnet run --project workers/RuoYi.JobWorker
   （Api 管理端 ManageOnly，JobWorker 执行端；RAMJobStore 默认 / AdoJobStore 按 `Scheduling:UseAdoStore`）。
   模块 Job：继承 `RuoYiJob`（Infrastructure）+ `[JobExecutor]`（Contracts）+ 注入 Contracts 语义接口
   （IJobRetryPolicy/IBroadcastRouter/IInstanceRegistry/IMapReduceExecutor）；执行器由注册表自动 AddTransient，模块不重复注册。
+
+## 推送与站内消息（/resource/message，对应源 common-push，docs §5.9/1.10）
+
+- 契约在 `Contracts/Push`：`IPushSessionManager`（SSE 会话操作 + 主题发布）、`IMessageService`（跨模块消息服务，
+  工作流/扩展模块发站内消息的唯一入口，**禁止直写 sys_message 表**）、`PushPayload`/`PushDto`/`PushType`/`PushSource`。
+  主题总线端口 `IPubSubBus` 在 `Contracts/Caching`（负载为字符串，序列化由调用方负责）。
+- 实现分层：`Infrastructure/Caching/RedisPubSub`（订阅/发布）+ `Application/System/SysMessageService`
+  （Send* 不落库直发当前节点；Publish* 先落库 sys_message → 回填 MessageId → 主题广播；分类/标题按
+  notice/workflow/system 解析，LLM 消息排除消息盒子）+ `Api/Push/SseSessionManager`（SSE 会话，宿主持有）。
+- 会话语义：按 (userId, token) 登记当前节点；同 token 重连踢旧连接（旧连接收 `event:message data:"kicked"`）；
+  心跳注释帧默认 60s（Message:HeartbeatIntervalSeconds），写失败即摘除失效连接；
+  主题 `global:message`（Message:Topic）跨节点广播，UserIds 为空即全员广播，本节点发布经订阅回送（源端同语义）。
+- 端点：`GET /resource/message`（SSE 建立，token 走 Query，`[SseEndpoint]` 豁免 R 包装门禁）、
+  `GET /resource/message/close`；消息盒子读侧 `GET /resource/message/box`（SysMessageController）。
+- 装配：Infrastructure 注册 `IPushSessionManager → NullPushSessionManager` 兜底（JobWorker/测试组合可解析），
+  Api 组合根 `Replace` 为 `SseSessionManager`（单例 + IHostedService）；`AddSysNoticeCommandHandler` 保存公告后
+  经 `IMessageService.PublishAllAsync` 广播公告摘要（字典标签 + noticeId 回填 + 路径 `/system/notice?noticeId=`）。
 
 ## 新增扩展模块（照抄 module-refactor-plan §5）
 

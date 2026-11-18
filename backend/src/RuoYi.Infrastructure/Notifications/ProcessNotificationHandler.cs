@@ -1,5 +1,5 @@
-using Mediator;
 using Microsoft.Extensions.Logging;
+
 using RuoYi.Api.Contracts.Events;
 
 namespace RuoYi.Infrastructure.Notifications;
@@ -12,9 +12,11 @@ namespace RuoYi.Infrastructure.Notifications;
 public sealed class ProcessNotificationHandler(ILogger<ProcessNotificationHandler> logger)
     : INotificationHandler<ProcessEvent>
 {
+    private readonly ILogger<ProcessNotificationHandler> _logger = logger;
+
     public ValueTask Handle(ProcessEvent notification, CancellationToken cancellationToken)
     {
-        logger.LogInformation(
+        _logger.LogInformation(
             "工作流事件（待迁移，仅记录）：instance={InstanceId} flow={FlowCode} node={NodeCode} status={FlowStatus} message={Message}",
             notification.InstanceId,
             notification.FlowCode,

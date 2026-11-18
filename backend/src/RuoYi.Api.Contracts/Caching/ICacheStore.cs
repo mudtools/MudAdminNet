@@ -28,25 +28,3 @@ public interface ICacheStore
     /// <summary>原子自增（首次写入可带过期，用于计数/限流窗口）</summary>
     Task<long> IncrementAsync(string key, TimeSpan? expiry = null, CancellationToken ct = default);
 }
-
-/// <summary>
-/// 分布式锁端口（对应源 lock4j + Redisson；token 为持有者标识，释放时校验防误删）。
-/// </summary>
-public interface IDistributedLock
-{
-    /// <summary>尝试获取锁</summary>
-    Task<bool> LockTakeAsync(string key, string token, TimeSpan expiry, CancellationToken ct = default);
-
-    /// <summary>释放锁（仅 token 匹配时成功）</summary>
-    Task<bool> LockReleaseAsync(string key, string token, CancellationToken ct = default);
-}
-
-/// <summary>
-/// 原子脚本端口（限流令牌桶/幂等/看门狗等需要 Redis 端原子性的场景）。
-/// 参数只接受基元类型，避免把 Redis 客户端类型带入契约层；返回值约定为数值结果。
-/// </summary>
-public interface IAtomicScript
-{
-    /// <summary>执行 Lua 脚本；<paramref name="keys"/> 对应 KEYS，<paramref name="args"/> 对应 ARGV</summary>
-    Task<long?> ExecuteAsync(string script, string[] keys, string[]? args = null, CancellationToken ct = default);
-}

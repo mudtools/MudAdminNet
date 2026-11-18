@@ -497,7 +497,8 @@ public class DependencyTests
 
     /// <summary>
     /// 宿主层与模块：所有 Controller 动作必须显式返回 R&lt;T&gt;（含 Task/ValueTask 包装），
-    /// 文件下载动作豁免（FileResult 及其子类）。隐式包装会让 OpenAPI 文档与实际响应体不一致。
+    /// 文件下载动作豁免（FileResult 及其子类）、SSE 流式端点豁免（[SseEndpoint]，直接写 text/event-stream）。
+    /// 隐式包装会让 OpenAPI 文档与实际响应体不一致。
     /// </summary>
     [Fact]
     public void 控制器动作必须显式返回R包装()
@@ -506,6 +507,7 @@ public class DependencyTests
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             .Where(m => m.GetCustomAttributes().Any(a => a is HttpMethodAttribute))
             .Where(m => !ReturnsROrFile(m.ReturnType))
+            .Where(m => !m.IsDefined(typeof(RuoYi.Api.Push.SseEndpointAttribute)))
             .Select(m => $"{m.DeclaringType?.Name}.{m.Name}")
             .ToList();
 

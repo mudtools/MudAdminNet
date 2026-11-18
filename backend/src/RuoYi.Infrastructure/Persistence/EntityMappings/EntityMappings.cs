@@ -1,4 +1,5 @@
 using System.Reflection;
+
 using FreeSql.DataAnnotations;
 
 namespace RuoYi.Infrastructure.Persistence.EntityMappings;

@@ -4,10 +4,10 @@ namespace RuoYi.SharedKernel.Constants;
 public static class CacheConstants
 {
     /// <summary>验证码 redis key（源端 captcha_codes:%s）</summary>
-    public const string CAPTCHA_CODE_KEY = "captcha_codes:";
+    public const string CaptchaCodeKey = "captcha_codes:";
 
     /// <summary>登录用户 redis key（sa-token TokenSession；key = Authorization:login:token:%s）</summary>
-    public const string LOGIN_TOKEN_KEY = "login:token:";
+    public const string LoginTokenKey = "login:token:";
 
     /// <summary>登录账户 redis key（登录失败次数，锁定语义）</summary>
     public const string PWD_ERR_CNT_KEY = "pwd_err_cnt:";

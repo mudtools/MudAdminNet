@@ -6,6 +6,7 @@ using RuoYi.Api.Contracts.Security;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Persistence;
+using RuoYi.Api.Contracts.Push;
 using RuoYi.Application.System.Ports;
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Domain.System;
@@ -51,6 +52,8 @@ public static class InfrastructureExtensions
         services.AddSingleton<ICacheStore>(sp => sp.GetRequiredService<RedisService>());
         services.AddSingleton<IDistributedLock>(sp => sp.GetRequiredService<RedisService>());
         services.AddSingleton<IAtomicScript>(sp => sp.GetRequiredService<RedisService>());
+        // 发布/订阅总线（SSE 推送跨节点广播：主题 global:message）
+        services.AddSingleton<IPubSubBus, Caching.RedisPubSub>();
         // 监控专用端口（键枚举/INFO/DBSIZE）；业务侧不注入，避免拿到键空间扫描能力
         services.AddSingleton<ICacheAdmin, RedisCacheAdmin>();
         services.AddMemoryCache();
@@ -94,6 +97,11 @@ public static class InfrastructureExtensions
         services.AddScoped<ISysMenuRepository, SysMenuRepository>();
         services.AddScoped<ISysUserRepository, SysUserRepository>();
         services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
+        services.AddScoped<ISysMessageRepository, SysMessageRepository>();
+        // 推送会话端口兜底：未挂载 SSE 的宿主（JobWorker/测试组合）可解析；Api 组合根 Replace 为 SseSessionManager
+        services.AddSingleton<IPushSessionManager, Push.NullPushSessionManager>();
+        // 跨模块消息服务（落库消息盒子 + 主题广播；SSE 实现 IPushSessionManager 由宿主持有）
+        services.AddScoped<IMessageService, RuoYi.Application.System.SysMessageService>();
         services.AddScoped<ISysLogRepository, SysLogRepository>();
         services.AddScoped<ISysClientRepository, SysClientRepository>();
         services.AddScoped<ISysOssRepository, SysOssRepository>();

@@ -1,6 +1,8 @@
 using Mediator;
+
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using RuoYi.Api.Authentication;
 using RuoYi.Api.Filters;
 using RuoYi.Api.Middleware;
@@ -9,8 +11,11 @@ using RuoYi.Application;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Demo;
+
 using Scalar.AspNetCore;
+
 using Serilog;
+
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -68,6 +73,13 @@ builder.Services.AddRuoYiJson();
 builder.Services.AddHttpContextAccessor();
 builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Context.IClientInfo,
     RuoYi.Api.Context.HttpClientInfoAccessor>());
+
+// —— 推送（SSE + Redis pub/sub）：/resource/message 长连接 + 跨节点广播（源 common-push，docs §5.9/1.10）——
+builder.Services.Configure<RuoYi.Api.Push.PushOptions>(builder.Configuration.GetSection("Message"));
+builder.Services.AddSingleton<RuoYi.Api.Push.SseSessionManager>();
+builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Push.IPushSessionManager>(
+    sp => sp.GetRequiredService<RuoYi.Api.Push.SseSessionManager>()));
+builder.Services.AddHostedService(sp => sp.GetRequiredService<RuoYi.Api.Push.SseSessionManager>());
 
 // —— 二级缓存（HybridCache L1 内存 + L2 Redis）：复用基础设施的单一 Redis 连接 ——
 builder.Services.AddHybridCache();

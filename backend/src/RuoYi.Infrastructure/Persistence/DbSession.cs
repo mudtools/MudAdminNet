@@ -1,4 +1,5 @@
 using System.Data.Common;
+
 using FreeSql;
 
 namespace RuoYi.Infrastructure.Persistence;

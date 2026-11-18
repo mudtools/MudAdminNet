@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Application.Behaviors;
 using RuoYi.Api.Contracts.Excel;
@@ -75,7 +76,7 @@ public sealed class SendSmsCodeCommandHandler(
         // 模板 id 由部署方按厂商配置；源码同样留空由业务方决定
         await smsSender.SendCodeAsync(phoneNumber!, string.Empty, code, ct);
 
-        await cache.SetAsync(CacheConstants.CAPTCHA_CODE_KEY + phoneNumber, code,
+        await cache.SetAsync(CacheConstants.CaptchaCodeKey + phoneNumber, code,
             TimeSpan.FromMinutes(VerificationCodeRules.ExpirationMinutes), ct);
         return null;
     }
@@ -113,7 +114,7 @@ public sealed class SendEmailCodeCommandHandler(
         await emailSender.SendAsync(email!, "登录验证码",
             $"您本次验证码为：{code}，有效性为{VerificationCodeRules.ExpirationMinutes}分钟，请尽快填写。", ct);
 
-        await cache.SetAsync(CacheConstants.CAPTCHA_CODE_KEY + email, code,
+        await cache.SetAsync(CacheConstants.CaptchaCodeKey + email, code,
             TimeSpan.FromMinutes(VerificationCodeRules.ExpirationMinutes), ct);
         return null;
     }

@@ -22,7 +22,7 @@ public static class TokenConstants
     public const string LOGIN_USER_KEY = "login_user_key";
 
     /// <summary>会话 Redis key 前缀（token-name:login:token:*）</summary>
-    public const string LOGIN_TOKEN_PREFIX = "Authorization:" + CacheConstants.LOGIN_TOKEN_KEY;
+    public const string LOGIN_TOKEN_PREFIX = "Authorization:" + CacheConstants.LoginTokenKey;
 
     /// <summary>clientid claim</summary>
     public const string CLIENT_ID_CLAIM = "clientid";

@@ -1,5 +1,7 @@
 using RuoYi.Api.Contracts.Commands;
+using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Push;
 using RuoYi.Application.Behaviors;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
@@ -16,11 +18,13 @@ public sealed record UpdateSysNoticeCommand(SysNoticeBo Body) : ICommand<object?
 public sealed record DeleteSysNoticeCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>
-/// 新增公告 Handler。
-/// TODO(push)：源端在此向在线用户广播公告摘要（PushService + SSE /resource/message），
-/// 待 P1 推送通道（PushSessionManager + Redis pub/sub）落地后补入，不改变落库语义。
+/// 新增公告 Handler：保存公告后向在线用户广播公告摘要（对应源 SysNoticeController.add 的
+/// messageService.publishAll —— 落库消息盒子 + SSE/WebSocket /resource/message 推送）。
 /// </summary>
-public sealed class AddSysNoticeCommandHandler(ISysNoticeRepository repository)
+public sealed class AddSysNoticeCommandHandler(
+    ISysNoticeRepository repository,
+    IDictService dictService,
+    IMessageService messageService)
     : ICommandHandler<AddSysNoticeCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysNoticeCommand command, CancellationToken ct)
@@ -29,6 +33,21 @@ public sealed class AddSysNoticeCommandHandler(ISysNoticeRepository repository)
         var entity = SysNotice.Create(body.NoticeTitle, body.NoticeType, body.NoticeContent, body.Status,
             body.Remark);
         await repository.AddAsync(entity, ct);
+
+        // 源端语义：字典标签 + 公告摘要 → publishAll（通知类型 → sys_message.notice 分组 + 全局主题广播）
+        var typeLabel = await dictService.GetDictLabelAsync("sys_notice_type", entity.NoticeType, null, ct);
+        var data = new Dictionary<string, object?>
+        {
+            ["noticeType"] = entity.NoticeType,
+            ["noticeTypeLabel"] = typeLabel,
+            ["noticeTitle"] = entity.NoticeTitle,
+            ["noticeId"] = entity.NoticeId,
+            ["noticeContent"] = entity.NoticeContent,
+            ["status"] = entity.Status
+        };
+        await messageService.PublishAllAsync(PushPayload.Of(PushType.Notice, PushSource.Notice,
+            $"[{typeLabel}] {entity.NoticeTitle}", data, $"/system/notice?noticeId={entity.NoticeId}"), ct);
+
         return null;
     }
 }

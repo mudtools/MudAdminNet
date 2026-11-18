@@ -58,7 +58,7 @@ public class VerificationCodeTests
 
         await sms.Received(1).SendCodeAsync("13800001111", Arg.Any<string>(),
             Arg.Is<string>(code => code.Length == 4 && code.All(char.IsDigit)), Arg.Any<CancellationToken>());
-        await cache.Received(1).SetAsync(CacheConstants.CAPTCHA_CODE_KEY + "13800001111",
+        await cache.Received(1).SetAsync(CacheConstants.CaptchaCodeKey + "13800001111",
             Arg.Is<string>(code => code.Length == 4), TimeSpan.FromMinutes(2), Arg.Any<CancellationToken>());
     }
 
@@ -91,7 +91,7 @@ public class VerificationCodeTests
 
         await sender.Received(1).SendAsync("user@example.com", "登录验证码",
             Arg.Is<string>(body => body.Contains("有效性为2分钟")), Arg.Any<CancellationToken>());
-        await cache.Received(1).SetAsync(CacheConstants.CAPTCHA_CODE_KEY + "user@example.com",
+        await cache.Received(1).SetAsync(CacheConstants.CaptchaCodeKey + "user@example.com",
             Arg.Any<string>(), TimeSpan.FromMinutes(2), Arg.Any<CancellationToken>());
     }
 
