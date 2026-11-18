@@ -47,7 +47,11 @@ public abstract class TranslationProviderBase : ITranslationProvider
             {
                 continue;
             }
-            result[source] = await TranslateAsync(source, other, ct);
+            var text = await TranslateAsync(source, other, ct);
+            if (!string.IsNullOrEmpty(text))
+            {
+                result[source] = text;
+            }
         }
         return result;
     }

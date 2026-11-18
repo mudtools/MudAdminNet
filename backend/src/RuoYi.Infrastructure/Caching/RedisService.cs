@@ -42,13 +42,14 @@ public sealed class RedisService : ICacheStore, IDistributedLock, IAtomicScript
     public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
     {
         var json = JsonSerializer.Serialize(value, _jsonOptions);
-        return Database.StringSetAsync(key, json, ToExpiration(expiry)).WaitAsync(ct);
+        // 直接走 TimeSpan? 重载（3 参会绑定到 Expiration 版本）：null = 不带过期（SET 清除既有 TTL，等效持久化）
+        return Database.StringSetAsync(key, json, expiry, When.Always).WaitAsync(ct);
     }
 
     public Task<bool> SetIfNotExistsAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
     {
         var json = JsonSerializer.Serialize(value, _jsonOptions);
-        return Database.StringSetAsync(key, json, ToExpiration(expiry), When.NotExists).WaitAsync(ct);
+        return Database.StringSetAsync(key, json, expiry, When.NotExists).WaitAsync(ct);
     }
 
     public Task<bool> RemoveAsync(string key, CancellationToken ct = default)
@@ -94,8 +95,4 @@ public sealed class RedisService : ICacheStore, IDistributedLock, IAtomicScript
         var result = await Database.ScriptEvaluateAsync(script, redisKeys, redisArgs).WaitAsync(ct);
         return result.IsNull ? null : (long)result;
     }
-
-    /// <summary>TimeSpan? → Expiration（null = 持久化，与 SE.Redis 语义一致）</summary>
-    private static Expiration ToExpiration(TimeSpan? expiry)
-        => expiry is null ? Expiration.Persist : expiry.Value;
 }
