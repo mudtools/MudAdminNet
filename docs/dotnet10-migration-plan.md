@@ -187,6 +187,17 @@ RuoYi.Net/
 > 相应修正并行汇合语义——某分支到达结束节点但仍有其它待办时实例保持运行中，最后一条分支办结才结束。
 > 工程要点（坑）：FreeSql 3.5 批量插入传 `IReadOnlyList<T>` 会在 Sqlite/MySql 分片 SQL 生成阶段抛 NRE，
 > 仓储一律先转 `List<T>`。
+> ⑫ 流程图节点着色与 `flow_event_wait` 事件等待已落地：
+> ① 着色：`WorkflowChartStatus`（0未办理/1待办理/2已办理，三原色按源端 `getChartRgb` 顺序下发）、
+> `query-flow-chart` 按历史任务/当前待办计算节点状态，并输出悬浮提示（任务名称、审批人、状态、耗时、时间、意见）
+> 与顶部文字；
+> ② 事件等待：`flow_event_wait` 全列映射（含 status/next_trigger_at、retry、lock、version 等抢占字段），
+> `WorkflowEventTriggers` 支持 AFTER（ISO-8601/秒）、FIXED（`R{n}/时长` + 重复次数）、POINT_IN_TIME；
+> 定时/消息捕获节点（`node.event_type` + `node.ext` 的 eventTrigger* 参数）在生成待办时不派办理人而是落等待行；
+> `POST /workflow/event/timer/scan` 扫描到期行、`POST /workflow/event/message/{eventName}` 投递消息，
+> 均经引擎 `FireEventAsync` 以 system 身份留痕并继续流转；`GET /workflow/event/wait/list` 查询等待记录。
+> 上游此快照的 `flow_event_wait` 仅有表结构、无 Java 实现，上述语义按表注释与 BPMN 约定推定（已在此注明）。
+> 事件等待的周期调度当前由外部调度器调用 scan 端点（未注册 Quartz Job）。
 > 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、自动审批与 Java Listener 体系、
 > `execute/*`、表单端点、流程图节点着色、事件等待 `flow_event_wait`。另注：`flow_task/flow_his_task.flow_status`
 > 本端使用语义化字符串（pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典 `wf_task_status` 需按本端取值配置。
