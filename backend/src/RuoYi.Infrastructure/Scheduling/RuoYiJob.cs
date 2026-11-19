@@ -51,14 +51,14 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy) : IJ
     {
         var key = context.JobDetail.Key;
         var executorName = context.MergedJobDataMap.GetString(ExecutorNameKey) ?? key.Name;
-        var startedAt = DateTimeOffset.Now;
+        var startedAt = DateTimeOffset.UtcNow;
 
         Logger.LogInformation("任务开始：{Executor}（job={Job}，fire={Fire}）", executorName, key, context.FireInstanceId);
         try
         {
             var result = await ExecuteWithRetryAsync(context, ct);
             Logger.LogInformation("任务完成：{Executor} 成功={Success}，消息={Message}，耗时={Elapsed}ms",
-                executorName, result.IsSuccess, result.Message, (DateTimeOffset.Now - startedAt).TotalMilliseconds);
+                executorName, result.IsSuccess, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

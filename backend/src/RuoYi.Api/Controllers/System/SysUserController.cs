@@ -15,6 +15,8 @@ using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -39,7 +41,7 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserPageQuery(page, user.UserId, user.UserIds, user.UserName,
             user.NickName, user.Status, user.PhoneNumber, user.ExcludeUserIds, user.DeptId,
-            ParseDate(beginTime), ParseDate(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     /// <summary>导出用户（POST /system/user/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
@@ -50,7 +52,7 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
         CancellationToken ct)
     {
         var filter = new SysUserFilter(user.UserId, user.UserIds, user.UserName, user.NickName, user.Status,
-            user.PhoneNumber, user.ExcludeUserIds, user.DeptId, ParseDate(beginTime), ParseDate(endTime));
+            user.PhoneNumber, user.ExcludeUserIds, user.DeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime));
         var rows = await mediator.Send(new GetSysUserExportQuery(filter), ct);
         var content = await excelExporter.ExportAsync(rows, "用户数据", ct);
         return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("用户数据"));
@@ -254,8 +256,4 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
             .Where(static a => long.TryParse(a, out _))
             .Select(long.Parse)
             .ToArray();
-
-    /// <summary>解析前端 params[beginTime]/params[endTime]（先完整日期时间，再纯日期）</summary>
-    private static DateTime? ParseDate(string? text)
-        => string.IsNullOrWhiteSpace(text) ? null : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
 }

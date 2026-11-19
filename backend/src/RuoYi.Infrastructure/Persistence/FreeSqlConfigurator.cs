@@ -6,6 +6,8 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
 using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Infrastructure.Persistence;
 
@@ -60,10 +62,13 @@ public static class FreeSqlConfigurator
             // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
             fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
 
-            // 3) 审计字段 + 雪花主键自动填充（Aop.AuditValue 逐列拦截）
+            // 3) 审计字段 + 雪花主键自动填充（Aop.AuditValue 逐列拦截），时钟取统一 TimeProvider
             // Yitter 静态生成器须先初始化，否则任何 Insert 主键填充即抛 ApplicationException
             SnowflakeId.Initialize();
-            AuditAop.Register(fsql);
+            AuditAop.Register(fsql, sp.GetService<TimeProvider>() ?? TimeProvider.System);
+
+            // 3.1) 存储基准 UTC：写前归一（时刻）、读后标 Kind；[CalendarDate] 日历字段两向跳过
+            UtcAop.Register(fsql);
 
             // 4) 挂载依赖容器服务的横切（加密字段 AOP 等）
             postBuild?.Invoke(fsql, sp);
@@ -105,11 +110,11 @@ public static class FreeSqlConfigurator
 /// </summary>
 public static class AuditAop
 {
-    public static void Register(IFreeSql fsql)
+    public static void Register(IFreeSql fsql, TimeProvider timeProvider)
     {
         fsql.Aop.AuditValue += (_, e) =>
         {
-            var now = DateTime.Now;
+            var now = timeProvider.GetUtcNow().UtcDateTime;
             // AOP 是进程级回调，无法按请求注入 ICurrentUser；读取契约层环境值属受控例外
             // （环境值定义在 Contracts，避免持久化层依赖 Identity）
             var ambient = CurrentUserAmbient.Current;
@@ -156,4 +161,41 @@ public static class AuditAop
             }
         };
     }
+}
+
+/// <summary>
+/// 存储基准 UTC 的持久化 AOP：
+/// 写侧把时刻型 <see cref="DateTime"/> 归一为 UTC；读侧把 DataReader 返回的 Unspecified 标记为 UTC
+/// （实体与 DTO 投影共用同一读取管线）。带 <see cref="CalendarDateAttribute"/> 的日历字段两向跳过，
+/// 保持浮空墙上时间，避免跨时区日期平移。
+/// </summary>
+public static class UtcAop
+{
+    public static void Register(IFreeSql fsql)
+    {
+        fsql.Aop.AuditValue += (_, e) =>
+        {
+            if (e.Value is not DateTime dt || IsCalendarDate(e.Property))
+            {
+                return;
+            }
+
+            e.Value = DateUtils.EnsureUtc(dt);
+        };
+
+        fsql.Aop.AuditDataReader += (_, e) =>
+        {
+            if (e.Value is not DateTime dt
+                || dt.Kind != DateTimeKind.Unspecified
+                || IsCalendarDate(e.Property))
+            {
+                return;
+            }
+
+            e.Value = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+        };
+    }
+
+    private static bool IsCalendarDate(PropertyInfo? property)
+        => property?.GetCustomAttribute<CalendarDateAttribute>() is not null;
 }

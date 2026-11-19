@@ -74,12 +74,13 @@ public sealed record WorkflowNodeEventConfig(
             RepeatCount = 0,
             Status = WorkflowEventWaitStatus.WAITING,
             Payload = payload,
-            CreateTime = DateTime.Now
+            CreateTime = baseline
         };
 
         if (EventType is WorkflowEventType.TIMER_CATCH or WorkflowEventType.TIMER_BOUNDARY)
         {
-            wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline, MaxRepeat);
+            wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline,
+                MaxRepeat, ResolveZone());
             wait.MaxRepeatCount = WorkflowEventTriggers.ParseFixedRepeatCount(TriggerInterval, MaxRepeat);
         }
         return wait;
@@ -119,7 +120,7 @@ public sealed record WorkflowNodeEventConfig(
                 Timezone = Timezone,
                 RepeatCount = 0,
                 Status = WorkflowEventWaitStatus.WAITING,
-                CreateTime = DateTime.Now
+                CreateTime = baseline
             };
         }
 
@@ -138,17 +139,34 @@ public sealed record WorkflowNodeEventConfig(
             AttachedTaskId = null,
             TriggerType = TriggerType,
             TriggerInterval = TriggerInterval,
-            NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline, MaxRepeat),
+            NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline,
+                MaxRepeat, ResolveZone()),
             Timezone = Timezone,
             MaxRepeatCount = WorkflowEventTriggers.ParseFixedRepeatCount(TriggerInterval, MaxRepeat),
             RepeatCount = 0,
             Status = WorkflowEventWaitStatus.WAITING,
-            CreateTime = DateTime.Now
+            CreateTime = baseline
         };
     }
 
     /// <summary>读取节点 ext（[{code,value}] 数组或对象）为字典；供事件配置与任务详情复用</summary>
     public static Dictionary<string, string> ReadExt(string? ext) => ParseExt(ext);
+
+    /// <summary>解析节点时区；非法 IANA 标识直接报错，避免「存而不用」或静默回退</summary>
+    private TimeZoneInfo? ResolveZone()
+    {
+        if (string.IsNullOrWhiteSpace(Timezone))
+        {
+            return null;
+        }
+
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(Timezone.Trim(), out var zone))
+        {
+            return zone;
+        }
+
+        throw new DomainException($"事件节点时区[{Timezone}]无效，请使用 IANA 标识（如 Asia/Shanghai）");
+    }
 
     /// <summary>
     /// 读取节点 ext 中的自定义流程变量（源 NodeExtEnum：code=VariablesEnum，value="key1=value1,key2=value2"）。

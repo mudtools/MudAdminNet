@@ -20,7 +20,7 @@ public sealed class GetSysOssPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.OriginalName), a => a.OriginalName.Contains(query.OriginalName!))
             .WhereIf(!string.IsNullOrEmpty(query.Service), a => a.Service == query.Service)
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.CreateTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

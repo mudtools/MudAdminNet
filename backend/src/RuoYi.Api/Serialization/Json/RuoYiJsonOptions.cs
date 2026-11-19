@@ -16,7 +16,7 @@ namespace RuoYi.Api.Serialization.Json;
 public static class RuoYiJsonOptions
 {
     /// <summary>构建全局序列化选项（控制器/HTTP 模型绑定共用同一管线）</summary>
-    public static JsonSerializerOptions Create(string dateTimeFormat = "yyyy-MM-dd HH:mm:ss")
+    public static JsonSerializerOptions Create()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
@@ -27,7 +27,7 @@ public static class RuoYiJsonOptions
         };
 
         options.Converters.Add(new LongToStringConverter());
-        options.Converters.Add(new DateTimeFormatConverter(dateTimeFormat));
+        options.Converters.Add(new DateTimeFormatConverter());
 
         options.TypeInfoResolver = new DefaultJsonTypeInfoResolver
         {

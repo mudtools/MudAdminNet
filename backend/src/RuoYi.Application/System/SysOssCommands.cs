@@ -36,7 +36,8 @@ public sealed record DownloadSysOssQuery(long OssId) : IQuery<SysOssDownloadVo>;
 public sealed class UploadSysOssCommandHandler(
     IOssProviderResolver resolver,
     ISysOssRepository repository,
-    ICurrentUser currentUser) : ICommandHandler<UploadSysOssCommand, SysOssUploadVo>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<UploadSysOssCommand, SysOssUploadVo>
 {
     public async ValueTask<SysOssUploadVo> Handle(UploadSysOssCommand command, CancellationToken ct)
     {
@@ -49,7 +50,8 @@ public sealed class UploadSysOssCommandHandler(
         var provider = await resolver.ResolveAsync(null, ct);
         var originalName = Path.GetFileName(command.OriginalName);
         var suffix = Path.GetExtension(originalName);
-        var key = $"{DateTime.Now:yyyy/MM/dd}/{Guid.NewGuid():N}{suffix}";
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var key = $"{now:yyyy/MM/dd}/{Guid.NewGuid():N}{suffix}";
 
         using var stream = new MemoryStream(command.Content, writable: false);
         var result = await provider.PutAsync(stream, key, command.ContentType, ct);
@@ -62,7 +64,7 @@ public sealed class UploadSysOssCommandHandler(
             Url = result.Url,
             Service = provider.ServiceName,
             CreateBy = currentUser.UserId,
-            CreateTime = DateTime.Now
+            CreateTime = now
         };
         await repository.AddAsync(entity, ct);
 

@@ -18,11 +18,13 @@ public class TestLeaveVo
     [ExcelColumn("请假类型", Order = 3, DictType = "leave_type")]
     public string? LeaveType { get; set; }
 
-    /// <summary>开始时间</summary>
+    /// <summary>开始时间（日历日期，DTO 投影需与实体同样标注）</summary>
+    [CalendarDate]
     [ExcelColumn("开始时间", Order = 4, DateFormat = "yyyy-MM-dd HH:mm:ss")]
     public DateTime? StartDate { get; set; }
 
-    /// <summary>结束时间</summary>
+    /// <summary>结束时间（日历日期，DTO 投影需与实体同样标注）</summary>
+    [CalendarDate]
     [ExcelColumn("结束时间", Order = 5, DateFormat = "yyyy-MM-dd HH:mm:ss")]
     public DateTime? EndDate { get; set; }
 

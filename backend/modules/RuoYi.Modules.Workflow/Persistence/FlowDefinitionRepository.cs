@@ -9,7 +9,7 @@ namespace RuoYi.Modules.Workflow.Persistence;
 /// 引擎表不挂 RuoYi 的 del_flag 全局过滤器（它们不继承 LogicalDeleteEntity），
 /// 因此所有读写显式过滤 del_flag（等价 warm-flow 的 @TableLogic 语义）。
 /// </summary>
-public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRepository
+public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timeProvider) : IFlowDefinitionRepository
 {
     public async Task<FlowDefinition?> GetAsync(long id, CancellationToken ct = default)
         => await Alive<FlowDefinition>().Where(a => a.Id == id).FirstAsync(ct);
@@ -100,7 +100,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRep
             .Set(a => a.ListenerPath, definition.ListenerPath)
             .Set(a => a.Ext, definition.Ext)
             .Set(a => a.DefConfig, definition.DefConfig)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == definition.Id)
             .ExecuteAffrowsAsync(ct);
 
@@ -124,7 +124,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRep
 
         return await fsql.Update<FlowDefinition>()
             .Set(a => a.IsPublish, publishStatus)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => idArray.Contains(a.Id))
             .ExecuteAffrowsAsync(ct);
     }
@@ -151,14 +151,14 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRep
     public async Task<int> DeleteNodesAsync(long definitionId, CancellationToken ct = default)
         => await fsql.Update<FlowNode>()
             .Set(a => a.DelFlag, "1")
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.DefinitionId == definitionId)
             .ExecuteAffrowsAsync(ct);
 
     public async Task<int> DeleteSkipsAsync(long definitionId, CancellationToken ct = default)
         => await fsql.Update<FlowSkip>()
             .Set(a => a.DelFlag, "1")
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.DefinitionId == definitionId)
             .ExecuteAffrowsAsync(ct);
 
@@ -172,7 +172,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRep
 
         return await fsql.Update<FlowDefinition>()
             .Set(a => a.DelFlag, "1")
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => idArray.Contains(a.Id))
             .ExecuteAffrowsAsync(ct);
     }

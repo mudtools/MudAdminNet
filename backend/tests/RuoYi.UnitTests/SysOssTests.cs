@@ -142,7 +142,7 @@ public class SysOssCommandHandlerTests
         var resolver = Substitute.For<IOssProviderResolver>();
         resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
 
-        return (new UploadSysOssCommandHandler(resolver, repository, currentUser), repository, provider, root);
+        return (new UploadSysOssCommandHandler(resolver, repository, currentUser, TimeProvider.System), repository, provider, root);
     }
 
     [Fact]

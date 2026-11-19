@@ -53,7 +53,6 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
             throw new DomainException("表单已发布，不能修改表单内容");
         }
         FormContent = formContent;
-        UpdateTime = DateTime.Now;
     }
 }
 

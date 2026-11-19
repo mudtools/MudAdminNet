@@ -86,6 +86,7 @@ public sealed partial class SmsAuthStrategy(
         // 4) 装配 LoginUser + 签发令牌
         var loginUser = await loginUserBuilder.BuildAsync(user, clientId, options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
+        await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
         return await tokenIssuer.IssueAsync(loginUser, clientId, ct);
     }
 
@@ -123,7 +124,7 @@ public sealed partial class SmsAuthStrategy(
                 clientInfo.Os,
                 status,
                 message,
-                DateTime.Now), CancellationToken.None);
+                DateTime.UtcNow), CancellationToken.None);
         }
         catch (Exception ex)
         {

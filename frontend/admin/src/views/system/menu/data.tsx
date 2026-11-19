@@ -3,6 +3,7 @@ import type { VxeGridProps } from 'vxe-table';
 import { DictEnum } from '@/constants';
 import { VbenIcon } from '@/icons';
 import { $t } from '@/locales';
+import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
 
 // 菜单类型（M目录 C菜单 F按钮）
@@ -108,6 +109,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '创建时间',
     field: 'createTime',
+    formatter: dateCell,
   },
   {
     field: 'action',

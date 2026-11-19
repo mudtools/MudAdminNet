@@ -8,6 +8,7 @@ import { findUserInfo } from '@/api/system/user';
 import { useVbenModal } from '@/components';
 import { DictTag } from '@/components/dict';
 import { DictEnum } from '@/constants';
+import { formatDateTime, parseDate } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { Descriptions, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -71,10 +72,14 @@ const diffLoginTime = computed(() => {
     return '-';
   }
   const { loginDate } = currentUser.value;
+  const loginAt = parseDate(loginDate);
+  if (!loginAt) {
+    return '';
+  }
   // 默认en显示
   dayjs.locale('zh-cn');
   // 计算相差秒数
-  const diffSeconds = dayjs().diff(dayjs(loginDate), 'second');
+  const diffSeconds = dayjs().diff(loginAt, 'second');
   /**
    * 转为时间显示(x月 x天)
    * https://dayjs.fenxianglu.cn/category/duration.html#%E4%BA%BA%E6%80%A7%E5%8C%96
@@ -126,7 +131,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       label: '上次登录时间',
       content: (
         <>
-          <span>{currentUser.value.loginDate ?? '-'}</span>
+          <span>{formatDateTime(currentUser.value.loginDate) || '-'}</span>
           {diffLoginTime.value && (
             <Tag class="ml-2" color="processing">
               {diffLoginTime.value}前

@@ -33,6 +33,13 @@ public sealed class SchedulingOptions
     /// <summary>是否启用集群（多实例共享 AdoJobStore，misfire 恢复）</summary>
     public bool EnableClustering { get; set; } = true;
 
+    /// <summary>Cron 表达式解释时区（IANA 标识；默认 Asia/Shanghai，与运维配置习惯一致）</summary>
+    public string TimeZone { get; set; } = "Asia/Shanghai";
+
+    /// <summary>解析 Cron 时区；非法标识回退 UTC</summary>
+    public TimeZoneInfo ResolveTimeZone()
+        => TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out var zone) ? zone : TimeZoneInfo.Utc;
+
     /// <summary>任务注册（对应源端 sj_job 种子；启动时由 JobSchedulerBootstrap 落调度器）</summary>
     public List<JobScheduleOptions> Jobs { get; set; } = [];
 }

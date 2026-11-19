@@ -143,7 +143,7 @@ public sealed class RegisterCommandHandler(
                 clientInfo.Os,
                 status,
                 message,
-                DateTime.Now), CancellationToken.None);
+                DateTime.UtcNow), CancellationToken.None);
         }
         catch (Exception ex)
         {

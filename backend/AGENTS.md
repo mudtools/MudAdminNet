@@ -193,6 +193,14 @@ dotnet run --project workers/RuoYi.JobWorker
 
 ## 工程约定
 
+- **时间与时钟**（`docs/datetime-utc-remediation-plan.md`）：
+  - 业务代码禁止 `DateTime.Now` / `DateTime.Today` / `DateTimeOffset.Now`（ArchTests 门禁扫描源码），统一注入 BCL `TimeProvider`；
+    领域方法不取当前时间，由调用方传入 `nowUtc`。
+  - 持久化基准为 UTC：`UtcAop` 写前归一、读后标 `Kind=Utc`（含 DTO 投影）。
+  - 日历日期（如请假起止日）必须给实体 **和读模型 DTO** 属性标注 `[CalendarDate]`，保持浮空、不参与时区换算。
+  - 接口时间统一 ISO 8601：时刻带 `Z`/偏移，日历日期无偏移；Excel 单元格按 `Display:TimeZone` 展示。
+  - 查询区间统一半开 `[beginTime, endTime)`，用 `QueryDateRange` 解析，纯日期上界自动 +1 天。
+
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
 - 交付门槛：改动收尾必须四套门禁全绿（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests）。

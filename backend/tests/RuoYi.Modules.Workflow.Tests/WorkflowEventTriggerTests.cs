@@ -111,7 +111,7 @@ public class WorkflowNodeEventConfigTests
             EventName = "leave.approved"
         };
 
-        var wait = WorkflowNodeEventConfig.Parse(node)!.ToWait(1, 2, "msg", 44, DateTime.Now);
+        var wait = WorkflowNodeEventConfig.Parse(node)!.ToWait(1, 2, "msg", 44, DateTime.UtcNow);
 
         Assert.Null(wait.NextTriggerAt);
         Assert.Equal("leave.approved", wait.EventName);

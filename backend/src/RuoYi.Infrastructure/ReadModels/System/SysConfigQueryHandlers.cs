@@ -29,7 +29,7 @@ public sealed class GetSysConfigPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.ConfigType), a => a.ConfigType == query.ConfigType)
             .WhereIf(!string.IsNullOrEmpty(query.ConfigKey), a => a.ConfigKey!.Contains(query.ConfigKey!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.CreateTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

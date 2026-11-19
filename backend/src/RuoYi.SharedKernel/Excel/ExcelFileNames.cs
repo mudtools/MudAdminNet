@@ -10,7 +10,7 @@ public static class ExcelFileNames
     public const string XlsxContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-    /// <summary>带时间戳的导出文件名（源端习惯：名称_yyyyMMddHHmmss）</summary>
+    /// <summary>带时间戳的导出文件名（源端习惯：名称_yyyyMMddHHmmss；时间取 UTC，避免服务器时区依赖）</summary>
     public static string TimestampedName(string baseName)
-        => $"{baseName}_{DateTime.Now:yyyyMMddHHmmss}";
+        => $"{baseName}_{DateTime.UtcNow:yyyyMMddHHmmss}";
 }

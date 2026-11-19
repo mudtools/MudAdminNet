@@ -11,6 +11,8 @@ using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -36,7 +38,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
         [FromQuery] PageQuery page,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysConfigPageQuery(page, configName, configType, configKey,
-            ParseDate(beginTime), ParseDate(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     /// <summary>导出参数配置（POST /system/config/export）</summary>
     [HttpPost("export")]
@@ -50,7 +52,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
         CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysConfigExportQuery(configName, configType, configKey,
-            ParseDate(beginTime), ParseDate(endTime)), ct);
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
         var content = await excelExporter.ExportAsync(rows, "参数数据", ct);
         return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("参数数据"));
     }
@@ -114,15 +116,5 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     {
         await mediator.Send(new RefreshConfigCacheCommand(), ct);
         return R.Ok();
-    }
-
-    /// <summary>解析前端 params[beginTime]/params[endTime]（先完整日期时间，再纯日期）</summary>
-    private static DateTime? ParseDate(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-        return DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
     }
 }

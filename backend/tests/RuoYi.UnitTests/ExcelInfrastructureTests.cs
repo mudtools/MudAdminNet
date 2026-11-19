@@ -40,7 +40,7 @@ public class ExcelInfrastructureTests
         var dict = Substitute.For<IDictService>();
         dict.GetDictLabelAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(),
             Arg.Any<CancellationToken>()).Returns((string?)null);
-        return new ExcelExporter(dict);
+        return new ExcelExporter(dict, Microsoft.Extensions.Options.Options.Create(new RuoYi.SharedKernel.Options.DisplayOptions()));
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class SysUserImportCommandHandlerTests
         var dict = Substitute.For<IDictService>();
         dict.GetDictLabelAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(),
             Arg.Any<CancellationToken>()).Returns((string?)null);
-        return new ExcelExporter(dict);
+        return new ExcelExporter(dict, Microsoft.Extensions.Options.Options.Create(new RuoYi.SharedKernel.Options.DisplayOptions()));
     }
 
     private static async Task<byte[]> BuildFileAsync(params (string UserName, string NickName, string Dept)[] rows)

@@ -1,5 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { dateCell } from '@/utils';
+
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
@@ -26,6 +28,7 @@ export const columns: VxeGridProps['columns'] = [
     title: '创建时间',
     field: 'createTime',
     sortable: true,
+    formatter: dateCell,
   },
   {
     title: '上传人',

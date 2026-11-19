@@ -4,7 +4,7 @@ using RuoYi.Modules.Workflow.Domain;
 namespace RuoYi.Modules.Workflow.Persistence;
 
 /// <summary>请假单仓储实现（对应源 TestLeaveMapper；表无 del_flag，删除为物理删除）</summary>
-public sealed class TestLeaveRepository(IFreeSql fsql) : ITestLeaveRepository
+public sealed class TestLeaveRepository(IFreeSql fsql, TimeProvider timeProvider) : ITestLeaveRepository
 {
     public async Task<TestLeave?> GetAsync(long id, CancellationToken ct = default)
         => await fsql.Select<TestLeave>().Where(a => a.Id == id).FirstAsync(ct);
@@ -34,7 +34,7 @@ public sealed class TestLeaveRepository(IFreeSql fsql) : ITestLeaveRepository
             .Set(a => a.LeaveDays, leave.LeaveDays)
             .Set(a => a.Remark, leave.Remark)
             .Set(a => a.Status, leave.Status)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == leave.Id)
             .ExecuteAffrowsAsync(ct);
 
@@ -65,7 +65,7 @@ public sealed class TestLeaveRepository(IFreeSql fsql) : ITestLeaveRepository
 
         return await fsql.Update<TestLeave>()
             .Set(a => a.Status, status)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == leaveId)
             .ExecuteAffrowsAsync(ct);
     }

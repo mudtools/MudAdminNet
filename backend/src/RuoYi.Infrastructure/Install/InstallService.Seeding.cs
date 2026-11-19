@@ -24,7 +24,7 @@ public sealed partial class InstallService
 
     private async Task<string> SeedBaseDataAsync(IFreeSql fsql, CancellationToken cancellationToken)
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         var createBy = SystemConstants.SUPER_ADMIN_USER_ID;
 
         // 部门
@@ -178,7 +178,7 @@ public sealed partial class InstallService
                 ConfigId = 1761700000000000005L,
                 ConfigName = "安装完成时间",
                 ConfigKey = InstallSeedData.InstallTimeKey,
-                ConfigValue = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                ConfigValue = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
                 ConfigType = SystemConstants.YES,
                 Remark = "系统安装完成后写入，用于识别数据库是否已完成安装",
                 CreateDept = InstallSeedData.RootDeptId,
@@ -223,7 +223,7 @@ public sealed partial class InstallService
 
     private async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, CancellationToken cancellationToken)
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         var exists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SUPER_ADMIN_USER_ID).AnyAsync();
         if (!exists)
         {
@@ -342,7 +342,7 @@ public sealed partial class InstallService
             product = "RuoYi.Net",
             version = state?.Version ?? _options.Version,
             seedVersion = InstallSeedData.SeedVersion,
-            generatedAt = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"),
+            generatedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss zzz"),
             status = state?.Status ?? InstallStatuses.NotInstalled,
             mode = Mode,
             configWritable = IsConfigWritable,

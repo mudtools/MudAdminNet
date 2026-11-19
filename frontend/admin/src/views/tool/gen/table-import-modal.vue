@@ -9,6 +9,7 @@ import {
   readyToGenList,
 } from '@/api/tool/gen';
 import { useVbenModal } from '@/components';
+import { dateCell } from '@/utils';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -67,6 +68,7 @@ const gridOptions = withDefaultVxeGridOptions<ImportTableRow>({
       width: 150,
       align: 'center',
       resizable: false,
+      formatter: dateCell,
     },
     {
       title: '更新时间',
@@ -74,6 +76,7 @@ const gridOptions = withDefaultVxeGridOptions<ImportTableRow>({
       width: 150,
       align: 'center',
       resizable: false,
+      formatter: dateCell,
     },
   ],
   keepSource: true,

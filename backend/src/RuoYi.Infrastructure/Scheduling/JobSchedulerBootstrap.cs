@@ -28,6 +28,7 @@ public sealed class JobSchedulerBootstrap(
         var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
         var configured = options.Value.Jobs;
         var manageOnly = options.Value.ManageOnly;
+        var cronZone = options.Value.ResolveTimeZone();
 
         // 1) 配置的任务：注册 JobDetail +（非 ManageOnly 时）Trigger（存在同名执行器才注册）
         foreach (var job in configured)
@@ -48,7 +49,7 @@ public sealed class JobSchedulerBootstrap(
                 continue; // 管理端宿主不创建触发器，调度执行由 JobWorker 承担
             }
 
-            var trigger = BuildTrigger(detail.Key, job);
+            var trigger = BuildTrigger(detail.Key, job, cronZone);
             if (trigger is not null)
             {
                 await scheduler.ScheduleJob(trigger, new ScheduleJobOptions(), cancellationToken);
@@ -94,14 +95,14 @@ public sealed class JobSchedulerBootstrap(
             .Build();
 
     /// <summary>构建触发器：Cron 优先；其次固定间隔（RepeatForever）；都没有 → 立即触发一次</summary>
-    private static ITrigger? BuildTrigger(JobKey jobKey, JobScheduleOptions job)
+    private static ITrigger? BuildTrigger(JobKey jobKey, JobScheduleOptions job, TimeZoneInfo cronZone)
     {
         var builder = TriggerBuilder.Create()
             .WithIdentity($"{job.Name}-trigger", job.Group);
 
         if (!string.IsNullOrWhiteSpace(job.Cron))
         {
-            return builder.WithCronSchedule(job.Cron).ForJob(jobKey).Build();
+            return builder.WithCronSchedule(job.Cron, b => b.InTimeZone(cronZone)).ForJob(jobKey).Build();
         }
 
         if (job.IntervalSeconds is > 0)

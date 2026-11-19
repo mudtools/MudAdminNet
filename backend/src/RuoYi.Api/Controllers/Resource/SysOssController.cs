@@ -9,6 +9,8 @@ using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Controllers.Resource;
 
 /// <summary>
@@ -31,7 +33,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
         [FromQuery] PageQuery page,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysOssPageQuery(page, bo.FileName, bo.OriginalName, bo.Service,
-            ParseDate(beginTime), ParseDate(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     /// <summary>按 ID 批量查询（GET /resource/oss/listByIds/{ossIds}）</summary>
     [HttpGet("listByIds/{ossIds}")]
@@ -79,7 +81,4 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
             .Where(static a => long.TryParse(a, out _))
             .Select(long.Parse)
             .ToArray();
-
-    private static DateTime? ParseDate(string? text)
-        => string.IsNullOrWhiteSpace(text) ? null : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
 }

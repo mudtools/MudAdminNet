@@ -9,6 +9,8 @@ using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Log;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Controllers.Tool;
 
 /// <summary>
@@ -42,7 +44,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         [FromQuery] PageQuery page,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetGenTablePageQuery(page, tableName, tableComment,
-            ParseDate(beginTime), ParseDate(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     /// <summary>表与字段详情（GET /tool/gen/{tableId}；返回 {info, rows} 包装）</summary>
     [HttpGet("{tableId:long}")]
@@ -140,9 +142,4 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     [RequirePermission("tool:gen:list")]
     public async Task<R<IReadOnlyList<string>>> GetDataNames(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetGenDataNamesQuery(), ct));
-
-    private static DateTime? ParseDate(string? text)
-        => string.IsNullOrWhiteSpace(text)
-            ? null
-            : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
 }

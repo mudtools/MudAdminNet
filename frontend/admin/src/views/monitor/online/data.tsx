@@ -1,7 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { dateCell } from '@/utils';
 import { renderBrowserIcon, renderOsIcon } from '@/utils/render';
-import dayjs from 'dayjs';
 
 export const columns: VxeGridProps['columns'] = [
   {
@@ -65,9 +65,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '登录时间',
     field: 'loginTime',
-    formatter: ({ cellValue }) => {
-      return dayjs(cellValue).format('YYYY-MM-DD HH:mm:ss');
-    },
+    formatter: dateCell,
   },
   {
     field: 'action',

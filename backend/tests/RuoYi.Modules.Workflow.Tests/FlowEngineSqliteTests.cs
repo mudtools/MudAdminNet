@@ -540,7 +540,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .ToListAsync());
 
         // 手动把触发时间提前，执行到期扫描 → 事件触发并流转到结束节点
-        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        wait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
         var scanner = scope.ServiceProvider.GetRequiredService<
@@ -803,7 +803,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default));
         wait.Status = WorkflowEventWaitStatus.RETRY;
-        wait.RetryAt = DateTime.Now.AddMinutes(-1);
+        wait.RetryAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
         var scanner = scope.ServiceProvider.GetRequiredService<
@@ -894,7 +894,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.NotNull(wait.NextTriggerAt);
 
         // 到点扫描 → 新建实例：申请节点自动通过，待办落在配置的审批人上
-        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        wait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
         var scanner = scope.ServiceProvider.GetRequiredService<
@@ -931,7 +931,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 第二次到点 → 达到 R2 上限，等待行终结
         // 计划时间与首轮错开，避免生成相同的业务主键（源端业务键含计划时间，秒级精度）
-        advanced.NextTriggerAt = DateTime.Now.AddMinutes(-3);
+        advanced.NextTriggerAt = DateTime.UtcNow.AddMinutes(-3);
         Assert.True(await repository.UpdateEventWaitAsync(advanced, default));
         Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
@@ -1025,7 +1025,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(WorkflowEventWaitStatus.WAITING, revived!.Status);
         Assert.Null(revived.LastError);
         Assert.NotNull(revived.NextTriggerAt);
-        Assert.True(revived.NextTriggerAt > DateTime.Now);
+        Assert.True(revived.NextTriggerAt > DateTime.UtcNow);
 
         // 非 DEAD 状态不允许复活
         await Assert.ThrowsAsync<DomainException>(async () =>
@@ -1051,9 +1051,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             EventType = WorkflowEventType.TIMER_START,
             TriggerType = WorkflowEventTriggerType.FIXED,
             TriggerInterval = "R2/PT1M",
-            NextTriggerAt = DateTime.Now.AddMinutes(5),
+            NextTriggerAt = DateTime.UtcNow.AddMinutes(5),
             Status = WorkflowEventWaitStatus.WAITING,
-            CreateTime = DateTime.Now
+            CreateTime = DateTime.UtcNow
         };
         await repository.AddEventWaitAsync(timerWait, default);
         await repository.AddEventWaitAsync(new FlowEventWait
@@ -1064,7 +1064,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             EventType = WorkflowEventType.MESSAGE_CATCH,
             EventName = "leave.approved",
             Status = WorkflowEventWaitStatus.WAITING,
-            CreateTime = DateTime.Now
+            CreateTime = DateTime.UtcNow
         }, default);
 
         // 默认 timerOnly：只返回定时类事件
@@ -1254,7 +1254,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(reviewTask.Id, msgWait.AttachedTaskId);
 
         // 定时到点 → 中断 review 待办，按边界节点跳到 escalate
-        timerWait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        timerWait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(timerWait, default));
         var scanner = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<ScanEventTimersCommand, int>>();
@@ -1512,7 +1512,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
 
         // 提前到已到期，交给定时扫描（生产由 JobWorker 的 workflowEventTimer 周期扫描）
-        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        wait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         await repository.UpdateEventWaitAsync(wait, default);
         Assert.True(await scan.Handle(new ScanEventTimersCommand(50), default) >= 1);
 

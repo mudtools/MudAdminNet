@@ -47,5 +47,5 @@ public class WorkflowTimeoutTests
 
     [Fact]
     public void 未配置超时_不生成等待行()
-        => Assert.Null(WorkflowNodeTimeout.CreateWait(Node(null), 9, 10, 11, DateTime.Now));
+        => Assert.Null(WorkflowNodeTimeout.CreateWait(Node(null), 9, 10, 11, DateTime.UtcNow));
 }

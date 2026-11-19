@@ -1,6 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { DictEnum } from '@/constants';
+import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
 
 export const columns: VxeGridProps['columns'] = [
@@ -25,6 +26,7 @@ export const columns: VxeGridProps['columns'] = [
     width: 160,
     align: 'center',
     resizable: false,
+    formatter: dateCell,
   },
   {
     field: 'orderNum',

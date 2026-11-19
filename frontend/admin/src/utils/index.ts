@@ -1,5 +1,15 @@
 export { cn } from './cn';
-export { formatDate, formatDateTime, isDate, isDayjsObject } from './date';
+export {
+  dateCell,
+  dayCell,
+  formatDate,
+  formatDateTime,
+  isDate,
+  isDayjsObject,
+  parseDate,
+  toDayRangeParam,
+  toIsoString,
+} from './date';
 export { arraysEqual, diff } from './diff';
 export {
   getElementVisibleRect,

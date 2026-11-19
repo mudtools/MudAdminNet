@@ -1,11 +1,15 @@
+import type { Dayjs } from 'dayjs';
+
 import dayjs from 'dayjs';
-import timezone from 'dayjs/plugin/timezone.js';
-import utc from 'dayjs/plugin/utc.js';
 
-dayjs.extend(utc);
-dayjs.extend(timezone);
+/**
+ * 服务端时间解析与展示（docs/datetime-utc-remediation-plan.md §3.7）：
+ * - 带偏移（Z / +08:00）→ dayjs 解析为时刻，展示时自动转为**浏览器时区**；
+ * - 无偏移（日历日期/浮空值）→ 按墙上时间原样展示，不做时区换算；
+ * - 提交时刻统一用 `toISOString()`（UTC，无歧义）。
+ */
 
-type FormatDate = Date | dayjs.Dayjs | number | string;
+export type FormatDate = Date | Dayjs | number | string;
 
 type Format =
   | 'HH'
@@ -19,30 +23,53 @@ type Format =
   | 'YYYY-MM-DD HH:mm:ss'
   | (string & {});
 
-export function formatDate(time?: FormatDate, format: Format = 'YYYY-MM-DD') {
+/** 解析为 dayjs；空值与非法值返回 undefined */
+export function parseDate(time?: FormatDate): Dayjs | undefined {
   if (time === undefined || time === null || time === '') {
-    return '';
+    return undefined;
   }
-  try {
-    const date = dayjs.isDayjs(time) ? time : dayjs(time);
-    if (!date.isValid()) {
-      throw new Error('Invalid date');
-    }
-    return date.tz().format(format);
-  } catch (error) {
-    console.error(`Error formatting date: ${error}`);
-    return String(time ?? '');
-  }
+  const date = dayjs.isDayjs(time) ? time : dayjs(time);
+  return date.isValid() ? date : undefined;
+}
+
+/** 按格式展示；空值与非法值返回空串 */
+export function formatDate(time?: FormatDate, format: Format = 'YYYY-MM-DD') {
+  return parseDate(time)?.format(format) ?? '';
 }
 
 export function formatDateTime(time?: FormatDate) {
   return formatDate(time, 'YYYY-MM-DD HH:mm:ss');
 }
 
+/** vxe 列格式化：完整时间 */
+export function dateCell({ cellValue }: { cellValue?: FormatDate }) {
+  return formatDateTime(cellValue);
+}
+
+/** vxe 列格式化：仅日期 */
+export function dayCell({ cellValue }: { cellValue?: FormatDate }) {
+  return formatDate(cellValue);
+}
+
+/** 提交给服务端的时刻（UTC ISO 8601，带 Z） */
+export function toIsoString(time?: FormatDate) {
+  return parseDate(time)?.toISOString();
+}
+
+/** 日期区间 → 查询参数（半开区间：起=当日 00:00，止=次日 00:00） */
+export function toDayRangeParam(range?: [FormatDate, FormatDate] | null) {
+  if (!range?.[0] || !range?.[1]) {
+    return {};
+  }
+  const begin = dayjs(range[0]).startOf('day');
+  const end = dayjs(range[1]).startOf('day').add(1, 'day');
+  return { beginTime: begin.toISOString(), endTime: end.toISOString() };
+}
+
 export function isDate(value: any): value is Date {
   return value instanceof Date;
 }
 
-export function isDayjsObject(value: any): value is dayjs.Dayjs {
+export function isDayjsObject(value: any): value is Dayjs {
   return dayjs.isDayjs(value);
 }

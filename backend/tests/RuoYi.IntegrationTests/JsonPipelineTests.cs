@@ -31,17 +31,29 @@ public class JsonPipelineTests
     }
 
     [Fact]
-    public void 可空日期应按定制格式输出并忽略null()
+    public void 可空日期应按ISO契约输出并忽略null()
     {
         var options = RuoYiJsonOptions.Create();
         var json = JsonSerializer.Serialize(new SampleDto
         {
-            CreateTime = new DateTime(2026, 1, 2, 3, 4, 5),
+            CreateTime = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
             UpdateTime = null
         }, options);
 
-        Assert.Contains("\"createTime\":\"2026-01-02 03:04:05\"", json);
+        Assert.Contains("\"createTime\":\"2026-01-02T03:04:05.000Z\"", json);
         Assert.DoesNotContain("updateTime", json);
+    }
+
+    [Fact]
+    public void 浮空日期不应带时区后缀()
+    {
+        var options = RuoYiJsonOptions.Create();
+        var json = JsonSerializer.Serialize(new SampleDto
+        {
+            CreateTime = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Unspecified)
+        }, options);
+
+        Assert.Contains("\"createTime\":\"2026-01-02T03:04:05.000\"", json);
     }
 
     [Fact]

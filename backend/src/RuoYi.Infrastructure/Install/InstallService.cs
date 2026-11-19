@@ -108,11 +108,11 @@ public sealed partial class InstallService : IInstallService
                 new("configWritable", "配置写入能力", IsConfigWritable ? "pass" : "warn",
                     IsConfigWritable ? "部署目录可写" : "部署目录只读，安装完成后需由运维修改环境变量并重启"),
                 new("database", "数据库驱动能力", "pass", "当前版本支持 MySQL / SQL Server / PostgreSQL / Oracle / SQLite"),
-                new("clock", "服务时间", "pass", $"服务器时间：{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}"),
+                new("clock", "服务时间", "pass", $"服务器时间：{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss zzz}"),
                 new("token", "安装令牌", "pass", localRequest ? "本机访问，可免令牌" : "令牌校验通过")
             };
 
-            return new InstallPrecheckVo(Mode, IsConfigWritable, !localRequest, true, DateTimeOffset.Now, items);
+            return new InstallPrecheckVo(Mode, IsConfigWritable, !localRequest, true, DateTimeOffset.UtcNow, items);
         }
         finally
         {
@@ -204,7 +204,7 @@ public sealed partial class InstallService : IInstallService
             }
 
             state.Status = InstallStatuses.Installing;
-            state.StartedAt = DateTimeOffset.Now;
+            state.StartedAt = DateTimeOffset.UtcNow;
             state.CompletedAt = null;
             state.ErrorStepKey = null;
             state.ErrorCategory = null;
@@ -378,7 +378,7 @@ public sealed partial class InstallService : IInstallService
             {
                 state = await _store.ReadAsync(cancellationToken) ?? state;
                 state.Status = InstallStatuses.Installed;
-                state.CompletedAt = DateTimeOffset.Now;
+                state.CompletedAt = DateTimeOffset.UtcNow;
                 state.AdminUserName = spec.Admin.UserName;
                 state.Version = _options.Version;
                 state.RequiresRestart = Mode == "single";
@@ -502,7 +502,7 @@ public sealed partial class InstallService : IInstallService
             {
                 Status = InstallStatuses.Installed,
                 Steps = InstallSteps.Create(),
-                CompletedAt = DateTimeOffset.Now,
+                CompletedAt = DateTimeOffset.UtcNow,
                 Version = _options.Version,
                 RequiresRestart = false
             };
@@ -530,7 +530,7 @@ public sealed partial class InstallService : IInstallService
             return state;
         }
 
-        var now = DateTimeOffset.Now;
+        var now = DateTimeOffset.UtcNow;
         if (state.LockedUntil.HasValue && state.LockedUntil.Value > now)
         {
             throw new ServiceException($"安装入口已锁定，请于 {state.LockedUntil.Value:HH:mm} 后重试");
@@ -575,7 +575,7 @@ public sealed partial class InstallService : IInstallService
 
     private InstallStatusVo BuildStatus(InstallState state, string? token, bool localRequest)
     {
-        var now = DateTimeOffset.Now;
+        var now = DateTimeOffset.UtcNow;
         var locked = state.LockedUntil.HasValue && state.LockedUntil.Value > now;
         var verified = state.Status == InstallStatuses.Installed
                        || (localRequest && _options.AllowLocalTokenBypass)
@@ -705,7 +705,7 @@ public sealed partial class InstallService : IInstallService
         {
             var path = _options.LogFile;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}";
+            var line = $"[{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}";
             await File.AppendAllTextAsync(path, line, Encoding.UTF8, cancellationToken);
         }
         catch (Exception ex)
