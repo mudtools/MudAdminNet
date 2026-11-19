@@ -21,7 +21,7 @@ import {
   verifyInstallTokenApi,
 } from '@/api/install';
 import { LOGIN_PATH } from '@/constants';
-import { Button, Checkbox, Input, InputPassword } from 'antdv-next';
+import { Button, Checkbox, Input, InputPassword, RadioGroup } from 'antdv-next';
 
 defineOptions({ name: 'Install' });
 
@@ -35,10 +35,48 @@ const tokenInput = ref('');
 const tokenChecking = ref(false);
 const step = ref(0);
 
+type DatabaseProvider =
+  'mysql' | 'oracle' | 'postgresql' | 'sqlite' | 'sqlserver';
+
+const providerOptions: { label: string; value: DatabaseProvider }[] = [
+  { label: 'MySQL', value: 'mysql' },
+  { label: 'SQL Server', value: 'sqlserver' },
+  { label: 'PostgreSQL', value: 'postgresql' },
+  { label: 'Oracle', value: 'oracle' },
+  { label: 'SQLite（本地文件）', value: 'sqlite' },
+];
+
+const providerLabels: Record<DatabaseProvider, string> = {
+  mysql: 'MySQL',
+  oracle: 'Oracle',
+  postgresql: 'PostgreSQL',
+  sqlite: 'SQLite',
+  sqlserver: 'SQL Server',
+};
+
+const providerPorts: Record<DatabaseProvider, number> = {
+  mysql: 3306,
+  sqlserver: 1433,
+  postgresql: 5432,
+  oracle: 1521,
+  sqlite: 0,
+};
+
+// 各数据库默认库名（MySQL 的连字符在 PostgreSQL/Oracle 中不合法）
+const providerDatabaseDefaults: Record<DatabaseProvider, string> = {
+  mysql: 'ry-vue-plus',
+  sqlserver: 'ry-vue-plus',
+  postgresql: 'ry_vue_plus',
+  oracle: 'RY_VUE_PLUS',
+  sqlite: '',
+};
+
 const database = reactive({
+  provider: 'mysql' as DatabaseProvider,
   host: '127.0.0.1',
   port: '3306',
   database: 'ry-vue-plus',
+  sqlitePath: '',
   userName: '',
   password: '',
   autoCreateDatabase: true,
@@ -85,15 +123,67 @@ const installed = computed(() => status.value?.status === 'installed');
 const failed = computed(() => status.value?.status === 'failed');
 const installing = computed(() => status.value?.status === 'installing');
 
+// 切换数据库类型时同步默认端口；Oracle 必须提前建库，不允许自动创建
+watch(
+  () => database.provider,
+  (provider, previous) => {
+    database.port = String(providerPorts[provider] || 3306);
+    database.autoCreateDatabase = provider !== 'oracle';
+    // 仍是上一个类型的默认库名时，切到新类型的默认库名，避免沿用非法名称
+    if (
+      !database.database ||
+      database.database === providerDatabaseDefaults[previous]
+    ) {
+      database.database = providerDatabaseDefaults[provider];
+    }
+  },
+  { flush: 'sync' },
+);
+
 const stepTitles = ['数据库', '缓存', '管理员', '执行'];
 const stepNames = ['数据库配置', '缓存配置', '管理员账号', '确认并执行安装'];
 
 const activeStepHint = computed(() => stepNames[step.value] ?? '');
 
+const databaseSummary = computed(() => {
+  if (managed.value) {
+    const connection = status.value?.currentConfig;
+    const provider = (connection?.databaseProvider ||
+      'mysql') as DatabaseProvider;
+    return provider === 'sqlite'
+      ? `SQLite ${connection?.databaseName ?? ''}`
+      : `${providerLabels[provider]} ${connection?.databaseHost ?? ''}:${
+          connection?.databasePort ?? ''
+        }/${connection?.databaseName ?? ''}`;
+  }
+  return database.provider === 'sqlite'
+    ? `SQLite ${database.sqlitePath}`
+    : `${providerLabels[database.provider]} ${database.host}:${database.port}/${database.database}`;
+});
+
 const adminError = computed(() => validateAdmin());
 
 function databasePayload(): InstallApiNs.DatabaseConfig {
-  return { ...database, port: Number(database.port) || 3306 };
+  if (database.provider === 'sqlite') {
+    return {
+      provider: 'sqlite',
+      host: '',
+      port: 0,
+      database: database.sqlitePath.trim(),
+      userName: '',
+      password: '',
+      autoCreateDatabase: database.autoCreateDatabase,
+    };
+  }
+  return {
+    provider: database.provider,
+    host: database.host,
+    port: Number(database.port) || providerPorts[database.provider],
+    database: database.database,
+    userName: database.userName,
+    password: database.password,
+    autoCreateDatabase: database.autoCreateDatabase,
+  };
 }
 
 function redisPayload(): InstallApiNs.RedisConfig {
@@ -146,10 +236,19 @@ function applyCurrentConnection(connection?: InstallApiNs.InstallConnection) {
   if (!connection) {
     return;
   }
-  database.host = connection.databaseHost || database.host;
-  database.port = String(connection.databasePort || database.port);
-  database.database = connection.databaseName || database.database;
-  database.userName = connection.databaseUserName || database.userName;
+  const provider = connection.databaseProvider;
+  database.provider =
+    provider && provider in providerLabels
+      ? (provider as DatabaseProvider)
+      : 'mysql';
+  if (database.provider === 'sqlite') {
+    database.sqlitePath = connection.databaseName || database.sqlitePath;
+  } else {
+    database.host = connection.databaseHost || database.host;
+    database.port = String(connection.databasePort || database.port);
+    database.database = connection.databaseName || database.database;
+    database.userName = connection.databaseUserName || database.userName;
+  }
   redis.host = connection.redisHost || redis.host;
   redis.port = String(connection.redisPort || redis.port);
   redis.database = String(connection.redisDatabase ?? redis.database);
@@ -521,60 +620,96 @@ onBeforeUnmount(stopPolling);
 
           <!-- 数据库 -->
           <div v-if="step === 0" class="form-grid">
-            <div v-if="failed && !database.password" class="managed-note">
+            <div
+              v-if="failed && !database.password && !database.sqlitePath"
+              class="managed-note"
+            >
               上次安装未完成，已完成的步骤会自动跳过。出于安全考虑，请重新填写数据库与缓存密码后继续。
             </div>
             <div v-if="managed" class="managed-note">
               当前配置由部署环境管理，向导不会修改连接配置，仅用于展示与初始化。
             </div>
-            <label>
-              主机
-              <Input
-                v-model:value="database.host"
-                :disabled="managed"
-                size="large"
-              />
-            </label>
-            <label>
-              端口
-              <Input
-                v-model:value="database.port"
-                :disabled="managed"
-                size="large"
-                type="number"
-              />
-            </label>
-            <label>
-              数据库名
-              <Input
-                v-model:value="database.database"
-                :disabled="managed"
-                size="large"
-              />
-            </label>
-            <label>
-              用户名
-              <Input
-                v-model:value="database.userName"
-                :disabled="managed"
-                size="large"
-              />
-            </label>
             <label class="span-2">
-              密码
-              <InputPassword
-                v-model:value="database.password"
+              数据库类型
+              <RadioGroup
+                v-model:value="database.provider"
                 :disabled="managed"
-                placeholder="数据库密码"
-                size="large"
+                :options="providerOptions"
+                button-style="solid"
+                option-type="button"
               />
             </label>
+            <template v-if="database.provider !== 'sqlite'">
+              <label>
+                主机
+                <Input
+                  v-model:value="database.host"
+                  :disabled="managed"
+                  size="large"
+                />
+              </label>
+              <label>
+                端口
+                <Input
+                  v-model:value="database.port"
+                  :disabled="managed"
+                  size="large"
+                  type="number"
+                />
+              </label>
+              <label>
+                {{
+                  database.provider === 'oracle'
+                    ? '服务名 / Schema'
+                    : '数据库名'
+                }}
+                <Input
+                  v-model:value="database.database"
+                  :disabled="managed"
+                  size="large"
+                />
+              </label>
+              <label>
+                用户名
+                <Input
+                  v-model:value="database.userName"
+                  :disabled="managed"
+                  size="large"
+                />
+              </label>
+              <label class="span-2">
+                密码
+                <InputPassword
+                  v-model:value="database.password"
+                  :disabled="managed"
+                  placeholder="数据库密码"
+                  size="large"
+                />
+              </label>
+            </template>
+            <template v-else>
+              <label class="span-2">
+                数据库文件路径
+                <Input
+                  v-model:value="database.sqlitePath"
+                  :disabled="managed"
+                  placeholder="例如：D:/ruoyi-data/ruoyi.db"
+                  size="large"
+                />
+              </label>
+            </template>
             <Checkbox
               v-model:checked="database.autoCreateDatabase"
-              :disabled="managed"
+              :disabled="managed || database.provider === 'oracle'"
               class="span-2"
             >
-              数据库不存在时自动创建（需要建库权限）
+              {{
+                database.provider === 'sqlite'
+                  ? '数据库文件不存在时自动创建（自动创建所在目录）'
+                  : database.provider === 'oracle'
+                    ? 'Oracle 需提前创建用户/Schema，不支持自动创建'
+                    : '数据库不存在时自动创建（需要建库权限）'
+              }}
             </Checkbox>
 
             <div class="span-2 test-row">
@@ -715,21 +850,7 @@ onBeforeUnmount(stopPolling);
             <div class="summary">
               <div>
                 <span>数据库</span>
-                <strong
-                  >{{
-                    managed
-                      ? status?.currentConfig?.databaseHost
-                      : database.host
-                  }}:{{
-                    managed
-                      ? status?.currentConfig?.databasePort
-                      : database.port
-                  }}/{{
-                    managed
-                      ? status?.currentConfig?.databaseName
-                      : database.database
-                  }}</strong
-                >
+                <strong>{{ databaseSummary }}</strong>
               </div>
               <div>
                 <span>缓存</span>

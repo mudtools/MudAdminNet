@@ -29,6 +29,7 @@ export namespace InstallApi {
     databaseHost?: string;
     databaseName?: string;
     databasePort?: number;
+    databaseProvider?: string;
     databaseUserName?: string;
     redisDatabase?: number;
     redisHost?: string;
@@ -79,10 +80,12 @@ export namespace InstallApi {
 
   export interface DatabaseConfig {
     autoCreateDatabase: boolean;
+    /** 数据库类型：mysql / sqlserver / postgresql / oracle / sqlite；SQLite 时 database 为文件绝对路径 */
     database: string;
     host: string;
     password: string;
     port: number;
+    provider: 'mysql' | 'oracle' | 'postgresql' | 'sqlite' | 'sqlserver';
     userName: string;
   }
 

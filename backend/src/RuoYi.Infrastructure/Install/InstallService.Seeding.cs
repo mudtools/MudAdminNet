@@ -273,7 +273,7 @@ public sealed partial class InstallService
         {
             FreeSql = new
             {
-                Provider = "mysql",
+                Provider = spec.Database.Provider,
                 ConnectionString = BuildDatabaseConnectionString(spec.Database, includeDatabase: true),
                 SlaveConnectionString = (string?)null,
                 AutoSyncStructure = true
@@ -362,6 +362,7 @@ public sealed partial class InstallService
                 ? null
                 : new
                 {
+                    provider = config.DatabaseProvider ?? "mysql",
                     host = config.DatabaseHost,
                     port = config.DatabasePort,
                     name = config.DatabaseName,

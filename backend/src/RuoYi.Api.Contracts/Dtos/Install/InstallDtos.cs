@@ -3,13 +3,16 @@ namespace RuoYi.Api.Contracts.Dtos.Install;
 /// <summary>数据库连接配置（安装向导）。</summary>
 public sealed class InstallDatabaseBo
 {
-    /// <summary>数据库主机（IP 或域名）</summary>
+    /// <summary>数据库类型：mysql（默认）/ sqlserver / postgresql / oracle / sqlite</summary>
+    public string? Provider { get; set; }
+
+    /// <summary>数据库主机（IP 或域名；SQLite 忽略）</summary>
     public string? Host { get; set; }
 
-    /// <summary>端口，默认 3306</summary>
+    /// <summary>端口，默认 3306（SQLite 忽略）</summary>
     public int? Port { get; set; }
 
-    /// <summary>数据库名</summary>
+    /// <summary>数据库名（SQLite 为数据库文件绝对路径）</summary>
     public string? Database { get; set; }
 
     /// <summary>用户名</summary>
@@ -91,7 +94,8 @@ public sealed record InstallConnectionVo(
     string? DatabaseUserName,
     string? RedisHost,
     int? RedisPort,
-    int? RedisDatabase);
+    int? RedisDatabase,
+    string? DatabaseProvider);
 
 /// <summary>安装状态。</summary>
 public sealed record InstallStatusVo(

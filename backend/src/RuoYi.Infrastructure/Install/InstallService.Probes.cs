@@ -15,7 +15,15 @@ namespace RuoYi.Infrastructure.Install;
 public sealed partial class InstallService
 {
     /// <summary>数据库连接规格（规范化后）。</summary>
-    internal sealed record DbSpec(string Host, int Port, string Database, string UserName, string Password, bool AutoCreate);
+    internal sealed record DbSpec(string Provider, string Host, int Port, string Database, string UserName, string Password,
+        bool AutoCreate)
+    {
+        /// <summary>是否为 SQLite 文件库（Database 为绝对文件路径）。</summary>
+        public bool IsSqlite => string.Equals(Provider, "sqlite", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>是否为 Oracle（Database 为服务名/Schema，需提前创建）。</summary>
+        public bool IsOracle => string.Equals(Provider, "oracle", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>缓存连接规格（规范化后）。</summary>
     internal sealed record RedisSpec(string Host, int Port, string? Password, int Database);
@@ -70,12 +78,13 @@ public sealed partial class InstallService
             throw new ServiceException("当前部署未提供缓存连接配置，请联系运维检查部署环境");
         }
 
-        return new InstallSpec(ParseDatabaseConnectionString(connectionString), ParseRedisConfiguration(redisConfiguration),
-            NormalizeAdmin(admin));
+        return new InstallSpec(ParseDatabaseConnectionString(connectionString, _configuration["FreeSql:Provider"]),
+            ParseRedisConfiguration(redisConfiguration), NormalizeAdmin(admin));
     }
 
-    private static DbSpec ParseDatabaseConnectionString(string connectionString)
+    private static DbSpec ParseDatabaseConnectionString(string connectionString, string? provider)
     {
+        var normalizedProvider = string.IsNullOrWhiteSpace(provider) ? "mysql" : provider.Trim().ToLowerInvariant();
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var segment in connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -98,27 +107,70 @@ public sealed partial class InstallService
             return string.Empty;
         }
 
-        var host = Get("Server", "Data Source", "Host");
+        if (normalizedProvider == "sqlite")
+        {
+            var path = Get("Data Source", "DataSource", "Filename");
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new ServiceException("当前部署的数据库连接配置不完整，请联系运维检查部署环境");
+            }
+            return new DbSpec("sqlite", string.Empty, 0, path, string.Empty, string.Empty, AutoCreate: false);
+        }
+
+        if (normalizedProvider == "oracle")
+        {
+            // ODP.NET 连接串：Data Source=host:port/service
+            var dataSource = Get("Data Source", "DataSource");
+            var service = string.Empty;
+            var oracleHost = dataSource;
+            var oraclePort = 1521;
+            var slash = dataSource.IndexOf('/');
+            if (slash > 0)
+            {
+                service = dataSource[(slash + 1)..];
+                oracleHost = dataSource[..slash];
+            }
+            var oracleColon = oracleHost.LastIndexOf(':');
+            if (oracleColon > 0 && int.TryParse(oracleHost[(oracleColon + 1)..], out var parsedOraclePort))
+            {
+                oracleHost = oracleHost[..oracleColon];
+                oraclePort = parsedOraclePort;
+            }
+            var oracleUser = Get("User Id", "Uid", "User");
+            if (string.IsNullOrWhiteSpace(oracleHost) || string.IsNullOrWhiteSpace(service))
+            {
+                throw new ServiceException("当前部署的数据库连接配置不完整，请联系运维检查部署环境");
+            }
+            return new DbSpec("oracle", oracleHost, oraclePort, service, oracleUser, Get("Password", "Pwd"),
+                AutoCreate: false);
+        }
+
+        var host = normalizedProvider == "postgresql"
+            ? Get("Host", "Server", "Data Source")
+            : Get("Server", "Data Source", "Host");
         var database = Get("Database", "Initial Catalog");
-        var userName = Get("Uid", "User ID", "User", "Username");
+        var userName = normalizedProvider == "postgresql"
+            ? Get("Username", "User ID", "Uid", "User")
+            : Get("Uid", "User ID", "User", "Username");
         if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(database) || string.IsNullOrWhiteSpace(userName))
         {
             throw new ServiceException("当前部署的数据库连接配置不完整，请联系运维检查部署环境");
         }
 
         var portText = Get("Port");
-        var port = int.TryParse(portText, out var parsedPort) ? parsedPort : 3306;
-        // 兼容 Server=host:port 的写法；仅单冒号且冒号后为纯数字时拆分（避免误拆 IPv6）
-        if (string.IsNullOrWhiteSpace(portText) && host.Count(c => c == ':') == 1)
+        var port = int.TryParse(portText, out var parsedPort) ? parsedPort : DefaultPort(normalizedProvider);
+        // 兼容 Server=host:port 与 SQL Server 的 Data Source=host,port 写法（避免误拆 IPv6）
+        var separator = host.Count(c => c == ':') == 1 ? ':' : host.Count(c => c == ',') == 1 ? ',' : '\0';
+        if (string.IsNullOrWhiteSpace(portText) && separator != '\0')
         {
-            var colon = host.LastIndexOf(':');
-            if (colon > 0 && int.TryParse(host[(colon + 1)..], out var inlinePort))
+            var index = host.LastIndexOf(separator);
+            if (index > 0 && int.TryParse(host[(index + 1)..], out var inlinePort))
             {
-                host = host[..colon];
+                host = host[..index];
                 port = inlinePort;
             }
         }
-        return new DbSpec(host, port, database, userName, Get("Pwd", "Password"), AutoCreate: false);
+        return new DbSpec(normalizedProvider, host, port, database, userName, Get("Pwd", "Password"), AutoCreate: false);
     }
 
     private static RedisSpec ParseRedisConfiguration(string configuration)
@@ -169,6 +221,46 @@ public sealed partial class InstallService
             throw new ServiceException("请填写数据库连接信息");
         }
 
+        var provider = string.IsNullOrWhiteSpace(request.Provider) ? "mysql" : request.Provider.Trim().ToLowerInvariant();
+        if (provider is not ("mysql" or "sqlserver" or "postgresql" or "oracle" or "sqlite"))
+        {
+            throw new ServiceException("暂不支持该数据库类型，请选择 MySQL / SQL Server / PostgreSQL / Oracle / SQLite");
+        }
+
+        if (provider == "oracle" && request.AutoCreateDatabase)
+        {
+            throw new ServiceException("Oracle 不支持自动创建数据库或用户，请提前创建 Schema 并关闭自动创建");
+        }
+
+        if (provider == "sqlite")
+        {
+            var filePath = request.Database?.Trim();
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                throw new ServiceException("请填写数据库文件路径");
+            }
+            if (filePath.IndexOfAny([';', '\'', '"', '\r', '\n', '\0']) >= 0)
+            {
+                throw new ServiceException("数据库文件路径包含不允许的字符");
+            }
+            if (!Path.IsPathRooted(filePath))
+            {
+                throw new ServiceException("数据库文件路径需要使用绝对路径");
+            }
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(filePath);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                throw new ServiceException("数据库文件路径格式不正确");
+            }
+
+            return new DbSpec("sqlite", string.Empty, 0, fullPath, string.Empty, string.Empty, request.AutoCreateDatabase);
+        }
+
         var host = request.Host?.Trim();
         if (string.IsNullOrWhiteSpace(host))
         {
@@ -179,16 +271,16 @@ public sealed partial class InstallService
             throw new ServiceException("数据库主机地址格式不正确，请填写 IP 或域名");
         }
 
-        var port = request.Port ?? 3306;
+        var port = request.Port ?? DefaultPort(provider);
         if (port is < 1 or > 65535)
         {
             throw new ServiceException("数据库端口必须在 1-65535 之间");
         }
 
         var database = request.Database?.Trim();
-        if (string.IsNullOrWhiteSpace(database) || !DatabaseNameRegex.IsMatch(database))
+        if (!ValidateDatabaseName(provider, database, out var databaseMessage))
         {
-            throw new ServiceException("数据库名只能包含字母、数字、下划线或短横线");
+            throw new ServiceException(databaseMessage);
         }
 
         var userName = request.UserName?.Trim();
@@ -207,7 +299,35 @@ public sealed partial class InstallService
             throw new ServiceException("数据库密码不能包含换行等控制字符");
         }
 
-        return new DbSpec(host, port, database, userName, password, request.AutoCreateDatabase);
+        return new DbSpec(provider, host, port, database!, userName, password, request.AutoCreateDatabase);
+    }
+
+    private static int DefaultPort(string provider) => provider switch
+    {
+        "sqlserver" => 1433,
+        "postgresql" => 5432,
+        "oracle" => 1521,
+        _ => 3306
+    };
+
+    /// <summary>按数据库类型校验库名/服务名，避免把不安全字符拼进 DDL。</summary>
+    private static bool ValidateDatabaseName(string provider, string? database, out string message)
+    {
+        if (string.IsNullOrWhiteSpace(database))
+        {
+            message = "请填写数据库名";
+            return false;
+        }
+
+        var (regex, hint) = provider switch
+        {
+            "sqlserver" => (SqlServerDatabaseRegex, "数据库名只能包含字母、数字、下划线、短横线或 $"),
+            "postgresql" => (PostgreSqlDatabaseRegex, "PostgreSQL 数据库名需以小写字母或下划线开头，只能包含小写字母、数字和下划线"),
+            "oracle" => (OracleDatabaseRegex, "Oracle 服务名/Schema 需以字母开头，只能包含字母、数字、_、$、#，最长 30 位"),
+            _ => (MySqlDatabaseRegex, "数据库名只能包含字母、数字、下划线或短横线")
+        };
+        message = hint;
+        return regex.IsMatch(database);
     }
 
     private static RedisSpec NormalizeRedis(InstallRedisBo? request)
@@ -308,9 +428,21 @@ public sealed partial class InstallService
 
     // ———————————————————— 连接与探测 ————————————————————
 
-    private static IFreeSql BuildProbeSql(string connectionString)
+    private static DataType ToDataType(DbSpec database) => ToDataType(database.Provider);
+
+    private static DataType ToDataType(string provider) => provider.ToLowerInvariant() switch
+    {
+        "mysql" => DataType.MySql,
+        "sqlserver" => DataType.SqlServer,
+        "postgresql" => DataType.PostgreSQL,
+        "oracle" => DataType.Oracle,
+        "sqlite" => DataType.Sqlite,
+        _ => throw new ServiceException("暂不支持该数据库类型")
+    };
+
+    private static IFreeSql BuildProbeSql(string connectionString, DataType dataType)
         => new FreeSqlBuilder()
-            .UseConnectionString(DataType.MySql, connectionString)
+            .UseConnectionString(dataType, connectionString)
             .UseAutoSyncStructure(false)
             .UseNoneCommandParameter(true)
             .Build();
@@ -318,7 +450,7 @@ public sealed partial class InstallService
     private IFreeSql BuildInstallSql(DbSpec database)
     {
         var fsql = new FreeSqlBuilder()
-            .UseConnectionString(DataType.MySql, BuildDatabaseConnectionString(database, includeDatabase: true))
+            .UseConnectionString(ToDataType(database), BuildDatabaseConnectionString(database, includeDatabase: true))
             .UseAutoSyncStructure(true)
             .UseNoneCommandParameter(true)
             .Build();
@@ -328,15 +460,56 @@ public sealed partial class InstallService
 
     private static string BuildDatabaseConnectionString(DbSpec database, bool includeDatabase)
     {
-        var builder = new StringBuilder();
-        builder.Append("Server=").Append(database.Host).Append(';');
-        builder.Append("Port=").Append(database.Port).Append(';');
-        builder.Append("Uid=").Append(database.UserName).Append(';');
-        builder.Append("Pwd=").Append(QuoteConnectionValue(database.Password)).Append(';');
-        builder.Append("SslMode=None;AllowPublicKeyRetrieval=True;Connection Timeout=10;Charset=utf8mb4;");
-        if (includeDatabase)
+        // SQLite 的 Database 即数据库文件绝对路径，无需主机/账号/库名参数
+        if (database.IsSqlite)
         {
-            builder.Append("Database=").Append(database.Database).Append(';');
+            return $"Data Source={database.Database};";
+        }
+
+        var builder = new StringBuilder();
+        switch (database.Provider)
+        {
+            case "sqlserver":
+                builder.Append("Data Source=").Append(database.Host).Append(',').Append(database.Port).Append(';');
+                if (includeDatabase)
+                {
+                    builder.Append("Initial Catalog=").Append(database.Database).Append(';');
+                }
+                builder.Append("User ID=").Append(database.UserName).Append(';');
+                builder.Append("Password=").Append(QuoteConnectionValue(database.Password)).Append(';');
+                builder.Append("TrustServerCertificate=True;Encrypt=False;Connection Timeout=10;");
+                break;
+
+            case "postgresql":
+                builder.Append("Host=").Append(database.Host).Append(';');
+                builder.Append("Port=").Append(database.Port).Append(';');
+                // 未指定目标库时连接维护库 postgres，用于建库/存在性校验
+                builder.Append("Database=").Append(includeDatabase ? database.Database : "postgres").Append(';');
+                builder.Append("Username=").Append(database.UserName).Append(';');
+                builder.Append("Password=").Append(QuoteConnectionValue(database.Password)).Append(';');
+                builder.Append("Timeout=10;");
+                break;
+
+            case "oracle":
+                // ODP.NET EZConnect：Data Source=host:port/service
+                builder.Append("Data Source=").Append(database.Host).Append(':').Append(database.Port)
+                    .Append('/').Append(database.Database).Append(';');
+                builder.Append("User Id=").Append(database.UserName).Append(';');
+                builder.Append("Password=").Append(QuoteConnectionValue(database.Password)).Append(';');
+                builder.Append("Connection Timeout=10;");
+                break;
+
+            default:
+                builder.Append("Server=").Append(database.Host).Append(';');
+                builder.Append("Port=").Append(database.Port).Append(';');
+                builder.Append("Uid=").Append(database.UserName).Append(';');
+                builder.Append("Pwd=").Append(QuoteConnectionValue(database.Password)).Append(';');
+                builder.Append("SslMode=None;AllowPublicKeyRetrieval=True;Connection Timeout=10;Charset=utf8mb4;");
+                if (includeDatabase)
+                {
+                    builder.Append("Database=").Append(database.Database).Append(';');
+                }
+                break;
         }
         return builder.ToString();
     }
@@ -350,98 +523,197 @@ public sealed partial class InstallService
     private static bool ContainsUnsafeConnectionChar(string value)
         => value.Any(c => c is ';' or '=' or ',' or '\'' or '"' || char.IsWhiteSpace(c) || char.IsControl(c));
 
-    private static string ParseDatabaseName(string connectionString)
+    private static async Task<int> CountTablesAsync(IFreeSql fsql, string provider, string database,
+        CancellationToken cancellationToken)
     {
-        foreach (var segment in connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        var sql = provider switch
         {
-            var index = segment.IndexOf('=');
-            if (index <= 0)
-            {
-                continue;
-            }
-            var key = segment[..index].Trim();
-            if (string.Equals(key, "Database", StringComparison.OrdinalIgnoreCase))
-            {
-                return segment[(index + 1)..].Trim().Trim('"', '\'');
-            }
-        }
-        return string.Empty;
+            "sqlite" => "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            "sqlserver" => "SELECT COUNT(1) FROM sys.tables WHERE is_ms_shipped = 0",
+            "postgresql" => "SELECT COUNT(1) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+            "oracle" => "SELECT COUNT(1) FROM user_tables",
+            _ => "SELECT COUNT(1) FROM information_schema.TABLES WHERE TABLE_SCHEMA = @schema AND TABLE_TYPE = 'BASE TABLE'"
+        };
+
+        object? value = provider == "mysql"
+            ? await fsql.Ado.ExecuteScalarAsync(sql, new { schema = database }, cancellationToken)
+            : await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
+        return Convert.ToInt32(value ?? 0);
     }
 
-    private static async Task<int> CountTablesAsync(IFreeSql fsql, string database, CancellationToken cancellationToken)
+    /// <summary>检查安装标记；Oracle 的表/列名由 FreeSql 以小写引号创建，需保持大小写。</summary>
+    private static async Task<bool> HasInstallMarkerAsync(IFreeSql fsql, string provider, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(database))
+        try
         {
-            return 0;
+            var sql = provider == "oracle"
+                ? "SELECT COUNT(1) FROM \"sys_config\" WHERE \"config_key\" = @key"
+                : "SELECT COUNT(1) FROM sys_config WHERE config_key = @key";
+            var marker = await fsql.Ado.ExecuteScalarAsync(sql, new { key = InstallSeedData.InstallTimeKey },
+                cancellationToken);
+            return Convert.ToInt32(marker ?? 0) > 0;
         }
-
-        var value = await fsql.Ado.ExecuteScalarAsync(
-            "SELECT COUNT(1) FROM information_schema.TABLES WHERE TABLE_SCHEMA = @schema AND TABLE_TYPE = 'BASE TABLE'",
-            new { schema = database });
-        return Convert.ToInt32(value ?? 0);
+        catch
+        {
+            return false;
+        }
     }
 
     private async Task<DatabaseProbeResult> ProbeDatabaseAsync(DbSpec database, CancellationToken cancellationToken)
     {
         try
         {
-            using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false));
-            var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SELECT VERSION()")) ?? string.Empty;
-            if (!version.StartsWith("8.", StringComparison.Ordinal))
+            return database.Provider switch
             {
-                return new DatabaseProbeResult(false, "当前仅支持 MySQL 8，请升级或更换数据库实例",
-                    version, "请使用 MySQL 8.0 及以上版本的数据库。", "version", version);
-            }
-
-            var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-                "SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @name",
-                new { name = database.Database })) > 0;
-
-            if (!exists && !database.AutoCreate)
-            {
-                return new DatabaseProbeResult(false, "数据库不存在，请先创建或勾选自动创建",
-                    null, "请让运维创建数据库，或返回上一步勾选“数据库不存在时自动创建”。", "data", version, false, 0);
-            }
-
-            var tableCount = 0;
-            var installed = false;
-            if (exists)
-            {
-                var charset = Convert.ToString(await server.Ado.ExecuteScalarAsync(
-                    "SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @name",
-                    new { name = database.Database })) ?? string.Empty;
-                if (!string.Equals(charset, "utf8mb4", StringComparison.OrdinalIgnoreCase))
-                {
-                    return new DatabaseProbeResult(false, "数据库字符集不是 utf8mb4",
-                        $"当前字符集：{charset}", "请让运维将数据库字符集调整为 utf8mb4，或使用新的数据库。", "charset", version);
-                }
-
-                using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true));
-                tableCount = await CountTablesAsync(target, database.Database, cancellationToken);
-                if (tableCount > 0)
-                {
-                    try
-                    {
-                        var marker = await target.Ado.ExecuteScalarAsync(
-                            "SELECT COUNT(1) FROM sys_config WHERE config_key = @key",
-                            new { key = InstallSeedData.InstallTimeKey });
-                        installed = Convert.ToInt32(marker ?? 0) > 0;
-                    }
-                    catch
-                    {
-                        installed = false;
-                    }
-                }
-            }
-
-            var detail = $"MySQL {version}；数据库{(exists ? "已存在" : "将自动创建")}；字符集 utf8mb4；现有表 {tableCount} 张";
-            return new DatabaseProbeResult(true, "连接成功", detail, null, "ok", version, installed, tableCount);
+                "sqlite" => await ProbeSqliteAsync(database, cancellationToken),
+                "sqlserver" => await ProbeSqlServerAsync(database, cancellationToken),
+                "postgresql" => await ProbePostgreSqlAsync(database, cancellationToken),
+                "oracle" => await ProbeOracleAsync(database, cancellationToken),
+                _ => await ProbeMySqlAsync(database, cancellationToken)
+            };
         }
         catch (Exception ex)
         {
             var (category, message, advice) = ClassifyDatabaseError(ex);
             return new DatabaseProbeResult(false, message, null, advice, category);
         }
+    }
+
+    /// <summary>SQLite 探测：文件不存在时按自动创建策略判断，存在时校验版本与安装标记。</summary>
+    private static async Task<DatabaseProbeResult> ProbeSqliteAsync(DbSpec database, CancellationToken cancellationToken)
+    {
+        var path = database.Database;
+        if (!File.Exists(path))
+        {
+            if (!database.AutoCreate)
+            {
+                return new DatabaseProbeResult(false, "数据库文件不存在，请先创建或勾选自动创建",
+                    path, "请让运维创建数据库文件，或返回上一步勾选“数据库不存在时自动创建”。", "data");
+            }
+            return new DatabaseProbeResult(true, "连接成功", "SQLite 文件不存在，安装时将自动创建", null, "ok");
+        }
+
+        using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.Sqlite);
+        var version = Convert.ToString(await fsql.Ado.ExecuteScalarAsync("SELECT sqlite_version()", cancellationToken))
+                      ?? string.Empty;
+        var tableCount = await CountTablesAsync(fsql, "sqlite", database.Database, cancellationToken);
+        var installed = tableCount > 0 && await HasInstallMarkerAsync(fsql, "sqlite", cancellationToken);
+
+        var detail = $"SQLite {version}；数据库文件已存在；现有表 {tableCount} 张";
+        return new DatabaseProbeResult(true, "连接成功", detail, null, "ok", version, installed, tableCount);
+    }
+
+    private static async Task<DatabaseProbeResult> ProbeMySqlAsync(DbSpec database, CancellationToken cancellationToken)
+    {
+        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.MySql);
+        var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SELECT VERSION()")) ?? string.Empty;
+        if (!version.StartsWith("8.", StringComparison.Ordinal))
+        {
+            return new DatabaseProbeResult(false, "当前仅支持 MySQL 8，请升级或更换数据库实例",
+                version, "请使用 MySQL 8.0 及以上版本的数据库。", "version", version);
+        }
+
+        var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @name",
+            new { name = database.Database })) > 0;
+
+        if (!exists && !database.AutoCreate)
+        {
+            return new DatabaseProbeResult(false, "数据库不存在，请先创建或勾选自动创建",
+                null, "请让运维创建数据库，或返回上一步勾选“数据库不存在时自动创建”。", "data", version, false, 0);
+        }
+
+        var tableCount = 0;
+        var installed = false;
+        if (exists)
+        {
+            var charset = Convert.ToString(await server.Ado.ExecuteScalarAsync(
+                "SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @name",
+                new { name = database.Database })) ?? string.Empty;
+            if (!string.Equals(charset, "utf8mb4", StringComparison.OrdinalIgnoreCase))
+            {
+                return new DatabaseProbeResult(false, "数据库字符集不是 utf8mb4",
+                    $"当前字符集：{charset}", "请让运维将数据库字符集调整为 utf8mb4，或使用新的数据库。", "charset", version);
+            }
+
+            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.MySql);
+            tableCount = await CountTablesAsync(target, "mysql", database.Database, cancellationToken);
+            installed = tableCount > 0 && await HasInstallMarkerAsync(target, "mysql", cancellationToken);
+        }
+
+        var detail = $"MySQL {version}；数据库{(exists ? "已存在" : "将自动创建")}；字符集 utf8mb4；现有表 {tableCount} 张";
+        return new DatabaseProbeResult(true, "连接成功", detail, null, "ok", version, installed, tableCount);
+    }
+
+    private static async Task<DatabaseProbeResult> ProbeSqlServerAsync(DbSpec database, CancellationToken cancellationToken)
+    {
+        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.SqlServer);
+        var version = Convert.ToString(await server.Ado.ExecuteScalarAsync(
+            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))")) ?? string.Empty;
+
+        var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
+            "SELECT CASE WHEN DB_ID(@name) IS NULL THEN 0 ELSE 1 END",
+            new { name = database.Database })) > 0;
+
+        if (!exists && !database.AutoCreate)
+        {
+            return new DatabaseProbeResult(false, "数据库不存在，请先创建或勾选自动创建",
+                null, "请让运维创建数据库，或返回上一步勾选“数据库不存在时自动创建”。", "data", version, false, 0);
+        }
+
+        var tableCount = 0;
+        var installed = false;
+        if (exists)
+        {
+            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.SqlServer);
+            tableCount = await CountTablesAsync(target, "sqlserver", database.Database, cancellationToken);
+            installed = tableCount > 0 && await HasInstallMarkerAsync(target, "sqlserver", cancellationToken);
+        }
+
+        var detail = $"SQL Server {version}；数据库{(exists ? "已存在" : "将自动创建")}；现有表 {tableCount} 张";
+        return new DatabaseProbeResult(true, "连接成功", detail, null, "ok", version, installed, tableCount);
+    }
+
+    private static async Task<DatabaseProbeResult> ProbePostgreSqlAsync(DbSpec database, CancellationToken cancellationToken)
+    {
+        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.PostgreSQL);
+        var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SHOW server_version")) ?? string.Empty;
+
+        var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
+            "SELECT COUNT(1) FROM pg_database WHERE datname = @name",
+            new { name = database.Database })) > 0;
+
+        if (!exists && !database.AutoCreate)
+        {
+            return new DatabaseProbeResult(false, "数据库不存在，请先创建或勾选自动创建",
+                null, "请让运维创建数据库，或返回上一步勾选“数据库不存在时自动创建”。", "data", version, false, 0);
+        }
+
+        var tableCount = 0;
+        var installed = false;
+        if (exists)
+        {
+            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.PostgreSQL);
+            tableCount = await CountTablesAsync(target, "postgresql", database.Database, cancellationToken);
+            installed = tableCount > 0 && await HasInstallMarkerAsync(target, "postgresql", cancellationToken);
+        }
+
+        var detail = $"PostgreSQL {version}；数据库{(exists ? "已存在" : "将自动创建")}；现有表 {tableCount} 张";
+        return new DatabaseProbeResult(true, "连接成功", detail, null, "ok", version, installed, tableCount);
+    }
+
+    /// <summary>Oracle 探测：连接成功即表示服务/Schema 可用，不支持自动建库。</summary>
+    private static async Task<DatabaseProbeResult> ProbeOracleAsync(DbSpec database, CancellationToken cancellationToken)
+    {
+        using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.Oracle);
+        var version = Convert.ToString(await target.Ado.ExecuteScalarAsync(
+            "SELECT version FROM product_component_version WHERE product LIKE 'Oracle Database%'")) ?? string.Empty;
+
+        var tableCount = await CountTablesAsync(target, "oracle", database.Database, cancellationToken);
+        var installed = tableCount > 0 && await HasInstallMarkerAsync(target, "oracle", cancellationToken);
+
+        var detail = $"Oracle {version}；Schema {database.UserName}；现有表 {tableCount} 张";
+        return new DatabaseProbeResult(true, "连接成功", detail, null, "ok", version, installed, tableCount);
     }
 
     private async Task<RedisProbeResult> ProbeRedisAsync(RedisSpec redis, CancellationToken cancellationToken)
@@ -479,11 +751,37 @@ public sealed partial class InstallService
     {
         var text = (exception.Message + " " + exception.InnerException?.Message).ToLowerInvariant();
 
+        if (text.Contains("unable to open database file") || text.Contains("sqlite error 14"))
+        {
+            return ("data", "无法打开数据库文件", "请检查数据库文件路径是否正确、所在目录是否可写，然后重试。");
+        }
+        if (text.Contains("file is not a database") || text.Contains("file is encrypted") || text.Contains("not a database"))
+        {
+            return ("data", "数据库文件格式不正确", "请选择一个全新的 SQLite 文件路径，或联系运维确认文件未被损坏。");
+        }
+        if (text.Contains("database is locked") || text.Contains("sqlite error 5"))
+        {
+            return ("busy", "数据库文件正被占用", "请关闭其他正在使用该数据库文件的程序后重试。");
+        }
+        if (text.Contains("readonly") || text.Contains("read-only"))
+        {
+            return ("permission", "数据库文件不可写", "请检查数据库文件及其目录的写入权限后重试。");
+        }
+        if (text.Contains("ora-01017") || text.Contains("invalid username/password") || text.Contains("login failed"))
+        {
+            return ("auth", "数据库账号或密码不正确", "请核对用户名、密码，以及数据库账号是否允许从当前服务器访问。");
+        }
+        if (text.Contains("ora-12505") || text.Contains("ora-12514") || text.Contains("ora-12154")
+            || text.Contains("listener") || text.Contains("service name"))
+        {
+            return ("network", "无法连接 Oracle 服务", "请核对服务名、主机与端口，并确认监听器已启动。");
+        }
         if (text.Contains("access denied") || text.Contains("authentication") || text.Contains("password"))
         {
             return ("auth", "数据库账号或密码不正确", "请核对用户名、密码，以及数据库账号是否允许从当前服务器访问。");
         }
-        if (text.Contains("unknown database"))
+        if (text.Contains("unknown database") || text.Contains("cannot open database")
+            || text.Contains("does not exist"))
         {
             return ("data", "数据库不存在", "请勾选“数据库不存在时自动创建”，或让运维先创建数据库。");
         }
@@ -517,7 +815,106 @@ public sealed partial class InstallService
 
     private static async Task EnsureDatabaseAsync(DbSpec database, CancellationToken cancellationToken)
     {
-        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false));
+        if (database.IsSqlite)
+        {
+            if (!database.AutoCreate && !File.Exists(database.Database))
+            {
+                throw new InstallStepException("data", "数据库文件不存在", "请让运维创建数据库文件，或返回上一步勾选自动创建。");
+            }
+
+            try
+            {
+                var directory = Path.GetDirectoryName(database.Database);
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+                // 打开一次连接即完成文件创建（Microsoft.Data.Sqlite 默认 ReadWriteCreate）
+                using var probe = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.Sqlite);
+                await probe.Ado.ExecuteScalarAsync("SELECT 1", cancellationToken);
+            }
+            catch (Exception ex) when (ex is not InstallStepException)
+            {
+                var (category, message, advice) = ClassifyDatabaseError(ex);
+                throw new InstallStepException(category, message, advice, ex);
+            }
+            return;
+        }
+
+        if (database.IsOracle)
+        {
+            // Oracle 的 Schema/服务需由 DBA 预先创建，这里只验证连接可用
+            try
+            {
+                using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.Oracle);
+                await target.Ado.ExecuteScalarAsync("SELECT 1 FROM DUAL", cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                var (category, message, advice) = ClassifyDatabaseError(ex);
+                throw new InstallStepException(category, message, advice, ex);
+            }
+            return;
+        }
+
+        if (database.Provider == "sqlserver")
+        {
+            using var sqlServer = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.SqlServer);
+            var sqlServerExists = Convert.ToInt32(await sqlServer.Ado.ExecuteScalarAsync(
+                "SELECT CASE WHEN DB_ID(@name) IS NULL THEN 0 ELSE 1 END",
+                new { name = database.Database })) > 0;
+            if (sqlServerExists)
+            {
+                return;
+            }
+            if (!database.AutoCreate)
+            {
+                throw new InstallStepException("data", "数据库不存在", "请让运维创建数据库，或返回上一步勾选自动创建。");
+            }
+
+            try
+            {
+                await sqlServer.Ado.ExecuteNonQueryAsync(
+                    $"IF DB_ID(N'{database.Database}') IS NULL CREATE DATABASE [{database.Database}]",
+                    cancellationToken: cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                var (category, message, advice) = ClassifyDatabaseError(ex);
+                throw new InstallStepException(category, message, advice, ex);
+            }
+            return;
+        }
+
+        if (database.Provider == "postgresql")
+        {
+            using var postgres = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.PostgreSQL);
+            var postgresExists = Convert.ToInt32(await postgres.Ado.ExecuteScalarAsync(
+                "SELECT COUNT(1) FROM pg_database WHERE datname = @name",
+                new { name = database.Database })) > 0;
+            if (postgresExists)
+            {
+                return;
+            }
+            if (!database.AutoCreate)
+            {
+                throw new InstallStepException("data", "数据库不存在", "请让运维创建数据库，或返回上一步勾选自动创建。");
+            }
+
+            try
+            {
+                await postgres.Ado.ExecuteNonQueryAsync($"CREATE DATABASE \"{database.Database}\"",
+                    cancellationToken: cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                var (category, message, advice) = ClassifyDatabaseError(ex);
+                throw new InstallStepException(category, message, advice, ex);
+            }
+            return;
+        }
+
+        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.MySql);
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
             "SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @name",
             new { name = database.Database })) > 0;
@@ -547,6 +944,7 @@ public sealed partial class InstallService
     private static string Fingerprint(InstallSpec spec)
     {
         var text = string.Join('\n',
+            spec.Database.Provider,
             spec.Database.Host,
             spec.Database.Port,
             spec.Database.Database,
@@ -562,15 +960,17 @@ public sealed partial class InstallService
     /// <summary>判断上次安装的目标库是否与本次一致（忽略密码），用于允许失败重试。</summary>
     private static bool SameTarget(InstallConnectionState? previous, DbSpec database)
         => previous is not null
+           && string.Equals(previous.DatabaseProvider ?? "mysql", database.Provider, StringComparison.OrdinalIgnoreCase)
            && string.Equals(previous.DatabaseHost, database.Host, StringComparison.OrdinalIgnoreCase)
-           && previous.DatabasePort == database.Port
+           && (previous.DatabasePort ?? 0) == database.Port
            && string.Equals(previous.DatabaseName, database.Database, StringComparison.Ordinal)
            && string.Equals(previous.DatabaseUserName, database.UserName, StringComparison.OrdinalIgnoreCase);
 
     private static InstallConnectionState ToConnectionState(InstallSpec spec) => new()
     {
+        DatabaseProvider = spec.Database.Provider,
         DatabaseHost = spec.Database.Host,
-        DatabasePort = spec.Database.Port,
+        DatabasePort = spec.Database.IsSqlite ? null : spec.Database.Port,
         DatabaseName = spec.Database.Database,
         DatabaseUserName = spec.Database.UserName,
         RedisHost = spec.Redis.Host,
@@ -582,5 +982,5 @@ public sealed partial class InstallService
         => state is null
             ? null
             : new InstallConnectionVo(state.DatabaseHost, state.DatabasePort, state.DatabaseName, state.DatabaseUserName,
-                state.RedisHost, state.RedisPort, state.RedisDatabase);
+                state.RedisHost, state.RedisPort, state.RedisDatabase, state.DatabaseProvider ?? "mysql");
 }
