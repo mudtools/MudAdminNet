@@ -1,4 +1,4 @@
-﻿# Tasks：工作流前端「钉钉式」流程编辑与预览全量重构
+﻿﻿# Tasks：工作流前端「钉钉式」流程编辑与预览全量重构
 
 > 依据：`docs/specs/workflow-dingtalk-refactor/spec.md` + `docs/workflow-dingtalk-refactor-plan.md`
 > 规则：一次交付、无开关、无旧 MIMIC 回退；每个任务完成即跑对应验证。
@@ -110,7 +110,7 @@ grep -r "nodes/mimic|setupMimicNodeView|initMimicData" src
 - [x] 构建产物确认 MIMIC chunk 不含 `@logicflow/*`（`MimicDesigner` 相关 chunk 及其依赖 `app-workflow-components` 均无 logicflow；LogicFlow 仅在 classic / wf-engine chunk）。
 - [x] 验收清单逐项勾选（spec §8.4）。
 - [x] 回写 `docs/workflow-dingtalk-refactor-plan.md` 的实施状态（方案文档无需补充状态段落，落地记录以本文件与 `checklist.md` 为准）。
-- [x] E2E（Playwright）：仓库无 Playwright 配置/联调数据链路，本次以 74 个前端工作流单测 + 全量 290 个单测 + 构建门禁替代；E2E 用例未落地（偏差见 spec §11）。
+- [x] E2E（Playwright）：2026-11-20 用临时脚本在 SQLite + Redis 实例上完成真实浏览器验证（插入审批人/办理人、条件分支、保存、刷新持久化、预览、375px、暗黑模式、CLASSICS 画布），脚本未入库；仓库仍以 290 个单测 + typecheck + 构建门禁为常规把关（见 spec §11）。
 
 > 全局 `pnpm lint` 遗留 36 个问题（34 error / 2 warning），均来自本次未修改的文件：
 > `src/components/tree/src/data.tsx`、`src/components/upload/src/hook.ts`、`src/stores/dict.ts`、
