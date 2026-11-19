@@ -17,6 +17,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 | 集成 | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库） |
 | 校验 | FluentValidation（用例级管道） |
 | 网关 | YARP 绞杀者分流（渐进迁移 Java 存量） |
+| AI | Microsoft Agent Framework（本地源码 `MafRepoRoot`）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2 + OpenAI 兼容端点 |
 | 日志 | Serilog |
 
 ## 解决方案结构
@@ -193,7 +194,8 @@ dotnet run --project workers/RuoYi.JobWorker
 按序阅读，冲突时取后者细则：`dotnet10-migration-plan.md`（迁移总纲）→ `layering-refactor-plan.md`（分层）→
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
-切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`。
+切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
+AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 
 ## 工程约定
 
@@ -207,4 +209,6 @@ dotnet run --project workers/RuoYi.JobWorker
 
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
+- AI 依赖 MAF 本地源码：`Directory.Build.props` 的 `MafRepoRoot` 默认指向 `..\..\..\agent-framework\dotnet\`，
+  可用 `-p:MafRepoRoot=<path>` 覆盖；仓库缺失会直接构建失败（不静默降级），细节见 `../docs/ai-maf-integration.md`。
 - 交付门槛：改动收尾必须四套门禁全绿（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests）。

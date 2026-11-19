@@ -68,6 +68,15 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
   </ItemGroup>
 
+  <!-- AI：Microsoft Agent Framework（本地源码，见 Directory.Build.props 的 MafRepoRoot）
+       + Microsoft.Extensions.AI（AIFunction/IChatClient 抽象）+ OpenAI 兼容客户端 -->
+  <ItemGroup>
+    <ProjectReference Include="$(MafRepoRoot)src\Microsoft.Agents.AI\Microsoft.Agents.AI.csproj" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenAI" />
+  </ItemGroup>
+
   <!-- 调度：Quartz（AdoJobStore 集群依赖 MySqlConnector，由 FreeSql.Provider.MySql 传递） -->
   <ItemGroup>
     <PackageReference Include="Quartz" />

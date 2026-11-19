@@ -1,0 +1,256 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using RuoYi.Api.Contracts.Ai;
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Models;
+using RuoYi.Infrastructure.Ai;
+using RuoYi.SharedKernel.Exceptions;
+using RuoYi.SharedKernel.Options;
+
+namespace RuoYi.UnitTests;
+
+/// <summary>
+/// AI 能力测试（docs §5.8，Microsoft Agent Framework）：ChatClientAgent 调用与回复、会话快照续接、
+/// 消息限长、未启用/空消息报错，以及内置工具（AIFunction 与 MCP 共用）的输出。
+/// 全部离线：用桩 IChatClient，不依赖真实模型。
+/// </summary>
+public class AiTests
+{
+    private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
+    {
+        public T CurrentValue { get; } = value;
+
+        public T Get(string? name) => CurrentValue;
+
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
+    }
+
+    /// <summary>记录收到的消息（MAF 会把会话历史拼进来）并返回固定回复</summary>
+    private sealed class RecordingChatClient : IChatClient
+    {
+        public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            var list = messages.ToList();
+            Calls.Add(list);
+            var reply = new ChatMessage(ChatRole.Assistant, "回复：" + list[^1].Text);
+            return Task.FromResult(new ChatResponse(reply) { ModelId = "fake-model" });
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            yield return new ChatResponseUpdate(ChatRole.Assistant, "流式回复");
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class StubProvider(IChatClient client) : IAiChatClientProvider
+    {
+        public IChatClient GetClient() => client;
+    }
+
+    private sealed class FakeCacheStore : ICacheStore
+    {
+        public Dictionary<string, object?> Values { get; } = [];
+
+        public Task<T?> GetAsync<T>(string key, CancellationToken ct = default)
+            => Task.FromResult(Values.TryGetValue(key, out var value) ? (T?)value : default);
+
+        public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
+        {
+            Values[key] = value;
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> SetIfNotExistsAsync<T>(string key, T value, TimeSpan? expiry = null,
+            CancellationToken ct = default)
+        {
+            if (Values.ContainsKey(key))
+            {
+                return Task.FromResult(false);
+            }
+            Values[key] = value;
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> RemoveAsync(string key, CancellationToken ct = default)
+            => Task.FromResult(Values.Remove(key));
+
+        public Task RemoveByPatternAsync(string pattern, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task<bool> ExistsAsync(string key, CancellationToken ct = default)
+            => Task.FromResult(Values.ContainsKey(key));
+
+        public Task<long> IncrementAsync(string key, TimeSpan? expiry = null, CancellationToken ct = default)
+            => Task.FromResult(1L);
+
+        public Task<T?> TakeAsync<T>(string key, CancellationToken ct = default)
+            => Task.FromResult<T?>(default);
+
+        public Task SetAddAsync(string key, string member, TimeSpan? expiry = null, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task SetRemoveAsync(string key, string member, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task<IReadOnlyList<string>> SetMembersAsync(string key, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    private static MafAiChatClient Client(RecordingChatClient chat, FakeCacheStore cache,
+        bool enabled = true, int maxMessages = 20, params AIFunction[] functions)
+        => new(new StubProvider(chat), functions, cache,
+            new FakeOptionsMonitor<AiOptions>(new AiOptions
+            {
+                Enabled = enabled,
+                Model = "test-model",
+                SystemPrompt = "你是若依助手",
+                MaxMessages = maxMessages,
+            }),
+            NullLoggerFactory.Instance);
+
+    private static AiChatRequest Request(string? sessionId = null, params string[] contents)
+        => new(sessionId, contents.Select(text => new AiChatMessage("user", text)).ToList(), null);
+
+    [Fact]
+    public async Task 未启用时应明确报错()
+    {
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await Client(new RecordingChatClient(), new FakeCacheStore(), enabled: false)
+                .ChatAsync(Request(null, "你好")));
+        Assert.Contains("未启用", ex.Message);
+    }
+
+    [Fact]
+    public async Task 空消息应拒绝()
+    {
+        var ex = await Assert.ThrowsAsync<DomainException>(async () =>
+            await Client(new RecordingChatClient(), new FakeCacheStore())
+                .ChatAsync(new AiChatRequest(null, [], null)));
+        Assert.Contains("不能为空", ex.Message);
+    }
+
+    [Fact]
+    public async Task 应返回Agent回复并生成会话id()
+    {
+        var chat = new RecordingChatClient();
+        var reply = await Client(chat, new FakeCacheStore()).ChatAsync(Request(null, "你好"));
+
+        Assert.Equal("回复：你好", reply.Content);
+        Assert.Equal("test-model", reply.Model);
+        Assert.Equal(32, reply.SessionId.Length);
+        Assert.Single(chat.Calls);
+    }
+
+    [Fact]
+    public async Task 会话快照应写入缓存并可续接()
+    {
+        var chat = new RecordingChatClient();
+        var cache = new FakeCacheStore();
+        var client = Client(chat, cache);
+
+        var first = await client.ChatAsync(Request(null, "第一句"));
+        Assert.True(cache.Values.ContainsKey(MafAiChatClient.SessionKeyPrefix + first.SessionId));
+
+        var cached = (string)cache.Values[MafAiChatClient.SessionKeyPrefix + first.SessionId]!;
+        Assert.Contains("第一句", cached);
+
+        await client.ChatAsync(Request(first.SessionId, "第二句"));
+
+        // 第二次调用时 MAF 已把历史（第一句 + 助手回复）拼进消息
+        var secondCall = chat.Calls[^1];
+        Assert.Contains(secondCall, message => message.Text == "第一句");
+        Assert.Contains(secondCall, message => message.Text == "回复：第一句");
+    }
+
+    [Fact]
+    public async Task 会话快照损坏时应新建会话()
+    {
+        var chat = new RecordingChatClient();
+        var cache = new FakeCacheStore();
+        cache.Values[MafAiChatClient.SessionKeyPrefix + "broken"] = "{not-json";
+
+        var reply = await Client(chat, cache).ChatAsync(Request("broken", "你好"));
+
+        Assert.Equal("broken", reply.SessionId);
+        Assert.Single(chat.Calls);
+    }
+
+    [Fact]
+    public async Task 历史消息应按上限截断()
+    {
+        var chat = new RecordingChatClient();
+        await Client(chat, new FakeCacheStore(), maxMessages: 2)
+            .ChatAsync(Request(null, "m1", "m2", "m3", "m4"));
+
+        var messages = chat.Calls[0];
+        Assert.DoesNotContain(messages, message => message.Text == "m1");
+        Assert.DoesNotContain(messages, message => message.Text == "m2");
+        Assert.Equal("m3", messages[^2].Text);
+        Assert.Equal("m4", messages[^1].Text);
+    }
+
+    [Fact]
+    public async Task 工具应作为AIFunction注册并可被调用()
+    {
+        var function = AIFunctionFactory.Create((Func<string>)(() => "tool-result"), "get_current_user",
+            "获取当前用户");
+        var chat = new RecordingChatClient();
+
+        await Client(chat, new FakeCacheStore(), functions: function).ChatAsync(Request(null, "hi"));
+
+        Assert.Equal("get_current_user", function.Name);
+        Assert.Equal("tool-result", (await function.InvokeAsync())?.ToString());
+    }
+
+    [Fact]
+    public void 工具服务应输出当前用户与服务端时间()
+    {
+        var currentUser = new StubCurrentUser(new LoginUser
+        {
+            UserId = 7,
+            Username = "admin",
+            Nickname = "若依",
+            DeptId = 100,
+        });
+        var service = new AiToolService(currentUser, TimeProvider.System);
+
+        var userJson = JsonDocument.Parse(service.GetCurrentUserJson()).RootElement;
+        Assert.Equal(7, userJson.GetProperty("userId").GetInt64());
+        Assert.Equal("admin", userJson.GetProperty("username").GetString());
+
+        var timeJson = JsonDocument.Parse(service.GetServerTimeJson()).RootElement;
+        Assert.False(string.IsNullOrWhiteSpace(timeJson.GetProperty("iso").GetString()));
+    }
+
+    [Fact]
+    public void 未登录时工具应返回提示而非抛异常()
+    {
+        var service = new AiToolService(new StubCurrentUser(null), TimeProvider.System);
+        var json = JsonDocument.Parse(service.GetCurrentUserJson()).RootElement;
+        Assert.Contains("未绑定登录用户", json.GetProperty("message").GetString());
+    }
+
+    private sealed class StubCurrentUser(LoginUser? loginUser) : ICurrentUser
+    {
+        public LoginUser? LoginUser { get; } = loginUser;
+    }
+}

@@ -63,6 +63,69 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptions<
         return list;
     }
 
+    public async Task<string?> GetValueAsync(string key, CancellationToken ct = default)
+    {
+        var database = connection.GetDatabase(_database);
+        var type = await database.KeyTypeAsync(key).WaitAsync(ct);
+        switch (type)
+        {
+            case RedisType.None:
+                return null;
+            case RedisType.String:
+                return await database.StringGetAsync(key).WaitAsync(ct);
+            case RedisType.Set:
+            {
+                var members = await database.SetMembersAsync(key).WaitAsync(ct);
+                return string.Join('\n', members.Select(member => member.ToString()));
+            }
+            case RedisType.Hash:
+            {
+                var entries = await database.HashGetAllAsync(key).WaitAsync(ct);
+                return string.Join('\n', entries.Select(entry => $"{entry.Name}: {entry.Value}"));
+            }
+            case RedisType.List:
+            {
+                var items = await database.ListRangeAsync(key).WaitAsync(ct);
+                return string.Join('\n', items.Select(item => item.ToString()));
+            }
+            default:
+                // ZSet/Stream 等复杂类型不在监控页展开（避免一次性拉全量）
+                return $"<{type}>";
+        }
+    }
+
+    public async Task<bool> RemoveKeyAsync(string key, CancellationToken ct = default)
+        => await connection.GetDatabase(_database).KeyDeleteAsync(key).WaitAsync(ct);
+
+    public async Task<long> RemoveByPatternAsync(string pattern, CancellationToken ct = default)
+    {
+        var database = connection.GetDatabase(_database);
+        long removed = 0;
+        var batch = new List<RedisKey>(256);
+        await foreach (var key in Server().KeysAsync(_database, pattern: pattern, pageSize: 200)
+                           .WithCancellation(ct))
+        {
+            batch.Add(key);
+            if (batch.Count >= 256)
+            {
+                removed += await database.KeyDeleteAsync([.. batch]).WaitAsync(ct);
+                batch.Clear();
+            }
+        }
+        if (batch.Count > 0)
+        {
+            removed += await database.KeyDeleteAsync([.. batch]).WaitAsync(ct);
+        }
+        return removed;
+    }
+
+    public async Task<long> FlushDatabaseAsync(CancellationToken ct = default)
+    {
+        var size = await GetDatabaseSizeAsync(ct);
+        await Server().FlushDatabaseAsync(_database).WaitAsync(ct);
+        return size;
+    }
+
     private IServer Server() => connection.GetServer(connection.GetEndPoints().First());
 
     /// <summary>从 "calls=12,usec=34,usec_per_call=2.8" 中截取数值（对应源 StringUtils.substringBetween）</summary>
