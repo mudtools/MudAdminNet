@@ -1,4 +1,5 @@
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
@@ -6,16 +7,17 @@ using RuoYi.Modules.Workflow.Dtos;
 namespace RuoYi.Modules.Workflow.Application;
 
 /// <summary>
-/// 流程引擎（对应源 warm-flow TaskServiceImpl / InsServiceImpl 的核心流转语义，去掉 LiteFlow 编排与监听器）。
-/// 已实现：发起、通过、退回、任意跳转、终止、撤销、作废、挂起/激活、变量合并。
-/// 裁剪（后续切片）：会签/票签/或签、委派/转办/加减签、跳转条件求值、自动审批、事件等待、流程图元数据着色。
+/// 流程引擎（对应源 warm-flow TaskServiceImpl / InsServiceImpl 的核心流转语义，去掉 LiteFlow 编排）。
+/// 已实现：发起、通过、退回、任意跳转、终止、撤销、作废、挂起/激活、变量合并、
+/// 会签/票签/或签、委派/转办/加减签、跳转条件求值、事件等待、定时启动、节点/定义/全局监听器。
 /// </summary>
 public sealed class WarmFlowEngine(
     IFlowDefinitionRepository definitions,
     IFlowEngineRepository runtime,
     WorkflowAssigneeService assignees,
     ICurrentUser currentUser,
-    IEnumerable<IFlowProcessListener> processListeners)
+    IEnumerable<IFlowProcessListener> processListeners,
+    WorkflowListenerDispatcher listeners)
 {
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
     public async Task<long> StartAsync(FlowStartBo bo, CancellationToken ct)
@@ -43,6 +45,8 @@ public sealed class WarmFlowEngine(
         var nodes = await definitions.GetNodesAsync(definition.Id, ct);
         var skips = await definitions.GetSkipsAsync(definition.Id, ct);
         var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
+        var startNode = nodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.START)
+                        ?? throw new DomainException(WorkflowMessages.LOST_START_NODE);
         var initiatorId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
 
         var variables = new Dictionary<string, object?>(bo.Variables ?? []);
@@ -53,6 +57,18 @@ public sealed class WarmFlowEngine(
             variables.TryAdd(WorkflowConstants.INITIATOR_DEPT_ID, deptId);
         }
 
+        // 开始监听器：源 InsServiceImpl.start 在算下一节点之前执行，此时实例尚未创建
+        await listeners.NotifyAsync(WorkflowListenerTypes.START, new WorkflowListenerContext
+        {
+            Definition = definition,
+            Node = startNode,
+            Variables = variables,
+            Approvers = new Dictionary<long, List<long>>(),
+            ApplyNodeCode = applyNode.NodeCode,
+            Handler = initiatorId.ToString(),
+            SkipType = WorkflowSkipType.PASS
+        }, ct);
+
         var instance = new FlowInstance
         {
             DefinitionId = definition.Id,
@@ -60,7 +76,7 @@ public sealed class WarmFlowEngine(
             NodeType = applyNode.NodeType,
             NodeCode = applyNode.NodeCode,
             NodeName = applyNode.NodeName,
-            Variable = WorkflowVariables.Merge(null, variables),
+            Variable = WorkflowVariables.Serialize(variables),
             FlowStatus = WorkflowStatus.WAITING,
             ActivityStatus = WorkflowActivityStatus.ACTIVE,
             DefJson = BuildSnapshot(definition, nodes, skips)
@@ -69,8 +85,31 @@ public sealed class WarmFlowEngine(
 
         var task = NewTask(instance, applyNode, definition);
         await runtime.AddTasksAsync([task], ct);
-        await runtime.AddUsersAsync(
-            [NewUser(task.Id, initiatorId)], ct);
+        await runtime.AddUsersAsync([NewUser(task.Id, initiatorId)], ct);
+
+        // 分派 → 落实办理人 → 创建（源 InsServiceImpl.start 的 assignment/endCreateListener 两段）
+        var planned = new Dictionary<long, List<long>> { [task.Id] = [initiatorId] };
+        var desiredApprovers = new Dictionary<long, List<long>>(planned);
+        var context = new WorkflowListenerContext
+        {
+            Definition = definition,
+            Instance = instance,
+            Node = startNode,
+            NextNodes = [applyNode],
+            NextTasks = [task],
+            Variables = variables,
+            Approvers = desiredApprovers,
+            ApplyNodeCode = applyNode.NodeCode,
+            Handler = initiatorId.ToString(),
+            SkipType = WorkflowSkipType.PASS
+        };
+        await listeners.NotifyAsync(WorkflowListenerTypes.ASSIGNMENT, context, ct);
+        await ApplyApproverOverridesAsync(planned, desiredApprovers, new HashSet<long>(), ct);
+        await DispatchCreateAsync(definition, instance, [applyNode], [task], variables, applyNode.NodeCode,
+            initiatorId.ToString(), null, WorkflowSkipType.PASS, ct);
+
+        instance.Variable = WorkflowVariables.Serialize(variables);
+        await runtime.UpdateInstanceAsync(instance, ct);
 
         if (!string.IsNullOrWhiteSpace(bo.BusinessCode) || !string.IsNullOrWhiteSpace(bo.BusinessTitle))
         {
@@ -147,7 +186,25 @@ public sealed class WarmFlowEngine(
 
         var reject = string.Equals(bo.SkipType, WorkflowSkipType.REJECT, StringComparison.OrdinalIgnoreCase);
         var skipType = reject ? WorkflowSkipType.REJECT : WorkflowSkipType.PASS;
-        var variableJson = WorkflowVariables.Merge(instance.Variable, bo.Variables);
+        var variableMap = WorkflowVariables.ToMap(WorkflowVariables.Merge(instance.Variable, bo.Variables));
+        var currentNode = nodes.FirstOrDefault(node => node.NodeCode == task.NodeCode);
+        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
+
+        // 开始监听器（源 TaskServiceImpl.skip：办理前执行，可注入节点参数、改写变量）
+        await listeners.NotifyAsync(WorkflowListenerTypes.START, new WorkflowListenerContext
+        {
+            Definition = definition,
+            Instance = instance,
+            Node = currentNode,
+            Task = task,
+            Variables = variableMap,
+            Approvers = new Dictionary<long, List<long>>(),
+            ApplyNodeCode = applyNodeCode,
+            Handler = userId.ToString(),
+            Message = bo.Message,
+            SkipType = skipType
+        }, ct);
+        var variableJson = WorkflowVariables.Serialize(variableMap);
 
         // 委派办理：受托人处理完成后回到委托人，流程不推进（源 TaskServiceImpl.handleDepute）
         if (await HandleDeputeAsync(task, userId, bo.Message, ct))
@@ -179,7 +236,6 @@ public sealed class WarmFlowEngine(
         }
 
         // 网关分支展开（源 getNextByCheckGateway）：退回直接落到目标节点，通过则按条件求值展开
-        var variableMap = WorkflowVariables.ToMap(variableJson);
         var nextNodes = reject
             ? new List<FlowNode> { nextNode }
             : WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap).ToList();
@@ -191,6 +247,7 @@ public sealed class WarmFlowEngine(
             targetNode, userId.ToString(), bo.Message, variableJson, ct);
 
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
+        var plan = new NextTaskPlan();
         if (betweenNodes.Count == 0)
         {
             // 并行/包容分支汇合：仍有其它分支待办时保持运行中，等最后一条分支办结才结束实例
@@ -212,24 +269,7 @@ public sealed class WarmFlowEngine(
         else
         {
             // 并行/包容网关会一次生成多条待办（每个分支一条）
-            var createdTaskIds = new List<long>(betweenNodes.Count);
-            foreach (var node in betweenNodes)
-            {
-                var newTask = NewTask(instance, node, definition);
-                await runtime.AddTasksAsync([newTask], ct);
-                createdTaskIds.Add(newTask.Id);
-
-                // 定时/消息捕获节点：不派办理人，落一条事件等待行（由扫描/消息投递唤醒）
-                if (WorkflowNodeEventConfig.Parse(node) is { IsCatchEvent: true } eventConfig)
-                {
-                    await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
-                        newTask.Id, DateTime.Now), ct);
-                    continue;
-                }
-
-                var approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, ct);
-                await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
-            }
+            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, lastHis, reject, ct);
 
             instance.FlowStatus = reject ? WorkflowStatus.BACK : WorkflowStatus.WAITING;
             instance.NodeType = betweenNodes[0].NodeType;
@@ -239,11 +279,35 @@ public sealed class WarmFlowEngine(
             // 退回：其余并行待办失效（源 oneVoteVeto）
             if (reject)
             {
-                await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct, createdTaskIds[0]);
+                await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct, plan.Tasks[0].Id);
             }
         }
 
-        instance.Variable = variableJson;
+        // 分派 → 落实办理人 → 完成 → 创建（源 ListenerUtil 的 assignment/endCreateListener 两段）
+        var desiredApprovers = new Dictionary<long, List<long>>(plan.Approvers);
+        var finishContext = new WorkflowListenerContext
+        {
+            Definition = definition,
+            Instance = instance,
+            Node = currentNode,
+            Task = task,
+            NextNodes = betweenNodes,
+            NextTasks = plan.Tasks,
+            Variables = variableMap,
+            Approvers = desiredApprovers,
+            ApplyNodeCode = applyNodeCode,
+            Handler = userId.ToString(),
+            Message = bo.Message,
+            SkipType = skipType
+        };
+        await listeners.NotifyAsync(WorkflowListenerTypes.ASSIGNMENT, finishContext, ct);
+        await ApplyApproverOverridesAsync(plan.Approvers, desiredApprovers, plan.CatchEventTasks, ct);
+        EnsureApprovers(plan);
+        await listeners.NotifyAsync(WorkflowListenerTypes.FINISH, finishContext, ct);
+        await DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
+            userId.ToString(), bo.Message, skipType, ct);
+
+        instance.Variable = WorkflowVariables.Serialize(variableMap);
         await runtime.UpdateInstanceAsync(instance, ct);
         await NotifyListenersAsync(instance, ct);
         return true;
@@ -276,9 +340,34 @@ public sealed class WarmFlowEngine(
             throw new ServiceException("权限不足，无法终止流程!");
         }
 
+        // 开始监听器（源 TaskServiceImpl.termination：终止前执行，便于业务拦截/留痕）
+        var definition = await definitions.GetAsync(instance.DefinitionId, ct);
+        var variableJson = instance.Variable;
+        if (definition is not null)
+        {
+            var nodes = await definitions.GetNodesAsync(definition.Id, ct);
+            var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+            var variableMap = WorkflowVariables.ToMap(instance.Variable);
+            await listeners.NotifyAsync(WorkflowListenerTypes.START, new WorkflowListenerContext
+            {
+                Definition = definition,
+                Instance = instance,
+                Node = nodes.FirstOrDefault(node => node.NodeCode == task.NodeCode),
+                Task = task,
+                Variables = variableMap,
+                Approvers = new Dictionary<long, List<long>>(),
+                ApplyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode,
+                Handler = userId.ToString(),
+                Message = bo.Comment,
+                SkipType = WorkflowSkipType.NONE
+            }, ct);
+            variableJson = WorkflowVariables.Serialize(variableMap);
+        }
+
         var tasks = await runtime.GetTasksAsync(instance.Id, ct);
         await CloseTasksAsync(tasks, WorkflowSkipType.NONE, WorkflowTaskStatus.TERMINATION,
-            null, userId.ToString(), bo.Comment, instance.Variable, ct);
+            null, userId.ToString(), bo.Comment, variableJson, ct);
+        instance.Variable = variableJson;
 
         instance.FlowStatus = WorkflowStatus.TERMINATION;
         await runtime.UpdateInstanceAsync(instance, ct);
@@ -662,10 +751,13 @@ public sealed class WarmFlowEngine(
     private async Task AdvanceAfterAutoPassAsync(FlowInstance instance, FlowDefinition definition,
         IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips, FlowTask closedTask, CancellationToken ct)
     {
+        var variableMap = WorkflowVariables.ToMap(instance.Variable);
         var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, closedTask.NodeCode, WorkflowSkipType.PASS, null);
-        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, WorkflowVariables.ToMap(instance.Variable));
+        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap);
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
+        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
 
+        var plan = new NextTaskPlan();
         if (betweenNodes.Count == 0)
         {
             var remaining = await runtime.GetTasksAsync(instance.Id, ct);
@@ -680,20 +772,7 @@ public sealed class WarmFlowEngine(
         }
         else
         {
-            foreach (var node in betweenNodes)
-            {
-                var newTask = NewTask(instance, node, definition);
-                await runtime.AddTasksAsync([newTask], ct);
-                if (WorkflowNodeEventConfig.Parse(node) is { IsCatchEvent: true } eventConfig)
-                {
-                    await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
-                        newTask.Id, DateTime.Now), ct);
-                    continue;
-                }
-
-                var approvers = await ResolveNextApproversAsync(node, instance, lastHis: null, reject: false, ct);
-                await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
-            }
+            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, lastHis: null, reject: false, ct);
 
             instance.FlowStatus = WorkflowStatus.WAITING;
             instance.NodeType = betweenNodes[0].NodeType;
@@ -701,7 +780,147 @@ public sealed class WarmFlowEngine(
             instance.NodeName = betweenNodes[0].NodeName;
         }
 
+        // 系统自动推进同样经过分派/完成/创建监听器（抄送、消息等扩展不区分人工/自动办理）
+        var desiredApprovers = new Dictionary<long, List<long>>(plan.Approvers);
+        var context = new WorkflowListenerContext
+        {
+            Definition = definition,
+            Instance = instance,
+            Node = nodes.FirstOrDefault(node => node.NodeCode == closedTask.NodeCode),
+            Task = closedTask,
+            NextNodes = betweenNodes,
+            NextTasks = plan.Tasks,
+            Variables = variableMap,
+            Approvers = desiredApprovers,
+            ApplyNodeCode = applyNodeCode,
+            Handler = "system",
+            SkipType = WorkflowSkipType.PASS
+        };
+        await listeners.NotifyAsync(WorkflowListenerTypes.ASSIGNMENT, context, ct);
+        await ApplyApproverOverridesAsync(plan.Approvers, desiredApprovers, plan.CatchEventTasks, ct);
+        EnsureApprovers(plan);
+        await listeners.NotifyAsync(WorkflowListenerTypes.FINISH, context, ct);
+        await DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
+            "system", null, WorkflowSkipType.PASS, ct);
+
+        instance.Variable = WorkflowVariables.Serialize(variableMap);
         await runtime.UpdateInstanceAsync(instance, ct);
+    }
+
+    /// <summary>一次流转新建的待办与办理人计划（监听器改写的落库依据）</summary>
+    private sealed class NextTaskPlan
+    {
+        /// <summary>新建待办</summary>
+        public List<FlowTask> Tasks { get; } = [];
+
+        /// <summary>待办 id → 办理人 id</summary>
+        public Dictionary<long, List<long>> Approvers { get; } = [];
+
+        /// <summary>定时/消息捕获节点对应的待办（无办理人，由事件唤醒）</summary>
+        public HashSet<long> CatchEventTasks { get; } = [];
+    }
+
+    /// <summary>
+    /// 生成下一节点待办（源 <c>TaskServiceImpl.addTask</c> + <c>userService.taskAddUsers</c>）：
+    /// 捕获事件节点只落等待行不派办理人；办理人解析失败先留空，留给分派监听器补齐。
+    /// </summary>
+    private async Task<NextTaskPlan> CreateNextTasksAsync(FlowInstance instance, FlowDefinition definition,
+        IReadOnlyList<FlowNode> betweenNodes, FlowHisTask? lastHis, bool reject, CancellationToken ct)
+    {
+        var plan = new NextTaskPlan();
+        foreach (var node in betweenNodes)
+        {
+            var newTask = NewTask(instance, node, definition);
+            await runtime.AddTasksAsync([newTask], ct);
+            plan.Tasks.Add(newTask);
+
+            // 定时/消息捕获节点：不派办理人，落一条事件等待行（由扫描/消息投递唤醒）
+            if (WorkflowNodeEventConfig.Parse(node) is { IsCatchEvent: true } eventConfig)
+            {
+                await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
+                    newTask.Id, DateTime.Now), ct);
+                plan.CatchEventTasks.Add(newTask.Id);
+                continue;
+            }
+
+            IReadOnlyList<long> approvers;
+            try
+            {
+                approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, ct);
+            }
+            catch (DomainException)
+            {
+                // 源端 permissionList 允许由分派监听器写入；此处留空，派发后仍为空再拒绝
+                approvers = [];
+            }
+
+            plan.Approvers[newTask.Id] = approvers.ToList();
+            await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
+        }
+        return plan;
+    }
+
+    /// <summary>按监听器改写后的办理人重建待办权限（仅在与计划不同时才落库）</summary>
+    private async Task ApplyApproverOverridesAsync(IDictionary<long, List<long>> planned,
+        IDictionary<long, List<long>> desired, IReadOnlySet<long> catchEventTasks, CancellationToken ct)
+    {
+        foreach (var (taskId, users) in desired)
+        {
+            if (catchEventTasks.Contains(taskId))
+            {
+                continue;
+            }
+            var origin = planned.TryGetValue(taskId, out var value) ? value : null;
+            if (!WorkflowListenerConfig.NeedsOverride(origin, users))
+            {
+                continue;
+            }
+
+            await runtime.DeleteUsersAsync([taskId], ct);
+            await runtime.AddUsersAsync(users.Select(id => NewUser(taskId, id)).ToList(), ct);
+            planned[taskId] = users;
+        }
+    }
+
+    /// <summary>落库前校验：普通待办必须有办理人（源端节点未配置办理人时的失败语义）</summary>
+    private static void EnsureApprovers(NextTaskPlan plan)
+    {
+        foreach (var task in plan.Tasks)
+        {
+            if (plan.CatchEventTasks.Contains(task.Id))
+            {
+                continue;
+            }
+            if (plan.Approvers.GetValueOrDefault(task.Id) is { Count: > 0 })
+            {
+                continue;
+            }
+            throw new DomainException($"节点【{task.NodeName ?? task.NodeCode}】未配置办理人，无法流转!");
+        }
+    }
+
+    /// <summary>逐节点派发创建监听器（源 <c>ListenerUtil.endCreateListener</c>：node/task 指向新节点）</summary>
+    private async Task DispatchCreateAsync(FlowDefinition definition, FlowInstance instance,
+        IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowTask> tasks, IDictionary<string, object?> variables,
+        string? applyNodeCode, string handler, string? message, string? skipType, CancellationToken ct)
+    {
+        foreach (var nextTask in tasks)
+        {
+            var context = new WorkflowListenerContext
+            {
+                Definition = definition,
+                Instance = instance,
+                Node = nodes.FirstOrDefault(node => node.NodeCode == nextTask.NodeCode),
+                Task = nextTask,
+                Variables = variables,
+                Approvers = new Dictionary<long, List<long>>(),
+                ApplyNodeCode = applyNodeCode,
+                Handler = handler,
+                Message = message,
+                SkipType = skipType
+            };
+            await listeners.NotifyAsync(WorkflowListenerTypes.CREATE, context, ct);
+        }
     }
 
     /// <summary>

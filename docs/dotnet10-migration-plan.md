@@ -235,11 +235,28 @@ RuoYi.Net/
 > 测试：`FlowEngineSqliteTests` 新增 6 条（发布建行+扫描自动通过+`FIXED` 推进终结、手动补发不推进、
 > 下架取消、复活重排期、查询/统计/详情回填、已结束实例删除边界），模块测试 175 通过。
 
-> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、Java Listener 体系
-> （`listener_type/listener_path` 仅落库不执行，`/warm-flow/listener-list` 仍返回空）、超时自动审批、
+> ⑰ 监听器体系已接入（依据本地 warm-flow 源码 `ListenerUtil` / `ListenerVariable` / `InsServiceImpl.start` /
+> `TaskServiceImpl.skip`，本地源码为 1.8.9，监听器 SPI 与源端 2.1.1 调用面一致）：
+> ① 新增 `Application/Listeners`：`IWorkflowListener`（`Path` 对齐设计器 `listener_path`）、`IWorkflowGlobalListener`
+> （start/assignment/finish/create 四钩子）、`WorkflowListenerDispatcher` 与 `WorkflowListenerConfig`；
+> 派发顺序「节点 → 定义 → 全局」，`listener_type`（逗号）与 `listener_path`（`@@`）按下标对齐，
+> 路径 `path({"k":"v"})` 的括号原文经 `ListenerParams` 透出（等价源 `WarmListenerParam`）；未注册路径只记日志跳过。
+> ② 引擎挂钩：`StartAsync`（start→assignment→create）、`CompleteAsync`（start → assignment → finish → create）、
+> 自动推进（事件触发/定时启动，assignment→finish→create）、`TerminateAsync`（start）；
+> 监听器可读写流程变量（派发后按字典整体回写实例，支持删除被消费的键）与改写 `Approvers`（落库时重建办理人）。
+> ③ 内置 `RuoYiGlobalListener` 复刻源 `WorkflowGlobalListener` 的两条硬语义：start 合并节点 ext 的
+> `VariablesEnum` 变量；assignment 按 `{pass|back}:{节点编码}` 变量改派办理人（pass 只消费一次、back 保留），
+> 申请节点回落发起人。办理人解析失败先留空交给监听器补齐，派发后仍为空才拒绝。
+> ④ `/warm-flow/listener-list` 改为列出应用注册的 `IWorkflowListener`（源端由宿主实现 SPI，RuoYi 未提供即空）。
+> 测试：新增 `WorkflowListenerTests` 6 条（节点/定义派发与参数、未注册路径降级、ext 变量注入参与网关条件、
+> `pass:` 改派并消费、`back:` 改派并保留、监听器下拉），模块测试 181 通过。
+
+> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、超时自动审批
+> （源端由应用侧 create 监听器 + 外部调度实现，本端监听器已就位、内置定时审批策略未提供）、
 > `execute/*` 与表单端点（需 `flow_form` 表方案）、边界事件（`TIMER_BOUNDARY`/`MESSAGE_BOUNDARY` 未生成等待行）、
-> 顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串
-> （pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典已由 `db/seeds/workflow_dict_mysql.sql` 提供。
+> 消息启动（`MESSAGE_START` 只识别不建等待行）、顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
+> 另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串（pending/pass/back/approval…），
+> 与源端数字键（1/2/9/13）不同，字典已由 `db/seeds/workflow_dict_mysql.sql` 提供。
 
 
 ### 3.2 Mediator 使用约定

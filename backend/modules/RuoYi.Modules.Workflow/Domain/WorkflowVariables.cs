@@ -43,6 +43,20 @@ public static class WorkflowVariables
         return merged.ToJsonString(WriteOptions);
     }
 
+    /// <summary>
+    /// 按字典整体序列化（不合并旧值）：监听器可增删变量，源端 listenerVariable.variable 与引擎共用同一份 map，
+    /// 因此派发监听器后需要按当前字典回写实例变量（被删除的键随之从实例中消失）。
+    /// </summary>
+    public static string Serialize(IReadOnlyDictionary<string, object?> variables)
+    {
+        var json = new JsonObject();
+        foreach (var (key, value) in variables)
+        {
+            json[key] = value is null ? null : JsonSerializer.SerializeToNode(value, WriteOptions);
+        }
+        return json.ToJsonString(WriteOptions);
+    }
+
     /// <summary>变量转换为求值字典（json 值拍平为 string/decimal/bool，供条件表达式使用）</summary>
     public static Dictionary<string, object?> ToMap(string? json)
     {

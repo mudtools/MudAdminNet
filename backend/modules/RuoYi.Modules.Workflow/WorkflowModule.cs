@@ -5,6 +5,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
 using RuoYi.Modules.Workflow.Application;
+using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Persistence;
 
@@ -33,6 +34,11 @@ public static class WorkflowModule
         services.AddScoped<WarmFlowEngine>();
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();
+
+        // 监听器体系：节点/定义监听器由应用以 IWorkflowListener 注册（Path 对齐设计器 listener_path），
+        // 内置全局监听器复刻源 WorkflowGlobalListener 的变量注入与办理人改派语义
+        services.AddScoped<WorkflowListenerDispatcher>();
+        services.AddScoped<IWorkflowGlobalListener, RuoYiGlobalListener>();
 
         // 示例业务：请假单 + 流程状态回调（业务状态回写）
         services.AddScoped<ITestLeaveRepository, TestLeaveRepository>();

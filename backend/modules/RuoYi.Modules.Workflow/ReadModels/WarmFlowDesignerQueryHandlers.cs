@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 
 using RuoYi.Api.Contracts.Directory;
 using RuoYi.Modules.Workflow.Application;
+using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
 
@@ -581,9 +582,15 @@ public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IRea
         });
 }
 
-/// <summary>监听器下拉 Handler（本端未接入 Java 监听器体系，返回空列表）</summary>
-public sealed class GetListenerListQueryHandler : IQueryHandler<GetListenerListQuery, IReadOnlyList<ListenerVo>>
+/// <summary>
+/// 监听器下拉 Handler（源 ListenerListService 的等价物）：列出应用注册的 <see cref="IWorkflowListener"/>。
+/// 源端该 SPI 由宿主实现（RuoYi 未提供即返回空），本端默认同样为空，注册实现后设计器即可选到。
+/// </summary>
+public sealed class GetListenerListQueryHandler(WorkflowListenerDispatcher dispatcher)
+    : IQueryHandler<GetListenerListQuery, IReadOnlyList<ListenerVo>>
 {
     public ValueTask<IReadOnlyList<ListenerVo>> Handle(GetListenerListQuery query, CancellationToken ct)
-        => new(Array.Empty<ListenerVo>());
+        => new(dispatcher.Registered()
+            .Select(item => new ListenerVo { Path = item.Path, Description = item.Description })
+            .ToList());
 }
