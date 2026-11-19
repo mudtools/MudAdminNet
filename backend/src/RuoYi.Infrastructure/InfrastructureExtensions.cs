@@ -12,6 +12,8 @@ using RuoYi.Api.Contracts.Translation;
 using RuoYi.Application.System.Ports;
 using RuoYi.Infrastructure.Caching;
 using RuoYi.Infrastructure.Identity;
+using RuoYi.Infrastructure.Integration.IpLocation;
+using RuoYi.Infrastructure.Integration.Mqtt;
 using RuoYi.Infrastructure.Notifications;
 using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.DataPermission;
@@ -79,6 +81,18 @@ public static class InfrastructureExtensions
 
         // 3.1) 请求来源信息（IP/浏览器/OS）：默认空实现，Web 宿主用 HttpClientInfoAccessor 覆盖
         services.TryAddSingleton<IClientInfo, Context.NullClientInfo>();
+
+        // 3.2) IP 归属地（源 AddressUtils/RegionUtils）：ip2region xdb 离线库延迟加载；
+        //      文件缺失/损坏只降级为"未知"，不阻断启动与登录（登录用户与登录/操作日志共用）
+        services.Configure<IpLocationOptions>(configuration.GetSection("Ip2Region"));
+        services.AddSingleton<IIpRegionSearcher, Ip2RegionFileSearcher>();
+        services.AddSingleton<IIpLocationService, IpLocationService>();
+
+        // 3.3) MQTT 客户端（源 mica-mqtt）：默认关闭；发布端口供模块使用，宿主托管连接与订阅
+        services.Configure<MqttOptions>(configuration.GetSection("Mqtt"));
+        services.AddSingleton<MqttConnection>();
+        services.AddSingleton<RuoYi.Api.Contracts.Mqtt.IMqttPublisher>(sp => sp.GetRequiredService<MqttConnection>());
+        services.AddHostedService(sp => sp.GetRequiredService<MqttConnection>());
 
         // 4) 密码哈希端口（BCrypt，兼容 hutool 存量哈希；不引入 ASP.NET Core Identity 管线）
         services.AddSingleton<IPasswordVerifier, Security.BcryptPasswordService>();

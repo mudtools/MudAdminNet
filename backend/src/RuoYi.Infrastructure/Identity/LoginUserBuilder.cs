@@ -1,4 +1,6 @@
+using RuoYi.Api.Contracts.Context;
 using RuoYi.Domain.System;
+using RuoYi.Infrastructure.Integration.IpLocation;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Infrastructure.Identity;
@@ -13,7 +15,10 @@ public interface ILoginUserBuilder
     Task<LoginUser?> BuildAsync(SysUser user, string? clientKey, string? deviceType, CancellationToken ct = default);
 }
 
-public sealed class LoginUserBuilder(IFreeSql fsql) : ILoginUserBuilder
+public sealed class LoginUserBuilder(
+    IFreeSql fsql,
+    IClientInfo clientInfo,
+    IIpLocationService ipLocation) : ILoginUserBuilder
 {
     public async Task<LoginUser?> BuildAsync(SysUser user, string? clientKey, string? deviceType, CancellationToken ct = default)
     {
@@ -56,6 +61,9 @@ public sealed class LoginUserBuilder(IFreeSql fsql) : ILoginUserBuilder
             ? [SystemConstants.SUPER_ADMIN_ROLE_KEY]
             : roles.Select(r => r.RoleKey).ToHashSet();
 
+        // 请求来源上下文（对应源 LoginHelper.fillRequestContext）：IP、归属地、浏览器、操作系统
+        var ip = clientInfo.Ip;
+
         var loginUser = new LoginUser
         {
             UserId = user.UserId,
@@ -66,6 +74,10 @@ public sealed class LoginUserBuilder(IFreeSql fsql) : ILoginUserBuilder
             Username = user.UserName,
             Nickname = user.NickName,
             LoginTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Ipaddr = ip,
+            LoginLocation = ip is null ? null : ipLocation.Resolve(ip),
+            Browser = clientInfo.Browser,
+            Os = clientInfo.Os,
             ClientKey = clientKey,
             DeviceType = deviceType,
             MenuPermission = menuPerms,
