@@ -1,0 +1,165 @@
+using System.Data.SQLite;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using NSubstitute;
+
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Domain.System;
+using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Identity;
+using RuoYi.Infrastructure.Integration.IpLocation;
+using RuoYi.Infrastructure.Persistence;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Security;
+
+namespace RuoYi.UnitTests;
+
+/// <summary>
+/// 权限装配回归（auth-hardening-plan B1/B2，Sqlite 临时库 + 真实映射）：
+/// 停用角色/菜单不授权；DataScopeRoleMap 按菜单归属角色子集；停用 superadmin 角色不授超管。
+/// </summary>
+public sealed class LoginUserBuilderTests : IAsyncLifetime
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_lub_{Guid.NewGuid():N}.db");
+    private ServiceProvider? _provider;
+    private IFreeSql _raw = null!;
+    private LoginUserBuilder _builder = null!;
+
+    public Task InitializeAsync()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["FreeSql:Provider"] = "sqlite",
+                ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
+                ["Encryption:Enabled"] = "false"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddRuoYiInfrastructure(configuration, []);
+        _provider = services.BuildServiceProvider();
+
+        _raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
+        _raw.CodeFirst.SyncStructure<SysUser>();
+        _raw.CodeFirst.SyncStructure<SysRole>();
+        _raw.CodeFirst.SyncStructure<SysMenu>();
+        _raw.CodeFirst.SyncStructure<SysDept>();
+        _raw.CodeFirst.SyncStructure<SysPost>();
+        _raw.CodeFirst.SyncStructure<SysUserRole>();
+        _raw.CodeFirst.SyncStructure<SysRoleMenu>();
+        _raw.CodeFirst.SyncStructure<SysUserPost>();
+
+        var clientInfo = Substitute.For<IClientInfo>();
+        _builder = new LoginUserBuilder(_raw, clientInfo, Substitute.For<IIpLocationService>());
+        Seed();
+        return Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (_provider is not null)
+        {
+            await _provider.DisposeAsync();
+        }
+
+        SQLiteConnection.ClearAllPools();
+        try
+        {
+            File.Delete(_dbPath);
+        }
+        catch (IOException)
+        {
+            // 临时库文件被占用时忽略
+        }
+    }
+
+    private void Seed()
+    {
+        _raw.Insert(new SysDept { DeptId = 10, DeptName = "测试部门", Ancestors = "0", Status = "0" }).ExecuteAffrows();
+        _raw.Insert(new List<SysUser>
+        {
+            new() { UserId = 100, UserName = "tester", NickName = "测试员", Password = "x", Status = "0", DeptId = 10 },
+            new() { UserId = 101, UserName = "disabled-admin", NickName = "停用超管", Password = "x", Status = "0", DeptId = 10 },
+            new() { UserId = SystemConstants.SUPER_ADMIN_USER_ID, UserName = "admin", NickName = "内置超管", Password = "x", Status = "0", DeptId = 10 }
+        }).ExecuteAffrows();
+        _raw.Insert(new List<SysRole>
+        {
+            new() { RoleId = 1, RoleName = "宽范围角色", RoleKey = "wide", DataScope = "1", Status = "0" },
+            new() { RoleId = 2, RoleName = "普通角色", RoleKey = "common", DataScope = "5", Status = "0" },
+            new() { RoleId = 3, RoleName = "停用角色", RoleKey = "disabled", DataScope = "1", Status = "1" },
+            new() { RoleId = 4, RoleName = "停用超管角色", RoleKey = "superadmin", DataScope = "1", Status = "1" }
+        }).ExecuteAffrows();
+        _raw.Insert(new List<SysMenu>
+        {
+            new() { MenuId = 1000, MenuName = "用户查询", MenuType = "F", Perms = "system:user:list", Status = "0" },
+            new() { MenuId = 1001, MenuName = "角色查询", MenuType = "F", Perms = "system:role:list", Status = "0" },
+            new() { MenuId = 1002, MenuName = "停用菜单", MenuType = "F", Perms = "system:menu:list", Status = "1" }
+        }).ExecuteAffrows();
+        _raw.Insert(new List<SysUserRole>
+        {
+            new() { UserId = 100, RoleId = 1 },
+            new() { UserId = 100, RoleId = 2 },
+            new() { UserId = 100, RoleId = 3 },
+            new() { UserId = 101, RoleId = 4 }
+        }).ExecuteAffrows();
+        _raw.Insert(new List<SysRoleMenu>
+        {
+            new() { RoleId = 2, MenuId = 1000 },
+            new() { RoleId = 3, MenuId = 1001 },
+            new() { RoleId = 2, MenuId = 1002 }
+        }).ExecuteAffrows();
+    }
+
+    [Fact]
+    public async Task 停用角色与停用菜单不应授予权限()
+    {
+        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+        var login = await _builder.BuildAsync(user!, "c1", "pc");
+
+        Assert.NotNull(login);
+        Assert.Contains("system:user:list", login.MenuPermission);
+        Assert.DoesNotContain("system:role:list", login.MenuPermission); // 停用角色
+        Assert.DoesNotContain("system:menu:list", login.MenuPermission); // 停用菜单
+        Assert.Equal(2, login.Roles.Count);
+        Assert.DoesNotContain(login.Roles, r => r.RoleId == 3);
+    }
+
+    [Fact]
+    public async Task 数据范围映射应仅含实际授予菜单的角色()
+    {
+        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 100).FirstAsync();
+        var login = await _builder.BuildAsync(user!, "c1", "pc");
+
+        // system:user:list 仅由角色2（SELF）授予；角色1（ALL）不持有该菜单，不得参与放大
+        Assert.NotNull(login);
+        Assert.True(login.DataScopeRoleMap.TryGetValue("system:user:list", out var ids));
+        Assert.Equal([2L], ids);
+    }
+
+    [Fact]
+    public async Task 停用超管角色不应授予超管()
+    {
+        var user = await _raw.Select<SysUser>().Where(a => a.UserId == 101).FirstAsync();
+        var login = await _builder.BuildAsync(user!, "c1", "pc");
+
+        Assert.NotNull(login);
+        Assert.False(login.IsSuperAdmin);
+        Assert.DoesNotContain(PermissionConstants.ALL_PERMISSION, login.MenuPermission);
+    }
+
+    [Fact]
+    public async Task 内置超管用户应获通配权限()
+    {
+        var user = await _raw.Select<SysUser>().Where(a => a.UserId == SystemConstants.SUPER_ADMIN_USER_ID).FirstAsync();
+        var login = await _builder.BuildAsync(user!, "c1", "pc");
+
+        Assert.NotNull(login);
+        Assert.True(login.IsSuperAdmin);
+        Assert.Contains(PermissionConstants.ALL_PERMISSION, login.MenuPermission);
+    }
+}

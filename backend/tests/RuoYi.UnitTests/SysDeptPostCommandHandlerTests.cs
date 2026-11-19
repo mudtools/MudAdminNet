@@ -1,4 +1,5 @@
 using NSubstitute;
+using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System;
@@ -183,7 +184,7 @@ public class SysDeptCommandHandlerTests
         repository.GetAsync(100L, Arg.Any<CancellationToken>())
             .Returns(new SysDept { DeptId = 100, Ancestors = "0", Status = SystemConstants.DISABLE });
 
-        var handler = new AddSysDeptCommandHandler(repository);
+        var handler = new AddSysDeptCommandHandler(repository, Substitute.For<ICacheStore>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysDeptCommand(new SysDeptBo
             {
@@ -204,7 +205,8 @@ public class SysDeptCommandHandlerTests
         repository.GetAsync(100L, Arg.Any<CancellationToken>())
             .Returns(new SysDept { DeptId = 100, Ancestors = "0", Status = SystemConstants.NORMAL });
 
-        var handler = new AddSysDeptCommandHandler(repository);
+        var cache = Substitute.For<ICacheStore>();
+        var handler = new AddSysDeptCommandHandler(repository, cache);
         await handler.Handle(new AddSysDeptCommand(new SysDeptBo
         {
             ParentId = 100,
@@ -215,6 +217,8 @@ public class SysDeptCommandHandlerTests
         await repository.Received(1).AddAsync(
             Arg.Is<SysDept>(e => e.ParentId == 100 && e.Ancestors == "0,100" && e.DeptName == "研发部"),
             Arg.Any<CancellationToken>());
+        await cache.Received(1).IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY,
+            Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -225,7 +229,7 @@ public class SysDeptCommandHandlerTests
             .Returns(false);
 
         var handler = new UpdateSysDeptCommandHandler(repository, Substitute.For<ISysDeptReader>(),
-            Substitute.For<ISysUserReader>(), AdminUser());
+            Substitute.For<ISysUserReader>(), AdminUser(), Substitute.For<ICacheStore>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
             {
@@ -248,7 +252,7 @@ public class SysDeptCommandHandlerTests
         deptReader.CountNormalDescendantsAsync(100L, Arg.Any<CancellationToken>()).Returns(1);
 
         var handler = new UpdateSysDeptCommandHandler(repository, deptReader, Substitute.For<ISysUserReader>(),
-            AdminUser());
+            AdminUser(), Substitute.For<ICacheStore>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
             {
@@ -284,8 +288,9 @@ public class SysDeptCommandHandlerTests
             .Returns([parent]);
         repository.UpdateAsync(parent, Arg.Any<CancellationToken>()).Returns(true);
 
+        var cache = Substitute.For<ICacheStore>();
         var handler = new UpdateSysDeptCommandHandler(repository, Substitute.For<ISysDeptReader>(),
-            Substitute.For<ISysUserReader>(), AdminUser());
+            Substitute.For<ISysUserReader>(), AdminUser(), cache);
         await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
         {
             DeptId = 101,
@@ -297,6 +302,8 @@ public class SysDeptCommandHandlerTests
 
         Assert.Equal(SystemConstants.NORMAL, parent.Status);
         await repository.Received(1).UpdateAsync(parent, Arg.Any<CancellationToken>());
+        await cache.Received(1).IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY,
+            Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -304,7 +311,7 @@ public class SysDeptCommandHandlerTests
     {
         var repository = Substitute.For<ISysDeptRepository>();
         var handler = new DeleteSysDeptCommandHandler(repository, Substitute.For<ISysDeptReader>(),
-            Substitute.For<ISysPostReader>(), Substitute.For<ISysUserReader>(), AdminUser());
+            Substitute.For<ISysPostReader>(), Substitute.For<ISysUserReader>(), AdminUser(), Substitute.For<ICacheStore>());
 
         var ex = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
             await handler.Handle(new DeleteSysDeptCommand(SystemConstants.DEFAULT_DEPT_ID), CancellationToken.None));
@@ -321,7 +328,7 @@ public class SysDeptCommandHandlerTests
         deptReader.CountChildrenAsync(100L, Arg.Any<CancellationToken>()).Returns(1);
 
         var handler = new DeleteSysDeptCommandHandler(repository, deptReader, Substitute.For<ISysPostReader>(),
-            Substitute.For<ISysUserReader>(), AdminUser());
+            Substitute.For<ISysUserReader>(), AdminUser(), Substitute.For<ICacheStore>());
         var ex = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
             await handler.Handle(new DeleteSysDeptCommand(100), CancellationToken.None));
 
@@ -338,7 +345,8 @@ public class SysDeptCommandHandlerTests
         var postReader = Substitute.For<ISysPostReader>();
         userReader.ExistsInDeptAsync(100L, Arg.Any<CancellationToken>()).Returns(true);
 
-        var handler = new DeleteSysDeptCommandHandler(repository, deptReader, postReader, userReader, AdminUser());
+        var handler = new DeleteSysDeptCommandHandler(repository, deptReader, postReader, userReader, AdminUser(),
+            Substitute.For<ICacheStore>());
         var userEx = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
             await handler.Handle(new DeleteSysDeptCommand(100), CancellationToken.None));
         Assert.Equal("部门存在用户,不允许删除", userEx.Message);

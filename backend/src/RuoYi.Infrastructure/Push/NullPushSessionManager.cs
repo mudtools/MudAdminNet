@@ -21,4 +21,7 @@ public sealed class NullPushSessionManager : IPushSessionManager
 
     public Task PublishAllAsync(PushPayload payload, CancellationToken ct = default)
         => Task.CompletedTask;
+
+    public Task CloseByTokenAsync(long userId, string token, CancellationToken ct = default)
+        => Task.CompletedTask;
 }

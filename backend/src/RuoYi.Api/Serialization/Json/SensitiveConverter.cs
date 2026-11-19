@@ -61,6 +61,11 @@ public sealed class SensitiveConverter(SensitiveAttribute attribute) : JsonConve
         {
             return true;
         }
+        // 超管豁免统一走 LoginUser.IsSuperAdmin（userId/roleKey/通配三条件唯一来源）
+        if (user.IsSuperAdmin)
+        {
+            return false;
+        }
 
         var roles = attribute.RoleKey;
         var perms = attribute.Perms;
@@ -76,6 +81,6 @@ public sealed class SensitiveConverter(SensitiveAttribute attribute) : JsonConve
             }
         }
 
-        return !user.IsSuperAdmin;
+        return true;
     }
 }

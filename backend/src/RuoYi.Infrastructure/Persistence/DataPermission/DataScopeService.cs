@@ -1,43 +1,52 @@
+using Microsoft.Extensions.Caching.Hybrid;
+
+using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Infrastructure.Persistence.DataPermission;
 
 /// <summary>
 /// 数据权限服务实现（对应源 @sdss）：
-/// getRoleCustom → sys_role_dept；getDeptAndChild → sys_dept 祖级链（ancestors 含本部门）。
+/// getRoleCustom → sys_role_dept（单表索引查询，不缓存）；
+/// getDeptAndChild → sys_dept 祖级链（ancestors 含本部门），HybridCache 缓存，
+/// 键含全局版本号 datascope:dept:ver：部门写命令递增版本即整体失效，无需逐祖先链精确逐出。
 /// </summary>
-public class DataScopeService : IDataScopeService
+public class DataScopeService(IFreeSql fsql, HybridCache hybrid, ICacheStore cache) : IDataScopeService
 {
-    private readonly IFreeSql _fsql;
-
-    public DataScopeService(IFreeSql fsql)
+    private static readonly HybridCacheEntryOptions CacheOptions = new()
     {
-        _fsql = fsql;
-    }
+        Expiration = TimeSpan.FromMinutes(10)
+    };
 
     public async Task<IReadOnlyList<long>> GetRoleCustomAsync(long roleId, CancellationToken ct = default)
-        => await _fsql.Select<SysRoleDept>()
+        => await fsql.Select<SysRoleDept>()
             .Where(a => a.RoleId == roleId)
             .ToListAsync(a => a.DeptId, ct);
 
     public async Task<IReadOnlyList<long>> GetDeptAndChildAsync(long deptId, CancellationToken ct = default)
     {
-        // 全量部门（逻辑删除已由全局过滤器过滤），内存构建子树：祖先链包含 deptId 或自身
-        var all = await _fsql.Select<SysDept>().ToListAsync(ct);
-        var result = new List<long> { deptId };
-        foreach (var dept in all)
+        var version = await cache.GetAsync<long>(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct);
+        var cacheKey = $"datascope:dept:{version}:{deptId}";
+        return await hybrid.GetOrCreateAsync<IReadOnlyList<long>>(cacheKey, async token =>
         {
-            if (dept.DeptId == deptId)
+            // 全量部门（逻辑删除已由全局过滤器过滤），内存构建子树：祖先链包含 deptId 或自身
+            var all = await fsql.Select<SysDept>().ToListAsync(token);
+            var result = new List<long> { deptId };
+            foreach (var dept in all)
             {
-                continue;
+                if (dept.DeptId == deptId)
+                {
+                    continue;
+                }
+                var ancestors = dept.Ancestors?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [];
+                if (ancestors.Contains(deptId.ToString()))
+                {
+                    result.Add(dept.DeptId);
+                }
             }
-            var ancestors = dept.Ancestors?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [];
-            if (ancestors.Contains(deptId.ToString()))
-            {
-                result.Add(dept.DeptId);
-            }
-        }
-        return result;
+            return result;
+        }, CacheOptions, cancellationToken: ct);
     }
 }

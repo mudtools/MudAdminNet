@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Domain.Shared;
 
@@ -8,7 +9,9 @@ namespace RuoYi.Infrastructure.Persistence.DataPermission;
 
 /// <summary>
 /// 数据权限拦截（对应源 @DataPermission 拦截器 → ISelect 表达式树，docs §3.3）。
-/// 五种 DataScopeType 逐一生成条件；提供 DisableDataPermission 逃生口。
+/// 多角色语义与源 PlusDataPermissionHandler 一致：逐角色生成条件后 OR 合成（并集），
+/// 任一参与角色为 ALL 即整体放行；参与角色取自 LoginUser.DataScopeRoleMap[permissionKey]，
+/// 无映射时回退全部角色。提供 DisableDataPermission 逃生口。
 /// 位于基础设施层：表达式树是 FreeSql ISelect 的产物，ORM 类型不得上浮到应用层。
 /// 必须走 ISelect 表达式（全局过滤器/表达式对原生 SQL 旁路不生效）。
 /// </summary>
@@ -24,7 +27,7 @@ public static class DataPermissionExtensions
     /// <param name="userIdSelector">实体用户列（如 x =&gt; x.UserId）</param>
     /// <param name="permissionKey">菜单权限码（如 system:user:list），用于从 LoginUser.DataScopeRoleMap 解析当前角色集合</param>
     /// <param name="ct">取消令牌</param>
-    public static async Task<ISelect<T>> ApplyDataPermissionAsync<T>(
+    public static Task<ISelect<T>> ApplyDataPermissionAsync<T>(
         this ISelect<T> select,
         ICurrentUser currentUser,
         IDataScopeService dataScopeService,
@@ -32,6 +35,31 @@ public static class DataPermissionExtensions
         Expression<Func<T, long?>> userIdSelector,
         string? permissionKey = null,
         CancellationToken ct = default) where T : class
+        => ApplyCoreAsync(select, currentUser, dataScopeService, deptIdSelector, userIdSelector, permissionKey, ct);
+
+    /// <summary>
+    /// 仅部门列的查询（如 sys_dept 列表：源 @DataPermission 只声明 deptName 列）：
+    /// 与源 PlusDataPermissionHandler 语义一致 —— 模板中不含用户列的 SELF（以及无 elseSql 的兜底）
+    /// 一律退化为 <c>1 = 0</c>；DEPT_AND_CHILD_OR_SELF 退化为"部门及以下"（源端 SPEL 中 #userName 缺省为 -1，
+    /// 实际只剩 dept_id IN (...) 生效）。多角色仍按 OR 合成。
+    /// </summary>
+    public static Task<ISelect<T>> ApplyDeptDataPermissionAsync<T>(
+        this ISelect<T> select,
+        ICurrentUser currentUser,
+        IDataScopeService dataScopeService,
+        Expression<Func<T, long?>> deptIdSelector,
+        string? permissionKey = null,
+        CancellationToken ct = default) where T : class
+        => ApplyCoreAsync(select, currentUser, dataScopeService, deptIdSelector, null, permissionKey, ct);
+
+    private static async Task<ISelect<T>> ApplyCoreAsync<T>(
+        ISelect<T> select,
+        ICurrentUser currentUser,
+        IDataScopeService dataScopeService,
+        Expression<Func<T, long?>> deptIdSelector,
+        Expression<Func<T, long?>>? userIdSelector,
+        string? permissionKey,
+        CancellationToken ct) where T : class
     {
         var user = currentUser.LoginUser;
         // 超级管理员 / 未登录（匿名接口）不拦截
@@ -40,149 +68,126 @@ public static class DataPermissionExtensions
             return select;
         }
 
-        var scope = ResolveScope(user, permissionKey);
-        if (scope is null)
+        var roles = ParticipatingRoles(user, permissionKey);
+        if (roles.Count == 0)
         {
             return select;
         }
 
-        switch (scope.Value)
+        var conditions = new List<Expression<Func<T, bool>>>();
+        var deptChildrenCache = new Dictionary<long, IReadOnlyList<long>>();
+        foreach (var role in roles)
         {
-            case DataScopeType.ALL:
-                return select;
-
-            case DataScopeType.CUSTOM:
-                {
-                    var roleId = user.RoleId ?? user.Roles.Select(r => r.RoleId).FirstOrDefault(0);
-                    var deptIds = await dataScopeService.GetRoleCustomAsync(roleId, ct);
-                    return deptIds.Count == 0
-                        ? select.Where(_ => false)
-                        : select.Where(ContainsIn(deptIdSelector, deptIds));
-                }
-
-            case DataScopeType.DEPT:
-                return select.Where(Equal(deptIdSelector, user.DeptId));
-
-            case DataScopeType.SELF:
-                return select.Where(Equal(userIdSelector, user.UserId));
-
-            case DataScopeType.DEPT_AND_CHILD:
-                {
-                    var deptIds = await dataScopeService.GetDeptAndChildAsync(user.DeptId!.Value, ct);
-                    return deptIds.Count == 0
-                        ? select.Where(_ => false)
-                        : select.Where(ContainsIn(deptIdSelector, deptIds));
-                }
-
-            case DataScopeType.DEPT_AND_CHILD_OR_SELF:
-                {
-                    var deptIds = await dataScopeService.GetDeptAndChildAsync(user.DeptId!.Value, ct);
-                    return select.Where(DeptAndChildOrSelf(deptIdSelector, userIdSelector, user.UserId, deptIds));
-                }
-
-            default:
-                return select.Where(_ => false); // 1 = 0（源端 elseSql）
-        }
-    }
-
-    /// <summary>
-    /// 仅部门列的查询（如 sys_dept 列表：源 @DataPermission 只声明 deptName 列）：
-    /// 与源 PlusDataPermissionHandler 语义一致 —— 模板中不含用户列的 SELF（以及无 elseSql 的兜底）
-    /// 一律退化为 <c>1 = 0</c>；DEPT_AND_CHILD_OR_SELF 退化为"部门及以下"（源端 SPEL 中 #userName 缺省为 -1，
-    /// 实际只剩 dept_id IN (...) 生效）。
-    /// </summary>
-    public static async Task<ISelect<T>> ApplyDeptDataPermissionAsync<T>(
-        this ISelect<T> select,
-        ICurrentUser currentUser,
-        IDataScopeService dataScopeService,
-        Expression<Func<T, long?>> deptIdSelector,
-        string? permissionKey = null,
-        CancellationToken ct = default) where T : class
-    {
-        var user = currentUser.LoginUser;
-        if (user is null || currentUser.IsAdmin)
-        {
-            return select;
-        }
-
-        var scope = ResolveScope(user, permissionKey);
-        if (scope is null)
-        {
-            return select;
-        }
-
-        switch (scope.Value)
-        {
-            case DataScopeType.ALL:
-                return select;
-
-            case DataScopeType.CUSTOM:
-                {
-                    var roleId = user.RoleId ?? user.Roles.Select(r => r.RoleId).FirstOrDefault(0);
-                    var deptIds = await dataScopeService.GetRoleCustomAsync(roleId, ct);
-                    return deptIds.Count == 0
-                        ? select.Where(_ => false)
-                        : select.Where(ContainsIn(deptIdSelector, deptIds));
-                }
-
-            case DataScopeType.DEPT:
-                return user.DeptId is null
-                    ? select.Where(_ => false)
-                    : select.Where(Equal(deptIdSelector, user.DeptId));
-
-            case DataScopeType.DEPT_AND_CHILD:
-            case DataScopeType.DEPT_AND_CHILD_OR_SELF:
-                {
-                    if (user.DeptId is not { } deptId)
-                    {
-                        return select.Where(_ => false);
-                    }
-                    var deptIds = await dataScopeService.GetDeptAndChildAsync(deptId, ct);
-                    return deptIds.Count == 0
-                        ? select.Where(_ => false)
-                        : select.Where(ContainsIn(deptIdSelector, deptIds));
-                }
-
-            case DataScopeType.SELF:
-            default:
-                // 源端模板 #userName 在仅有部门列的注解下无法解析 → elseSql "1 = 0"
-                return select.Where(_ => false);
-        }
-    }
-
-    /// <summary>从 LoginUser 解析当前生效的数据范围（相关角色中取最严格范围：数值越大的 DataScope 越严格）</summary>
-    public static DataScopeType? ResolveScope(LoginUser user, string? permissionKey)
-    {
-        IList<long>? roleIds = null;
-        if (!string.IsNullOrEmpty(permissionKey) &&
-            user.DataScopeRoleMap.TryGetValue(permissionKey, out var ids) && ids is { Count: > 0 })
-        {
-            roleIds = ids;
-        }
-        else if (user.Roles.Count > 0)
-        {
-            roleIds = user.Roles.Select(r => r.RoleId).ToList();
-        }
-        else
-        {
-            return null;
-        }
-
-        // 在有数据权限映射的角色中，取最严格的 data_scope（值越大越严格：1全部 … 6本人）
-        var scope = DataScopeType.DEPT_AND_CHILD_OR_SELF;
-        var minValue = int.MaxValue;
-        foreach (var rid in roleIds)
-        {
-            var role = user.Roles.FirstOrDefault(r => r.RoleId == rid);
-            var code = DataScopeTypeExtensions.FindByCode(role?.DataScope) ?? DataScopeType.DEPT_AND_CHILD_OR_SELF;
-            var v = (int)code;
-            if (v < minValue)
+            switch (DataScopeTypeExtensions.FindByCode(role.DataScope))
             {
-                minValue = v;
-                scope = code;
+                case DataScopeType.ALL:
+                    // 任一参与角色为全部数据权限：OR 并集即全集，直接放行
+                    return select;
+
+                case DataScopeType.CUSTOM:
+                    {
+                        var deptIds = await dataScopeService.GetRoleCustomAsync(role.RoleId, ct);
+                        conditions.Add(deptIds.Count == 0 ? False<T>() : ContainsIn(deptIdSelector, deptIds));
+                        break;
+                    }
+
+                case DataScopeType.DEPT:
+                    conditions.Add(user.DeptId is null ? False<T>() : Equal(deptIdSelector, user.DeptId));
+                    break;
+
+                case DataScopeType.DEPT_AND_CHILD:
+                    conditions.Add(await DeptSubtreeConditionAsync(dataScopeService, deptIdSelector, user.DeptId,
+                        deptChildrenCache, ct));
+                    break;
+
+                case DataScopeType.SELF:
+                    // 仅部门列的模板无法解析用户列 → 该角色条件为 1 = 0（源端 elseSql）
+                    conditions.Add(userIdSelector is null ? False<T>() : Equal(userIdSelector, user.UserId));
+                    break;
+
+                case DataScopeType.DEPT_AND_CHILD_OR_SELF:
+                    {
+                        if (userIdSelector is null)
+                        {
+                            // 仅部门列：退化为"部门及以下"（源端 #userName 缺省 -1，本人条件不生效）
+                            conditions.Add(await DeptSubtreeConditionAsync(dataScopeService, deptIdSelector,
+                                user.DeptId, deptChildrenCache, ct));
+                        }
+                        else if (user.DeptId is not { } deptId)
+                        {
+                            conditions.Add(Equal(userIdSelector, user.UserId));
+                        }
+                        else
+                        {
+                            if (!deptChildrenCache.TryGetValue(deptId, out var deptIds))
+                            {
+                                deptIds = await dataScopeService.GetDeptAndChildAsync(deptId, ct);
+                                deptChildrenCache[deptId] = deptIds;
+                            }
+                            conditions.Add(DeptAndChildOrSelf(deptIdSelector, userIdSelector, user.UserId, deptIds));
+                        }
+                        break;
+                    }
+
+                default:
+                    // 未知/空白编码：该角色不贡献可见行（源端 elseSql "1 = 0"）
+                    conditions.Add(False<T>());
+                    break;
             }
         }
-        return scope;
+
+        return select.Where(Or(conditions));
+    }
+
+    /// <summary>参与数据权限计算的角色：权限码映射子集优先，无映射回退全部角色</summary>
+    private static List<RoleDto> ParticipatingRoles(LoginUser user, string? permissionKey)
+    {
+        if (!string.IsNullOrEmpty(permissionKey)
+            && user.DataScopeRoleMap.TryGetValue(permissionKey, out var ids) && ids is { Count: > 0 })
+        {
+            var idSet = ids.ToHashSet();
+            var matched = user.Roles.Where(r => idSet.Contains(r.RoleId)).ToList();
+            if (matched.Count > 0)
+            {
+                return matched;
+            }
+        }
+        return user.Roles.ToList();
+    }
+
+    /// <summary>部门及以下条件（部门为空或子树为空 → 1 = 0；同一部门子树查询按请求缓存）</summary>
+    private static async Task<Expression<Func<T, bool>>> DeptSubtreeConditionAsync<T>(
+        IDataScopeService dataScopeService,
+        Expression<Func<T, long?>> deptIdSelector,
+        long? deptId,
+        Dictionary<long, IReadOnlyList<long>> cache,
+        CancellationToken ct) where T : class
+    {
+        if (deptId is not { } id)
+        {
+            return False<T>();
+        }
+        if (!cache.TryGetValue(id, out var deptIds))
+        {
+            deptIds = await dataScopeService.GetDeptAndChildAsync(id, ct);
+            cache[id] = deptIds;
+        }
+        return deptIds.Count == 0 ? False<T>() : ContainsIn(deptIdSelector, deptIds);
+    }
+
+    private static Expression<Func<T, bool>> False<T>() where T : class => _ => false;
+
+    /// <summary>逐角色条件 OR 合成（参数统一后拼接，FreeSql 翻译为 OR 括号组）</summary>
+    private static Expression<Func<T, bool>> Or<T>(List<Expression<Func<T, bool>>> conditions) where T : class
+    {
+        var parameter = conditions[0].Parameters[0];
+        Expression? body = null;
+        foreach (var condition in conditions)
+        {
+            var rebound = ExpressionRebinder.ReplaceParameter(condition.Body, condition.Parameters[0], parameter);
+            body = body is null ? rebound : Expression.OrElse(body, rebound);
+        }
+        return Expression.Lambda<Func<T, bool>>(body!, parameter);
     }
 
     private static Expression<Func<T, bool>> Equal<T>(Expression<Func<T, long?>> member, long? value) where T : class

@@ -153,6 +153,26 @@ public class SensitivePipelineTests
     }
 
     [Fact]
+    public void 超管标识符角色应免脱敏()
+    {
+        // 非内置用户但持有 superadmin 角色标识：经 LoginUser.IsSuperAdmin 统一豁免
+        CurrentUserAmbient.Set(new LoginUser
+        {
+            UserId = 4,
+            RolePermission = new HashSet<string> { "superadmin" },
+            MenuPermission = new HashSet<string>()
+        });
+        try
+        {
+            Assert.Contains("\"phone\":\"13812348000\"", Serialize(Sample()));
+        }
+        finally
+        {
+            CurrentUserAmbient.Clear();
+        }
+    }
+
+    [Fact]
     public void 清空为null策略应输出null()
     {
         CurrentUserAmbient.Clear();

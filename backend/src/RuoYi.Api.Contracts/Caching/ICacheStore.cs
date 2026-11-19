@@ -27,4 +27,16 @@ public interface ICacheStore
 
     /// <summary>原子自增（首次写入可带过期，用于计数/限流窗口）</summary>
     Task<long> IncrementAsync(string key, TimeSpan? expiry = null, CancellationToken ct = default);
+
+    /// <summary>原子读取并删除（GETDEL 语义）；key 不存在返回 null。用于 refresh 单次兑换等防重放场景</summary>
+    Task<T?> TakeAsync<T>(string key, CancellationToken ct = default);
+
+    /// <summary>集合添加成员（SADD；expiry 非 null 时刷新集合 TTL）</summary>
+    Task SetAddAsync(string key, string member, TimeSpan? expiry = null, CancellationToken ct = default);
+
+    /// <summary>集合移除成员（SREM）</summary>
+    Task SetRemoveAsync(string key, string member, CancellationToken ct = default);
+
+    /// <summary>集合全部成员（SMEMBERS）</summary>
+    Task<IReadOnlyList<string>> SetMembersAsync(string key, CancellationToken ct = default);
 }

@@ -1,22 +1,21 @@
-using RuoYi.Api.Authentication;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
+using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Api.Middleware;
 
 /// <summary>
-/// 请求上下文清理中间件（对应源端请求级 ThreadLocal 清理）：
-/// 请求结束清理当前用户上下文（AsyncLocal），防止线程复用导致跨请求串扰。
-/// 认证授权之后执行（保证 LoginUser 已填充）。
-/// 注：翻译回填已改为结果过滤器内的显式异步调用，不再需要请求级作用域注入。
+/// 请求级当前用户作用域中间件：
+/// 认证事件（OnTokenValidated）把 LoginUser 交接在 HttpContext.Items，本中间件在请求作用域起点
+/// 写入 CurrentUserAmbient（AsyncLocal 向下流动，下游过滤器/AOP/持久化回调可读），请求结束清理。
+/// 不在认证事件内直接写 AsyncLocal：异步方法内的写入不会上溯到调用方，下游管道读不到。
+/// 必须位于认证/授权之后、防重复提交与操作日志之前。
 /// </summary>
 public sealed class CurrentUserScopeMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        // JwtBearer 事件内的 AsyncLocal 赋值不会回流到调用方，故从请求级 Items 恢复当前用户环境值
-        if (context.Items.TryGetValue(AuthenticationExtensions.LoginUserItemKey, out var loginUser)
-            && loginUser is LoginUser user)
+        if (context.Items[TokenConstants.LOGIN_USER_KEY] is LoginUser user)
         {
             CurrentUserAmbient.Set(user);
         }
