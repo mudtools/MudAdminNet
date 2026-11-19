@@ -1,0 +1,108 @@
+/**
+ * 节点摘要格式化（设计器卡片与预览共用）。
+ */
+import type {
+  ApprovalStep,
+  Branch,
+  BranchStep,
+  CollaborativeWay,
+  GatewayKind,
+  VoteRule,
+} from './types';
+
+const WAY_LABEL: Record<CollaborativeWay, string> = {
+  or: '或签',
+  countersign: '会签',
+  vote: '票签',
+};
+
+const GATEWAY_LABEL: Record<GatewayKind, string> = {
+  serial: '条件分支',
+  parallel: '并行分支',
+  inclusive: '包含分支',
+};
+
+export function collaborativeWayLabel(way: CollaborativeWay): string {
+  return WAY_LABEL[way] ?? '或签';
+}
+
+export function gatewayLabel(gateway: GatewayKind): string {
+  return GATEWAY_LABEL[gateway] ?? '条件分支';
+}
+
+/** 单个办理人标识的可读名称 */
+export function permissionFlagLabel(
+  flag: string,
+  nameMap?: Record<string, string>,
+): string {
+  if (!flag) return '未设置';
+  if (flag === '${initiator}' || flag === '$initiator') return '发起人';
+  const named = nameMap?.[flag];
+  if (named) return named;
+  if (flag.startsWith('role:')) return `角色(${flag.slice(5)})`;
+  if (flag.startsWith('dept:')) return `部门(${flag.slice(5)})`;
+  if (flag.startsWith('post:')) return `岗位(${flag.slice(5)})`;
+  if (flag.startsWith('$') || flag.startsWith('#')) return '表达式';
+  return flag;
+}
+
+/** 办理人摘要（最多展示 2 个） */
+export function permissionSummary(
+  flags: string[] | undefined,
+  nameMap?: Record<string, string>,
+): string {
+  const list = (flags ?? []).filter(Boolean);
+  if (list.length === 0) return '未设置审批人';
+  const names = list.map((flag) => permissionFlagLabel(flag, nameMap));
+  if (names.length <= 2) return names.join('、');
+  return `${names.slice(0, 2).join('、')} 等`;
+}
+
+export function voteSummary(vote?: VoteRule): string {
+  if (!vote) return '';
+  switch (vote.type) {
+    case 'expression': {
+      return '表达式';
+    }
+    case 'passCount': {
+      return `通过 ${vote.value || '-'} 人`;
+    }
+    case 'ratio': {
+      return `通过率 ${vote.value || '-'}%`;
+    }
+    case 'rejectCount': {
+      return `驳回 ${vote.value || '-'} 人`;
+    }
+    default: {
+      return '';
+    }
+  }
+}
+
+/** 审批节点摘要：办理人 · 协作方式 · 人数 */
+export function approvalStepSummary(
+  step: ApprovalStep,
+  nameMap?: Record<string, string>,
+): string {
+  const flags = (step.permissionFlag ?? []).filter(Boolean);
+  if (flags.length === 0) return '未设置审批人';
+  const parts = [
+    permissionSummary(flags, nameMap),
+    collaborativeWayLabel(step.collaborativeWay),
+    `${flags.length} 人`,
+  ];
+  if (step.collaborativeWay === 'vote') {
+    const vote = voteSummary(step.vote);
+    if (vote) parts.push(vote);
+  }
+  return parts.join(' · ');
+}
+
+export function branchTypeLabel(step: BranchStep): string {
+  return gatewayLabel(step.gateway);
+}
+
+export function branchSummary(branch: Branch): string {
+  if (!branch.condition) return '其他情况';
+  return branch.condition;
+}

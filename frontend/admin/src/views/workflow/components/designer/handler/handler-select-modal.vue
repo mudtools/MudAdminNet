@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import type { TableProps } from 'antdv-next';
-
 import type { HandlerAuthVo, TreeVo } from '@/api/workflow/designer/model';
+import type { TableProps } from 'antdv-next';
 
 import { computed, ref } from 'vue';
 
-import { useVbenModal } from '@/components';
 import { handlerResult, handlerType } from '@/api/workflow/designer';
+import { useVbenModal } from '@/components';
 import { formatDateTime } from '@/utils';
 import { Button, Input, Table, TabPane, Tabs, Tag, Tree } from 'antdv-next';
 

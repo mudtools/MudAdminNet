@@ -169,6 +169,7 @@ const tabItems = computed<TabsProps['items']>(() => {
       key: '2',
       label: '审批流程图',
       content: h(FlowPreview, {
+        businessId: props.task?.businessId,
         instanceId: currentFlowInfo.value.instanceId,
       }),
     },

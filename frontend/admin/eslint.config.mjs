@@ -46,17 +46,15 @@ const noSelfBarrelImport = selfBarrelDirs.map((dir) => ({
 }));
 
 /**
- * 工作流设计器引擎层 vendored 上游源码（见 designer/core/UPSTREAM.md）：
+ * 工作流设计器引擎层 vendored 上游源码（见 designer/classic/core/UPSTREAM.md）：
  * 上游为非严格模式 + 自有排版风格,仅豁免风格/排序类规则,
- * 行为由契约单测锁定;胶水层与 node-view-registry 不在豁免范围。
+ * 行为由契约单测锁定;胶水层不在豁免范围。
  */
 const wfVendoredEngine = {
   files: [
-    'src/views/workflow/components/designer/core/tool.ts',
-    'src/views/workflow/components/designer/core/theme-config.ts',
-    'src/views/workflow/components/designer/core/nodes/classics/*.ts',
-    'src/views/workflow/components/designer/core/nodes/mimic/*.ts',
-    '!src/views/workflow/components/designer/core/nodes/mimic/node-view-registry.ts',
+    'src/views/workflow/components/designer/classic/core/tool.ts',
+    'src/views/workflow/components/designer/classic/core/theme-config.ts',
+    'src/views/workflow/components/designer/classic/core/nodes/classics/*.ts',
   ],
   rules: {
     '@typescript-eslint/ban-ts-comment': 'off',
