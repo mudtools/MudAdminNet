@@ -1,4 +1,6 @@
+using RuoYi.Api.Authentication;
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Models;
 
 namespace RuoYi.Api.Middleware;
 
@@ -12,6 +14,13 @@ public sealed class CurrentUserScopeMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)
     {
+        // JwtBearer 事件内的 AsyncLocal 赋值不会回流到调用方，故从请求级 Items 恢复当前用户环境值
+        if (context.Items.TryGetValue(AuthenticationExtensions.LoginUserItemKey, out var loginUser)
+            && loginUser is LoginUser user)
+        {
+            CurrentUserAmbient.Set(user);
+        }
+
         try
         {
             await next(context);
