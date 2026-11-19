@@ -747,7 +747,7 @@ app.Run();
 | 契约门禁 | `tests/RuoYi.ContractTests`：OpenAPI 结构 diff（允许新增）+ 黄金报文快照 + `tools/contract-gate.ps1` |
 | P3 资源与集成 | OSS 预签名 + 流式上传；短信聚合层（阿里云 + logging 兜底 + 多配置）；邮件/收件箱/SSE/MQTT/ip2region |
 | P4 调度 | 执行器 11 个（Demo 10 + `workflowEventTimer`）；静态分片改 **Redis 心跳实例注册表**（`Scheduling:InstanceRegistry=Redis`） |
-| P4 AI/MCP | **Microsoft Agent Framework**（本地源码 1.22.0 / `-p:UseMafNuGet=true` 切 1.25.0）：`/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）、**`/snail-ai/chat/stream`（`RunStreamingAsync` + SSE）**、`/snail-ai/config`；`/mcp` 用 **ModelContextProtocol 2.2.0** 的 `McpServer` + Streamable HTTP 传输（initialize/tools/list/tools/call）；详见 `docs/ai-maf-integration.md` |
+| P4 AI/MCP | **Microsoft Agent Framework**（本地源码 1.22.0 / `-p:UseMafNuGet=true` 切 1.25.0）：`/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）、**`/snail-ai/chat/stream`（`RunStreamingAsync` + SSE）**、`/snail-ai/config`；`/mcp` 用 **ModelContextProtocol 2.2.0** 的 `McpServer` + Streamable HTTP 传输（initialize/tools/list/tools/call），支持 `Mcp-Session-Id` 有状态会话（30 分钟空闲回收、DELETE 终止）；详见 `docs/ai-maf-integration.md` |
 | P5 工作流 | 责任链拆分（`Application/Completion`）、拿回（`POST /workflow/task/takeBack`）、跨栈回调（出站 `IProcessEventPublisher` + 入站 `/workflow/callback/processEvent`） |
 | 切流 | `tools/cutover-drill.ps1` + `docs/cutover-runbook.md` |
 
@@ -755,7 +755,7 @@ app.Run();
 
 | # | 正文要求 | 实际实现 | 原因/后续 |
 |---|---|---|---|
-| 1 | AI 用 Microsoft.Agents.AI + MCP C# SDK | **已按正文采用**：`Microsoft.Agents.AI` 走本地源码 ProjectReference（`MafRepoRoot`，1.22.0）；MCP 用 `ModelContextProtocol` 2.2.0 的 `McpServer`+`StreamableHttpServerTransport`。唯一差异：离线环境无 `ModelContextProtocol.AspNetCore` 包，HTTP 适配层自写（协议仍由 SDK 处理），见 `docs/ai-maf-integration.md` §1/§3 | 联网后可换成官方 `AddMcpServer().WithHttpTransport()+MapMcp()`，删除 `RuoYi.Api/Ai/McpEndpoint.cs` |
+| 1 | AI 用 Microsoft.Agents.AI + MCP C# SDK | **已按正文采用**：`Microsoft.Agents.AI` 走本地源码 ProjectReference（`MafRepoRoot`，1.22.0；`-p:UseMafNuGet=true` 可切 NuGet 1.25.0）；MCP 用 `ModelContextProtocol` 2.2.0 的 `McpServer`+`StreamableHttpServerTransport`，并实现 `Mcp-Session-Id` 有状态会话。唯一差异：离线环境无 `ModelContextProtocol.AspNetCore` 包，HTTP 适配层（会话/SSE/鉴权）自写，协议仍由 SDK 处理，见 `docs/ai-maf-integration.md` §1/§3 | 联网后可换成官方 `AddMcpServer().WithHttpTransport()+MapMcp()`（会话由官方包管理），删除 `RuoYi.Api/Ai/McpEndpoint.cs` 与 `McpSessionStore` |
 | 2 | 消息可靠性用 DotNetCore.CAP（cap.* 表） | 自研 `domain_event_outbox` + `sys_event_inbox`；CAP 仅 CPM 声明 | CAP 与自研 Inbox/Outbox 职责重复；如切 CAP 需补四方言 `cap.*` 脚本 |
 | 3 | QueueUtils 语义（阻塞/优先/延迟/有界） | 仅实现广播（RabbitMQ fanout + 实例独占队列） | 源端无 MQ；延迟/优先队列待有真实业务诉求时补 |
 | 4 | OpenAPI 5 分组 | 单一文档 `/openapi/v1.json` + Scalar | 前端未依赖分组；拆分需同步网关与文档站 |
