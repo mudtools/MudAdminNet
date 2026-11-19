@@ -71,6 +71,12 @@ public sealed class InstallExecuteBo
 
     /// <summary>用户已确认配置无误</summary>
     public bool Confirm { get; set; }
+
+    /// <summary>
+    /// 使用部署配置中已有的数据库与缓存连接执行初始化（忽略 <see cref="Database"/> / <see cref="Redis"/>）。
+    /// 适用于运维已手工在 appsettings.json 或环境变量中填写连接串、数据库为空需要初始化的场景。
+    /// </summary>
+    public bool UseCurrentConfig { get; set; }
 }
 
 /// <summary>安装令牌校验请求。</summary>
@@ -86,7 +92,7 @@ public sealed record InstallStepVo(string Key, string Name, string Status, strin
 /// <summary>安装失败信息（面向非技术客户，中文）。</summary>
 public sealed record InstallErrorVo(string StepKey, string Category, string Message, string Advice);
 
-/// <summary>只读连接配置展示（托管模式使用，不含密码）。</summary>
+/// <summary>只读连接配置展示（部署配置识别与托管模式使用，不含密码）。</summary>
 public sealed record InstallConnectionVo(
     string? DatabaseHost,
     int? DatabasePort,
@@ -114,7 +120,8 @@ public sealed record InstallStatusVo(
     InstallErrorVo? Error,
     bool RequiresRestart,
     string? RestartHint,
-    InstallConnectionVo? CurrentConfig);
+    InstallConnectionVo? CurrentConfig,
+    bool CurrentConfigAvailable);
 
 /// <summary>连接测试结果。</summary>
 public sealed record InstallTestResultVo(bool Success, string Message, string? Detail, string? Advice);

@@ -4,6 +4,8 @@ using System.Text;
 
 using FreeSql;
 
+using Microsoft.Extensions.Logging;
+
 using RuoYi.Api.Contracts.Dtos.Install;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
 using RuoYi.SharedKernel.Exceptions;
@@ -34,6 +36,9 @@ public sealed partial class InstallService
     /// <summary>一次安装所需的全部配置。</summary>
     internal sealed record InstallSpec(DbSpec Database, RedisSpec Redis, AdminSpec Admin);
 
+    /// <summary>部署配置中已写入的连接（数据库 + 缓存）。</summary>
+    internal sealed record ConfiguredConnection(DbSpec Database, RedisSpec Redis);
+
     private sealed record DatabaseProbeResult(bool Success, string Message, string? Detail, string? Advice,
         string? Category = null, string? Version = null, bool Installed = false, int TableCount = 0);
 
@@ -62,24 +67,42 @@ public sealed partial class InstallService
         => new(NormalizeDatabase(request.Database), NormalizeRedis(request.Redis), NormalizeAdmin(request.Admin));
 
     /// <summary>
-    /// 托管模式下连接配置由环境变量/编排托管，向导只读取当前配置，管理员仍由用户填写。
+    /// 读取部署配置中已有的数据库与缓存连接（appsettings.json / appsettings.Install.json / 环境变量）。
+    /// 缺失或不完整时返回 null，由用户在向导中手工填写。
     /// </summary>
-    private InstallSpec BuildManagedSpec(InstallAdminBo? admin)
+    private ConfiguredConnection? ReadConfiguredConnection()
     {
         var connectionString = _configuration["FreeSql:ConnectionString"];
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new ServiceException("当前部署未提供数据库连接配置，请联系运维检查部署环境");
-        }
-
         var redisConfiguration = _configuration["Redis:Configuration"];
-        if (string.IsNullOrWhiteSpace(redisConfiguration))
+        if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(redisConfiguration))
         {
-            throw new ServiceException("当前部署未提供缓存连接配置，请联系运维检查部署环境");
+            return null;
         }
 
-        return new InstallSpec(ParseDatabaseConnectionString(connectionString, _configuration["FreeSql:Provider"]),
-            ParseRedisConfiguration(redisConfiguration), NormalizeAdmin(admin));
+        try
+        {
+            return new ConfiguredConnection(
+                ParseDatabaseConnectionString(connectionString, _configuration["FreeSql:Provider"]),
+                ParseRedisConfiguration(redisConfiguration));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 使用部署配置中的连接执行安装（托管部署，或运维已手工填写连接串的场景），管理员仍由用户填写。
+    /// </summary>
+    private InstallSpec BuildConfiguredSpec(InstallAdminBo? admin)
+    {
+        var configured = ReadConfiguredConnection();
+        if (configured is null)
+        {
+            throw new ServiceException("当前部署未同时提供数据库与缓存连接配置，请在向导中填写连接信息，或联系运维检查部署环境");
+        }
+
+        return new InstallSpec(configured.Database, configured.Redis, NormalizeAdmin(admin));
     }
 
     private static DbSpec ParseDatabaseConnectionString(string connectionString, string? provider)
@@ -114,7 +137,8 @@ public sealed partial class InstallService
             {
                 throw new ServiceException("当前部署的数据库连接配置不完整，请联系运维检查部署环境");
             }
-            return new DbSpec("sqlite", string.Empty, 0, path, string.Empty, string.Empty, AutoCreate: false);
+            // 连接串已由运维填写，视为用户意图：文件/库不存在时由安装步骤创建（Oracle 除外）
+            return new DbSpec("sqlite", string.Empty, 0, path, string.Empty, string.Empty, AutoCreate: true);
         }
 
         if (normalizedProvider == "oracle")
@@ -170,7 +194,8 @@ public sealed partial class InstallService
                 port = inlinePort;
             }
         }
-        return new DbSpec(normalizedProvider, host, port, database, userName, Get("Pwd", "Password"), AutoCreate: false);
+        // 连接串由运维填写，允许安装步骤在目标库不存在时自动创建（Oracle 不支持建库）
+        return new DbSpec(normalizedProvider, host, port, database, userName, Get("Pwd", "Password"), AutoCreate: true);
     }
 
     private static RedisSpec ParseRedisConfiguration(string configuration)
@@ -539,6 +564,67 @@ public sealed partial class InstallService
             ? await fsql.Ado.ExecuteScalarAsync(sql, new { schema = database }, cancellationToken)
             : await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
         return Convert.ToInt32(value ?? 0);
+    }
+
+    /// <summary>列出目标库现有业务表名。</summary>
+    private static async Task<List<string>> ListTablesAsync(IFreeSql fsql, string provider, string database,
+        CancellationToken cancellationToken)
+    {
+        var sql = provider switch
+        {
+            "sqlite" => "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            "sqlserver" => "SELECT name FROM sys.tables WHERE is_ms_shipped = 0",
+            "postgresql" => "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+            "oracle" => "SELECT table_name FROM user_tables",
+            _ => "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = @schema AND TABLE_TYPE = 'BASE TABLE'"
+        };
+
+        var rows = provider == "mysql"
+            ? await fsql.Ado.QueryAsync<string>(sql, new { schema = database }, cancellationToken: cancellationToken)
+            : await fsql.Ado.QueryAsync<string>(sql, cancellationToken: cancellationToken);
+        return rows.Where(name => !string.IsNullOrWhiteSpace(name)).ToList();
+    }
+
+    /// <summary>本系统显式映射的表名集合（来自启动时已配置的实体映射，不连库）。</summary>
+    private HashSet<string> OwnTableNames()
+    {
+        var names = EntityMappings.TableNames.Values.ToList();
+        if (names.Count == 0)
+        {
+            // 映射尚未在当前进程配置（极端情形）：用内存库构建一次元数据
+            using var meta = BuildProbeSql("Data Source=:memory:", DataType.Sqlite);
+            meta.ConfigureEntityMappings(_options.ModuleAssemblies);
+            names = EntityMappings.TableNames.Values.ToList();
+        }
+
+        return new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 现有表是否全部属于本系统（连接配置已手工填写时，服务启动会按 CodeFirst 先同步出空表）。
+    /// 存在任何陌生表即返回 false，仍按 PRD D6 阻断安装。
+    /// </summary>
+    private async Task<bool> OnlyOwnTablesAsync(DbSpec database, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), ToDataType(database));
+            var tables = await ListTablesAsync(fsql, database.Provider, database.Database, cancellationToken);
+            if (tables.Count == 0)
+            {
+                return true;
+            }
+
+            var own = OwnTableNames();
+            // Quartz AdoJobStore 表（QRTZ_ 前缀）同属本系统部署，允许随安装继续
+            return tables.All(name => own.Contains(name)
+                || name.StartsWith("qrtz_", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "读取目标库表清单失败，按存在陌生表处理");
+            return false;
+        }
     }
 
     /// <summary>检查安装标记；Oracle 的表/列名由 FreeSql 以小写引号创建，需保持大小写。</summary>
