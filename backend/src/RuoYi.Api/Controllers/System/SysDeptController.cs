@@ -7,6 +7,8 @@ using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -29,7 +31,7 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
         [FromQuery(Name = "params[endTime]")] string? endTime,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysDeptListQuery(dept.DeptId, dept.ParentId, dept.DeptName,
-            dept.DeptCategory, dept.Status, dept.BelongDeptId, ParseDate(beginTime), ParseDate(endTime)), ct));
+            dept.DeptCategory, dept.Status, dept.BelongDeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     // 说明：源端 SysDeptController 无 /export 端点（部门为树形结构，前端不提供导出），故此处不实现。
 
@@ -80,8 +82,4 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
     [RequirePermission("system:dept:query")]
     public async Task<R<IReadOnlyList<SysDeptVo>>> Optionselect([FromQuery] long[]? deptIds, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysDeptOptionsQuery(deptIds), ct));
-
-    /// <summary>解析前端 params[beginTime]/params[endTime]（先完整日期时间，再纯日期）</summary>
-    private static DateTime? ParseDate(string? text)
-        => string.IsNullOrWhiteSpace(text) ? null : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
 }

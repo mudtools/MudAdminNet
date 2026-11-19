@@ -12,6 +12,7 @@ namespace RuoYi.Modules.Workflow.Application.Completion;
 /// </summary>
 public sealed class CompletionVariablesStep(
     WorkflowListenerDispatcher listeners,
+    TimeProvider timeProvider,
     ILogger<CompletionVariablesStep> logger) : IWorkflowCompletionStep
 {
     public int Order => 200;
@@ -60,7 +61,8 @@ public sealed class CompletionVariablesStep(
         {
             logger.LogInformation(
                 "流程退回后重新办理：instanceId={InstanceId} nodeCode={NodeCode} backPendingMinutes={BackPendingMinutes}",
-                instance.Id, context.Task.NodeCode, (int)(DateTime.Now - backSince).TotalMinutes);
+                instance.Id, context.Task.NodeCode,
+                (int)(timeProvider.GetUtcNow().UtcDateTime - backSince).TotalMinutes);
         }
 
         // 开始监听器（源 TaskServiceImpl.skip：办理前执行，可注入节点参数、改写变量）

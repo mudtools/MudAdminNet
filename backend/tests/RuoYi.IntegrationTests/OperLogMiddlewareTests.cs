@@ -95,7 +95,7 @@ public class OperLogMiddlewareTests
         var middleware = new OperLogMiddleware(next ?? (_ => Task.CompletedTask),
             NullLogger<OperLogMiddleware>.Instance);
         await middleware.InvokeAsync(context, new FakeCurrentUser(user), new FakeClientInfo("10.0.0.1", "Edge", "Windows"),
-            publisher);
+            publisher, TimeProvider.System);
         return (context, publisher);
     }
 
@@ -170,7 +170,7 @@ public class OperLogMiddlewareTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await middleware.InvokeAsync(context, new FakeCurrentUser(new LoginUser { UserId = 1, Username = "admin" }),
-                new FakeClientInfo(null, null, null), publisher));
+                new FakeClientInfo(null, null, null), publisher, TimeProvider.System));
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.Equal(1, evt.Status);

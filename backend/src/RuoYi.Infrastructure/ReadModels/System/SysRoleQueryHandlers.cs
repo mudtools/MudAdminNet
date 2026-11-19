@@ -33,7 +33,7 @@ public sealed class GetSysRolePageQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(query.RoleKey), a => a.RoleKey.Contains(query.RoleKey!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.CreateTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
             a => a.CreateDept, a => a.CreateBy, "system:role:list", ct);

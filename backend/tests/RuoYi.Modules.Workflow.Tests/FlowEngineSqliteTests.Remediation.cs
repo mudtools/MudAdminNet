@@ -341,7 +341,7 @@ public sealed partial class FlowEngineSqliteTests
         }, default);
 
         var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default));
-        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        wait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
         var secondScanner = second.ServiceProvider.GetRequiredService<
@@ -379,7 +379,7 @@ public sealed partial class FlowEngineSqliteTests
             .Set(a => a.DelFlag, "1")
             .Where(a => a.Id == 2)
             .ExecuteAffrowsAsync();
-        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        wait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
         Assert.Equal(0, await scanner.Handle(new ScanEventTimersCommand(50), default));
@@ -416,7 +416,7 @@ public sealed partial class FlowEngineSqliteTests
         var instanceId = await StartTimerFlowAsync(engine, fsql, "T0800");
         var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default));
         wait.MaxRetryCount = 2;
-        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        wait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
         await fsql.Update<FlowDefinition>()
@@ -431,7 +431,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal(1, first.RetryCount);
 
         // 第二次失败 → 达到上限置 DEAD 且不再排期
-        first.RetryAt = DateTime.Now.AddMinutes(-1);
+        first.RetryAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(first, default));
         Assert.Equal(0, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
@@ -523,7 +523,7 @@ public sealed partial class FlowEngineSqliteTests
         _currentUser.LoginUser = User(Initiator);
         Assert.True(await engine.ActivateAsync(instanceId, false, default));
 
-        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        wait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
         // 挂起期间：不流转、不消耗、不报错
@@ -531,13 +531,13 @@ public sealed partial class FlowEngineSqliteTests
         var deferred = await repository.GetEventWaitAsync(wait.Id, default);
         Assert.Equal(WorkflowEventWaitStatus.WAITING, deferred!.Status);
         Assert.NotNull(deferred.NextTriggerAt);
-        Assert.True(deferred.NextTriggerAt > DateTime.Now);
+        Assert.True(deferred.NextTriggerAt > DateTime.UtcNow);
         Assert.Null(deferred.LastError);
         Assert.Equal("timer", (await InstanceAsync(fsql, instanceId))!.NodeCode);
 
         // 激活后按新排期触发 → 流程结束
         Assert.True(await engine.ActivateAsync(instanceId, true, default));
-        deferred.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        deferred.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(deferred, default));
         Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
         Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);

@@ -27,7 +27,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
     private const int MaxRequestBufferBytes = 8192;
 
     public async Task InvokeAsync(HttpContext context, ICurrentUser currentUser, IClientInfo clientInfo,
-        IPublisher publisher)
+        IPublisher publisher, TimeProvider timeProvider)
     {
         var attribute = ResolveAttribute(context);
         if (attribute is null)
@@ -61,13 +61,13 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             stopwatch.Stop();
             context.Response.Body = originalBody;
             await PublishAsync(context, attribute, requestParam, capture, status, errorMsg, stopwatch.ElapsedMilliseconds,
-                currentUser, clientInfo, publisher);
+                currentUser, clientInfo, publisher, timeProvider);
         }
     }
 
     private async Task PublishAsync(HttpContext context, OperLogAttribute attribute, string? requestParam,
         LimitCaptureStream capture, int status, string? errorMsg, long costTime, ICurrentUser currentUser,
-        IClientInfo clientInfo, IPublisher publisher)
+        IClientInfo clientInfo, IPublisher publisher, TimeProvider timeProvider)
     {
         try
         {
@@ -97,7 +97,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
                 Truncate(responseBody),
                 status,
                 errorMsg,
-                DateTime.Now,
+                timeProvider.GetUtcNow().UtcDateTime,
                 costTime);
 
             // 响应已完成，使用独立取消令牌保证日志不因客户端断开而丢失

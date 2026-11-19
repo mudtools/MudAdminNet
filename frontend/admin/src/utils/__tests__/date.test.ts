@@ -1,93 +1,115 @@
 import dayjs from 'dayjs';
-import timezone from 'dayjs/plugin/timezone.js';
-import utc from 'dayjs/plugin/utc.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { formatDate, formatDateTime, isDate, isDayjsObject } from '../date';
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
+import {
+  dateCell,
+  dayCell,
+  formatDate,
+  formatDateTime,
+  isDate,
+  isDayjsObject,
+  parseDate,
+  toDayRangeParam,
+  toIsoString,
+} from '../date';
 
 describe('dateUtils', () => {
   const sampleISO = '2024-10-30T12:34:56Z';
-  const sampleTimestamp = Date.parse(sampleISO);
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  // ===============================
+  // parseDate
+  // ===============================
+  describe('parseDate', () => {
+    it('带 Z 的输入应按时刻解析（不受服务器时区影响）', () => {
+      expect(parseDate(sampleISO)?.valueOf()).toBe(
+        Date.UTC(2024, 9, 30, 12, 34, 56),
+      );
+    });
+
+    it('带偏移的输入应换算为同一时刻', () => {
+      expect(parseDate('2026-11-19T10:00:00+08:00')?.valueOf()).toBe(
+        Date.UTC(2026, 10, 19, 2, 0, 0),
+      );
+    });
+
+    it('无偏移输入应保持浮空墙上时间', () => {
+      const parsed = parseDate('2026-11-19T02:00:00');
+      expect(parsed?.format('YYYY-MM-DD HH:mm:ss')).toBe('2026-11-19 02:00:00');
+    });
+
+    it('空值与非法值返回 undefined', () => {
+      expect(parseDate(undefined)).toBeUndefined();
+      expect(parseDate('')).toBeUndefined();
+      expect(parseDate('not-a-date')).toBeUndefined();
+    });
   });
 
   // ===============================
-  // formatDate
+  // formatDate / formatDateTime
   // ===============================
   describe('formatDate', () => {
-    it('should format a valid ISO date string', () => {
-      const formatted = formatDate(sampleISO, 'YYYY/MM/DD');
-      expect(formatted).toMatch(/2024\/10\/30/);
+    it('应按指定格式输出', () => {
+      expect(formatDate('2026-11-19', 'YYYY/MM/DD')).toBe('2026/11/19');
     });
 
-    it('should format a timestamp correctly', () => {
-      const formatted = formatDate(sampleTimestamp);
-      expect(formatted).toMatch(/2024-10-30/);
+    it('浮空日期不应串天', () => {
+      expect(formatDate('2026-11-19T00:00:00')).toBe('2026-11-19');
     });
 
-    it('should format a Date object', () => {
-      const formatted = formatDate(new Date(sampleISO));
-      expect(formatted).toMatch(/2024-10-30/);
+    it('非法值返回空串', () => {
+      expect(formatDate('not-a-date')).toBe('');
     });
 
-    it('should format a dayjs object', () => {
-      const formatted = formatDate(dayjs(sampleISO));
-      expect(formatted).toMatch(/2024-10-30/);
-    });
-
-    it('should return original input if date is invalid', () => {
-      const invalid = 'not-a-date';
-      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const formatted = formatDate(invalid);
-      expect(formatted).toBe(invalid);
-      expect(spy).toHaveBeenCalledOnce();
-    });
-
-    it('should apply given format', () => {
-      const formatted = formatDate(sampleISO, 'YYYY-MM-DD HH:mm');
-      expect(formatted).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    it('dateCell/dayCell 供 vxe 列直接使用', () => {
+      expect(dateCell({ cellValue: '2026-11-19T02:03:04Z' })).toMatch(
+        /^2026-11-1[89] \d{2}:03:04$/,
+      );
+      expect(dayCell({ cellValue: '2026-11-19' })).toBe('2026-11-19');
     });
   });
 
-  // ===============================
-  // formatDateTime
-  // ===============================
   describe('formatDateTime', () => {
-    it('should format date into full datetime', () => {
-      const result = formatDateTime(sampleISO);
-      expect(result).toMatch(/2024-10-30 \d{2}:\d{2}:\d{2}/);
+    it('应输出完整日期时间', () => {
+      expect(formatDateTime('2026-11-19T02:03:04')).toBe('2026-11-19 02:03:04');
     });
   });
 
   // ===============================
-  // isDate
+  // 提交/查询参数
   // ===============================
-  describe('isDate', () => {
-    it('should return true for Date instances', () => {
-      expect(isDate(new Date())).toBe(true);
+  describe('toIsoString', () => {
+    it('应输出带 Z 的 UTC 时刻', () => {
+      expect(toIsoString('2026-11-19T02:00:00Z')).toBe(
+        '2026-11-19T02:00:00.000Z',
+      );
+    });
+  });
+
+  describe('toDayRangeParam', () => {
+    it('起止应为当日/次日 00:00，构成半开区间', () => {
+      const range = toDayRangeParam([dayjs('2026-11-19'), dayjs('2026-11-19')]);
+      const begin = Date.parse(range.beginTime!);
+      const end = Date.parse(range.endTime!);
+      expect(end - begin).toBe(24 * 60 * 60 * 1000);
     });
 
-    it('should return false for non-Date values', () => {
+    it('空区间返回空对象', () => {
+      expect(toDayRangeParam(null)).toEqual({});
+    });
+  });
+
+  // ===============================
+  // isDate / isDayjsObject
+  // ===============================
+  describe('类型判断', () => {
+    it('isDate 仅识别 Date', () => {
+      expect(isDate(new Date())).toBe(true);
       expect(isDate('2024-10-30')).toBe(false);
       expect(isDate(null)).toBe(false);
-      expect(isDate(undefined)).toBe(false);
     });
-  });
 
-  // ===============================
-  // isDayjsObject
-  // ===============================
-  describe('isDayjsObject', () => {
-    it('should return true for dayjs objects', () => {
+    it('isDayjsObject 仅识别 dayjs', () => {
       expect(isDayjsObject(dayjs())).toBe(true);
-    });
-
-    it('should return false for other values', () => {
       expect(isDayjsObject(new Date())).toBe(false);
       expect(isDayjsObject('string')).toBe(false);
     });

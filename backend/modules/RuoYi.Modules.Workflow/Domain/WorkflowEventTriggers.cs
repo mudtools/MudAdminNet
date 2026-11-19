@@ -12,8 +12,9 @@ namespace RuoYi.Modules.Workflow.Domain;
 public static partial class WorkflowEventTriggers
 {
     /// <summary>按触发策略计算首次触发时间；无法解析时抛业务异常</summary>
+    /// <param name="zone">仅 POINT_IN_TIME 使用：按该时区解释用户输入的绝对时间；为空按 UTC</param>
     public static DateTime ComputeNextTrigger(string? triggerType, string? triggerInterval, DateTime baseline,
-        int? maxRepeatCount = null)
+        int? maxRepeatCount = null, TimeZoneInfo? zone = null)
     {
         var type = (triggerType ?? WorkflowEventTriggerType.AFTER).Trim().ToUpperInvariant();
         var interval = triggerInterval?.Trim();
@@ -22,7 +23,7 @@ public static partial class WorkflowEventTriggers
         {
             WorkflowEventTriggerType.AFTER => baseline + ParseDuration(interval),
             WorkflowEventTriggerType.FIXED => baseline + ParseFixedInterval(interval),
-            WorkflowEventTriggerType.POINT_IN_TIME => ParsePointInTime(interval),
+            WorkflowEventTriggerType.POINT_IN_TIME => ParsePointInTime(interval, zone),
             _ => throw new DomainException($"不支持的事件触发策略[{triggerType}]")
         };
     }
@@ -105,8 +106,8 @@ public static partial class WorkflowEventTriggers
         return ParseDuration(match.Success ? text[match.Length..] : text);
     }
 
-    /// <summary>解析绝对时间点</summary>
-    public static DateTime ParsePointInTime(string? value)
+    /// <summary>解析绝对时间点：按节点时区解释后转 UTC；未配置时区按 UTC</summary>
+    public static DateTime ParsePointInTime(string? value, TimeZoneInfo? zone = null)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -116,7 +117,10 @@ public static partial class WorkflowEventTriggers
         var text = value.Trim();
         if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
         {
-            return parsed;
+            parsed = DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified);
+            return zone is null
+                ? DateTime.SpecifyKind(parsed, DateTimeKind.Utc)
+                : TimeZoneInfo.ConvertTimeToUtc(parsed, zone);
         }
         throw new DomainException($"无法解析绝对触发时间[{text}]，请使用 yyyy-MM-dd HH:mm:ss");
     }

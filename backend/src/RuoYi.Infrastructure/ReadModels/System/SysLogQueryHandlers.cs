@@ -21,7 +21,7 @@ public sealed class GetSysOperLogPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.OperIp), a => a.OperIp!.Contains(query.OperIp!))
             .WhereIf(query.Status.HasValue, a => a.Status == query.Status)
             .WhereIf(query.BeginTime.HasValue, a => a.OperTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.OperTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.OperTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);
@@ -77,7 +77,7 @@ public sealed class GetSysLoginInfoPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.Ipaddr), a => a.Ipaddr!.Contains(query.Ipaddr!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
             .WhereIf(query.BeginTime.HasValue, a => a.LoginTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.LoginTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.LoginTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

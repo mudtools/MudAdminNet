@@ -1,5 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { dateCell } from '@/utils';
+
 export const columns: VxeGridProps['columns'] = [
   {
     type: 'checkbox',
@@ -37,6 +39,7 @@ export const columns: VxeGridProps['columns'] = [
     width: 200,
     align: 'center',
     resizable: false,
+    formatter: dateCell,
   },
   {
     field: 'updateTime',
@@ -44,6 +47,7 @@ export const columns: VxeGridProps['columns'] = [
     width: 200,
     align: 'center',
     resizable: false,
+    formatter: dateCell,
   },
   {
     field: 'action',

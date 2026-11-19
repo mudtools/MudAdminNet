@@ -8,7 +8,7 @@ import { FormInput, FormSelect } from '@/components/global/form';
 import { SearchButtonGroup } from '@/components/table';
 import { tableSeachClass } from '@/components/vxe-table';
 import { DictEnum } from '@/constants';
-import { formatDateTime } from '@/utils';
+import { toDayRangeParam } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { Card, DateRangePicker, Form, FormItem } from 'antdv-next';
 
@@ -41,10 +41,7 @@ const searchCollapsed = ref(false);
 function buildSearchParams(values: SearchParams) {
   const params: Record<string, any> = { ...values };
   if (params.createTime) {
-    params.params = {
-      beginTime: formatDateTime(params.createTime[0]),
-      endTime: formatDateTime(params.createTime[1]),
-    };
+    params.params = toDayRangeParam(params.createTime);
     Reflect.deleteProperty(params, 'createTime');
   }
   return params;

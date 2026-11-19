@@ -7,7 +7,7 @@ import { ref } from 'vue';
 import { FormInput } from '@/components/global/form';
 import { SearchButtonGroup } from '@/components/table';
 import { tableSeachClass } from '@/components/vxe-table';
-import { formatDateTime } from '@/utils';
+import { toDayRangeParam } from '@/utils';
 import { Card, DateRangePicker, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{
@@ -37,10 +37,7 @@ const searchCollapsed = ref(false);
 function buildSearchParams(values: SearchParams) {
   const params: Record<string, any> = { ...values };
   if (params.createTime) {
-    params.params = {
-      beginCreateTime: formatDateTime(params.createTime[0]),
-      endCreateTime: formatDateTime(params.createTime[1]),
-    };
+    params.params = toDayRangeParam(params.createTime);
     Reflect.deleteProperty(params, 'createTime');
   }
   return params;

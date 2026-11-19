@@ -33,6 +33,6 @@ public sealed class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPoli
     private static string ResolveSettlementDate(Dictionary<string, string?> wfContext)
     {
         var raw = wfContext.GetValueOrDefault("settlementDate");
-        return string.IsNullOrEmpty(raw) || raw == "sysdate" ? DateUtils.Format(DateTime.Now) : raw;
+        return string.IsNullOrEmpty(raw) || raw == "sysdate" ? DateUtils.Format(DateTime.UtcNow) : raw;
     }
 }

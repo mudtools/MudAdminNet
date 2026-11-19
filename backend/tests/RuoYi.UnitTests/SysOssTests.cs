@@ -151,7 +151,7 @@ public class SysOssCommandHandlerTests
         var resolver = Substitute.For<IOssProviderResolver>();
         resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
 
-        return (new UploadSysOssCommandHandler(resolver, repository, currentUser), repository, provider, root);
+        return (new UploadSysOssCommandHandler(resolver, repository, currentUser, TimeProvider.System), repository, provider, root);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class SysOssCommandHandlerTests
             resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
             var currentUser = Substitute.For<ICurrentUser>();
             currentUser.UserId.Returns(7L);
-            var handler = new UploadSysOssStreamCommandHandler(resolver, repository, currentUser);
+            var handler = new UploadSysOssStreamCommandHandler(resolver, repository, currentUser, TimeProvider.System);
 
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes("stream-body"));
             var result = await handler.Handle(

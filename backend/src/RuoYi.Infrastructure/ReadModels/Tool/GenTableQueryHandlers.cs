@@ -62,7 +62,7 @@ public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.TableName), a => a.TableName!.Contains(query.TableName!))
             .WhereIf(!string.IsNullOrEmpty(query.TableComment), a => a.TableComment!.Contains(query.TableComment!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.CreateTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

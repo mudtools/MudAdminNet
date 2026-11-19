@@ -43,6 +43,12 @@ public static class InfrastructureExtensions
     public static IServiceCollection AddRuoYiInfrastructure(this IServiceCollection services,
         IConfiguration configuration, Assembly[]? moduleAssemblies = null)
     {
+        // 统一时钟端口：业务代码禁止 DateTime.Now/Today，统一注入 TimeProvider（测试用 FakeTimeProvider）
+        services.TryAddSingleton(TimeProvider.System);
+
+        // 展示时区：仅服务端生成物（Excel 单元格）使用；接口 JSON 一律 ISO 8601
+        services.Configure<DisplayOptions>(configuration.GetSection("Display"));
+
         // 0) 字段加密配置（对应源 mybatis-encryptor；默认关闭，开启时才挂载 AOP）
         var encryption = configuration.GetSection("Encryption").Get<EncryptionOptions>() ?? new EncryptionOptions();
         if (encryption.Enabled)

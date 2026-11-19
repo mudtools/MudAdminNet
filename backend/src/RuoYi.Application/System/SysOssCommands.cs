@@ -45,12 +45,13 @@ public sealed record DownloadSysOssQuery(long OssId) : IQuery<SysOssDownloadVo>;
 public sealed class UploadSysOssCommandHandler(
     IOssProviderResolver resolver,
     ISysOssRepository repository,
-    ICurrentUser currentUser) : ICommandHandler<UploadSysOssCommand, SysOssUploadVo>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<UploadSysOssCommand, SysOssUploadVo>
 {
     public async ValueTask<SysOssUploadVo> Handle(UploadSysOssCommand command, CancellationToken ct)
     {
         using var stream = new MemoryStream(command.Content, writable: false);
-        return await SysOssUploader.UploadAsync(resolver, repository, currentUser, stream,
+        return await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, stream,
             command.Content.LongLength, command.OriginalName, command.ContentType, ct);
     }
 }
@@ -59,10 +60,11 @@ public sealed class UploadSysOssCommandHandler(
 public sealed class UploadSysOssStreamCommandHandler(
     IOssProviderResolver resolver,
     ISysOssRepository repository,
-    ICurrentUser currentUser) : ICommandHandler<UploadSysOssStreamCommand, SysOssUploadVo>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<UploadSysOssStreamCommand, SysOssUploadVo>
 {
     public async ValueTask<SysOssUploadVo> Handle(UploadSysOssStreamCommand command, CancellationToken ct)
-        => await SysOssUploader.UploadAsync(resolver, repository, currentUser, command.Content,
+        => await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, command.Content,
             command.Length, command.OriginalName, command.ContentType, ct);
 }
 
@@ -73,8 +75,8 @@ public sealed class UploadSysOssStreamCommandHandler(
 internal static class SysOssUploader
 {
     public static async Task<SysOssUploadVo> UploadAsync(IOssProviderResolver resolver,
-        ISysOssRepository repository, ICurrentUser currentUser, Stream content, long length,
-        string originalName, string? contentType, CancellationToken ct)
+        ISysOssRepository repository, ICurrentUser currentUser, TimeProvider timeProvider,
+        Stream content, long length, string originalName, string? contentType, CancellationToken ct)
     {
         if (length <= 0)
         {
@@ -85,7 +87,8 @@ internal static class SysOssUploader
         var provider = await resolver.ResolveAsync(null, ct);
         var safeOriginalName = Path.GetFileName(originalName);
         var suffix = Path.GetExtension(safeOriginalName);
-        var key = $"{DateTime.Now:yyyy/MM/dd}/{Guid.NewGuid():N}{suffix}";
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var key = $"{now:yyyy/MM/dd}/{Guid.NewGuid():N}{suffix}";
 
         var result = await provider.PutAsync(content, key, contentType, ct);
 
@@ -97,7 +100,7 @@ internal static class SysOssUploader
             Url = result.Url,
             Service = provider.ServiceName,
             CreateBy = currentUser.UserId,
-            CreateTime = DateTime.Now
+            CreateTime = now
         };
         await repository.AddAsync(entity, ct);
 

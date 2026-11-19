@@ -1,6 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { DictEnum } from '@/constants';
+import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
 
 export const columns: VxeGridProps['columns'] = [
@@ -33,6 +34,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '创建时间',
     field: 'createTime',
+    formatter: dateCell,
   },
   {
     field: 'action',

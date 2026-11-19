@@ -109,6 +109,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         // 4) 装配 LoginUser + 签发令牌（会话写入 Redis，CreateAccessTokenAsync 内部 await 写入）
         var loginUser = await _loginUserBuilder.BuildAsync(user, clientId, _options.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
+        await LoginRecordWriter.RecordAsync(_fsql, user, _clientInfo.Ip, _logger, ct);
 
         var accessToken = await _tokenService.CreateAccessTokenAsync(loginUser, clientId,
             _options.AccessTokenExpiresSeconds, ct);
@@ -152,7 +153,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
                 _clientInfo.Os,
                 status,
                 message,
-                DateTime.Now), CancellationToken.None);
+                DateTime.UtcNow), CancellationToken.None);
         }
         catch (Exception ex)
         {

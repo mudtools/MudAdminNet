@@ -1,6 +1,7 @@
 import type { User } from '@/api/system/user/model';
 import type { VxeGridProps } from 'vxe-table';
 
+import { dateCell } from '@/utils';
 import { UserInfoCell } from '@/components';
 
 export const columns: VxeGridProps['columns'] = [
@@ -48,6 +49,7 @@ export const columns: VxeGridProps['columns'] = [
     width: 180,
     align: 'center',
     resizable: false,
+    formatter: dateCell,
   },
   {
     field: 'status',

@@ -28,6 +28,7 @@ public sealed class WarmFlowEngine(
     IMessageService messages,
     IProcessEventPublisher processEventPublisher,
     WorkflowCompletionChain completionChain,
+    TimeProvider timeProvider,
     ILogger<WarmFlowEngine> logger)
 {
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
@@ -189,7 +190,7 @@ public sealed class WarmFlowEngine(
             instance.FlowStatus,
             null,
             instance.CreateBy,
-            DateTime.Now), ct);
+            timeProvider.GetUtcNow().UtcDateTime), ct);
     }
 
     /// <summary>办理任务（源 TaskService.skip）：关闭当前待办 → 写历史 → 生成下一节点待办/结束流程</summary>
@@ -603,7 +604,7 @@ public sealed class WarmFlowEngine(
         wait.Status = WorkflowEventWaitStatus.WAITING;
         if (wait.EventType.StartsWith("TIMER", StringComparison.Ordinal))
         {
-            wait.NextTriggerAt = DateTime.Now.AddHours(1);
+            wait.NextTriggerAt = timeProvider.GetUtcNow().UtcDateTime.AddHours(1);
         }
         ClearEventLock(wait);
         await runtime.UpdateEventWaitAsync(wait, ct);
@@ -741,7 +742,7 @@ public sealed class WarmFlowEngine(
             }
 
             await runtime.AddEventWaitAsync(
-                config.ToWait(instance.DefinitionId, instance.Id, boundary.NodeCode, taskId, DateTime.Now), ct);
+                config.ToWait(instance.DefinitionId, instance.Id, boundary.NodeCode, taskId, timeProvider.GetUtcNow().UtcDateTime), ct);
         }
     }
 
@@ -749,7 +750,7 @@ public sealed class WarmFlowEngine(
     private async Task AddTaskTimeoutWaitAsync(FlowNode node, FlowInstance instance, long taskId,
         CancellationToken ct)
     {
-        if (WorkflowNodeTimeout.CreateWait(node, instance.DefinitionId, instance.Id, taskId, DateTime.Now)
+        if (WorkflowNodeTimeout.CreateWait(node, instance.DefinitionId, instance.Id, taskId, timeProvider.GetUtcNow().UtcDateTime)
             is { } wait)
         {
             await runtime.AddEventWaitAsync(wait, ct);
@@ -849,7 +850,7 @@ public sealed class WarmFlowEngine(
             throw new DomainException("启动事件缺少发起人：请手动补发，或为流程定义保留创建人");
         }
 
-        var plannedAt = wait.NextTriggerAt ?? DateTime.Now;
+        var plannedAt = wait.NextTriggerAt ?? timeProvider.GetUtcNow().UtcDateTime;
         var instanceBusinessId = string.IsNullOrWhiteSpace(businessId)
             ? isMessageStart
                 ? $"M{wait.Id}_{plannedAt:yyyyMMddHHmmssfff}"
@@ -957,12 +958,12 @@ public sealed class WarmFlowEngine(
                 throw new DomainException("等待任务已不存在，无法复活；请重新发起流程");
             }
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
-                DateTime.Now, wait.MaxRepeatCount);
+                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount);
         }
         else if (wait.EventType is WorkflowEventType.TIMER_START)
         {
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
-                DateTime.Now, wait.MaxRepeatCount);
+                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount);
         }
         else
         {
@@ -1096,7 +1097,7 @@ public sealed class WarmFlowEngine(
             if (WorkflowNodeEventConfig.Parse(node) is { IsCatchEvent: true } eventConfig)
             {
                 await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
-                    newTask.Id, DateTime.Now), ct);
+                    newTask.Id, timeProvider.GetUtcNow().UtcDateTime), ct);
                 plan.CatchEventTasks.Add(newTask.Id);
                 continue;
             }
@@ -1251,7 +1252,7 @@ public sealed class WarmFlowEngine(
         // 该次办理之后若已有人继续办理，拿回会覆盖他人结论，直接拒绝
         // （比较基准取完成时刻 UpdateTime，历史数据缺失时回退任务创建时刻）
         var handledAfter = await runtime.CountApprovalHisTasksAfterAsync(instance.Id, his.Id,
-            his.UpdateTime ?? his.CreateTime ?? DateTime.Now, ct);
+            his.UpdateTime ?? his.CreateTime ?? timeProvider.GetUtcNow().UtcDateTime, ct);
         if (handledAfter > 0)
         {
             throw new DomainException("后续任务已办理，无法拿回!");
@@ -1371,7 +1372,7 @@ public sealed class WarmFlowEngine(
                 Message = "改派办理人",
                 Variable = instance?.Variable,
                 CreateTime = task.CreateTime,
-                UpdateTime = DateTime.Now
+                UpdateTime = timeProvider.GetUtcNow().UtcDateTime
             }], ct);
             changed++;
         }
@@ -1492,7 +1493,7 @@ public sealed class WarmFlowEngine(
             Message = message,
             Variable = instance.Variable,
             CreateTime = task.CreateTime,
-            UpdateTime = DateTime.Now
+            UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }], ct);
 
         foreach (var handler in reduce)
@@ -1549,7 +1550,7 @@ public sealed class WarmFlowEngine(
             FormPath = task.FormPath,
             Message = message,
             CreateTime = task.CreateTime,
-            UpdateTime = DateTime.Now
+            UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }], ct);
         await runtime.DeleteUserAsync(task.Id, userId.ToString(), ct);
 
@@ -1633,7 +1634,7 @@ public sealed class WarmFlowEngine(
             FormPath = task.FormPath,
             Message = message,
             CreateTime = task.CreateTime,
-            UpdateTime = DateTime.Now
+            UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }], ct);
         await runtime.DeleteUserAsync(task.Id, userId.ToString(), ct);
         return true;
@@ -1713,7 +1714,7 @@ public sealed class WarmFlowEngine(
             .Where(item => !string.IsNullOrWhiteSpace(item.UserId))
             .Select(item => item.NickName ?? item.UserName ?? item.UserId)
             .Distinct());
-        var now = DateTime.Now;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var copyHis = new FlowHisTask
         {
             DefinitionId = task.DefinitionId,
@@ -1865,7 +1866,7 @@ public sealed class WarmFlowEngine(
             Variable = variable,
             Ext = ext,
             CreateTime = task.CreateTime,
-            UpdateTime = DateTime.Now
+            UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }).ToList();
         await runtime.AddHisTasksAsync(hisTasks, ct);
     }

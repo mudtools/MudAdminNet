@@ -1,9 +1,16 @@
+using System.Reflection;
+
+using Microsoft.Extensions.Options;
+
 using NPOI.SS.UserModel;
 using NPOI.SS.Util;
 using NPOI.XSSF.UserModel;
 
 using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Excel;
+using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Options;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Infrastructure.Excel;
 
@@ -11,9 +18,11 @@ namespace RuoYi.Infrastructure.Excel;
 /// NPOI 导出实现（对应源 ExcelBuilder 的写出链路）：
 /// 表头加粗填色 + 冻结首行 + 自动筛选 + 列宽自适应；字典列经 <see cref="IDictService"/> 转标签，
 /// readConverterExp 走本地映射。字节流返回（Excel 通常为几千行以内；超大导出按 §5.5 预留 SXSSF 流式扩展）。
+/// 时刻型时间按 <see cref="DisplayOptions.TimeZone"/> 转换后写出；[CalendarDate] 日历字段不转换。
 /// </summary>
-public sealed class ExcelExporter(IDictService dictService) : IExcelExporter
+public sealed class ExcelExporter(IDictService dictService, IOptions<DisplayOptions> displayOptions) : IExcelExporter
 {
+    private readonly TimeZoneInfo _displayZone = displayOptions.Value.Resolve();
     /// <summary>列宽上限（字符数，避免备注列撑爆版面）</summary>
     private const int MaxColumnWidthChars = 50;
 
@@ -57,6 +66,13 @@ public sealed class ExcelExporter(IDictService dictService) : IExcelExporter
             {
                 var column = columns[i];
                 var raw = column.Property.GetValue(row);
+                if (raw is DateTime dt
+                    && dt.Kind != DateTimeKind.Unspecified
+                    && column.Property.GetCustomAttribute<CalendarDateAttribute>() is null)
+                {
+                    // 存储为 UTC，导出按展示时区还原；浮空值与日历字段保持原样
+                    raw = TimeZoneInfo.ConvertTimeFromUtc(DateUtils.EnsureUtc(dt), _displayZone);
+                }
                 var text = await ResolveTextAsync(raw, column, ct);
                 WriteCell(excelRow.CreateCell(i), raw, text, dateStyle);
                 widths[i] = Math.Max(widths[i], Math.Min(MaxColumnWidthChars, DisplayWidth(text)));
