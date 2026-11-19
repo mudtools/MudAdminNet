@@ -105,18 +105,9 @@ builder.Services.AddRuoYiCaptcha(builder.Configuration);
 // —— AI（docs §5.8：Microsoft Agent Framework + MCP SDK）——
 // 工具两处共用 IAiToolService：AIFunction（Agent 的 ChatOptions.Tools）与 McpServerTool（POST /mcp）
 builder.Services.AddRuoYiAiTools();
-builder.Services.AddMcpServer(options =>
-{
-    options.ServerInfo = new ModelContextProtocol.Protocol.Implementation
-    {
-        Name = "ruoyi-net",
-        Version = "1.0.0"
-    };
-    options.Capabilities = new ModelContextProtocol.Protocol.ServerCapabilities
-    {
-        Tools = new ModelContextProtocol.Protocol.ToolsCapability { ListChanged = false }
-    };
-}).WithTools<RuoYiMcpTools>();
+// MCP：工具集按请求从 AIFunction 转换（McpToolsetFactory），会话表跨请求复用 transport/server
+builder.Services.AddSingleton<McpToolsetFactory>();
+builder.Services.AddSingleton<McpSessionStore>();
 // —— API 接口加解密（对应源 api-decrypt + @ApiEncrypt：RSA 传 AES 密钥，头 encrypt-key）——
 builder.Services.Configure<ApiDecryptOptions>(builder.Configuration.GetSection("ApiDecrypt"));
 builder.Services.AddHttpContextAccessor();

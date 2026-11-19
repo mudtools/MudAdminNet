@@ -19,17 +19,36 @@ public sealed class McpEndpointTests(ApiHostFactory factory) : IClassFixture<Api
     /// <summary>POST 并解析 SSE 的 data 行（SDK 以 text/event-stream 返回单条消息）</summary>
     private async Task<JsonElement> PostAsync(string body)
     {
+        var (payload, _) = await PostWithSessionAsync(body, sessionId: null);
+        return payload;
+    }
+
+    /// <summary>带会话头 POST，返回 (载荷, 响应头里的 Mcp-Session-Id)</summary>
+    private async Task<(JsonElement Payload, string? SessionId)> PostWithSessionAsync(string body, string? sessionId)
+    {
         using var client = factory.CreateClient();
-        using var response = await client.PostAsync("/mcp", Json(body));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = Json(body) };
+        if (sessionId is not null)
+        {
+            request.Headers.TryAddWithoutValidation(SessionHeader, sessionId);
+        }
+
+        using var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
+
+        var responseSession = response.Headers.TryGetValues(SessionHeader, out var values)
+            ? values.FirstOrDefault()
+            : null;
 
         var text = await response.Content.ReadAsStringAsync();
         var data = text.Split('\n')
             .FirstOrDefault(line => line.StartsWith("data: ", StringComparison.Ordinal));
         Assert.NotNull(data);
-        return JsonDocument.Parse(data!["data: ".Length..]).RootElement.Clone();
+        return (JsonDocument.Parse(data!["data: ".Length..]).RootElement.Clone(), responseSession);
     }
+
+    private const string SessionHeader = "Mcp-Session-Id";
 
     [Fact]
     public async Task 初始化应返回协议版本与服务信息()
@@ -78,6 +97,64 @@ public sealed class McpEndpointTests(ApiHostFactory factory) : IClassFixture<Api
 
         var text = payload.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString();
         Assert.Contains("未绑定登录用户", text);
+    }
+
+    [Fact]
+    public async Task 初始化应分配会话id且可跨请求复用()
+    {
+        var (_, sessionId) = await PostWithSessionAsync(InitializeJson, sessionId: null);
+        Assert.False(string.IsNullOrWhiteSpace(sessionId));
+
+        // 带会话头调用 tools/list：复用同一会话，工具仍可解析（Scoped 服务按当前请求注入）
+        var (listPayload, echoed) = await PostWithSessionAsync(
+            """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""", sessionId);
+        Assert.Null(echoed);
+
+        var names = listPayload.GetProperty("result").GetProperty("tools").EnumerateArray()
+            .Select(tool => tool.GetProperty("name").GetString())
+            .ToList();
+        Assert.Contains("get_server_time", names);
+
+        var (callPayload, _) = await PostWithSessionAsync(
+            """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_current_user","arguments":{}}}""",
+            sessionId);
+        Assert.Contains("未绑定登录用户",
+            callPayload.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task 未知会话应返回404()
+    {
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = Json("""{"jsonrpc":"2.0","id":9,"method":"tools/list","params":{}}""")
+        };
+        request.Headers.TryAddWithoutValidation(SessionHeader, "not-exists");
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task 删除会话后不可复用()
+    {
+        var (_, sessionId) = await PostWithSessionAsync(InitializeJson, sessionId: null);
+        Assert.NotNull(sessionId);
+
+        using var client = factory.CreateClient();
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, "/mcp");
+        delete.Headers.TryAddWithoutValidation(SessionHeader, sessionId);
+        using var deleteResponse = await client.SendAsync(delete);
+        Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = Json("""{"jsonrpc":"2.0","id":10,"method":"tools/list","params":{}}""")
+        };
+        request.Headers.TryAddWithoutValidation(SessionHeader, sessionId);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
