@@ -86,6 +86,7 @@ public sealed class WarmFlowEngine(
         var task = NewTask(instance, applyNode, definition);
         await runtime.AddTasksAsync([task], ct);
         await runtime.AddUsersAsync([NewUser(task.Id, initiatorId)], ct);
+        await AddBoundaryWaitsAsync(nodes, applyNode, instance, task.Id, ct);
 
         // 分派 → 落实办理人 → 创建（源 InsServiceImpl.start 的 assignment/endCreateListener 两段）
         var planned = new Dictionary<long, List<long>> { [task.Id] = [initiatorId] };
@@ -269,7 +270,7 @@ public sealed class WarmFlowEngine(
         else
         {
             // 并行/包容网关会一次生成多条待办（每个分支一条）
-            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, lastHis, reject, ct);
+            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis, reject, ct);
 
             instance.FlowStatus = reject ? WorkflowStatus.BACK : WorkflowStatus.WAITING;
             instance.NodeType = betweenNodes[0].NodeType;
@@ -491,6 +492,12 @@ public sealed class WarmFlowEngine(
             return false;
         }
 
+        // 边界事件：挂载在待办上的定时/消息事件，触发后按是否中断处理附属待办并走边界分支
+        if (wait.EventType is WorkflowEventType.TIMER_BOUNDARY or WorkflowEventType.MESSAGE_BOUNDARY)
+        {
+            return await FireBoundaryEventAsync(wait, payload, ct);
+        }
+
         var instance = await runtime.GetInstanceAsync(wait.InstanceId ?? 0, ct)
                        ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
         var task = wait.AttachedTaskId is { } attached
@@ -533,23 +540,160 @@ public sealed class WarmFlowEngine(
     }
 
     /// <summary>
-    /// 定时启动事件触发（对应源 <c>InsService.startByTimer</c>）：按等待行定位开始节点 →
-    /// 生成实例与申请节点待办 → 申请节点自动通过（AUTO_PASS，定时启动没有人工申请人）→ 按跳转线生成后续待办。
+    /// 边界事件触发（BPMN boundary event，对应 flow_event_wait 的 TIMER_BOUNDARY/MESSAGE_BOUNDARY）：
+    /// 按 <c>attached_to_node_code</c> 的附属待办定位 → 中断型关闭附属待办并按边界节点 PASS 跳转继续流转；
+    /// 非中断型保留附属待办，并行开出边界分支。同任务上的其它边界等待行由 <see cref="CloseTasksAsync"/> 一并取消。
+    /// </summary>
+    private async Task<bool> FireBoundaryEventAsync(FlowEventWait wait, string? payload, CancellationToken ct)
+    {
+        var instance = await runtime.GetInstanceAsync(wait.InstanceId ?? 0, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        var task = wait.AttachedTaskId is { } attached ? await runtime.GetTaskAsync(attached, ct) : null;
+        if (task is null)
+        {
+            wait.Status = WorkflowEventWaitStatus.DEAD;
+            wait.NextTriggerAt = null;
+            wait.LastError = "边界事件附属待办已不存在";
+            await runtime.UpdateEventWaitAsync(wait, ct);
+            return false;
+        }
+
+        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
+                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
+        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+        var boundaryNode = nodes.FirstOrDefault(node => node.NodeCode == wait.NodeCode)
+                           ?? throw new DomainException($"边界事件节点【{wait.NodeCode}】不存在");
+
+        if (wait.EventType == WorkflowEventType.MESSAGE_BOUNDARY && !string.IsNullOrWhiteSpace(payload))
+        {
+            wait.Payload = payload;
+        }
+
+        var variableMap = WorkflowVariables.ToMap(instance.Variable);
+        var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, boundaryNode.NodeCode, WorkflowSkipType.PASS, null);
+        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap).ToList();
+        var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
+        var targetNode = nextNodes.FirstOrDefault() ?? nextNode;
+        var eventLabel = WorkflowEventNames.EventTypeName(wait.EventType);
+
+        if (IsInterrupting(boundaryNode))
+        {
+            await CloseTasksAsync([task], WorkflowSkipType.PASS, WorkflowTaskStatus.AUTO_PASS, targetNode, "system",
+                $"边界事件[{eventLabel}]触发", instance.Variable, ct);
+        }
+
+        var plan = new NextTaskPlan();
+        if (betweenNodes.Count == 0)
+        {
+            var remaining = await runtime.GetTasksAsync(instance.Id, ct);
+            if (remaining.Count == 0)
+            {
+                var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.END) ?? nextNode;
+                instance.FlowStatus = WorkflowStatus.FINISH;
+                instance.NodeType = endNode.NodeType;
+                instance.NodeCode = endNode.NodeCode;
+                instance.NodeName = endNode.NodeName;
+                await InvalidateRemainingTasksAsync(instance.Id, WorkflowTaskStatus.INVALID, ct);
+            }
+        }
+        else
+        {
+            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false, ct);
+            instance.FlowStatus = WorkflowStatus.WAITING;
+            instance.NodeType = betweenNodes[0].NodeType;
+            instance.NodeCode = betweenNodes[0].NodeCode;
+            instance.NodeName = betweenNodes[0].NodeName;
+        }
+
+        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
+        var desiredApprovers = new Dictionary<long, List<long>>(plan.Approvers);
+        var context = new WorkflowListenerContext
+        {
+            Definition = definition,
+            Instance = instance,
+            Node = boundaryNode,
+            Task = task,
+            NextNodes = betweenNodes,
+            NextTasks = plan.Tasks,
+            Variables = variableMap,
+            Approvers = desiredApprovers,
+            ApplyNodeCode = applyNodeCode,
+            Handler = "system",
+            SkipType = WorkflowSkipType.PASS
+        };
+        await listeners.NotifyAsync(WorkflowListenerTypes.ASSIGNMENT, context, ct);
+        await ApplyApproverOverridesAsync(plan.Approvers, desiredApprovers, plan.CatchEventTasks, ct);
+        EnsureApprovers(plan);
+        await listeners.NotifyAsync(WorkflowListenerTypes.FINISH, context, ct);
+        await DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
+            "system", null, WorkflowSkipType.PASS, ct);
+
+        instance.Variable = WorkflowVariables.Serialize(variableMap);
+        await runtime.UpdateInstanceAsync(instance, ct);
+
+        wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
+        wait.NextTriggerAt = null;
+        wait.Status = WorkflowEventWaitStatus.DEAD;
+        await runtime.UpdateEventWaitAsync(wait, ct);
+
+        await NotifyListenersAsync(instance, ct);
+        return true;
+    }
+
+    /// <summary>为新建待办登记边界事件等待行（<c>attached_to_node_code</c> 指向本节点）</summary>
+    private async Task AddBoundaryWaitsAsync(IReadOnlyList<FlowNode> nodes, FlowNode node, FlowInstance instance,
+        long taskId, CancellationToken ct)
+    {
+        foreach (var boundary in nodes.Where(item => item.AttachedToNodeCode == node.NodeCode))
+        {
+            if (WorkflowNodeEventConfig.Parse(boundary) is not { IsBoundaryEvent: true } config)
+            {
+                continue;
+            }
+
+            await runtime.AddEventWaitAsync(
+                config.ToWait(instance.DefinitionId, instance.Id, boundary.NodeCode, taskId, DateTime.Now), ct);
+        }
+    }
+
+    /// <summary>边界事件是否中断（interrupting 为空默认中断，兼容 Y/N、true/false、1/0）</summary>
+    private static bool IsInterrupting(FlowNode node)
+    {
+        var text = node.Interrupting?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            return true;
+        }
+        if (text.Equals("N", StringComparison.OrdinalIgnoreCase) || text == "0")
+        {
+            return false;
+        }
+        return !bool.TryParse(text, out var flag) || flag;
+    }
+
+    /// <summary>
+    /// 启动事件触发（对应源 <c>InsService.startByTimer</c>，定时启动与消息启动共用）：按等待行定位开始节点 →
+    /// 生成实例与申请节点待办 → 申请节点自动通过（AUTO_PASS，启动事件没有人工申请人）→ 按跳转线生成后续待办。
     /// <para>
-    /// <paramref name="advanceWait"/> 为 true 时由到期扫描驱动，触发后按触发策略推进或终结等待行；
-    /// 为 false 时为运维手动补发，不读写等待行，定时任务的下次触发时间不受影响（源端同为「补发不推进」语义）。
+    /// <paramref name="advanceWait"/> 为 true 时由到期扫描/消息投递驱动：定时启动按触发策略推进或终结等待行，
+    /// 消息启动订阅常驻（只累加触发次数、状态保持 WAITING）；为 false 时为运维手动补发，不读写等待行，
+    /// 定时任务的下次触发时间与消息订阅均不受影响（源端同为「补发不推进」语义）。
     /// </para>
     /// 返回新建实例 id；扫描路径下定义/节点已不可用（等待行被置 DEAD）时返回 null。
     /// </summary>
-    public async Task<long?> TryStartByTimerAsync(long eventWaitId, string? businessId,
+    public async Task<long?> TryStartFromWaitAsync(long eventWaitId, string? businessId,
         IReadOnlyDictionary<string, object?>? extraVariables, bool advanceWait, CancellationToken ct)
     {
         var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
                    ?? throw new DomainException("事件等待记录不存在!");
-        if (wait.EventType != WorkflowEventType.TIMER_START)
+        if (wait.EventType is not (WorkflowEventType.TIMER_START or WorkflowEventType.MESSAGE_START))
         {
-            throw new DomainException($"只有定时启动任务支持手动触发，当前事件类型为 {wait.EventType}");
+            throw new DomainException($"只有启动类事件（定时启动/消息启动）支持触发，当前事件类型为 {wait.EventType}");
         }
+
+        // 消息启动订阅常驻：只累加触发次数；定时启动触发后按策略推进或终结
+        var isMessageStart = wait.EventType == WorkflowEventType.MESSAGE_START;
         if (wait.Status is not (WorkflowEventWaitStatus.WAITING or WorkflowEventWaitStatus.RETRY))
         {
             if (advanceWait)
@@ -597,16 +741,18 @@ public sealed class WarmFlowEngine(
             return null;
         }
 
-        // 定时启动没有登录用户：手动补发取当前用户，定时扫描回退到定义创建人（审核留痕与 ${initiator} 解析都需要）
+        // 启动事件没有登录用户：手动补发取当前用户，扫描/消息投递回退到定义创建人（审核留痕与 ${initiator} 解析都需要）
         var operatorId = currentUser.UserId ?? definition.CreateBy ?? 0;
         if (operatorId <= 0)
         {
-            throw new DomainException("定时启动缺少发起人：请手动补发，或为流程定义保留创建人");
+            throw new DomainException("启动事件缺少发起人：请手动补发，或为流程定义保留创建人");
         }
 
         var plannedAt = wait.NextTriggerAt ?? DateTime.Now;
         var instanceBusinessId = string.IsNullOrWhiteSpace(businessId)
-            ? $"T{wait.Id}_{plannedAt:yyyyMMddHHmmss}"
+            ? isMessageStart
+                ? $"M{wait.Id}_{plannedAt:yyyyMMddHHmmssfff}"
+                : $"T{wait.Id}_{plannedAt:yyyyMMddHHmmss}"
             : businessId.Trim();
 
         var existing = await runtime.GetInstanceByBusinessIdAsync(instanceBusinessId, ct);
@@ -666,12 +812,21 @@ public sealed class WarmFlowEngine(
         {
             wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
             wait.LastError = null;
-            var next = wait.TriggerType is null
-                ? null
-                : WorkflowEventTriggers.ComputeFollowingTrigger(wait.TriggerType, wait.TriggerInterval ?? string.Empty,
-                    plannedAt, wait.RepeatCount.Value, wait.MaxRepeatCount);
-            wait.NextTriggerAt = next;
-            wait.Status = next is null ? WorkflowEventWaitStatus.DEAD : WorkflowEventWaitStatus.WAITING;
+            if (isMessageStart)
+            {
+                // 消息启动是常驻订阅：每次投递都新建实例，等待行保持待触发、无排期时间
+                wait.NextTriggerAt = null;
+                wait.Status = WorkflowEventWaitStatus.WAITING;
+            }
+            else
+            {
+                var next = wait.TriggerType is null
+                    ? null
+                    : WorkflowEventTriggers.ComputeFollowingTrigger(wait.TriggerType, wait.TriggerInterval ?? string.Empty,
+                        plannedAt, wait.RepeatCount.Value, wait.MaxRepeatCount);
+                wait.NextTriggerAt = next;
+                wait.Status = next is null ? WorkflowEventWaitStatus.DEAD : WorkflowEventWaitStatus.WAITING;
+            }
             await runtime.UpdateEventWaitAsync(wait, ct);
         }
 
@@ -772,7 +927,7 @@ public sealed class WarmFlowEngine(
         }
         else
         {
-            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, lastHis: null, reject: false, ct);
+            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false, ct);
 
             instance.FlowStatus = WorkflowStatus.WAITING;
             instance.NodeType = betweenNodes[0].NodeType;
@@ -825,7 +980,8 @@ public sealed class WarmFlowEngine(
     /// 捕获事件节点只落等待行不派办理人；办理人解析失败先留空，留给分派监听器补齐。
     /// </summary>
     private async Task<NextTaskPlan> CreateNextTasksAsync(FlowInstance instance, FlowDefinition definition,
-        IReadOnlyList<FlowNode> betweenNodes, FlowHisTask? lastHis, bool reject, CancellationToken ct)
+        IReadOnlyList<FlowNode> betweenNodes, IReadOnlyList<FlowNode> allNodes, FlowHisTask? lastHis, bool reject,
+        CancellationToken ct)
     {
         var plan = new NextTaskPlan();
         foreach (var node in betweenNodes)
@@ -856,6 +1012,9 @@ public sealed class WarmFlowEngine(
 
             plan.Approvers[newTask.Id] = approvers.ToList();
             await runtime.AddUsersAsync(approvers.Select(id => NewUser(newTask.Id, id)).ToList(), ct);
+
+            // 边界事件：挂载在本节点上的定时/消息边界为这条待办登记等待行
+            await AddBoundaryWaitsAsync(allNodes, node, instance, newTask.Id, ct);
         }
         return plan;
     }
@@ -1276,6 +1435,9 @@ public sealed class WarmFlowEngine(
         var taskIds = tasks.Select(task => task.Id).ToArray();
         await runtime.DeleteUsersAsync(taskIds, ct);
         await runtime.DeleteTasksAsync(taskIds, ct);
+
+        // 待办关闭后挂载其上的边界事件不再生效（已触发的当前行随后由调用方置 DEAD）
+        await runtime.CancelBoundaryWaitsAsync(taskIds, ct);
 
         var hisTasks = tasks.Select(task => new FlowHisTask
         {

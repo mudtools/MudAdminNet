@@ -9,7 +9,8 @@ namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
 /// 流程事件控制器（flow_event_wait）：定时事件由外部调度（Quartz/JobWorker）调用 scan 触发，
-/// 消息事件由业务系统投递 message 唤醒；两者最终都走引擎 <c>FireEventAsync</c> 继续流转。
+/// 消息事件由业务系统投递 message 唤醒实例上的捕获/边界等待，或按事件名匹配消息启动订阅新建实例；
+/// 两者最终都走引擎 <c>FireEventAsync</c> / <c>TryStartFromWaitAsync</c> 继续流转。
 /// </summary>
 [ApiController]
 [OperLog("流程事件")]
@@ -24,7 +25,11 @@ public sealed class FlowEventController(IMediator mediator) : ControllerBase
         [FromQuery] string? eventType, [FromQuery] string? status, [FromQuery] PageQuery page, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowEventWaitPageQuery(page, instanceId, eventType, status), ct));
 
-    /// <summary>投递消息事件（POST /workflow/event/message/{eventName}；返回唤醒的等待条数）</summary>
+    /// <summary>
+    /// 投递消息事件（POST /workflow/event/message/{eventName}；返回触发的实例/等待条数）。
+    /// 指定实例（或已存在的业务 id）时唤醒实例上的消息捕获/边界事件；
+    /// 否则按事件名匹配消息启动订阅并新建实例。
+    /// </summary>
     [HttpPost("message/{eventName}")]
     [RepeatSubmit]
     public async Task<R<int>> Message([FromRoute] string eventName, [FromBody] FlowEventMessageBo body,

@@ -251,10 +251,24 @@ RuoYi.Net/
 > 测试：新增 `WorkflowListenerTests` 6 条（节点/定义派发与参数、未注册路径降级、ext 变量注入参与网关条件、
 > `pass:` 改派并消费、`back:` 改派并保留、监听器下拉），模块测试 181 通过。
 
+> ⑱ 事件模型收口——消息启动与边界事件（本轮）：
+> ① **MESSAGE_START**：发布/激活时开始节点按 `event_name` 生成常驻订阅行（`definition_id + node_code`，无实例、
+> 无 `next_trigger_at`）；`POST /workflow/event/message/{eventName}` 在未指定实例（业务主键也未命中实例）时
+> 按事件名匹配订阅并新建实例（申请节点 `AUTO_PASS`，业务主键 `M{waitId}_{时间}`，可显式指定；同一事件可反复起流程，
+> 订阅行只累加 `repeat_count`）；`POST /workflow/eventWait/trigger` 手动补发同样支持消息启动且不推进订阅行。
+> ② **边界事件**：`TIMER_BOUNDARY`/`MESSAGE_BOUNDARY` 按节点 `attached_to_node_code`，在待办创建时落等待行
+> （定时边界计算排期、消息边界按 `event_name` 匹配）；触发时按 `interrupting`（空默认中断，兼容 Y/N、true/false、1/0）
+> 决定是否关闭附属待办：中断型以 `AUTO_PASS` + `system` 留痕并沿边界节点 PASS 跳转（含网关展开），非中断型保留待办、
+> 并行开出边界分支；同任务其它边界等待行随待办关闭统一置 `CANCELLED`。
+> ③ 结构校验：消息类事件必须有 `eventName`，边界事件必须挂载到流程内其它节点；发布办理人校验跳过所有事件节点
+> （此前定时/消息捕获节点会被误判"未配置办理人"而无法发布）。
+> 测试：`FlowEngineSqliteTests` 新增 5 条（消息启动发布建订阅+按事件名投递+重复投递、手动补发不推进、定时边界中断
+> 附属待办走 escalate、消息边界中断直达结束、正常办结取消边界），`FlowDefinitionRulesTests` 新增 3 条（消息事件缺名、
+> 边界未挂载、事件节点免办理人校验），模块测试 189 通过。
+
 > 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、超时自动审批
 > （源端由应用侧 create 监听器 + 外部调度实现，本端监听器已就位、内置定时审批策略未提供）、
-> `execute/*` 与表单端点（需 `flow_form` 表方案）、边界事件（`TIMER_BOUNDARY`/`MESSAGE_BOUNDARY` 未生成等待行）、
-> 消息启动（`MESSAGE_START` 只识别不建等待行）、顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
+> `execute/*` 与表单端点（需 `flow_form` 表方案）、顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
 > 另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串（pending/pass/back/approval…），
 > 与源端数字键（1/2/9/13）不同，字典已由 `db/seeds/workflow_dict_mysql.sql` 提供。
 

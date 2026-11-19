@@ -99,6 +99,34 @@ public static class FlowDefinitionRules
             throw new DomainException($"[{flowName}]{WorkflowMessages.LOST_START_NODE}");
         }
 
+        // 事件节点校验：消息类必须有事件名；边界事件必须挂载到本流程内的其它节点上
+        // （定时/消息节点不参与办理人校验，事件由扫描或消息投递唤醒）
+        foreach (var node in nodes)
+        {
+            if (string.IsNullOrWhiteSpace(node.EventType))
+            {
+                continue;
+            }
+
+            var eventType = node.EventType.Trim().ToUpperInvariant();
+            var isMessageEvent = eventType is WorkflowEventType.MESSAGE_START or WorkflowEventType.MESSAGE_CATCH
+                or WorkflowEventType.MESSAGE_BOUNDARY;
+            if (isMessageEvent && string.IsNullOrWhiteSpace(node.EventName))
+            {
+                throw new DomainException($"【{node.NodeName}】消息事件必须配置事件名称!");
+            }
+
+            if (eventType is WorkflowEventType.TIMER_BOUNDARY or WorkflowEventType.MESSAGE_BOUNDARY)
+            {
+                if (string.IsNullOrWhiteSpace(node.AttachedToNodeCode)
+                    || !nodeCodes.Contains(node.AttachedToNodeCode)
+                    || string.Equals(node.AttachedToNodeCode, node.NodeCode, StringComparison.Ordinal))
+                {
+                    throw new DomainException($"【{node.NodeName}】边界事件必须挂载到流程内的其它节点上!");
+                }
+            }
+        }
+
         // 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）
         foreach (var (nowNodeCode, group) in skipByNow)
         {
@@ -164,12 +192,14 @@ public static class FlowDefinitionRules
 
     /// <summary>
     /// 发布前办理人检查（源 FlwDefinitionServiceImpl.publish）：中间节点（申请人节点除外）必须配置办理人。
+    /// 定时/消息事件节点（含边界事件）由扫描或消息投递唤醒，不要求办理人。
     /// 返回未配置办理人的节点名称列表。
     /// </summary>
     public static IReadOnlyList<string> FindNodesMissingAssignee(IReadOnlyList<FlowNode> nodes, string applyNodeCode)
         => nodes
             .Where(node => node.NodeType == WorkflowNodeType.BETWEEN
                            && node.NodeCode != applyNodeCode
+                           && string.IsNullOrWhiteSpace(node.EventType)
                            && string.IsNullOrWhiteSpace(node.PermissionFlag))
             .Select(node => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!)
             .ToList();

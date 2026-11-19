@@ -165,7 +165,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
             await repository.UpdatePublishStatusAsync(expired, WorkflowPublishStatus.EXPIRED, ct);
             await repository.UpdatePublishStatusAsync(unused, WorkflowPublishStatus.UNPUBLISHED, ct);
 
-            // 旧版本不再作为发布版本，定时启动等待行同步取消，避免同编码多版本同时被定时拉起
+            // 旧版本不再作为发布版本，启动事件等待行同步取消，避免同编码多版本同时被定时/消息拉起
             foreach (var id in otherIds)
             {
                 await timerStart.CancelAsync(id, ct);
@@ -175,7 +175,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
         definition.IsPublish = WorkflowPublishStatus.PUBLISHED;
         await repository.UpdateAsync(definition, ct);
 
-        // 开始节点配置了定时启动事件时重建等待行（无配置则只做取消）
+        // 开始节点配置了定时/消息启动事件时重建等待行（无配置则只做取消）
         await timerStart.SyncAsync(definition, nodes, ct);
         return true;
     }
@@ -346,7 +346,7 @@ public sealed class ActivateFlowDefinitionCommandHandler(
 
         var updated = await repository.UpdateAsync(definition, ct);
 
-        // 挂起 → 取消定时启动等待行；激活 → 按开始节点配置重建（仅已发布定义会产生等待行）
+        // 挂起 → 取消启动事件等待行；激活 → 按开始节点配置重建（仅已发布定义会产生等待行）
         if (command.Active)
         {
             var nodes = await repository.GetNodesAsync(definition.Id, ct);

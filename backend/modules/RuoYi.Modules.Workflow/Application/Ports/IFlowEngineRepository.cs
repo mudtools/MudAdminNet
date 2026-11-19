@@ -70,18 +70,24 @@ public interface IFlowEngineRepository
     /// <summary>加载等待行</summary>
     Task<FlowEventWait?> GetEventWaitAsync(long id, CancellationToken ct = default);
 
-    /// <summary>到期（next_trigger_at &lt;= now）的定时等待行（TIMER_START/TIMER_CATCH，按触发时间升序）</summary>
+    /// <summary>到期（next_trigger_at &lt;= now）的定时等待行（TIMER_START/TIMER_CATCH/TIMER_BOUNDARY，按触发时间升序）</summary>
     Task<IReadOnlyList<FlowEventWait>> GetDueEventWaitsAsync(DateTime now, int limit, CancellationToken ct = default);
 
-    /// <summary>取消某定义下待触发的定时启动等待行（定义下架/挂起/删除时调用）</summary>
+    /// <summary>取消某定义下待触发的启动事件等待行（TIMER_START/MESSAGE_START；定义下架/挂起/删除时调用）</summary>
     Task<int> CancelStartWaitsAsync(long definitionId, CancellationToken ct = default);
 
     /// <summary>实例下的等待行</summary>
     Task<IReadOnlyList<FlowEventWait>> GetEventWaitsByInstanceAsync(long instanceId, CancellationToken ct = default);
 
-    /// <summary>实例下的消息等待行（按事件名匹配）</summary>
+    /// <summary>实例下的消息等待行（MESSAGE_CATCH/MESSAGE_BOUNDARY，按事件名匹配）</summary>
     Task<IReadOnlyList<FlowEventWait>> GetMessageWaitsAsync(long instanceId, string eventName,
         CancellationToken ct = default);
+
+    /// <summary>按事件名匹配的消息启动等待行（MESSAGE_START，无实例，按定义升序）</summary>
+    Task<IReadOnlyList<FlowEventWait>> GetMessageStartWaitsAsync(string eventName, CancellationToken ct = default);
+
+    /// <summary>取消附属待办上的边界事件等待行（待办关闭后边界事件不再生效）</summary>
+    Task<int> CancelBoundaryWaitsAsync(IReadOnlyCollection<long> attachedTaskIds, CancellationToken ct = default);
 
     /// <summary>更新等待行（状态/触发时间/载荷/错误摘要）</summary>
     Task<bool> UpdateEventWaitAsync(FlowEventWait wait, CancellationToken ct = default);

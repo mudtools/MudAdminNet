@@ -219,7 +219,8 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .Where(a => (a.DelFlag == null || a.DelFlag != "1")
                         && ((a.Status == WorkflowEventWaitStatus.WAITING
                              && (a.EventType == WorkflowEventType.TIMER_CATCH
-                                 || a.EventType == WorkflowEventType.TIMER_START)
+                                 || a.EventType == WorkflowEventType.TIMER_START
+                                 || a.EventType == WorkflowEventType.TIMER_BOUNDARY)
                              && a.NextTriggerAt != null
                              && a.NextTriggerAt <= now)
                             // 失败重试：pending 的 RETRY 行到点后重新参与扫描
@@ -236,7 +237,8 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .Set(a => a.NextTriggerAt, (DateTime?)null)
             .Set(a => a.UpdateTime, DateTime.Now)
             .Where(a => a.DefinitionId == definitionId
-                        && a.EventType == WorkflowEventType.TIMER_START
+                        && (a.EventType == WorkflowEventType.TIMER_START
+                            || a.EventType == WorkflowEventType.MESSAGE_START)
                         && a.Status == WorkflowEventWaitStatus.WAITING
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
@@ -253,11 +255,45 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         => await fsql.Select<FlowEventWait>()
             .Where(a => (a.DelFlag == null || a.DelFlag != "1")
                         && a.InstanceId == instanceId
-                        && a.EventType == WorkflowEventType.MESSAGE_CATCH
+                        && (a.EventType == WorkflowEventType.MESSAGE_CATCH
+                            || a.EventType == WorkflowEventType.MESSAGE_BOUNDARY)
                         && a.EventName == eventName
                         && a.Status == WorkflowEventWaitStatus.WAITING)
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<FlowEventWait>> GetMessageStartWaitsAsync(string eventName,
+        CancellationToken ct = default)
+        => await fsql.Select<FlowEventWait>()
+            .Where(a => (a.DelFlag == null || a.DelFlag != "1")
+                        && a.EventType == WorkflowEventType.MESSAGE_START
+                        && a.EventName == eventName
+                        && a.InstanceId == null
+                        && a.Status == WorkflowEventWaitStatus.WAITING)
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+
+    public async Task<int> CancelBoundaryWaitsAsync(IReadOnlyCollection<long> attachedTaskIds,
+        CancellationToken ct = default)
+    {
+        var idArray = attachedTaskIds as long[] ?? [.. attachedTaskIds];
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        return await fsql.Update<FlowEventWait>()
+            .Set(a => a.Status, WorkflowEventWaitStatus.CANCELLED)
+            .Set(a => a.NextTriggerAt, (DateTime?)null)
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => a.AttachedTaskId != null
+                        && idArray.Contains(a.AttachedTaskId.Value)
+                        && (a.EventType == WorkflowEventType.TIMER_BOUNDARY
+                            || a.EventType == WorkflowEventType.MESSAGE_BOUNDARY)
+                        && a.Status == WorkflowEventWaitStatus.WAITING
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
+    }
 
     public async Task<bool> UpdateEventWaitAsync(FlowEventWait wait, CancellationToken ct = default)
     {

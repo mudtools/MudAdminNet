@@ -23,6 +23,14 @@ public sealed record WorkflowNodeEventConfig(
     /// <summary>是否为启动事件（开始节点上配置：定时启动 / 消息启动）</summary>
     public bool IsStartEvent => EventType is WorkflowEventType.TIMER_START or WorkflowEventType.MESSAGE_START;
 
+    /// <summary>是否为边界事件（挂载在普通节点上：定时边界 / 消息边界）</summary>
+    public bool IsBoundaryEvent => EventType is WorkflowEventType.TIMER_BOUNDARY or WorkflowEventType.MESSAGE_BOUNDARY;
+
+    /// <summary>是否为消息类事件（消息启动/消息捕获/消息边界，按 event_name 投递）</summary>
+    public bool IsMessageEvent
+        => EventType is WorkflowEventType.MESSAGE_START or WorkflowEventType.MESSAGE_CATCH
+            or WorkflowEventType.MESSAGE_BOUNDARY;
+
     /// <summary>解析节点事件配置；普通审批节点返回 null</summary>
     public static WorkflowNodeEventConfig? Parse(FlowNode node)
     {
@@ -46,6 +54,11 @@ public sealed record WorkflowNodeEventConfig(
     public FlowEventWait ToWait(long definitionId, long instanceId, string nodeCode, long attachedTaskId,
         DateTime baseline, string? payload = null)
     {
+        if (IsMessageEvent && string.IsNullOrWhiteSpace(EventName))
+        {
+            throw new DomainException($"事件节点【{nodeCode}】配置了消息事件{EventType}但未填写事件名称(eventName)");
+        }
+
         var wait = new FlowEventWait
         {
             DefinitionId = definitionId,
@@ -64,7 +77,7 @@ public sealed record WorkflowNodeEventConfig(
             CreateTime = DateTime.Now
         };
 
-        if (EventType == WorkflowEventType.TIMER_CATCH)
+        if (EventType is WorkflowEventType.TIMER_CATCH or WorkflowEventType.TIMER_BOUNDARY)
         {
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline, MaxRepeat);
             wait.MaxRepeatCount = WorkflowEventTriggers.ParseFixedRepeatCount(TriggerInterval, MaxRepeat);
@@ -73,15 +86,43 @@ public sealed record WorkflowNodeEventConfig(
     }
 
     /// <summary>
-    /// 按节点配置生成**定时启动**等待行（对应源 warm-flow TIMER_START：definition_id + node_code 定位，无实例）。
-    /// 触发策略与间隔缺失时直接拒绝：静默生成无触发时间的等待行会让定时流程永不启动。
+    /// 按节点配置生成**启动事件**等待行（对应源 warm-flow TIMER_START / MESSAGE_START：
+    /// definition_id + node_code 定位，无实例）。
+    /// 定时启动必须有触发策略与间隔（静默生成无触发时间的等待行会让定时流程永不启动）；
+    /// 消息启动必须配置事件名称（投递方按 event_name 匹配），触发时间恒为空（订阅常驻）。
     /// </summary>
     public FlowEventWait ToStartWait(long definitionId, string nodeCode, DateTime baseline)
     {
-        if (EventType != WorkflowEventType.TIMER_START)
+        if (!IsStartEvent)
         {
-            throw new DomainException($"事件类型[{EventType}]不是定时启动事件，无法生成启动等待行");
+            throw new DomainException($"事件类型[{EventType}]不是启动事件，无法生成启动等待行");
         }
+
+        if (EventType == WorkflowEventType.MESSAGE_START)
+        {
+            if (string.IsNullOrWhiteSpace(EventName))
+            {
+                throw new DomainException($"事件节点【{nodeCode}】配置了消息启动事件但未填写事件名称(eventName)");
+            }
+
+            return new FlowEventWait
+            {
+                DefinitionId = definitionId,
+                InstanceId = null,
+                NodeCode = nodeCode,
+                EventType = EventType,
+                EventName = EventName,
+                AttachedTaskId = null,
+                TriggerType = TriggerType,
+                TriggerInterval = TriggerInterval,
+                NextTriggerAt = null,
+                Timezone = Timezone,
+                RepeatCount = 0,
+                Status = WorkflowEventWaitStatus.WAITING,
+                CreateTime = DateTime.Now
+            };
+        }
+
         if (string.IsNullOrWhiteSpace(TriggerType) || string.IsNullOrWhiteSpace(TriggerInterval))
         {
             throw new DomainException("定时启动事件必须配置触发策略(eventTriggerType)与触发间隔(eventTriggerInterval)");

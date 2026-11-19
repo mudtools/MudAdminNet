@@ -243,6 +243,68 @@ public class FlowDefinitionRulesTests
     }
 
     [Fact]
+    public void 结构校验_消息事件缺少事件名应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "msg", NodeName = "消息等待", EventType = WorkflowEventType.MESSAGE_CATCH },
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip> { Skip("start", "msg"), Skip("msg", "end") };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("消息事件必须配置事件名称", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_边界事件未挂载节点应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "audit", "审批"),
+            new()
+            {
+                NodeType = WorkflowNodeType.BETWEEN, NodeCode = "timer_bd", NodeName = "边界",
+                EventType = WorkflowEventType.TIMER_BOUNDARY, AttachedToNodeCode = "missing"
+            },
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "audit"), Skip("audit", "end"), Skip("timer_bd", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("边界事件必须挂载到流程内的其它节点上", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_事件节点与边界节点应通过且不要求办理人()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人"),
+            Node(WorkflowNodeType.BETWEEN, "audit", "审批", "101"),
+            new()
+            {
+                NodeType = WorkflowNodeType.BETWEEN, NodeCode = "timer_bd", NodeName = "超时边界",
+                EventType = WorkflowEventType.TIMER_BOUNDARY, AttachedToNodeCode = "audit"
+            },
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"), Skip("apply", "audit"), Skip("audit", "end"), Skip("timer_bd", "end")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+        Assert.Empty(FlowDefinitionRules.FindNodesMissingAssignee(nodes, "apply"));
+    }
+
+    [Fact]
     public void 版本计算_空历史应为初始版本()
         => Assert.Equal("1", FlowDefinitionRules.NextVersion([]));
 

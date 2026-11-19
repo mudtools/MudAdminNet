@@ -203,6 +203,81 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 71, DefinitionId = 3, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 72, DefinitionId = 3, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
         }).ExecuteAffrows();
+
+        // 消息启动流程（未发布，由发布用例驱动）：start(MESSAGE_START leave.submitted) → apply → approve(107) → end
+        raw.Insert(new FlowDefinition
+        {
+            Id = 4,
+            FlowCode = "demo_message_start",
+            FlowName = "消息启动流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new()
+            {
+                Id = 80, DefinitionId = 4, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始",
+                EventType = WorkflowEventType.MESSAGE_START, EventName = "leave.submitted",
+                Ext = "[{\"code\":\"VariablesEnum\",\"value\":\"leaveType=annual\"}]"
+            },
+            new() { Id = 81, DefinitionId = 4, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 82, DefinitionId = 4, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "消息审批", PermissionFlag = "107", NodeRatio = "0" },
+            new() { Id = 83, DefinitionId = 4, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 90, DefinitionId = 4, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 91, DefinitionId = 4, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 92, DefinitionId = 4, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
+
+        // 边界事件流程（未发布）：start → apply → review(108) → end
+        //   review 上挂定时边界 timer_bd（AFTER PT10M）→ escalate(109) → end
+        //   review 上挂消息边界 msg_bd（review.cancelled）→ end
+        raw.Insert(new FlowDefinition
+        {
+            Id = 5,
+            FlowCode = "demo_boundary",
+            FlowName = "边界事件流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new() { Id = 100, DefinitionId = 5, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 101, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 102, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "review", NodeName = "主管审批", PermissionFlag = "108", NodeRatio = "0" },
+            new() { Id = 103, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "escalate", NodeName = "升级审批", PermissionFlag = "109", NodeRatio = "0" },
+            new()
+            {
+                Id = 104, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "timer_bd", NodeName = "超时边界",
+                NodeRatio = "0", EventType = WorkflowEventType.TIMER_BOUNDARY, AttachedToNodeCode = "review",
+                Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"AFTER\"},{\"code\":\"eventTriggerInterval\",\"value\":\"PT10M\"}]"
+            },
+            new()
+            {
+                Id = 105, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "msg_bd", NodeName = "撤回边界",
+                NodeRatio = "0", EventType = WorkflowEventType.MESSAGE_BOUNDARY, EventName = "review.cancelled",
+                AttachedToNodeCode = "review"
+            },
+            new() { Id = 106, DefinitionId = 5, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 110, DefinitionId = 5, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 111, DefinitionId = 5, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "review", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 112, DefinitionId = 5, NowNodeCode = "review", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 113, DefinitionId = 5, NowNodeCode = "timer_bd", NowNodeType = 1, NextNodeCode = "escalate", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 114, DefinitionId = 5, NowNodeCode = "escalate", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 115, DefinitionId = 5, NowNodeCode = "msg_bd", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
     }
 
     [Fact]
@@ -909,6 +984,271 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         // 运行中实例不属于「历史实例」，删除请求应返回 false 且实例保留
         Assert.False(await handler.Handle(new DeleteHistoryFlowInstancesCommand([runningId]), default));
         Assert.NotNull(await InstanceAsync(fsql, runningId));
+    }
+
+    [Fact]
+    public async Task 消息启动_发布生成订阅行且按事件名投递创建实例()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var deliver = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<DeliverEventMessageCommand, int>>();
+
+        // 发布 → 开始节点 MESSAGE_START 生成常驻订阅行（无实例、无排期时间）
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(4), default));
+        var wait = Assert.Single(await fsql.Select<FlowEventWait>()
+            .Where(a => a.DefinitionId == 4 && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal(WorkflowEventType.MESSAGE_START, wait.EventType);
+        Assert.Equal("leave.submitted", wait.EventName);
+        Assert.Equal("start", wait.NodeCode);
+        Assert.Null(wait.InstanceId);
+        Assert.Null(wait.NextTriggerAt);
+        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
+
+        // 按事件名投递（不指定实例/业务主键）→ 新建实例，申请节点自动通过
+        _currentUser.LoginUser = User(Initiator);
+        var fired = await deliver.Handle(new DeliverEventMessageCommand("leave.submitted",
+            new FlowEventMessageBo { Payload = "{\"leaveId\":1}" }), default);
+        Assert.Equal(1, fired);
+
+        var instance = await fsql.Select<FlowInstance>()
+            .Where(a => a.DefinitionId == 4 && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync();
+        Assert.NotNull(instance);
+        Assert.StartsWith($"M{wait.Id}_", instance!.BusinessId);
+        Assert.Equal(WorkflowStatus.WAITING, instance.FlowStatus);
+        Assert.Equal("approve", instance.NodeCode);
+        Assert.Equal(Initiator, instance.CreateBy);
+
+        var applyHis = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal("apply", applyHis.NodeCode);
+        Assert.Equal(WorkflowTaskStatus.AUTO_PASS, applyHis.FlowStatus);
+        Assert.Equal("system", applyHis.Approver);
+
+        var approveTask = await SingleTaskAsync(fsql, instance.Id, "approve");
+        var users = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync();
+        Assert.Equal(["107"], users.Select(user => user.ProcessedBy));
+
+        // 订阅行常驻：已触发 1 次仍待触发，载荷留档
+        var afterFirst = await repository.GetEventWaitAsync(wait.Id, default);
+        Assert.Equal(WorkflowEventWaitStatus.WAITING, afterFirst!.Status);
+        Assert.Equal(1, afterFirst.RepeatCount);
+        Assert.Equal("{\"leaveId\":1}", afterFirst.Payload);
+        Assert.Null(afterFirst.NextTriggerAt);
+
+        // 同一事件再次投递并指定业务主键 → 再建一个实例（同事件可反复起流程）
+        Assert.Equal(1, await deliver.Handle(new DeliverEventMessageCommand("leave.submitted",
+            new FlowEventMessageBo { BusinessId = "msg-2" }), default));
+        var second = await fsql.Select<FlowInstance>()
+            .Where(a => a.BusinessId == "msg-2" && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync();
+        Assert.Equal("approve", second!.NodeCode);
+        await SingleTaskAsync(fsql, second.Id, "approve");
+    }
+
+    [Fact]
+    public async Task 消息启动_手动补发不推进订阅行()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var trigger = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<TriggerTimerStartCommand, long>>();
+
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(4), default));
+        var wait = Assert.Single(await fsql.Select<FlowEventWait>()
+            .Where(a => a.DefinitionId == 4 && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await trigger.Handle(new TriggerTimerStartCommand(new FlowTimerTriggerBo
+        {
+            WaitId = wait.Id,
+            BusinessId = "msg-manual"
+        }), default);
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal("msg-manual", instance!.BusinessId);
+        Assert.Equal("approve", instance.NodeCode);
+        await SingleTaskAsync(fsql, instanceId, "approve");
+
+        // 补发不读写订阅行：触发次数与状态保持原样
+        var unchanged = await repository.GetEventWaitAsync(wait.Id, default);
+        Assert.Equal(WorkflowEventWaitStatus.WAITING, unchanged!.Status);
+        Assert.Equal(0, unchanged.RepeatCount);
+        Assert.Null(unchanged.NextTriggerAt);
+    }
+
+    [Fact]
+    public async Task 边界事件_定时边界触发应中断附属待办并走边界分支()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(5), default));
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_boundary", BusinessId = "9201"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+        }, default);
+        var reviewTask = await SingleTaskAsync(fsql, instanceId, "review");
+
+        // 进入 review 时按 attached_to_node_code 生成定时/消息两条边界等待行
+        var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
+        Assert.Equal(2, waits.Count);
+        var timerWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.TIMER_BOUNDARY);
+        Assert.Equal("timer_bd", timerWait.NodeCode);
+        Assert.Equal(reviewTask.Id, timerWait.AttachedTaskId);
+        Assert.NotNull(timerWait.NextTriggerAt);
+        var msgWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.MESSAGE_BOUNDARY);
+        Assert.Equal("review.cancelled", msgWait.EventName);
+        Assert.Equal(reviewTask.Id, msgWait.AttachedTaskId);
+
+        // 定时到点 → 中断 review 待办，按边界节点跳到 escalate
+        timerWait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        Assert.True(await repository.UpdateEventWaitAsync(timerWait, default));
+        var scanner = new ScanEventTimersCommandHandler(repository, engine);
+        Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
+
+        Assert.Empty(await fsql.Select<FlowTask>()
+            .Where(a => a.InstanceId == instanceId && a.NodeCode == "review"
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        var escalateTask = await SingleTaskAsync(fsql, instanceId, "escalate");
+        var escalateUsers = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == escalateTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync();
+        Assert.Equal(["109"], escalateUsers.Select(user => user.ProcessedBy));
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal(WorkflowStatus.WAITING, instance!.FlowStatus);
+        Assert.Equal("escalate", instance.NodeCode);
+
+        var reviewHis = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == reviewTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal(WorkflowTaskStatus.AUTO_PASS, reviewHis.FlowStatus);
+        Assert.Equal("system", reviewHis.Approver);
+        Assert.Equal("escalate", reviewHis.TargetNodeCode);
+
+        // 已触发的定时边界终结；同任务上的消息边界随待办关闭一并取消
+        Assert.Equal(WorkflowEventWaitStatus.DEAD,
+            (await repository.GetEventWaitAsync(timerWait.Id, default))!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.CANCELLED,
+            (await repository.GetEventWaitAsync(msgWait.Id, default))!.Status);
+    }
+
+    [Fact]
+    public async Task 边界事件_消息边界触发应中断附属待办并结束流程()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var deliver = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<DeliverEventMessageCommand, int>>();
+
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(5), default));
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_boundary", BusinessId = "9202"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+        }, default);
+        var reviewTask = await SingleTaskAsync(fsql, instanceId, "review");
+
+        // 按实例投递消息 → 消息边界中断 review，边界节点直连结束节点
+        Assert.Equal(1, await deliver.Handle(new DeliverEventMessageCommand("review.cancelled",
+            new FlowEventMessageBo { InstanceId = instanceId }), default));
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal(WorkflowStatus.FINISH, instance!.FlowStatus);
+        Assert.Equal("end", instance.NodeCode);
+        Assert.Empty(await fsql.Select<FlowTask>()
+            .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+
+        var reviewHis = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == reviewTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal("end", reviewHis.TargetNodeCode);
+
+        var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
+        var timerWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.TIMER_BOUNDARY);
+        Assert.Equal(WorkflowEventWaitStatus.CANCELLED, timerWait.Status);
+        var msgWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.MESSAGE_BOUNDARY
+                                                        && wait.Status == WorkflowEventWaitStatus.DEAD);
+        Assert.Equal(instanceId, msgWait.InstanceId);
+    }
+
+    [Fact]
+    public async Task 边界事件_附属待办正常办结后边界等待行应取消()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(5), default));
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_boundary", BusinessId = "9203"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+        }, default);
+        var reviewTask = await SingleTaskAsync(fsql, instanceId, "review");
+
+        // 正常通过 review → 边界等待行取消，不走 escalate
+        _currentUser.LoginUser = User(108);
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = reviewTask.Id, SkipType = WorkflowSkipType.PASS, Message = "同意"
+        }, default);
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal(WorkflowStatus.FINISH, instance!.FlowStatus);
+        Assert.Empty(await fsql.Select<FlowTask>()
+            .Where(a => a.InstanceId == instanceId && a.NodeCode == "escalate"
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+
+        var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
+        Assert.Equal(2, waits.Count);
+        Assert.All(waits, wait => Assert.Equal(WorkflowEventWaitStatus.CANCELLED, wait.Status));
     }
 
     private static LoginUser User(long userId) => new() { UserId = userId, Username = $"u{userId}", Nickname = $"用户{userId}" };
