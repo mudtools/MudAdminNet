@@ -346,6 +346,24 @@ RuoYi.Net/
 > 测试：`FlowEngineSqliteTests` 新增 3 条（发起命令返回实例+待办、办理时指定办理人/抄送/附件/站内信/变量不残留、
 > 操作命令按路由转办与未知类型拒绝），模块测试 221 通过。
 
+> ㉔ P3 集成能力收尾（本轮，销项 MQTT / ip2region）：
+> ① **IP 归属地**：新增 `IIpLocationService`（`Infrastructure/Integration/IpLocation`），移植源 `AddressUtils.getRealAddressByIP`
+> 与 `RegionUtils.getRegion`——HTML 标签清洗、非 IPv4/IPv6 → `XX XX`、内网（10/8、172.16/12、192.168/16、127/8、
+> 169.254/16、100.64/10 与 IPv6 通配/环回/链路本地/站点本地）→ `内网IP`、公网查 xdb 且把结果中的 `0` 占位替换为 `未知`；
+> xdb 延迟加载，缺失/损坏只告警一次并降级"未知"，不阻断启动与登录。数据文件与源端同源
+> （`ruoyi-admin/src/main/resources/ip2region_v4.xdb` → `RuoYi.Api/ip2region_v4.xdb`，随输出目录发布），
+> 配置节 `Ip2Region:Enabled/XdbPath/CachePolicy`；`LoginUserBuilder` 按源 `LoginHelper.fillRequestContext` 回填
+> `Ipaddr/LoginLocation/Browser/Os`，登录/操作日志消费者在 location 为空时按 IP 兜底
+> （源 `SysLoginInfoServiceImpl` / `SysOperLogServiceImpl`）。
+> ② **MQTT**：新增契约端口 `IMqttPublisher`（`Contracts/Mqtt`）与 `MqttConnection`
+> （`Infrastructure/Integration/Mqtt`，MQTTnet 5 客户端 + `IHostedService`）：启动按 `Mqtt` 配置连接 broker 并订阅
+> （QoS 0/1/2、`+`/`#` 通配），收到消息按源 `MqttController` 语义记录 topic+payload，断线按固定间隔自动重连，
+> 未启用（默认）不建立连接；新增 `GET /demo/mqtt/send`（源 `MqttController` 同路由，向 `/test/client` 发布"测试测试"，
+> 未启用/未连接返回 false）。订阅主题与源端 `@MqttClientSubscribe` 对齐：`/test/#`(QoS0)、`/qos1/#`(QoS1)、
+> `/sys/+/+/thing/sub/register`、`/test/json`。
+> 测试：新增 `IntegrationCapabilityTests` 24 条（内网/非法/HTML 清洗/`0` 占位替换/查询异常与缺库降级；
+> MQTT 未启用不建连、启用未连接发布返回 false、订阅默认 QoS），UnitTests 283 通过。
+
 
 ### 3.2 Mediator 使用约定
 

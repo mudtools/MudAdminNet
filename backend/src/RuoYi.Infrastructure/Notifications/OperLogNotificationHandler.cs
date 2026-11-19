@@ -4,6 +4,7 @@ using Mediator;
 
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Domain.System;
+using RuoYi.Infrastructure.Integration.IpLocation;
 
 namespace RuoYi.Infrastructure.Notifications;
 
@@ -12,10 +13,18 @@ namespace RuoYi.Infrastructure.Notifications;
 /// 由表示层操作日志中间件在响应完成后发布；本 Handler 只负责持久化，不参与请求结果。
 /// 幂等由 <c>IdempotentNotificationPublisher</c> 统一处理（按 message_id + handler 去重）。
 /// </summary>
-public sealed class OperLogNotificationHandler(IFreeSql fsql) : INotificationHandler<OperLogEvent>
+public sealed class OperLogNotificationHandler(IFreeSql fsql, IIpLocationService ipLocation)
+    : INotificationHandler<OperLogEvent>
 {
     public async ValueTask Handle(OperLogEvent notification, CancellationToken cancellationToken)
     {
+        // 源 SysOperLogServiceImpl：落库前按操作 IP 补全归属地
+        var operLocation = notification.OperLocation;
+        if (string.IsNullOrEmpty(operLocation) && !string.IsNullOrEmpty(notification.OperIp))
+        {
+            operLocation = ipLocation.Resolve(notification.OperIp);
+        }
+
         await fsql.Insert(new SysOperLog
         {
             Title = notification.Title,
@@ -33,7 +42,7 @@ public sealed class OperLogNotificationHandler(IFreeSql fsql) : INotificationHan
             Os = notification.Os,
             OperUrl = notification.OperUrl,
             OperIp = notification.OperIp,
-            OperLocation = notification.OperLocation,
+            OperLocation = operLocation,
             OperParam = notification.OperParam,
             JsonResult = notification.JsonResult,
             Status = notification.Status,

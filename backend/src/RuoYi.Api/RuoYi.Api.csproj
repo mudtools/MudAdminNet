@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- IP 归属地离线库（与源端 ruoyi-admin/resources/ip2region_v4.xdb 同源；随宿主输出目录发布） -->
+    <Content Include="ip2region_v4.xdb" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- CQRS 源生成器：仅宿主安装，输出私有 -->
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
     <!-- API 文档：内建 OpenAPI + Scalar -->

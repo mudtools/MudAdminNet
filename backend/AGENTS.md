@@ -14,6 +14,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 | 认证 | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希） |
 | 调度 | Quartz.NET（Api 管理端 / JobWorker 执行端双宿主） |
 | 推送 | SSE + Redis Pub/Sub（跨节点广播） |
+| 集成 | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库） |
 | 校验 | FluentValidation（用例级管道） |
 | 网关 | YARP 绞杀者分流（渐进迁移 Java 存量） |
 | 日志 | Serilog |
@@ -142,6 +143,13 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
 - 实现分层：Infrastructure `RedisPubSub`（主题总线）→ `SysMessageService`（落库 + 回填 MessageId + 广播）→
   Api `SseSessionManager`（宿主持有 SSE 会话，端点 `/resource/message`，token 走 Query）；`NullPushSessionManager` 兜底非 Web 宿主。
 - 会话语义：按 (userId, token) 登记；同 token 重连踢旧连接；主题 `global:message` 跨节点广播，UserIds 为空即全员。
+
+### 集成能力（IP 归属地 / MQTT）
+- IP 归属地：`IIpLocationService`（Infrastructure/Integration/IpLocation）移植源 `AddressUtils` + `RegionUtils`（内网/非法分类、
+  xdb 查询、`0` 占位替换）；xdb 与源端同源（`RuoYi.Api/ip2region_v4.xdb`，随输出目录发布），缺失/损坏只降级"未知"。
+  配置节 `Ip2Region`；`LoginUserBuilder` 回填 `Ipaddr/LoginLocation/Browser/Os`，登录/操作日志消费者在 location 为空时按 IP 兜底。
+- MQTT：跨模块只能注入 `IMqttPublisher`（Contracts/Mqtt）；连接/订阅由 Infrastructure `MqttConnection`（MQTTnet 5，`IHostedService`）
+  按配置节 `Mqtt` 维护，**默认 Enabled=false**，断线自动重连；禁止业务侧自行 new 客户端。
 
 ### API 接口加解密
 - `[ApiEncrypt]`（SharedKernel.Web 纯 BCL 标记），悬挂在 `UseApiCrypto()` 中间件上，判定依赖 `GetEndpoint()`（故路由必须显式提前）。
