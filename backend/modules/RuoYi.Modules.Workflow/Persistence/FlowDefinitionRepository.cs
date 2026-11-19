@@ -1,4 +1,3 @@
-using RuoYi.Infrastructure.Persistence;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 
@@ -178,6 +177,6 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql) : IFlowDefinitionRep
     }
 
     /// <summary>引擎表统一"未删除"过滤（del_flag 为 NULL 的历史数据按存在处理）</summary>
-    private ISelect<T> Alive<T>() where T : WarmFlowEntity
+    private ISelect<T> Alive<T>() where T : LogicalDeleteEntity
         => fsql.Select<T>().Where(a => a.DelFlag == null || a.DelFlag != "1");
 }

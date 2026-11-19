@@ -2,9 +2,8 @@ namespace RuoYi.Modules.Workflow.Domain;
 
 /// <summary>
 /// 待办任务（flow_task，warm-flow 核心表）：运行中的审批任务，办理完成即迁出（历史记录落 flow_his_task）。
-/// 表无 create_dept 列，故继承 <see cref="WarmFlowEntity"/>。
 /// </summary>
-public class FlowTask : WarmFlowEntity
+public class FlowTask : LogicalDeleteEntity
 {
     /// <summary>主键id</summary>
     public long Id { get; set; }
@@ -38,7 +37,7 @@ public class FlowTask : WarmFlowEntity
 /// 流程用户（flow_user，warm-flow 核心表）：任务办理人/转办人/委托人/抄送人。
 /// associated 关联 flow_task.id（抄送人关联 flow_his_task.id）；type 见 <see cref="WorkflowUserType"/>。
 /// </summary>
-public class FlowUser : WarmFlowEntity
+public class FlowUser : LogicalDeleteEntity
 {
     /// <summary>主键id</summary>
     public long Id { get; set; }
