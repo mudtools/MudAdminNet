@@ -7,7 +7,7 @@ namespace RuoYi.Modules.Workflow.Domain;
 /// （源端 <c>saveContent</c> 的 FORM_ALREADY_PUBLISH 断言）。
 /// 表由本仓库 <c>db/warm-flow/flow_form_mysql.sql</c> 提供（warm-flow 上游标注为开发中的扩展表）。
 /// </summary>
-public class FlowForm : WarmFlowEntity, IAggregateRoot
+public class FlowForm : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>表单类型：内置表单（form_content）</summary>
     public const int TYPE_INTERNAL = 0;
