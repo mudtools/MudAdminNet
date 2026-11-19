@@ -46,7 +46,7 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
         });
 
-        // 流程表单：warm-flow 扩展表（上游 SQL 标注开发中），列定义见 db/warm-flow/flow_form_mysql.sql
+        // 流程表单：warm-flow 扩展表（上游 SQL 标注开发中），表结构由本映射经 CodeFirst 自动同步创建
         EntityMappings.Map<FlowForm>(fsql, "flow_form", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
@@ -155,6 +155,8 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
 
             a.Index("idx_flow_event_wait_status_next", "status");
             a.Index("idx_flow_event_wait_instance", "instance_id");
+            // 到期扫描 + 过期租约回收按 (status, lock_until) 过滤，单列 status 选择性不足
+            a.Index("idx_flow_event_wait_status_lock", "status,lock_until");
         });
 
         EntityMappings.Map<FlowSkip>(fsql, "flow_skip", ["DomainEvents"], a =>
@@ -253,6 +255,8 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
 
             a.Index("idx_flow_task_instance", "instance_id");
+            // 按 (instance_id, node_code) 定位节点待办（事件唤醒、汇聚判定）
+            a.Index("idx_flow_task_instance_node", "instance_id,node_code");
         });
 
         EntityMappings.Map<FlowUser>(fsql, "flow_user", ["DomainEvents"], a =>

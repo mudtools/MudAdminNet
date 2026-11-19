@@ -5,7 +5,7 @@ namespace RuoYi.Modules.Workflow.Domain;
 /// 语义：<c>form_type=0</c> 内置表单（内容存 <see cref="FormContent"/>）、<c>form_type=1</c> 外挂表单（地址存
 /// <see cref="FormPath"/>）；<c>is_publish=1</c> 才出现在设计器"已发布表单"下拉；已发布表单不允许直接改内容
 /// （源端 <c>saveContent</c> 的 FORM_ALREADY_PUBLISH 断言）。
-/// 表由本仓库 <c>db/warm-flow/flow_form_mysql.sql</c> 提供（warm-flow 上游标注为开发中的扩展表）。
+/// 表由 FreeSql CodeFirst 按显式映射自动同步创建（warm-flow 上游标注为开发中的扩展表）。
 /// </summary>
 public class FlowForm : LogicalDeleteEntity, IAggregateRoot
 {

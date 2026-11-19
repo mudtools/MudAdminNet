@@ -10,7 +10,7 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 的 **.NET 10 + 
 | 领域 | 选型 |
 |---|---|
 | 后端运行时 | C# / .NET 10 |
-| ORM | FreeSql（显式实体映射，不自动建表） |
+| ORM | FreeSql（显式实体映射，CodeFirst 自动同步表结构） |
 | CQRS / 事件 | Mediator 源生成器 |
 | 缓存 | Redis + HybridCache |
 | 认证 | JWT + Redis 会话 + BCrypt |
@@ -53,8 +53,8 @@ RuoYiPlusNet/
 - 可选：Docker Desktop（用于 Aspire 一键拉起依赖、运行全量集成测试）
 - 可选：RabbitMQ（调度广播 / 消息队列场景）
 
-> 数据库结构以源 MySQL 为准。仓库 `db/` 仅包含 Quartz 建表脚本与调度菜单种子，且 FreeSql 配置为
-> `UseAutoSyncStructure(false)`，不会自动建表或迁移。
+> 数据库结构由 FreeSql CodeFirst 按显式实体映射自动同步（`UseAutoSyncStructure(true)`，DDL 由各数据库 Provider 生成）。
+> 仓库 `db/` 仅保留 Quartz 建表脚本、调度菜单种子与工作流种子数据，不再维护手写业务建表脚本。
 
 ## 快速开始
 

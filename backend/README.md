@@ -11,7 +11,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 | 领域 | 选型 |
 |---|---|
 | 语言 / 运行时 | C# / .NET 10 |
-| ORM | FreeSql（显式实体映射，`UseAutoSyncStructure(false)` 不自动建表） |
+| ORM | FreeSql（显式实体映射，`UseAutoSyncStructure(true)` 自动同步表结构） |
 | CQRS / 事件 | Mediator（源生成器自动发现 Handler） |
 | 缓存 / 分布式 | Redis（SE.Redis）+ HybridCache 二级缓存 |
 | 认证 | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希） |
@@ -59,8 +59,8 @@ SharedKernel
 - 可选：Docker Desktop（Aspire 编排依赖 / 全量集成测试）
 - 可选：RabbitMQ（调度广播与消息队列）
 
-> 仓库 `../db/` 仅包含 Quartz 多方言建表脚本与调度菜单种子，**没有完整业务建表脚本**；
-> 库结构以源 MySQL 为准，FreeSql 不会自动建表或迁移。
+> 仓库 `../db/` 仅包含 Quartz 多方言建表脚本与调度菜单种子，**没有业务建表脚本**；
+> 业务表结构由 FreeSql CodeFirst 按显式实体映射自动同步（`UseAutoSyncStructure(true)`，DDL 由各数据库 Provider 生成）。
 
 ## 构建与运行
 

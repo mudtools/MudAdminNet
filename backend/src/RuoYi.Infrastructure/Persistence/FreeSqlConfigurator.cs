@@ -17,6 +17,8 @@ namespace RuoYi.Infrastructure.Persistence;
 /// + del_flag 全局过滤器 + 审计自动填充（Aop.AuditValue）+ 雪花主键 + postBuild 钩子（加密 AOP）。
 /// 说明：不再使用 UseNameConvert 的隐式蛇形转换——命名完全由映射声明，避免"约定推断"造成的
 /// 表/列错配在运行期才暴露。Aop/GlobalFilter/CodeFirst 经代理透传原始实例，横切不受事务环境影响。
+/// Schema 由 **FreeSql CodeFirst 自动同步**（UseAutoSyncStructure(true)）：表/列/类型/索引均以
+/// <see cref="EntityMappings"/> 的显式映射为准，由各数据库 Provider 生成方言 DDL，不再维护手写建表脚本。
 /// </summary>
 public static class FreeSqlConfigurator
 {
@@ -47,8 +49,8 @@ public static class FreeSqlConfigurator
 
             var fsql = new FreeSqlBuilder()
                 .UseConnectionString(dataType, options.ConnectionString)
-                // DbFirst：既有 Schema 原样保留，禁止自动建表/改表
-                .UseAutoSyncStructure(false)
+                // CodeFirst：按显式映射自动同步表/列/索引，DDL 由各数据库 Provider 生成（多库统一）
+                .UseAutoSyncStructure(options.AutoSyncStructure)
                 .UseNoneCommandParameter(true)
                 .Build();
 

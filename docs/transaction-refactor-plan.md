@@ -137,7 +137,7 @@ public sealed class TestDemoRepository(
 3. **keyed 原始实例白名单**：`[FromKeyedServices(FreeSqlRawKey)]` 仅允许白名单内类型使用（当前为空）；其余任何消费方注入默认 `IFreeSql`（Scoped 代理）。原始实例绕过事务环境，白名单外使用即逃逸事务。
 4. **禁止 `IAdo.Transaction(Action)`/`TransactionCurrentThread`**。
 5. 同一 Scoped 作用域内共享 `UnitOfWorkManager` 与代理；跨作用域共享属未定义行为。
-6. 领域事件 Outbox 已接入：写入经同一 Scoped `IFreeSql` 获得同库同事务语义；表结构见 `db/outbox/domain_event_outbox_mysql.sql`，中继由 Infrastructure 装配在所有宿主启动（`Outbox:RelayEnabled` 可关闭）。消费者幂等由 `IdempotentNotificationPublisher` + `sys_event_inbox` 自动提供（`db/outbox/sys_event_inbox_mysql.sql`），`[SkipInbox]` 可豁免。
+6. 领域事件 Outbox 已接入：写入经同一 Scoped `IFreeSql` 获得同库同事务语义；表结构由显式映射经 CodeFirst 自动同步，中继由 Infrastructure 装配在所有宿主启动（`Outbox:RelayEnabled` 可关闭）。消费者幂等由 `IdempotentNotificationPublisher` + `sys_event_inbox` 自动提供（表由 `EntityMappings.Inbox.cs` 自动同步），`[SkipInbox]` 可豁免。
 
 ## 4. 门禁与测试
 

@@ -9,7 +9,7 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 | `backend/` | .NET 10 解决方案 `RuoYi.Net.slnx`：`src/` 核心分层、`modules/` 扩展模块、`workers/` 调度执行端、`gateways/` YARP 绞杀者网关、`hosts/` Aspire 编排 |
 | `frontend/admin/` | Vben 5.7 单仓版管理端（antdv-next + alova），pnpm workspace 根 |
 | `frontend/home/` | 空占位（仅一个空 readme），没有可改代码 |
-| `db/` | Quartz 多方言建表脚本、调度菜单种子、outbox/inbox 脚本，以及工作流字典/演示流程种子（`db/seeds/workflow_*.sql`）与流程表单建表脚本（`db/warm-flow/flow_form_mysql.sql`）、流程表审计列升级脚本（`db/warm-flow/workflow_audit_columns_mysql.sql`）；**无完整业务建表脚本**，库结构以源 MySQL 为准 |
+| `db/` | Quartz 多方言建表脚本、调度菜单种子、工作流字典/演示流程种子（`db/seeds/workflow_*.sql`）；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |
 | `docs/` | 重构计划；`module-refactor-plan.md` 优先级最高，索引见 `backend/AGENTS.md` |
 
 ## 后端
@@ -32,7 +32,7 @@ dotnet run --project workers/RuoYi.JobWorker
 - 全量 `RuoYi.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `RUOYI_TEST_MYSQL` 指向本地库，RabbitMQ 用例在无 Docker 时自动跳过。
 - `dotnet build` 当前有 400+ 既有 warning、0 error（`TreatWarningsAsErrors=false`）；不要顺手修无关 warning 而扩大 diff。
 - 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 用无版本 `<PackageReference>`。
-- FreeSql 配置为 `UseAutoSyncStructure(false)`：不会自动建表/迁移，改实体或映射不会改数据库。
+- FreeSql 配置为 `UseAutoSyncStructure(true)`：表/列/索引按显式实体映射自动同步，DDL 由各数据库 Provider 生成。
 
 ## 网关
 

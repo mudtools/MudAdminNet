@@ -40,6 +40,8 @@ public class DiSmokeTests
             o.ServiceLifetime = ServiceLifetime.Scoped;
             o.GenerateTypesAsInternal = false;
         });
+        // 元数据冒烟不连库：关闭自动同步，避免 ToSql/表名解析触发 DDL 检查
+        builder.Configuration["FreeSql:AutoSyncStructure"] = "false";
         builder.Services.AddRuoYiInfrastructure(builder.Configuration);
         builder.Services.AddRuoYiJson();
         builder.Services.AddControllers();
