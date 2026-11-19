@@ -93,8 +93,35 @@ public sealed class InstallStateInitializer : IHostedService
             var state = await _store.EnsureAsync(cancellationToken);
             if (state.Status == InstallStatuses.Installed)
             {
+                // 服务已重启并完成加载，重启提示不再成立
+                if (state.RequiresRestart)
+                {
+                    state.RequiresRestart = false;
+                    state.RestartHint = null;
+                    await _store.WriteAsync(state, cancellationToken);
+                }
+
                 _logger.LogInformation("系统已完成安装，安装入口已关闭");
                 return;
+            }
+
+            // 进程在安装过程中停止会残留 installing 状态，启动时重置为可重试，已成功步骤仍会跳过
+            if (state.Status == InstallStatuses.Installing)
+            {
+                foreach (var step in state.Steps.Where(s => s.Status == InstallStepStatuses.Running))
+                {
+                    step.Status = InstallStepStatuses.Failed;
+                    step.Message = "安装被中断";
+                }
+
+                state.Status = InstallStatuses.Failed;
+                state.ErrorStepKey = state.Steps.FirstOrDefault(s => s.Status == InstallStepStatuses.Failed)?.Key;
+                state.ErrorCategory = "internal";
+                state.ErrorMessage = "上次安装未完成（服务在安装过程中停止）";
+                state.ErrorAdvice = "请重新执行安装，已完成的步骤会自动跳过。";
+                state.CompletedAt = null;
+                await _store.WriteAsync(state, cancellationToken);
+                _logger.LogWarning("检测到未完成的安装任务，已重置为可重试状态");
             }
 
             _logger.LogWarning("首次安装向导已就绪。安装令牌：{Token}（服务器本机访问安装页面可免令牌）", state.Token);

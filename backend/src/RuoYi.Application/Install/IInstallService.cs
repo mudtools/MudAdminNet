@@ -23,9 +23,9 @@ public interface IInstallService
     /// <summary>启动安装（后台执行，返回当前进度）。</summary>
     Task<InstallStatusVo> ExecuteAsync(InstallExecuteBo request, string? token, bool localRequest, CancellationToken cancellationToken = default);
 
-    /// <summary>下载安装报告（脱敏）。</summary>
-    Task<byte[]> GetReportAsync(CancellationToken cancellationToken = default);
+    /// <summary>下载安装报告（脱敏，安装完成后仍需令牌或本机访问）。</summary>
+    Task<byte[]> GetReportAsync(string? token, bool localRequest, CancellationToken cancellationToken = default);
 
-    /// <summary>下载安装日志（脱敏）。</summary>
-    Task<byte[]> GetLogsAsync(CancellationToken cancellationToken = default);
+    /// <summary>下载安装日志（脱敏，安装完成后仍需令牌或本机访问）。</summary>
+    Task<byte[]> GetLogsAsync(string? token, bool localRequest, CancellationToken cancellationToken = default);
 }

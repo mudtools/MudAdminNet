@@ -18,6 +18,10 @@ public sealed partial class InstallService
 
     // ———————————————————— 基础数据 ————————————————————
 
+    private bool IsModuleEnabled(string moduleName)
+        => _options.ModuleAssemblies.Any(a =>
+            a.GetName().Name?.Contains(moduleName, StringComparison.OrdinalIgnoreCase) == true);
+
     private async Task<string> SeedBaseDataAsync(IFreeSql fsql, CancellationToken cancellationToken)
     {
         var now = DateTime.Now;
@@ -67,8 +71,9 @@ public sealed partial class InstallService
             }).ExecuteAffrowsAsync();
         }
 
-        // 菜单（目录 / 菜单 / 按钮）
-        var menuSeeds = InstallSeedData.Menus;
+        // 菜单（目录 / 菜单 / 按钮）；工作流模块未启用时跳过其菜单
+        var includeWorkflow = IsModuleEnabled("Workflow");
+        var menuSeeds = InstallSeedData.GetMenus(includeWorkflow);
         var menuIds = menuSeeds.Select(m => m.Id).ToArray();
         var existingMenus = await fsql.Select<SysMenu>().Where(m => menuIds.Contains(m.MenuId)).ToListAsync(m => m.MenuId);
         var menus = menuSeeds
@@ -83,8 +88,8 @@ public sealed partial class InstallService
                 Path = m.Path ?? string.Empty,
                 Component = m.Component,
                 IsFrame = SystemConstants.NO,
-                IsCache = m.Type == SystemConstants.TYPE_MENU ? SystemConstants.NO : SystemConstants.NO,
-                Visible = "0",
+                IsCache = SystemConstants.NO,
+                Visible = m.Hidden ? "1" : "0",
                 Status = SystemConstants.NORMAL,
                 Perms = m.Perms,
                 Icon = m.Icon ?? "#",
@@ -98,7 +103,9 @@ public sealed partial class InstallService
         }
 
         // 字典类型
-        var dictTypeSeeds = InstallSeedData.DictTypes;
+        var dictTypeSeeds = InstallSeedData.DictTypes
+            .Concat(includeWorkflow ? InstallSeedData.WorkflowDictTypes : Enumerable.Empty<DictTypeSeed>())
+            .ToList();
         var dictTypeIds = dictTypeSeeds.Select(d => d.Id).ToArray();
         var existingDictTypes = await fsql.Select<SysDictType>().Where(d => dictTypeIds.Contains(d.DictId)).ToListAsync(d => d.DictId);
         var dictTypes = dictTypeSeeds
@@ -118,7 +125,9 @@ public sealed partial class InstallService
         }
 
         // 字典数据
-        var dictDataSeeds = InstallSeedData.DictData;
+        var dictDataSeeds = InstallSeedData.DictData
+            .Concat(includeWorkflow ? InstallSeedData.WorkflowDictData : Enumerable.Empty<DictDataSeed>())
+            .ToList();
         var dictDataIds = dictDataSeeds.Select(d => d.Id).ToArray();
         var existingDictData = await fsql.Select<SysDictData>().Where(d => dictDataIds.Contains(d.DictCode)).ToListAsync(d => d.DictCode);
         var dictData = dictDataSeeds
@@ -132,7 +141,7 @@ public sealed partial class InstallService
                 DictType = d.Type,
                 ListClass = d.ListClass,
                 CssClass = d.CssClass,
-                IsDefault = SystemConstants.NO,
+                IsDefault = d.Default ? SystemConstants.YES : SystemConstants.NO,
                 CreateDept = InstallSeedData.RootDeptId,
                 CreateBy = createBy,
                 CreateTime = now

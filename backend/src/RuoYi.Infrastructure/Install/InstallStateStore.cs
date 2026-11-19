@@ -61,8 +61,6 @@ public sealed class InstallState
     /// <summary>一次性安装令牌</summary>
     public string Token { get; set; } = string.Empty;
 
-    public DateTimeOffset TokenCreatedAt { get; set; }
-
     /// <summary>令牌连续校验失败次数</summary>
     public int TokenFailures { get; set; }
 
@@ -110,6 +108,7 @@ public sealed class InstallStateStore
     };
 
     private readonly InstallOptions _options;
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     public InstallStateStore(InstallOptions options)
     {
@@ -119,7 +118,7 @@ public sealed class InstallStateStore
     /// <summary>状态文件路径</summary>
     public string StateFile => _options.StateFile;
 
-    /// <summary>读取状态；文件不存在时返回 null。</summary>
+    /// <summary>读取状态；文件不存在时返回 null；文件损坏时备份后按未安装处理。</summary>
     public async Task<InstallState?> ReadAsync(CancellationToken cancellationToken = default)
     {
         if (!File.Exists(_options.StateFile))
@@ -127,33 +126,70 @@ public sealed class InstallStateStore
             return null;
         }
 
-        await using var stream = new FileStream(_options.StateFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
-            bufferSize: 4096, useAsync: true);
-        return await JsonSerializer.DeserializeAsync<InstallState>(stream, JsonOptions, cancellationToken);
+        try
+        {
+            await using var stream = new FileStream(_options.StateFile, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, useAsync: true);
+            return await JsonSerializer.DeserializeAsync<InstallState>(stream, JsonOptions, cancellationToken);
+        }
+        catch (JsonException)
+        {
+            // 状态文件损坏时备份并重新生成，已安装状态可由数据库标记重新识别
+            var backup = $"{_options.StateFile}.corrupt-{DateTime.Now:yyyyMMddHHmmss}";
+            try
+            {
+                File.Move(_options.StateFile, backup, overwrite: true);
+            }
+            catch
+            {
+                // 备份失败时忽略，后续写入会覆盖
+            }
+            return null;
+        }
     }
 
     /// <summary>读取状态；文件不存在时创建初始状态（含安装令牌）。</summary>
     public async Task<InstallState> EnsureAsync(CancellationToken cancellationToken = default)
     {
-        var state = await ReadAsync(cancellationToken);
-        if (state is not null)
+        await _writeLock.WaitAsync(cancellationToken);
+        try
         {
+            var state = await ReadAsync(cancellationToken);
+            if (state is not null)
+            {
+                return state;
+            }
+
+            state = new InstallState
+            {
+                Status = InstallStatuses.NotInstalled,
+                Token = CreateToken(),
+                Steps = InstallSteps.Create()
+            };
+            await WriteCoreAsync(state, cancellationToken);
             return state;
         }
-
-        state = new InstallState
+        finally
         {
-            Status = InstallStatuses.NotInstalled,
-            Token = CreateToken(),
-            TokenCreatedAt = DateTimeOffset.Now,
-            Steps = InstallSteps.Create()
-        };
-        await WriteAsync(state, cancellationToken);
-        return state;
+            _writeLock.Release();
+        }
     }
 
     /// <summary>写入状态（先写临时文件再原子替换）。</summary>
     public async Task WriteAsync(InstallState state, CancellationToken cancellationToken = default)
+    {
+        await _writeLock.WaitAsync(cancellationToken);
+        try
+        {
+            await WriteCoreAsync(state, cancellationToken);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private async Task WriteCoreAsync(InstallState state, CancellationToken cancellationToken)
     {
         var path = _options.StateFile;
         var directory = Path.GetDirectoryName(path);
@@ -172,17 +208,11 @@ public sealed class InstallStateStore
         File.Move(temp, path, overwrite: true);
     }
 
-    /// <summary>生成一次性安装令牌（Base32 风格，去除易混淆字符）。</summary>
+    /// <summary>生成一次性安装令牌（去掉易混淆字符）。</summary>
     public static string CreateToken()
     {
         const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(24);
-        var chars = new char[bytes.Length];
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            chars[i] = alphabet[bytes[i] % alphabet.Length];
-        }
-        return new string(chars);
+        return System.Security.Cryptography.RandomNumberGenerator.GetString(alphabet, 24);
     }
 }
 

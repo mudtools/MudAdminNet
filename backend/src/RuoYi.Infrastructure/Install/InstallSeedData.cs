@@ -10,13 +10,14 @@ internal sealed record MenuSeed(
     string? Path,
     string? Component,
     string? Perms,
-    string? Icon);
+    string? Icon,
+    bool Hidden = false);
 
 /// <summary>字典类型种子。</summary>
 internal sealed record DictTypeSeed(long Id, string Name, string Type);
 
 /// <summary>字典数据种子。</summary>
-internal sealed record DictDataSeed(long Id, string Type, string Label, string Value, int Sort, string? ListClass = null, string? CssClass = null);
+internal sealed record DictDataSeed(long Id, string Type, string Label, string Value, int Sort, string? ListClass = null, string? CssClass = null, bool Default = false);
 
 /// <summary>系统参数种子。</summary>
 internal sealed record ConfigSeed(long Id, string Name, string Key, string Value, string Type = "Y", string? Remark = null);
@@ -57,7 +58,7 @@ internal static class InstallSeedData
     private const long SystemDir = 1761400000000000001L;
     private const long MonitorDir = 1761400000000000002L;
     private const long ToolDir = 1761400000000000003L;
-    private const long WorkflowDir = 1761400000000000004L;
+    public const long WorkflowDirId = 1761400000000000004L;
 
     /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
     public static IReadOnlyList<MenuSeed> Menus
@@ -81,7 +82,7 @@ internal static class InstallSeedData
                 new(1761400000000000110L, 1761400000000000108L, "登录日志", 2, "C", "logininfo", "monitor/logininfo/index", "monitor:logininfo:list", "lucide:log-in"),
                 new(1761400000000000111L, SystemDir, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "lucide:folder-open"),
                 new(1761400000000000112L, SystemDir, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "lucide:plug"),
-                new(1761400000000000113L, SystemDir, "OSS 配置", 12, "C", "oss-config", "system/oss-config/index", "system:ossConfig:list", "lucide:cloud"),
+                new(1761400000000000113L, SystemDir, "OSS 配置", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "lucide:cloud"),
 
                 // 系统监控
                 new(MonitorDir, 0, "系统监控", 2, "M", "monitor", null, null, "lucide:activity"),
@@ -91,25 +92,53 @@ internal static class InstallSeedData
                 // 系统工具
                 new(ToolDir, 0, "系统工具", 3, "M", "tool", null, null, "lucide:wrench"),
                 new(1761400000000000401L, ToolDir, "代码生成", 1, "C", "gen", "tool/gen/index", "tool:gen:list", "lucide:code"),
+                new(1761400000000000402L, ToolDir, "代码生成编辑", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "#", Hidden: true),
 
                 // 工作流
-                new(WorkflowDir, 0, "工作流", 4, "M", "workflow", null, null, "lucide:workflow"),
-                new(1761400000000000501L, WorkflowDir, "流程分类", 1, "C", "category", "workflow/category/index", "workflow:category:list", "lucide:layers"),
-                new(1761400000000000502L, WorkflowDir, "流程定义", 2, "C", "definition", "workflow/processDefinition/index", "workflow:definition:list", "lucide:git-branch"),
-                new(1761400000000000503L, WorkflowDir, "流程实例", 3, "C", "instance", "workflow/processInstance/index", "workflow:instance:list", "lucide:git-commit"),
-                new(1761400000000000504L, WorkflowDir, "流程任务", 4, "M", "task", null, null, "lucide:list-checks"),
+                new(WorkflowDirId, 0, "工作流", 4, "M", "workflow", null, null, "lucide:workflow"),
+                new(1761400000000000501L, WorkflowDirId, "流程分类", 1, "C", "category", "workflow/category/index", "workflow:category:list", "lucide:layers"),
+                new(1761400000000000502L, WorkflowDirId, "流程定义", 2, "C", "definition", "workflow/processDefinition/index", "workflow:definition:list", "lucide:git-branch"),
+                new(1761400000000000503L, WorkflowDirId, "流程实例", 3, "C", "instance", "workflow/processInstance/index", "workflow:instance:list", "lucide:git-commit"),
+                new(1761400000000000504L, WorkflowDirId, "流程任务", 4, "M", "task", null, null, "lucide:list-checks"),
                 new(1761400000000000505L, 1761400000000000504L, "待办任务", 1, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "lucide:clipboard-list"),
                 new(1761400000000000506L, 1761400000000000504L, "已办任务", 2, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "lucide:check-circle"),
                 new(1761400000000000507L, 1761400000000000504L, "全部待办", 3, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:list", "lucide:inbox"),
                 new(1761400000000000508L, 1761400000000000504L, "抄送我的", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "lucide:send"),
                 new(1761400000000000509L, 1761400000000000504L, "我的文档", 5, "C", "myDocument", "workflow/task/myDocument", "workflow:task:list", "lucide:file"),
-                new(1761400000000000510L, WorkflowDir, "请假申请", 5, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
-                new(1761400000000000511L, WorkflowDir, "表达式", 6, "C", "spel", "workflow/spel/index", "workflow:spel:list", "lucide:variable")
+                new(1761400000000000510L, WorkflowDirId, "请假申请", 5, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
+                new(1761400000000000511L, WorkflowDirId, "表达式", 6, "C", "spel", "workflow/spel/index", "workflow:spel:list", "lucide:variable"),
+                new(1761400000000000512L, WorkflowDirId, "流程设计", 7, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "#", Hidden: true)
             };
 
             list.AddRange(BuildButtons());
             return list;
         }
+    }
+
+    /// <summary>按已启用模块过滤菜单；工作流模块未启用时不初始化其菜单与字典。</summary>
+    public static IReadOnlyList<MenuSeed> GetMenus(bool includeWorkflow)
+    {
+        var menus = Menus;
+        if (includeWorkflow)
+        {
+            return menus;
+        }
+
+        var workflowIds = new HashSet<long> { WorkflowDirId };
+        bool added;
+        do
+        {
+            added = false;
+            foreach (var menu in menus)
+            {
+                if (workflowIds.Contains(menu.ParentId) && workflowIds.Add(menu.Id))
+                {
+                    added = true;
+                }
+            }
+        } while (added);
+
+        return menus.Where(m => !workflowIds.Contains(m.Id)).ToList();
     }
 
     private static IEnumerable<MenuSeed> BuildButtons()
@@ -222,6 +251,46 @@ internal static class InstallSeedData
             return list;
         }
     }
+
+    // —— 工作流字典（与 db/seeds/workflow_dict_mysql.sql 保持一致，随模块启用初始化） ——
+
+    public static IReadOnlyList<DictTypeSeed> WorkflowDictTypes =>
+    [
+        new(2100, "流程业务状态", "wf_business_status"),
+        new(2101, "流程任务状态", "wf_task_status"),
+        new(2102, "请假类型", "leave_type")
+    ];
+
+    public static IReadOnlyList<DictDataSeed> WorkflowDictData =>
+    [
+        new(2110, "wf_business_status", "草稿", "draft", 1, "info"),
+        new(2111, "wf_business_status", "待审核", "waiting", 2, "primary"),
+        new(2112, "wf_business_status", "已退回", "back", 3, "warning"),
+        new(2113, "wf_business_status", "已撤销", "cancel", 4, "info"),
+        new(2114, "wf_business_status", "已完成", "finish", 5, "success"),
+        new(2115, "wf_business_status", "已作废", "invalid", 6, "danger"),
+        new(2116, "wf_business_status", "已终止", "termination", 7, "danger"),
+        new(2120, "wf_task_status", "待审批", "pending", 1, "primary"),
+        new(2121, "wf_task_status", "审批通过", "pass", 2, "success"),
+        new(2122, "wf_task_status", "自动通过", "auto_pass", 3, "success"),
+        new(2123, "wf_task_status", "已退回", "back", 4, "warning"),
+        new(2124, "wf_task_status", "已失效", "invalid", 5, "info"),
+        new(2125, "wf_task_status", "已抄送", "copy", 6, "info"),
+        new(2126, "wf_task_status", "已撤销", "cancel", 7, "info"),
+        new(2127, "wf_task_status", "已转办", "transfer", 8, "info"),
+        new(2128, "wf_task_status", "已委派", "depute", 9, "info"),
+        new(2129, "wf_task_status", "已加签", "add_signature", 10, "info"),
+        new(2130, "wf_task_status", "已减签", "reduction_signature", 11, "info"),
+        new(2131, "wf_task_status", "已终止", "termination", 12, "danger"),
+        new(2132, "wf_task_status", "审批中", "approval", 13, "primary"),
+        new(2140, "leave_type", "事假", "1", 1, "info", Default: true),
+        new(2141, "leave_type", "病假", "2", 2, "info"),
+        new(2142, "leave_type", "年假", "3", 3, "info"),
+        new(2143, "leave_type", "调休", "4", 4, "info"),
+        new(2144, "leave_type", "婚假", "5", 5, "info"),
+        new(2145, "leave_type", "产假", "6", 6, "info"),
+        new(2146, "leave_type", "丧假", "7", 7, "info")
+    ];
 
     // —— 系统参数 ——
 

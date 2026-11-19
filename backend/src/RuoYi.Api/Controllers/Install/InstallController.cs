@@ -27,6 +27,14 @@ public sealed class InstallController(IInstallService install) : ControllerBase
     {
         get
         {
+            // 经过反向代理的请求 RemoteIpAddress 会是代理地址（常见为本机），不能据此免令牌
+            if (Request.Headers.ContainsKey("X-Forwarded-For")
+                || Request.Headers.ContainsKey("X-Real-IP")
+                || Request.Headers.ContainsKey("Forwarded"))
+            {
+                return false;
+            }
+
             var address = HttpContext.Connection.RemoteIpAddress;
             if (address is null)
             {
@@ -54,9 +62,9 @@ public sealed class InstallController(IInstallService install) : ControllerBase
 
     /// <summary>校验安装令牌（POST /install/token/verify）。</summary>
     [HttpPost("token/verify")]
-    public async Task<R<object?>> VerifyToken([FromBody] InstallTokenBo body, CancellationToken ct)
+    public async Task<R<object?>> VerifyToken([FromBody] InstallTokenBo? body, CancellationToken ct)
     {
-        await install.PrecheckAsync(body.Token ?? Token, IsLocalRequest, ct);
+        await install.PrecheckAsync(body?.Token ?? Token, IsLocalRequest, ct);
         return R.Ok();
     }
 
@@ -75,24 +83,22 @@ public sealed class InstallController(IInstallService install) : ControllerBase
     public async Task<R<InstallStatusVo>> Execute([FromBody] InstallExecuteBo body, CancellationToken ct)
         => R.Ok(await install.ExecuteAsync(body, Token, IsLocalRequest, ct));
 
-    /// <summary>下载安装报告（GET /install/report，内容脱敏）。</summary>
+    /// <summary>下载安装报告（GET /install/report，内容脱敏，安装完成后仍需令牌或本机访问）。</summary>
     [HttpGet("report")]
     public async Task<FileContentResult> Report(CancellationToken ct)
     {
-        await install.PrecheckAsync(Token, IsLocalRequest, ct);
-        var bytes = await install.GetReportAsync(ct);
+        var bytes = await install.GetReportAsync(Token, IsLocalRequest, ct);
         return new FileContentResult(bytes, "application/json")
         {
             FileDownloadName = $"ruoyi-install-report-{DateTime.Now:yyyyMMddHHmmss}.json"
         };
     }
 
-    /// <summary>下载安装日志（GET /install/logs，内容脱敏）。</summary>
+    /// <summary>下载安装日志（GET /install/logs，内容脱敏，安装完成后仍需令牌或本机访问）。</summary>
     [HttpGet("logs")]
     public async Task<FileContentResult> Logs(CancellationToken ct)
     {
-        await install.PrecheckAsync(Token, IsLocalRequest, ct);
-        var bytes = await install.GetLogsAsync(ct);
+        var bytes = await install.GetLogsAsync(Token, IsLocalRequest, ct);
         return new FileContentResult(bytes, "text/plain; charset=utf-8")
         {
             FileDownloadName = $"ruoyi-install-{DateTime.Now:yyyyMMddHHmmss}.log"

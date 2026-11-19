@@ -124,4 +124,5 @@ public sealed record InstallPrecheckVo(
     bool ConfigWritable,
     bool TokenRequired,
     bool TokenVerified,
+    DateTimeOffset ServerTime,
     IReadOnlyList<InstallPrecheckItemVo> Items);

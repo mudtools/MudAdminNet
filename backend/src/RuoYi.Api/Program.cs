@@ -26,7 +26,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // —— 安装向导写入的配置覆盖文件：位于 appsettings.json 之后、环境变量之前，
 //    保证容器/编排通过环境变量托管的配置仍然优先。——
-builder.Configuration.AddJsonFile("appsettings.Install.json", optional: true, reloadOnChange: false);
+var installConfigPath = Path.Combine(builder.Environment.ContentRootPath, "appsettings.Install.json");
+builder.Configuration.AddJsonFile(installConfigPath, optional: true, reloadOnChange: false);
 builder.Configuration.AddEnvironmentVariables();
 
 // —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：

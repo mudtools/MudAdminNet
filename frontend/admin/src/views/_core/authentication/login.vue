@@ -30,8 +30,8 @@ const localUsername = localStorage.getItem(REMEMBER_ME_KEY) || '';
 const rememberMe = ref(!!localUsername);
 
 const formState = reactive({
-  username: localUsername || 'admin',
-  password: 'admin123',
+  username: localUsername,
+  password: '',
   code: '',
 });
 

@@ -108,6 +108,16 @@ public sealed partial class InstallService
 
         var portText = Get("Port");
         var port = int.TryParse(portText, out var parsedPort) ? parsedPort : 3306;
+        // 兼容 Server=host:port 的写法；仅单冒号且冒号后为纯数字时拆分（避免误拆 IPv6）
+        if (string.IsNullOrWhiteSpace(portText) && host.Count(c => c == ':') == 1)
+        {
+            var colon = host.LastIndexOf(':');
+            if (colon > 0 && int.TryParse(host[(colon + 1)..], out var inlinePort))
+            {
+                host = host[..colon];
+                port = inlinePort;
+            }
+        }
         return new DbSpec(host, port, database, userName, Get("Pwd", "Password"), AutoCreate: false);
     }
 
@@ -164,6 +174,10 @@ public sealed partial class InstallService
         {
             throw new ServiceException("请填写数据库主机地址");
         }
+        if (!HostRegex.IsMatch(host))
+        {
+            throw new ServiceException("数据库主机地址格式不正确，请填写 IP 或域名");
+        }
 
         var port = request.Port ?? 3306;
         if (port is < 1 or > 65535)
@@ -177,12 +191,23 @@ public sealed partial class InstallService
             throw new ServiceException("数据库名只能包含字母、数字、下划线或短横线");
         }
 
-        if (string.IsNullOrWhiteSpace(request.UserName))
+        var userName = request.UserName?.Trim();
+        if (string.IsNullOrWhiteSpace(userName))
         {
             throw new ServiceException("请填写数据库用户名");
         }
+        if (ContainsUnsafeConnectionChar(userName))
+        {
+            throw new ServiceException("数据库用户名包含不允许的字符");
+        }
 
-        return new DbSpec(host, port, database, request.UserName.Trim(), request.Password ?? string.Empty, request.AutoCreateDatabase);
+        var password = request.Password ?? string.Empty;
+        if (password.Any(char.IsControl))
+        {
+            throw new ServiceException("数据库密码不能包含换行等控制字符");
+        }
+
+        return new DbSpec(host, port, database, userName, password, request.AutoCreateDatabase);
     }
 
     private static RedisSpec NormalizeRedis(InstallRedisBo? request)
@@ -197,6 +222,10 @@ public sealed partial class InstallService
         {
             throw new ServiceException("请填写缓存主机地址");
         }
+        if (!HostRegex.IsMatch(host))
+        {
+            throw new ServiceException("缓存主机地址格式不正确，请填写 IP 或域名");
+        }
 
         var port = request.Port ?? 6379;
         if (port is < 1 or > 65535)
@@ -210,7 +239,13 @@ public sealed partial class InstallService
             throw new ServiceException("缓存数据库序号必须在 0-15 之间");
         }
 
-        return new RedisSpec(host, port, string.IsNullOrEmpty(request.Password) ? null : request.Password, database);
+        var password = string.IsNullOrEmpty(request.Password) ? null : request.Password;
+        if (password is not null && password.Any(char.IsControl))
+        {
+            throw new ServiceException("缓存密码不能包含换行等控制字符");
+        }
+
+        return new RedisSpec(host, port, password, database);
     }
 
     private static AdminSpec NormalizeAdmin(InstallAdminBo? request)
@@ -307,7 +342,13 @@ public sealed partial class InstallService
     }
 
     private static string QuoteConnectionValue(string value)
-        => value.IndexOfAny([';', '"', '\'']) >= 0 ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
+        => value.Any(c => c is ';' or '"' or '\'' || char.IsWhiteSpace(c))
+            ? $"\"{value.Replace("\"", "\"\"")}\""
+            : value;
+
+    /// <summary>主机/用户名禁止字符，避免连接串参数注入。</summary>
+    private static bool ContainsUnsafeConnectionChar(string value)
+        => value.Any(c => c is ';' or '=' or ',' or '\'' or '"' || char.IsWhiteSpace(c) || char.IsControl(c));
 
     private static string ParseDatabaseName(string connectionString)
     {
@@ -517,6 +558,14 @@ public sealed partial class InstallService
             spec.Redis.Database);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
     }
+
+    /// <summary>判断上次安装的目标库是否与本次一致（忽略密码），用于允许失败重试。</summary>
+    private static bool SameTarget(InstallConnectionState? previous, DbSpec database)
+        => previous is not null
+           && string.Equals(previous.DatabaseHost, database.Host, StringComparison.OrdinalIgnoreCase)
+           && previous.DatabasePort == database.Port
+           && string.Equals(previous.DatabaseName, database.Database, StringComparison.Ordinal)
+           && string.Equals(previous.DatabaseUserName, database.UserName, StringComparison.OrdinalIgnoreCase);
 
     private static InstallConnectionState ToConnectionState(InstallSpec spec) => new()
     {

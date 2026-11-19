@@ -72,6 +72,7 @@ export namespace InstallApi {
     configWritable: boolean;
     items: PrecheckItem[];
     mode: 'managed' | 'single';
+    serverTime: string;
     tokenRequired: boolean;
     tokenVerified: boolean;
   }
@@ -123,10 +124,11 @@ function tokenHeaders(token = getInstallToken()): Record<string, string> {
   return token ? { 'X-Install-Token': token } : {};
 }
 
-/** 读取安装状态（不需要令牌） */
+/** 读取安装状态（携带已保存令牌，安装完成后无需令牌） */
 export function getInstallStatusApi() {
   return alovaInstance.get<InstallApi.InstallStatus>('/install/status', {
     errorMessageMode: 'none',
+    headers: tokenHeaders(),
   });
 }
 
@@ -198,11 +200,34 @@ export async function downloadInstallFile(kind: 'logs' | 'report') {
     throw new Error('下载失败，请稍后重试');
   }
 
-  const blob = await response.blob();
+  const contentType = response.headers.get('content-type') || '';
+  const text = await response.text();
+  // 业务错误也以 HTTP 200 + JSON 包装返回，需要与真正的报告内容区分
+  if (contentType.includes('application/json')) {
+    try {
+      const payload = JSON.parse(text) as { code?: number; msg?: string };
+      if (typeof payload?.code === 'number' && payload.code !== 200) {
+        throw new Error(payload.msg || '下载失败，请稍后重试');
+      }
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        // 非包装结构（例如报告本身）按文件内容处理
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  const blob = new Blob([text], {
+    type: contentType || 'application/octet-stream',
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = kind === 'report' ? '安装报告.json' : '安装日志.log';
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  // 延迟释放，避免部分浏览器在下载开始前失效
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

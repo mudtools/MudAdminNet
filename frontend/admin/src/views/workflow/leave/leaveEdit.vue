@@ -30,7 +30,7 @@ onMounted(async () => {
   if (id) {
     // 设置业务ID 存储在内存
     businessId.value = id;
-    router.push({ path: '/demo/leave' });
+    router.push({ path: '/workflow/leave' });
   }
 });
 </script>

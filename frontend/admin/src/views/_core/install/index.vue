@@ -1,7 +1,14 @@
 <script lang="ts" setup>
 import type { InstallApi as InstallApiNs } from '@/api/install';
 
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -59,6 +66,18 @@ const testingRedis = ref(false);
 const confirmed = ref(false);
 const executing = ref(false);
 const downloading = ref(false);
+
+// 连接参数一旦变化，之前的测试结果立即失效，避免用旧结果继续下一步
+let databaseTestSeq = 0;
+let redisTestSeq = 0;
+watch(database, () => {
+  databaseTestSeq++;
+  databaseTest.value = undefined;
+});
+watch(redis, () => {
+  redisTestSeq++;
+  redisTest.value = undefined;
+});
 
 let pollTimer: number | undefined;
 const managed = computed(() => status.value?.mode === 'managed');
@@ -136,20 +155,18 @@ function applyCurrentConnection(connection?: InstallApiNs.InstallConnection) {
   redis.database = String(connection.redisDatabase ?? redis.database);
 }
 
-async function loadStatus() {
+async function loadStatus(initial = false) {
   try {
     status.value = await getInstallStatusApi();
     applyCurrentConnection(status.value.currentConfig);
     if (status.value.status === 'installed') {
       stopPolling();
-    } else if (
-      status.value.status === 'installing' ||
-      status.value.status === 'failed'
-    ) {
+    } else if (status.value.status === 'installing') {
       step.value = 3;
-      if (status.value.status === 'installing') {
-        startPolling();
-      }
+      startPolling();
+    } else if (status.value.status === 'failed') {
+      // 密码不会落盘，刷新后重试需要重新填写连接信息与管理员密码
+      step.value = initial ? 0 : 3;
     }
 
     if (status.value.tokenRequired && !status.value.tokenVerified) {
@@ -164,10 +181,32 @@ async function loadStatus() {
 
 async function loadPrecheck() {
   try {
-    precheck.value = await precheckInstallApi();
+    const result = await precheckInstallApi();
+    precheck.value = decoratePrecheck(result);
   } catch {
     precheck.value = undefined;
   }
+}
+
+/** 追加浏览器与服务器时间偏差提示（仅警告，不阻断）。 */
+function decoratePrecheck(
+  result: InstallApiNs.PrecheckResult,
+): InstallApiNs.PrecheckResult {
+  const items = [...result.items];
+  const serverTime = Date.parse(result.serverTime);
+  if (!Number.isNaN(serverTime)) {
+    const diffMinutes = Math.abs(serverTime - Date.now()) / 60_000;
+    const skewed = diffMinutes > 5;
+    items.push({
+      key: 'clock-sync',
+      name: '时钟同步',
+      level: skewed ? 'warn' : 'pass',
+      message: skewed
+        ? `服务器与浏览器时间相差约 ${Math.round(diffMinutes)} 分钟，可能影响任务执行和令牌校验`
+        : '时间偏差正常',
+    });
+  }
+  return { ...result, items };
 }
 
 function startPolling() {
@@ -212,14 +251,24 @@ async function submitToken() {
 async function testDatabase() {
   testingDatabase.value = true;
   databaseTest.value = undefined;
+  const seq = ++databaseTestSeq;
+  const payload = databasePayload();
   try {
-    databaseTest.value = await testInstallDatabaseApi(databasePayload());
-    if (databaseTest.value.success) {
+    const result = await testInstallDatabaseApi(payload);
+    // 测试期间参数被修改时丢弃过期结果
+    if (seq !== databaseTestSeq) {
+      return;
+    }
+    databaseTest.value = result;
+    if (result.success) {
       window.message.success('数据库连接成功');
     } else {
-      window.message.warning(databaseTest.value.message);
+      window.message.warning(result.message);
     }
   } catch (error: any) {
+    if (seq !== databaseTestSeq) {
+      return;
+    }
     databaseTest.value = {
       success: false,
       message: error?.message || '数据库连接测试失败',
@@ -232,14 +281,24 @@ async function testDatabase() {
 async function testRedis() {
   testingRedis.value = true;
   redisTest.value = undefined;
+  const seq = ++redisTestSeq;
+  const payload = redisPayload();
   try {
-    redisTest.value = await testInstallRedisApi(redisPayload());
-    if (redisTest.value.success) {
+    const result = await testInstallRedisApi(payload);
+    // 测试期间参数被修改时丢弃过期结果
+    if (seq !== redisTestSeq) {
+      return;
+    }
+    redisTest.value = result;
+    if (result.success) {
       window.message.success('缓存连接成功');
     } else {
-      window.message.warning(redisTest.value.message);
+      window.message.warning(result.message);
     }
   } catch (error: any) {
+    if (seq !== redisTestSeq) {
+      return;
+    }
     redisTest.value = {
       success: false,
       message: error?.message || '缓存连接测试失败',
@@ -279,6 +338,10 @@ function goTo(target: number) {
   if (target < 2) {
     admin.password = '';
     admin.confirmPassword = '';
+  }
+  // 离开执行步骤后需要重新确认配置
+  if (target !== 3) {
+    confirmed.value = false;
   }
   step.value = target;
 }
@@ -347,7 +410,7 @@ function stepState(index: number): string {
 }
 
 onMounted(async () => {
-  await loadStatus();
+  await loadStatus(true);
   if (!tokenGate.value && !installed.value) {
     await loadPrecheck();
     if (installing.value) {
@@ -458,6 +521,9 @@ onBeforeUnmount(stopPolling);
 
           <!-- 数据库 -->
           <div v-if="step === 0" class="form-grid">
+            <div v-if="failed && !database.password" class="managed-note">
+              上次安装未完成，已完成的步骤会自动跳过。出于安全考虑，请重新填写数据库与缓存密码后继续。
+            </div>
             <div v-if="managed" class="managed-note">
               当前配置由部署环境管理，向导不会修改连接配置，仅用于展示与初始化。
             </div>
