@@ -62,10 +62,11 @@ function createRuntime(): PreviewRuntime {
         {
           history: [
             {
-              approveName: '同意',
+              approveName: '李四',
               approverName: '李四',
               createTime: '2026-11-19 10:00:00',
               id: '1',
+              message: '同意',
             } as any,
           ],
           status: 2,

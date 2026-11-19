@@ -141,7 +141,7 @@ export function parseDefinition(def: DefJson): FlowDocument {
     flowName: def.flowName ?? '',
     modelValue: 'MIMIC',
     category: def.category,
-    formCustom: 'N',
+    formCustom: def.formCustom === 'Y' ? 'Y' : 'N',
     formPath: def.formPath,
     listenerType: def.listenerType,
     listenerPath: def.listenerPath,

@@ -5,9 +5,11 @@ import type { FlowEditorContext } from './composables/use-flow-editor';
 import type {
   ApprovalStep,
   Branch,
+  FlowDocument,
   FlowIssue,
   FlowStep,
   InsertKind,
+  Selection,
 } from './model/types';
 
 import {
@@ -20,7 +22,10 @@ import {
   watch,
 } from 'vue';
 
-import { workflowDefinitionInfo } from '@/api/workflow/definition';
+import {
+  getHisListByKey,
+  workflowDefinitionInfo,
+} from '@/api/workflow/definition';
 import {
   handlerFeedback,
   queryDef,
@@ -68,10 +73,11 @@ import {
 } from './composables/use-flow-editor';
 import { useFlowSelection } from './composables/use-flow-selection';
 import { useFlowShortcuts } from './composables/use-flow-shortcuts';
+import { branchEndCode, branchStartCode } from './model/layout';
 import { FlowParseError, parseDefinition } from './model/parse';
 import { serializeDocument } from './model/serialize';
-import { permissionSummary } from './model/summary';
-import { newNodeCode } from './model/types';
+import { gatewayLabel, permissionSummary } from './model/summary';
+import { createEmptyDocument, newNodeCode } from './model/types';
 import { validateDocument } from './model/validate';
 import ApprovalNodePanel from './panels/ApprovalNodePanel.vue';
 import BranchPanel from './panels/BranchPanel.vue';
@@ -122,6 +128,7 @@ const loading = ref(true);
 const saving = ref(false);
 const loadError = ref('');
 const saveError = ref('');
+const rebuildDocument = ref<FlowDocument | null>(null);
 const categoryList = ref<TreeVo[]>([]);
 const formPathList = ref<TreeVo[]>([]);
 const nameMap = ref<Record<string, string>>({});
@@ -202,7 +209,11 @@ function insert(parentId: string, index: number, kind: InsertKind) {
     if (!list) return;
     list.splice(Math.max(0, Math.min(index, list.length)), 0, step);
   });
-  select({ type: 'step', id: step.id });
+  select(
+    step.kind === 'approval'
+      ? { type: 'step', id: step.id }
+      : { type: 'branch', id: step.id },
+  );
 }
 
 function remove(id: string) {
@@ -295,18 +306,20 @@ function updateApplicant(patch: Partial<typeof document.value.applicant>) {
 function addBranch(stepId: string) {
   if (disabled.value) return;
   let newBranchId = '';
+  let newBranchIndex = 0;
   commit((draft) => {
     const step = findStep(draft.steps, stepId);
     if (!step || step.kind !== 'branch') return;
     const branch = createBranch(step.gateway, step.branches.length);
     step.branches.push(branch);
     newBranchId = branch.id;
+    newBranchIndex = step.branches.length - 1;
   });
   if (newBranchId) {
     select({
       type: 'condition',
       branchId: newBranchId,
-      branchIndex: document.value.steps.length,
+      branchIndex: newBranchIndex,
     });
   }
 }
@@ -362,7 +375,9 @@ function updateBranch(branchId: string, patch: Partial<Branch>) {
 const editorContext: FlowEditorContext = {
   addBranch,
   commit,
-  disabled: disabled.value,
+  get disabled() {
+    return disabled.value;
+  },
   document,
   duplicate,
   errors: errorsByStep,
@@ -383,14 +398,6 @@ const editorContext: FlowEditorContext = {
 };
 
 provide(FLOW_EDITOR_KEY, editorContext);
-
-watch(
-  disabled,
-  (value) => {
-    editorContext.disabled = value;
-  },
-  { immediate: true },
-);
 
 watch(selection, () => {
   if (!isDesktop.value) panelOpen.value = true;
@@ -436,6 +443,43 @@ function refreshNameMap() {
   }, 300);
 }
 
+function locateFromMessage(message: string): null | Selection {
+  let found: null | Selection = null;
+  const walk = (list: FlowStep[]) => {
+    for (const step of list) {
+      if (found) return;
+      if (step.kind === 'approval') {
+        if (
+          (step.name && message.includes(step.name)) ||
+          message.includes(step.id)
+        ) {
+          found = { type: 'step', id: step.id };
+          return;
+        }
+      } else {
+        const label = gatewayLabel(step.gateway);
+        if (
+          message.includes(`${label}开始`) ||
+          message.includes(`${label}结束`) ||
+          message.includes(branchStartCode(step)) ||
+          message.includes(branchEndCode(step))
+        ) {
+          found = { type: 'branch', id: step.id };
+          return;
+        }
+        for (const branch of step.branches) walk(branch.steps);
+      }
+    }
+  };
+  walk(document.value.steps);
+  if (found) return found;
+  const applicantName = document.value.applicant.name;
+  if (applicantName && message.includes(applicantName)) {
+    return { type: 'applicant' };
+  }
+  return null;
+}
+
 async function handleSave() {
   if (disabled.value) return;
   if (errorIssues.value.length > 0) {
@@ -448,11 +492,41 @@ async function handleSave() {
   try {
     await saveDesignerJson(serializeDocument(document.value));
     markSaved();
+    // 新建流程保存后后端才生成 id；回查同一编码的最新版本并回填，
+    // 否则再次保存会重复创建流程定义。
+    if (!document.value.id) {
+      try {
+        const history = await getHisListByKey(document.value.flowCode);
+        const [firstVersion, ...restVersions] = history;
+        const latest = firstVersion
+          ? restVersions.reduce((prev, item) => {
+              try {
+                return BigInt(String(item.id)) > BigInt(String(prev.id))
+                  ? item
+                  : prev;
+              } catch {
+                return prev;
+              }
+            }, firstVersion)
+          : undefined;
+        if (latest?.id) {
+          load({ ...document.value, id: String(latest.id) });
+        }
+      } catch {
+        // 保存已成功，回查失败不影响本次保存结果
+      }
+    }
     window.message.success('保存成功');
     emit('saved', { id: document.value.id });
   } catch (error) {
-    saveError.value =
+    const message =
       (error as { message?: string })?.message ?? '保存失败，请稍后重试';
+    saveError.value = message;
+    const located = locateFromMessage(message);
+    if (located) {
+      select(located);
+      if (!isDesktop.value) panelOpen.value = true;
+    }
   } finally {
     saving.value = false;
   }
@@ -473,8 +547,11 @@ function handleBack() {
 }
 
 function handleLocate(issue: FlowIssue) {
-  if (issue.stepId) select({ type: 'step', id: issue.stepId });
-  else select({ type: 'flow' });
+  if (issue.stepId) {
+    const step = findStep(document.value.steps, issue.stepId);
+    if (step?.kind === 'branch') select({ type: 'branch', id: step.id });
+    else select({ type: 'step', id: issue.stepId });
+  } else select({ type: 'flow' });
   problemOpen.value = false;
   if (!isDesktop.value) panelOpen.value = true;
 }
@@ -495,11 +572,13 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
 
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload);
+  let rawDef: DefJson | null = null;
   try {
     const data = props.definitionId
       ? await queryDefById(props.definitionId)
       : await queryDef();
-    let def = data as DefJson;
+    const def = data as DefJson;
+    rawDef = def ?? null;
     if (def && props.definitionId && def.isPublish === undefined) {
       const info = await workflowDefinitionInfo(props.definitionId);
       def.isPublish = info.isPublish;
@@ -512,10 +591,10 @@ onMounted(async () => {
       const doc = document.value;
       load({
         ...doc,
-        flowName: props.initial.flowName ?? def?.flowName ?? doc.flowName,
-        flowCode: props.initial.flowCode ?? def?.flowCode ?? doc.flowCode,
-        category: props.initial.category ?? def?.category ?? doc.category,
-        formPath: props.initial.formPath ?? def?.formPath ?? doc.formPath,
+        flowName: props.initial.flowName || def?.flowName || doc.flowName,
+        flowCode: props.initial.flowCode || def?.flowCode || doc.flowCode,
+        category: props.initial.category || def?.category || doc.category,
+        formPath: props.initial.formPath || def?.formPath || doc.formPath,
         id: props.definitionId ? String(props.definitionId) : null,
       });
     }
@@ -528,6 +607,18 @@ onMounted(async () => {
             : issue.message,
         )
         .join('；');
+      if (props.definitionId) {
+        rebuildDocument.value = {
+          ...createEmptyDocument(),
+          id: String(props.definitionId),
+          flowName: rawDef?.flowName ?? '',
+          flowCode: rawDef?.flowCode ?? '',
+          category: rawDef?.category,
+          formPath: rawDef?.formPath,
+          version: rawDef?.version,
+          isPublish: rawDef?.isPublish,
+        };
+      }
     } else {
       loadError.value =
         (error as { message?: string })?.message ?? '加载流程定义失败';
@@ -537,6 +628,15 @@ onMounted(async () => {
     nextTick(refreshNameMap);
   }
 });
+
+function handleRebuild() {
+  if (!rebuildDocument.value) return;
+  load(rebuildDocument.value);
+  rebuildDocument.value = null;
+  loadError.value = '';
+  select({ type: 'flow' });
+  notify('已按当前名称与编码重建空白流程，保存后覆盖原定义');
+}
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -665,7 +765,9 @@ function regenerateStep(step: FlowStep): FlowStep {
       >
         <template #icon><RedoOutlined /></template>
       </Button>
-      <Button size="small" @click="panelOpen = true"> 属性 </Button>
+      <Button v-if="!isDesktop" size="small" @click="panelOpen = true">
+        属性
+      </Button>
       <Button size="small" @click="previewOpen = true">
         <template #icon><EyeOutlined /></template>
         预览
@@ -732,9 +834,13 @@ function regenerateStep(step: FlowStep): FlowStep {
       </FlowColumn>
       <div
         v-else
-        class="text-muted-foreground flex flex-1 items-center justify-center p-6 text-sm"
+        class="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm"
       >
-        请重新搭建流程，或联系管理员检查历史定义结构。
+        <template v-if="rebuildDocument">
+          <span>请重新搭建流程，或联系管理员检查历史定义结构。</span>
+          <Button @click="handleRebuild">重新搭建空白流程</Button>
+        </template>
+        <span v-else>加载失败，请返回列表后重试。</span>
       </div>
 
       <aside

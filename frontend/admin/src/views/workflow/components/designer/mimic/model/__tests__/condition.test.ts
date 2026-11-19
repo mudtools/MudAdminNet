@@ -44,4 +44,19 @@ describe('condition DSL', () => {
       '表达式括号不匹配',
     );
   });
+
+  it('无前缀纯表达式归一化为 spel，避免条件被当成其他情况', () => {
+    expect(parseCondition('#leaveDays > 2')).toEqual({
+      type: 'spel',
+      variable: '',
+      value: '#leaveDays > 2',
+    });
+    expect(conditionSummary('#leaveDays > 2')).toBe('SpEL: #leaveDays > 2');
+    expect(validateConditionDsl('#leaveDays > 2')).toBeNull();
+    expect(validateConditionDsl('#(leaveDays > 2')).toBe('表达式括号不匹配');
+  });
+
+  it('不支持的条件类型给出明确错误', () => {
+    expect(validateConditionDsl('in@@status|1')).toBe('不支持的条件类型：in');
+  });
 });

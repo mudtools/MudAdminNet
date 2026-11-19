@@ -10,6 +10,7 @@ import type {
  * 前端结构与业务规则校验（与后端 FlowDefinitionRules 对齐）。
  */
 import { validateConditionDsl } from './condition';
+import { branchEndCode, branchStartCode } from './layout';
 
 export function validateDocument(document: FlowDocument): FlowIssue[] {
   const issues: FlowIssue[] = [];
@@ -23,7 +24,11 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
     issues.push({ level: 'error', message: '发起人名称不能为空' });
   }
 
-  const usedCodes = new Set<string>([document.applicant.id]);
+  const usedCodes = new Set<string>([
+    document.applicant.id,
+    document.endCode || 'end',
+    document.startCode || 'start',
+  ]);
   if (!document.applicant.id) {
     issues.push({ level: 'error', message: '发起人节点编码不能为空' });
   }
@@ -130,6 +135,30 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
     if (!step.id) {
       issues.push({ level: 'error', message: '分支节点编码不能为空' });
     }
+    if (step.gateway !== 'serial' && context.depth > 0) {
+      issues.push({
+        level: 'error',
+        message: `${step.gateway === 'parallel' ? '并行' : '包含'}分支不能嵌套在其它分支内，否则无法汇聚到结束节点`,
+        stepId: step.id,
+      });
+    }
+    // 网关开始/结束本身也是节点，参与编码唯一性校验；
+    // 并行/包含分支以及汇聚到全局结束的串行分支不会生成结束网关。
+    const mergedToEnd =
+      step.gateway !== 'serial' || branchEndCode(step) === document.endCode;
+    const gatewayCodes = [branchStartCode(step)];
+    if (!mergedToEnd) gatewayCodes.push(branchEndCode(step));
+    for (const code of gatewayCodes) {
+      if (context.usedCodes.has(code)) {
+        issues.push({
+          level: 'error',
+          message: `节点编码重复：${code}`,
+          stepId: step.id,
+        });
+      } else {
+        context.usedCodes.add(code);
+      }
+    }
     if (step.branches.length < 2) {
       issues.push({
         level: 'error',
@@ -137,10 +166,10 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         stepId: step.id,
       });
     }
-    if (step.gateway !== 'serial' && index < length - 1) {
+    if (mergedToEnd && index < length - 1) {
       issues.push({
         level: 'error',
-        message: `${step.gateway === 'parallel' ? '并行' : '包含'}分支之后不允许再插入步骤，必须汇聚到结束节点`,
+        message: '该分支直接汇聚到结束节点，其后不能再插入步骤',
         stepId: step.id,
       });
     }

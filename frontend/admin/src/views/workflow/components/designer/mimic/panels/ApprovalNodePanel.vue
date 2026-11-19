@@ -16,7 +16,7 @@ import {
   nodeExt,
 } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
-import { Button, Input, RadioGroup, Select, Tag } from 'antdv-next';
+import { Button, Input, Modal, RadioGroup, Select, Tag } from 'antdv-next';
 
 import HandlerSelectModal from '../../handler/handler-select-modal.vue';
 import ListenerRows from '../../property/listener-rows.vue';
@@ -206,6 +206,29 @@ function handleRemove() {
   editor.remove(step.value.id);
 }
 
+// ADR-05：开启超时自动审批前二次确认（ext.timeout = ISO-8601 时长）
+let lastTimeout = '';
+function handleTimeoutBlur() {
+  const value = String(ext.value.timeout ?? '');
+  if (editor.disabled || !value || value === lastTimeout) {
+    lastTimeout = value;
+    return;
+  }
+  const previous = lastTimeout;
+  Modal.confirm({
+    title: '开启超时自动审批',
+    content: `到达设定时长（${value}）后，系统将以 AUTO_PASS 自动通过该节点并沿审批通过跳转继续流转，无需人工办理。确认开启？`,
+    okText: '确认开启',
+    cancelText: '取消',
+    onOk: () => {
+      lastTimeout = value;
+    },
+    onCancel: () => {
+      ext.value.timeout = previous;
+    },
+  });
+}
+
 let initialized = false;
 
 watch(
@@ -248,6 +271,7 @@ onMounted(async () => {
   rows.value = parseListenerRows(current.listenerType, current.listenerPath);
   if (rows.value.length === 0) rows.value = [{}];
   ext.value = { ...(current.ext ?? {}) };
+  lastTimeout = String(ext.value.timeout ?? '');
 
   // 已选办理人名称回显（父级 nameMap 可能尚未刷新）
   const selected = current.permissionFlag.filter(Boolean);
@@ -433,6 +457,7 @@ function collectPreceding(
         v-model:value="ext.timeout"
         :disabled="editor.disabled"
         placeholder="ISO-8601 时长，如 PT12H / P1D"
+        @blur="handleTimeoutBlur"
       />
     </div>
 

@@ -5,7 +5,8 @@
 
 /** 流程定义 JSON（源 warm-flow DefJson） */
 export interface DefJson {
-  id?: null | number;
+  /** 雪花 ID 在接口中以字符串返回（LongToStringConverter），避免 JS 精度丢失 */
+  id?: null | number | string;
   flowCode?: string;
   flowName?: string;
   /** CLASSICS 经典模型 / MIMIC 仿钉钉模型 */
