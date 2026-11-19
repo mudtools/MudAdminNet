@@ -7,6 +7,7 @@ import { computed, ref } from 'vue';
 
 import { useVbenModal } from '@/components';
 import { handlerResult, handlerType } from '@/api/workflow/designer';
+import { formatDateTime } from '@/utils';
 import { Button, Input, Table, TabPane, Tabs, Tag, Tree } from 'antdv-next';
 
 defineOptions({ name: 'HandlerSelectModal' });
@@ -49,7 +50,12 @@ const columns: TableProps['columns'] = [
   { title: '权限编码', dataIndex: 'handlerCode', ellipsis: true },
   { title: '入库主键', dataIndex: 'storageId', width: 180, ellipsis: true },
   { title: '权限分组', dataIndex: 'groupName', width: 140, ellipsis: true },
-  { title: '创建时间', dataIndex: 'createTime', width: 170 },
+  {
+    title: '创建时间',
+    dataIndex: 'createTime',
+    width: 170,
+    render: (value) => formatDateTime(value) || '-',
+  },
 ];
 
 const rowSelection = computed<TableProps['rowSelection']>(() => ({

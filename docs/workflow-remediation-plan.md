@@ -311,7 +311,6 @@ M5 入口准则新增一条：本方案 D1 的用例进入 `RuoYi.Modules.Workfl
 | 顺签实现 | 只派第一个办理人，办结后派下一位 | 与退回/减签/监听器改派交互复杂，必须独立评审 + 独立用例集 |
 | 快照权威化 | 引擎从 `def_json` 构建节点视图 | 现有"W-08 挡住编辑"已消除运行期漂移；改造涉及无快照实例回退，收益需审计要求驱动 |
 | 引擎拆分 | `WarmFlowEngine` 拆为 TaskCloser / NodeRouter / Cooperator / Notifier | 本次新增用例是可用的等价性基线，但拆分仍应与业务功能迭代解耦 |
-| 时区 | `FlowEventWait.Timezone` 参与计算，或移除配置项 | 未发布期无跨时区实例；能力边界已声明（§8） |
 | TestLeave 示例迁出 | 拆到 `AddRuoYiWorkflowDemoModule` | 与 `DemoModule` 示例策略一并决策，避免只挪一半 |
 
 ---
@@ -340,7 +339,7 @@ M5 入口准则新增一条：本方案 D1 的用例进入 `RuoYi.Modules.Workfl
 4. 循环型定时边界（重复触发的非中断边界）不支持，触发一次即终结；
 5. `AFTER` / `POINT_IN_TIME` 不支持重复触发，仅 `FIXED` 支持；
 6. 表达式支持子集：`${var}` / `#{@bean.method(...)}` / 比较与逻辑运算（短路）/ 括号 / 字面量；**不支持** `?.`、集合投影、任意方法调用（`@bean` 之外），保存期即报错；
-7. 时区配置项当前不参与计算（按服务器本地时区）；
+7. 时区：`POINT_IN_TIME` 按节点 `Timezone` 换算后以 UTC 存储；未配置时回退 `Scheduling:TimeZone`（默认 `Asia/Shanghai`）；`AFTER`/`FIXED` 为时长，与时区无关。
 8. 事件等待行的抢占以"单库条件更新"实现，要求 `flow_event_wait` 可写同一库（跨库分片部署不支持）。
 
 ---

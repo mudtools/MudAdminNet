@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   dateCell,
@@ -12,6 +12,10 @@ import {
   toDayRangeParam,
   toIsoString,
 } from '../date';
+
+// 固定测试时区，避免断言随运行机器变化（docs/datetime-utc-remediation-plan.md §3.7）
+beforeAll(() => vi.stubEnv('TZ', 'Asia/Shanghai'));
+afterAll(() => vi.unstubAllEnvs());
 
 describe('dateUtils', () => {
   const sampleISO = '2024-10-30T12:34:56Z';
@@ -60,11 +64,29 @@ describe('dateUtils', () => {
       expect(formatDate('not-a-date')).toBe('');
     });
 
+    it('UTC 时刻应按浏览器时区展示（+8 小时）', () => {
+      expect(formatDateTime('2024-10-30T12:34:56Z')).toBe(
+        '2024-10-30 20:34:56',
+      );
+    });
+
     it('dateCell/dayCell 供 vxe 列直接使用', () => {
-      expect(dateCell({ cellValue: '2026-11-19T02:03:04Z' })).toMatch(
-        /^2026-11-1[89] \d{2}:03:04$/,
+      expect(dateCell({ cellValue: '2026-11-19T02:03:04Z' })).toBe(
+        '2026-11-19 10:03:04',
       );
       expect(dayCell({ cellValue: '2026-11-19' })).toBe('2026-11-19');
+    });
+
+    it('America/New_York 下 UTC 输入不串天且日历日期保持原值', () => {
+      vi.stubEnv('TZ', 'America/New_York');
+      try {
+        expect(dateCell({ cellValue: '2026-11-19T02:03:04Z' })).toBe(
+          '2026-11-18 21:03:04',
+        );
+        expect(formatDate('2026-11-19T00:00:00')).toBe('2026-11-19');
+      } finally {
+        vi.stubEnv('TZ', 'Asia/Shanghai');
+      }
     });
   });
 
@@ -88,9 +110,11 @@ describe('dateUtils', () => {
   describe('toDayRangeParam', () => {
     it('起止应为当日/次日 00:00，构成半开区间', () => {
       const range = toDayRangeParam([dayjs('2026-11-19'), dayjs('2026-11-19')]);
-      const begin = Date.parse(range.beginTime!);
-      const end = Date.parse(range.endTime!);
-      expect(end - begin).toBe(24 * 60 * 60 * 1000);
+      expect(range.beginTime).toBe('2026-11-18T16:00:00.000Z');
+      expect(range.endTime).toBe('2026-11-19T16:00:00.000Z');
+      expect(Date.parse(range.endTime!) - Date.parse(range.beginTime!)).toBe(
+        24 * 60 * 60 * 1000,
+      );
     });
 
     it('空区间返回空对象', () => {

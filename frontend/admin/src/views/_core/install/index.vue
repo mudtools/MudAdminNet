@@ -136,11 +136,13 @@ const useCurrentConfig = computed(
 );
 // 连接字段只读：托管部署或直接复用部署配置
 const fieldsLocked = computed(() => managed.value || useCurrentConfig.value);
-const connectionSourceOptions: { label: string; value: 'current' | 'manual' }[] =
-  [
-    { label: '使用部署配置中的连接（推荐）', value: 'current' },
-    { label: '在向导中手工填写', value: 'manual' },
-  ];
+const connectionSourceOptions: {
+  label: string;
+  value: 'current' | 'manual';
+}[] = [
+  { label: '使用部署配置中的连接（推荐）', value: 'current' },
+  { label: '在向导中手工填写', value: 'manual' },
+];
 
 // 切换数据库类型时同步默认端口；Oracle 必须提前建库，不允许自动创建
 watch(
@@ -615,10 +617,7 @@ onBeforeUnmount(stopPolling);
           <p class="restart-title">还需要重启服务</p>
           <p>{{ status?.restartHint }}</p>
         </div>
-        <div
-          v-else-if="status?.restartHint"
-          class="restart-box done"
-        >
+        <div v-else-if="status?.restartHint" class="restart-box done">
           <p class="restart-title">无需重启</p>
           <p>{{ status?.restartHint }}</p>
         </div>
@@ -659,7 +658,12 @@ onBeforeUnmount(stopPolling);
           <!-- 数据库 -->
           <div v-if="step === 0" class="form-grid">
             <div
-              v-if="failed && !fieldsLocked && !database.password && !database.sqlitePath"
+              v-if="
+                failed &&
+                !fieldsLocked &&
+                !database.password &&
+                !database.sqlitePath
+              "
               class="managed-note"
             >
               上次安装未完成，已完成的步骤会自动跳过。出于安全考虑，请重新填写数据库与缓存密码后继续。
@@ -678,7 +682,8 @@ onBeforeUnmount(stopPolling);
                 />
               </label>
               <div v-if="useCurrentConfig" class="managed-note">
-                已检测到部署配置（appsettings.json 或环境变量）中的数据库与缓存连接，
+                已检测到部署配置（appsettings.json
+                或环境变量）中的数据库与缓存连接，
                 无需重新填写密码。若数据库为空，安装将自动建表并写入基础数据；
                 现有表若全部属于本系统（服务启动时已自动同步）也会按缺失补齐。
               </div>
@@ -926,7 +931,9 @@ onBeforeUnmount(stopPolling);
                 <span>缓存</span>
                 <strong
                   >{{
-                    fieldsLocked ? status?.currentConfig?.redisHost : redis.host
+                    fieldsLocked
+                      ? status?.currentConfig?.redisHost
+                      : redis.host
                   }}:{{
                     fieldsLocked ? status?.currentConfig?.redisPort : redis.port
                   }}</strong
@@ -943,7 +950,9 @@ onBeforeUnmount(stopPolling);
               <div>
                 <span>连接配置来源</span>
                 <strong>{{
-                  fieldsLocked ? '部署配置（appsettings.json / 环境变量）' : '向导填写'
+                  fieldsLocked
+                    ? '部署配置（appsettings.json / 环境变量）'
+                    : '向导填写'
                 }}</strong>
               </div>
             </div>

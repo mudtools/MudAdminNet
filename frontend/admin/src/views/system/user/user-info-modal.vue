@@ -121,7 +121,10 @@ const items = computed<DescriptionsProps['items']>(() => {
         </div>
       ),
     },
-    { label: '创建时间', content: currentUser.value.createTime },
+    {
+      label: '创建时间',
+      content: formatDateTime(currentUser.value.createTime) || '-',
+    },
     {
       label: '用户状态',
       content: <DictTag dicts={statusOptions} value={status} />,
