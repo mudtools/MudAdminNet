@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -40,9 +41,9 @@ public sealed class DomainEventOutboxRelay(
                 {
                     using var scope = scopeFactory.CreateScope();
 
-                    // 未完成安装前数据库尚未初始化：跳过本轮，避免 CodeFirst 在安装向导执行前自动建表，
+                    // 数据库未配置或尚未完成安装：跳过本轮，避免 CodeFirst 在安装向导执行前自动建表，
                     // 导致安装校验误判“目标数据库已存在数据表”而阻断首次安装
-                    if (!await IsInstalledAsync(scope.ServiceProvider, stoppingToken))
+                    if (!await IsDatabaseReadyAsync(scope.ServiceProvider, stoppingToken))
                     {
                         continue;
                     }
@@ -88,11 +89,17 @@ public sealed class DomainEventOutboxRelay(
     }
 
     /// <summary>
-    /// 是否已完成安装：仅 Api 宿主注册安装状态；JobWorker 等宿主未注册时按已完成处理（保持原有行为）。
-    /// 状态文件尚未生成（安装向导初始化前）同样视为未完成，避免提前访问数据库。
+    /// 是否可以访问数据库：未配置连接串（首次安装前）或未完成安装时均跳过本轮。
+    /// 仅 Api 宿主注册安装状态；JobWorker 等宿主未注册时只校验连接串（保持原有行为）。
     /// </summary>
-    private static async Task<bool> IsInstalledAsync(IServiceProvider services, CancellationToken cancellationToken)
+    private static async Task<bool> IsDatabaseReadyAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
+        var configuration = services.GetService<IConfiguration>();
+        if (string.IsNullOrWhiteSpace(configuration?["FreeSql:ConnectionString"]))
+        {
+            return false;
+        }
+
         var store = services.GetService<InstallStateStore>();
         if (store is null)
         {

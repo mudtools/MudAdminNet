@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using RuoYi.Api.Contracts.Translation;
@@ -58,7 +59,8 @@ public class TranslationResultFilterTests
     };
 
     private static TranslationResultFilter CreateFilter(FakeTranslationService service)
-        => new(service, NullLogger<TranslationResultFilter>.Instance);
+        => new(new ServiceCollection().AddSingleton<ITranslationService>(service).BuildServiceProvider(),
+            NullLogger<TranslationResultFilter>.Instance);
 
     [Fact]
     public async Task ObjectResult应在写出前完成回填()

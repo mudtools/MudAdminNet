@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.DependencyInjection;
 
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Api.Serialization.Translation;
@@ -7,15 +8,29 @@ using RuoYi.Api.Serialization.Translation;
 namespace RuoYi.Api.Serialization;
 
 /// <summary>
+/// 标记端点跳过响应翻译回填。用于安装向导等必须在不配置数据库的情况下可用的端点，
+/// 避免翻译服务（依赖 FreeSql）在请求管线中被提前实例化。
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class SkipResponseTranslationAttribute : Attribute;
+
+/// <summary>
 /// 翻译结果过滤器：在 JSON 写出前 await [Translation] 字段回填（批量取数，见 <see cref="TranslationWalker"/>）。
 /// 覆盖 MVC 的 ObjectResult 与 JsonResult；序列化回调是同步的，不能在其中访问数据库。
 /// 顺序：Action 返回 →（异常/包装）→ 本过滤器回填 → 序列化。
+/// 翻译服务按需解析：未配置数据库时（安装向导），不解析 FreeSql 依赖，保证安装可用。
 /// </summary>
-public sealed class TranslationResultFilter(ITranslationService translation, ILogger<TranslationResultFilter> logger)
+public sealed class TranslationResultFilter(IServiceProvider services, ILogger<TranslationResultFilter> logger)
     : IAsyncResultFilter
 {
     public async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
     {
+        if (context.ActionDescriptor.EndpointMetadata.OfType<SkipResponseTranslationAttribute>().Any())
+        {
+            await next();
+            return;
+        }
+
         var value = context.Result switch
         {
             ObjectResult { Value: not null } objectResult => objectResult.Value,
@@ -25,6 +40,7 @@ public sealed class TranslationResultFilter(ITranslationService translation, ILo
 
         if (value is not null)
         {
+            var translation = services.GetRequiredService<ITranslationService>();
             await TranslationWalker.ApplyAsync(value, translation, logger, context.HttpContext.RequestAborted);
         }
         await next();

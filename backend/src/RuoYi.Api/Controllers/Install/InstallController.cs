@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Api.Contracts.Dtos.Install;
+using RuoYi.Api.Serialization;
 using RuoYi.Application.Install;
 using RuoYi.SharedKernel.Domain;
 
@@ -12,10 +13,12 @@ namespace RuoYi.Api.Controllers.Install;
 /// <summary>
 /// 首次安装向导（公开入口）。仅在未安装/安装失败状态下允许执行安装动作，
 /// 安装完成后服务层会直接返回“已安装”，入口不再可用。
+/// 跳过响应翻译：安装入口必须能在未配置数据库时使用，不能提前实例化依赖 FreeSql 的翻译服务。
 /// </summary>
 [ApiController]
 [Route("install")]
 [AllowAnonymous]
+[SkipResponseTranslation]
 public sealed class InstallController(IInstallService install) : ControllerBase
 {
     private const string TokenHeader = "X-Install-Token";
