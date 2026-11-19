@@ -723,7 +723,13 @@ function regenerateStep(step: FlowStep): FlowStep {
         placement="bottomLeft"
         @open-change="(value: boolean) => (problemOpen = value)"
       >
-        <Button v-if="issues.length > 0" type="text" danger size="small">
+        <Button
+          v-if="issues.length > 0"
+          type="text"
+          size="small"
+          :danger="errorIssues.length > 0"
+          :class="errorIssues.length === 0 ? '!text-amber-600' : ''"
+        >
           <template #icon><ExclamationCircleOutlined /></template>
           {{ issues.length }} 个问题
         </Button>

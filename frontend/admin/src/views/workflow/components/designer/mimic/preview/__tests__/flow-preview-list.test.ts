@@ -1,12 +1,22 @@
 import type { PreviewRuntime } from '../../composables/use-preview-model';
 import type { FlowDocument } from '../../model/types';
 
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createEmptyDocument } from '../../model/types';
 import FlowPreviewList from '../FlowPreviewList.vue';
+
+const { handlerFeedback } = vi.hoisted(() => ({
+  handlerFeedback: vi.fn(async (flags: string[]) =>
+    flags.includes('role:1')
+      ? [{ storageId: 'role:1', handlerName: '部门负责人' }]
+      : [],
+  ),
+}));
+
+vi.mock('@/api/workflow/designer', () => ({ handlerFeedback }));
 
 function createDocument(): FlowDocument {
   return {
@@ -93,14 +103,17 @@ describe('FlowPreviewList', () => {
     wrapper.unmount();
   });
 
-  it('设计态显示条件与审批人摘要', () => {
+  it('设计态显示条件与审批人摘要', async () => {
     const wrapper = mount(FlowPreviewList, {
       props: { document: createDocument() },
     });
+    await flushPromises();
     const text = wrapper.text();
     expect(text).toContain('条件分支');
     expect(text).toContain('amount > 1000');
     expect(text).toContain('其他情况');
+    // 已回显名称的办理人展示名称，未回显的保留可读兜底
+    expect(text).toContain('部门负责人');
     expect(text).toContain('角色(2)');
     wrapper.unmount();
   });

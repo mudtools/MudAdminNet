@@ -10,10 +10,11 @@ defineOptions({ name: 'PreviewStepList' });
 withDefaults(
   defineProps<{
     expanded?: boolean;
+    nameMap?: Record<string, string>;
     runtime?: PreviewRuntime;
     steps: FlowStep[];
   }>(),
-  { expanded: true, runtime: undefined },
+  { expanded: true, nameMap: () => ({}), runtime: undefined },
 );
 </script>
 
@@ -23,6 +24,7 @@ withDefaults(
       <template v-if="step.kind === 'approval'">
         <PreviewApprovalCard
           :expanded="expanded"
+          :name-map="nameMap"
           :runtime="runtime?.nodes.get(step.id)"
           :step="step"
         />
@@ -36,6 +38,7 @@ withDefaults(
         <template #branch="{ branch }">
           <PreviewStepList
             :expanded="expanded"
+            :name-map="nameMap"
             :runtime="runtime"
             :steps="branch.steps"
           />

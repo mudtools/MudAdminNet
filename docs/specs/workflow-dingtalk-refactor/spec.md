@@ -382,5 +382,5 @@ pnpm build
 - **并行/包含分支**：后端 `FlowDefinitionRules.EnsureParallelSplitOnly` 只允许各分支直接汇聚结束节点，因此序列化不生成汇聚网关，分支尾节点直接连 `end`；UI 仅在流程末尾提供并行/包含入口，校验禁止嵌套。
 - **串行分支**：若解析得到的汇聚点就是全局结束节点，序列化不再合成第二个 `end` 节点。
 - **雪花 ID**：接口以字符串返回（`LongToStringConverter`），MIMIC 序列化按字符串回传，禁止 `Number()` 转换。
-- **E2E**：`docs/workflow-dingtalk-refactor-plan.md` §7.3 的 Playwright E2E 未落地（仓库无 Playwright 配置、无可用联调数据链路），以 74 个前端工作流单测 + 全量 290 个单测 + typecheck + build 替代。
+- **E2E（2026-11-20 复验）**：已用临时 Playwright 脚本 + 前端 dev 5666 + 后端 SQLite/Redis 实例完成真实浏览器验证：MIMIC 设计器插入审批人并选择办理人、插入条件分支并在两条分支内补齐审批人、保存成功、刷新后 4 个节点/2 条分支/3 个办理人完整恢复、预览弹窗内容正确、375px 无横向滚动且移动端以抽屉展示属性面板、暗黑模式可读、CLASSICS 新建流程弹窗与画布加载正常；脚本验证后已删除，仓库仍不保留 Playwright harness。
 - 其余复检修复项见 `tasks.md`「复检修复记录」。

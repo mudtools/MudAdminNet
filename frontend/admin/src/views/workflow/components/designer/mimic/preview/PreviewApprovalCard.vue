@@ -21,13 +21,14 @@ defineOptions({ name: 'PreviewApprovalCard' });
 const props = withDefaults(
   defineProps<{
     expanded?: boolean;
+    nameMap?: Record<string, string>;
     runtime?: NodeRuntime;
     step: ApprovalStep;
   }>(),
-  { expanded: true, runtime: undefined },
+  { expanded: true, nameMap: () => ({}), runtime: undefined },
 );
 
-const summary = computed(() => approvalStepSummary(props.step));
+const summary = computed(() => approvalStepSummary(props.step, props.nameMap));
 
 const status = computed(() => props.runtime?.status ?? -1);
 

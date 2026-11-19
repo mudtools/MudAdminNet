@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { PreviewRuntime } from '../composables/use-preview-model';
-import type { FlowDocument } from '../model/types';
+import type { FlowDocument, FlowStep } from '../model/types';
 
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
+import { handlerFeedback } from '@/api/workflow/designer';
 import { CheckOutlined, UserOutlined } from '@antdv-next/icons';
 import { Button, Tag } from 'antdv-next';
 
@@ -25,13 +26,60 @@ const props = withDefaults(
 
 const expanded = ref(true);
 
+/** 办理人名称回显（权限标识 → 名称），预览与设计器保持一致 */
+const nameMap = ref<Record<string, string>>({});
+let disposed = false;
+
+async function refreshNameMap() {
+  const flags = new Set<string>();
+  for (const flag of props.document.applicant.permissionFlag ?? []) {
+    if (flag) flags.add(flag);
+  }
+  const walk = (steps: FlowStep[]) => {
+    for (const step of steps) {
+      if (step.kind === 'approval') {
+        for (const flag of step.permissionFlag ?? []) {
+          if (flag) flags.add(flag);
+        }
+      } else {
+        for (const branch of step.branches) walk(branch.steps);
+      }
+    }
+  };
+  walk(props.document.steps);
+  if (flags.size === 0) return;
+  try {
+    const feedback = await handlerFeedback([...flags]);
+    if (disposed) return;
+    nameMap.value = Object.fromEntries(
+      feedback
+        .filter((item) => item.handlerName)
+        .map((item) => [item.storageId, item.handlerName!]),
+    );
+  } catch {
+    // 名称回显失败时回退为原始标识，不阻断预览
+  }
+}
+
+watch(
+  () => props.document,
+  () => {
+    void refreshNameMap();
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  disposed = true;
+});
+
 const progress = computed(() => {
   if (!props.runtime) return null;
   return documentProgress(props.document.steps, props.runtime);
 });
 
 const applicantSummary = computed(() =>
-  permissionSummary(props.document.applicant.permissionFlag),
+  permissionSummary(props.document.applicant.permissionFlag, nameMap.value),
 );
 
 const statusLabel = computed(() => {
@@ -77,6 +125,7 @@ const statusLabel = computed(() => {
       <div class="bg-border mx-auto h-4 w-px" />
       <PreviewStepList
         :expanded="expanded"
+        :name-map="nameMap"
         :runtime="runtime"
         :steps="document.steps"
       />
