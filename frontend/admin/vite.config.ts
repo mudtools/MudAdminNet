@@ -36,8 +36,8 @@ export default defineConfig(async () => {
           '/dev-api': {
             changeOrigin: true,
             rewrite: (path) => path.replace(/^\/dev-api/, ''),
-            // mock代理目标地址
-            target: 'http://127.0.0.1:8080',
+            // 联调 .NET 后端（原 Java 源端为 8080）
+            target: 'http://127.0.0.1:5082',
             ws: true,
           },
         },

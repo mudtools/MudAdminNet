@@ -21,6 +21,7 @@
     <PackageReference Include="FreeSql.Provider.SqlServer" />
     <PackageReference Include="FreeSql.Provider.PostgreSQL" />
     <PackageReference Include="FreeSql.Provider.Oracle" />
+    <PackageReference Include="FreeSql.Provider.Sqlite" />
   </ItemGroup>
 
   <!-- 缓存 / 分布式锁 -->
