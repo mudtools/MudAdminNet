@@ -1,0 +1,211 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace RuoYi.Infrastructure.Install;
+
+/// <summary>安装状态取值（与前端约定一致）。</summary>
+public static class InstallStatuses
+{
+    public const string NotInstalled = "notInstalled";
+    public const string Installing = "installing";
+    public const string Failed = "failed";
+    public const string Installed = "installed";
+}
+
+/// <summary>安装步骤状态取值。</summary>
+public static class InstallStepStatuses
+{
+    public const string Pending = "pending";
+    public const string Running = "running";
+    public const string Success = "success";
+    public const string Failed = "failed";
+}
+
+/// <summary>单个安装步骤的持久化状态。</summary>
+public sealed class InstallStepState
+{
+    public string Key { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Status { get; set; } = InstallStepStatuses.Pending;
+
+    public string? Message { get; set; }
+
+    public long? ElapsedMs { get; set; }
+}
+
+/// <summary>脱敏后的连接配置摘要（写入状态与报告，不含密码）。</summary>
+public sealed class InstallConnectionState
+{
+    public string? DatabaseHost { get; set; }
+
+    public int? DatabasePort { get; set; }
+
+    public string? DatabaseName { get; set; }
+
+    public string? DatabaseUserName { get; set; }
+
+    public string? RedisHost { get; set; }
+
+    public int? RedisPort { get; set; }
+
+    public int? RedisDatabase { get; set; }
+}
+
+/// <summary>安装状态（部署目录 JSON，不依赖数据库）。</summary>
+public sealed class InstallState
+{
+    public string Status { get; set; } = InstallStatuses.NotInstalled;
+
+    /// <summary>一次性安装令牌</summary>
+    public string Token { get; set; } = string.Empty;
+
+    public DateTimeOffset TokenCreatedAt { get; set; }
+
+    /// <summary>令牌连续校验失败次数</summary>
+    public int TokenFailures { get; set; }
+
+    public DateTimeOffset? LockedUntil { get; set; }
+
+    /// <summary>本次安装配置指纹（配置变化时重置步骤进度）</summary>
+    public string? ConfigFingerprint { get; set; }
+
+    public List<InstallStepState> Steps { get; set; } = [];
+
+    public string? AdminUserName { get; set; }
+
+    public string? Version { get; set; }
+
+    public DateTimeOffset? StartedAt { get; set; }
+
+    public DateTimeOffset? CompletedAt { get; set; }
+
+    public string? ErrorStepKey { get; set; }
+
+    public string? ErrorCategory { get; set; }
+
+    public string? ErrorMessage { get; set; }
+
+    public string? ErrorAdvice { get; set; }
+
+    public bool RequiresRestart { get; set; }
+
+    public string? RestartHint { get; set; }
+
+    public InstallConnectionState? LastConfig { get; set; }
+}
+
+/// <summary>
+/// 安装状态文件存储：原子替换写入，避免安装过程中断电导致文件损坏。
+/// </summary>
+public sealed class InstallStateStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly InstallOptions _options;
+
+    public InstallStateStore(InstallOptions options)
+    {
+        _options = options;
+    }
+
+    /// <summary>状态文件路径</summary>
+    public string StateFile => _options.StateFile;
+
+    /// <summary>读取状态；文件不存在时返回 null。</summary>
+    public async Task<InstallState?> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(_options.StateFile))
+        {
+            return null;
+        }
+
+        await using var stream = new FileStream(_options.StateFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 4096, useAsync: true);
+        return await JsonSerializer.DeserializeAsync<InstallState>(stream, JsonOptions, cancellationToken);
+    }
+
+    /// <summary>读取状态；文件不存在时创建初始状态（含安装令牌）。</summary>
+    public async Task<InstallState> EnsureAsync(CancellationToken cancellationToken = default)
+    {
+        var state = await ReadAsync(cancellationToken);
+        if (state is not null)
+        {
+            return state;
+        }
+
+        state = new InstallState
+        {
+            Status = InstallStatuses.NotInstalled,
+            Token = CreateToken(),
+            TokenCreatedAt = DateTimeOffset.Now,
+            Steps = InstallSteps.Create()
+        };
+        await WriteAsync(state, cancellationToken);
+        return state;
+    }
+
+    /// <summary>写入状态（先写临时文件再原子替换）。</summary>
+    public async Task WriteAsync(InstallState state, CancellationToken cancellationToken = default)
+    {
+        var path = _options.StateFile;
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var temp = path + ".tmp";
+        await using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+        {
+            await JsonSerializer.SerializeAsync(stream, state, JsonOptions, cancellationToken);
+            await stream.FlushAsync(cancellationToken);
+        }
+
+        File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>生成一次性安装令牌（Base32 风格，去除易混淆字符）。</summary>
+    public static string CreateToken()
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(24);
+        var chars = new char[bytes.Length];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            chars[i] = alphabet[bytes[i] % alphabet.Length];
+        }
+        return new string(chars);
+    }
+}
+
+/// <summary>安装步骤定义（顺序与 PRD FR-06 一致）。</summary>
+public static class InstallSteps
+{
+    public const string Validate = "validate";
+    public const string Database = "database";
+    public const string Schema = "schema";
+    public const string Seed = "seed";
+    public const string Admin = "admin";
+    public const string Config = "config";
+    public const string Verify = "verify";
+
+    /// <summary>全部步骤（顺序固定）。</summary>
+    public static List<InstallStepState> Create() =>
+    [
+        new() { Key = Validate, Name = "校验配置" },
+        new() { Key = Database, Name = "创建数据库" },
+        new() { Key = Schema, Name = "同步数据表结构" },
+        new() { Key = Seed, Name = "初始化基础数据" },
+        new() { Key = Admin, Name = "创建超级管理员" },
+        new() { Key = Config, Name = "写入运行配置" },
+        new() { Key = Verify, Name = "安装后自检" }
+    ];
+}

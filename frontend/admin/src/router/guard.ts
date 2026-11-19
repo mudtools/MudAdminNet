@@ -1,5 +1,6 @@
 import type { Router } from 'vue-router';
 
+import { getInstallStatusApi } from '@/api/install';
 import { LOGIN_PATH } from '@/constants';
 import { preferences } from '@/core/preferences';
 import { accessRoutes, coreRouteNames } from '@/router/routes';
@@ -7,6 +8,15 @@ import { useAccessStore, useAuthStore, useUserStore } from '@/stores';
 import { startProgress, stopProgress } from '@/utils';
 
 import { generateAccess } from './access';
+
+/** 读取安装状态；后端不可达时不影响正常登录流程 */
+async function getInstallStatusSafe() {
+  try {
+    return await getInstallStatusApi();
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 通用守卫配置
@@ -50,6 +60,24 @@ function setupAccessGuard(router: Router) {
 
     // 基本路由，这些路由不需要进入权限拦截
     if (coreRouteNames.includes(to.name as string)) {
+      // 安装页：已完成安装则回到登录页
+      if (to.name === 'Install') {
+        const installStatus = await getInstallStatusSafe();
+        if (installStatus?.status === 'installed') {
+          return { path: LOGIN_PATH, replace: true };
+        }
+        return true;
+      }
+
+      if (to.path === LOGIN_PATH && !accessStore.accessToken) {
+        // 未安装时登录页无意义，引导到安装向导
+        const installStatus = await getInstallStatusSafe();
+        if (installStatus && installStatus.status !== 'installed') {
+          return { path: '/install', replace: true };
+        }
+        return true;
+      }
+
       if (to.path === LOGIN_PATH && accessStore.accessToken) {
         return decodeURIComponent(
           (to.query?.redirect as string) ||

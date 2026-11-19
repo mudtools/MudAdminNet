@@ -1,0 +1,628 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+using FreeSql;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using RuoYi.Api.Contracts.Dtos.Install;
+using RuoYi.Application.Install;
+using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Exceptions;
+using RuoYi.SharedKernel.Options;
+
+using StackExchange.Redis;
+
+namespace RuoYi.Infrastructure.Install;
+
+/// <summary>
+/// 安装向导实现：状态文件不依赖数据库，安装过程使用用户填写的连接参数动态构建 FreeSql 实例。
+/// 失败一律转换为面向非技术客户的中文提示，技术细节只写安装日志。
+/// </summary>
+public sealed partial class InstallService : IInstallService
+{
+    private const int TokenFailureLimit = 5;
+    private static readonly TimeSpan TokenLockDuration = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
+
+    private static readonly Regex DatabaseNameRegex = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
+    private static readonly Regex UserNameRegex = new("^[A-Za-z][A-Za-z0-9_]{3,29}$", RegexOptions.Compiled);
+    private static readonly Regex EmailRegex = new("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", RegexOptions.Compiled);
+
+    private static readonly JsonSerializerOptions ReportJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true
+    };
+
+    private readonly InstallOptions _options;
+    private readonly InstallStateStore _store;
+    private readonly IConfiguration _configuration;
+    private readonly ILogger<InstallService> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Lazy<bool> _configWritable;
+
+    public InstallService(
+        IOptions<InstallOptions> options,
+        InstallStateStore store,
+        IConfiguration configuration,
+        ILogger<InstallService> logger)
+    {
+        _options = options.Value;
+        _store = store;
+        _configuration = configuration;
+        _logger = logger;
+        _configWritable = new Lazy<bool>(ProbeConfigWritable);
+    }
+
+    /// <summary>是否托管部署（环境变量/编排托管，向导不写配置）。</summary>
+    public bool IsManagedMode => _options.ManagedMode
+        ?? (string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Environment.GetEnvironmentVariable("RUOYI_INSTALL_MODE"), "managed", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>部署目录是否可写配置。</summary>
+    public bool IsConfigWritable => _configWritable.Value;
+
+    /// <summary>当前部署形态：single / managed。</summary>
+    public string Mode => IsManagedMode || !IsConfigWritable ? "managed" : "single";
+
+    /// <inheritdoc />
+    public async Task<InstallStatusVo> GetStatusAsync(string? token, bool localRequest, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var state = await LoadOrDetectAsync(cancellationToken);
+            return BuildStatus(state, token, localRequest);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<InstallPrecheckVo> PrecheckAsync(string? token, bool localRequest, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var state = await LoadOrDetectAsync(cancellationToken);
+            state = await RequireTokenAsync(state, token, localRequest, cancellationToken);
+
+            var items = new List<InstallPrecheckItemVo>
+            {
+                new("mode", "部署形态", "pass", Mode == "single" ? "单机部署：向导可写入连接配置" : "容器/托管部署：连接配置由部署环境管理"),
+                new("configWritable", "配置写入能力", IsConfigWritable ? "pass" : "warn",
+                    IsConfigWritable ? "部署目录可写" : "部署目录只读，安装完成后需由运维修改环境变量并重启"),
+                new("database", "数据库驱动能力", "pass", "当前版本支持 MySQL 8"),
+                new("clock", "服务时间", "pass", $"服务器时间：{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}"),
+                new("token", "安装令牌", "pass", localRequest ? "本机访问，可免令牌" : "令牌校验通过")
+            };
+
+            return new InstallPrecheckVo(Mode, IsConfigWritable, !localRequest, true, items);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<InstallTestResultVo> TestDatabaseAsync(InstallDatabaseBo database, string? token, bool localRequest,
+        CancellationToken cancellationToken = default)
+    {
+        DbSpec spec;
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var state = await LoadOrDetectAsync(cancellationToken);
+            await RequireTokenAsync(state, token, localRequest, cancellationToken);
+            spec = NormalizeDatabase(database);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        var probe = await ProbeDatabaseAsync(spec, cancellationToken);
+        return new InstallTestResultVo(probe.Success, probe.Message, probe.Detail, probe.Advice);
+    }
+
+    /// <inheritdoc />
+    public async Task<InstallTestResultVo> TestRedisAsync(InstallRedisBo redis, string? token, bool localRequest,
+        CancellationToken cancellationToken = default)
+    {
+        RedisSpec spec;
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var state = await LoadOrDetectAsync(cancellationToken);
+            await RequireTokenAsync(state, token, localRequest, cancellationToken);
+            spec = NormalizeRedis(redis);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        var probe = await ProbeRedisAsync(spec, cancellationToken);
+        return new InstallTestResultVo(probe.Success, probe.Message, probe.Detail, probe.Advice);
+    }
+
+    /// <inheritdoc />
+    public async Task<InstallStatusVo> ExecuteAsync(InstallExecuteBo request, string? token, bool localRequest,
+        CancellationToken cancellationToken = default)
+    {
+        InstallSpec spec;
+        InstallState state;
+
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            state = await LoadOrDetectAsync(cancellationToken);
+            state = await RequireTokenAsync(state, token, localRequest, cancellationToken);
+
+            if (state.Status == InstallStatuses.Installed)
+            {
+                return BuildStatus(state, token, localRequest);
+            }
+            if (state.Status == InstallStatuses.Installing)
+            {
+                return BuildStatus(state, token, localRequest);
+            }
+            if (!request.Confirm)
+            {
+                throw new ServiceException("请先确认配置无误后再开始安装");
+            }
+
+            spec = Mode == "managed"
+                ? BuildManagedSpec(request.Admin)
+                : NormalizeSpec(request);
+            var fingerprint = Fingerprint(spec);
+            if (!string.Equals(state.ConfigFingerprint, fingerprint, StringComparison.Ordinal))
+            {
+                state.Steps = InstallSteps.Create();
+                state.ConfigFingerprint = fingerprint;
+            }
+
+            state.Status = InstallStatuses.Installing;
+            state.StartedAt = DateTimeOffset.Now;
+            state.CompletedAt = null;
+            state.ErrorStepKey = null;
+            state.ErrorCategory = null;
+            state.ErrorMessage = null;
+            state.ErrorAdvice = null;
+            state.RequiresRestart = false;
+            state.RestartHint = null;
+            state.LastConfig = ToConnectionState(spec);
+            await _store.WriteAsync(state, cancellationToken);
+            await AppendLogAsync($"开始安装：数据库 {spec.Database.Host}:{spec.Database.Port}/{spec.Database.Database}，管理员 {spec.Admin.UserName}", cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        _ = Task.Run(() => RunInstallAsync(spec, CancellationToken.None), CancellationToken.None);
+
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            state = await _store.ReadAsync(cancellationToken) ?? state;
+            return BuildStatus(state, token, localRequest);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<byte[]> GetReportAsync(CancellationToken cancellationToken = default)
+    {
+        if (File.Exists(_options.ReportFile))
+        {
+            return await File.ReadAllBytesAsync(_options.ReportFile, cancellationToken);
+        }
+
+        var state = await _store.ReadAsync(cancellationToken);
+        var report = BuildReport(state);
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(report, ReportJsonOptions));
+    }
+
+    /// <inheritdoc />
+    public async Task<byte[]> GetLogsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(_options.LogFile))
+        {
+            return Encoding.UTF8.GetBytes("暂无安装日志。" + Environment.NewLine);
+        }
+
+        var text = await File.ReadAllTextAsync(_options.LogFile, cancellationToken);
+        return Encoding.UTF8.GetBytes(text);
+    }
+
+    // ———————————————————— 执行编排 ————————————————————
+
+    private async Task RunInstallAsync(InstallSpec spec, CancellationToken cancellationToken)
+    {
+        var state = await _store.ReadAsync(cancellationToken) ?? new InstallState();
+
+        try
+        {
+            await RunStepAsync(state, InstallSteps.Validate, async () =>
+            {
+                var probe = await ProbeDatabaseAsync(spec.Database, cancellationToken);
+                if (!probe.Success)
+                {
+                    throw new InstallStepException(probe.Category ?? "network", probe.Message, probe.Advice);
+                }
+                if (probe.Installed)
+                {
+                    throw new InstallStepException("conflict", "该数据库已完成安装，不能重复安装",
+                        "请直接使用已有账号登录；如需重新安装，请由运维使用全新的数据库。");
+                }
+                if (probe.TableCount > 0)
+                {
+                    throw new InstallStepException("conflict", "目标数据库已存在数据表，为避免覆盖现有数据已停止安装",
+                        "请使用一个全新的数据库；如确认要使用该数据库，请先由运维备份并清理其中的业务表。");
+                }
+
+                var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
+                if (!redis.Success)
+                {
+                    throw new InstallStepException(redis.Category ?? "network", redis.Message, redis.Advice);
+                }
+
+                ValidateAdmin(spec.Admin);
+                return "配置校验通过";
+            }, cancellationToken);
+
+            await RunStepAsync(state, InstallSteps.Database, async () =>
+            {
+                await EnsureDatabaseAsync(spec.Database, cancellationToken);
+                return spec.Database.AutoCreate ? "数据库已就绪（不存在时已自动创建）" : "数据库已存在";
+            }, cancellationToken);
+
+            await RunStepAsync(state, InstallSteps.Schema, async () =>
+            {
+                using var fsql = BuildInstallSql(spec.Database);
+                var types = EntityMappings.ConfiguredTypes.ToArray();
+                fsql.CodeFirst.SyncStructure(types);
+                return $"数据表结构已同步（{types.Length} 个实体）";
+            }, cancellationToken);
+
+            await RunStepAsync(state, InstallSteps.Seed, async () =>
+            {
+                using var fsql = BuildInstallSql(spec.Database);
+                return await SeedBaseDataAsync(fsql, cancellationToken);
+            }, cancellationToken);
+
+            await RunStepAsync(state, InstallSteps.Admin, async () =>
+            {
+                using var fsql = BuildInstallSql(spec.Database);
+                return await SeedAdminAsync(fsql, spec.Admin, cancellationToken);
+            }, cancellationToken);
+
+            await RunStepAsync(state, InstallSteps.Config, async () =>
+            {
+                if (IsManagedMode || !IsConfigWritable)
+                {
+                    return "当前配置由部署环境管理，未修改连接配置；请重启服务后生效";
+                }
+
+                await WriteConfigFileAsync(spec, cancellationToken);
+                return "运行配置已写入 appsettings.Install.json";
+            }, cancellationToken);
+
+            await RunStepAsync(state, InstallSteps.Verify, async () =>
+            {
+                var detail = await VerifyInstallAsync(spec, cancellationToken);
+                return detail;
+            }, cancellationToken);
+
+            await _gate.WaitAsync(cancellationToken);
+            try
+            {
+                state = await _store.ReadAsync(cancellationToken) ?? state;
+                state.Status = InstallStatuses.Installed;
+                state.CompletedAt = DateTimeOffset.Now;
+                state.AdminUserName = spec.Admin.UserName;
+                state.Version = _options.Version;
+                state.RequiresRestart = Mode == "single";
+                state.RestartHint = state.RequiresRestart
+                    ? "连接配置已写入，请重启服务后使用管理员账号登录"
+                    : "请由运维重启容器/服务，使安装数据生效";
+                await _store.WriteAsync(state, cancellationToken);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+
+            await WriteReportAsync(state, cancellationToken);
+            await AppendLogAsync("安装完成", cancellationToken);
+            _logger.LogInformation("RuoYi.Net 首次安装完成，管理员：{Admin}", spec.Admin.UserName);
+        }
+        catch (InstallStepException ex)
+        {
+            await MarkFailedAsync(state, ex, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "安装过程发生未预期错误");
+            await MarkFailedAsync(state,
+                new InstallStepException("internal", "安装过程中发生未预期错误", "请下载安装日志并联系技术支持。", ex),
+                cancellationToken);
+        }
+    }
+
+    private async Task RunStepAsync(InstallState state, string stepKey, Func<Task<string>> action, CancellationToken cancellationToken)
+    {
+        var step = state.Steps.FirstOrDefault(s => s.Key == stepKey);
+        if (step is null)
+        {
+            step = new InstallStepState { Key = stepKey, Name = stepKey };
+            state.Steps.Add(step);
+        }
+
+        if (step.Status == InstallStepStatuses.Success)
+        {
+            return;
+        }
+
+        step.Status = InstallStepStatuses.Running;
+        step.Message = null;
+        await SaveStateAsync(state, cancellationToken);
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            var message = await action();
+            step.Status = InstallStepStatuses.Success;
+            step.Message = message;
+        }
+        catch (Exception ex)
+        {
+            step.Status = InstallStepStatuses.Failed;
+            if (ex is InstallStepException stepException)
+            {
+                stepException.StepKey = step.Key;
+                step.Message = stepException.Message;
+            }
+            else
+            {
+                step.Message = "安装步骤执行失败";
+            }
+            stopwatch.Stop();
+            step.ElapsedMs = stopwatch.ElapsedMilliseconds;
+            await SaveStateAsync(state, cancellationToken);
+            throw;
+        }
+
+        stopwatch.Stop();
+        step.ElapsedMs = stopwatch.ElapsedMilliseconds;
+        await SaveStateAsync(state, cancellationToken);
+        await AppendLogAsync($"步骤完成：{step.Name}（{stopwatch.ElapsedMilliseconds} ms）{step.Message}", cancellationToken);
+    }
+
+    private async Task MarkFailedAsync(InstallState state, InstallStepException exception, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            state = await _store.ReadAsync(cancellationToken) ?? state;
+            state.Status = InstallStatuses.Failed;
+            state.ErrorStepKey = exception.StepKey;
+            state.ErrorCategory = exception.Category;
+            state.ErrorMessage = exception.Message;
+            state.ErrorAdvice = exception.Advice;
+            state.CompletedAt = null;
+            await _store.WriteAsync(state, cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        await AppendLogAsync($"安装失败：{exception.Message}；建议：{exception.Advice}", cancellationToken);
+        _logger.LogWarning(exception.InnerException ?? exception, "安装失败：{Message}", exception.Message);
+    }
+
+    // ———————————————————— 状态与令牌 ————————————————————
+
+    private async Task<InstallState> LoadOrDetectAsync(CancellationToken cancellationToken)
+    {
+        var state = await _store.ReadAsync(cancellationToken);
+        if (state is not null)
+        {
+            return state;
+        }
+
+        if (await DetectInstalledDatabaseAsync(cancellationToken))
+        {
+            state = new InstallState
+            {
+                Status = InstallStatuses.Installed,
+                Steps = InstallSteps.Create(),
+                CompletedAt = DateTimeOffset.Now,
+                Version = _options.Version,
+                RequiresRestart = false
+            };
+            foreach (var step in state.Steps)
+            {
+                step.Status = InstallStepStatuses.Success;
+            }
+            await _store.WriteAsync(state, cancellationToken);
+            return state;
+        }
+
+        return await _store.EnsureAsync(cancellationToken);
+    }
+
+    private async Task<InstallState> RequireTokenAsync(InstallState state, string? token, bool localRequest, CancellationToken cancellationToken)
+    {
+        if (state.Status == InstallStatuses.Installed)
+        {
+            return state;
+        }
+
+        var now = DateTimeOffset.Now;
+        if (state.LockedUntil.HasValue && state.LockedUntil.Value > now)
+        {
+            throw new ServiceException($"安装入口已锁定，请于 {state.LockedUntil.Value:HH:mm} 后重试");
+        }
+
+        if (localRequest && _options.AllowLocalTokenBypass)
+        {
+            return state;
+        }
+
+        if (!string.IsNullOrEmpty(token) && string.Equals(token, state.Token, StringComparison.Ordinal))
+        {
+            if (state.TokenFailures != 0)
+            {
+                state.TokenFailures = 0;
+                await SaveStateAsync(state, cancellationToken);
+            }
+            return state;
+        }
+
+        state.TokenFailures++;
+        if (state.TokenFailures >= TokenFailureLimit)
+        {
+            state.LockedUntil = now.Add(TokenLockDuration);
+            state.TokenFailures = 0;
+        }
+        await SaveStateAsync(state, cancellationToken);
+        await AppendLogAsync("安装令牌校验失败", cancellationToken);
+
+        throw new ServiceException(string.IsNullOrEmpty(token)
+            ? "请输入安装令牌（可在服务启动日志中找到）"
+            : "安装令牌不正确，请核对服务启动日志中的令牌");
+    }
+
+    private InstallStatusVo BuildStatus(InstallState state, string? token, bool localRequest)
+    {
+        var now = DateTimeOffset.Now;
+        var locked = state.LockedUntil.HasValue && state.LockedUntil.Value > now;
+        var verified = state.Status == InstallStatuses.Installed
+                       || (localRequest && _options.AllowLocalTokenBypass)
+                       || (!string.IsNullOrEmpty(token) && string.Equals(token, state.Token, StringComparison.Ordinal));
+
+        var steps = InstallSteps.Create();
+        foreach (var step in steps)
+        {
+            var saved = state.Steps.FirstOrDefault(s => s.Key == step.Key);
+            step.Status = saved?.Status ?? InstallStepStatuses.Pending;
+            step.Message = saved?.Message;
+            step.ElapsedMs = saved?.ElapsedMs;
+        }
+
+        var error = state.ErrorMessage is null || state.Status != InstallStatuses.Failed
+            ? null
+            : new InstallErrorVo(state.ErrorStepKey ?? string.Empty, state.ErrorCategory ?? "internal",
+                state.ErrorMessage, state.ErrorAdvice ?? "请根据提示处理后重试。");
+
+        return new InstallStatusVo(
+            state.Status,
+            Mode,
+            IsConfigWritable,
+            !localRequest && state.Status != InstallStatuses.Installed,
+            verified,
+            locked,
+            state.LockedUntil,
+            state.AdminUserName,
+            state.Version,
+            state.StartedAt,
+            state.CompletedAt,
+            steps.Select(s => new InstallStepVo(s.Key, s.Name, s.Status, s.Message, s.ElapsedMs)).ToList(),
+            error,
+            state.RequiresRestart,
+            state.RestartHint,
+            ToConnectionVo(state.LastConfig));
+    }
+
+    private async Task SaveStateAsync(InstallState state, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await _store.WriteAsync(state, cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>状态文件缺失时，通过当前配置的数据库识别是否已经完成安装。</summary>
+    private async Task<bool> DetectInstalledDatabaseAsync(CancellationToken cancellationToken)
+    {
+        var connectionString = _configuration.GetSection("FreeSql").Get<FreeSqlOptions>()?.ConnectionString;
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var fsql = BuildProbeSql(connectionString);
+            var database = ParseDatabaseName(connectionString);
+            var tables = await CountTablesAsync(fsql, database, cancellationToken);
+            if (tables == 0)
+            {
+                return false;
+            }
+            var marker = await fsql.Ado.ExecuteScalarAsync(
+                "SELECT COUNT(1) FROM sys_config WHERE config_key = @key",
+                new { key = InstallSeedData.InstallTimeKey });
+            return Convert.ToInt64(marker) > 0;
+        }
+        catch
+        {
+            // 数据库不可用或尚未建表：视为未安装，交由向导处理
+            return false;
+        }
+    }
+
+    private Task AppendLogAsync(string message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var path = _options.LogFile;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}";
+            return File.AppendAllTextAsync(path, line, Encoding.UTF8, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写入安装日志失败");
+            return Task.CompletedTask;
+        }
+    }
+
+    private bool ProbeConfigWritable()
+    {
+        try
+        {
+            Directory.CreateDirectory(_options.ContentRoot);
+            var probe = Path.Combine(_options.ContentRoot, $".install-write-probe-{Guid.NewGuid():N}");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}

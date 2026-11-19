@@ -1,6 +1,8 @@
 bin/
 obj/
 logs/
+install-state.json
+appsettings.Install.json
 bin-check/
 .vs/
 .idea/

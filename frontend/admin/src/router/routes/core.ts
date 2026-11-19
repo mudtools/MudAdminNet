@@ -48,6 +48,17 @@ const coreRoutes: RouteRecordRaw[] = [
     path: '/social-callback',
   },
   {
+    component: () => import('@/views/_core/install/index.vue'),
+    meta: {
+      hideInBreadcrumb: true,
+      hideInMenu: true,
+      hideInTab: true,
+      title: '系统安装',
+    },
+    name: 'Install',
+    path: '/install',
+  },
+  {
     component: AuthPageLayout,
     meta: {
       hideInTab: true,

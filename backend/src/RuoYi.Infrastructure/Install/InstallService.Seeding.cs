@@ -1,0 +1,371 @@
+using System.Text;
+using System.Text.Json;
+
+using FreeSql;
+
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Infrastructure.Install;
+
+public sealed partial class InstallService
+{
+    private static readonly JsonSerializerOptions ConfigJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true
+    };
+
+    // ———————————————————— 基础数据 ————————————————————
+
+    private async Task<string> SeedBaseDataAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    {
+        var now = DateTime.Now;
+        var createBy = SystemConstants.SUPER_ADMIN_USER_ID;
+
+        // 部门
+        var deptIds = InstallSeedData.Depts.Select(d => d.Id).ToArray();
+        var existingDepts = await fsql.Select<SysDept>().Where(d => deptIds.Contains(d.DeptId)).ToListAsync(d => d.DeptId);
+        var depts = InstallSeedData.Depts
+            .Where(d => !existingDepts.Contains(d.Id))
+            .Select(d => new SysDept
+            {
+                DeptId = d.Id,
+                ParentId = d.ParentId,
+                Ancestors = d.ParentId == 0 ? SystemConstants.ROOT_DEPT_ANCESTORS : $"{SystemConstants.ROOT_DEPT_ANCESTORS},{d.ParentId}",
+                DeptName = d.Name,
+                OrderNum = d.Order,
+                Status = SystemConstants.NORMAL,
+                DelFlag = "0",
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            }).ToList();
+        if (depts.Count > 0)
+        {
+            await fsql.Insert(depts).ExecuteAffrowsAsync();
+        }
+
+        // 超级管理员角色
+        if (!await fsql.Select<SysRole>().Where(r => r.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID).AnyAsync())
+        {
+            await fsql.Insert(new SysRole
+            {
+                RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID,
+                RoleName = "超级管理员",
+                RoleKey = SystemConstants.SUPER_ADMIN_ROLE_KEY,
+                RoleSort = 1,
+                DataScope = "1",
+                MenuCheckStrictly = true,
+                DeptCheckStrictly = true,
+                Status = SystemConstants.NORMAL,
+                Remark = "安装向导自动创建",
+                DelFlag = "0",
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            }).ExecuteAffrowsAsync();
+        }
+
+        // 菜单（目录 / 菜单 / 按钮）
+        var menuSeeds = InstallSeedData.Menus;
+        var menuIds = menuSeeds.Select(m => m.Id).ToArray();
+        var existingMenus = await fsql.Select<SysMenu>().Where(m => menuIds.Contains(m.MenuId)).ToListAsync(m => m.MenuId);
+        var menus = menuSeeds
+            .Where(m => !existingMenus.Contains(m.Id))
+            .Select(m => new SysMenu
+            {
+                MenuId = m.Id,
+                ParentId = m.ParentId,
+                MenuName = m.Name,
+                OrderNum = m.Order,
+                MenuType = m.Type,
+                Path = m.Path ?? string.Empty,
+                Component = m.Component,
+                IsFrame = SystemConstants.NO,
+                IsCache = m.Type == SystemConstants.TYPE_MENU ? SystemConstants.NO : SystemConstants.NO,
+                Visible = "0",
+                Status = SystemConstants.NORMAL,
+                Perms = m.Perms,
+                Icon = m.Icon ?? "#",
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            }).ToList();
+        if (menus.Count > 0)
+        {
+            await fsql.Insert(menus).ExecuteAffrowsAsync();
+        }
+
+        // 字典类型
+        var dictTypeSeeds = InstallSeedData.DictTypes;
+        var dictTypeIds = dictTypeSeeds.Select(d => d.Id).ToArray();
+        var existingDictTypes = await fsql.Select<SysDictType>().Where(d => dictTypeIds.Contains(d.DictId)).ToListAsync(d => d.DictId);
+        var dictTypes = dictTypeSeeds
+            .Where(d => !existingDictTypes.Contains(d.Id))
+            .Select(d => new SysDictType
+            {
+                DictId = d.Id,
+                DictName = d.Name,
+                DictType = d.Type,
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            }).ToList();
+        if (dictTypes.Count > 0)
+        {
+            await fsql.Insert(dictTypes).ExecuteAffrowsAsync();
+        }
+
+        // 字典数据
+        var dictDataSeeds = InstallSeedData.DictData;
+        var dictDataIds = dictDataSeeds.Select(d => d.Id).ToArray();
+        var existingDictData = await fsql.Select<SysDictData>().Where(d => dictDataIds.Contains(d.DictCode)).ToListAsync(d => d.DictCode);
+        var dictData = dictDataSeeds
+            .Where(d => !existingDictData.Contains(d.Id))
+            .Select(d => new SysDictData
+            {
+                DictCode = d.Id,
+                DictSort = d.Sort,
+                DictLabel = d.Label,
+                DictValue = d.Value,
+                DictType = d.Type,
+                ListClass = d.ListClass,
+                CssClass = d.CssClass,
+                IsDefault = SystemConstants.NO,
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            }).ToList();
+        if (dictData.Count > 0)
+        {
+            await fsql.Insert(dictData).ExecuteAffrowsAsync();
+        }
+
+        // 系统参数（安装完成标记最后写入，避免半成品被识别为已安装）
+        var configSeeds = InstallSeedData.Configs;
+        var configIds = configSeeds.Select(c => c.Id).ToArray();
+        var existingConfigs = await fsql.Select<SysConfig>().Where(c => configIds.Contains(c.ConfigId)).ToListAsync(c => c.ConfigId);
+        var configs = configSeeds
+            .Where(c => !existingConfigs.Contains(c.Id))
+            .Select(c => new SysConfig
+            {
+                ConfigId = c.Id,
+                ConfigName = c.Name,
+                ConfigKey = c.Key,
+                ConfigValue = c.Value,
+                ConfigType = c.Type,
+                Remark = c.Remark,
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            }).ToList();
+
+        if (!configs.Any(c => c.ConfigKey == InstallSeedData.InstallTimeKey)
+            && !await fsql.Select<SysConfig>().Where(c => c.ConfigKey == InstallSeedData.InstallTimeKey).AnyAsync())
+        {
+            configs.Add(new SysConfig
+            {
+                ConfigId = 1761700000000000005L,
+                ConfigName = "安装完成时间",
+                ConfigKey = InstallSeedData.InstallTimeKey,
+                ConfigValue = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                ConfigType = SystemConstants.YES,
+                Remark = "系统安装完成后写入，用于识别数据库是否已完成安装",
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            });
+        }
+
+        if (configs.Count > 0)
+        {
+            await fsql.Insert(configs).ExecuteAffrowsAsync();
+        }
+
+        // 默认登录客户端
+        var clientId = _configuration["Auth:DefaultClientId"] ?? InstallSeedData.DefaultClientId;
+        if (!await fsql.Select<SysClient>().Where(c => c.Id == InstallSeedData.DefaultClientRowId).AnyAsync())
+        {
+            await fsql.Insert(new SysClient
+            {
+                Id = InstallSeedData.DefaultClientRowId,
+                ClientId = clientId,
+                ClientKey = "pc",
+                ClientSecret = Guid.NewGuid().ToString("N"),
+                GrantType = "password,sms,email,social",
+                DeviceType = "pc",
+                AccessPath = SysClient.ACCESS_PATH_ALL,
+                ActiveTimeout = 1800,
+                Timeout = 604800,
+                Status = SystemConstants.NORMAL,
+                DelFlag = "0",
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            }).ExecuteAffrowsAsync();
+        }
+
+        return $"基础数据已初始化：部门 {depts.Count} 个、菜单 {menus.Count} 项、字典类型 {dictTypes.Count} 个、"
+               + $"字典数据 {dictData.Count} 条、参数 {configs.Count} 个、登录客户端已就绪";
+    }
+
+    // ———————————————————— 管理员 ————————————————————
+
+    private async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, CancellationToken cancellationToken)
+    {
+        var now = DateTime.Now;
+        var exists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SUPER_ADMIN_USER_ID).AnyAsync();
+        if (!exists)
+        {
+            var passwordHash = BCrypt.Net.BCrypt.HashPassword(admin.Password);
+            await fsql.Insert(new SysUser
+            {
+                UserId = SystemConstants.SUPER_ADMIN_USER_ID,
+                DeptId = SystemConstants.DEFAULT_DEPT_ID,
+                UserName = admin.UserName,
+                NickName = admin.NickName,
+                UserType = "sys_user",
+                Email = admin.Email,
+                PhoneNumber = string.Empty,
+                Gender = "0",
+                Password = passwordHash,
+                Status = SystemConstants.NORMAL,
+                Remark = "安装向导创建",
+                DelFlag = "0",
+                CreateDept = SystemConstants.DEFAULT_DEPT_ID,
+                CreateBy = SystemConstants.SUPER_ADMIN_USER_ID,
+                CreateTime = now
+            }).ExecuteAffrowsAsync();
+        }
+
+        var roleAssigned = await fsql.Select<SysUserRole>()
+            .Where(ur => ur.UserId == SystemConstants.SUPER_ADMIN_USER_ID && ur.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
+            .AnyAsync();
+        if (!roleAssigned)
+        {
+            await fsql.Insert(new SysUserRole
+            {
+                UserId = SystemConstants.SUPER_ADMIN_USER_ID,
+                RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID
+            }).ExecuteAffrowsAsync();
+        }
+
+        return exists
+            ? $"超级管理员 {admin.UserName} 已存在，保留原账号"
+            : $"超级管理员 {admin.UserName} 已创建";
+    }
+
+    // ———————————————————— 配置写入 ————————————————————
+
+    private async Task WriteConfigFileAsync(InstallSpec spec, CancellationToken cancellationToken)
+    {
+        var payload = new
+        {
+            FreeSql = new
+            {
+                Provider = "mysql",
+                ConnectionString = BuildDatabaseConnectionString(spec.Database, includeDatabase: true),
+                SlaveConnectionString = (string?)null,
+                AutoSyncStructure = true
+            },
+            Redis = new
+            {
+                Configuration = BuildRedisConfiguration(spec.Redis),
+                Database = spec.Redis.Database
+            }
+        };
+
+        var path = _options.ConfigFile;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + ".tmp";
+        await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(payload, ConfigJsonOptions), Encoding.UTF8, cancellationToken);
+        File.Move(temp, path, overwrite: true);
+    }
+
+    private static string BuildRedisConfiguration(RedisSpec redis)
+    {
+        var builder = new StringBuilder();
+        builder.Append(redis.Host).Append(':').Append(redis.Port);
+        if (!string.IsNullOrEmpty(redis.Password))
+        {
+            builder.Append(",password=");
+            var password = redis.Password;
+            builder.Append(password.IndexOfAny([',', ' ', '"']) >= 0 ? $"\"{password.Replace("\"", "\\\"")}\"" : password);
+        }
+        builder.Append(",defaultDatabase=").Append(redis.Database);
+        builder.Append(",abortConnect=false");
+        return builder.ToString();
+    }
+
+    // ———————————————————— 自检与报告 ————————————————————
+
+    private async Task<string> VerifyInstallAsync(InstallSpec spec, CancellationToken cancellationToken)
+    {
+        using var fsql = BuildInstallSql(spec.Database);
+        var menuCount = await fsql.Select<SysMenu>().CountAsync();
+        var adminExists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SUPER_ADMIN_USER_ID).AnyAsync();
+        var marker = await fsql.Select<SysConfig>().Where(c => c.ConfigKey == InstallSeedData.InstallTimeKey).AnyAsync();
+        var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
+
+        if (menuCount == 0 || !adminExists || !marker || !redis.Success)
+        {
+            throw new InstallStepException("verify", "安装后自检未通过",
+                "请重试安装；若仍失败，请下载安装日志并联系技术支持。");
+        }
+
+        return $"自检通过：菜单 {menuCount} 项、管理员可用、数据库与缓存连接正常";
+    }
+
+    private async Task WriteReportAsync(InstallState state, CancellationToken cancellationToken)
+    {
+        var report = BuildReport(state);
+        var path = _options.ReportFile;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, ReportJsonOptions), Encoding.UTF8, cancellationToken);
+    }
+
+    private object BuildReport(InstallState? state)
+    {
+        var config = state?.LastConfig;
+        return new
+        {
+            product = "RuoYi.Net",
+            version = state?.Version ?? _options.Version,
+            seedVersion = InstallSeedData.SeedVersion,
+            generatedAt = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"),
+            status = state?.Status ?? InstallStatuses.NotInstalled,
+            mode = Mode,
+            configWritable = IsConfigWritable,
+            startedAt = state?.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz"),
+            completedAt = state?.CompletedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz"),
+            adminUserName = state?.AdminUserName,
+            requiresRestart = state?.RequiresRestart ?? false,
+            steps = state?.Steps.Select(s => new
+            {
+                key = s.Key,
+                name = s.Name,
+                status = s.Status,
+                message = s.Message,
+                elapsedMs = s.ElapsedMs
+            }),
+            database = config is null
+                ? null
+                : new
+                {
+                    host = config.DatabaseHost,
+                    port = config.DatabasePort,
+                    name = config.DatabaseName,
+                    userName = config.DatabaseUserName
+                },
+            redis = config is null
+                ? null
+                : new
+                {
+                    host = config.RedisHost,
+                    port = config.RedisPort,
+                    database = config.RedisDatabase
+                }
+        };
+    }
+}

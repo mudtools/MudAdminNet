@@ -10,6 +10,7 @@ using RuoYi.Api.Middleware;
 using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Install;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Demo;
 using RuoYi.Modules.Workflow;
@@ -22,6 +23,11 @@ using Serilog;
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// —— 安装向导写入的配置覆盖文件：位于 appsettings.json 之后、环境变量之前，
+//    保证容器/编排通过环境变量托管的配置仍然优先。——
+builder.Configuration.AddJsonFile("appsettings.Install.json", optional: true, reloadOnChange: false);
+builder.Configuration.AddEnvironmentVariables();
 
 // —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：
 //    Scoped IFreeSql/UnitOfWorkManager 不得被 Singleton 俘获）——
@@ -77,6 +83,9 @@ builder.Services.AddRuoYiWorkflowModule();
 
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
 builder.Services.AddRuoYiInfrastructure(builder.Configuration, moduleAssemblies);
+
+// —— 首次安装向导：状态文件与令牌不依赖数据库；安装过程按用户填写参数动态建库建表 ——
+builder.Services.AddRuoYiInstall(builder.Configuration, builder.Environment.ContentRootPath, moduleAssemblies);
 
 // —— 调度（管理端模式）：只注册执行器元数据，不创建触发器/不参与广播；
 //    调度执行由 JobWorker 承担（生产共享 AdoJobStore 集群，见 docs §5.7）。——
