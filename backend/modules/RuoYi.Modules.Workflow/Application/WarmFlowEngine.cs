@@ -15,6 +15,7 @@ public sealed class WarmFlowEngine(
     IFlowDefinitionRepository definitions,
     IFlowEngineRepository runtime,
     WorkflowAssigneeService assignees,
+    IWorkflowSpelBeanResolver spelBeans,
     ICurrentUser currentUser,
     IEnumerable<IFlowProcessListener> processListeners,
     WorkflowListenerDispatcher listeners)
@@ -239,7 +240,7 @@ public sealed class WarmFlowEngine(
         // 网关分支展开（源 getNextByCheckGateway）：退回直接落到目标节点，通过则按条件求值展开
         var nextNodes = reject
             ? new List<FlowNode> { nextNode }
-            : WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap).ToList();
+            : WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList();
         var targetNode = nextNodes.FirstOrDefault() ?? nextNode;
 
         // 关闭当前待办并留痕
@@ -270,7 +271,7 @@ public sealed class WarmFlowEngine(
         else
         {
             // 并行/包容网关会一次生成多条待办（每个分支一条）
-            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis, reject, ct);
+            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis, reject, variableMap, ct);
 
             instance.FlowStatus = reject ? WorkflowStatus.BACK : WorkflowStatus.WAITING;
             instance.NodeType = betweenNodes[0].NodeType;
@@ -572,7 +573,7 @@ public sealed class WarmFlowEngine(
 
         var variableMap = WorkflowVariables.ToMap(instance.Variable);
         var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, boundaryNode.NodeCode, WorkflowSkipType.PASS, null);
-        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap).ToList();
+        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList();
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
         var targetNode = nextNodes.FirstOrDefault() ?? nextNode;
         var eventLabel = WorkflowEventNames.EventTypeName(wait.EventType);
@@ -599,7 +600,7 @@ public sealed class WarmFlowEngine(
         }
         else
         {
-            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false, ct);
+            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false, variableMap, ct);
             instance.FlowStatus = WorkflowStatus.WAITING;
             instance.NodeType = betweenNodes[0].NodeType;
             instance.NodeCode = betweenNodes[0].NodeCode;
@@ -908,7 +909,7 @@ public sealed class WarmFlowEngine(
     {
         var variableMap = WorkflowVariables.ToMap(instance.Variable);
         var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, closedTask.NodeCode, WorkflowSkipType.PASS, null);
-        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap);
+        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans);
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
         var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
 
@@ -927,7 +928,7 @@ public sealed class WarmFlowEngine(
         }
         else
         {
-            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false, ct);
+            plan = await CreateNextTasksAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false, variableMap, ct);
 
             instance.FlowStatus = WorkflowStatus.WAITING;
             instance.NodeType = betweenNodes[0].NodeType;
@@ -981,7 +982,7 @@ public sealed class WarmFlowEngine(
     /// </summary>
     private async Task<NextTaskPlan> CreateNextTasksAsync(FlowInstance instance, FlowDefinition definition,
         IReadOnlyList<FlowNode> betweenNodes, IReadOnlyList<FlowNode> allNodes, FlowHisTask? lastHis, bool reject,
-        CancellationToken ct)
+        IReadOnlyDictionary<string, object?>? variables, CancellationToken ct)
     {
         var plan = new NextTaskPlan();
         foreach (var node in betweenNodes)
@@ -1002,7 +1003,7 @@ public sealed class WarmFlowEngine(
             IReadOnlyList<long> approvers;
             try
             {
-                approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, ct);
+                approvers = await ResolveNextApproversAsync(node, instance, lastHis, reject, variables, ct);
             }
             catch (DomainException)
             {
@@ -1358,7 +1359,7 @@ public sealed class WarmFlowEngine(
         }
 
         if (WorkflowCooperate.ShouldFinish(mode, node.NodeRatio, !reject, donePass, doneReject, todoUsers.Count,
-                WorkflowVariables.ToMap(variableJson)))
+                WorkflowVariables.ToMap(variableJson), spelBeans))
         {
             return false;
         }
@@ -1387,7 +1388,7 @@ public sealed class WarmFlowEngine(
     }
 
     private async Task<IReadOnlyList<long>> ResolveNextApproversAsync(FlowNode nextNode, FlowInstance instance,
-        FlowHisTask? lastHis, bool reject, CancellationToken ct)
+        FlowHisTask? lastHis, bool reject, IReadOnlyDictionary<string, object?>? variables, CancellationToken ct)
     {
         var initiatorId = instance.CreateBy ?? currentUser.UserId ?? throw new ServiceException("流程发起人缺失");
 
@@ -1405,7 +1406,7 @@ public sealed class WarmFlowEngine(
             }
         }
 
-        return await assignees.ResolveAsync(nextNode.PermissionFlag, initiatorId, ct);
+        return await assignees.ResolveAsync(nextNode.PermissionFlag, initiatorId, variables, ct);
     }
 
     private async Task EnsureAssigneeAsync(long taskId, long userId, CancellationToken ct)

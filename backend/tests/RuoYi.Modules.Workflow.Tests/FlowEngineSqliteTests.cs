@@ -8,12 +8,14 @@ using Microsoft.Extensions.DependencyInjection;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Querying;
+using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Persistence;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
@@ -32,6 +34,8 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
     private const long CounterSign1 = 103;
     private const long CounterSign2 = 104;
     private const long ParallelApprover = 105;
+    private const long SpelDeptId = 500;
+    private const long SpelLeader = 106;
 
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_wf_{Guid.NewGuid():N}.db");
     private readonly FakeCurrentUser _currentUser = new();
@@ -75,6 +79,7 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<TestLeave>();
         // 流程图悬浮提示经 ISystemDirectory 取用户昵称
         raw.CodeFirst.SyncStructure<RuoYi.Domain.System.SysUser>();
+        raw.CodeFirst.SyncStructure<SysDept>();
 
         Seed(raw);
         return Task.CompletedTask;
@@ -277,6 +282,48 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 113, DefinitionId = 5, NowNodeCode = "timer_bd", NowNodeType = 1, NextNodeCode = "escalate", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 114, DefinitionId = 5, NowNodeCode = "escalate", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
             new() { Id = 115, DefinitionId = 5, NowNodeCode = "msg_bd", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
+
+        // 部门负责人（SpEL 内置 Bean spelRuleComponent.selectDeptLeaderById 的数据源）
+        raw.Insert(new SysDept
+        {
+            DeptId = SpelDeptId,
+            ParentId = 0,
+            Ancestors = "0",
+            DeptName = "研发部",
+            OrderNum = 1,
+            Leader = SpelLeader,
+            Status = SystemConstants.NORMAL
+        }).ExecuteAffrows();
+
+        // SpEL 办理人流程：start → apply → leader(#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}) → end
+        raw.Insert(new FlowDefinition
+        {
+            Id = 6,
+            FlowCode = "demo_spel",
+            FlowName = "表达式办理人流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.PUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new() { Id = 120, DefinitionId = 6, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 121, DefinitionId = 6, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new()
+            {
+                Id = 122, DefinitionId = 6, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "leader", NodeName = "部门负责人",
+                NodeRatio = "0", PermissionFlag = "#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}"
+            },
+            new() { Id = 123, DefinitionId = 6, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 130, DefinitionId = 6, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 131, DefinitionId = 6, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "leader", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 132, DefinitionId = 6, NowNodeCode = "leader", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
         }).ExecuteAffrows();
     }
 
@@ -1249,6 +1296,37 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
         Assert.Equal(2, waits.Count);
         Assert.All(waits, wait => Assert.Equal(WorkflowEventWaitStatus.CANCELLED, wait.Status));
+    }
+
+    [Fact]
+    public async Task Spel办理人_部门负责人规则应落到负责人()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+
+        _currentUser.LoginUser = User(Initiator);
+        _currentUser.LoginUser!.DeptId = SpelDeptId;
+
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_spel", BusinessId = "9401"
+        }, default);
+
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        Assert.Contains(await repository.GetUsersAsync([applyTask.Id], default),
+            user => user.ProcessedBy == Initiator.ToString());
+
+        // 办理人取自 #{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+        }, default);
+
+        var leaderTask = await SingleTaskAsync(fsql, instanceId, "leader");
+        var approver = Assert.Single(await repository.GetUsersAsync([leaderTask.Id], default));
+        Assert.Equal(SpelLeader.ToString(), approver.ProcessedBy);
     }
 
     private static LoginUser User(long userId) => new() { UserId = userId, Username = $"u{userId}", Nickname = $"用户{userId}" };

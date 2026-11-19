@@ -47,11 +47,12 @@ public static class WorkflowPath
     /// 包容网关取"空条件 + 条件命中"的分支；嵌套网关递归展开并防环。
     /// </summary>
     public static IReadOnlyList<FlowNode> ExpandGateway(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
-        FlowNode node, IReadOnlyDictionary<string, object?>? variables)
-        => ExpandGateway(nodes, skips, node, variables, new HashSet<string>(StringComparer.Ordinal));
+        FlowNode node, IReadOnlyDictionary<string, object?>? variables, IWorkflowSpelBeanResolver? beans = null)
+        => ExpandGateway(nodes, skips, node, variables, beans, new HashSet<string>(StringComparer.Ordinal));
 
     private static List<FlowNode> ExpandGateway(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
-        FlowNode node, IReadOnlyDictionary<string, object?>? variables, HashSet<string> visited)
+        FlowNode node, IReadOnlyDictionary<string, object?>? variables, IWorkflowSpelBeanResolver? beans,
+        HashSet<string> visited)
     {
         if (!IsGateway(node.NodeType))
         {
@@ -83,7 +84,7 @@ public static class WorkflowPath
                         picked = skip;
                         continue;
                     }
-                    if (WorkflowCondition.Evaluate(skip.SkipCondition, variables))
+                    if (WorkflowCondition.Evaluate(skip.SkipCondition, variables, beans))
                     {
                         picked = skip;
                         break;
@@ -95,7 +96,7 @@ public static class WorkflowPath
             case WorkflowNodeType.INCLUSIVE:
                 matched = outgoing
                     .Where(skip => string.IsNullOrWhiteSpace(skip.SkipCondition)
-                                   || WorkflowCondition.Evaluate(skip.SkipCondition, variables))
+                                   || WorkflowCondition.Evaluate(skip.SkipCondition, variables, beans))
                     .ToList();
                 break;
             default:
@@ -111,7 +112,7 @@ public static class WorkflowPath
         var result = new List<FlowNode>();
         foreach (var skip in matched)
         {
-            result.AddRange(ExpandGateway(nodes, skips, FindNode(nodes, skip.NextNodeCode), variables, visited));
+            result.AddRange(ExpandGateway(nodes, skips, FindNode(nodes, skip.NextNodeCode), variables, beans, visited));
         }
         return result;
     }

@@ -1,5 +1,3 @@
-using System.Collections;
-
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Modules.Workflow.Domain;
@@ -18,8 +16,6 @@ namespace RuoYi.Modules.Workflow.Application.Listeners;
 /// </summary>
 public sealed class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : IWorkflowGlobalListener
 {
-    private const char SEPARATOR = ',';
-
     public Task OnStartAsync(WorkflowListenerContext context, CancellationToken ct)
     {
         if (context.Node is null)
@@ -46,7 +42,7 @@ public sealed class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : I
             var key = $"{taskStatus}:{task.NodeCode}";
 
             // 办理/退回时页面指定办理人：变量覆盖节点配置
-            if (context.Variables.TryGetValue(key, out var raw) && TryParseUserIds(raw) is { Count: > 0 } userIds)
+            if (context.Variables.TryGetValue(key, out var raw) && WorkflowAssigneeStorage.ToUserIds(raw) is { Count: > 0 } userIds)
             {
                 context.Approvers[task.Id] = userIds;
                 if (taskStatus == "pass")
@@ -66,41 +62,5 @@ public sealed class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : I
             }
         }
         return Task.CompletedTask;
-    }
-
-    /// <summary>变量值转用户 id（兼容 "1,2"、[1,2] 与单个数字）</summary>
-    private static List<long> TryParseUserIds(object? value)
-    {
-        var result = new List<long>();
-        switch (value)
-        {
-            case null:
-                return result;
-            case long number:
-                result.Add(number);
-                return result;
-            case int number:
-                result.Add(number);
-                return result;
-            case IEnumerable enumerable when enumerable is not string:
-                foreach (var item in enumerable)
-                {
-                    if (long.TryParse(item?.ToString(), out var parsed))
-                    {
-                        result.Add(parsed);
-                    }
-                }
-                return result;
-            default:
-                foreach (var text in value.ToString()!
-                             .Split(SEPARATOR, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    if (long.TryParse(text, out var parsed))
-                    {
-                        result.Add(parsed);
-                    }
-                }
-                return result;
-        }
     }
 }

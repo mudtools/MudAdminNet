@@ -58,4 +58,10 @@ public interface ISystemDirectory
     /// <summary>岗位下用户 id（流程办理人 post: 前缀解析）</summary>
     Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// 部门负责人 id（源 <c>DeptService.selectDeptLeaderById</c>）：SpEL 内置 Bean
+    /// <c>#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}</c> 走同步表达式求值，故此处保持同步契约。
+    /// </summary>
+    long? GetDeptLeaderId(long deptId);
 }

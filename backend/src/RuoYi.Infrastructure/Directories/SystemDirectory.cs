@@ -190,4 +190,9 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
             .ToListAsync(a => a.UserId, ct);
         return rows.Distinct().ToArray();
     }
+
+    public long? GetDeptLeaderId(long deptId)
+        => fsql.Select<SysDept>()
+            .Where(a => a.DeptId == deptId)
+            .First(a => a.Leader);
 }

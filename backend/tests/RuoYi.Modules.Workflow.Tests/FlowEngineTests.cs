@@ -151,12 +151,23 @@ public class WorkflowAssigneeServiceTests
     }
 
     [Fact]
-    public async Task 不支持的表达式应拒绝()
+    public async Task 表达式未注册Bean时应明确拒绝()
     {
         var service = CreateService(out _);
 
         var ex = await Assert.ThrowsAsync<DomainException>(() => service.ResolveAsync("#{@user.evalVar(#handler)}", 99));
-        Assert.Contains("暂不支持", ex.Message);
+        Assert.Contains("未配置 SpEL Bean 解析器", ex.Message);
+    }
+
+    [Fact]
+    public async Task 变量表达式应按流程变量取值()
+    {
+        var service = CreateService(out _);
+
+        var users = await service.ResolveAsync("${approver}", 99,
+            new Dictionary<string, object?> { ["approver"] = 66L });
+
+        Assert.Equal([66L], users);
     }
 
     [Fact]

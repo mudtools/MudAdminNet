@@ -9,6 +9,7 @@ namespace RuoYi.Modules.Workflow.Application.Listeners;
 /// 执行顺序为「节点监听器 → 定义监听器 → 全局监听器」，每层按
 /// <c>listener_type</c>（逗号分隔）与 <c>listener_path</c>（<c>@@</c> 分隔）下标对齐取路径；
 /// 路径可带参数 <c>path({"k":"v"})</c>，原文经 <see cref="WorkflowListenerContext.ListenerParams"/> 透出。
+/// 路径为 <c>#{@bean.method(#listenerVariable)}</c> 时按表达式侧效执行（源 <c>ListenerStrategySpel</c>），
 /// 未注册的路径只记日志并跳过（源端对取不到的 bean 同样静默跳过）。
 /// </summary>
 public sealed class WorkflowListenerDispatcher
@@ -23,12 +24,15 @@ public sealed class WorkflowListenerDispatcher
 
     private readonly Dictionary<string, IWorkflowListener> _listeners;
     private readonly IReadOnlyList<IWorkflowGlobalListener> _globalListeners;
+    private readonly IWorkflowSpelBeanResolver? _spelBeans;
     private readonly ILogger<WorkflowListenerDispatcher> _logger;
 
     public WorkflowListenerDispatcher(IEnumerable<IWorkflowListener> listeners,
-        IEnumerable<IWorkflowGlobalListener> globalListeners, ILogger<WorkflowListenerDispatcher> logger)
+        IEnumerable<IWorkflowGlobalListener> globalListeners, IWorkflowSpelBeanResolver? spelBeans,
+        ILogger<WorkflowListenerDispatcher> logger)
     {
         _logger = logger;
+        _spelBeans = spelBeans;
         _globalListeners = globalListeners.ToList();
         _listeners = new Dictionary<string, IWorkflowListener>(StringComparer.Ordinal);
         foreach (var listener in listeners)
@@ -83,16 +87,55 @@ public sealed class WorkflowListenerDispatcher
     private async Task ExecuteAsync(string type, string? listenerTypes, string? listenerPaths,
         WorkflowListenerContext context, CancellationToken ct)
     {
+        Dictionary<string, object?>? variables = null;
         foreach (var (path, parameters) in WorkflowListenerConfig.Resolve(listenerTypes, listenerPaths, type, _logger))
         {
+            context.ListenerParams = parameters;
+            if (WorkflowListenerConfig.IsExpression(path))
+            {
+                variables ??= BuildExpressionVariables(context);
+                EvaluateExpression(path, variables);
+                continue;
+            }
+
             if (!_listeners.TryGetValue(path, out var listener))
             {
                 _logger.LogDebug("监听器路径[{Path}]未注册，跳过（类型 {Type}）", path, type);
                 continue;
             }
 
-            context.ListenerParams = parameters;
             await listener.NotifyAsync(type, context, ct);
+        }
+    }
+
+    /// <summary>监听器表达式变量：源 ListenerUtil 只放 listenerVariable，这里同时透出流程变量</summary>
+    private static Dictionary<string, object?> BuildExpressionVariables(WorkflowListenerContext context)
+    {
+        var variables = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["listenerVariable"] = context
+        };
+        foreach (var (key, value) in context.Variables)
+        {
+            variables[key] = value;
+        }
+        return variables;
+    }
+
+    /// <summary>执行 <c>#{@bean.method(...)}</c> 监听器（源 ListenerStrategySpel：恒视为已处理）</summary>
+    private void EvaluateExpression(string path, IReadOnlyDictionary<string, object?> variables)
+    {
+        try
+        {
+            WorkflowCondition.EvaluateTemplate(path, variables, _spelBeans);
+        }
+        catch (DomainException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new DomainException($"监听器表达式[{path}]执行失败：{ex.Message}");
         }
     }
 }
@@ -133,6 +176,13 @@ public static class WorkflowListenerConfig
                 continue;
             }
 
+            // 表达式监听器（#{@bean.method(...)}）整体保留：括号属于调用语法，不能当参数截断
+            if (IsExpression(raw))
+            {
+                result.Add((raw, null));
+                continue;
+            }
+
             var open = raw.IndexOf('(');
             if (open < 0)
             {
@@ -146,6 +196,12 @@ public static class WorkflowListenerConfig
         }
         return result;
     }
+
+    /// <summary>是否表达式监听器（<c>#{...}</c>/<c>${...}</c>/<c>@bean</c>）</summary>
+    public static bool IsExpression(string path)
+        => path.StartsWith("#{", StringComparison.Ordinal)
+           || path.StartsWith("${", StringComparison.Ordinal)
+           || path.StartsWith('@');
 
     /// <summary>把监听器改写的办理人计划落到任务上（覆盖时先清空旧办理人）</summary>
     public static bool NeedsOverride(IReadOnlyList<long>? planned, IReadOnlyList<long>? desired)

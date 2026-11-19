@@ -30,7 +30,7 @@ RuoYi.Net.slnx
 │   ├── RuoYi.Infrastructure/   # 端口实现：FreeSql/Redis/Quartz/Identity/Excel/OSS/通知/读模型
 │   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
 ├── modules/RuoYi.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
-├── modules/RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/着色/请假示例）
+├── modules/RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/着色/请假示例）
 ├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
 ├── gateways/RuoYi.Gateway/     # YARP 分流网关
 ├── hosts/RuoYi.AppHost/        # Aspire 开发编排

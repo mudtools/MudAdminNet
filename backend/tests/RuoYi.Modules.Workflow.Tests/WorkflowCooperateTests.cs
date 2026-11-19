@@ -1,3 +1,4 @@
+using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
@@ -131,10 +132,24 @@ public class WorkflowCooperateTests
     }
 
     [Fact]
-    public void 票签表达式_Bean调用应拒绝()
+    public void 票签表达式_Bean调用应经注册表求值()
     {
+        var resolver = new WorkflowSpelBeanResolver([new VoteBean()]);
+
+        Assert.True(WorkflowCooperate.ShouldFinish(
+            WorkflowCooperateMode.Expression, "spel@@#{@vote.pass(#passNum, #todoNum)}", true, 1, 0, 2,
+            null, resolver));
+
         var ex = Assert.Throws<DomainException>(() => WorkflowCooperate.ShouldFinish(
-            WorkflowCooperateMode.Expression, "spel@@#{@user.eval()}", true, 0, 0, 2));
-        Assert.Contains("暂不支持 Bean 表达式", ex.Message);
+            WorkflowCooperateMode.Expression, "spel@@#{@missing.eval()}", true, 0, 0, 2, null, resolver));
+        Assert.Contains("未注册", ex.Message);
+    }
+
+    /// <summary>票签表达式演示 Bean：通过人数达到待办人数即结束</summary>
+    private sealed class VoteBean : IWorkflowSpelBean
+    {
+        public string Name => "vote";
+
+        public bool Pass(int passNum, int todoNum) => passNum + 1 >= todoNum;
     }
 }

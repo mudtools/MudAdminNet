@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Listeners;
+using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Persistence;
 
@@ -34,6 +35,11 @@ public static class WorkflowModule
         services.AddScoped<WarmFlowEngine>();
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();
+
+        // SpEL 命名 Bean（源端 Spring 容器 bean）：表达式 #{@bean.method(...)} 的解析入口。
+        // 宿主可继续注册自己的 IWorkflowSpelBean；内置 spelRuleComponent 复刻源 SpelRuleComponent。
+        services.AddScoped<IWorkflowSpelBeanResolver, WorkflowSpelBeanResolver>();
+        services.AddScoped<IWorkflowSpelBean, SpelRuleComponentBean>();
 
         // 监听器体系：节点/定义监听器由应用以 IWorkflowListener 注册（Path 对齐设计器 listener_path），
         // 内置全局监听器复刻源 WorkflowGlobalListener 的变量注入与办理人改派语义

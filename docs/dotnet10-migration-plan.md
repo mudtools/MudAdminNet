@@ -266,7 +266,32 @@ RuoYi.Net/
 > 附属待办走 escalate、消息边界中断直达结束、正常办结取消边界），`FlowDefinitionRulesTests` 新增 3 条（消息事件缺名、
 > 边界未挂载、事件节点免办理人校验），模块测试 189 通过。
 
-> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、超时自动审批
+> ⑲ SpEL 命名 Bean（本轮，销项"完整 SpEL 的 bean 方法调用"）：
+> ① 新增 `IWorkflowSpelBean`（`Name` 对齐源 Spring bean 名）与 `IWorkflowSpelBeanResolver`
+> （实现 `WorkflowSpelBeanResolver`，模块装配时注入全部 Bean，缺名/重名在构造期失败）；
+> `WorkflowSpelBeanInvoker` 反射调用 public 实例方法，方法名不区分大小写（兼容定义里的 Java camelCase 与
+> C# PascalCase 实现），参数按目标类型转换（decimal→long/int、string→bool/枚举/Guid 等），异常转业务错误；
+> ② 表达式求值扩展（源 `SpelHelper` / `HandlerStrategySpel` / `ListenerStrategySpel` / `ConditionStrategySpel`）：
+> `WorkflowCondition.EvaluateTemplate` 实现模板语义（`${变量}` 取变量值、`#{表达式}` 求值、多段拼接）；
+> `Evaluate`/`EvaluateExpression` 支持 `#{...}` 内的 `@bean.method(args)` 与裸 `@bean`，条件内模板段落可作
+> 比较左值（如 `spel@@#{@vote.pass(#passNum,#todoNum)}`）；`WorkflowPath.ExpandGateway` 与
+> `WorkflowCooperate.ShouldFinish` 递增透传解析器（旧签名保留，无解析器时给出明确错误）；
+> ③ 三处落地：**办理人** `WorkflowAssigneeService` 支持 `${变量}` 取值与 `#{@bean.method(...)}`，结果按源
+> `HandlerStrategy.afterEval` 转用户 id（数字/逗号串/集合/JsonElement），分隔符兼容 "," 与源端 "@@"，
+> `#{}`/括号内的逗号不拆分，引擎把合并后的流程变量透传进来；**监听器** `listener_path` 为
+> `#{@bean.method(#listenerVariable)}` 时按表达式侧效执行（变量含 `listenerVariable` 与流程变量），
+> `WorkflowListenerConfig.Resolve` 不再把表达式括号当参数截断；**票签** `nodeRatio` 表达式同样可调 Bean；
+> ④ 内置 Bean `spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)`（源 RuoYi `SpelRuleComponent`），
+> 经 Contracts 新增同步读端口 `ISystemDirectory.GetDeptLeaderId`（FreeSql 同步查询 sys_dept.leader）；
+> 部门未设负责人时回源文案"当前部门未设置负责人，请联系管理员操作。"；`WorkflowAssigneeStorage.ToUserIds`
+> 统一表达式结果转换，内置全局监听器的变量改派复用该实现。
+> 测试：新增 `WorkflowSpelBeanTests` 12 条（注册表解析/重名、条件布尔与比较、未注册/无解析器拒绝、
+> 办理人 Bean 结果与变量取值、内置 `spelRuleComponent` 与缺负责人、监听器表达式执行与路径整体保留），
+> `WorkflowCooperateTests` 票签 Bean 用例改为经注册表求值，`FlowEngineSqliteTests` 新增 1 条端到端
+> （发起→申请人通过→`#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}` 落到部门负责人），
+> 模块测试 204 通过。
+
+> 已知裁剪（后续补齐）：超时自动审批
 > （源端由应用侧 create 监听器 + 外部调度实现，本端监听器已就位、内置定时审批策略未提供）、
 > `execute/*` 与表单端点（需 `flow_form` 表方案）、顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
 > 另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串（pending/pass/back/approval…），

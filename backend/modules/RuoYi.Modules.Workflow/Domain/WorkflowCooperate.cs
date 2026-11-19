@@ -95,7 +95,7 @@ public static class WorkflowCooperate
     /// <param name="doneReject">已驳回人数（不含本次）</param>
     /// <param name="todoCount">当前待办人数（含本次办理人）</param>
     public static bool ShouldFinish(WorkflowCooperateMode mode, string? nodeRatio, bool isPass, int donePass,
-        int doneReject, int todoCount, IReadOnlyDictionary<string, object?>? variables = null)
+        int doneReject, int todoCount, IReadOnlyDictionary<string, object?>? variables = null, IWorkflowSpelBeanResolver? beans = null)
     {
         var allNum = todoCount + donePass + doneReject;
         if (allNum <= 0)
@@ -160,7 +160,7 @@ public static class WorkflowCooperate
                 voteVariables["todoNum"] = todoCount;
                 voteVariables["allNum"] = allNum;
                 voteVariables["isPass"] = isPass;
-                return WorkflowCondition.EvaluateExpression(ExtractExpression(nodeRatio), voteVariables);
+                return WorkflowCondition.EvaluateExpression(ExtractExpression(nodeRatio), voteVariables, beans);
             }
             default:
                 return true;
