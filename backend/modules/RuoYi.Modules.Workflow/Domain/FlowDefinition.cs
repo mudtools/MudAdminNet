@@ -4,6 +4,7 @@ namespace RuoYi.Modules.Workflow.Domain;
 /// 流程定义（flow_definition，warm-flow 核心表）。
 /// 语义对齐源 warm-flow <c>DefServiceImpl</c>：版本号按 flowCode 递增、发布时同编码的旧版本按"是否被实例使用"
 /// 分别置为已失效(9)/未发布(0)；节点与跳转存放在 flow_node / flow_skip（见 <see cref="FlowNode"/>、<see cref="FlowSkip"/>）。
+/// 表无 create_dept 列，故继承 <see cref="WarmFlowEntity"/>。
 /// </summary>
 public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
 {

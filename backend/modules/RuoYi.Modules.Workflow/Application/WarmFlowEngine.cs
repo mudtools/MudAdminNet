@@ -1,4 +1,5 @@
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Push;
 using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
@@ -18,7 +19,8 @@ public sealed class WarmFlowEngine(
     IWorkflowSpelBeanResolver spelBeans,
     ICurrentUser currentUser,
     IEnumerable<IFlowProcessListener> processListeners,
-    WorkflowListenerDispatcher listeners)
+    WorkflowListenerDispatcher listeners,
+    IMessageService messages)
 {
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
     public async Task<long> StartAsync(FlowStartBo bo, CancellationToken ct)
@@ -88,6 +90,7 @@ public sealed class WarmFlowEngine(
         await runtime.AddTasksAsync([task], ct);
         await runtime.AddUsersAsync([NewUser(task.Id, initiatorId)], ct);
         await AddBoundaryWaitsAsync(nodes, applyNode, instance, task.Id, ct);
+        await AddTaskTimeoutWaitAsync(applyNode, instance, task.Id, ct);
 
         // 分派 → 落实办理人 → 创建（源 InsServiceImpl.start 的 assignment/endCreateListener 两段）
         var planned = new Dictionary<long, List<long>> { [task.Id] = [initiatorId] };
@@ -113,12 +116,14 @@ public sealed class WarmFlowEngine(
         instance.Variable = WorkflowVariables.Serialize(variables);
         await runtime.UpdateInstanceAsync(instance, ct);
 
-        if (!string.IsNullOrWhiteSpace(bo.BusinessCode) || !string.IsNullOrWhiteSpace(bo.BusinessTitle))
+        var businessCode = bo.BusinessCode ?? bo.FlowInstanceBizExtBo?.BusinessCode;
+        var businessTitle = bo.BusinessTitle ?? bo.FlowInstanceBizExtBo?.BusinessTitle;
+        if (!string.IsNullOrWhiteSpace(businessCode) || !string.IsNullOrWhiteSpace(businessTitle))
         {
             await runtime.AddBizExtAsync(new FlowInstanceBizExt
             {
-                BusinessCode = bo.BusinessCode,
-                BusinessTitle = bo.BusinessTitle,
+                BusinessCode = businessCode,
+                BusinessTitle = businessTitle,
                 InstanceId = instance.Id,
                 BusinessId = instance.BusinessId
             }, ct);
@@ -188,7 +193,38 @@ public sealed class WarmFlowEngine(
 
         var reject = string.Equals(bo.SkipType, WorkflowSkipType.REJECT, StringComparison.OrdinalIgnoreCase);
         var skipType = reject ? WorkflowSkipType.REJECT : WorkflowSkipType.PASS;
-        var variableMap = WorkflowVariables.ToMap(WorkflowVariables.Merge(instance.Variable, bo.Variables));
+
+        // 前端扩展入参归一（源 CompletePrepareComponent）：弹窗指定下一步办理人、抄送与通知配置
+        var variables = bo.Variables is null
+            ? new Dictionary<string, object?>()
+            : new Dictionary<string, object?>(bo.Variables);
+        if (bo.AssigneeMap is { Count: > 0 })
+        {
+            foreach (var (nodeCode, raw) in bo.AssigneeMap)
+            {
+                var merged = MergeAssigneeUsers(instance.Variable, nodeCode, raw);
+                if (merged.Length == 0)
+                {
+                    continue;
+                }
+                variables[$"pass:{nodeCode}"] = string.Join(',', merged);
+                variables[$"back:{nodeCode}"] = string.Join(',', merged);
+            }
+        }
+        if (bo.FlowCopyList is { Count: > 0 })
+        {
+            variables[WorkflowVariables.FLOW_COPY_LIST] = bo.FlowCopyList;
+        }
+        if (bo.MessageType is { Count: > 0 })
+        {
+            variables[WorkflowVariables.MESSAGE_TYPE] = bo.MessageType;
+        }
+        if (!string.IsNullOrWhiteSpace(bo.Notice))
+        {
+            variables[WorkflowVariables.MESSAGE_NOTICE] = bo.Notice;
+        }
+
+        var variableMap = WorkflowVariables.ToMap(WorkflowVariables.Merge(instance.Variable, variables));
         var currentNode = nodes.FirstOrDefault(node => node.NodeCode == task.NodeCode);
         var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
 
@@ -246,7 +282,7 @@ public sealed class WarmFlowEngine(
         // 关闭当前待办并留痕
         await CloseTasksAsync([task], skipType,
             reject ? WorkflowTaskStatus.BACK : WorkflowTaskStatus.PASS,
-            targetNode, userId.ToString(), bo.Message, variableJson, ct);
+            targetNode, userId.ToString(), bo.Message, variableJson, ct, bo.FileId);
 
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
         var plan = new NextTaskPlan();
@@ -309,8 +345,24 @@ public sealed class WarmFlowEngine(
         await DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
             userId.ToString(), bo.Message, skipType, ct);
 
+        // 抄送/通知配置是一次性办理上下文（源 finish 结束后 removeVariables），不随实例长期保存
+        variableMap.Remove(WorkflowVariables.FLOW_COPY_LIST);
+        variableMap.Remove(WorkflowVariables.MESSAGE_TYPE);
+        variableMap.Remove(WorkflowVariables.MESSAGE_NOTICE);
         instance.Variable = WorkflowVariables.Serialize(variableMap);
         await runtime.UpdateInstanceAsync(instance, ct);
+
+        // 抄送落库（源 WorkflowGlobalListener：办理与退回都写抄送历史与 flow_user type=4，并推送站内消息）
+        await AddCopyRecordsAsync(task, bo.FlowCopyList, ct);
+
+        // 待办通知（源 finish：回退到申请人时只保留「已退回」结果消息，不重复催办）
+        var backToApply = reject
+                          && string.Equals(targetNode.NodeCode, applyNodeCode, StringComparison.Ordinal);
+        if (!backToApply)
+        {
+            await NotifyNextHandlersAsync(instance, definition, plan, bo, ct);
+        }
+
         await NotifyListenersAsync(instance, ct);
         return true;
     }
@@ -411,7 +463,7 @@ public sealed class WarmFlowEngine(
     /// <summary>作废流程（源 invalid）：结束全部待办并置实例 invalid</summary>
     public async Task<bool> InvalidAsync(FlowInvalidBo bo, CancellationToken ct)
     {
-        if (bo.InstanceId is not { } instanceId)
+        if (bo.Id is not { } instanceId)
         {
             throw new DomainException("流程实例id不能为空");
         }
@@ -453,11 +505,16 @@ public sealed class WarmFlowEngine(
         {
             throw new DomainException("流程实例id不能为空");
         }
+        if (string.IsNullOrWhiteSpace(bo.Key))
+        {
+            throw new DomainException("流程变量key不能为空");
+        }
 
         var instance = await runtime.GetInstanceAsync(instanceId, ct)
                        ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
 
-        instance.Variable = WorkflowVariables.Merge(instance.Variable, bo.Variables);
+        instance.Variable = WorkflowVariables.Merge(instance.Variable,
+            new Dictionary<string, object?> { [bo.Key.Trim()] = bo.Value });
         return await runtime.UpdateInstanceAsync(instance, ct);
     }
 
@@ -501,6 +558,16 @@ public sealed class WarmFlowEngine(
 
         var instance = await runtime.GetInstanceAsync(wait.InstanceId ?? 0, ct)
                        ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+
+        // 任务超时：实例挂起期间不自动审批，顺延一小时再扫描（避免每次扫描重复命中）
+        if (wait.EventType == WorkflowEventType.TIMER_TASK
+            && instance.ActivityStatus != WorkflowActivityStatus.ACTIVE)
+        {
+            wait.NextTriggerAt = DateTime.Now.AddHours(1);
+            await runtime.UpdateEventWaitAsync(wait, ct);
+            return false;
+        }
+
         var task = wait.AttachedTaskId is { } attached
             ? await runtime.GetTaskAsync(attached, ct)
             : null;
@@ -658,6 +725,16 @@ public sealed class WarmFlowEngine(
         }
     }
 
+    /// <summary>为新建待办登记任务超时等待行（节点 ext 配置 timeout 时启用，到点自动审批）</summary>
+    private async Task AddTaskTimeoutWaitAsync(FlowNode node, FlowInstance instance, long taskId,
+        CancellationToken ct)
+    {
+        if (WorkflowNodeTimeout.CreateWait(node, instance.DefinitionId, instance.Id, taskId, DateTime.Now)
+            is { } wait)
+        {
+            await runtime.AddEventWaitAsync(wait, ct);
+        }
+    }
     /// <summary>边界事件是否中断（interrupting 为空默认中断，兼容 Y/N、true/false、1/0）</summary>
     private static bool IsInterrupting(FlowNode node)
     {
@@ -1016,6 +1093,7 @@ public sealed class WarmFlowEngine(
 
             // 边界事件：挂载在本节点上的定时/消息边界为这条待办登记等待行
             await AddBoundaryWaitsAsync(allNodes, node, instance, newTask.Id, ct);
+            await AddTaskTimeoutWaitAsync(node, instance, newTask.Id, ct);
         }
         return plan;
     }
@@ -1087,7 +1165,7 @@ public sealed class WarmFlowEngine(
     /// 驳回到申请人（对应源 POST /workflow/task/backProcess）：以 REJECT 跳到申请人节点；
     /// 当前已是申请人节点时拒绝。
     /// </summary>
-    public async Task<bool> BackProcessAsync(long taskId, string? message, CancellationToken ct)
+    public async Task<bool> BackProcessAsync(long taskId, string? message, string? fileId, CancellationToken ct)
     {
         var task = await runtime.GetTaskAsync(taskId, ct)
                    ?? throw new DomainException("任务不存在或已办理!");
@@ -1104,7 +1182,8 @@ public sealed class WarmFlowEngine(
             TaskId = taskId,
             SkipType = WorkflowSkipType.REJECT,
             TargetNodeCode = applyNodeCode,
-            Message = message
+            Message = message,
+            FileId = fileId
         }, ct);
     }
 
@@ -1424,9 +1503,128 @@ public sealed class WarmFlowEngine(
         return users.Any(user => user.ProcessedBy == text);
     }
 
+    /// <summary>弹窗指定办理人与实例既有变量合并（源 setPopAssigneeMap：正向与退回写同一批候选人）</summary>
+    private static string[] MergeAssigneeUsers(string? instanceVariable, string nodeCode, string? raw)
+    {
+        var result = new List<string>();
+        foreach (var text in new[] { raw, WorkflowVariables.ReadString(instanceVariable, nodeCode) })
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+            foreach (var userId in text.Split(',', StringSplitOptions.RemoveEmptyEntries
+                                               | StringSplitOptions.TrimEntries))
+            {
+                if (!result.Contains(userId))
+                {
+                    result.Add(userId);
+                }
+            }
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>
+    /// 抄送落库（源 FlwTaskServiceImpl.setCopy / WorkflowGlobalListener）：
+    /// 一条抄送历史（flow_status=copy、collaborator 汇总）+ 每个抄送人一条 flow_user(type=4)，
+    /// 并向抄送人推送站内消息（落 sys_message + 跨节点推送）。
+    /// </summary>
+    private async Task AddCopyRecordsAsync(FlowTask task, IReadOnlyList<FlowCopyUserBo>? copyUsers,
+        CancellationToken ct)
+    {
+        var users = (copyUsers ?? [])
+            .Select(item => item.UserId?.Trim())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .Distinct()
+            .ToArray();
+        if (users.Length == 0)
+        {
+            return;
+        }
+
+        var names = string.Join('、', copyUsers!
+            .Where(item => !string.IsNullOrWhiteSpace(item.UserId))
+            .Select(item => item.NickName ?? item.UserName ?? item.UserId)
+            .Distinct());
+        var now = DateTime.Now;
+        var copyHis = new FlowHisTask
+        {
+            DefinitionId = task.DefinitionId,
+            InstanceId = task.InstanceId,
+            TaskId = task.Id,
+            NodeCode = task.NodeCode,
+            NodeName = task.NodeName,
+            NodeType = task.NodeType,
+            Approver = currentUser.UserId?.ToString(),
+            CooperateType = "none",
+            SkipType = WorkflowSkipType.NONE,
+            FlowStatus = WorkflowTaskStatus.COPY,
+            Message = $"【抄送给】{names}",
+            Collaborator = string.Join(',', users),
+            CreateTime = now,
+            UpdateTime = now
+        };
+        await runtime.AddHisTasksAsync([copyHis], ct);
+        await runtime.AddUsersAsync(users
+            .Select(userId => new FlowUser
+            {
+                Type = WorkflowUserType.COPY,
+                ProcessedBy = userId,
+                Associated = copyHis.Id,
+                CreateTime = now
+            })
+            .ToList(), ct);
+
+        var receivers = users
+            .Select(userId => long.TryParse(userId, out var parsed) ? parsed : 0L)
+            .Where(userId => userId > 0)
+            .ToArray();
+        if (receivers.Length == 0)
+        {
+            return;
+        }
+
+        var payload = PushPayload.Of(PushType.Message, PushSource.Workflow,
+            "您收到一条新的流程抄送，请及时查看。", null, WorkflowConstants.TASK_COPY_PATH);
+        await messages.PublishMessageAsync(receivers, payload, ct);
+    }
+    /// <summary>
+    /// 待办站内信通知（源 WorkflowTaskMessageEvent → FlwCommonService.sendMessage）：
+    /// 仅处理站内信通道（messageType 含 "1"；邮件/短信属平台 P3 能力，未接入时忽略而不是误报），
+    /// 接收人为本次新生成的待办办理人；内容优先取通知文本，否则用默认模板。
+    /// </summary>
+    private async Task NotifyNextHandlersAsync(FlowInstance instance, FlowDefinition definition,
+        NextTaskPlan plan, FlowCompleteBo bo, CancellationToken ct)
+    {
+        if (bo.MessageType is not { Count: > 0 }
+            || !bo.MessageType.Contains(WorkflowConstants.MESSAGE_TYPE_SYSTEM))
+        {
+            return;
+        }
+
+        var receivers = plan.Approvers.Values
+            .SelectMany(userIds => userIds)
+            .Distinct()
+            .ToArray();
+        if (receivers.Length == 0)
+        {
+            return;
+        }
+
+        var message = string.IsNullOrWhiteSpace(bo.Notice)
+            ? $"有新的【{definition.FlowName}】单据已经提交至您，请您及时处理。"
+            : bo.Notice;
+        var payload = PushPayload.Of(PushType.Message, PushSource.Workflow, message, null,
+            WorkflowConstants.TASK_WAITING_PATH);
+        await messages.PublishMessageAsync(receivers, payload, ct);
+    }
+
     /// <summary>关闭待办：删除任务与办理人，并写历史留痕（源 updateFlowInfo + hisTask 落库）</summary>
     private async Task CloseTasksAsync(IReadOnlyList<FlowTask> tasks, string skipType, string taskStatus,
-        FlowNode? targetNode, string approver, string? message, string? variable, CancellationToken ct)
+        FlowNode? targetNode, string approver, string? message, string? variable, CancellationToken ct,
+        string? ext = null)
     {
         if (tasks.Count == 0)
         {
@@ -1458,6 +1656,7 @@ public sealed class WarmFlowEngine(
             FormPath = task.FormPath,
             Message = message,
             Variable = variable,
+            Ext = ext,
             CreateTime = task.CreateTime,
             UpdateTime = DateTime.Now
         }).ToList();

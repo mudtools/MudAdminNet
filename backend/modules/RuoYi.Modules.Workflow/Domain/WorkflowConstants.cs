@@ -177,6 +177,15 @@ public static class WorkflowConstants
 
     /// <summary>流程定义版本号起始值</summary>
     public const string INITIAL_VERSION = "1";
+
+    /// <summary>我的抄送页路由（源 PATH_TASK_COPY；抄送站内消息跳转目标）</summary>
+    public const string TASK_COPY_PATH = "/workflow/task/taskCopyList";
+
+    /// <summary>我的待办页路由（源 PATH_TASK_WAITING；待办站内消息跳转目标）</summary>
+    public const string TASK_WAITING_PATH = "/workflow/task/taskWaiting";
+
+    /// <summary>通知方式：站内信（源 MessageTypeEnum.SYSTEM_MESSAGE）</summary>
+    public const string MESSAGE_TYPE_SYSTEM = "1";
 }
 
 /// <summary>工作流错误文案（对应源 warm-flow ExceptionCons 与 RuoYi 工作流服务文案）</summary>

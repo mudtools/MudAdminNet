@@ -2,6 +2,7 @@ namespace RuoYi.Modules.Workflow.Domain;
 
 /// <summary>
 /// 历史任务记录（flow_his_task，warm-flow 核心表）：每次办理留痕一条，审批记录/流程图轨迹的数据源。
+/// 表只有 create_time/update_time（无 create_by/update_by/create_dept），故不继承 <see cref="WarmFlowEntity"/>。
 /// </summary>
 public class FlowHisTask : LogicalDeleteEntity
 {
@@ -61,4 +62,5 @@ public class FlowHisTask : LogicalDeleteEntity
 
     /// <summary>业务详情（业务表对象 json 字符串）</summary>
     public string? Ext { get; set; }
+
 }

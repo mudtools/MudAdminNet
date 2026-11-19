@@ -1,4 +1,5 @@
 using System.Data.SQLite;
+using System.Text.Json;
 
 using FreeSql;
 
@@ -80,6 +81,9 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         // 流程图悬浮提示经 ISystemDirectory 取用户昵称
         raw.CodeFirst.SyncStructure<RuoYi.Domain.System.SysUser>();
         raw.CodeFirst.SyncStructure<SysDept>();
+        raw.CodeFirst.SyncStructure<FlowForm>();
+        // 待办/抄送通知经 SysMessageService 落消息盒子
+        raw.CodeFirst.SyncStructure<SysMessage>();
 
         Seed(raw);
         return Task.CompletedTask;
@@ -324,6 +328,78 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 130, DefinitionId = 6, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 131, DefinitionId = 6, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "leader", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 132, DefinitionId = 6, NowNodeCode = "leader", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
+
+        // 表单库（published=1 的 1/3 进下拉；2 为草稿用于内容保存用例）
+        raw.Insert(new List<FlowForm>
+        {
+            new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", Version = "1", IsPublish = FlowForm.PUBLISHED, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" },
+            new() { Id = 2, FormCode = "f_draft", FormName = "草稿表单", Version = "1", IsPublish = 0, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" },
+            new() { Id = 3, FormCode = "f_def", FormName = "定义级表单", Version = "1", IsPublish = FlowForm.PUBLISHED, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" }
+        }).ExecuteAffrows();
+
+        // 表单流程：定义级表单 3；apply 节点自定义表单 1；approve 节点未设置 → 回落定义级表单 3
+        raw.Insert(new FlowDefinition
+        {
+            Id = 7,
+            FlowCode = "demo_form",
+            FlowName = "表单流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.PUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            FormCustom = WorkflowFormRules.FORM_CUSTOM_Y,
+            FormPath = "3",
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new() { Id = 140, DefinitionId = 7, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new()
+            {
+                Id = 141, DefinitionId = 7, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人",
+                NodeRatio = "0", PermissionFlag = "${initiator}",
+                FormCustom = WorkflowFormRules.FORM_CUSTOM_Y, FormPath = "1"
+            },
+            new() { Id = 142, DefinitionId = 7, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "部门负责人", NodeRatio = "0", PermissionFlag = SpelLeader.ToString() },
+            new() { Id = 143, DefinitionId = 7, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 150, DefinitionId = 7, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 151, DefinitionId = 7, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 152, DefinitionId = 7, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
+
+        // 超时自动审批流程：start → apply → approve(timeout=PT1M) → end
+        raw.Insert(new FlowDefinition
+        {
+            Id = 8,
+            FlowCode = "demo_timeout",
+            FlowName = "超时自动审批流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.PUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new() { Id = 160, DefinitionId = 8, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 161, DefinitionId = 8, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
+            new()
+            {
+                Id = 162, DefinitionId = 8, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "主管审批",
+                NodeRatio = "0", PermissionFlag = "106",
+                Ext = "[{\"code\":\"timeout\",\"value\":\"PT1M\"}]"
+            },
+            new() { Id = 163, DefinitionId = 8, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 170, DefinitionId = 8, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 171, DefinitionId = 8, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 172, DefinitionId = 8, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
         }).ExecuteAffrows();
     }
 
@@ -576,7 +652,7 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
 
         // 主管驳回到申请人 → 生成申请人节点待办、实例置 back
         _currentUser.LoginUser = User(ShortApprover);
-        Assert.True(await engine.BackProcessAsync(shortTask.Id, "材料不全", default));
+        Assert.True(await engine.BackProcessAsync(shortTask.Id, "材料不全", null, default));
 
         var instance = await InstanceAsync(fsql, instanceId);
         Assert.Equal(WorkflowStatus.BACK, instance!.FlowStatus);
@@ -586,7 +662,7 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
 
         // 申请人节点不能再退回
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            engine.BackProcessAsync(backTask.Id, null, default));
+            engine.BackProcessAsync(backTask.Id, null, null, default));
         Assert.Contains("申请人节点", ex.Message);
     }
 
@@ -1327,6 +1403,277 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         var leaderTask = await SingleTaskAsync(fsql, instanceId, "leader");
         var approver = Assert.Single(await repository.GetUsersAsync([leaderTask.Id], default));
         Assert.Equal(SpelLeader.ToString(), approver.ProcessedBy);
+    }
+
+    [Fact]
+    public async Task 表单_已发布列表与内容读写()
+    {
+        using var scope = _provider!.CreateScope();
+        var published = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetPublishedFormQuery, IReadOnlyList<FlowFormVo>>>();
+        var content = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetFormContentQuery, string?>>();
+        var save = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<SaveFormContentCommand, object?>>();
+
+        var forms = await published.Handle(new GetPublishedFormQuery(), default);
+        Assert.Equal([1L, 3L], forms.Select(form => form.Id));
+        Assert.Equal("{\"fields\":[]}", await content.Handle(new GetFormContentQuery(1), default));
+
+        // 草稿表单可保存内容
+        await save.Handle(new SaveFormContentCommand(new FlowFormContentBo
+        {
+            Id = 2, FormContent = "{\"fields\":[1]}"
+        }), default);
+        Assert.Equal("{\"fields\":[1]}", await content.Handle(new GetFormContentQuery(2), default));
+
+        // 已发布表单拒绝改内容（源 FORM_ALREADY_PUBLISH 语义）
+        var ex = await Assert.ThrowsAsync<DomainException>(() => save.Handle(
+            new SaveFormContentCommand(new FlowFormContentBo { Id = 1, FormContent = "x" }), default).AsTask());
+        Assert.Contains("已发布", ex.Message);
+    }
+
+    [Fact]
+    public async Task 表单执行_加载办理与已办回显()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var load = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetTaskFormQuery, FlowExecuteVo>>();
+        var hisLoad = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetHisTaskFormQuery, FlowExecuteVo>>();
+        var handle = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_form", BusinessId = "9501"
+        }, default);
+
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        var applyForm = await load.Handle(new GetTaskFormQuery(applyTask.Id), default);
+        Assert.Equal(1L, applyForm.Form!.Id);
+        Assert.Null(applyForm.Data);
+
+        // 表单办理：formData 写入流程变量，流程流转到 approve
+        await handle.Handle(new ExecuteFlowFormCommand(applyTask.Id, WorkflowSkipType.PASS, "提交", null,
+            new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 1 }), default);
+
+        var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
+        var approveForm = await load.Handle(new GetTaskFormQuery(approveTask.Id), default);
+        Assert.Equal(3L, approveForm.Form!.Id);
+        var data = Assert.IsType<JsonElement>(approveForm.Data);
+        Assert.Equal("事假", data.GetProperty("reason").GetString());
+
+        // 已办回显：表单身取办理节点配置，数据取历史任务变量
+        var hisTask = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        var hisForm = await hisLoad.Handle(new GetHisTaskFormQuery(hisTask.Id), default);
+        Assert.Equal(1L, hisForm.Form!.Id);
+        var hisData = Assert.IsType<JsonElement>(hisForm.Data);
+        Assert.Equal("事假", hisData.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task 超时自动审批_到点系统通过并结束()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var scan = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ScanEventTimersCommand, int>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_timeout", BusinessId = "9601"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+        }, default);
+
+        var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
+        var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default),
+            item => item.EventType == WorkflowEventType.TIMER_TASK);
+        Assert.Equal(approveTask.Id, wait.AttachedTaskId);
+        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
+
+        // 提前到已到期，交给定时扫描（生产由 JobWorker 的 workflowEventTimer 周期扫描）
+        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        await repository.UpdateEventWaitAsync(wait, default);
+        Assert.True(await scan.Handle(new ScanEventTimersCommand(50), default) >= 1);
+
+        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        var his = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal(WorkflowTaskStatus.AUTO_PASS, his.FlowStatus);
+        Assert.Equal("system", his.Approver);
+        Assert.Equal(WorkflowEventWaitStatus.DEAD,
+            (await repository.GetEventWaitAsync(wait.Id, default))!.Status);
+    }
+
+    [Fact]
+    public async Task 超时等待_人工办理后应取消()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_timeout", BusinessId = "9602"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+        }, default);
+
+        var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
+        _currentUser.LoginUser = User(SpelLeader);
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = approveTask.Id, SkipType = WorkflowSkipType.PASS, Message = "同意"
+        }, default);
+
+        var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default),
+            item => item.EventType == WorkflowEventType.TIMER_TASK);
+        Assert.Equal(WorkflowEventWaitStatus.CANCELLED, wait.Status);
+        Assert.Null(wait.NextTriggerAt);
+        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+    }
+
+    [Fact]
+    public async Task 发起命令_应返回实例与申请待办()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var start = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<StartFlowCommand, FlowStartVo>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var result = await start.Handle(new StartFlowCommand(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9701",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }), default);
+
+        Assert.True(result.ProcessInstanceId > 0);
+        var applyTask = await SingleTaskAsync(fsql, result.ProcessInstanceId, "apply");
+        Assert.Equal(applyTask.Id, result.TaskId);
+    }
+
+    [Fact]
+    public async Task 办理_指定办理人抄送与附件均生效()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var copyPage = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetFlowTaskCopyPageQuery, PageResult<FlowTaskVo>>>();
+
+        const long nextApprover = 220;
+        const long copyUser = 221;
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9702",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.PASS,
+            Message = "提交",
+            FileId = "file-9702",
+            AssigneeMap = new Dictionary<string, string> { ["short"] = nextApprover.ToString() },
+            FlowCopyList = [new FlowCopyUserBo { UserId = copyUser.ToString(), NickName = "抄送人" }],
+            MessageType = [WorkflowConstants.MESSAGE_TYPE_SYSTEM]
+        }, default);
+
+        // 弹窗指定下一节点办理人：写入待办办理人，变量按源 setPopAssigneeMap 一次性消费
+        var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
+        var shortUsers = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == shortTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync();
+        Assert.Equal([nextApprover.ToString()], shortUsers.Select(user => user.ProcessedBy));
+
+        // 附件写入历史任务 ext；一次性的抄送/通知配置不残留在实例变量里
+        var hisTask = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.PASS);
+        Assert.Equal("file-9702", hisTask.Ext);
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Null(WorkflowVariables.ReadString(instance!.Variable, "pass:short"));
+        Assert.Null(WorkflowVariables.ReadString(instance.Variable, WorkflowVariables.MESSAGE_TYPE));
+
+        // 指定了站内信：给新待办办理人落一条待办提醒，跳转我的待办
+        var notices = await fsql.Select<SysMessage>()
+            .Where(a => a.SendUserIds == nextApprover.ToString())
+            .ToListAsync();
+        var notice = Assert.Single(notices);
+        Assert.Equal(WorkflowConstants.TASK_WAITING_PATH, notice.Path);
+        Assert.Contains("请假流程", notice.Message);
+
+        // 抄送进入“我的抄送”，且只有本次新增的抄送人可见
+        _currentUser.LoginUser = User(copyUser);
+        var copyResult = await copyPage.Handle(new GetFlowTaskCopyPageQuery(
+            new PageQuery { PageNum = 1, PageSize = 10 }, new FlowTaskBo()), default);
+        var row = Assert.Single(copyResult.Rows);
+        Assert.Equal(instanceId, row.InstanceId);
+
+        _currentUser.LoginUser = User(Initiator);
+        var otherResult = await copyPage.Handle(new GetFlowTaskCopyPageQuery(
+            new PageQuery { PageNum = 1, PageSize = 10 }, new FlowTaskBo()), default);
+        Assert.Empty(otherResult.Rows);
+    }
+
+    [Fact]
+    public async Task 任务操作命令_按路由操作类型转办()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var operation = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<FlowTaskOperationCommand, bool>>();
+
+        const long newHandler = 230;
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9703",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+
+        // 前端把操作类型放在路由段（/workflow/task/taskOperation/transferTask）
+        Assert.True(await operation.Handle(new FlowTaskOperationCommand("transferTask",
+            new FlowTaskOperationBo { TaskId = applyTask.Id, UserId = newHandler.ToString(), Message = "转办" }),
+            default));
+
+        var users = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync();
+        Assert.Equal([newHandler.ToString()], users.Select(user => user.ProcessedBy));
+
+        // 未知操作类型直接拒绝，避免静默不生效
+        await Assert.ThrowsAsync<DomainException>(async () => await operation.Handle(
+            new FlowTaskOperationCommand("unknownTask", new FlowTaskOperationBo { TaskId = applyTask.Id }),
+            default));
     }
 
     private static LoginUser User(long userId) => new() { UserId = userId, Username = $"u{userId}", Nickname = $"用户{userId}" };

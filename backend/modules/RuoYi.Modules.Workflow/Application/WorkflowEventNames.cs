@@ -16,6 +16,7 @@ public static class WorkflowEventNames
         [WorkflowEventType.MESSAGE_CATCH] = "消息捕获",
         [WorkflowEventType.MESSAGE_THROW] = "消息抛出",
         [WorkflowEventType.TIMER_BOUNDARY] = "定时边界",
+        [WorkflowEventType.TIMER_TASK] = "任务超时",
         [WorkflowEventType.MESSAGE_BOUNDARY] = "消息边界",
         [WorkflowEventType.TERMINATE_END] = "终止结束",
         [WorkflowEventType.MESSAGE_END] = "消息结束",
@@ -34,7 +35,8 @@ public static class WorkflowEventNames
 
     /// <summary>定时类事件（timerOnly 默认范围）</summary>
     public static readonly string[] TimerEventTypes =
-        [WorkflowEventType.TIMER_START, WorkflowEventType.TIMER_CATCH, WorkflowEventType.TIMER_BOUNDARY];
+        [WorkflowEventType.TIMER_START, WorkflowEventType.TIMER_CATCH, WorkflowEventType.TIMER_BOUNDARY,
+         WorkflowEventType.TIMER_TASK];
 
     /// <summary>汇总接口输出的状态键（顺序即前端展示顺序）</summary>
     public static readonly string[] SummaryStatuses =

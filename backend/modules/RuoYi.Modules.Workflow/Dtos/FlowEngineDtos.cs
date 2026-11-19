@@ -18,6 +18,9 @@ public class FlowStartBo
     /// <summary>业务标题（写入 flow_instance_biz_ext）</summary>
     public string? BusinessTitle { get; set; }
 
+    /// <summary>业务扩展（前端 StartWorkFlowReqData.flowInstanceBizExtBo：businessCode/businessTitle）</summary>
+    public FlowInstanceBizExtBo? FlowInstanceBizExtBo { get; set; }
+
     /// <summary>流程变量</summary>
     public Dictionary<string, object?>? Variables { get; set; }
 }
@@ -39,6 +42,21 @@ public class FlowCompleteBo
 
     /// <summary>流程变量（合并写入实例与历史任务）</summary>
     public Dictionary<string, object?>? Variables { get; set; }
+
+    /// <summary>附件 id（源 CompleteTaskBo.fileId，落历史任务 ext）</summary>
+    public string? FileId { get; set; }
+
+    /// <summary>抄送人（源 flowCopyList；办理/退回后写入抄送历史与 flow_user type=4）</summary>
+    public List<FlowCopyUserBo>? FlowCopyList { get; set; }
+
+    /// <summary>下一步办理人（key=节点编码，value=用户 id 逗号串；转成 pass:/back: 变量）</summary>
+    public Dictionary<string, string>? AssigneeMap { get; set; }
+
+    /// <summary>通知方式（源 messageType，随流程变量透出给监听器）</summary>
+    public List<string>? MessageType { get; set; }
+
+    /// <summary>通知内容（源 notice，随流程变量透出给监听器）</summary>
+    public string? Notice { get; set; }
 }
 
 /// <summary>终止任务入参（对应源 terminationTask）</summary>
@@ -61,27 +79,30 @@ public class FlowCancelBo
     public string? Message { get; set; }
 }
 
-/// <summary>作废流程入参（对应源 invalid）</summary>
+/// <summary>作废流程入参（源 FlowInvalidBo：id + comment）</summary>
 public class FlowInvalidBo
 {
-    /// <summary>流程实例 id</summary>
-    public long? InstanceId { get; set; }
+    /// <summary>流程实例 id（源字段名 id，前端按 id 提交）</summary>
+    public long? Id { get; set; }
 
     /// <summary>作废意见</summary>
     public string? Comment { get; set; }
 }
 
 /// <summary>
-/// 任务协作操作入参（对应源 FlowTaskOperationBo）：type = transfer 转办 / depute 委派 /
-/// addSignature 加签 / reduceSignature 减签；handlers 为目标用户 id。
+/// 任务协作操作入参（对应源 TaskOperationBo：taskId + 委派/转办 userId 或加签/减签 userIds）。
+/// 操作类型在路由 <c>taskOperation/{taskOperation}</c> 上（delegateTask/transferTask/addSignature/reductionSignature）。
 /// </summary>
 public class FlowTaskOperationBo
 {
-    /// <summary>操作类型</summary>
-    public string? Type { get; set; }
+    /// <summary>任务 id</summary>
+    public long? TaskId { get; set; }
 
-    /// <summary>目标用户 id（多个）</summary>
-    public List<string>? Handlers { get; set; }
+    /// <summary>委派/转办目标用户 id（单值）</summary>
+    public string? UserId { get; set; }
+
+    /// <summary>加签/减签目标用户 id（多值）</summary>
+    public List<string>? UserIds { get; set; }
 
     /// <summary>备注/意见（写入协作留痕）</summary>
     public string? Message { get; set; }
@@ -98,6 +119,9 @@ public class FlowBackProcessBo
 
     /// <summary>退回意见</summary>
     public string? Message { get; set; }
+
+    /// <summary>附件 id（源 backProcess.fileId，落历史任务 ext）</summary>
+    public string? FileId { get; set; }
 }
 
 /// <summary>催办入参（对应源 FlowUrgeTaskBo）</summary>
@@ -113,12 +137,48 @@ public class FlowUrgeTaskBo
     public string? Message { get; set; }
 }
 
-/// <summary>流程变量更新入参（对应源 updateVariable）</summary>
+/// <summary>修改流程变量入参（源 FlowVariableBo：instanceId + key + value，单键覆盖）</summary>
 public class FlowVariableBo
 {
     /// <summary>流程实例 id</summary>
     public long? InstanceId { get; set; }
 
-    /// <summary>待合并变量</summary>
-    public Dictionary<string, object?>? Variables { get; set; }
+    /// <summary>变量键</summary>
+    public string? Key { get; set; }
+
+    /// <summary>变量值（前端按所选类型提交，保留 JSON 结构）</summary>
+    public object? Value { get; set; }
+}
+
+/// <summary>流程业务扩展入参（前端 StartWorkFlowReqData.flowInstanceBizExtBo）</summary>
+public class FlowInstanceBizExtBo
+{
+    /// <summary>业务编码</summary>
+    public string? BusinessCode { get; set; }
+
+    /// <summary>业务标题</summary>
+    public string? BusinessTitle { get; set; }
+}
+
+/// <summary>抄送人（源 FlowCopyBo：userId + 展示名）</summary>
+public class FlowCopyUserBo
+{
+    /// <summary>用户 id</summary>
+    public string? UserId { get; set; }
+
+    /// <summary>用户账号/名称（前端 userName）</summary>
+    public string? UserName { get; set; }
+
+    /// <summary>用户昵称（前端 nickName）</summary>
+    public string? NickName { get; set; }
+}
+
+/// <summary>发起流程返回（源 StartProcessReturnDTO：流程实例 id + 首个待办 id）</summary>
+public class FlowStartVo
+{
+    /// <summary>流程实例 id</summary>
+    public long ProcessInstanceId { get; set; }
+
+    /// <summary>申请节点待办 id（前端据此打开办理弹窗）</summary>
+    public long? TaskId { get; set; }
 }

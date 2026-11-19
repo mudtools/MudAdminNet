@@ -31,3 +31,15 @@ public sealed record GetNodeExtQuery : IQuery<IReadOnlyList<NodeExtVo>>;
 
 /// <summary>监听器下拉（源 GET /warm-flow/listener-list；本端未接入 Java 监听器体系，返回空）</summary>
 public sealed record GetListenerListQuery : IQuery<IReadOnlyList<ListenerVo>>;
+
+/// <summary>已发布表单列表（源 GET /warm-flow/published-form）</summary>
+public sealed record GetPublishedFormQuery : IQuery<IReadOnlyList<FlowFormVo>>;
+
+/// <summary>读取表单内容（源 GET /warm-flow/form-content/{id}）</summary>
+public sealed record GetFormContentQuery(long Id) : IQuery<string?>;
+
+/// <summary>按待办任务加载表单与数据（源 GET /warm-flow/execute/load/{taskId}）</summary>
+public sealed record GetTaskFormQuery(long TaskId) : IQuery<FlowExecuteVo>;
+
+/// <summary>按已办任务加载表单与数据（源 GET /warm-flow/execute/hisLoad/{hisTaskId}）</summary>
+public sealed record GetHisTaskFormQuery(long HisTaskId) : IQuery<FlowExecuteVo>;

@@ -1,6 +1,7 @@
 using FluentValidation;
 
 using RuoYi.Api.Contracts.Commands;
+using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Dtos;
 
 namespace RuoYi.Modules.Workflow.Application;
@@ -9,7 +10,7 @@ namespace RuoYi.Modules.Workflow.Application;
 // Handler 只做参数兜底与转调，业务规则集中在引擎内，便于单测与后续扩展（委派/转办/加减签）。
 
 /// <summary>发起流程（对应源 POST /workflow/task/startWorkFlow）</summary>
-public sealed record StartFlowCommand(FlowStartBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record StartFlowCommand(FlowStartBo Body) : ICommand<FlowStartVo>, ITransactionalCommand;
 
 /// <summary>办理任务（对应源 POST /workflow/task/completeTask：通过/退回/任意跳转）</summary>
 public sealed record CompleteFlowTaskCommand(FlowCompleteBo Body) : ICommand<bool>, ITransactionalCommand;
@@ -29,8 +30,8 @@ public sealed record ActivateFlowCommand(long InstanceId, bool Active) : IComman
 /// <summary>更新流程变量（对应源 PUT /workflow/instance/updateVariable）</summary>
 public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>任务协作操作（对应源 POST /workflow/task/taskOperation/{taskId}：转办/委派/加签/减签）</summary>
-public sealed record FlowTaskOperationCommand(long TaskId, FlowTaskOperationBo Body)
+/// <summary>任务协作操作（对应源 POST /workflow/task/taskOperation/{taskOperation}：转办/委派/加签/减签）</summary>
+public sealed record FlowTaskOperationCommand(string Operation, FlowTaskOperationBo Body)
     : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>按实例 id 删除流程实例（对应源 DELETE /workflow/instance/deleteByInstanceIds/{ids}）</summary>
@@ -53,11 +54,20 @@ public sealed record UpdateTaskAssigneeCommand(IReadOnlyList<long> TaskIdList, s
 /// <summary>催办（对应源 POST /workflow/task/urgeTask）</summary>
 public sealed record UrgeFlowTaskCommand(FlowUrgeTaskBo Body) : ICommand<int>, ITransactionalCommand;
 
-/// <summary>发起流程 Handler</summary>
-public sealed class StartFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<StartFlowCommand, long>
+/// <summary>发起流程 Handler：返回实例 id + 申请节点待办 id（前端办理弹窗需要 taskId）</summary>
+public sealed class StartFlowCommandHandler(WarmFlowEngine engine, IFlowEngineRepository runtime)
+    : ICommandHandler<StartFlowCommand, FlowStartVo>
 {
-    public async ValueTask<long> Handle(StartFlowCommand command, CancellationToken ct)
-        => await engine.StartAsync(command.Body, ct);
+    public async ValueTask<FlowStartVo> Handle(StartFlowCommand command, CancellationToken ct)
+    {
+        var instanceId = await engine.StartAsync(command.Body, ct);
+        var tasks = await runtime.GetTasksAsync(instanceId, ct);
+        return new FlowStartVo
+        {
+            ProcessInstanceId = instanceId,
+            TaskId = tasks.OrderBy(task => task.CreateTime).FirstOrDefault()?.Id
+        };
+    }
 }
 
 /// <summary>办理任务 Handler</summary>
@@ -105,25 +115,55 @@ public sealed class UpdateFlowVariableCommandHandler(WarmFlowEngine engine)
         => await engine.UpdateVariableAsync(command.Body, ct);
 }
 
-/// <summary>任务协作操作 Handler（按 type 分派到引擎，类型别名兼容驼峰与下划线写法）</summary>
+/// <summary>任务协作操作 Handler（路由 taskOperation/{taskOperation}，对应源 TaskOperationBo）</summary>
 public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<FlowTaskOperationCommand, bool>
 {
     public async ValueTask<bool> Handle(FlowTaskOperationCommand command, CancellationToken ct)
     {
         var body = command.Body;
-        var handlers = body.Handlers ?? [];
-        var type = body.Type?.Trim().ToLowerInvariant().Replace("_", string.Empty);
+        var taskId = body.TaskId ?? throw new DomainException("任务id不能为空");
+        var operation = command.Operation?.Trim().ToLowerInvariant().Replace("_", string.Empty);
+        var message = body.Message;
 
-        return type switch
+        return operation switch
         {
-            "transfer" => await engine.TransferAsync(command.TaskId, handlers, body.Message, ct),
-            "depute" or "delegate" => await engine.DeputeAsync(command.TaskId, handlers, body.Message, ct),
-            "addsignature" or "addsign" => await engine.AddSignatureAsync(command.TaskId, handlers, body.Message, ct),
-            "reducesignature" or "reducesign" or "removesignature" =>
-                await engine.ReduceSignatureAsync(command.TaskId, handlers, body.Message, ct),
-            _ => throw new DomainException($"未知的任务操作类型[{body.Type}]")
+            "transfertask" or "transfer" =>
+                await engine.TransferAsync(taskId, SingleUser(body), message, ct),
+            "delegatetask" or "delegate" or "depute" =>
+                await engine.DeputeAsync(taskId, SingleUser(body), message, ct),
+            "addsignature" or "addsign" =>
+                await engine.AddSignatureAsync(taskId, MultiUsers(body), message, ct),
+            "reductionsignature" or "reducesignature" or "reducesign" or "removesignature" =>
+                await engine.ReduceSignatureAsync(taskId, MultiUsers(body), message, ct),
+            _ => throw new DomainException($"未知的任务操作类型[{command.Operation}]")
         };
+    }
+
+    /// <summary>委派/转办人：单值 userId</summary>
+    private static IReadOnlyList<string> SingleUser(FlowTaskOperationBo body)
+    {
+        var userId = body.UserId?.Trim();
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            throw new DomainException("委派/转办人id不能为空");
+        }
+        return [userId];
+    }
+
+    /// <summary>加签/减签人：多值 userIds</summary>
+    private static IReadOnlyList<string> MultiUsers(FlowTaskOperationBo body)
+    {
+        var users = (body.UserIds ?? [])
+            .Select(id => id?.Trim())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .ToList();
+        if (users.Count == 0)
+        {
+            throw new DomainException("加签/减签id不能为空");
+        }
+        return users;
     }
 }
 
@@ -160,7 +200,7 @@ public sealed class BackProcessCommandHandler(WarmFlowEngine engine) : ICommandH
         {
             throw new DomainException("任务id不能为空");
         }
-        return await engine.BackProcessAsync(taskId, command.Body.Message, ct);
+        return await engine.BackProcessAsync(taskId, command.Body.Message, command.Body.FileId, ct);
     }
 }
 

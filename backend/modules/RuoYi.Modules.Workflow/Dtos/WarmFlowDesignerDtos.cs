@@ -183,3 +183,54 @@ public class ListenerVo
     /// <summary>描述</summary>
     public string? Description { get; set; }
 }
+
+/// <summary>设计器-流程表单（对应源 warm-flow Form 实体）</summary>
+public class FlowFormVo
+{
+    /// <summary>主键id</summary>
+    public long Id { get; set; }
+
+    /// <summary>表单编码</summary>
+    public string? FormCode { get; set; }
+
+    /// <summary>表单名称</summary>
+    public string? FormName { get; set; }
+
+    /// <summary>表单版本</summary>
+    public string? Version { get; set; }
+
+    /// <summary>是否发布（0未发布 1已发布 9失效）</summary>
+    public int IsPublish { get; set; }
+
+    /// <summary>表单类型（0内置表单 1外挂表单）</summary>
+    public int FormType { get; set; }
+
+    /// <summary>外挂表单路径</summary>
+    public string? FormPath { get; set; }
+
+    /// <summary>内置表单内容</summary>
+    public string? FormContent { get; set; }
+
+    /// <summary>表单扩展</summary>
+    public string? Ext { get; set; }
+}
+
+/// <summary>设计器-表单内容保存入参（对应源 FlowDto 的 id + formContent）</summary>
+public class FlowFormContentBo
+{
+    /// <summary>表单主键</summary>
+    public long? Id { get; set; }
+
+    /// <summary>表单内容</summary>
+    public string? FormContent { get; set; }
+}
+
+/// <summary>设计器-表单执行视图（对应源 FlowDto：form + data）</summary>
+public class FlowExecuteVo
+{
+    /// <summary>表单定义（节点/定义未启用自定义表单时为 null）</summary>
+    public FlowFormVo? Form { get; set; }
+
+    /// <summary>表单数据（流程变量中的 formData，原样返回）</summary>
+    public object? Data { get; set; }
+}

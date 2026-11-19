@@ -69,7 +69,8 @@ public static class WorkflowVariables
                 JsonValue value when value.TryGetValue<bool>(out var flag) => flag,
                 JsonValue value when value.TryGetValue<decimal>(out var number) => number,
                 JsonValue value when value.TryGetValue<string>(out var text) => text,
-                _ => node.ToJsonString()
+                // 对象/数组保留结构（formData 等嵌套值在回写实例时不能被拍平成字符串）
+                _ => JsonSerializer.Deserialize<JsonElement>(node.ToJsonString())
             };
         }
         return map;
@@ -92,5 +93,28 @@ public static class WorkflowVariables
     {
         var text = ReadString(json, key);
         return long.TryParse(text, out var value) ? value : null;
+    }
+
+    /// <summary>表单数据变量名（源 <c>FlowCons.FORM_DATA</c>：通用表单办理写入流程变量）</summary>
+    public const string FORM_DATA = "formData";
+
+    /// <summary>抄送列表变量名（源 FlowConstant.FLOW_COPY_LIST）</summary>
+    public const string FLOW_COPY_LIST = "flowCopyList";
+
+    /// <summary>通知方式变量名（源 FlowConstant.MESSAGE_TYPE）</summary>
+    public const string MESSAGE_TYPE = "messageType";
+
+    /// <summary>通知内容变量名（源 FlowConstant.MESSAGE_NOTICE）</summary>
+    public const string MESSAGE_NOTICE = "messageNotice";
+
+    /// <summary>读取表单数据（缺失或 null 返回 null；存在则返回可直接序列化的 JsonElement）</summary>
+    public static object? ReadFormData(string? json)
+    {
+        var node = Parse(json)[FORM_DATA];
+        if (node is null)
+        {
+            return null;
+        }
+        return JsonSerializer.Deserialize<JsonElement>(node.ToJsonString());
     }
 }

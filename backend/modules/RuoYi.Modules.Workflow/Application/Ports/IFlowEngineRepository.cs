@@ -55,6 +55,9 @@ public interface IFlowEngineRepository
     /// <summary>实例最近一条中间节点历史任务（退回时定位上一节点办理人）</summary>
     Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, CancellationToken ct = default);
 
+    /// <summary>按主键加载历史任务（已办表单回显 execute/hisLoad）</summary>
+    Task<FlowHisTask?> GetHisTaskAsync(long hisTaskId, CancellationToken ct = default);
+
     /// <summary>会签/票签场景下某任务已办理的历史记录（按任务 id 归集）</summary>
     Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default);
 
@@ -70,7 +73,7 @@ public interface IFlowEngineRepository
     /// <summary>加载等待行</summary>
     Task<FlowEventWait?> GetEventWaitAsync(long id, CancellationToken ct = default);
 
-    /// <summary>到期（next_trigger_at &lt;= now）的定时等待行（TIMER_START/TIMER_CATCH/TIMER_BOUNDARY，按触发时间升序）</summary>
+    /// <summary>到期（next_trigger_at &lt;= now）的定时等待行（TIMER_START/TIMER_CATCH/TIMER_BOUNDARY/TIMER_TASK，按触发时间升序）</summary>
     Task<IReadOnlyList<FlowEventWait>> GetDueEventWaitsAsync(DateTime now, int limit, CancellationToken ct = default);
 
     /// <summary>取消某定义下待触发的启动事件等待行（TIMER_START/MESSAGE_START；定义下架/挂起/删除时调用）</summary>
@@ -86,7 +89,7 @@ public interface IFlowEngineRepository
     /// <summary>按事件名匹配的消息启动等待行（MESSAGE_START，无实例，按定义升序）</summary>
     Task<IReadOnlyList<FlowEventWait>> GetMessageStartWaitsAsync(string eventName, CancellationToken ct = default);
 
-    /// <summary>取消附属待办上的边界事件等待行（待办关闭后边界事件不再生效）</summary>
+    /// <summary>取消附属待办上的边界/超时等待行（待办关闭后边界事件与任务超时都不再生效）</summary>
     Task<int> CancelBoundaryWaitsAsync(IReadOnlyCollection<long> attachedTaskIds, CancellationToken ct = default);
 
     /// <summary>更新等待行（状态/触发时间/载荷/错误摘要）</summary>

@@ -32,7 +32,8 @@ public class WorkflowUrgeServiceTests
         await messages.Received(1).PublishMessageAsync(
             Arg.Is<IReadOnlyList<long>>(ids => ids.Count == 2 && ids.Contains(101) && ids.Contains(102)),
             Arg.Is<PushPayload>(payload => payload.Message == "请尽快审批"
-                                           && payload.Path == WorkflowUrgeService.TASK_WAITING_PATH),
+                                           && payload.Source == PushSource.Workflow
+                                           && payload.Path == WorkflowConstants.TASK_WAITING_PATH),
             Arg.Any<CancellationToken>());
     }
 
