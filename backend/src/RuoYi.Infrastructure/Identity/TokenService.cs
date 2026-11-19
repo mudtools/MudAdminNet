@@ -69,29 +69,36 @@ public sealed class TokenService : ITokenService
         return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
-    public Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
-        => _cache.SetAsync(SessionKey(token), user, expiry, ct);
+    public async Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
+    {
+        await _cache.SetAsync(SessionKey(token), user, expiry, ct);
+        if (user.UserId is { } userId)
+        {
+            // 用户令牌索引：撤销/刷新按用户定位全部会话；TTL 与会话同步续期
+            await _cache.SetAddAsync(UserIndexKey(userId), token, expiry, ct);
+        }
+    }
 
     public Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry,
         CancellationToken ct = default)
         => _cache.SetAsync(RefreshKey(refreshToken), info, expiry, ct);
 
     public async Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
-    {
-        var key = RefreshKey(refreshToken);
-        var info = await _cache.GetAsync<RefreshTokenInfo>(key, ct);
-        if (info is not null)
-        {
-            await _cache.RemoveAsync(key, ct);
-        }
-        return info;
-    }
+        // GETDEL 原子兑换：并发双请求仅一方拿到记录（单次使用防重放）
+        => await _cache.TakeAsync<RefreshTokenInfo>(RefreshKey(refreshToken), ct);
 
     public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
         => _cache.GetAsync<LoginUser>(SessionKey(token), ct);
 
-    public Task RemoveSessionAsync(string token, CancellationToken ct = default)
-        => _cache.RemoveAsync(SessionKey(token), ct);
+    public async Task RemoveSessionAsync(string token, CancellationToken ct = default)
+    {
+        var user = await LoadSessionAsync(token, ct);
+        await _cache.RemoveAsync(SessionKey(token), ct);
+        if (user?.UserId is { } userId)
+        {
+            await _cache.SetRemoveAsync(UserIndexKey(userId), token, ct);
+        }
+    }
 
     public async Task RevokeAsync(string accessToken, CancellationToken ct = default)
     {
@@ -104,6 +111,8 @@ public sealed class TokenService : ITokenService
     }
 
     public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
+
+    public static string UserIndexKey(long userId) => TokenConstants.LOGIN_USER_TOKENS_PREFIX + userId;
 
     private static string RefreshKey(string refreshToken) => RefreshKeyPrefix + refreshToken;
 }

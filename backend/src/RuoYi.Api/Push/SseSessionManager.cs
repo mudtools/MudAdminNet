@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Push;
+using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Api.Push;
 
@@ -115,12 +116,29 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
     public Task PublishAllAsync(PushPayload payload, CancellationToken ct = default)
         => PublishMessageAsync(PushDto.Broadcast(payload), ct);
 
+    /// <summary>会话撤销联动：按 (userId, token) 关闭匹配连接（对应源强踢/登出后 SSE 立即失效）</summary>
+    public async Task CloseByTokenAsync(long userId, string token, CancellationToken ct = default)
+    {
+        if (_sessions.TryGetValue(userId, out var perUser) && perUser.TryRemove(token, out var client))
+        {
+            await SendQuietlyAsync(client, "message", "revoked", ct);
+            client.Dispose();
+            if (perUser.IsEmpty)
+            {
+                _sessions.TryRemove(userId, out _);
+            }
+            _logger.LogDebug("SSE 连接因会话撤销关闭：userId={UserId}", userId);
+        }
+    }
+
     // —— IHostedService ——
 
     public async Task StartAsync(CancellationToken ct)
     {
         // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
         await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
+        // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
+        await _bus.SubscribeAsync(TokenConstants.SESSION_REVOKED_TOPIC, OnSessionRevokedAsync, _shutdown.Token);
         _ = HeartbeatLoopAsync(_shutdown.Token);
         _started.TrySetResult();
         _logger.LogInformation("SSE 推送通道就绪：topic={Topic} heartbeat={Seconds}s", Topic,
@@ -178,6 +196,23 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "推送主题消息处理失败");
+        }
+    }
+
+    private async Task OnSessionRevokedAsync(string payload, CancellationToken ct)
+    {
+        try
+        {
+            var revoked = JsonSerializer.Deserialize<SessionRevoked>(payload, _jsonOptions);
+            if (revoked is null)
+            {
+                return;
+            }
+            await CloseByTokenAsync(revoked.UserId, revoked.Token, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "会话撤销消息处理失败");
         }
     }
 

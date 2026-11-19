@@ -46,7 +46,10 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
         foreach (var attr in context.ActionDescriptor.EndpointMetadata.OfType<RequireRoleAttribute>())
         {
             var roles = loginUser.Roles.Select(r => r.RoleKey);
-            if (!PermissionChecker.HasAnyRole(roles, attr.Roles))
+            var allowed = attr.Mode == PermissionMode.All
+                ? PermissionChecker.HasAllRoles(roles, attr.Roles)
+                : PermissionChecker.HasAnyRole(roles, attr.Roles);
+            if (!allowed)
             {
                 context.Result = Forbidden(string.Join("|", attr.Roles));
                 return;

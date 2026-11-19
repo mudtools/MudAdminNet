@@ -56,10 +56,13 @@ public sealed class LogoutCommandHandler(ITokenService tokenService)
 public sealed record RefreshTokenCommand(string? RefreshToken) : ICommand<LoginVo>;
 
 /// <summary>
-/// 刷新 Handler：兑换 refresh 记录 → 校验会话仍在 → 轮换令牌。
-/// 会话已过期（超过 access 有效期）时不自动重建，要求重新登录（与源端"续期仅延长会话"语义一致）。
+/// 刷新 Handler：兑换 refresh 记录（原子单次）→ 会话仍在则沿用快照，会话已过期则按 UserId 重建新鲜快照
+/// （用户不存在/停用即拒绝）→ 轮换令牌。refresh 有效期自此真实生效，刷新顺带纠正权限快照陈旧。
 /// </summary>
-public sealed class RefreshTokenCommandHandler(ITokenService tokenService, IOptions<AuthOptions> options)
+public sealed class RefreshTokenCommandHandler(
+    ITokenService tokenService,
+    IUserSessionManager sessionManager,
+    IOptions<AuthOptions> options)
     : ICommandHandler<RefreshTokenCommand, LoginVo>
 {
     public async ValueTask<LoginVo> Handle(RefreshTokenCommand command, CancellationToken ct)
@@ -72,8 +75,13 @@ public sealed class RefreshTokenCommandHandler(ITokenService tokenService, IOpti
         var info = await tokenService.RedeemRefreshTokenAsync(command.RefreshToken, ct)
                    ?? throw new NotLoginException("刷新令牌无效或已使用");
 
-        var loginUser = await tokenService.LoadSessionAsync(info.AccessToken, ct)
+        var loginUser = await tokenService.LoadSessionAsync(info.AccessToken, ct);
+        if (loginUser is null)
+        {
+            // access 会话已过期：refresh 记录仍在即允许重建（停用/删除用户在 RebuildAsync 内拒绝）
+            loginUser = await sessionManager.RebuildAsync(info.UserId, info.ClientId, ct)
                         ?? throw new NotLoginException("登录已过期，请重新登录");
+        }
 
         var auth = options.Value;
         var accessToken = await tokenService.CreateAccessTokenAsync(loginUser, info.ClientId,

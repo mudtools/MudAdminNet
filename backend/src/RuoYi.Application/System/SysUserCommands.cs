@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
@@ -177,7 +178,8 @@ public sealed class UpdateSysUserCommandHandler(
     ISysDeptRepository deptRepository,
     ISysRoleRepository roleRepository,
     ISysPostReader postReader,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<UpdateSysUserCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysUserCommand command, CancellationToken ct)
@@ -227,12 +229,15 @@ public sealed class UpdateSysUserCommandHandler(
         {
             throw new ServiceException($"修改用户{body.UserName}信息失败");
         }
+        // 部门/角色关联可能变更：即时刷新在线会话权限快照
+        await sessionManager.RefreshByUserAsync(userId, ct);
         return null;
     }
 }
 
 /// <summary>删除用户 Handler（源 remove + deleteUserByIds：不能删除自己，逐项内置保护与数据范围校验）</summary>
-public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, ICurrentUser currentUser)
+public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<DeleteSysUserCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysUserCommand command, CancellationToken ct)
@@ -257,6 +262,10 @@ public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, I
         {
             throw new ServiceException("删除用户失败!");
         }
+        foreach (var userId in command.Ids)
+        {
+            await sessionManager.RevokeByUserAsync(userId, ct);
+        }
         return null;
     }
 }
@@ -265,7 +274,8 @@ public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, I
 public sealed class ResetSysUserPwdCommandHandler(
     ISysUserRepository repository,
     IPasswordVerifier passwordVerifier,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<ResetSysUserPwdCommand, object?>
 {
     public async ValueTask<object?> Handle(ResetSysUserPwdCommand command, CancellationToken ct)
@@ -286,12 +296,15 @@ public sealed class ResetSysUserPwdCommandHandler(
         {
             throw new ServiceException("操作失败");
         }
+        // 重置密码即时踢下线（源端语义）
+        await sessionManager.RevokeByUserAsync(userId, ct);
         return null;
     }
 }
 
 /// <summary>修改用户状态 Handler（源 changeStatus）</summary>
-public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository repository, ICurrentUser currentUser)
+public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository repository, ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<ChangeSysUserStatusCommand, object?>
 {
     public async ValueTask<object?> Handle(ChangeSysUserStatusCommand command, CancellationToken ct)
@@ -312,6 +325,11 @@ public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository reposit
         {
             throw new ServiceException("操作失败");
         }
+        // 停用即时收权：撤销全部在线会话
+        if (body.Status == SystemConstants.DISABLE)
+        {
+            await sessionManager.RevokeByUserAsync(userId, ct);
+        }
         return null;
     }
 }
@@ -320,7 +338,8 @@ public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository reposit
 public sealed class InsertSysUserAuthCommandHandler(
     ISysUserRepository repository,
     ISysRoleRepository roleRepository,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<InsertSysUserAuthCommand, object?>
 {
     public async ValueTask<object?> Handle(InsertSysUserAuthCommand command, CancellationToken ct)
@@ -328,6 +347,7 @@ public sealed class InsertSysUserAuthCommandHandler(
         await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, command.UserId, ct);
         var roles = await SysUserGuards.FilterRolesAsync(roleRepository, command.UserId, command.RoleIds, ct);
         await repository.ReplaceRolesAsync(command.UserId, roles, ct);
+        await sessionManager.RefreshByUserAsync(command.UserId, ct);
         return null;
     }
 }
@@ -382,7 +402,8 @@ public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository reposi
 public sealed class ChangeSysUserPwdCommandHandler(
     ISysUserRepository repository,
     IPasswordVerifier passwordVerifier,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<ChangeSysUserPwdCommand, object?>
 {
     public async ValueTask<object?> Handle(ChangeSysUserPwdCommand command, CancellationToken ct)
@@ -404,6 +425,8 @@ public sealed class ChangeSysUserPwdCommandHandler(
         {
             throw new ServiceException("修改密码异常，请联系管理员");
         }
+        // 改密即时踢下线，要求重新登录
+        await sessionManager.RevokeByUserAsync(userId, ct);
         return null;
     }
 }

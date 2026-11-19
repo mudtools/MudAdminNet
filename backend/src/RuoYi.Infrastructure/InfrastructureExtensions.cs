@@ -75,6 +75,9 @@ public static class InfrastructureExtensions
         // 监控专用端口（键枚举/INFO/DBSIZE）；业务侧不注入，避免拿到键空间扫描能力
         services.AddSingleton<ICacheAdmin, RedisCacheAdmin>();
         services.AddMemoryCache();
+        // 二级缓存（L1 内存 + L2 IDistributedCache，宿主注册 Redis backplane 后自动接入）：
+        // 数据权限部门子树等读多写少场景使用；TryAdd 语义，宿主重复注册无副作用
+        services.AddHybridCache();
 
         // 3) 当前用户上下文（消费方注入 ICurrentUser；写入入口由宿主认证管道调用）
         services.AddSingleton<ICurrentUser, CurrentUserAccessor>();
@@ -100,6 +103,7 @@ public static class InfrastructureExtensions
         // 5) JWT 令牌 + 会话
         services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
         services.AddScoped<ITokenService, TokenService>();
+        services.AddScoped<IUserSessionManager, UserSessionManager>();
 
         // 6) 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();

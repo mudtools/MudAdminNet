@@ -78,6 +78,33 @@ public sealed class RedisService : ICacheStore, IDistributedLock, IAtomicScript
         return value;
     }
 
+    // GETDEL 语义：Redis 6.2+ 才有原生 GETDEL，用等价 Lua 脚本兼容 5.x（脚本内 GET+DEL 原子执行）
+    private const string TakeScript = "local v = redis.call('GET', KEYS[1]); if v then redis.call('DEL', KEYS[1]); end; return v;";
+
+    public async Task<T?> TakeAsync<T>(string key, CancellationToken ct = default)
+    {
+        var result = await Database.ScriptEvaluateAsync(TakeScript, [(RedisKey)key]).WaitAsync(ct);
+        return result.IsNull ? default : JsonSerializer.Deserialize<T>(result.ToString(), _jsonOptions);
+    }
+
+    public async Task SetAddAsync(string key, string member, TimeSpan? expiry = null, CancellationToken ct = default)
+    {
+        await Database.SetAddAsync(key, member).WaitAsync(ct);
+        if (expiry.HasValue)
+        {
+            await Database.KeyExpireAsync(key, expiry.Value).WaitAsync(ct);
+        }
+    }
+
+    public Task SetRemoveAsync(string key, string member, CancellationToken ct = default)
+        => Database.SetRemoveAsync(key, member).WaitAsync(ct);
+
+    public async Task<IReadOnlyList<string>> SetMembersAsync(string key, CancellationToken ct = default)
+    {
+        var members = await Database.SetMembersAsync(key).WaitAsync(ct);
+        return members.Select(m => m.ToString()).ToList();
+    }
+
     // —— IDistributedLock ——
 
     public Task<bool> LockTakeAsync(string key, string token, TimeSpan expiry, CancellationToken ct = default)

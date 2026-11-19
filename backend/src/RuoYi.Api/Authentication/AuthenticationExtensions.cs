@@ -18,12 +18,6 @@ namespace RuoYi.Api.Authentication;
 /// </summary>
 public static class AuthenticationExtensions
 {
-    /// <summary>
-    /// 当前登录用户 http.Items 键：OnTokenValidated 的 AsyncLocal 写入不会回流到调用方
-    /// （JwtBearer 内部 await 边界），故先落到请求级 Items，再由 CurrentUserScopeMiddleware 恢复环境值。
-    /// </summary>
-    public const string LoginUserItemKey = "__ruoyi_login_user";
-
     public static IServiceCollection AddRuoYiAuthentication(this IServiceCollection services,
         IConfiguration configuration)
     {
@@ -53,6 +47,9 @@ public static class AuthenticationExtensions
                     OnMessageReceived = context =>
                     {
                         var accessToken = ExtractToken(context.Request);
+                        // 单一事实来源：会话校验/clientid 校验必须复用同一凭证，
+                        // 否则 Query/Header 携带不同 token 时两道校验错位（身份混淆）
+                        context.HttpContext.Items[TokenConstants.AUTHENTICATION] = accessToken;
                         if (!string.IsNullOrEmpty(accessToken))
                         {
                             context.Token = accessToken;
@@ -63,11 +60,7 @@ public static class AuthenticationExtensions
                     OnTokenValidated = async context =>
                     {
                         var http = context.HttpContext;
-                        var rawToken = http.Request.Headers[TokenConstants.AUTHENTICATION].ToString();
-                        rawToken = string.IsNullOrEmpty(rawToken)
-                            ? http.Request.Query[TokenConstants.AUTHENTICATION].ToString()
-                            : rawToken;
-                        rawToken = StripPrefix(rawToken);
+                        var rawToken = http.Items[TokenConstants.AUTHENTICATION] as string;
                         if (string.IsNullOrEmpty(rawToken))
                         {
                             context.Fail("缺少令牌");
@@ -89,9 +82,11 @@ public static class AuthenticationExtensions
                         {
                             headerClientId = http.Request.Query[TokenConstants.CLIENT_ID].ToString();
                         }
-                        // 从 ClaimsPrincipal 取 claim：.NET 8+ JwtBearer 默认使用 JsonWebTokenHandler，
-                        // SecurityToken 不是 JwtSecurityToken，强转会得到 null 导致 clientid 校验误判
-                        var tokenClientId = context.Principal?.FindFirst(TokenConstants.CLIENT_ID_CLAIM)?.Value;
+                        // 从 Principal 读 claim：.NET 10 JwtBearer 默认 JsonWebTokenHandler，
+                        // SecurityToken 是 JsonWebToken 而非 JwtSecurityToken，直接强转会丢 claim
+                        var tokenClientId = context.Principal?.FindFirst(TokenConstants.CLIENT_ID_CLAIM)?.Value
+                            ?? (context.SecurityToken as JwtSecurityToken)?.Claims
+                                .FirstOrDefault(c => c.Type == TokenConstants.CLIENT_ID_CLAIM)?.Value;
                         if (!string.IsNullOrEmpty(headerClientId) && headerClientId != tokenClientId)
                         {
                             context.Fail("非法请求，客户端id无效");
@@ -102,9 +97,10 @@ public static class AuthenticationExtensions
                             loginUser.ClientKey = tokenClientId;
                         }
 
-                        // 会话加载成功 → 写入请求级 Items（跨 await 稳定），并尝试注入环境值
-                        http.Items[LoginUserItemKey] = loginUser;
-                        CurrentUserAmbient.Set(loginUser);
+                        // 会话加载成功 → LoginUser 交接给 CurrentUserScopeMiddleware 写入环境值。
+                        // 不在本事件内写 AsyncLocal：异步方法内的 AsyncLocal 写入不会上溯到调用方，
+                        // 认证事件里写入下游管道读不到；Items 交接 + 中间件起点写入才可靠。
+                        http.Items[TokenConstants.LOGIN_USER_KEY] = loginUser;
                     },
 
                     OnChallenge = async context =>
@@ -126,7 +122,10 @@ public static class AuthenticationExtensions
                 };
             });
 
-        services.AddAuthorization();
+        // 默认要求认证：漏标 [Authorize] 的端点不再静默匿名开放，匿名端点必须显式 [AllowAnonymous]
+        services.AddAuthorization(options =>
+            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser().Build());
         return services;
     }
 

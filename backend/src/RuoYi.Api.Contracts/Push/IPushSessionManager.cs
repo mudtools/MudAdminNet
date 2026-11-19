@@ -19,7 +19,13 @@ public interface IPushSessionManager
 
     /// <summary>全局广播（等价源 publishAll）</summary>
     Task PublishAllAsync(PushPayload payload, CancellationToken ct = default);
+
+    /// <summary>按 (userId, token) 关闭匹配连接（会话撤销联动；无匹配会话静默成功）</summary>
+    Task CloseByTokenAsync(long userId, string token, CancellationToken ct = default);
 }
+
+/// <summary>会话撤销广播载荷（主题 session-revoked，逐令牌发布；camelCase JSON）</summary>
+public sealed record SessionRevoked(long UserId, string Token);
 
 /// <summary>
 /// 跨模块消息服务端口（对应源 ruoyi-api 的 MessageService）：

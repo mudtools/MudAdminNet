@@ -1,0 +1,214 @@
+using System.Data.SQLite;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Models;
+using RuoYi.Domain.System;
+using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Identity;
+using RuoYi.Infrastructure.Persistence;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Options;
+
+namespace RuoYi.UnitTests;
+
+/// <summary>
+/// 用户会话管理测试（auth-hardening-plan A3，Sqlite 临时库 + 内存缓存 + 真实 TokenService）：
+/// 按用户/角色撤销与刷新、令牌三元组保留、停用用户刷新升级为撤销。
+/// </summary>
+public sealed class UserSessionManagerTests : IAsyncLifetime
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_usm_{Guid.NewGuid():N}.db");
+    private ServiceProvider? _provider;
+    private IFreeSql _raw = null!;
+    private MemoryCacheStore _cache = null!;
+    private TokenService _tokens = null!;
+    private ILoginUserBuilder _builder = null!;
+    private IPubSubBus _bus = null!;
+    private UserSessionManager _manager = null!;
+
+    public Task InitializeAsync()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["FreeSql:Provider"] = "sqlite",
+                ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
+                ["Encryption:Enabled"] = "false"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddRuoYiInfrastructure(configuration, []);
+        _provider = services.BuildServiceProvider();
+
+        _raw = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
+        _raw.CodeFirst.SyncStructure<SysUser>();
+        _raw.CodeFirst.SyncStructure<SysUserRole>();
+
+        _cache = new MemoryCacheStore();
+        _tokens = new TokenService(Options.Create(new JwtOptions()), _cache);
+        _builder = Substitute.For<ILoginUserBuilder>();
+        _bus = Substitute.For<IPubSubBus>();
+        _manager = new UserSessionManager(_cache, _tokens, _raw, _builder, _bus);
+
+        _raw.Insert(new List<SysUser>
+        {
+            new() { UserId = 100, UserName = "tester", NickName = "测试员", Password = "x", Status = "0" },
+            new() { UserId = 101, UserName = "tester2", NickName = "测试员2", Password = "x", Status = "0" }
+        }).ExecuteAffrows();
+        _raw.Insert(new List<SysUserRole>
+        {
+            new() { UserId = 100, RoleId = 2 },
+            new() { UserId = 101, RoleId = 2 }
+        }).ExecuteAffrows();
+        return Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (_provider is not null)
+        {
+            await _provider.DisposeAsync();
+        }
+
+        SQLiteConnection.ClearAllPools();
+        try
+        {
+            File.Delete(_dbPath);
+        }
+        catch (IOException)
+        {
+            // 临时库文件被占用时忽略
+        }
+    }
+
+    private async Task<LoginUser> SaveSessionAsync(string token, long userId)
+    {
+        var user = new LoginUser
+        {
+            UserId = userId,
+            UserType = "sys_user",
+            Username = "tester",
+            Token = token,
+            RefreshToken = "r-" + token,
+            ClientKey = "c1",
+            DeviceType = "pc",
+            ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3_600_000,
+            MenuPermission = new HashSet<string> { "old:perm" }
+        };
+        await _tokens.SaveSessionAsync(token, user, TimeSpan.FromHours(1));
+        return user;
+    }
+
+    [Fact]
+    public async Task 按用户撤销应吊销全部会话()
+    {
+        await SaveSessionAsync("t1", 100);
+        await SaveSessionAsync("t2", 100);
+
+        await _manager.RevokeByUserAsync(100);
+
+        Assert.Null(await _tokens.LoadSessionAsync("t1"));
+        Assert.Null(await _tokens.LoadSessionAsync("t2"));
+        Assert.Empty(await _cache.SetMembersAsync(TokenService.UserIndexKey(100)));
+    }
+
+    [Fact]
+    public async Task 按用户刷新应保留令牌三元组并更新快照()
+    {
+        var original = await SaveSessionAsync("t1", 100);
+        _builder.BuildAsync(Arg.Any<SysUser>(), "c1", null, Arg.Any<CancellationToken>())
+            .Returns(new LoginUser { UserId = 100, MenuPermission = new HashSet<string> { "new:perm" } });
+
+        await _manager.RefreshByUserAsync(100);
+
+        var loaded = await _tokens.LoadSessionAsync("t1");
+        Assert.NotNull(loaded);
+        Assert.Equal("t1", loaded.Token);
+        Assert.Equal("r-t1", loaded.RefreshToken);
+        Assert.Equal(original.ExpireTime, loaded.ExpireTime);
+        Assert.Equal("pc", loaded.DeviceType);
+        Assert.Contains("new:perm", loaded.MenuPermission);
+        Assert.DoesNotContain("old:perm", loaded.MenuPermission);
+    }
+
+    [Fact]
+    public async Task 用户停用时刷新应升级为撤销()
+    {
+        await SaveSessionAsync("t1", 100);
+        _raw.Update<SysUser>().Set(a => a.Status, "1").Where(a => a.UserId == 100).ExecuteAffrows();
+
+        await _manager.RefreshByUserAsync(100);
+
+        Assert.Null(await _tokens.LoadSessionAsync("t1"));
+        await _builder.DidNotReceive().BuildAsync(Arg.Any<SysUser>(), Arg.Any<string?>(), Arg.Any<string?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 按角色撤销应覆盖关联用户()
+    {
+        await SaveSessionAsync("t1", 100);
+        await SaveSessionAsync("t2", 101);
+
+        await _manager.RevokeByRoleAsync(2);
+
+        Assert.Null(await _tokens.LoadSessionAsync("t1"));
+        Assert.Null(await _tokens.LoadSessionAsync("t2"));
+    }
+
+    [Fact]
+    public async Task 按角色刷新应覆盖关联用户()
+    {
+        await SaveSessionAsync("t1", 100);
+        await SaveSessionAsync("t2", 101);
+        _builder.BuildAsync(Arg.Any<SysUser>(), "c1", null, Arg.Any<CancellationToken>())
+            .Returns(call => new LoginUser
+            {
+                UserId = call.Arg<SysUser>().UserId,
+                MenuPermission = new HashSet<string> { "new:perm" }
+            });
+
+        await _manager.RefreshByRoleAsync(2);
+
+        var first = await _tokens.LoadSessionAsync("t1");
+        var second = await _tokens.LoadSessionAsync("t2");
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Contains("new:perm", first.MenuPermission);
+        Assert.Contains("new:perm", second.MenuPermission);
+        Assert.Equal("t1", first.Token);
+        Assert.Equal("t2", second.Token);
+    }
+
+    [Fact]
+    public async Task 按用户撤销应逐令牌广播会话撤销()
+    {
+        await SaveSessionAsync("t1", 100);
+        await SaveSessionAsync("t2", 100);
+
+        await _manager.RevokeByUserAsync(100);
+
+        await _bus.Received(2).PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _bus.Received(1).PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+            Arg.Is<string>(p => p.Contains("\"userId\":100") && p.Contains("\"token\":\"t1\"")),
+            Arg.Any<CancellationToken>());
+        await _bus.Received(1).PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+            Arg.Is<string>(p => p.Contains("\"token\":\"t2\"")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 重建不存在用户应返回空()
+    {
+        Assert.Null(await _manager.RebuildAsync(999, "c1"));
+    }
+}

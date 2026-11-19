@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
@@ -121,7 +122,7 @@ public sealed class AddSysRoleCommandHandler(ISysRoleRepository repository)
 /// 内置保护 → 数据范围 → 名称/权限字符唯一 → 已分配禁止停用 → 领域行为更新。
 /// </summary>
 public sealed class UpdateSysRoleCommandHandler(ISysRoleRepository repository, ISysUserReader userReader,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser, IUserSessionManager sessionManager)
     : ICommandHandler<UpdateSysRoleCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysRoleCommand command, CancellationToken ct)
@@ -156,6 +157,8 @@ public sealed class UpdateSysRoleCommandHandler(ISysRoleRepository repository, I
         {
             throw new ServiceException($"修改角色'{body.RoleName}'失败，请联系管理员");
         }
+        // 权限字符变更影响会话 RolePermission：即时刷新该角色全部在线会话
+        await sessionManager.RefreshByRoleAsync(roleId, ct);
         return null;
     }
 }
@@ -164,7 +167,8 @@ public sealed class UpdateSysRoleCommandHandler(ISysRoleRepository repository, I
 /// 修改角色权限 Handler（对应源 updateRolePermission）：
 /// 内置保护 → 数据范围 → 更新数据范围/树联动 → 重建菜单授权 → 重建自定义数据权限部门。
 /// </summary>
-public sealed class UpdateSysRolePermissionCommandHandler(ISysRoleRepository repository, ICurrentUser currentUser)
+public sealed class UpdateSysRolePermissionCommandHandler(ISysRoleRepository repository, ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<UpdateSysRolePermissionCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysRolePermissionCommand command, CancellationToken ct)
@@ -189,6 +193,8 @@ public sealed class UpdateSysRolePermissionCommandHandler(ISysRoleRepository rep
 
         await repository.ReplaceMenusAsync(roleId, body.MenuIds ?? [], ct);
         await repository.ReplaceDeptScopesAsync(roleId, body.DeptIds ?? [], ct);
+        // 菜单/数据权限变更：即时刷新该角色全部在线会话
+        await sessionManager.RefreshByRoleAsync(roleId, ct);
         return null;
     }
 }
@@ -236,7 +242,8 @@ public sealed record CancelAllSysUserAuthCommand(long RoleId, long[] UserIds) : 
 public sealed record SelectAllSysUserAuthCommand(long RoleId, long[] UserIds) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>取消授权单个用户 Handler（源 deleteAuthUser：不允许修改当前用户角色）</summary>
-public sealed class CancelSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser)
+public sealed class CancelSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<CancelSysUserAuthCommand, object?>
 {
     public async ValueTask<object?> Handle(CancelSysUserAuthCommand command, CancellationToken ct)
@@ -247,12 +254,14 @@ public sealed class CancelSysUserAuthCommandHandler(ISysUserRepository userRepos
         }
 
         await userRepository.RemoveRolesAsync([command.UserId], [command.RoleId], ct);
+        await sessionManager.RefreshByUserAsync(command.UserId, ct);
         return null;
     }
 }
 
 /// <summary>批量取消授权 Handler（源 deleteAuthUsers）</summary>
-public sealed class CancelAllSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser)
+public sealed class CancelAllSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<CancelAllSysUserAuthCommand, object?>
 {
     public async ValueTask<object?> Handle(CancelAllSysUserAuthCommand command, CancellationToken ct)
@@ -267,12 +276,17 @@ public sealed class CancelAllSysUserAuthCommandHandler(ISysUserRepository userRe
         }
 
         await userRepository.RemoveRolesAsync(command.UserIds, [command.RoleId], ct);
+        foreach (var userId in command.UserIds.Distinct())
+        {
+            await sessionManager.RefreshByUserAsync(userId, ct);
+        }
         return null;
     }
 }
 
 /// <summary>批量选择用户授权 Handler（源 insertAuthUsers：角色数据范围校验由控制器前置完成）</summary>
-public sealed class SelectAllSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser)
+public sealed class SelectAllSysUserAuthCommandHandler(ISysUserRepository userRepository, ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<SelectAllSysUserAuthCommand, object?>
 {
     public async ValueTask<object?> Handle(SelectAllSysUserAuthCommand command, CancellationToken ct)
@@ -291,6 +305,7 @@ public sealed class SelectAllSysUserAuthCommandHandler(ISysUserRepository userRe
         foreach (var userId in command.UserIds.Distinct())
         {
             await userRepository.AddRolesAsync(userId, [command.RoleId], ct);
+            await sessionManager.RefreshByUserAsync(userId, ct);
         }
         return null;
     }

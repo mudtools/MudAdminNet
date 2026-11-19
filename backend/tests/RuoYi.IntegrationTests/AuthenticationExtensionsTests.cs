@@ -1,0 +1,262 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+
+using RuoYi.Api.Authentication;
+using RuoYi.Api.Contracts.Auth;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Models;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.IntegrationTests;
+
+/// <summary>
+/// 认证事件链回归（离线，直接驱动 JwtBearerEvents 委托）：
+/// 核心不变量——JWT 校验与会话校验必须作用于同一凭证（A1）；
+/// 提取顺序 Query → Header → Cookie，Cookie 通道可用。
+/// </summary>
+public class AuthenticationExtensionsTests
+{
+    private sealed class FakeTokenService : ITokenService
+    {
+        public Dictionary<string, LoginUser> Sessions { get; } = new();
+        public string? LastLoadedToken { get; private set; }
+
+        public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
+        {
+            LastLoadedToken = token;
+            return Task.FromResult(Sessions.GetValueOrDefault(token));
+        }
+
+        public Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public string CreateRefreshToken() => throw new NotSupportedException();
+        public Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task RemoveSessionAsync(string token, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task RevokeAsync(string accessToken, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
+    }
+
+    private static readonly AuthenticationScheme Scheme =
+        new(JwtBearerDefaults.AuthenticationScheme, JwtBearerDefaults.AuthenticationScheme, typeof(JwtBearerHandler));
+
+    private static (JwtBearerOptions Options, FakeTokenService Tokens, DefaultHttpContext Http) CreatePipeline()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        var tokens = new FakeTokenService();
+        services.AddSingleton<ITokenService>(tokens);
+        services.AddRuoYiAuthentication(configuration);
+        var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+
+        var http = new DefaultHttpContext { RequestServices = provider };
+        http.Response.Body = new MemoryStream();
+        return (options, tokens, http);
+    }
+
+    private static JwtSecurityToken JwtWithClient(string clientId)
+        => new(claims: [new Claim(TokenConstants.CLIENT_ID_CLAIM, clientId)]);
+
+    /// <summary>.NET 10 JwtBearer 默认 JsonWebTokenHandler：SecurityToken 为 JsonWebToken 而非 JwtSecurityToken</summary>
+    private static JsonWebToken JsonWebTokenWithClient(string clientId)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(
+            new Dictionary<string, string> { [TokenConstants.CLIENT_ID_CLAIM] = clientId });
+        var encoded = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(payload));
+        return new JsonWebToken($"eyJhbGciOiJIUzI1NiJ9.{encoded}.c2ln");
+    }
+
+    private static LoginUser User(long id) => new() { UserId = id, Username = $"user{id}" };
+
+    [Fact]
+    public void ExtractToken应Query优先于Header并去Bearer前缀()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.QueryString = new QueryString($"?{TokenConstants.AUTHENTICATION}=query-token");
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer header-token";
+
+        Assert.Equal("query-token", AuthenticationExtensions.ExtractToken(http.Request));
+    }
+
+    [Fact]
+    public void ExtractToken应Header次之Cookie兜底()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer header-token";
+        Assert.Equal("header-token", AuthenticationExtensions.ExtractToken(http.Request));
+
+        var cookieOnly = new DefaultHttpContext();
+        cookieOnly.Request.Headers.Cookie = $"{TokenConstants.AUTHENTICATION}=cookie-token";
+        Assert.Equal("cookie-token", AuthenticationExtensions.ExtractToken(cookieOnly.Request));
+    }
+
+    [Fact]
+    public async Task Cookie令牌_会话校验应使用同一凭证且登录成功()
+    {
+        var (options, tokens, http) = CreatePipeline();
+        tokens.Sessions["cookie-token"] = User(7);
+        http.Request.Headers.Cookie = $"{TokenConstants.AUTHENTICATION}=cookie-token";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        Assert.Equal("cookie-token", received.Token);
+
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JwtWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.Null(validated.Result?.Failure);
+        Assert.Equal("cookie-token", tokens.LastLoadedToken);
+        // LoginUser 经 Items 交接给 CurrentUserScopeMiddleware（AsyncLocal 写入不在认证事件内）
+        Assert.Equal(7, (http.Items[TokenConstants.LOGIN_USER_KEY] as LoginUser)?.UserId);
+    }
+
+    [Fact]
+    public async Task Query与Header携带不同令牌_会话校验应跟随Query凭证()
+    {
+        var (options, tokens, http) = CreatePipeline();
+        tokens.Sessions["query-token"] = User(1);
+        tokens.Sessions["header-token"] = User(2);
+        http.Request.QueryString = new QueryString($"?{TokenConstants.AUTHENTICATION}=query-token");
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer header-token";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JwtWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+        await options.Events.OnTokenValidated(validated);
+
+        // 会话校验必须作用于 JWT 校验的同一凭证（Query 优先），不得错位到 Header
+        Assert.Equal("query-token", tokens.LastLoadedToken);
+        Assert.Equal(1, (http.Items[TokenConstants.LOGIN_USER_KEY] as LoginUser)?.UserId);
+    }
+
+    [Fact]
+    public async Task 会话缺失时应Fail()
+    {
+        var (options, _, http) = CreatePipeline();
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer revoked-token";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JwtWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.NotNull(validated.Result?.Failure);
+        Assert.Null(CurrentUserAmbient.Current);
+    }
+
+    [Fact]
+    public async Task clientid头与令牌claim不一致时应Fail()
+    {
+        var (options, tokens, http) = CreatePipeline();
+        tokens.Sessions["t1"] = User(1);
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer t1";
+        http.Request.Headers[TokenConstants.CLIENT_ID] = "other-client";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JwtWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.NotNull(validated.Result?.Failure);
+    }
+
+    [Fact]
+    public async Task JsonWebToken形态_clientid一致应通过并交接LoginUser()
+    {
+        var (options, tokens, http) = CreatePipeline();
+        tokens.Sessions["t1"] = User(1);
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer t1";
+        http.Request.Headers[TokenConstants.CLIENT_ID] = "c1";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JsonWebTokenWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(TokenConstants.CLIENT_ID_CLAIM, "c1")]))
+        };
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.Null(validated.Result?.Failure);
+        Assert.Equal(1, (http.Items[TokenConstants.LOGIN_USER_KEY] as LoginUser)?.UserId);
+    }
+
+    [Fact]
+    public async Task JsonWebToken形态_clientid不一致应Fail()
+    {
+        var (options, tokens, http) = CreatePipeline();
+        tokens.Sessions["t1"] = User(1);
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer t1";
+        http.Request.Headers[TokenConstants.CLIENT_ID] = "other-client";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JsonWebTokenWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(TokenConstants.CLIENT_ID_CLAIM, "c1")]))
+        };
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.NotNull(validated.Result?.Failure);
+    }
+
+    [Fact]
+    public async Task OnChallenge应输出HTTP200与401业务码()
+    {
+        var (options, _, http) = CreatePipeline();
+        // 上下文类型与构造参数从委托签名反射取得，适配框架版本间类型名/构造变化
+        var ctxType = options.Events.OnChallenge.Method.GetParameters()[0].ParameterType;
+        var ctor = ctxType.GetConstructors()[0];
+        var args = ctor.GetParameters().Select(p => p.ParameterType switch
+        {
+            var t when t == typeof(HttpContext) => (object)http,
+            var t when t == typeof(AuthenticationScheme) => Scheme,
+            var t when t == typeof(JwtBearerOptions) => options,
+            _ => null!
+        }).ToArray();
+        var challenge = ctor.Invoke(args);
+
+        await options.Events.OnChallenge((dynamic)challenge);
+
+        Assert.Equal(200, http.Response.StatusCode);
+        http.Response.Body.Position = 0;
+        var body = await new StreamReader(http.Response.Body, Encoding.UTF8).ReadToEndAsync();
+        Assert.Contains("\"code\":401", body);
+    }
+}
