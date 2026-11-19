@@ -59,7 +59,8 @@
 - AI/MCP：**Microsoft Agent Framework**（本地源码 1.22.0，`-p:UseMafNuGet=true` 可切 NuGet 1.25.0）承载
   `/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）与 `/snail-ai/chat/stream`
   （`RunStreamingAsync` + SSE）；`/mcp` 由 **ModelContextProtocol 2.2.0**（`McpServer` + `StreamableHttpServerTransport`）
-  处理 initialize/tools/list/tools/call，详见 `docs/ai-maf-integration.md`。
+  处理 initialize/tools/list/tools/call（**支持 `Mcp-Session-Id` 有状态会话**：30 分钟空闲回收、DELETE 终止），
+  详见 `docs/ai-maf-integration.md`。
 
 ## 偏差登记（需在方案正文同步）
 
@@ -77,7 +78,7 @@
 | 套件 | 通过数 |
 |---|---|
 | ArchTests | 37 |
-| ContractTests | 26（含 `McpEndpointTests`；`/mcp` 已迁为 minimal API，不再出现在 OpenAPI 文档中） |
+| ContractTests | 29（含 `McpEndpointTests` 9 条：协议/工具/会话/404/415；`/mcp` 为 minimal API，不在 OpenAPI 文档中） |
 | UnitTests | 378 |
 | Modules.Demo.Tests | 22（执行器 10 个） |
 | Modules.Workflow.Tests | 263 |

@@ -44,19 +44,23 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 1. **会话续接**：`AIAgent.SerializeSessionAsync` 把 `AgentSession` 序列化为 JSON 存 Redis，下次按
    `SessionId` 反序列化恢复；缓存缺失/损坏时自动新建会话（不阻断对话）。
 2. **工具**：Api 侧通过 `AIFunctionFactory.Create` 注册 `AIFunction`（Scoped，闭包解析 `IAiToolService`），
-   Agent 的 `ChatOptions.Tools` 直接使用；MCP 侧 `RuoYiMcpTools` 调用同一个 `IAiToolService`，两条通道语义一致。
+   Agent 的 `ChatOptions.Tools` 直接使用；MCP 侧 `McpToolsetFactory` 把**同一批 AIFunction** 转成 `McpServerTool`，
+   两条通道语义完全一致（新增工具只需要注册一个 AIFunction）。
 3. **无状态约束**：每次调用创建 `ChatClientAgent`（薄包装，不持有连接）；`IChatClient` 单例缓存，
    避免每请求重建 HttpClient。
 
-## 3. MCP 端点（POST /mcp）
+## 3. MCP 端点（/mcp，Streamable HTTP + 会话）
 
-- 注册：`AddMcpServer(options => ...).WithTools<RuoYiMcpTools>()`（`Program.cs`）
-- 端点：`app.MapRuoYiMcp()` → `RuoYi.Api/Ai/McpEndpoint.cs`
-  - 请求体（JSON-RPC）用 `McpJsonUtilities.DefaultOptions` 反序列化为 `JsonRpcMessage`
-  - `StreamableHttpServerTransport { Stateless = true }` + `McpServer.Create(transport, options, loggerFactory, RequestServices)`
-  - 响应按 SDK 输出回写 `text/event-stream`；通知类请求返回 202
-  - 鉴权：默认 `RequireAuthorization()`（Bearer JWT）；`Ai:McpAllowAnonymous=true` 仅用于联调/契约测试
-- 工具：`[McpServerToolType]` + `[McpServerTool(Name=...)]`，方法体委托 `IAiToolService`
+- 端点：`app.MapRuoYiMcp()` → `RuoYi.Api/Ai/McpEndpoint.cs`（POST 会话请求 / DELETE 终止会话 / GET 405）
+- 工具集：`McpToolsetFactory.Create(RequestServices)` 每次请求把 `IEnumerable<AIFunction>` 转成 `McpServerTool`
+  （避免长会话捕获已释放的请求作用域）
+- 会话：`McpSessionStore` 维护 `Mcp-Session-Id → transport/server/串行门/DI 作用域`
+  - initialize（无会话头）→ 新建会话，回写 `Mcp-Session-Id` 响应头
+  - 携带会话头 → 复用同一 `StreamableHttpServerTransport`（`Stateless=false`），同一会话串行处理
+  - 未知/过期会话 → 404；空闲 30 分钟自动回收；`DELETE /mcp` → 204
+  - 无会话头的非 initialize 请求 → 一次性无状态处理（兼容简单客户端）
+- 响应：SDK 输出 `text/event-stream`；通知类请求返回 202
+- 鉴权：默认 `RequireAuthorization()`（Bearer JWT）；`Ai:McpAllowAnonymous=true` 仅用于联调/契约测试
 
 能力边界（当前）：
 
@@ -64,7 +68,9 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 |---|---|---|
 | initialize / ping / tools/list / tools/call | ✅ | SDK 全量协议处理 |
 | 通知类请求（initialized/cancelled） | ✅ | 202 无内容 |
-| 有状态会话（Mcp-Session-Id / resumability） | ❌ | 采用 Stateless；工具为只读查询，无续接需求 |
+| 有状态会话（`Mcp-Session-Id`） | ✅ | 进程内会话表，30 分钟空闲回收，`DELETE` 终止；多实例需会话粘连 |
+| 断线续传（resumability / `Last-Event-ID`） | ❌ | 未启用事件存储；客户端重试即重新调用 |
+| 服务端推送流（GET /mcp） | ❌ | 返回 405；本端工具均为请求-响应式 |
 | resources / prompts | ⚠️ | SDK 支持，未注册资源与提示词 |
 | MCP 客户端（把外部 MCP 当工具） | ❌ | 未接入；需要时加 `Microsoft.Agents.AI.Mcp` + `McpClient.CreateAsync` |
 
@@ -88,8 +94,8 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 
 1. 在 `IAiToolService`（`RuoYi.Api.Contracts/Ai`）加方法并在 `AiToolService` 实现；
 2. `AiToolRegistration.AddRuoYiAiTools` 注册同名 `AIFunction`；
-3. `RuoYiMcpTools` 加一个 `[McpServerTool(Name = 同一名称)]` 方法转调。
-   若只需给 Agent 用、不暴露 MCP，则只做第 1、2 步。
+3. 完成 —— MCP 侧 `McpToolsetFactory` 会自动把该 AIFunction 暴露为 `McpServerTool`，无需再写一份。
+   若某工具只给 Agent 用、不想暴露 MCP，则在 `McpToolsetFactory` 里按名称过滤。
 
 ### 5.2 升级/切换 MAF 来源
 
@@ -116,6 +122,6 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | 层 | 用例 |
 |---|---|
 | 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、**流式增量与 done 帧、未启用时首帧前报错** |
-| 契约（`tests/RuoYi.ContractTests/McpEndpointTests.cs`） | initialize 协议版本/serverInfo、tools/list 内置工具、tools/call 结果、未登录提示、通知 202、非 JSON 415 |
+| 契约（`tests/RuoYi.ContractTests/McpEndpointTests.cs`） | initialize 协议版本/serverInfo、tools/list 内置工具、tools/call 结果、未登录提示、通知 202、非 JSON 415、**会话 id 分配与跨请求复用、未知会话 404、DELETE 后失效** |
 
 离线全部可跑（用桩 `IChatClient`，不访问模型）。
