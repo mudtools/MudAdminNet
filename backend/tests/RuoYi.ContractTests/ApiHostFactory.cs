@@ -24,6 +24,8 @@ public sealed class ApiHostFactory : WebApplicationFactory<Program>
         builder.UseSetting("Mqtt:Enabled", "false");
         // 既不需要 SSE 订阅也不需要真实 Redis 连接
         builder.UseSetting("Message:Enabled", "false");
+        // MCP 端点契约测试免登录（生产默认要求 Bearer JWT）
+        builder.UseSetting("Ai:McpAllowAnonymous", "true");
 
         builder.ConfigureTestServices(services =>
         {

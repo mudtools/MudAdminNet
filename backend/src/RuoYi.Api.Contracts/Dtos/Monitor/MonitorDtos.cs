@@ -50,6 +50,29 @@ public class CacheListInfoVo
     public IReadOnlyList<CacheCommandStatVo> CommandStats { get; set; } = [];
 }
 
+/// <summary>缓存名称项（对应源 CacheNameVo：cacheName/remark）</summary>
+public class CacheNameVo
+{
+    /// <summary>缓存名称</summary>
+    public string? CacheName { get; set; }
+
+    /// <summary>说明</summary>
+    public string? Remark { get; set; }
+}
+
+/// <summary>缓存键值详情（对应源 CacheInfoVo：cacheName/cacheKey/cacheValue）</summary>
+public class CacheInfoVo
+{
+    /// <summary>缓存名称</summary>
+    public string? CacheName { get; set; }
+
+    /// <summary>缓存键</summary>
+    public string? CacheKey { get; set; }
+
+    /// <summary>缓存值（字符串直出；集合/哈希按成员逐行）</summary>
+    public string? CacheValue { get; set; }
+}
+
 /// <summary>命令统计项（对应源 {name, value} 结构）</summary>
 public class CacheCommandStatVo
 {

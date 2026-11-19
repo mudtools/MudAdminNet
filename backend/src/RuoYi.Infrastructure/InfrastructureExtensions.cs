@@ -13,6 +13,7 @@ using RuoYi.Application.System.Ports;
 using RuoYi.Infrastructure.Caching;
 using RuoYi.Infrastructure.Identity;
 using RuoYi.Infrastructure.Integration.IpLocation;
+using RuoYi.Infrastructure.Ai;
 using RuoYi.Infrastructure.Integration.Mqtt;
 using RuoYi.Infrastructure.Integration.Workflow;
 using RuoYi.Infrastructure.Notifications;
@@ -98,6 +99,19 @@ public static class InfrastructureExtensions
         services.Configure<IpLocationOptions>(configuration.GetSection("Ip2Region"));
         services.AddSingleton<IIpRegionSearcher, Ip2RegionFileSearcher>();
         services.AddSingleton<IIpLocationService, IpLocationService>();
+
+        // 3.5) AI（docs §5.8：Microsoft Agent Framework）：
+        //      IChatClient（OpenAI 兼容端点）→ ChatClientAgent（指令 + AIFunction 工具 + 会话快照）。
+        //      MCP 服务端在宿主装配（ModelContextProtocol 的 Streamable HTTP），见 Api/Program.cs。
+        services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
+        services.AddSingleton<RuoYi.Infrastructure.Ai.IAiChatClientProvider, OpenAiChatClientProvider>();
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiToolService, AiToolService>();
+        // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:* 快照）
+        services.AddScoped<MafAiChatClient>();
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiChatClient>(
+            provider => provider.GetRequiredService<MafAiChatClient>());
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiChatStreamClient>(
+            provider => provider.GetRequiredService<MafAiChatClient>());
 
         // 3.4) 工作流跨栈回调（docs §5.6/R16）：出站默认关闭；
         //      命名客户端挂标准弹性管道（重试/超时），幂等由稳定事件键保证

@@ -22,4 +22,42 @@ public sealed class CacheController(IMediator mediator) : ControllerBase
     [RequirePermission("monitor:cache:list")]
     public async Task<R<CacheListInfoVo>> GetInfo(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetCacheMonitorQuery(), ct));
+
+    /// <summary>缓存名称清单（GET /monitor/cache/getNames）</summary>
+    [HttpGet("getNames")]
+    [RequirePermission("monitor:cache:list")]
+    public async Task<R<IReadOnlyList<CacheNameVo>>> GetNames(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetCacheNamesQuery(), ct));
+
+    /// <summary>某缓存下的键列表（GET /monitor/cache/getKeys/{cacheName}）</summary>
+    [HttpGet("getKeys/{cacheName}")]
+    [RequirePermission("monitor:cache:list")]
+    public async Task<R<IReadOnlyList<string>>> GetKeys([FromRoute] string cacheName, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetCacheKeysQuery(cacheName), ct));
+
+    /// <summary>缓存键值详情（GET /monitor/cache/getValue/{cacheName}/{cacheKey}）</summary>
+    [HttpGet("getValue/{cacheName}/{cacheKey}")]
+    [RequirePermission("monitor:cache:list")]
+    public async Task<R<CacheInfoVo>> GetValue([FromRoute] string cacheName, [FromRoute] string cacheKey,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetCacheValueQuery(cacheName, cacheKey), ct));
+
+    /// <summary>按缓存名称清理（DELETE /monitor/cache/clearCacheName/{cacheName}）</summary>
+    [HttpDelete("clearCacheName/{cacheName}")]
+    [RequirePermission("monitor:cache:remove")]
+    public async Task<R<bool>> ClearCacheName([FromRoute] string cacheName, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ClearCacheNameCommand(cacheName), ct));
+
+    /// <summary>按缓存键清理（DELETE /monitor/cache/clearCacheKey/{cacheKey}）</summary>
+    [HttpDelete("clearCacheKey/{cacheKey}")]
+    [RequirePermission("monitor:cache:remove")]
+    public async Task<R<bool>> ClearCacheKey([FromRoute] string cacheKey, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ClearCacheKeyCommand(cacheKey), ct));
+
+    /// <summary>清空当前库（DELETE /monitor/cache/clearCacheAll；高危）</summary>
+    [HttpDelete("clearCacheAll")]
+    [RequirePermission("monitor:cache:remove")]
+    [RepeatSubmit(IntervalSeconds = 30, Message = "缓存清理过于频繁，请稍后再试")]
+    public async Task<R<bool>> ClearCacheAll(CancellationToken ct)
+        => R.Ok(await mediator.Send(new ClearCacheAllCommand(), ct));
 }

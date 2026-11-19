@@ -22,4 +22,16 @@ public interface ICacheAdmin
 
     /// <summary>命令调用统计（INFO commandstats 解析为 name=calls 列表）</summary>
     Task<IReadOnlyList<CacheCommandStat>> GetCommandStatsAsync(CancellationToken ct = default);
+
+    /// <summary>读取单键内容（字符串直出；集合/哈希按成员逐行拼接，供监控页展示）</summary>
+    Task<string?> GetValueAsync(string key, CancellationToken ct = default);
+
+    /// <summary>删除单键（对应源 clearCacheKey）</summary>
+    Task<bool> RemoveKeyAsync(string key, CancellationToken ct = default);
+
+    /// <summary>按模式删除（SCAN+DEL，对应源 clearCacheName）</summary>
+    Task<long> RemoveByPatternAsync(string pattern, CancellationToken ct = default);
+
+    /// <summary>清空当前库（对应源 clearCacheAll，危险操作，仅管理员菜单可达）</summary>
+    Task<long> FlushDatabaseAsync(CancellationToken ct = default);
 }

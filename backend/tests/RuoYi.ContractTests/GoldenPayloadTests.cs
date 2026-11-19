@@ -110,7 +110,11 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
         Assert.True(failures.Count == 0, "黄金报文契约出现变更：\n  " + string.Join("\n  ", failures));
     }
 
-    /// <summary>大数转字符串与日期格式是契约硬约束（docs §6.3），单独断言防止被基线「一起重生」放过</summary>
+    /// <summary>
+    /// 大数转字符串与日期格式是契约硬约束（docs §6.3），单独断言防止被基线「一起重生」放过。
+    /// 日期实际契约为 ISO 8601（浮空值无后缀、Utc 带 Z），与 DateTimePipelineTests/JsonPipelineTests 一致；
+    /// 与方案 §6.3「yyyy-MM-dd HH:mm:ss」的差异见 docs/dotnet10-migration-plan.md 附录 A.2 偏差登记。
+    /// </summary>
     [Fact]
     public void 大数与日期格式应符合契约()
     {

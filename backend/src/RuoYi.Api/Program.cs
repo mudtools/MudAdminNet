@@ -3,6 +3,7 @@ using Mediator;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using RuoYi.Api.Ai;
 using RuoYi.Api.Authentication;
 using RuoYi.Api.Captcha;
 using RuoYi.Api.Filters;
@@ -100,6 +101,13 @@ builder.Services.AddRuoYiJson();
 // —— 请求管道横切（docs §3.4）：HTTPS 跳转/响应压缩/CORS/XSS/本地化/clientid/限流 ——
 builder.Services.AddRuoYiWebPipeline(builder.Configuration);
 builder.Services.AddRuoYiCaptcha(builder.Configuration);
+
+// —— AI（docs §5.8：Microsoft Agent Framework + MCP SDK）——
+// 工具两处共用 IAiToolService：AIFunction（Agent 的 ChatOptions.Tools）与 McpServerTool（POST /mcp）
+builder.Services.AddRuoYiAiTools();
+// MCP：工具集按请求从 AIFunction 转换（McpToolsetFactory），会话表跨请求复用 transport/server
+builder.Services.AddSingleton<McpToolsetFactory>();
+builder.Services.AddSingleton<McpSessionStore>();
 // —— API 接口加解密（对应源 api-decrypt + @ApiEncrypt：RSA 传 AES 密钥，头 encrypt-key）——
 builder.Services.Configure<ApiDecryptOptions>(builder.Configuration.GetSection("ApiDecrypt"));
 builder.Services.AddHttpContextAccessor();
@@ -202,6 +210,17 @@ app.UseMiddleware<RepeatSubmitMiddleware>(); // 14
 app.UseMiddleware<OperLogMiddleware>(); // 15
 
 app.MapControllers();
+
+// —— MCP 端点（Streamable HTTP，协议处理由 ModelContextProtocol SDK 承载）——
+var mcp = app.MapRuoYiMcp();
+if (app.Configuration.GetValue<bool>("Ai:McpAllowAnonymous"))
+{
+    mcp.AllowAnonymous();
+}
+else
+{
+    mcp.RequireAuthorization();
+}
 
 // 健康检查（Aspire 探活/网关上游检测；不触达数据库）
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ruoyi-api" })).AllowAnonymous();

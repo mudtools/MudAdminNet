@@ -36,6 +36,10 @@
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
     <!-- 验证码图片生成（跨平台，生产 Linux 容器可用） -->
     <PackageReference Include="SkiaSharp" />
+    <!-- AI：AIFunction 注册 + MCP 服务端（Streamable HTTP，POST /mcp） -->
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="ModelContextProtocol.Core" />
   </ItemGroup>
 
 </Project>
