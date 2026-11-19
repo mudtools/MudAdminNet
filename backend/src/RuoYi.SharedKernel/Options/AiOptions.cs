@@ -36,4 +36,23 @@ public sealed class AiOptions
 
     /// <summary>MCP 端点是否允许匿名（仅联调；生产必须 false，走 Bearer JWT）</summary>
     public bool McpAllowAnonymous { get; set; }
+
+    /// <summary>
+    /// 外部 MCP 服务（把远端工具并入 Agent 的 ChatOptions.Tools）：
+    /// 默认空数组 = 不连接任何外部 MCP；连接失败只告警，不影响本地对话。
+    /// </summary>
+    public List<AiMcpServerOptions> McpServers { get; set; } = [];
+}
+
+/// <summary>外部 MCP 服务配置（Streamable HTTP 客户端）</summary>
+public sealed class AiMcpServerOptions
+{
+    /// <summary>服务名称（用于日志与工具来源标识）</summary>
+    public string Name { get; set; } = "external";
+
+    /// <summary>MCP 端点（如 https://mcp.example.com/mcp）</summary>
+    public string Endpoint { get; set; } = string.Empty;
+
+    /// <summary>附加请求头（如 Authorization Bearer）</summary>
+    public Dictionary<string, string> Headers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

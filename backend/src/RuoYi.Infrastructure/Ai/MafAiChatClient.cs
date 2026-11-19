@@ -22,6 +22,7 @@ namespace RuoYi.Infrastructure.Ai;
 public sealed class MafAiChatClient(
     IAiChatClientProvider clientProvider,
     IEnumerable<AIFunction> functions,
+    IMcpClientToolSource mcpToolSource,
     ICacheStore cache,
     IOptionsMonitor<AiOptions> options,
     ILoggerFactory loggerFactory) : IAiChatClient, IAiChatStreamClient
@@ -83,7 +84,12 @@ public sealed class MafAiChatClient(
         }
 
         var settings = options.CurrentValue;
-        var agent = CreateAgent(settings);
+
+        // 本地工具（AIFunction）+ 外部 MCP 工具（McpClientTool 即 AIFunction），失败时后者为空
+        var remoteTools = await mcpToolSource.GetToolsAsync(ct);
+        var tools = functions.Concat(remoteTools).Cast<AITool>().ToList();
+
+        var agent = CreateAgent(settings, tools);
         var sessionId = string.IsNullOrWhiteSpace(request.SessionId)
             ? Guid.NewGuid().ToString("N")
             : request.SessionId!.Trim();
@@ -99,7 +105,7 @@ public sealed class MafAiChatClient(
             TimeSpan.FromMinutes(Math.Max(1, settings.SessionTtlMinutes)), ct);
     }
 
-    private ChatClientAgent CreateAgent(AiOptions settings)
+    private ChatClientAgent CreateAgent(AiOptions settings, List<AITool> tools)
         => new(clientProvider.GetClient(),
             new ChatClientAgentOptions
             {
@@ -108,7 +114,7 @@ public sealed class MafAiChatClient(
                 ChatOptions = new ChatOptions
                 {
                     Instructions = string.IsNullOrWhiteSpace(settings.SystemPrompt) ? null : settings.SystemPrompt,
-                    Tools = functions.Cast<AITool>().ToList(),
+                    Tools = tools,
                 }
             },
             loggerFactory);

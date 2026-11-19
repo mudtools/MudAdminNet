@@ -83,6 +83,8 @@
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <PackageReference Include="OpenAI" />
+    <!-- MCP 客户端（把外部 MCP 服务的工具并入 Agent） -->
+    <PackageReference Include="ModelContextProtocol.Core" />
   </ItemGroup>
 
   <!-- 调度：Quartz（AdoJobStore 集群依赖 MySqlConnector，由 FreeSql.Provider.MySql 传递） -->

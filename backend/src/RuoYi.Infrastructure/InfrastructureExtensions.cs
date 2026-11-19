@@ -106,6 +106,10 @@ public static class InfrastructureExtensions
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddSingleton<RuoYi.Infrastructure.Ai.IAiChatClientProvider, OpenAiChatClientProvider>();
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiToolService, AiToolService>();
+        // 外部 MCP 工具（MCP 客户端）：未配置 Ai:McpServers 时零开销；连接失败只告警
+        services.AddHttpClient(McpClientToolSource.HttpClientName,
+            client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddSingleton<RuoYi.Infrastructure.Ai.IMcpClientToolSource, McpClientToolSource>();
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:* 快照）
         services.AddScoped<MafAiChatClient>();
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiChatClient>(
