@@ -427,7 +427,242 @@ public sealed class WarmFlowEngine(
         await CloseTasksAsync([task], WorkflowSkipType.PASS, WorkflowTaskStatus.AUTO_PASS, null, "system",
             $"事件触发[{wait.EventType}]", instance.Variable, ct);
 
-        var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, task.NodeCode, WorkflowSkipType.PASS, null);
+        await AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, task, ct);
+
+        // 等待行一次性消耗：任务已关闭，后续重复触发无对应待办（重复型定时事件应在节点再次进入时重新建行）
+        wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
+        if (!string.IsNullOrWhiteSpace(payload))
+        {
+            wait.Payload = payload;
+        }
+        wait.NextTriggerAt = null;
+        wait.Status = WorkflowEventWaitStatus.DEAD;
+        await runtime.UpdateEventWaitAsync(wait, ct);
+
+        await NotifyListenersAsync(instance, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// 定时启动事件触发（对应源 <c>InsService.startByTimer</c>）：按等待行定位开始节点 →
+    /// 生成实例与申请节点待办 → 申请节点自动通过（AUTO_PASS，定时启动没有人工申请人）→ 按跳转线生成后续待办。
+    /// <para>
+    /// <paramref name="advanceWait"/> 为 true 时由到期扫描驱动，触发后按触发策略推进或终结等待行；
+    /// 为 false 时为运维手动补发，不读写等待行，定时任务的下次触发时间不受影响（源端同为「补发不推进」语义）。
+    /// </para>
+    /// 返回新建实例 id；扫描路径下定义/节点已不可用（等待行被置 DEAD）时返回 null。
+    /// </summary>
+    public async Task<long?> TryStartByTimerAsync(long eventWaitId, string? businessId,
+        IReadOnlyDictionary<string, object?>? extraVariables, bool advanceWait, CancellationToken ct)
+    {
+        var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
+                   ?? throw new DomainException("事件等待记录不存在!");
+        if (wait.EventType != WorkflowEventType.TIMER_START)
+        {
+            throw new DomainException($"只有定时启动任务支持手动触发，当前事件类型为 {wait.EventType}");
+        }
+        if (wait.Status is not (WorkflowEventWaitStatus.WAITING or WorkflowEventWaitStatus.RETRY))
+        {
+            if (advanceWait)
+            {
+                return null;
+            }
+            throw new DomainException(
+                $"等待记录状态为[{WorkflowEventNames.StatusName(wait.Status)}]，只有待触发的记录可以补发!");
+        }
+
+        var definition = wait.DefinitionId is { } definitionId
+            ? await definitions.GetAsync(definitionId, ct)
+            : null;
+        if (definition is null
+            || definition.IsPublish != WorkflowPublishStatus.PUBLISHED
+            || definition.ActivityStatus != WorkflowActivityStatus.ACTIVE)
+        {
+            if (!advanceWait)
+            {
+                throw new DomainException(definition is null
+                    ? WorkflowMessages.DEFINITION_NOT_FOUND
+                    : "流程定义未发布或已挂起，无法执行定时启动!");
+            }
+            wait.Status = WorkflowEventWaitStatus.DEAD;
+            wait.NextTriggerAt = null;
+            wait.LastError = "流程定义未发布或已挂起，停止定时启动";
+            await runtime.UpdateEventWaitAsync(wait, ct);
+            return null;
+        }
+
+        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
+        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+        var startNode = nodes.FirstOrDefault(node => node.NodeCode == wait.NodeCode
+                                                     && node.NodeType == WorkflowNodeType.START);
+        if (startNode is null)
+        {
+            if (!advanceWait)
+            {
+                throw new DomainException($"事件节点【{wait.NodeCode}】不是开始节点，无法执行定时启动!");
+            }
+            wait.Status = WorkflowEventWaitStatus.DEAD;
+            wait.NextTriggerAt = null;
+            wait.LastError = $"事件节点【{wait.NodeCode}】不是开始节点";
+            await runtime.UpdateEventWaitAsync(wait, ct);
+            return null;
+        }
+
+        // 定时启动没有登录用户：手动补发取当前用户，定时扫描回退到定义创建人（审核留痕与 ${initiator} 解析都需要）
+        var operatorId = currentUser.UserId ?? definition.CreateBy ?? 0;
+        if (operatorId <= 0)
+        {
+            throw new DomainException("定时启动缺少发起人：请手动补发，或为流程定义保留创建人");
+        }
+
+        var plannedAt = wait.NextTriggerAt ?? DateTime.Now;
+        var instanceBusinessId = string.IsNullOrWhiteSpace(businessId)
+            ? $"T{wait.Id}_{plannedAt:yyyyMMddHHmmss}"
+            : businessId.Trim();
+
+        var existing = await runtime.GetInstanceByBusinessIdAsync(instanceBusinessId, ct);
+        if (existing is not null
+            && existing.FlowStatus is not (WorkflowStatus.FINISH or WorkflowStatus.INVALID
+                or WorkflowStatus.TERMINATION or WorkflowStatus.CANCEL))
+        {
+            throw new DomainException($"业务【{instanceBusinessId}】已存在进行中的流程实例，请勿重复启动!");
+        }
+
+        // 变量顺序：开始节点默认变量 → 调用方补发变量 → 引擎内置变量
+        var variables = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in WorkflowNodeEventConfig.ReadVariables(startNode.Ext))
+        {
+            variables[item.Key] = item.Value;
+        }
+        if (extraVariables is not null)
+        {
+            foreach (var item in extraVariables)
+            {
+                variables[item.Key] = item.Value;
+            }
+        }
+        variables[WorkflowConstants.INITIATOR] = operatorId;
+        variables[WorkflowConstants.BUSINESS_ID] = instanceBusinessId;
+        if (currentUser.DeptId is { } deptId)
+        {
+            variables.TryAdd(WorkflowConstants.INITIATOR_DEPT_ID, deptId);
+        }
+
+        var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
+        var instance = new FlowInstance
+        {
+            DefinitionId = definition.Id,
+            BusinessId = instanceBusinessId,
+            NodeType = applyNode.NodeType,
+            NodeCode = applyNode.NodeCode,
+            NodeName = applyNode.NodeName,
+            Variable = WorkflowVariables.Merge(null, variables),
+            FlowStatus = WorkflowStatus.WAITING,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            DefJson = BuildSnapshot(definition, nodes, skips),
+            CreateBy = operatorId
+        };
+        await runtime.AddInstanceAsync(instance, ct);
+
+        var applyTask = NewTask(instance, applyNode, definition);
+        await runtime.AddTasksAsync([applyTask], ct);
+        await runtime.AddUsersAsync([NewUser(applyTask.Id, operatorId)], ct);
+
+        // 申请节点自动通过：定时启动无人工申请人，按源 TaskStatus.AUTO_PASS 留痕后继续流转
+        await CloseTasksAsync([applyTask], WorkflowSkipType.PASS, WorkflowTaskStatus.AUTO_PASS, null, "system",
+            $"定时启动[{wait.NodeCode}]自动通过申请节点", instance.Variable, ct);
+        await AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, applyTask, ct);
+
+        if (advanceWait)
+        {
+            wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
+            wait.LastError = null;
+            var next = wait.TriggerType is null
+                ? null
+                : WorkflowEventTriggers.ComputeFollowingTrigger(wait.TriggerType, wait.TriggerInterval ?? string.Empty,
+                    plannedAt, wait.RepeatCount.Value, wait.MaxRepeatCount);
+            wait.NextTriggerAt = next;
+            wait.Status = next is null ? WorkflowEventWaitStatus.DEAD : WorkflowEventWaitStatus.WAITING;
+            await runtime.UpdateEventWaitAsync(wait, ct);
+        }
+
+        await NotifyListenersAsync(instance, ct);
+        return instance.Id;
+    }
+
+    /// <summary>
+    /// 复活已死的等待行（对应源 ReviveEventCommand）：只处理 DEAD 行，重算排期并回到 WAITING。
+    /// 定时类按触发策略从当前时间重算；消息类只恢复订阅（无触发时间）。
+    /// </summary>
+    public async Task<bool> ReviveEventAsync(long eventWaitId, CancellationToken ct)
+    {
+        var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
+                   ?? throw new DomainException("事件等待记录不存在!");
+        if (wait.Status != WorkflowEventWaitStatus.DEAD)
+        {
+            throw new DomainException(
+                $"只有已死(DEAD)的等待记录可以复活，当前状态为[{WorkflowEventNames.StatusName(wait.Status)}]");
+        }
+
+        if (wait.EventType is WorkflowEventType.TIMER_CATCH or WorkflowEventType.TIMER_BOUNDARY)
+        {
+            if (wait.AttachedTaskId is { } attachedTaskId && await runtime.GetTaskAsync(attachedTaskId, ct) is null)
+            {
+                throw new DomainException("等待任务已不存在，无法复活；请重新发起流程");
+            }
+            wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
+                DateTime.Now, wait.MaxRepeatCount);
+        }
+        else if (wait.EventType is WorkflowEventType.TIMER_START)
+        {
+            wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
+                DateTime.Now, wait.MaxRepeatCount);
+        }
+        else
+        {
+            wait.NextTriggerAt = null;
+        }
+
+        wait.Status = WorkflowEventWaitStatus.WAITING;
+        wait.RetryAt = null;
+        wait.LastError = null;
+        return await runtime.UpdateEventWaitAsync(wait, ct);
+    }
+
+    /// <summary>删除已结束的流程实例（对应源 DELETE /workflow/instance/deleteHisByInstanceIds：仅清理已结束实例）</summary>
+    public async Task<bool> DeleteFinishedByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct)
+    {
+        var ids = instanceIds as long[] ?? [.. instanceIds];
+        if (ids.Length == 0)
+        {
+            return false;
+        }
+
+        var finished = new List<long>(ids.Length);
+        foreach (var id in ids.Distinct())
+        {
+            var instance = await runtime.GetInstanceAsync(id, ct);
+            if (instance is not null && WorkflowStatus.Finished.Contains(instance.FlowStatus))
+            {
+                finished.Add(id);
+            }
+        }
+        if (finished.Count == 0)
+        {
+            return false;
+        }
+
+        return await runtime.DeleteInstancesCascadeAsync(finished, ct) > 0;
+    }
+
+    /// <summary>
+    /// 自动通过（或事件触发）后的统一推进：按 PASS 定位下一节点 → 网关展开 → 生成待办/事件等待行与办理人 → 更新实例。
+    /// <paramref name="closedTask"/> 为已关闭并留痕的待办；<paramref name="instance"/> 的变量须已合并完成。
+    /// </summary>
+    private async Task AdvanceAfterAutoPassAsync(FlowInstance instance, FlowDefinition definition,
+        IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips, FlowTask closedTask, CancellationToken ct)
+    {
+        var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, closedTask.NodeCode, WorkflowSkipType.PASS, null);
         var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, WorkflowVariables.ToMap(instance.Variable));
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
 
@@ -467,19 +702,6 @@ public sealed class WarmFlowEngine(
         }
 
         await runtime.UpdateInstanceAsync(instance, ct);
-
-        // 等待行一次性消耗：任务已关闭，后续重复触发无对应待办（重复型定时事件应在节点再次进入时重新建行）
-        wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
-        if (!string.IsNullOrWhiteSpace(payload))
-        {
-            wait.Payload = payload;
-        }
-        wait.NextTriggerAt = null;
-        wait.Status = WorkflowEventWaitStatus.DEAD;
-        await runtime.UpdateEventWaitAsync(wait, ct);
-
-        await NotifyListenersAsync(instance, ct);
-        return true;
     }
 
     /// <summary>

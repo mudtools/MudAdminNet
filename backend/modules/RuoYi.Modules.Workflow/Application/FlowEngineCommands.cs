@@ -40,6 +40,9 @@ public sealed record DeleteFlowInstancesCommand(long[] InstanceIds) : ICommand<b
 public sealed record DeleteFlowInstancesByBusinessIdsCommand(string[] BusinessIds)
     : ICommand<bool>, ITransactionalCommand;
 
+/// <summary>按实例 id 删除已结束的流程实例（对应源 DELETE /workflow/instance/deleteHisByInstanceIds/{ids}）</summary>
+public sealed record DeleteHistoryFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>, ITransactionalCommand;
+
 /// <summary>驳回到申请人（对应源 POST /workflow/task/backProcess）</summary>
 public sealed record BackProcessCommand(FlowBackProcessBo Body) : ICommand<bool>, ITransactionalCommand;
 
@@ -138,6 +141,14 @@ public sealed class DeleteFlowInstancesByBusinessIdsCommandHandler(WarmFlowEngin
 {
     public async ValueTask<bool> Handle(DeleteFlowInstancesByBusinessIdsCommand command, CancellationToken ct)
         => await engine.DeleteByBusinessIdsAsync(command.BusinessIds, ct);
+}
+
+/// <summary>按实例 id 删除已结束实例 Handler</summary>
+public sealed class DeleteHistoryFlowInstancesCommandHandler(WarmFlowEngine engine)
+    : ICommandHandler<DeleteHistoryFlowInstancesCommand, bool>
+{
+    public async ValueTask<bool> Handle(DeleteHistoryFlowInstancesCommand command, CancellationToken ct)
+        => await engine.DeleteFinishedByInstanceIdsAsync(command.InstanceIds, ct);
 }
 
 /// <summary>驳回到申请人 Handler</summary>

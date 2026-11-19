@@ -20,6 +20,9 @@ public sealed record WorkflowNodeEventConfig(
     /// <summary>是否为事件等待节点（实例等待：定时捕获 / 消息捕获）</summary>
     public bool IsCatchEvent => EventType is WorkflowEventType.TIMER_CATCH or WorkflowEventType.MESSAGE_CATCH;
 
+    /// <summary>是否为启动事件（开始节点上配置：定时启动 / 消息启动）</summary>
+    public bool IsStartEvent => EventType is WorkflowEventType.TIMER_START or WorkflowEventType.MESSAGE_START;
+
     /// <summary>解析节点事件配置；普通审批节点返回 null</summary>
     public static WorkflowNodeEventConfig? Parse(FlowNode node)
     {
@@ -69,8 +72,67 @@ public sealed record WorkflowNodeEventConfig(
         return wait;
     }
 
+    /// <summary>
+    /// 按节点配置生成**定时启动**等待行（对应源 warm-flow TIMER_START：definition_id + node_code 定位，无实例）。
+    /// 触发策略与间隔缺失时直接拒绝：静默生成无触发时间的等待行会让定时流程永不启动。
+    /// </summary>
+    public FlowEventWait ToStartWait(long definitionId, string nodeCode, DateTime baseline)
+    {
+        if (EventType != WorkflowEventType.TIMER_START)
+        {
+            throw new DomainException($"事件类型[{EventType}]不是定时启动事件，无法生成启动等待行");
+        }
+        if (string.IsNullOrWhiteSpace(TriggerType) || string.IsNullOrWhiteSpace(TriggerInterval))
+        {
+            throw new DomainException("定时启动事件必须配置触发策略(eventTriggerType)与触发间隔(eventTriggerInterval)");
+        }
+
+        return new FlowEventWait
+        {
+            DefinitionId = definitionId,
+            InstanceId = null,
+            NodeCode = nodeCode,
+            EventType = EventType,
+            EventName = EventName,
+            AttachedTaskId = null,
+            TriggerType = TriggerType,
+            TriggerInterval = TriggerInterval,
+            NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline, MaxRepeat),
+            Timezone = Timezone,
+            MaxRepeatCount = WorkflowEventTriggers.ParseFixedRepeatCount(TriggerInterval, MaxRepeat),
+            RepeatCount = 0,
+            Status = WorkflowEventWaitStatus.WAITING,
+            CreateTime = DateTime.Now
+        };
+    }
+
     /// <summary>读取节点 ext（[{code,value}] 数组或对象）为字典；供事件配置与任务详情复用</summary>
     public static Dictionary<string, string> ReadExt(string? ext) => ParseExt(ext);
+
+    /// <summary>
+    /// 读取节点 ext 中的自定义流程变量（源 NodeExtEnum：code=VariablesEnum，value="key1=value1,key2=value2"）。
+    /// 定时启动/事件自动办理没有页面入参，节点上的默认变量是唯一的业务参数来源。
+    /// </summary>
+    public static Dictionary<string, string> ReadVariables(string? ext)
+    {
+        var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!ParseExt(ext).TryGetValue("VariablesEnum", out var raw) || string.IsNullOrWhiteSpace(raw))
+        {
+            return variables;
+        }
+
+        foreach (var pair in raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries
+                                                    | StringSplitOptions.TrimEntries))
+        {
+            var index = pair.IndexOf('=');
+            if (index <= 0 || index == pair.Length - 1)
+            {
+                continue;
+            }
+            variables[pair[..index].Trim()] = pair[(index + 1)..].Trim();
+        }
+        return variables;
+    }
 
     private static Dictionary<string, string> ParseExt(string? ext)
     {

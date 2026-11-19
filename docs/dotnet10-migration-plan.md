@@ -216,10 +216,31 @@ RuoYi.Net/
 > ⑧ FIXED 定时事件触发后遗留 `WAITING` 行（下次扫描因任务已关闭而空转）。同时补齐：
 > 实例删除端点（`deleteByInstanceIds`/`deleteByBusinessIds`）、任务/实例写端点权限码（`workflow:task:edit`、
 > `workflow:instance:cancel|invalid|active|variable|remove`）、抄送分页缺失的实例/申请人/分类过滤。
-> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、自动审批与 Java Listener 体系、
-> `execute/*` 与表单端点（需 `flow_form` 表方案）、边界事件（`TIMER_BOUNDARY`/`MESSAGE_BOUNDARY`）、顺签 `@sequence`
-> （上游 `isSequenceSign` 无调用方）。另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串
+> ⑯ 定时任务（事件等待）管理面与定时启动已落地：
+> ① `POST /workflow/task/startWorkflow` 之外的契约补齐——`/workflow/instance/cancelProcessApply` 方法由 POST 修正为 **PUT**
+> （源端 `@PutMapping`，此前方法不一致会让 plus-ui 收到 405）、新增 `DELETE /workflow/instance/deleteHisByInstanceIds/{ids}`
+> （只清理已结束实例，运行中实例原样保留）；
+> ② 新增源端 `FlwEventWaitController` 对应端点：`GET /workflow/eventWait/list`（statuses/eventTypes 多选、
+> timerOnly 默认只查定时类、flowCode/businessId/nodeCode/eventName、nextTriggerAt 区间、排序白名单）、
+> `GET /workflow/eventWait/summary`（waiting/retry/running/dead/cancelled 计数）、`GET /workflow/eventWait/{id}`、
+> `POST /workflow/eventWait/trigger`（定时启动手动补发）、`POST /workflow/eventWait/{id}/revive`（已死记录复活）；
+> 视图对象按源 `FlowEventWaitVo` 补全 flowName/businessId/eventTypeName/statusName/timezone/retry* 与
+> `timerEnabled`（配置 `Workflow:TimerEnabled`，缺省开启）；
+> ③ **定时启动（TIMER_START）**：定义发布/激活时按开始节点事件配置重建等待行（`definition_id + node_code`，
+> 无实例），下架/挂起/删除取消待触发行，旧发布版本一并取消；到期扫描区分 `TIMER_START`（新建实例）与
+> `TIMER_CATCH`（唤醒实例）；定时启动实例的申请节点按 `auto_pass` 自动通过（留痕 approver=system），
+> 首个待办落在后续节点配置的办理人上；`FIXED` 策略按 `R{n}/间隔` 推进并在达到上限后终结等待行；
+> 业务主键按源端约定生成 `T{waitId}_{计划时间}`，手动补发可指定业务主键且**不推进**等待行；
+> ④ 仍然保留的裁剪：消息启动（MESSAGE_START）只识别不建等待行（外部按事件名投递的启动链路未接）。
+> 测试：`FlowEngineSqliteTests` 新增 6 条（发布建行+扫描自动通过+`FIXED` 推进终结、手动补发不推进、
+> 下架取消、复活重排期、查询/统计/详情回填、已结束实例删除边界），模块测试 175 通过。
+
+> 已知裁剪（后续补齐）：完整 SpEL 的 bean 方法调用（`#{@bean.method(...)}`）、Java Listener 体系
+> （`listener_type/listener_path` 仅落库不执行，`/warm-flow/listener-list` 仍返回空）、超时自动审批、
+> `execute/*` 与表单端点（需 `flow_form` 表方案）、边界事件（`TIMER_BOUNDARY`/`MESSAGE_BOUNDARY` 未生成等待行）、
+> 顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串
 > （pending/pass/back/approval…），与源端数字键（1/2/9/13）不同，字典已由 `db/seeds/workflow_dict_mysql.sql` 提供。
+
 
 ### 3.2 Mediator 使用约定
 

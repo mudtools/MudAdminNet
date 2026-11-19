@@ -64,8 +64,8 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     public async Task<R<InstanceVariableVo>> InstanceVariable(long instanceId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetInstanceVariableQuery(instanceId), ct));
 
-    /// <summary>撤销流程（POST /workflow/instance/cancelProcessApply；仅发起人或管理员）</summary>
-    [HttpPost("cancelProcessApply")]
+    /// <summary>撤销流程（PUT /workflow/instance/cancelProcessApply；仅发起人或管理员；方法对齐源端 PUT）</summary>
+    [HttpPut("cancelProcessApply")]
     [RepeatSubmit]
     [RequirePermission("workflow:instance:cancel")]
     public async Task<R<bool>> CancelProcessApply([FromBody] FlowCancelBo body, CancellationToken ct)
@@ -104,6 +104,12 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     public async Task<R<bool>> DeleteByBusinessIds([FromRoute] string businessIds, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteFlowInstancesByBusinessIdsCommand(
             businessIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)), ct));
+
+    /// <summary>按实例 id 批量删除已结束实例（DELETE /workflow/instance/deleteHisByInstanceIds/{ids}）</summary>
+    [HttpDelete("deleteHisByInstanceIds/{ids}")]
+    [RequirePermission("workflow:instance:remove")]
+    public async Task<R<bool>> DeleteHisByInstanceIds([FromRoute] string ids, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteHistoryFlowInstancesCommand(ParseIds(ids)), ct));
 
     /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
     private static long[] ParseIds(string ids)

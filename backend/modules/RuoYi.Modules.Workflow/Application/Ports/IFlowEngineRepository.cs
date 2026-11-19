@@ -70,8 +70,11 @@ public interface IFlowEngineRepository
     /// <summary>加载等待行</summary>
     Task<FlowEventWait?> GetEventWaitAsync(long id, CancellationToken ct = default);
 
-    /// <summary>到期（next_trigger_at &lt;= now）的定时等待行（按触发时间升序）</summary>
+    /// <summary>到期（next_trigger_at &lt;= now）的定时等待行（TIMER_START/TIMER_CATCH，按触发时间升序）</summary>
     Task<IReadOnlyList<FlowEventWait>> GetDueEventWaitsAsync(DateTime now, int limit, CancellationToken ct = default);
+
+    /// <summary>取消某定义下待触发的定时启动等待行（定义下架/挂起/删除时调用）</summary>
+    Task<int> CancelStartWaitsAsync(long definitionId, CancellationToken ct = default);
 
     /// <summary>实例下的等待行</summary>
     Task<IReadOnlyList<FlowEventWait>> GetEventWaitsByInstanceAsync(long instanceId, CancellationToken ct = default);

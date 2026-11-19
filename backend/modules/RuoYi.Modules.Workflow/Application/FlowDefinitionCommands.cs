@@ -127,7 +127,9 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
 }
 
 /// <summary>发布 Handler（移植源 DefServiceImpl.publish + RuoYi 办理人前置校验）</summary>
-public sealed class PublishFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+public sealed class PublishFlowDefinitionCommandHandler(
+    IFlowDefinitionRepository repository,
+    WorkflowTimerStartService timerStart)
     : ICommandHandler<PublishFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(PublishFlowDefinitionCommand command, CancellationToken ct)
@@ -162,16 +164,27 @@ public sealed class PublishFlowDefinitionCommandHandler(IFlowDefinitionRepositor
             var unused = otherIds.Where(id => !usedIds.Contains(id)).ToArray();
             await repository.UpdatePublishStatusAsync(expired, WorkflowPublishStatus.EXPIRED, ct);
             await repository.UpdatePublishStatusAsync(unused, WorkflowPublishStatus.UNPUBLISHED, ct);
+
+            // 旧版本不再作为发布版本，定时启动等待行同步取消，避免同编码多版本同时被定时拉起
+            foreach (var id in otherIds)
+            {
+                await timerStart.CancelAsync(id, ct);
+            }
         }
 
         definition.IsPublish = WorkflowPublishStatus.PUBLISHED;
         await repository.UpdateAsync(definition, ct);
+
+        // 开始节点配置了定时启动事件时重建等待行（无配置则只做取消）
+        await timerStart.SyncAsync(definition, nodes, ct);
         return true;
     }
 }
 
 /// <summary>取消发布 Handler（对应源 unPublish：已产生实例则禁止）</summary>
-public sealed class UnPublishFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+public sealed class UnPublishFlowDefinitionCommandHandler(
+    IFlowDefinitionRepository repository,
+    WorkflowTimerStartService timerStart)
     : ICommandHandler<UnPublishFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(UnPublishFlowDefinitionCommand command, CancellationToken ct)
@@ -186,6 +199,7 @@ public sealed class UnPublishFlowDefinitionCommandHandler(IFlowDefinitionReposit
 
         definition.IsPublish = WorkflowPublishStatus.UNPUBLISHED;
         await repository.UpdateAsync(definition, ct);
+        await timerStart.CancelAsync(definition.Id, ct);
         return true;
     }
 }
@@ -194,7 +208,9 @@ public sealed class UnPublishFlowDefinitionCommandHandler(IFlowDefinitionReposit
 /// 删除 Handler（移植源 FlwDefinitionServiceImpl.removeDef + DefServiceImpl.removeDef）：
 /// 历史任务占用 → 提示已被使用；产生过实例 → 不可操作；否则级联逻辑删除节点/跳转/定义。
 /// </summary>
-public sealed class DeleteFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+public sealed class DeleteFlowDefinitionCommandHandler(
+    IFlowDefinitionRepository repository,
+    WorkflowTimerStartService timerStart)
     : ICommandHandler<DeleteFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteFlowDefinitionCommand command, CancellationToken ct)
@@ -224,6 +240,7 @@ public sealed class DeleteFlowDefinitionCommandHandler(IFlowDefinitionRepository
         {
             await repository.DeleteNodesAsync(id, ct);
             await repository.DeleteSkipsAsync(id, ct);
+            await timerStart.CancelAsync(id, ct);
         }
 
         await repository.DeleteAsync(ids, ct);
@@ -300,7 +317,9 @@ public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository r
 }
 
 /// <summary>激活/挂起 Handler（对应源 active/unActive：状态重复时拒绝）</summary>
-public sealed class ActivateFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+public sealed class ActivateFlowDefinitionCommandHandler(
+    IFlowDefinitionRepository repository,
+    WorkflowTimerStartService timerStart)
     : ICommandHandler<ActivateFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(ActivateFlowDefinitionCommand command, CancellationToken ct)
@@ -325,7 +344,19 @@ public sealed class ActivateFlowDefinitionCommandHandler(IFlowDefinitionReposito
             definition.ActivityStatus = WorkflowActivityStatus.SUSPENDED;
         }
 
-        return await repository.UpdateAsync(definition, ct);
+        var updated = await repository.UpdateAsync(definition, ct);
+
+        // 挂起 → 取消定时启动等待行；激活 → 按开始节点配置重建（仅已发布定义会产生等待行）
+        if (command.Active)
+        {
+            var nodes = await repository.GetNodesAsync(definition.Id, ct);
+            await timerStart.SyncAsync(definition, nodes, ct);
+        }
+        else
+        {
+            await timerStart.CancelAsync(definition.Id, ct);
+        }
+        return updated;
     }
 }
 

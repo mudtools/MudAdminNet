@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
+using RuoYi.Api.Contracts.Querying;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Persistence;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Modules.Workflow.Tests;
@@ -169,6 +171,37 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 50, DefinitionId = 2, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 51, DefinitionId = 2, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "timer", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 52, DefinitionId = 2, NowNodeCode = "timer", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
+
+        // 定时启动流程（未发布，由发布用例驱动）：start(TIMER_START R2/PT1M) → apply → approve(106) → end
+        raw.Insert(new FlowDefinition
+        {
+            Id = 3,
+            FlowCode = "demo_timer_start",
+            FlowName = "定时启动流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new()
+            {
+                Id = 60, DefinitionId = 3, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始",
+                EventType = WorkflowEventType.TIMER_START,
+                Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"FIXED\"},{\"code\":\"eventTriggerInterval\",\"value\":\"R2/PT1M\"},{\"code\":\"VariablesEnum\",\"value\":\"taskName=月度巡检\"}]"
+            },
+            new() { Id = 61, DefinitionId = 3, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 62, DefinitionId = 3, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "巡检审批", PermissionFlag = "106", NodeRatio = "0" },
+            new() { Id = 63, DefinitionId = 3, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 70, DefinitionId = 3, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 71, DefinitionId = 3, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 72, DefinitionId = 3, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
         }).ExecuteAffrows();
     }
 
@@ -633,6 +666,249 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
             BusinessId = "9003"
         }, default));
         Assert.Contains("未发布", ex.Message);
+    }
+
+    [Fact]
+    public async Task 定时启动_发布生成等待行且到点扫描自动通过申请节点()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+
+        // 发布 → 开始节点上的 TIMER_START 生成等待行（无实例，按 FIXED R2 排期）
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(3), default));
+        var wait = Assert.Single(await fsql.Select<FlowEventWait>()
+            .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal(WorkflowEventType.TIMER_START, wait.EventType);
+        Assert.Equal("start", wait.NodeCode);
+        Assert.Null(wait.InstanceId);
+        Assert.Equal(2, wait.MaxRepeatCount);
+        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
+        Assert.NotNull(wait.NextTriggerAt);
+
+        // 到点扫描 → 新建实例：申请节点自动通过，待办落在配置的审批人上
+        wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
+        Assert.True(await repository.UpdateEventWaitAsync(wait, default));
+
+        var scanner = new ScanEventTimersCommandHandler(repository, engine);
+        Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
+
+        var instance = await fsql.Select<FlowInstance>()
+            .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync();
+        Assert.NotNull(instance);
+        Assert.StartsWith($"T{wait.Id}_", instance!.BusinessId);
+        Assert.Equal(WorkflowStatus.WAITING, instance.FlowStatus);
+        Assert.Equal("approve", instance.NodeCode);
+        Assert.Equal(Initiator, instance.CreateBy);
+
+        var applyHis = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        Assert.Equal("apply", applyHis.NodeCode);
+        Assert.Equal(WorkflowTaskStatus.AUTO_PASS, applyHis.FlowStatus);
+        Assert.Equal("system", applyHis.Approver);
+
+        var approveTask = await SingleTaskAsync(fsql, instance.Id, "approve");
+        var users = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync();
+        Assert.Equal(["106"], users.Select(user => user.ProcessedBy));
+
+        // 等待行按 FIXED 推进：已触发 1 次，仍待触发
+        var advanced = await repository.GetEventWaitAsync(wait.Id, default);
+        Assert.Equal(WorkflowEventWaitStatus.WAITING, advanced!.Status);
+        Assert.Equal(1, advanced.RepeatCount);
+        Assert.NotNull(advanced.NextTriggerAt);
+
+        // 第二次到点 → 达到 R2 上限，等待行终结
+        // 计划时间与首轮错开，避免生成相同的业务主键（源端业务键含计划时间，秒级精度）
+        advanced.NextTriggerAt = DateTime.Now.AddMinutes(-3);
+        Assert.True(await repository.UpdateEventWaitAsync(advanced, default));
+        Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
+
+        var dead = await repository.GetEventWaitAsync(wait.Id, default);
+        Assert.Equal(WorkflowEventWaitStatus.DEAD, dead!.Status);
+        Assert.Null(dead.NextTriggerAt);
+        Assert.Equal(2, dead.RepeatCount);
+    }
+
+    [Fact]
+    public async Task 定时启动_手动补发新建实例但不推进等待行()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var trigger = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<TriggerTimerStartCommand, long>>();
+
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(3), default));
+        var wait = Assert.Single(await fsql.Select<FlowEventWait>()
+            .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+
+        // 补发使用登录用户作为发起人，业务主键由调用方指定
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await trigger.Handle(new TriggerTimerStartCommand(new FlowTimerTriggerBo
+        {
+            WaitId = wait.Id,
+            BusinessId = "manual-1"
+        }), default);
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal("manual-1", instance!.BusinessId);
+        Assert.Equal("approve", instance.NodeCode);
+        await SingleTaskAsync(fsql, instanceId, "approve");
+
+        // 源端语义：补发不读写等待记录，下次定时触发时间不变
+        var unchanged = await repository.GetEventWaitAsync(wait.Id, default);
+        Assert.Equal(WorkflowEventWaitStatus.WAITING, unchanged!.Status);
+        Assert.Equal(0, unchanged.RepeatCount);
+        Assert.Equal(wait.NextTriggerAt, unchanged.NextTriggerAt);
+    }
+
+    [Fact]
+    public async Task 定时启动_下架定义应取消等待行()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var unPublish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<UnPublishFlowDefinitionCommand, bool>>();
+
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(3), default));
+        var wait = Assert.Single(await fsql.Select<FlowEventWait>()
+            .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+
+        Assert.True(await unPublish.Handle(new UnPublishFlowDefinitionCommand(3), default));
+        var cancelled = await repository.GetEventWaitAsync(wait.Id, default);
+        Assert.Equal(WorkflowEventWaitStatus.CANCELLED, cancelled!.Status);
+        Assert.Null(cancelled.NextTriggerAt);
+    }
+
+    [Fact]
+    public async Task 事件等待_已死记录复活后重新排期()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+        var revive = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<ReviveEventWaitCommand, bool>>();
+
+        Assert.True(await publish.Handle(new PublishFlowDefinitionCommand(3), default));
+        var wait = Assert.Single(await fsql.Select<FlowEventWait>()
+            .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+
+        wait.Status = WorkflowEventWaitStatus.DEAD;
+        wait.NextTriggerAt = null;
+        wait.LastError = "历史失败";
+        Assert.True(await repository.UpdateEventWaitAsync(wait, default));
+
+        Assert.True(await revive.Handle(new ReviveEventWaitCommand(wait.Id), default));
+        var revived = await repository.GetEventWaitAsync(wait.Id, default);
+        Assert.Equal(WorkflowEventWaitStatus.WAITING, revived!.Status);
+        Assert.Null(revived.LastError);
+        Assert.NotNull(revived.NextTriggerAt);
+        Assert.True(revived.NextTriggerAt > DateTime.Now);
+
+        // 非 DEAD 状态不允许复活
+        await Assert.ThrowsAsync<DomainException>(async () =>
+            await revive.Handle(new ReviveEventWaitCommand(wait.Id), default));
+    }
+
+    [Fact]
+    public async Task 事件等待查询_默认只查定时类并回填名称与状态文案()
+    {
+        using var scope = _provider!.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        var listHandler = scope.ServiceProvider
+            .GetRequiredService<Mediator.IQueryHandler<GetFlowEventWaitListQuery, PageResult<FlowEventWaitVo>>>();
+        var summaryHandler = scope.ServiceProvider
+            .GetRequiredService<Mediator.IQueryHandler<GetFlowEventWaitSummaryQuery, IReadOnlyDictionary<string, long>>>();
+        var detailHandler = scope.ServiceProvider
+            .GetRequiredService<Mediator.IQueryHandler<GetFlowEventWaitDetailQuery, FlowEventWaitVo?>>();
+
+        var timerWait = new FlowEventWait
+        {
+            DefinitionId = 3,
+            NodeCode = "start",
+            EventType = WorkflowEventType.TIMER_START,
+            TriggerType = WorkflowEventTriggerType.FIXED,
+            TriggerInterval = "R2/PT1M",
+            NextTriggerAt = DateTime.Now.AddMinutes(5),
+            Status = WorkflowEventWaitStatus.WAITING,
+            CreateTime = DateTime.Now
+        };
+        await repository.AddEventWaitAsync(timerWait, default);
+        await repository.AddEventWaitAsync(new FlowEventWait
+        {
+            DefinitionId = 2,
+            InstanceId = 999999,
+            NodeCode = "timer",
+            EventType = WorkflowEventType.MESSAGE_CATCH,
+            EventName = "leave.approved",
+            Status = WorkflowEventWaitStatus.WAITING,
+            CreateTime = DateTime.Now
+        }, default);
+
+        // 默认 timerOnly：只返回定时类事件
+        var page = await listHandler.Handle(new GetFlowEventWaitListQuery(
+            new RuoYi.Api.Contracts.Querying.PageQuery { PageNum = 1, PageSize = 10 },
+            new FlowEventWaitBo()), default);
+        var row = Assert.Single(page.Rows);
+        Assert.Equal(timerWait.Id, row.Id);
+        Assert.Equal("定时启动", row.EventTypeName);
+        Assert.Equal("待触发", row.StatusName);
+        Assert.Equal("定时启动流程", row.FlowName);
+        Assert.True(row.TimerEnabled);
+
+        // 显式放开消息类事件后可查到消息等待行
+        var all = await listHandler.Handle(new GetFlowEventWaitListQuery(
+            new RuoYi.Api.Contracts.Querying.PageQuery { PageNum = 1, PageSize = 10 },
+            new FlowEventWaitBo { TimerOnly = false }), default);
+        Assert.Contains(all.Rows, item => item.EventType == WorkflowEventType.MESSAGE_CATCH);
+
+        // 状态统计：至少 1 条待触发
+        var summary = await summaryHandler.Handle(new GetFlowEventWaitSummaryQuery(new FlowEventWaitBo()), default);
+        Assert.Equal(1, summary["waiting"]);
+        Assert.Equal(0, summary["dead"]);
+
+        var detail = await detailHandler.Handle(new GetFlowEventWaitDetailQuery(timerWait.Id), default);
+        Assert.NotNull(detail);
+        Assert.Equal("定时启动流程", detail!.FlowName);
+        Assert.Equal("定时启动", detail.EventTypeName);
+    }
+
+    [Fact]
+    public async Task 删除已结束实例_运行中实例不受影响()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var handler = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<DeleteHistoryFlowInstancesCommand, bool>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var runningId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_timer", BusinessId = "9101"
+        }, default);
+
+        // 运行中实例不属于「历史实例」，删除请求应返回 false 且实例保留
+        Assert.False(await handler.Handle(new DeleteHistoryFlowInstancesCommand([runningId]), default));
+        Assert.NotNull(await InstanceAsync(fsql, runningId));
     }
 
     private static LoginUser User(long userId) => new() { UserId = userId, Username = $"u{userId}", Nickname = $"用户{userId}" };

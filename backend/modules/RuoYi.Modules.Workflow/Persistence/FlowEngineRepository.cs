@@ -218,7 +218,8 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         => await fsql.Select<FlowEventWait>()
             .Where(a => (a.DelFlag == null || a.DelFlag != "1")
                         && ((a.Status == WorkflowEventWaitStatus.WAITING
-                             && a.EventType == WorkflowEventType.TIMER_CATCH
+                             && (a.EventType == WorkflowEventType.TIMER_CATCH
+                                 || a.EventType == WorkflowEventType.TIMER_START)
                              && a.NextTriggerAt != null
                              && a.NextTriggerAt <= now)
                             // 失败重试：pending 的 RETRY 行到点后重新参与扫描
@@ -228,6 +229,17 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .OrderBy(a => a.NextTriggerAt)
             .Take(limit)
             .ToListAsync(ct);
+
+    public async Task<int> CancelStartWaitsAsync(long definitionId, CancellationToken ct = default)
+        => await fsql.Update<FlowEventWait>()
+            .Set(a => a.Status, WorkflowEventWaitStatus.CANCELLED)
+            .Set(a => a.NextTriggerAt, (DateTime?)null)
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => a.DefinitionId == definitionId
+                        && a.EventType == WorkflowEventType.TIMER_START
+                        && a.Status == WorkflowEventWaitStatus.WAITING
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
 
     public async Task<IReadOnlyList<FlowEventWait>> GetEventWaitsByInstanceAsync(long instanceId,
         CancellationToken ct = default)
