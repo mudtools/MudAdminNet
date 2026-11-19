@@ -81,6 +81,7 @@
   <ItemGroup>
     <!-- MAF：默认用本地源码（ProjectReference）；无源码环境用 -p:UseMafNuGet=true 切到 NuGet -->
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.25.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.25.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />

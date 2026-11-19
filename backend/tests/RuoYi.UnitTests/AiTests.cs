@@ -38,12 +38,18 @@ public class AiTests
     {
         public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
 
+        public List<string?> Instructions { get; } = [];
+
+        /// <summary>流式调用收到的消息（Workflows 内部走流式）</summary>
+        public List<IReadOnlyList<ChatMessage>> StreamCalls { get; } = [];
+
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             var list = messages.ToList();
             Calls.Add(list);
-            var reply = new ChatMessage(ChatRole.Assistant, "回复：" + list[^1].Text);
+            Instructions.Add(options?.Instructions);
+            var reply = new ChatMessage(ChatRole.Assistant, Reply(options, list));
             return Task.FromResult(new ChatResponse(reply) { ModelId = "fake-model" });
         }
 
@@ -51,10 +57,32 @@ public class AiTests
             IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            Instructions.Add(options?.Instructions);
+            StreamCalls.Add(messages.ToList());
             await Task.Yield();
+            if (options?.Instructions?.Contains("提炼", StringComparison.Ordinal) == true)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, "任务：提炼结果");
+                yield break;
+            }
+
+            if (options?.Instructions?.Contains("回答问题", StringComparison.Ordinal) == true)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, "最终回答");
+                yield break;
+            }
+
             yield return new ChatResponseUpdate(ChatRole.Assistant, "你好");
             yield return new ChatResponseUpdate(ChatRole.Assistant, "世界");
         }
+
+        private static string Reply(ChatOptions? options, IReadOnlyList<ChatMessage> messages)
+            => options?.Instructions switch
+            {
+                var text when text?.Contains("提炼", StringComparison.Ordinal) == true => "任务：提炼结果",
+                var text when text?.Contains("回答问题", StringComparison.Ordinal) == true => "最终回答",
+                _ => "回复：" + messages[^1].Text
+            };
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
@@ -124,14 +152,16 @@ public class AiTests
     }
 
     private static MafAiChatClient Client(RecordingChatClient chat, FakeCacheStore cache,
-        bool enabled = true, int maxMessages = 20, params AIFunction[] functions)
+        bool enabled = true, int maxMessages = 20, bool multiAgent = false,
+        string systemPrompt = "你是若依助手", params AIFunction[] functions)
         => new(new StubProvider(chat), functions, new EmptyMcpToolSource(), cache,
             new FakeOptionsMonitor<AiOptions>(new AiOptions
             {
                 Enabled = enabled,
                 Model = "test-model",
-                SystemPrompt = "你是若依助手",
+                SystemPrompt = systemPrompt,
                 MaxMessages = maxMessages,
+                UseMultiAgent = multiAgent,
             }),
             NullLoggerFactory.Instance);
 
@@ -248,6 +278,40 @@ public class AiTests
         Assert.DoesNotContain(messages, message => message.Text == "m2");
         Assert.Equal("m3", messages[^2].Text);
         Assert.Equal("m4", messages[^1].Text);
+    }
+
+    [Fact]
+    public async Task 多智能体模式应按规划再回答且只返回最终文本()
+    {
+        var chat = new RecordingChatClient();
+        var client = Client(chat, new FakeCacheStore(), multiAgent: true, systemPrompt: "你负责回答问题。");
+
+        var reply = await client.ChatAsync(Request(null, "查一下服务器时间"));
+
+        Assert.Equal("最终回答", reply.Content);
+        Assert.Equal(2, chat.Instructions.Count);
+        Assert.Contains("提炼", chat.Instructions[0]);
+        Assert.Contains("回答问题", chat.Instructions[1]);
+        // 回答 Agent 收到的输入是规划结果（Workflows 内部以流式驱动各 Agent）
+        Assert.Contains(chat.StreamCalls[1], message => message.Text!.Contains("任务："));
+    }
+
+    [Fact]
+    public async Task 多智能体流式应只下发最终回答的增量()
+    {
+        var chat = new RecordingChatClient();
+        var client = Client(chat, new FakeCacheStore(), multiAgent: true, systemPrompt: "你负责回答问题。");
+
+        var chunks = new List<AiChatStreamChunk>();
+        await foreach (var chunk in client.ChatStreamAsync(Request(null, "查一下服务器时间")))
+        {
+            chunks.Add(chunk);
+        }
+
+        var text = string.Concat(chunks.Where(chunk => !chunk.Done).Select(chunk => chunk.Delta));
+        Assert.Contains("最终回答", text);
+        // 规划 Agent 的增量不应下发（AgentId 可识别时过滤；不可识别时退化为全量，见实现注释）
+        Assert.DoesNotContain("任务：提炼结果", text);
     }
 
     [Fact]

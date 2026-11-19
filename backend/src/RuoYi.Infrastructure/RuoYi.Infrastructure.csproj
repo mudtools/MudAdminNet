@@ -73,9 +73,11 @@
        无源码环境（CI/容器/其他开发机）用 -p:UseMafNuGet=true 切到 NuGet 发行版。 -->
   <ItemGroup Condition="'$(UseMafNuGet)' == 'true'">
     <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Agents.AI.Workflows" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseMafNuGet)' != 'true'">
     <ProjectReference Include="$(MafRepoRoot)src\Microsoft.Agents.AI\Microsoft.Agents.AI.csproj" />
+    <ProjectReference Include="$(MafRepoRoot)src\Microsoft.Agents.AI.Workflows\Microsoft.Agents.AI.Workflows.csproj" />
   </ItemGroup>
 
   <!-- Microsoft.Extensions.AI（AIFunction/IChatClient 抽象）+ OpenAI 兼容客户端 -->

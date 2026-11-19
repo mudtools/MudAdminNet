@@ -38,7 +38,11 @@ public sealed class MafAiChatClient(
             cancellationToken: ct);
 
         await SaveSessionAsync(conversation, settings, ct);
-        return new AiChatReply(conversation.SessionId, response.Text, settings.Model);
+
+        // 多智能体模式会产出「规划 + 回答」两条助手消息，正文只取最后一条（最终回答）
+        var text = response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text
+                   ?? response.Text;
+        return new AiChatReply(conversation.SessionId, text, settings.Model);
     }
 
     public async IAsyncEnumerable<AiChatStreamChunk> ChatStreamAsync(AiChatRequest request,
@@ -47,13 +51,36 @@ public sealed class MafAiChatClient(
         var settings = ValidateSettings();
         var conversation = await PrepareAsync(request, ct);
 
-        // MAF 的增量以 AgentResponseUpdate.Text 暴露；空增量（工具调用帧）不下发
+        // MAF 的增量以 AgentResponseUpdate.Text 暴露；空增量（工具调用帧）不下发。
+        // 多智能体模式：优先只下发最终回答 Agent 的增量；若无法识别 AgentId 则退化为全量下发。
+        var pending = new List<AiChatStreamChunk>();
+        var matchedAnswerAgent = false;
         await foreach (var update in conversation.Agent.RunStreamingAsync(conversation.Messages,
                            conversation.Session, cancellationToken: ct))
         {
-            if (!string.IsNullOrEmpty(update.Text))
+            if (string.IsNullOrEmpty(update.Text))
             {
-                yield return new AiChatStreamChunk(conversation.SessionId, update.Text, false);
+                continue;
+            }
+
+            var chunk = new AiChatStreamChunk(conversation.SessionId, update.Text, false);
+            if (conversation.AnswerAgentId is null
+                || string.Equals(update.AgentId, conversation.AnswerAgentId, StringComparison.Ordinal))
+            {
+                matchedAnswerAgent = true;
+                yield return chunk;
+            }
+            else
+            {
+                pending.Add(chunk);
+            }
+        }
+
+        if (!matchedAnswerAgent)
+        {
+            foreach (var chunk in pending)
+            {
+                yield return chunk;
             }
         }
 
@@ -61,9 +88,12 @@ public sealed class MafAiChatClient(
         yield return new AiChatStreamChunk(conversation.SessionId, string.Empty, true);
     }
 
-    /// <summary>一次对话的运行时上下文（Agent + 会话 + 待发送消息 + 会话 id）</summary>
-    private sealed record MafConversation(string SessionId, ChatClientAgent Agent, AgentSession Session,
-        List<ChatMessage> Messages);
+    /// <summary>
+    /// 一次对话的运行时上下文（Agent + 会话 + 待发送消息 + 会话 id）：
+    /// <see cref="AnswerAgentId"/> 仅多智能体模式有值，用于流式过滤「规划 Agent」的增量。
+    /// </summary>
+    private sealed record MafConversation(string SessionId, AIAgent Agent, AgentSession Session,
+        List<ChatMessage> Messages, string? AnswerAgentId);
 
     private AiOptions ValidateSettings()
     {
@@ -89,13 +119,14 @@ public sealed class MafAiChatClient(
         var remoteTools = await mcpToolSource.GetToolsAsync(ct);
         var tools = functions.Concat(remoteTools).Cast<AITool>().ToList();
 
-        var agent = CreateAgent(settings, tools);
+        var (agent, answerAgentId) = CreateAgent(settings, tools);
         var sessionId = string.IsNullOrWhiteSpace(request.SessionId)
             ? Guid.NewGuid().ToString("N")
             : request.SessionId!.Trim();
 
         var session = await LoadSessionAsync(agent, sessionId, ct);
-        return new MafConversation(sessionId, agent, session, BuildMessages(settings, request.Messages));
+        return new MafConversation(sessionId, agent, session, BuildMessages(settings, request.Messages),
+            answerAgentId);
     }
 
     private async Task SaveSessionAsync(MafConversation conversation, AiOptions settings, CancellationToken ct)
@@ -105,19 +136,31 @@ public sealed class MafAiChatClient(
             TimeSpan.FromMinutes(Math.Max(1, settings.SessionTtlMinutes)), ct);
     }
 
-    private ChatClientAgent CreateAgent(AiOptions settings, List<AITool> tools)
-        => new(clientProvider.GetClient(),
-            new ChatClientAgentOptions
+    /// <summary>
+    /// 构建 Agent：默认单 Agent（省一次模型调用）；<see cref="AiOptions.UseMultiAgent"/> 开启时
+    /// 用 MAF Workflows 的顺序编排（规划 → 回答），两者共享同一 IChatClient 与工具集。
+    /// </summary>
+    private (AIAgent Agent, string? AnswerAgentId) CreateAgent(AiOptions settings, List<AITool> tools)
+    {
+        var chatClient = clientProvider.GetClient();
+        if (settings.UseMultiAgent)
+        {
+            return MultiAgentAssistantWorkflow.Create(chatClient, settings, tools, loggerFactory);
+        }
+
+        var agent = new ChatClientAgent(chatClient, new ChatClientAgentOptions
+        {
+            Name = "ruoyi-assistant",
+            Description = "若依系统智能助手",
+            ChatOptions = new ChatOptions
             {
-                Name = "ruoyi-assistant",
-                Description = "若依系统智能助手",
-                ChatOptions = new ChatOptions
-                {
-                    Instructions = string.IsNullOrWhiteSpace(settings.SystemPrompt) ? null : settings.SystemPrompt,
-                    Tools = tools,
-                }
-            },
-            loggerFactory);
+                Instructions = string.IsNullOrWhiteSpace(settings.SystemPrompt) ? null : settings.SystemPrompt,
+                Tools = tools,
+            }
+        }, loggerFactory);
+
+        return (agent, null);
+    }
 
     /// <summary>会话恢复：缓存命中则反序列化，缺失/损坏时新建（损坏不阻塞对话）</summary>
     private async ValueTask<AgentSession> LoadSessionAsync(AIAgent agent, string sessionId, CancellationToken ct)

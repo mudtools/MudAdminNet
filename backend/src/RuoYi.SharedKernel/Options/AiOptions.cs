@@ -42,6 +42,16 @@ public sealed class AiOptions
     /// 默认空数组 = 不连接任何外部 MCP；连接失败只告警，不影响本地对话。
     /// </summary>
     public List<AiMcpServerOptions> McpServers { get; set; } = [];
+
+    /// <summary>
+    /// 是否启用多智能体工作流（MAF Workflows）：规划 Agent → 回答 Agent（顺序编排）。
+    /// 关闭（默认）时走单 Agent（更省一次模型调用）；开启后回复只取最终回答 Agent 的文本。
+    /// </summary>
+    public bool UseMultiAgent { get; set; }
+
+    /// <summary>多智能体模式下「规划 Agent」的指令（把问题提炼为一句任务描述，不直接回答）</summary>
+    public string PlannerPrompt { get; set; } =
+        "你负责把用户问题提炼为一句可执行的任务描述，只输出这句描述，不要直接回答问题，不要使用工具。";
 }
 
 /// <summary>外部 MCP 服务配置（Streamable HTTP 客户端）</summary>
