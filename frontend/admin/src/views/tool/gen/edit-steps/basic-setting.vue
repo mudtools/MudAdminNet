@@ -381,7 +381,11 @@ defineExpose({
           </FormItem>
         </div>
 
-        <Divider title-placement="left">增强选项-<span class="text-red-500">（暂未实现，需要请自行实现）</span></Divider>
+        <Divider title-placement="left"
+          >增强选项-<span class="text-red-500"
+            >（暂未实现，需要请自行实现）</span
+          ></Divider
+        >
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <FormItem label="导出能力" name="enableExport">
             <Switch class="w-fit" v-model:checked="formData.enableExport" />

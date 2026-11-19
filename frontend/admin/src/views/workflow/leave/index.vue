@@ -182,7 +182,7 @@ async function handleSearch() {
 }
 
 function handleReset() {
-  searchFormRef.value?.reset?.();
+  searchFormRef.value?.resetFields?.();
   reload();
 }
 

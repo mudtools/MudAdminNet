@@ -96,7 +96,7 @@ const colorClasses = computed(() => COLOR_MAP[props.color]);
         class="flex-center size-12 shrink-0 rounded-xl text-white shadow-sm"
         :class="colorClasses.bg"
       >
-        <span :class="`${icon} size-6`"></span>
+        <span class="size-6" :class="icon"></span>
       </div>
     </div>
   </div>

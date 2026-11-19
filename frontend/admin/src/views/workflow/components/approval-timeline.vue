@@ -23,7 +23,6 @@ const items = computed<TimelineProps['items']>(() => {
     const isMultiplePerson = item.approver?.split(',').length > 1;
 
     const result: TimelineItemProps = {
-      key: item.id,
       dot: (
         <div class="relative rounded-full border">
           {isMultiplePerson && (
@@ -50,7 +49,7 @@ const items = computed<TimelineProps['items']>(() => {
           ></div>
         </div>
       ),
-      children: <ApprovalTimelineItem item={item} />,
+      content: <ApprovalTimelineItem item={item} />,
     };
     return result;
   });

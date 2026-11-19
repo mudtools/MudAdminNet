@@ -1,11 +1,27 @@
-<!--
-后端版本>=5.4.0  这个从本地路由变为从后台返回
-未修改文件名 而是新加了这个文件
--->
 <script setup lang="ts">
-import FlowDesignerPage from '../components/flow-designer.vue';
+import { useRoute, useRouter } from 'vue-router';
+
+import { useTabs } from '@/hooks';
+
+import FlowDesigner from '../components/designer/flow-designer.vue';
+
+defineOptions({ name: 'WorkflowProcessDefinitionDesign' });
+
+const route = useRoute();
+const router = useRouter();
+const { closeCurrentTab } = useTabs();
+
+const definitionId = (route.query.definitionId as string) || null;
+
+/** 保存成功/关闭：关当前页签并回流程定义列表（替代原 iframe 的关闭回传消息） */
+function handleClose() {
+  closeCurrentTab();
+  router.push('/workflow/processDefinition');
+}
 </script>
 
 <template>
-  <FlowDesignerPage />
+  <div class="h-full">
+    <FlowDesigner :definition-id="definitionId" @close="handleClose" />
+  </div>
 </template>

@@ -23,6 +23,7 @@ export function approveWithReasonModal(props: ApproveWithReasonModalProps) {
     title,
     content: h(
       defineComponent({
+        name: 'ApproveReasonContent',
         setup() {
           return () =>
             h(ApprovalContent, {

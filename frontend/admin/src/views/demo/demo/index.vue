@@ -118,11 +118,6 @@ async function query(params: Record<string, any> = {}) {
   await tableRef.value?.commitProxy('query', params);
   syncCheckedRows();
 }
-
-async function reload(params: Record<string, any> = {}) {
-  await tableRef.value?.commitProxy('reload', params);
-  syncCheckedRows();
-}
 </script>
 
 <template>

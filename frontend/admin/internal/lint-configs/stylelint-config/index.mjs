@@ -39,6 +39,8 @@ export default {
   plugins: ['stylelint-order', '@stylistic/stylelint-plugin', 'stylelint-scss'],
   rules: {
     'at-rule-no-deprecated': null,
+    // tailwind4 的 @apply 与 scss 的 @mixin Prelude 非合法 CSS prelude，stylelint 无法校验
+    'at-rule-prelude-no-invalid': [true, { ignoreAtRules: ['apply', 'mixin'] }],
     'at-rule-no-unknown': [
       true,
       {

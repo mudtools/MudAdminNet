@@ -39,6 +39,8 @@
     "@ctrl/tinycolor": "catalog:",
     "@iconify/json": "catalog:",
     "@iconify/vue": "catalog:",
+    "@logicflow/core": "catalog:",
+    "@logicflow/extension": "catalog:",
     "@tanstack/vue-store": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-highlight": "catalog:",

@@ -19,25 +19,24 @@ const sidebarAutoActivateChild = defineModel<boolean>(
 const sidebarCollapsed = defineModel<boolean>('sidebarCollapsed');
 const sidebarExpandOnHover = defineModel<boolean>('sidebarExpandOnHover');
 
-const sidebarButtons = defineModel<string[]>('sidebarButtons', { default: [] });
+const sidebarButtons = defineModel<string[]>('sidebarButtons');
 const sidebarCollapsedButton = defineModel<boolean>('sidebarCollapsedButton');
 const sidebarFixedButton = defineModel<boolean>('sidebarFixedButton');
 
 onMounted(() => {
-  if (
-    sidebarCollapsedButton.value &&
-    !sidebarButtons.value.includes('collapsed')
-  ) {
-    sidebarButtons.value.push('collapsed');
+  const buttons = sidebarButtons.value ?? [];
+  if (sidebarCollapsedButton.value && !buttons.includes('collapsed')) {
+    buttons.push('collapsed');
   }
-  if (sidebarFixedButton.value && !sidebarButtons.value.includes('fixed')) {
-    sidebarButtons.value.push('fixed');
+  if (sidebarFixedButton.value && !buttons.includes('fixed')) {
+    buttons.push('fixed');
   }
 });
 
 const handleCheckboxChange = () => {
-  sidebarCollapsedButton.value = !!sidebarButtons.value.includes('collapsed');
-  sidebarFixedButton.value = !!sidebarButtons.value.includes('fixed');
+  const buttons = sidebarButtons.value ?? [];
+  sidebarCollapsedButton.value = !!buttons.includes('collapsed');
+  sidebarFixedButton.value = !!buttons.includes('fixed');
 };
 </script>
 

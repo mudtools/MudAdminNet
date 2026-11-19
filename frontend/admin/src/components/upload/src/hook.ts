@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-non-null-assertion */
 import type { UploadResult } from '@/api';
 import type { OssFile } from '@/api/system/oss/model';
 import type { UploadChangeParam, UploadFile, UploadProps } from 'antdv-next';

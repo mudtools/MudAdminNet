@@ -95,6 +95,19 @@ export function pageByCurrent(params?: PageQuery) {
 export function flowInfo(businessId: string) {
   return alovaInstance.get<FlowInfoResponse>(
     `/workflow/instance/flowHisTaskList/${businessId}`,
+    {
+      // .NET 端历史字段为 approverName/flowTaskStatus，映射到时间线消费的 approveName/flowStatus
+      transform: (data) => {
+        const info = data as FlowInfoResponse;
+        info.list = (info.list ?? []).map((item) => ({
+          ...item,
+          approveName: item.approveName ?? item.approverName ?? '',
+          flowStatus: item.flowStatus ?? item.flowTaskStatus,
+          updateTime: item.updateTime ?? item.createTime,
+        }));
+        return info;
+      },
+    },
   );
 }
 

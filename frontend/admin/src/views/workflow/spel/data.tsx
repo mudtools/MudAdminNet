@@ -18,7 +18,7 @@ export const columns: VxeGridProps['columns'] = [
     minWidth: 240,
     slots: {
       default: ({ row }) => {
-        if (true){
+        if (true) {
           const prefix = row.viewSpel.slice(0, row.viewSpel.indexOf('{') + 1);
           const componentName = row.viewSpel.slice(
             row.viewSpel.indexOf('{') + 1,

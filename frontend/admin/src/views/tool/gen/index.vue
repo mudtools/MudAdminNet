@@ -246,9 +246,7 @@ function syncCheckedRows() {
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">
-                代码生成
-              </div>
+              <div class="text-[16px] font-medium">代码生成</div>
             </template>
             <template #toolbar-right>
               <Space>
