@@ -1,0 +1,103 @@
+using Microsoft.AspNetCore.Mvc.Controllers;
+
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Notifications;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Api.Middleware;
+
+/// <summary>
+/// 接口限流中间件（对应源 @RateLimiter 切面，docs §3.4 第 13 级）：
+/// 从端点元数据读取 [RateLimit]，按分区维度（用户/IP/集群）用 Redis 固定窗口计数；
+/// 超限返回 HTTP 200 + 业务错误体（与源端 ServiceException 一致）。
+/// 位于授权之后，才能取到登录用户；未标注端点零开销直通。
+/// </summary>
+public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitMiddleware> logger)
+{
+    public async Task InvokeAsync(HttpContext context, IRateLimiter rateLimiter, ICurrentUser currentUser,
+        IClientInfo clientInfo)
+    {
+        var attribute = ResolveAttribute(context);
+        if (attribute is null)
+        {
+            await next(context);
+            return;
+        }
+
+        var partition = ResolvePartition(attribute.Partition, context, currentUser, clientInfo);
+        var key = $"{CacheConstants.RATE_LIMIT_KEY}{context.Request.Path}:{partition}";
+        var window = TimeSpan.FromSeconds(attribute.Seconds > 0 ? attribute.Seconds : 60);
+        var limit = attribute.Count > 0 ? attribute.Count : 100;
+
+        var allowed = await rateLimiter.TryAcquireAsync(key, window, limit, context.RequestAborted);
+        if (allowed)
+        {
+            await next(context);
+            return;
+        }
+
+        logger.LogWarning("限流触发：path={Path} partition={Partition} limit={Limit}/{Seconds}s",
+            context.Request.Path, partition, limit, window.TotalSeconds);
+
+        context.Response.StatusCode = StatusCodes.Status200OK;
+        context.Response.ContentType = "application/json; charset=utf-8";
+        await context.Response.WriteAsJsonAsync(
+            R<object?>.Fail(HttpStatus.ERROR, attribute.Message), context.RequestAborted);
+    }
+
+    /// <summary>取 Action 级标注，缺省回退 Controller 级（源端方法优先于类）</summary>
+    private static RateLimitAttribute? ResolveAttribute(HttpContext context)
+    {
+        var metadata = context.GetEndpoint()?.Metadata;
+        if (metadata is null)
+        {
+            return null;
+        }
+
+        var actionLevel = metadata.GetMetadata<RateLimitAttribute>();
+        if (actionLevel is not null)
+        {
+            return actionLevel;
+        }
+
+        var descriptor = metadata.GetMetadata<ControllerActionDescriptor>();
+        return descriptor?.MethodInfo.GetCustomAttributes(typeof(RateLimitAttribute), false)
+            .OfType<RateLimitAttribute>()
+            .FirstOrDefault()
+               ?? descriptor?.ControllerTypeInfo.GetCustomAttributes(typeof(RateLimitAttribute), true)
+                   .OfType<RateLimitAttribute>()
+                   .FirstOrDefault();
+    }
+
+    private static string ResolvePartition(RateLimitPartition partition, HttpContext context, ICurrentUser currentUser,
+        IClientInfo clientInfo)
+    {
+        var ip = ResolveClientIp(context, clientInfo);
+        var userId = currentUser.UserId?.ToString();
+        return partition switch
+        {
+            RateLimitPartition.Ip => ip,
+            RateLimitPartition.User => userId ?? ip,
+            RateLimitPartition.Cluster => "cluster",
+            _ => userId ?? ip,
+        };
+    }
+
+    /// <summary>真实来源 IP：优先反向代理头（YARP/Kestrel ForwardedHeaders），其次连接远端</summary>
+    private static string ResolveClientIp(HttpContext context, IClientInfo clientInfo)
+    {
+        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrEmpty(forwarded))
+        {
+            var first = forwarded.Split(',', 2)[0].Trim();
+            if (!string.IsNullOrEmpty(first))
+            {
+                return first;
+            }
+        }
+
+        return clientInfo.Ip
+               ?? context.Connection.RemoteIpAddress?.ToString()
+               ?? "unknown";
+    }
+}

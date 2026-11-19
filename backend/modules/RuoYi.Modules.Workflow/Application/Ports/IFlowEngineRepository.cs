@@ -75,6 +75,13 @@ public interface IFlowEngineRepository
     /// <summary>会签/票签场景下某任务已办理的历史记录（按任务 id 归集）</summary>
     Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 实例内晚于指定时间的审批类历史记录数（拿回前置校验）：
+    /// 只统计 pass/back/auto_pass，排除协作留痕（NONE）与抄送，避免把抄送误判成"已被他人办理"。
+    /// </summary>
+    Task<long> CountApprovalHisTasksAfterAsync(long instanceId, long excludeHisTaskId, DateTime time,
+        CancellationToken ct = default);
+
     /// <summary>移除指定办理人的待办权限（会签未达阈值时只记录当前人）</summary>
     Task<int> DeleteUserAsync(long associated, string processedBy, CancellationToken ct = default);
 

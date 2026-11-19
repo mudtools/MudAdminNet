@@ -137,6 +137,16 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     public async Task<R<bool>> BackProcess([FromBody] FlowBackProcessBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new BackProcessCommand(body), ct));
 
+    /// <summary>
+    /// 拿回（POST /workflow/task/takeBack；本端新增）：
+    /// 按"已办"历史任务 id 撤回自己刚办结的任务，流程回到该节点重新待办。
+    /// </summary>
+    [HttpPost("takeBack")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
+    public async Task<R<bool>> TakeBack([FromBody] FlowTakeBackBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new TakeBackFlowTaskCommand(body), ct));
+
     /// <summary>批量改派（PUT /workflow/task/updateAssignee/{userId}）</summary>
     [HttpPut("updateAssignee/{userId}")]
     [RepeatSubmit]
