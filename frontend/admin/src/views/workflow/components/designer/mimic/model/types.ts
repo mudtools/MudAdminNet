@@ -74,7 +74,7 @@ export interface FlowDocument {
   flowName: string;
   modelValue: 'MIMIC';
   category?: string;
-  formCustom: 'N';
+  formCustom: 'N' | 'Y';
   formPath?: string;
   listenerType?: string;
   listenerPath?: string;

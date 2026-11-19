@@ -8,6 +8,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useSortable } from '@/core/composables/use-sortable';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
+import { branchEndCode } from '../model/layout';
 import ApprovalCard from './ApprovalCard.vue';
 import BranchBlock from './BranchBlock.vue';
 import InsertLine from './InsertLine.vue';
@@ -55,7 +56,10 @@ onBeforeUnmount(() => {
 });
 
 function allowInsertAfter(step: FlowStep): boolean {
-  return !(step.kind === 'branch' && step.gateway !== 'serial');
+  if (step.kind !== 'branch') return true;
+  // 并行/包含分支，以及已直接汇聚到结束节点的串行分支，后面不能再插入步骤
+  if (step.gateway !== 'serial') return false;
+  return branchEndCode(step) !== (editor.document.value.endCode || 'end');
 }
 </script>
 
@@ -64,6 +68,7 @@ function allowInsertAfter(step: FlowStep): boolean {
     <InsertLine
       v-if="steps.length === 0"
       compact
+      :allow-parallel-branch="depth === 0"
       :index="0"
       :parent-id="parentId"
     />
@@ -87,6 +92,7 @@ function allowInsertAfter(step: FlowStep): boolean {
       </BranchBlock>
       <InsertLine
         v-if="allowInsertAfter(step)"
+        :allow-parallel-branch="depth === 0 && index === steps.length - 1"
         :index="index + 1"
         :parent-id="parentId"
       />

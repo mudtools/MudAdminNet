@@ -13,11 +13,12 @@ defineOptions({ name: 'InsertLine' });
 
 const props = withDefaults(
   defineProps<{
+    allowParallelBranch?: boolean;
     compact?: boolean;
     index: number;
     parentId: string;
   }>(),
-  { compact: false },
+  { allowParallelBranch: false, compact: false },
 );
 
 const editor = useFlowEditor();
@@ -50,7 +51,11 @@ function handleSelect(kind: InsertKind) {
         <PlusOutlined class="text-xs" />
       </button>
       <template #content>
-        <AddStepPopover :disabled="editor.disabled" @select="handleSelect" />
+        <AddStepPopover
+          :allow-parallel-branch="allowParallelBranch"
+          :disabled="editor.disabled"
+          @select="handleSelect"
+        />
       </template>
     </Popover>
   </div>

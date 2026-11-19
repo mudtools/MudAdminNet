@@ -30,7 +30,6 @@ const ClassicFlowPreview = defineAsyncComponent(
 );
 
 const loading = ref(true);
-const isEmpty = ref(false);
 const mode = ref<'classic' | 'empty' | 'mimic'>('empty');
 const parseError = ref('');
 const defJson = ref<DefJson | null>(null);
@@ -69,7 +68,6 @@ async function loadMimic(data: DefJson) {
 
 async function load() {
   loading.value = true;
-  isEmpty.value = false;
   parseError.value = '';
   mode.value = 'empty';
   mimicDocument.value = null;
@@ -78,7 +76,6 @@ async function load() {
     const data = await queryFlowChart(props.instanceId);
     defJson.value = data ?? null;
     if (!data) {
-      isEmpty.value = true;
       return;
     }
     if ((data.modelValue ?? '').toUpperCase() === 'MIMIC') {
@@ -87,7 +84,7 @@ async function load() {
     }
     mode.value = 'classic';
   } catch {
-    isEmpty.value = true;
+    mode.value = 'empty';
   } finally {
     loading.value = false;
   }

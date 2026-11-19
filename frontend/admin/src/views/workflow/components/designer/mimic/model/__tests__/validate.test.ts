@@ -108,7 +108,103 @@ describe('validateDocument', () => {
     ];
     const issues = validateDocument(doc);
     expect(
-      issues.some((issue) => issue.message.includes('之后不允许再插入步骤')),
+      issues.some((issue) => issue.message.includes('其后不能再插入步骤')),
     ).toBe(true);
+  });
+
+  it('并行分支不能嵌套在其它分支内', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.steps = [
+      {
+        kind: 'branch',
+        id: 's',
+        gateway: 'serial',
+        branches: [
+          {
+            id: 'b1',
+            name: '大额',
+            condition: 'gt@@amount|1000',
+            steps: [
+              {
+                kind: 'branch',
+                id: 'p',
+                gateway: 'parallel',
+                branches: [
+                  {
+                    id: 'p1',
+                    name: 'A',
+                    steps: [
+                      {
+                        kind: 'approval',
+                        id: 'x',
+                        name: '甲',
+                        permissionFlag: ['role:1'],
+                        collaborativeWay: 'or',
+                        formCustom: 'N',
+                      },
+                    ],
+                  },
+                  {
+                    id: 'p2',
+                    name: 'B',
+                    steps: [
+                      {
+                        kind: 'approval',
+                        id: 'y',
+                        name: '乙',
+                        permissionFlag: ['role:2'],
+                        collaborativeWay: 'or',
+                        formCustom: 'N',
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'b2',
+            name: '其他情况',
+            condition: '',
+            steps: [
+              {
+                kind: 'approval',
+                id: 'z',
+                name: '丙',
+                permissionFlag: ['role:3'],
+                collaborativeWay: 'or',
+                formCustom: 'N',
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const issues = validateDocument(doc);
+    expect(
+      issues.some((issue) => issue.message.includes('不能嵌套在其它分支内')),
+    ).toBe(true);
+  });
+
+  it('节点编码不能与开始/结束节点重复', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'end',
+        name: '经理',
+        permissionFlag: ['role:1'],
+        collaborativeWay: 'or',
+        formCustom: 'N',
+      },
+    ];
+    const issues = validateDocument(doc);
+    expect(issues.some((issue) => issue.message === '节点编码重复：end')).toBe(
+      true,
+    );
   });
 });

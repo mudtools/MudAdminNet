@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import type { Flow } from '@/api/workflow/instance/model';
+
 import type { NodeRuntime } from '../composables/use-preview-model';
 import type { ApprovalStep } from '../model/types';
 
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
+import { ossInfo } from '@/api/system/oss';
 import {
   CheckCircleFilled,
   ClockCircleOutlined,
@@ -37,6 +40,38 @@ const statusMeta = computed(() => {
 
 const history = computed(() => props.runtime?.history ?? []);
 const promptItems = computed(() => props.runtime?.promptContent?.info ?? []);
+
+/** 审批记录附件：ext 存 OSS id 列表（逗号分隔），与审批时间线保持一致 */
+interface AttachmentInfo {
+  name: string;
+  url: string;
+}
+
+const attachments = ref<Record<string, AttachmentInfo[]>>({});
+
+watch(
+  history,
+  async (rows) => {
+    await Promise.all(
+      rows.map(async (item: Flow) => {
+        if (!item.ext || attachments.value[item.id]) return;
+        try {
+          const files = await ossInfo(item.ext.split(',').filter(Boolean));
+          attachments.value = {
+            ...attachments.value,
+            [item.id]: files.map((file) => ({
+              name: file.originalName,
+              url: file.url,
+            })),
+          };
+        } catch {
+          // 附件读取失败不影响审批记录展示
+        }
+      }),
+    );
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -90,11 +125,23 @@ const promptItems = computed(() => props.runtime?.promptContent?.info ?? []);
             item.createTime
           }}</span>
         </div>
+        <div v-if="item.message" class="text-muted-foreground mt-1 text-xs">
+          {{ item.message }}
+        </div>
         <div
-          v-if="item.message || item.approveName"
-          class="text-muted-foreground mt-1 text-xs"
+          v-if="attachments[item.id]?.length"
+          class="mt-1 flex flex-wrap gap-2"
         >
-          {{ item.message || item.approveName }}
+          <a
+            v-for="file in attachments[item.id]"
+            :key="file.url"
+            class="text-primary text-xs hover:underline"
+            :href="file.url"
+            rel="noopener"
+            target="_blank"
+          >
+            {{ file.name }}
+          </a>
         </div>
       </div>
     </div>

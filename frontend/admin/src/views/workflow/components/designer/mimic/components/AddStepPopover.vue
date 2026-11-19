@@ -1,16 +1,26 @@
 <script setup lang="ts">
 import type { InsertKind } from '../model/types';
 
+import { computed } from 'vue';
+
 import { ApartmentOutlined, UserOutlined } from '@antdv-next/icons';
 import { Button } from 'antdv-next';
 
 defineOptions({ name: 'AddStepPopover' });
 
-defineProps<{ disabled?: boolean }>();
+const props = withDefaults(
+  defineProps<{ allowParallelBranch?: boolean; disabled?: boolean }>(),
+  { allowParallelBranch: false, disabled: false },
+);
 
 const emit = defineEmits<{ select: [InsertKind] }>();
 
-const options: { icon: any; kind: InsertKind; label: string; tip: string }[] = [
+const allOptions: {
+  icon: any;
+  kind: InsertKind;
+  label: string;
+  tip: string;
+}[] = [
   {
     icon: UserOutlined,
     kind: 'approval',
@@ -37,6 +47,22 @@ const options: { icon: any; kind: InsertKind; label: string; tip: string }[] = [
   },
 ];
 
+// 并行/包含分支只能作为流程最后一步且不能被嵌套：
+// 其余位置仍展示入口但禁用，避免用户误以为功能缺失。
+const options = computed(() =>
+  allOptions.map((option) => ({
+    ...option,
+    disabled:
+      (option.kind === 'parallel' || option.kind === 'inclusive') &&
+      !props.allowParallelBranch,
+    tip:
+      (option.kind === 'parallel' || option.kind === 'inclusive') &&
+      !props.allowParallelBranch
+        ? '仅支持添加到流程末尾'
+        : option.tip,
+  })),
+);
+
 function handleSelect(kind: InsertKind) {
   emit('select', kind);
 }
@@ -49,7 +75,7 @@ function handleSelect(kind: InsertKind) {
       :key="option.kind"
       type="text"
       class="!h-auto !justify-start !px-2 !py-2"
-      :disabled="disabled"
+      :disabled="disabled || option.disabled"
       @click="handleSelect(option.kind)"
     >
       <template #icon>

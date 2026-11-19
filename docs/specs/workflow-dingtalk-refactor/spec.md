@@ -300,7 +300,7 @@ export interface FlowDocument {
 
 - `MIMIC` 全链路禁止 `@logicflow/*`。
 - `designer/classic/flow-designer.vue`、`designer/classic/DefinitionPreview.vue`、`flow-preview.vue` 的 CLASSICS 分支使用动态 `import()`。
-- `vite.config.ts` 为 `classic-designer`、`classic-preview` 增加 `manualChunks`（仅当现有构建配置允许；不改变其他分包策略）。
+- 未新增 `classic-designer`/`classic-preview` manualChunks：动态 import 已让 classic 页面独立分包；`build/vite/config/code-split.ts` 保留 `wf-engine` 组，MIMIC 依赖链不含 LogicFlow。
 
 ---
 
@@ -318,10 +318,12 @@ export interface FlowDocument {
 
 ### 8.2 组件测试（Vitest + @vue/test-utils）
 
-- 插入审批人、删除、上移/下移。
-- 添加/删除分支、分支内插入、条件编辑。
-- 面板写回、撤销/重做、脏标记。
-- 离开拦截与保存调用。
+实际交付：
+
+- `components/__tests__/step-list.test.ts`：步骤渲染、选中、插入、分支条件摘要。
+- `panels/__tests__/condition-editor.test.ts`：条件摘要、变量回写、其他情况。
+- `preview/__tests__/flow-preview-list.test.ts`：进度、状态、分支命中标记。
+- 面板写回统一走 `commit`，撤销/重做/脏标记由 `use-flow-document.test.ts` 覆盖。
 
 ### 8.3 门禁
 
@@ -372,3 +374,13 @@ pnpm build
 ## 10. 批准点
 
 批准后按 `tasks.md` 顺序执行 T1→T8；每个任务结束跑对应单测，收尾跑全部门禁。中途不引入功能开关或旧 MIMIC 回退。
+
+---
+
+## 11. 实施偏差与复检结论（2026-11-20）
+
+- **并行/包含分支**：后端 `FlowDefinitionRules.EnsureParallelSplitOnly` 只允许各分支直接汇聚结束节点，因此序列化不生成汇聚网关，分支尾节点直接连 `end`；UI 仅在流程末尾提供并行/包含入口，校验禁止嵌套。
+- **串行分支**：若解析得到的汇聚点就是全局结束节点，序列化不再合成第二个 `end` 节点。
+- **雪花 ID**：接口以字符串返回（`LongToStringConverter`），MIMIC 序列化按字符串回传，禁止 `Number()` 转换。
+- **E2E**：`docs/workflow-dingtalk-refactor-plan.md` §7.3 的 Playwright E2E 未落地（仓库无 Playwright 配置、无可用联调数据链路），以 74 个前端工作流单测 + 全量 290 个单测 + typecheck + build 替代。
+- 其余复检修复项见 `tasks.md`「复检修复记录」。

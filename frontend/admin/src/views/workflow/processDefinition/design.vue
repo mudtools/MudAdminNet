@@ -2,7 +2,7 @@
 import type { DefJson, TreeVo } from '@/api/workflow/designer/model';
 
 import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { workflowDefinitionInfo } from '@/api/workflow/definition';
 import { queryDef, queryDefById } from '@/api/workflow/designer';
@@ -37,6 +37,7 @@ const FlowDesigner = defineAsyncComponent(
 );
 
 const route = useRoute();
+const router = useRouter();
 const { closeCurrentTab } = useTabs();
 
 const definitionId = (route.query.definitionId as string) || null;
@@ -116,6 +117,14 @@ const initialClassicDef = computed<DefJson | null>(() => {
 
 async function handleClose() {
   await closeCurrentTab();
+}
+
+// 新建流程首次保存后后端才返回 id，同步到路由，刷新时仍能回到该定义
+const appliedDefinitionId = ref<null | string>(definitionId);
+function handleSaved(payload: { id: null | string }) {
+  if (!payload.id || payload.id === appliedDefinitionId.value) return;
+  appliedDefinitionId.value = payload.id;
+  router.replace({ query: { ...route.query, definitionId: payload.id } });
 }
 
 function handleCreate() {
@@ -275,6 +284,7 @@ onMounted(async () => {
       :definition-id="definitionId"
       :initial="initialInfo"
       @close="handleClose"
+      @saved="handleSaved"
     />
     <FlowDesigner
       v-else

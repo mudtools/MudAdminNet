@@ -4,7 +4,7 @@
 
 - [x] `pnpm lint`：本次改动文件零错误（工作流范围 eslint + prettier 全绿；全局 36 个历史遗留问题均位于未修改文件）
 - [x] `pnpm typecheck`：通过
-- [x] `pnpm test:unit`：37 files / 281 tests 全绿
+- [x] `pnpm test:unit`：37 files / 290 tests 全绿（工作流 12 files / 74 tests）
 - [x] `pnpm build`：通过
 - [x] 构建产物中 MIMIC chunk 不含 `@logicflow/*`（其依赖 `app-workflow-components` 亦无）
 - [x] `grep -r "logicflow" src/views/workflow/components/designer/mimic` 零命中
@@ -23,3 +23,15 @@
 - [x] 375px 无横向滚动（流程列流式宽度，`max-w-[560px]`），底部 Sheet 可编辑（`Drawer` bottom 85%）
 - [x] 暗黑模式语义 token 正确（统一 `bg-card` / `border-border` / `text-muted-foreground`）
 - [x] CLASSICS 编辑与预览行为与改造前一致（`classic/**` 迁移 + 原 `tool` 契约测试 10 项通过）
+
+## 复检（2026-11-20）
+
+- [x] 并行/包含分支保存结构符合后端 `EnsureParallelSplitOnly`（无汇聚网关，分支尾直接到 `end`）
+- [x] 串行分支汇聚到 `end` 时无重复 `end` 节点
+- [x] 雪花 ID 以字符串回传，保存不丢定义
+- [x] 新建流程保存后自动回填 `id` 并同步路由 query
+- [x] 发布只读状态、插入分支、初始信息覆盖、票签前缀、条件归一化、`formCustom` 保留等缺陷已修复
+- [x] 预览意见/附件展示正确（附件取 `Flow.ext` OSS id）
+- [x] 保存失败按节点定位；解析失败可一键重建空白流程
+- [x] 超时自动审批二次确认（ADR-05）
+- 已知偏差：E2E（Playwright）未落地，仓库无 harness/联调数据，以单测 + 构建门禁替代（见 spec §11）。

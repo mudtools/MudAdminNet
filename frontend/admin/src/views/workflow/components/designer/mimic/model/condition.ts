@@ -55,6 +55,10 @@ export function isExpressionType(
 export function parseCondition(raw?: null | string): ConditionParts {
   const value = (raw ?? '').trim();
   if (!value) return { type: '', variable: '', value: '' };
+  // 后端兼容无前缀的纯布尔表达式（如 #leaveDays > 2），按 spel 归一化避免条件丢失
+  if (!value.includes('@@')) {
+    return { type: 'spel', variable: '', value };
+  }
   const [type = '', body = ''] = value.split('@@');
   if (isExpressionType(type)) {
     return { type, variable: '', value: body };
@@ -94,8 +98,16 @@ export function isOtherwiseCondition(raw?: null | string): boolean {
 
 /** 轻量语法校验；返回 null 表示通过 */
 export function validateConditionDsl(raw?: null | string): null | string {
-  const parts = parseCondition(raw);
-  if (!parts.type) return null;
+  const text = (raw ?? '').trim();
+  if (!text) return null;
+  if (!text.includes('@@')) {
+    // 纯布尔表达式：后端同样支持，仅做括号校验
+    return isBalanced(text) ? null : '表达式括号不匹配';
+  }
+  const parts = parseCondition(text);
+  if (!parts.type) {
+    return `不支持的条件类型：${text.split('@@')[0] || '(空)'}`;
+  }
   if (isComparisonType(parts.type)) {
     if (!parts.variable) return '请填写条件变量';
     if (!parts.value) return '请填写条件值';
