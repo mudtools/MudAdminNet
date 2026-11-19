@@ -43,6 +43,8 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 
 1. **会话续接**：`AIAgent.SerializeSessionAsync` 把 `AgentSession` 序列化为 JSON 存 Redis，下次按
    `SessionId` 反序列化恢复；缓存缺失/损坏时自动新建会话（不阻断对话）。
+   `Ai:UseMultiAgent=true` 时 Agent 换成 MAF Workflows 的「规划 → 回答」顺序编排（`Workflow.AsAIAgent`），
+   会话、流式、工具集完全复用；非流式回复只取最后一条助手消息，流式只下发回答 Agent 的增量（`AgentId` 过滤）。
 2. **工具**：Api 侧通过 `AIFunctionFactory.Create` 注册 `AIFunction`（Scoped，闭包解析 `IAiToolService`），
    Agent 的 `ChatOptions.Tools` 直接使用；MCP 侧 `McpToolsetFactory` 把**同一批 AIFunction** 转成 `McpServerTool`，
    两条通道语义完全一致（新增工具只需要注册一个 AIFunction）。
@@ -90,6 +92,8 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | `SessionTtlMinutes` | 120 | 会话快照缓存 TTL |
 | `McpAllowAnonymous` | false | MCP 端点免鉴权（仅联调） |
 | `McpServers` | `[]` | 外部 MCP 服务清单：`{ Name, Endpoint, Headers }`；为空时不连接任何远端 |
+| `UseMultiAgent` | false | 启用 MAF Workflows 顺序编排（规划 Agent → 回答 Agent，多一次模型调用） |
+| `PlannerPrompt` | 提炼任务描述 | 规划 Agent 的指令（只输出描述，不直接回答、不用工具） |
 
 ## 5. 扩展指引
 
@@ -116,7 +120,7 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | 会话快照序列化/恢复 | ✅ | `SerializeSessionAsync`/`DeserializeSessionAsync` + Redis |
 | AIFunction 工具与自动调用 | ✅ | `AiToolRegistration` |
 | 流式输出（SSE） | ✅ | `RunStreamingAsync` + `SseClient`，`POST /snail-ai/chat/stream` |
-| 多智能体编排（Workflows） | ⏳ 未接 | `Microsoft.Agents.AI.Workflows`，在 `MafAiChatClient` 内替换单 Agent |
+| 多智能体编排（Workflows） | ✅ | `MultiAgentAssistantWorkflow`：`SequentialWorkflowBuilder`（规划→回答）+ `Workflow.AsAIAgent`，`Ai:UseMultiAgent` 开关 |
 | 会话持久化到数据库 | ⏳ 未接 | 实现 `AgentSessionStore`，替换现有 `ICacheStore` 方案 |
 | MCP 客户端工具 | ✅ | `McpClientToolSource`：`McpClient` + `HttpClientTransport` + `ListToolsAsync`，并入 `ChatOptions.Tools` |
 
@@ -124,7 +128,7 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 
 | 层 | 用例 |
 |---|---|
-| 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、**流式增量与 done 帧、未启用时首帧前报错** |
+| 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、流式增量与 done 帧、未启用时首帧前报错、**多智能体：规划→回答两次调用、只返回最终文本、流式只下发回答增量** |
 | 契约（`tests/RuoYi.ContractTests/McpEndpointTests.cs`） | initialize 协议版本/serverInfo、tools/list 内置工具、tools/call 结果、未登录提示、通知 202、非 JSON 415、会话 id 分配与跨请求复用、未知会话 404、DELETE 后失效 |
 | 契约（`tests/RuoYi.ContractTests/McpClientToolSourceTests.cs`） | MCP 客户端回环：连接 → 列举 → 调用工具；未配置返回空；远端不可用降级为空工具集 |
 

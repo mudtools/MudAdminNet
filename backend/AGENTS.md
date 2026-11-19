@@ -17,7 +17,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 | 集成 | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库） |
 | 校验 | FluentValidation（用例级管道） |
 | 网关 | YARP 绞杀者分流（渐进迁移 Java 存量） |
-| AI | Microsoft Agent Framework（本地源码 `MafRepoRoot`）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2 + OpenAI 兼容端点 |
+| AI | Microsoft Agent Framework（本地源码 `MafRepoRoot`：Agent + Workflows）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2（服务端/客户端）+ OpenAI 兼容端点 |
 | 日志 | Serilog |
 
 ## 解决方案结构
