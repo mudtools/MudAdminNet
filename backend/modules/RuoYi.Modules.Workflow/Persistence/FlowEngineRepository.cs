@@ -5,7 +5,8 @@ namespace RuoYi.Modules.Workflow.Persistence;
 
 /// <summary>
 /// 流程引擎运行时仓储实现（对应源 warm-flow InsService/TaskService/UserService/HisTaskService 的 DAO 部分）。
-/// 引擎表不挂 del_flag 全局过滤器：所有读写显式过滤 del_flag（等价 warm-flow @TableLogic）。
+/// 引擎表实体继承 <see cref="LogicalDeleteEntity"/>，查询已由 del_flag 全局过滤器排除已删行；
+/// 这里的显式过滤用于条件更新（幂等关闭）与不依赖横切的稳定语义（等价 warm-flow @TableLogic）。
 /// </summary>
 public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
 {
@@ -47,12 +48,17 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         var taskIds = await fsql.Select<FlowTask>()
             .Where(a => idArray.Contains(a.InstanceId) && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync(a => a.Id, ct);
-        if (taskIds.Count > 0)
+        // 抄送权限行的 associated 指向 flow_his_task.id，必须一并清理，否则删除单据后残留孤儿行
+        var hisTaskIds = await fsql.Select<FlowHisTask>()
+            .Where(a => idArray.Contains(a.InstanceId) && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(a => a.Id, ct);
+        var associatedIds = taskIds.Concat(hisTaskIds).Distinct().ToArray();
+        if (associatedIds.Length > 0)
         {
             await fsql.Update<FlowUser>()
                 .Set(a => a.DelFlag, "1")
                 .Set(a => a.UpdateTime, now)
-                .Where(a => taskIds.Contains(a.Associated))
+                .Where(a => associatedIds.Contains(a.Associated))
                 .ExecuteAffrowsAsync(ct);
         }
 
@@ -60,6 +66,13 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .Set(a => a.DelFlag, "1")
             .Set(a => a.UpdateTime, now)
             .Where(a => idArray.Contains(a.InstanceId))
+            .ExecuteAffrowsAsync(ct);
+        // 等待行随实例一并取消：单据删除后不再有定时扫描噪音与永久重试
+        await fsql.Update<FlowEventWait>()
+            .Set(a => a.Status, WorkflowEventWaitStatus.CANCELLED)
+            .Set(a => a.NextTriggerAt, (DateTime?)null)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.InstanceId != null && idArray.Contains(a.InstanceId.Value))
             .ExecuteAffrowsAsync(ct);
         await fsql.Update<FlowHisTask>()
             .Set(a => a.DelFlag, "1")
@@ -133,6 +146,16 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .ExecuteAffrowsAsync(ct);
     }
 
+    public async Task<bool> CloseTaskAsync(long taskId, CancellationToken ct = default)
+    {
+        var affected = await fsql.Update<FlowTask>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => a.Id == taskId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
+        return affected > 0;
+    }
+
     public async Task<IReadOnlyList<FlowUser>> GetUsersAsync(IReadOnlyCollection<long> associatedIds,
         CancellationToken ct = default)
     {
@@ -180,13 +203,41 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         await fsql.Insert(hisTasks as List<FlowHisTask> ?? hisTasks.ToList()).ExecuteAffrowsAsync(ct);
     }
 
-    public async Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, CancellationToken ct = default)
-        => await fsql.Select<FlowHisTask>()
+    public async Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, string? excludeNodeCode = null,
+        CancellationToken ct = default)
+    {
+        var none = WorkflowSkipType.NONE;
+        var copy = WorkflowTaskStatus.COPY;
+        return await fsql.Select<FlowHisTask>()
             .Where(a => a.InstanceId == instanceId
                         && a.NodeType == WorkflowNodeType.BETWEEN
+                        // 协作留痕（转办/委派/加减签）与抄送留痕也写 flow_his_task，不能作为退回落点
+                        && a.SkipType != null
+                        && a.SkipType != none
+                        && a.FlowStatus != copy
+                        && (excludeNodeCode == null || a.NodeCode != excludeNodeCode)
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderByDescending(a => a.UpdateTime)
+            .OrderByDescending(a => a.Id)
             .FirstAsync(ct);
+    }
+
+    public async Task<IReadOnlySet<string>> GetVisitedNodeCodesAsync(long instanceId,
+        CancellationToken ct = default)
+    {
+        var none = WorkflowSkipType.NONE;
+        var copy = WorkflowTaskStatus.COPY;
+        var codes = await fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instanceId
+                        && a.NodeType == WorkflowNodeType.BETWEEN
+                        && a.SkipType != null
+                        && a.SkipType != none
+                        && a.FlowStatus != copy
+                        && a.NodeCode != null
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(a => a.NodeCode!, ct);
+        return codes.ToHashSet(StringComparer.Ordinal);
+    }
 
     public async Task<FlowHisTask?> GetHisTaskAsync(long hisTaskId, CancellationToken ct = default)
         => await fsql.Select<FlowHisTask>()
@@ -308,6 +359,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .Set(a => a.Status, wait.Status)
             .Set(a => a.NextTriggerAt, wait.NextTriggerAt)
             .Set(a => a.RepeatCount, wait.RepeatCount)
+            .Set(a => a.MaxRetryCount, wait.MaxRetryCount)
             .Set(a => a.RetryCount, wait.RetryCount)
             .Set(a => a.RetryAt, wait.RetryAt)
             .Set(a => a.Payload, wait.Payload)
@@ -320,6 +372,44 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .ExecuteAffrowsAsync(ct);
         return affected > 0;
     }
+
+    public async Task<bool> TryLockEventWaitAsync(long eventWaitId, string lockOwner, DateTime lockUntil,
+        CancellationToken ct = default)
+    {
+        var waiting = WorkflowEventWaitStatus.WAITING;
+        var retry = WorkflowEventWaitStatus.RETRY;
+        var running = WorkflowEventWaitStatus.RUNNING;
+        var affected = await fsql.Update<FlowEventWait>()
+            .Set(a => a.Status, running)
+            .Set(a => a.LockOwner, lockOwner)
+            .Set(a => a.LockUntil, lockUntil)
+            .Set(a => a.UpdateTime, DateTime.Now)
+            .Where(a => a.Id == eventWaitId
+                        && (a.DelFlag == null || a.DelFlag != "1")
+                        && (a.Status == waiting || a.Status == retry))
+            .ExecuteAffrowsAsync(ct);
+        return affected > 0;
+    }
+
+    public async Task<int> ReleaseExpiredEventLocksAsync(DateTime now, CancellationToken ct = default)
+    {
+        var running = WorkflowEventWaitStatus.RUNNING;
+        var waiting = WorkflowEventWaitStatus.WAITING;
+        return await fsql.Update<FlowEventWait>()
+            .Set(a => a.Status, waiting)
+            .Set(a => a.LockOwner, (string?)null)
+            .Set(a => a.LockUntil, (DateTime?)null)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => a.Status == running
+                        && a.LockUntil != null
+                        && a.LockUntil < now)
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<int> CountEventWaitsAsync(string status, CancellationToken ct = default)
+        => (int)await fsql.Select<FlowEventWait>()
+            .Where(a => a.Status == status && (a.DelFlag == null || a.DelFlag != "1"))
+            .CountAsync(ct);
 
     public async Task<FlowTask?> GetTaskByNodeAsync(long instanceId, string nodeCode, CancellationToken ct = default)
         => await fsql.Select<FlowTask>()

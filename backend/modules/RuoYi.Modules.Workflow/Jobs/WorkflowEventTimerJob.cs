@@ -10,8 +10,9 @@ namespace RuoYi.Modules.Workflow.Jobs;
 
 /// <summary>
 /// 流程定时事件扫描作业（flow_event_wait TIMER_CATCH 周期触发）：
-/// 由 JobWorker 的 <c>Scheduling:Jobs</c> 以固定间隔（默认 30s）调度，单节点执行；
-/// 多实例部署时可改用广播/分片（本作业按 status+next_trigger_at 抢占语义天然支持并发扫描）。
+/// 由 JobWorker 的 <c>Scheduling:Jobs</c> 以固定间隔（默认 30s）调度。
+/// 多实例可同时运行：每条到期行先按 status 条件更新抢占（lock_owner/lock_until），
+/// 抢占失败即跳过；租约过期由下一轮扫描回收，进程崩溃不会留下永久占用的行。
 /// </summary>
 [JobExecutor("workflowEventTimer", Group = "workflow", Description = "流程定时事件扫描（flow_event_wait TIMER_CATCH）")]
 public sealed class WorkflowEventTimerJob(

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Querying;
+using RuoYi.Application;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Persistence;
@@ -26,7 +27,7 @@ namespace RuoYi.Modules.Workflow.Tests;
 /// 引擎主链路集成测试（Sqlite 临时库 + 真实映射 + 审计 AOP，免装数据库）：
 /// 发起 → 条件网关分支 → 并行网关 → 会签（2 人）→ 汇合结束，断言实例状态、待办与办理留痕。
 /// </summary>
-public sealed class FlowEngineSqliteTests : IAsyncLifetime
+public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 {
     private const long DefinitionId = 1;
     private const long Initiator = 100;
@@ -58,6 +59,8 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         services.AddSingleton<IConfiguration>(configuration);
         services.AddRuoYiInfrastructure(configuration, [WorkflowModule.Assembly]);
         services.AddRuoYiWorkflowModule();
+        // 用例级校验与事务管道（与宿主同构：命令经 mediator 发送时具备事务边界）
+        services.AddRuoYiApplication();
         services.AddMediator(o =>
         {
             o.ServiceLifetime = ServiceLifetime.Scoped;
@@ -540,7 +543,8 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
-        var scanner = new ScanEventTimersCommandHandler(repository, engine);
+        var scanner = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ScanEventTimersCommand, int>>();
         var fired = await scanner.Handle(new ScanEventTimersCommand(50), default);
         Assert.Equal(1, fired);
 
@@ -802,7 +806,8 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         wait.RetryAt = DateTime.Now.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
-        var scanner = new ScanEventTimersCommandHandler(repository, engine);
+        var scanner = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ScanEventTimersCommand, int>>();
         Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
         var instance = await InstanceAsync(fsql, instanceId);
@@ -892,7 +897,8 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         wait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
-        var scanner = new ScanEventTimersCommandHandler(repository, engine);
+        var scanner = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ScanEventTimersCommand, int>>();
         Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
         var instance = await fsql.Select<FlowInstance>()
@@ -1250,7 +1256,8 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         // 定时到点 → 中断 review 待办，按边界节点跳到 escalate
         timerWait.NextTriggerAt = DateTime.Now.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(timerWait, default));
-        var scanner = new ScanEventTimersCommandHandler(repository, engine);
+        var scanner = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ScanEventTimersCommand, int>>();
         Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
         Assert.Empty(await fsql.Select<FlowTask>()

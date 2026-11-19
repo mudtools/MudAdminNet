@@ -20,7 +20,7 @@ public enum WorkflowCooperateMode
     /// <summary>票签-固定驳回人数（rejectCount=N）</summary>
     VoteSignRejectCount,
 
-    /// <summary>票签-表达式策略（spel/default 前缀）：本端暂不求值，按需人工干预</summary>
+    /// <summary>票签-表达式策略（spel/default 前缀）：按表达式求值判定是否结束</summary>
     Expression
 }
 
@@ -28,7 +28,8 @@ public enum WorkflowCooperateMode
 /// 会签/票签阈值判定（移植源 <c>TaskServiceImpl.cooperate</c> 的比例与人数公式）：
 /// 总人数 = 待办人数 + 已通过数 + 已驳回数；通过率 = (本次通过 + 已通过) / 总人数 × 100，
 /// 驳回率同理；达到阈值即"删除剩余办理人并继续流转"，未达阈值则只记录当前人并保留任务。
-/// 顺签（@sequence 后缀）与表达式策略未实现，见类注释中的裁剪说明。
+/// 表达式策略按 <c>spel@@表达式</c> 求值；顺签（@sequence 后缀）尚未实现，
+/// 由 <see cref="FlowDefinitionRules.Structure"/> 在保存/发布期显式拒绝，避免静默退化成或签。
 /// </summary>
 public static class WorkflowCooperate
 {

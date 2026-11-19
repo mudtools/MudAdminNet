@@ -42,6 +42,10 @@ public static class FlowDefinitionRules
             {
                 throw new DomainException(WorkflowMessages.MUST_SKIP);
             }
+            if (WorkflowCooperate.IsSequence(node.NodeRatio))
+            {
+                throw new DomainException($"[{node.NodeName ?? node.NodeCode}]{WorkflowMessages.SEQUENCE_UNSUPPORTED}");
+            }
 
             var betweenSet = new HashSet<string>(StringComparer.Ordinal);
             var gatewaySet = new HashSet<string>(StringComparer.Ordinal);
@@ -174,6 +178,107 @@ public static class FlowDefinitionRules
         {
             throw new DomainException($"[{flowName}]{WorkflowMessages.USELESS_SKIP}");
         }
+
+        EnsureParallelSplitOnly(nodes, skips, nodeTypeByCode);
+        EnsureExpressionsValid(nodes, skips);
+    }
+
+    /// <summary>
+    /// 并行/包容网关只支持"分裂后各自收敛到结束节点"：两条分支若在结束节点之前还有公共下游节点，
+    /// 引擎会为同一节点重复派办（静默多次审批），因此在保存/发布期直接拒绝。
+    /// </summary>
+    private static void EnsureParallelSplitOnly(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        IReadOnlyDictionary<string, int> nodeTypeByCode)
+    {
+        foreach (var gateway in nodes.Where(node =>
+                     node.NodeType is WorkflowNodeType.PARALLEL or WorkflowNodeType.INCLUSIVE))
+        {
+            var branches = skips
+                .Where(skip => skip.NowNodeCode == gateway.NodeCode && skip.SkipType == WorkflowSkipType.PASS)
+                .Select(skip => skip.NextNodeCode)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (branches.Count < 2)
+            {
+                continue;
+            }
+
+            var reachable = branches.Select(branch => ReachableFrom(skips, branch)).ToList();
+            for (var i = 0; i < reachable.Count; i++)
+            {
+                for (var j = i + 1; j < reachable.Count; j++)
+                {
+                    var converged = reachable[i].Intersect(reachable[j], StringComparer.Ordinal)
+                        .Any(code => nodeTypeByCode.GetValueOrDefault(code) != WorkflowNodeType.END);
+                    if (converged)
+                    {
+                        throw new DomainException(
+                            $"[{gateway.NodeName ?? gateway.NodeCode}]{WorkflowMessages.PARALLEL_JOIN_UNSUPPORTED}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>沿 PASS 跳转可达的节点编码集合（含起点，防环）</summary>
+    private static HashSet<string> ReachableFrom(IReadOnlyList<FlowSkip> skips, string startCode)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+        queue.Enqueue(startCode);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!result.Add(current))
+            {
+                continue;
+            }
+            foreach (var skip in skips.Where(item => item.NowNodeCode == current
+                                                     && item.SkipType == WorkflowSkipType.PASS))
+            {
+                queue.Enqueue(skip.NextNodeCode);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>跳转条件与票签表达式在保存期做语法试解析（不要求变量齐全），把运行期异常前移</summary>
+    private static void EnsureExpressionsValid(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+    {
+        foreach (var skip in skips)
+        {
+            if (string.IsNullOrWhiteSpace(skip.SkipCondition))
+            {
+                continue;
+            }
+            try
+            {
+                WorkflowCondition.Validate(skip.SkipCondition);
+            }
+            catch (DomainException ex)
+            {
+                throw new DomainException(
+                    $"跳转线[{skip.NowNodeCode}→{skip.NextNodeCode}]条件校验失败：{ex.Message}");
+            }
+        }
+
+        foreach (var node in nodes)
+        {
+            if (string.IsNullOrWhiteSpace(node.NodeRatio)
+                || WorkflowCooperate.Parse(node.NodeRatio) != WorkflowCooperateMode.Expression)
+            {
+                continue;
+            }
+            try
+            {
+                WorkflowCondition.ValidateExpression(WorkflowCooperate.ExtractExpression(node.NodeRatio));
+            }
+            catch (DomainException ex)
+            {
+                throw new DomainException(
+                    $"节点[{node.NodeName ?? node.NodeCode}]票签表达式校验失败：{ex.Message}");
+            }
+        }
     }
 
     /// <summary>
@@ -181,14 +286,7 @@ public static class FlowDefinitionRules
     /// 开始节点经 PASS 跳转到达的第一个节点。
     /// </summary>
     public static string ResolveApplyNodeCode(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
-    {
-        var start = nodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.START)
-                    ?? throw new DomainException(WorkflowMessages.LOST_APPLY_NODE);
-        var first = skips.FirstOrDefault(skip => skip.NowNodeCode == start.NodeCode
-                                                && skip.SkipType == WorkflowSkipType.PASS)
-                    ?? throw new DomainException(WorkflowMessages.LOST_APPLY_NODE);
-        return first.NextNodeCode;
-    }
+        => WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
 
     /// <summary>
     /// 发布前办理人检查（源 FlwDefinitionServiceImpl.publish）：中间节点（申请人节点除外）必须配置办理人。

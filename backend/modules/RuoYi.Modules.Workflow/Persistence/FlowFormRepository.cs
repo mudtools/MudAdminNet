@@ -5,7 +5,7 @@ namespace RuoYi.Modules.Workflow.Persistence;
 
 /// <summary>
 /// 流程表单仓储实现（对应源 FlowFormDao / FormServiceImpl）：
-/// 事务随工作单元传递，逻辑删除按 del_flag 过滤（warm-flow 表不参与全局过滤器）。
+/// 事务随工作单元传递；查询由 del_flag 全局过滤器排除已删行，写侧显式过滤用于稳定语义。
 /// </summary>
 public sealed class FlowFormRepository(IFreeSql fsql) : IFlowFormRepository
 {

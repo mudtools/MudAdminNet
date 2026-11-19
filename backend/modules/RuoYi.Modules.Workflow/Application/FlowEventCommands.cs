@@ -14,8 +14,14 @@ namespace RuoYi.Modules.Workflow.Application;
 public sealed record DeliverEventMessageCommand(string EventName, FlowEventMessageBo Body)
     : ICommand<int>, ITransactionalCommand;
 
-/// <summary>扫描到期定时事件（TIMER_CATCH/TIMER_BOUNDARY 唤醒实例 / TIMER_START 启动实例）；返回触发条数</summary>
-public sealed record ScanEventTimersCommand(int Limit) : ICommand<int>, ITransactionalCommand;
+/// <summary>
+/// 扫描到期定时事件（TIMER_CATCH/TIMER_BOUNDARY 唤醒实例 / TIMER_START 启动实例）；返回触发条数。
+/// 批处理不开事务：抢占与失败登记是单条原子更新，单行业务写入由 <see cref="FireDueEventCommand"/> 独立成事务。
+/// </summary>
+public sealed record ScanEventTimersCommand(int Limit) : ICommand<int>;
+
+/// <summary>触发单条已抢占的到期事件（独立事务：失败整行回滚，由扫描侧另起事务登记重试）</summary>
+public sealed record FireDueEventCommand(long EventWaitId, string LockOwner) : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>手动补发启动事件任务（对应源 POST /workflow/eventWait/trigger）；返回新建实例 id</summary>
 public sealed record TriggerTimerStartCommand(FlowTimerTriggerBo Body) : ICommand<long>, ITransactionalCommand;
@@ -25,12 +31,12 @@ public sealed record ReviveEventWaitCommand(long Id) : ICommand<bool>, ITransact
 
 /// <summary>
 /// 消息投递 Handler：
-/// ① 指定实例（实例 id 或已存在的业务 id）→ 逐条触发该实例上的消息等待行；
+/// ① 指定实例（实例 id 或已存在的业务 id）→ 逐条抢占并触发该实例上的消息等待行；
 /// ② 两者均未命中 → 视为消息启动：按事件名匹配 MESSAGE_START 订阅行，逐条新建实例
 /// （业务主键显式传入时只允许命中唯一订阅，避免同一业务重复起流程）。
 /// </summary>
 public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine,
-    ILogger<DeliverEventMessageCommandHandler> logger)
+    IMediator mediator, ILogger<DeliverEventMessageCommandHandler> logger)
     : ICommandHandler<DeliverEventMessageCommand, int>
 {
     public async ValueTask<int> Handle(DeliverEventMessageCommand command, CancellationToken ct)
@@ -54,7 +60,14 @@ public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repo
             var fired = 0;
             foreach (var wait in waits)
             {
-                if (await engine.FireEventAsync(wait.Id, command.Body.Payload, ct))
+                // 同一条等待行只允许一个投递方处理（多节点重复投递幂等）
+                if (!await repository.TryLockEventWaitAsync(wait.Id, EventWaitLock.Owner(),
+                        DateTime.Now.AddMinutes(EventWaitLock.LeaseMinutes), ct))
+                {
+                    continue;
+                }
+
+                if (await mediator.Send(new FireDueEventCommand(wait.Id, EventWaitLock.Owner()), ct))
                 {
                     fired++;
                 }
@@ -96,47 +109,121 @@ public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repo
 }
 
 /// <summary>
-/// 定时扫描 Handler：到期等待行逐条触发，单条失败记 RETRY 并写 last_error（不阻断整批）。
-/// TIMER_CATCH/TIMER_BOUNDARY 唤醒等待待办；TIMER_START 新建实例（申请节点自动通过）。
+/// 定时扫描 Handler：回收过期租约 → 取到期行 → 逐行抢占 → 独立事务触发。
+/// 单行失败只登记重试（超过上限置 DEAD），不阻断整批，也不会把半截写入提交到库里。
 /// </summary>
-public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine)
+public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository repository, IMediator mediator,
+    ILogger<ScanEventTimersCommandHandler> logger)
     : ICommandHandler<ScanEventTimersCommand, int>
 {
+    /// <summary>未显式配置 max_retry_count 时的默认重试上限</summary>
+    private const int DefaultMaxRetryCount = 5;
+
     public async ValueTask<int> Handle(ScanEventTimersCommand command, CancellationToken ct)
     {
         var limit = command.Limit is > 0 and <= 500 ? command.Limit : 50;
-        var waits = await repository.GetDueEventWaitsAsync(DateTime.Now, limit, ct);
+        var now = DateTime.Now;
+        var released = await repository.ReleaseExpiredEventLocksAsync(now, ct);
+        var waits = await repository.GetDueEventWaitsAsync(now, limit, ct);
         var fired = 0;
+        var failed = 0;
         foreach (var wait in waits)
         {
+            // 抢占成功才处理：多实例并发扫描同一条到期行时只有一方继续
+            if (!await repository.TryLockEventWaitAsync(wait.Id, EventWaitLock.Owner(),
+                    now.AddMinutes(EventWaitLock.LeaseMinutes), ct))
+            {
+                continue;
+            }
+
             try
             {
-                if (wait.Status == WorkflowEventWaitStatus.RETRY)
-                {
-                    // 重试行恢复为 WAITING 后交给引擎（引擎只处理 WAITING）
-                    wait.Status = WorkflowEventWaitStatus.WAITING;
-                    await repository.UpdateEventWaitAsync(wait, ct);
-                }
-
-                var triggered = wait.EventType == WorkflowEventType.TIMER_START
-                    ? await engine.TryStartFromWaitAsync(wait.Id, null, null, advanceWait: true, ct: ct) is not null
-                    : await engine.FireEventAsync(wait.Id, null, ct);
-
-                if (triggered)
+                if (await mediator.Send(new FireDueEventCommand(wait.Id, EventWaitLock.Owner()), ct))
                 {
                     fired++;
                 }
             }
             catch (Exception ex)
             {
-                wait.Status = WorkflowEventWaitStatus.RETRY;
-                wait.RetryCount = (wait.RetryCount ?? 0) + 1;
-                wait.LastError = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
-                wait.RetryAt = DateTime.Now.AddMinutes(5);
-                await repository.UpdateEventWaitAsync(wait, ct);
+                failed++;
+                await MarkFailureAsync(wait.Id, ex, ct);
             }
         }
+
+        if (waits.Count > 0 || released > 0 || failed > 0)
+        {
+            logger.LogInformation(
+                "定时事件扫描：候选={Candidate} 触发={Fired} 失败={Failed} 回收租约={Released} 重试堆积={RetryPending} 已死={Dead}",
+                waits.Count, fired, failed, released,
+                await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.RETRY, ct),
+                await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.DEAD, ct));
+        }
         return fired;
+    }
+
+    /// <summary>失败登记（独立于已回滚的业务事务）：累加重试次数，超过上限置 DEAD 并留档错误摘要</summary>
+    private async Task MarkFailureAsync(long eventWaitId, Exception exception, CancellationToken ct)
+    {
+        var wait = await repository.GetEventWaitAsync(eventWaitId, ct);
+        if (wait is null)
+        {
+            return;
+        }
+
+        wait.RetryCount = (wait.RetryCount ?? 0) + 1;
+        wait.LastError = exception.Message.Length > 500 ? exception.Message[..500] : exception.Message;
+        wait.LockOwner = null;
+        wait.LockUntil = null;
+        var maxRetry = wait.MaxRetryCount ?? DefaultMaxRetryCount;
+        if (wait.RetryCount >= maxRetry)
+        {
+            wait.Status = WorkflowEventWaitStatus.DEAD;
+            wait.NextTriggerAt = null;
+            wait.RetryAt = null;
+            logger.LogError(exception,
+                "定时事件重试超上限置为已死：waitId={WaitId} eventType={EventType} retryCount={RetryCount}",
+                wait.Id, wait.EventType, wait.RetryCount);
+        }
+        else
+        {
+            wait.Status = WorkflowEventWaitStatus.RETRY;
+            wait.RetryAt = DateTime.Now.AddMinutes(5);
+            logger.LogWarning(exception,
+                "定时事件处理失败待重试：waitId={WaitId} eventType={EventType} retryCount={RetryCount}",
+                wait.Id, wait.EventType, wait.RetryCount);
+        }
+        await repository.UpdateEventWaitAsync(wait, ct);
+    }
+}
+
+/// <summary>触发单条已抢占的等待行 Handler（持锁校验 → 调引擎 → 成功后清零重试计数）</summary>
+public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine)
+    : ICommandHandler<FireDueEventCommand, bool>
+{
+    public async ValueTask<bool> Handle(FireDueEventCommand command, CancellationToken ct)
+    {
+        var wait = await repository.GetEventWaitAsync(command.EventWaitId, ct)
+                   ?? throw new DomainException("事件等待记录不存在!");
+        if (wait.Status != WorkflowEventWaitStatus.RUNNING || wait.LockOwner != command.LockOwner)
+        {
+            // 租约已被回收或被其它节点接管：本次不再处理，等待下一轮
+            return false;
+        }
+
+        var triggered = wait.EventType == WorkflowEventType.TIMER_START
+            ? await engine.TryStartFromWaitAsync(wait.Id, null, null, advanceWait: true, ct: ct) is not null
+            : await engine.FireEventAsync(wait.Id, null, ct);
+
+        if (triggered && wait.RetryCount is > 0)
+        {
+            var fresh = await repository.GetEventWaitAsync(wait.Id, ct);
+            if (fresh is not null)
+            {
+                fresh.RetryCount = 0;
+                await repository.UpdateEventWaitAsync(fresh, ct);
+            }
+        }
+        return triggered;
     }
 }
 
@@ -163,4 +250,22 @@ public sealed class ReviveEventWaitCommandHandler(WarmFlowEngine engine)
 {
     public async ValueTask<bool> Handle(ReviveEventWaitCommand command, CancellationToken ct)
         => await engine.ReviveEventAsync(command.Id, ct);
+}
+
+/// <summary>等待行抢占标识（机器名:进程号，长度受 lock_owner 列限制）</summary>
+internal static class EventWaitLock
+{
+    /// <summary>抢占租约时长（分钟）：进程崩溃后由扫描侧回收</summary>
+    public const int LeaseMinutes = 5;
+
+    private static readonly string OwnerText = BuildOwner();
+
+    /// <summary>当前进程的抢占标识</summary>
+    public static string Owner() => OwnerText;
+
+    private static string BuildOwner()
+    {
+        var text = $"{Environment.MachineName}:{Environment.ProcessId}";
+        return text.Length > 64 ? text[..64] : text;
+    }
 }

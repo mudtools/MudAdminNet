@@ -29,7 +29,10 @@ public static class WorkflowVariables
         }
     }
 
-    /// <summary>合并变量并序列化（源 MapUtil.mergeAll(instance.variableMap, flowParams.variable)）</summary>
+    /// <summary>
+    /// 合并变量并序列化（源 MapUtil.mergeAll(instance.variableMap, flowParams.variable)）。
+    /// 键按大小写不敏感覆盖：先移除既有同义键再写入，避免 json 中同时存在 initiator 与 INITIATOR。
+    /// </summary>
     public static string Merge(string? existingJson, IReadOnlyDictionary<string, object?>? variables)
     {
         var merged = Parse(existingJson);
@@ -37,6 +40,12 @@ public static class WorkflowVariables
         {
             foreach (var (key, value) in variables)
             {
+                var existingKey = merged.Select(item => item.Key)
+                    .FirstOrDefault(item => string.Equals(item, key, StringComparison.OrdinalIgnoreCase));
+                if (existingKey is not null && existingKey != key)
+                {
+                    merged.Remove(existingKey);
+                }
                 merged[key] = value is null ? null : JsonSerializer.SerializeToNode(value, WriteOptions);
             }
         }
@@ -55,6 +64,34 @@ public static class WorkflowVariables
             json[key] = value is null ? null : JsonSerializer.SerializeToNode(value, WriteOptions);
         }
         return json.ToJsonString(WriteOptions);
+    }
+
+    /// <summary>
+    /// 复制为大小写不敏感的变量字典：与 <see cref="ToMap"/> 同口径，
+    /// 避免调用方传入 initiator 与引擎写入 INITIATOR 形成双键。
+    /// </summary>
+    public static Dictionary<string, object?> CopyMap(IReadOnlyDictionary<string, object?>? variables)
+    {
+        var map = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        if (variables is null)
+        {
+            return map;
+        }
+        foreach (var (key, value) in variables)
+        {
+            map[key] = value;
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// 写入引擎内置变量：先删除同名键（大小写不敏感，调用方可能写成 INITIATOR），
+    /// 再按标准名写入，保证 json 里只出现一个键且取值来自引擎。
+    /// </summary>
+    public static void SetBuiltIn(IDictionary<string, object?> variables, string key, object? value)
+    {
+        variables.Remove(key);
+        variables[key] = value;
     }
 
     /// <summary>变量转换为求值字典（json 值拍平为 string/decimal/bool，供条件表达式使用）</summary>

@@ -10,7 +10,7 @@ namespace RuoYi.Modules.Workflow.ReadModels;
 /// <summary>
 /// 待办任务分页 Handler（对应源 FlwTaskMapper.getListRunTask）：
 /// 任务 + 定义 + 实例 + 业务扩展 四表左连（不 join flow_user，避免一人多角色导致的重复行）；
-/// "我的待办"先按 flow_user(1/2/3) 解析任务 id 集合，再叠加实例 waiting 过滤。
+/// "我的待办"先按 flow_user(1/2/3) 解析任务 id 集合；实例处于运行态（含退回 back）才出待办。
 /// </summary>
 public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetFlowTaskWaitPageQuery, PageResult<FlowTaskVo>>
@@ -30,9 +30,13 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
             var userId = currentUser.UserId?.ToString();
             var taskIds = await LoadMyTaskIdsAsync(fsql, userId, ct);
             select = select.Where((t, d, i, biz) => taskIds.Contains(t.Id));
-            var waiting = WorkflowStatus.WAITING;
-            select = select.Where((t, d, i, biz) => i.FlowStatus == waiting);
         }
+
+        // 运行态是公共条件（"全部待办"同样只应看到运行中的流程）：
+        // 退回(back)实例上重新生成的待办必须可见，否则申请人无法重新提交；
+        // 已结束实例（finish/invalid/termination）即便残留任务行也不应出现。
+        var running = WorkflowStatus.Running;
+        select = select.Where((t, d, i, biz) => running.Contains(i.FlowStatus));
 
         select = ApplyFilters(select, filter);
 
@@ -108,7 +112,10 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
         return select;
     }
 
-    /// <summary>我的待办任务 id（flow_user.type ∈ 1审批人/2转办人/3委托人）</summary>
+    /// <summary>
+    /// 我的待办任务 id（flow_user.type ∈ 1审批人/2转办人/3委托人）。
+    /// 已删行由 del_flag 全局过滤器排除（FlowUser 继承 LogicalDeleteEntity），此处不再重复拼条件。
+    /// </summary>
     internal static async Task<long[]> LoadMyTaskIdsAsync(IFreeSql fsql, string? userId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(userId))
@@ -654,8 +661,16 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
             .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
+        // 只取"审批类"留痕：协作留痕（skip_type=NONE）与抄送留痕（flow_status=copy）不代表节点已办理
+        var noneSkip = WorkflowSkipType.NONE;
+        var copyStatus = WorkflowTaskStatus.COPY;
         var hisCodes = (await fsql.Select<FlowHisTask>()
-                .Where(a => a.InstanceId == task.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+                .Where(a => a.InstanceId == task.InstanceId
+                            && a.NodeType == WorkflowNodeType.BETWEEN
+                            && a.SkipType != null
+                            && a.SkipType != noneSkip
+                            && a.FlowStatus != copyStatus
+                            && (a.DelFlag == null || a.DelFlag != "1"))
                 .ToListAsync(ct))
             .Select(his => his.NodeCode ?? string.Empty)
             .ToHashSet(StringComparer.Ordinal);

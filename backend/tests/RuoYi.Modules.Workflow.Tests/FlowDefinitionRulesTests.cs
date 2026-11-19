@@ -305,6 +305,107 @@ public class FlowDefinitionRulesTests
     }
 
     [Fact]
+    public void 结构校验_并行分支汇聚到中间节点应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.PARALLEL, "par", "并行网关"),
+            Node(WorkflowNodeType.BETWEEN, "a", "审批A", "101"),
+            Node(WorkflowNodeType.BETWEEN, "b", "审批B", "102"),
+            Node(WorkflowNodeType.BETWEEN, "join", "汇合审批", "103"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "par"), Skip("par", "a"), Skip("par", "b"),
+            Skip("a", "join"), Skip("b", "join"), Skip("join", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("只能各自收敛到结束节点", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_并行分支各自收敛到结束节点应通过()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.PARALLEL, "par", "并行网关"),
+            Node(WorkflowNodeType.BETWEEN, "a", "审批A", "101"),
+            Node(WorkflowNodeType.BETWEEN, "b", "审批B", "102"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "par"), Skip("par", "a"), Skip("par", "b"),
+            Skip("a", "end"), Skip("b", "end")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+    }
+
+    [Fact]
+    public void 结构校验_顺签配置应在保存期拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人"),
+            new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "audit", NodeName = "顺签审批", PermissionFlag = "101,102", NodeRatio = "100@sequence" },
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"), Skip("apply", "audit"), Skip("audit", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("顺签", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_不支持的条件表达式应在保存期拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.SERIAL, "gw", "网关"),
+            Node(WorkflowNodeType.BETWEEN, "audit", "审批", "101"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "gw"),
+            Skip("gw", "audit", condition: "#a?.b > 1"),
+            Skip("audit", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("条件校验失败", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_票签表达式语法错误应在保存期拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人"),
+            new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "audit", NodeName = "票签审批", PermissionFlag = "101,102", NodeRatio = "spel@@#passNum >" },
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"), Skip("apply", "audit"), Skip("audit", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("票签表达式校验失败", ex.Message);
+    }
+
+    [Fact]
     public void 版本计算_空历史应为初始版本()
         => Assert.Equal("1", FlowDefinitionRules.NextVersion([]));
 

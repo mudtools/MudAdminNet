@@ -40,6 +40,12 @@ public interface IFlowEngineRepository
     /// <summary>逻辑删除待办任务</summary>
     Task<int> DeleteTasksAsync(IReadOnlyCollection<long> taskIds, CancellationToken ct = default);
 
+    /// <summary>
+    /// 条件关闭单条待办（仅影响 1 行时返回 true）：并发办理时后到者拿到 false，
+    /// 由引擎转成"任务已被他人办理"的业务异常，避免重复审批。
+    /// </summary>
+    Task<bool> CloseTaskAsync(long taskId, CancellationToken ct = default);
+
     /// <summary>按关联 id（任务/历史任务）加载办理人</summary>
     Task<IReadOnlyList<FlowUser>> GetUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default);
 
@@ -52,8 +58,16 @@ public interface IFlowEngineRepository
     /// <summary>新增历史任务（办理留痕）</summary>
     Task AddHisTasksAsync(IReadOnlyList<FlowHisTask> hisTasks, CancellationToken ct = default);
 
-    /// <summary>实例最近一条中间节点历史任务（退回时定位上一节点办理人）</summary>
-    Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, CancellationToken ct = default);
+    /// <summary>
+    /// 实例最近一条"审批类"中间节点历史任务（退回时定位上一节点办理人）：
+    /// 排除协作留痕（skip_type=NONE）与抄送留痕（flow_status=copy），并排除指定节点（通常是当前节点），
+    /// 避免退回落点命中抄送/协作记录而退回自己。
+    /// </summary>
+    Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, string? excludeNodeCode = null,
+        CancellationToken ct = default);
+
+    /// <summary>实例已办理过的中间节点编码（退回目标白名单：只能退回到办理过的节点）</summary>
+    Task<IReadOnlySet<string>> GetVisitedNodeCodesAsync(long instanceId, CancellationToken ct = default);
 
     /// <summary>按主键加载历史任务（已办表单回显 execute/hisLoad）</summary>
     Task<FlowHisTask?> GetHisTaskAsync(long hisTaskId, CancellationToken ct = default);
@@ -94,6 +108,19 @@ public interface IFlowEngineRepository
 
     /// <summary>更新等待行（状态/触发时间/载荷/错误摘要）</summary>
     Task<bool> UpdateEventWaitAsync(FlowEventWait wait, CancellationToken ct = default);
+
+    /// <summary>
+    /// 抢占等待行（status ∈ WAITING/RETRY → RUNNING，写入 lock_owner/lock_until）：
+    /// 影响 1 行即抢占成功，多实例同时扫描同一条到期行时只有一方能继续处理。
+    /// </summary>
+    Task<bool> TryLockEventWaitAsync(long eventWaitId, string lockOwner, DateTime lockUntil,
+        CancellationToken ct = default);
+
+    /// <summary>回收租约过期的 RUNNING 行（进程崩溃自愈），重置为 WAITING 并清理锁字段</summary>
+    Task<int> ReleaseExpiredEventLocksAsync(DateTime now, CancellationToken ct = default);
+
+    /// <summary>按状态统计等待行（扫描日志的堆积观测）</summary>
+    Task<int> CountEventWaitsAsync(string status, CancellationToken ct = default);
 
     /// <summary>实例下指定节点的待办任务（事件唤醒时定位）</summary>
     Task<FlowTask?> GetTaskByNodeAsync(long instanceId, string nodeCode, CancellationToken ct = default);

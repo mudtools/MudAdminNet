@@ -1,3 +1,4 @@
+using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
@@ -100,6 +101,47 @@ public class WorkflowConditionTests
     {
         var ex = Assert.Throws<DomainException>(() => WorkflowCondition.Evaluate("eq@@leaveType", Variables()));
         Assert.Contains("变量|值", ex.Message);
+    }
+
+    [Fact]
+    public void 逻辑或应短路_左侧为真时不求值右侧()
+    {
+        // 右侧的 Bean 未注册：短路生效时不应抛异常（与 SpEL 语义对齐）
+        Assert.True(WorkflowCondition.EvaluateExpression(
+            "#approved == true || #{@missing.eval()}", Variables(), new WorkflowSpelBeanResolver([])));
+    }
+
+    [Fact]
+    public void 逻辑与应短路_左侧为假时不求值右侧()
+    {
+        Assert.False(WorkflowCondition.EvaluateExpression(
+            "#approved == false && #{@missing.eval()}", Variables(), new WorkflowSpelBeanResolver([])));
+    }
+
+    [Fact]
+    public void 右侧真正需要求值时仍应报错()
+    {
+        var ex = Assert.Throws<DomainException>(() => WorkflowCondition.EvaluateExpression(
+            "#approved == false || #{@missing.eval()}", Variables(), new WorkflowSpelBeanResolver([])));
+        Assert.Contains("未注册", ex.Message);
+    }
+
+    [Fact]
+    public void 保存期校验_不支持的语法应拒绝()
+    {
+        var ex = Assert.Throws<DomainException>(() => WorkflowCondition.ValidateExpression("#a?.b > 1"));
+        Assert.Contains("无法识别", ex.Message);
+
+        var trailing = Assert.Throws<DomainException>(() => WorkflowCondition.ValidateExpression("#a > 1 2"));
+        Assert.Contains("多余内容", trailing.Message);
+    }
+
+    [Fact]
+    public void 保存期校验_合法语法与Bean调用应通过()
+    {
+        WorkflowCondition.Validate("le@@leaveDays|2");
+        WorkflowCondition.Validate("spel@@#{@rule.pass(#passNum, #todoNum)} && #allNum >= 3");
+        WorkflowCondition.ValidateExpression("(#a > 1 || #b == 'x') && !#c");
     }
 }
 

@@ -33,6 +33,14 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(IFlowDefinitionReposito
             // 更新场景（源 MyBatis-Plus 非空更新语义）：版本/发布态/激活态/引擎配置不由设计器覆盖
             var existing = await repository.GetAsync(definition.Id, ct)
                            ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+
+            // 引擎办理时读活定义的节点/跳转：已产生实例的版本若被原地改写，运行中流程的路径会随之变化，
+            // 因此禁止原地编辑，要求复制为新版本（CopyFlowDefinitionCommand）。
+            if (await repository.HasInstanceAsync(definition.Id, ct))
+            {
+                throw new DomainException(WorkflowMessages.DEFINITION_IN_USE);
+            }
+
             definition.Version = existing.Version;
             definition.IsPublish = existing.IsPublish;
             definition.ActivityStatus = existing.ActivityStatus;

@@ -99,6 +99,54 @@ public static class WorkflowCondition
         return ParseValue(text, variables, beans);
     }
 
+    /// <summary>
+    /// 保存期语法校验（不要求变量存在，只校验是否落在受支持语法子集内）：
+    /// 条件 DSL 的 <c>类型@@变量|值</c> 形态、spel/snel/default 与纯布尔表达式的词法与语法。
+    /// 校验失败抛 <see cref="DomainException"/>，由设计器保存直接反馈给配置人。
+    /// </summary>
+    public static void Validate(string? condition)
+    {
+        if (string.IsNullOrWhiteSpace(condition))
+        {
+            return;
+        }
+
+        var text = condition.Trim();
+        var separator = text.IndexOf("@@", StringComparison.Ordinal);
+        if (separator < 0)
+        {
+            ValidateExpression(text);
+            return;
+        }
+
+        var type = text[..separator].Trim();
+        var body = text[(separator + 2)..].Trim();
+        switch (type.ToLowerInvariant())
+        {
+            case "eq" or "ne" or "like" or "notlike" or "gt" or "ge" or "lt" or "le":
+                if (!body.Contains('|', StringComparison.Ordinal))
+                {
+                    throw new DomainException($"条件表达式格式应为[变量|值]，实际为[{body}]");
+                }
+                return;
+            case "spel" or "snel" or "default":
+                ValidateExpression(body);
+                return;
+            default:
+                throw new DomainException($"不支持的条件表达式类型[{type}]");
+        }
+    }
+
+    /// <summary>校验布尔表达式语法（无变量上下文，Bean 与比较只做语法解析不做求值）</summary>
+    public static void ValidateExpression(string? expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression))
+        {
+            return;
+        }
+        _ = new ExpressionParser(Unwrap(expression.Trim()), null, null, validateOnly: true).Parse();
+    }
+
     /// <summary>剥离 ${...} / #{...} 包裹（源端 default 策略即 ${flag == 5} 形式）</summary>
     public static string Unwrap(string expression)
     {
@@ -289,26 +337,35 @@ public static class WorkflowCondition
 
     private static object? ParseValue(string expression, IReadOnlyDictionary<string, object?>? variables,
         IWorkflowSpelBeanResolver? beans)
-        => new ExpressionParser(expression, variables, beans).ParseOr().Raw;
+        => new ExpressionParser(expression, variables, beans).Parse().Raw;
 
     /// <summary>
     /// 基础表达式解析（spel/snel/default 前缀、票签表达式、办理人/监听器 Bean 调用的兜底实现）。
     /// 支持：== != &gt; &gt;= &lt; &lt;= &amp;&amp; || ! 括号、变量（#v/$v/裸标识符）、
     /// 数字/字符串/布尔/null 字面量，以及 <c>@bean.method(args)</c>（源 SpEL BeanResolver）。
+    /// <c>||</c> / <c>&amp;&amp;</c> 与 SpEL 一致采用短路求值：左侧已决定结果时右侧只做语法解析不求值。
     /// </summary>
-    private struct ExpressionParser
+    private struct ExpressionParser(string expression, IReadOnlyDictionary<string, object?>? variables,
+        IWorkflowSpelBeanResolver? beans, bool validateOnly = false)
     {
-        private readonly List<Token> _tokens;
-        private readonly IReadOnlyDictionary<string, object?>? _variables;
-        private readonly IWorkflowSpelBeanResolver? _beans;
-        private int _position;
+        private readonly List<Token> _tokens = Tokenize(expression);
+        private readonly IReadOnlyDictionary<string, object?>? _variables = variables;
+        private readonly IWorkflowSpelBeanResolver? _beans = beans;
+        private readonly bool _validateOnly = validateOnly;
+        private int _position = 0;
 
-        public ExpressionParser(string expression, IReadOnlyDictionary<string, object?>? variables,
-            IWorkflowSpelBeanResolver? beans)
+        /// <summary>当前是否处于"只校验语法、不求值"的上下文（保存期校验或短路右侧）</summary>
+        private bool Suppressed { get; set; } = validateOnly;
+
+        /// <summary>解析整条表达式并要求消费完全部词法单元</summary>
+        public Value Parse()
         {
-            _tokens = Tokenize(expression);
-            _variables = variables;
-            _beans = beans;
+            var value = ParseOr();
+            if (Current.Kind != TokenKind.End)
+            {
+                throw new DomainException($"条件表达式存在多余内容[{Current.Text}]");
+            }
+            return value;
         }
 
         public Value ParseOr()
@@ -316,30 +373,50 @@ public static class WorkflowCondition
             var left = ParseAnd();
             while (Match(TokenKind.Or))
             {
-                var right = ParseAnd();
-                left = new Value(left.AsBool() || right.AsBool());
+                var determined = left.AsBool();
+                var right = ParseAnd(suppressEvaluation: determined);
+                left = new Value(determined || right.AsBool());
             }
             return left;
         }
 
-        private Value ParseAnd()
+        private Value ParseAnd(bool suppressEvaluation = false)
         {
-            var left = ParseUnary();
-            while (Match(TokenKind.And))
+            var previous = Suppressed;
+            Suppressed = previous || suppressEvaluation;
+            try
             {
-                var right = ParseUnary();
-                left = new Value(left.AsBool() && right.AsBool());
+                var left = ParseUnary();
+                while (Match(TokenKind.And))
+                {
+                    var determined = !left.AsBool();
+                    var right = ParseUnary(determined);
+                    left = new Value(left.AsBool() && right.AsBool());
+                }
+                return left;
             }
-            return left;
+            finally
+            {
+                Suppressed = previous;
+            }
         }
 
-        private Value ParseUnary()
+        private Value ParseUnary(bool suppressEvaluation = false)
         {
-            if (Match(TokenKind.Not))
+            var previous = Suppressed;
+            Suppressed = previous || suppressEvaluation;
+            try
             {
-                return new Value(!ParseUnary().AsBool());
+                if (Match(TokenKind.Not))
+                {
+                    return new Value(!ParseUnary().AsBool());
+                }
+                return ParseComparison();
             }
-            return ParseComparison();
+            finally
+            {
+                Suppressed = previous;
+            }
         }
 
         private Value ParseComparison()
@@ -382,6 +459,10 @@ public static class WorkflowCondition
         /// <summary>解析表达式内的 #{...}/ ${...} 段落（对应源 SpEL TemplateParserContext）</summary>
         private object? EvaluateTemplateToken(string token)
         {
+            if (Suppressed)
+            {
+                return null;
+            }
             var prefix = token[0];
             var inner = token[1..].Trim();
             return prefix == '$'
@@ -405,14 +486,8 @@ public static class WorkflowCondition
             var dot = body.IndexOf('.');
             var beanName = dot < 0 ? body : body[..dot];
             var methodName = dot < 0 ? null : body[(dot + 1)..];
-            if (_beans is null)
-            {
-                throw new DomainException($"未配置 SpEL Bean 解析器，无法求值[{text}]");
-            }
 
-            var bean = _beans.Resolve(beanName)
-                       ?? throw new DomainException($"SpEL Bean[{beanName}]未注册");
-
+            // 参数表始终消费掉（保存期校验也要走完语法），但不求值
             var arguments = new List<object?>();
             if (methodName is not null && Match(TokenKind.LeftParen))
             {
@@ -426,6 +501,18 @@ public static class WorkflowCondition
                     Expect(TokenKind.RightParen);
                 }
             }
+
+            if (Suppressed)
+            {
+                return null;
+            }
+            if (_beans is null)
+            {
+                throw new DomainException($"未配置 SpEL Bean 解析器，无法求值[{text}]");
+            }
+
+            var bean = _beans.Resolve(beanName)
+                       ?? throw new DomainException($"SpEL Bean[{beanName}]未注册");
 
             return methodName is null
                 ? bean
@@ -442,7 +529,7 @@ public static class WorkflowCondition
             return null;
         }
 
-        private static bool Compare(TokenKind op, Value left, Value right)
+        private bool Compare(TokenKind op, Value left, Value right)
         {
             if (op is TokenKind.Equal or TokenKind.NotEqual)
             {
@@ -452,6 +539,10 @@ public static class WorkflowCondition
 
             if (!TryNumber(left.Raw, out var leftNumber) || !TryNumber(right.Raw, out var rightNumber))
             {
+                if (Suppressed)
+                {
+                    return false;
+                }
                 throw new DomainException("条件表达式的数值比较两侧必须为数字");
             }
 

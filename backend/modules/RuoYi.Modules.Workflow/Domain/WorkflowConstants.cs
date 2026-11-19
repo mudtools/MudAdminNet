@@ -250,4 +250,26 @@ public static class WorkflowMessages
 
     /// <summary>缺少申请人节点</summary>
     public const string LOST_APPLY_NODE = "流程定义缺少申请人节点，请检查流程定义配置";
+
+    /// <summary>待办已被他人办理（并发关闭的失败语义）</summary>
+    public const string TASK_ALREADY_DONE = "任务已被他人办理，请刷新后重试";
+
+    /// <summary>任意跳转目标不在白名单内</summary>
+    public const string TARGET_NODE_NOT_ALLOWED = "目标节点不在当前节点的可跳转范围内";
+
+    /// <summary>退回目标不是已办理过的节点</summary>
+    public const string BACK_TARGET_NOT_ALLOWED = "只能退回到已经办理过的节点";
+
+    /// <summary>定义已被实例使用，需复制为新版本</summary>
+    public const string DEFINITION_IN_USE = "该版本已被流程实例使用，请复制为新版本后修改";
+
+    /// <summary>并行/包容分支汇聚到非结束节点</summary>
+    public const string PARALLEL_JOIN_UNSUPPORTED =
+        "并行/包容网关的分支只能各自收敛到结束节点，不能汇聚到中间节点；如需统一审批请改为串行网关";
+
+    /// <summary>流程已结束不可再操作</summary>
+    public const string INSTANCE_FINISHED = "流程已结束，不可再操作";
+
+    /// <summary>顺签配置不支持</summary>
+    public const string SEQUENCE_UNSUPPORTED = "暂不支持顺签(@sequence)配置，请改用或签/会签/票签";
 }
