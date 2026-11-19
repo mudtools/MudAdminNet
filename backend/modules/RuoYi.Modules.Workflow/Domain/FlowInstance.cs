@@ -3,6 +3,7 @@ namespace RuoYi.Modules.Workflow.Domain;
 /// <summary>
 /// 流程实例（flow_instance，warm-flow 核心表）。
 /// flow_status 取 <see cref="WorkflowStatus"/>；def_json 为启动时的定义快照（引擎按快照流转，不受定义后续修改影响）。
+/// 表无 create_dept 列，故继承 <see cref="WarmFlowEntity"/>。
 /// </summary>
 public class FlowInstance : LogicalDeleteEntity
 {

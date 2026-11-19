@@ -224,7 +224,8 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
                         && ((a.Status == WorkflowEventWaitStatus.WAITING
                              && (a.EventType == WorkflowEventType.TIMER_CATCH
                                  || a.EventType == WorkflowEventType.TIMER_START
-                                 || a.EventType == WorkflowEventType.TIMER_BOUNDARY)
+                                 || a.EventType == WorkflowEventType.TIMER_BOUNDARY
+                                 || a.EventType == WorkflowEventType.TIMER_TASK)
                              && a.NextTriggerAt != null
                              && a.NextTriggerAt <= now)
                             // 失败重试：pending 的 RETRY 行到点后重新参与扫描
@@ -293,7 +294,9 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .Where(a => a.AttachedTaskId != null
                         && idArray.Contains(a.AttachedTaskId.Value)
                         && (a.EventType == WorkflowEventType.TIMER_BOUNDARY
-                            || a.EventType == WorkflowEventType.MESSAGE_BOUNDARY)
+                            || a.EventType == WorkflowEventType.MESSAGE_BOUNDARY
+                            // 任务超时随待办关闭一并取消（含自动审批时自身触发路径）
+                            || a.EventType == WorkflowEventType.TIMER_TASK)
                         && a.Status == WorkflowEventWaitStatus.WAITING
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);

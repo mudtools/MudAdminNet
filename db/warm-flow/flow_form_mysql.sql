@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS `flow_form`
     `create_time`  datetime              DEFAULT NULL COMMENT '创建时间',
     `update_by`    bigint(20)            DEFAULT NULL COMMENT '更新人',
     `update_time`  datetime              DEFAULT NULL COMMENT '更新时间',
+    `create_dept`  bigint(20)            DEFAULT NULL COMMENT '创建部门',
     `del_flag`     char(1)                DEFAULT '0' COMMENT '删除标志（0存在 1删除）',
     PRIMARY KEY (`id`) USING BTREE,
     KEY `idx_flow_form_code` (`form_code`),

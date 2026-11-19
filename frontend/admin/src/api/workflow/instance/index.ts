@@ -39,7 +39,7 @@ export function pageByFinish(params?: PageQuery) {
  */
 export function deleteByBusinessIds(businessIds: IDS) {
   return alovaInstance.deleteWithMsg<void>(
-    `/workflow/instance/deleteByBusinessIds${businessIds}`,
+    `/workflow/instance/deleteByBusinessIds/${businessIds}`,
   );
 }
 

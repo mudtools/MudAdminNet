@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Api.Contracts.Querying;
@@ -89,11 +89,11 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     public async Task<R<IReadOnlyList<WorkflowTaskUserVo>>> CurrentTaskAllUser(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetCurrentTaskUsersQuery(taskId), ct));
 
-    /// <summary>发起流程（POST /workflow/task/startWorkFlow；返回实例 id）</summary>
+    /// <summary>发起流程（POST /workflow/task/startWorkFlow；返回实例 id 与申请节点待办 id）</summary>
     [HttpPost("startWorkFlow")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
-    public async Task<R<long>> StartWorkFlow([FromBody] FlowStartBo body, CancellationToken ct)
+    public async Task<R<FlowStartVo>> StartWorkFlow([FromBody] FlowStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartFlowCommand(body), ct));
 
     /// <summary>办理任务（POST /workflow/task/completeTask：通过/退回/任意跳转）</summary>
@@ -122,12 +122,13 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
         return R.Ok(await mediator.Send(new GetNextNodeListQuery(taskId, body.Variables), ct));
     }
 
-    /// <summary>任务协作操作（POST /workflow/task/taskOperation/{taskId}：转办/委派/加签/减签）</summary>
-    [HttpPost("taskOperation/{taskId:long}")]
+    /// <summary>任务协作操作（POST /workflow/task/taskOperation/{taskOperation}：delegateTask/transferTask/addSignature/reductionSignature）</summary>
+    [HttpPost("taskOperation/{taskOperation}")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
-    public async Task<R<bool>> TaskOperation(long taskId, [FromBody] FlowTaskOperationBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskId, body), ct));
+    public async Task<R<bool>> TaskOperation(string taskOperation, [FromBody] FlowTaskOperationBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskOperation, body), ct));
 
     /// <summary>驳回到申请人（POST /workflow/task/backProcess）</summary>
     [HttpPost("backProcess")]

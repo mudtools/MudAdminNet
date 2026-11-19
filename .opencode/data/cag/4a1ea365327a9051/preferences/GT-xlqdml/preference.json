@@ -1,0 +1,50 @@
+[
+  {
+    "id": "e973c253b7b241b48a2f13d80af4b6d4",
+    "userID": "GT-xlqdml",
+    "domainID": "GT-xlqdml",
+    "type": "Language preference",
+    "content": "Uses Chinese for interaction while keeping English technical terms and identifiers such as LogicalDeleteEntity and dotnet10.",
+    "remark": "new",
+    "namespace": "DevMate",
+    "createTime": "2026-11-19T04:23:19.085Z",
+    "updateTime": "2026-11-19T04:23:19.085Z",
+    "isDeleted": false
+  },
+  {
+    "id": "f496c08b15c64dd38a2d54ecd84dc7f5",
+    "userID": "GT-xlqdml",
+    "domainID": "GT-xlqdml",
+    "type": "Naming convention",
+    "content": "Prefers unified semantic English entity naming, specifically LogicalDeleteEntity, for logical-delete entities.",
+    "remark": "new",
+    "namespace": "DevMate",
+    "createTime": "2026-11-19T04:23:19.104Z",
+    "updateTime": "2026-11-19T04:23:19.104Z",
+    "isDeleted": false
+  },
+  {
+    "id": "f03ef5c8e9664d0bb7350ee68f63144c",
+    "userID": "GT-xlqdml",
+    "domainID": "GT-xlqdml",
+    "type": "Explanation preference",
+    "content": "Prefers direct execution and fixes with concise action rather than detailed principle explanations.",
+    "remark": "new",
+    "namespace": "DevMate",
+    "createTime": "2026-11-19T04:23:19.115Z",
+    "updateTime": "2026-11-19T04:23:19.115Z",
+    "isDeleted": false
+  },
+  {
+    "id": "d5d35ceab706499fbc2efd0441a018c7",
+    "userID": "GT-xlqdml",
+    "domainID": "GT-xlqdml",
+    "type": "Programming language",
+    "content": "Prefers or requires .NET 10 (C#) as the migration target, as indicated by the dotnet10 migration plans.",
+    "remark": "new",
+    "namespace": "DevMate",
+    "createTime": "2026-11-19T04:23:19.136Z",
+    "updateTime": "2026-11-19T04:23:19.136Z",
+    "isDeleted": false
+  }
+]

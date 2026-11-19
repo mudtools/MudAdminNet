@@ -21,6 +21,12 @@ public static class WorkflowEventType
     /// <summary>定时边界</summary>
     public const string TIMER_BOUNDARY = "TIMER_BOUNDARY";
 
+    /// <summary>
+    /// 任务超时（超时自动审批）：挂接到待办任务，到点后由系统以 AUTO_PASS 自动通过并沿 PASS 跳转继续流转。
+    /// 源端由应用侧 create 监听器 + 外部调度实现，本端以等待行统一承载（节点 ext 配置 timeout）。
+    /// </summary>
+    public const string TIMER_TASK = "TIMER_TASK";
+
     /// <summary>消息边界</summary>
     public const string MESSAGE_BOUNDARY = "MESSAGE_BOUNDARY";
 

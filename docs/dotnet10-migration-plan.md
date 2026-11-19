@@ -308,11 +308,43 @@ RuoYi.Net/
 > 测试：`FlowEngineSqliteTests` 新增 2 条（已发布列表与内容读写/发布态拒绝；发起→加载节点表单 1→表单办理写
 > formData→下一节点回落定义级表单 3→已办回显），模块测试 206 通过。
 
-> 已知裁剪（后续补齐）：超时自动审批
-> （源端由应用侧 create 监听器 + 外部调度实现，本端监听器已就位、内置定时审批策略未提供）、
-> 顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
+> ㉑ 超时自动审批（本轮，销项"超时自动审批"）：
+> ① 约定节点 ext 增加 `timeout`（ISO-8601 时长，如 `PT12H` / `P1D`，兼容纯秒数）：申请节点与后续待办创建时
+> 生成 `TIMER_TASK` 等待行（挂接 `attached_task_id`，`next_trigger_at = 创建时间 + timeout`）；
+> ② 到点由既有定时扫描（`POST /workflow/event/scan` 与 JobWorker `workflowEventTimer`）触发：以 `AUTO_PASS` +
+> `system` 留痕关闭待办，并沿 PASS 跳转（含网关展开）继续流转，与事件触发的自动推进共用同一路径；
+> ③ 待办关闭时统一取消挂接其上的等待行（`CancelBoundaryWaitsAsync` 纳入 TIMER_TASK），人工办理/退回/终止后
+> 超时不再触发；实例挂起期间不自动审批，等待行顺延一小时再扫描；`/workflow/eventWait` 的 timerOnly 范围
+> 纳入 TIMER_TASK（文案"任务超时"）；
+> ④ 说明：源端该能力由应用侧 create 监听器 + 外部调度实现（无内置实现），本端按事件等待模型统一承载，
+> 配置键 `timeout` 为本端约定。
+> 测试：`WorkflowTimeoutTests` 9 条（ISO 解析/非法值降级/等待行字段），`FlowEngineSqliteTests` 新增 2 条
+> （到点扫描自动通过并结束、人工办理后等待行取消），模块测试 218 通过。
+
+> 已知裁剪（后续补齐）：顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
 > 另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串（pending/pass/back/approval…），
 > 与源端数字键（1/2/9/13）不同，字典已由 `db/seeds/workflow_dict_mysql.sql` 提供。
+
+> ㉒ 流程实体基类统一（工程收敛）：`flow_definition/node/skip/instance/task/user/his_task/flow_form` 统一继承
+> `LogicalDeleteEntity`（移除专用 `WarmFlowEntity`）；源核心表缺 `create_dept`（`flow_his_task` 另缺
+> `create_by/update_by`），已补齐映射并提供升级脚本 `db/warm-flow/workflow_audit_columns_mysql.sql`
+> （`flow_form` 建表脚本同步含 `create_dept`）。
+
+> ㉓ 前后端契约核对与副作用收口（本轮，验收/修复）：
+> ① 发起返回补齐 `taskId`（前端办理弹窗直接使用，源 `StartProcessReturnDTO.taskId`）：`FlowStartVo`
+> 承载实例 id + 申请节点待办 id，`StartFlowCommand` 返回类型由 `long` 改为 `FlowStartVo`；
+> ② 办理入参补齐 `fileId`、`flowCopyList`、`assigneeMap`、`messageType`、`notice`：附件落历史任务 `ext`；
+> 弹窗指定办理人合并实例既有候选（`pass:/back:{node}` 变量，源 `setPopAssigneeMap`）；抄送写历史
+> （`flow_status=copy`）+ `flow_user(type=4)`；这些一次性办理上下文在落库前从实例变量移除（源 `removeVariables`）；
+> ③ 站内信通知落地（源 `WorkflowTaskMessageEvent` → `FlwCommonService.sendMessage`）：`messageType` 含 `"1"`
+> 时向本次新待办办理人推送「我的待办」消息（未填 `notice` 用源默认文案）；回退到申请人时只保留结果事件不重复提醒；
+> 邮件/短信通道属平台 P3 能力，未接入时忽略；抄送/催办推送来源统一 `PushSource.Workflow`；
+> ④ 任务协作操作按路由取类型（`/workflow/task/taskOperation/{taskOperation}`），未知类型直接拒绝，避免静默不生效；
+> ⑤ 实例契约对齐：作废入参改 `id`（源 `FlowInvalidBo`），`updateVariable` 改 `key/value` 单键覆盖（源 `FlowVariableBo`），
+> 前端 `deleteByBusinessIds` 路径补齐斜杠；
+> ⑥ 删除无消费方的 `submit` 变量与重复的待办路径常量（统一 `WorkflowConstants.TASK_WAITING_PATH`）。
+> 测试：`FlowEngineSqliteTests` 新增 3 条（发起命令返回实例+待办、办理时指定办理人/抄送/附件/站内信/变量不残留、
+> 操作命令按路由转办与未知类型拒绝），模块测试 221 通过。
 
 
 ### 3.2 Mediator 使用约定

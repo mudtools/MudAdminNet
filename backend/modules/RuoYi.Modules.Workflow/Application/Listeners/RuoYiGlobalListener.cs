@@ -11,8 +11,9 @@ namespace RuoYi.Modules.Workflow.Application.Listeners;
 /// <item>assignment：按变量 <c>{pass|back}:{节点编码}</c> 改派下一节点办理人；pass 场景变量只消费一次，
 /// 申请节点若未指定办理人则回落到发起人。</item>
 /// </list>
-/// 抄送与消息通知（源端 finish 发布的 WorkflowCopyEvent / WorkflowTaskMessageEvent）本端尚未接入流程引擎，
-/// 由 <see cref="IFlowProcessListener"/> 承担业务状态回调。
+/// 抄送与待办通知（源 WorkflowGlobalListener 发布的 WorkflowCopyEvent / WorkflowTaskMessageEvent）
+/// 由引擎在办理落库阶段直接执行（见 <c>WarmFlowEngine.AddCopyRecordsAsync</c> /
+/// <c>NotifyNextHandlersAsync</c>），业务状态回调由 <see cref="IFlowProcessListener"/> 承担。
 /// </summary>
 public sealed class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : IWorkflowGlobalListener
 {

@@ -107,7 +107,7 @@ public class DiSmokeTests
         // 办理写侧（引擎）
         Assert.NotNull(sp.GetRequiredService<IFlowEngineRepository>());
         Assert.NotNull(sp.GetRequiredService<WarmFlowEngine>());
-        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<StartFlowCommand, long>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<StartFlowCommand, FlowStartVo>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<CompleteFlowTaskCommand, bool>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<TerminateFlowTaskCommand, bool>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<CancelFlowCommand, bool>>());

@@ -11,9 +11,6 @@ namespace RuoYi.Modules.Workflow.Application;
 /// </summary>
 public sealed class WorkflowUrgeService(IFlowEngineRepository repository, IMessageService messageService)
 {
-    /// <summary>待办页路由（源 PATH_TASK_WAITING）</summary>
-    public const string TASK_WAITING_PATH = "/workflow/task";
-
     /// <summary>催办；返回实际接收人数</summary>
     public async Task<int> UrgeAsync(IReadOnlyCollection<long> taskIds, string? message, CancellationToken ct)
     {
@@ -36,8 +33,9 @@ public sealed class WorkflowUrgeService(IFlowEngineRepository repository, IMessa
             return 0;
         }
 
-        var payload = PushPayload.Of(PushType.Message, PushSource.Backend,
-            string.IsNullOrWhiteSpace(message) ? "单据审批提醒" : message, null, TASK_WAITING_PATH);
+        var payload = PushPayload.Of(PushType.Message, PushSource.Workflow,
+            string.IsNullOrWhiteSpace(message) ? "单据审批提醒" : message, null,
+            WorkflowConstants.TASK_WAITING_PATH);
         await messageService.PublishMessageAsync(userIds, payload, ct);
         return userIds.Length;
     }
