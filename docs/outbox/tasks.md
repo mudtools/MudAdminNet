@@ -19,7 +19,7 @@
 - [x] 新增 `.../Persistence/Inbox/EventInboxEntry.cs` 与 `EntityMappings.Inbox.cs`
   - 表 `sys_event_inbox`，复合主键 `(message_id, handler_name)`，`processed_at` UTC
 - [x] 修改 `EntityMappings.cs`：`ConfigureSystem` 后调用 `ConfigureOutbox` 与 `ConfigureInbox`
-- [x] 新增 `db/outbox/domain_event_outbox_mysql.sql`、`db/outbox/sys_event_inbox_mysql.sql`
+- [x] 显式映射 `DomainEventOutboxEntry` / `EventInboxEntry`，由 CodeFirst 自动同步建表
 
 验收：实体映射自检通过（列数/表名/主键一致）。
 
@@ -114,7 +114,7 @@
 |---|---|
 | `DomainEvent.OccurredOn` 改 `init` 影响记录相等性断言 | 值不变，仅允许反序列化写回；必要时用 `Arg.Is` 匹配 |
 | Sqlite 测试缺 Outbox/Inbox 表 | 相关夹具在事务前 `SyncStructure` |
-| 旧库未执行 DDL | 上线前必须先执行两个 `db/outbox/*.sql` |
+| 旧库缺表 | `UseAutoSyncStructure(true)` 按映射自动建表，无需手工 DDL |
 | 中继与立即派发并发重复 | 行级租约抢占 + Inbox 去重；文档声明"至少一次" |
 | 消费者卡死 | 立即派发/中继逐行均有超时，超时按失败退避 |
 | 消费者内部嵌套发布 | 复用外层事务与外层 Inbox；需要独立重试的后续事件走聚合 + Outbox |

@@ -12,4 +12,10 @@ public sealed class FreeSqlOptions
 
     /// <summary>从库（只读）连接串，选配</summary>
     public string? SlaveConnectionString { get; set; }
+
+    /// <summary>
+    /// 是否按显式实体映射自动同步表结构（默认开启，DDL 由各数据库 Provider 生成）。
+    /// 仅供离线元数据测试等无库场景关闭；生产应保持开启。
+    /// </summary>
+    public bool AutoSyncStructure { get; set; } = true;
 }

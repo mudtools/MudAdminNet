@@ -140,7 +140,7 @@ const [ApplyModal, applyModalApi] = useVbenModal({
 async function handleTempSave() {
   try {
     await handleSaveOrUpdate();
-    router.push('/demo/leave');
+    router.push('/workflow/leave');
   } catch (error) {
     console.error(error);
   }
@@ -215,7 +215,7 @@ async function handleCompleteOrCancel() {
   formData.value = getDefaultValues();
   formInstance.value?.resetFields();
   await closeCurrentTab();
-  router.push('/demo/leave');
+  router.push('/workflow/leave');
 }
 </script>
 

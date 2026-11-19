@@ -4,7 +4,7 @@ namespace RuoYi.Infrastructure.Persistence.EntityMappings;
 
 /// <summary>
 /// 消费者收件箱映射（Inbox）：复合主键 (message_id, handler_name)，
-/// processed_at 仅展示与清理用。DDL 见 db/outbox/sys_event_inbox_mysql.sql。
+/// processed_at 仅展示与清理用；表结构由本映射经 CodeFirst 自动同步创建。
 /// </summary>
 public static partial class EntityMappings
 {

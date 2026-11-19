@@ -98,7 +98,7 @@ RuoYi.Net.slnx
 - 唯一开关：`TransactionPipelineBehavior`（仅 `ITransactionalCommand`）→ `IUnitOfWork`（FreeSqlUnitOfWork）→ Scoped `UnitOfWorkManager`。
 - 仓储/读侧注入 Scoped `IFreeSql`（UnitOfWorkManager.Orm 代理），按调用自动加入当前事务（async 安全、读己之写）。
 - 仓储写成功后调用 `AggregateEvents.MarkSaved(entity)` 登记聚合（环境注册表），**仓储不得构造注入 `IUnitOfWork`**（ArchTests 门禁）。
-- 根提交前先入队发件箱、再 Commit；提交后卸载环境并立即派发，失败行由 `DomainEventOutboxRelay` 指数退避重试（至少一次）。顶层消费者由 Inbox 自动去重（`sys_event_inbox`），`[SkipInbox]` 消费者自行保证幂等。Deploy 前先执行 `db/outbox/domain_event_outbox_mysql.sql` 与 `db/outbox/sys_event_inbox_mysql.sql`。
+- 根提交前先入队发件箱、再 Commit；提交后卸载环境并立即派发，失败行由 `DomainEventOutboxRelay` 指数退避重试（至少一次）。顶层消费者由 Inbox 自动去重（`sys_event_inbox`），`[SkipInbox]` 消费者自行保证幂等。发件箱/收件箱表由 CodeFirst 自动同步创建（`UseAutoSyncStructure(true)`），无需手工建表。
 - Dispose 兜底回滚；**禁止 `IAdo.Transaction(Action)` 包裹异步代码**（线程本地事务 async 续体丢失）。
 
 ## 请求处理管道（RuoYi.Api）
@@ -129,7 +129,7 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
 
 ### 持久化
 - 实体映射显式声明：系统在 `Persistence/EntityMappings/EntityMappings.{模块}.cs`（partial 块），模块实现 `IEntityMappingContributor`；
-  `ConfigureEntityMappings` 启动时统一 Validate（表/列/主键齐全），漏配即失败。`UseAutoSyncStructure(false)`：Schema 以源库为准。
+  `ConfigureEntityMappings` 启动时统一 Validate（表/列/主键齐全），漏配即失败。`UseAutoSyncStructure(true)`：表/列/索引由映射经各数据库 Provider 自动同步。
 - 模块表必须含基类审计列全集；分页排序必须经 `OrderByMapper` 白名单校验，禁止前端字符串直接当列名。
 
 ### 调度（Quartz）
@@ -179,7 +179,7 @@ dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
 dotnet test tests/RuoYi.Modules.Workflow.Tests
 # 离线集成测试（不连库/Docker）：
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests"
+dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests"
 
 dotnet run --project src/RuoYi.Api          # http://localhost:5082
 dotnet run --project workers/RuoYi.JobWorker

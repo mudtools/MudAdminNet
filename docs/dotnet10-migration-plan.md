@@ -14,7 +14,7 @@
 3. 技术栈：ORM = **FreeSql**（多数据库）、缓存 = **StackExchange.Redis**、消息队列 = **RabbitMQ.Client**、计划任务 = **Quartz.NET**、OSS = **AWSSDK.S3**、Excel = **NPOI**、认证 = **ASP.NET Core Identity + JWT**、AI = **Microsoft.Agents.AI（Microsoft Agent Framework）**。
 4. warm-flow 工作流按 **12 表模型与办理语义自研移植**为 .NET 领域模块，**最后迁移**。
 5. SnailJob 由 **Quartz.NET + 自研**重试/广播/分片/MapReduce 替代；hutool 被引用功能全部 **.NET 自研实现**（SharedKernel 工具集）。
-6. **数据库 Schema 原样保留**（FreeSql DbFirst 映射既有表，不新建 AspNet* 表），不做数据迁移。
+6. **数据库 Schema 由 FreeSql CodeFirst 自动同步**（`UseAutoSyncStructure(true)`，以显式实体映射为准，不再维护手写建表脚本），不做数据迁移。
 
 ### 1.2 总体策略
 
@@ -292,7 +292,7 @@ RuoYi.Net/
 > 模块测试 204 通过。
 
 > ⑳ 设计器表单与 execute 端点（本轮，销项"execute/* 与表单端点"）：
-> ① 新增 `flow_form` 表（`db/warm-flow/flow_form_mysql.sql`，列对齐 warm-flow Form：
+> ① 新增 `flow_form` 表（由 `FlowForm` 显式映射经 CodeFirst 自动同步，列对齐 warm-flow Form：
 > form_code/form_name/version/is_publish/form_type/form_path/form_content/ext + 审计列；不改动源端既有表），
 > `FlowForm` 实体（发布态禁止改内容的领域断言）与显式映射、`IFlowFormRepository`/`FlowFormRepository`
 > （已发布列表 is_publish=1、内容落库按 del_flag 过滤）；
@@ -327,8 +327,8 @@ RuoYi.Net/
 
 > ㉒ 流程实体基类统一（工程收敛）：`flow_definition/node/skip/instance/task/user/his_task/flow_form` 统一继承
 > `LogicalDeleteEntity`（移除专用 `WarmFlowEntity`）；源核心表缺 `create_dept`（`flow_his_task` 另缺
-> `create_by/update_by`），已补齐映射并提供升级脚本 `db/warm-flow/workflow_audit_columns_mysql.sql`
-> （`flow_form` 建表脚本同步含 `create_dept`）。
+> `create_by/update_by`），已补齐映射，缺失列由 CodeFirst 自动同步补列
+> （`flow_form` 映射同步含 `create_dept`）。
 
 > ㉓ 前后端契约核对与副作用收口（本轮，验收/修复）：
 > ① 发起返回补齐 `taskId`（前端办理弹窗直接使用，源 `StartProcessReturnDTO.taskId`）：`FlowStartVo`
@@ -452,7 +452,7 @@ app.Run();
 | Web 框架 | Spring Boot 4.1.2 / MVC / Jetty | ASP.NET Core 10 / Kestrel | Controllers 特性路由 1:1 复刻 |
 | 分流网关 | （外部网关） | YARP | 配置驱动模块级切流，热更新、秒级回切 |
 | CQRS/中介者 | —（Service 直调） | Mediator.Abstractions + Mediator.SourceGenerator 3.0.x（MIT） | 源生成器，编译期诊断 |
-| ORM | MyBatis-Plus + MPJ + dynamic-ds | FreeSql 3.2.x + Provider.MySql/SqlServer/PostgreSQL/Oracle/Sqlite/Dameng/Kingbase | DbFirst 映射既有表；XML 动态 SQL 改写为表达式/原生 SQL |
+| ORM | MyBatis-Plus + MPJ + dynamic-ds | FreeSql 3.2.x + Provider.MySql/SqlServer/PostgreSQL/Oracle/Sqlite/Dameng/Kingbase | CodeFirst 按显式映射自动同步既有表结构；XML 动态 SQL 改写为表达式/原生 SQL |
 | 缓存 | Redisson + Caffeine | StackExchange.Redis 2.9.x + **HybridCache**（L1+L2） | 锁/限流见 DistributedLock 与自研 Lua（§7.2） |
 | 消息队列 | （Redis 队列） | RabbitMQ.Client 7.x + **DotNetCore.CAP** | Outbox/重试/仪表盘；新增基础设施 |
 | 计划任务 | SnailJob 2.0.2 | Quartz 3.15.x + AdoJobStore 集群 + 自研重试/广播/分片/MapReduce | §5.7 |

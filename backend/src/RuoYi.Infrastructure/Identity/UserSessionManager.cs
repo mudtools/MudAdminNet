@@ -1,0 +1,108 @@
+using System.Text.Json;
+
+using RuoYi.Api.Contracts.Auth;
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Models;
+using RuoYi.Api.Contracts.Push;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
+
+namespace RuoYi.Infrastructure.Identity;
+
+/// <summary>
+/// 用户会话管理实现（auth-hardening-plan §3.3）：
+/// 经用户令牌索引（login_user_tokens:{userId}）定位全部会话，撤销走 ITokenService.RevokeAsync
+/// 并广播 session-revoked（SSE 按令牌联动关闭），刷新经 ILoginUserBuilder 重建快照并保留令牌三元组与剩余 TTL。
+/// </summary>
+public sealed class UserSessionManager(
+    ICacheStore cache,
+    ITokenService tokenService,
+    IFreeSql fsql,
+    ILoginUserBuilder loginUserBuilder,
+    IPubSubBus bus) : IUserSessionManager
+{
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
+    public async Task RevokeByUserAsync(long userId, CancellationToken ct = default)
+    {
+        foreach (var token in await cache.SetMembersAsync(TokenService.UserIndexKey(userId), ct))
+        {
+            await RevokeAndNotifyAsync(userId, token, ct);
+            // 索引中的陈旧成员（会话已自然过期）顺手清理
+            await cache.SetRemoveAsync(TokenService.UserIndexKey(userId), token, ct);
+        }
+    }
+
+    public async Task RefreshByUserAsync(long userId, CancellationToken ct = default)
+    {
+        foreach (var token in await cache.SetMembersAsync(TokenService.UserIndexKey(userId), ct))
+        {
+            var session = await tokenService.LoadSessionAsync(token, ct);
+            if (session is null)
+            {
+                await cache.SetRemoveAsync(TokenService.UserIndexKey(userId), token, ct);
+                continue;
+            }
+
+            var snapshot = await RebuildAsync(userId, session.ClientKey, ct);
+            if (snapshot is null)
+            {
+                // 用户已不存在/停用：刷新语义升级为撤销
+                await RevokeAndNotifyAsync(userId, token, ct);
+                continue;
+            }
+
+            var remaining = TimeSpan.FromMilliseconds(
+                (session.ExpireTime ?? 0) - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (remaining <= TimeSpan.Zero)
+            {
+                await RevokeAndNotifyAsync(userId, token, ct);
+                continue;
+            }
+
+            snapshot.Token = session.Token;
+            snapshot.RefreshToken = session.RefreshToken;
+            snapshot.ExpireTime = session.ExpireTime;
+            snapshot.DeviceType = session.DeviceType;
+            await tokenService.SaveSessionAsync(token, snapshot, remaining, ct);
+        }
+    }
+
+    public async Task RevokeByRoleAsync(long roleId, CancellationToken ct = default)
+    {
+        foreach (var userId in await UserIdsOfRoleAsync(roleId, ct))
+        {
+            await RevokeByUserAsync(userId, ct);
+        }
+    }
+
+    public async Task RefreshByRoleAsync(long roleId, CancellationToken ct = default)
+    {
+        foreach (var userId in await UserIdsOfRoleAsync(roleId, ct))
+        {
+            await RefreshByUserAsync(userId, ct);
+        }
+    }
+
+    public async Task<LoginUser?> RebuildAsync(long userId, string? clientKey, CancellationToken ct = default)
+    {
+        var user = await fsql.Select<SysUser>().Where(a => a.UserId == userId).FirstAsync(ct);
+        if (user is null || user.Status == SystemConstants.DISABLE)
+        {
+            return null;
+        }
+
+        return await loginUserBuilder.BuildAsync(user, clientKey, null, ct);
+    }
+
+    private Task<List<long>> UserIdsOfRoleAsync(long roleId, CancellationToken ct)
+        => fsql.Select<SysUserRole>().Where(a => a.RoleId == roleId).ToListAsync(a => a.UserId, ct);
+
+    /// <summary>撤销会话并逐令牌广播（SSE 各节点按 (userId, token) 关闭匹配连接）</summary>
+    private async Task RevokeAndNotifyAsync(long userId, string token, CancellationToken ct)
+    {
+        await tokenService.RevokeAsync(token, ct);
+        await bus.PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+            JsonSerializer.Serialize(new SessionRevoked(userId, token), WebJson), ct);
+    }
+}

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Push;
 using RuoYi.Api.Push;
+using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.IntegrationTests;
 
@@ -23,9 +24,11 @@ public class PushSseTests
     {
         public List<(string Channel, string Payload)> Published { get; } = [];
 
-        public Func<string, CancellationToken, Task>? Handler { get; private set; }
+        public Dictionary<string, Func<string, CancellationToken, Task>> Handlers { get; } = [];
 
-        public string? SubscribedChannel { get; private set; }
+        public Func<string, CancellationToken, Task>? Handler => Handlers.GetValueOrDefault("global:message");
+
+        public string? SubscribedChannel => Handlers.ContainsKey("global:message") ? "global:message" : null;
 
         public Task PublishAsync(string channel, string payload, CancellationToken ct = default)
         {
@@ -36,8 +39,7 @@ public class PushSseTests
         public Task SubscribeAsync(string channel, Func<string, CancellationToken, Task> handler,
             CancellationToken ct = default)
         {
-            SubscribedChannel = channel;
-            Handler = handler;
+            Handlers[channel] = handler;
             return Task.CompletedTask;
         }
     }
@@ -198,6 +200,7 @@ public class PushSseTests
 
         Assert.Equal("global:message", bus.SubscribedChannel);
         Assert.NotNull(bus.Handler);
+        Assert.True(bus.Handlers.ContainsKey(TokenConstants.SESSION_REVOKED_TOPIC));
         await manager.StopAsync(CancellationToken.None);
     }
 
@@ -250,6 +253,63 @@ public class PushSseTests
         await bus.Handler!(JsonSerializer.Serialize(new { payload = (object?)null }, WebJson), CancellationToken.None);
 
         Assert.DoesNotContain("event: message", ReadBody(body1));
+        await manager.StopAsync(CancellationToken.None);
+    }
+
+    // —— 会话撤销联动（auth-hardening-plan A9） ——
+
+    [Fact]
+    public async Task CloseByToken应输出revoked帧且仅关闭匹配连接()
+    {
+        var manager = CreateManager(new FakeBus());
+        var clientA = NewClient(out var bodyA);
+        var clientB = NewClient(out var bodyB);
+        await manager.ConnectAsync(1L, "a", clientA, CancellationToken.None);
+        await manager.ConnectAsync(1L, "b", clientB, CancellationToken.None);
+
+        await manager.CloseByTokenAsync(1L, "a", CancellationToken.None);
+
+        Assert.Contains("event: message\ndata: revoked\n\n", ReadBody(bodyA));
+        Assert.DoesNotContain("revoked", ReadBody(bodyB));
+        // 已撤销会话不再接收直发消息
+        await manager.SendMessageAsync(1L, Payload("hi"), CancellationToken.None);
+        Assert.DoesNotContain("hi", ReadBody(bodyA));
+        Assert.Contains("hi", ReadBody(bodyB));
+    }
+
+    [Fact]
+    public async Task 会话撤销主题应按用户与令牌精确关闭连接()
+    {
+        var bus = new FakeBus();
+        var manager = CreateManager(bus);
+        await manager.StartAsync(CancellationToken.None);
+        var user1 = NewClient(out var body1);
+        var user2 = NewClient(out var body2);
+        await manager.ConnectAsync(1L, "a", user1, CancellationToken.None);
+        await manager.ConnectAsync(2L, "a", user2, CancellationToken.None);
+
+        await bus.Handlers[TokenConstants.SESSION_REVOKED_TOPIC](
+            JsonSerializer.Serialize(new SessionRevoked(1L, "a"), WebJson), CancellationToken.None);
+
+        Assert.Contains("event: message\ndata: revoked\n\n", ReadBody(body1));
+        Assert.DoesNotContain("revoked", ReadBody(body2));
+        await manager.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task 会话撤销主题非法负载应被忽略不抛异常()
+    {
+        var bus = new FakeBus();
+        var manager = CreateManager(bus);
+        await manager.StartAsync(CancellationToken.None);
+        var client = NewClient(out var body);
+        await manager.ConnectAsync(1L, "a", client, CancellationToken.None);
+
+        await bus.Handlers[TokenConstants.SESSION_REVOKED_TOPIC]("not-json", CancellationToken.None);
+
+        Assert.DoesNotContain("revoked", ReadBody(body));
+        await manager.SendMessageAsync(1L, Payload("hi"), CancellationToken.None);
+        Assert.Contains("hi", ReadBody(body));
         await manager.StopAsync(CancellationToken.None);
     }
 

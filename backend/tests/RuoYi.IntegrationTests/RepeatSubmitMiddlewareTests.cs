@@ -54,6 +54,34 @@ public class RepeatSubmitMiddlewareTests
 
         public Task<long> IncrementAsync(string key, TimeSpan? expiry = null, CancellationToken ct = default)
             => Task.FromResult(1L);
+
+        public Task<T?> TakeAsync<T>(string key, CancellationToken ct = default)
+        {
+            var value = _store.TryGetValue(key, out var v) ? (T?)v : default;
+            _store.Remove(key);
+            return Task.FromResult(value);
+        }
+
+        public Task SetAddAsync(string key, string member, TimeSpan? expiry = null, CancellationToken ct = default)
+        {
+            var set = _store.TryGetValue(key, out var v) && v is HashSet<string> s ? s : [];
+            set.Add(member);
+            _store[key] = set;
+            return Task.CompletedTask;
+        }
+
+        public Task SetRemoveAsync(string key, string member, CancellationToken ct = default)
+        {
+            if (_store.TryGetValue(key, out var v) && v is HashSet<string> set)
+            {
+                set.Remove(member);
+            }
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<string>> SetMembersAsync(string key, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<string>>(
+                _store.TryGetValue(key, out var v) && v is HashSet<string> set ? set.ToList() : []);
     }
 
     private sealed class FakeCurrentUser(LoginUser? user) : ICurrentUser

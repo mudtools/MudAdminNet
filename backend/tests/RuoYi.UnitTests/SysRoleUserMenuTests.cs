@@ -1,4 +1,5 @@
 using NSubstitute;
+using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Security;
@@ -73,7 +74,8 @@ public class SysRoleCommandHandlerTests
         var userReader = Substitute.For<ISysUserReader>();
         userReader.CountByRoleAsync(9L, Arg.Any<CancellationToken>()).Returns(2);
 
-        var handler = new UpdateSysRoleCommandHandler(repository, userReader, Admin());
+        var handler = new UpdateSysRoleCommandHandler(repository, userReader, Admin(),
+            Substitute.For<IUserSessionManager>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysRoleCommand(new SysRoleBo
             {
@@ -186,7 +188,8 @@ public class SysUserCommandHandlerTests
     {
         var repository = Substitute.For<ISysUserRepository>();
         var handler = new UpdateSysUserCommandHandler(repository, Substitute.For<ISysDeptRepository>(),
-            Substitute.For<ISysRoleRepository>(), Substitute.For<ISysPostReader>(), Admin());
+            Substitute.For<ISysRoleRepository>(), Substitute.For<ISysPostReader>(), Admin(),
+            Substitute.For<IUserSessionManager>());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysUserCommand(new SysUserBo
@@ -204,7 +207,8 @@ public class SysUserCommandHandlerTests
     public async Task 删除当前用户应拒绝()
     {
         var repository = Substitute.For<ISysUserRepository>();
-        var handler = new DeleteSysUserCommandHandler(repository, Admin(userId: 9));
+        var handler = new DeleteSysUserCommandHandler(repository, Admin(userId: 9),
+            Substitute.For<IUserSessionManager>());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteSysUserCommand([9]), CancellationToken.None));
@@ -221,13 +225,15 @@ public class SysUserCommandHandlerTests
         roleRepository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(1);
 
-        var handler = new InsertSysUserAuthCommandHandler(repository, roleRepository, Admin());
+        var sessionManager = Substitute.For<IUserSessionManager>();
+        var handler = new InsertSysUserAuthCommandHandler(repository, roleRepository, Admin(), sessionManager);
         await handler.Handle(new InsertSysUserAuthCommand(5,
             [SystemConstants.SUPER_ADMIN_ROLE_ID, 2]), CancellationToken.None);
 
         await repository.Received(1).ReplaceRolesAsync(5,
             Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 1 && ids.Contains(2L)),
             Arg.Any<CancellationToken>());
+        await sessionManager.Received(1).RefreshByUserAsync(5, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -236,7 +242,8 @@ public class SysUserCommandHandlerTests
         var repository = Substitute.For<ISysUserRepository>();
         var roleRepository = Substitute.For<ISysRoleRepository>();
 
-        var handler = new InsertSysUserAuthCommandHandler(repository, roleRepository, Admin());
+        var handler = new InsertSysUserAuthCommandHandler(repository, roleRepository, Admin(),
+            Substitute.For<IUserSessionManager>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new InsertSysUserAuthCommand(5, [SystemConstants.SUPER_ADMIN_ROLE_ID]),
                 CancellationToken.None));
@@ -256,7 +263,8 @@ public class SysUserCommandHandlerTests
         var verifier = Substitute.For<IPasswordVerifier>();
         verifier.Verify("old-hash", "wrong").Returns(false);
 
-        var handler = new ChangeSysUserPwdCommandHandler(repository, verifier, Admin(userId: 5));
+        var handler = new ChangeSysUserPwdCommandHandler(repository, verifier, Admin(userId: 5),
+            Substitute.For<IUserSessionManager>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new ChangeSysUserPwdCommand("wrong", "NewPassw0rd!"), CancellationToken.None));
 
@@ -436,5 +444,133 @@ public class SysUserRoleDomainTests
 
         var notice = SysNotice.Create("停服公告", "1", "内容", null, null);
         Assert.Equal("0", notice.Status);
+    }
+}
+
+/// <summary>用户/角色写操作的在线会话联动测试（auth-hardening-plan §3.3 钩子表）。</summary>
+public class SysSessionHookTests
+{
+    private static ICurrentUser Admin(long? userId = 1)
+    {
+        var user = Substitute.For<ICurrentUser>();
+        user.IsAdmin.Returns(true);
+        user.UserId.Returns(userId);
+        return user;
+    }
+
+    private static SysUser User(long userId = 5)
+    {
+        var user = SysUser.Create("zhangsan", "张三", null, "sys_user", null, null, "0", null, "old-hash",
+            SystemConstants.NORMAL, null);
+        user.UserId = userId;
+        return user;
+    }
+
+    [Fact]
+    public async Task 删除用户成功应撤销其全部会话()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>()).Returns(1);
+        var sessionManager = Substitute.For<IUserSessionManager>();
+
+        var handler = new DeleteSysUserCommandHandler(repository, Admin(userId: 9), sessionManager);
+        await handler.Handle(new DeleteSysUserCommand([5]), CancellationToken.None);
+
+        await sessionManager.Received(1).RevokeByUserAsync(5, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 重置密码成功应撤销其全部会话()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.GetAsync(5L, Arg.Any<CancellationToken>()).Returns(User());
+        repository.UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>()).Returns(true);
+        var verifier = Substitute.For<IPasswordVerifier>();
+        verifier.Hash(Arg.Any<string>()).Returns("$2a$10$hashed");
+        var sessionManager = Substitute.For<IUserSessionManager>();
+
+        var handler = new ResetSysUserPwdCommandHandler(repository, verifier, Admin(), sessionManager);
+        await handler.Handle(new ResetSysUserPwdCommand(new SysUserBo { UserId = 5, Password = "NewPassw0rd!" }),
+            CancellationToken.None);
+
+        await sessionManager.Received(1).RevokeByUserAsync(5, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 停用用户成功应撤销其全部会话()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.GetAsync(5L, Arg.Any<CancellationToken>()).Returns(User());
+        repository.UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>()).Returns(true);
+        var sessionManager = Substitute.For<IUserSessionManager>();
+
+        var handler = new ChangeSysUserStatusCommandHandler(repository, Admin(), sessionManager);
+        await handler.Handle(new ChangeSysUserStatusCommand(new SysUserBo
+        {
+            UserId = 5,
+            Status = SystemConstants.DISABLE
+        }), CancellationToken.None);
+
+        await sessionManager.Received(1).RevokeByUserAsync(5, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 启用用户不应撤销会话()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.GetAsync(5L, Arg.Any<CancellationToken>()).Returns(User());
+        repository.UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>()).Returns(true);
+        var sessionManager = Substitute.For<IUserSessionManager>();
+
+        var handler = new ChangeSysUserStatusCommandHandler(repository, Admin(), sessionManager);
+        await handler.Handle(new ChangeSysUserStatusCommand(new SysUserBo
+        {
+            UserId = 5,
+            Status = SystemConstants.NORMAL
+        }), CancellationToken.None);
+
+        await sessionManager.DidNotReceive().RevokeByUserAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 修改角色权限成功应刷新该角色在线会话()
+    {
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        role.RoleId = 9;
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
+        repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>()).Returns(true);
+        var sessionManager = Substitute.For<IUserSessionManager>();
+
+        var handler = new UpdateSysRolePermissionCommandHandler(repository, Admin(), sessionManager);
+        await handler.Handle(new UpdateSysRolePermissionCommand(new SysRoleBo
+        {
+            RoleId = 9,
+            RoleName = "普通角色",
+            RoleKey = "common",
+            DataScope = "2",
+            MenuIds = [1, 2],
+            DeptIds = [10]
+        }), CancellationToken.None);
+
+        await sessionManager.Received(1).RefreshByRoleAsync(9, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 修改个人密码成功应撤销本人会话()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.GetAsync(5L, Arg.Any<CancellationToken>()).Returns(User());
+        repository.UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>()).Returns(true);
+        var verifier = Substitute.For<IPasswordVerifier>();
+        verifier.Verify("old-hash", "OldPassw0rd!").Returns(true);
+        verifier.Verify("old-hash", "NewPassw0rd!").Returns(false);
+        verifier.Hash(Arg.Any<string>()).Returns("$2a$10$hashed");
+        var sessionManager = Substitute.For<IUserSessionManager>();
+
+        var handler = new ChangeSysUserPwdCommandHandler(repository, verifier, Admin(userId: 5), sessionManager);
+        await handler.Handle(new ChangeSysUserPwdCommand("OldPassw0rd!", "NewPassw0rd!"), CancellationToken.None);
+
+        await sessionManager.Received(1).RevokeByUserAsync(5, Arg.Any<CancellationToken>());
     }
 }

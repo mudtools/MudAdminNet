@@ -3,7 +3,7 @@ using RuoYi.Infrastructure.Persistence.Outbox;
 namespace RuoYi.Infrastructure.Persistence.EntityMappings;
 
 /// <summary>
-/// 领域事件发件箱映射（Outbox）：列名/长度与 db/outbox/domain_event_outbox_mysql.sql 一致。
+/// 领域事件发件箱映射（Outbox）：表/列/索引由本映射经 CodeFirst 自动同步创建。
 /// 主键为应用侧雪花 ID；状态/重试计数为整型，便于条件更新与索引过滤。
 /// </summary>
 public static partial class EntityMappings
@@ -26,7 +26,7 @@ public static partial class EntityMappings
             a.Property(p => p.LockedUntilUnixMs).Name("locked_until").IsNullable(true).Position(12);
             a.Property(p => p.LockOwner).Name("lock_owner").IsNullable(true).StringLength(64).Position(13);
 
-            // FreeSql TableFluent 仅支持单列索引：分别建状态/到期/租约索引，覆盖中继查询条件
+            // 分别建状态/到期/租约索引，覆盖中继查询条件
             a.Index("idx_domain_event_outbox_status", "status");
             a.Index("idx_domain_event_outbox_next_attempt", "next_attempt_at");
             a.Index("idx_domain_event_outbox_locked", "locked_until");

@@ -24,6 +24,12 @@ public static class TokenConstants
     /// <summary>会话 Redis key 前缀（token-name:login:token:*）</summary>
     public const string LOGIN_TOKEN_PREFIX = "Authorization:" + CacheConstants.LoginTokenKey;
 
+    /// <summary>用户令牌索引 key 前缀（SET：userId → 该用户全部 accessToken，撤销/刷新按此索引）</summary>
+    public const string LOGIN_USER_TOKENS_PREFIX = "login_user_tokens:";
+
+    /// <summary>会话撤销广播主题（载荷 { userId, token }；SSE 按令牌关闭匹配连接，跨节点经 Redis 覆盖）</summary>
+    public const string SESSION_REVOKED_TOPIC = "session-revoked";
+
     /// <summary>clientid claim</summary>
     public const string CLIENT_ID_CLAIM = "clientid";
 

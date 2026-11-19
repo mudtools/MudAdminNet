@@ -246,14 +246,12 @@ R1+R2（本方案 D1）**未新增表、未新增列、未新增基础设施程�
 
 ### 4.7 索引
 
-代码侧不新增列；补充两条可选索引脚本（不新增表/列，Schema 仍以源库为准）：
+代码侧不新增列；两条复合索引直接声明在 `WorkflowEntityMappings`，由 CodeFirst 自动同步（不新增表/列）：
 
-| 文件 | 索引 | 用途 |
+| 映射索引 | 索引列 | 用途 |
 |---|---|---|
-| `db/warm-flow/workflow_remediation_indexes_mysql.sql` | `idx_flow_event_wait_status_lock (status, lock_until)` | 到期扫描 + 过期租约回收 |
-| 同上 | `idx_flow_task_instance_node (instance_id, node_code)` | `GetTaskByNodeAsync` / 事件唤醒 |
-
-脚本幂等（`information_schema` 判断后再 `PREPARE`），可在业务低峰执行。
+| `idx_flow_event_wait_status_lock` | `(status, lock_until)` | 到期扫描 + 过期租约回收 |
+| `idx_flow_task_instance_node` | `(instance_id, node_code)` | `GetTaskByNodeAsync` / 事件唤醒 |
 
 ---
 
@@ -392,6 +390,6 @@ M5 入口准则新增一条：本方案 D1 的用例进入 `RuoYi.Modules.Workfl
 - `tests/RuoYi.Modules.Workflow.Tests/FlowEngineSqliteTests.cs`（夹具补事务管道、扫描器改容器解析）
 - `tests/RuoYi.Modules.Workflow.Tests/FlowDefinitionRulesTests.cs`、`WorkflowConditionTests.cs`（领域层用例）
 
-**脚本**
+**映射索引**
 
-- `db/warm-flow/workflow_remediation_indexes_mysql.sql`
+- `WorkflowEntityMappings`：`idx_flow_event_wait_status_lock`、`idx_flow_task_instance_node`

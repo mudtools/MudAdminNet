@@ -28,7 +28,7 @@
 | `IUnitOfWork` 与仓储在 `AddRuoYiInfrastructure` 注册；Api 与 JobWorker 共用该装配 | `.../InfrastructureExtensions.cs`、`backend/src/RuoYi.Api/Program.cs`、`backend/workers/RuoYi.JobWorker/Program.cs` |
 | 架构门禁：Persistence 命名空间禁依赖 Identity/Notifications/Serialization/ReadModels/Microsoft.AspNetCore；仓储禁注入 `IUnitOfWork`；签名禁 `IDbTransaction`/DbContext | `backend/tests/RuoYi.ArchTests/TransactionArchitectureTests.cs`、`DependencyTests.cs` |
 | 测试栈：xUnit + NSubstitute + Sqlite（`System.Data.SQLite`，事务前 `SyncStructure`） | `backend/tests/RuoYi.UnitTests/*` |
-| `db/outbox/` 提供 Outbox 与 Inbox 两套 MySQL DDL | `db/outbox/domain_event_outbox_mysql.sql`、`db/outbox/sys_event_inbox_mysql.sql` |
+| Outbox/Inbox 表结构由显式映射经 CodeFirst 自动同步创建 | `backend/src/RuoYi.Infrastructure/Persistence/EntityMappings/EntityMappings.Outbox.cs`、`EntityMappings.Inbox.cs` |
 
 ## 3. 设计决策
 
@@ -43,7 +43,7 @@
 | D7 | `DomainEvent.OccurredOn` 改为 `{ get; init; }` | 让原发生时间随 payload 往返，重放事件时间不失真 |
 | D8 | 重试退避：指数 `initial * 2^(retry-1)`，上限 `maxRetryDelay`；超过 `MaxRetryCount` 置 `dead` | 可观测、可人工补偿；不无限重试 |
 | D9 | 派发/中继异常一律吞掉并记日志，不反向影响已提交业务与请求响应；立即派发与中继逐行都有超时，卡死消费者按失败退避 | 已提交业务不被消费侧拖垮，且不会阻塞整轮中继 |
-| D10 | 不接入 CAP；新增表属本项目自建，`UseAutoSyncStructure(false)` 下由 `db/outbox/*.sql` 建表 | 遵循仓库既有 DbFirst 约定 |
+| D10 | 不接入 CAP；新增表属本项目自建，由 `UseAutoSyncStructure(true)` 按显式映射自动建表 | 多数据库 Schema 统一由 Provider 生成，免维护方言脚本 |
 | D11 | 消费者幂等采用 Inbox 表 `(message_id, handler_name)`，与消费副作用同事务登记 | 至少一次语义下避免重复落库 |
 | D12 | 通过 Mediator `INotificationPublisher` 自动启用 Inbox（`NotificationPublisherType`），不改 Handler | Mediator 3.0.2 稳定版无通知管道行为，发布器是唯一自动拦截点 |
 | D13 | 消费者内部的直接 `IPublisher.Publish` 复用外层事务与外层 Inbox，不再单独去重 | 避免同一消息内同类型嵌套事件被错误去重、嵌套回滚摧毁外层事务 |
@@ -75,13 +75,13 @@
 
 索引：`idx_domain_event_outbox_status(status)`、`idx_domain_event_outbox_next_attempt(next_attempt_at)`、`idx_domain_event_outbox_locked(locked_until)`。
 
-> 实现期修正：调度字段改用 **Unix 毫秒 BIGINT**。Sqlite/MySQL 驱动对 DateTime 参数的秒级截断与时区转换会让"到期"比较失效，数值比较可跨驱动稳定工作。FreeSql `TableFluent` 仅支持单列索引，故拆为三个单列索引。
+> 实现期修正：调度字段改用 **Unix 毫秒 BIGINT**。Sqlite/MySQL 驱动对 DateTime 参数的秒级截断与时区转换会让"到期"比较失效，数值比较可跨驱动稳定工作。索引由映射声明（`TableFluent.Index` 的 fields 支持逗号分隔的复合列）。
 
 实体类：`RuoYi.Infrastructure.Persistence.Outbox.DomainEventOutboxEntry`（普通类，不继承 `EntityBase`/`AuditableEntity`，避免事件集合与审计列干扰）。
 
 ### 4.2 消费者收件箱（Inbox）
 
-表名：`sys_event_inbox`（DDL 见 `db/outbox/sys_event_inbox_mysql.sql`）。
+表名：`sys_event_inbox`（表结构由 `EventInboxEntry` 显式映射自动同步）。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
@@ -146,8 +146,7 @@ TransactionPipelineBehavior.CommitAsync
 | `backend/src/RuoYi.Infrastructure/Persistence/Inbox/EventInboxEntry.cs` / `EventInbox.cs` | 收件箱实体与服务（快速判断 + 唯一键登记） |
 | `backend/src/RuoYi.Infrastructure/Persistence/Inbox/IdempotentNotificationPublisher.cs` | Mediator 发布器：顶层逐 Handler 幂等包装 |
 | `backend/src/RuoYi.Infrastructure/Persistence/Inbox/SkipInboxAttribute.cs` | 消费者豁免标记 |
-| `backend/src/RuoYi.Infrastructure/Persistence/EntityMappings/EntityMappings.Outbox.cs` / `EntityMappings.Inbox.cs` | 两表显式映射，供自检 |
-| `db/outbox/domain_event_outbox_mysql.sql` / `sys_event_inbox_mysql.sql` | MySQL 建表 DDL（含索引） |
+| `EntityMappings.Outbox.cs` / `EntityMappings.Inbox.cs` | 两表显式映射，供自检并由 CodeFirst 自动同步 |
 | `backend/tests/RuoYi.UnitTests/DomainEventOutboxTests.cs` | 派发成功 / 失败重试 / 退避 / 死信 / 抢占互斥 / 未知名类型 / 清理与保留期 |
 | `backend/tests/RuoYi.UnitTests/EventInboxTests.cs` | 重复投递去重 / 无环境值放行 / 失败回滚 / 嵌套发布 / SkipInbox |
 

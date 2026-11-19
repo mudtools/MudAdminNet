@@ -77,7 +77,7 @@ public static class WorkflowEventTriggerType
 
 /// <summary>
 /// 事件等待记录（flow_event_wait）：定时/消息事件的持久化等待行。
-/// 表结构对齐 db 脚本（status + next_trigger_at + id、status + retry_at + id 两组索引），
+/// 表结构由显式映射经 CodeFirst 自动同步（status + next_trigger_at + id、status + retry_at + id 两组索引），
 /// 供定时扫描与消息投递按状态批量抢占。
 /// </summary>
 public class FlowEventWait : EntityBase

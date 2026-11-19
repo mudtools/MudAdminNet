@@ -228,7 +228,7 @@ public Task BeginAsync(CancellationToken ct = default)
 | 序列化 | `event_type`（AssemblyQualifiedName）+ `event_name` + `payload`（System.Text.Json）；`DomainEvent.OccurredOn` 改 `init` 以随 payload 往返 |
 | 不可反序列化 | 类型缺失/坏 JSON 直接置死信，不占用重试次数上限 |
 
-### 9.2 表结构（MySQL DDL：`db/outbox/domain_event_outbox_mysql.sql`）
+### 9.2 表结构（由 `EntityMappings.Outbox.cs` 经 CodeFirst 自动同步）
 
 | 列 | 类型 | 说明 |
 |---|---|---|
@@ -243,9 +243,9 @@ public Task BeginAsync(CancellationToken ct = default)
 | `published_at` | datetime | 成功派发时间（UTC） |
 | `lock_owner` | varchar(64) | 租约持有者（进程号 + GUID） |
 
-索引：`idx_domain_event_outbox_status` / `idx_domain_event_outbox_next_attempt` / `idx_domain_event_outbox_locked`（FreeSql `TableFluent` 仅支持单列索引）。
+索引：`idx_domain_event_outbox_status` / `idx_domain_event_outbox_next_attempt` / `idx_domain_event_outbox_locked`（映射声明，CodeFirst 自动创建）。
 
-消费者收件箱：`sys_event_inbox(message_id, handler_name, processed_at)`，复合主键去重，DDL 见 `db/outbox/sys_event_inbox_mysql.sql`（§9.5）。
+消费者收件箱：`sys_event_inbox(message_id, handler_name, processed_at)`，复合主键去重，映射见 `EntityMappings.Inbox.cs`（§9.5）。
 
 ### 9.3 代码与测试
 
@@ -271,7 +271,7 @@ public Task BeginAsync(CancellationToken ct = default)
 1. 发件箱写入失败（序列化/DB）→ 事务回滚并抛出，不静默丢事件。
 2. 中继/立即派发异常只记日志与指标，不影响已提交业务与请求响应；失败行按退避自动重试。
 3. 至少一次投递；顶层消费者由 Inbox 自动去重，`[SkipInbox]` 消费者需自行保证幂等；死信需人工排查后重置 `status=0`。
-4. 迁移前必须先执行 `db/outbox/domain_event_outbox_mysql.sql` 与 `db/outbox/sys_event_inbox_mysql.sql`；`UseAutoSyncStructure(false)` 不会自动建表。
+4. Outbox/Inbox 表由 `UseAutoSyncStructure(true)` 按显式映射自动创建，无需手工执行 DDL。
 5. 仓储仍只调用 `AggregateEvents.MarkSaved`，业务代码无需感知 Outbox。
 6. **保留与清理**：已发布行保留 `RetentionDays`（默认 7 天）、死信保留 `DeadRetentionDays`（默认 30 天），中继每 `CleanupIntervalMinutes`（默认 60）清理一次；清理先派发后执行，并按 `CleanupBatchSize`（默认 1000）分批删除，避免长时间持锁。
 7. **取消语义**：提交后立即派发使用 `CancellationToken.None`；`ImmediateDispatchTimeoutSeconds`（默认 30，0 关闭）限制单次立即派发时长，超时后行保持 pending 由中继重试。
@@ -283,7 +283,7 @@ public Task BeginAsync(CancellationToken ct = default)
 | 组件 | 说明 |
 |---|---|
 | `OutboxMessageContext` | AsyncLocal：安装 `outbox_id` 与 `IsInsideConsumer`；消费者内部的直接发布复用外层事务，不再单独包装/去重 |
-| `sys_event_inbox` | 复合主键 `(message_id, handler_name)`，与消费副作用同事务写入；DDL 见 `db/outbox/sys_event_inbox_mysql.sql` |
+| `sys_event_inbox` | 复合主键 `(message_id, handler_name)`，与消费副作用同事务写入；表结构由 `EntityMappings.Inbox.cs` 自动同步 |
 | `EventInbox` | `IsProcessedAsync` 事务外快速跳过；`TryBeginAsync` 直接 INSERT，以唯一键冲突判定重复（避免 MySQL RR 快照复查不可靠） |
 | `IdempotentNotificationPublisher` | 通过 `AddMediator(options.NotificationPublisherType)` 启用；顶层派发逐个 Handler 开事务：登记收件箱 → 执行 → 提交；用 `IUnitOfWork.Depth` 区分是否由自己开启根事务，嵌套跳过不得回滚外层 |
 | `[SkipInbox]` | 纯日志/只读/自带幂等键的外部 I/O Handler 显式豁免，不建 Inbox 事务 |

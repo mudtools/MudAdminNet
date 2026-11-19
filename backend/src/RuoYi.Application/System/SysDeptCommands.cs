@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
@@ -20,7 +21,7 @@ public sealed record DeleteSysDeptCommand(long DeptId) : ICommand<object?>, ITra
 /// 新增部门 Handler（对应源 insertDept）：
 /// 名称唯一 → 父部门存在且为正常状态（停用部门不允许新增子节点）→ 聚合工厂（祖级列表 = 父 ancestors + parentId）。
 /// </summary>
-public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository)
+public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICacheStore cache)
     : ICommandHandler<AddSysDeptCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysDeptCommand command, CancellationToken ct)
@@ -45,6 +46,8 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository)
         var entity = SysDept.Create(parentId, body.DeptName, body.DeptCategory, body.OrderNum ?? 0,
             body.Leader, body.Phone, body.Email, body.Status, parent.Ancestors);
         await repository.AddAsync(entity, ct);
+        // 部门结构变更：递增全局版本号，整体失效部门子树缓存
+        await cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct: ct);
         return null;
     }
 }
@@ -58,7 +61,8 @@ public sealed class UpdateSysDeptCommandHandler(
     ISysDeptRepository repository,
     ISysDeptReader deptReader,
     ISysUserReader userReader,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    ICacheStore cache)
     : ICommandHandler<UpdateSysDeptCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysDeptCommand command, CancellationToken ct)
@@ -134,6 +138,8 @@ public sealed class UpdateSysDeptCommandHandler(
             }
         }
 
+        // 部门结构/状态变更：递增全局版本号，整体失效部门子树缓存
+        await cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct: ct);
         return null;
     }
 
@@ -161,7 +167,8 @@ public sealed class DeleteSysDeptCommandHandler(
     ISysDeptReader deptReader,
     ISysPostReader postReader,
     ISysUserReader userReader,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    ICacheStore cache)
     : ICommandHandler<DeleteSysDeptCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysDeptCommand command, CancellationToken ct)
@@ -191,6 +198,8 @@ public sealed class DeleteSysDeptCommandHandler(
         }
 
         await repository.DeleteAsync(deptId, ct);
+        // 部门结构变更：递增全局版本号，整体失效部门子树缓存
+        await cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct: ct);
         return null;
     }
 }

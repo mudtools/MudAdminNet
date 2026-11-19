@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Filters;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.IntegrationTests;
@@ -88,5 +89,87 @@ public class PermissionFilterTests
         filter.OnAuthorization(context);
 
         Assert.Null(context.Result);
+    }
+
+    private static LoginUser UserWithRoles(params string[] roleKeys)
+    {
+        var user = new LoginUser { UserId = 2, Username = "tester" };
+        foreach (var key in roleKeys)
+        {
+            user.Roles.Add(new RoleDto(user.Roles.Count + 1, key, key, "1", "0"));
+        }
+        return user;
+    }
+
+    [Fact]
+    public void 角色ALL模式须同时持有全部角色()
+    {
+        var user = UserWithRoles("common", "audit");
+        var filter = new PermissionAuthorizationFilter(new StubCurrentUser(user));
+
+        var pass = CreateContext(new RequireRoleAttribute("common", "audit") { Mode = PermissionMode.All });
+        filter.OnAuthorization(pass);
+        Assert.Null(pass.Result);
+
+        var fail = CreateContext(new RequireRoleAttribute("common", "admin") { Mode = PermissionMode.All });
+        filter.OnAuthorization(fail);
+        var body = Assert.IsType<R<object?>>(Assert.IsType<ObjectResult>(fail.Result).Value);
+        Assert.Equal(HttpStatus.FORBIDDEN, body.Code);
+    }
+
+    [Fact]
+    public void 角色任一模式命中即放行()
+    {
+        var filter = new PermissionAuthorizationFilter(new StubCurrentUser(UserWithRoles("audit")));
+        var context = CreateContext(new RequireRoleAttribute("admin", "audit"));
+
+        filter.OnAuthorization(context);
+
+        Assert.Null(context.Result);
+    }
+
+    [Fact]
+    public void 内置超管应全通()
+    {
+        var user = new LoginUser { UserId = SystemConstants.SUPER_ADMIN_USER_ID, Username = "admin" };
+        var filter = new PermissionAuthorizationFilter(new StubCurrentUser(user));
+        var context = CreateContext(
+            new RequirePermissionAttribute("system:user:list"),
+            new RequireRoleAttribute("admin") { Mode = PermissionMode.All });
+
+        filter.OnAuthorization(context);
+
+        Assert.Null(context.Result);
+    }
+
+    [Fact]
+    public void 通配权限应放行权限校验()
+    {
+        var filter = new PermissionAuthorizationFilter(new StubCurrentUser(UserWith("*:*:*")));
+        var context = CreateContext(new RequirePermissionAttribute("system:user:list", "system:role:list")
+        {
+            Mode = PermissionMode.All
+        });
+
+        filter.OnAuthorization(context);
+
+        Assert.Null(context.Result);
+    }
+
+    [Fact]
+    public void 多特性须全部满足()
+    {
+        var user = UserWith("system:user:list");
+        user.Roles.Add(new RoleDto(1, "普通角色", "common", "1", "0"));
+        var filter = new PermissionAuthorizationFilter(new StubCurrentUser(user));
+
+        var pass = CreateContext(new RequirePermissionAttribute("system:user:list"), new RequireRoleAttribute("common"));
+        filter.OnAuthorization(pass);
+        Assert.Null(pass.Result);
+
+        var fail = CreateContext(new RequirePermissionAttribute("system:user:list"), new RequireRoleAttribute("admin"));
+        filter.OnAuthorization(fail);
+        var body = Assert.IsType<R<object?>>(Assert.IsType<ObjectResult>(fail.Result).Value);
+        Assert.Equal(HttpStatus.FORBIDDEN, body.Code);
     }
 }
