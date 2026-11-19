@@ -70,6 +70,39 @@ public sealed class WarmFlowDesignerController(IMediator mediator) : ControllerB
     [HttpGet("listener-list")]
     public async Task<R<IReadOnlyList<ListenerVo>>> ListenerList(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetListenerListQuery(), ct));
+
+    /// <summary>已发布表单（GET /warm-flow/published-form）</summary>
+    [HttpGet("published-form")]
+    public async Task<R<IReadOnlyList<FlowFormVo>>> PublishedForm(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetPublishedFormQuery(), ct));
+
+    /// <summary>读取表单内容（GET /warm-flow/form-content/{id}）</summary>
+    [HttpGet("form-content/{id:long}")]
+    public async Task<R<string?>> FormContent(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFormContentQuery(id), ct));
+
+    /// <summary>保存表单内容（POST /warm-flow/form-content）</summary>
+    [HttpPost("form-content")]
+    public async Task<R<object?>> SaveFormContent([FromBody] FlowFormContentBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new SaveFormContentCommand(body), ct));
+
+    /// <summary>待办任务表单与数据（GET /warm-flow/execute/load/{taskId}）</summary>
+    [HttpGet("execute/load/{taskId:long}")]
+    public async Task<R<FlowExecuteVo>> ExecuteLoad(long taskId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetTaskFormQuery(taskId), ct));
+
+    /// <summary>已办任务表单与数据（GET /warm-flow/execute/hisLoad/{hisTaskId}）</summary>
+    [HttpGet("execute/hisLoad/{hisTaskId:long}")]
+    public async Task<R<FlowExecuteVo>> ExecuteHisLoad(long hisTaskId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetHisTaskFormQuery(hisTaskId), ct));
+
+    /// <summary>通用表单办理（POST /warm-flow/execute/handle?taskId=&amp;skipType=&amp;message=&amp;nodeCode=）</summary>
+    [HttpPost("execute/handle")]
+    public async Task<R<object?>> ExecuteHandle([FromQuery] long taskId, [FromQuery] string? skipType,
+        [FromQuery] string? message, [FromQuery] string? nodeCode,
+        [FromBody] Dictionary<string, object?>? formData, CancellationToken ct)
+        => R.Ok(await mediator.Send(
+            new ExecuteFlowFormCommand(taskId, skipType, message, nodeCode, formData), ct));
 }
 
 /// <summary>

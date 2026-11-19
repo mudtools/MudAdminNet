@@ -28,6 +28,7 @@ public static class WorkflowModule
         services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
         services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();
         services.AddScoped<IFlowDefinitionRepository, FlowDefinitionRepository>();
+        services.AddScoped<IFlowFormRepository, FlowFormRepository>();
 
         // 引擎运行时（实例/任务/办理人/历史任务）与流转引擎
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();

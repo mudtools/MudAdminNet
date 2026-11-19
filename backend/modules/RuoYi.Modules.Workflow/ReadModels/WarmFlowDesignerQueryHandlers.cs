@@ -2,9 +2,11 @@ using System.Globalization;
 
 using Microsoft.Extensions.Configuration;
 
+using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Directory;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Listeners;
+using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
 
@@ -12,8 +14,7 @@ namespace RuoYi.Modules.Workflow.ReadModels;
 
 /// <summary>
 /// 设计器读侧（对应源 warm-flow-plugin-ui 的 WarmFlowService 只读部分）：
-/// 配置、流程定义回显、流程图、办理人选择与回显、节点扩展属性。
-/// 表单（published-form/form-content）与任务表单执行（execute/*）随后续表单库/引擎切片接入。
+/// 配置、流程定义回显、流程图、办理人选择与回显、节点扩展属性、表单回显与任务表单加载。
 /// </summary>
 internal static class DesignerDefaults
 {
@@ -25,6 +26,20 @@ internal static class DesignerDefaults
 
     public static string? FormatTime(DateTime? time)
         => time?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    /// <summary>表单实体 → 设计器视图（源端直接把 Form 实体序列化返回）</summary>
+    public static FlowFormVo MapForm(FlowForm form) => new()
+    {
+        Id = form.Id,
+        FormCode = form.FormCode,
+        FormName = form.FormName,
+        Version = form.Version,
+        IsPublish = form.IsPublish,
+        FormType = form.FormType,
+        FormPath = form.FormPath,
+        FormContent = form.FormContent,
+        Ext = form.Ext
+    };
 
     /// <summary>扁平节点 → 多根树（父节点不在集合中的作为根）</summary>
     public static List<TreeVo> BuildTree(IReadOnlyList<(string Id, string? Name, string? ParentId)> rows)
@@ -593,4 +608,104 @@ public sealed class GetListenerListQueryHandler(WorkflowListenerDispatcher dispa
         => new(dispatcher.Registered()
             .Select(item => new ListenerVo { Path = item.Path, Description = item.Description })
             .ToList());
+}
+
+/// <summary>已发布表单 Handler（源 WarmFlowService.publishedForm：is_publish=1）</summary>
+public sealed class GetPublishedFormQueryHandler(IFlowFormRepository forms)
+    : IQueryHandler<GetPublishedFormQuery, IReadOnlyList<FlowFormVo>>
+{
+    public async ValueTask<IReadOnlyList<FlowFormVo>> Handle(GetPublishedFormQuery query, CancellationToken ct)
+        => (await forms.GetPublishedAsync(ct)).Select(DesignerDefaults.MapForm).ToList();
+}
+
+/// <summary>表单内容 Handler（源 WarmFlowService.getFormContent）</summary>
+public sealed class GetFormContentQueryHandler(IFlowFormRepository forms)
+    : IQueryHandler<GetFormContentQuery, string?>
+{
+    public async ValueTask<string?> Handle(GetFormContentQuery query, CancellationToken ct)
+    {
+        var form = await forms.GetAsync(query.Id, ct) ?? throw new ServiceException("表单不存在");
+        return form.FormContent;
+    }
+}
+
+/// <summary>
+/// 待办任务表单加载 Handler（源 TaskServiceImpl.load）：
+/// 节点 form_custom=Y 优先、节点未设置时回落定义级；读取前执行节点/定义的 formLoad 监听器；
+/// data 取实例变量里的 formData。
+/// </summary>
+public sealed class GetTaskFormQueryHandler(
+    IFlowEngineRepository runtime,
+    IFlowDefinitionRepository definitions,
+    IFlowFormRepository forms,
+    WorkflowListenerDispatcher listeners,
+    ICurrentUser currentUser)
+    : IQueryHandler<GetTaskFormQuery, FlowExecuteVo>
+{
+    public async ValueTask<FlowExecuteVo> Handle(GetTaskFormQuery query, CancellationToken ct)
+    {
+        var task = await runtime.GetTaskAsync(query.TaskId, ct)
+                   ?? throw new ServiceException("任务不存在或已办理!");
+        var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
+                       ?? throw new ServiceException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
+                         ?? throw new ServiceException(WorkflowMessages.DEFINITION_NOT_FOUND);
+        var node = (await definitions.GetNodesAsync(definition.Id, ct))
+                   .FirstOrDefault(item => item.NodeCode == task.NodeCode)
+                   ?? throw new DomainException($"当前节点[{task.NodeCode}]不存在");
+
+        var formId = WorkflowFormRules.ResolveFormId(node.FormCustom, task.FormPath,
+            definition.FormCustom, definition.FormPath);
+        if (formId is not null)
+        {
+            await listeners.NotifyAsync(WorkflowListenerTypes.FORM_LOAD, new WorkflowListenerContext
+            {
+                Definition = definition,
+                Instance = instance,
+                Node = node,
+                Task = task,
+                Variables = WorkflowVariables.ToMap(instance.Variable),
+                Approvers = new Dictionary<long, List<long>>(),
+                Handler = currentUser.UserId?.ToString()
+            }, ct);
+        }
+
+        var form = formId is null ? null : await forms.GetAsync(formId.Value, ct);
+        return new FlowExecuteVo
+        {
+            Form = form is null ? null : DesignerDefaults.MapForm(form),
+            Data = WorkflowVariables.ReadFormData(instance.Variable)
+        };
+    }
+}
+
+/// <summary>
+/// 已办任务表单加载 Handler（源 TaskServiceImpl.hisLoad）：
+/// 与 load 同一表单解析规则，data 取历史任务变量里的 formData；源端此处不执行 formLoad 监听器。
+/// </summary>
+public sealed class GetHisTaskFormQueryHandler(
+    IFlowEngineRepository runtime,
+    IFlowDefinitionRepository definitions,
+    IFlowFormRepository forms)
+    : IQueryHandler<GetHisTaskFormQuery, FlowExecuteVo>
+{
+    public async ValueTask<FlowExecuteVo> Handle(GetHisTaskFormQuery query, CancellationToken ct)
+    {
+        var hisTask = await runtime.GetHisTaskAsync(query.HisTaskId, ct)
+                      ?? throw new ServiceException("历史任务不存在!");
+        var definition = await definitions.GetAsync(hisTask.DefinitionId, ct)
+                         ?? throw new ServiceException(WorkflowMessages.DEFINITION_NOT_FOUND);
+        var node = (await definitions.GetNodesAsync(definition.Id, ct))
+                   .FirstOrDefault(item => item.NodeCode == hisTask.NodeCode)
+                   ?? throw new DomainException($"当前节点[{hisTask.NodeCode}]不存在");
+
+        var formId = WorkflowFormRules.ResolveFormId(node.FormCustom, hisTask.FormPath,
+            definition.FormCustom, definition.FormPath);
+        var form = formId is null ? null : await forms.GetAsync(formId.Value, ct);
+        return new FlowExecuteVo
+        {
+            Form = form is null ? null : DesignerDefaults.MapForm(form),
+            Data = WorkflowVariables.ReadFormData(hisTask.Variable)
+        };
+    }
 }

@@ -188,6 +188,10 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .OrderByDescending(a => a.UpdateTime)
             .FirstAsync(ct);
 
+    public async Task<FlowHisTask?> GetHisTaskAsync(long hisTaskId, CancellationToken ct = default)
+        => await fsql.Select<FlowHisTask>()
+            .Where(a => a.Id == hisTaskId && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
     public async Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default)
         => await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == taskId && (a.DelFlag == null || a.DelFlag != "1"))

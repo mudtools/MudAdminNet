@@ -9,7 +9,7 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 | `backend/` | .NET 10 解决方案 `RuoYi.Net.slnx`：`src/` 核心分层、`modules/` 扩展模块、`workers/` 调度执行端、`gateways/` YARP 绞杀者网关、`hosts/` Aspire 编排 |
 | `frontend/admin/` | Vben 5.7 单仓版管理端（antdv-next + alova），pnpm workspace 根 |
 | `frontend/home/` | 空占位（仅一个空 readme），没有可改代码 |
-| `db/` | Quartz 多方言建表脚本、调度菜单种子、outbox/inbox 脚本，以及工作流字典与演示流程种子（`db/seeds/workflow_*.sql`）；**无完整业务建表脚本**，库结构以源 MySQL 为准 |
+| `db/` | Quartz 多方言建表脚本、调度菜单种子、outbox/inbox 脚本，以及工作流字典/演示流程种子（`db/seeds/workflow_*.sql`）与流程表单建表脚本（`db/warm-flow/flow_form_mysql.sql`）；**无完整业务建表脚本**，库结构以源 MySQL 为准 |
 | `docs/` | 重构计划；`module-refactor-plan.md` 优先级最高，索引见 `backend/AGENTS.md` |
 
 ## 后端

@@ -19,7 +19,9 @@ public sealed class WorkflowListenerDispatcher
         WorkflowListenerTypes.START,
         WorkflowListenerTypes.ASSIGNMENT,
         WorkflowListenerTypes.FINISH,
-        WorkflowListenerTypes.CREATE
+        WorkflowListenerTypes.CREATE,
+        // 表单加载监听器：设计器 execute/load 读取表单前触发（源 ListenerUtil.execute(... FORM_LOAD ...)）
+        WorkflowListenerTypes.FORM_LOAD
     ];
 
     private readonly Dictionary<string, IWorkflowListener> _listeners;

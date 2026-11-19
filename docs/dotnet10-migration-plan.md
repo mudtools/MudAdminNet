@@ -291,9 +291,26 @@ RuoYi.Net/
 > （发起→申请人通过→`#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}` 落到部门负责人），
 > 模块测试 204 通过。
 
+> ⑳ 设计器表单与 execute 端点（本轮，销项"execute/* 与表单端点"）：
+> ① 新增 `flow_form` 表（`db/warm-flow/flow_form_mysql.sql`，列对齐 warm-flow Form：
+> form_code/form_name/version/is_publish/form_type/form_path/form_content/ext + 审计列；不改动源端既有表），
+> `FlowForm` 实体（发布态禁止改内容的领域断言）与显式映射、`IFlowFormRepository`/`FlowFormRepository`
+> （已发布列表 is_publish=1、内容落库按 del_flag 过滤）；
+> ② 设计器端点补齐（`/warm-flow/**`，响应沿用 R&lt;T&gt;）：`GET /published-form`（已发布表单下拉）、
+> `GET /form-content/{id}`、`POST /form-content`（FlowDto 的 id+formContent，已发布表单按源
+> FORM_ALREADY_PUBLISH 拒绝）、`GET /execute/load/{taskId}`、`GET /execute/hisLoad/{hisTaskId}`、
+> `POST /execute/handle?taskId&skipType&message&nodeCode`（表单数据以流程变量 `formData` 落实例/历史任务后复用引擎办理）；
+> ③ 表单解析复刻源 TaskServiceImpl.load/hisLoad：节点 `form_custom=Y` 取 `task.form_path`，节点未设置时回落
+> 定义级 `form_custom=Y`，未启用返回空表单；`data` 取变量 `formData` 原样返回；`load` 读取前派发
+> 节点/定义的 `formLoad` 监听器（`WorkflowListenerDispatcher` 引擎类型新增 FORM_LOAD）；
+> ④ `WorkflowVariables.ToMap` 保留对象/数组结构（此前嵌套值被拍平为字符串，formData 回写后无法按对象读取）；
+> 新增 `IFlowEngineRepository.GetHisTaskAsync` 支撑已办表单回显。
+> 测试：`FlowEngineSqliteTests` 新增 2 条（已发布列表与内容读写/发布态拒绝；发起→加载节点表单 1→表单办理写
+> formData→下一节点回落定义级表单 3→已办回显），模块测试 206 通过。
+
 > 已知裁剪（后续补齐）：超时自动审批
 > （源端由应用侧 create 监听器 + 外部调度实现，本端监听器已就位、内置定时审批策略未提供）、
-> `execute/*` 与表单端点（需 `flow_form` 表方案）、顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
+> 顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
 > 另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串（pending/pass/back/approval…），
 > 与源端数字键（1/2/9/13）不同，字典已由 `db/seeds/workflow_dict_mysql.sql` 提供。
 

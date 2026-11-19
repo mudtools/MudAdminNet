@@ -1,4 +1,5 @@
 using System.Data.SQLite;
+using System.Text.Json;
 
 using FreeSql;
 
@@ -80,6 +81,7 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         // 流程图悬浮提示经 ISystemDirectory 取用户昵称
         raw.CodeFirst.SyncStructure<RuoYi.Domain.System.SysUser>();
         raw.CodeFirst.SyncStructure<SysDept>();
+        raw.CodeFirst.SyncStructure<FlowForm>();
 
         Seed(raw);
         return Task.CompletedTask;
@@ -324,6 +326,47 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 130, DefinitionId = 6, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 131, DefinitionId = 6, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "leader", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 132, DefinitionId = 6, NowNodeCode = "leader", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
+
+        // 表单库（published=1 的 1/3 进下拉；2 为草稿用于内容保存用例）
+        raw.Insert(new List<FlowForm>
+        {
+            new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", Version = "1", IsPublish = FlowForm.PUBLISHED, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" },
+            new() { Id = 2, FormCode = "f_draft", FormName = "草稿表单", Version = "1", IsPublish = 0, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" },
+            new() { Id = 3, FormCode = "f_def", FormName = "定义级表单", Version = "1", IsPublish = FlowForm.PUBLISHED, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" }
+        }).ExecuteAffrows();
+
+        // 表单流程：定义级表单 3；apply 节点自定义表单 1；approve 节点未设置 → 回落定义级表单 3
+        raw.Insert(new FlowDefinition
+        {
+            Id = 7,
+            FlowCode = "demo_form",
+            FlowName = "表单流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.PUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            FormCustom = WorkflowFormRules.FORM_CUSTOM_Y,
+            FormPath = "3",
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new() { Id = 140, DefinitionId = 7, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new()
+            {
+                Id = 141, DefinitionId = 7, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人",
+                NodeRatio = "0", PermissionFlag = "${initiator}",
+                FormCustom = WorkflowFormRules.FORM_CUSTOM_Y, FormPath = "1"
+            },
+            new() { Id = 142, DefinitionId = 7, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "部门负责人", NodeRatio = "0", PermissionFlag = SpelLeader.ToString() },
+            new() { Id = 143, DefinitionId = 7, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 150, DefinitionId = 7, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 151, DefinitionId = 7, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 152, DefinitionId = 7, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
         }).ExecuteAffrows();
     }
 
@@ -1327,6 +1370,78 @@ public sealed class FlowEngineSqliteTests : IAsyncLifetime
         var leaderTask = await SingleTaskAsync(fsql, instanceId, "leader");
         var approver = Assert.Single(await repository.GetUsersAsync([leaderTask.Id], default));
         Assert.Equal(SpelLeader.ToString(), approver.ProcessedBy);
+    }
+
+    [Fact]
+    public async Task 表单_已发布列表与内容读写()
+    {
+        using var scope = _provider!.CreateScope();
+        var published = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetPublishedFormQuery, IReadOnlyList<FlowFormVo>>>();
+        var content = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetFormContentQuery, string?>>();
+        var save = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<SaveFormContentCommand, object?>>();
+
+        var forms = await published.Handle(new GetPublishedFormQuery(), default);
+        Assert.Equal([1L, 3L], forms.Select(form => form.Id));
+        Assert.Equal("{\"fields\":[]}", await content.Handle(new GetFormContentQuery(1), default));
+
+        // 草稿表单可保存内容
+        await save.Handle(new SaveFormContentCommand(new FlowFormContentBo
+        {
+            Id = 2, FormContent = "{\"fields\":[1]}"
+        }), default);
+        Assert.Equal("{\"fields\":[1]}", await content.Handle(new GetFormContentQuery(2), default));
+
+        // 已发布表单拒绝改内容（源 FORM_ALREADY_PUBLISH 语义）
+        var ex = await Assert.ThrowsAsync<DomainException>(() => save.Handle(
+            new SaveFormContentCommand(new FlowFormContentBo { Id = 1, FormContent = "x" }), default).AsTask());
+        Assert.Contains("已发布", ex.Message);
+    }
+
+    [Fact]
+    public async Task 表单执行_加载办理与已办回显()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var load = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetTaskFormQuery, FlowExecuteVo>>();
+        var hisLoad = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetHisTaskFormQuery, FlowExecuteVo>>();
+        var handle = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_form", BusinessId = "9501"
+        }, default);
+
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        var applyForm = await load.Handle(new GetTaskFormQuery(applyTask.Id), default);
+        Assert.Equal(1L, applyForm.Form!.Id);
+        Assert.Null(applyForm.Data);
+
+        // 表单办理：formData 写入流程变量，流程流转到 approve
+        await handle.Handle(new ExecuteFlowFormCommand(applyTask.Id, WorkflowSkipType.PASS, "提交", null,
+            new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 1 }), default);
+
+        var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
+        var approveForm = await load.Handle(new GetTaskFormQuery(approveTask.Id), default);
+        Assert.Equal(3L, approveForm.Form!.Id);
+        var data = Assert.IsType<JsonElement>(approveForm.Data);
+        Assert.Equal("事假", data.GetProperty("reason").GetString());
+
+        // 已办回显：表单身取办理节点配置，数据取历史任务变量
+        var hisTask = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+        var hisForm = await hisLoad.Handle(new GetHisTaskFormQuery(hisTask.Id), default);
+        Assert.Equal(1L, hisForm.Form!.Id);
+        var hisData = Assert.IsType<JsonElement>(hisForm.Data);
+        Assert.Equal("事假", hisData.GetProperty("reason").GetString());
     }
 
     private static LoginUser User(long userId) => new() { UserId = userId, Username = $"u{userId}", Nickname = $"用户{userId}" };

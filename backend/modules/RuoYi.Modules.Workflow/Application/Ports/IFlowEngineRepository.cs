@@ -55,6 +55,9 @@ public interface IFlowEngineRepository
     /// <summary>实例最近一条中间节点历史任务（退回时定位上一节点办理人）</summary>
     Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, CancellationToken ct = default);
 
+    /// <summary>按主键加载历史任务（已办表单回显 execute/hisLoad）</summary>
+    Task<FlowHisTask?> GetHisTaskAsync(long hisTaskId, CancellationToken ct = default);
+
     /// <summary>会签/票签场景下某任务已办理的历史记录（按任务 id 归集）</summary>
     Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default);
 
