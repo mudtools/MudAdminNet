@@ -23,7 +23,8 @@ public sealed class RedisRateLimiter(IAtomicScript script) : IRateLimiter
     public async Task<bool> TryAcquireAsync(string key, TimeSpan window, int limit, CancellationToken ct = default)
     {
         var windowMs = Math.Max(1L, (long)window.TotalMilliseconds);
-        var current = await script.ExecuteAsync(FixedWindowScript, [key], [windowMs.ToString()], ct);
+        var current = await script.ExecuteAsync(FixedWindowScript, [key],
+            [windowMs.ToString(System.Globalization.CultureInfo.InvariantCulture)], ct);
         // 脚本返回空（键类型异常等）时放行，避免限流器故障引发全站 500
         return current is null || current <= limit;
     }

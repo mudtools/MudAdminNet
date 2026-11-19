@@ -114,6 +114,20 @@ public class WebPipelineTests
     }
 
     [Fact]
+    public async Task 长度未知的分块JSON也应清洗()
+    {
+        var context = JsonContext("""{"noticeTitle":"<script>alert(1)</script>公告"}""");
+        context.Request.ContentLength = null; // 模拟 Transfer-Encoding: chunked
+
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()));
+
+        context.Request.Body.Position = 0;
+        using var doc = JsonDocument.Parse(
+            await new StreamReader(context.Request.Body).ReadToEndAsync());
+        Assert.Equal("alert(1)公告", doc.RootElement.GetProperty("noticeTitle").GetString());
+    }
+
+    [Fact]
     public async Task Xss应递归清洗嵌套数组()
     {
         var context = JsonContext("""{"rows":[{"name":"<iframe src=x></iframe>甲"},{"name":"乙"}]}""");
@@ -256,12 +270,20 @@ public class WebPipelineTests
     [Fact]
     public async Task 访问路径超出accessPath应拒绝()
     {
+        var calls = 0;
+        var middleware = new ClientIdCheckMiddleware(_ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        }, NullLogger<ClientIdCheckMiddleware>.Instance);
         var policy = new ClientPolicy("client-a", true, ["/auth/**"], []);
         var context = AuthedContext(null);
-        await BuildClientId().InvokeAsync(context, new FakeClientPolicyReader(policy), new FakeClientInfo("10.0.0.1"));
+        await middleware.InvokeAsync(context, new FakeClientPolicyReader(policy), new FakeClientInfo("10.0.0.1"));
 
         context.Response.Body.Position = 0;
         Assert.Contains("无该接口访问权限", await new StreamReader(context.Response.Body).ReadToEndAsync());
+        // 拒绝后必须短路，不能再执行下游端点（否则会二次写响应）
+        Assert.Equal(0, calls);
     }
 
     [Fact]

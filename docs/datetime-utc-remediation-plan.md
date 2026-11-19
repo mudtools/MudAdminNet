@@ -455,3 +455,19 @@ public static FlowEventWait Create(..., DateTime nowUtc)
 | 配置 | `appsettings.json` 显式落地 `Display:TimeZone` 与 `Scheduling:TimeZone` |
 | 文档同步 | `backend/AGENTS.md` 全局 JSON 描述改 ISO 8601；`workflow-remediation-plan.md` §6/§8 时区口径；`dotnet10-migration-plan.md` §5.4；`install-wizard-prd.md` 时钟校验口径 |
 
+### 11.5 合并新代码后复核（2026-11-19 第三轮）
+
+本轮合并引入契约门禁（`RuoYi.ContractTests`）、XSS/限流/clientid 中间件、SMS、S3 存储、工作流拿回与跨栈回调等；复核中修复：
+
+| 项 | 修正 |
+|---|---|
+| 黄金报文契约冲突 | `GoldenPayloadTests` 与 `Baselines/golden-payloads.json` 仍按源端 `yyyy-MM-dd HH:mm:ss` 断言，与 ISO 8601 契约冲突 → 改为 `2026-11-19T10:30:05.000`（Kind=Unspecified 浮空无偏移） |
+| clientid 路径校验 | `ClientIdCheckMiddleware` 在 `access_path` 越权分支缺少 `return`，写出拒绝响应后仍会执行下游端点（二次写响应）→ 补齐短路，并加测试断言 `next` 未被调用 |
+| 回调幂等一致性 | `WorkflowCallbackCommandHandler` 先 SETNX 再回写；回写抛异常导致事务回滚时幂等键残留，重投会被误判重复而丢事件 → 异常路径释放幂等键并加回归用例 |
+| XSS 分块绕过 | JSON 清洗依赖 `Content-Length`，`Transfer-Encoding: chunked`（长度未知）直接跳过 → 改为有界流式读取，超 `MaxBodyBytes` 才跳过；加分块清洗用例 |
+| OSS 配置轮换 | `OssProviderResolver` 配置指纹未包含 `SecretKey`，仅轮换密钥时仍复用旧客户端 → 指纹纳入密钥 |
+| 本地化默认文化 | `RequestLocalization` 忽略 `Localization:DefaultCulture`（固定取支持列表首项）→ 按配置设置默认文化并保证其在支持列表内 |
+| 连接串一致性 | 合并误把 MySQL 默认密码改为本地值 `letmein`，与仓库文档 `root/root` 不一致 → 恢复 `root` |
+| 验证结果 | 架构 37、契约 20、单测 352、Demo 22、工作流 263、离线集成 131 全绿；前端本轮未改动 |
+
+

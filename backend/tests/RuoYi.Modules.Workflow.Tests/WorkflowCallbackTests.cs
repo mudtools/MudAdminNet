@@ -78,6 +78,18 @@ public class WorkflowCallbackTests
         }
     }
 
+    /// <summary>回写失败的业务监听器（模拟事务内异常）</summary>
+    private sealed class ThrowingListener : IFlowProcessListener
+    {
+        public int Calls { get; private set; }
+
+        public Task OnStatusChangedAsync(string businessId, string status, CancellationToken ct = default)
+        {
+            Calls++;
+            throw new ServiceException("业务回写失败");
+        }
+    }
+
     private static WorkflowCallbackCommandHandler Handler(out RecordingListener listener, out FakeCache cache,
         bool allowAnonymous = false, string? secret = "s3cret")
     {
@@ -174,5 +186,24 @@ public class WorkflowCallbackTests
 
         await Assert.ThrowsAsync<DomainException>(async () =>
             await handler.Handle(new WorkflowCallbackCommand(body, "s3cret"), default));
+    }
+
+    [Fact]
+    public async Task 回写失败应释放幂等键以便重投()
+    {
+        var listener = new ThrowingListener();
+        var cache = new FakeCache();
+        var handler = new WorkflowCallbackCommandHandler(new FlowStatusBroadcaster([listener]), cache,
+            new FakeOptionsMonitor<WorkflowCallbackOptions>(new WorkflowCallbackOptions { Secret = "s3cret" }),
+            NullLogger<WorkflowCallbackCommandHandler>.Instance);
+
+        await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new WorkflowCallbackCommand(Body("evt-retry"), "s3cret"), default));
+        Assert.False(await cache.ExistsAsync(WorkflowCallbackCommandHandler.IdempotencyKeyPrefix + "evt-retry"));
+
+        // 重投必须再次进入业务回写，而不是被残留幂等键当作重复请求丢弃
+        await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new WorkflowCallbackCommand(Body("evt-retry"), "s3cret"), default));
+        Assert.Equal(2, listener.Calls);
     }
 }

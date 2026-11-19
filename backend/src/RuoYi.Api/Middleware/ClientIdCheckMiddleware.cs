@@ -75,6 +75,7 @@ public sealed class ClientIdCheckMiddleware(RequestDelegate next, ILogger<Client
         {
             logger.LogWarning("客户端访问路径受限：clientid={ClientId} path={Path}", tokenClientId, context.Request.Path);
             await RejectAsync(context, "非法请求，客户端无该接口访问权限");
+            return;
         }
 
         await next(context);

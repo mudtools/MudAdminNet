@@ -135,19 +135,49 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
 
     private static async Task SanitizeJsonBodyAsync(HttpContext context, XssOptions options)
     {
-        if (context.Request.ContentLength is null or 0 || context.Request.ContentLength > options.MaxBodyBytes)
+        if (options.MaxBodyBytes <= 0
+            || context.Request.ContentLength is { } declaredLength && declaredLength > options.MaxBodyBytes)
         {
             return;
         }
 
         context.Request.EnableBuffering(options.MaxBodyBytes);
-        string raw;
-        using (var reader = new StreamReader(context.Request.Body, Encoding.UTF8, detectEncodingFromByteOrderMarks: false,
-                   leaveOpen: true))
+
+        // 不依赖 Content-Length：分块传输（长度未知）同样有界读取，避免绕过 XSS 清洗
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        var exceeded = false;
+        while (true)
         {
-            raw = await reader.ReadToEndAsync(context.RequestAborted);
+            var toRead = (int)Math.Min(chunk.Length, options.MaxBodyBytes + 1L - buffer.Length);
+            if (toRead <= 0)
+            {
+                exceeded = true;
+                break;
+            }
+
+            var read = await context.Request.Body.ReadAsync(chunk.AsMemory(0, toRead), context.RequestAborted);
+            if (read == 0)
+            {
+                break;
+            }
+
+            buffer.Write(chunk, 0, read);
+            if (buffer.Length > options.MaxBodyBytes)
+            {
+                exceeded = true;
+                break;
+            }
         }
+
         context.Request.Body.Position = 0;
+        if (exceeded)
+        {
+            // 超过 MaxBodyBytes：跳过改写，交由请求体大小限制处理
+            return;
+        }
+
+        var raw = Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
 
         if (string.IsNullOrWhiteSpace(raw))
         {

@@ -14,8 +14,8 @@ using RuoYi.Api.Helpers;
 namespace RuoYi.Api.Controllers.Resource;
 
 /// <summary>
-/// 文件上传控制器（对应源 SysOssController，/resource/oss 路由 1:1 复刻）。
-/// 当前装配本地磁盘存储（IOssStorageProvider 本地实现）；S3 多配置（sys_oss_config + keyed DI）为后续工作包。
+/// 文件上传控制器（对应源 SysOssController，/resource/oss 路由 1:1 复刻 + 预签名直链端点）。
+/// 存储实现由 IOssProviderResolver 按 sys_oss_config 选择（本地磁盘 / S3 兼容）。
 /// </summary>
 [ApiController]
 [OperLog("OSS对象存储")]

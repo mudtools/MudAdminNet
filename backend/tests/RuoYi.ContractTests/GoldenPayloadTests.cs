@@ -121,7 +121,8 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
         using var document = JsonDocument.Parse(json);
 
         Assert.Equal("1700000000000000001", document.RootElement.GetProperty("id").GetString());
-        Assert.Equal("2026-11-19 10:30:05", document.RootElement.GetProperty("createTime").GetString());
+        // ISO 8601：Kind=Unspecified（日历/浮空值）输出无偏移的 ISO 串，不再使用源端空格格式
+        Assert.Equal("2026-11-19T10:30:05.000", document.RootElement.GetProperty("createTime").GetString());
         // 全局忽略 null：Remark 不出现
         Assert.False(document.RootElement.TryGetProperty("remark", out _));
     }
