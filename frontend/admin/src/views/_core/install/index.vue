@@ -853,8 +853,8 @@ onBeforeUnmount(stopPolling);
 
 .install-shell {
   width: min(960px, 100%);
-  margin: 0 auto;
   padding: 36px 40px 28px;
+  margin: 0 auto;
   background: var(--card, #fff);
   border: 1px solid var(--border, #e5e7eb);
   border-radius: 20px;
@@ -875,8 +875,8 @@ onBeforeUnmount(stopPolling);
   font-size: 13px;
   font-weight: 600;
   color: var(--primary, #2563eb);
-  letter-spacing: 0.14em;
   text-transform: uppercase;
+  letter-spacing: 0.14em;
 }
 
 .install-title {
@@ -917,8 +917,8 @@ onBeforeUnmount(stopPolling);
 
 .install-loading {
   padding: 80px 0;
-  text-align: center;
   color: var(--muted-foreground, #64748b);
+  text-align: center;
 }
 
 .token-gate {
@@ -955,6 +955,7 @@ onBeforeUnmount(stopPolling);
 
 .complete-icon {
   display: grid;
+  place-items: center;
   width: 64px;
   height: 64px;
   margin: 0 auto 18px;
@@ -962,7 +963,6 @@ onBeforeUnmount(stopPolling);
   color: #fff;
   background: #16a34a;
   border-radius: 50%;
-  place-items: center;
 }
 
 .complete-panel h2 {
@@ -976,8 +976,8 @@ onBeforeUnmount(stopPolling);
 
 .restart-box {
   max-width: 560px;
-  margin: 24px auto;
   padding: 16px 20px;
+  margin: 24px auto;
   text-align: left;
   background: #fff7ed;
   border: 1px solid #fdba74;
@@ -1037,13 +1037,13 @@ onBeforeUnmount(stopPolling);
 
 .step-index {
   display: grid;
+  place-items: center;
   width: 26px;
   height: 26px;
   font-size: 12px;
   font-weight: 700;
   background: rgb(100 116 139 / 12%);
   border-radius: 50%;
-  place-items: center;
 }
 
 .step-item.active .step-index {
