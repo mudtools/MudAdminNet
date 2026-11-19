@@ -439,5 +439,35 @@ public static FlowEventWait Create(..., DateTime nowUtc)
 
 ### 11.3 验证结果
 
-- 后端：`dotnet build RuoYi.Net.slnx` 0 error；ArchTests 37、UnitTests 333、Modules.Demo.Tests 22、Modules.Workflow.Tests 247、离线 IntegrationTests 102 全绿。
-- 前端：`pnpm typecheck`、`pnpm lint`（0 error）、`pnpm test:unit`（243）全绿。
+- 后端：`dotnet build RuoYi.Net.slnx` 0 error；ArchTests 37、UnitTests 333、Modules.Demo.Tests 22、Modules.Workflow.Tests 250、离线 IntegrationTests 103 全绿。
+- 前端：`pnpm typecheck`、`pnpm lint`（0 error）、`pnpm test:unit`（245）全绿。
+
+### 11.4 复核补充修正（2026-11-19 第二轮）
+
+| 项 | 修正 |
+|---|---|
+| 工作流时区回退 | `POINT_IN_TIME` 未配置节点时区时回退 `Scheduling:TimeZone`（`WorkflowNodeEventConfig.ToWait/ToStartWait` 接收默认时区）；复活等待行同样按 `FlowEventWait.Timezone` → 回退解析，避免复活后排期与创建时不一致 |
+| 工作流任务查询区间 | `FlowTaskController` 改收 ISO 字符串并按 UTC 半开区间解析（纯日期上界 +1 天）；读模型 `<=` 全部改 `<` |
+| JSON 数字时间 | 入站数字按 Unix 毫秒转 UTC（`DateTime` / `DateTimeOffset` 两条路径） |
+| 前端遗漏列 | 用户详情「创建时间」、办理人选择弹窗「创建时间」改为统一格式化，避免裸渲染 ISO 串 |
+| 前端单测 | `date.test.ts` 固定 `Asia/Shanghai`，新增 UTC→+8 展示、`America/New_York` 不串天、区间显式 UTC 断言 |
+| 工作流单测 | 新增 `POINT_IN_TIME` 时区换算、`Scheduling:TimeZone` 回退、夏令时/冬令时换算用例 |
+| 配置 | `appsettings.json` 显式落地 `Display:TimeZone` 与 `Scheduling:TimeZone` |
+| 文档同步 | `backend/AGENTS.md` 全局 JSON 描述改 ISO 8601；`workflow-remediation-plan.md` §6/§8 时区口径；`dotnet10-migration-plan.md` §5.4；`install-wizard-prd.md` 时钟校验口径 |
+
+### 11.5 合并新代码后复核（2026-11-19 第三轮）
+
+本轮合并引入契约门禁（`RuoYi.ContractTests`）、XSS/限流/clientid 中间件、SMS、S3 存储、工作流拿回与跨栈回调等；复核中修复：
+
+| 项 | 修正 |
+|---|---|
+| 黄金报文契约冲突 | `GoldenPayloadTests` 与 `Baselines/golden-payloads.json` 仍按源端 `yyyy-MM-dd HH:mm:ss` 断言，与 ISO 8601 契约冲突 → 改为 `2026-11-19T10:30:05.000`（Kind=Unspecified 浮空无偏移） |
+| clientid 路径校验 | `ClientIdCheckMiddleware` 在 `access_path` 越权分支缺少 `return`，写出拒绝响应后仍会执行下游端点（二次写响应）→ 补齐短路，并加测试断言 `next` 未被调用 |
+| 回调幂等一致性 | `WorkflowCallbackCommandHandler` 先 SETNX 再回写；回写抛异常导致事务回滚时幂等键残留，重投会被误判重复而丢事件 → 异常路径释放幂等键并加回归用例 |
+| XSS 分块绕过 | JSON 清洗依赖 `Content-Length`，`Transfer-Encoding: chunked`（长度未知）直接跳过 → 改为有界流式读取，超 `MaxBodyBytes` 才跳过；加分块清洗用例 |
+| OSS 配置轮换 | `OssProviderResolver` 配置指纹未包含 `SecretKey`，仅轮换密钥时仍复用旧客户端 → 指纹纳入密钥 |
+| 本地化默认文化 | `RequestLocalization` 忽略 `Localization:DefaultCulture`（固定取支持列表首项）→ 按配置设置默认文化并保证其在支持列表内 |
+| 连接串一致性 | 合并误把 MySQL 默认密码改为本地值 `letmein`，与仓库文档 `root/root` 不一致 → 恢复 `root` |
+| 验证结果 | 架构 37、契约 20、单测 352、Demo 22、工作流 263、离线集成 131 全绿；前端本轮未改动 |
+
+

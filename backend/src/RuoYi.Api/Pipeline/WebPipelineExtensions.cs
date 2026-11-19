@@ -129,17 +129,22 @@ public static class WebPipelineExtensions
         services.AddLocalization();
         services.Configure<Microsoft.AspNetCore.Builder.RequestLocalizationOptions>(options =>
         {
-            var cultures = localization.SupportedCultures
+            var defaultCulture = CultureInfo.GetCultureInfo(
+                string.IsNullOrWhiteSpace(localization.DefaultCulture) ? "zh-CN" : localization.DefaultCulture);
+            var cultures = (localization.SupportedCultures.Length == 0
+                    ? new[] { defaultCulture.Name }
+                    : localization.SupportedCultures)
                 .Select(CultureInfo.GetCultureInfo)
-                .ToArray();
-            if (cultures.Length == 0)
+                .ToList();
+            if (!cultures.Any(culture => string.Equals(culture.Name, defaultCulture.Name,
+                    StringComparison.OrdinalIgnoreCase)))
             {
-                cultures = [CultureInfo.GetCultureInfo("zh-CN")];
+                cultures.Insert(0, defaultCulture);
             }
 
-            options.SetDefaultCulture(cultures[0].Name);
-            options.SupportedCultures = cultures;
-            options.SupportedUICultures = cultures;
+            options.SetDefaultCulture(defaultCulture.Name);
+            options.SupportedCultures = [.. cultures];
+            options.SupportedUICultures = [.. cultures];
             options.FallBackToParentCultures = true;
             options.FallBackToParentUICultures = true;
         });

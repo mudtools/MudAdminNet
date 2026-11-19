@@ -111,7 +111,7 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
   授权/中间件阶段的兜底统一由 `GlobalExceptionHandler` 输出 R 错误体。
 - **授权过滤器内禁止抛异常**，必须走 `context.Result = ObjectResult(R.Fail(...))`。
 - Controller 一律显式返回 `R<T>`（文件下载、SSE 端点豁免）；未登录响应约定 HTTP 200 + `{"code":401,...}`。
-- 全局 JSON：camelCase、忽略 null、long→string、`yyyy-MM-dd HH:mm:ss`、`[Sensitive]` 脱敏；
+- 全局 JSON：camelCase、忽略 null、long→string、时间 ISO 8601（时刻带 `Z`/偏移、日历日期无偏移）、`[Sensitive]` 脱敏；
   `[Translation]` 由过滤器写响应前批量回填（按类型键分组一次调用，N+1 消除，失败仅记日志）；序列化回调内禁止访问数据库。
 
 ## 横切关注点

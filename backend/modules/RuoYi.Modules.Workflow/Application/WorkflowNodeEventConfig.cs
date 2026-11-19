@@ -51,8 +51,9 @@ public sealed record WorkflowNodeEventConfig(
     }
 
     /// <summary>按节点配置生成等待行（NextTriggerAt 由调用方按基线时间计算）</summary>
+    /// <param name="defaultZone">节点未配置时区时的回退时区（宿主 <c>Scheduling:TimeZone</c>）</param>
     public FlowEventWait ToWait(long definitionId, long instanceId, string nodeCode, long attachedTaskId,
-        DateTime baseline, string? payload = null)
+        DateTime baseline, string? payload = null, TimeZoneInfo? defaultZone = null)
     {
         if (IsMessageEvent && string.IsNullOrWhiteSpace(EventName))
         {
@@ -80,7 +81,7 @@ public sealed record WorkflowNodeEventConfig(
         if (EventType is WorkflowEventType.TIMER_CATCH or WorkflowEventType.TIMER_BOUNDARY)
         {
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline,
-                MaxRepeat, ResolveZone());
+                MaxRepeat, ResolveZone(defaultZone));
             wait.MaxRepeatCount = WorkflowEventTriggers.ParseFixedRepeatCount(TriggerInterval, MaxRepeat);
         }
         return wait;
@@ -92,7 +93,8 @@ public sealed record WorkflowNodeEventConfig(
     /// 定时启动必须有触发策略与间隔（静默生成无触发时间的等待行会让定时流程永不启动）；
     /// 消息启动必须配置事件名称（投递方按 event_name 匹配），触发时间恒为空（订阅常驻）。
     /// </summary>
-    public FlowEventWait ToStartWait(long definitionId, string nodeCode, DateTime baseline)
+    public FlowEventWait ToStartWait(long definitionId, string nodeCode, DateTime baseline,
+        TimeZoneInfo? defaultZone = null)
     {
         if (!IsStartEvent)
         {
@@ -140,7 +142,7 @@ public sealed record WorkflowNodeEventConfig(
             TriggerType = TriggerType,
             TriggerInterval = TriggerInterval,
             NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline,
-                MaxRepeat, ResolveZone()),
+                MaxRepeat, ResolveZone(defaultZone)),
             Timezone = Timezone,
             MaxRepeatCount = WorkflowEventTriggers.ParseFixedRepeatCount(TriggerInterval, MaxRepeat),
             RepeatCount = 0,
@@ -152,21 +154,26 @@ public sealed record WorkflowNodeEventConfig(
     /// <summary>读取节点 ext（[{code,value}] 数组或对象）为字典；供事件配置与任务详情复用</summary>
     public static Dictionary<string, string> ReadExt(string? ext) => ParseExt(ext);
 
-    /// <summary>解析节点时区；非法 IANA 标识直接报错，避免「存而不用」或静默回退</summary>
-    private TimeZoneInfo? ResolveZone()
+    /// <summary>
+    /// 解析时区：节点配置优先；未配置回退宿主 <c>Scheduling:TimeZone</c>；
+    /// 非法 IANA 标识直接报错，避免「存而不用」或静默回退。
+    /// </summary>
+    public static TimeZoneInfo? ResolveZone(string? timezone, TimeZoneInfo? defaultZone)
     {
-        if (string.IsNullOrWhiteSpace(Timezone))
+        if (string.IsNullOrWhiteSpace(timezone))
         {
-            return null;
+            return defaultZone;
         }
 
-        if (TimeZoneInfo.TryFindSystemTimeZoneById(Timezone.Trim(), out var zone))
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(timezone.Trim(), out var zone))
         {
             return zone;
         }
 
-        throw new DomainException($"事件节点时区[{Timezone}]无效，请使用 IANA 标识（如 Asia/Shanghai）");
+        throw new DomainException($"事件节点时区[{timezone}]无效，请使用 IANA 标识（如 Asia/Shanghai）");
     }
+
+    private TimeZoneInfo? ResolveZone(TimeZoneInfo? defaultZone) => ResolveZone(Timezone, defaultZone);
 
     /// <summary>
     /// 读取节点 ext 中的自定义流程变量（源 NodeExtEnum：code=VariablesEnum，value="key1=value1,key2=value2"）。

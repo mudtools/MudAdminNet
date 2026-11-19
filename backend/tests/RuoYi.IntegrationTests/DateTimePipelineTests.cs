@@ -57,6 +57,19 @@ public class DateTimePipelineTests
     }
 
     [Fact]
+    public void 数字时间戳入站应按Unix毫秒转UTC()
+    {
+        var epochMs = new DateTimeOffset(2026, 11, 19, 2, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var dto = JsonSerializer.Deserialize<SampleDto>(
+            $$"""{"time":{{epochMs}},"offsetTime":{{epochMs}}}""",
+            RuoYiJsonOptions.Create());
+
+        Assert.NotNull(dto);
+        Assert.Equal(new DateTime(2026, 11, 19, 2, 0, 0, DateTimeKind.Utc), dto!.Time);
+        Assert.Equal(epochMs, dto.OffsetTime.ToUnixTimeMilliseconds());
+    }
+
+    [Fact]
     public void 出站应为ISO且保留偏移()
     {
         var options = RuoYiJsonOptions.Create();

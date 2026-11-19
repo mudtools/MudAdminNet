@@ -19,10 +19,12 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 ```powershell
 dotnet build RuoYi.Net.slnx
 dotnet test tests/RuoYi.ArchTests          # 分层/依赖门禁，收尾必须全绿
+dotnet test tests/RuoYi.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文
 dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests
+dotnet test tests/RuoYi.Modules.Workflow.Tests
 # 离线集成测试（不连库/Docker）：
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests"
+dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~DateTimePipelineTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests"
 
 dotnet run --project src/RuoYi.Api          # http://localhost:5082
 dotnet run --project workers/RuoYi.JobWorker
@@ -58,4 +60,4 @@ pnpm vitest run --dom src/utils/__tests__/util.test.ts   # 单个测试
 ## 通用约定
 
 - 注释、日志、用户可见错误文案用中文。
-- 仓库没有 CI 配置：本地门禁就是唯一把关，交付前后端跑四套测试（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），前端跑 `lint` + `typecheck` + `test:unit`。
+- 仓库没有 CI 配置：本地门禁就是唯一把关，交付前后端跑后端全部测试套件（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / Modules.Workflow.Tests / 离线 IntegrationTests），前端跑 `lint` + `typecheck` + `test:unit`。

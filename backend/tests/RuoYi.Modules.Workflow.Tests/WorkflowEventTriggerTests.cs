@@ -41,6 +41,29 @@ public class WorkflowEventTriggerTests
                 "2026-12-01 10:30:00", Baseline));
 
     [Fact]
+    public void POINT_IN_TIME_应按指定时区换算为UTC()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai");
+
+        Assert.Equal(new DateTime(2026, 12, 1, 2, 30, 0, DateTimeKind.Utc),
+            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.POINT_IN_TIME,
+                "2026-12-01 10:30:00", Baseline, null, zone));
+    }
+
+    [Fact]
+    public void POINT_IN_TIME_应正确处理夏令时与冬令时()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+
+        // 夏令时 EDT（UTC-4）：2026-07-15 10:30 → 14:30Z
+        Assert.Equal(new DateTime(2026, 7, 15, 14, 30, 0, DateTimeKind.Utc),
+            WorkflowEventTriggers.ParsePointInTime("2026-07-15 10:30:00", zone));
+        // 冬令时 EST（UTC-5）：2026-01-15 10:30 → 15:30Z
+        Assert.Equal(new DateTime(2026, 1, 15, 15, 30, 0, DateTimeKind.Utc),
+            WorkflowEventTriggers.ParsePointInTime("2026-01-15 10:30:00", zone));
+    }
+
+    [Fact]
     public void FIXED_应解析重复次数与间隔()
     {
         Assert.Equal(Baseline.AddMinutes(10),
@@ -98,6 +121,24 @@ public class WorkflowNodeEventConfigTests
         Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
         Assert.Equal(baseline.AddMinutes(30), wait.NextTriggerAt);
         Assert.Equal(33, wait.AttachedTaskId);
+    }
+
+    [Fact]
+    public void 未配置节点时区应回退宿主调度时区()
+    {
+        var node = new FlowNode
+        {
+            NodeCode = "timer",
+            NodeType = WorkflowNodeType.BETWEEN,
+            EventType = WorkflowEventType.TIMER_CATCH,
+            Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"POINT_IN_TIME\"},{\"code\":\"eventTriggerInterval\",\"value\":\"2026-12-01 10:30:00\"}]"
+        };
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai");
+        var wait = WorkflowNodeEventConfig.Parse(node)!
+            .ToWait(1, 2, "timer", 33, new DateTime(2026, 11, 18, 9, 0, 0), defaultZone: zone);
+
+        Assert.Equal(new DateTime(2026, 12, 1, 2, 30, 0, DateTimeKind.Utc), wait.NextTriggerAt);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Events;
@@ -8,6 +9,7 @@ using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Modules.Workflow.Application;
 
@@ -29,6 +31,7 @@ public sealed class WarmFlowEngine(
     IProcessEventPublisher processEventPublisher,
     WorkflowCompletionChain completionChain,
     TimeProvider timeProvider,
+    IOptions<SchedulingOptions> schedulingOptions,
     ILogger<WarmFlowEngine> logger)
 {
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
@@ -742,7 +745,8 @@ public sealed class WarmFlowEngine(
             }
 
             await runtime.AddEventWaitAsync(
-                config.ToWait(instance.DefinitionId, instance.Id, boundary.NodeCode, taskId, timeProvider.GetUtcNow().UtcDateTime), ct);
+                config.ToWait(instance.DefinitionId, instance.Id, boundary.NodeCode, taskId,
+                    timeProvider.GetUtcNow().UtcDateTime, defaultZone: schedulingOptions.Value.ResolveTimeZone()), ct);
         }
     }
 
@@ -958,12 +962,12 @@ public sealed class WarmFlowEngine(
                 throw new DomainException("等待任务已不存在，无法复活；请重新发起流程");
             }
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
-                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount);
+                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount, ResolveWaitZone(wait));
         }
         else if (wait.EventType is WorkflowEventType.TIMER_START)
         {
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
-                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount);
+                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount, ResolveWaitZone(wait));
         }
         else
         {
@@ -975,6 +979,10 @@ public sealed class WarmFlowEngine(
         wait.LastError = null;
         return await runtime.UpdateEventWaitAsync(wait, ct);
     }
+
+    /// <summary>等待行时区：节点时区优先，未配置回退 Scheduling:TimeZone（与创建时一致）</summary>
+    private TimeZoneInfo? ResolveWaitZone(FlowEventWait wait)
+        => WorkflowNodeEventConfig.ResolveZone(wait.Timezone, schedulingOptions.Value.ResolveTimeZone());
 
     /// <summary>删除已结束的流程实例（对应源 DELETE /workflow/instance/deleteHisByInstanceIds：仅清理已结束实例）</summary>
     public async Task<bool> DeleteFinishedByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct)
@@ -1097,7 +1105,8 @@ public sealed class WarmFlowEngine(
             if (WorkflowNodeEventConfig.Parse(node) is { IsCatchEvent: true } eventConfig)
             {
                 await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
-                    newTask.Id, timeProvider.GetUtcNow().UtcDateTime), ct);
+                    newTask.Id, timeProvider.GetUtcNow().UtcDateTime,
+                    defaultZone: schedulingOptions.Value.ResolveTimeZone()), ct);
                 plan.CatchEventTasks.Add(newTask.Id);
                 continue;
             }

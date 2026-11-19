@@ -66,8 +66,9 @@ public sealed class WorkflowCallbackCommandHandler(
             ? string.Join(':', body.InstanceId?.ToString() ?? "-", body.BusinessId, status, body.NodeCode ?? "-")
             : body.EventKey!.Trim();
 
+        var idempotencyKey = IdempotencyKeyPrefix + eventKey;
         var acquired = await cache.SetIfNotExistsAsync(
-            IdempotencyKeyPrefix + eventKey,
+            idempotencyKey,
             "1",
             TimeSpan.FromHours(Math.Max(1, settings.IdempotencyHours)), ct);
         if (!acquired)
@@ -77,7 +78,24 @@ public sealed class WorkflowCallbackCommandHandler(
             return false;
         }
 
-        await broadcaster.BroadcastAsync(body.BusinessId!, status, ct);
+        try
+        {
+            await broadcaster.BroadcastAsync(body.BusinessId!, status, ct);
+        }
+        catch
+        {
+            // 业务回写随事务回滚：同步释放幂等键，避免重投被误判为"已处理"而丢事件
+            try
+            {
+                await cache.RemoveAsync(idempotencyKey, CancellationToken.None);
+            }
+            catch (Exception cleanupEx)
+            {
+                logger.LogWarning(cleanupEx, "释放回调幂等键失败：eventKey={EventKey}", eventKey);
+            }
+
+            throw;
+        }
 
         logger.LogInformation("流程回调已处理：businessId={BusinessId} status={Status} eventKey={EventKey}",
             body.BusinessId, status, eventKey);

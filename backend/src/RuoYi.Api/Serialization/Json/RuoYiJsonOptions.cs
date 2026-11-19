@@ -7,7 +7,7 @@ namespace RuoYi.Api.Serialization.Json;
 /// <summary>
 /// RuoYi JSON 序列化管线装配（docs §3.3/WP1.3）：
 /// 1) 大数字（long/ulong）→ 字符串（雪花 ID 精度保护）；
-/// 2) 定制日期格式（yyyy-MM-dd HH:mm:ss）；
+/// 2) 日期 ISO 8601 契约（时刻带 Z、浮空无偏移、DateTimeOffset 保留偏移）；
 /// 3) [Sensitive] 字段脱敏（SensitiveModifier）。
 /// [Translation] 回填已改由 <see cref="TranslationResultFilter"/> 在写出前异步完成，
 /// 序列化阶段不再产生数据库/缓存访问。

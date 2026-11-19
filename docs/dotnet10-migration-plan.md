@@ -514,7 +514,9 @@ app.Run();
 
 ### 5.4 序列化管线
 
-- 大数字→字符串、日期格式/时区、null/空串语义与源 JacksonConfig 对齐。
+- 大数字→字符串、null/空串语义与源 JacksonConfig 对齐。
+- **日期时区契约已升级为 ISO 8601**（`docs/datetime-utc-remediation-plan.md`）：时刻带 `Z`/偏移、日历日期无偏移；
+  存储基准 UTC，查询区间半开。源端 `yyyy-MM-dd HH:mm:ss` 输出不再复刻，前端统一按浏览器时区展示。
 - 翻译/脱敏在**序列化期**生效（JsonTypeInfo Modifier），不是查询期——保证响应字段值与源一致。
 - 加密字段（@EncryptField）经 FreeSql AOP 透明加解密。
 

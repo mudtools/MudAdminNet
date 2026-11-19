@@ -11,7 +11,7 @@ namespace RuoYi.Api.Serialization.Json;
 /// 1) 时刻型 <see cref="DateTime"/>（Kind=Utc）→ <c>yyyy-MM-dd'T'HH:mm:ss.fff'Z'</c>；
 /// 2) 浮空值（Kind=Unspecified，日历日期/未归一值）→ 无偏移 <c>yyyy-MM-dd'T'HH:mm:ss.fff</c>；
 /// 3) <see cref="DateTimeOffset"/> → 保留偏移 <c>yyyy-MM-dd'T'HH:mm:ss.fffzzz</c>。
-/// 入站：带偏移/Z → 归一 UTC；无偏移 → 保留浮空（不猜测服务器时区）。
+/// 入站：带偏移/Z → 归一 UTC；无偏移 → 保留浮空（不猜测服务器时区）；数字 → 按 Unix 毫秒转 UTC。
 /// </summary>
 public sealed class DateTimeFormatConverter : JsonConverterFactory
 {
@@ -44,16 +44,23 @@ public sealed class DateTimeFormatConverter : JsonConverterFactory
 
     private static DateTime ReadDateTime(ref Utf8JsonReader reader)
     {
-        if (reader.TokenType != JsonTokenType.String)
+        return reader.TokenType switch
         {
-            return reader.GetDateTime();
-        }
-
-        return DateUtils.TryParseDateTime(reader.GetString())?.Value ?? default;
+            JsonTokenType.String => DateUtils.TryParseDateTime(reader.GetString())?.Value ?? default,
+            // 数字：Unix 毫秒（对应源时间戳入参），换算为 UTC 时刻
+            JsonTokenType.Number => DateTime.SpecifyKind(
+                DateTime.UnixEpoch.AddMilliseconds(reader.GetDouble()), DateTimeKind.Utc),
+            _ => reader.GetDateTime()
+        };
     }
 
     private static DateTimeOffset ReadDateTimeOffset(ref Utf8JsonReader reader)
     {
+        if (reader.TokenType == JsonTokenType.Number)
+        {
+            return DateTimeOffset.FromUnixTimeMilliseconds((long)reader.GetDouble());
+        }
+
         if (reader.TokenType != JsonTokenType.String)
         {
             return reader.GetDateTimeOffset();
