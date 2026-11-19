@@ -116,9 +116,16 @@ public class AiTests
             => Task.FromResult<IReadOnlyList<string>>([]);
     }
 
+    /// <summary>外部 MCP 工具桩（单测不连接远端）</summary>
+    private sealed class EmptyMcpToolSource : IMcpClientToolSource
+    {
+        public ValueTask<IReadOnlyList<AIFunction>> GetToolsAsync(CancellationToken ct = default)
+            => ValueTask.FromResult<IReadOnlyList<AIFunction>>([]);
+    }
+
     private static MafAiChatClient Client(RecordingChatClient chat, FakeCacheStore cache,
         bool enabled = true, int maxMessages = 20, params AIFunction[] functions)
-        => new(new StubProvider(chat), functions, cache,
+        => new(new StubProvider(chat), functions, new EmptyMcpToolSource(), cache,
             new FakeOptionsMonitor<AiOptions>(new AiOptions
             {
                 Enabled = enabled,

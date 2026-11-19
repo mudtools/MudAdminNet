@@ -11,7 +11,7 @@
 | `Microsoft.Agents.AI` | **本地源码 ProjectReference**（默认）/ NuGet（`-p:UseMafNuGet=true`） | 1.22.0（仓库）/ 1.25.0（NuGet） | `Directory.Build.props` 的 `MafRepoRoot` 指向本地仓库；`-p:MafRepoRoot=<path>` 覆盖路径，`-p:UseMafNuGet=true` 切发行版（CI/容器无源码时用） |
 | `Microsoft.Extensions.AI` / `.OpenAI` | NuGet（本机缓存） | 10.11.0 | MAF 的底层抽象（`IChatClient`/`AIFunction`/`ChatOptions`） |
 | `OpenAI` | NuGet（本机缓存） | 2.14.0 | OpenAI 兼容端点（OpenAI/DeepSeek/通义兼容层/本地推理） |
-| `ModelContextProtocol` / `.Core` | NuGet（本机缓存） | 2.2.0 | MCP 服务端（`McpServer` + `StreamableHttpServerTransport`） |
+| `ModelContextProtocol` / `.Core` | NuGet（本机缓存） | 2.2.0 | MCP 服务端（`McpServer` + `StreamableHttpServerTransport`）与**客户端**（`McpClient` + `HttpClientTransport`，把外部 MCP 工具并入 Agent） |
 
 > 为什么 MCP 没有用 `ModelContextProtocol.AspNetCore`：当前环境离线且该包未缓存。
 > `Microsoft.Agents.AI.Mcp` 只覆盖**客户端**（把 MCP 服务当工具），服务端 HTTP 传输由本仓
@@ -46,6 +46,8 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 2. **工具**：Api 侧通过 `AIFunctionFactory.Create` 注册 `AIFunction`（Scoped，闭包解析 `IAiToolService`），
    Agent 的 `ChatOptions.Tools` 直接使用；MCP 侧 `McpToolsetFactory` 把**同一批 AIFunction** 转成 `McpServerTool`，
    两条通道语义完全一致（新增工具只需要注册一个 AIFunction）。
+   另：`McpClientToolSource` 按 `Ai:McpServers` 连接**外部 MCP 服务**，把远端 `McpClientTool`（即 AIFunction）合并进
+   同一 `ChatOptions.Tools`，缓存 10 分钟，连接失败只告警不影响本地对话。
 3. **无状态约束**：每次调用创建 `ChatClientAgent`（薄包装，不持有连接）；`IChatClient` 单例缓存，
    避免每请求重建 HttpClient。
 
@@ -72,7 +74,7 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | 断线续传（resumability / `Last-Event-ID`） | ❌ | 未启用事件存储；客户端重试即重新调用 |
 | 服务端推送流（GET /mcp） | ❌ | 返回 405；本端工具均为请求-响应式 |
 | resources / prompts | ⚠️ | SDK 支持，未注册资源与提示词 |
-| MCP 客户端（把外部 MCP 当工具） | ❌ | 未接入；需要时加 `Microsoft.Agents.AI.Mcp` + `McpClient.CreateAsync` |
+| MCP 客户端（把外部 MCP 当工具） | ✅ | `McpClientToolSource`：`McpClient.CreateAsync` + `ListToolsAsync`，工具并入 Agent，10 分钟缓存、失败降级 |
 
 ## 4. 配置项（`Ai` 节）
 
@@ -87,6 +89,7 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | `MaxMessages` | 20 | 入站消息截断上限（保留最近 N 条） |
 | `SessionTtlMinutes` | 120 | 会话快照缓存 TTL |
 | `McpAllowAnonymous` | false | MCP 端点免鉴权（仅联调） |
+| `McpServers` | `[]` | 外部 MCP 服务清单：`{ Name, Endpoint, Headers }`；为空时不连接任何远端 |
 
 ## 5. 扩展指引
 
@@ -115,13 +118,14 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | 流式输出（SSE） | ✅ | `RunStreamingAsync` + `SseClient`，`POST /snail-ai/chat/stream` |
 | 多智能体编排（Workflows） | ⏳ 未接 | `Microsoft.Agents.AI.Workflows`，在 `MafAiChatClient` 内替换单 Agent |
 | 会话持久化到数据库 | ⏳ 未接 | 实现 `AgentSessionStore`，替换现有 `ICacheStore` 方案 |
-| MCP 客户端工具 | ⏳ 未接 | `Microsoft.Agents.AI.Mcp` 的 `McpClient`/`McpClientTool` 转成 `AITool` 注入 `ChatOptions.Tools` |
+| MCP 客户端工具 | ✅ | `McpClientToolSource`：`McpClient` + `HttpClientTransport` + `ListToolsAsync`，并入 `ChatOptions.Tools` |
 
 ## 6. 测试
 
 | 层 | 用例 |
 |---|---|
 | 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、**流式增量与 done 帧、未启用时首帧前报错** |
-| 契约（`tests/RuoYi.ContractTests/McpEndpointTests.cs`） | initialize 协议版本/serverInfo、tools/list 内置工具、tools/call 结果、未登录提示、通知 202、非 JSON 415、**会话 id 分配与跨请求复用、未知会话 404、DELETE 后失效** |
+| 契约（`tests/RuoYi.ContractTests/McpEndpointTests.cs`） | initialize 协议版本/serverInfo、tools/list 内置工具、tools/call 结果、未登录提示、通知 202、非 JSON 415、会话 id 分配与跨请求复用、未知会话 404、DELETE 后失效 |
+| 契约（`tests/RuoYi.ContractTests/McpClientToolSourceTests.cs`） | MCP 客户端回环：连接 → 列举 → 调用工具；未配置返回空；远端不可用降级为空工具集 |
 
 离线全部可跑（用桩 `IChatClient`，不访问模型）。
