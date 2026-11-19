@@ -38,6 +38,9 @@ public sealed class InstallStepState
 /// <summary>脱敏后的连接配置摘要（写入状态与报告，不含密码）。</summary>
 public sealed class InstallConnectionState
 {
+    /// <summary>数据库类型（mysql / sqlite）</summary>
+    public string? DatabaseProvider { get; set; }
+
     public string? DatabaseHost { get; set; }
 
     public int? DatabasePort { get; set; }

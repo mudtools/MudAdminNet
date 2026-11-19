@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using RuoYi.Application.Install;
 
@@ -47,6 +48,8 @@ public static class InstallExtensions
             options.ModuleAssemblies = moduleAssemblies ?? [];
         });
 
+        // InstallStateStore 直接注入 InstallOptions（非 IOptions），需显式提供解析后的实例
+        services.AddSingleton<InstallOptions>(sp => sp.GetRequiredService<IOptions<InstallOptions>>().Value);
         services.AddSingleton<InstallStateStore>();
         services.AddSingleton<InstallService>();
         services.AddSingleton<IInstallService>(sp => sp.GetRequiredService<InstallService>());
