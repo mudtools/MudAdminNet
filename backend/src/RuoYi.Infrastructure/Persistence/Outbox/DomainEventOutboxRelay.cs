@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using RuoYi.Infrastructure.Install;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 
 namespace RuoYi.Infrastructure.Persistence.Outbox;
@@ -38,6 +39,14 @@ public sealed class DomainEventOutboxRelay(
                 try
                 {
                     using var scope = scopeFactory.CreateScope();
+
+                    // 未完成安装前数据库尚未初始化：跳过本轮，避免 CodeFirst 在安装向导执行前自动建表，
+                    // 导致安装校验误判“目标数据库已存在数据表”而阻断首次安装
+                    if (!await IsInstalledAsync(scope.ServiceProvider, stoppingToken))
+                    {
+                        continue;
+                    }
+
                     var dispatcher = scope.ServiceProvider.GetRequiredService<DomainEventOutboxDispatcher>();
 
                     // 先派发再清理：清理为低频批处理，不应阻塞本轮事件投递
@@ -76,5 +85,21 @@ public sealed class DomainEventOutboxRelay(
         {
             // 宿主停止：正常退出
         }
+    }
+
+    /// <summary>
+    /// 是否已完成安装：仅 Api 宿主注册安装状态；JobWorker 等宿主未注册时按已完成处理（保持原有行为）。
+    /// 状态文件尚未生成（安装向导初始化前）同样视为未完成，避免提前访问数据库。
+    /// </summary>
+    private static async Task<bool> IsInstalledAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var store = services.GetService<InstallStateStore>();
+        if (store is null)
+        {
+            return true;
+        }
+
+        var state = await store.ReadAsync(cancellationToken);
+        return state?.Status == InstallStatuses.Installed;
     }
 }

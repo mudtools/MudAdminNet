@@ -4,7 +4,7 @@
 /// <summary>FreeSql 连接配置（对应源 dynamic-datasource；多数据源按 key 注册 IdleBus）</summary>
 public sealed class FreeSqlOptions
 {
-    /// <summary>默认数据源 provider：mysql/sqlserver/postgresql/oracle</summary>
+    /// <summary>默认数据源 provider：mysql/sqlserver/postgresql/oracle/sqlite</summary>
     public string Provider { get; set; } = "mysql";
 
     /// <summary>默认连接串</summary>
