@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import type { FormInstance } from 'antdv-next';
-
 import type { ChildNodeVo, HandlerAuthVo } from '@/api/workflow/designer/model';
+import type { FormInstance } from 'antdv-next';
 
 import { computed, onMounted, ref } from 'vue';
 
-import { useVbenModal } from '@/components';
 import { handlerFeedback } from '@/api/workflow/designer';
+import { useVbenModal } from '@/components';
 import { QuestionCircleOutlined } from '@antdv-next/icons';
 import {
   Button,

@@ -164,7 +164,10 @@ const router = useRouter();
 function handleDesign(row: any, _disabled: boolean) {
   router.push({
     path: '/workflow/design/index',
-    query: { definitionId: row.id },
+    query: {
+      definitionId: row.id,
+      ...(_disabled ? { mode: 'preview' } : {}),
+    },
   });
 }
 

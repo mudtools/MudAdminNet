@@ -1,0 +1,186 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- 测试夹具已断言结构 */
+import type { DefJson } from '@/api/workflow/designer/model';
+
+import { describe, expect, it } from 'vitest';
+
+import { FlowParseError, parseDefinition } from '../parse';
+import { serializeDocument } from '../serialize';
+
+function serialDef(): DefJson {
+  return {
+    id: 12,
+    flowCode: 'leave',
+    flowName: '请假审批',
+    modelValue: 'MIMIC',
+    nodeList: [
+      {
+        nodeType: 0,
+        nodeCode: 'start',
+        nodeName: '开始',
+        nodeRatio: '0',
+        skipList: [
+          { nowNodeCode: 'start', nextNodeCode: 'apply', skipType: 'PASS' },
+        ],
+      },
+      {
+        nodeType: 1,
+        nodeCode: 'apply',
+        nodeName: '发起人',
+        permissionFlag: '${initiator}',
+        nodeRatio: '0',
+        skipList: [
+          { nowNodeCode: 'apply', nextNodeCode: 'gw1', skipType: 'PASS' },
+        ],
+      },
+      {
+        nodeType: 3,
+        nodeCode: 'gw1',
+        nodeName: '条件分支开始',
+        nodeRatio: '0',
+        skipList: [
+          {
+            nowNodeCode: 'gw1',
+            nextNodeCode: 'big',
+            skipType: 'PASS',
+            skipName: '大额',
+            skipCondition: 'gt@@amount|1000',
+          },
+          {
+            nowNodeCode: 'gw1',
+            nextNodeCode: 'small',
+            skipType: 'PASS',
+            skipName: '其他情况',
+            skipCondition: '',
+          },
+        ],
+      },
+      {
+        nodeType: 1,
+        nodeCode: 'big',
+        nodeName: '经理审批',
+        permissionFlag: 'role:2@@dept:3',
+        nodeRatio: '0',
+        anyNodeSkip: 'apply',
+        ext: '[{"code":"ButtonPermissionEnum","value":"back,copy"}]',
+        skipList: [
+          { nowNodeCode: 'big', nextNodeCode: 'gw2', skipType: 'PASS' },
+        ],
+      },
+      {
+        nodeType: 1,
+        nodeCode: 'small',
+        nodeName: '主管审批',
+        permissionFlag: 'user:9',
+        nodeRatio: '100',
+        skipList: [
+          { nowNodeCode: 'small', nextNodeCode: 'gw2', skipType: 'PASS' },
+        ],
+      },
+      {
+        nodeType: 3,
+        nodeCode: 'gw2',
+        nodeName: '条件分支结束',
+        nodeRatio: '0',
+        skipList: [
+          { nowNodeCode: 'gw2', nextNodeCode: 'end', skipType: 'PASS' },
+        ],
+      },
+      {
+        nodeType: 2,
+        nodeCode: 'end',
+        nodeName: '结束',
+        nodeRatio: '0',
+        skipList: [],
+      },
+    ],
+  };
+}
+
+describe('parseDefinition', () => {
+  it('解析发起人、条件分支、驳回目标与扩展属性', () => {
+    const doc = parseDefinition(serialDef());
+    expect(doc.id).toBe('12');
+    expect(doc.applicant.id).toBe('apply');
+    expect(doc.applicant.permissionFlag).toEqual(['${initiator}']);
+    expect(doc.startCode).toBe('start');
+    expect(doc.endCode).toBe('end');
+    expect(doc.steps).toHaveLength(1);
+
+    const branch = doc.steps[0]!;
+    expect(branch.kind).toBe('branch');
+    if (branch.kind !== 'branch') return;
+    expect(branch.gateway).toBe('serial');
+    expect(branch.branches).toHaveLength(2);
+    expect(branch.branches[0]!.condition).toBe('gt@@amount|1000');
+    expect(branch.branches[1]!.condition).toBe('');
+
+    const big = branch.branches[0]!.steps[0]!;
+    expect(big.kind).toBe('approval');
+    if (big.kind !== 'approval') return;
+    expect(big.permissionFlag).toEqual(['role:2', 'dept:3']);
+    expect(big.rejectTo).toBe('apply');
+    expect(big.ext).toEqual({ ButtonPermissionEnum: ['back', 'copy'] });
+
+    const small = branch.branches[1]!.steps[0]!;
+    expect(small.kind).toBe('approval');
+    if (small.kind !== 'approval') return;
+    expect(small.collaborativeWay).toBe('countersign');
+  });
+
+  it('缺少开始节点时抛出带诊断的错误', () => {
+    const def = serialDef();
+    def.nodeList = def.nodeList.filter((node) => node.nodeType !== 0);
+    expect(() => parseDefinition(def)).toThrow(FlowParseError);
+  });
+
+  it('审批节点多路 PASS 时阻断', () => {
+    const def = serialDef();
+    const apply = def.nodeList.find((node) => node.nodeCode === 'apply')!;
+    apply.skipList.push({
+      nowNodeCode: 'apply',
+      nextNodeCode: 'small',
+      skipType: 'PASS',
+    });
+    expect(() => parseDefinition(def)).toThrow(/多路审批通过/);
+  });
+});
+
+describe('serializeDocument', () => {
+  it('往返保持结构、办理人、条件与驳回目标', () => {
+    const doc = parseDefinition(serialDef());
+    const output = serializeDocument(doc);
+    const again = parseDefinition(output);
+
+    expect(again.applicant).toEqual(doc.applicant);
+    expect(again.steps).toEqual(doc.steps);
+    expect(again.startCode).toBe('start');
+    expect(again.endCode).toBe('end');
+  });
+
+  it('permissionFlag 使用 @@ 拼接，ext 为 [{code,value}] 字符串', () => {
+    const doc = parseDefinition(serialDef());
+    const output = serializeDocument(doc);
+    const big = output.nodeList.find((node) => node.nodeCode === 'big')!;
+    expect(big.permissionFlag).toBe('role:2@@dept:3');
+    expect(big.anyNodeSkip).toBe('apply');
+    expect(JSON.parse(big.ext!)).toEqual([
+      { code: 'ButtonPermissionEnum', value: 'back,copy' },
+    ]);
+    expect(big.coordinate).toMatch(/^\d+,\d+$/);
+    for (const node of output.nodeList) {
+      for (const skip of node.skipList) {
+        expect(skip.skipType).toBe('PASS');
+        expect(skip.coordinate).toMatch(/^\d+,\d+;\d+,\d+\|\d+,\d+$/);
+      }
+    }
+  });
+
+  it('不生成 REJECT 跳转', () => {
+    const doc = parseDefinition(serialDef());
+    const output = serializeDocument(doc);
+    const types = output.nodeList.flatMap((node) =>
+      node.skipList.map((skip) => skip.skipType),
+    );
+    expect(types.every((type) => type === 'PASS')).toBe(true);
+  });
+});

@@ -1,0 +1,169 @@
+/**
+ * MIMIC（仿钉钉）设计器文档模型。
+ *
+ * 该模型是「结构化的顺序 + 分支树」，不包含画布坐标；
+ * 序列化时才合成为后端 DefJson（start/between/gateway/end）。
+ */
+
+/** 多人审批方式 */
+export type CollaborativeWay = 'countersign' | 'or' | 'vote';
+
+/** 票签策略类型（expression 的 value 为完整表达式，如 `spel@@#{...}`） */
+export type VoteType = 'expression' | 'passCount' | 'ratio' | 'rejectCount';
+
+export interface VoteRule {
+  type: VoteType;
+  value: string;
+}
+
+/** 网关类型 */
+export type GatewayKind = 'inclusive' | 'parallel' | 'serial';
+
+/** 发起人（隐式节点，映射开始节点后的第一个 between） */
+export interface FlowApplicant {
+  id: string;
+  name: string;
+  permissionFlag?: string[];
+  formPath?: string;
+}
+
+/** 审批节点 */
+export interface ApprovalStep {
+  kind: 'approval';
+  /** nodeCode */
+  id: string;
+  name: string;
+  permissionFlag: string[];
+  collaborativeWay: CollaborativeWay;
+  vote?: VoteRule;
+  /** 驳回目标（anyNodeSkip） */
+  rejectTo?: string;
+  formCustom?: 'N' | 'Y';
+  formPath?: string;
+  listenerType?: string;
+  listenerPath?: string;
+  ext?: Record<string, unknown>;
+}
+
+/** 分支节点（条件/并行/包含） */
+export interface BranchStep {
+  kind: 'branch';
+  id: string;
+  gateway: GatewayKind;
+  branches: Branch[];
+  /** 仅用于往返稳定的网关开始/结束编码 */
+  startCode?: string;
+  endCode?: string;
+}
+
+/** 单条分支 */
+export interface Branch {
+  id: string;
+  name: string;
+  /** eq@@leaveDays|3 / spel@@#leaveDays > 2；空串表示“其他情况” */
+  condition?: string;
+  steps: FlowStep[];
+}
+
+export type FlowStep = ApprovalStep | BranchStep;
+
+/** 流程文档 */
+export interface FlowDocument {
+  id: null | string;
+  flowCode: string;
+  flowName: string;
+  modelValue: 'MIMIC';
+  category?: string;
+  formCustom: 'N';
+  formPath?: string;
+  listenerType?: string;
+  listenerPath?: string;
+  /** 定义级扩展字段，原样透传 */
+  ext?: string;
+  version?: string;
+  isPublish?: number;
+  /** 隐式开始/结束节点编码（序列化用） */
+  startCode: string;
+  endCode: string;
+  applicant: FlowApplicant;
+  /** 不含发起人与结束，二者由 UI 隐式渲染 */
+  steps: FlowStep[];
+}
+
+/** 选中对象 */
+export type Selection =
+  | { branchId: string; branchIndex: number; type: 'condition' }
+  | { id: string; type: 'branch' }
+  | { id: string; type: 'step' }
+  | { type: 'applicant' }
+  | { type: 'flow' };
+
+/** 插入类型 */
+export type InsertKind = 'approval' | GatewayKind;
+
+/** 校验问题 */
+export interface FlowIssue {
+  level: 'error' | 'warning';
+  message: string;
+  stepId?: string;
+}
+
+let sequence = 0;
+
+/** 生成短随机编码（新节点） */
+export function newNodeCode(): string {
+  sequence = (sequence + 1) % 1000;
+  return `node_${Math.random().toString(36).slice(2, 7)}${sequence.toString(36)}`;
+}
+
+export function createApprovalStep(name = '审批人'): ApprovalStep {
+  return {
+    kind: 'approval',
+    id: newNodeCode(),
+    name,
+    permissionFlag: [],
+    collaborativeWay: 'or',
+    formCustom: 'N',
+  };
+}
+
+export function createBranch(gateway: GatewayKind, index: number): Branch {
+  return {
+    id: `branch_${Math.random().toString(36).slice(2, 8)}`,
+    name: `分支${index + 1}`,
+    condition: gateway === 'parallel' ? undefined : '',
+    steps: [],
+  };
+}
+
+export function createBranchStep(gateway: GatewayKind): BranchStep {
+  return {
+    kind: 'branch',
+    id: newNodeCode(),
+    gateway,
+    branches: [createBranch(gateway, 0), createBranch(gateway, 1)],
+  };
+}
+
+export function createEmptyDocument(): FlowDocument {
+  return {
+    id: null,
+    flowCode: '',
+    flowName: '',
+    modelValue: 'MIMIC',
+    formCustom: 'N',
+    startCode: 'start',
+    endCode: 'end',
+    applicant: {
+      id: 'apply',
+      name: '发起人',
+      permissionFlag: ['${initiator}'],
+    },
+    steps: [],
+  };
+}
+
+/** 深拷贝（模型仅含 JSON 值） */
+export function cloneDocument(document: FlowDocument): FlowDocument {
+  return JSON.parse(JSON.stringify(document)) as FlowDocument;
+}
