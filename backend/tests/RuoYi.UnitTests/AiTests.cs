@@ -52,7 +52,8 @@ public class AiTests
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.Yield();
-            yield return new ChatResponseUpdate(ChatRole.Assistant, "流式回复");
+            yield return new ChatResponseUpdate(ChatRole.Assistant, "你好");
+            yield return new ChatResponseUpdate(ChatRole.Assistant, "世界");
         }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
@@ -192,6 +193,40 @@ public class AiTests
 
         Assert.Equal("broken", reply.SessionId);
         Assert.Single(chat.Calls);
+    }
+
+    [Fact]
+    public async Task 流式对话应逐帧下发并以done结束()
+    {
+        var chat = new RecordingChatClient();
+        var cache = new FakeCacheStore();
+        var client = Client(chat, cache);
+
+        var chunks = new List<AiChatStreamChunk>();
+        await foreach (var chunk in client.ChatStreamAsync(Request(null, "你好")))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.Equal("你好世界", string.Concat(chunks.Where(chunk => !chunk.Done).Select(chunk => chunk.Delta)));
+        var last = chunks[^1];
+        Assert.True(last.Done);
+        Assert.Equal(32, last.SessionId.Length);
+        Assert.True(cache.Values.ContainsKey(MafAiChatClient.SessionKeyPrefix + last.SessionId));
+        Assert.Contains("你好", (string)cache.Values[MafAiChatClient.SessionKeyPrefix + last.SessionId]!);
+    }
+
+    [Fact]
+    public async Task 流式未启用时应在首个增量前报错()
+    {
+        var client = Client(new RecordingChatClient(), new FakeCacheStore(), enabled: false);
+
+        await Assert.ThrowsAsync<ServiceException>(async () =>
+        {
+            await foreach (var _ in client.ChatStreamAsync(Request(null, "hi")))
+            {
+            }
+        });
     }
 
     [Fact]

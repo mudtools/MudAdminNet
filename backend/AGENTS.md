@@ -210,5 +210,6 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
 - AI 依赖 MAF 本地源码：`Directory.Build.props` 的 `MafRepoRoot` 默认指向 `..\..\..\agent-framework\dotnet\`，
-  可用 `-p:MafRepoRoot=<path>` 覆盖；仓库缺失会直接构建失败（不静默降级），细节见 `../docs/ai-maf-integration.md`。
+  可用 `-p:MafRepoRoot=<path>` 覆盖；无源码环境用 `-p:UseMafNuGet=true` 切 NuGet 1.25.0；
+  仓库缺失且未切 NuGet 会直接构建失败（不静默降级），细节见 `../docs/ai-maf-integration.md`。
 - 交付门槛：改动收尾必须四套门禁全绿（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests）。

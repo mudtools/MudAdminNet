@@ -2162,6 +2162,17 @@
         "200"
       ]
     },
+    "POST /snail-ai/chat/stream": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /swagger/demo/upload": {
       "parameters": [],
       "requestBodies": [

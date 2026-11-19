@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 using Microsoft.Agents.AI;
@@ -13,47 +14,89 @@ namespace RuoYi.Infrastructure.Ai;
 
 /// <summary>
 /// 基于 Microsoft Agent Framework 的聊天实现（docs §5.8）：
-/// 每次对话用 <see cref="ChatClientAgent"/> 承载「指令 + 工具 + 模型调用」，
+/// 每次对话用 <see cref="ChatClientAgent"/> 承载「指令 + AIFunction 工具 + 模型调用」，
 /// 会话状态经 <see cref="AIAgent.SerializeSessionAsync"/> 序列化后存 Redis（按 SessionId 续接，TTL 可配），
 /// 因此多实例部署下同一会话也能在任意节点恢复。
-/// 工具为 Api 注册的 <see cref="AIFunction"/>（与 MCP 工具共用同一服务实现）。
+/// 同时实现非流式（RunAsync）与流式（RunStreamingAsync）两条通道，共享同一会话快照。
 /// </summary>
 public sealed class MafAiChatClient(
     IAiChatClientProvider clientProvider,
     IEnumerable<AIFunction> functions,
     ICacheStore cache,
     IOptionsMonitor<AiOptions> options,
-    ILoggerFactory loggerFactory) : IAiChatClient
+    ILoggerFactory loggerFactory) : IAiChatClient, IAiChatStreamClient
 {
     /// <summary>会话快照缓存前缀</summary>
     public const string SessionKeyPrefix = "ai:session:";
 
     public async Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default)
     {
+        var settings = ValidateSettings();
+        var conversation = await PrepareAsync(request, ct);
+        var response = await conversation.Agent.RunAsync(conversation.Messages, conversation.Session,
+            cancellationToken: ct);
+
+        await SaveSessionAsync(conversation, settings, ct);
+        return new AiChatReply(conversation.SessionId, response.Text, settings.Model);
+    }
+
+    public async IAsyncEnumerable<AiChatStreamChunk> ChatStreamAsync(AiChatRequest request,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var settings = ValidateSettings();
+        var conversation = await PrepareAsync(request, ct);
+
+        // MAF 的增量以 AgentResponseUpdate.Text 暴露；空增量（工具调用帧）不下发
+        await foreach (var update in conversation.Agent.RunStreamingAsync(conversation.Messages,
+                           conversation.Session, cancellationToken: ct))
+        {
+            if (!string.IsNullOrEmpty(update.Text))
+            {
+                yield return new AiChatStreamChunk(conversation.SessionId, update.Text, false);
+            }
+        }
+
+        await SaveSessionAsync(conversation, settings, ct);
+        yield return new AiChatStreamChunk(conversation.SessionId, string.Empty, true);
+    }
+
+    /// <summary>一次对话的运行时上下文（Agent + 会话 + 待发送消息 + 会话 id）</summary>
+    private sealed record MafConversation(string SessionId, ChatClientAgent Agent, AgentSession Session,
+        List<ChatMessage> Messages);
+
+    private AiOptions ValidateSettings()
+    {
         var settings = options.CurrentValue;
         if (!settings.Enabled)
         {
             throw new ServiceException("AI 能力未启用：请配置 Ai:Enabled=true 并注入模型密钥");
         }
+        return settings;
+    }
+
+    /// <summary>准备 Agent 与会话（缓存命中则反序列化，缺失/损坏时新建）</summary>
+    private async Task<MafConversation> PrepareAsync(AiChatRequest request, CancellationToken ct)
+    {
         if (request.Messages is not { Count: > 0 })
         {
             throw new DomainException("对话消息不能为空");
         }
 
+        var settings = options.CurrentValue;
         var agent = CreateAgent(settings);
         var sessionId = string.IsNullOrWhiteSpace(request.SessionId)
             ? Guid.NewGuid().ToString("N")
             : request.SessionId!.Trim();
+
         var session = await LoadSessionAsync(agent, sessionId, ct);
+        return new MafConversation(sessionId, agent, session, BuildMessages(settings, request.Messages));
+    }
 
-        var response = await agent.RunAsync(BuildMessages(settings, request.Messages), session,
-            cancellationToken: ct);
-
-        var state = await agent.SerializeSessionAsync(session, cancellationToken: ct);
-        await cache.SetAsync(SessionKeyPrefix + sessionId, state.GetRawText(),
+    private async Task SaveSessionAsync(MafConversation conversation, AiOptions settings, CancellationToken ct)
+    {
+        var state = await conversation.Agent.SerializeSessionAsync(conversation.Session, cancellationToken: ct);
+        await cache.SetAsync(SessionKeyPrefix + conversation.SessionId, state.GetRawText(),
             TimeSpan.FromMinutes(Math.Max(1, settings.SessionTtlMinutes)), ct);
-
-        return new AiChatReply(sessionId, response.Text, settings.Model);
     }
 
     private ChatClientAgent CreateAgent(AiOptions settings)

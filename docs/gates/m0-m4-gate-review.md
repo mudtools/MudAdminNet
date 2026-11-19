@@ -56,9 +56,10 @@
 - 执行器：Demo 10 + 工作流 1 = **11 个**（补齐 `testMapReduceAnnotation2`）。
 - 静态分片：**Redis 心跳实例注册表**（`Scheduling:InstanceRegistry=Redis`）已落地，管理端不参与注册。
 - 代码生成：11 个端点 + 16 套模块范式模板；缺"生成物真编译"用例。
-- AI/MCP：**Microsoft Agent Framework**（本地源码 1.22.0）承载 `/snail-ai/chat`：`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照；
-  `/mcp` 由 **ModelContextProtocol 2.2.0**（`McpServer` + `StreamableHttpServerTransport`）处理 initialize/tools/list/tools/call，
-  详见 `docs/ai-maf-integration.md`。
+- AI/MCP：**Microsoft Agent Framework**（本地源码 1.22.0，`-p:UseMafNuGet=true` 可切 NuGet 1.25.0）承载
+  `/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）与 `/snail-ai/chat/stream`
+  （`RunStreamingAsync` + SSE）；`/mcp` 由 **ModelContextProtocol 2.2.0**（`McpServer` + `StreamableHttpServerTransport`）
+  处理 initialize/tools/list/tools/call，详见 `docs/ai-maf-integration.md`。
 
 ## 偏差登记（需在方案正文同步）
 
@@ -77,10 +78,10 @@
 |---|---|
 | ArchTests | 37 |
 | ContractTests | 26（含 `McpEndpointTests`；`/mcp` 已迁为 minimal API，不再出现在 OpenAPI 文档中） |
-| UnitTests | 376 |
+| UnitTests | 378 |
 | Modules.Demo.Tests | 22（执行器 10 个） |
-| Modules.Workflow.Tests | 259 |
-| 离线 IntegrationTests | 132 |
+| Modules.Workflow.Tests | 263 |
+| 离线 IntegrationTests | 134 |
 
 新增/补齐的验收证据：
 

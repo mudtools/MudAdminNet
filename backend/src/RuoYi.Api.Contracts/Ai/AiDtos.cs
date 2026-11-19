@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RuoYi.Api.Contracts.Ai;
 
 /// <summary>聊天消息（role 取 system/user/assistant）</summary>
@@ -23,6 +25,22 @@ public interface IAiChatClient
 {
     /// <summary>发送一次对话（非流式）</summary>
     Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default);
+}
+
+/// <summary>流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）</summary>
+public sealed record AiChatStreamChunk(
+    [property: JsonPropertyName("sessionId")] string SessionId,
+    [property: JsonPropertyName("delta")] string Delta,
+    [property: JsonPropertyName("done")] bool Done);
+
+/// <summary>
+/// 流式聊天端口（docs §3.2：SSE/AI 流式响应用 IAsyncEnumerable）：
+/// 与 <see cref="IAiChatClient"/> 同一 Agent/会话实现，区别在于增量下发。
+/// </summary>
+public interface IAiChatStreamClient
+{
+    /// <summary>流式对话（每个增量一个 chunk，最后一个 Done=true 携带会话 id）</summary>
+    IAsyncEnumerable<AiChatStreamChunk> ChatStreamAsync(AiChatRequest request, CancellationToken ct = default);
 }
 
 /// <summary>
