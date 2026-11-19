@@ -107,10 +107,18 @@ public sealed partial class InstallService : IInstallService
                 new("mode", "部署形态", "pass", Mode == "single" ? "单机部署：向导可写入连接配置" : "容器/托管部署：连接配置由部署环境管理"),
                 new("configWritable", "配置写入能力", IsConfigWritable ? "pass" : "warn",
                     IsConfigWritable ? "部署目录可写" : "部署目录只读，安装完成后需由运维修改环境变量并重启"),
-                new("database", "数据库驱动能力", "pass", "当前版本支持 MySQL / SQL Server / PostgreSQL / Oracle / SQLite"),
-                new("clock", "服务时间", "pass", $"服务器时间：{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss zzz}"),
-                new("token", "安装令牌", "pass", localRequest ? "本机访问，可免令牌" : "令牌校验通过")
+                new("database", "数据库驱动能力", "pass", "当前版本支持 MySQL / SQL Server / PostgreSQL / Oracle / SQLite")
             };
+
+            var configured = ReadConfiguredConnection();
+            if (configured is not null)
+            {
+                items.Add(new("connection", "部署连接配置", "pass",
+                    "已检测到部署配置中的数据库与缓存连接，可直接用于初始化（无需重新填写密码）"));
+            }
+
+            items.Add(new("clock", "服务时间", "pass", $"服务器时间：{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss zzz}"));
+            items.Add(new("token", "安装令牌", "pass", localRequest ? "本机访问，可免令牌" : "令牌校验通过"));
 
             return new InstallPrecheckVo(Mode, IsConfigWritable, !localRequest, true, DateTimeOffset.UtcNow, items);
         }
@@ -169,6 +177,7 @@ public sealed partial class InstallService : IInstallService
         InstallSpec spec;
         InstallState state;
         var allowExistingTables = false;
+        var useCurrentConfig = false;
 
         await _gate.WaitAsync(cancellationToken);
         try
@@ -190,8 +199,10 @@ public sealed partial class InstallService : IInstallService
                 throw new ServiceException("请先确认配置无误后再开始安装");
             }
 
-            spec = Mode == "managed"
-                ? BuildManagedSpec(request.Admin)
+            // 托管部署与“已手工配置连接串”两种情形都直接使用部署配置，不写回配置文件
+            useCurrentConfig = Mode == "managed" || request.UseCurrentConfig;
+            spec = useCurrentConfig
+                ? BuildConfiguredSpec(request.Admin)
                 : NormalizeSpec(request);
             // 上次安装失败后重试同一目标库时，已存在的表/安装标记来自本次未完成的安装，允许继续
             allowExistingTables = state.Status == InstallStatuses.Failed
@@ -219,14 +230,17 @@ public sealed partial class InstallService : IInstallService
             var target = spec.Database.IsSqlite
                 ? $"SQLite 文件 {spec.Database.Database}"
                 : $"{spec.Database.Provider} {spec.Database.Host}:{spec.Database.Port}/{spec.Database.Database}";
-            await AppendLogAsync($"开始安装：数据库 {target}，管理员 {spec.Admin.UserName}", cancellationToken);
+            var source = useCurrentConfig ? "部署配置" : "向导填写";
+            await AppendLogAsync($"开始安装：数据库 {target}，管理员 {spec.Admin.UserName}，连接配置来源：{source}",
+                cancellationToken);
         }
         finally
         {
             _gate.Release();
         }
 
-        _ = Task.Run(() => RunInstallAsync(spec, allowExistingTables, CancellationToken.None), CancellationToken.None);
+        _ = Task.Run(() => RunInstallAsync(spec, allowExistingTables, useCurrentConfig, CancellationToken.None),
+            CancellationToken.None);
 
         await _gate.WaitAsync(cancellationToken);
         try
@@ -286,7 +300,8 @@ public sealed partial class InstallService : IInstallService
 
     // ———————————————————— 执行编排 ————————————————————
 
-    private async Task RunInstallAsync(InstallSpec spec, bool allowExistingTables, CancellationToken cancellationToken)
+    private async Task RunInstallAsync(InstallSpec spec, bool allowExistingTables, bool useCurrentConfig,
+        CancellationToken cancellationToken)
     {
         InstallState state;
         try
@@ -314,10 +329,19 @@ public sealed partial class InstallService : IInstallService
                     throw new InstallStepException("conflict", "该数据库已完成安装，不能重复安装",
                         "请直接使用已有账号登录；如需重新安装，请由运维使用全新的数据库。");
                 }
+                var tableNotice = string.Empty;
                 if (probe.TableCount > 0 && !allowExistingTables)
                 {
-                    throw new InstallStepException("conflict", "目标数据库已存在数据表，为避免覆盖现有数据已停止安装",
-                        "请使用一个全新的数据库；如确认要使用该数据库，请先由运维备份并清理其中的业务表。");
+                    // 连接配置已手工填写时，服务可能先于安装启动并按 CodeFirst 自动同步出空表；
+                    // 只要现有表全部属于本系统映射，即按“空库初始化”处理，缺失数据由幂等步骤补齐；
+                    // 出现任何非本系统表仍阻断，避免覆盖他人数据（PRD D6）。
+                    if (!await OnlyOwnTablesAsync(spec.Database, cancellationToken))
+                    {
+                        throw new InstallStepException("conflict", "目标数据库已存在与本系统无关的数据表，为避免覆盖现有数据已停止安装",
+                            "请使用一个全新的数据库；如确认要使用该数据库，请先由运维备份并清理其中的业务表。");
+                    }
+
+                    tableNotice = $"（检测到本系统自动同步生成的表 {probe.TableCount} 张，将按缺失补齐初始化）";
                 }
 
                 var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
@@ -327,7 +351,7 @@ public sealed partial class InstallService : IInstallService
                 }
 
                 ValidateAdmin(spec.Admin);
-                return "配置校验通过";
+                return "配置校验通过" + tableNotice;
             }, cancellationToken);
 
             await RunStepAsync(state, InstallSteps.Database, async () =>
@@ -358,6 +382,10 @@ public sealed partial class InstallService : IInstallService
 
             await RunStepAsync(state, InstallSteps.Config, async () =>
             {
+                if (useCurrentConfig)
+                {
+                    return "连接配置来自部署配置（appsettings.json / 环境变量），未修改；无需重启即可登录";
+                }
                 if (IsManagedMode || !IsConfigWritable)
                 {
                     return "当前配置由部署环境管理，未修改连接配置；请重启服务后生效";
@@ -381,10 +409,12 @@ public sealed partial class InstallService : IInstallService
                 state.CompletedAt = DateTimeOffset.UtcNow;
                 state.AdminUserName = spec.Admin.UserName;
                 state.Version = _options.Version;
-                state.RequiresRestart = Mode == "single";
+                state.RequiresRestart = !useCurrentConfig && Mode == "single";
                 state.RestartHint = state.RequiresRestart
                     ? "连接配置已写入，请重启服务后使用管理员账号登录"
-                    : "请由运维重启容器/服务，使安装数据生效";
+                    : useCurrentConfig
+                        ? "连接配置来自部署配置，无需重启，可直接使用管理员账号登录"
+                        : "请由运维重启容器/服务，使安装数据生效";
                 await _store.WriteAsync(state, cancellationToken);
             }
             finally
@@ -595,6 +625,8 @@ public sealed partial class InstallService : IInstallService
             : new InstallErrorVo(state.ErrorStepKey ?? string.Empty, state.ErrorCategory ?? "internal",
                 state.ErrorMessage, state.ErrorAdvice ?? "请根据提示处理后重试。");
 
+        var configured = ReadConfiguredConnection();
+
         return new InstallStatusVo(
             state.Status,
             Mode,
@@ -611,44 +643,34 @@ public sealed partial class InstallService : IInstallService
             error,
             state.RequiresRestart,
             state.RestartHint,
-            ResolveConnectionVo(state));
+            ResolveConnectionVo(state, configured),
+            configured is not null);
     }
 
-    /// <summary>优先返回上次安装记录；托管部署在首次安装前回显当前配置，便于确认页展示。</summary>
-    private InstallConnectionVo? ResolveConnectionVo(InstallState state)
+    /// <summary>
+    /// 优先返回上次安装记录；否则回显部署配置中已有的连接信息（手工配置的连接串/环境变量），
+    /// 前端据此提供“直接使用部署配置初始化”的选项，免去重新填写密码。
+    /// </summary>
+    private static InstallConnectionVo? ResolveConnectionVo(InstallState state, ConfiguredConnection? configured)
     {
         if (state.LastConfig is not null)
         {
             return ToConnectionVo(state.LastConfig);
         }
-        if (Mode != "managed")
+        if (configured is null)
         {
             return null;
         }
 
-        try
-        {
-            var connectionString = _configuration.GetSection("FreeSql").Get<FreeSqlOptions>()?.ConnectionString;
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                return null;
-            }
-
-            var database = ParseDatabaseConnectionString(connectionString, _configuration.GetSection("FreeSql")["Provider"]);
-            var redisConfiguration = _configuration.GetSection("Redis").Get<RedisOptions>()?.Configuration;
-            var redis = string.IsNullOrWhiteSpace(redisConfiguration) ? null : ParseRedisConfiguration(redisConfiguration);
-            return new InstallConnectionVo(
-                database.Host,
-                database.IsSqlite ? null : database.Port,
-                database.Database,
-                database.UserName,
-                redis?.Host, redis?.Port, redis?.Database,
-                database.Provider);
-        }
-        catch
-        {
-            return null;
-        }
+        var database = configured.Database;
+        var redis = configured.Redis;
+        return new InstallConnectionVo(
+            database.Host,
+            database.IsSqlite ? null : database.Port,
+            database.Database,
+            database.UserName,
+            redis.Host, redis.Port, redis.Database,
+            database.Provider);
     }
 
     private async Task SaveStateAsync(InstallState state, CancellationToken cancellationToken)
