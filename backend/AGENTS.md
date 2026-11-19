@@ -175,9 +175,12 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
 ```powershell
 dotnet build RuoYi.Net.slnx
 dotnet test tests/RuoYi.ArchTests          # 架构门禁，改动收尾必须全绿
+dotnet test tests/RuoYi.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文（允许新增、禁止变更）
 dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
 dotnet test tests/RuoYi.Modules.Workflow.Tests
+./tools/contract-gate.ps1                 # 契约门禁 + 架构守护（-UpdateBaseline 重写基线，审查后提交）
+./tools/cutover-drill.ps1 -Modules /system -Target DotNet -DryRun   # 切流演练（docs/cutover-runbook.md）
 # 离线集成测试（不连库/Docker）：
 dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests"
 
@@ -190,6 +193,7 @@ dotnet run --project workers/RuoYi.JobWorker
 按序阅读，冲突时取后者细则：`dotnet10-migration-plan.md`（迁移总纲）→ `layering-refactor-plan.md`（分层）→
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
+切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`。
 
 ## 工程约定
 

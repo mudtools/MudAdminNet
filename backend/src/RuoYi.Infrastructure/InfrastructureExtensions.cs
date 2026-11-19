@@ -14,7 +14,9 @@ using RuoYi.Infrastructure.Caching;
 using RuoYi.Infrastructure.Identity;
 using RuoYi.Infrastructure.Integration.IpLocation;
 using RuoYi.Infrastructure.Integration.Mqtt;
+using RuoYi.Infrastructure.Integration.Workflow;
 using RuoYi.Infrastructure.Notifications;
+using RuoYi.Infrastructure.Notifications.Sms;
 using RuoYi.Infrastructure.Persistence;
 using RuoYi.Infrastructure.Persistence.DataPermission;
 using RuoYi.Infrastructure.Persistence.Outbox;
@@ -97,6 +99,17 @@ public static class InfrastructureExtensions
         services.AddSingleton<IIpRegionSearcher, Ip2RegionFileSearcher>();
         services.AddSingleton<IIpLocationService, IpLocationService>();
 
+        // 3.4) 工作流跨栈回调（docs §5.6/R16）：出站默认关闭；
+        //      命名客户端挂标准弹性管道（重试/超时），幂等由稳定事件键保证
+        services.Configure<WorkflowCallbackOptions>(
+            configuration.GetSection(WorkflowCallbackOptions.SectionName));
+        services.AddHttpClient(WorkflowSidecarPublisher.HttpClientName, (sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(Math.Max(1,
+                sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<WorkflowCallbackOptions>>()
+                    .CurrentValue.TimeoutSeconds)))
+            .AddStandardResilienceHandler();
+        services.AddSingleton<RuoYi.Api.Contracts.Events.IProcessEventPublisher, WorkflowSidecarPublisher>();
+
         // 3.3) MQTT 客户端（源 mica-mqtt）：默认关闭；发布端口供模块使用，宿主托管连接与订阅
         services.Configure<MqttOptions>(configuration.GetSection("Mqtt"));
         services.AddSingleton<MqttConnection>();
@@ -114,10 +127,14 @@ public static class InfrastructureExtensions
         // 6) 数据权限
         services.AddScoped<IDataScopeService, DataScopeService>();
 
-        // 6.0) 通知类发送：邮件（SMTP）+ 短信（默认日志实现，生产替换厂商 SDK）+ 限流
+        // 6.0) 通知类发送：邮件（SMTP）+ 短信聚合层（logging 兜底 / aliyun 真实发送）+ 限流
         services.Configure<MailOptions>(configuration.GetSection("Mail"));
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
-        services.AddSingleton<ISmsSender, LoggingSmsSender>();
+        // 短信聚合层（源 sms4j blends 多配置）：短信非幂等，只设超时不挂自动重试管道
+        services.Configure<SmsOptions>(configuration.GetSection(SmsOptions.SectionName));
+        services.AddHttpClient(SmsSenderRouter.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddSingleton<LoggingSmsSender>();
+        services.AddSingleton<ISmsSender, SmsSenderRouter>();
         services.AddSingleton<IRateLimiter, RedisRateLimiter>();
 
         // 6.1) Excel 导出/导入（NPOI + [ExcelColumn] 映射层，§5.5）
@@ -146,6 +163,8 @@ public static class InfrastructureExtensions
         services.AddScoped<ISysOssRepository, SysOssRepository>();
         // 系统目录只读端口（跨模块读用户/角色/岗位/部门；工作流设计器办理人选择）
         services.AddScoped<RuoYi.Api.Contracts.Directory.ISystemDirectory, Directories.SystemDirectory>();
+        // 客户端运行期策略（clientid 拦截器：access_path / ip_whitelist / status）
+        services.AddScoped<RuoYi.Api.Contracts.Directory.IClientPolicyReader, Directories.ClientPolicyReader>();
 
         // 8) 代码生成（M4）
         services.AddScoped<RuoYi.Application.Tool.Ports.IGenTableRepository, GenTableRepository>();

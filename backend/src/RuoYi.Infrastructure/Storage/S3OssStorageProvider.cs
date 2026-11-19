@@ -106,5 +106,21 @@ public sealed class S3OssStorageProvider : IOssStorageProvider, IDisposable
             : $"{_scheme}://{_endpoint}/{_bucket}/{objectKey}";
     }
 
+    /// <summary>
+    /// 预签名下载地址（源 OssClient.getPrivateUrl）：私有桶回显带签名的临时直链。
+    /// 即使配置了自定义域名也走预签名——域名直链对私有桶会 403。
+    /// </summary>
+    public async Task<string> GetPresignedUrlAsync(string key, TimeSpan expiry, CancellationToken ct = default)
+    {
+        var request = new GetPreSignedUrlRequest
+        {
+            BucketName = _bucket,
+            Key = _prefix + key,
+            Verb = HttpVerb.GET,
+            Expires = DateTime.UtcNow.Add(expiry <= TimeSpan.Zero ? TimeSpan.FromHours(1) : expiry),
+        };
+        return await _client.GetPreSignedURLAsync(request);
+    }
+
     public void Dispose() => _client.Dispose();
 }

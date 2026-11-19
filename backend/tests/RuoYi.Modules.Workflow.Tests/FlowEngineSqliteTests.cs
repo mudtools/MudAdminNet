@@ -1683,6 +1683,188 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             default));
     }
 
+    // —— 拿回（源 TaskServiceImpl.revoke） ——
+
+    private static async Task<FlowHisTask> SinglePassHisAsync(IFreeSql fsql, long taskId)
+        => Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == taskId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.PASS);
+
+    [Fact]
+    public async Task 拿回应失效后续待办并回到原节点()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9801",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.PASS,
+            Message = "提交"
+        }, default);
+
+        var applyHis = await SinglePassHisAsync(fsql, applyTask.Id);
+        Assert.True(await engine.TakeBackAsync(applyHis.Id, "填错了重新提交", default));
+
+        // 实例回到申请人节点；后续待办失效并以 take_back 留痕
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal("apply", instance!.NodeCode);
+        Assert.Equal(WorkflowStatus.WAITING, instance.FlowStatus);
+
+        var invalidated = await fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instanceId && a.FlowStatus == WorkflowTaskStatus.TAKE_BACK)
+            .ToListAsync();
+        Assert.Single(invalidated);
+        Assert.Equal("short", invalidated[0].NodeCode);
+
+        // 原节点重建待办，办理人还原为原办理人
+        var restored = await SingleTaskAsync(fsql, instanceId, "apply");
+        var users = await fsql.Select<FlowUser>()
+            .Where(a => a.Associated == restored.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync();
+        Assert.Equal([Initiator.ToString()], users.Select(user => user.ProcessedBy));
+
+        // 拿回后的待办可以正常再次办理
+        Assert.True(await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = restored.Id,
+            SkipType = WorkflowSkipType.PASS,
+            Message = "重新提交"
+        }, default));
+        Assert.NotNull(await SingleTaskAsync(fsql, instanceId, "short"));
+    }
+
+    [Fact]
+    public async Task 后续已办理时拿回应拒绝()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9802",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.PASS
+        }, default);
+
+        // 下一节点已由主管办理 → 覆盖会丢失他人结论，拒绝拿回
+        _currentUser.LoginUser = User(ShortApprover);
+        var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = shortTask.Id,
+            SkipType = WorkflowSkipType.PASS
+        }, default);
+
+        _currentUser.LoginUser = User(Initiator);
+        var applyHis = await SinglePassHisAsync(fsql, applyTask.Id);
+        var ex = await Assert.ThrowsAsync<DomainException>(async () =>
+            await engine.TakeBackAsync(applyHis.Id, null, default));
+        Assert.Contains("后续任务已办理", ex.Message);
+    }
+
+    [Fact]
+    public async Task 非原办理人拿回应拒绝()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9803",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.PASS
+        }, default);
+
+        var applyHis = await SinglePassHisAsync(fsql, applyTask.Id);
+        _currentUser.LoginUser = User(ShortApprover);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await engine.TakeBackAsync(applyHis.Id, null, default));
+        Assert.Contains("只有原办理人", ex.Message);
+    }
+
+    [Fact]
+    public async Task 退回记录不支持拿回()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9804",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.PASS
+        }, default);
+
+        _currentUser.LoginUser = User(ShortApprover);
+        var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = shortTask.Id,
+            SkipType = WorkflowSkipType.REJECT,
+            TargetNodeCode = "apply",
+            Message = "退回"
+        }, default);
+
+        var backHis = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == shortTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.BACK);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(async () =>
+            await engine.TakeBackAsync(backHis.Id, null, default));
+        Assert.Contains("仅已通过的办理记录", ex.Message);
+    }
+
+    /// <summary>办理责任链：三个内置步骤按 Order 升序装配（docs §5.6）</summary>
+    [Fact]
+    public void 办理责任链应按顺序装配()
+    {
+        using var scope = _provider!.CreateScope();
+        var steps = scope.ServiceProvider.GetServices<
+            RuoYi.Modules.Workflow.Application.Completion.IWorkflowCompletionStep>()
+            .OrderBy(step => step.Order)
+            .ToList();
+
+        Assert.Equal(3, steps.Count);
+        Assert.Equal([100, 200, 300], steps.Select(step => step.Order));
+        Assert.NotNull(scope.ServiceProvider
+            .GetRequiredService<RuoYi.Modules.Workflow.Application.Completion.WorkflowCompletionChain>());
+    }
+
     private static LoginUser User(long userId) => new() { UserId = userId, Username = $"u{userId}", Nickname = $"用户{userId}" };
 
     private static async Task<FlowInstance?> InstanceAsync(IFreeSql fsql, long instanceId)

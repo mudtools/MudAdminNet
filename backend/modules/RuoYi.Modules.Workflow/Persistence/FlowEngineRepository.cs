@@ -243,6 +243,20 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
         => await fsql.Select<FlowHisTask>()
             .Where(a => a.Id == hisTaskId && (a.DelFlag == null || a.DelFlag != "1"))
             .FirstAsync(ct);
+    public Task<long> CountApprovalHisTasksAfterAsync(long instanceId, long excludeHisTaskId, DateTime time,
+        CancellationToken ct = default)
+        => fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instanceId && a.Id != excludeHisTaskId
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            // 办理时间优先用 UpdateTime（完成时刻），历史数据缺失时回退 CreateTime（任务创建时刻）；
+            // 用 >= 而非 >：数据库时间精度截断到秒时，同秒内的后续办理也必须算"已办理"
+            .Where(a => (a.UpdateTime != null && a.UpdateTime >= time)
+                        || (a.UpdateTime == null && a.CreateTime >= time))
+            .Where(a => a.FlowStatus == WorkflowTaskStatus.PASS
+                        || a.FlowStatus == WorkflowTaskStatus.BACK
+                        || a.FlowStatus == WorkflowTaskStatus.AUTO_PASS)
+            .CountAsync(ct);
+
     public async Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default)
         => await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == taskId && (a.DelFlag == null || a.DelFlag != "1"))

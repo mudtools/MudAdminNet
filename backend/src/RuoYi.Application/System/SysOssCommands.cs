@@ -9,9 +9,19 @@ using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Application.System;
 
-/// <summary>上传文件（对应源 POST /resource/oss/upload）</summary>
+/// <summary>上传文件（对应源 POST /resource/oss/upload；字节数组路径，供内部/小文件调用）</summary>
 public sealed record UploadSysOssCommand(string OriginalName, string? ContentType, byte[] Content)
     : ICommand<SysOssUploadVo>;
+
+/// <summary>
+/// 上传文件（流式路径）：HTTP multipart 文件流直通存储服务，不做整体内存缓冲（docs §7.3）。
+/// 流由调用方持有并释放（控制器 `await using`），Handler 只读不弃。
+/// </summary>
+public sealed record UploadSysOssStreamCommand(string OriginalName, string? ContentType, long Length, Stream Content)
+    : ICommand<SysOssUploadVo>;
+
+/// <summary>获取文件预签名地址（私有桶回显；新增端点，不改变源端既有契约）</summary>
+public sealed record GetSysOssPresignedUrlQuery(long OssId, int ExpireSeconds) : IQuery<string>;
 
 /// <summary>删除文件（对应源 DELETE /resource/oss/{ossIds}；先删存储再删记录）</summary>
 public sealed record DeleteSysOssCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
@@ -30,8 +40,7 @@ public sealed record GetSysOssByIdsQuery(long[] OssIds) : IQuery<IReadOnlyList<S
 public sealed record DownloadSysOssQuery(long OssId) : IQuery<SysOssDownloadVo>;
 
 /// <summary>
-/// 上传 Handler：按 yyyy/MM/dd 生成对象 key，写入存储后落库 sys_oss。
-/// 存储实现由 IOssStorageProvider 决定（当前为本地磁盘；S3 多配置随后按 sys_oss_config 装配）。
+/// 上传 Handler（字节数组路径）：交给共享上传逻辑，存储实现由 IOssProviderResolver 按 sys_oss_config 决定。
 /// </summary>
 public sealed class UploadSysOssCommandHandler(
     IOssProviderResolver resolver,
@@ -41,25 +50,52 @@ public sealed class UploadSysOssCommandHandler(
 {
     public async ValueTask<SysOssUploadVo> Handle(UploadSysOssCommand command, CancellationToken ct)
     {
-        if (command.Content.Length == 0)
+        using var stream = new MemoryStream(command.Content, writable: false);
+        return await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, stream,
+            command.Content.LongLength, command.OriginalName, command.ContentType, ct);
+    }
+}
+
+/// <summary>上传 Handler（流式路径）：不缓冲整个文件，直接把请求流交给存储服务</summary>
+public sealed class UploadSysOssStreamCommandHandler(
+    IOssProviderResolver resolver,
+    ISysOssRepository repository,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<UploadSysOssStreamCommand, SysOssUploadVo>
+{
+    public async ValueTask<SysOssUploadVo> Handle(UploadSysOssStreamCommand command, CancellationToken ct)
+        => await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, command.Content,
+            command.Length, command.OriginalName, command.ContentType, ct);
+}
+
+/// <summary>
+/// 上传公共逻辑：按 yyyy/MM/dd 生成对象 key → 写存储 → 落库 sys_oss。
+/// 两条路径（byte[]/Stream）共用同一套命名与落库语义，避免行为漂移。
+/// </summary>
+internal static class SysOssUploader
+{
+    public static async Task<SysOssUploadVo> UploadAsync(IOssProviderResolver resolver,
+        ISysOssRepository repository, ICurrentUser currentUser, TimeProvider timeProvider,
+        Stream content, long length, string originalName, string? contentType, CancellationToken ct)
+    {
+        if (length <= 0)
         {
             throw new ServiceException("上传文件不能为空");
         }
 
         // 上传走默认配置（源 OssFactory.instance()）
         var provider = await resolver.ResolveAsync(null, ct);
-        var originalName = Path.GetFileName(command.OriginalName);
-        var suffix = Path.GetExtension(originalName);
+        var safeOriginalName = Path.GetFileName(originalName);
+        var suffix = Path.GetExtension(safeOriginalName);
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var key = $"{now:yyyy/MM/dd}/{Guid.NewGuid():N}{suffix}";
 
-        using var stream = new MemoryStream(command.Content, writable: false);
-        var result = await provider.PutAsync(stream, key, command.ContentType, ct);
+        var result = await provider.PutAsync(content, key, contentType, ct);
 
         var entity = new SysOss
         {
             FileName = key,
-            OriginalName = originalName,
+            OriginalName = safeOriginalName,
             FileSuffix = suffix,
             Url = result.Url,
             Service = provider.ServiceName,
@@ -71,7 +107,7 @@ public sealed class UploadSysOssCommandHandler(
         return new SysOssUploadVo
         {
             Url = entity.Url,
-            FileName = originalName,
+            FileName = safeOriginalName,
             OssId = entity.OssId.ToString()
         };
     }

@@ -28,6 +28,12 @@ public interface IOssStorageProvider
     /// <summary>对象是否存在</summary>
     Task<bool> ExistsAsync(string key, CancellationToken ct = default);
 
-    /// <summary>生成对象访问地址（public 直链；私有桶策略后续由 S3 预签名实现）</summary>
+    /// <summary>生成对象访问地址（public 直链）</summary>
     string GetUrl(string key);
+
+    /// <summary>
+    /// 生成预签名下载地址（对应源 OssClient.getPrivateUrl，私有桶直链回显）：
+    /// S3 走 GetPreSignedURL（GET + 过期时间），本地存储无签名语义，直接返回直链。
+    /// </summary>
+    Task<string> GetPresignedUrlAsync(string key, TimeSpan expiry, CancellationToken ct = default);
 }

@@ -54,6 +54,12 @@ public sealed record UpdateTaskAssigneeCommand(IReadOnlyList<long> TaskIdList, s
 /// <summary>催办（对应源 POST /workflow/task/urgeTask）</summary>
 public sealed record UrgeFlowTaskCommand(FlowUrgeTaskBo Body) : ICommand<int>, ITransactionalCommand;
 
+/// <summary>
+/// 拿回（源 warm-flow TaskServiceImpl.revoke；本端新增端点 POST /workflow/task/takeBack）：
+/// 按已办历史任务 id 撤回自己刚办结的任务，流程回到该节点重新待办。
+/// </summary>
+public sealed record TakeBackFlowTaskCommand(FlowTakeBackBo Body) : ICommand<bool>, ITransactionalCommand;
+
 /// <summary>发起流程 Handler：返回实例 id + 申请节点待办 id（前端办理弹窗需要 taskId）</summary>
 public sealed class StartFlowCommandHandler(WarmFlowEngine engine, IFlowEngineRepository runtime)
     : ICommandHandler<StartFlowCommand, FlowStartVo>
@@ -215,6 +221,17 @@ public sealed class UpdateTaskAssigneeCommandHandler(WarmFlowEngine engine)
             throw new DomainException("任务id不能为空");
         }
         return await engine.UpdateAssigneeAsync(command.TaskIdList, command.UserId, ct);
+    }
+}
+
+/// <summary>拿回 Handler：按历史任务 id 撤回，位置权限与"后续是否已办理"由引擎判定</summary>
+public sealed class TakeBackFlowTaskCommandHandler(WarmFlowEngine engine)
+    : ICommandHandler<TakeBackFlowTaskCommand, bool>
+{
+    public async ValueTask<bool> Handle(TakeBackFlowTaskCommand command, CancellationToken ct)
+    {
+        var hisTaskId = command.Body.HisTaskId ?? throw new DomainException("历史任务id不能为空");
+        return await engine.TakeBackAsync(hisTaskId, command.Body.Message, ct);
     }
 }
 

@@ -6,6 +6,7 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
+using RuoYi.Infrastructure.ReadModels.System;
 using RuoYi.Infrastructure.Storage;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
@@ -51,6 +52,14 @@ public sealed class LocalOssStorageProviderTests : IDisposable
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
             await provider.PutAsync(stream, "../escape.txt", "text/plain"));
+    }
+
+    [Fact]
+    public async Task 预签名地址在本地存储应退化为直链()
+    {
+        var provider = Provider();
+        var url = await provider.GetPresignedUrlAsync("2026/11/19/b.txt", TimeSpan.FromMinutes(5));
+        Assert.Equal("/upload/2026/11/19/b.txt", url);
     }
 
     public void Dispose()
@@ -185,6 +194,92 @@ public class SysOssCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UploadSysOssCommand("a.txt", "text/plain", []), CancellationToken.None));
         Assert.Equal("上传文件不能为空", ex.Message);
+    }
+
+    /// <summary>流式路径（docs §7.3）：请求流直通存储，不整体缓冲、不关闭调用方流</summary>
+    [Fact]
+    public async Task 流式上传应落库且不关闭调用方流()
+    {
+        var (_, repository, provider, root) = Build();
+        try
+        {
+            var resolver = Substitute.For<IOssProviderResolver>();
+            resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
+            var currentUser = Substitute.For<ICurrentUser>();
+            currentUser.UserId.Returns(7L);
+            var handler = new UploadSysOssStreamCommandHandler(resolver, repository, currentUser, TimeProvider.System);
+
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes("stream-body"));
+            var result = await handler.Handle(
+                new UploadSysOssStreamCommand("流式.txt", "text/plain", stream.Length, stream), CancellationToken.None);
+
+            Assert.Equal("流式.txt", result.FileName);
+            Assert.True(stream.CanRead, "Handler 不应释放调用方持有的请求流");
+            Assert.True(await provider.ExistsAsync(
+                ((SysOss)repository.ReceivedCalls()
+                    .Single(c => c.GetMethodInfo().Name == nameof(ISysOssRepository.AddAsync))
+                    .GetArguments()[0]!).FileName));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    // —— 预签名（源 OssClient.getPrivateUrl） ——
+
+    [Fact]
+    public async Task 预签名应按记录服务商生成地址()
+    {
+        var provider = Substitute.For<IOssStorageProvider>();
+        provider.GetPresignedUrlAsync("k/a.txt", Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+            .Returns("https://signed.example/a.txt");
+        var resolver = Substitute.For<IOssProviderResolver>();
+        resolver.ResolveAsync("minio", Arg.Any<CancellationToken>()).Returns(provider);
+        var repository = Substitute.For<ISysOssRepository>();
+        repository.GetAsync(9, Arg.Any<CancellationToken>())
+            .Returns(new SysOss { OssId = 9, FileName = "k/a.txt", Service = "minio" });
+
+        var handler = new GetSysOssPresignedUrlQueryHandler(resolver, repository);
+        var url = await handler.Handle(new GetSysOssPresignedUrlQuery(9, 60), CancellationToken.None);
+
+        Assert.Equal("https://signed.example/a.txt", url);
+        await provider.Received(1).GetPresignedUrlAsync("k/a.txt", TimeSpan.FromSeconds(60),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 预签名过期时间应限幅()
+    {
+        var provider = Substitute.For<IOssStorageProvider>();
+        var resolver = Substitute.For<IOssProviderResolver>();
+        resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
+        var repository = Substitute.For<ISysOssRepository>();
+        repository.GetAsync(9, Arg.Any<CancellationToken>())
+            .Returns(new SysOss { OssId = 9, FileName = "k/a.txt", Service = "local" });
+
+        var handler = new GetSysOssPresignedUrlQueryHandler(resolver, repository);
+        await handler.Handle(new GetSysOssPresignedUrlQuery(9, int.MaxValue), CancellationToken.None);
+
+        // 上限 7 天
+        await provider.Received(1).GetPresignedUrlAsync("k/a.txt", TimeSpan.FromSeconds(7 * 24 * 3600),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 预签名文件不存在应报错()
+    {
+        var resolver = Substitute.For<IOssProviderResolver>();
+        var repository = Substitute.For<ISysOssRepository>();
+        repository.GetAsync(1, Arg.Any<CancellationToken>()).Returns((SysOss?)null);
+
+        var handler = new GetSysOssPresignedUrlQueryHandler(resolver, repository);
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new GetSysOssPresignedUrlQuery(1, 60), CancellationToken.None));
+        Assert.Contains("文件不存在", ex.Message);
     }
 
     [Fact]
