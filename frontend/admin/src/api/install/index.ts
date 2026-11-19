@@ -80,12 +80,12 @@ export namespace InstallApi {
 
   export interface DatabaseConfig {
     autoCreateDatabase: boolean;
-    /** 数据库类型：mysql / sqlite；SQLite 时 database 为文件绝对路径 */
+    /** 数据库类型：mysql / sqlserver / postgresql / oracle / sqlite；SQLite 时 database 为文件绝对路径 */
     database: string;
     host: string;
     password: string;
     port: number;
-    provider: 'mysql' | 'sqlite';
+    provider: 'mysql' | 'oracle' | 'postgresql' | 'sqlite' | 'sqlserver';
     userName: string;
   }
 

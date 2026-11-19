@@ -3,7 +3,7 @@ namespace RuoYi.Api.Contracts.Dtos.Install;
 /// <summary>数据库连接配置（安装向导）。</summary>
 public sealed class InstallDatabaseBo
 {
-    /// <summary>数据库类型：mysql（默认）/ sqlite</summary>
+    /// <summary>数据库类型：mysql（默认）/ sqlserver / postgresql / oracle / sqlite</summary>
     public string? Provider { get; set; }
 
     /// <summary>数据库主机（IP 或域名；SQLite 忽略）</summary>

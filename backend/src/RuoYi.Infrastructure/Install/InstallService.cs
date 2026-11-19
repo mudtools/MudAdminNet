@@ -32,7 +32,10 @@ public sealed partial class InstallService : IInstallService
     private static readonly TimeSpan TokenLockDuration = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
 
-    private static readonly Regex DatabaseNameRegex = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
+    private static readonly Regex MySqlDatabaseRegex = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
+    private static readonly Regex SqlServerDatabaseRegex = new("^[A-Za-z0-9_$-]{1,64}$", RegexOptions.Compiled);
+    private static readonly Regex PostgreSqlDatabaseRegex = new("^[a-z_][a-z0-9_]{0,62}$", RegexOptions.Compiled);
+    private static readonly Regex OracleDatabaseRegex = new("^[A-Za-z][A-Za-z0-9_$#]{0,29}$", RegexOptions.Compiled);
     private static readonly Regex HostRegex = new(@"^[A-Za-z0-9._:\[\]-]{1,255}$", RegexOptions.Compiled);
     private static readonly Regex UserNameRegex = new("^[A-Za-z][A-Za-z0-9_]{3,29}$", RegexOptions.Compiled);
     private static readonly Regex EmailRegex = new("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", RegexOptions.Compiled);
@@ -104,7 +107,7 @@ public sealed partial class InstallService : IInstallService
                 new("mode", "部署形态", "pass", Mode == "single" ? "单机部署：向导可写入连接配置" : "容器/托管部署：连接配置由部署环境管理"),
                 new("configWritable", "配置写入能力", IsConfigWritable ? "pass" : "warn",
                     IsConfigWritable ? "部署目录可写" : "部署目录只读，安装完成后需由运维修改环境变量并重启"),
-                new("database", "数据库驱动能力", "pass", "当前版本支持 MySQL 8 / SQLite"),
+                new("database", "数据库驱动能力", "pass", "当前版本支持 MySQL / SQL Server / PostgreSQL / Oracle / SQLite"),
                 new("clock", "服务时间", "pass", $"服务器时间：{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}"),
                 new("token", "安装令牌", "pass", localRequest ? "本机访问，可免令牌" : "令牌校验通过")
             };
@@ -215,7 +218,7 @@ public sealed partial class InstallService : IInstallService
             Interlocked.Exchange(ref _activeRun, 1);
             var target = spec.Database.IsSqlite
                 ? $"SQLite 文件 {spec.Database.Database}"
-                : $"{spec.Database.Host}:{spec.Database.Port}/{spec.Database.Database}";
+                : $"{spec.Database.Provider} {spec.Database.Host}:{spec.Database.Port}/{spec.Database.Database}";
             await AppendLogAsync($"开始安装：数据库 {target}，管理员 {spec.Admin.UserName}", cancellationToken);
         }
         finally
@@ -671,20 +674,23 @@ public sealed partial class InstallService : IInstallService
             return false;
         }
 
-        var isSqlite = string.Equals(freeSqlSection["Provider"], "sqlite", StringComparison.OrdinalIgnoreCase);
+        var provider = freeSqlSection["Provider"];
+        provider = string.IsNullOrWhiteSpace(provider) ? "mysql" : provider.Trim().ToLowerInvariant();
         try
         {
-            using var fsql = BuildProbeSql(connectionString, isSqlite ? DataType.Sqlite : DataType.MySql);
-            var database = isSqlite ? string.Empty : ParseDatabaseName(connectionString);
-            var tables = await CountTablesAsync(fsql, database, isSqlite, cancellationToken);
+            var spec = ParseDatabaseConnectionString(connectionString, provider);
+            if (spec.IsSqlite && !File.Exists(spec.Database))
+            {
+                return false;
+            }
+
+            using var fsql = BuildProbeSql(connectionString, ToDataType(provider));
+            var tables = await CountTablesAsync(fsql, provider, spec.Database, cancellationToken);
             if (tables == 0)
             {
                 return false;
             }
-            var marker = await fsql.Ado.ExecuteScalarAsync(
-                "SELECT COUNT(1) FROM sys_config WHERE config_key = @key",
-                new { key = InstallSeedData.InstallTimeKey });
-            return Convert.ToInt64(marker) > 0;
+            return await HasInstallMarkerAsync(fsql, provider, cancellationToken);
         }
         catch
         {

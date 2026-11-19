@@ -35,13 +35,44 @@ const tokenInput = ref('');
 const tokenChecking = ref(false);
 const step = ref(0);
 
-const providerOptions = [
-  { label: 'MySQL 8', value: 'mysql' },
+type DatabaseProvider =
+  'mysql' | 'oracle' | 'postgresql' | 'sqlite' | 'sqlserver';
+
+const providerOptions: { label: string; value: DatabaseProvider }[] = [
+  { label: 'MySQL', value: 'mysql' },
+  { label: 'SQL Server', value: 'sqlserver' },
+  { label: 'PostgreSQL', value: 'postgresql' },
+  { label: 'Oracle', value: 'oracle' },
   { label: 'SQLite（本地文件）', value: 'sqlite' },
 ];
 
+const providerLabels: Record<DatabaseProvider, string> = {
+  mysql: 'MySQL',
+  oracle: 'Oracle',
+  postgresql: 'PostgreSQL',
+  sqlite: 'SQLite',
+  sqlserver: 'SQL Server',
+};
+
+const providerPorts: Record<DatabaseProvider, number> = {
+  mysql: 3306,
+  sqlserver: 1433,
+  postgresql: 5432,
+  oracle: 1521,
+  sqlite: 0,
+};
+
+// 各数据库默认库名（MySQL 的连字符在 PostgreSQL/Oracle 中不合法）
+const providerDatabaseDefaults: Record<DatabaseProvider, string> = {
+  mysql: 'ry-vue-plus',
+  sqlserver: 'ry-vue-plus',
+  postgresql: 'ry_vue_plus',
+  oracle: 'RY_VUE_PLUS',
+  sqlite: '',
+};
+
 const database = reactive({
-  provider: 'mysql' as 'mysql' | 'sqlite',
+  provider: 'mysql' as DatabaseProvider,
   host: '127.0.0.1',
   port: '3306',
   database: 'ry-vue-plus',
@@ -92,6 +123,23 @@ const installed = computed(() => status.value?.status === 'installed');
 const failed = computed(() => status.value?.status === 'failed');
 const installing = computed(() => status.value?.status === 'installing');
 
+// 切换数据库类型时同步默认端口；Oracle 必须提前建库，不允许自动创建
+watch(
+  () => database.provider,
+  (provider, previous) => {
+    database.port = String(providerPorts[provider] || 3306);
+    database.autoCreateDatabase = provider !== 'oracle';
+    // 仍是上一个类型的默认库名时，切到新类型的默认库名，避免沿用非法名称
+    if (
+      !database.database ||
+      database.database === providerDatabaseDefaults[previous]
+    ) {
+      database.database = providerDatabaseDefaults[provider];
+    }
+  },
+  { flush: 'sync' },
+);
+
 const stepTitles = ['数据库', '缓存', '管理员', '执行'];
 const stepNames = ['数据库配置', '缓存配置', '管理员账号', '确认并执行安装'];
 
@@ -100,13 +148,17 @@ const activeStepHint = computed(() => stepNames[step.value] ?? '');
 const databaseSummary = computed(() => {
   if (managed.value) {
     const connection = status.value?.currentConfig;
-    return connection?.databaseProvider === 'sqlite'
+    const provider = (connection?.databaseProvider ||
+      'mysql') as DatabaseProvider;
+    return provider === 'sqlite'
       ? `SQLite ${connection?.databaseName ?? ''}`
-      : `${connection?.databaseHost ?? ''}:${connection?.databasePort ?? ''}/${connection?.databaseName ?? ''}`;
+      : `${providerLabels[provider]} ${connection?.databaseHost ?? ''}:${
+          connection?.databasePort ?? ''
+        }/${connection?.databaseName ?? ''}`;
   }
   return database.provider === 'sqlite'
     ? `SQLite ${database.sqlitePath}`
-    : `${database.host}:${database.port}/${database.database}`;
+    : `${providerLabels[database.provider]} ${database.host}:${database.port}/${database.database}`;
 });
 
 const adminError = computed(() => validateAdmin());
@@ -124,9 +176,9 @@ function databasePayload(): InstallApiNs.DatabaseConfig {
     };
   }
   return {
-    provider: 'mysql',
+    provider: database.provider,
     host: database.host,
-    port: Number(database.port) || 3306,
+    port: Number(database.port) || providerPorts[database.provider],
     database: database.database,
     userName: database.userName,
     password: database.password,
@@ -184,8 +236,11 @@ function applyCurrentConnection(connection?: InstallApiNs.InstallConnection) {
   if (!connection) {
     return;
   }
+  const provider = connection.databaseProvider;
   database.provider =
-    connection.databaseProvider === 'sqlite' ? 'sqlite' : 'mysql';
+    provider && provider in providerLabels
+      ? (provider as DatabaseProvider)
+      : 'mysql';
   if (database.provider === 'sqlite') {
     database.sqlitePath = connection.databaseName || database.sqlitePath;
   } else {
@@ -584,7 +639,7 @@ onBeforeUnmount(stopPolling);
                 option-type="button"
               />
             </label>
-            <template v-if="database.provider === 'mysql'">
+            <template v-if="database.provider !== 'sqlite'">
               <label>
                 主机
                 <Input
@@ -603,7 +658,11 @@ onBeforeUnmount(stopPolling);
                 />
               </label>
               <label>
-                数据库名
+                {{
+                  database.provider === 'oracle'
+                    ? '服务名 / Schema'
+                    : '数据库名'
+                }}
                 <Input
                   v-model:value="database.database"
                   :disabled="managed"
@@ -641,13 +700,15 @@ onBeforeUnmount(stopPolling);
             </template>
             <Checkbox
               v-model:checked="database.autoCreateDatabase"
-              :disabled="managed"
+              :disabled="managed || database.provider === 'oracle'"
               class="span-2"
             >
               {{
                 database.provider === 'sqlite'
                   ? '数据库文件不存在时自动创建（自动创建所在目录）'
-                  : '数据库不存在时自动创建（需要建库权限）'
+                  : database.provider === 'oracle'
+                    ? 'Oracle 需提前创建用户/Schema，不支持自动创建'
+                    : '数据库不存在时自动创建（需要建库权限）'
               }}
             </Checkbox>
 
