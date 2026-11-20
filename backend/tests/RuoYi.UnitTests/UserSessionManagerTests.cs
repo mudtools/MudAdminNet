@@ -240,4 +240,38 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
         await _bus.DidNotReceive().PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
             Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task 按用户撤销应清理会话过期后的孤儿refresh()
+    {
+        // 会话令牌索引已随会话过期（不保存会话），仅剩 refresh 记录与 user 维度索引：
+        // 改密/停用走 RevokeByUserAsync，旧设备上的孤儿 refresh 必须一并失效
+        await _tokens.StoreRefreshTokenAsync("r1", new RefreshTokenInfo(100, "t1", "c1"), TimeSpan.FromHours(1));
+        await _tokens.StoreRefreshTokenAsync("r2", new RefreshTokenInfo(100, "t2", "c1"), TimeSpan.FromHours(1));
+
+        await _manager.RevokeByUserAsync(100);
+
+        Assert.Null(await _tokens.RedeemRefreshTokenAsync("r1"));
+        Assert.Null(await _tokens.RedeemRefreshTokenAsync("r2"));
+        Assert.Null(await _cache.GetAsync<string>("access_refresh:t1"));
+        Assert.Null(await _cache.GetAsync<string>("access_refresh:t2"));
+        Assert.Empty(await _cache.SetMembersAsync(TokenService.UserRefreshIndexKey(100)));
+    }
+
+    [Fact]
+    public async Task 按用户撤销应同时清理活会话与孤儿refresh()
+    {
+        // 一台在线（会话存活）+ 一台离线（会话已过期仅剩 refresh）：改密后两台设备凭证全部失效
+        await SaveSessionAsync("t1", 100);
+        await _tokens.StoreRefreshTokenAsync("r-t1", new RefreshTokenInfo(100, "t1", "c1"), TimeSpan.FromHours(1));
+        await _tokens.StoreRefreshTokenAsync("r-orphan", new RefreshTokenInfo(100, "t-old", "c1"),
+            TimeSpan.FromHours(1));
+
+        await _manager.RevokeByUserAsync(100);
+
+        Assert.Null(await _tokens.LoadSessionAsync("t1"));
+        Assert.Null(await _tokens.RedeemRefreshTokenAsync("r-t1"));
+        Assert.Null(await _tokens.RedeemRefreshTokenAsync("r-orphan"));
+        Assert.Empty(await _cache.SetMembersAsync(TokenService.UserRefreshIndexKey(100)));
+    }
 }

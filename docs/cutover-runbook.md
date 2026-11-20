@@ -22,7 +22,11 @@
 2. `config gate` 全绿：`backend/tools/contract-gate.ps1`（OpenAPI 基线 diff + 黄金报文 + 架构守护）；
 3. 基础设施表就绪：`db/quartz/QRTZ_*.sql`（AdoJobStore）；菜单/字典/参数与模块种子由安装向导按类实例自动写入（不再执行 `db/seeds` SQL）；
 4. 双跑环境：前端 `dev-api` 指向 5014；plus-ui 冒烟账号可用；
-5. 会话互认预案：若 .NET 与 Java 的 LoginUser 序列化格式不一致，切流后需重新登录（提前公告）。
+5. 会话互认预案：若 .NET 与 Java 的 LoginUser 序列化格式不一致，切流后需重新登录（提前公告）；
+6. 可信代理链：经网关访问 .NET 端时必须配置 `Web:KnownProxies` 为网关内网 IP/网段（auth-security-remediation-plan P0），
+   否则登录日志/限流分区/IP 白名单按网关地址聚合（安全不退化，可用性退化）；
+7. 会话治理边界：.NET 侧 user 维度 refresh 反向索引（`refresh_tokens:*`）为私有键，Java 端（Redisson）不识别、不互操作；
+   切流完成前 `RevokeByUserAsync` 对 Java 端签发会话的 refresh 清理语义与现状一致（由 Java 端自行治理）。
 
 ## 3. 模块切流顺序
 

@@ -115,4 +115,71 @@ public class TokenServiceTests
         Assert.Null(await service.RedeemRefreshTokenAsync("r1"));
         Assert.Null(await cache.GetAsync<string>("access_refresh:a1"));
     }
+
+    [Fact]
+    public async Task 签发刷新令牌应登记用户refresh索引()
+    {
+        var cache = new MemoryCacheStore();
+        var service = Build(cache);
+
+        await service.StoreRefreshTokenAsync("r1", new RefreshTokenInfo(100, "a1", "c1"), TimeSpan.FromHours(1));
+        await service.StoreRefreshTokenAsync("r2", new RefreshTokenInfo(100, "a2", "c1"), TimeSpan.FromHours(1));
+
+        var members = await cache.SetMembersAsync(TokenService.UserRefreshIndexKey(100));
+        Assert.Equal(2, members.Count);
+        Assert.Contains("r1", members);
+        Assert.Contains("r2", members);
+    }
+
+    [Fact]
+    public async Task 兑换刷新令牌应移除用户refresh索引成员()
+    {
+        var cache = new MemoryCacheStore();
+        var service = Build(cache);
+        await service.StoreRefreshTokenAsync("r1", new RefreshTokenInfo(100, "a1", "c1"), TimeSpan.FromHours(1));
+
+        await service.RedeemRefreshTokenAsync("r1");
+
+        Assert.Empty(await cache.SetMembersAsync(TokenService.UserRefreshIndexKey(100)));
+    }
+
+    [Fact]
+    public async Task 吊销刷新令牌应清理记录反向键与索引成员()
+    {
+        var cache = new MemoryCacheStore();
+        var service = Build(cache);
+        await service.StoreRefreshTokenAsync("r1", new RefreshTokenInfo(100, "a1", "c1"), TimeSpan.FromHours(1));
+
+        await service.RevokeRefreshTokenAsync("r1");
+
+        Assert.Null(await service.RedeemRefreshTokenAsync("r1"));
+        Assert.Null(await cache.GetAsync<string>("access_refresh:a1"));
+        Assert.Empty(await cache.SetMembersAsync(TokenService.UserRefreshIndexKey(100)));
+    }
+
+    [Fact]
+    public async Task 吊销刷新令牌应幂等()
+    {
+        var cache = new MemoryCacheStore();
+        var service = Build(cache);
+
+        await service.RevokeRefreshTokenAsync("not-exist");
+
+        Assert.Empty(await cache.SetMembersAsync(TokenService.UserRefreshIndexKey(100)));
+    }
+
+    [Fact]
+    public async Task 吊销会话应同步移除用户refresh索引成员()
+    {
+        var cache = new MemoryCacheStore();
+        var service = Build(cache);
+        var user = User();
+        user.RefreshToken = "r1";
+        await service.SaveSessionAsync("t1", user, TimeSpan.FromHours(1));
+        await service.StoreRefreshTokenAsync("r1", new RefreshTokenInfo(100, "t1", "c1"), TimeSpan.FromHours(1));
+
+        await service.RevokeAsync("t1");
+
+        Assert.Empty(await cache.SetMembersAsync(TokenService.UserRefreshIndexKey(100)));
+    }
 }

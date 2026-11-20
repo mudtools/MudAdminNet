@@ -170,6 +170,34 @@ if (!builder.Services.Any(d =>
 
 var app = builder.Build();
 
+// 0. 可信代理链（auth-security-remediation-plan P0）：Web:KnownProxies 非空时启用 ForwardedHeaders，
+//    从右向左剥离已知代理还原真实客户端 IP；为空时不启用，XFF 头被完全忽略（不可伪造）。
+//    必须显式构造 options 并清空 KnownNetworks：默认注册含 loopback 与保留网段，本机调试会信任任意 XFF。
+//    （.NET 10 起 ForwardedHeadersOptions 位于 Microsoft.AspNetCore.Builder，网段类型为 HttpOverrides.IPNetwork）
+var knownProxies = builder.Configuration.GetSection("Web:KnownProxies").Get<string[]>() ?? [];
+if (knownProxies.Length > 0)
+{
+    var forwardedOptions = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+    {
+        ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+                           | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+    };
+    forwardedOptions.KnownNetworks.Clear();
+    foreach (var proxy in knownProxies)
+    {
+        if (proxy.Contains('/'))
+        {
+            forwardedOptions.KnownNetworks.Add(Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(proxy));
+        }
+        else
+        {
+            forwardedOptions.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+        }
+    }
+
+    app.UseForwardedHeaders(forwardedOptions);
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();

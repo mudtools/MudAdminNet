@@ -27,6 +27,10 @@ public static class TokenConstants
     /// <summary>用户令牌索引 key 前缀（SET：userId → 该用户全部 accessToken，撤销/刷新按此索引）</summary>
     public const string LOGIN_USER_TOKENS_PREFIX = "login_user_tokens:";
 
+    /// <summary>用户 refresh 索引 key 前缀（SET：userId → 该用户全部 refreshToken，TTL 与 refresh 记录同步；
+    /// 会话过期后仍能按用户清理孤儿 refresh，改密/停用即时踢下线对离线设备同样闭环）</summary>
+    public const string REFRESH_TOKENS_PREFIX = "refresh_tokens:";
+
     /// <summary>会话撤销广播主题（载荷 { userId, token }；SSE 按令牌关闭匹配连接，跨节点经 Redis 覆盖）</summary>
     public const string SESSION_REVOKED_TOPIC = "session-revoked";
 

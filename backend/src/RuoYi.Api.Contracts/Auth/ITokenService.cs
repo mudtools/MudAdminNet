@@ -24,6 +24,12 @@ public interface ITokenService
     /// <summary>取出并立即删除 refresh 记录（单次使用，防重放）；不存在返回 null</summary>
     Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default);
 
+    /// <summary>
+    /// 吊销单个 refresh 记录（GETDEL 原子删除 + 连带清理 access 反向键与 user 索引成员），幂等；
+    /// 会话撤销与按用户批量清理孤儿 refresh 的统一入口。
+    /// </summary>
+    Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default);
+
     /// <summary>按 token 加载会话（JwtBearer OnTokenValidated 调用；不存在即 401）</summary>
     Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default);
 

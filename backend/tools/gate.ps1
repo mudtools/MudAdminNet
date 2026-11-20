@@ -76,7 +76,8 @@ try {
             'ApiCryptoMiddlewareTests', 'DiSmokeTests', 'TranslationWalkerTests', 'TranslationSqliteTests',
             'JsonPipelineTests', 'PermissionFilterTests', 'PushSseTests', 'AuthenticationExtensionsTests',
             'CurrentUserScopeMiddlewareTests', 'SensitivePipelineTests', 'RepeatSubmitMiddlewareTests',
-            'OperLogMiddlewareTests', 'WebPipelineTests', 'ObservabilityTests', 'OssS3EndpointTests'
+            'OperLogMiddlewareTests', 'WebPipelineTests', 'ObservabilityTests', 'OssS3EndpointTests',
+            'ForwardedHeadersTests', 'ClientIdCheckMiddlewareTests'
         ) | ForEach-Object { "FullyQualifiedName~$_" }
         Write-Host '== IntegrationTests(offline) ==' -ForegroundColor Cyan
         dotnet test 'tests/RuoYi.IntegrationTests' @msbuildArgs --nologo --no-build `

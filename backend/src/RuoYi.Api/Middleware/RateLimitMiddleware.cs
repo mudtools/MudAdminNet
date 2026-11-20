@@ -83,21 +83,14 @@ public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitM
         };
     }
 
-    /// <summary>真实来源 IP：优先反向代理头（YARP/Kestrel ForwardedHeaders），其次连接远端</summary>
+    /// <summary>
+    /// 真实来源 IP 唯一来源是 Connection.RemoteIpAddress（反向代理场景由 ForwardedHeaders 中间件还原，
+    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段打散限流分区，auth-security-remediation-plan P0）。
+    /// </summary>
     private static string ResolveClientIp(HttpContext context, IClientInfo clientInfo)
     {
-        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrEmpty(forwarded))
-        {
-            var first = forwarded.Split(',', 2)[0].Trim();
-            if (!string.IsNullOrEmpty(first))
-            {
-                return first;
-            }
-        }
-
-        return clientInfo.Ip
-               ?? context.Connection.RemoteIpAddress?.ToString()
+        return context.Connection.RemoteIpAddress?.ToString()
+               ?? clientInfo.Ip
                ?? "unknown";
     }
 }

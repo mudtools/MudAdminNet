@@ -31,6 +31,14 @@ public sealed class UserSessionManager(
             // 索引中的陈旧成员（会话已自然过期）顺手清理
             await cache.SetRemoveAsync(TokenService.UserIndexKey(userId), token, ct);
         }
+
+        // user 维度 refresh 反向索引（auth-security-remediation-plan S2）：
+        // 会话令牌索引随会话过期后，refresh 记录仍存活的孤儿凭证在此兜底清理，
+        // 改密/停用即时踢下线对离线设备同样闭环；陈旧成员顺手清理，与上方索引同模式。
+        foreach (var refreshToken in await cache.SetMembersAsync(TokenService.UserRefreshIndexKey(userId), ct))
+        {
+            await tokenService.RevokeRefreshTokenAsync(refreshToken, ct);
+        }
     }
 
     public async Task RevokeByTokenAsync(string accessToken, CancellationToken ct = default)

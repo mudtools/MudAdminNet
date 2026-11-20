@@ -22,6 +22,7 @@ public static class WebPipelineExtensions
         services.Configure<CorsOptions>(configuration.GetSection(CorsOptions.SectionName));
         services.Configure<XssOptions>(configuration.GetSection(XssOptions.SectionName));
         services.Configure<LocalizationOptions>(configuration.GetSection(LocalizationOptions.SectionName));
+        services.Configure<ClientCheckOptions>(configuration.GetSection(ClientCheckOptions.SectionName));
 
         AddResponseCompression(services);
         AddCors(services, configuration);

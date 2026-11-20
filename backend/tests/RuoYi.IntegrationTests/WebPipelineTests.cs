@@ -242,7 +242,8 @@ public class WebPipelineTests
     }
 
     private static ClientIdCheckMiddleware BuildClientId() =>
-        new(_ => Task.CompletedTask, NullLogger<ClientIdCheckMiddleware>.Instance);
+        new(_ => Task.CompletedTask, NullLogger<ClientIdCheckMiddleware>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new RuoYi.Api.Pipeline.ClientCheckOptions()));
 
     /// <summary>策略读取器在中间件内部按需从请求容器解析（避免匿名请求构建数据库服务）</summary>
     private static HttpContext WithPolicyReader(HttpContext context, IClientPolicyReader reader)
@@ -268,7 +269,7 @@ public class WebPipelineTests
     public async Task 客户端IP不在白名单应拒绝()
     {
         var policy = new ClientPolicy("client-a", true, ["/**"], ["192.168.1.0/24"]);
-        var context = AuthedContext(null);
+        var context = AuthedContext("client-a");
         await BuildClientId().InvokeAsync(WithPolicyReader(context, new FakeClientPolicyReader(policy)),
             new FakeClientInfo("10.0.0.1"));
 
@@ -284,9 +285,10 @@ public class WebPipelineTests
         {
             calls++;
             return Task.CompletedTask;
-        }, NullLogger<ClientIdCheckMiddleware>.Instance);
+        }, NullLogger<ClientIdCheckMiddleware>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new RuoYi.Api.Pipeline.ClientCheckOptions()));
         var policy = new ClientPolicy("client-a", true, ["/auth/**"], []);
-        var context = AuthedContext(null);
+        var context = AuthedContext("client-a");
         await middleware.InvokeAsync(WithPolicyReader(context, new FakeClientPolicyReader(policy)),
             new FakeClientInfo("10.0.0.1"));
 
@@ -300,7 +302,7 @@ public class WebPipelineTests
     public async Task 停用客户端应拒绝()
     {
         var policy = new ClientPolicy("client-a", false, ["/**"], []);
-        var context = AuthedContext(null);
+        var context = AuthedContext("client-a");
         await BuildClientId().InvokeAsync(WithPolicyReader(context, new FakeClientPolicyReader(policy)),
             new FakeClientInfo("10.0.0.1"));
 
@@ -316,7 +318,8 @@ public class WebPipelineTests
         {
             calls++;
             return Task.CompletedTask;
-        }, NullLogger<ClientIdCheckMiddleware>.Instance);
+        }, NullLogger<ClientIdCheckMiddleware>.Instance,
+            Microsoft.Extensions.Options.Options.Create(new RuoYi.Api.Pipeline.ClientCheckOptions()));
         var policy = new ClientPolicy("client-a", true, ["/**"], ["10.0.0.0/8"]);
 
         await middleware.InvokeAsync(WithPolicyReader(AuthedContext("client-a"), new FakeClientPolicyReader(policy)),

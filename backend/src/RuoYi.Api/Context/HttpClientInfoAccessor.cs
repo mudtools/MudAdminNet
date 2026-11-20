@@ -11,22 +11,10 @@ public sealed class HttpClientInfoAccessor(IHttpContextAccessor accessor) : ICli
         get
         {
             var connection = accessor.HttpContext?.Connection;
-            if (connection?.RemoteIpAddress is null)
-            {
-                return null;
-            }
-            // 反向代理场景：优先 X-Forwarded-For 首个地址
-            var forwarded = accessor.HttpContext!.Request.Headers["X-Forwarded-For"].ToString();
-            if (!string.IsNullOrEmpty(forwarded))
-            {
-                var first = forwarded.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                    .FirstOrDefault();
-                if (!string.IsNullOrEmpty(first))
-                {
-                    return first;
-                }
-            }
-            return connection.RemoteIpAddress.ToString();
+            // 真实客户端 IP 唯一来源是 Connection.RemoteIpAddress：
+            // 反向代理场景由 ForwardedHeaders 中间件（Web:KnownProxies）在管道最前还原，
+            // 业务代码禁止手动解析 X-Forwarded-For（客户端可伪造，auth-security-remediation-plan P0）。
+            return connection?.RemoteIpAddress?.ToString();
         }
     }
 

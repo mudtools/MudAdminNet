@@ -11,7 +11,8 @@ namespace RuoYi.Api.Filters;
 
 /// <summary>
 /// 权限过滤器（等价源端 @SaCheckPermission 拦截器；未登录由 Authentication 处理，403 由全局异常转换 R 错误体）：
-/// 顺序在 [Authorize] 之后，CurrentUser 已由 JwtBearer OnTokenValidated 填充。
+/// 顺序在 [Authorize] 之后，CurrentUser 已由 CurrentUserScopeMiddleware 写入环境值
+/// （JwtBearer OnTokenValidated 仅把 LoginUser 交接在 HttpContext.Items，认证事件内写 AsyncLocal 下游读不到）。
 /// 属表示层策略：依赖 MVC 元数据，故位于 Api；标记特性（RequirePermission/RequireRole）在 SharedKernel.Web。
 /// </summary>
 public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IAuthorizationFilter
