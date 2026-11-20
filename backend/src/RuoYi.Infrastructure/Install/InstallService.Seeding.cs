@@ -50,6 +50,30 @@ public sealed partial class InstallService
             await fsql.Insert(depts).ExecuteAffrowsAsync();
         }
 
+        // 岗位
+        var postIds = InstallSeedData.Posts.Select(p => p.Id).ToArray();
+        var existingPosts = await fsql.Select<SysPost>().Where(p => postIds.Contains(p.PostId)).ToListAsync(p => p.PostId);
+        var posts = InstallSeedData.Posts
+            .Where(p => !existingPosts.Contains(p.Id))
+            .Select(p => new SysPost
+            {
+                PostId = p.Id,
+                DeptId = p.DeptId,
+                PostCode = p.PostCode,
+                PostName = p.PostName,
+                PostSort = p.Sort,
+                Status = SystemConstants.NORMAL,
+                Remark = p.Remark,
+                DelFlag = "0",
+                CreateDept = InstallSeedData.RootDeptId,
+                CreateBy = createBy,
+                CreateTime = now
+            }).ToList();
+        if (posts.Count > 0)
+        {
+            await fsql.Insert(posts).ExecuteAffrowsAsync();
+        }
+
         // 超级管理员角色
         if (!await fsql.Select<SysRole>().Where(r => r.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID).AnyAsync())
         {
@@ -100,6 +124,26 @@ public sealed partial class InstallService
         if (menus.Count > 0)
         {
             await fsql.Insert(menus).ExecuteAffrowsAsync();
+        }
+
+        // 角色菜单授权（默认权限数据）：超级管理员角色关联全部菜单。
+        // 超管本身靠 roleKey 直通全量权限，这里落库是为了让“角色管理 → 菜单权限”有可沿用的授权结构，
+        // 新建普通角色时可直接复制/参照，而不用从空白菜单树开始勾选。
+        var existingRoleMenus = await fsql.Select<SysRoleMenu>()
+            .Where(rm => rm.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
+            .ToListAsync(rm => rm.MenuId);
+        var grantedMenuIds = new HashSet<long>(existingRoleMenus);
+        var roleMenus = menuSeeds
+            .Select(m => m.Id)
+            .Where(grantedMenuIds.Add)
+            .Select(id => new SysRoleMenu
+            {
+                RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID,
+                MenuId = id
+            }).ToList();
+        if (roleMenus.Count > 0)
+        {
+            await fsql.Insert(roleMenus).ExecuteAffrowsAsync();
         }
 
         // 字典类型
@@ -215,8 +259,9 @@ public sealed partial class InstallService
             }).ExecuteAffrowsAsync();
         }
 
-        return $"基础数据已初始化：部门 {depts.Count} 个、菜单 {menus.Count} 项、字典类型 {dictTypes.Count} 个、"
-               + $"字典数据 {dictData.Count} 条、参数 {configs.Count} 个、登录客户端已就绪";
+        return $"基础数据已初始化：部门 {depts.Count} 个、岗位 {posts.Count} 个、菜单 {menus.Count} 项、"
+               + $"角色权限 {roleMenus.Count} 条、字典类型 {dictTypes.Count} 个、字典数据 {dictData.Count} 条、"
+               + $"参数 {configs.Count} 个、登录客户端已就绪";
     }
 
     // ———————————————————— 管理员 ————————————————————
@@ -257,6 +302,20 @@ public sealed partial class InstallService
             {
                 UserId = SystemConstants.SUPER_ADMIN_USER_ID,
                 RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID
+            }).ExecuteAffrowsAsync();
+        }
+
+        // 管理员默认岗位：用户管理列表/导出依赖该关联，缺失时岗位列为空
+        var postAssigned = await fsql.Select<SysUserPost>()
+            .Where(up => up.UserId == SystemConstants.SUPER_ADMIN_USER_ID
+                         && up.PostId == InstallSeedData.DefaultPostId)
+            .AnyAsync();
+        if (!postAssigned)
+        {
+            await fsql.Insert(new SysUserPost
+            {
+                UserId = SystemConstants.SUPER_ADMIN_USER_ID,
+                PostId = InstallSeedData.DefaultPostId
             }).ExecuteAffrowsAsync();
         }
 
@@ -313,17 +372,22 @@ public sealed partial class InstallService
     {
         using var fsql = BuildInstallSql(spec.Database);
         var menuCount = await fsql.Select<SysMenu>().CountAsync();
+        var postCount = await fsql.Select<SysPost>().CountAsync();
+        var roleMenuCount = await fsql.Select<SysRoleMenu>()
+            .Where(rm => rm.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
+            .CountAsync();
         var adminExists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SUPER_ADMIN_USER_ID).AnyAsync();
         var marker = await fsql.Select<SysConfig>().Where(c => c.ConfigKey == InstallSeedData.InstallTimeKey).AnyAsync();
         var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
 
-        if (menuCount == 0 || !adminExists || !marker || !redis.Success)
+        if (menuCount == 0 || postCount == 0 || roleMenuCount == 0 || !adminExists || !marker || !redis.Success)
         {
             throw new InstallStepException("verify", "安装后自检未通过",
                 "请重试安装；若仍失败，请下载安装日志并联系技术支持。");
         }
 
-        return $"自检通过：菜单 {menuCount} 项、管理员可用、数据库与缓存连接正常";
+        return $"自检通过：菜单 {menuCount} 项、岗位 {postCount} 个、角色权限 {roleMenuCount} 条、"
+               + "管理员可用、数据库与缓存连接正常";
     }
 
     private async Task WriteReportAsync(InstallState state, CancellationToken cancellationToken)

@@ -11,7 +11,11 @@ namespace RuoYi.Api.Middleware;
 /// </summary>
 public sealed class ClientIdCheckMiddleware(RequestDelegate next, ILogger<ClientIdCheckMiddleware> logger)
 {
-    public async Task InvokeAsync(HttpContext context, IClientPolicyReader policyReader, IClientInfo clientInfo)
+    /// <summary>
+    /// 策略读取器依赖数据库，故意不放进方法签名：匿名请求（例如首次安装向导 /install/*）不应因
+    /// 数据库尚未配置而无法访问，只有在确实需要按 clientid 校验时才解析。
+    /// </summary>
+    public async Task InvokeAsync(HttpContext context, IClientInfo clientInfo)
     {
         if (context.User.Identity?.IsAuthenticated != true)
         {
@@ -41,6 +45,7 @@ public sealed class ClientIdCheckMiddleware(RequestDelegate next, ILogger<Client
         ClientPolicy? policy;
         try
         {
+            var policyReader = context.RequestServices.GetRequiredService<IClientPolicyReader>();
             policy = await policyReader.GetAsync(tokenClientId, context.RequestAborted);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -244,11 +244,19 @@ public class WebPipelineTests
     private static ClientIdCheckMiddleware BuildClientId() =>
         new(_ => Task.CompletedTask, NullLogger<ClientIdCheckMiddleware>.Instance);
 
+    /// <summary>策略读取器在中间件内部按需从请求容器解析（避免匿名请求构建数据库服务）</summary>
+    private static HttpContext WithPolicyReader(HttpContext context, IClientPolicyReader reader)
+    {
+        context.RequestServices = new ServiceCollection().AddSingleton(reader).BuildServiceProvider();
+        return context;
+    }
+
     [Fact]
     public async Task ClientId不一致应拒绝()
     {
         var context = AuthedContext("client-b");
-        await BuildClientId().InvokeAsync(context, new FakeClientPolicyReader(null), new FakeClientInfo("1.1.1.1"));
+        await BuildClientId().InvokeAsync(WithPolicyReader(context, new FakeClientPolicyReader(null)),
+            new FakeClientInfo("1.1.1.1"));
 
         context.Response.Body.Position = 0;
         var payload = await new StreamReader(context.Response.Body).ReadToEndAsync();
@@ -261,7 +269,8 @@ public class WebPipelineTests
     {
         var policy = new ClientPolicy("client-a", true, ["/**"], ["192.168.1.0/24"]);
         var context = AuthedContext(null);
-        await BuildClientId().InvokeAsync(context, new FakeClientPolicyReader(policy), new FakeClientInfo("10.0.0.1"));
+        await BuildClientId().InvokeAsync(WithPolicyReader(context, new FakeClientPolicyReader(policy)),
+            new FakeClientInfo("10.0.0.1"));
 
         context.Response.Body.Position = 0;
         Assert.Contains("IP不在白名单", await new StreamReader(context.Response.Body).ReadToEndAsync());
@@ -278,7 +287,8 @@ public class WebPipelineTests
         }, NullLogger<ClientIdCheckMiddleware>.Instance);
         var policy = new ClientPolicy("client-a", true, ["/auth/**"], []);
         var context = AuthedContext(null);
-        await middleware.InvokeAsync(context, new FakeClientPolicyReader(policy), new FakeClientInfo("10.0.0.1"));
+        await middleware.InvokeAsync(WithPolicyReader(context, new FakeClientPolicyReader(policy)),
+            new FakeClientInfo("10.0.0.1"));
 
         context.Response.Body.Position = 0;
         Assert.Contains("无该接口访问权限", await new StreamReader(context.Response.Body).ReadToEndAsync());
@@ -291,7 +301,8 @@ public class WebPipelineTests
     {
         var policy = new ClientPolicy("client-a", false, ["/**"], []);
         var context = AuthedContext(null);
-        await BuildClientId().InvokeAsync(context, new FakeClientPolicyReader(policy), new FakeClientInfo("10.0.0.1"));
+        await BuildClientId().InvokeAsync(WithPolicyReader(context, new FakeClientPolicyReader(policy)),
+            new FakeClientInfo("10.0.0.1"));
 
         context.Response.Body.Position = 0;
         Assert.Contains("客户端已停用", await new StreamReader(context.Response.Body).ReadToEndAsync());
@@ -308,7 +319,7 @@ public class WebPipelineTests
         }, NullLogger<ClientIdCheckMiddleware>.Instance);
         var policy = new ClientPolicy("client-a", true, ["/**"], ["10.0.0.0/8"]);
 
-        await middleware.InvokeAsync(AuthedContext("client-a"), new FakeClientPolicyReader(policy),
+        await middleware.InvokeAsync(WithPolicyReader(AuthedContext("client-a"), new FakeClientPolicyReader(policy)),
             new FakeClientInfo("10.1.2.3"));
 
         Assert.Equal(1, calls);

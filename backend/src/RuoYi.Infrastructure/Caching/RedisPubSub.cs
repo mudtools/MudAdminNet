@@ -15,15 +15,17 @@ public sealed class RedisPubSub(
     IConnectionMultiplexer connection,
     ILogger<RedisPubSub> logger) : IPubSubBus
 {
-    private readonly ISubscriber _subscriber = connection.GetSubscriber();
+    // 延迟到首次真正发布/订阅才建立连接：Redis 尚未配置或不可用时不得让宿主启动失败，
+    // 否则首次安装向导（此时缓存连接还没填）连 /install/* 都无法访问。
+    private readonly Lazy<ISubscriber> _subscriber = new(() => connection.GetSubscriber());
 
     public Task PublishAsync(string channel, string payload, CancellationToken ct = default)
-        => _subscriber.PublishAsync(RedisChannel.Literal(channel), payload).WaitAsync(ct);
+        => _subscriber.Value.PublishAsync(RedisChannel.Literal(channel), payload).WaitAsync(ct);
 
     public Task SubscribeAsync(string channel, Func<string, CancellationToken, Task> handler,
         CancellationToken ct = default)
     {
-        _subscriber.Subscribe(RedisChannel.Literal(channel), (ch, value) =>
+        _subscriber.Value.Subscribe(RedisChannel.Literal(channel), (ch, value) =>
         {
             if (value.IsNull || ct.IsCancellationRequested)
             {

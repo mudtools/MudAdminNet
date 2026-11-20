@@ -72,9 +72,18 @@ public static class InfrastructureExtensions
         // 2) Redis：单一连接多路复用 + 三个语义端口（同一实例，避免多套连接/配置源）
         services.Configure<RedisOptions>(configuration.GetSection("Redis"));
         services.AddSingleton<IConnectionMultiplexer>(LazyConnection.Create(() =>
-            ConnectionMultiplexer.Connect(
-                configuration.GetSection("Redis").Get<RedisOptions>()?.Configuration
-                ?? throw new InvalidOperationException("缺少 Redis:Configuration 配置"))));
+        {
+            var redisConfiguration = configuration.GetSection("Redis").Get<RedisOptions>()?.Configuration;
+            // 首次安装时缓存连接还没填：只在使用缓存能力时才给出可读提示，
+            // 允许宿主正常启动，安装向导才能通过 /install/* 完成配置。
+            if (string.IsNullOrWhiteSpace(redisConfiguration))
+            {
+                throw new InvalidOperationException(
+                    "尚未配置缓存连接（Redis:Configuration）：请完成首次安装向导，或由运维在部署配置中填写");
+            }
+
+            return ConnectionMultiplexer.Connect(redisConfiguration);
+        }));
         services.AddSingleton<RedisService>();
         services.AddSingleton<ICacheStore>(sp => sp.GetRequiredService<RedisService>());
         services.AddSingleton<IDistributedLock>(sp => sp.GetRequiredService<RedisService>());
