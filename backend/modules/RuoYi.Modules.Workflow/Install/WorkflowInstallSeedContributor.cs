@@ -7,13 +7,162 @@ using RuoYi.SharedKernel.Constants;
 namespace RuoYi.Modules.Workflow.Install;
 
 /// <summary>
-/// 工作流安装种子：流程分类、SpEL 表达式与请假示例流程。
-/// 分类/表达式 ID 与源端 ry_workflow.sql 完全一致；示例流程补齐源端手工导入的 demo_leave，
-/// 保证安装完成即可在「请假申请」与「流程定义」中看到可运行的流程。
+/// 工作流安装种子：流程分类、SpEL 表达式、请假示例流程，以及模块菜单/按钮/字典与自助授权范围。
+/// 分类/表达式 ID 与源端 ry_workflow.sql 完全一致；菜单与字典由核心统一落库并参与角色授权，
+/// 示例流程补齐源端手工导入的 demo_leave，保证安装完成即可在「请假申请」与「流程定义」中看到可运行的流程。
 /// </summary>
 public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
 {
     public string ModuleName => "Workflow";
+
+    public int Order => 100;
+
+    private const long WorkflowDirId = 1761400000000011616L;
+    private const long TaskDirId = 1761400000000011618L;
+    private const long WorkflowMonitorDirId = 1761400000000011630L;
+    private const long TaskWaitingMenuId = 1761400000000011631L;
+
+    /// <summary>“仅本人”演示角色可用的自助入口（与核心授权策略配合）。</summary>
+    private static readonly long[] SelfServiceMenuIds =
+    [
+        WorkflowDirId,
+        TaskDirId,
+        1761400000000011619L, // 我的待办
+        1761400000000011629L, // 我发起的
+        1761400000000011632L, // 我的已办
+        1761400000000011633L, // 我的抄送
+        1761400000000011638L, // 请假申请
+        1761400000000011660L, // 待办任务修改（申请人提交自己的申请任务）
+        1761400000000011701L, // 请假申请表单
+        1761400000000011639L, // 请假查询
+        1761400000000011640L, // 请假新增
+        1761400000000011641L, // 请假修改
+        1761400000000011642L, // 请假删除
+        1761400000000011643L  // 请假导出
+    ];
+
+    /// <summary>模块声明的工作流菜单、字典与自助授权范围；由核心统一落库与授权。</summary>
+    public ModuleSeedData GetSeedData() => new(
+        BuildMenus(),
+        BuildDictTypes(),
+        BuildDictData(),
+        Array.Empty<ConfigSeed>(),
+        SelfServiceMenuIds);
+
+    private static List<MenuSeed> BuildMenus()
+    {
+        var menus = new List<MenuSeed>
+        {
+            // 一级菜单
+            new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "lucide:workflow"),
+            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "lucide:list-checks"),
+
+            // 工作流
+            new(1761400000000011622L, WorkflowDirId, "流程分类", 1, "C", "category", "workflow/category/index", "workflow:category:list", "lucide:layers"),
+            new(1761400000000011801L, WorkflowDirId, "流程表达式", 2, "C", "spel", "workflow/spel/index", "workflow:spel:list", "lucide:variable"),
+            new(1761400000000011620L, WorkflowDirId, "流程定义", 3, "C", "processDefinition", "workflow/processDefinition/index", "workflow:definition:list", "lucide:git-branch"),
+            new(WorkflowMonitorDirId, WorkflowDirId, "流程监控", 4, "M", "processMonitor", null, null, "lucide:monitor"),
+            new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "processInstance", "workflow/processInstance/index", "workflow:instance:list", "lucide:git-commit"),
+            new(TaskWaitingMenuId, WorkflowMonitorDirId, "待办任务", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:list", "lucide:clipboard-list"),
+            new(1761400000000011700L, WorkflowDirId, "流程设计", 5, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "#", Hidden: true),
+            new(1761400000000011701L, WorkflowDirId, "请假申请表单", 6, "C", "leaveEdit/index", "workflow/leave/leaveEdit", "workflow:leave:edit", "#", Hidden: true),
+            new(1761400000000011638L, WorkflowDirId, "请假申请", 7, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
+
+            // 我的任务
+            new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "lucide:send"),
+            new(1761400000000011619L, TaskDirId, "我的待办", 2, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "lucide:inbox"),
+            new(1761400000000011632L, TaskDirId, "我的已办", 3, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "lucide:check-circle"),
+            new(1761400000000011633L, TaskDirId, "我的抄送", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "lucide:copy")
+        };
+
+        static MenuSeed Button(long id, long parentId, string name, string perms, int order) =>
+            new(id, parentId, name, order, "F", string.Empty, null, perms, "#");
+
+        menus.AddRange(
+        [
+            // 流程分类
+            Button(1761400000000011623L, 1761400000000011622L, "流程分类查询", "workflow:category:query", 1),
+            Button(1761400000000011624L, 1761400000000011622L, "流程分类新增", "workflow:category:add", 2),
+            Button(1761400000000011625L, 1761400000000011622L, "流程分类修改", "workflow:category:edit", 3),
+            Button(1761400000000011626L, 1761400000000011622L, "流程分类删除", "workflow:category:remove", 4),
+            Button(1761400000000011627L, 1761400000000011622L, "流程分类导出", "workflow:category:export", 5),
+            // 流程定义
+            Button(1761400000000011644L, 1761400000000011620L, "流程定义查询", "workflow:definition:query", 1),
+            Button(1761400000000011645L, 1761400000000011620L, "流程定义新增", "workflow:definition:add", 2),
+            Button(1761400000000011646L, 1761400000000011620L, "流程定义修改", "workflow:definition:edit", 3),
+            Button(1761400000000011647L, 1761400000000011620L, "流程定义删除", "workflow:definition:remove", 4),
+            Button(1761400000000011648L, 1761400000000011620L, "流程定义导出", "workflow:definition:export", 5),
+            Button(1761400000000011649L, 1761400000000011620L, "流程定义导入", "workflow:definition:import", 6),
+            Button(1761400000000011650L, 1761400000000011620L, "流程定义发布", "workflow:definition:publish", 7),
+            Button(1761400000000011651L, 1761400000000011620L, "流程定义复制", "workflow:definition:copy", 8),
+            Button(1761400000000011652L, 1761400000000011620L, "流程定义激活/挂起", "workflow:definition:active", 9),
+            // 流程实例
+            Button(1761400000000011653L, 1761400000000011621L, "流程实例查询", "workflow:instance:query", 1),
+            Button(1761400000000011654L, 1761400000000011621L, "流程变量查询", "workflow:instance:variableQuery", 2),
+            Button(1761400000000011655L, 1761400000000011621L, "流程变量修改", "workflow:instance:variable", 3),
+            Button(1761400000000011656L, 1761400000000011621L, "流程实例激活/挂起", "workflow:instance:active", 4),
+            Button(1761400000000011657L, 1761400000000011621L, "流程实例删除", "workflow:instance:remove", 5),
+            Button(1761400000000011658L, 1761400000000011621L, "流程实例作废", "workflow:instance:invalid", 6),
+            Button(1761400000000011659L, 1761400000000011621L, "流程实例撤销", "workflow:instance:cancel", 7),
+            // 流程表达式
+            Button(1761400000000011802L, 1761400000000011801L, "流程表达式查询", "workflow:spel:query", 1),
+            Button(1761400000000011803L, 1761400000000011801L, "流程表达式新增", "workflow:spel:add", 2),
+            Button(1761400000000011804L, 1761400000000011801L, "流程表达式修改", "workflow:spel:edit", 3),
+            Button(1761400000000011805L, 1761400000000011801L, "流程表达式删除", "workflow:spel:remove", 4),
+            Button(1761400000000011806L, 1761400000000011801L, "流程表达式导出", "workflow:spel:export", 5),
+            // 待办任务（管理端）
+            Button(1761400000000011660L, TaskWaitingMenuId, "待办任务修改", "workflow:task:edit", 1),
+            // 请假申请
+            Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1),
+            Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),
+            Button(1761400000000011641L, 1761400000000011638L, "请假修改", "workflow:leave:edit", 3),
+            Button(1761400000000011642L, 1761400000000011638L, "请假删除", "workflow:leave:remove", 4),
+            Button(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5)
+        ]);
+
+        return menus;
+    }
+
+    private static List<DictTypeSeed> BuildDictTypes() =>
+    [
+        new(2100, "流程业务状态", "wf_business_status"),
+        new(2101, "流程任务状态", "wf_task_status"),
+        new(2102, "请假类型", "leave_type"),
+        new(2103, "表单类型", "wf_form_type")
+    ];
+
+    private static List<DictDataSeed> BuildDictData() =>
+    [
+        new(2110, "wf_business_status", "草稿", "draft", 1, "info"),
+        new(2111, "wf_business_status", "待审核", "waiting", 2, "primary"),
+        new(2112, "wf_business_status", "已退回", "back", 3, "warning"),
+        new(2113, "wf_business_status", "已撤销", "cancel", 4, "info"),
+        new(2114, "wf_business_status", "已完成", "finish", 5, "success"),
+        new(2115, "wf_business_status", "已作废", "invalid", 6, "danger"),
+        new(2116, "wf_business_status", "已终止", "termination", 7, "danger"),
+        new(2120, "wf_task_status", "待审批", "pending", 1, "primary"),
+        new(2121, "wf_task_status", "审批通过", "pass", 2, "success"),
+        new(2122, "wf_task_status", "自动通过", "auto_pass", 3, "success"),
+        new(2123, "wf_task_status", "已退回", "back", 4, "warning"),
+        new(2124, "wf_task_status", "已失效", "invalid", 5, "info"),
+        new(2125, "wf_task_status", "已抄送", "copy", 6, "info"),
+        new(2126, "wf_task_status", "已撤销", "cancel", 7, "info"),
+        new(2127, "wf_task_status", "已转办", "transfer", 8, "info"),
+        new(2128, "wf_task_status", "已委派", "depute", 9, "info"),
+        new(2129, "wf_task_status", "已加签", "add_signature", 10, "info"),
+        new(2130, "wf_task_status", "已减签", "reduction_signature", 11, "info"),
+        new(2131, "wf_task_status", "已终止", "termination", 12, "danger"),
+        new(2132, "wf_task_status", "审批中", "approval", 13, "primary"),
+        new(2140, "leave_type", "事假", "1", 1, "info", Default: true),
+        new(2141, "leave_type", "病假", "2", 2, "info"),
+        new(2142, "leave_type", "年假", "3", 3, "info"),
+        new(2143, "leave_type", "调休", "4", 4, "info"),
+        new(2144, "leave_type", "婚假", "5", 5, "info"),
+        new(2145, "leave_type", "产假", "6", 6, "info"),
+        new(2146, "leave_type", "丧假", "7", 7, "info"),
+        new(2150, "wf_form_type", "内置表单", "0", 1, "primary", Default: true),
+        new(2151, "wf_form_type", "外挂表单", "1", 2, "info")
+    ];
 
     private const long DemoDefinitionId = 900001L;
     private const string DemoFlowCode = "demo_leave";

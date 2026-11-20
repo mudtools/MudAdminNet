@@ -20,7 +20,7 @@
 
 1. 目标端（.NET）已部署且 `/health` 正常，数据库/Redis/RabbitMQ 连接可用；
 2. `config gate` 全绿：`backend/tools/contract-gate.ps1`（OpenAPI 基线 diff + 黄金报文 + 架构守护）；
-3. 基础设施表就绪：`db/quartz/QRTZ_*.sql`（AdoJobStore）、工作流/菜单种子（`db/seeds/`）；
+3. 基础设施表就绪：`db/quartz/QRTZ_*.sql`（AdoJobStore）；菜单/字典/参数与模块种子由安装向导按类实例自动写入（不再执行 `db/seeds` SQL）；
 4. 双跑环境：前端 `dev-api` 指向 5014；plus-ui 冒烟账号可用；
 5. 会话互认预案：若 .NET 与 Java 的 LoginUser 序列化格式不一致，切流后需重新登录（提前公告）。
 

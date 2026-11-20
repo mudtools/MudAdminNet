@@ -18,9 +18,27 @@ public sealed partial class InstallService
 
     // ———————————————————— 基础数据 ————————————————————
 
+    /// <summary>模块是否启用：按 <c>RuoYi.Modules.{ModuleName}</c> 程序集名精确匹配，避免相近名称误判。</summary>
     private bool IsModuleEnabled(string moduleName)
-        => _options.ModuleAssemblies.Any(a =>
-            a.GetName().Name?.Contains(moduleName, StringComparison.OrdinalIgnoreCase) == true);
+    {
+        var expected = $"RuoYi.Modules.{moduleName}";
+        return _options.ModuleAssemblies.Any(a =>
+            string.Equals(a.GetName().Name, expected, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>收集核心与已启用模块声明的种子数据（顺序由 contributor 的 Order 决定）。</summary>
+    private IReadOnlyList<SeedBundle> BuildSeedBundles()
+    {
+        var bundles = new List<SeedBundle>
+        {
+            new("Core", new ModuleSeedData(InstallSeedData.Menus, InstallSeedData.DictTypes,
+                InstallSeedData.DictData, InstallSeedData.Configs, Array.Empty<long>()))
+        };
+        bundles.AddRange(_seedContributors
+            .Where(contributor => IsModuleEnabled(contributor.ModuleName))
+            .Select(contributor => new SeedBundle(contributor.ModuleName, contributor.GetSeedData())));
+        return bundles;
+    }
 
     private async Task<string> SeedBaseDataAsync(IFreeSql fsql, CancellationToken cancellationToken)
     {
@@ -121,9 +139,22 @@ public sealed partial class InstallService
             await fsql.Insert(roles).ExecuteAffrowsAsync(cancellationToken);
         }
 
-        // 菜单（目录 / 菜单 / 按钮）；工作流模块未启用时跳过其菜单
-        var includeWorkflow = IsModuleEnabled("Workflow");
-        var menuSeeds = InstallSeedData.GetMenus(includeWorkflow);
+        // 菜单（目录 / 菜单 / 按钮）：先收集核心与模块声明并校验，再统一落库
+        var bundles = BuildSeedBundles();
+        var validation = InstallSeedValidator.Validate(bundles);
+        foreach (var warning in validation.Warnings)
+        {
+            _logger.LogWarning("安装种子校验告警：{Warning}", warning);
+        }
+        if (validation.Errors.Count > 0)
+        {
+            var detail = string.Join("；", validation.Errors);
+            _logger.LogError("安装种子校验失败：{Errors}", detail);
+            throw new InstallStepException(InstallSteps.Seed, $"种子数据校验失败：{detail}",
+                "请更新到最新安装包；若仍失败，请联系技术支持。");
+        }
+
+        var menuSeeds = bundles.SelectMany(bundle => bundle.Data.Menus).ToList();
         var menuIds = menuSeeds.Select(m => m.Id).ToArray();
         var existingMenus = await fsql.Select<SysMenu>().Where(m => menuIds.Contains(m.MenuId)).ToListAsync(m => m.MenuId, cancellationToken);
         var menus = menuSeeds
@@ -154,9 +185,13 @@ public sealed partial class InstallService
 
         // 角色菜单授权（默认权限数据）：
         // · 超级管理员 / 本部门及以下：关联全部菜单（数据差异由 data_scope 控制，与源端一致）；
-        // · 仅本人：仅授予工作流自助入口与请假表单，保证演示账号登录后可见可办。
+        // · 仅本人：授予核心与已启用模块声明的自助菜单范围，保证演示账号登录后可见可办。
         var allMenuIds = menuSeeds.Select(m => m.Id).ToList();
-        var selfServiceMenuIds = InstallSeedData.SelfServiceMenuIds.Where(menuIds.Contains).ToList();
+        var selfServiceMenuIds = bundles
+            .SelectMany(bundle => bundle.Data.SelfServiceMenuIds)
+            .Where(menuIds.Contains)
+            .Distinct()
+            .ToList();
         var grants = new Dictionary<long, IReadOnlyCollection<long>>
         {
             [SystemConstants.SUPER_ADMIN_ROLE_ID] = allMenuIds,
@@ -181,9 +216,7 @@ public sealed partial class InstallService
         }
 
         // 字典类型
-        var dictTypeSeeds = InstallSeedData.DictTypes
-            .Concat(includeWorkflow ? InstallSeedData.WorkflowDictTypes : Enumerable.Empty<DictTypeSeed>())
-            .ToList();
+        var dictTypeSeeds = bundles.SelectMany(bundle => bundle.Data.DictTypes).ToList();
         var dictTypeIds = dictTypeSeeds.Select(d => d.Id).ToArray();
         var existingDictTypes = await fsql.Select<SysDictType>().Where(d => dictTypeIds.Contains(d.DictId)).ToListAsync(d => d.DictId, cancellationToken);
         var dictTypes = dictTypeSeeds
@@ -203,9 +236,7 @@ public sealed partial class InstallService
         }
 
         // 字典数据
-        var dictDataSeeds = InstallSeedData.DictData
-            .Concat(includeWorkflow ? InstallSeedData.WorkflowDictData : Enumerable.Empty<DictDataSeed>())
-            .ToList();
+        var dictDataSeeds = bundles.SelectMany(bundle => bundle.Data.DictData).ToList();
         var dictDataIds = dictDataSeeds.Select(d => d.Id).ToArray();
         var existingDictData = await fsql.Select<SysDictData>().Where(d => dictDataIds.Contains(d.DictCode)).ToListAsync(d => d.DictCode, cancellationToken);
         var dictData = dictDataSeeds
@@ -230,7 +261,7 @@ public sealed partial class InstallService
         }
 
         // 系统参数（安装完成标记最后写入，避免半成品被识别为已安装）
-        var configSeeds = InstallSeedData.Configs;
+        var configSeeds = bundles.SelectMany(bundle => bundle.Data.Configs).ToList();
         var configIds = configSeeds.Select(c => c.Id).ToArray();
         var existingConfigs = await fsql.Select<SysConfig>().Where(c => configIds.Contains(c.ConfigId)).ToListAsync(c => c.ConfigId, cancellationToken);
         var configs = configSeeds
@@ -307,7 +338,7 @@ public sealed partial class InstallService
                 var message = await contributor.SeedAsync(fsql, cancellationToken);
                 if (!string.IsNullOrWhiteSpace(message))
                 {
-                    moduleMessages.Add(message);
+                    moduleMessages.Add($"{contributor.ModuleName}：{message}");
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -472,23 +503,89 @@ public sealed partial class InstallService
     private async Task<string> VerifyInstallAsync(InstallSpec spec, CancellationToken cancellationToken)
     {
         using var fsql = BuildInstallSql(spec.Database);
+        var bundles = BuildSeedBundles();
+        var expectedMenuIds = bundles.SelectMany(bundle => bundle.Data.Menus).Select(menu => menu.Id).Distinct().ToList();
+        var expectedDictTypes = bundles.SelectMany(bundle => bundle.Data.DictTypes).Select(dictType => dictType.Type).Distinct().ToList();
+        var expectedConfigKeys = bundles.SelectMany(bundle => bundle.Data.Configs).Select(config => config.Key).Distinct().ToList();
+
         var menuCount = await fsql.Select<SysMenu>().CountAsync(cancellationToken);
         var postCount = await fsql.Select<SysPost>().CountAsync(cancellationToken);
-        var roleMenuCount = await fsql.Select<SysRoleMenu>()
-            .Where(rm => rm.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
-            .CountAsync(cancellationToken);
         var adminExists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SUPER_ADMIN_USER_ID).AnyAsync(cancellationToken);
         var marker = await fsql.Select<SysConfig>().Where(c => c.ConfigKey == InstallSeedData.InstallTimeKey).AnyAsync(cancellationToken);
         var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
 
-        if (menuCount == 0 || postCount == 0 || roleMenuCount == 0 || !adminExists || !marker || !redis.Success)
+        var existingMenuIds = await fsql.Select<SysMenu>()
+            .Where(menu => expectedMenuIds.Contains(menu.MenuId))
+            .ToListAsync(menu => menu.MenuId, cancellationToken);
+        var existingDictTypes = await fsql.Select<SysDictType>()
+            .Where(dictType => expectedDictTypes.Contains(dictType.DictType))
+            .ToListAsync(dictType => dictType.DictType, cancellationToken);
+        var existingConfigKeys = await fsql.Select<SysConfig>()
+            .Where(config => expectedConfigKeys.Contains(config.ConfigKey))
+            .ToListAsync(config => config.ConfigKey, cancellationToken);
+        var grantedMenuIds = await fsql.Select<SysRoleMenu>()
+            .Where(roleMenu => roleMenu.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
+            .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken);
+
+        var problems = new List<string>();
+        if (menuCount == 0)
         {
-            throw new InstallStepException("verify", "安装后自检未通过",
+            problems.Add("菜单为空");
+        }
+        if (postCount == 0)
+        {
+            problems.Add("岗位为空");
+        }
+        if (!adminExists)
+        {
+            problems.Add("超级管理员不存在");
+        }
+        if (!marker)
+        {
+            problems.Add("缺少安装完成标记");
+        }
+        if (!redis.Success)
+        {
+            problems.Add("缓存连接异常");
+        }
+
+        var missingMenuModules = bundles
+            .Select(bundle => (bundle.ModuleName,
+                Count: bundle.Data.Menus.Count(menu => !existingMenuIds.Contains(menu.Id))))
+            .Where(item => item.Count > 0)
+            .Select(item => $"{item.ModuleName} {item.Count} 项")
+            .ToList();
+        if (missingMenuModules.Count > 0)
+        {
+            problems.Add($"缺失菜单：{string.Join("、", missingMenuModules)}");
+        }
+
+        var missingDictTypes = expectedDictTypes.Except(existingDictTypes).ToList();
+        if (missingDictTypes.Count > 0)
+        {
+            problems.Add($"缺失字典类型 {missingDictTypes.Count} 个");
+        }
+
+        var missingConfigKeys = expectedConfigKeys.Except(existingConfigKeys).ToList();
+        if (missingConfigKeys.Count > 0)
+        {
+            problems.Add($"缺失参数 {missingConfigKeys.Count} 个");
+        }
+
+        var ungrantedMenuIds = expectedMenuIds.Except(grantedMenuIds).ToList();
+        if (ungrantedMenuIds.Count > 0)
+        {
+            problems.Add($"超级管理员缺少 {ungrantedMenuIds.Count} 项菜单授权");
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new InstallStepException("verify", "安装后自检未通过：" + string.Join("；", problems),
                 "请重试安装；若仍失败，请下载安装日志并联系技术支持。");
         }
 
-        return $"自检通过：菜单 {menuCount} 项、岗位 {postCount} 个、角色权限 {roleMenuCount} 条、"
-               + "管理员可用、数据库与缓存连接正常";
+        return $"自检通过：菜单 {menuCount} 项（核心与模块种子齐全）、岗位 {postCount} 个、"
+               + $"字典 {expectedDictTypes.Count} 类、参数 {expectedConfigKeys.Count} 个、管理员授权完整、数据库与缓存连接正常";
     }
 
     private async Task WriteReportAsync(InstallState state, CancellationToken cancellationToken)

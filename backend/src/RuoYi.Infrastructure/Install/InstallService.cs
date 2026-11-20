@@ -66,7 +66,7 @@ public sealed partial class InstallService : IInstallService
         _store = store;
         _configuration = configuration;
         _logger = logger;
-        _seedContributors = seedContributors.ToList();
+        _seedContributors = seedContributors.OrderBy(c => c.Order).ToList();
         _configWritable = new Lazy<bool>(ProbeConfigWritable);
     }
 

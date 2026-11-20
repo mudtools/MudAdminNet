@@ -1,7 +1,7 @@
 namespace RuoYi.Infrastructure.Install;
 
 /// <summary>菜单种子行（安装向导初始化基础数据时使用）。</summary>
-internal sealed record MenuSeed(
+public sealed record MenuSeed(
     long Id,
     long ParentId,
     string Name,
@@ -14,35 +14,35 @@ internal sealed record MenuSeed(
     bool Hidden = false);
 
 /// <summary>部门种子。</summary>
-internal sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order);
+public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order);
 
 /// <summary>岗位种子。</summary>
-internal sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null);
+public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null);
 
 /// <summary>角色种子（不含内置超级管理员）。</summary>
-internal sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
+public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
 
 /// <summary>演示用户种子。</summary>
-internal sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
+public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
 
 /// <summary>字典类型种子。</summary>
-internal sealed record DictTypeSeed(long Id, string Name, string Type);
+public sealed record DictTypeSeed(long Id, string Name, string Type);
 
 /// <summary>字典数据种子。</summary>
-internal sealed record DictDataSeed(long Id, string Type, string Label, string Value, int Sort, string? ListClass = null, string? CssClass = null, bool Default = false);
+public sealed record DictDataSeed(long Id, string Type, string Label, string Value, int Sort, string? ListClass = null, string? CssClass = null, bool Default = false);
 
 /// <summary>系统参数种子。</summary>
-internal sealed record ConfigSeed(long Id, string Name, string Key, string Value, string Type = "Y", string? Remark = null);
+public sealed record ConfigSeed(long Id, string Name, string Key, string Value, string Type = "Y", string? Remark = null);
 
 /// <summary>
-/// 安装向导基础数据种子定义。
-/// 主键、层级与权限字符均对照源端 Java 项目 script/sql/ry_vue.sql、ry_workflow.sql，
-/// 便于外部调度/工作流种子脚本按既有父级 ID 追加数据，也保证文档中的角色权限修复脚本可直接生效。
+/// 安装向导核心种子定义（单一数据源）。
+/// 主键、层级与权限字符均对照源端 Java 项目 script/sql/ry_vue.sql、ry_workflow.sql；
+/// 模块专属数据由各模块的 <see cref="IInstallSeedContributor"/> 声明，核心不再感知模块业务。
 /// </summary>
 internal static class InstallSeedData
 {
     /// <summary>数据版本（写入报告与 sys_config）。</summary>
-    public const string SeedVersion = "1.2.0";
+    public const string SeedVersion = "1.3.0";
 
     /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
     public const string InstallTimeKey = "sys.install.time";
@@ -108,11 +108,9 @@ internal static class InstallSeedData
 
     // —— 菜单主键（对照源端 sys_menu，固定值保证重复安装幂等） ——
 
-    private const long SystemDir = 1761400000000000001L;
-    private const long MonitorDir = 1761400000000000002L;
-    private const long ToolDir = 1761400000000000003L;
-    public const long WorkflowDirId = 1761400000000011616L;
-    public const long TaskDirId = 1761400000000011618L;
+    public const long SystemDirId = 1761400000000000001L;
+    public const long MonitorDirId = 1761400000000000002L;
+    public const long ToolDirId = 1761400000000000003L;
 
     private const long LogDir = 1761400000000000108L;
     private const long OperLogMenu = 1761400000000000500L;
@@ -125,8 +123,7 @@ internal static class InstallSeedData
     private const long GenMenu = 1761400000000000115L;
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
-    private const long WorkflowMonitorDir = 1761400000000011630L;
-    private const long TaskWaitingMenu = 1761400000000011631L;
+    private const long SchedulerMenu = 1761400000000018000L;
 
     /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
     public static IReadOnlyList<MenuSeed> Menus
@@ -136,59 +133,41 @@ internal static class InstallSeedData
             var list = new List<MenuSeed>
             {
                 // 一级菜单
-                new(SystemDir, 0, "系统管理", 1, "M", "system", null, null, "lucide:settings"),
-                new(MonitorDir, 0, "系统监控", 3, "M", "monitor", null, null, "lucide:activity"),
-                new(ToolDir, 0, "系统工具", 4, "M", "tool", null, null, "lucide:wrench"),
-                new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "lucide:workflow"),
-                new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "lucide:list-checks"),
+                new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "lucide:settings"),
+                new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "lucide:activity"),
+                new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "lucide:wrench"),
 
                 // 系统管理
-                new(1761400000000000100L, SystemDir, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "lucide:users"),
-                new(1761400000000000101L, SystemDir, "角色管理", 2, "C", "role", "system/role/index", "system:role:list", "lucide:shield"),
-                new(1761400000000000102L, SystemDir, "菜单管理", 3, "C", "menu", "system/menu/index", "system:menu:list", "lucide:menu"),
-                new(1761400000000000103L, SystemDir, "部门管理", 4, "C", "dept", "system/dept/index", "system:dept:list", "lucide:building-2"),
-                new(1761400000000000104L, SystemDir, "岗位管理", 5, "C", "post", "system/post/index", "system:post:list", "lucide:briefcase"),
-                new(1761400000000000105L, SystemDir, "字典管理", 6, "C", "dict", "system/dict/index", "system:dict:list", "lucide:book-open"),
-                new(1761400000000000106L, SystemDir, "参数设置", 7, "C", "config", "system/config/index", "system:config:list", "lucide:sliders"),
-                new(NoticeMenu, SystemDir, "通知公告", 8, "C", "notice", "system/notice/index", "system:notice:list", "lucide:bell"),
-                new(LogDir, SystemDir, "日志管理", 9, "M", "log", null, null, "lucide:file-text"),
-                new(OssMenu, SystemDir, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "lucide:folder-open"),
-                new(ClientMenu, SystemDir, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "lucide:plug"),
-                new(OssConfigMenu, SystemDir, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "lucide:cloud", Hidden: true),
-                new(1761400000000000130L, SystemDir, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "#", Hidden: true),
-                new(1761400000000000131L, SystemDir, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
+                new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "lucide:users"),
+                new(1761400000000000101L, SystemDirId, "角色管理", 2, "C", "role", "system/role/index", "system:role:list", "lucide:shield"),
+                new(1761400000000000102L, SystemDirId, "菜单管理", 3, "C", "menu", "system/menu/index", "system:menu:list", "lucide:menu"),
+                new(1761400000000000103L, SystemDirId, "部门管理", 4, "C", "dept", "system/dept/index", "system:dept:list", "lucide:building-2"),
+                new(1761400000000000104L, SystemDirId, "岗位管理", 5, "C", "post", "system/post/index", "system:post:list", "lucide:briefcase"),
+                new(1761400000000000105L, SystemDirId, "字典管理", 6, "C", "dict", "system/dict/index", "system:dict:list", "lucide:book-open"),
+                new(1761400000000000106L, SystemDirId, "参数设置", 7, "C", "config", "system/config/index", "system:config:list", "lucide:sliders"),
+                new(NoticeMenu, SystemDirId, "通知公告", 8, "C", "notice", "system/notice/index", "system:notice:list", "lucide:bell"),
+                new(LogDir, SystemDirId, "日志管理", 9, "M", "log", null, null, "lucide:file-text"),
+                new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "lucide:folder-open"),
+                new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "lucide:plug"),
+                new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "lucide:cloud", Hidden: true),
+                new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "#", Hidden: true),
+                new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
                 // 系统监控
-                new(OnlineMenu, MonitorDir, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "lucide:radio"),
-                new(CacheMenu, MonitorDir, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "lucide:cpu"),
-                new(1761400000000000117L, MonitorDir, "Admin监控", 5, "C", "admin", "monitor/admin/index", "monitor:admin:list", "lucide:dashboard"),
-                new(1761400000000000120L, MonitorDir, "任务调度中心", 6, "C", "snailjob", "monitor/snailjob/index", "monitor:snailjob:list", "lucide:clock"),
-                new(1761400000000000121L, MonitorDir, "AI控制台", 7, "C", "snailai", "monitor/snailai/index", "monitor:snailai:list", "lucide:bot"),
+                new(OnlineMenu, MonitorDirId, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "lucide:radio"),
+                new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "lucide:cpu"),
+                new(1761400000000000117L, MonitorDirId, "Admin监控", 5, "C", "admin", "monitor/admin/index", "monitor:admin:list", "lucide:dashboard"),
+                new(1761400000000000120L, MonitorDirId, "任务调度中心", 6, "C", "snailjob", "monitor/snailjob/index", "monitor:snailjob:list", "lucide:clock"),
+                new(1761400000000000121L, MonitorDirId, "AI控制台", 7, "C", "snailai", "monitor/snailai/index", "monitor:snailai:list", "lucide:bot"),
+                new(SchedulerMenu, MonitorDirId, "任务调度", 8, "C", "job", "monitor/job/index", "monitor:job:list", "lucide:clock", Hidden: true),
 
                 // 日志管理
                 new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "lucide:activity"),
                 new(LoginLogMenu, LogDir, "登录日志", 2, "C", "logininfo", "monitor/logininfo/index", "monitor:logininfo:list", "lucide:log-in"),
 
                 // 系统工具
-                new(GenMenu, ToolDir, "代码生成", 2, "C", "gen", "tool/gen/index", "tool:gen:list", "lucide:code"),
-                new(GenEditMenu, ToolDir, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "#", Hidden: true),
-
-                // 工作流
-                new(1761400000000011622L, WorkflowDirId, "流程分类", 1, "C", "category", "workflow/category/index", "workflow:category:list", "lucide:layers"),
-                new(1761400000000011801L, WorkflowDirId, "流程表达式", 2, "C", "spel", "workflow/spel/index", "workflow:spel:list", "lucide:variable"),
-                new(1761400000000011620L, WorkflowDirId, "流程定义", 3, "C", "processDefinition", "workflow/processDefinition/index", "workflow:definition:list", "lucide:git-branch"),
-                new(WorkflowMonitorDir, WorkflowDirId, "流程监控", 4, "M", "processMonitor", null, null, "lucide:monitor"),
-                new(1761400000000011621L, WorkflowMonitorDir, "流程实例", 1, "C", "processInstance", "workflow/processInstance/index", "workflow:instance:list", "lucide:git-commit"),
-                new(TaskWaitingMenu, WorkflowMonitorDir, "待办任务", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:list", "lucide:clipboard-list"),
-                new(1761400000000011700L, WorkflowDirId, "流程设计", 5, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "#", Hidden: true),
-                new(1761400000000011701L, WorkflowDirId, "请假申请表单", 6, "C", "leaveEdit/index", "workflow/leave/leaveEdit", "workflow:leave:edit", "#", Hidden: true),
-                new(1761400000000011638L, WorkflowDirId, "请假申请", 7, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
-
-                // 我的任务
-                new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "lucide:send"),
-                new(1761400000000011619L, TaskDirId, "我的待办", 2, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "lucide:inbox"),
-                new(1761400000000011632L, TaskDirId, "我的已办", 3, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "lucide:check-circle"),
-                new(1761400000000011633L, TaskDirId, "我的抄送", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "lucide:copy")
+                new(GenMenu, ToolDirId, "代码生成", 2, "C", "gen", "tool/gen/index", "tool:gen:list", "lucide:code"),
+                new(GenEditMenu, ToolDirId, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "#", Hidden: true)
             };
 
             list.AddRange(BuildButtons());
@@ -196,50 +175,6 @@ internal static class InstallSeedData
         }
     }
 
-    /// <summary>按已启用模块过滤菜单；工作流模块未启用时不初始化其菜单与字典。</summary>
-    public static IReadOnlyList<MenuSeed> GetMenus(bool includeWorkflow)
-    {
-        var menus = Menus;
-        if (includeWorkflow)
-        {
-            return menus;
-        }
-
-        var workflowIds = new HashSet<long> { WorkflowDirId, TaskDirId };
-        bool added;
-        do
-        {
-            added = false;
-            foreach (var menu in menus)
-            {
-                if (workflowIds.Contains(menu.ParentId) && workflowIds.Add(menu.Id))
-                {
-                    added = true;
-                }
-            }
-        } while (added);
-
-        return menus.Where(m => !workflowIds.Contains(m.Id)).ToList();
-    }
-
-    /// <summary>“仅本人”角色的自助菜单范围（对照源端 test2 的数据权限演示场景）。</summary>
-    public static IReadOnlyCollection<long> SelfServiceMenuIds { get; } =
-    [
-        WorkflowDirId,
-        TaskDirId,
-        1761400000000011619L, // 我的待办
-        1761400000000011629L, // 我发起的
-        1761400000000011632L, // 我的已办
-        1761400000000011633L, // 我的抄送
-        1761400000000011638L, // 请假申请
-        1761400000000011660L, // 待办任务修改（申请人提交自己的申请任务）
-        1761400000000011701L, // 请假申请表单
-        1761400000000011639L, // 请假查询
-        1761400000000011640L, // 请假新增
-        1761400000000011641L, // 请假修改
-        1761400000000011642L, // 请假删除
-        1761400000000011643L  // 请假导出
-    ];
 
     private static IEnumerable<MenuSeed> BuildButtons()
     {
@@ -311,6 +246,11 @@ internal static class InstallSeedData
             Btn(1761400000000001048L, OnlineMenu, "单条强退", "monitor:online:forceLogout", 3),
             // 缓存监控
             Btn(1761400000000019001L, CacheMenu, "缓存清除", "monitor:cache:remove", 1),
+            // 任务调度
+            Btn(1761400000000018001L, SchedulerMenu, "任务查询", "monitor:job:list", 1),
+            Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),
+            Btn(1761400000000018003L, SchedulerMenu, "任务暂停", "monitor:job:pause", 3),
+            Btn(1761400000000018004L, SchedulerMenu, "任务恢复", "monitor:job:resume", 4),
             // 代码生成
             Btn(1761400000000001055L, GenMenu, "生成查询", "tool:gen:query", 1),
             Btn(1761400000000001056L, GenMenu, "生成修改", "tool:gen:edit", 2),
@@ -332,45 +272,7 @@ internal static class InstallSeedData
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),
             Btn(1761400000000001063L, ClientMenu, "客户端管理修改", "system:client:edit", 3),
             Btn(1761400000000001064L, ClientMenu, "客户端管理删除", "system:client:remove", 4),
-            Btn(1761400000000001065L, ClientMenu, "客户端管理导出", "system:client:export", 5),
-            // 流程分类
-            Btn(1761400000000011623L, 1761400000000011622L, "流程分类查询", "workflow:category:query", 1),
-            Btn(1761400000000011624L, 1761400000000011622L, "流程分类新增", "workflow:category:add", 2),
-            Btn(1761400000000011625L, 1761400000000011622L, "流程分类修改", "workflow:category:edit", 3),
-            Btn(1761400000000011626L, 1761400000000011622L, "流程分类删除", "workflow:category:remove", 4),
-            Btn(1761400000000011627L, 1761400000000011622L, "流程分类导出", "workflow:category:export", 5),
-            // 流程定义
-            Btn(1761400000000011644L, 1761400000000011620L, "流程定义查询", "workflow:definition:query", 1),
-            Btn(1761400000000011645L, 1761400000000011620L, "流程定义新增", "workflow:definition:add", 2),
-            Btn(1761400000000011646L, 1761400000000011620L, "流程定义修改", "workflow:definition:edit", 3),
-            Btn(1761400000000011647L, 1761400000000011620L, "流程定义删除", "workflow:definition:remove", 4),
-            Btn(1761400000000011648L, 1761400000000011620L, "流程定义导出", "workflow:definition:export", 5),
-            Btn(1761400000000011649L, 1761400000000011620L, "流程定义导入", "workflow:definition:import", 6),
-            Btn(1761400000000011650L, 1761400000000011620L, "流程定义发布", "workflow:definition:publish", 7),
-            Btn(1761400000000011651L, 1761400000000011620L, "流程定义复制", "workflow:definition:copy", 8),
-            Btn(1761400000000011652L, 1761400000000011620L, "流程定义激活/挂起", "workflow:definition:active", 9),
-            // 流程实例
-            Btn(1761400000000011653L, 1761400000000011621L, "流程实例查询", "workflow:instance:query", 1),
-            Btn(1761400000000011654L, 1761400000000011621L, "流程变量查询", "workflow:instance:variableQuery", 2),
-            Btn(1761400000000011655L, 1761400000000011621L, "流程变量修改", "workflow:instance:variable", 3),
-            Btn(1761400000000011656L, 1761400000000011621L, "流程实例激活/挂起", "workflow:instance:active", 4),
-            Btn(1761400000000011657L, 1761400000000011621L, "流程实例删除", "workflow:instance:remove", 5),
-            Btn(1761400000000011658L, 1761400000000011621L, "流程实例作废", "workflow:instance:invalid", 6),
-            Btn(1761400000000011659L, 1761400000000011621L, "流程实例撤销", "workflow:instance:cancel", 7),
-            // 流程表达式
-            Btn(1761400000000011802L, 1761400000000011801L, "流程表达式查询", "workflow:spel:query", 1),
-            Btn(1761400000000011803L, 1761400000000011801L, "流程表达式新增", "workflow:spel:add", 2),
-            Btn(1761400000000011804L, 1761400000000011801L, "流程表达式修改", "workflow:spel:edit", 3),
-            Btn(1761400000000011805L, 1761400000000011801L, "流程表达式删除", "workflow:spel:remove", 4),
-            Btn(1761400000000011806L, 1761400000000011801L, "流程表达式导出", "workflow:spel:export", 5),
-            // 待办任务（管理端）
-            Btn(1761400000000011660L, TaskWaitingMenu, "待办任务修改", "workflow:task:edit", 1),
-            // 请假申请
-            Btn(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1),
-            Btn(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),
-            Btn(1761400000000011641L, 1761400000000011638L, "请假修改", "workflow:leave:edit", 3),
-            Btn(1761400000000011642L, 1761400000000011638L, "请假删除", "workflow:leave:remove", 4),
-            Btn(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5)
+            Btn(1761400000000001065L, ClientMenu, "客户端管理导出", "system:client:export", 5)
         ];
     }
 
@@ -434,49 +336,6 @@ internal static class InstallSeedData
             return list;
         }
     }
-
-    // —— 工作流字典（与 db/seeds/workflow_dict_mysql.sql 保持一致，随模块启用初始化） ——
-
-    public static IReadOnlyList<DictTypeSeed> WorkflowDictTypes =>
-    [
-        new(2100, "流程业务状态", "wf_business_status"),
-        new(2101, "流程任务状态", "wf_task_status"),
-        new(2102, "请假类型", "leave_type"),
-        new(2103, "表单类型", "wf_form_type")
-    ];
-
-    public static IReadOnlyList<DictDataSeed> WorkflowDictData =>
-    [
-        new(2110, "wf_business_status", "草稿", "draft", 1, "info"),
-        new(2111, "wf_business_status", "待审核", "waiting", 2, "primary"),
-        new(2112, "wf_business_status", "已退回", "back", 3, "warning"),
-        new(2113, "wf_business_status", "已撤销", "cancel", 4, "info"),
-        new(2114, "wf_business_status", "已完成", "finish", 5, "success"),
-        new(2115, "wf_business_status", "已作废", "invalid", 6, "danger"),
-        new(2116, "wf_business_status", "已终止", "termination", 7, "danger"),
-        new(2120, "wf_task_status", "待审批", "pending", 1, "primary"),
-        new(2121, "wf_task_status", "审批通过", "pass", 2, "success"),
-        new(2122, "wf_task_status", "自动通过", "auto_pass", 3, "success"),
-        new(2123, "wf_task_status", "已退回", "back", 4, "warning"),
-        new(2124, "wf_task_status", "已失效", "invalid", 5, "info"),
-        new(2125, "wf_task_status", "已抄送", "copy", 6, "info"),
-        new(2126, "wf_task_status", "已撤销", "cancel", 7, "info"),
-        new(2127, "wf_task_status", "已转办", "transfer", 8, "info"),
-        new(2128, "wf_task_status", "已委派", "depute", 9, "info"),
-        new(2129, "wf_task_status", "已加签", "add_signature", 10, "info"),
-        new(2130, "wf_task_status", "已减签", "reduction_signature", 11, "info"),
-        new(2131, "wf_task_status", "已终止", "termination", 12, "danger"),
-        new(2132, "wf_task_status", "审批中", "approval", 13, "primary"),
-        new(2140, "leave_type", "事假", "1", 1, "info", Default: true),
-        new(2141, "leave_type", "病假", "2", 2, "info"),
-        new(2142, "leave_type", "年假", "3", 3, "info"),
-        new(2143, "leave_type", "调休", "4", 4, "info"),
-        new(2144, "leave_type", "婚假", "5", 5, "info"),
-        new(2145, "leave_type", "产假", "6", 6, "info"),
-        new(2146, "leave_type", "丧假", "7", 7, "info"),
-        new(2150, "wf_form_type", "内置表单", "0", 1, "primary", Default: true),
-        new(2151, "wf_form_type", "外挂表单", "1", 2, "info")
-    ];
 
     // —— 系统参数 ——
 
