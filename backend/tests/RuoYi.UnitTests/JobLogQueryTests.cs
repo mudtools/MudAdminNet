@@ -29,6 +29,7 @@ namespace RuoYi.UnitTests;
 /// 分页与默认主键降序、jobName 模糊/status 等值/时间半开区间过滤、排序白名单、
 /// 批量删除与清空、JobLogCleanJob 保留期清理。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class JobLogQueryTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_joblog_{Guid.NewGuid():N}.db");

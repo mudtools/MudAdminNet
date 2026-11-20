@@ -30,6 +30,7 @@ namespace RuoYi.UnitTests;
 /// Social/Xcx 成功日志用户名取装配结果、失败 Msg 携带平台名，事件时间取注入时钟，
 /// 日志发布异常不影响登录结果。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class AuthStrategyLoginInfoTests : IDisposable
 {
     private static readonly DateTimeOffset FixedNow = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);

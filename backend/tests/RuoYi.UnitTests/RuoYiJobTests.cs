@@ -20,6 +20,7 @@ namespace RuoYi.UnitTests;
 /// 成功/失败/取消的日志级别与异常传播（重试耗尽不再静默成功）、重试参数从 JobDataMap 读取、
 /// 执行终态三路落 sys_job_log（含异常栈）、落库失败不影响任务结果。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class RuoYiJobTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_job_{Guid.NewGuid():N}.db");

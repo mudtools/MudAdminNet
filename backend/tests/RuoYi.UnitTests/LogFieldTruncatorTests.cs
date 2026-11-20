@@ -46,6 +46,7 @@ public class LogFieldTruncatorTests
 /// 日志消费者落库截断测试（observability-remediation-plan O2，Sqlite 临时库）：
 /// 超长字段按列宽截断不丢整行；纯日志处理器跳过收件箱（[SkipInbox] 回归守卫）。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class LogConsumerTruncationTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_logtrunc_{Guid.NewGuid():N}.db");
