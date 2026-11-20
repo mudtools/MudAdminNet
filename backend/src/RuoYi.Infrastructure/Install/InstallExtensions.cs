@@ -51,9 +51,14 @@ public static class InstallExtensions
         // InstallStateStore 直接注入 InstallOptions（非 IOptions），需显式提供解析后的实例
         services.AddSingleton<InstallOptions>(sp => sp.GetRequiredService<IOptions<InstallOptions>>().Value);
         services.AddSingleton<InstallStateStore>();
+        // 种子同步：安装向导、“同步模块数据”接口与启动自动补种共用
+        services.AddSingleton<ModuleSeedSynchronizer>();
+        services.AddScoped<IModuleSeedService, ModuleSeedService>();
         services.AddSingleton<InstallService>();
         services.AddSingleton<IInstallService>(sp => sp.GetRequiredService<InstallService>());
         services.AddHostedService<InstallStateInitializer>();
+        // 启动自动补种（Seeds:AutoSync，默认开启；未安装/数据库不可用时只记日志）
+        services.AddHostedService<ModuleSeedSyncHostedService>();
         return services;
     }
 

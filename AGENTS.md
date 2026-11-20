@@ -57,6 +57,14 @@ pnpm vitest run --dom src/utils/__tests__/util.test.ts   # 单个测试
 - 开发代理 `/dev-api` 默认指向 **Java 源端 8080**（`vite.config.ts`）。联调 .NET 时改为 `http://127.0.0.1:5000`（直连 Api）或 `http://127.0.0.1:5014`（经网关）。
 - 请求统一走 `src/utils/http`（alova + axios adapter，含 JWT、加解密、401 登出）；接口模块放 `src/api/`，不要另起 axios 实例。
 
+## 种子数据规范
+
+- **单一来源**：菜单/字典/参数只以 C# 类实例定义（核心 `InstallSeedData`，模块实现 `IInstallSeedContributor`）；禁止新增 `db/seeds/*.sql`。
+- **声明与落库分离**：模块只声明数据，Domain 实体由 Infrastructure 统一落库（`InstallSeedCatalog` 收集、`ModuleSeedSynchronizer` 校验+缺补）。
+- **ID 段**：核心菜单 `< 1761400000000020000`（Workflow 固定 `1761400000000011500~1761400000000012000`）；新模块菜单从 `1761400000000020000` 起，字典从 `1761602000000000000` 起，参数从 `1761700000000000100` 起。越界会被校验拦截。
+- **运行期补种**：`Seeds:AutoSync`（默认 true）启动后自动缺补；`Seeds:DisableOrphanedMenus`（默认 true）模块裁剪后停用其菜单而不删除；管理端入口 `POST /system/module-seed/sync`，登记表 `sys_module_seed`。
+- **对账/冒烟**：`backend/tools/SeedDiff`（只读差异报告，不写库）、`backend/tools/SeedSmoke`（在一次性测试库跑两遍种子验证幂等）。
+
 ## 通用约定
 
 - 注释、日志、用户可见错误文案用中文。

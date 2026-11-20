@@ -348,6 +348,12 @@
     "JobController.Trigger": [
       "monitor:job:trigger"
     ],
+    "ModuleSeedController.List": [
+      "system:moduleSeed:list"
+    ],
+    "ModuleSeedController.Sync": [
+      "system:moduleSeed:sync"
+    ],
     "ResourceCodeController.EmailCode": [
       "<anonymous>"
     ],
@@ -876,6 +882,8 @@
     "system:menu:list",
     "system:menu:query",
     "system:menu:remove",
+    "system:moduleSeed:list",
+    "system:moduleSeed:sync",
     "system:notice:add",
     "system:notice:edit",
     "system:notice:export",

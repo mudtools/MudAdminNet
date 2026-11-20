@@ -1,7 +1,7 @@
 # 模块化种子数据治理与安装种子完善方案
 
 > 视角：产品经理 + 系统架构师
-> 状态：P0 / P1 已实施；P2（同步与治理能力）待实施
+> 状态：P0 / P1 / P2 已实施（跨方言冒烟工具已交付，SQL Server/PostgreSQL/Oracle 实库执行需对应测试环境）
 > 已定决策（不再讨论）：种子数据**单一数据源**，全部以 C# 类实例声明；**不采用、不交付种子 SQL 语句**；种子数据须与源端 Java 项目保持**数据语义与 SQL 落库兼容**。
 > 关联文档：[install-wizard-prd.md](./install-wizard-prd.md)、[module-refactor-plan.md](./module-refactor-plan.md)、[dotnet10-migration-plan.md](./dotnet10-migration-plan.md)、[permission-matrix.md](./permission-matrix.md)
 
@@ -274,12 +274,22 @@ ID 段分配表（本方案冻结，新增模块按此登记）：
 
 **交付门禁**：SQLite 全流程安装；MySQL 实库安装；模块禁用/启用两种形态；重复安装零重复；ArchTests 无新增豁免。
 
-### P2：升级与治理能力
+### P2：升级与治理能力（已实施）
 
 1. 模块种子同步入口（F3）与 `sys_module_seed` 注册表（F4）。
+   - `ModuleSeedSynchronizer.SyncAsync` 为唯一写入路径（安装 / 启动 / 手工共用）；
+   - 启动自动补种 `ModuleSeedSyncHostedService`，`Seeds:AutoSync` 默认开启，未安装/数据库不可用时仅告警；
+   - 管理端 `GET /system/module-seed/list`、`POST /system/module-seed/sync`（权限 `system:moduleSeed:list/sync`），页面 `system/module-seed`；
+   - 注册表记录 `module_name/seed_version/applied_at/detail`，`detail` 含声明数量与菜单 ID。
 2. 冲突校验强化 + 只读对账工具（F5）。
-3. 模块卸载/裁剪后的菜单治理（登记来源、停用而非删除）。
-4. 跨方言安装冒烟：SQL Server / PostgreSQL / Oracle 各跑一次种子步骤。
+   - 新增菜单/字典/参数 ID 段归属校验与跨模块权限码告警（`InstallSeedIdRanges`）；
+   - `backend/tools/SeedDiff`：只读对比代码种子与目标库，输出控制台/JSON，退出码 0/1/2，不生成 SQL。
+3. 模块卸载/裁剪后的菜单治理。
+   - 本次未启用的已登记模块，其菜单统一置为停用（`status=1`）并保留数据；`Seeds:DisableOrphanedMenus` 可关闭。
+4. 跨方言安装冒烟。
+   - `backend/tools/SeedSmoke`：指定 provider + 一次性测试库，建表后连续执行两遍种子并断言第二遍零新增；
+   - 已在 SQLite + Workflow 模块实跑通过（150 菜单、16 字典类型、68 字典数据、5 参数、314 授权，第二遍全 0）；
+   - SQL Server / PostgreSQL / Oracle 需在具备实例的环境按同一命令执行（工具已支持三种 provider）。
 
 ---
 

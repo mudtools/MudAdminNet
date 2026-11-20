@@ -63,6 +63,32 @@ public sealed class InstallSeedValidatorTests
     }
 
     [Fact]
+    public void 校验_模块使用核心ID段应报错并提示段未登记()
+    {
+        var menu = new MenuSeed(1, 0, "占用核心段", 1, "C", "bad", "bad/index", "bad:list", "#");
+        var bundle = new SeedBundle("Demo", new ModuleSeedData([menu], [], [], [], []));
+
+        var result = InstallSeedValidator.Validate([bundle]);
+
+        Assert.Contains(result.Errors, error => error.Contains("不在分配段"));
+        Assert.Contains(result.Warnings, warning => warning.Contains("未在 ID 段分配表登记"));
+    }
+
+    [Fact]
+    public void 校验_跨模块复用权限码应告警()
+    {
+        var coreMenu = new MenuSeed(1761400000000000110L, 0, "核心入口", 1, "C", "shared", "shared/index", "demo:shared", "#");
+        var moduleMenu = new MenuSeed(1761400000000020000L, 0, "模块入口", 1, "C", "shared", "shared/index", "demo:shared", "#");
+        var core = new SeedBundle("Core", new ModuleSeedData([coreMenu], [], [], [], []));
+        var module = new SeedBundle("Demo", new ModuleSeedData([moduleMenu], [], [], [], []));
+
+        var result = InstallSeedValidator.Validate([core, module]);
+
+        Assert.Empty(result.Errors);
+        Assert.Contains(result.Warnings, warning => warning.Contains("demo:shared") && warning.Contains("多个模块"));
+    }
+
+    [Fact]
     public void 校验_字典参数冲突与自助菜单缺失应报错()
     {
         var dictA = new DictTypeSeed(10, "状态A", "demo_status");

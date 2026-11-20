@@ -455,5 +455,14 @@ public static partial class EntityMappings
             a.Index("idx_sys_social_user_id", "user_id");
             a.Index("idx_sys_social_auth_id", "auth_id");
         });
+
+        // ── 模块种子注册表（模块裁剪治理与版本报告）───────────
+        Map<SysModuleSeed>(fsql, "sys_module_seed", [], a =>
+        {
+            a.Property(p => p.ModuleName).Name("module_name").IsPrimary(true).IsIdentity(false).IsNullable(false).StringLength(64).Position(1);
+            a.Property(p => p.SeedVersion).Name("seed_version").IsNullable(false).StringLength(32).Position(2);
+            a.Property(p => p.AppliedAt).Name("applied_at").IsNullable(false).Position(3);
+            a.Property(p => p.Detail).Name("detail").IsNullable(true).StringLength(-1).Position(4);
+        });
     }
 }

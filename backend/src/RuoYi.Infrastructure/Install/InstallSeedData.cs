@@ -42,7 +42,7 @@ public sealed record ConfigSeed(long Id, string Name, string Key, string Value, 
 internal static class InstallSeedData
 {
     /// <summary>数据版本（写入报告与 sys_config）。</summary>
-    public const string SeedVersion = "1.3.0";
+    public const string SeedVersion = "1.4.0";
 
     /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
     public const string InstallTimeKey = "sys.install.time";
@@ -124,6 +124,7 @@ internal static class InstallSeedData
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
     private const long SchedulerMenu = 1761400000000018000L;
+    private const long ModuleSeedMenu = 1761400000000019010L;
 
     /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
     public static IReadOnlyList<MenuSeed> Menus
@@ -167,7 +168,8 @@ internal static class InstallSeedData
 
                 // 系统工具
                 new(GenMenu, ToolDirId, "代码生成", 2, "C", "gen", "tool/gen/index", "tool:gen:list", "lucide:code"),
-                new(GenEditMenu, ToolDirId, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "#", Hidden: true)
+                new(GenEditMenu, ToolDirId, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "#", Hidden: true),
+                new(ModuleSeedMenu, ToolDirId, "模块数据", 3, "C", "module-seed", "system/module-seed/index", "system:moduleSeed:list", "lucide:database")
             };
 
             list.AddRange(BuildButtons());
@@ -246,6 +248,8 @@ internal static class InstallSeedData
             Btn(1761400000000001048L, OnlineMenu, "单条强退", "monitor:online:forceLogout", 3),
             // 缓存监控
             Btn(1761400000000019001L, CacheMenu, "缓存清除", "monitor:cache:remove", 1),
+            // 模块数据
+            Btn(1761400000000019011L, ModuleSeedMenu, "模块数据同步", "system:moduleSeed:sync", 1),
             // 任务调度
             Btn(1761400000000018001L, SchedulerMenu, "任务查询", "monitor:job:list", 1),
             Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),

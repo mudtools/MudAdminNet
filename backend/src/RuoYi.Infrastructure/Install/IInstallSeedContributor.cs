@@ -15,6 +15,11 @@ public interface IInstallSeedContributor
     /// <summary>编排顺序（小者先），用于父级依赖与报告排序。</summary>
     int Order { get; }
 
+    /// <summary>
+    /// 种子版本（写入 <c>sys_module_seed</c> 供报告与升级比较）。默认沿用核心安装数据版本，模块可覆盖。
+    /// </summary>
+    string SeedVersion => InstallSeedData.SeedVersion;
+
     /// <summary>声明式种子数据，必须为纯函数（不查库、不读环境、无副作用）。</summary>
     ModuleSeedData GetSeedData();
 
