@@ -20,3 +20,10 @@ public
 *.svg
 *.sh
 LICENSE
+
+# 工作流设计器引擎层 vendored 上游源码：保留上游排版，不做 prettier 格式化
+src/views/workflow/components/designer/core/tool.ts
+src/views/workflow/components/designer/core/theme-config.ts
+src/views/workflow/components/designer/core/nodes/classics/
+src/views/workflow/components/designer/core/nodes/mimic/
+!src/views/workflow/components/designer/core/nodes/mimic/node-view-registry.ts

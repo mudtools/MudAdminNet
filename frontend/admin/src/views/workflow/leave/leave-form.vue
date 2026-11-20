@@ -113,8 +113,8 @@ async function getFormData() {
   let data = cloneDeep(formData.value) as any;
   data = omit(data, 'flowType', 'type');
   // 处理日期
-  data.startDate = dayjs(data.dateRange[0]).format('YYYY-MM-DD HH:mm:ss');
-  data.endDate = dayjs(data.dateRange[1]).format('YYYY-MM-DD HH:mm:ss');
+  data.startDate = dayjs(data.dateRange[0]).format('YYYY-MM-DD');
+  data.endDate = dayjs(data.dateRange[1]).format('YYYY-MM-DD');
   return data;
 }
 

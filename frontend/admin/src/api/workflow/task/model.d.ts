@@ -84,10 +84,7 @@ export interface TaskOperationData {
  * 操作类型，委派 delegateTask、转办 transferTask、加签 addSignature、减签 reductionSignature
  */
 export type TaskOperationType =
-  | 'addSignature'
-  | 'delegateTask'
-  | 'reductionSignature'
-  | 'transferTask';
+  'addSignature' | 'delegateTask' | 'reductionSignature' | 'transferTask';
 
 export interface NextNodeInfo {
   skipList: string[];

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+
 using RuoYi.Gateway;
 
 namespace RuoYi.UnitTests;
@@ -21,7 +22,7 @@ public class StranglerRouterTests
         => new()
         {
             ["Strangler:JavaCluster"] = "http://java:8080/",
-            ["Strangler:DotNetCluster"] = "http://dotnet:5082/",
+            ["Strangler:DotNetCluster"] = "http://dotnet:5000/",
             ["Strangler:DotNetEnabled"] = "true",
             ["Strangler:KillSwitch"] = "false",
             ["Strangler:Modules:/auth"] = "DotNet",

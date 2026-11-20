@@ -42,8 +42,8 @@ public sealed class OssProviderResolver(ISysOssConfigRepository configRepository
         return provider;
     }
 
-    /// <summary>配置指纹（连接参数变化即视为新配置，避免复用过期客户端）</summary>
+    /// <summary>配置指纹（连接参数变化即视为新配置，避免复用过期客户端；含密钥以便轮换后立即生效）</summary>
     private static string Fingerprint(SysOssConfig config)
-        => string.Join('|', config.ConfigKey, config.Endpoint, config.BucketName, config.AccessKey, config.IsHttps,
-            config.Region, config.Prefix, config.Domain);
+        => string.Join('|', config.ConfigKey, config.Endpoint, config.BucketName, config.AccessKey, config.SecretKey,
+            config.IsHttps, config.Region, config.Prefix, config.Domain);
 }

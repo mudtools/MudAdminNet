@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-non-null-assertion */
 interface TreeHelperConfig {
   children: string;
   id: string;
@@ -247,7 +246,6 @@ export function removeEmptyChildren(data: any[], childrenField = 'children') {
   });
 }
 
-// eslint-disable-next-line jsdoc/require-returns-check
 /**
  *
  * 添加全名 如 祖先节点-父节点-子节点

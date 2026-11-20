@@ -6,9 +6,9 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [Vue(), VueJsx()],
+  // 与 vite.config.ts 保持一致，否则组件内的 @/ barrel import 在测试环境解析失败
   resolve: {
     alias: {
-      // 与 vite.config.ts 保持一致，供单元测试解析 @/ 别名
       '@': resolve(import.meta.dirname, 'src'),
     },
   },

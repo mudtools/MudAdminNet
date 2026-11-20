@@ -31,11 +31,17 @@
     <!-- 结构化日志 -->
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Sinks.File" />
+    <!-- 可观测：ASP.NET Core 请求埋点（Trace/Metric 由 Infrastructure 统一装配） -->
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <!-- 二级缓存：HybridCache L1+L2（Redis backplane） -->
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
     <!-- 验证码图片生成（跨平台，生产 Linux 容器可用） -->
     <PackageReference Include="SkiaSharp" />
+    <!-- AI：AIFunction 注册 + MCP 服务端（Streamable HTTP，POST /mcp） -->
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="ModelContextProtocol.Core" />
   </ItemGroup>
 
 </Project>

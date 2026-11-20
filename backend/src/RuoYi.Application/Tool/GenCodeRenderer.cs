@@ -136,7 +136,7 @@ public sealed class GenCodeRenderer
             TableName: table.TableName,
             BasePackage: GetPackagePrefix(table.PackageName),
             Author: table.FunctionAuthor ?? string.Empty,
-            DateTime: global::System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            DateTime: global::System.DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
             PermissionPrefix: $"{table.ModuleName ?? "system"}:{table.BusinessName ?? table.TableName}",
             ParentMenuId: GetOption(options, "parentMenuId", "parent_menu_id") is { Length: > 0 } pid ? pid : "1761400000000000003",
             TplCategory: table.TplCategory ?? GenTable.TPL_CRUD,

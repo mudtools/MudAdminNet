@@ -17,6 +17,8 @@ export interface Flow {
   targetNodeName: string;
   approver: string;
   approveName: string;
+  /** .NET 端审批人姓名字段（flowHisTaskList 返回 approverName） */
+  approverName?: string;
   collaborator?: any;
   permissionList?: any;
   skipType: string;

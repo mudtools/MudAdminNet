@@ -31,7 +31,7 @@ public sealed class GetSysUserPageQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
             .WhereIf(!string.IsNullOrEmpty(query.PhoneNumber), a => a.PhoneNumber!.Contains(query.PhoneNumber!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.CreateTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         var userIds = UserQueries.ParseIds(query.UserIds);
         if (userIds.Count > 0)
@@ -335,7 +335,7 @@ public sealed class GetSysUserExportQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(filter.Status), a => a.Status == filter.Status)
             .WhereIf(!string.IsNullOrEmpty(filter.PhoneNumber), a => a.PhoneNumber!.Contains(filter.PhoneNumber!))
             .WhereIf(filter.BeginTime.HasValue, a => a.CreateTime >= filter.BeginTime)
-            .WhereIf(filter.EndTime.HasValue, a => a.CreateTime <= filter.EndTime);
+            .WhereIf(filter.EndTime.HasValue, a => a.CreateTime < filter.EndTime);
 
         var userIds = UserQueries.ParseIds(filter.UserIds);
         if (userIds.Count > 0)

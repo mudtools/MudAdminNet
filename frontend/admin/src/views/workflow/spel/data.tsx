@@ -1,6 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { DictEnum } from '@/constants';
+import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
 
 export const columns: VxeGridProps['columns'] = [
@@ -18,7 +19,7 @@ export const columns: VxeGridProps['columns'] = [
     minWidth: 240,
     slots: {
       default: ({ row }) => {
-        if (true){
+        if (true) {
           const prefix = row.viewSpel.slice(0, row.viewSpel.indexOf('{') + 1);
           const componentName = row.viewSpel.slice(
             row.viewSpel.indexOf('{') + 1,
@@ -74,6 +75,7 @@ export const columns: VxeGridProps['columns'] = [
     width: 180,
     align: 'center',
     resizable: false,
+    formatter: dateCell,
   },
   {
     field: 'action',

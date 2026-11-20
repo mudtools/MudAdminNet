@@ -7,13 +7,13 @@ namespace RuoYi.Domain.System;
 /// 规则串（授权类型/访问路径/IP 白名单）在库中以逗号拼接存储，归一化规则收敛在本聚合静态方法内
 /// （源 SysClientServiceImpl 的 resolveRuleValue/normalizeAccessPath/parseRuleList）。
 /// </summary>
-public class SysClient : LogicalDeleteEntity, IAggregateRoot
+public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>规则串分隔符（源 StringUtils.SEPARATOR）</summary>
     public const string RULE_SEPARATOR = ",";
 
     /// <summary>规则串输入分隔符（源 CLIENT_RULE_SEPARATOR_REGEX：逗号/分号/换行）</summary>
-    private static readonly Regex RuleSplitter = new(@"[,;\r\n]+", RegexOptions.Compiled);
+    private static readonly Regex RuleSplitter = GetRuleSplitter();
 
     /// <summary>通配访问路径</summary>
     public const string ACCESS_PATH_ALL = "/**";
@@ -218,6 +218,9 @@ public class SysClient : LogicalDeleteEntity, IAggregateRoot
         }
         return result;
     }
+
+    [GeneratedRegex(@"[,;\r\n]+", RegexOptions.Compiled)]
+    private static partial Regex GetRuleSplitter();
 }
 
 /// <summary>OSS对象存储表（sys_oss）</summary>

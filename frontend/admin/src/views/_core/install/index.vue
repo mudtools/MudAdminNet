@@ -21,6 +21,7 @@ import {
   verifyInstallTokenApi,
 } from '@/api/install';
 import { LOGIN_PATH } from '@/constants';
+import { invalidateInstallStatusCache } from '@/router/guard';
 import { Button, Checkbox, Input, InputPassword, RadioGroup } from 'antdv-next';
 
 defineOptions({ name: 'Install' });
@@ -101,6 +102,8 @@ const databaseTest = ref<InstallApiNs.InstallTestResult>();
 const redisTest = ref<InstallApiNs.InstallTestResult>();
 const testingDatabase = ref(false);
 const testingRedis = ref(false);
+// 连接配置来源：部署配置（appsettings.json / 环境变量）或向导手工填写
+const connectionSource = ref<'current' | 'manual'>('manual');
 const confirmed = ref(false);
 const executing = ref(false);
 const downloading = ref(false);
@@ -122,6 +125,25 @@ const managed = computed(() => status.value?.mode === 'managed');
 const installed = computed(() => status.value?.status === 'installed');
 const failed = computed(() => status.value?.status === 'failed');
 const installing = computed(() => status.value?.status === 'installing');
+const currentConfigAvailable = computed(
+  () => status.value?.currentConfigAvailable === true,
+);
+// 使用部署配置中的已有连接（无需重填密码，尤其适合运维手工配置连接串的场景）
+const useCurrentConfig = computed(
+  () =>
+    !managed.value &&
+    currentConfigAvailable.value &&
+    connectionSource.value === 'current',
+);
+// 连接字段只读：托管部署或直接复用部署配置
+const fieldsLocked = computed(() => managed.value || useCurrentConfig.value);
+const connectionSourceOptions: {
+  label: string;
+  value: 'current' | 'manual';
+}[] = [
+  { label: '使用部署配置中的连接（推荐）', value: 'current' },
+  { label: '在向导中手工填写', value: 'manual' },
+];
 
 // 切换数据库类型时同步默认端口；Oracle 必须提前建库，不允许自动创建
 watch(
@@ -146,7 +168,7 @@ const stepNames = ['数据库配置', '缓存配置', '管理员账号', '确认
 const activeStepHint = computed(() => stepNames[step.value] ?? '');
 
 const databaseSummary = computed(() => {
-  if (managed.value) {
+  if (fieldsLocked.value) {
     const connection = status.value?.currentConfig;
     const provider = (connection?.databaseProvider ||
       'mysql') as DatabaseProvider;
@@ -196,10 +218,10 @@ function redisPayload(): InstallApiNs.RedisConfig {
 
 const canNext = computed(() => {
   if (step.value === 0) {
-    return managed.value || databaseTest.value?.success === true;
+    return fieldsLocked.value || databaseTest.value?.success === true;
   }
   if (step.value === 1) {
-    return managed.value || redisTest.value?.success === true;
+    return fieldsLocked.value || redisTest.value?.success === true;
   }
   if (step.value === 2) {
     return !adminError.value;
@@ -257,7 +279,17 @@ function applyCurrentConnection(connection?: InstallApiNs.InstallConnection) {
 async function loadStatus(initial = false) {
   try {
     status.value = await getInstallStatusApi();
-    applyCurrentConnection(status.value.currentConfig);
+    // 部署配置中已有连接时默认直接复用，避免重新输入密码；手工模式下不做覆盖
+    if (
+      status.value.currentConfigAvailable &&
+      !managed.value &&
+      (initial || connectionSource.value === 'current')
+    ) {
+      connectionSource.value = 'current';
+    }
+    if (initial || fieldsLocked.value) {
+      applyCurrentConnection(status.value.currentConfig);
+    }
     if (status.value.status === 'installed') {
       stopPolling();
     } else if (status.value.status === 'installing') {
@@ -469,6 +501,8 @@ async function startInstall() {
         email: admin.email || undefined,
       },
       confirm: true,
+      // 复用部署配置时服务端直接读取 appsettings.json / 环境变量中的连接串
+      useCurrentConfig: fieldsLocked.value,
     });
     step.value = 3;
     startPolling();
@@ -491,6 +525,8 @@ async function download(kind: 'logs' | 'report') {
 }
 
 function goLogin() {
+  // 安装已完成，清空路由守卫里的安装状态缓存，避免旧状态把用户送回向导
+  invalidateInstallStatusCache();
   router.replace(LOGIN_PATH);
 }
 
@@ -584,6 +620,10 @@ onBeforeUnmount(stopPolling);
           <p class="restart-title">还需要重启服务</p>
           <p>{{ status?.restartHint }}</p>
         </div>
+        <div v-else-if="status?.restartHint" class="restart-box done">
+          <p class="restart-title">无需重启</p>
+          <p>{{ status?.restartHint }}</p>
+        </div>
 
         <div class="complete-actions">
           <Button type="primary" size="large" @click="goLogin">前往登录</Button>
@@ -621,7 +661,12 @@ onBeforeUnmount(stopPolling);
           <!-- 数据库 -->
           <div v-if="step === 0" class="form-grid">
             <div
-              v-if="failed && !database.password && !database.sqlitePath"
+              v-if="
+                failed &&
+                !fieldsLocked &&
+                !database.password &&
+                !database.sqlitePath
+              "
               class="managed-note"
             >
               上次安装未完成，已完成的步骤会自动跳过。出于安全考虑，请重新填写数据库与缓存密码后继续。
@@ -629,11 +674,31 @@ onBeforeUnmount(stopPolling);
             <div v-if="managed" class="managed-note">
               当前配置由部署环境管理，向导不会修改连接配置，仅用于展示与初始化。
             </div>
+            <template v-else-if="currentConfigAvailable">
+              <label class="span-2">
+                连接配置来源
+                <RadioGroup
+                  v-model:value="connectionSource"
+                  :options="connectionSourceOptions"
+                  button-style="solid"
+                  option-type="button"
+                />
+              </label>
+              <div v-if="useCurrentConfig" class="managed-note">
+                已检测到部署配置（appsettings.json
+                或环境变量）中的数据库与缓存连接，
+                无需重新填写密码。若数据库为空，安装将自动建表并写入基础数据；
+                现有表若全部属于本系统（服务启动时已自动同步）也会按缺失补齐。
+              </div>
+              <div v-else class="managed-note subtle-note">
+                手工填写时需输入完整的数据库与缓存密码；如需直接使用部署配置，请切换回“使用部署配置中的连接”。
+              </div>
+            </template>
             <label class="span-2">
               数据库类型
               <RadioGroup
                 v-model:value="database.provider"
-                :disabled="managed"
+                :disabled="fieldsLocked"
                 :options="providerOptions"
                 button-style="solid"
                 option-type="button"
@@ -644,7 +709,7 @@ onBeforeUnmount(stopPolling);
                 主机
                 <Input
                   v-model:value="database.host"
-                  :disabled="managed"
+                  :disabled="fieldsLocked"
                   size="large"
                 />
               </label>
@@ -652,7 +717,7 @@ onBeforeUnmount(stopPolling);
                 端口
                 <Input
                   v-model:value="database.port"
-                  :disabled="managed"
+                  :disabled="fieldsLocked"
                   size="large"
                   type="number"
                 />
@@ -665,7 +730,7 @@ onBeforeUnmount(stopPolling);
                 }}
                 <Input
                   v-model:value="database.database"
-                  :disabled="managed"
+                  :disabled="fieldsLocked"
                   size="large"
                 />
               </label>
@@ -673,7 +738,7 @@ onBeforeUnmount(stopPolling);
                 用户名
                 <Input
                   v-model:value="database.userName"
-                  :disabled="managed"
+                  :disabled="fieldsLocked"
                   size="large"
                 />
               </label>
@@ -681,7 +746,7 @@ onBeforeUnmount(stopPolling);
                 密码
                 <InputPassword
                   v-model:value="database.password"
-                  :disabled="managed"
+                  :disabled="fieldsLocked"
                   placeholder="数据库密码"
                   size="large"
                 />
@@ -692,7 +757,7 @@ onBeforeUnmount(stopPolling);
                 数据库文件路径
                 <Input
                   v-model:value="database.sqlitePath"
-                  :disabled="managed"
+                  :disabled="fieldsLocked"
                   placeholder="例如：D:/ruoyi-data/ruoyi.db"
                   size="large"
                 />
@@ -700,7 +765,7 @@ onBeforeUnmount(stopPolling);
             </template>
             <Checkbox
               v-model:checked="database.autoCreateDatabase"
-              :disabled="managed || database.provider === 'oracle'"
+              :disabled="fieldsLocked || database.provider === 'oracle'"
               class="span-2"
             >
               {{
@@ -712,7 +777,12 @@ onBeforeUnmount(stopPolling);
               }}
             </Checkbox>
 
-            <div class="span-2 test-row">
+            <div v-if="fieldsLocked" class="span-2 test-row">
+              <span class="advice">
+                直接使用部署配置中的连接；执行安装时会再次校验数据库与缓存可用性。
+              </span>
+            </div>
+            <div v-else class="span-2 test-row">
               <Button :loading="testingDatabase" @click="testDatabase"
                 >测试连接</Button
               >
@@ -743,11 +813,14 @@ onBeforeUnmount(stopPolling);
             <div v-if="managed" class="managed-note">
               当前配置由部署环境管理，向导不会修改连接配置。
             </div>
+            <div v-else-if="useCurrentConfig" class="managed-note">
+              缓存连接同样来自部署配置，执行安装时会自动校验连通性与认证。
+            </div>
             <label>
               主机
               <Input
                 v-model:value="redis.host"
-                :disabled="managed"
+                :disabled="fieldsLocked"
                 size="large"
               />
             </label>
@@ -755,7 +828,7 @@ onBeforeUnmount(stopPolling);
               端口
               <Input
                 v-model:value="redis.port"
-                :disabled="managed"
+                :disabled="fieldsLocked"
                 size="large"
                 type="number"
               />
@@ -764,7 +837,7 @@ onBeforeUnmount(stopPolling);
               密码
               <InputPassword
                 v-model:value="redis.password"
-                :disabled="managed"
+                :disabled="fieldsLocked"
                 placeholder="没有密码时留空"
                 size="large"
               />
@@ -773,13 +846,18 @@ onBeforeUnmount(stopPolling);
               数据库序号
               <Input
                 v-model:value="redis.database"
-                :disabled="managed"
+                :disabled="fieldsLocked"
                 size="large"
                 type="number"
               />
             </label>
 
-            <div class="span-2 test-row">
+            <div v-if="fieldsLocked" class="span-2 test-row">
+              <span class="advice">
+                直接使用部署配置中的缓存连接；执行安装时会再次校验。
+              </span>
+            </div>
+            <div v-else class="span-2 test-row">
               <Button :loading="testingRedis" @click="testRedis"
                 >测试连接</Button
               >
@@ -856,9 +934,11 @@ onBeforeUnmount(stopPolling);
                 <span>缓存</span>
                 <strong
                   >{{
-                    managed ? status?.currentConfig?.redisHost : redis.host
+                    fieldsLocked
+                      ? status?.currentConfig?.redisHost
+                      : redis.host
                   }}:{{
-                    managed ? status?.currentConfig?.redisPort : redis.port
+                    fieldsLocked ? status?.currentConfig?.redisPort : redis.port
                   }}</strong
                 >
               </div>
@@ -869,6 +949,14 @@ onBeforeUnmount(stopPolling);
               <div>
                 <span>部署形态</span>
                 <strong>{{ managed ? '容器/托管部署' : '单机部署' }}</strong>
+              </div>
+              <div>
+                <span>连接配置来源</span>
+                <strong>{{
+                  fieldsLocked
+                    ? '部署配置（appsettings.json / 环境变量）'
+                    : '向导填写'
+                }}</strong>
               </div>
             </div>
 
@@ -974,8 +1062,8 @@ onBeforeUnmount(stopPolling);
 
 .install-shell {
   width: min(960px, 100%);
-  margin: 0 auto;
   padding: 36px 40px 28px;
+  margin: 0 auto;
   background: var(--card, #fff);
   border: 1px solid var(--border, #e5e7eb);
   border-radius: 20px;
@@ -996,8 +1084,8 @@ onBeforeUnmount(stopPolling);
   font-size: 13px;
   font-weight: 600;
   color: var(--primary, #2563eb);
-  letter-spacing: 0.14em;
   text-transform: uppercase;
+  letter-spacing: 0.14em;
 }
 
 .install-title {
@@ -1038,8 +1126,8 @@ onBeforeUnmount(stopPolling);
 
 .install-loading {
   padding: 80px 0;
-  text-align: center;
   color: var(--muted-foreground, #64748b);
+  text-align: center;
 }
 
 .token-gate {
@@ -1076,6 +1164,7 @@ onBeforeUnmount(stopPolling);
 
 .complete-icon {
   display: grid;
+  place-items: center;
   width: 64px;
   height: 64px;
   margin: 0 auto 18px;
@@ -1083,7 +1172,6 @@ onBeforeUnmount(stopPolling);
   color: #fff;
   background: #16a34a;
   border-radius: 50%;
-  place-items: center;
 }
 
 .complete-panel h2 {
@@ -1097,8 +1185,8 @@ onBeforeUnmount(stopPolling);
 
 .restart-box {
   max-width: 560px;
-  margin: 24px auto;
   padding: 16px 20px;
+  margin: 24px auto;
   text-align: left;
   background: #fff7ed;
   border: 1px solid #fdba74;
@@ -1109,6 +1197,15 @@ onBeforeUnmount(stopPolling);
   margin: 0 0 6px;
   font-weight: 600;
   color: #c2410c;
+}
+
+.restart-box.done {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.restart-box.done .restart-title {
+  color: #15803d;
 }
 
 .complete-actions {
@@ -1158,13 +1255,13 @@ onBeforeUnmount(stopPolling);
 
 .step-index {
   display: grid;
+  place-items: center;
   width: 26px;
   height: 26px;
   font-size: 12px;
   font-weight: 700;
   background: rgb(100 116 139 / 12%);
   border-radius: 50%;
-  place-items: center;
 }
 
 .step-item.active .step-index {
@@ -1245,10 +1342,17 @@ onBeforeUnmount(stopPolling);
   grid-column: span 2;
   padding: 12px 16px;
   font-size: 13px;
+  line-height: 1.7;
   color: #92400e;
   background: #fffbeb;
   border: 1px solid #fcd34d;
   border-radius: 10px;
+}
+
+.managed-note.subtle-note {
+  color: var(--muted-foreground, #64748b);
+  background: rgb(100 116 139 / 6%);
+  border-color: var(--border, #e5e7eb);
 }
 
 .execute-panel {

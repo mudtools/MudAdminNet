@@ -42,9 +42,19 @@ public static class SchedulingExtensions
         }
 
         // 3) 自研语义组件
+        // 实例注册表：静态分片的实例全集来源。Redis = 多实例心跳（生产）；Single = 单机固定自身。
+        // 管理端（ManageOnly）不参与分片，故不注册心跳，避免与执行端抢占同一 instanceId。
+        if (!options.ManageOnly
+            && string.Equals(options.InstanceRegistry, "Redis", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IInstanceRegistry, RedisInstanceRegistry>();
+            services.AddHostedService<SchedulingInstanceHeartbeat>();
+        }
+        else
+        {
+            services.AddSingleton<IInstanceRegistry>(_ => new SingleInstanceRegistry(options.InstanceId));
+        }
         services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
-        services.AddSingleton<IInstanceRegistry>(
-            _ => new SingleInstanceRegistry(options.InstanceId));
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
 
         // 3.1) 广播路由：开发默认 InProcess（单机直发）；生产配置 Scheduling:Broadcast:Transport=RabbitMQ 启用

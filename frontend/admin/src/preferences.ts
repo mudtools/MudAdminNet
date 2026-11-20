@@ -83,6 +83,6 @@ export const overridesPreferences = defineOverridesPreferences({
   logo: {
     enable: true,
     // iconify twemoji:cowboy-hat-face
-    source: `${import.meta.env.VITE_BASE?.replace(/\/$/, '')}/cow-boy.svg`,
+    source: `${import.meta.env.VITE_BASE?.replace(/\/$/, '')}/mud.svg`,
   },
 });

@@ -107,7 +107,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
         }
         if (filter.EndTime is { } endTime)
         {
-            select = select.Where((t, d, i, biz) => t.CreateTime <= endTime);
+            select = select.Where((t, d, i, biz) => t.CreateTime < endTime);
         }
         return select;
     }
@@ -208,7 +208,7 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
         }
         if (filter.EndTime is { } endTime)
         {
-            select = select.Where((a, i, d, biz) => a.CreateTime <= endTime);
+            select = select.Where((a, i, d, biz) => a.CreateTime < endTime);
         }
         if (!string.IsNullOrWhiteSpace(filter.Category) && long.TryParse(filter.Category, out var categoryId))
         {
@@ -318,7 +318,7 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
         }
         if (filter.EndTime is { } endTime)
         {
-            select = select.Where((a, b, c, d, biz) => a.CreateTime <= endTime);
+            select = select.Where((a, b, c, d, biz) => a.CreateTime < endTime);
         }
         if (filter.InstanceId is { } instanceId)
         {

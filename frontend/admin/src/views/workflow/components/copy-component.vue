@@ -2,8 +2,6 @@
 <script setup lang="ts">
 import type { User } from '@/api/system/user/model';
 
-import type { PropType } from 'vue';
-
 import { computed } from 'vue';
 
 import { useVbenModal, VbenAvatar } from '@/components';
@@ -36,31 +34,29 @@ const [UserSelectModal, modalApi] = useVbenModal({
   connectedComponent: userSelectModal,
 });
 
-const userListModel = defineModel('userList', {
-  type: Array as PropType<User[]>,
-  default: () => [],
-});
+const userListModel = defineModel<User[]>('userList');
 
 function handleOpen() {
-  modalApi.setData({ userList: userListModel.value });
+  modalApi.setData({ userList: userListModel.value ?? [] });
   modalApi.open();
 }
 
 function handleFinish(userList: User[]) {
   // 清空 直接赋值[]会丢失响应性
-  userListModel.value.splice(0);
-  userListModel.value.push(...userList);
+  const list = userListModel.value ?? [];
+  list.splice(0);
+  list.push(...userList);
   emit('finish', userList);
 }
 
 const displayedList = computed(() => {
-  return userListModel.value.slice(0, props.ellipseNumber);
+  return (userListModel.value ?? []).slice(0, props.ellipseNumber);
 });
 </script>
 
 <template>
   <div class="flex items-center gap-2">
-    <AvatarGroup v-if="userListModel.length > 0">
+    <AvatarGroup v-if="(userListModel ?? []).length > 0">
       <Tooltip
         v-for="user in displayedList"
         :key="user.userId"
@@ -76,14 +72,14 @@ const displayedList = computed(() => {
         </div>
       </Tooltip>
       <Tooltip
-        :title="`等${userListModel.length - props.ellipseNumber}人`"
+        :title="`等${(userListModel ?? []).length - props.ellipseNumber}人`"
         placement="top"
       >
         <Avatar
-          v-if="userListModel.length > ellipseNumber"
+          v-if="(userListModel ?? []).length > ellipseNumber"
           class="flex size-[36px] cursor-pointer items-center justify-center rounded-full border bg-[gray] text-white"
         >
-          +{{ userListModel.length - props.ellipseNumber }}
+          +{{ (userListModel ?? []).length - props.ellipseNumber }}
         </Avatar>
       </Tooltip>
     </AvatarGroup>

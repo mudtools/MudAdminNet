@@ -5,19 +5,20 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 
 ## 技术栈
 
-| 领域 | 选型 |
-|---|---|
-| 语言/运行时 | C# / .NET 10（file-scoped namespace、`sealed record`、主构造函数） |
-| ORM | FreeSql 3.5.311（显式实体映射，禁止隐式建表/命名转换） |
-| CQRS/事件 | Mediator 3.0.2（源生成器自动发现 Handler） |
-| 缓存/分布式 | Redis（SE.Redis）单一连接复用 + HybridCache 二级缓存 |
-| 认证 | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希） |
-| 调度 | Quartz.NET（Api 管理端 / JobWorker 执行端双宿主） |
-| 推送 | SSE + Redis Pub/Sub（跨节点广播） |
-| 集成 | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库） |
-| 校验 | FluentValidation（用例级管道） |
-| 网关 | YARP 绞杀者分流（渐进迁移 Java 存量） |
-| 日志 | Serilog |
+| 领域        | 选型                                                                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 语言/运行时 | C# / .NET 10（file-scoped namespace、`sealed record`、主构造函数）                                                                                       |
+| ORM         | FreeSql 3.5.311（显式实体映射，禁止隐式建表/命名转换）                                                                                                   |
+| CQRS/事件   | Mediator 3.0.2（源生成器自动发现 Handler）                                                                                                               |
+| 缓存/分布式 | Redis（SE.Redis）单一连接复用 + HybridCache 二级缓存                                                                                                     |
+| 认证        | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希）                                                                                                 |
+| 调度        | Quartz.NET（Api 管理端 / JobWorker 执行端双宿主）                                                                                                        |
+| 推送        | SSE + Redis Pub/Sub（跨节点广播）                                                                                                                        |
+| 集成        | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库）                                                                                                    |
+| 校验        | FluentValidation（用例级管道）                                                                                                                           |
+| 网关        | YARP 绞杀者分流（渐进迁移 Java 存量）                                                                                                                    |
+| AI          | Microsoft Agent Framework（本地源码 `MafRepoRoot`：Agent + Workflows）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2（服务端/客户端）+ OpenAI 兼容端点 |
+| 日志        | Serilog                                                                                                                                                  |
 
 ## 解决方案结构
 
@@ -54,16 +55,17 @@ RuoYi.Net.slnx
    RuoYi.Api / JobWorker（宿主）  +  RuoYi.Modules.*（纵向切片，宿主直接引用）
 ```
 
-| 程序集 | 定位 | 禁止 |
-|---|---|---|
-| SharedKernel | 领域原语、标记特性、异常、Options | 任何 RuoYi.* 业务引用、ASP.NET Core、ORM |
-| Api.Contracts | 端口与 DTO 的契约层 | ORM/Redis/ASP.NET Core、RuoYi.Domain |
-| Domain | 系统聚合，持有业务不变量 | 上层、Contracts、端口、ORM、`System.Data` |
-| Application | 用例（Command/Query/Handler/Validators）+ Behaviors | ORM、Redis、ASP.NET Core、Infrastructure |
-| Infrastructure | Contracts/Application 端口的适配实现 | MVC/Builder、RuoYi.Api |
-| RuoYi.Modules.* | 完整纵向切片模块 | RuoYi.Domain/Application、宿主命名空间、其他模块 |
+| 程序集           | 定位                                                | 禁止                                             |
+| ---------------- | --------------------------------------------------- | ------------------------------------------------ |
+| SharedKernel     | 领域原语、标记特性、异常、Options                   | 任何 RuoYi.\* 业务引用、ASP.NET Core、ORM        |
+| Api.Contracts    | 端口与 DTO 的契约层                                 | ORM/Redis/ASP.NET Core、RuoYi.Domain             |
+| Domain           | 系统聚合，持有业务不变量                            | 上层、Contracts、端口、ORM、`System.Data`        |
+| Application      | 用例（Command/Query/Handler/Validators）+ Behaviors | ORM、Redis、ASP.NET Core、Infrastructure         |
+| Infrastructure   | Contracts/Application 端口的适配实现                | MVC/Builder、RuoYi.Api                           |
+| RuoYi.Modules.\* | 完整纵向切片模块                                    | RuoYi.Domain/Application、宿主命名空间、其他模块 |
 
 要点：
+
 - 核心程序集（除宿主）禁止引用任何 `RuoYi.Modules.*`；宿主是唯一组合根，必须直接引用模块（Mediator 源生成器不扫描传递引用）。
 - 模块间通信只允许经 Contracts 集成事件（Mediator INotification）：**禁止跨模块直接引用、禁止直写他模块表**。
 - 宿主边界判定用专属命名空间（`Api.Controllers/Filters/Middleware`），避免 `RuoYi.Api` 前缀误命中 Contracts。
@@ -71,6 +73,7 @@ RuoYi.Net.slnx
 ## 核心架构模式
 
 ### CQRS（Mediator，Scoped 生命周期）
+
 - 写：`Application/{模块}/XxxCommands.cs` 定义 `sealed record` Command + Handler，Handler **只依赖端口**；
   需要事务的写命令必须标 `ITransactionalCommand`（Contracts/Commands），否则事务管道忽略。
 - 读：Query 定义在 Application，**`IQueryHandler` 实现必须在 Infrastructure/ReadModels 或模块 ReadModels**（FreeSql ISelect → DTO 直出）；
@@ -79,6 +82,7 @@ RuoYi.Net.slnx
 - 展示/缓存回填类只读路径用 `ISysXxxReader`（Application 定义端口、ReadModels 实现）；写仓储只做聚合加载/保存。
 
 ### DDD
+
 - 聚合 `: LogicalDeleteEntity/AuditableEntity, IAggregateRoot`；不变量写在工厂/领域行为（抛 `DomainException` → 601），
   Handler 禁止逐字段装配实体；属性 setter 仅为 ORM 映射存在。
 - 领域事件 `record XxxEvent : DomainEvent`，**必须存在消费者**（系统事件在 Infrastructure/Notifications，模块事件在模块内）；宿主通过 `NotificationPublisherType = IdempotentNotificationPublisher` 统一做 Inbox 幂等。消费者内部直接 `IPublisher.Publish` 复用外层事务与去重，不再单独包装；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并自行保证幂等。
@@ -88,6 +92,7 @@ RuoYi.Net.slnx
 - 值对象仅在存在真实不变量时引入，禁止为演示造 VO。
 
 ### 端口与适配器
+
 - 跨多模块/层消费的端口放 Contracts：Caching、Context（ICurrentUser/IClientInfo）、Auth、Security（密码/数据权限）、
   Persistence（IUnitOfWork）、Excel、Notifications、Push、Translation、Scheduling 编写抽象。
 - 仅内部使用的接缝留 Infrastructure（如 EncryptorManager、ILoginUserBuilder）。
@@ -95,6 +100,7 @@ RuoYi.Net.slnx
   用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `RuoYi.Domain` 的系统聚合。
 
 ### 事务
+
 - 唯一开关：`TransactionPipelineBehavior`（仅 `ITransactionalCommand`）→ `IUnitOfWork`（FreeSqlUnitOfWork）→ Scoped `UnitOfWorkManager`。
 - 仓储/读侧注入 Scoped `IFreeSql`（UnitOfWorkManager.Orm 代理），按调用自动加入当前事务（async 安全、读己之写）。
 - 仓储写成功后调用 `AggregateEvents.MarkSaved(entity)` 登记聚合（环境注册表），**仓储不得构造注入 `IUnitOfWork`**（ArchTests 门禁）。
@@ -103,19 +109,26 @@ RuoYi.Net.slnx
 
 ## 请求处理管道（RuoYi.Api）
 
-中间件顺序（`Program.cs`）：异常处理 → Serilog 请求日志 → `UseRouting()`（显式提前）→ **`UseApiCrypto()`**（认证前）→
-OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复提交 → 操作日志 → 控制器。
+中间件顺序（`Program.cs`，与 docs §3.4 对齐）：异常处理 → HTTPS 跳转（`Web:HttpsRedirection` 开关）→ 响应压缩 →
+CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提前）→ **`UseApiCrypto()`**（认证前）→ XSS →
+请求本地化 → OSS 静态文件 → 认证 → clientid 校验 → 授权 → 当前用户作用域 → 端点限流（`[RateLimit]`）→
+防重复提交 → 操作日志 → 控制器。
 
 - MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` + `TranslationResultFilter`；
   授权/中间件阶段的兜底统一由 `GlobalExceptionHandler` 输出 R 错误体。
 - **授权过滤器内禁止抛异常**，必须走 `context.Result = ObjectResult(R.Fail(...))`。
 - Controller 一律显式返回 `R<T>`（文件下载、SSE 端点豁免）；未登录响应约定 HTTP 200 + `{"code":401,...}`。
-- 全局 JSON：camelCase、忽略 null、long→string、`yyyy-MM-dd HH:mm:ss`、`[Sensitive]` 脱敏；
+- 全局 JSON：camelCase、忽略 null、long→string、时间 ISO 8601（时刻带 `Z`/偏移、日历日期无偏移）、`[Sensitive]` 脱敏；
   `[Translation]` 由过滤器写响应前批量回填（按类型键分组一次调用，N+1 消除，失败仅记日志）；序列化回调内禁止访问数据库。
+- OpenAPI：全量 `v1` 文档 + 5 分组（`RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
+  新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
+- 可观测：`AddRuoYiObservability`（Infrastructure，双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与
+  ASP.NET Core/HTTP/Runtime 埋点；配置节 `Observability` 控制开关与服务名，默认只采集不导出。
 
 ## 横切关注点
 
 ### 认证与会话
+
 - JWT（JwtBearer）+ Redis 会话双重校验：`OnTokenValidated` 加载会话并写 `CurrentUserAmbient`（AsyncLocal 契约层），
   `CurrentUserScopeMiddleware` 请求结束清理；业务代码注入 `ICurrentUser`。
 - `ITokenService` 只签发；refresh 单次使用 + 兑换轮换；`RevokeAsync` 同时清会话与 refresh（登出唯一入口）。
@@ -123,28 +136,36 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
 - 第三方登录 `ISocialAuthProvider`（Infrastructure/Social）：OAuth2 声明式平台目录 + 通用标准流程兜底，配置节 `JustAuth`。
 
 ### 数据权限、审计与操作日志
+
 - 写操作（Update/Delete）必须叠加 `ApplyDataPermissionAsync`，不可见行等价于不存在（防 IDOR）。
 - 审计字段、雪花主键、del_flag 由全局 AOP/过滤器处理；Version 由仓储 CAS 维护。
 - 超管判定唯一来源 `LoginUser.IsSuperAdmin`。
 
 ### 持久化
+
 - 实体映射显式声明：系统在 `Persistence/EntityMappings/EntityMappings.{模块}.cs`（partial 块），模块实现 `IEntityMappingContributor`；
   `ConfigureEntityMappings` 启动时统一 Validate（表/列/主键齐全），漏配即失败。`UseAutoSyncStructure(true)`：表/列/索引由映射经各数据库 Provider 自动同步。
 - 模块表必须含基类审计列全集；分页排序必须经 `OrderByMapper` 白名单校验，禁止前端字符串直接当列名。
+- 读写分离：`FreeSql:SlaveEnabled=true` 且配置 `SlaveConnectionString` 时，仅**可接受复制延迟**的读模型
+  （操作日志/登录日志等）注入 `ReadOnlyDatabase`——无事务走从库、事务中自动回退主库（读己之写）；
+  权限、会话、写前校验等必须继续注入默认 `IFreeSql`（主库），不得为"减轻主库压力"滥用从库。
 
 ### 调度（Quartz）
+
 - `AddRuoYiScheduling(config, executorAssemblies)`：Api 为管理端（ManageOnly，只注册执行器元数据），
   JobWorker 为执行端；RAMJobStore 默认 / AdoJobStore 按配置切换，`Scheduling:Broadcast` 可切 RabbitMQ 跨实例广播。
 - 模块 Job：继承 `RuoYiJob`（Infrastructure）+ `[JobExecutor]`（Contracts）+ 注入 Contracts 语义接口
   （重试/广播/实例注册表/MapReduce）；执行器注册表自动注册 Job 到 DI，模块不需要重复注册。
 
 ### 推送与站内消息
+
 - 契约在 `Contracts/Push`：`IPushSessionManager`（SSE 会话与主题发布）、`IMessageService`（跨模块发消息唯一入口，**禁止直写 sys_message 表**）。
 - 实现分层：Infrastructure `RedisPubSub`（主题总线）→ `SysMessageService`（落库 + 回填 MessageId + 广播）→
   Api `SseSessionManager`（宿主持有 SSE 会话，端点 `/resource/message`，token 走 Query）；`NullPushSessionManager` 兜底非 Web 宿主。
 - 会话语义：按 (userId, token) 登记；同 token 重连踢旧连接；主题 `global:message` 跨节点广播，UserIds 为空即全员。
 
 ### 集成能力（IP 归属地 / MQTT）
+
 - IP 归属地：`IIpLocationService`（Infrastructure/Integration/IpLocation）移植源 `AddressUtils` + `RegionUtils`（内网/非法分类、
   xdb 查询、`0` 占位替换）；xdb 与源端同源（`RuoYi.Api/ip2region_v4.xdb`，随输出目录发布），缺失/损坏只降级"未知"。
   配置节 `Ip2Region`；`LoginUserBuilder` 回填 `Ipaddr/LoginLocation/Browser/Os`，登录/操作日志消费者在 location 为空时按 IP 兜底。
@@ -152,6 +173,7 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
   按配置节 `Mqtt` 维护，**默认 Enabled=false**，断线自动重连；禁止业务侧自行 new 客户端。
 
 ### API 接口加解密
+
 - `[ApiEncrypt]`（SharedKernel.Web 纯 BCL 标记），悬挂在 `UseApiCrypto()` 中间件上，判定依赖 `GetEndpoint()`（故路由必须显式提前）。
 - 请求解密：PUT/POST 携带密钥头（`encrypt-key`）即触发（与是否标注无关）——RSA 传 AES 密钥，AES-ECB/PKCS7 解密请求体；
   标注端点缺头 → HTTP 200 + `{"code":403}`；响应加密由 `[ApiEncrypt(Response=true)]` 启用。配置节 `ApiDecrypt`，开发密钥开箱兼容 plus-ui。
@@ -173,15 +195,28 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
 ## 常用命令
 
 ```powershell
+./tools/gate.ps1 -UseMafNuGet              # 一条命令：构建 + Arch/Contract/Unit/Demo/Workflow + 离线集成（CI 同款）
 dotnet build RuoYi.Net.slnx
 dotnet test tests/RuoYi.ArchTests          # 架构门禁，改动收尾必须全绿
+dotnet test tests/RuoYi.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文 + 权限目录（允许新增、禁止变更）
 dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
 dotnet test tests/RuoYi.Modules.Workflow.Tests
-# 离线集成测试（不连库/Docker）：
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests"
+./tools/contract-gate.ps1                 # 契约门禁 + 架构守护（-UpdateBaseline 重写基线，审查后提交）
+./tools/permission-diff.ps1 -Strict       # 197 权限点：Java @SaCheckPermission vs .NET 基线（demo 模块独立对账）
+./tools/hutool-inventory.ps1 -Check       # hutool 逐文件清单：与 Java 源端同步（-Update 重写并审查 diff）
+./tools/cutover-drill.ps1 -Modules /system -Target DotNet -DryRun   # 切流演练（docs/cutover-runbook.md）
+# 离线集成测试：直接跑 gate.ps1 的离线子集（S3/Redis 用例按环境变量自动跳过）
 
-dotnet run --project src/RuoYi.Api          # http://localhost:5082
+# S3 实端点回归（M0 WP0.6）：MinIO/对象存储可达时用环境变量提供，密钥不得写入仓库
+$env:RUOYI_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:RUOYI_TEST_S3_BUCKET='hdexam'
+$env:RUOYI_TEST_S3_ACCESS_KEY='<ak>'; $env:RUOYI_TEST_S3_SECRET_KEY='<sk>'
+dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~OssS3EndpointTests"
+
+# 负载基线（M2 WP2.9）：同一参数可分别指向 Java 与 .NET，比较 RPS/P95
+dotnet run --project tools/LoadSmoke -- --base http://127.0.0.1:5000 --path "/system/user/list?pageNum=1&pageSize=10" --concurrency 16 --seconds 15
+
+dotnet run --project src/RuoYi.Api          # http://localhost:5000
 dotnet run --project workers/RuoYi.JobWorker
 ```
 
@@ -190,9 +225,25 @@ dotnet run --project workers/RuoYi.JobWorker
 按序阅读，冲突时取后者细则：`dotnet10-migration-plan.md`（迁移总纲）→ `layering-refactor-plan.md`（分层）→
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
+切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
+AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 
 ## 工程约定
 
+- **时间与时钟**（`docs/datetime-utc-remediation-plan.md`）：
+  - 业务代码禁止 `DateTime.Now` / `DateTime.Today` / `DateTimeOffset.Now`（ArchTests 门禁扫描源码），统一注入 BCL `TimeProvider`；
+    领域方法不取当前时间，由调用方传入 `nowUtc`。
+  - 持久化基准为 UTC：`UtcAop` 写前归一、读后标 `Kind=Utc`（含 DTO 投影）。
+  - 日历日期（如请假起止日）必须给实体 **和读模型 DTO** 属性标注 `[CalendarDate]`，保持浮空、不参与时区换算。
+  - 接口时间统一 ISO 8601：时刻带 `Z`/偏移，日历日期无偏移；Excel 单元格按 `Display:TimeZone` 展示。
+  - 查询区间统一半开 `[beginTime, endTime)`，用 `QueryDateRange` 解析，纯日期上界自动 +1 天。
+
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
-- 交付门槛：改动收尾必须四套门禁全绿（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests）。
+- 密钥治理：非 Development 环境由 `SecretGovernance` 启动守卫拦截示例密钥/口令（JWT/Redis/DB/加密口令、1024 位 RSA），
+  生产密钥走环境变量/user-secrets；离线演示才用 `Security:AllowInsecureSecrets=true`。
+- AI 依赖 MAF 本地源码：`Directory.Build.props` 的 `MafRepoRoot` 默认指向 `..\..\..\agent-framework\dotnet\`，
+  可用 `-p:MafRepoRoot=<path>` 覆盖；无源码环境用 `-p:UseMafNuGet=true` 切 NuGet 1.25.0；
+  仓库缺失且未切 NuGet 会直接构建失败（不静默降级），细节见 `../docs/ai-maf-integration.md`。
+- 交付门槛：改动收尾必须五套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），
+  工作流改动另跑 `Modules.Workflow.Tests`。

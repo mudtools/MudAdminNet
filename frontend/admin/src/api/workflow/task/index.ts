@@ -1,6 +1,7 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type {
+  ButtonWithPermission,
   CompleteTaskReqData,
   NextNodeInfo,
   StartWorkFlowReqData,
@@ -91,7 +92,22 @@ export function pageByTaskCopy(params?: PageQuery) {
  * @returns info
  */
 export function getTaskByTaskId(taskId: string) {
-  return alovaInstance.get<TaskInfo>(`/workflow/task/getTask/${taskId}`);
+  return alovaInstance.get<TaskInfo>(`/workflow/task/getTask/${taskId}`, {
+    // .NET 端 buttonList 为权限码字符串数组，归一化为前端 {code, show} 结构
+    transform: (data) => {
+      const info = data as TaskInfo;
+      const list = info.buttonList as
+        (ButtonWithPermission | string)[] | undefined;
+      if (Array.isArray(list)) {
+        info.buttonList = list.map((item) =>
+          typeof item === 'string'
+            ? { code: item, show: true, value: null }
+            : item,
+        );
+      }
+      return info;
+    },
+  });
 }
 
 /**

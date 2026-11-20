@@ -1,5 +1,5 @@
 // 鉴权授权加固在线冒烟（SQLite + 本地 Redis）：对应 auth-hardening-plan §8 判据 1/2/3/5/6
-const BASE = 'http://127.0.0.1:5082';
+const BASE = 'http://127.0.0.1:5000';
 const CID = 'e5cd7e4891bf95d1d19206ce24a7b32e';
 const results = [];
 const check = (name, ok, detail = '') => {

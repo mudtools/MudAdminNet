@@ -42,7 +42,7 @@ public sealed class GetSysMessageBoxQueryHandler(IFreeSql fsql, ICurrentUser cur
     private async Task<List<SysMessageVo>> SelectAsync(string category, long userId, CancellationToken ct)
     {
         var userText = userId.ToString();
-        var cutoff = DateTime.Now.AddDays(-BoxDays);
+        var cutoff = DateTime.UtcNow.AddDays(-BoxDays);
         var commaUser = "," + userText;
 
         var rows = await fsql.Select<SysMessage>()

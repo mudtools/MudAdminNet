@@ -1,41 +1,97 @@
-<!-- 流程图预览组件 -->
-
+<!-- 流程图预览：MIMIC 竖向列表 / CLASSICS 只读画布（经典画布按需加载） -->
 <script setup lang="ts">
-import { useAppConfig } from '@/hooks';
-import { useAccessStore } from '@/stores';
-import { motion } from 'motion-v';
-import { stringify } from 'qs';
+import type { DefJson } from '@/api/workflow/designer/model';
 
-import { useWarmflowIframe } from './hook';
+import type { PreviewRuntime } from './designer/mimic/composables/use-preview-model';
+import type { FlowDocument } from './designer/mimic/model/types';
+
+import { defineAsyncComponent, ref, watch } from 'vue';
+
+import { queryFlowChart } from '@/api/workflow/designer';
+import { flowInfo } from '@/api/workflow/instance';
+import { Alert, Spin } from 'antdv-next';
+import { motion } from 'motion-v';
+
+import { buildPreviewRuntime } from './designer/mimic/composables/use-preview-model';
+import { FlowParseError, parseDefinition } from './designer/mimic/model/parse';
+import FlowPreviewList from './designer/mimic/preview/FlowPreviewList.vue';
 
 defineOptions({ name: 'FlowPreview' });
 
-const props = defineProps<Props>();
-
-interface Props {
-  /**
-   * 流程实例ID
-   */
+const props = defineProps<{
+  /** 业务ID，用于运行态历史 */
+  businessId?: string;
+  /** 流程实例ID */
   instanceId: string;
+}>();
+
+const ClassicFlowPreview = defineAsyncComponent(
+  () => import('./designer/classic/ClassicFlowPreview.vue'),
+);
+
+const loading = ref(true);
+const mode = ref<'classic' | 'empty' | 'mimic'>('empty');
+const parseError = ref('');
+const defJson = ref<DefJson | null>(null);
+const mimicDocument = ref<FlowDocument | null>(null);
+const mimicRuntime = ref<PreviewRuntime>();
+
+async function loadMimic(data: DefJson) {
+  try {
+    const document = parseDefinition(data);
+    let history: any[] = [];
+    if (props.businessId) {
+      try {
+        const info = await flowInfo(props.businessId);
+        history = info.list ?? [];
+      } catch {
+        history = [];
+      }
+    }
+    mimicDocument.value = document;
+    mimicRuntime.value = buildPreviewRuntime(data, history);
+    mode.value = 'mimic';
+  } catch (error) {
+    mode.value = 'mimic';
+    parseError.value =
+      error instanceof FlowParseError
+        ? error.issues
+            .map((issue) =>
+              issue.nodeCode
+                ? `${issue.message}（${issue.nodeCode}）`
+                : issue.message,
+            )
+            .join('；')
+        : ((error as { message?: string })?.message ?? '流程结构解析失败');
+  }
 }
 
-const { clientId } = useAppConfig(import.meta.env, import.meta.env.PROD);
+async function load() {
+  loading.value = true;
+  parseError.value = '';
+  mode.value = 'empty';
+  mimicDocument.value = null;
+  mimicRuntime.value = undefined;
+  try {
+    const data = await queryFlowChart(props.instanceId);
+    defJson.value = data ?? null;
+    if (!data) {
+      return;
+    }
+    if ((data.modelValue ?? '').toUpperCase() === 'MIMIC') {
+      await loadMimic(data);
+      return;
+    }
+    mode.value = 'classic';
+  } catch {
+    mode.value = 'empty';
+  } finally {
+    loading.value = false;
+  }
+}
 
-const accessStore = useAccessStore();
-const params = {
-  Authorization: `Bearer ${accessStore.accessToken}`,
-  id: props.instanceId,
-  clientid: clientId,
-  type: 'FlowChart',
-};
-
-/**
- * iframe地址
- * 后端地址 + 固定flow地址拼接
- */
-const url = `${import.meta.env.VITE_GLOB_API_URL}/warm-flow-ui/index.html?${stringify(params)}`;
-
-const { iframeRef } = useWarmflowIframe();
+load();
+watch(() => props.instanceId, load);
 </script>
 
 <template>
@@ -44,10 +100,35 @@ const { iframeRef } = useWarmflowIframe();
     :animate="{ opacity: 1 }"
     :transition="{ duration: 0.5 }"
   >
-    <iframe
-      ref="iframeRef"
-      :src="url"
-      class="h-[600px] w-full rounded-[6px] border"
-    ></iframe>
+    <div v-if="loading" class="flex min-h-[120px] items-center justify-center">
+      <Spin />
+    </div>
+    <div
+      v-else-if="mode === 'mimic'"
+      class="bg-card border-border rounded-md border p-4"
+    >
+      <FlowPreviewList
+        v-if="mimicDocument"
+        :document="mimicDocument"
+        :runtime="mimicRuntime"
+      />
+      <Alert
+        v-else
+        type="error"
+        show-icon
+        message="流程结构不受支持"
+        :description="parseError"
+      />
+    </div>
+    <ClassicFlowPreview
+      v-else-if="mode === 'classic' && defJson"
+      :def="defJson"
+    />
+    <div
+      v-else
+      class="text-muted-foreground flex min-h-[120px] items-center justify-center text-sm opacity-60"
+    >
+      未加载到流程图数据
+    </div>
   </motion.div>
 </template>

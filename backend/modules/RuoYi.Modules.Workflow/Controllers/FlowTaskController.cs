@@ -4,12 +4,13 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
 /// 流程任务控制器（对应源 FlwTaskController 的查询端点；办理类写端点随引擎切片补齐）。
-/// beginTime/endTime 沿用源端 params[beginTime] 绑定。
+/// beginTime/endTime 沿用源端 params[beginTime] 绑定，按 ISO 8601 解析为半开区间 [begin, end)。
 /// </summary>
 [ApiController]
 [OperLog("流程任务")]
@@ -20,24 +21,22 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// <summary>我的待办（GET /workflow/task/pageByTaskWait）</summary>
     [HttpGet("pageByTaskWait")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByTaskWait([FromQuery] FlowTaskBo task,
-        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
-        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page, CancellationToken ct)
     {
-        task.BeginTime = beginTime;
-        task.EndTime = endTime;
+        ApplyDateRange(task, beginTime, endTime);
         return R.Ok(await mediator.Send(new GetFlowTaskWaitPageQuery(page, task, false), ct));
     }
 
     /// <summary>我的已办（GET /workflow/task/pageByTaskFinish）</summary>
     [HttpGet("pageByTaskFinish")]
     public async Task<R<PageResult<FlowHisTaskVo>>> PageByTaskFinish([FromQuery] FlowTaskBo task,
-        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
-        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page, CancellationToken ct)
     {
-        task.BeginTime = beginTime;
-        task.EndTime = endTime;
+        ApplyDateRange(task, beginTime, endTime);
         return R.Ok(await mediator.Send(new GetFlowTaskFinishPageQuery(page, task, false), ct));
     }
 
@@ -45,12 +44,11 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpGet("pageByAllTaskWait")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByAllTaskWait([FromQuery] FlowTaskBo task,
-        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
-        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page, CancellationToken ct)
     {
-        task.BeginTime = beginTime;
-        task.EndTime = endTime;
+        ApplyDateRange(task, beginTime, endTime);
         return R.Ok(await mediator.Send(new GetFlowTaskWaitPageQuery(page, task, true), ct));
     }
 
@@ -58,25 +56,36 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpGet("pageByAllTaskFinish")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<PageResult<FlowHisTaskVo>>> PageByAllTaskFinish([FromQuery] FlowTaskBo task,
-        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
-        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page, CancellationToken ct)
     {
-        task.BeginTime = beginTime;
-        task.EndTime = endTime;
+        ApplyDateRange(task, beginTime, endTime);
         return R.Ok(await mediator.Send(new GetFlowTaskFinishPageQuery(page, task, true), ct));
     }
 
     /// <summary>我的抄送（GET /workflow/task/pageByTaskCopy）</summary>
     [HttpGet("pageByTaskCopy")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByTaskCopy([FromQuery] FlowTaskBo task,
-        [FromQuery(Name = "params[beginTime]")] DateTime? beginTime,
-        [FromQuery(Name = "params[endTime]")] DateTime? endTime,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page, CancellationToken ct)
     {
-        task.BeginTime = beginTime;
-        task.EndTime = endTime;
+        ApplyDateRange(task, beginTime, endTime);
         return R.Ok(await mediator.Send(new GetFlowTaskCopyPageQuery(page, task), ct));
+    }
+
+    /// <summary>
+    /// 解析查询区间为 UTC 半开区间：纯日期上界自动 +1 天；带偏移按偏移归一，无偏移按 UTC。
+    /// </summary>
+    private static void ApplyDateRange(FlowTaskBo task, string? begin, string? end)
+    {
+        task.BeginTime = DateUtils.TryParseDateTime(begin) is { } beginValue
+            ? DateUtils.EnsureUtc(beginValue.Value)
+            : null;
+        task.EndTime = DateUtils.TryParseDateTime(end) is { } endValue
+            ? DateUtils.EnsureUtc(endValue.IsDateOnly ? endValue.Value.AddDays(1) : endValue.Value)
+            : null;
     }
 
     /// <summary>任务详情（GET /workflow/task/getTask/{taskId}）</summary>
@@ -136,6 +145,16 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [RequirePermission("workflow:task:edit")]
     public async Task<R<bool>> BackProcess([FromBody] FlowBackProcessBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new BackProcessCommand(body), ct));
+
+    /// <summary>
+    /// 拿回（POST /workflow/task/takeBack；本端新增）：
+    /// 按"已办"历史任务 id 撤回自己刚办结的任务，流程回到该节点重新待办。
+    /// </summary>
+    [HttpPost("takeBack")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
+    public async Task<R<bool>> TakeBack([FromBody] FlowTakeBackBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new TakeBackFlowTaskCommand(body), ct));
 
     /// <summary>批量改派（PUT /workflow/task/updateAssignee/{userId}）</summary>
     [HttpPut("updateAssignee/{userId}")]

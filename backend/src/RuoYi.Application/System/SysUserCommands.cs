@@ -1,10 +1,8 @@
-using RuoYi.Api.Contracts.Auth;
-using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Security;
-using RuoYi.Application.Behaviors;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
@@ -137,34 +135,34 @@ public sealed class AddSysUserCommandHandler(
     ICurrentUser currentUser)
     : ICommandHandler<AddSysUserCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddSysUserCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddSysUserCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, ct);
+        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
 
-        if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, null, ct))
+        if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, null, cancellationToken))
         {
             throw new ServiceException($"新增用户'{body.UserName}'失败，登录账号已存在");
         }
-        if (!string.IsNullOrEmpty(body.PhoneNumber) && await repository.ExistsByPhoneAsync(body.PhoneNumber!, null, ct))
+        if (!string.IsNullOrEmpty(body.PhoneNumber) && await repository.ExistsByPhoneAsync(body.PhoneNumber!, null, cancellationToken))
         {
             throw new ServiceException($"新增用户'{body.UserName}'失败，手机号码已存在");
         }
-        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, null, ct))
+        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, null, cancellationToken))
         {
             throw new ServiceException($"新增用户'{body.UserName}'失败，邮箱账号已存在");
         }
 
-        var roles = await SysUserGuards.FilterRolesAsync(roleRepository, null, body.RoleIds, ct);
-        var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, ct);
+        var roles = await SysUserGuards.FilterRolesAsync(roleRepository, null, body.RoleIds, cancellationToken);
+        var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, cancellationToken);
 
         var passwordHash = passwordVerifier.Hash(body.Password ?? string.Empty);
         var entity = SysUser.Create(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
             body.PhoneNumber, body.Gender, body.Avatar, passwordHash, body.Status, body.Remark);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
 
-        await repository.ReplacePostsAsync(entity.UserId, posts, ct);
-        await repository.ReplaceRolesAsync(entity.UserId, roles, ct);
+        await repository.ReplacePostsAsync(entity.UserId, posts, cancellationToken);
+        await repository.ReplaceRolesAsync(entity.UserId, roles, cancellationToken);
         return null;
     }
 }
@@ -182,7 +180,7 @@ public sealed class UpdateSysUserCommandHandler(
     IUserSessionManager sessionManager)
     : ICommandHandler<UpdateSysUserCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysUserCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysUserCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.UserId is not { } userId)
@@ -191,19 +189,19 @@ public sealed class UpdateSysUserCommandHandler(
         }
 
         SysUserGuards.EnsureAllowed(userId);
-        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, ct);
-        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, ct);
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, cancellationToken);
+        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
 
-        if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, userId, ct))
+        if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, userId, cancellationToken))
         {
             throw new ServiceException($"修改用户'{body.UserName}'失败，登录账号已存在");
         }
         if (!string.IsNullOrEmpty(body.PhoneNumber)
-            && await repository.ExistsByPhoneAsync(body.PhoneNumber!, userId, ct))
+            && await repository.ExistsByPhoneAsync(body.PhoneNumber!, userId, cancellationToken))
         {
             throw new ServiceException($"修改用户'{body.UserName}'失败，手机号码已存在");
         }
-        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, userId, ct))
+        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, userId, cancellationToken))
         {
             throw new ServiceException($"修改用户'{body.UserName}'失败，邮箱账号已存在");
         }
@@ -211,26 +209,26 @@ public sealed class UpdateSysUserCommandHandler(
         // 源 insertUserRole/insertUserPost 在集合为空时直接返回：未提交表示"不改动关联"
         if (body.RoleIds is not null)
         {
-            var roles = await SysUserGuards.FilterRolesAsync(roleRepository, userId, body.RoleIds, ct);
-            await repository.ReplaceRolesAsync(userId, roles, ct);
+            var roles = await SysUserGuards.FilterRolesAsync(roleRepository, userId, body.RoleIds, cancellationToken);
+            await repository.ReplaceRolesAsync(userId, roles, cancellationToken);
         }
         if (body.PostIds is not null)
         {
-            var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, ct);
-            await repository.ReplacePostsAsync(userId, posts, ct);
+            var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, cancellationToken);
+            await repository.ReplacePostsAsync(userId, posts, cancellationToken);
         }
 
-        var entity = await repository.GetAsync(userId, ct)
+        var entity = await repository.GetAsync(userId, cancellationToken)
                      ?? throw new ServiceException($"修改用户{body.UserName}信息失败");
         entity.UpdateDetails(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
             body.PhoneNumber, body.Gender, body.Avatar, body.Status, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException($"修改用户{body.UserName}信息失败");
         }
         // 部门/角色关联可能变更：即时刷新在线会话权限快照
-        await sessionManager.RefreshByUserAsync(userId, ct);
+        await sessionManager.RefreshByUserAsync(userId, cancellationToken);
         return null;
     }
 }
@@ -240,7 +238,7 @@ public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, I
     IUserSessionManager sessionManager)
     : ICommandHandler<DeleteSysUserCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysUserCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysUserCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length == 0)
         {
@@ -254,17 +252,17 @@ public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, I
         foreach (var userId in command.Ids)
         {
             SysUserGuards.EnsureAllowed(userId);
-            await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, ct);
+            await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, cancellationToken);
         }
 
-        await repository.DeleteLinksAsync(command.Ids, ct);
-        if (await repository.DeleteAsync(command.Ids, ct) < 1)
+        await repository.DeleteLinksAsync(command.Ids, cancellationToken);
+        if (await repository.DeleteAsync(command.Ids, cancellationToken) < 1)
         {
             throw new ServiceException("删除用户失败!");
         }
         foreach (var userId in command.Ids)
         {
-            await sessionManager.RevokeByUserAsync(userId, ct);
+            await sessionManager.RevokeByUserAsync(userId, cancellationToken);
         }
         return null;
     }
@@ -278,7 +276,7 @@ public sealed class ResetSysUserPwdCommandHandler(
     IUserSessionManager sessionManager)
     : ICommandHandler<ResetSysUserPwdCommand, object?>
 {
-    public async ValueTask<object?> Handle(ResetSysUserPwdCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(ResetSysUserPwdCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.UserId is not { } userId)
@@ -287,17 +285,17 @@ public sealed class ResetSysUserPwdCommandHandler(
         }
 
         SysUserGuards.EnsureAllowed(userId);
-        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, ct);
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, cancellationToken);
 
-        var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
+        var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
         entity.ResetPassword(passwordVerifier.Hash(body.Password ?? string.Empty));
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
         // 重置密码即时踢下线（源端语义）
-        await sessionManager.RevokeByUserAsync(userId, ct);
+        await sessionManager.RevokeByUserAsync(userId, cancellationToken);
         return null;
     }
 }
@@ -307,7 +305,7 @@ public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository reposit
     IUserSessionManager sessionManager)
     : ICommandHandler<ChangeSysUserStatusCommand, object?>
 {
-    public async ValueTask<object?> Handle(ChangeSysUserStatusCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(ChangeSysUserStatusCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.UserId is not { } userId)
@@ -316,19 +314,19 @@ public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository reposit
         }
 
         SysUserGuards.EnsureAllowed(userId);
-        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, ct);
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, cancellationToken);
 
-        var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
+        var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
         entity.ChangeStatus(body.Status);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
         // 停用即时收权：撤销全部在线会话
         if (body.Status == SystemConstants.DISABLE)
         {
-            await sessionManager.RevokeByUserAsync(userId, ct);
+            await sessionManager.RevokeByUserAsync(userId, cancellationToken);
         }
         return null;
     }
@@ -342,12 +340,12 @@ public sealed class InsertSysUserAuthCommandHandler(
     IUserSessionManager sessionManager)
     : ICommandHandler<InsertSysUserAuthCommand, object?>
 {
-    public async ValueTask<object?> Handle(InsertSysUserAuthCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(InsertSysUserAuthCommand command, CancellationToken cancellationToken)
     {
-        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, command.UserId, ct);
-        var roles = await SysUserGuards.FilterRolesAsync(roleRepository, command.UserId, command.RoleIds, ct);
-        await repository.ReplaceRolesAsync(command.UserId, roles, ct);
-        await sessionManager.RefreshByUserAsync(command.UserId, ct);
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, command.UserId, cancellationToken);
+        var roles = await SysUserGuards.FilterRolesAsync(roleRepository, command.UserId, command.RoleIds, cancellationToken);
+        await repository.ReplaceRolesAsync(command.UserId, roles, cancellationToken);
+        await sessionManager.RefreshByUserAsync(command.UserId, cancellationToken);
         return null;
     }
 }
@@ -356,10 +354,10 @@ public sealed class InsertSysUserAuthCommandHandler(
 public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, ICacheStore cache)
     : ICommandHandler<UnlockSysUserCommand, object?>
 {
-    public async ValueTask<object?> Handle(UnlockSysUserCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UnlockSysUserCommand command, CancellationToken cancellationToken)
     {
-        var entity = await repository.GetAsync(command.UserId, ct) ?? throw new ServiceException("用户不存在");
-        await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + entity.UserName, ct);
+        var entity = await repository.GetAsync(command.UserId, cancellationToken) ?? throw new ServiceException("用户不存在");
+        await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + entity.UserName, cancellationToken);
         return null;
     }
 }
@@ -371,26 +369,26 @@ public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, I
 public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository repository, ICurrentUser currentUser)
     : ICommandHandler<UpdateSysUserProfileCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysUserProfileCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysUserProfileCommand command, CancellationToken cancellationToken)
     {
         var loginUser = currentUser.LoginUser ?? throw new NotLoginException();
         var userId = loginUser.UserId ?? throw new NotLoginException();
         var body = command.Body;
 
         if (!string.IsNullOrEmpty(body.PhoneNumber)
-            && await repository.ExistsByPhoneAsync(body.PhoneNumber!, userId, ct))
+            && await repository.ExistsByPhoneAsync(body.PhoneNumber!, userId, cancellationToken))
         {
             throw new ServiceException($"修改用户'{loginUser.Username}'失败，手机号码已存在");
         }
-        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, userId, ct))
+        if (!string.IsNullOrEmpty(body.Email) && await repository.ExistsByEmailAsync(body.Email!, userId, cancellationToken))
         {
             throw new ServiceException($"修改用户'{loginUser.Username}'失败，邮箱账号已存在");
         }
 
-        var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
+        var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
         entity.UpdateProfile(body.NickName, body.Avatar, body.PhoneNumber, body.Email, body.Gender);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("修改个人信息异常，请联系管理员");
         }
@@ -411,11 +409,11 @@ public sealed class ChangeSysUserPwdCommandHandler(
         var userId = currentUser.UserId ?? throw new NotLoginException();
         var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
 
-        if (!passwordVerifier.Verify(entity.Password, command.OldPassword ?? string.Empty))
+        if (!passwordVerifier.Verify(entity.Password!, command.OldPassword ?? string.Empty))
         {
             throw new ServiceException("修改密码失败，旧密码错误");
         }
-        if (passwordVerifier.Verify(entity.Password, command.NewPassword ?? string.Empty))
+        if (passwordVerifier.Verify(entity.Password!, command.NewPassword ?? string.Empty))
         {
             throw new ServiceException("新密码不能与旧密码相同");
         }

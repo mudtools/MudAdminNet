@@ -160,7 +160,7 @@ internal static class SysDeptQueries
             .WhereIf(!string.IsNullOrEmpty(deptCategory), a => a.DeptCategory!.Contains(deptCategory!))
             .WhereIf(!string.IsNullOrEmpty(status), a => a.Status == status)
             .WhereIf(beginTime.HasValue, a => a.CreateTime >= beginTime)
-            .WhereIf(endTime.HasValue, a => a.CreateTime <= endTime);
+            .WhereIf(endTime.HasValue, a => a.CreateTime < endTime);
 
         if (belongDeptId.HasValue)
         {

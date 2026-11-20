@@ -21,7 +21,7 @@ public sealed class WechatBillTask(ILogger<WechatBillTask> logger, IJobRetryPoli
         var wfContext = ParseWfContext(context);
         var raw = wfContext.GetValueOrDefault("settlementDate");
         var settlementDate = string.IsNullOrEmpty(raw) || raw == "sysdate"
-            ? DateUtils.Format(DateTime.Now)
+            ? DateUtils.Format(DateTime.UtcNow)
             : raw;
         var bill = new BillDto(123456789L, "wechat", settlementDate, 1234.56m);
         wfContext["wechat"] = JsonSerializer.Serialize(bill);

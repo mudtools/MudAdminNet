@@ -1,5 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { dateCell } from '@/utils';
+
 export const columns: VxeGridProps['columns'] = [
   {
     field: 'categoryName',
@@ -13,6 +15,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     field: 'createTime',
     title: '创建时间',
+    formatter: dateCell,
   },
   {
     field: 'action',

@@ -2,8 +2,8 @@ import type { VxeGridProps } from 'vxe-table';
 
 import { OptionsTag } from '@/components/table';
 import { DictEnum } from '@/constants';
+import { dayCell } from '@/utils';
 import { renderDict } from '@/utils/render';
-import dayjs from 'dayjs';
 
 export const leaveTypeOptions = [
   { label: '病假 😷', value: '1' },
@@ -37,12 +37,12 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '开始时间',
     field: 'startDate',
-    formatter: ({ cellValue }) => dayjs(cellValue).format('YYYY-MM-DD'),
+    formatter: dayCell,
   },
   {
     title: '结束时间',
     field: 'endDate',
-    formatter: ({ cellValue }) => dayjs(cellValue).format('YYYY-MM-DD'),
+    formatter: dayCell,
   },
   {
     title: '请假天数',

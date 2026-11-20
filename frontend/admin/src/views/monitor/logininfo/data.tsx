@@ -1,6 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { DictEnum } from '@/constants';
+import { dateCell } from '@/utils';
 import { renderBrowserIcon, renderDict, renderOsIcon } from '@/utils/render';
 
 export const columns: VxeGridProps['columns'] = [
@@ -77,6 +78,7 @@ export const columns: VxeGridProps['columns'] = [
     title: '日期',
     field: 'loginTime',
     width: 180,
+    formatter: dateCell,
   },
   {
     field: 'action',

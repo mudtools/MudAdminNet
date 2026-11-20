@@ -5,6 +5,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
 using RuoYi.Modules.Workflow.Application;
+using RuoYi.Modules.Workflow.Application.Completion;
 using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Application.Ports;
@@ -33,6 +34,12 @@ public static class WorkflowModule
         // 引擎运行时（实例/任务/办理人/历史任务）与流转引擎
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();
         services.AddScoped<WorkflowAssigneeService>();
+        // 办理责任链（docs §5.6：LiteFlow 16 组件 → 显式责任链）：
+        // 步骤按 Order 串行，新增业务校验只需注册新的 IWorkflowCompletionStep，不改引擎
+        services.AddScoped<IWorkflowCompletionStep, CompletionLoadStep>();
+        services.AddScoped<IWorkflowCompletionStep, CompletionVariablesStep>();
+        services.AddScoped<IWorkflowCompletionStep, CompletionTargetStep>();
+        services.AddScoped<WorkflowCompletionChain>();
         services.AddScoped<WarmFlowEngine>();
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();
@@ -50,6 +57,8 @@ public static class WorkflowModule
         // 示例业务：请假单 + 流程状态回调（业务状态回写）
         services.AddScoped<ITestLeaveRepository, TestLeaveRepository>();
         services.AddScoped<IFlowProcessListener, TestLeaveProcessListener>();
+        // 状态广播端口（引擎与跨栈回调入口共用；模块未装配时该端口不可解析）
+        services.AddScoped<IFlowStatusBroadcaster, FlowStatusBroadcaster>();
 
         // 模块翻译类型（分类 id → 名称）由模块注册，共享内核只负责按类型键派发
         services.AddScoped<RuoYi.Api.Contracts.Translation.ITranslationProvider, FlowCategoryNameTranslationProvider>();

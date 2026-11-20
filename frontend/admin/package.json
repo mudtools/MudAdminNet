@@ -39,6 +39,8 @@
     "@ctrl/tinycolor": "catalog:",
     "@iconify/json": "catalog:",
     "@iconify/vue": "catalog:",
+    "@logicflow/core": "catalog:",
+    "@logicflow/extension": "catalog:",
     "@tanstack/vue-store": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-highlight": "catalog:",
@@ -136,5 +138,5 @@
     "node": "^22.18.0 || ^24.0.0",
     "pnpm": ">=11.0.0"
   },
-  "packageManager": "pnpm@11.2.2"
+  "packageManager": "pnpm@12.21.0"
 }

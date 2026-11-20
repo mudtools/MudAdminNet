@@ -273,15 +273,11 @@ function handleUpdateAssignee(userList: User[]) {
 
 /**
  * 是否显示 加签/减签操作
+ * .NET 端任务 VO 不含 nodeRatio，改由节点按钮权限（addSign/subSign）判定
  */
 const showMultiActions = computed(() => {
-  if (!props.task) {
-    return false;
-  }
-  if (Number(props.task.nodeRatio) > 0) {
-    return true;
-  }
-  return false;
+  const { buttonPermissions } = props;
+  return Boolean(buttonPermissions?.addSign || buttonPermissions?.subSign);
 });
 
 const items = computed(() => {

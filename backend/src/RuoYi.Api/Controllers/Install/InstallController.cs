@@ -93,7 +93,7 @@ public sealed class InstallController(IInstallService install) : ControllerBase
         var bytes = await install.GetReportAsync(Token, IsLocalRequest, ct);
         return new FileContentResult(bytes, "application/json")
         {
-            FileDownloadName = $"ruoyi-install-report-{DateTime.Now:yyyyMMddHHmmss}.json"
+            FileDownloadName = $"ruoyi-install-report-{DateTime.UtcNow:yyyyMMddHHmmss}.json"
         };
     }
 
@@ -104,7 +104,7 @@ public sealed class InstallController(IInstallService install) : ControllerBase
         var bytes = await install.GetLogsAsync(Token, IsLocalRequest, ct);
         return new FileContentResult(bytes, "text/plain; charset=utf-8")
         {
-            FileDownloadName = $"ruoyi-install-{DateTime.Now:yyyyMMddHHmmss}.log"
+            FileDownloadName = $"ruoyi-install-{DateTime.UtcNow:yyyyMMddHHmmss}.log"
         };
     }
 }

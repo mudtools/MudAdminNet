@@ -1,0 +1,260 @@
+import type { FlowDocument } from '../types';
+
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- 测试夹具已断言结构 */
+import { describe, expect, it } from 'vitest';
+
+import { parseDefinition } from '../parse';
+import { serializeDocument } from '../serialize';
+import { createEmptyDocument } from '../types';
+
+function approval(
+  id: string,
+  name: string,
+  permissionFlag: string[],
+): FlowDocument['steps'][number] {
+  return {
+    kind: 'approval',
+    id,
+    name,
+    permissionFlag,
+    collaborativeWay: 'or',
+    formCustom: 'N',
+  };
+}
+
+function documentWithNestedBranch(): FlowDocument {
+  const doc = createEmptyDocument();
+  doc.flowName = '嵌套流程';
+  doc.flowCode = 'nested';
+  doc.steps = [
+    approval('a', '初审', ['role:1']),
+    {
+      kind: 'branch',
+      id: 'outer',
+      gateway: 'serial',
+      startCode: 'outer',
+      endCode: 'gw_outer_end',
+      branches: [
+        {
+          id: 'outer__branch_0',
+          name: '大额',
+          condition: 'gt@@amount|1000',
+          steps: [
+            {
+              kind: 'approval',
+              id: 'c',
+              name: '经理',
+              permissionFlag: ['role:2'],
+              collaborativeWay: 'vote',
+              vote: { type: 'ratio', value: '60' },
+              formCustom: 'N',
+            },
+          ],
+        },
+        {
+          id: 'outer__branch_1',
+          name: '其他情况',
+          condition: '',
+          steps: [
+            {
+              kind: 'branch',
+              id: 'inner',
+              gateway: 'serial',
+              startCode: 'inner',
+              endCode: 'gw_inner_end',
+              branches: [
+                {
+                  id: 'inner__branch_0',
+                  name: '并行A',
+                  condition: '',
+                  steps: [approval('e', '财务', ['dept:9'])],
+                },
+                {
+                  id: 'inner__branch_1',
+                  name: '并行B',
+                  condition: '',
+                  steps: [approval('f', '法务', ['post:3'])],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    approval('g', '归档', ['role:8']),
+  ];
+  return doc;
+}
+
+function parallelAtEndDocument(): FlowDocument {
+  const doc = createEmptyDocument();
+  doc.flowName = '并行流程';
+  doc.flowCode = 'parallel';
+  doc.steps = [
+    approval('a', '初审', ['role:1']),
+    {
+      kind: 'branch',
+      id: 'p',
+      gateway: 'parallel',
+      startCode: 'p',
+      endCode: 'end',
+      branches: [
+        {
+          id: 'p__branch_0',
+          name: '并行A',
+          condition: '',
+          steps: [approval('e', '财务', ['dept:9'])],
+        },
+        {
+          id: 'p__branch_1',
+          name: '并行B',
+          condition: '',
+          steps: [approval('f', '法务', ['post:3'])],
+        },
+      ],
+    },
+  ];
+  return doc;
+}
+
+describe('serializeDocument 分支结构', () => {
+  it('串行分支可嵌套并重新解析', () => {
+    const doc = documentWithNestedBranch();
+    const output = serializeDocument(doc);
+    const again = parseDefinition(output);
+    expect(again.steps).toEqual(doc.steps);
+  });
+
+  it('并行分支直接汇聚到结束节点，不生成汇聚网关', () => {
+    const doc = parallelAtEndDocument();
+    const output = serializeDocument(doc);
+
+    expect(output.nodeList.some((node) => node.nodeCode === 'gw_p_end')).toBe(
+      false,
+    );
+    const gateway = output.nodeList.find((node) => node.nodeCode === 'p')!;
+    expect(gateway.skipList.map((skip) => skip.nextNodeCode)).toEqual([
+      'e',
+      'f',
+    ]);
+    // 每条分支的尾节点直接连到结束节点，满足后端“并行只能汇聚到 END”的约束
+    expect(
+      output.nodeList
+        .find((node) => node.nodeCode === 'e')!
+        .skipList.map((skip) => skip.nextNodeCode),
+    ).toEqual(['end']);
+    expect(
+      output.nodeList
+        .find((node) => node.nodeCode === 'f')!
+        .skipList.map((skip) => skip.nextNodeCode),
+    ).toEqual(['end']);
+
+    expect(parseDefinition(output).steps).toEqual(doc.steps);
+  });
+
+  it('串行分支本身汇聚到结束节点时不再合成同名结束网关', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '串行到结束';
+    doc.flowCode = 'serial_end';
+    doc.steps = [
+      {
+        kind: 'branch',
+        id: 's',
+        gateway: 'serial',
+        startCode: 's',
+        endCode: 'end',
+        branches: [
+          {
+            id: 's__branch_0',
+            name: '大额',
+            condition: 'gt@@amount|1000',
+            steps: [approval('e', '财务', ['dept:9'])],
+          },
+          {
+            id: 's__branch_1',
+            name: '其他情况',
+            condition: '',
+            steps: [approval('f', '法务', ['post:3'])],
+          },
+        ],
+      },
+    ];
+    const output = serializeDocument(doc);
+    const codes = output.nodeList.map((node) => node.nodeCode);
+    expect(codes.filter((code) => code === 'end')).toHaveLength(1);
+    expect(codes).not.toContain('gw_s_end');
+    expect(
+      output.nodeList
+        .find((node) => node.nodeCode === 'e')!
+        .skipList.map((skip) => skip.nextNodeCode),
+    ).toEqual(['end']);
+
+    expect(parseDefinition(output).steps).toEqual(doc.steps);
+  });
+
+  it('办理人/表单/监听器/扩展属性/驳回目标往返保真', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '完整节点';
+    doc.flowCode = 'full';
+    doc.steps = [
+      {
+        ...(approval('a', '经理', ['role:2', 'dept:3']) as any),
+        formPath: 'system/leave/approve',
+        listenerType: 'taskListener',
+        listenerPath: 'com.demo.LeaveListener',
+        ext: { timeout: 'PT12H', ButtonPermissionEnum: ['back', 'file'] },
+        rejectTo: 'apply',
+      },
+    ];
+    const again = parseDefinition(serializeDocument(doc));
+    expect(again.steps).toEqual(doc.steps);
+  });
+
+  it('雪花 ID 按字符串原样回传，避免精度丢失', () => {
+    const doc = createEmptyDocument();
+    doc.id = '1866123456789012345';
+    doc.flowCode = 'leave';
+    doc.flowName = '请假';
+    const output = serializeDocument(doc);
+    expect(output.id).toBe('1866123456789012345');
+  });
+
+  it('票签表达式缺少前缀时补 spel@@', () => {
+    const doc = createEmptyDocument();
+    doc.flowCode = 'vote';
+    doc.flowName = '票签';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'v',
+        name: '票签节点',
+        permissionFlag: ['role:1', 'role:2', 'role:3'],
+        collaborativeWay: 'vote',
+        vote: { type: 'expression', value: '#{#pass > 1}' },
+        formCustom: 'N',
+      },
+    ];
+    const output = serializeDocument(doc);
+    const node = output.nodeList.find((item) => item.nodeCode === 'v')!;
+    expect(node.nodeRatio).toBe('spel@@#{#pass > 1}');
+  });
+
+  it('票签表达式保留已有前缀', () => {
+    const doc = createEmptyDocument();
+    doc.flowCode = 'vote';
+    doc.flowName = '票签';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'v',
+        name: '票签节点',
+        permissionFlag: ['role:1', 'role:2', 'role:3'],
+        collaborativeWay: 'vote',
+        vote: { type: 'expression', value: 'default@@#{#pass > 1}' },
+      },
+    ];
+    const output = serializeDocument(doc);
+    const node = output.nodeList.find((item) => item.nodeCode === 'v')!;
+    expect(node.nodeRatio).toBe('default@@#{#pass > 1}');
+  });
+});

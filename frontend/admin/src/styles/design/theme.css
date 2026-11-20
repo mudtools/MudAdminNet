@@ -397,6 +397,12 @@
   justify-content: center;
 }
 
+/* antdv App 容器在暗色模式下未继承主题文本色（回退为黑色），此处显式补齐；
+ * 放在 @layer 外并提高选择器权重，避免被 antd 运行时注入的样式覆盖。 */
+html.dark .ant-app {
+  color: var(--ant-color-text);
+}
+
 /* Tailwind v4 的 utilities 在 @layer 内；组件样式若留在 layer 外，会按层叠规则压过 py-4 等工具类。
  * 见：https://tailwindcss.com/docs/adding-custom-styles#using-css-and-layering */
 @layer components {

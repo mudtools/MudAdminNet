@@ -8,7 +8,7 @@ namespace RuoYi.Modules.Workflow.Persistence;
 /// 引擎表实体继承 <see cref="LogicalDeleteEntity"/>，查询已由 del_flag 全局过滤器排除已删行；
 /// 这里的显式过滤用于条件更新（幂等关闭）与不依赖横切的稳定语义（等价 warm-flow @TableLogic）。
 /// </summary>
-public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
+public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvider) : IFlowEngineRepository
 {
     public async Task<FlowInstance?> GetInstanceAsync(long instanceId, CancellationToken ct = default)
         => await fsql.Select<FlowInstance>()
@@ -44,7 +44,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             return 0;
         }
 
-        var now = DateTime.Now;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var taskIds = await fsql.Select<FlowTask>()
             .Where(a => idArray.Contains(a.InstanceId) && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync(a => a.Id, ct);
@@ -103,7 +103,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .Set(a => a.ActivityStatus, instance.ActivityStatus)
             .Set(a => a.DefJson, instance.DefJson)
             .Set(a => a.Ext, instance.Ext)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == instance.Id)
             .ExecuteAffrowsAsync(ct);
 
@@ -141,7 +141,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
 
         return await fsql.Update<FlowTask>()
             .Set(a => a.DelFlag, "1")
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => idArray.Contains(a.Id))
             .ExecuteAffrowsAsync(ct);
     }
@@ -150,7 +150,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
     {
         var affected = await fsql.Update<FlowTask>()
             .Set(a => a.DelFlag, "1")
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == taskId && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
         return affected > 0;
@@ -189,7 +189,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
 
         return await fsql.Update<FlowUser>()
             .Set(a => a.DelFlag, "1")
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => idArray.Contains(a.Associated))
             .ExecuteAffrowsAsync(ct);
     }
@@ -243,6 +243,20 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         => await fsql.Select<FlowHisTask>()
             .Where(a => a.Id == hisTaskId && (a.DelFlag == null || a.DelFlag != "1"))
             .FirstAsync(ct);
+    public Task<long> CountApprovalHisTasksAfterAsync(long instanceId, long excludeHisTaskId, DateTime time,
+        CancellationToken ct = default)
+        => fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instanceId && a.Id != excludeHisTaskId
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            // 办理时间优先用 UpdateTime（完成时刻），历史数据缺失时回退 CreateTime（任务创建时刻）；
+            // 用 >= 而非 >：数据库时间精度截断到秒时，同秒内的后续办理也必须算"已办理"
+            .Where(a => (a.UpdateTime != null && a.UpdateTime >= time)
+                        || (a.UpdateTime == null && a.CreateTime >= time))
+            .Where(a => a.FlowStatus == WorkflowTaskStatus.PASS
+                        || a.FlowStatus == WorkflowTaskStatus.BACK
+                        || a.FlowStatus == WorkflowTaskStatus.AUTO_PASS)
+            .CountAsync(ct);
+
     public async Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default)
         => await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == taskId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -251,7 +265,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
     public async Task<int> DeleteUserAsync(long associated, string processedBy, CancellationToken ct = default)
         => await fsql.Update<FlowUser>()
             .Set(a => a.DelFlag, "1")
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Associated == associated
                         && a.ProcessedBy == processedBy
                         && (a.DelFlag == null || a.DelFlag != "1"))
@@ -291,7 +305,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         => await fsql.Update<FlowEventWait>()
             .Set(a => a.Status, WorkflowEventWaitStatus.CANCELLED)
             .Set(a => a.NextTriggerAt, (DateTime?)null)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.DefinitionId == definitionId
                         && (a.EventType == WorkflowEventType.TIMER_START
                             || a.EventType == WorkflowEventType.MESSAGE_START)
@@ -341,7 +355,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
         return await fsql.Update<FlowEventWait>()
             .Set(a => a.Status, WorkflowEventWaitStatus.CANCELLED)
             .Set(a => a.NextTriggerAt, (DateTime?)null)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.AttachedTaskId != null
                         && idArray.Contains(a.AttachedTaskId.Value)
                         && (a.EventType == WorkflowEventType.TIMER_BOUNDARY
@@ -367,7 +381,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .Set(a => a.LockOwner, wait.LockOwner)
             .Set(a => a.LockUntil, wait.LockUntil)
             .Set(a => a.Version, (wait.Version ?? 0) + 1)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == wait.Id)
             .ExecuteAffrowsAsync(ct);
         return affected > 0;
@@ -383,7 +397,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql) : IFlowEngineRepository
             .Set(a => a.Status, running)
             .Set(a => a.LockOwner, lockOwner)
             .Set(a => a.LockUntil, lockUntil)
-            .Set(a => a.UpdateTime, DateTime.Now)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == eventWaitId
                         && (a.DelFlag == null || a.DelFlag != "1")
                         && (a.Status == waiting || a.Status == retry))

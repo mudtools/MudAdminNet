@@ -265,6 +265,10 @@ const matchLazyUtilsVendorChunk = createChunkMatcher(
     'jmespath',
   ),
 );
+// 流程引擎（LogicFlow）仅设计器/预览懒加载使用，独立 vendor chunk 不进首屏
+const matchWfEngineChunk = createChunkMatcher(
+  fromPnpm('@logicflow/core', '@logicflow/extension'),
+);
 const matchAppAuthChunk = createChunkMatcher([
   '/src/api/core/auth',
   '/src/api/core/captcha',
@@ -402,6 +406,11 @@ function createApplicationCodeSplitting() {
         name: 'chart-vendor',
         priority: 9,
         test: matchChartVendorChunk,
+      },
+      {
+        name: 'wf-engine',
+        priority: 8,
+        test: matchWfEngineChunk,
       },
       {
         name: 'vxe-vendor',

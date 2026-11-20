@@ -21,6 +21,11 @@ defineOptions({
 
 const props = withDefaults(defineProps<Props>(), {});
 
+const emit = defineEmits<{
+  itemClick: [MenuRecordRaw];
+  subMenuClick: [MenuRecordRaw];
+}>();
+
 // 从 MenuView 注入当前激活路径
 const activePath = inject<{ value: string }>('menuActivePath', { value: '' });
 
@@ -46,7 +51,7 @@ const computedIcon = computed(() =>
   <MenuItem
     v-if="!hasChildren"
     :key="menu.path"
-    @click="$emit('itemClick', menu)"
+    @click="emit('itemClick', menu)"
   >
     <template v-if="computedIcon" #icon>
       <VbenIcon :icon="computedIcon" fallback />
@@ -62,11 +67,7 @@ const computedIcon = computed(() =>
   </MenuItem>
 
   <!-- 分支节点：渲染 SubMenu -->
-  <SubMenu
-    v-else
-    :key="`${menu.path}_sub`"
-    @click="$emit('subMenuClick', menu)"
-  >
+  <SubMenu v-else :key="`${menu.path}_sub`" @click="emit('subMenuClick', menu)">
     <template v-if="computedIcon" #icon>
       <VbenIcon :icon="computedIcon" fallback />
     </template>

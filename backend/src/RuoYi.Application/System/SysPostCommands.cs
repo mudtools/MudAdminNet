@@ -1,6 +1,5 @@
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Dtos.System;
-using RuoYi.Application.Behaviors;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
@@ -20,23 +19,23 @@ public sealed record DeleteSysPostCommand(long[] Ids) : ICommand<object?>, ITran
 public sealed class AddSysPostCommandHandler(ISysPostRepository repository)
     : ICommandHandler<AddSysPostCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddSysPostCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddSysPostCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         var deptId = body.DeptId ?? 0;
 
-        if (body.PostName is not null && await repository.ExistsByNameAsync(body.PostName, deptId, null, ct))
+        if (body.PostName is not null && await repository.ExistsByNameAsync(body.PostName, deptId, null, cancellationToken))
         {
             throw new ServiceException($"新增岗位'{body.PostName}'失败，岗位名称已存在");
         }
-        if (body.PostCode is not null && await repository.ExistsByCodeAsync(body.PostCode, null, ct))
+        if (body.PostCode is not null && await repository.ExistsByCodeAsync(body.PostCode, null, cancellationToken))
         {
             throw new ServiceException($"新增岗位'{body.PostName}'失败，岗位编码已存在");
         }
 
         var entity = SysPost.Create(deptId, body.PostCode, body.PostName, body.PostCategory,
             body.PostSort ?? 0, body.Status, body.Remark);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
         return null;
     }
 }
@@ -48,7 +47,7 @@ public sealed class AddSysPostCommandHandler(ISysPostRepository repository)
 public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, ISysUserReader userReader)
     : ICommandHandler<UpdateSysPostCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysPostCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysPostCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.PostId is not { } postId)
@@ -57,24 +56,24 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
         }
 
         var deptId = body.DeptId ?? 0;
-        if (body.PostName is not null && await repository.ExistsByNameAsync(body.PostName, deptId, postId, ct))
+        if (body.PostName is not null && await repository.ExistsByNameAsync(body.PostName, deptId, postId, cancellationToken))
         {
             throw new ServiceException($"修改岗位'{body.PostName}'失败，岗位名称已存在");
         }
-        if (body.PostCode is not null && await repository.ExistsByCodeAsync(body.PostCode, postId, ct))
+        if (body.PostCode is not null && await repository.ExistsByCodeAsync(body.PostCode, postId, cancellationToken))
         {
             throw new ServiceException($"修改岗位'{body.PostName}'失败，岗位编码已存在");
         }
-        if (body.Status == SystemConstants.DISABLE && await userReader.CountByPostAsync(postId, ct) > 0)
+        if (body.Status == SystemConstants.DISABLE && await userReader.CountByPostAsync(postId, cancellationToken) > 0)
         {
             throw new ServiceException("该岗位下存在已分配用户，不能禁用!");
         }
 
-        var entity = await repository.GetAsync(postId, ct) ?? throw new ServiceException("岗位不存在，无法修改");
+        var entity = await repository.GetAsync(postId, cancellationToken) ?? throw new ServiceException("岗位不存在，无法修改");
         entity.UpdateDetails(deptId, body.PostCode, body.PostName, body.PostCategory,
             body.PostSort ?? entity.PostSort, body.Status, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -86,23 +85,23 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
 public sealed class DeleteSysPostCommandHandler(ISysPostRepository repository, ISysUserReader userReader)
     : ICommandHandler<DeleteSysPostCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysPostCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysPostCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length == 0)
         {
             return null;
         }
 
-        var list = await repository.GetByIdsAsync(command.Ids, ct);
+        var list = await repository.GetByIdsAsync(command.Ids, cancellationToken);
         foreach (var post in list)
         {
-            if (await userReader.CountByPostAsync(post.PostId, ct) > 0)
+            if (await userReader.CountByPostAsync(post.PostId, cancellationToken) > 0)
             {
                 throw new ServiceException($"{post.PostName}已分配，不能删除!");
             }
         }
 
-        await repository.DeleteAsync(command.Ids, ct);
+        await repository.DeleteAsync(command.Ids, cancellationToken);
         return null;
     }
 }

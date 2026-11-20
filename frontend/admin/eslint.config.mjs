@@ -45,4 +45,30 @@ const noSelfBarrelImport = selfBarrelDirs.map((dir) => ({
   },
 }));
 
-export default defineConfig(noSelfBarrelImport);
+/**
+ * 工作流设计器引擎层 vendored 上游源码（见 designer/classic/core/UPSTREAM.md）：
+ * 上游为非严格模式 + 自有排版风格,仅豁免风格/排序类规则,
+ * 行为由契约单测锁定;胶水层不在豁免范围。
+ */
+const wfVendoredEngine = {
+  files: [
+    'src/views/workflow/components/designer/classic/core/tool.ts',
+    'src/views/workflow/components/designer/classic/core/theme-config.ts',
+    'src/views/workflow/components/designer/classic/core/nodes/classics/*.ts',
+  ],
+  rules: {
+    '@typescript-eslint/ban-ts-comment': 'off',
+    '@typescript-eslint/no-non-null-assertion': 'off',
+    'no-var': 'off',
+    'object-shorthand': 'off',
+    'perfectionist/sort-array-includes': 'off',
+    'perfectionist/sort-classes': 'off',
+    'perfectionist/sort-imports': 'off',
+    'perfectionist/sort-named-imports': 'off',
+    'perfectionist/sort-object-types': 'off',
+    'prefer-const': 'off',
+    'unused-imports/no-unused-vars': 'off',
+  },
+};
+
+export default defineConfig([...noSelfBarrelImport, wfVendoredEngine]);

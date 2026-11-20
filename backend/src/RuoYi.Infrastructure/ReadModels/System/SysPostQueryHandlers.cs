@@ -31,7 +31,7 @@ public sealed class GetSysPostPageQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(query.PostName), a => a.PostName.Contains(query.PostName!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.CreateTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         if (query.DeptId.HasValue)
         {

@@ -1,0 +1,270 @@
+/**
+ * FlowDocument → DefJson 序列化。
+ *
+ * 保持后端契约：合成 start/between/gateway/end，生成 PASS 跳转，
+ * 驳回只写 anyNodeSkip，不生成 REJECT 连线。
+ */
+import type {
+  DefJson,
+  NodeJson,
+  SkipJson,
+} from '@/api/workflow/designer/model';
+
+import type {
+  ApprovalStep,
+  BranchStep,
+  FlowDocument,
+  FlowStep,
+  GatewayKind,
+} from './types';
+
+import { joinPermissionFlag } from '../../property/property-format';
+import {
+  branchEndCode,
+  branchStartCode,
+  buildCoordinateMap,
+  edgeCoordinate,
+  nodeCoordinate,
+} from './layout';
+
+interface BuiltUnit {
+  first: string;
+  /** null 表示该单元的分支已直接汇入结束节点，调用方不应再补结束连线 */
+  last: null | string;
+}
+
+interface EdgeDraft {
+  from: string;
+  skipCondition?: string;
+  skipName?: string;
+  to: string;
+}
+
+const GATEWAY_NODE_TYPE: Record<GatewayKind, number> = {
+  serial: 3,
+  parallel: 4,
+  inclusive: 5,
+};
+
+const GATEWAY_NAME: Record<GatewayKind, string> = {
+  serial: '条件分支',
+  parallel: '并行分支',
+  inclusive: '包含分支',
+};
+
+export function serializeDocument(document: FlowDocument): DefJson {
+  const coordinates = buildCoordinateMap(document);
+  const nodes: NodeJson[] = [];
+  const nodeMap = new Map<string, NodeJson>();
+  const edges: EdgeDraft[] = [];
+
+  const startCode = document.startCode || 'start';
+  const endCode = document.endCode || 'end';
+  const applicantCode = document.applicant.id || 'apply';
+
+  function addNode(node: NodeJson): void {
+    nodes.push(node);
+    if (node.nodeCode) nodeMap.set(node.nodeCode, node);
+  }
+
+  function edge(from: string, to: string, meta?: Partial<EdgeDraft>): void {
+    edges.push({ from, to, ...meta });
+  }
+
+  addNode({
+    nodeType: 0,
+    nodeCode: startCode,
+    nodeName: '开始',
+    nodeRatio: '0',
+    coordinate: nodeCoordinate(coordinates.get(startCode) ?? { x: 600, y: 60 }),
+    skipList: [],
+  });
+  addNode({
+    nodeType: 1,
+    nodeCode: applicantCode,
+    nodeName: document.applicant.name || '发起人',
+    permissionFlag:
+      joinPermissionFlag(document.applicant.permissionFlag ?? []) || undefined,
+    nodeRatio: '0',
+    formCustom: document.formCustom ?? 'N',
+    formPath: document.applicant.formPath || undefined,
+    ext: '[]',
+    coordinate: nodeCoordinate(
+      coordinates.get(applicantCode) ?? { x: 600, y: 180 },
+    ),
+    skipList: [],
+  });
+  edge(startCode, applicantCode);
+
+  const built = buildSequence(document.steps);
+  edge(applicantCode, built?.first ?? endCode);
+  if (built?.last) edge(built.last, endCode);
+
+  addNode({
+    nodeType: 2,
+    nodeCode: endCode,
+    nodeName: '结束',
+    nodeRatio: '0',
+    coordinate: nodeCoordinate(coordinates.get(endCode) ?? { x: 600, y: 1000 }),
+    skipList: [],
+  });
+
+  // 回填跳转
+  for (const draft of edges) {
+    const source = nodeMap.get(draft.from);
+    if (!source) continue;
+    const from = coordinates.get(draft.from) ?? { x: 600, y: 60 };
+    const to = coordinates.get(draft.to) ?? { x: 600, y: 120 };
+    const skip: SkipJson = {
+      nowNodeCode: draft.from,
+      nextNodeCode: draft.to,
+      skipType: 'PASS',
+      coordinate: edgeCoordinate(from, to),
+    };
+    if (draft.skipName) skip.skipName = draft.skipName;
+    if (draft.skipCondition) skip.skipCondition = draft.skipCondition;
+    source.skipList.push(skip);
+  }
+
+  return {
+    // 雪花 ID 必须按字符串回传：转 Number 会丢失精度，后端按错误 id 找不到定义
+    id: document.id,
+    flowCode: document.flowCode,
+    flowName: document.flowName,
+    modelValue: 'MIMIC',
+    category: document.category,
+    version: document.version,
+    isPublish: document.isPublish,
+    formCustom: document.formCustom ?? 'N',
+    formPath: document.formPath,
+    listenerType: document.listenerType,
+    listenerPath: document.listenerPath,
+    ext: document.ext,
+    nodeList: nodes,
+  };
+
+  function buildSequence(steps: FlowStep[]): BuiltUnit | null {
+    let first: null | string = null;
+    let previous: null | string = null;
+    for (const step of steps) {
+      const unit =
+        step.kind === 'approval' ? buildApproval(step) : buildBranch(step);
+      if (previous) edge(previous, unit.first);
+      else if (first === null) first = unit.first;
+      previous = unit.last;
+    }
+    return first === null ? null : { first, last: previous };
+  }
+
+  function buildApproval(step: ApprovalStep): BuiltUnit {
+    const point = coordinates.get(step.id) ?? { x: 600, y: 300 };
+    addNode({
+      nodeType: 1,
+      nodeCode: step.id,
+      nodeName: step.name || '审批人',
+      permissionFlag:
+        joinPermissionFlag(step.permissionFlag ?? []) || undefined,
+      nodeRatio: ratioOf(step),
+      anyNodeSkip: step.rejectTo || undefined,
+      listenerType: step.listenerType || undefined,
+      listenerPath: step.listenerPath || undefined,
+      formCustom: step.formCustom ?? 'N',
+      formPath: step.formPath || undefined,
+      ext: serializeExt(step.ext),
+      coordinate: nodeCoordinate(point),
+      skipList: [],
+    });
+    return { first: step.id, last: step.id };
+  }
+
+  function buildBranch(step: BranchStep): BuiltUnit {
+    const gwStart = branchStartCode(step);
+    const gwEnd = branchEndCode(step);
+    // 并行/包含分支后端只允许各自直接汇聚到结束节点；串行分支若解析时本来就
+    // 汇聚在结束节点（老数据/经典画布），也不能再合成同名结束网关。
+    const terminal = step.gateway !== 'serial' || gwEnd === endCode;
+    const startPoint = coordinates.get(gwStart) ?? { x: 600, y: 300 };
+    const endPoint = coordinates.get(gwEnd) ?? { x: 600, y: 420 };
+
+    addNode({
+      nodeType: GATEWAY_NODE_TYPE[step.gateway],
+      nodeCode: gwStart,
+      nodeName: `${GATEWAY_NAME[step.gateway]}开始`,
+      nodeRatio: '0',
+      coordinate: nodeCoordinate(startPoint),
+      skipList: [],
+    });
+    if (!terminal) {
+      addNode({
+        nodeType: GATEWAY_NODE_TYPE[step.gateway],
+        nodeCode: gwEnd,
+        nodeName: `${GATEWAY_NAME[step.gateway]}结束`,
+        nodeRatio: '0',
+        coordinate: nodeCoordinate(endPoint),
+        skipList: [],
+      });
+    }
+
+    const mergeCode = terminal ? endCode : gwEnd;
+    for (const branch of step.branches) {
+      const body = buildSequence(branch.steps);
+      const meta = {
+        skipCondition: branch.condition || undefined,
+        skipName: branch.name || undefined,
+      };
+      if (!body) {
+        edge(gwStart, mergeCode, meta);
+        continue;
+      }
+      edge(gwStart, body.first, meta);
+      if (body.last) edge(body.last, mergeCode);
+    }
+
+    return { first: gwStart, last: terminal ? null : gwEnd };
+  }
+}
+
+function ratioOf(step: ApprovalStep): string {
+  if (step.collaborativeWay === 'or') return '0';
+  if (step.collaborativeWay === 'countersign') return '100';
+  const vote = step.vote;
+  if (!vote) return '0';
+  switch (vote.type) {
+    case 'expression': {
+      // 后端按 spel@@/snel@@/default@@ 前缀才识别为表达式，缺前缀会被当成或签，
+      // 这里统一补默认前缀，避免静默降级。
+      return /^(spel|snel|default)@@/.test(vote.value)
+        ? vote.value
+        : `spel@@${vote.value}`;
+    }
+    case 'passCount':
+    case 'rejectCount': {
+      return `${vote.type}=${vote.value}`;
+    }
+    case 'ratio': {
+      return vote.value || '50';
+    }
+    default: {
+      return '0';
+    }
+  }
+}
+
+function serializeExt(ext?: Record<string, unknown>): string {
+  if (!ext) return '[]';
+  const list: { code: string; value: unknown }[] = [];
+  for (const [code, raw] of Object.entries(ext)) {
+    const value = Array.isArray(raw) ? raw.join(',') : raw;
+    if (
+      value === undefined ||
+      value === null ||
+      value === '' ||
+      value === 'null' ||
+      value === 'undefined'
+    ) {
+      continue;
+    }
+    list.push({ code, value });
+  }
+  return JSON.stringify(list);
+}

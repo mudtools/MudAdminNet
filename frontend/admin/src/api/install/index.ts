@@ -40,6 +40,8 @@ export namespace InstallApi {
     adminUserName?: string;
     completedAt?: string;
     configWritable: boolean;
+    /** 部署配置中已存在可用的数据库与缓存连接（可跳过手工填写） */
+    currentConfigAvailable: boolean;
     currentConfig?: InstallConnection;
     error?: InstallError;
     locked: boolean;
@@ -108,6 +110,8 @@ export namespace InstallApi {
     confirm: boolean;
     database: DatabaseConfig;
     redis: RedisConfig;
+    /** 使用部署配置中已有的连接（忽略 database / redis），数据库为空时直接初始化 */
+    useCurrentConfig?: boolean;
   }
 }
 

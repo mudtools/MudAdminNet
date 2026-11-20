@@ -9,7 +9,6 @@ using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
-using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Application.Auth;
@@ -34,7 +33,7 @@ public sealed class RegisterCommandHandler(
     ILogger<RegisterCommandHandler> logger)
     : ICommandHandler<RegisterCommand, object?>
 {
-    public async ValueTask<object?> Handle(RegisterCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(RegisterCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         var username = body.Username?.Trim();
@@ -61,10 +60,10 @@ public sealed class RegisterCommandHandler(
             // 验证码开关（源 captchaProperties.enable）
             if (options.Value.CaptchaEnabled)
             {
-                await ValidateCaptchaAsync(username, body.Code, body.Uuid, ct);
+                await ValidateCaptchaAsync(username, body.Code, body.Uuid, cancellationToken);
             }
 
-            var exists = await userRepository.ExistsByUserNameAsync(username, ct: ct);
+            var exists = await userRepository.ExistsByUserNameAsync(username, ct: cancellationToken);
             if (exists)
             {
                 throw new ServiceException("用户注册失败：该用户名已存在");
@@ -83,7 +82,7 @@ public sealed class RegisterCommandHandler(
                 status: SystemConstants.NORMAL,
                 remark: null);
 
-            await userRepository.AddAsync(user, ct);
+            await userRepository.AddAsync(user, cancellationToken);
 
             await TryPublishLoginEventAsync(username, "3", "注册成功");
             return null;
@@ -143,7 +142,7 @@ public sealed class RegisterCommandHandler(
                 clientInfo.Os,
                 status,
                 message,
-                DateTime.Now), CancellationToken.None);
+                DateTime.UtcNow), CancellationToken.None);
         }
         catch (Exception ex)
         {

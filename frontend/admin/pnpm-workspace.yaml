@@ -28,6 +28,8 @@ catalog:
   '@iconify/tailwind4': 1.2.3
   '@iconify/vue': 5.0.1
   '@intlify/unplugin-vue-i18n': 11.2.4
+  '@logicflow/core': 2.1.11
+  '@logicflow/extension': 2.1.15
   '@manypkg/get-packages': 3.1.0
   '@pnpm/workspace.read-manifest': 1000.3.2
   '@stylistic/stylelint-plugin': 5.2.1

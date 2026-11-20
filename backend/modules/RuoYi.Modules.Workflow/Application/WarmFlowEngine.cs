@@ -1,11 +1,15 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Push;
+using RuoYi.Modules.Workflow.Application.Completion;
 using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Modules.Workflow.Application;
 
@@ -24,6 +28,10 @@ public sealed class WarmFlowEngine(
     IEnumerable<IFlowProcessListener> processListeners,
     WorkflowListenerDispatcher listeners,
     IMessageService messages,
+    IProcessEventPublisher processEventPublisher,
+    WorkflowCompletionChain completionChain,
+    TimeProvider timeProvider,
+    IOptions<SchedulingOptions> schedulingOptions,
     ILogger<WarmFlowEngine> logger)
 {
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
@@ -164,101 +172,49 @@ public sealed class WarmFlowEngine(
         return await runtime.DeleteInstancesCascadeAsync(ids, ct) > 0;
     }
 
-    /// <summary>广播流程状态变化（对应源 ProcessEvent 发布）</summary>
+    /// <summary>
+    /// 广播流程状态变化（对应源 ProcessEvent 发布）：
+    /// ① 进程内业务回写（IFlowProcessListener，如请假单状态）；
+    /// ② 跨栈回调（IProcessEventPublisher，过渡期通知仍在 Java 侧的业务/流程；默认关闭）。
+    /// 跨栈投递失败只记日志，不影响本地事务（最终一致）。
+    /// </summary>
     private async Task NotifyListenersAsync(FlowInstance instance, CancellationToken ct)
     {
         foreach (var listener in processListeners)
         {
             await listener.OnStatusChangedAsync(instance.BusinessId, instance.FlowStatus, ct);
         }
+
+        var definition = await definitions.GetAsync(instance.DefinitionId, ct);
+        await processEventPublisher.PublishAsync(new ProcessEventSnapshot(
+            instance.Id,
+            definition?.FlowCode ?? string.Empty,
+            instance.NodeCode,
+            instance.FlowStatus,
+            null,
+            instance.CreateBy,
+            timeProvider.GetUtcNow().UtcDateTime), ct);
     }
 
     /// <summary>办理任务（源 TaskService.skip）：关闭当前待办 → 写历史 → 生成下一节点待办/结束流程</summary>
     public async Task<bool> CompleteAsync(FlowCompleteBo bo, CancellationToken ct)
     {
-        if (bo.TaskId is not { } taskId)
-        {
-            throw new DomainException("任务id不能为空");
-        }
+        // 办理前置链路（docs §5.6：LiteFlow 办理链 → 显式责任链）：
+        // 步骤 1 加载与权限校验、步骤 2 变量归一 + START 监听器；步骤 3（下一节点解析）
+        // 必须在委派/会签短路判定之后执行，保持与源端 skip 的时序一致。
+        var completion = new WorkflowCompletionContext(bo);
+        await completionChain.ExecuteAsync(completion, ct, toOrder: 200);
 
-        var task = await runtime.GetTaskAsync(taskId, ct)
-                   ?? throw new DomainException("任务不存在或已办理!");
-        var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
-                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
-        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
-                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
-        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
-        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
-
-        if (instance.ActivityStatus == WorkflowActivityStatus.SUSPENDED)
-        {
-            throw new DomainException("流程已挂起，暂不能办理!");
-        }
-
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
-        await EnsureAssigneeAsync(taskId, userId, ct);
-
-        var reject = string.Equals(bo.SkipType, WorkflowSkipType.REJECT, StringComparison.OrdinalIgnoreCase);
-        var skipType = reject ? WorkflowSkipType.REJECT : WorkflowSkipType.PASS;
-
-        // 前端扩展入参归一（源 CompletePrepareComponent）：弹窗指定下一步办理人、抄送与通知配置。
-        // 字典统一大小写不敏感，避免办理入参与实例变量拼出同义双键。
-        var variables = WorkflowVariables.CopyMap(bo.Variables);
-        if (bo.AssigneeMap is { Count: > 0 })
-        {
-            foreach (var (nodeCode, raw) in bo.AssigneeMap)
-            {
-                var merged = MergeAssigneeUsers(instance.Variable, nodeCode, raw);
-                if (merged.Length == 0)
-                {
-                    continue;
-                }
-                variables[$"pass:{nodeCode}"] = string.Join(',', merged);
-                variables[$"back:{nodeCode}"] = string.Join(',', merged);
-            }
-        }
-        if (bo.FlowCopyList is { Count: > 0 })
-        {
-            variables[WorkflowVariables.FLOW_COPY_LIST] = bo.FlowCopyList;
-        }
-        if (bo.MessageType is { Count: > 0 })
-        {
-            variables[WorkflowVariables.MESSAGE_TYPE] = bo.MessageType;
-        }
-        if (!string.IsNullOrWhiteSpace(bo.Notice))
-        {
-            variables[WorkflowVariables.MESSAGE_NOTICE] = bo.Notice;
-        }
-
-        var variableMap = WorkflowVariables.ToMap(WorkflowVariables.Merge(instance.Variable, variables));
-        var currentNode = nodes.FirstOrDefault(node => node.NodeCode == task.NodeCode)
-                          ?? throw new DomainException($"节点【{task.NodeCode}】不存在，流程定义可能已被修改");
-        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
-
-        // 退回中的待办被重新办理：用实例更新时间估算停留时长，供卡单观测
-        if (string.Equals(instance.FlowStatus, WorkflowStatus.BACK, StringComparison.Ordinal)
-            && instance.UpdateTime is { } backSince)
-        {
-            logger.LogInformation(
-                "流程退回后重新办理：instanceId={InstanceId} nodeCode={NodeCode} backPendingMinutes={BackPendingMinutes}",
-                instance.Id, task.NodeCode, (int)(DateTime.Now - backSince).TotalMinutes);
-        }
-
-        // 开始监听器（源 TaskServiceImpl.skip：办理前执行，可注入节点参数、改写变量）
-        await listeners.NotifyAsync(WorkflowListenerTypes.START, new WorkflowListenerContext
-        {
-            Definition = definition,
-            Instance = instance,
-            Node = currentNode,
-            Task = task,
-            Variables = variableMap,
-            Approvers = new Dictionary<long, List<long>>(),
-            ApplyNodeCode = applyNodeCode,
-            Handler = userId.ToString(),
-            Message = bo.Message,
-            SkipType = skipType
-        }, ct);
-        var variableJson = WorkflowVariables.Serialize(variableMap);
+        var task = completion.Task;
+        var instance = completion.Instance;
+        var definition = completion.Definition;
+        var nodes = completion.Nodes;
+        var userId = completion.UserId;
+        var reject = completion.Reject;
+        var skipType = completion.SkipType;
+        var variableMap = completion.VariableMap;
+        var applyNodeCode = completion.ApplyNodeCode;
+        var variableJson = completion.VariableJson;
 
         // 委派办理：受托人处理完成后回到委托人，流程不推进（源 TaskServiceImpl.handleDepute）
         if (await HandleDeputeAsync(task, userId, bo.Message, ct))
@@ -272,45 +228,11 @@ public sealed class WarmFlowEngine(
             return true;
         }
 
-        FlowNode nextNode;
-        FlowHisTask? lastHis = null;
-        if (!string.IsNullOrWhiteSpace(bo.TargetNodeCode))
-        {
-            var targetNodeCode = bo.TargetNodeCode.Trim();
-            if (reject)
-            {
-                // 退回：只允许落到已办理过或图中位于当前节点之前的节点，防止借退回向前跳审批
-                var visited = await runtime.GetVisitedNodeCodesAsync(instance.Id, ct);
-                WorkflowPath.EnsureBackTargetAllowed(skips, task.NodeCode, targetNodeCode, visited);
-            }
-            else
-            {
-                // 任意跳转：只允许节点的直接 PASS 后继或显式 anyNodeSkip，防止绕过审批
-                WorkflowPath.EnsureSkipTargetAllowed(skips, currentNode, targetNodeCode);
-            }
-            nextNode = WorkflowPath.ResolveNextNode(nodes, skips, task.NodeCode, skipType, targetNodeCode);
-        }
-        else if (reject)
-        {
-            lastHis = await runtime.GetLatestBetweenHisTaskAsync(instance.Id, task.NodeCode, ct);
-            nextNode = WorkflowPath.ResolveBackNode(nodes, skips, task.NodeCode, lastHis?.NodeCode)
-                       ?? throw new DomainException("未找到可退回的节点");
-        }
-        else
-        {
-            nextNode = WorkflowPath.ResolveNextNode(nodes, skips, task.NodeCode, skipType, null);
-        }
-
-        if (reject && string.Equals(nextNode.NodeCode, task.NodeCode, StringComparison.Ordinal))
-        {
-            throw new DomainException("退回落点不能是当前节点，请选择其它退回目标");
-        }
-
-        // 网关分支展开（源 getNextByCheckGateway）：退回直接落到目标节点，通过则按条件求值展开
-        var nextNodes = reject
-            ? new List<FlowNode> { nextNode }
-            : WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList();
-        var targetNode = nextNodes.FirstOrDefault() ?? nextNode;
+        // 步骤 3：下一节点解析 + 落点白名单校验 + 网关分支展开
+        await completionChain.ExecuteAsync(completion, ct, fromOrder: 300);
+        var nextNodes = completion.NextNodes;
+        var targetNode = completion.TargetNode;
+        var lastHis = completion.LastHis;
 
         // 关闭当前待办并留痕（并发办理时后到者在此失败并整体回滚）
         await CloseTasksAsync([task], skipType,
@@ -329,7 +251,7 @@ public sealed class WarmFlowEngine(
             }
             else
             {
-                var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.END) ?? nextNode;
+                var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.END) ?? targetNode;
                 instance.FlowStatus = WorkflowStatus.FINISH;
                 instance.NodeType = endNode.NodeType;
                 instance.NodeCode = endNode.NodeCode;
@@ -360,7 +282,7 @@ public sealed class WarmFlowEngine(
         {
             Definition = definition,
             Instance = instance,
-            Node = currentNode,
+            Node = completion.CurrentNode,
             Task = task,
             NextNodes = betweenNodes,
             NextTasks = plan.Tasks,
@@ -685,7 +607,7 @@ public sealed class WarmFlowEngine(
         wait.Status = WorkflowEventWaitStatus.WAITING;
         if (wait.EventType.StartsWith("TIMER", StringComparison.Ordinal))
         {
-            wait.NextTriggerAt = DateTime.Now.AddHours(1);
+            wait.NextTriggerAt = timeProvider.GetUtcNow().UtcDateTime.AddHours(1);
         }
         ClearEventLock(wait);
         await runtime.UpdateEventWaitAsync(wait, ct);
@@ -823,7 +745,8 @@ public sealed class WarmFlowEngine(
             }
 
             await runtime.AddEventWaitAsync(
-                config.ToWait(instance.DefinitionId, instance.Id, boundary.NodeCode, taskId, DateTime.Now), ct);
+                config.ToWait(instance.DefinitionId, instance.Id, boundary.NodeCode, taskId,
+                    timeProvider.GetUtcNow().UtcDateTime, defaultZone: schedulingOptions.Value.ResolveTimeZone()), ct);
         }
     }
 
@@ -831,7 +754,7 @@ public sealed class WarmFlowEngine(
     private async Task AddTaskTimeoutWaitAsync(FlowNode node, FlowInstance instance, long taskId,
         CancellationToken ct)
     {
-        if (WorkflowNodeTimeout.CreateWait(node, instance.DefinitionId, instance.Id, taskId, DateTime.Now)
+        if (WorkflowNodeTimeout.CreateWait(node, instance.DefinitionId, instance.Id, taskId, timeProvider.GetUtcNow().UtcDateTime)
             is { } wait)
         {
             await runtime.AddEventWaitAsync(wait, ct);
@@ -931,7 +854,7 @@ public sealed class WarmFlowEngine(
             throw new DomainException("启动事件缺少发起人：请手动补发，或为流程定义保留创建人");
         }
 
-        var plannedAt = wait.NextTriggerAt ?? DateTime.Now;
+        var plannedAt = wait.NextTriggerAt ?? timeProvider.GetUtcNow().UtcDateTime;
         var instanceBusinessId = string.IsNullOrWhiteSpace(businessId)
             ? isMessageStart
                 ? $"M{wait.Id}_{plannedAt:yyyyMMddHHmmssfff}"
@@ -1039,12 +962,12 @@ public sealed class WarmFlowEngine(
                 throw new DomainException("等待任务已不存在，无法复活；请重新发起流程");
             }
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
-                DateTime.Now, wait.MaxRepeatCount);
+                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount, ResolveWaitZone(wait));
         }
         else if (wait.EventType is WorkflowEventType.TIMER_START)
         {
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
-                DateTime.Now, wait.MaxRepeatCount);
+                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount, ResolveWaitZone(wait));
         }
         else
         {
@@ -1056,6 +979,10 @@ public sealed class WarmFlowEngine(
         wait.LastError = null;
         return await runtime.UpdateEventWaitAsync(wait, ct);
     }
+
+    /// <summary>等待行时区：节点时区优先，未配置回退 Scheduling:TimeZone（与创建时一致）</summary>
+    private TimeZoneInfo? ResolveWaitZone(FlowEventWait wait)
+        => WorkflowNodeEventConfig.ResolveZone(wait.Timezone, schedulingOptions.Value.ResolveTimeZone());
 
     /// <summary>删除已结束的流程实例（对应源 DELETE /workflow/instance/deleteHisByInstanceIds：仅清理已结束实例）</summary>
     public async Task<bool> DeleteFinishedByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct)
@@ -1178,7 +1105,8 @@ public sealed class WarmFlowEngine(
             if (WorkflowNodeEventConfig.Parse(node) is { IsCatchEvent: true } eventConfig)
             {
                 await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
-                    newTask.Id, DateTime.Now), ct);
+                    newTask.Id, timeProvider.GetUtcNow().UtcDateTime,
+                    defaultZone: schedulingOptions.Value.ResolveTimeZone()), ct);
                 plan.CatchEventTasks.Add(newTask.Id);
                 continue;
             }
@@ -1294,6 +1222,109 @@ public sealed class WarmFlowEngine(
     }
 
     /// <summary>
+    /// 拿回（源 warm-flow <c>TaskServiceImpl.revoke</c> 语义的本端实现）：
+    /// 办理人把自己刚办结的任务拿回，流程回到该节点重新待办。
+    /// 仅当该次办理之后没有任何人继续办理（无更晚的审批类历史）时允许，避免覆盖他人审批结果；
+    /// 仅原办理人或超管可操作，实例须处于运行中且未挂起。
+    /// 副作用：当前待办全部失效（flow_status=take_back 留痕）→ 原节点重建待办与办理人权限
+    /// → 重建边界/超时等待行 → 派发 create 监听器 → 回写业务状态。
+    /// </summary>
+    public async Task<bool> TakeBackAsync(long hisTaskId, string? message, CancellationToken ct)
+    {
+        var his = await runtime.GetHisTaskAsync(hisTaskId, ct)
+                  ?? throw new DomainException("历史任务不存在!");
+        if (!string.Equals(his.FlowStatus, WorkflowTaskStatus.PASS, StringComparison.Ordinal)
+            || !string.Equals(his.SkipType, WorkflowSkipType.PASS, StringComparison.Ordinal))
+        {
+            throw new DomainException("仅已通过的办理记录支持拿回!");
+        }
+
+        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var isSuperAdmin = currentUser.LoginUser?.IsSuperAdmin == true;
+        if (!isSuperAdmin && !string.Equals(his.Approver, userId.ToString(), StringComparison.Ordinal))
+        {
+            throw new ServiceException("只有原办理人可以拿回该任务!");
+        }
+
+        var instance = await runtime.GetInstanceAsync(his.InstanceId, ct)
+                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+        if (instance.FlowStatus is WorkflowStatus.FINISH or WorkflowStatus.TERMINATION
+            or WorkflowStatus.CANCEL or WorkflowStatus.INVALID)
+        {
+            throw new DomainException("流程已结束，无法拿回!");
+        }
+        if (instance.ActivityStatus == WorkflowActivityStatus.SUSPENDED)
+        {
+            throw new DomainException("流程已挂起，无法拿回!");
+        }
+
+        // 该次办理之后若已有人继续办理，拿回会覆盖他人结论，直接拒绝
+        // （比较基准取完成时刻 UpdateTime，历史数据缺失时回退任务创建时刻）
+        var handledAfter = await runtime.CountApprovalHisTasksAfterAsync(instance.Id, his.Id,
+            his.UpdateTime ?? his.CreateTime ?? timeProvider.GetUtcNow().UtcDateTime, ct);
+        if (handledAfter > 0)
+        {
+            throw new DomainException("后续任务已办理，无法拿回!");
+        }
+
+        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
+                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
+        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+        var node = nodes.FirstOrDefault(item => item.NodeCode == his.NodeCode)
+                   ?? throw new DomainException($"节点【{his.NodeCode}】不存在，流程定义可能已被修改");
+        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
+
+        // 1) 当前待办全部失效（take_back 留痕；CloseTasks 内部同步取消边界/超时等待行）
+        var pending = await runtime.GetTasksAsync(instance.Id, ct);
+        await CloseTasksAsync(pending, WorkflowSkipType.NONE, WorkflowTaskStatus.TAKE_BACK, node,
+            userId.ToString(), message, instance.Variable, ct);
+
+        // 2) 原节点重建待办 + 办理人权限（优先还原原任务办理人，缺失时回退历史办理人）
+        var task = NewTask(instance, node, definition);
+        await runtime.AddTasksAsync([task], ct);
+
+        var restored = (await runtime.GetUsersAsync([his.TaskId], ct))
+            .Select(user => user.ProcessedBy)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .Distinct()
+            .ToList();
+        if (restored.Count == 0 && !string.IsNullOrWhiteSpace(his.Approver))
+        {
+            restored.Add(his.Approver!);
+        }
+
+        var restoredUsers = restored
+            .Select(id => long.TryParse(id, out var parsed) && parsed > 0 ? (long?)parsed : null)
+            .Where(id => id.HasValue)
+            .Select(id => NewUser(task.Id, id!.Value))
+            .ToList();
+        if (restoredUsers.Count == 0)
+        {
+            throw new DomainException("原任务办理人已失效，无法拿回!");
+        }
+        await runtime.AddUsersAsync(restoredUsers, ct);
+
+        await AddBoundaryWaitsAsync(nodes, node, instance, task.Id, ct);
+        await AddTaskTimeoutWaitAsync(node, instance, task.Id, ct);
+
+        // 3) 实例回到原节点待办态
+        instance.NodeType = node.NodeType;
+        instance.NodeCode = node.NodeCode;
+        instance.NodeName = node.NodeName;
+        instance.FlowStatus = WorkflowStatus.WAITING;
+        await runtime.UpdateInstanceAsync(instance, ct);
+
+        // 4) create 监听器 + 业务状态回写
+        var variables = WorkflowVariables.ToMap(instance.Variable);
+        await DispatchCreateAsync(definition, instance, [node], [task], variables, applyNodeCode,
+            userId.ToString(), message, WorkflowSkipType.NONE, ct);
+        await NotifyListenersAsync(instance, ct);
+        return true;
+    }
+
+    /// <summary>
     /// 批量改派（对应源 FlwTaskServiceImpl.updateAssignee）：
     /// 删除任务现有办理人记录，按新用户重建 type=1 待办权限，并写一条协作留痕；
     /// 任务不存在或目标用户非法时抛业务异常，不再静默返回 false。
@@ -1350,7 +1381,7 @@ public sealed class WarmFlowEngine(
                 Message = "改派办理人",
                 Variable = instance?.Variable,
                 CreateTime = task.CreateTime,
-                UpdateTime = DateTime.Now
+                UpdateTime = timeProvider.GetUtcNow().UtcDateTime
             }], ct);
             changed++;
         }
@@ -1471,7 +1502,7 @@ public sealed class WarmFlowEngine(
             Message = message,
             Variable = instance.Variable,
             CreateTime = task.CreateTime,
-            UpdateTime = DateTime.Now
+            UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }], ct);
 
         foreach (var handler in reduce)
@@ -1528,7 +1559,7 @@ public sealed class WarmFlowEngine(
             FormPath = task.FormPath,
             Message = message,
             CreateTime = task.CreateTime,
-            UpdateTime = DateTime.Now
+            UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }], ct);
         await runtime.DeleteUserAsync(task.Id, userId.ToString(), ct);
 
@@ -1612,7 +1643,7 @@ public sealed class WarmFlowEngine(
             FormPath = task.FormPath,
             Message = message,
             CreateTime = task.CreateTime,
-            UpdateTime = DateTime.Now
+            UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }], ct);
         await runtime.DeleteUserAsync(task.Id, userId.ToString(), ct);
         return true;
@@ -1669,28 +1700,6 @@ public sealed class WarmFlowEngine(
         return users.Any(user => user.ProcessedBy == text);
     }
 
-    /// <summary>弹窗指定办理人与实例既有变量合并（源 setPopAssigneeMap：正向与退回写同一批候选人）</summary>
-    private static string[] MergeAssigneeUsers(string? instanceVariable, string nodeCode, string? raw)
-    {
-        var result = new List<string>();
-        foreach (var text in new[] { raw, WorkflowVariables.ReadString(instanceVariable, nodeCode) })
-        {
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                continue;
-            }
-            foreach (var userId in text.Split(',', StringSplitOptions.RemoveEmptyEntries
-                                               | StringSplitOptions.TrimEntries))
-            {
-                if (!result.Contains(userId))
-                {
-                    result.Add(userId);
-                }
-            }
-        }
-        return result.ToArray();
-    }
-
     /// <summary>
     /// 抄送落库（源 FlwTaskServiceImpl.setCopy / WorkflowGlobalListener）：
     /// 一条抄送历史（flow_status=copy、collaborator 汇总）+ 每个抄送人一条 flow_user(type=4)，
@@ -1714,7 +1723,7 @@ public sealed class WarmFlowEngine(
             .Where(item => !string.IsNullOrWhiteSpace(item.UserId))
             .Select(item => item.NickName ?? item.UserName ?? item.UserId)
             .Distinct());
-        var now = DateTime.Now;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var copyHis = new FlowHisTask
         {
             DefinitionId = task.DefinitionId,
@@ -1866,7 +1875,7 @@ public sealed class WarmFlowEngine(
             Variable = variable,
             Ext = ext,
             CreateTime = task.CreateTime,
-            UpdateTime = DateTime.Now
+            UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }).ToList();
         await runtime.AddHisTasksAsync(hisTasks, ct);
     }

@@ -1,12 +1,7 @@
-using Mediator;
-
-using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
-using RuoYi.Api.Contracts.Models;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Application.Auth;
 
@@ -30,7 +25,7 @@ public sealed class SocialCallbackCommandHandler(
     ISysSocialRepository socialRepository,
     ICurrentUser currentUser) : ICommandHandler<SocialCallbackCommand, object?>
 {
-    public async ValueTask<object?> Handle(SocialCallbackCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(SocialCallbackCommand command, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } userId)
         {
@@ -47,21 +42,21 @@ public sealed class SocialCallbackCommandHandler(
         }
 
         // OAuth 握手（state 校验在提供方内完成，一次性消费）
-        var authUser = await socialProvider.AuthenticateAsync(source, code, state, ct);
+        var authUser = await socialProvider.AuthenticateAsync(source, code, state, cancellationToken);
 
         // authId = 平台 + 平台唯一id（源端拼接规则）
         var authId = source + authUser.Uuid;
-        var bound = await socialRepository.GetByAuthIdAsync(authId, ct);
+        var bound = await socialRepository.GetByAuthIdAsync(authId, cancellationToken);
         if (bound is not null)
         {
             throw new ServiceException("此三方账号已经被绑定!");
         }
 
         // 查询当前用户是否已绑定该平台：未绑定新增，已绑定则更新账号信息（源 socialRegister 语义）
-        var existing = await socialRepository.GetByUserIdAndSourceAsync(userId, source, ct);
+        var existing = await socialRepository.GetByUserIdAndSourceAsync(userId, source, cancellationToken);
         if (existing is null)
         {
-            await socialRepository.AddAsync(ToEntity(authUser, userId, authId), ct);
+            await socialRepository.AddAsync(ToEntity(authUser, userId, authId), cancellationToken);
         }
         else
         {
@@ -79,7 +74,7 @@ public sealed class SocialCallbackCommandHandler(
             existing.TokenType = authUser.TokenType;
             existing.IdToken = authUser.IdToken;
             existing.Code = authUser.Code;
-            await socialRepository.UpdateAsync(existing, ct);
+            await socialRepository.UpdateAsync(existing, cancellationToken);
         }
 
         return null;
@@ -111,14 +106,14 @@ public sealed class SocialUnbindCommandHandler(
     ISysSocialRepository socialRepository,
     ICurrentUser currentUser) : ICommandHandler<SocialUnbindCommand, object?>
 {
-    public async ValueTask<object?> Handle(SocialUnbindCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(SocialUnbindCommand command, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } userId)
         {
             throw new NotLoginException("未登录或登录已过期");
         }
 
-        var ok = await socialRepository.DeleteAsync(command.SocialId, userId, ct);
+        var ok = await socialRepository.DeleteAsync(command.SocialId, userId, cancellationToken);
         if (!ok)
         {
             throw new ServiceException("取消授权失败");

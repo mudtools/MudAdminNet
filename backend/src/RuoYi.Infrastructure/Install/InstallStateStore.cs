@@ -138,7 +138,7 @@ public sealed class InstallStateStore
         catch (JsonException)
         {
             // 状态文件损坏时备份并重新生成，已安装状态可由数据库标记重新识别
-            var backup = $"{_options.StateFile}.corrupt-{DateTime.Now:yyyyMMddHHmmss}";
+            var backup = $"{_options.StateFile}.corrupt-{DateTime.UtcNow:yyyyMMddHHmmss}";
             try
             {
                 File.Move(_options.StateFile, backup, overwrite: true);

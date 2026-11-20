@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-non-null-assertion */
 import type { DictData } from '@/api/system/dict/dict-data-model';
 
 import { reactive } from 'vue';

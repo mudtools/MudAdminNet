@@ -164,7 +164,10 @@ const router = useRouter();
 function handleDesign(row: any, _disabled: boolean) {
   router.push({
     path: '/workflow/design/index',
-    query: { definitionId: row.id },
+    query: {
+      definitionId: row.id,
+      ...(_disabled ? { mode: 'preview' } : {}),
+    },
   });
 }
 
@@ -383,7 +386,7 @@ function syncCheckedRows() {
                   :value="row.activityStatus === activeStatus.Enable"
                   checked-children="激活"
                   un-checked-children="挂起"
-                  :api="(checked) => handleActive(row, checked)"
+                  :api="(checked) => handleActive(row, Boolean(checked))"
                   @reload="() => query()"
                 />
               </template>

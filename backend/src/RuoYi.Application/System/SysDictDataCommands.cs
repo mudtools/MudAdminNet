@@ -1,12 +1,9 @@
-using RuoYi.Api.Contracts.Commands;
-using Mediator;
 using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Dtos.System;
-using RuoYi.Application.Behaviors;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
-using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Application.System;
 
@@ -29,20 +26,20 @@ public sealed class AddSysDictDataCommandHandler(
     ICacheStore cache)
     : ICommandHandler<AddSysDictDataCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddSysDictDataCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddSysDictDataCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.DictType is not null && body.DictValue is not null &&
-            await repository.ExistsByValueAsync(body.DictType, body.DictValue, null, ct))
+            await repository.ExistsByValueAsync(body.DictType, body.DictValue, null, cancellationToken))
         {
             throw new ServiceException($"新增字典数据'{body.DictValue}'失败，字典键值已存在");
         }
 
         var entity = SysDictData.Create(body.DictSort, body.DictLabel, body.DictValue,
             body.DictType, body.CssClass, body.ListClass, body.IsDefault, body.Remark);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
 
-        await RefillCacheAsync(reader, cache, entity.DictType!, ct);
+        await RefillCacheAsync(reader, cache, entity.DictType!, cancellationToken);
         return null;
     }
 
@@ -70,7 +67,7 @@ public sealed class UpdateSysDictDataCommandHandler(
     ICacheStore cache)
     : ICommandHandler<UpdateSysDictDataCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysDictDataCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysDictDataCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.DictCode is not { } code)
@@ -79,21 +76,21 @@ public sealed class UpdateSysDictDataCommandHandler(
         }
 
         if (body.DictType is not null && body.DictValue is not null &&
-            await repository.ExistsByValueAsync(body.DictType, body.DictValue, code, ct))
+            await repository.ExistsByValueAsync(body.DictType, body.DictValue, code, cancellationToken))
         {
             throw new ServiceException($"修改字典数据'{body.DictValue}'失败，字典键值已存在");
         }
 
-        var entity = await repository.GetAsync(code, ct) ?? throw new ServiceException("操作失败");
+        var entity = await repository.GetAsync(code, cancellationToken) ?? throw new ServiceException("操作失败");
         entity.UpdateDetails(body.DictSort, body.DictLabel, body.DictValue,
             body.DictType, body.CssClass, body.ListClass, body.IsDefault, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
 
-        await AddSysDictDataCommandHandler.RefillCacheAsync(reader, cache, entity.DictType!, ct);
+        await AddSysDictDataCommandHandler.RefillCacheAsync(reader, cache, entity.DictType!, cancellationToken);
         return null;
     }
 }
@@ -105,19 +102,19 @@ public sealed class UpdateSysDictDataCommandHandler(
 public sealed class DeleteSysDictDataCommandHandler(ISysDictDataRepository repository, ICacheStore cache)
     : ICommandHandler<DeleteSysDictDataCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysDictDataCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysDictDataCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length == 0)
         {
             return null;
         }
 
-        var list = await repository.GetByIdsAsync(command.Ids, ct);
-        await repository.DeleteAsync(command.Ids, ct);
+        var list = await repository.GetByIdsAsync(command.Ids, cancellationToken);
+        await repository.DeleteAsync(command.Ids, cancellationToken);
 
         foreach (var type in list.Select(a => a.DictType).Where(t => t is not null).Distinct())
         {
-            await cache.RemoveAsync(CacheConstants.SYS_DICT_KEY + type, ct);
+            await cache.RemoveAsync(CacheConstants.SYS_DICT_KEY + type, cancellationToken);
         }
         return null;
     }

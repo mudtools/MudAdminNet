@@ -3,14 +3,21 @@ using Mediator;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using RuoYi.Api.Ai;
 using RuoYi.Api.Authentication;
 using RuoYi.Api.Captcha;
 using RuoYi.Api.Filters;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+
 using RuoYi.Api.Middleware;
+using RuoYi.Api.OpenApi;
+using RuoYi.Api.Pipeline;
 using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Observability;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Demo;
 using RuoYi.Modules.Workflow;
@@ -29,6 +36,13 @@ var builder = WebApplication.CreateBuilder(args);
 var installConfigPath = Path.Combine(builder.Environment.ContentRootPath, "appsettings.Install.json");
 builder.Configuration.AddJsonFile(installConfigPath, optional: true, reloadOnChange: false);
 builder.Configuration.AddEnvironmentVariables();
+
+// —— 密钥治理（docs §7.3）：非 Development 环境拒绝仓库示例密钥/口令，失败即拒绝启动 ——
+RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
+    builder.Environment.EnvironmentName,
+    builder.Configuration,
+    requireJwt: true,
+    allowInsecure: builder.Configuration.GetValue("Security:AllowInsecureSecrets", false));
 
 // —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：
 //    Scoped IFreeSql/UnitOfWorkManager 不得被 Singleton 俘获）——
@@ -55,7 +69,9 @@ builder.Services.AddControllers(options =>
 }).AddApplicationPart(RuoYi.Modules.Demo.DemoModule.Assembly)
     .AddApplicationPart(RuoYi.Modules.Workflow.WorkflowModule.Assembly);
 
+// —— OpenAPI：全量 v1 文档 + 源端 5 分组（docs §6.1；v1 保留给契约基线与 plus-ui 全量抓取）——
 builder.Services.AddOpenApi();
+builder.Services.AddRuoYiOpenApiGroups();
 
 // —— 最外层异常处理：覆盖授权/中间件阶段（MVC 异常过滤器覆盖不到）——
 // AddProblemDetails 仅用于满足 UseExceptionHandler 的中间件构造要求；
@@ -95,7 +111,22 @@ builder.Services.AddRuoYiScheduling(builder.Configuration, [typeof(Program).Asse
 // —— 认证完整：JwtBearer 事件 + JSON 管线（大数/日期/脱敏）+ 异步翻译过滤 + 客户端信息端口 + 验证码配置 ——
 builder.Services.AddRuoYiAuthentication(builder.Configuration);
 builder.Services.AddRuoYiJson();
+
+// —— 请求管道横切（docs §3.4）：HTTPS 跳转/响应压缩/CORS/XSS/本地化/clientid/限流 ——
+builder.Services.AddRuoYiWebPipeline(builder.Configuration);
 builder.Services.AddRuoYiCaptcha(builder.Configuration);
+
+// —— 可观测（docs §7.1）：Activity/Meter + ASP.NET Core/HTTP/Runtime 埋点；默认不导出，接入导出器即生效 ——
+builder.Services.AddRuoYiObservability(builder.Configuration, "ruoyi-api",
+    tracing => tracing.AddAspNetCoreInstrumentation(),
+    metrics => metrics.AddAspNetCoreInstrumentation());
+
+// —— AI（docs §5.8：Microsoft Agent Framework + MCP SDK）——
+// 工具两处共用 IAiToolService：AIFunction（Agent 的 ChatOptions.Tools）与 McpServerTool（POST /mcp）
+builder.Services.AddRuoYiAiTools();
+// MCP：工具集按请求从 AIFunction 转换（McpToolsetFactory），会话表跨请求复用 transport/server
+builder.Services.AddSingleton<McpToolsetFactory>();
+builder.Services.AddSingleton<McpSessionStore>();
 // —— API 接口加解密（对应源 api-decrypt + @ApiEncrypt：RSA 传 AES 密钥，头 encrypt-key）——
 builder.Services.Configure<ApiDecryptOptions>(builder.Configuration.GetSection("ApiDecrypt"));
 builder.Services.AddHttpContextAccessor();
@@ -130,20 +161,50 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
-    app.MapScalarApiReference().AllowAnonymous();
+    // Scalar 按文档名列出全量 v1 与 5 个分组（源 springdoc 分组下拉的等价体验）
+    app.MapScalarApiReference(options => options
+            .AddDocument("v1", "全量契约")
+            .AddDocuments(OpenApiGroupExtensions.All.Select(group => group.Name)))
+        .AllowAnonymous();
 }
 
-app.UseExceptionHandler(); // 最外层：授权/中间件阶段异常 → 统一 R 错误体
+app.UseExceptionHandler(); // 1. 最外层：授权/中间件阶段异常 → 统一 R 错误体
 
-app.UseSerilogRequestLogging();
+// 2. HTTPS 跳转：生产由 YARP/入口网关终止 TLS，默认关闭，避免反代后重定向环路
+if (builder.Configuration.GetValue("Web:HttpsRedirection", false))
+{
+    app.UseHttpsRedirection();
+}
 
-// 显式路由：使后续中间件可取端点元数据（管道顺序见 docs §3.4；
+app.UseResponseCompression(); // 3. Brotli/Gzip（SSE 的 text/event-stream 不在 MIME 白名单，不会被缓冲）
+
+// 4. 跨域（源 ResourcesConfig#corsFilter）：Cors:Enabled=false 时策略未注册，跳过
+var corsOptions = builder.Configuration.GetSection(CorsOptions.SectionName).Get<CorsOptions>() ?? new CorsOptions();
+if (corsOptions.Enabled)
+{
+    app.UseCors(CorsOptions.PolicyName);
+}
+
+app.UseSerilogRequestLogging(); // 5. 请求日志（traceId/用户/耗时）
+
+// 9. 显式路由：使后续中间件可取端点元数据（管道顺序见 docs §3.4；
 // [ApiEncrypt] 判定依赖已解析端点，故 UseRouting 提到 API 加解密之前——相对方案第 9 级的唯一必要偏差）
 app.UseRouting();
 
-// API 接口加解密（对应源 CryptoFilter，docs §3.4 第 6 级）：请求体解密先于模型绑定与认证；
+// 6. API 接口加解密（对应源 CryptoFilter）：请求体解密先于模型绑定与认证；
 // 标注 [ApiEncrypt] 的端点缺密钥头直接 403，响应加密随 [ApiEncrypt(Response=true)] 启用
 app.UseApiCrypto();
+
+// 7. XSS 过滤（对应源 XssFilter）：必须在模型绑定前，上传/SSE/显式 [SkipXss] 端点跳过
+app.UseRuoYiXss();
+
+// 8. 请求本地化（对应源 MessageSource/LocaleResolver）
+var localizationOptions = builder.Configuration.GetSection(LocalizationOptions.SectionName)
+    .Get<LocalizationOptions>() ?? new LocalizationOptions();
+if (localizationOptions.Enabled)
+{
+    app.UseRequestLocalization();
+}
 
 // 认证 → 授权 → 请求上下文（迁移作用域/上下文清理），顺序见 docs §3.4
 // 本地对象存储静态文件（Oss:RootPath 映射到 Oss:PublicBase；S3 场景由存储服务直出 URL，不经此处）
@@ -158,19 +219,41 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = ossOptions.PublicBase
 });
 
-app.UseAuthentication();
-app.UseAuthorization();
+app.UseAuthentication(); // 10. JwtBearer 验签 + Redis 会话双重校验
+app.UseRuoYiClientIdCheck(); // 11. clientid 一致性 + sys_client 运行期策略
+app.UseAuthorization(); // 12. [RequirePermission] 动态 Policy
 app.UseRuoYiCurrentUserScope();
 
+app.UseRuoYiRateLimit(); // 13. [RateLimit] → Redis 固定窗口（需登录用户分区）
+
 // 防重复提交（源 @RepeatSubmit）：需在认证之后取登录用户
-app.UseMiddleware<RepeatSubmitMiddleware>();
+app.UseMiddleware<RepeatSubmitMiddleware>(); // 14
 
 // 操作日志（源 @Log + LogAspect）：需在认证之后，才能取到登录用户/部门上下文
-app.UseMiddleware<OperLogMiddleware>();
+app.UseMiddleware<OperLogMiddleware>(); // 15
 
 app.MapControllers();
+
+// —— MCP 端点（Streamable HTTP，协议处理由 ModelContextProtocol SDK 承载）——
+var mcp = app.MapRuoYiMcp();
+if (app.Configuration.GetValue<bool>("Ai:McpAllowAnonymous"))
+{
+    mcp.AllowAnonymous();
+}
+else
+{
+    mcp.RequireAuthorization();
+}
 
 // 健康检查（Aspire 探活/网关上游检测；不触达数据库）
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ruoyi-api" })).AllowAnonymous();
 
 app.Run();
+
+/// <summary>
+/// 程序集入口标记：契约测试（tests/RuoYi.ContractTests）用 WebApplicationFactory&lt;Program&gt;
+/// 启动真实组合根，导出 OpenAPI 与黄金报文做基线 diff。
+/// </summary>
+public partial class Program
+{
+}

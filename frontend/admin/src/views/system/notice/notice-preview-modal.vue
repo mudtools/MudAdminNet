@@ -50,7 +50,11 @@ const [BasicModal, modalApi] = useVbenModal({
             {{ currentNotice?.noticeTitle }}
           </div>
           <div class="flex gap-4">
-            <component :is="renderDict(currentNotice?.noticeType, DictEnum.SYS_NOTICE_TYPE)" />
+            <component
+              :is="
+                renderDict(currentNotice?.noticeType, DictEnum.SYS_NOTICE_TYPE)
+              "
+            />
             <span>{{ currentNotice?.createByName }} </span>
             <span>{{ currentNotice?.createTime }}</span>
           </div>

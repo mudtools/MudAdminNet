@@ -1,9 +1,7 @@
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Dtos.Tool;
-using RuoYi.Application.Behaviors;
 using RuoYi.Application.Tool.Ports;
 using RuoYi.Domain.Tool;
-using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Application.Tool;
 
@@ -20,10 +18,10 @@ public sealed record SyncGenTableCommand(long TableId) : ICommand<object?>, ITra
 public sealed class UpdateGenTableCommandHandler(IGenTableRepository repository)
     : ICommandHandler<UpdateGenTableCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateGenTableCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateGenTableCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        var entity = await repository.GetAsync(body.TableId, ct)
+        var entity = await repository.GetAsync(body.TableId, cancellationToken)
                      ?? throw new ServiceException("表不存在，无法修改");
 
         entity.UpdateConfig(body.TableComment, body.ClassName, body.TplCategory, body.PackageName,
@@ -53,7 +51,7 @@ public sealed class UpdateGenTableCommandHandler(IGenTableRepository repository)
             Sort = c.Sort
         }));
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -65,11 +63,11 @@ public sealed class UpdateGenTableCommandHandler(IGenTableRepository repository)
 public sealed class DeleteGenTableCommandHandler(IGenTableRepository repository)
     : ICommandHandler<DeleteGenTableCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteGenTableCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteGenTableCommand command, CancellationToken cancellationToken)
     {
         if (command.TableIds.Length > 0)
         {
-            await repository.DeleteAsync(command.TableIds, ct);
+            await repository.DeleteAsync(command.TableIds, cancellationToken);
         }
         return null;
     }
@@ -83,12 +81,12 @@ public sealed class DeleteGenTableCommandHandler(IGenTableRepository repository)
 public sealed class SyncGenTableCommandHandler(IGenDbTableReader reader, IGenTableRepository repository)
     : ICommandHandler<SyncGenTableCommand, object?>
 {
-    public async ValueTask<object?> Handle(SyncGenTableCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(SyncGenTableCommand command, CancellationToken cancellationToken)
     {
-        var existingTable = await repository.GetAsync(command.TableId, ct)
+        var existingTable = await repository.GetAsync(command.TableId, cancellationToken)
                             ?? throw new ServiceException("业务表不存在，无法同步");
 
-        var dbTable = await reader.GetTableAsync(existingTable.TableName, ct)
+        var dbTable = await reader.GetTableAsync(existingTable.TableName, cancellationToken)
                       ?? throw new ServiceException("同步数据失败，原表结构不存在");
 
         var oldColumns = existingTable.Columns.ToDictionary(a => a.ColumnName ?? string.Empty, StringComparer.OrdinalIgnoreCase);
@@ -112,7 +110,7 @@ public sealed class SyncGenTableCommandHandler(IGenDbTableReader reader, IGenTab
         }).ToList();
 
         existingTable.SetColumns(synced);
-        if (!await repository.UpdateAsync(existingTable, ct))
+        if (!await repository.UpdateAsync(existingTable, cancellationToken))
         {
             throw new ServiceException("同步失败");
         }

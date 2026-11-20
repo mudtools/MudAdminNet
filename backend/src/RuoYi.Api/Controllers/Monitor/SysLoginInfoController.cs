@@ -11,6 +11,8 @@ using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Controllers.Monitor;
 
 /// <summary>
@@ -32,7 +34,7 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
         [FromQuery] PageQuery page,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysLoginInfoPageQuery(page, loginInfo.UserName, loginInfo.ClientKey,
-            loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, ParseDate(beginTime), ParseDate(endTime)), ct));
+            loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     /// <summary>导出登录日志（POST /monitor/loginInfo/export）</summary>
     [HttpPost("export")]
@@ -43,8 +45,8 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
         CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysLoginInfoExportQuery(loginInfo.UserName, loginInfo.ClientKey,
-            loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, ParseDate(beginTime),
-            ParseDate(endTime)), ct);
+            loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, QueryDateRange.Begin(beginTime),
+            QueryDateRange.EndExclusive(endTime)), ct);
         var content = await excelExporter.ExportAsync(rows, "登录日志", ct);
         return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("登录日志"));
     }
@@ -79,7 +81,4 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
         await mediator.Send(new UnlockLoginAccountCommand(userName), ct);
         return R.Ok();
     }
-
-    private static DateTime? ParseDate(string? text)
-        => string.IsNullOrWhiteSpace(text) ? null : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
 }

@@ -118,7 +118,9 @@ function genSpel(
 ) {
   // 组件/方法+参数
   if (!values.componentName || !values.methodName) {
-    viewSpEL.value = values.methodParams ? '${' + values.methodParams + '}' : '';
+    viewSpEL.value = values.methodParams
+      ? '${' + values.methodParams + '}'
+      : '';
   } else {
     // 组件+方法+参数(多参，分割)
     const params = values.methodParams ? values.methodParams.split(',') : [];

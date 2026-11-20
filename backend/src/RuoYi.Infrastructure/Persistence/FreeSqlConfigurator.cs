@@ -6,6 +6,8 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
 using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Infrastructure.Persistence;
 
@@ -28,6 +30,12 @@ public static class FreeSqlConfigurator
     /// </summary>
     public const string FreeSqlRawKey = "fsql-raw";
 
+    /// <summary>
+    /// 从库原始单例的 keyed 键：仅供 <see cref="ReadOnlyDatabase"/> 消费；
+    /// 未启用读写分离时与主库原始实例是同一个对象（零行为变化）。
+    /// </summary>
+    public const string FreeSqlSlaveKey = "fsql-slave";
+
     public static IServiceCollection AddRuoYiFreeSql(this IServiceCollection services, Action<FreeSqlOptions>? configure = null,
         Action<IFreeSql, IServiceProvider>? postBuild = null, Assembly[]? moduleAssemblies = null)
     {
@@ -36,40 +44,13 @@ public static class FreeSqlConfigurator
 
         // 延迟构建（首个使用者触发）：确保 postBuild（如加密字段 AOP）可解析容器内全部已注册服务
         services.AddKeyedSingleton<IFreeSql>(FreeSqlRawKey, (sp, _) =>
-        {
-            var dataType = options.Provider.ToLowerInvariant() switch
-            {
-                "mysql" => DataType.MySql,
-                "sqlserver" => DataType.SqlServer,
-                "postgresql" => DataType.PostgreSQL,
-                "oracle" => DataType.Oracle,
-                "sqlite" => DataType.Sqlite,
-                _ => throw new NotSupportedException($"不支持的数据库 provider: {options.Provider}")
-            };
+            Build(options, sp, moduleAssemblies, postBuild, options.ConnectionString, options.AutoSyncStructure));
 
-            var fsql = new FreeSqlBuilder()
-                .UseConnectionString(dataType, options.ConnectionString)
-                // CodeFirst：按显式映射自动同步表/列/索引，DDL 由各数据库 Provider 生成（多库统一）
-                .UseAutoSyncStructure(options.AutoSyncStructure)
-                .UseNoneCommandParameter(true)
-                .Build();
-
-            // 1) 显式实体映射（核心 + 模块贡献者），配置后立即自检并预热元数据（不连库）
-            fsql.ConfigureEntityMappings(moduleAssemblies ?? []);
-
-            // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
-            fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-
-            // 3) 审计字段 + 雪花主键自动填充（Aop.AuditValue 逐列拦截）
-            // Yitter 静态生成器须先初始化，否则任何 Insert 主键填充即抛 ApplicationException
-            SnowflakeId.Initialize();
-            AuditAop.Register(fsql);
-
-            // 4) 挂载依赖容器服务的横切（加密字段 AOP 等）
-            postBuild?.Invoke(fsql, sp);
-
-            return fsql;
-        });
+        // 从库（只读）：未开启读写分离或未配置连接串时复用主库原始实例，读侧代码无需分支
+        services.AddKeyedSingleton<IFreeSql>(FreeSqlSlaveKey, (sp, _) =>
+            options.SlaveEnabled && !string.IsNullOrWhiteSpace(options.SlaveConnectionString)
+                ? Build(options, sp, moduleAssemblies, postBuild, options.SlaveConnectionString!, autoSyncStructure: false)
+                : sp.GetRequiredKeyedService<IFreeSql>(FreeSqlRawKey));
 
         // 事务引擎（Scoped）：必须从 keyed 原始实例构建——解析默认 IFreeSql 会形成循环依赖
         services.AddScoped<UnitOfWorkManager>(sp =>
@@ -78,6 +59,10 @@ public static class FreeSqlConfigurator
         // 默认 IFreeSql（Scoped）= uowm.Orm 代理：CRUD 逐次解析当前工作单元事务（异步安全）；
         // 无事务时等价默认连接。业务仓储/读侧只注入它，事务边界由 Mediator 管道统一开启。
         services.AddScoped<IFreeSql>(sp => sp.GetRequiredService<UnitOfWorkManager>().Orm);
+
+        // 只读入口（Scoped）：无活动事务时走从库，事务中回退主库（读己之写）；
+        // 日志/监控类读模型使用它，核心业务读仍走默认 IFreeSql（主库）。
+        services.AddScoped<ReadOnlyDatabase>();
 
         // 聚合事件环境注册表（Scoped）：仓储写成功后经 AggregateEvents.MarkSaved 登记，
         // 由 FreeSqlUnitOfWork 在根事务期间安装/卸载（aggregate-event-registry-plan §4）
@@ -96,6 +81,50 @@ public static class FreeSqlConfigurator
         // 泛型仓储会把 ORM 类型重新引到应用层，且无法覆盖真实用例。
         return services;
     }
+
+    /// <summary>
+    /// 构建 FreeSql 实例（主库/从库共用）：显式映射 + 逻辑删除过滤器 + 审计/UTC AOP + 宿主横切。
+    /// 从库 <paramref name="autoSyncStructure"/>=false，避免对只读副本执行 DDL。
+    /// </summary>
+    private static IFreeSql Build(FreeSqlOptions options, IServiceProvider sp, Assembly[]? moduleAssemblies,
+        Action<IFreeSql, IServiceProvider>? postBuild, string connectionString, bool autoSyncStructure)
+    {
+        var dataType = options.Provider.ToLowerInvariant() switch
+        {
+            "mysql" => DataType.MySql,
+            "sqlserver" => DataType.SqlServer,
+            "postgresql" => DataType.PostgreSQL,
+            "oracle" => DataType.Oracle,
+            "sqlite" => DataType.Sqlite,
+            _ => throw new NotSupportedException($"不支持的数据库 provider: {options.Provider}")
+        };
+
+        var fsql = new FreeSqlBuilder()
+            .UseConnectionString(dataType, connectionString)
+            // CodeFirst：按显式映射自动同步表/列/索引，DDL 由各数据库 Provider 生成（多库统一）
+            .UseAutoSyncStructure(autoSyncStructure)
+            .UseNoneCommandParameter(true)
+            .Build();
+
+        // 1) 显式实体映射（核心 + 模块贡献者），配置后立即自检并预热元数据（不连库）
+        fsql.ConfigureEntityMappings(moduleAssemblies ?? []);
+
+        // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
+        fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
+
+        // 3) 审计字段 + 雪花主键自动填充（Aop.AuditValue 逐列拦截），时钟取统一 TimeProvider
+        // Yitter 静态生成器须先初始化，否则任何 Insert 主键填充即抛 ApplicationException
+        SnowflakeId.Initialize();
+        AuditAop.Register(fsql, sp.GetService<TimeProvider>() ?? TimeProvider.System);
+
+        // 3.1) 存储基准 UTC：写前归一（时刻）、读后标 Kind；[CalendarDate] 日历字段两向跳过
+        UtcAop.Register(fsql);
+
+        // 4) 挂载依赖容器服务的横切（加密字段 AOP 等）
+        postBuild?.Invoke(fsql, sp);
+
+        return fsql;
+    }
 }
 
 /// <summary>
@@ -105,11 +134,11 @@ public static class FreeSqlConfigurator
 /// </summary>
 public static class AuditAop
 {
-    public static void Register(IFreeSql fsql)
+    public static void Register(IFreeSql fsql, TimeProvider timeProvider)
     {
         fsql.Aop.AuditValue += (_, e) =>
         {
-            var now = DateTime.Now;
+            var now = timeProvider.GetUtcNow().UtcDateTime;
             // AOP 是进程级回调，无法按请求注入 ICurrentUser；读取契约层环境值属受控例外
             // （环境值定义在 Contracts，避免持久化层依赖 Identity）
             var ambient = CurrentUserAmbient.Current;
@@ -156,4 +185,41 @@ public static class AuditAop
             }
         };
     }
+}
+
+/// <summary>
+/// 存储基准 UTC 的持久化 AOP：
+/// 写侧把时刻型 <see cref="DateTime"/> 归一为 UTC；读侧把 DataReader 返回的 Unspecified 标记为 UTC
+/// （实体与 DTO 投影共用同一读取管线）。带 <see cref="CalendarDateAttribute"/> 的日历字段两向跳过，
+/// 保持浮空墙上时间，避免跨时区日期平移。
+/// </summary>
+public static class UtcAop
+{
+    public static void Register(IFreeSql fsql)
+    {
+        fsql.Aop.AuditValue += (_, e) =>
+        {
+            if (e.Value is not DateTime dt || IsCalendarDate(e.Property))
+            {
+                return;
+            }
+
+            e.Value = DateUtils.EnsureUtc(dt);
+        };
+
+        fsql.Aop.AuditDataReader += (_, e) =>
+        {
+            if (e.Value is not DateTime dt
+                || dt.Kind != DateTimeKind.Unspecified
+                || IsCalendarDate(e.Property))
+            {
+                return;
+            }
+
+            e.Value = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+        };
+    }
+
+    private static bool IsCalendarDate(PropertyInfo? property)
+        => property?.GetCustomAttribute<CalendarDateAttribute>() is not null;
 }

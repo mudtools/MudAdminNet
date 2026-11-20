@@ -1,6 +1,7 @@
 import type { VxeGridProps } from 'vxe-table';
 
 import { DictEnum } from '@/constants';
+import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
 
 export const columns: VxeGridProps['columns'] = [
@@ -27,7 +28,7 @@ export const columns: VxeGridProps['columns'] = [
       },
     },
   },
-  { field: 'operTime', title: '操作日期', sortable: true },
+  { field: 'operTime', title: '操作日期', sortable: true, formatter: dateCell },
   {
     field: 'costTime',
     title: '操作耗时',

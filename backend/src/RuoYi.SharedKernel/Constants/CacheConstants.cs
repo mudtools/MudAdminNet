@@ -33,6 +33,9 @@ public static class CacheConstants
     /// <summary>OSS 配置缓存</summary>
     public const string SYS_OSS_KEY = "sys_oss:";
 
+    /// <summary>客户端策略缓存（sys_client 运行期校验：access_path/ip_whitelist/status）</summary>
+    public const string SYS_CLIENT_KEY = "sys_client:";
+
     /// <summary>部门子树缓存全局版本号（部门写命令成功后递增，版本变更即整体失效）</summary>
     public const string DEPT_SCOPE_VERSION_KEY = "datascope:dept:ver";
 

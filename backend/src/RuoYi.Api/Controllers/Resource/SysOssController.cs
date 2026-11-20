@@ -9,11 +9,13 @@ using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Controllers.Resource;
 
 /// <summary>
-/// 文件上传控制器（对应源 SysOssController，/resource/oss 路由 1:1 复刻）。
-/// 当前装配本地磁盘存储（IOssStorageProvider 本地实现）；S3 多配置（sys_oss_config + keyed DI）为后续工作包。
+/// 文件上传控制器（对应源 SysOssController，/resource/oss 路由 1:1 复刻 + 预签名直链端点）。
+/// 存储实现由 IOssProviderResolver 按 sys_oss_config 选择（本地磁盘 / S3 兼容）。
 /// </summary>
 [ApiController]
 [OperLog("OSS对象存储")]
@@ -31,7 +33,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
         [FromQuery] PageQuery page,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysOssPageQuery(page, bo.FileName, bo.OriginalName, bo.Service,
-            ParseDate(beginTime), ParseDate(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     /// <summary>按 ID 批量查询（GET /resource/oss/listByIds/{ossIds}）</summary>
     [HttpGet("listByIds/{ossIds}")]
@@ -39,7 +41,10 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
     public async Task<R<IReadOnlyList<SysOssVo>>> ListByIds([FromRoute] string ossIds, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysOssByIdsQuery(ParseIds(ossIds)), ct));
 
-    /// <summary>上传文件（POST /resource/oss/upload；multipart，字段名 file）</summary>
+    /// <summary>
+    /// 上传文件（POST /resource/oss/upload；multipart，字段名 file）。
+    /// 采用流式直通：IFormFile.OpenReadStream() 直接交给存储服务，不再整体读入内存（docs §7.3）。
+    /// </summary>
     [HttpPost("upload")]
     [RequirePermission("system:oss:upload")]
     public async Task<R<SysOssUploadVo>> Upload([FromForm] IFormFile file, CancellationToken ct)
@@ -49,12 +54,19 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
             throw new ServiceException("上传文件不能为空");
         }
 
-        using var buffer = new MemoryStream();
-        await file.CopyToAsync(buffer, ct);
-
+        await using var stream = file.OpenReadStream();
         return R.Ok(await mediator.Send(
-            new UploadSysOssCommand(file.FileName, file.ContentType, buffer.ToArray()), ct));
+            new UploadSysOssStreamCommand(file.FileName, file.ContentType, file.Length, stream), ct));
     }
+
+    /// <summary>
+    /// 获取预签名下载地址（GET /resource/oss/presignedUrl/{ossId}；私有桶回显）。
+    /// 新增端点：源端无对应路由，不影响 plus-ui 既有契约。
+    /// </summary>
+    [HttpGet("presignedUrl/{ossId:long}")]
+    [RequirePermission("system:oss:query")]
+    public async Task<R<string>> PresignedUrl(long ossId, [FromQuery] int? expireSeconds, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysOssPresignedUrlQuery(ossId, expireSeconds ?? 3600), ct));
 
     /// <summary>下载文件（GET /resource/oss/download/{ossId}）</summary>
     [HttpGet("download/{ossId:long}")]
@@ -79,7 +91,4 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
             .Where(static a => long.TryParse(a, out _))
             .Select(long.Parse)
             .ToArray();
-
-    private static DateTime? ParseDate(string? text)
-        => string.IsNullOrWhiteSpace(text) ? null : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
 }

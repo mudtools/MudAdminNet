@@ -68,6 +68,32 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
   </ItemGroup>
 
+  <!-- 可观测：Activity/Meter + 出站 HTTP/运行时埋点（ASP.NET Core 埋点由 Web 宿主追加） -->
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+    <PackageReference Include="OpenTelemetry.Exporter.Console" />
+  </ItemGroup>
+
+  <!-- AI：Microsoft Agent Framework
+       默认引用本地源码（Directory.Build.props 的 MafRepoRoot，便于跟本地 MAF 改动）；
+       无源码环境（CI/容器/其他开发机）用 -p:UseMafNuGet=true 切到 NuGet 发行版。 -->
+  <ItemGroup >
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Agents.AI.Workflows" />
+  </ItemGroup>
+
+  <!-- Microsoft.Extensions.AI（AIFunction/IChatClient 抽象）+ OpenAI 兼容客户端 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenAI" />
+    <!-- MCP 客户端（把外部 MCP 服务的工具并入 Agent） -->
+    <PackageReference Include="ModelContextProtocol.Core" />
+  </ItemGroup>
+
   <!-- 调度：Quartz（AdoJobStore 集群依赖 MySqlConnector，由 FreeSql.Provider.MySql 传递） -->
   <ItemGroup>
     <PackageReference Include="Quartz" />

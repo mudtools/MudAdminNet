@@ -20,7 +20,7 @@ public sealed class GetSysOssPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.OriginalName), a => a.OriginalName.Contains(query.OriginalName!))
             .WhereIf(!string.IsNullOrEmpty(query.Service), a => a.Service == query.Service)
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
-            .WhereIf(query.EndTime.HasValue, a => a.CreateTime <= query.EndTime);
+            .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);
@@ -170,6 +170,32 @@ public sealed class DownloadSysOssQueryHandler(IOssProviderResolver resolver, IS
         var contentType = result.ContentType ?? SysOssContentType.FromSuffix(entity.FileSuffix);
         return new SysOssDownloadVo(result.Content, contentType,
             string.IsNullOrEmpty(entity.OriginalName) ? entity.FileName : entity.OriginalName!);
+    }
+}
+
+/// <summary>
+/// 预签名地址 Handler（源 OssClient.getPrivateUrl）：按记录所属服务商生成临时直链。
+/// 过期时间默认 1 小时，上限 7 天（S3 签名有效期上限），避免前端传入超长有效期。
+/// </summary>
+public sealed class GetSysOssPresignedUrlQueryHandler(
+    IOssProviderResolver resolver,
+    ISysOssRepository repository)
+    : IQueryHandler<GetSysOssPresignedUrlQuery, string>
+{
+    private const int DefaultExpireSeconds = 3600;
+    private const int MaxExpireSeconds = 7 * 24 * 3600;
+
+    public async ValueTask<string> Handle(GetSysOssPresignedUrlQuery query, CancellationToken ct)
+    {
+        var entity = await repository.GetAsync(query.OssId, ct)
+                     ?? throw new ServiceException("文件不存在或已被删除");
+
+        var seconds = query.ExpireSeconds <= 0
+            ? DefaultExpireSeconds
+            : Math.Min(query.ExpireSeconds, MaxExpireSeconds);
+
+        var provider = await resolver.ResolveAsync(entity.Service, ct);
+        return await provider.GetPresignedUrlAsync(entity.FileName, TimeSpan.FromSeconds(seconds), ct);
     }
 }
 

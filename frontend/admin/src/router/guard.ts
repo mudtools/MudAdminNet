@@ -18,6 +18,34 @@ async function getInstallStatusSafe() {
   }
 }
 
+/** 安装状态缓存有效期：未登录访问任意地址都会触发判定，避免每次路由都请求后端 */
+const INSTALL_STATUS_TTL_MS = 30_000;
+type InstallStatusResult = Awaited<ReturnType<typeof getInstallStatusApi>>;
+let installStatusCache: null | {
+  at: number;
+  status: InstallStatusResult | null;
+} = null;
+
+/**
+ * 读取安装状态（带缓存）。状态读不到时返回 null，调用方按“无法确认安装状态”处理，
+ * 不擅自把人送进安装流程（PRD FR-01 异常）。
+ */
+async function getInstallStatusCached() {
+  const now = Date.now();
+  if (installStatusCache && now - installStatusCache.at < INSTALL_STATUS_TTL_MS) {
+    return installStatusCache.status;
+  }
+
+  const status = await getInstallStatusSafe();
+  installStatusCache = { at: now, status };
+  return status;
+}
+
+/** 清空安装状态缓存：安装完成后跳转登录页前调用，避免守卫用旧状态把用户送回向导 */
+export function invalidateInstallStatusCache() {
+  installStatusCache = null;
+}
+
 /**
  * 通用守卫配置
  * @param router
@@ -58,23 +86,24 @@ function setupAccessGuard(router: Router) {
     const userStore = useUserStore();
     const authStore = useAuthStore();
 
+    // 安装向导门禁（PRD FR-01）：未安装 / 安装中 / 安装失败时，访问任意地址都进入初始化向导。
+    // 后端未配置数据库与缓存连接时同样处于“未安装”，前端因此能自动切换而不是停在登录页。
+    const installStatus = await getInstallStatusCached();
+    if (to.name === 'Install') {
+      // 已完成安装则安装入口关闭，回到登录页
+      if (installStatus?.status === 'installed') {
+        return { path: LOGIN_PATH, replace: true };
+      }
+      return true;
+    }
+    // 已登录用户不再受安装状态影响：避免残留的安装状态文件把可正常使用的账号挡在登录页外
+    if (!accessStore.accessToken && installStatus && installStatus.status !== 'installed') {
+      return { path: '/install', replace: true };
+    }
+
     // 基本路由，这些路由不需要进入权限拦截
     if (coreRouteNames.includes(to.name as string)) {
-      // 安装页：已完成安装则回到登录页
-      if (to.name === 'Install') {
-        const installStatus = await getInstallStatusSafe();
-        if (installStatus?.status === 'installed') {
-          return { path: LOGIN_PATH, replace: true };
-        }
-        return true;
-      }
-
       if (to.path === LOGIN_PATH && !accessStore.accessToken) {
-        // 未安装时登录页无意义，引导到安装向导
-        const installStatus = await getInstallStatusSafe();
-        if (installStatus && installStatus.status !== 'installed') {
-          return { path: '/install', replace: true };
-        }
         return true;
       }
 

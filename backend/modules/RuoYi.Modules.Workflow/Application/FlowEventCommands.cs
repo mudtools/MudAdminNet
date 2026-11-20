@@ -36,7 +36,7 @@ public sealed record ReviveEventWaitCommand(long Id) : ICommand<bool>, ITransact
 /// （业务主键显式传入时只允许命中唯一订阅，避免同一业务重复起流程）。
 /// </summary>
 public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine,
-    IMediator mediator, ILogger<DeliverEventMessageCommandHandler> logger)
+    IMediator mediator, TimeProvider timeProvider, ILogger<DeliverEventMessageCommandHandler> logger)
     : ICommandHandler<DeliverEventMessageCommand, int>
 {
     public async ValueTask<int> Handle(DeliverEventMessageCommand command, CancellationToken ct)
@@ -62,7 +62,7 @@ public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repo
             {
                 // 同一条等待行只允许一个投递方处理（多节点重复投递幂等）
                 if (!await repository.TryLockEventWaitAsync(wait.Id, EventWaitLock.Owner(),
-                        DateTime.Now.AddMinutes(EventWaitLock.LeaseMinutes), ct))
+                        timeProvider.GetUtcNow().UtcDateTime.AddMinutes(EventWaitLock.LeaseMinutes), ct))
                 {
                     continue;
                 }
@@ -113,7 +113,7 @@ public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repo
 /// 单行失败只登记重试（超过上限置 DEAD），不阻断整批，也不会把半截写入提交到库里。
 /// </summary>
 public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository repository, IMediator mediator,
-    ILogger<ScanEventTimersCommandHandler> logger)
+    TimeProvider timeProvider, ILogger<ScanEventTimersCommandHandler> logger)
     : ICommandHandler<ScanEventTimersCommand, int>
 {
     /// <summary>未显式配置 max_retry_count 时的默认重试上限</summary>
@@ -122,7 +122,7 @@ public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository reposito
     public async ValueTask<int> Handle(ScanEventTimersCommand command, CancellationToken ct)
     {
         var limit = command.Limit is > 0 and <= 500 ? command.Limit : 50;
-        var now = DateTime.Now;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var released = await repository.ReleaseExpiredEventLocksAsync(now, ct);
         var waits = await repository.GetDueEventWaitsAsync(now, limit, ct);
         var fired = 0;
@@ -187,7 +187,7 @@ public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository reposito
         else
         {
             wait.Status = WorkflowEventWaitStatus.RETRY;
-            wait.RetryAt = DateTime.Now.AddMinutes(5);
+            wait.RetryAt = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(5);
             logger.LogWarning(exception,
                 "定时事件处理失败待重试：waitId={WaitId} eventType={EventType} retryCount={RetryCount}",
                 wait.Id, wait.EventType, wait.RetryCount);

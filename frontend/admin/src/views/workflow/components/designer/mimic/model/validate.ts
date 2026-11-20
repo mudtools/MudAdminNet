@@ -1,0 +1,237 @@
+import type {
+  ApprovalStep,
+  BranchStep,
+  FlowDocument,
+  FlowIssue,
+  FlowStep,
+} from './types';
+
+/**
+ * 前端结构与业务规则校验（与后端 FlowDefinitionRules 对齐）。
+ */
+import { validateConditionDsl } from './condition';
+import { branchEndCode, branchStartCode } from './layout';
+
+export function validateDocument(document: FlowDocument): FlowIssue[] {
+  const issues: FlowIssue[] = [];
+  if (!document.flowName.trim()) {
+    issues.push({ level: 'error', message: '流程名称不能为空' });
+  }
+  if (!document.flowCode.trim()) {
+    issues.push({ level: 'error', message: '流程编码不能为空' });
+  }
+  if (!document.applicant.name.trim()) {
+    issues.push({ level: 'error', message: '发起人名称不能为空' });
+  }
+
+  const usedCodes = new Set<string>([
+    document.applicant.id,
+    document.endCode || 'end',
+    document.startCode || 'start',
+  ]);
+  if (!document.applicant.id) {
+    issues.push({ level: 'error', message: '发起人节点编码不能为空' });
+  }
+
+  let approvalCount = 0;
+  walk(document.steps, {
+    depth: 0,
+    preceding: [document.applicant.id],
+    usedCodes,
+  });
+
+  if (approvalCount === 0) {
+    issues.push({ level: 'warning', message: '流程尚未配置审批节点' });
+  }
+
+  return issues;
+
+  function walk(
+    steps: FlowStep[],
+    context: { depth: number; preceding: string[]; usedCodes: Set<string> },
+  ): void {
+    if (context.depth > 2) {
+      issues.push({
+        level: 'warning',
+        message: `分支嵌套超过 2 层（第 ${context.depth} 层），建议拆分流程`,
+      });
+    }
+
+    steps.forEach((step, index) => {
+      if (step.kind === 'approval') {
+        approvalCount += 1;
+        validateApproval(step, context, index);
+        return;
+      }
+      validateBranch(step, context, index, steps.length);
+    });
+  }
+
+  function validateApproval(
+    step: ApprovalStep,
+    context: { depth: number; preceding: string[]; usedCodes: Set<string> },
+    index: number,
+  ): void {
+    if (!step.id) {
+      issues.push({ level: 'error', message: '审批节点编码不能为空' });
+    } else if (context.usedCodes.has(step.id)) {
+      issues.push({
+        level: 'error',
+        message: `节点编码重复：${step.id}`,
+        stepId: step.id,
+      });
+    } else {
+      context.usedCodes.add(step.id);
+    }
+
+    if (!step.name.trim()) {
+      issues.push({
+        level: 'error',
+        message: `第 ${index + 1} 个审批节点名称不能为空`,
+        stepId: step.id,
+      });
+    }
+    if (!(step.permissionFlag ?? []).some(Boolean)) {
+      issues.push({
+        level: 'error',
+        message: `审批节点「${step.name || step.id}」未配置办理人`,
+        stepId: step.id,
+      });
+    }
+    if (step.collaborativeWay === 'vote') {
+      const voteError = validateVote(step);
+      if (voteError) {
+        issues.push({
+          level: 'error',
+          message: `审批节点「${step.name || step.id}」${voteError}`,
+          stepId: step.id,
+        });
+      }
+    }
+    if (step.rejectTo) {
+      if (step.rejectTo === step.id) {
+        issues.push({
+          level: 'error',
+          message: `审批节点「${step.name || step.id}」不能驳回自身`,
+          stepId: step.id,
+        });
+      } else if (!context.preceding.includes(step.rejectTo)) {
+        issues.push({
+          level: 'error',
+          message: `审批节点「${step.name || step.id}」的驳回目标不存在于前置节点`,
+          stepId: step.id,
+        });
+      }
+    }
+    context.preceding.push(step.id);
+  }
+
+  function validateBranch(
+    step: BranchStep,
+    context: { depth: number; preceding: string[]; usedCodes: Set<string> },
+    index: number,
+    length: number,
+  ): void {
+    if (!step.id) {
+      issues.push({ level: 'error', message: '分支节点编码不能为空' });
+    }
+    if (step.gateway !== 'serial' && context.depth > 0) {
+      issues.push({
+        level: 'error',
+        message: `${step.gateway === 'parallel' ? '并行' : '包含'}分支不能嵌套在其它分支内，否则无法汇聚到结束节点`,
+        stepId: step.id,
+      });
+    }
+    // 网关开始/结束本身也是节点，参与编码唯一性校验；
+    // 并行/包含分支以及汇聚到全局结束的串行分支不会生成结束网关。
+    const mergedToEnd =
+      step.gateway !== 'serial' || branchEndCode(step) === document.endCode;
+    const gatewayCodes = [branchStartCode(step)];
+    if (!mergedToEnd) gatewayCodes.push(branchEndCode(step));
+    for (const code of gatewayCodes) {
+      if (context.usedCodes.has(code)) {
+        issues.push({
+          level: 'error',
+          message: `节点编码重复：${code}`,
+          stepId: step.id,
+        });
+      } else {
+        context.usedCodes.add(code);
+      }
+    }
+    if (step.branches.length < 2) {
+      issues.push({
+        level: 'error',
+        message: '分支至少需要 2 条',
+        stepId: step.id,
+      });
+    }
+    if (mergedToEnd && index < length - 1) {
+      issues.push({
+        level: 'error',
+        message: '该分支直接汇聚到结束节点，其后不能再插入步骤',
+        stepId: step.id,
+      });
+    }
+
+    const conditions = new Set<string>();
+    step.branches.forEach((branch, branchIndex) => {
+      if (branch.steps.length === 0) {
+        issues.push({
+          level: 'error',
+          message: `第 ${branchIndex + 1} 条分支不能为空`,
+          stepId: step.id,
+        });
+      }
+      const conditionError = validateConditionDsl(branch.condition);
+      if (conditionError) {
+        issues.push({
+          level: 'error',
+          message: `第 ${branchIndex + 1} 条分支条件错误：${conditionError}`,
+          stepId: step.id,
+        });
+      }
+      const conditionKey = (branch.condition ?? '').trim();
+      if (conditionKey) {
+        if (conditions.has(conditionKey)) {
+          issues.push({
+            level: 'warning',
+            message: `第 ${branchIndex + 1} 条分支条件重复：${conditionKey}`,
+            stepId: step.id,
+          });
+        }
+        conditions.add(conditionKey);
+      }
+      walk(branch.steps, {
+        depth: context.depth + 1,
+        preceding: [...context.preceding],
+        usedCodes: context.usedCodes,
+      });
+    });
+  }
+}
+
+function validateVote(step: ApprovalStep): null | string {
+  const vote = step.vote;
+  if (!vote) return '票签必须配置票签策略';
+  const value = (vote.value ?? '').trim();
+  switch (vote.type) {
+    case 'expression': {
+      return validateConditionDsl(value);
+    }
+    case 'passCount':
+    case 'rejectCount': {
+      return /^[1-9]\d*$/.test(value) ? null : '票签固定人数必须是正整数';
+    }
+    case 'ratio': {
+      const num = Number(value);
+      if (!value || Number.isNaN(num)) return '票签通过率必须是数字';
+      if (num < 0.001 || num > 100) return '票签通过率必须在 0.001-100 之间';
+      if (!/^\d+(\.\d{1,3})?$/.test(value)) return '票签通过率最多保留三位小数';
+      return null;
+    }
+    default: {
+      return null;
+    }
+  }
+}

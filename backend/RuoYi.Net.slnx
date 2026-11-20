@@ -19,6 +19,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/RuoYi.ArchTests/RuoYi.ArchTests.csproj" />
+    <Project Path="tests/RuoYi.ContractTests/RuoYi.ContractTests.csproj" />
     <Project Path="tests/RuoYi.IntegrationTests/RuoYi.IntegrationTests.csproj" />
     <Project Path="tests/RuoYi.Modules.Demo.Tests/RuoYi.Modules.Demo.Tests.csproj" />
     <Project Path="tests/RuoYi.Modules.Workflow.Tests/RuoYi.Modules.Workflow.Tests.csproj" />

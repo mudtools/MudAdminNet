@@ -60,6 +60,10 @@ public sealed class LocalOssStorageProvider(IOptions<OssOptions> options) : IOss
         return $"{baseUrl}/{key.Replace('\\', '/')}";
     }
 
+    /// <summary>本地存储无签名语义：直链即最终地址（过期时间忽略）</summary>
+    public Task<string> GetPresignedUrlAsync(string key, TimeSpan expiry, CancellationToken ct = default)
+        => Task.FromResult(GetUrl(key));
+
     /// <summary>key → 物理路径（拒绝越权路径穿越）</summary>
     private string ResolvePath(string key)
     {

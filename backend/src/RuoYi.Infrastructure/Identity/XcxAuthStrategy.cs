@@ -97,6 +97,7 @@ public sealed partial class XcxAuthStrategy(
         // 5) 装配 LoginUser（openid 随会话快照保存）+ 签发令牌（openid 回传前端）
         var loginUser = await loginUserBuilder.BuildAsync(user, clientId, options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
+        await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
         loginUser.OpenId = openid;
 
         var loginVo = await tokenIssuer.IssueAsync(loginUser, clientId, ct);
@@ -119,7 +120,7 @@ public sealed partial class XcxAuthStrategy(
                 clientInfo.Os,
                 status,
                 message,
-                DateTime.Now), CancellationToken.None);
+                DateTime.UtcNow), CancellationToken.None);
         }
         catch (Exception ex)
         {

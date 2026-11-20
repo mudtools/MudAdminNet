@@ -11,6 +11,8 @@ using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Controllers.Monitor;
 
 /// <summary>
@@ -33,7 +35,7 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysOperLogPageQuery(page, operLog.Title, operLog.BusinessType,
             operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
-            ParseDate(beginTime), ParseDate(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
 
     /// <summary>导出操作日志（POST /monitor/operlog/export）</summary>
     [HttpPost("export")]
@@ -45,7 +47,7 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
     {
         var rows = await mediator.Send(new GetSysOperLogExportQuery(operLog.Title, operLog.BusinessType,
             operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
-            ParseDate(beginTime), ParseDate(endTime)), ct);
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
         var content = await excelExporter.ExportAsync(rows, "操作日志", ct);
         return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("操作日志"));
     }
@@ -73,7 +75,4 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
             .Where(static a => long.TryParse(a, out _))
             .Select(long.Parse)
             .ToArray();
-
-    private static DateTime? ParseDate(string? text)
-        => string.IsNullOrWhiteSpace(text) ? null : DateUtils.Parse(text) ?? DateUtils.Parse(text, DateUtils.DATE_PATTERN);
 }
