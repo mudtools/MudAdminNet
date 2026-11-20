@@ -104,8 +104,10 @@ RuoYi.Net.slnx
 
 ## 请求处理管道（RuoYi.Api）
 
-中间件顺序（`Program.cs`）：异常处理 → Serilog 请求日志 → `UseRouting()`（显式提前）→ **`UseApiCrypto()`**（认证前）→
-OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复提交 → 操作日志 → 控制器。
+中间件顺序（`Program.cs`，与 docs §3.4 对齐）：异常处理 → HTTPS 跳转（`Web:HttpsRedirection` 开关）→ 响应压缩 →
+CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提前）→ **`UseApiCrypto()`**（认证前）→ XSS →
+请求本地化 → OSS 静态文件 → 认证 → clientid 校验 → 授权 → 当前用户作用域 → 端点限流（`[RateLimit]`）→
+防重复提交 → 操作日志 → 控制器。
 
 - MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` + `TranslationResultFilter`；
   授权/中间件阶段的兜底统一由 `GlobalExceptionHandler` 输出 R 错误体。
@@ -113,6 +115,10 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
 - Controller 一律显式返回 `R<T>`（文件下载、SSE 端点豁免）；未登录响应约定 HTTP 200 + `{"code":401,...}`。
 - 全局 JSON：camelCase、忽略 null、long→string、时间 ISO 8601（时刻带 `Z`/偏移、日历日期无偏移）、`[Sensitive]` 脱敏；
   `[Translation]` 由过滤器写响应前批量回填（按类型键分组一次调用，N+1 消除，失败仅记日志）；序列化回调内禁止访问数据库。
+- OpenAPI：全量 `v1` 文档 + 5 分组（`RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
+  新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
+- 可观测：`AddRuoYiObservability`（Infrastructure，双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与
+  ASP.NET Core/HTTP/Runtime 埋点；配置节 `Observability` 控制开关与服务名，默认只采集不导出。
 
 ## 横切关注点
 
@@ -212,4 +218,5 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 - AI 依赖 MAF 本地源码：`Directory.Build.props` 的 `MafRepoRoot` 默认指向 `..\..\..\agent-framework\dotnet\`，
   可用 `-p:MafRepoRoot=<path>` 覆盖；无源码环境用 `-p:UseMafNuGet=true` 切 NuGet 1.25.0；
   仓库缺失且未切 NuGet 会直接构建失败（不静默降级），细节见 `../docs/ai-maf-integration.md`。
-- 交付门槛：改动收尾必须四套门禁全绿（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests）。
+- 交付门槛：改动收尾必须五套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），
+  工作流改动另跑 `Modules.Workflow.Tests`。

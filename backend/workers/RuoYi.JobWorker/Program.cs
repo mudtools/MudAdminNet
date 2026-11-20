@@ -1,5 +1,6 @@
 using RuoYi.Application;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Observability;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.JobWorker;
 using RuoYi.Modules.Demo;
@@ -30,6 +31,9 @@ var moduleAssemblies = new[] { DemoModule.Assembly, WorkflowModule.Assembly };
 builder.Services.AddRuoYiDemoModule();
 builder.Services.AddRuoYiWorkflowModule();
 builder.Services.AddRuoYiInfrastructure(builder.Configuration, moduleAssemblies);
+
+// 可观测（docs §7.1）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点
+builder.Services.AddRuoYiObservability(builder.Configuration, "ruoyi-jobworker");
 
 // 调度：Quartz 宿主（AdoJobStore 按 Scheduling:UseAdoStore 配置切换）+ 执行器注册 + 广播/分片/MapReduce
 // 执行器来自模块程序集（Jobs 目录）与宿主自定义程序集；Infrastructure 程序集由装配内部默认追加。

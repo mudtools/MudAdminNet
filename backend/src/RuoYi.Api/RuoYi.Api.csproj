@@ -31,6 +31,8 @@
     <!-- 结构化日志 -->
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Sinks.File" />
+    <!-- 可观测：ASP.NET Core 请求埋点（Trace/Metric 由 Infrastructure 统一装配） -->
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <!-- 二级缓存：HybridCache L1+L2（Redis backplane） -->
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />

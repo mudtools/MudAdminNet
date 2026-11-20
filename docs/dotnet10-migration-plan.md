@@ -745,6 +745,7 @@ app.Run();
 |---|---|
 | P1 中间件管道 | §3.4 共 15 级（HTTPS 跳转按 `Web:HttpsRedirection` 开关，默认由网关终止 TLS）；CORS/XSS/本地化/clientid/限流（Redis Lua）全部落地 |
 | 契约门禁 | `tests/RuoYi.ContractTests`：OpenAPI 结构 diff（允许新增）+ 黄金报文快照 + `tools/contract-gate.ps1` |
+| 文档分组与可观测 | OpenAPI 5 分组（`/openapi/{auth,system,resource,workflow,tool}.json`，全量 `v1` 保留；Scalar 按文档名切换）；OpenTelemetry Activity/Meter + ASP.NET Core/HTTP/Runtime 埋点（`Observability:*`，默认只采集不导出） |
 | P3 资源与集成 | OSS 预签名 + 流式上传；短信聚合层（阿里云 + logging 兜底 + 多配置）；邮件/收件箱/SSE/MQTT/ip2region |
 | P4 调度 | 执行器 11 个（Demo 10 + `workflowEventTimer`）；静态分片改 **Redis 心跳实例注册表**（`Scheduling:InstanceRegistry=Redis`） |
 | P4 AI/MCP | **Microsoft Agent Framework**（本地源码 1.22.0 / `-p:UseMafNuGet=true` 切 1.25.0）：`/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）、**`/snail-ai/chat/stream`（`RunStreamingAsync` + SSE）**、`/snail-ai/config`；`/mcp` 用 **ModelContextProtocol 2.2.0** 的 `McpServer` + Streamable HTTP 传输（initialize/tools/list/tools/call），支持 `Mcp-Session-Id` 有状态会话（30 分钟空闲回收、DELETE 终止）；并对接**外部 MCP 服务**（`McpClientToolSource`，工具并入 Agent）；`Ai:UseMultiAgent=true` 时走 **MAF Workflows 顺序编排**（规划 Agent → 回答 Agent，`Workflow.AsAIAgent`）；`Ai:UseSpecialistRouting=true` 时按关键词路由到运维/通用专家（确定性、省 token）；详见 `docs/ai-maf-integration.md` |
@@ -758,7 +759,7 @@ app.Run();
 | 1 | AI 用 Microsoft.Agents.AI + MCP C# SDK | **已按正文采用**：`Microsoft.Agents.AI` 走本地源码 ProjectReference（`MafRepoRoot`，1.22.0；`-p:UseMafNuGet=true` 可切 NuGet 1.25.0）；MCP 用 `ModelContextProtocol` 2.2.0 的 `McpServer`+`StreamableHttpServerTransport`，并实现 `Mcp-Session-Id` 有状态会话。唯一差异：离线环境无 `ModelContextProtocol.AspNetCore` 包，HTTP 适配层（会话/SSE/鉴权）自写，协议仍由 SDK 处理，见 `docs/ai-maf-integration.md` §1/§3 | 联网后可换成官方 `AddMcpServer().WithHttpTransport()+MapMcp()`（会话由官方包管理），删除 `RuoYi.Api/Ai/McpEndpoint.cs` 与 `McpSessionStore` |
 | 2 | 消息可靠性用 DotNetCore.CAP（cap.* 表） | 自研 `domain_event_outbox` + `sys_event_inbox`；CAP 仅 CPM 声明 | CAP 与自研 Inbox/Outbox 职责重复；如切 CAP 需补四方言 `cap.*` 脚本 |
 | 3 | QueueUtils 语义（阻塞/优先/延迟/有界） | 仅实现广播（RabbitMQ fanout + 实例独占队列） | 源端无 MQ；延迟/优先队列待有真实业务诉求时补 |
-| 4 | OpenAPI 5 分组 | 单一文档 `/openapi/v1.json` + Scalar | 前端未依赖分组；拆分需同步网关与文档站 |
+| 4 | OpenAPI 5 分组 | **已补 5 分组**：`/openapi/{auth,system,resource,workflow,tool}.json` 按路由前缀裁剪，全量 `v1` 文档保留（契约基线不变）；Scalar 文档下拉含 6 项 | 分组覆盖由 `OpenApiGroupContractTests` 守护（存在未归属分组的路径即门禁红） |
 | 5 | Elasticsearch（Easy-Es 替代） | 未实现（仅包引用） | 源端默认关闭，判为可选项 |
 | 6 | 代码生成用 Scriban（§9 P4 表述） | 自研 `PlaceholderTemplateRenderer` | 与 §3.1 一致；零模板引擎依赖 |
 | 7 | Excel 大文件备选 MiniExcel | 不启用，阈值与触发条件见 `docs/miniexcel-decision.md` | 现有数据规模远低于阈值 |
@@ -769,5 +770,5 @@ app.Run();
 
 1. M6 全量回归/压测/安全测试/灰度/回滚演练/Java 退役；
 2. LoginUser 跨栈序列化一致性实测（决定回切是否要求重新登录）；
-3. plus-ui E2E + 197 权限点自动扫描比对；
+3. plus-ui E2E；197 权限点与 Java 侧清单逐项比对（本端已入库机器可读目录基线 `Baselines/permissions.baseline.json`，动作→权限码漂移即门禁红）；
 4. 生产双跑环境下的真实切流演练（脚本已就绪，见 `docs/cutover-runbook.md` §8）。

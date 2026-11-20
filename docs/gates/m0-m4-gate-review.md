@@ -36,13 +36,16 @@
 - 中间件：`docs §3.4` 15 级中 14 级已注册（HTTPS 跳转按 `Web:HttpsRedirection` 开关，默认关闭由网关终止 TLS）。
 - 认证：5 策略 + refresh 轮换 + 踢人/顶线/续期/登出。
 - 契约门禁：结构 diff（允许新增）+ 黄金报文快照。
-- 缺口：`hutool` 逐文件清单（`docs/hutool-inventory.md` 已给能力级映射，缺 Java 侧导出）；OpenAPI 仍是单文档（未做 5 分组）。
+- 缺口：`hutool` 逐文件清单（`docs/hutool-inventory.md` 已给能力级映射，缺 Java 侧导出）。
+- OpenAPI **5 分组已补齐**（`/openapi/{auth,system,resource,workflow,tool}.json`，全量 `v1` 保留以维持契约基线）；可观测已接 OpenTelemetry（Activity/Meter + ASP.NET Core/HTTP/Runtime 埋点，默认不导出）。
 
 ## M2 系统核心
 
 - system 12 个控制器（含 getInfo/getRouters/导入导出），monitor 5 个（含 `monitor/cache` 全套：getNames/getKeys/getValue/clearCacheName/clearCacheKey/clearCacheAll）。
 - 数据权限 6 种范围有单测；缺 `DEPT_AND_CHILD` 命中子树正例。
-- 缺口：plus-ui E2E、197 权限点自动扫描比对、NBomber 性能基线、生产认证切流。
+- 缺口：plus-ui E2E、NBomber 性能基线、生产认证切流。
+- 197 权限点：本端已产出机器可读目录基线（`Baselines/permissions.baseline.json`，动作→权限码 + 匿名/仅登录标记），
+  由 `PermissionCatalogTests` 守护漂移；**与 Java 源端清单逐项比对仍需 J 侧导出**。
 
 ## M3 资源与集成
 
@@ -69,7 +72,7 @@
    协议解析与工具调用仍由 SDK 完成；联网后可换成官方 `WithHttpTransport()+MapMcp()`。
 2. **CAP Outbox**：未采用 `DotNetCore.CAP`，仍为自研 `domain_event_outbox` + Inbox 幂等；`cap.*` 建表脚本未提供。
 3. **RabbitMQ 队列语义**：仅实现广播（fanout）；延迟/优先/有界队列与 CAP 延迟发布未实现。
-4. **OpenAPI 分组**：单一文档（`/openapi/v1.json`），未按源 5 分组拆分。
+4. **OpenAPI 分组**：~~单一文档，未按源 5 分组拆分~~ → 已补 5 分组（全量 `v1` 保留），见 §M1 与 2026-11-20 补充记录。
 5. **ES**：未实现（可选）。
 6. **MiniExcel**：已决策不启用，阈值见 `docs/miniexcel-decision.md`。
 
@@ -100,4 +103,15 @@
 1. M6 全套：灰度、压测、安全扫描、回滚演练、Java 退役；
 2. LoginUser 跨栈序列化实测（决定回切是否需重登）；
 3. plus-ui E2E + 197 权限点矩阵；
-4. 契约结构层从"单文档"升级为"5 分组"（若前端/网关依赖分组文档）。
+4. ~~契约结构层从"单文档"升级为"5 分组"~~（2026-11-20 已完成，见下）。
+
+## 2026-11-20 补充（P0–P3 收口增量）
+
+| 项 | 落点 | 验证 |
+|---|---|---|
+| OpenAPI 5 分组 | `RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`；`Program.cs` 在 `AddOpenApi()` 之后追加分组，Scalar 文档下拉含 v1+5 组 | `OpenApiGroupContractTests` 2 条：分组只含本前缀路径；并集等于全量 v1 且互不重叠（新增控制器未归组即红） |
+| 权限点目录基线 | `tests/RuoYi.ContractTests/PermissionCatalogTests.cs` + `Baselines/permissions.baseline.json`（动作→权限码，含 `<anonymous>`/`<authenticated>` 标记） | 2 条：每个动作必须声明权限或匿名/仅登录；目录与基线精确一致（漂移须 `RUOYI_CONTRACT_UPDATE=1` 重生成并审查） |
+| 可观测 | `RuoYi.Infrastructure/Observability/ObservabilityExtensions.cs`（ActivitySource/Meter 名 `RuoYi.Net` + HTTP/Runtime 埋点）；Api 追加 ASP.NET Core 埋点；双宿主同装配，配置节 `Observability` | `ObservabilityTests` 3 条（启用注册 Tracer/Meter Provider、关闭不注册、配置绑定） |
+
+本轮门禁（`-p:UseMafNuGet=true`，2026-11-20）：ArchTests 37 / ContractTests 36 / UnitTests 387 /
+Modules.Demo.Tests 22 / Modules.Workflow.Tests 263 / 离线 IntegrationTests 子集 98，全部通过。
