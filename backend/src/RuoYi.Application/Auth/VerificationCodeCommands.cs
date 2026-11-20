@@ -2,12 +2,8 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Application.Behaviors;
-using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
-using RuoYi.Api.Contracts.Persistence;
 using RuoYi.SharedKernel.Constants;
-using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Application.Auth;
 
@@ -55,7 +51,7 @@ public sealed class SendSmsCodeCommandHandler(
     IRateLimiter rateLimiter,
     ICacheStore cache) : ICommandHandler<SendSmsCodeCommand, object?>
 {
-    public async ValueTask<object?> Handle(SendSmsCodeCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(SendSmsCodeCommand command, CancellationToken cancellationToken)
     {
         var phoneNumber = command.PhoneNumber?.Trim();
         if (!VerificationCodeRules.IsMobile(phoneNumber))
@@ -66,7 +62,7 @@ public sealed class SendSmsCodeCommandHandler(
         var allowed = await rateLimiter.TryAcquireAsync(
             CacheConstants.RATE_LIMIT_KEY + "sms:" + phoneNumber,
             TimeSpan.FromSeconds(VerificationCodeRules.RateLimitSeconds),
-            VerificationCodeRules.RateLimitCount, ct);
+            VerificationCodeRules.RateLimitCount, cancellationToken);
         if (!allowed)
         {
             throw new ServiceException("访问过于频繁，请稍候再试");
@@ -74,10 +70,10 @@ public sealed class SendSmsCodeCommandHandler(
 
         var code = VerificationCodeRules.NewCode();
         // 模板 id 由部署方按厂商配置；源码同样留空由业务方决定
-        await smsSender.SendCodeAsync(phoneNumber!, string.Empty, code, ct);
+        await smsSender.SendCodeAsync(phoneNumber!, string.Empty, code, cancellationToken);
 
         await cache.SetAsync(CacheConstants.CaptchaCodeKey + phoneNumber, code,
-            TimeSpan.FromMinutes(VerificationCodeRules.ExpirationMinutes), ct);
+            TimeSpan.FromMinutes(VerificationCodeRules.ExpirationMinutes), cancellationToken);
         return null;
     }
 }
@@ -88,7 +84,7 @@ public sealed class SendEmailCodeCommandHandler(
     IRateLimiter rateLimiter,
     ICacheStore cache) : ICommandHandler<SendEmailCodeCommand, object?>
 {
-    public async ValueTask<object?> Handle(SendEmailCodeCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(SendEmailCodeCommand command, CancellationToken cancellationToken)
     {
         if (!emailSender.Enabled)
         {
@@ -104,7 +100,7 @@ public sealed class SendEmailCodeCommandHandler(
         var allowed = await rateLimiter.TryAcquireAsync(
             CacheConstants.RATE_LIMIT_KEY + "email:" + email,
             TimeSpan.FromSeconds(VerificationCodeRules.RateLimitSeconds),
-            VerificationCodeRules.RateLimitCount, ct);
+            VerificationCodeRules.RateLimitCount, cancellationToken);
         if (!allowed)
         {
             throw new ServiceException("访问过于频繁，请稍候再试");
@@ -112,10 +108,10 @@ public sealed class SendEmailCodeCommandHandler(
 
         var code = VerificationCodeRules.NewCode();
         await emailSender.SendAsync(email!, "登录验证码",
-            $"您本次验证码为：{code}，有效性为{VerificationCodeRules.ExpirationMinutes}分钟，请尽快填写。", ct);
+            $"您本次验证码为：{code}，有效性为{VerificationCodeRules.ExpirationMinutes}分钟，请尽快填写。", cancellationToken);
 
         await cache.SetAsync(CacheConstants.CaptchaCodeKey + email, code,
-            TimeSpan.FromMinutes(VerificationCodeRules.ExpirationMinutes), ct);
+            TimeSpan.FromMinutes(VerificationCodeRules.ExpirationMinutes), cancellationToken);
         return null;
     }
 }

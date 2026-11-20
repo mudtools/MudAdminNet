@@ -769,7 +769,7 @@ app.Run();
 | 5 | Elasticsearch（Easy-Es 替代） | 未实现（仅包引用） | 源端默认关闭，判为可选项 |
 | 6 | 代码生成用 Scriban（§9 P4 表述） | 自研 `PlaceholderTemplateRenderer` | 与 §3.1 一致；零模板引擎依赖 |
 | 7 | Excel 大文件备选 MiniExcel | 不启用，阈值与触发条件见 `docs/miniexcel-decision.md` | 现有数据规模远低于阈值 |
-| 8 | hutool 210 文件销项清单 | 能力级映射见 `docs/hutool-inventory.md`；逐文件清单待 Java 侧导出 | 源端 Java 代码不在本仓 |
+| 8 | hutool 210 文件销项清单 | **已逐文件销项**：`docs/hutool-inventory.md`（主源码 193 文件 / 386 import / 74 类，全部有 .NET 替代，0 未映射；`tools/hutool-inventory.ps1 -Check` 已入 gate） | 210 为含 `src/test` 的全量口径（17 个测试文件不参与迁移）；4 处语义差异已列明 |
 | 10 | 性能基线用 NBomber | 自研零依赖 `tools/LoadSmoke`（登录 → N 并发 → RPS/P50/P95/P99），同一参数可指向 Java 与 .NET | 本机无 NBomber 包缓存；后续接 CI 时可替换为 NBomber 场景，指标口径不变 |
 | 9 | 日期出站格式 `yyyy-MM-dd HH:mm:ss`（§5.4/§6.3 与源 JacksonConfig 对齐） | **ISO 8601**：Utc 带 `Z`、浮空值无后缀、`DateTimeOffset` 保留偏移（`DateTimeFormatConverter`） | 实现与 `DateTimePipelineTests`/`JsonPipelineTests` 已固化；如需回到源格式须同步前端与全部契约测试 |
 

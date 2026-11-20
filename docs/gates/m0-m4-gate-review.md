@@ -116,6 +116,7 @@
 | OpenAPI 5 分组 | `RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`；`Program.cs` 在 `AddOpenApi()` 之后追加分组，Scalar 文档下拉含 v1+5 组 | `OpenApiGroupContractTests` 2 条：分组只含本前缀路径；并集等于全量 v1 且互不重叠（新增控制器未归组即红） |
 | 权限点目录基线 | `tests/RuoYi.ContractTests/PermissionCatalogTests.cs` + `Baselines/permissions.baseline.json`（动作→权限码，含 `<anonymous>`/`<authenticated>` 标记） | 2 条：每个动作必须声明权限或匿名/仅登录；目录与基线精确一致（漂移须 `RUOYI_CONTRACT_UPDATE=1` 重生成并审查） |
 | 197 权限点比对 | `tools/permission-diff.ps1`（Java `@SaCheckPermission` vs .NET 基线；demo 模块独立对账；`-Strict` 已纳入 `gate.ps1`）+ `docs/permission-matrix.md` + 新增权限点种子 `menu_permission_extras_mysql.sql` | 源端 197 处 / 142 码；剔除 demo（22 处 / 25 码）后 **120/120 = 100%**；Java-only 0；.NET 新增 6 码已补种子 |
+| hutool 逐文件销项 | `docs/hutool-inventory.md`（v2.0 自动生成）+ `tools/hutool-inventory.ps1`（`-Update`/`-Check`，已纳入 `gate.ps1`） | 主源码 193 文件 / 386 import / 74 类；**74/74 有 .NET 替代、0 未映射**；4 处语义差异（BeanUtil/Convert/UserAgent/HtmlUtil）列明 |
 | 可观测 | `RuoYi.Infrastructure/Observability/ObservabilityExtensions.cs`（ActivitySource/Meter 名 `RuoYi.Net` + HTTP/Runtime 埋点）；Api 追加 ASP.NET Core 埋点；双宿主同装配，配置节 `Observability` | `ObservabilityTests` 3 条（启用注册 Tracer/Meter Provider、关闭不注册、配置绑定） |
 | OSS 实端点 | `S3OssStorageProvider` 两处协议缺陷修复（HTTP 载荷签名、预签名 Protocol）；`OssS3EndpointTests` 以环境变量驱动，密钥不入库 | 真实 MinIO：上传/存在/读回/预签名直链下载/删除闭环通过 |
 | 性能基线执行器 | `tools/LoadSmoke`（零依赖：登录 → N 并发 → RPS/P50/P95/P99；同一参数可指向 Java 与 .NET） | 本端 SQLite 16 并发 15s：57.4 RPS / P50 30.7ms / P95 1225ms |

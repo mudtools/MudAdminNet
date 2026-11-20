@@ -28,17 +28,17 @@ public sealed record RefreshConfigCacheCommand : ICommand<object?>, ITransaction
 public sealed class AddSysConfigCommandHandler(ISysConfigRepository repository, ICacheStore cache)
     : ICommandHandler<AddSysConfigCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddSysConfigCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddSysConfigCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        if (body.ConfigKey is null || await repository.ExistsByKeyAsync(body.ConfigKey, null, ct))
+        if (body.ConfigKey is null || await repository.ExistsByKeyAsync(body.ConfigKey, null, cancellationToken))
         {
             throw new ServiceException($"新增参数'{body.ConfigName}'失败，参数键名已存在");
         }
 
         var entity = SysConfig.Create(body.ConfigName, body.ConfigKey, body.ConfigValue, body.ConfigType, body.Remark);
-        await repository.AddAsync(entity, ct);
-        await cache.SetAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, entity.ConfigValue, null, ct);
+        await repository.AddAsync(entity, cancellationToken);
+        await cache.SetAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, entity.ConfigValue, null, cancellationToken);
         return null;
     }
 }
@@ -50,7 +50,7 @@ public sealed class AddSysConfigCommandHandler(ISysConfigRepository repository, 
 public sealed class UpdateSysConfigCommandHandler(ISysConfigRepository repository, ICacheStore cache)
     : ICommandHandler<UpdateSysConfigCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysConfigCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysConfigCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.ConfigId is not { } id)
@@ -58,16 +58,16 @@ public sealed class UpdateSysConfigCommandHandler(ISysConfigRepository repositor
             throw new ServiceException("参数主键不能为空");
         }
 
-        if (body.ConfigKey is not null && await repository.ExistsByKeyAsync(body.ConfigKey, id, ct))
+        if (body.ConfigKey is not null && await repository.ExistsByKeyAsync(body.ConfigKey, id, cancellationToken))
         {
             throw new ServiceException($"修改参数'{body.ConfigName}'失败，参数键名已存在");
         }
 
-        var entity = await repository.GetAsync(id, ct) ?? throw new ServiceException("操作失败");
+        var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("操作失败");
         var oldKey = entity.ConfigKey;
         entity.UpdateDetails(body.ConfigName, body.ConfigKey, body.ConfigValue, body.ConfigType, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -75,9 +75,9 @@ public sealed class UpdateSysConfigCommandHandler(ISysConfigRepository repositor
         // 缓存一致性（对应源：键变化 evict 旧键 + @CachePut 回填新键）
         if (!string.Equals(oldKey, entity.ConfigKey, StringComparison.Ordinal))
         {
-            await cache.RemoveAsync(CacheConstants.SYS_CONFIG_KEY + oldKey, ct);
+            await cache.RemoveAsync(CacheConstants.SYS_CONFIG_KEY + oldKey, cancellationToken);
         }
-        await cache.SetAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, entity.ConfigValue, null, ct);
+        await cache.SetAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, entity.ConfigValue, null, cancellationToken);
         return null;
     }
 }
@@ -88,7 +88,7 @@ public sealed class UpdateSysConfigCommandHandler(ISysConfigRepository repositor
 public sealed class UpdateConfigByKeyCommandHandler(ISysConfigRepository repository, ICacheStore cache)
     : ICommandHandler<UpdateConfigByKeyCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateConfigByKeyCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateConfigByKeyCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (string.IsNullOrEmpty(body.ConfigKey))
@@ -96,17 +96,17 @@ public sealed class UpdateConfigByKeyCommandHandler(ISysConfigRepository reposit
             throw new ServiceException("参数键名不能为空");
         }
 
-        await cache.RemoveAsync(CacheConstants.SYS_CONFIG_KEY + body.ConfigKey, ct);
-        var entity = await repository.GetByKeyAsync(body.ConfigKey, ct) ?? throw new ServiceException("操作失败");
+        await cache.RemoveAsync(CacheConstants.SYS_CONFIG_KEY + body.ConfigKey, cancellationToken);
+        var entity = await repository.GetByKeyAsync(body.ConfigKey, cancellationToken) ?? throw new ServiceException("操作失败");
         entity.UpdateDetails(body.ConfigName, body.ConfigKey, body.ConfigValue, body.ConfigType, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            await cache.RemoveAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, ct);
+            await cache.RemoveAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, cancellationToken);
             throw new ServiceException("操作失败");
         }
 
-        await cache.SetAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, entity.ConfigValue, null, ct);
+        await cache.SetAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, entity.ConfigValue, null, cancellationToken);
         return null;
     }
 }
@@ -117,7 +117,7 @@ public sealed class UpdateConfigByKeyCommandHandler(ISysConfigRepository reposit
 public sealed class DeleteSysConfigCommandHandler(ISysConfigRepository repository, ICacheStore cache)
     : ICommandHandler<DeleteSysConfigCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysConfigCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysConfigCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length == 0)
         {
@@ -126,7 +126,7 @@ public sealed class DeleteSysConfigCommandHandler(ISysConfigRepository repositor
 
         foreach (var id in command.Ids)
         {
-            var entity = await repository.GetAsync(id, ct);
+            var entity = await repository.GetAsync(id, cancellationToken);
             if (entity is null)
             {
                 continue;
@@ -135,10 +135,10 @@ public sealed class DeleteSysConfigCommandHandler(ISysConfigRepository repositor
             {
                 throw new ServiceException($"内置参数【{entity.ConfigKey}】不能删除");
             }
-            await cache.RemoveAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, ct);
+            await cache.RemoveAsync(CacheConstants.SYS_CONFIG_KEY + entity.ConfigKey, cancellationToken);
         }
 
-        await repository.DeleteAsync(command.Ids, ct);
+        await repository.DeleteAsync(command.Ids, cancellationToken);
         return null;
     }
 }
@@ -147,9 +147,9 @@ public sealed class DeleteSysConfigCommandHandler(ISysConfigRepository repositor
 public sealed class RefreshConfigCacheCommandHandler(ICacheStore cache)
     : ICommandHandler<RefreshConfigCacheCommand, object?>
 {
-    public async ValueTask<object?> Handle(RefreshConfigCacheCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(RefreshConfigCacheCommand command, CancellationToken cancellationToken)
     {
-        await cache.RemoveByPatternAsync(CacheConstants.SYS_CONFIG_KEY + "*", ct);
+        await cache.RemoveByPatternAsync(CacheConstants.SYS_CONFIG_KEY + "*", cancellationToken);
         return null;
     }
 }

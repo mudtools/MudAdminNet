@@ -60,6 +60,10 @@ try {
         Write-Host '== permission-diff (Java 197) ==' -ForegroundColor Cyan
         & (Join-Path $PSScriptRoot 'permission-diff.ps1') -JavaRoot $javaRoot -Strict
         if ($LASTEXITCODE -ne 0) { $failed.Add('permission-diff') }
+
+        Write-Host '== hutool-inventory check (M1 WP1.2) ==' -ForegroundColor Cyan
+        & (Join-Path $PSScriptRoot 'hutool-inventory.ps1') -JavaRoot $javaRoot -Check
+        if ($LASTEXITCODE -ne 0) { $failed.Add('hutool-inventory') }
     }
     else {
         Write-Host '== permission-diff skipped（未找到 Java 源端，可用 tools/permission-diff.ps1 -JavaRoot 手动执行）=='

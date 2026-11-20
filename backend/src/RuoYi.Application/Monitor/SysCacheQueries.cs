@@ -33,11 +33,11 @@ public sealed record ClearCacheAllCommand : ICommand<bool>;
 public sealed class ClearCacheNameCommandHandler(ICacheAdmin cacheAdmin)
     : ICommandHandler<ClearCacheNameCommand, bool>
 {
-    public async ValueTask<bool> Handle(ClearCacheNameCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(ClearCacheNameCommand command, CancellationToken cancellationToken)
     {
         var descriptor = CacheCatalog.Find(command.CacheName)
                          ?? throw new DomainException($"未知的缓存名称[{command.CacheName}]");
-        await cacheAdmin.RemoveByPatternAsync(descriptor.KeyPattern, ct);
+        await cacheAdmin.RemoveByPatternAsync(descriptor.KeyPattern, cancellationToken);
         return true;
     }
 }
@@ -46,7 +46,7 @@ public sealed class ClearCacheNameCommandHandler(ICacheAdmin cacheAdmin)
 public sealed class ClearCacheKeyCommandHandler(ICacheAdmin cacheAdmin)
     : ICommandHandler<ClearCacheKeyCommand, bool>
 {
-    public async ValueTask<bool> Handle(ClearCacheKeyCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(ClearCacheKeyCommand command, CancellationToken cancellationToken)
     {
         var key = command.CacheKey?.Trim();
         if (string.IsNullOrWhiteSpace(key))
@@ -57,7 +57,7 @@ public sealed class ClearCacheKeyCommandHandler(ICacheAdmin cacheAdmin)
         {
             throw new DomainException($"缓存键[{key}]不在可管理范围内");
         }
-        return await cacheAdmin.RemoveKeyAsync(key, ct);
+        return await cacheAdmin.RemoveKeyAsync(key, cancellationToken);
     }
 }
 
@@ -65,9 +65,9 @@ public sealed class ClearCacheKeyCommandHandler(ICacheAdmin cacheAdmin)
 public sealed class ClearCacheAllCommandHandler(ICacheAdmin cacheAdmin)
     : ICommandHandler<ClearCacheAllCommand, bool>
 {
-    public async ValueTask<bool> Handle(ClearCacheAllCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(ClearCacheAllCommand command, CancellationToken cancellationToken)
     {
-        await cacheAdmin.FlushDatabaseAsync(ct);
+        await cacheAdmin.FlushDatabaseAsync(cancellationToken);
         return true;
     }
 }

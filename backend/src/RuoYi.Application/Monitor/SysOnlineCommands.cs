@@ -1,7 +1,4 @@
-using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Context;
-using RuoYi.Application.Behaviors;
-using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Application.Monitor;
 
@@ -14,7 +11,7 @@ public sealed record RemoveSelfOnlineCommand(string TokenId) : ICommand<object?>
 /// <summary>强制下线 Handler（源 kickoutByTokenValue：撤销会话 + refresh 记录）</summary>
 public sealed class ForceLogoutCommandHandler(ITokenService tokenService) : ICommandHandler<ForceLogoutCommand, object?>
 {
-    public async ValueTask<object?> Handle(ForceLogoutCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(ForceLogoutCommand command, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(command.TokenId))
         {
@@ -22,7 +19,7 @@ public sealed class ForceLogoutCommandHandler(ITokenService tokenService) : ICom
         }
 
         // 源端捕获 NotLoginException 后仍返回成功：会话已失效时视为幂等成功
-        await tokenService.RevokeAsync(command.TokenId, ct);
+        await tokenService.RevokeAsync(command.TokenId, cancellationToken);
         return null;
     }
 }
@@ -31,14 +28,14 @@ public sealed class ForceLogoutCommandHandler(ITokenService tokenService) : ICom
 public sealed class RemoveSelfOnlineCommandHandler(ITokenService tokenService, ICurrentUser currentUser)
     : ICommandHandler<RemoveSelfOnlineCommand, object?>
 {
-    public async ValueTask<object?> Handle(RemoveSelfOnlineCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(RemoveSelfOnlineCommand command, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(command.TokenId))
         {
             return null;
         }
 
-        var session = await tokenService.LoadSessionAsync(command.TokenId, ct);
+        var session = await tokenService.LoadSessionAsync(command.TokenId, cancellationToken);
         if (session is null)
         {
             return null;
@@ -48,7 +45,7 @@ public sealed class RemoveSelfOnlineCommandHandler(ITokenService tokenService, I
             throw new NotLoginException();
         }
 
-        await tokenService.RevokeAsync(command.TokenId, ct);
+        await tokenService.RevokeAsync(command.TokenId, cancellationToken);
         return null;
     }
 }

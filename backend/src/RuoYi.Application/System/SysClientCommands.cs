@@ -1,6 +1,5 @@
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Dtos.System;
-using RuoYi.Application.Behaviors;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
@@ -22,10 +21,10 @@ public sealed record DeleteSysClientCommand(long[] Ids) : ICommand<object?>, ITr
 public sealed class AddSysClientCommandHandler(ISysClientRepository repository)
     : ICommandHandler<AddSysClientCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddSysClientCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddSysClientCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        if (body.ClientKey is not null && await repository.ExistsByClientKeyAsync(body.ClientKey, null, ct))
+        if (body.ClientKey is not null && await repository.ExistsByClientKeyAsync(body.ClientKey, null, cancellationToken))
         {
             throw new ServiceException($"新增客户端'{body.ClientKey}'失败，客户端key已存在");
         }
@@ -33,7 +32,7 @@ public sealed class AddSysClientCommandHandler(ISysClientRepository repository)
         var entity = SysClient.Create(body.ClientId, body.ClientKey, body.ClientSecret, body.GrantType,
             body.GrantTypeList, body.DeviceType, body.AccessPath, body.AccessPathList, body.IpWhitelist,
             body.IpWhitelistList, body.ActiveTimeout, body.Timeout, body.Status);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
         return null;
     }
 }
@@ -42,24 +41,24 @@ public sealed class AddSysClientCommandHandler(ISysClientRepository repository)
 public sealed class UpdateSysClientCommandHandler(ISysClientRepository repository)
     : ICommandHandler<UpdateSysClientCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysClientCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysClientCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.Id is not { } id)
         {
             throw new ServiceException("客户端主键不能为空");
         }
-        if (body.ClientKey is not null && await repository.ExistsByClientKeyAsync(body.ClientKey, id, ct))
+        if (body.ClientKey is not null && await repository.ExistsByClientKeyAsync(body.ClientKey, id, cancellationToken))
         {
             throw new ServiceException($"修改客户端'{body.ClientKey}'失败，客户端key已存在");
         }
 
-        var entity = await repository.GetAsync(id, ct) ?? throw new ServiceException("客户端不存在，无法修改");
+        var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("客户端不存在，无法修改");
         entity.UpdateDetails(body.ClientId, body.ClientKey, body.ClientSecret, body.GrantType,
             body.GrantTypeList, body.DeviceType, body.AccessPath, body.AccessPathList, body.IpWhitelist,
             body.IpWhitelistList, body.ActiveTimeout, body.Timeout, body.Status);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -71,7 +70,7 @@ public sealed class UpdateSysClientCommandHandler(ISysClientRepository repositor
 public sealed class ChangeSysClientStatusCommandHandler(ISysClientRepository repository)
     : ICommandHandler<ChangeSysClientStatusCommand, object?>
 {
-    public async ValueTask<object?> Handle(ChangeSysClientStatusCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(ChangeSysClientStatusCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.Id is not { } id)
@@ -79,10 +78,10 @@ public sealed class ChangeSysClientStatusCommandHandler(ISysClientRepository rep
             throw new ServiceException("客户端主键不能为空");
         }
 
-        var entity = await repository.GetAsync(id, ct) ?? throw new ServiceException("客户端不存在");
+        var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("客户端不存在");
         entity.ChangeStatus(body.Status);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -94,11 +93,11 @@ public sealed class ChangeSysClientStatusCommandHandler(ISysClientRepository rep
 public sealed class DeleteSysClientCommandHandler(ISysClientRepository repository)
     : ICommandHandler<DeleteSysClientCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysClientCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysClientCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length > 0)
         {
-            await repository.DeleteAsync(command.Ids, ct);
+            await repository.DeleteAsync(command.Ids, cancellationToken);
         }
         return null;
     }
