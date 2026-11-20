@@ -75,7 +75,7 @@ public class TestLeaveBo
     /// <summary>状态</summary>
     public string? Status { get; set; }
 
-    /// <summary>流程编码（提交发起时使用，缺省 leave1）</summary>
+    /// <summary>流程编码（提交发起时使用；缺省取 SubmitTestLeaveCommandHandler.DefaultFlowCode = demo_leave）</summary>
     public string? FlowCode { get; set; }
 
     /// <summary>请假天数下限（筛选）</summary>

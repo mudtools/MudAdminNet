@@ -40,8 +40,14 @@ public class DiSmokeTests
             o.ServiceLifetime = ServiceLifetime.Scoped;
             o.GenerateTypesAsInternal = false;
         });
-        // 元数据冒烟不连库：关闭自动同步，避免 ToSql/表名解析触发 DDL 检查
+        // 元数据冒烟不连库：连接串指向 SQLite 临时库（FreeSql 构建必须能拿到连接串，
+        // 仓库 appsettings 按"首次安装向导写入"策略留空），但关闭自动同步，不产生任何 DDL；
+        // 用例只解析 IFreeSql/实体元数据，不执行 SQL。
+        var smokeDb = Path.Combine(Path.GetTempPath(), $"ruoyi_dismoke_{Guid.NewGuid():N}.db");
+        builder.Configuration["FreeSql:Provider"] = "sqlite";
+        builder.Configuration["FreeSql:ConnectionString"] = $"Data Source={smokeDb}";
         builder.Configuration["FreeSql:AutoSyncStructure"] = "false";
+        builder.Configuration["Encryption:Enabled"] = "false";
         builder.Services.AddRuoYiInfrastructure(builder.Configuration);
         builder.Services.AddRuoYiJson();
         builder.Services.AddControllers();

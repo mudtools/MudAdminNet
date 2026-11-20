@@ -29,7 +29,9 @@
 | **S3 收尾** | W-12 表单引擎止损收口、W-13 前端卫生、W-14 能力边界提示面板 | ✅ 完成 | `pnpm lint`/`typecheck` + 代码审查 |
 | **S4 在线表单**（可选） | FB-01 ~ FB-08 | ⛔ **未启动**（POC 闸门未执行，见 §10） | — |
 
-**S1~S3 实测门禁结果**（详见 §7.2）：后端 `dotnet build` 0 error；ArchTests 38 ✅、ContractTests 36 ✅、UnitTests 402 ✅、Modules.Demo 22 ✅、Modules.Workflow 272 ✅；前端 `vue-tsc` 0 error、ESLint 0 problem（workflow 范围）、vitest 14 文件 86 例 ✅。
+**S1~S3 实测门禁结果**（详见 §7.2）：后端 `dotnet build` 0 error；ArchTests 38 ✅、ContractTests 36 ✅、UnitTests 402 ✅、Modules.Demo 22 ✅、Modules.Workflow 272 ✅、离线集成子集 138 ✅、**端到端（SQLite + 本机 Redis）7 ✅**；前端 `vue-tsc` 0 error、ESLint 0 problem（workflow 范围）、vitest 14 文件 86 例 ✅。
+
+**端到端结论**（§7.5）：W-01/W-05/W-07/W-09/W-10/W-15 在真实 HTTP 管道 + SQLite + 真实 Redis 下全部按预期工作，**未发现功能性缺陷**；同时修复了 2 项测试基础设施缺陷（`DiSmokeTests` 环境依赖、集合并行下 FreeSql 静态映射被清空）。
 
 ### 0.2 关键判断（v2.0 修订后仍是四条）
 
@@ -492,7 +494,8 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | `RuoYi.UnitTests` | **402 / 402 ✅** |
 | `RuoYi.Modules.Demo.Tests` | **22 / 22 ✅** |
 | `RuoYi.Modules.Workflow.Tests` | **272 / 272 ✅**（原 264 + W-01/W-05/W-07 六例 + W-16 门禁二例） |
-| 离线集成子集 | 127 通过 / **4 失败**：`DiSmokeTests` 全 4 例因 `FreeSql` 配置留空（`appsettings.json` 注释明确"数据库连接不预置"）无法构建 FreeSql 而抛 `请配置 masterConnectionString`。**已用 `git stash` 对照验证：无本次改动同样 4 失败，属既有环境依赖，与本次无关** |
+| 离线集成子集（13 个管线类 + DiSmoke） | **138 / 138 ✅**（首轮 134/138：`DiSmokeTests` 4 例因 `FreeSql` 配置留空恒红，已于 §7.5-A1 修复） |
+| **端到端（SQLite + 本机 Redis）** | **7 / 7 ✅** `WorkflowEndToEndTests`（§7.5）：真实组合根 + TestServer + SQLite 临时库 + `127.0.0.1:6379` 真实会话/防重 |
 | `vue-tsc --noEmit`（admin） | **0 error** |
 | ESLint（`src/views/workflow/**`、`src/api/workflow/**`） | **0 problem** |
 | vitest（workflow 范围） | **14 文件 / 86 例 ✅** |
@@ -508,17 +511,55 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 
 | # | 场景 | 期望 | 状态 |
 |---|---|---|---|
-| 1 | 空白库装库 → 请假单「提交并起流程」 | 生成 `demo_leave` 实例；经理收到站内信与待办 | 待联调 |
-| 2 | 经理打开待办 | 显示请假字段；通过/驳回/终止/抄送可用；加签/转办不可见 | 待联调 |
-| 3 | 经理驳回 → 申请人重新提交 → 经理通过 | 实例 `finish`；时间线完整 | 待联调 |
-| 4 | 经理在「已办」撤回 | 任务回到经理待办；下一节点已办理时撤回失败并给后端文案 | 待联调 |
-| 5 | 申请人在「我发起的」催办 | toast「已通知 N 人」；经理收到站内信 | 待联调 |
-| 6 | MIMIC 新建流程（不点开属性面板）→ 发布 → 发起 → 审批 | 审批页仍有驳回/终止/抄送（W-01 生效） | 待联调 |
-| 7 | 导入含 `eventType` 的定义 → 设计器打开保存 → 查库 | `flow_node.event_type` 未丢（W-04 生效） | 待联调 |
-| 8 | 流程管理员打开「事件等待」页 | 统计卡 + 列表正常；DEAD 行可复活；手动触发可补发 | 待联调 |
-| 9 | 仅 `workflow:task:list` 角色登录 | 无「全部待办」菜单；直接调接口 403 | 待联调 |
-| 10 | 仅 `workflow:definition:list` 角色打开流程定义页 | 无任何写操作按钮（不再"点得到但 403"） | 待联调 |
-| 11 | 仅登录（无任何 workflow 角色）POST `/workflow/event/message/{name}` | **403**（W-15 生效） | 待联调 |
+| 1 | 空白库装库 → 请假单「提交并起流程」 | 生成 `demo_leave` 实例；经理收到站内信与待办 | 后端链路 **✅ E2E-01**（不含安装向导）；前端渲染待联调 |
+| 2 | 经理打开待办 | 显示请假字段；通过/驳回/终止/抄送可用；加签/转办不可见 | 接口 **✅ E2E-01**；前端渲染待联调 |
+| 3 | 经理驳回 → 申请人重新提交 → 经理通过 | 实例 `finish`；时间线完整 | 单测覆盖（`Remediation` 驳回链）；端到端待联调 |
+| 4 | 经理在「已办」撤回 | 任务回到经理待办；下一节点已办理时撤回失败并给后端文案 | 单测覆盖（`WorkflowTaskMaintenance`）；端到端待联调 |
+| 5 | 申请人在「我发起的」催办 | toast「已通知 N 人」；经理收到站内信 | **✅ E2E-02**（含 `sys_message` 落库断言） |
+| 6 | MIMIC 新建流程（不点开属性面板）→ 发布 → 发起 → 审批 | 审批页仍有驳回/终止/抄送（W-01 生效） | **✅ E2E-01**（断言 `buttonList` 四项）+ 单测 |
+| 7 | 导入含 `eventType` 的定义 → 设计器打开保存 → 查库 | `flow_node.event_type` 未丢（W-04 生效） | **✅ 前端单测 6 例**（`event-passthrough.test.ts`，无浏览器环境） |
+| 8 | 流程管理员打开「事件等待」页 | 统计卡 + 列表正常；DEAD 行可复活；手动触发可补发 | 列表/汇总 **✅ E2E-05**；UI 与复活/补发待联调 |
+| 9 | 仅 `workflow:task:list` 角色登录 | 无「全部待办」菜单；直接调接口 403 | **✅ E2E-03**（接口 403）+ 种子门禁 |
+| 10 | 仅 `workflow:definition:list` 角色打开流程定义页 | 无任何写操作按钮（不再"点得到但 403"） | 代码级（`hasAccessByCodes`）+ 待联调 |
+| 11 | 仅登录（无任何 workflow 角色）POST `/workflow/event/message/{name}` | **403**（W-15 生效） | **✅ E2E-04** |
+
+### 7.5 端到端验证结论（SQLite 临时库 + 本机 Redis，2026-11-20）
+
+**做法**：`backend/tests/RuoYi.IntegrationTests/WorkflowEndToEndTests.cs` + `WorkflowE2EHostFactory.cs`
+启动**真实组合根**（`WebApplicationFactory<Program>`，全量管道：`UseApiCrypto → Xss → 本地化 → Authentication(JwtBearer + Redis 会话) → ClientId → Authorization → CurrentUserScope → RateLimit → RepeatSubmit → OperLog → Controllers`），
+数据库用 SQLite 临时文件（`FreeSql:Provider=sqlite` + CodeFirst 一次性建表），缓存用**本机真实 Redis**（`127.0.0.1:6379`，会话/防重/幂等均走 `RedisService`，无替身）。
+
+| 用例 | 验证内容 |
+|---|---|
+| E2E-01 | 提交请假 → 申请节点办理 → 经理待办 → 任务详情 → 审批通过 → 实例 `finish`；同时断言 **W-05**（`formPath` 回退定义级 `/workflow/leave`）、**W-01**（未配置 ext 时 `buttonList` 含 `back/copy/termination/file`）、**W-07**（`pageByCurrent` 回填 `currentTaskIds`） |
+| E2E-02 | 催办 → 返回通知人数 ≥1 → `sys_message.send_user_ids` 落库（`IMessageService` 真实通道） |
+| E2E-03 | **W-10**：仅 `workflow:task:list` 调 `pageByAllTaskWait` → `code=403`；个人待办 200；补 `workflow:task:all` 后 200 |
+| E2E-04 | **W-15**：无码调 `event/message`、`event/timer/scan` → 403；补码后进入业务校验（601「实例 id 与业务 id 不能同时为空」）/ 200 |
+| E2E-05 | **W-09**：`eventWait/list`、`eventWait/summary` 可用；无 `workflow:eventWait:list` → 403 |
+| E2E-06 | Redis 会话双重校验：无 token → `code=401`；有 token → 200；`RemoveSessionAsync` 后同一 token 立即 `code=401` |
+| E2E-07 | 防重（Redis 固定窗口）：同用户同路径同请求体 5 秒内第二次提交被拒（`不允许重复提交`） |
+
+**结论：本次工作流链路修复的 6 个关键点（W-01/W-05/W-07/W-09/W-10/W-15）在真实 HTTP + SQLite + Redis 环境下全部按预期工作，未发现功能性缺陷。**
+
+**验证过程中修复的测试基础设施缺陷（已在本次一并修复）**：
+
+| 编号 | 缺陷 | 根因 | 修复 |
+|---|---|---|---|
+| A1 | `DiSmokeTests` 4 例在无库环境恒红（`请配置 masterConnectionString`），与其"不连库冒烟"注释矛盾 | `appsettings.json` 按"首次安装向导写入"策略刻意不预置连接串，而 `AddRuoYiInfrastructure` 解析 `IFreeSql` 必须有连接串 | 冒烟宿主改为指向 **SQLite 临时库** + `AutoSyncStructure=false` + 关闭加密 AOP；用例仍不执行任何 SQL。离线子集 134/138 → **138/138** |
+| A2 | 新增 E2E 与既有用例**并行**时随机 `no such table: flow_definition` | `EntityMappings.ConfigureEntityMappings` 是**进程级静态快照**（每次 Build 先 `Configured.Clear()` 再重填），多宿主并发构建会互相清空，导致后建宿主读到不完整映射清单 | 新增 `tests/RuoYi.IntegrationTests/xunit.runner.json`（`parallelizeTestCollections=false`）；串行后稳定全绿 |
+
+**仍存在的产品侧缺口（未修，按严重度登记，供决策）**：
+
+| 编号 | 级别 | 描述 | 建议 |
+|---|---|---|---|
+| B1 | P3 | 「后端发起」模式 `POST /workflow/leave/submitAndFlowStart` 返回 `TestLeaveVo`（**无 taskId**），前端 `backend` 分支提交后不打开办理弹窗 → 请假单停在申请节点，用户须自行去「我的待办」办理 | 与源端行为一致（该分支标注为演示）；如需完善：`TestLeaveVo` 增 `TaskId`（或改返回 `FlowStartVo`）+ 前端复用 `frontend` 分支的弹窗逻辑，需同步重生成 OpenAPI 基线 |
+| B2 | P3 | `GET /workflow/event/wait/list`（`FlowEventController`，`workflow:instance:list`）与 `GET /workflow/eventWait/list`（`FlowEventWaitController`，`workflow:eventWait:list`）功能重叠、权限码不一致，前端只用后者 | 下线前者或改挂 `workflow:eventWait:list` |
+| B3 | P3 | `getTask` / `currentTaskAllUser` / `getNextNodeList` / `getBackTaskNode` 无 `[RequirePermission]`（仅 `[Authorize]`）；其中 `getTask` 由 handler 内 `EnsureReadAccessAsync`（管理员/发起人/当前办理人）兜住水平越权，另三个仅需登录即可读节点与办理人元数据 | 按需补 `workflow:task:list`，或显式注释"仅元数据、需登录"的取舍 |
+
+**本轮 E2E 的覆盖边界（如实声明）**：
+1. 会话由 `ITokenService` 直接签发（与登录端点同链路：`CreateAccessTokenAsync` + `SaveSessionAsync`），**未覆盖** `/auth/login` 之前的"用户 → 角色 → 菜单 → `LoginUser.MenuPermission`"装配（属系统模块，由 `PermissionCatalogTests` 契约基线 + `SeedPermissionCoverageTests` 门禁 + 角色管理单测覆盖）。
+2. 数据库方言为 SQLite，MySQL 方言 DDL/索引行为未在端到端中验证（由 `ContractTests`/CodeFirst 映射自检 + 生产装库流程覆盖）。
+3. Quartz 调度器触发链路未纳入（`event/timer/scan` 端点本身已验证，调度器→scan 的定时投递由 `JobScheduler` 相关测试覆盖）。
 
 ---
 
@@ -554,7 +595,9 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | 4 个任务页 ~600 行重复 | 抽 `useTaskListState` 需覆盖 4 页回归，当前无测试护栏 |
 | `WarmFlowEngine` 1860 行 God class | remediation §6 已判"与业务迭代解耦"，拆分需先建行为基线 |
 | 表单引擎前端未启用 | 由 §10（S4）承接；渲染选型已定，剩余为表单库 CRUD + 自研设计器 + 审批端接入 |
-| `DiSmokeTests` 依赖外部 FreeSql 配置 | 与"不连库冒烟"的设计意图矛盾（`appsettings.json` 明确不预置连接），4 例在无库环境恒红；建议改为显式注入 `sqlite` 内存配置 |
+| ~~`DiSmokeTests` 依赖外部 FreeSql 配置~~ | **已修复**（§7.5-A1）：改为注入 SQLite 临时库连接串，离线子集 138/138 |
+| ~~IntegrationTests 集合并行导致 FreeSql 静态映射被并发清空~~ | **已修复**（§7.5-A2）：项目级 `xunit.runner.json` 关闭集合并行 |
+| 「后端发起」模式不回传 taskId | B1（§7.5），演示分支、与源端一致，待产品确认是否完善 |
 | 契约基线 `/mcp` 滞后 | 生成器会持续写入无关 `/mcp` 条目，建议单独提交一次对齐 |
 | 事件类节点无可视化编辑 | F-01，待业务确认"定时发起流程"诉求 |
 | 「全部待办」无部门级数据范围 | F-02，需 `flow_instance` 增 `CreateDept` 列 + 产品口径 |
@@ -678,9 +721,10 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | W-12 | `api/workflow/designer/index.ts`、`designer/classic/property/{between,base-info}.vue`、`processDefinition/design.vue` | 代码审查 + 全仓 grep |
 | W-13 | `leave/{leave-form,leaveEdit}.vue`（删除）、5 处 console、`processDefinition/index.vue`、`category-tree.vue`、`approval-card.vue`、`apply-modal.vue` | `pnpm lint` + 代码审查 |
 | W-14 | `designer/designer-capability-dialog.vue`（新增）、`classic/designer-header.vue`、`MimicDesigner.vue` | 人工（10 条边界可见） |
-| W-15 | `Controllers/FlowEventController.cs`、`InstallSeedData.cs`、`permissions.baseline.json` | 人工 §7.4-11 |
+| W-15 | `Controllers/FlowEventController.cs`、`InstallSeedData.cs`、`permissions.baseline.json` | **E2E-04** |
 | W-16 | `tests/.../SeedPermissionCoverageTests.cs`（新增）、`RuoYi.Infrastructure.csproj` | 后端 2 例 |
 | W-17 | `InstallSeedData.cs` | 后端 2 例（W-16 门禁覆盖） |
+| **E2E** | `tests/RuoYi.IntegrationTests/{WorkflowEndToEndTests.cs,WorkflowE2EHostFactory.cs,xunit.runner.json}`（新增）、`DiSmokeTests.cs`（SQLite 化） | **7 例全绿**（§7.5） |
 | FB-01~08 | 见 §10.4（未启动） | — |
 
 ## 附录 B：本方案对既有文档的修订（已执行）
@@ -751,7 +795,8 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 - [x] W-12：代码中「form-create 与 antdv-next 栈冲突」零命中（仅本方案文档作为历史记录引用）
 - [x] W-13：5 处 `console` 清理、死代码删除、`handleExportXml` → `handleExportJson`、导出改 `post`、TODO 注释清理、`activeStatus` 注释
 - [x] W-14：设计器「能力边界」面板（10 条）+ 两套设计器接入
-- [ ] §7.4 十一个端到端场景（需真实库 + 前端联调，交联调阶段）
+- [x] §7.4 后端可自动化部分：E2E-01~E2E-07（SQLite + 本机 Redis，7/7 全绿，见 §7.5）
+- [ ] §7.4 前端渲染/交互部分（浏览器环境联调，交联调阶段）
 
 ### C.4 S4 在线表单（未启动）
 

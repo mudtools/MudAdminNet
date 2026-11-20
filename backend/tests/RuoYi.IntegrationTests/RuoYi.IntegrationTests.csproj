@@ -17,16 +17,26 @@
     <PackageReference Include="Respawn" />
     <!-- 翻译回填在线验证：Sqlite 临时库免装数据库（TranslationSqliteTests） -->
     <PackageReference Include="FreeSql.Provider.Sqlite" />
+    <!-- 工作流端到端：真实组合根 + SQLite + 本机 Redis（WorkflowEndToEndTests） -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\RuoYi.Api\RuoYi.Api.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <!-- 端到端用例（WorkflowEndToEndTests）：需要工作流实体/种子定义直接落 SQLite -->
+    <ProjectReference Include="..\..\modules\RuoYi.Modules.Workflow\RuoYi.Modules.Workflow.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 关闭集合并行：FreeSql 的实体映射是进程级静态快照（ConfigureEntityMappings 会 Clear 后重填），
+         多个测试宿主并发构建时，后建者会清空先建者刚拿到的映射清单（实测表现为 no such table）。 -->
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
