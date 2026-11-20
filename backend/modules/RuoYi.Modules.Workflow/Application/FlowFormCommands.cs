@@ -20,12 +20,12 @@ public sealed record ExecuteFlowFormCommand(long TaskId, string? SkipType, strin
 public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms)
     : ICommandHandler<SaveFormContentCommand, object?>
 {
-    public async ValueTask<object?> Handle(SaveFormContentCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(SaveFormContentCommand command, CancellationToken cancellationToken)
     {
         var id = command.Body.Id ?? throw new ServiceException("表单id不能为空");
-        var form = await forms.GetAsync(id, ct) ?? throw new ServiceException("表单不存在");
+        var form = await forms.GetAsync(id, cancellationToken) ?? throw new ServiceException("表单不存在");
         form.SaveContent(command.Body.FormContent);
-        await forms.SaveContentAsync(id, form.FormContent, ct);
+        await forms.SaveContentAsync(id, form.FormContent, cancellationToken);
         return null;
     }
 }
@@ -34,9 +34,9 @@ public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms)
 public sealed class ExecuteFlowFormCommandHandler(WarmFlowEngine engine, IFlowEngineRepository runtime)
     : ICommandHandler<ExecuteFlowFormCommand, object?>
 {
-    public async ValueTask<object?> Handle(ExecuteFlowFormCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(ExecuteFlowFormCommand command, CancellationToken cancellationToken)
     {
-        var task = await runtime.GetTaskAsync(command.TaskId, ct)
+        var task = await runtime.GetTaskAsync(command.TaskId, cancellationToken)
                    ?? throw new DomainException("任务不存在或已办理!");
 
         Dictionary<string, object?>? variables = null;
@@ -55,8 +55,8 @@ public sealed class ExecuteFlowFormCommandHandler(WarmFlowEngine engine, IFlowEn
             Message = command.Message,
             TargetNodeCode = command.NodeCode,
             Variables = variables
-        }, ct);
+        }, cancellationToken);
 
-        return await runtime.GetInstanceAsync(task.InstanceId, ct);
+        return await runtime.GetInstanceAsync(task.InstanceId, cancellationToken);
     }
 }

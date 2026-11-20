@@ -56,7 +56,7 @@ if not "%~1"=="" for %%A in (%*) do (
     )
 )
 
-if "%CONFIG%"=="" set "CONFIG=Release"
+if "%CONFIG%"=="" set "CONFIG=Debug"
 if defined SELF_CONTAINED if "%RID%"=="" (
     echo [错误] /self-contained 必须同时指定运行时标识，例如：publish.bat Release win-x64 /self-contained
     goto :failed
