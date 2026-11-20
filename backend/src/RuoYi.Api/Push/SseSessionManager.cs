@@ -21,16 +21,18 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
 {
     private readonly ConcurrentDictionary<long, ConcurrentDictionary<string, SseClient>> _sessions = new();
     private readonly IPubSubBus _bus;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<SseSessionManager> _logger;
     private readonly JsonSerializerOptions _jsonOptions;
     private readonly TimeSpan _heartbeatInterval;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public SseSessionManager(IPubSubBus bus, IOptions<PushOptions> options,
+    public SseSessionManager(IPubSubBus bus, IOptions<PushOptions> options, IConfiguration configuration,
         ILogger<SseSessionManager> logger)
     {
         _bus = bus;
+        _configuration = configuration;
         _logger = logger;
         Topic = string.IsNullOrWhiteSpace(options.Value.Topic) ? "global:message" : options.Value.Topic;
         _heartbeatInterval = TimeSpan.FromSeconds(Math.Max(1, options.Value.HeartbeatIntervalSeconds));
@@ -135,26 +137,32 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
 
     public async Task StartAsync(CancellationToken ct)
     {
-        try
+        // 首次安装前部署配置里没有缓存连接串：直接按"仅本节点推送"降级，不去触发 Redis 连接，
+        // 避免用异常堆栈污染启动日志（安装向导写入配置并重启后自动恢复跨节点广播）。
+        if (string.IsNullOrWhiteSpace(_configuration["Redis:Configuration"]))
         {
-            // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
-            await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
-            // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
-            await _bus.SubscribeAsync(TokenConstants.SESSION_REVOKED_TOPIC, OnSessionRevokedAsync, _shutdown.Token);
-            _logger.LogInformation("SSE 推送通道就绪：topic={Topic} heartbeat={Seconds}s", Topic,
-                _heartbeatInterval.TotalSeconds);
+            _logger.LogInformation("尚未配置缓存连接（首次安装前），SSE 推送降级为仅本节点推送");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        else
         {
-            // 缓存尚未配置或不可用（首次安装向导阶段即如此）时不得阻断宿主启动，
-            // 否则安装页面本身无法访问。推送降级为仅本节点内存投递，缓存可用并重启后自动恢复。
-            _logger.LogWarning(ex, "SSE 推送通道未就绪（缓存不可用），已降级为仅本节点推送");
+            try
+            {
+                // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
+                await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
+                // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
+                await _bus.SubscribeAsync(TokenConstants.SESSION_REVOKED_TOPIC, OnSessionRevokedAsync, _shutdown.Token);
+                _logger.LogInformation("SSE 推送通道就绪：topic={Topic} heartbeat={Seconds}s", Topic,
+                    _heartbeatInterval.TotalSeconds);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // 缓存不可用不得阻断宿主启动（否则安装页面本身无法访问）：推送降级为仅本节点内存投递
+                _logger.LogWarning(ex, "SSE 推送通道未就绪（缓存不可用），已降级为仅本节点推送");
+            }
         }
-        finally
-        {
-            _ = HeartbeatLoopAsync(_shutdown.Token);
-            _started.TrySetResult();
-        }
+
+        _ = HeartbeatLoopAsync(_shutdown.Token);
+        _started.TrySetResult();
     }
 
     public Task StopAsync(CancellationToken ct)

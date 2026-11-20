@@ -40,6 +40,14 @@ public sealed class ModuleSeedSyncHostedService(
 
         try
         {
+            // 首次安装前部署配置里没有连接串：直接跳过，避免解析 IFreeSql 抛"masterConnectionString 不可为空"
+            // 把异常堆栈写进启动日志。安装向导完成并重启后自动生效（与 DomainEventOutboxRelay 判定口径一致）。
+            if (string.IsNullOrWhiteSpace(configuration["FreeSql:ConnectionString"]))
+            {
+                logger.LogInformation("尚未配置数据库连接（首次安装前），跳过模块种子自动补种");
+                return;
+            }
+
             using var scope = scopeFactory.CreateScope();
             var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
             var installed = await fsql.Select<SysConfig>()
