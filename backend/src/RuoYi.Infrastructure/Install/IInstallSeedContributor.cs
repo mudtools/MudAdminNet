@@ -20,6 +20,12 @@ public interface IInstallSeedContributor
     /// </summary>
     string SeedVersion => InstallSeedData.SeedVersion;
 
+    /// <summary>
+    /// 模块占用的主键段；默认 <c>null</c> 表示使用新模块段（<see cref="InstallSeedIdRanges.ModuleMenuStart"/> 起）。
+    /// 沿用源端既有 ID 段的模块必须显式声明，核心不再按模块名硬编码任何段位。
+    /// </summary>
+    SeedIdRange? IdRange => null;
+
     /// <summary>声明式种子数据，必须为纯函数（不查库、不读环境、无副作用）。</summary>
     ModuleSeedData GetSeedData();
 
@@ -40,5 +46,15 @@ public sealed record ModuleSeedData(
     IReadOnlyList<ConfigSeed> Configs,
     IReadOnlyCollection<long> SelfServiceMenuIds);
 
+/// <summary>模块主键段（菜单与字典各一段，左闭右开），用于安装前的跨模块冲突校验。</summary>
+/// <param name="MenuFrom">菜单/按钮主键下界（含）。</param>
+/// <param name="MenuTo">菜单/按钮主键上界（不含）。</param>
+/// <param name="DictFrom">字典类型/字典数据主键下界（含）。</param>
+/// <param name="DictTo">字典类型/字典数据主键上界（不含）。</param>
+public sealed record SeedIdRange(long MenuFrom, long MenuTo, long DictFrom, long DictTo);
+
 /// <summary>参与安装种子编排的数据包（核心或某个已启用模块）。</summary>
-public sealed record SeedBundle(string ModuleName, ModuleSeedData Data);
+/// <param name="ModuleName">模块名（核心固定为 <see cref="InstallSeedCatalog.CoreModuleName"/>）。</param>
+/// <param name="Data">声明的种子数据。</param>
+/// <param name="IdRange">模块声明的主键段；核心与未登记的模块由核心按默认段处理。</param>
+public sealed record SeedBundle(string ModuleName, ModuleSeedData Data, SeedIdRange? IdRange = null);

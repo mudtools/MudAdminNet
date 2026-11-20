@@ -374,7 +374,7 @@ public sealed partial class InstallService : IInstallService
             await RunStepAsync(state, InstallSteps.Seed, async () =>
             {
                 using var fsql = BuildInstallSql(spec.Database);
-                return await SeedBaseDataAsync(fsql, cancellationToken);
+                return await SeedBaseDataAsync(state, fsql, cancellationToken);
             }, cancellationToken);
 
             await RunStepAsync(state, InstallSteps.Admin, async () =>

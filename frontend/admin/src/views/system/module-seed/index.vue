@@ -1,123 +1,103 @@
 <script lang="ts" setup>
-import type {
-  ModuleSeed,
-  ModuleSeedSyncResult,
-} from '@/api/system/module-seed/model';
+import type { ModuleSeed, ModuleSeedSyncResult } from '@/api/system/module-seed/model';
+import type { VxeGridInstance, VxeGridListeners, VxeGridProps } from 'vxe-table';
 
-import { onMounted, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 
 import { moduleSeedList, moduleSeedSync } from '@/api/system/module-seed';
 import { Page } from '@/components';
+import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { dateCell } from '@/utils';
+import { Alert, Button } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
 
-const loading = ref(false);
 const syncing = ref(false);
-const rows = ref<ModuleSeed[]>([]);
 const result = ref<ModuleSeedSyncResult>();
 
-const columns = [
-  { title: '模块', dataIndex: 'moduleName', key: 'moduleName', width: 140 },
-  {
-    title: '种子版本',
-    dataIndex: 'seedVersion',
-    key: 'seedVersion',
-    width: 110,
-  },
-  { title: '菜单', dataIndex: 'menuCount', key: 'menuCount', width: 80 },
-  {
-    title: '字典类型',
-    dataIndex: 'dictTypeCount',
-    key: 'dictTypeCount',
-    width: 100,
-  },
-  {
-    title: '字典数据',
-    dataIndex: 'dictDataCount',
-    key: 'dictDataCount',
-    width: 100,
-  },
-  { title: '参数', dataIndex: 'configCount', key: 'configCount', width: 80 },
-  { title: '最近同步', dataIndex: 'appliedAt', key: 'appliedAt' },
+const columns: VxeGridProps['columns'] = [
+  { title: '模块', field: 'moduleName', minWidth: 140 },
+  { title: '种子版本', field: 'seedVersion', width: 120 },
+  { title: '菜单', field: 'menuCount', width: 90 },
+  { title: '字典类型', field: 'dictTypeCount', width: 110 },
+  { title: '字典数据', field: 'dictDataCount', width: 110 },
+  { title: '参数', field: 'configCount', width: 90 },
+  { title: '最近同步', field: 'appliedAt', formatter: dateCell, minWidth: 180 },
 ];
 
-onMounted(load);
+const gridOptions = withDefaultVxeGridOptions<ModuleSeed>({
+  columns,
+  height: 'auto',
+  keepSource: true,
+  pagerConfig: {},
+  proxyConfig: {
+    showLoading: false,
+    ajax: {
+      query: async () => {
+        const rows = await moduleSeedList();
+        return { rows, total: rows.length };
+      },
+    },
+  },
+  scrollY: { enabled: true, gt: 0 },
+  rowConfig: { keyField: 'moduleName' },
+  toolbarConfig: {
+    slots: { buttons: 'toolbar-left', tools: 'toolbar-right' },
+  },
+  id: 'system-module-seed-index',
+});
 
-async function load() {
-  loading.value = true;
-  try {
-    rows.value = await moduleSeedList();
-  } finally {
-    loading.value = false;
+const gridEvents: VxeGridListeners = {};
+const tableRef = useTemplateRef<VxeGridInstance<ModuleSeed>>('tableRef');
+
+const alertType = computed(() => {
+  if (!result.value) {
+    return 'info' as const;
   }
+  if (result.value.errors.length > 0) {
+    return 'error' as const;
+  }
+  return result.value.warnings.length > 0 ? ('warning' as const) : ('success' as const);
+});
+
+function moduleDetail(item: ModuleSeedSyncResult['modules'][number]) {
+  const counts = `菜单 ${item.menus}、字典类型 ${item.dictTypes}、字典数据 ${item.dictData}、参数 ${item.configs}`;
+  const message = item.message ? `；${item.message}` : '';
+  return item.applied ? `${counts}${message}` : `${counts}${message}（未应用）`;
 }
 
 async function handleSync() {
   syncing.value = true;
   try {
     result.value = await moduleSeedSync();
-    await load();
+    await tableRef.value?.commitProxy('query');
   } finally {
     syncing.value = false;
   }
 }
-
-function formatTime(value?: string) {
-  return value ? new Date(value).toLocaleString() : '-';
-}
 </script>
 
 <template>
-  <Page>
-    <a-card size="small" title="模块数据同步">
-      <template #extra>
-        <a-space>
-          <a-button :loading="loading" @click="load">刷新</a-button>
-          <a-button
-            v-access:code="['system:moduleSeed:sync']"
-            type="primary"
-            :loading="syncing"
-            @click="handleSync"
-          >
-            同步模块数据
-          </a-button>
-        </a-space>
-      </template>
-
-      <a-alert
+  <Page :auto-content-height="true">
+    <div class="flex h-full flex-col gap-4">
+      <Alert
         show-icon
-        style="margin-bottom: 12px"
         type="info"
-        message="同步只补缺：不覆盖已有数据、不删除菜单；模块被移除时其菜单会停用并保留历史数据。"
+        message="同步只补缺：不覆盖已有数据、不删除菜单；模块被移除时其菜单会停用并保留数据，重新启用后自动恢复。"
       />
 
-      <a-table
-        :columns="columns"
-        :data-source="rows"
-        :loading="loading"
-        :pagination="false"
-        row-key="moduleName"
-        size="small"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'appliedAt'">
-            {{ formatTime(record.appliedAt) }}
-          </template>
+      <Alert v-if="result" show-icon :type="alertType">
+        <template #message>
+          同步完成（{{ result.elapsedMs }} ms，触发来源 {{ result.trigger }}）
         </template>
-      </a-table>
-
-      <a-alert
-        v-if="result"
-        show-icon
-        style="margin-top: 12px"
-        :type="result.errors.length > 0 ? 'warning' : 'success'"
-      >
-        <template #message> 同步完成（{{ result.elapsedMs }} ms） </template>
         <template #description>
           <div>
             新增：菜单 {{ result.menuInserted }}、字典类型
             {{ result.dictTypeInserted }}、字典数据
-            {{ result.dictDataInserted }}、参数
-            {{ result.configInserted }}、授权
+            {{ result.dictDataInserted }}、参数 {{ result.configInserted }}、授权
             {{ result.roleMenuInserted }}
+          </div>
+          <div v-for="item in result.modules" :key="item.moduleName">
+            {{ item.moduleName }}：{{ moduleDetail(item) }}
           </div>
           <div v-if="result.disabledModules.length > 0">
             已停用模块菜单：{{ result.disabledModules.join('、') }}
@@ -129,7 +109,35 @@ function formatTime(value?: string) {
             错误：{{ result.errors.join('；') }}
           </div>
         </template>
-      </a-alert>
-    </a-card>
+      </Alert>
+
+      <div class="bg-card flex-1 overflow-hidden rounded-lg">
+        <VxeGrid
+          ref="tableRef"
+          class="p-2 pt-0"
+          v-bind="gridOptions"
+          v-on="gridEvents"
+        >
+          <template #toolbar-left>
+            <div class="text-[16px] font-medium">模块种子登记</div>
+          </template>
+          <template #toolbar-right>
+            <div class="flex items-center gap-2">
+              <Button :loading="syncing" @click="tableRef?.commitProxy('query')">
+                刷新
+              </Button>
+              <Button
+                v-access:code="['system:moduleSeed:sync']"
+                type="primary"
+                :loading="syncing"
+                @click="handleSync"
+              >
+                同步模块数据
+              </Button>
+            </div>
+          </template>
+        </VxeGrid>
+      </div>
+    </div>
   </Page>
 </template>

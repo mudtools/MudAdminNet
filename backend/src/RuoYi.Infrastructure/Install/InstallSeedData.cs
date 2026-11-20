@@ -160,7 +160,8 @@ internal static class InstallSeedData
                 new(1761400000000000117L, MonitorDirId, "Admin监控", 5, "C", "admin", "monitor/admin/index", "monitor:admin:list", "lucide:dashboard"),
                 new(1761400000000000120L, MonitorDirId, "任务调度中心", 6, "C", "snailjob", "monitor/snailjob/index", "monitor:snailjob:list", "lucide:clock"),
                 new(1761400000000000121L, MonitorDirId, "AI控制台", 7, "C", "snailai", "monitor/snailai/index", "monitor:snailai:list", "lucide:bot"),
-                new(SchedulerMenu, MonitorDirId, "任务调度", 8, "C", "job", "monitor/job/index", "monitor:job:list", "lucide:clock", Hidden: true),
+                // Quartz 执行器管理（/monitor/job/*）：与「任务调度中心」（SnailJob iframe）区分，页面需可见才能进入
+                new(SchedulerMenu, MonitorDirId, "任务调度", 8, "C", "job", "monitor/job/index", "monitor:job:list", "lucide:clock"),
 
                 // 日志管理
                 new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "lucide:activity"),

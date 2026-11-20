@@ -118,9 +118,12 @@ internal static class InstallSeedWriter
         var existingIds = await fsql.Select<SysDictType>()
             .Where(dictType => ids.Contains(dictType.DictId))
             .ToListAsync(dictType => dictType.DictId, cancellationToken);
-        var existingTypes = await fsql.Select<SysDictType>()
-            .Where(dictType => types.Contains(dictType.DictType!))
-            .ToListAsync(dictType => dictType.DictType!, cancellationToken);
+        // 字典类型名在各数据库的默认排序规则下大小写敏感性不同，这里统一按忽略大小写判定，避免重复插入
+        var existingTypes = new HashSet<string>(
+            await fsql.Select<SysDictType>()
+                .Where(dictType => types.Contains(dictType.DictType!))
+                .ToListAsync(dictType => dictType.DictType!, cancellationToken),
+            StringComparer.OrdinalIgnoreCase);
 
         var dictTypes = seeds
             .Where(dictType => !existingIds.Contains(dictType.Id) && !existingTypes.Contains(dictType.Type))
@@ -203,9 +206,12 @@ internal static class InstallSeedWriter
         var existingIds = await fsql.Select<SysConfig>()
             .Where(config => ids.Contains(config.ConfigId))
             .ToListAsync(config => config.ConfigId, cancellationToken);
-        var existingKeys = await fsql.Select<SysConfig>()
-            .Where(config => keys.Contains(config.ConfigKey!))
-            .ToListAsync(config => config.ConfigKey!, cancellationToken);
+        // 参数键语义上不区分大小写，统一按忽略大小写判定，避免不同方言下幂等结果漂移
+        var existingKeys = new HashSet<string>(
+            await fsql.Select<SysConfig>()
+                .Where(config => keys.Contains(config.ConfigKey!))
+                .ToListAsync(config => config.ConfigKey!, cancellationToken),
+            StringComparer.OrdinalIgnoreCase);
 
         var configs = seeds
             .Where(config => !existingIds.Contains(config.Id) && !existingKeys.Contains(config.Key))

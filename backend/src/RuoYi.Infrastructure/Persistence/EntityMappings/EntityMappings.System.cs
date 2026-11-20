@@ -463,6 +463,7 @@ public static partial class EntityMappings
             a.Property(p => p.SeedVersion).Name("seed_version").IsNullable(false).StringLength(32).Position(2);
             a.Property(p => p.AppliedAt).Name("applied_at").IsNullable(false).Position(3);
             a.Property(p => p.Detail).Name("detail").IsNullable(true).StringLength(-1).Position(4);
+            a.Property(p => p.Disabled).Name("disabled").IsNullable(false).Position(5);
         });
     }
 }

@@ -9,11 +9,26 @@ public sealed class WorkflowInstallSeedContributorTests
     [Fact]
     public void 声明数据_应通过种子校验()
     {
-        var data = new WorkflowInstallSeedContributor().GetSeedData();
+        var contributor = new WorkflowInstallSeedContributor();
+        var data = contributor.GetSeedData();
 
-        var result = InstallSeedValidator.Validate([new SeedBundle("Workflow", data)]);
+        var result = InstallSeedValidator.Validate([new SeedBundle("Workflow", data, contributor.IdRange)]);
 
         Assert.Empty(result.Errors);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("未在 ID 段分配表登记"));
+    }
+
+    [Fact]
+    public void 声明数据_应声明源端既有ID段且数据全部在段内()
+    {
+        var contributor = new WorkflowInstallSeedContributor();
+        var data = contributor.GetSeedData();
+        var range = contributor.IdRange;
+
+        Assert.NotNull(range);
+        Assert.All(data.Menus, menu => Assert.InRange(menu.Id, range!.MenuFrom, range.MenuTo - 1));
+        Assert.All(data.DictTypes, dictType => Assert.InRange(dictType.Id, range!.DictFrom, range.DictTo - 1));
+        Assert.All(data.DictData, dictData => Assert.InRange(dictData.Id, range!.DictFrom, range.DictTo - 1));
     }
 
     [Fact]

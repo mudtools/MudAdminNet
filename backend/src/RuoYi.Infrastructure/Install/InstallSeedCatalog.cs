@@ -14,6 +14,15 @@ public static class InstallSeedCatalog
     /// <summary>核心种子版本（安装数据版本）</summary>
     public static string CoreSeedVersion => InstallSeedData.SeedVersion;
 
+    /// <summary>“系统管理”一级目录菜单 ID（模块菜单挂载到核心目录时使用，禁止写裸数字）</summary>
+    public const long SystemDirMenuId = InstallSeedData.SystemDirId;
+
+    /// <summary>“系统监控”一级目录菜单 ID</summary>
+    public const long MonitorDirMenuId = InstallSeedData.MonitorDirId;
+
+    /// <summary>“系统工具”一级目录菜单 ID</summary>
+    public const long ToolDirMenuId = InstallSeedData.ToolDirId;
+
     /// <summary>“本部门及以下”演示角色 ID（安装默认授权全量菜单）</summary>
     public const long DeptScopeRoleId = InstallSeedData.DeptScopeRoleId;
 
@@ -45,7 +54,7 @@ public static class InstallSeedCatalog
         bundles.AddRange(contributors
             .Where(contributor => IsModuleEnabled(contributor.ModuleName, assemblies))
             .OrderBy(contributor => contributor.Order)
-            .Select(contributor => new SeedBundle(contributor.ModuleName, contributor.GetSeedData())));
+            .Select(contributor => new SeedBundle(contributor.ModuleName, contributor.GetSeedData(), contributor.IdRange)));
         return bundles;
     }
 

@@ -161,6 +161,10 @@ ID 段分配表（本方案冻结，新增模块按此登记）：
 | `17617 00000000000001xx` | 核心参数 |
 | `176170000000000001xx` 起 | 新模块参数 |
 
+> 段位归属在代码中的表达：核心段由 `InstallSeedIdRanges` 定义；沿用既有段的模块（Workflow 的
+> `1761400000000011500~12000` 与 `2100~2200`）由模块自己通过 `IInstallSeedContributor.IdRange` 声明，
+> 核心 `Install` 命名空间不再出现任何模块名分支；未声明 `IdRange` 的模块一律落到新模块段并在校验中告警。
+
 ### 4.5 授权模型
 
 - 角色 1（超级管理员）、角色 3（本部门及以下）默认获得**全部核心 + 模块菜单**，与源端“超管全量”一致。
@@ -286,16 +290,18 @@ ID 段分配表（本方案冻结，新增模块按此登记）：
    - `backend/tools/SeedDiff`：只读对比代码种子与目标库，输出控制台/JSON，退出码 0/1/2，不生成 SQL。
 3. 模块卸载/裁剪后的菜单治理。
    - 本次未启用的已登记模块，其菜单统一置为停用（`status=1`）并保留数据；`Seeds:DisableOrphanedMenus` 可关闭。
+   - 停用动作在 `sys_module_seed.disabled` 打标；模块重新启用后的下一次同步把该模块**声明的**菜单恢复为
+     `status=0`（不触碰用户自建菜单），因此“裁剪→重新启用”闭环可逆。
 4. 跨方言安装冒烟。
    - `backend/tools/SeedSmoke`：指定 provider + 一次性测试库，建表后连续执行两遍种子并断言第二遍零新增；
-   - 已在 SQLite + Workflow 模块实跑通过（150 菜单、16 字典类型、68 字典数据、5 参数、314 授权，第二遍全 0）；
+   - 已在 SQLite + Workflow 模块实跑通过（2026-11-20 复测：154 菜单、16 字典类型、68 字典数据、5 参数、321 授权，第二遍全 0）；
    - SQL Server / PostgreSQL / Oracle 需在具备实例的环境按同一命令执行（工具已支持三种 provider）。
 
 ---
 
 ## 9. 验收标准（DoD）
 
-1. **单源**：仓库内不存在种子 SQL；`db/seeds` 删除；代码是唯一来源。
+1. **单源**：仓库内不存在种子 SQL；`db/seeds` 删除；代码是唯一来源（由 `backend/tests/RuoYi.ArchTests/SeedDataArchitectureTests.cs` 守护）。
 2. **新装完整**：全新库安装后，核心 + 已启用模块的菜单、字典、参数齐全；`admin/test/test1` 可登录；工作流请假示例可发起并审批。
 3. **幂等**：种子步骤连续执行两次，行数与内容不变。
 4. **授权正确**：角色 1/3 拥有全部菜单授权行；角色 4 仅拥有核心自助范围 ∪ 模块自助范围；`workflow:task:edit` 等关键按钮可用。
@@ -348,4 +354,29 @@ ID 段分配表（本方案冻结，新增模块按此登记）：
 
 - 顺序：P0 → P1 → P2，每期独立可交付、可回滚。
 - 回滚：P0/P1 均为**加法为主**；回滚 = 恢复代码与文档，已插入的种子行可保留（幂等设计下不影响旧版本运行）；同步能力可通过配置关闭。
-- 数据安全：禁止任何自动 `DELETE` / `UPDATE` 种子行；涉及存量数据修正时必须走版本化升级任务并在报告与文档中登记。
+- 数据安全：禁止任何自动 `DELETE` 种子行，也禁止覆盖种子行的内容字段（名称 / 排序 / 权限码 / 字典值 / 参数值，用户改动必须保留）；唯一允许的自动 `UPDATE` 是模块裁剪治理对 `sys_menu.status` 的启停（`1` 停用、重新启用时回 `0`）。涉及存量内容修正时必须走版本化升级任务并在报告与文档中登记。
+
+---
+
+## 13. 落地核验与修订（2026-11-20）
+
+对 P0/P1/P2 全链路复核后补充的修订（均已落地并通过门禁）：
+
+| 编号 | 发现 | 处理 |
+| --- | --- | --- |
+| V1 | 核心 `InstallSeedValidator` 硬编码 `Workflow` 段位分支，违反 B2「核心 Install 命名空间不再出现模块分支」 | 段位改由模块 `IInstallSeedContributor.IdRange` 声明（Workflow 在模块内声明 11500~12000 / 2100~2200），核心只保留核心段与默认模块段 |
+| V2 | 模块被裁剪后菜单停用，但重新启用模块时只补缺不恢复 `status`，菜单永久不可见（功能缺陷） | 新增 `sys_module_seed.disabled` 标记与 `RestoreModuleMenusAsync`：重新启用后恢复该模块声明的菜单为 `status=0`，不触碰用户自建菜单 |
+| V3 | 分模块结果 `applied` 用全局错误数判定：任一模块失败会让所有模块显示“未应用” | 按模块记录自有表种子的执行结果与失败原因，`applied`/`message` 逐模块输出 |
+| V4 | `EnsureDictTypes/EnsureConfigs` 用 C# 默认（区分大小写）集合比对，与 MySQL 默认排序规则不一致，跨方言幂等判定可能漂移 | 字典类型名、参数键统一按忽略大小写判定 |
+| V5 | 安装自检缺字典数据、关键权限点与“仅本人”角色授权校验；安装报告无 F1 要求的 `seedModules` 明细 | 自检补齐三类断言；`InstallState.SeedModules` 持久化并写入报告 |
+| V6 | 核心菜单 ID 常量 `internal`，模块挂载核心目录只能写裸数字（与 §4.3 设计要点冲突） | `InstallSeedCatalog` 暴露 `SystemDirMenuId` / `MonitorDirMenuId` / `ToolDirMenuId` |
+| V7 | 种子菜单 `monitor/job/index`（任务调度）没有对应前端页面，菜单指向不存在的组件（B1 只补了权限点，页面不可达） | 新增 `frontend/admin/src/views/monitor/job/` 与 `api/monitor/job`：执行器列表、手动触发、按分组暂停/恢复 |
+| V8 | 模块种子管理页依赖未注册的 `a-*` 全局组件（仓库未启用按需导入，仅 `AButton`/`ActionButton` 全局），页面实际渲染为空白；且声明了 `modules` 明细却未渲染 | 重写为 `Page + VxeGrid` + 显式导入 antdv 组件；渲染逐模块结果，告警/错误分级展示 |
+| V9 | 前端仍有两处注释引用已删除的 `db/seeds/workflow_demo_leave_mysql.sql`（B9 残留） | 改为引用 `WorkflowInstallSeedContributor` |
+| V10 | §10 计划中的「禁止新增 `db/seeds/*.sql`」门禁始终未实现 | 新增 `ArchTests.SeedDataArchitectureTests`：`db/seeds` 不得存在，`db` 下只允许 `db/quartz` 的 DDL |
+| V11 | `tools/SeedSmoke` 造的角色键（`dept_scope`/`self_scope`）与真实种子（`test1`/`test2`）不一致，冒烟环境失真 | 对齐真实种子键 |
+
+核验结论：单源、两阶段编排、授权重算、分模块自检、启动补种、注册表、孤儿菜单治理、只读对账工具均已实现；
+`db/seeds` 目录已删除，仓库无种子 SQL。测试覆盖见 `tests/RuoYi.UnitTests/Install/`（校验/同步/幂等/停用/恢复）、
+`tests/RuoYi.Modules.Workflow.Tests`（模块声明与权限码一致性）、`tests/RuoYi.ArchTests`（交付形态门禁）。
+跨方言实库执行仍依赖 `backend/tools/SeedSmoke --provider <mysql|sqlserver|postgresql|oracle|sqlite>` 在对应环境跑。

@@ -75,6 +75,49 @@ public sealed class InstallSeedValidatorTests
     }
 
     [Fact]
+    public void 校验_模块显式声明ID段后使用声明段且不再告警未登记()
+    {
+        var menu = new MenuSeed(1761400000000011600L, 0, "工作流", 1, "M", "workflow", null, null, "#");
+        var dictType = new DictTypeSeed(2100, "流程状态", "wf_status");
+        var dictData = new DictDataSeed(2110, "wf_status", "草稿", "draft", 1);
+        var bundle = new SeedBundle("Workflow", new ModuleSeedData([menu], [dictType], [dictData], [], []),
+            new SeedIdRange(1761400000000011500L, 1761400000000012000L, 2100L, 2200L));
+
+        var result = InstallSeedValidator.Validate([bundle]);
+
+        Assert.Empty(result.Errors);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("未在 ID 段分配表登记"));
+    }
+
+    [Fact]
+    public void 校验_未声明ID段的模块字典与参数越界应报错()
+    {
+        var dictType = new DictTypeSeed(2100, "越界字典", "demo_dict");
+        var dictData = new DictDataSeed(2101, "demo_dict", "正常", "1", 1);
+        var config = new ConfigSeed(20, "越界参数", "demo.config", "1");
+        var bundle = new SeedBundle("Demo", new ModuleSeedData([], [dictType], [dictData], [config], []));
+
+        var result = InstallSeedValidator.Validate([bundle]);
+
+        Assert.Contains(result.Errors, error => error.Contains("字典类型 demo_dict") && error.Contains("不在分配段"));
+        Assert.Contains(result.Errors, error => error.Contains("字典数据") && error.Contains("不在分配段"));
+        Assert.Contains(result.Errors, error => error.Contains("参数 demo.config") && error.Contains("不在分配段"));
+        Assert.Contains(result.Warnings, warning => warning.Contains("未在 ID 段分配表登记"));
+    }
+
+    [Fact]
+    public void 校验_核心种子使用公共目录常量作为模块菜单父级()
+    {
+        var child = new MenuSeed(1761400000000020000L, InstallSeedCatalog.MonitorDirMenuId, "演示页", 1, "C",
+            "demo", "demo/index", "demo:list", "#");
+        var bundle = new SeedBundle("Demo", new ModuleSeedData([child], [], [], [], []));
+
+        var result = InstallSeedValidator.Validate([CoreBundle(), bundle]);
+
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
     public void 校验_跨模块复用权限码应告警()
     {
         var coreMenu = new MenuSeed(1761400000000000110L, 0, "核心入口", 1, "C", "shared", "shared/index", "demo:shared", "#");

@@ -4,24 +4,20 @@ namespace RuoYi.Infrastructure.Install;
 public sealed record SeedValidationResult(IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings);
 
 /// <summary>种子主键段分配（冻结，新增模块按此登记；避免模块间主键冲突）。</summary>
+/// <remarks>
+/// 核心与默认模块段在此定义；沿用源端既有 ID 段的模块（如 Workflow 的 11500~12000 / 2100~2200）
+/// 由模块自己通过 <see cref="IInstallSeedContributor.IdRange"/> 声明，核心不再硬编码任何模块段。
+/// </remarks>
 public static class InstallSeedIdRanges
 {
     /// <summary>核心菜单/按钮上界（不含）：1761400000000020000 起分配给新模块</summary>
     public const long CoreMenuEnd = 1761400000000020000L;
-
-    /// <summary>Workflow 菜单/按钮段（Java 对齐，禁止其他模块复用）</summary>
-    public const long WorkflowMenuStart = 1761400000000011500L;
-    public const long WorkflowMenuEnd = 1761400000000012000L;
 
     /// <summary>新模块菜单起点：每个模块 1000 个</summary>
     public const long ModuleMenuStart = 1761400000000020000L;
 
     /// <summary>核心字典上界（不含）：核心字典类型 1761600000000000001 起、字典数据 1761601000000000001 起</summary>
     public const long CoreDictEnd = 1761602000000000000L;
-
-    /// <summary>Workflow 字典段（2100~2151，沿用 Java 值）</summary>
-    public const long WorkflowDictStart = 2000L;
-    public const long WorkflowDictEnd = 2200L;
 
     /// <summary>新模块字典起点</summary>
     public const long ModuleDictStart = 1761602000000000000L;
@@ -118,46 +114,62 @@ public static class InstallSeedValidator
             }
         }
 
-        // —— ID 段归属：核心/Workflow/新模块各用独立段，越界即判为配置错误 ——
-        var menuRangeOwners = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        // —— ID 段归属：核心用核心段，模块用自己声明的段（未声明则用新模块段并告警） ——
+        var ranges = bundles.ToDictionary(bundle => bundle.ModuleName,
+            ResolveRanges, StringComparer.OrdinalIgnoreCase);
+        var unregistered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var bundle in bundles)
+        {
+            if (!ranges[bundle.ModuleName].Registered)
+            {
+                unregistered.Add(bundle.ModuleName);
+            }
+        }
+        foreach (var moduleName in unregistered)
+        {
+            warnings.Add($"模块 {moduleName} 未在 ID 段分配表登记，默认使用新模块段（≥ {InstallSeedIdRanges.ModuleMenuStart}）");
+        }
+
         foreach (var (moduleName, menu) in menus)
         {
-            var (from, to, registered) = ResolveMenuRange(moduleName);
-            if (!registered && menuRangeOwners.TryAdd(moduleName, false))
+            var range = ranges[moduleName].Menu;
+            if (menu.Id < range.From || menu.Id >= range.To)
             {
-                warnings.Add($"模块 {moduleName} 未在 ID 段分配表登记，默认使用新模块段（≥ {InstallSeedIdRanges.ModuleMenuStart}）");
-            }
-            if (menu.Id < from || menu.Id >= to)
-            {
-                errors.Add($"模块 {moduleName} 的菜单 {menu.Name}（{menu.Id}）不在分配段 [{from}, {to})");
+                errors.Add($"模块 {moduleName} 的菜单 {menu.Name}（{menu.Id}）不在分配段 [{range.From}, {range.To})");
             }
         }
 
         foreach (var (moduleName, dictType) in bundles.SelectMany(bundle =>
                      bundle.Data.DictTypes.Select(dictType => (bundle.ModuleName, DictType: dictType))))
         {
-            var (from, to) = ResolveDictRange(moduleName);
-            if (dictType.Id < from || dictType.Id >= to)
+            var range = ranges[moduleName].Dict;
+            if (dictType.Id < range.From || dictType.Id >= range.To)
             {
-                errors.Add($"模块 {moduleName} 的字典类型 {dictType.Type}（{dictType.Id}）不在分配段 [{from}, {to})");
+                errors.Add($"模块 {moduleName} 的字典类型 {dictType.Type}（{dictType.Id}）不在分配段 [{range.From}, {range.To})");
             }
         }
 
         foreach (var (moduleName, dictData) in bundles.SelectMany(bundle =>
                      bundle.Data.DictData.Select(dictData => (bundle.ModuleName, DictData: dictData))))
         {
-            var (from, to) = ResolveDictRange(moduleName);
-            if (dictData.Id < from || dictData.Id >= to)
+            var range = ranges[moduleName].Dict;
+            if (dictData.Id < range.From || dictData.Id >= range.To)
             {
-                errors.Add($"模块 {moduleName} 的字典数据 {dictData.Label}（{dictData.Id}）不在分配段 [{from}, {to})");
+                errors.Add($"模块 {moduleName} 的字典数据 {dictData.Label}（{dictData.Id}）不在分配段 [{range.From}, {range.To})");
             }
         }
 
         foreach (var (moduleName, config) in bundles.SelectMany(bundle =>
                      bundle.Data.Configs.Select(config => (bundle.ModuleName, Config: config))))
         {
-            var isCore = string.Equals(moduleName, InstallSeedCatalog.CoreModuleName, StringComparison.OrdinalIgnoreCase);
-            if (isCore ? config.Id >= InstallSeedIdRanges.CoreConfigEnd : config.Id < InstallSeedIdRanges.ModuleConfigStart)
+            if (ranges[moduleName].IsCore)
+            {
+                if (config.Id >= InstallSeedIdRanges.CoreConfigEnd)
+                {
+                    errors.Add($"模块 {moduleName} 的参数 {config.Key}（{config.Id}）不在分配段");
+                }
+            }
+            else if (config.Id < InstallSeedIdRanges.ModuleConfigStart)
             {
                 errors.Add($"模块 {moduleName} 的参数 {config.Key}（{config.Id}）不在分配段");
             }
@@ -199,31 +211,37 @@ public static class InstallSeedValidator
         return new SeedValidationResult(errors, warnings);
     }
 
-    /// <summary>菜单 ID 段：核心 &lt; 2.0xxx；Workflow 使用 Java 对齐段；其他模块使用新模块段。</summary>
-    private static (long From, long To, bool Registered) ResolveMenuRange(string moduleName)
+    /// <summary>解析种子包的主键段：核心固定核心段；模块用自己声明的段，未声明则落到新模块段（未登记）。</summary>
+    private static SeedRangeSet ResolveRanges(SeedBundle bundle)
     {
-        if (string.Equals(moduleName, InstallSeedCatalog.CoreModuleName, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(bundle.ModuleName, InstallSeedCatalog.CoreModuleName, StringComparison.OrdinalIgnoreCase))
         {
-            return (0, InstallSeedIdRanges.CoreMenuEnd, true);
+            return new SeedRangeSet(
+                new SeedRange(0, InstallSeedIdRanges.CoreMenuEnd),
+                new SeedRange(0, InstallSeedIdRanges.CoreDictEnd),
+                true,
+                true);
         }
-        if (string.Equals(moduleName, "Workflow", StringComparison.OrdinalIgnoreCase))
+
+        if (bundle.IdRange is { } declared)
         {
-            return (InstallSeedIdRanges.WorkflowMenuStart, InstallSeedIdRanges.WorkflowMenuEnd, true);
+            return new SeedRangeSet(
+                new SeedRange(declared.MenuFrom, declared.MenuTo),
+                new SeedRange(declared.DictFrom, declared.DictTo),
+                true,
+                false);
         }
-        return (InstallSeedIdRanges.ModuleMenuStart, long.MaxValue, false);
+
+        return new SeedRangeSet(
+            new SeedRange(InstallSeedIdRanges.ModuleMenuStart, long.MaxValue),
+            new SeedRange(InstallSeedIdRanges.ModuleDictStart, long.MaxValue),
+            false,
+            false);
     }
 
-    /// <summary>字典 ID 段：核心 &lt; 2.0xxx；Workflow 沿用 2100~2151；其他模块使用新模块段。</summary>
-    private static (long From, long To) ResolveDictRange(string moduleName)
-    {
-        if (string.Equals(moduleName, InstallSeedCatalog.CoreModuleName, StringComparison.OrdinalIgnoreCase))
-        {
-            return (0, InstallSeedIdRanges.CoreDictEnd);
-        }
-        if (string.Equals(moduleName, "Workflow", StringComparison.OrdinalIgnoreCase))
-        {
-            return (InstallSeedIdRanges.WorkflowDictStart, InstallSeedIdRanges.WorkflowDictEnd);
-        }
-        return (InstallSeedIdRanges.ModuleDictStart, long.MaxValue);
-    }
+    /// <summary>主键段（左闭右开）。</summary>
+    private readonly record struct SeedRange(long From, long To);
+
+    /// <summary>单个种子包的段位解析结果。</summary>
+    private readonly record struct SeedRangeSet(SeedRange Menu, SeedRange Dict, bool Registered, bool IsCore);
 }
