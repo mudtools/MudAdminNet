@@ -117,9 +117,10 @@ public sealed class MafAiChatClient(
 
         // 本地工具（AIFunction）+ 外部 MCP 工具（McpClientTool 即 AIFunction），失败时后者为空
         var remoteTools = await mcpToolSource.GetToolsAsync(ct);
-        var tools = functions.Concat(remoteTools).Cast<AITool>().ToList();
+        var allTools = functions.Concat(remoteTools).Cast<AITool>().ToList();
+        var (tools, instructions) = SelectProfile(settings, request.Messages, allTools);
 
-        var (agent, answerAgentId) = CreateAgent(settings, tools);
+        var (agent, answerAgentId) = CreateAgent(settings, tools, instructions);
         var sessionId = string.IsNullOrWhiteSpace(request.SessionId)
             ? Guid.NewGuid().ToString("N")
             : request.SessionId!.Trim();
@@ -137,10 +138,34 @@ public sealed class MafAiChatClient(
     }
 
     /// <summary>
+    /// 选择本次请求的「专家配置」：
+    /// <list type="bullet">
+    /// <item>多智能体模式：走工作流的规划 + 回答，工具全量、指令由工作流决定；</item>
+    /// <item>专家路由开启：按关键词选运维（全量工具）/ 通用（不挂工具，省 token）；</item>
+    /// <item>默认：单 Agent + 全局指令 + 全量工具。</item>
+    /// </list>
+    /// </summary>
+    private static (List<AITool> Tools, string? Instructions) SelectProfile(AiOptions settings,
+        IReadOnlyList<AiChatMessage> messages, List<AITool> allTools)
+    {
+        if (settings.UseMultiAgent || !settings.UseSpecialistRouting)
+        {
+            return (allTools, string.IsNullOrWhiteSpace(settings.SystemPrompt) ? null : settings.SystemPrompt);
+        }
+
+        var lastUserText = messages.LastOrDefault(message => !string.IsNullOrWhiteSpace(message.Content))?.Content;
+        var intent = SpecialistRouter.Route(lastUserText, settings);
+        return intent == SpecialistRouter.Ops
+            ? (allTools, settings.OpsPrompt)
+            : ([], settings.GeneralPrompt);
+    }
+
+    /// <summary>
     /// 构建 Agent：默认单 Agent（省一次模型调用）；<see cref="AiOptions.UseMultiAgent"/> 开启时
     /// 用 MAF Workflows 的顺序编排（规划 → 回答），两者共享同一 IChatClient 与工具集。
     /// </summary>
-    private (AIAgent Agent, string? AnswerAgentId) CreateAgent(AiOptions settings, List<AITool> tools)
+    private (AIAgent Agent, string? AnswerAgentId) CreateAgent(AiOptions settings, List<AITool> tools,
+        string? instructions)
     {
         var chatClient = clientProvider.GetClient();
         if (settings.UseMultiAgent)
@@ -154,7 +179,7 @@ public sealed class MafAiChatClient(
             Description = "若依系统智能助手",
             ChatOptions = new ChatOptions
             {
-                Instructions = string.IsNullOrWhiteSpace(settings.SystemPrompt) ? null : settings.SystemPrompt,
+                Instructions = string.IsNullOrWhiteSpace(instructions) ? null : instructions,
                 Tools = tools,
             }
         }, loggerFactory);

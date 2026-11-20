@@ -43,12 +43,16 @@ public class AiTests
         /// <summary>流式调用收到的消息（Workflows 内部走流式）</summary>
         public List<IReadOnlyList<ChatMessage>> StreamCalls { get; } = [];
 
+        /// <summary>每次调用挂载的工具数量（专家路由断言用）</summary>
+        public List<int> ToolCounts { get; } = [];
+
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             var list = messages.ToList();
             Calls.Add(list);
             Instructions.Add(options?.Instructions);
+            ToolCounts.Add(options?.Tools?.Count ?? 0);
             var reply = new ChatMessage(ChatRole.Assistant, Reply(options, list));
             return Task.FromResult(new ChatResponse(reply) { ModelId = "fake-model" });
         }
@@ -58,6 +62,7 @@ public class AiTests
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             Instructions.Add(options?.Instructions);
+            ToolCounts.Add(options?.Tools?.Count ?? 0);
             StreamCalls.Add(messages.ToList());
             await Task.Yield();
             if (options?.Instructions?.Contains("提炼", StringComparison.Ordinal) == true)
@@ -153,7 +158,8 @@ public class AiTests
 
     private static MafAiChatClient Client(RecordingChatClient chat, FakeCacheStore cache,
         bool enabled = true, int maxMessages = 20, bool multiAgent = false,
-        string systemPrompt = "你是若依助手", params AIFunction[] functions)
+        bool specialistRouting = false, string systemPrompt = "你是若依助手",
+        params AIFunction[] functions)
         => new(new StubProvider(chat), functions, new EmptyMcpToolSource(), cache,
             new FakeOptionsMonitor<AiOptions>(new AiOptions
             {
@@ -162,6 +168,10 @@ public class AiTests
                 SystemPrompt = systemPrompt,
                 MaxMessages = maxMessages,
                 UseMultiAgent = multiAgent,
+                UseSpecialistRouting = specialistRouting,
+                OpsKeywords = ["时间", "服务器"],
+                OpsPrompt = "运维专家",
+                GeneralPrompt = "通用助手",
             }),
             NullLoggerFactory.Instance);
 
@@ -312,6 +322,56 @@ public class AiTests
         Assert.Contains("最终回答", text);
         // 规划 Agent 的增量不应下发（AgentId 可识别时过滤；不可识别时退化为全量，见实现注释）
         Assert.DoesNotContain("任务：提炼结果", text);
+    }
+
+    [Fact]
+    public async Task 专家路由_运维问题应挂工具并使用运维指令()
+    {
+        var chat = new RecordingChatClient();
+        var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
+        var client = Client(chat, new FakeCacheStore(), specialistRouting: true, functions: tool);
+
+        await client.ChatAsync(Request(null, "服务器现在几点"));
+
+        Assert.Equal("运维专家", chat.Instructions[0]);
+        Assert.Equal(1, chat.ToolCounts[0]);
+    }
+
+    [Fact]
+    public async Task 专家路由_闲聊不应挂工具()
+    {
+        var chat = new RecordingChatClient();
+        var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
+        var client = Client(chat, new FakeCacheStore(), specialistRouting: true, functions: tool);
+
+        await client.ChatAsync(Request(null, "讲个笑话"));
+
+        Assert.Equal("通用助手", chat.Instructions[0]);
+        Assert.Equal(0, chat.ToolCounts[0]);
+    }
+
+    [Fact]
+    public async Task 专家路由关闭时应使用全局指令与全量工具()
+    {
+        var chat = new RecordingChatClient();
+        var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
+        var client = Client(chat, new FakeCacheStore(), functions: tool);
+
+        await client.ChatAsync(Request(null, "服务器现在几点"));
+
+        Assert.Equal("你是若依助手", chat.Instructions[0]);
+        Assert.Equal(1, chat.ToolCounts[0]);
+    }
+
+    [Theory]
+    [InlineData("服务器现在几点", "ops")]
+    [InlineData("帮我查下系统日志", "ops")]
+    [InlineData("讲个笑话", "general")]
+    [InlineData("", "general")]
+    public void 路由应按关键词判定意图(string text, string expected)
+    {
+        var settings = new AiOptions { OpsKeywords = ["服务器", "系统"] };
+        Assert.Equal(expected, SpecialistRouter.Route(text, settings));
     }
 
     [Fact]

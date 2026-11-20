@@ -94,6 +94,9 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | `McpServers` | `[]` | 外部 MCP 服务清单：`{ Name, Endpoint, Headers }`；为空时不连接任何远端 |
 | `UseMultiAgent` | false | 启用 MAF Workflows 顺序编排（规划 Agent → 回答 Agent，多一次模型调用） |
 | `PlannerPrompt` | 提炼任务描述 | 规划 Agent 的指令（只输出描述，不直接回答、不用工具） |
+| `UseSpecialistRouting` | false | 确定性专家路由：命中 `OpsKeywords` 走运维（挂工具），否则通用（不挂工具）；与 `UseMultiAgent` 互斥 |
+| `OpsKeywords` | 时间/服务器/系统/… | 运维意图关键词 |
+| `OpsPrompt` / `GeneralPrompt` | 内置 | 两个专家的指令 |
 
 ## 5. 扩展指引
 
@@ -120,7 +123,9 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | 会话快照序列化/恢复 | ✅ | `SerializeSessionAsync`/`DeserializeSessionAsync` + Redis |
 | AIFunction 工具与自动调用 | ✅ | `AiToolRegistration` |
 | 流式输出（SSE） | ✅ | `RunStreamingAsync` + `SseClient`，`POST /snail-ai/chat/stream` |
-| 多智能体编排（Workflows） | ✅ | `MultiAgentAssistantWorkflow`：`SequentialWorkflowBuilder`（规划→回答）+ `Workflow.AsAIAgent`，`Ai:UseMultiAgent` 开关 |
+| 多智能体编排（Workflows，顺序） | ✅ | `MultiAgentAssistantWorkflow`：`SequentialWorkflowBuilder`（规划→回答）+ `Workflow.AsAIAgent`，`Ai:UseMultiAgent` 开关 |
+| 专家路由（确定性） | ✅ | `SpecialistRouter`：关键词选运维/通用，运维挂工具、通用不挂工具（省 token），`Ai:UseSpecialistRouting` |
+| 条件分支 / Handoff 编排 | ⏳ 未接 | 说明：`WorkflowHostAgent` 要求工作流入口支持 ChatProtocol（`List<ChatMessage>` + `TurnToken`），自定义 Executor 不能作为入口；条件路由需用 `HandoffWorkflowBuilder`（模型输出 `handoff_to_*` 工具调用）或前置 Agent 作为入口 |
 | 会话持久化到数据库 | ⏳ 未接 | 实现 `AgentSessionStore`，替换现有 `ICacheStore` 方案 |
 | MCP 客户端工具 | ✅ | `McpClientToolSource`：`McpClient` + `HttpClientTransport` + `ListToolsAsync`，并入 `ChatOptions.Tools` |
 
@@ -128,7 +133,7 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 
 | 层 | 用例 |
 |---|---|
-| 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、流式增量与 done 帧、未启用时首帧前报错、**多智能体：规划→回答两次调用、只返回最终文本、流式只下发回答增量** |
+| 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、流式增量与 done 帧、未启用时首帧前报错、多智能体：规划→回答两次调用、只返回最终文本、流式只下发回答增量、**专家路由：运维挂工具/闲聊不挂/关闭时用全局配置、关键词判定表驱动** |
 | 契约（`tests/RuoYi.ContractTests/McpEndpointTests.cs`） | initialize 协议版本/serverInfo、tools/list 内置工具、tools/call 结果、未登录提示、通知 202、非 JSON 415、会话 id 分配与跨请求复用、未知会话 404、DELETE 后失效 |
 | 契约（`tests/RuoYi.ContractTests/McpClientToolSourceTests.cs`） | MCP 客户端回环：连接 → 列举 → 调用工具；未配置返回空；远端不可用降级为空工具集 |
 

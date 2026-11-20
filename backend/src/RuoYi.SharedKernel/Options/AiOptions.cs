@@ -52,6 +52,25 @@ public sealed class AiOptions
     /// <summary>多智能体模式下「规划 Agent」的指令（把问题提炼为一句任务描述，不直接回答）</summary>
     public string PlannerPrompt { get; set; } =
         "你负责把用户问题提炼为一句可执行的任务描述，只输出这句描述，不要直接回答问题，不要使用工具。";
+
+    /// <summary>
+    /// 专家路由（**确定性**关键词路由，非 MAF Handoff）：按意图选择不同指令与工具集。
+    /// 命中 <see cref="OpsKeywords"/> 走运维专家（挂工具），其余走通用助手（不挂工具，省 token）。
+    /// 与 <see cref="UseMultiAgent"/> 互斥：两者同时开启时优先多智能体编排。
+    /// </summary>
+    public bool UseSpecialistRouting { get; set; }
+
+    /// <summary>运维专家关键词（命中任一即路由到 ops）</summary>
+    public string[] OpsKeywords { get; set; } =
+        ["时间", "日期", "服务器", "系统", "用户", "权限", "日志", "部署", "缓存"];
+
+    /// <summary>运维专家指令（挂全部工具）</summary>
+    public string OpsPrompt { get; set; } =
+        "你是若依系统的运维助手，回答要给出可执行步骤；需要实时信息时调用工具，不要臆造数据。";
+
+    /// <summary>通用助手指令（不挂工具）</summary>
+    public string GeneralPrompt { get; set; } =
+        "你是若依系统的通用助手，回答简洁准确；涉及系统实时数据时提示用户改用运维类提问。";
 }
 
 /// <summary>外部 MCP 服务配置（Streamable HTTP 客户端）</summary>

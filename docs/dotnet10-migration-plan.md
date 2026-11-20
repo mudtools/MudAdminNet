@@ -747,7 +747,7 @@ app.Run();
 | 契约门禁 | `tests/RuoYi.ContractTests`：OpenAPI 结构 diff（允许新增）+ 黄金报文快照 + `tools/contract-gate.ps1` |
 | P3 资源与集成 | OSS 预签名 + 流式上传；短信聚合层（阿里云 + logging 兜底 + 多配置）；邮件/收件箱/SSE/MQTT/ip2region |
 | P4 调度 | 执行器 11 个（Demo 10 + `workflowEventTimer`）；静态分片改 **Redis 心跳实例注册表**（`Scheduling:InstanceRegistry=Redis`） |
-| P4 AI/MCP | **Microsoft Agent Framework**（本地源码 1.22.0 / `-p:UseMafNuGet=true` 切 1.25.0）：`/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）、**`/snail-ai/chat/stream`（`RunStreamingAsync` + SSE）**、`/snail-ai/config`；`/mcp` 用 **ModelContextProtocol 2.2.0** 的 `McpServer` + Streamable HTTP 传输（initialize/tools/list/tools/call），支持 `Mcp-Session-Id` 有状态会话（30 分钟空闲回收、DELETE 终止）；并对接**外部 MCP 服务**（`McpClientToolSource`，工具并入 Agent）；`Ai:UseMultiAgent=true` 时走 **MAF Workflows 顺序编排**（规划 Agent → 回答 Agent，`Workflow.AsAIAgent`）；详见 `docs/ai-maf-integration.md` |
+| P4 AI/MCP | **Microsoft Agent Framework**（本地源码 1.22.0 / `-p:UseMafNuGet=true` 切 1.25.0）：`/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）、**`/snail-ai/chat/stream`（`RunStreamingAsync` + SSE）**、`/snail-ai/config`；`/mcp` 用 **ModelContextProtocol 2.2.0** 的 `McpServer` + Streamable HTTP 传输（initialize/tools/list/tools/call），支持 `Mcp-Session-Id` 有状态会话（30 分钟空闲回收、DELETE 终止）；并对接**外部 MCP 服务**（`McpClientToolSource`，工具并入 Agent）；`Ai:UseMultiAgent=true` 时走 **MAF Workflows 顺序编排**（规划 Agent → 回答 Agent，`Workflow.AsAIAgent`）；`Ai:UseSpecialistRouting=true` 时按关键词路由到运维/通用专家（确定性、省 token）；详见 `docs/ai-maf-integration.md` |
 | P5 工作流 | 责任链拆分（`Application/Completion`）、拿回（`POST /workflow/task/takeBack`）、跨栈回调（出站 `IProcessEventPublisher` + 入站 `/workflow/callback/processEvent`） |
 | 切流 | `tools/cutover-drill.ps1` + `docs/cutover-runbook.md` |
 

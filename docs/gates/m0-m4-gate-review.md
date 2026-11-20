@@ -79,7 +79,7 @@
 |---|---|
 | ArchTests | 37 |
 | ContractTests | 32（含 `McpEndpointTests` 9 条 + `McpClientToolSourceTests` 3 条；`/mcp` 为 minimal API，不在 OpenAPI 文档中） |
-| UnitTests | 380 |
+| UnitTests | 387 |
 | Modules.Demo.Tests | 22（执行器 10 个） |
 | Modules.Workflow.Tests | 263 |
 | 离线 IntegrationTests | 134 |
@@ -90,6 +90,7 @@
 - AI/MCP：MAF `ChatClientAgent` 会话快照续接 + AIFunction 工具（9 条单测）；MCP SDK 端点 initialize/tools/list/tools/call/通知/415/会话（9 条契约测试）；
   外部 MCP 客户端（`McpClient` 回环：连接→列举→调用、未配置/不可用降级，3 条契约测试）；
   多智能体 Workflows（`SequentialWorkflowBuilder` 规划→回答、`Workflow.AsAIAgent`，2 条单测：调用顺序/最终文本/流式过滤）；
+  专家路由（确定性关键词：运维挂工具/闲聊不挂，7 条单测含表驱动）；
 - 调度：第 11 个执行器 `testMapReduceAnnotation2`；Redis 心跳实例注册表 5 条测试；
 - 契约门禁发现并修正一处**日期格式口径不一致**：出站实际为 ISO 8601（与 `DateTimePipelineTests` 一致），黄金报文断言原写 `yyyy-MM-dd HH:mm:ss`；
   已按实现口径固化并登记为偏差 §A.2-9（若确认必须回到源格式，需同步改转换器 + 8 条日期测试 + 前端）。
