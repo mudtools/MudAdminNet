@@ -47,9 +47,22 @@ public static class SecretGovernance
         var connection = configuration["FreeSql:ConnectionString"];
         if (!string.IsNullOrWhiteSpace(connection)
             && (connection.Contains("pwd=root", StringComparison.OrdinalIgnoreCase)
-                || connection.Contains("password=root", StringComparison.OrdinalIgnoreCase)))
+                || connection.Contains("pwd=letmein", StringComparison.OrdinalIgnoreCase)
+                || connection.Contains("password=root", StringComparison.OrdinalIgnoreCase)
+                || connection.Contains("password=letmein", StringComparison.OrdinalIgnoreCase)))
         {
-            violations.Add("FreeSql:ConnectionString 仍含仓库示例数据库口令（root）");
+            violations.Add("FreeSql:ConnectionString 仍含仓库示例数据库口令（root/letmein）");
+        }
+
+        // 读写分离从库连接串同样不得携带示例口令
+        var slaveConnection = configuration["FreeSql:SlaveConnectionString"];
+        if (!string.IsNullOrWhiteSpace(slaveConnection)
+            && (slaveConnection.Contains("pwd=root", StringComparison.OrdinalIgnoreCase)
+                || slaveConnection.Contains("pwd=letmein", StringComparison.OrdinalIgnoreCase)
+                || slaveConnection.Contains("password=root", StringComparison.OrdinalIgnoreCase)
+                || slaveConnection.Contains("password=letmein", StringComparison.OrdinalIgnoreCase)))
+        {
+            violations.Add("FreeSql:SlaveConnectionString 仍含仓库示例数据库口令（root/letmein）");
         }
 
         if (configuration.GetValue("ApiDecrypt:Enabled", false))

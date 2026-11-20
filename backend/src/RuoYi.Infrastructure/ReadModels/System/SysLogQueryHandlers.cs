@@ -3,17 +3,21 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.System;
 using RuoYi.Domain.System;
+using RuoYi.Infrastructure.Persistence;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Infrastructure.ReadModels.System;
 
-/// <summary>操作日志分页 Handler（对应源 selectPageOperLogList；默认 oper_id 降序）</summary>
-public sealed class GetSysOperLogPageQueryHandler(IFreeSql fsql)
+/// <summary>
+/// 操作日志分页 Handler（对应源 selectPageOperLogList；默认 oper_id 降序）。
+/// 读侧走读写分离入口：无事务走从库，事务中回退主库（日志可接受复制延迟）。
+/// </summary>
+public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
     : IQueryHandler<GetSysOperLogPageQuery, PageResult<SysOperLogVo>>
 {
     public async ValueTask<PageResult<SysOperLogVo>> Handle(GetSysOperLogPageQuery query, CancellationToken ct)
     {
-        var select = fsql.Select<SysOperLog>()
+        var select = db.Orm.Select<SysOperLog>()
             .WhereIf(!string.IsNullOrEmpty(query.Title), a => a.Title!.Contains(query.Title!))
             .WhereIf(query.BusinessType.HasValue, a => a.BusinessType == query.BusinessType)
             .WhereIf(query.BusinessTypes is { Length: > 0 }, a => query.BusinessTypes!.Contains(a.BusinessType))
@@ -64,13 +68,16 @@ public sealed class GetSysOperLogPageQueryHandler(IFreeSql fsql)
     }
 }
 
-/// <summary>登录日志分页 Handler（对应源 selectPageLoginInfoList；默认 info_id 降序）</summary>
-public sealed class GetSysLoginInfoPageQueryHandler(IFreeSql fsql)
+/// <summary>
+/// 登录日志分页 Handler（对应源 selectPageLoginInfoList；默认 info_id 降序）。
+/// 读侧走读写分离入口：无事务走从库，事务中回退主库。
+/// </summary>
+public sealed class GetSysLoginInfoPageQueryHandler(ReadOnlyDatabase db)
     : IQueryHandler<GetSysLoginInfoPageQuery, PageResult<SysLoginInfoVo>>
 {
     public async ValueTask<PageResult<SysLoginInfoVo>> Handle(GetSysLoginInfoPageQuery query, CancellationToken ct)
     {
-        var select = fsql.Select<SysLoginInfo>()
+        var select = db.Orm.Select<SysLoginInfo>()
             .WhereIf(!string.IsNullOrEmpty(query.UserName), a => a.UserName!.Contains(query.UserName!))
             .WhereIf(!string.IsNullOrEmpty(query.ClientKey), a => a.ClientKey == query.ClientKey)
             .WhereIf(!string.IsNullOrEmpty(query.DeviceType), a => a.DeviceType == query.DeviceType)
