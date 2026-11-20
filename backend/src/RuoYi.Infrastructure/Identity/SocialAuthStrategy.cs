@@ -30,7 +30,8 @@ public sealed partial class SocialAuthStrategy(
     IMediator mediator,
     IClientInfo clientInfo,
     IOptions<AuthOptions> options,
-    ILogger<SocialAuthStrategy> logger) : IAuthStrategy
+    ILogger<SocialAuthStrategy> logger,
+    TimeProvider timeProvider) : IAuthStrategy
 {
     public string GrantType => "social";
 
@@ -43,18 +44,20 @@ public sealed partial class SocialAuthStrategy(
 
         try
         {
-            var loginVo = await AuthenticateAsync(clientId, source, socialCode, socialState, ct);
-            await TryPublishLoginEventAsync(source, clientId, "0", "登录成功");
+            var (loginVo, userName) = await AuthenticateAsync(clientId, source, socialCode, socialState, ct);
+            // 成功日志用户名取装配结果（入参 source 是平台名，不是账号）
+            await TryPublishLoginEventAsync(userName, clientId, "0", "登录成功");
             return loginVo;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await TryPublishLoginEventAsync(source, clientId, "1", ex.Message);
+            // 失败时账号尚不可知：保留提交标识，Msg 携带平台名
+            await TryPublishLoginEventAsync(source, clientId, "1", $"[{source}] {ex.Message}");
             throw;
         }
     }
 
-    private async Task<LoginVo> AuthenticateAsync(string clientId, string? source, string? socialCode,
+    private async Task<(LoginVo Vo, string? UserName)> AuthenticateAsync(string clientId, string? source, string? socialCode,
         string? socialState, CancellationToken ct)
     {
         // 1) 参数校验（源 @NotBlank + ValidatorUtils）
@@ -89,7 +92,7 @@ public sealed partial class SocialAuthStrategy(
         var loginUser = await loginUserBuilder.BuildAsync(user, clientId, options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
         await LoginRecordWriter.RecordAsync(fsql, user, clientInfo.Ip, logger, ct);
-        return await tokenIssuer.IssueAsync(loginUser, clientId, ct);
+        return (await tokenIssuer.IssueAsync(loginUser, clientId, ct), loginUser.Username);
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果</summary>
@@ -107,7 +110,7 @@ public sealed partial class SocialAuthStrategy(
                 clientInfo.Os,
                 status,
                 message,
-                DateTime.UtcNow), CancellationToken.None);
+                timeProvider.GetUtcNow().UtcDateTime), CancellationToken.None);
         }
         catch (Exception ex)
         {

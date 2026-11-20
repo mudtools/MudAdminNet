@@ -12,6 +12,12 @@ public interface IUserSessionManager
     /// <summary>撤销用户全部会话与 refresh（停用/改密/删除）</summary>
     Task RevokeByUserAsync(long userId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 按 accessToken 撤销单个会话（强退/缓存会话清理统一入口）：
+    /// 会话 + refresh 清理 + session-revoked 广播一次完成；会话不存在时仍经反向键清 refresh，幂等。
+    /// </summary>
+    Task RevokeByTokenAsync(string accessToken, CancellationToken ct = default);
+
     /// <summary>重建用户全部会话的权限快照，保留 Token/RefreshToken/ExpireTime（授权变更）</summary>
     Task RefreshByUserAsync(long userId, CancellationToken ct = default);
 

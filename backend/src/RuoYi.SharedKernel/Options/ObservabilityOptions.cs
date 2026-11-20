@@ -18,4 +18,16 @@ public sealed class ObservabilityOptions
 
     /// <summary>是否输出控制台导出（开发态排障用；生产应接 OTLP/Collector）</summary>
     public bool ConsoleExporter { get; set; }
+
+    /// <summary>
+    /// OTLP 导出端点（如 http://localhost:4317）。为空时回退环境变量 OTEL_EXPORTER_OTLP_ENDPOINT
+    /// （Aspire AddProject 自动注入）；两者皆空则只采集不导出。
+    /// </summary>
+    public string? OtlpEndpoint { get; set; }
+
+    /// <summary>解析生效的 OTLP 端点：显式配置 &gt; 环境变量 &gt; 空</summary>
+    public string? ResolveOtlpEndpoint()
+        => !string.IsNullOrWhiteSpace(OtlpEndpoint)
+            ? OtlpEndpoint
+            : Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT");
 }

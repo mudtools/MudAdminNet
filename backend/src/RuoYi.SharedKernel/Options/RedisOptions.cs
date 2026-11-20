@@ -8,4 +8,7 @@ public sealed class RedisOptions
 
     /// <summary>数据库编号</summary>
     public int Database { get; set; }
+
+    /// <summary>监控键枚举安全上限（在线列表/缓存键列表共用，超限截断，避免大库全量 SCAN 拖垮请求）</summary>
+    public int MonitorScanMaxKeys { get; set; } = 2000;
 }

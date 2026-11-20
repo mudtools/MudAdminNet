@@ -67,6 +67,8 @@ public static class SchedulingExtensions
             services.AddSingleton<RabbitMqBroadcastRouter>();
             services.AddSingleton<IBroadcastRouter>(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
             services.AddHostedService(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
+            // 就绪检查与 Router 注册同处（M4）：复用既有连接，不另建探测连接
+            services.AddHealthChecks().AddCheck<RuoYi.Infrastructure.Health.RabbitMqHealthCheck>("rabbitmq", tags: ["ready"]);
         }
         else
         {

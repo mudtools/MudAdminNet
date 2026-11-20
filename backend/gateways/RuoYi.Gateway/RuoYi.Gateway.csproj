@@ -11,6 +11,16 @@
     <PackageReference Include="Serilog.Sinks.File" />
   </ItemGroup>
 
+  <!-- 可观测内联装配（observability-remediation-plan M5）：零 Infrastructure 项目引用，OTel 包直引 -->
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+    <PackageReference Include="OpenTelemetry.Exporter.Console" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
   <!-- 切流覆盖文件：复制到输出目录并允许运维就地修改（热更新，不重启） -->
   <ItemGroup>
     <Content Update="strangler.override.json" CopyToOutputDirectory="PreserveNewest" />

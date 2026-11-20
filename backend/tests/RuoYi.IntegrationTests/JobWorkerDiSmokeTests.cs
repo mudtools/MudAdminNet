@@ -6,7 +6,7 @@ namespace RuoYi.IntegrationTests;
 /// <summary>
 /// JobWorker 宿主启动冒烟（transaction-refactor-plan §4.1-5）：真实拉起 Worker 进程，
 /// 验证 Program.cs 的 ConfigureContainer（ValidateOnBuild + ValidateScopes）全图校验通过
-/// 且宿主完成启动（Worker 心跳日志出现）。默认配置内存 Quartz + InProcess 广播，不连库。
+/// 且宿主完成启动（ApplicationStarted 标记日志出现）。默认配置内存 Quartz + InProcess 广播，不连库。
 /// 不引用 Worker 程序集类型（双宿主 Mediator 生成类型会同名冲突），以进程方式端到端验证。
 /// Worker 未构建时跳过（门禁波次先构建全解决方案，产物必然在场）。
 /// </summary>
@@ -43,8 +43,8 @@ public class JobWorkerDiSmokeTests
                 return;
             }
             stdout.AppendLine(e.Data);
-            // 心跳日志在 host.Run() 之后出现：容器校验与全部 IHostedService 启动均已通过
-            if (e.Data.Contains("Worker running", StringComparison.Ordinal))
+            // ApplicationStarted 标记在 host.Run() 之后出现：容器校验与全部 IHostedService 启动均已通过
+            if (e.Data.Contains("JobWorker 宿主启动完成", StringComparison.Ordinal))
             {
                 started.TrySetResult();
             }

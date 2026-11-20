@@ -10,6 +10,7 @@ using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Filters;
 using RuoYi.Api.Middleware;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Log;
 
 namespace RuoYi.IntegrationTests;
@@ -193,4 +194,190 @@ public class OperLogMiddlewareTests
         // 响应已透传回原始流（测试中为 MemoryStream）
         Assert.True(ctx.Response.Body.CanWrite);
     }
+
+    [Fact]
+    public async Task 错误标记应优先于状态码判定()
+    {
+        var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+
+        // 过滤器把业务异常转成 HTTP 200 + R 错误体，仅留 Items 标记
+        var (_, publisher) = await RunAsync(context, c =>
+        {
+            c.Response.StatusCode = 200;
+            c.Items[OperLogConstants.ErrorItemKey] = "没有访问权限";
+            return Task.CompletedTask;
+        });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Equal("没有访问权限", evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 错误标记应覆盖4xx状态码的默认消息()
+    {
+        var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+
+        var (_, publisher) = await RunAsync(context, c =>
+        {
+            c.Response.StatusCode = 403;
+            c.Items[OperLogConstants.ErrorItemKey] = "没有此角色权限";
+            return Task.CompletedTask;
+        });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Equal("没有此角色权限", evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 请求参数应按列宽截断()
+    {
+        var body = "{\"remark\":\"" + new string('x', 2100) + "\"}";
+        var context = BuildContext("POST", "/system/notice", body, new OperLogAttribute("通知公告"));
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(2000, evt.OperParam!.Length);
+        Assert.EndsWith("...", evt.OperParam);
+    }
+
+    [Fact]
+    public async Task 错误消息应按列宽截断()
+    {
+        var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+        var publisher = new FakePublisher();
+        var middleware = new OperLogMiddleware(_ => throw new InvalidOperationException(new string('错', 2100)),
+            NullLogger<OperLogMiddleware>.Instance);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await middleware.InvokeAsync(context, new FakeCurrentUser(new LoginUser { UserId = 1, Username = "admin" }),
+                new FakeClientInfo(null, null, null), publisher, TimeProvider.System));
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(2000, evt.ErrorMsg!.Length);
+        Assert.EndsWith("...", evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 请求路径应按列宽截断()
+    {
+        var context = BuildContext("POST", "/" + new string('a', 300), null, new OperLogAttribute("测试模块"));
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(255, evt.OperUrl!.Length);
+        Assert.EndsWith("...", evt.OperUrl);
+    }
+
+    #region 请求体采集边界（observability-remediation-plan L2/L3）
+
+    /// <summary>每次最多返回 1 字节的流，模拟 chunked 分块到达（MemoryStream 直接覆写 ReadAsync(Memory)，故须继承 Stream）</summary>
+    private sealed class ChunkedStream(byte[] data) : Stream
+    {
+        private int _position;
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => data.Length;
+        public override long Position { get => _position; set => _position = (int)value; }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_position >= data.Length || count == 0)
+            {
+                return 0;
+            }
+            buffer[offset] = data[_position++];
+            return 1;
+        }
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_position >= data.Length || buffer.Length == 0)
+            {
+                return ValueTask.FromResult(0);
+            }
+            buffer.Span[0] = data[_position++];
+            return ValueTask.FromResult(1);
+        }
+        public override long Seek(long offset, SeekOrigin origin) => _position = origin switch
+        {
+            SeekOrigin.Begin => (int)offset,
+            SeekOrigin.Current => _position + (int)offset,
+            _ => data.Length + (int)offset
+        };
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task chunked无ContentLength仍应采集请求体()
+    {
+        var body = "{\"noticeTitle\":\"分块公告\"}";
+        var context = BuildContext("POST", "/system/notice", body, new OperLogAttribute("通知公告"));
+        context.Request.ContentLength = null; // chunked：无 Content-Length
+        context.Request.Body = new ChunkedStream(Encoding.UTF8.GetBytes(body));
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Contains("分块公告", evt.OperParam);
+    }
+
+    [Fact]
+    public async Task ExcludeParamNames应移除命中顶层属性()
+    {
+        var context = BuildContext("POST", "/system/notice",
+            "{\"name\":\"a\",\"secret\":\"s3cr3t\",\"token\":\"t0ken\"}",
+            new OperLogAttribute("通知公告") { ExcludeParamNames = "secret, token" });
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Contains("name", evt.OperParam);
+        Assert.DoesNotContain("s3cr3t", evt.OperParam);
+        Assert.DoesNotContain("t0ken", evt.OperParam);
+    }
+
+    [Fact]
+    public async Task 非JSON请求体不做排除按原文采集()
+    {
+        var context = BuildContext("POST", "/system/notice", "name=a&secret=s3cr3t",
+            new OperLogAttribute("通知公告") { ExcludeParamNames = "secret" });
+        context.Request.ContentType = "application/x-www-form-urlencoded";
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Contains("secret=s3cr3t", evt.OperParam);
+    }
+
+    [Fact]
+    public async Task 非法JSON应透传原文不抛异常()
+    {
+        var context = BuildContext("POST", "/system/notice", "{invalid json",
+            new OperLogAttribute("通知公告") { ExcludeParamNames = "secret" });
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Contains("{invalid json", evt.OperParam);
+    }
+
+    [Fact]
+    public async Task multipart请求体应跳过采集()
+    {
+        var context = BuildContext("POST", "/system/user/importData", "------boundary\r\ncontent",
+            new OperLogAttribute("用户管理"));
+        context.Request.ContentType = "multipart/form-data; boundary=----boundary";
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Null(evt.OperParam);
+    }
+
+    #endregion
 }

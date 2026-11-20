@@ -1,3 +1,5 @@
+using FreeSql;
+
 using Microsoft.Extensions.Logging;
 
 using Quartz;
@@ -11,8 +13,8 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 仅记录任务参数后返回成功。
 /// </summary>
 [JobExecutor("testJobExecutor", Group = "ruoyi", Description = "正常任务-注解任务示例（源 TestAnnoJobExecutor）")]
-public sealed class TestAnnoJobExecutor(ILogger<TestAnnoJobExecutor> logger, IJobRetryPolicy retryPolicy)
-    : RuoYiJob(logger, retryPolicy)
+public sealed class TestAnnoJobExecutor(ILogger<TestAnnoJobExecutor> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+    : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {

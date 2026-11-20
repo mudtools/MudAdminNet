@@ -6,9 +6,15 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+using NSubstitute;
+
+using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Push;
 using RuoYi.Api.Push;
+using RuoYi.Application.Monitor;
+using RuoYi.Infrastructure.Identity;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.IntegrationTests;
@@ -310,6 +316,35 @@ public class PushSseTests
         Assert.DoesNotContain("revoked", ReadBody(body));
         await manager.SendMessageAsync(1L, Payload("hi"), CancellationToken.None);
         Assert.Contains("hi", ReadBody(body));
+        await manager.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task 强制下线应经会话撤销主题联动关闭SSE()
+    {
+        var bus = new FakeBus();
+        var manager = CreateManager(bus);
+        await manager.StartAsync(CancellationToken.None);
+        var client = NewClient(out var body);
+        await manager.ConnectAsync(1L, "t1", client, CancellationToken.None);
+
+        // 真实 UserSessionManager + 替身令牌服务：ForceLogout → RevokeByTokenAsync → session-revoked 广播
+        var tokens = Substitute.For<ITokenService>();
+        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>())
+            .Returns(new LoginUser { UserId = 1, Username = "admin" });
+        var sessions = new UserSessionManager(Substitute.For<ICacheStore>(), tokens,
+            Substitute.For<IFreeSql>(), Substitute.For<ILoginUserBuilder>(), bus);
+
+        await new ForceLogoutCommandHandler(sessions).Handle(new ForceLogoutCommand("t1"), CancellationToken.None);
+
+        await tokens.Received(1).RevokeAsync("t1", Arg.Any<CancellationToken>());
+        // FakeBus 只记录不投递（与既有用例一致）：断言广播主题与载荷后手动分发，等价 Redis 回环
+        var (channel, payload) = Assert.Single(bus.Published);
+        Assert.Equal(TokenConstants.SESSION_REVOKED_TOPIC, channel);
+        Assert.Contains("\"userId\":1", payload);
+        Assert.Contains("\"token\":\"t1\"", payload);
+        await bus.Handlers[TokenConstants.SESSION_REVOKED_TOPIC](payload, CancellationToken.None);
+        Assert.Contains("event: message\ndata: revoked\n\n", ReadBody(body));
         await manager.StopAsync(CancellationToken.None);
     }
 

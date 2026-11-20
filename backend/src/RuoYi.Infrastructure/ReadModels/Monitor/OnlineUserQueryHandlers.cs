@@ -74,25 +74,35 @@ internal static class OnlineUserReader
     public static async Task<List<(string Token, LoginUser Session)>> LoadAsync(ICacheAdmin cacheAdmin,
         ITokenService tokenService, CancellationToken ct)
     {
-        var keys = await cacheAdmin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", ct);
+        var keys = await cacheAdmin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", ct: ct);
         if (keys.Count == 0)
         {
             return [];
         }
 
-        var tasks = keys.Select(async key =>
-        {
-            var token = key.StartsWith(TokenConstants.LOGIN_TOKEN_PREFIX, StringComparison.Ordinal)
+        // 有界并发（16）逐键读取会话快照，消除无界 Task.WhenAll 对 Redis 的连接压力。
+        // 结果按 keys 原序投影（ConcurrentDictionary 仅做并发安全收集），保证后续 Reverse 语义确定；
+        // global:: 前缀：同层存在 ReadModels.System 命名空间，会遮蔽 System.Collections。
+        var sessions = new global::System.Collections.Concurrent.ConcurrentDictionary<string, LoginUser>();
+        await Parallel.ForEachAsync(keys,
+            new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = ct },
+            async (key, token) =>
+            {
+                var accessToken = key.StartsWith(TokenConstants.LOGIN_TOKEN_PREFIX, StringComparison.Ordinal)
+                    ? key[TokenConstants.LOGIN_TOKEN_PREFIX.Length..]
+                    : key;
+                var session = await tokenService.LoadSessionAsync(accessToken, token);
+                if (session is not null)
+                {
+                    sessions[accessToken] = session;
+                }
+            });
+        return keys
+            .Select(key => key.StartsWith(TokenConstants.LOGIN_TOKEN_PREFIX, StringComparison.Ordinal)
                 ? key[TokenConstants.LOGIN_TOKEN_PREFIX.Length..]
-                : key;
-            var session = await tokenService.LoadSessionAsync(token, ct);
-            return (token, session);
-        });
-
-        var results = await Task.WhenAll(tasks);
-        return results
-            .Where(a => a.session is not null)
-            .Select(a => (a.token, a.session!))
+                : key)
+            .Where(token => sessions.ContainsKey(token))
+            .Select(token => (token, sessions[token]))
             .ToList();
     }
 

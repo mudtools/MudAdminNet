@@ -1,10 +1,13 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 using Microsoft.AspNetCore.Mvc.Controllers;
 
 using RuoYi.Api.Contracts.Events;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Log;
 
 namespace RuoYi.Api.Middleware;
@@ -38,6 +41,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
 
         var stopwatch = Stopwatch.StartNew();
         var requestParam = attribute.IsSaveRequestData ? await ReadRequestBodyAsync(context) : null;
+        requestParam = ExcludeParams(context, requestParam, attribute.ExcludeParamNames);
 
         var originalBody = context.Response.Body;
         using var capture = new LimitCaptureStream(originalBody, MaxResponseBufferBytes);
@@ -48,7 +52,16 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         try
         {
             await next(context);
-            status = context.Response.StatusCode >= 400 ? 1 : 0;
+            // 异常标记优先：业务异常被过滤器转 HTTP 200 + R 错误体后，状态码不再可信
+            if (context.Items.TryGetValue(OperLogConstants.ErrorItemKey, out var marked) && marked is string mark)
+            {
+                status = 1;
+                errorMsg = mark;
+            }
+            else
+            {
+                status = context.Response.StatusCode >= 400 ? 1 : 0;
+            }
         }
         catch (Exception ex)
         {
@@ -75,11 +88,12 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             var responseBody = attribute.IsSaveResponseData ? capture.GetCapturedText() : null;
             var endpoint = context.GetEndpoint();
             var action = (endpoint as RouteEndpoint)?.Metadata.GetMetadata<ControllerActionDescriptor>();
+            var method = action is null ? null : $"{action.MethodInfo.DeclaringType?.FullName}.{action.ActionName}";
 
             var evt = new OperLogEvent(
                 attribute.Title,
                 (int)(attribute.BusinessType ?? InferBusinessType(context)),
-                action?.MethodInfo.DeclaringType?.FullName + "." + action?.ActionName,
+                LogFieldTruncator.Truncate(method, 200),
                 context.Request.Method,
                 loginUser is null ? 0 : 1,
                 loginUser?.Username,
@@ -90,13 +104,13 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
                 loginUser?.DeviceType,
                 clientInfo.Browser,
                 clientInfo.Os,
-                context.Request.Path.Value,
+                LogFieldTruncator.Truncate(context.Request.Path.Value, 255),
                 clientInfo.Ip,
                 loginUser?.LoginLocation,
-                Truncate(requestParam),
-                Truncate(responseBody),
+                MaskAndTruncate(requestParam, MaxBodyChars),
+                MaskAndTruncate(responseBody, MaxBodyChars),
                 status,
-                errorMsg,
+                LogFieldTruncator.Truncate(errorMsg, MaxBodyChars),
                 timeProvider.GetUtcNow().UtcDateTime,
                 costTime);
 
@@ -178,22 +192,31 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             .FirstOrDefault();
     }
 
-    /// <summary>读取请求体（JSON/表单，跳过 multipart 与超大报文；必须开启缓冲后重置位置）</summary>
+    /// <summary>
+    /// 读取请求体（有界采集前 8192 字节，读满即止；chunked 无 ContentLength 同样采集；
+    /// multipart 跳过；必须开启缓冲后重置位置供 MVC 重读）。
+    /// </summary>
     private static async Task<string?> ReadRequestBodyAsync(HttpContext context)
     {
         try
         {
             if (context.Request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) == true
-                || context.Request.ContentLength is null or 0 or > MaxRequestBufferBytes)
+                || context.Request.ContentLength is 0)
             {
                 return null;
             }
 
             context.Request.EnableBuffering(MaxRequestBufferBytes);
-            using var reader = new StreamReader(context.Request.Body, Encoding.UTF8, leaveOpen: true);
-            var body = await reader.ReadToEndAsync();
+            var buffer = new byte[MaxRequestBufferBytes];
+            var total = 0;
+            int read;
+            while (total < buffer.Length
+                   && (read = await context.Request.Body.ReadAsync(buffer.AsMemory(total, buffer.Length - total))) > 0)
+            {
+                total += read;
+            }
             context.Request.Body.Position = 0;
-            return body;
+            return total == 0 ? null : Encoding.UTF8.GetString(buffer, 0, total);
         }
         catch (Exception)
         {
@@ -201,8 +224,41 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         }
     }
 
-    /// <summary>脱敏（密码类字段）并截断</summary>
-    private static string? Truncate(string? text)
+    /// <summary>
+    /// ExcludeParamNames 落地（源 excludeParamNames 语义）：仅对 JSON 对象请求体移除命中的顶层属性；
+    /// 非 JSON（表单等）不做排除，解析失败仅记日志、按原文采集。
+    /// </summary>
+    private string? ExcludeParams(HttpContext context, string? body, string? excludeParamNames)
+    {
+        if (string.IsNullOrEmpty(body) || string.IsNullOrWhiteSpace(excludeParamNames)
+            || context.Request.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) != true)
+        {
+            return body;
+        }
+
+        try
+        {
+            if (JsonNode.Parse(body) is not JsonObject obj)
+            {
+                return body;
+            }
+
+            var changed = false;
+            foreach (var name in excludeParamNames.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                changed |= obj.Remove(name);
+            }
+            return changed ? obj.ToJsonString() : body;
+        }
+        catch (JsonException ex)
+        {
+            logger.LogWarning(ex, "请求参数排除解析失败，按原文采集：{Path}", context.Request.Path);
+            return body;
+        }
+    }
+
+    /// <summary>脱敏（密码类字段）后按列宽截断（掩码替换后再计长）</summary>
+    private static string? MaskAndTruncate(string? text, int max)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -210,7 +266,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         }
 
         var masked = PasswordFieldRegex().Replace(text, "\"$1\":\"******\"");
-        return masked.Length <= MaxBodyChars ? masked : masked[..MaxBodyChars] + "...";
+        return LogFieldTruncator.Truncate(masked, max);
     }
 
     /// <summary>匹配 password/oldPassword/newPassword 等 JSON 字段值</summary>

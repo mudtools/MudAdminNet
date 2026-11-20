@@ -620,8 +620,8 @@ app.Run();
 | 语言特性 | record + required members 承载 DTO/Command/Query；nullable enable；Mapperly 映射 |
 | 时间抽象 | TimeProvider（token 有效期/调度/流程超时统一注入，可测试） |
 | 多配置注入 | Keyed Services（多 OSS/多短信配置） |
-| 可观测 | OpenTelemetry（Activity/Meter）+ Prometheus/Grafana 或 Aspire Dashboard；Mediator 内建 telemetry 接入 |
-| 健康检查 | 标准 /health 探针（DB/Redis/RabbitMQ），与业务 monitor 端点并存 |
+| 可观测 | OpenTelemetry（ActivitySource/Meter `RuoYi.Net` + ASP.NET Core/HTTP/Runtime 埋点）；OTLP/Console 导出按需（`Observability:*` + `OTEL_EXPORTER_OTLP_ENDPOINT` 回退，默认只采集不导出）→ Collector/Prometheus/Grafana 或 Aspire Dashboard；Serilog `TraceIdEnricher` 关联 trace/日志；Api/JobWorker 共享 `AddRuoYiObservability`、Gateway 内联对齐 |
+| 健康检查 | `/health` 静态存活 + `/health/ready` 就绪（DB/Redis/MQTT/RabbitMQ，tag `ready`，故障 503+明细），与业务 monitor 端点并存 |
 | 二级缓存 | HybridCache（GA）+ StackExchange.Redis backplane（§7.2） |
 | AOT/Trimming | **整体应用不启用**（FreeSql/NPOI/Identity 反射密集）；Mediator 的 AOT 能力仅限未来纯计算模块 |
 | 架构守护 | NetArchTest：分层依赖方向、SourceGenerator 包引用位置、数据权限查询走 ISelect |
@@ -631,11 +631,11 @@ app.Run();
 | 场景 | 采纳组件 | 替代/增强内容 |
 |---|---|---|
 | 绞杀者分流网关 | **YARP**（Microsoft 官方反向代理库） | 自建 .NET 网关承载模块级切流：配置驱动路由 + 热更新，秒级回切；与主应用同栈运维，不引入 Nginx/Java 网关双栈 |
-| 开发编排与可观测基座 | **.NET Aspire** | AppHost 一键编排 MySQL/Redis/RabbitMQ（Testcontainers 同源）；ServiceDefaults 统一注入 OTel/HealthChecks/弹性；Dashboard 替代 Spring Boot Admin 开发态视图 |
+| 开发编排与可观测基座 | **.NET Aspire** | AppHost 一键编排 MySQL/Redis/RabbitMQ（Testcontainers 同源）；OTel 经 `AddRuoYiObservability`（Api/JobWorker 共享、Gateway 内联）、健康检查在 Infrastructure 按 tag `ready` 注册，AppHost `WithHttpHealthCheck` 指 `/health/ready`；Dashboard 替代 Spring Boot Admin 开发态视图 |
 | 二级缓存 | **HybridCache**（Microsoft.Extensions.Caching.Hybrid，GA） | L1 内存 + L2 Redis、stampede 保护、tag 失效（映射源 cache names 语义）、内建 metrics；替代自研二级缓存与失效广播 |
 | 分布式锁 | **DistributedLock**（madelson，MIT）+ Redis provider | 内建看门狗续期/可重入/超时语义，基于 StackExchange.Redis；替代手写 Lua 锁（限流令牌桶仍自研 Lua） |
 | 出站 HTTP 弹性 | **Microsoft.Extensions.Http.Resilience**（Polly v8 官方集成） | SMS/OAuth/Java 侧车回调等出站调用统一标准弹性管道（重试/熔断/超时/对冲），替代散落的手写重试 |
-| 结构化日志 | **Serilog.AspNetCore** | 请求日志中间件基于 Serilog RequestLogging；Enricher 注入 traceId/userId；Sink 对接 OTel/文件/Seq |
+| 结构化日志 | **Serilog.AspNetCore** | 请求日志中间件基于 Serilog RequestLogging；`TraceIdEnricher` 注入 TraceId、请求日志补 UserName；独立 error 文件 sink（api/worker/gateway）+ 常规滚动文件 |
 | 契约快照测试 | **Verify** | 黄金报文/导出文件/OpenAPI 文档以快照断言承载，diff 即失败，替代手写 JSON 比对脚本 |
 | 消息可靠性/Outbox | **DotNetCore.CAP**（MIT） | 事务 Outbox（cap.published/received 表）、自动重试、内置仪表盘；底层 RabbitMQ.Client；替代自研 Outbox 与投递可靠性代码。不选 Wolverine（其自带 mediator 与 Mediator 职责重叠）；MassTransit v9 商业许可，排除 |
 | Excel 大文件备选 | **MiniExcel**（MIT） | NPOI 为主（注解映射层）；大文件导入导出路径 P0 内存实测不达标即启用 MiniExcel 流式读写 |

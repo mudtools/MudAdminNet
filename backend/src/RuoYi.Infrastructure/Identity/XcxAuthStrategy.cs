@@ -30,7 +30,8 @@ public sealed partial class XcxAuthStrategy(
     IMediator mediator,
     IClientInfo clientInfo,
     IOptions<AuthOptions> options,
-    ILogger<XcxAuthStrategy> logger) : IAuthStrategy
+    ILogger<XcxAuthStrategy> logger,
+    TimeProvider timeProvider) : IAuthStrategy
 {
     public string GrantType => "xcx";
 
@@ -42,18 +43,20 @@ public sealed partial class XcxAuthStrategy(
 
         try
         {
-            var loginVo = await AuthenticateAsync(clientId, appid, xcxCode, ct);
-            await TryPublishLoginEventAsync(appid, clientId, "0", "登录成功");
+            var (loginVo, userName) = await AuthenticateAsync(clientId, appid, xcxCode, ct);
+            // 成功日志用户名取装配结果（入参 appid 是小程序标识，不是账号）
+            await TryPublishLoginEventAsync(userName, clientId, "0", "登录成功");
             return loginVo;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await TryPublishLoginEventAsync(appid, clientId, "1", ex.Message);
+            // 失败时账号尚不可知：保留提交标识，Msg 携带平台名
+            await TryPublishLoginEventAsync(appid, clientId, "1", $"[xcx] {ex.Message}");
             throw;
         }
     }
 
-    private async Task<LoginVo> AuthenticateAsync(string clientId, string? appid, string? xcxCode, CancellationToken ct)
+    private async Task<(LoginVo Vo, string? UserName)> AuthenticateAsync(string clientId, string? appid, string? xcxCode, CancellationToken ct)
     {
         // 1) 参数校验（源 @NotBlank）
         if (string.IsNullOrWhiteSpace(xcxCode))
@@ -102,7 +105,7 @@ public sealed partial class XcxAuthStrategy(
 
         var loginVo = await tokenIssuer.IssueAsync(loginUser, clientId, ct);
         loginVo.Openid = openid;
-        return loginVo;
+        return (loginVo, loginUser.Username);
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果</summary>
@@ -120,7 +123,7 @@ public sealed partial class XcxAuthStrategy(
                 clientInfo.Os,
                 status,
                 message,
-                DateTime.UtcNow), CancellationToken.None);
+                timeProvider.GetUtcNow().UtcDateTime), CancellationToken.None);
         }
         catch (Exception ex)
         {

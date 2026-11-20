@@ -42,6 +42,18 @@ public sealed class RabbitMqBroadcastRouter(
     private CancellationTokenSource? _reconnectCts;
     private volatile bool _stopping;
 
+    /// <summary>连接就绪（健康检查用）：连接打开且发布通道可用；不另建探测连接</summary>
+    public bool IsConnected
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _connection is { IsOpen: true } && _publishChannel is { IsClosed: false };
+            }
+        }
+    }
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         _reconnectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

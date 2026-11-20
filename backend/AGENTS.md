@@ -124,8 +124,16 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   `[Translation]` 由过滤器写响应前批量回填（按类型键分组一次调用，N+1 消除，失败仅记日志）；序列化回调内禁止访问数据库。
 - OpenAPI：全量 `v1` 文档 + 5 分组（`RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
   新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
-- 可观测：`AddRuoYiObservability`（Infrastructure，双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与
-  ASP.NET Core/HTTP/Runtime 埋点；配置节 `Observability` 控制开关与服务名，默认只采集不导出。
+- 可观测：`AddRuoYiObservability`（Infrastructure，Api/JobWorker 双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与
+  ASP.NET Core/HTTP/Runtime 埋点；配置节 `Observability`（Enabled/ServiceName/ConsoleExporter/OtlpEndpoint）控制开关与服务名，
+  默认只采集不导出，`OtlpEndpoint` 留空时回退环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT`。Gateway 零 Infrastructure 引用，在 `Program.cs` 内联同等语义（M5）。
+  Serilog 经 `TraceIdEnricher` 给全部日志事件附加 `TraceId`（同 `Activity.Current`，trace/日志互查），请求日志再补 `UserName`；
+  三宿主各挂独立 error 文件 sink（`logs/{api,worker,gateway}-error-.log`）。
+- 健康检查：`/health` 静态存活探针（不触库，供负载均衡摘流）；`/health/ready` 就绪探针按 tag `ready` 过滤
+  （DB/Redis/MQTT/RabbitMQ，Infrastructure 注册），依赖故障返回 503 + 明细 JSON。Gateway `/health` 保持静态、不探上游。
+- 调度日志落库：`RuoYiJob.Execute` 在 finally 写 `sys_job_log`（成功/失败/取消三路），`JobAuditTriggerListener` 补 misfire 痕迹，
+  `JobLogCleanJob` 按保留期清理；查询/清理经 `/monitor/jobLog/*`（权限 `monitor:jobLog:list`/`remove`，菜单“调度日志”）。
+- 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`ProcessNotificationHandler`、`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Infrastructure/Notifications）。
 
 ## 横切关注点
 

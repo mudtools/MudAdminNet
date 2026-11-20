@@ -1,9 +1,17 @@
 using RuoYi.Api.Contracts.Scheduling;
 using System.Reflection;
+using FreeSql;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using Quartz;
+using RuoYi.Domain.System;
+using RuoYi.Infrastructure.Persistence;
+using RuoYi.Infrastructure.Persistence.EntityMappings;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Infrastructure.Scheduling.Semantics;
 using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.UnitTests;
 
@@ -146,6 +154,70 @@ public class SchedulingTests
             cts.Token));
     }
 
+    [Fact]
+    public async Task 重试_动作抛异常与返回失败同等重试()
+    {
+        var policy = new ExponentialBackoffJobRetryPolicy();
+        var calls = 0;
+
+        var result = await policy.ExecuteAsync(
+            _ =>
+            {
+                calls++;
+                if (calls < 2)
+                {
+                    throw new InvalidOperationException("瞬时故障");
+                }
+                return Task.FromResult(JobExecutionResult.Success());
+            },
+            maxRetries: 2,
+            interval: TimeSpan.FromMilliseconds(5),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task 重试_动作始终抛异常应返回失败结果()
+    {
+        var policy = new ExponentialBackoffJobRetryPolicy();
+        var calls = 0;
+
+        var result = await policy.ExecuteAsync(
+            _ =>
+            {
+                calls++;
+                throw new InvalidOperationException("持续故障");
+            },
+            maxRetries: 1,
+            interval: TimeSpan.FromMilliseconds(5),
+            CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("持续故障", result.Message);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task 重试_动作抛取消异常不应重试()
+    {
+        var policy = new ExponentialBackoffJobRetryPolicy();
+        var calls = 0;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => policy.ExecuteAsync(
+            _ =>
+            {
+                calls++;
+                throw new OperationCanceledException();
+            },
+            maxRetries: 3,
+            interval: TimeSpan.FromMilliseconds(5),
+            CancellationToken.None));
+
+        Assert.Equal(1, calls);
+    }
+
     #endregion
 
     #region 执行器注册表（扫描 [JobExecutor]）
@@ -254,6 +326,134 @@ public class SchedulingTests
         Assert.Equal(["s2:testBroadcastJob"], received);
 
         sub2.Dispose();
+    }
+
+    #endregion
+
+    #region misfire 策略与落痕（observability-remediation-plan J4）
+
+    [Fact]
+    public void Cron触发器misfire策略应为FireAndProceed()
+    {
+        var trigger = JobSchedulerBootstrap.BuildTrigger(
+            new JobKey("test", "ruoyi"),
+            new JobScheduleOptions { Name = "test", Cron = "0 0 2 * * ?" },
+            TimeZoneInfo.Utc);
+
+        var cron = Assert.IsAssignableFrom<ICronTrigger>(trigger);
+        Assert.Equal(CronTriggerMisfireInstruction.FireAndProceed, cron.MisfireInstruction);
+    }
+
+    [Fact]
+    public void Simple触发器misfire策略应为NowWithExistingCount()
+    {
+        var trigger = JobSchedulerBootstrap.BuildTrigger(
+            new JobKey("test", "ruoyi"),
+            new JobScheduleOptions { Name = "test", IntervalSeconds = 30 },
+            TimeZoneInfo.Utc);
+
+        var simple = Assert.IsAssignableFrom<ISimpleTrigger>(trigger);
+        Assert.Equal(SimpleTriggerMisfireInstruction.NowWithExistingCount, simple.MisfireInstruction);
+    }
+
+    [Fact]
+    public void 无Cron无间隔应不建触发器()
+    {
+        var trigger = JobSchedulerBootstrap.BuildTrigger(
+            new JobKey("test", "ruoyi"),
+            new JobScheduleOptions { Name = "test" },
+            TimeZoneInfo.Utc);
+
+        Assert.Null(trigger);
+    }
+
+    [Fact]
+    public async Task misfire监听应落补偿痕迹()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_misfire_{Guid.NewGuid():N}.db");
+        using var fsql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, $"Data Source={dbPath}")
+            .UseAutoSyncStructure(false)
+            .Build();
+        fsql.ConfigureEntityMappings();
+        fsql.CodeFirst.SyncStructure<SysJobLog>();
+        SnowflakeId.Initialize();
+        AuditAop.Register(fsql, TimeProvider.System);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IFreeSql>(fsql);
+        using var provider = services.BuildServiceProvider();
+        var listener = new JobAuditTriggerListener(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<JobAuditTriggerListener>.Instance);
+
+        var trigger = Substitute.For<ITrigger>();
+        trigger.Key.Returns(new TriggerKey("test-trigger", "ruoyi"));
+        trigger.JobKey.Returns(new JobKey("test", "ruoyi"));
+        trigger.JobDataMap.Returns(new JobDataMap { { RuoYiJob.ExecutorNameKey, "demoExecutor" } });
+
+        await listener.TriggerMisfired(trigger, Substitute.For<IScheduler>());
+
+        var log = Assert.Single(await fsql.Select<SysJobLog>().ToListAsync());
+        Assert.Equal("test", log.JobName);
+        Assert.Equal("ruoyi", log.JobGroup);
+        Assert.Equal("demoExecutor", log.ExecutorName);
+        Assert.Equal("1", log.Status);
+        Assert.Equal("misfire 补偿", log.JobMessage);
+
+        fsql.Dispose();
+        if (File.Exists(dbPath))
+        {
+            File.Delete(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task misfire落痕失败不应抛出()
+    {
+        // 指向未建表的库：Insert 必失败，监听器应吞掉异常仅记错误
+        var dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_misfire_broken_{Guid.NewGuid():N}.db");
+        using var fsql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, $"Data Source={dbPath}")
+            .UseAutoSyncStructure(false)
+            .Build();
+        fsql.ConfigureEntityMappings();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IFreeSql>(fsql);
+        using var provider = services.BuildServiceProvider();
+        var listener = new JobAuditTriggerListener(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<JobAuditTriggerListener>.Instance);
+
+        var trigger = Substitute.For<ITrigger>();
+        trigger.Key.Returns(new TriggerKey("test-trigger", "ruoyi"));
+        trigger.JobKey.Returns(new JobKey("test", "ruoyi"));
+        trigger.JobDataMap.Returns([]);
+
+        var ex = await Record.ExceptionAsync(async () => await listener.TriggerMisfired(trigger, Substitute.For<IScheduler>()));
+        Assert.Null(ex);
+
+        fsql.Dispose();
+        if (File.Exists(dbPath))
+        {
+            File.Delete(dbPath);
+        }
+    }
+
+    [Fact]
+    public void 监听器TriggerMisfired应返回ValueTask以匹配Quartz4接口()
+    {
+        // Quartz 4.x ITriggerListener.TriggerMisfired 返回 ValueTask；若误写为 Task，
+        // 默认接口实现会静默替代，且 AddTriggerListener 形状校验抛 SchedulerConfigException
+        // （真实注册链路由 Modules.Demo 调度冒烟覆盖）。此处以反射精确锁定签名防回归。
+        var method = typeof(JobAuditTriggerListener).GetMethod(nameof(ITriggerListener.TriggerMisfired))!;
+        Assert.Equal(typeof(ValueTask), method.ReturnType);
+
+        var listener = new JobAuditTriggerListener(
+            Substitute.For<IServiceScopeFactory>(),
+            NullLogger<JobAuditTriggerListener>.Instance);
+        Assert.IsAssignableFrom<ITriggerListener>(listener);
     }
 
     #endregion

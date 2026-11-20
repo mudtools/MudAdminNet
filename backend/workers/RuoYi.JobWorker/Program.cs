@@ -2,13 +2,29 @@ using RuoYi.Application;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Observability;
 using RuoYi.Infrastructure.Scheduling;
-using RuoYi.JobWorker;
 using RuoYi.Modules.Demo;
 using RuoYi.Modules.Workflow;
+
+using Serilog;
+using Serilog.Events;
 
 // 后台任务宿主：与 Api 共用同一套应用层/基础设施装配（Composition Root 对齐）。
 // Quartz 调度器/执行器/自研语义（重试/广播/分片/MapReduce）在此装配（docs §5.7）。
 var builder = Host.CreateApplicationBuilder(args);
+
+// 日志装配与 Api 完全同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
+// HostApplicationBuilder 无 .Host，经 Services.AddSerilog 装配（Serilog.Extensions.Hosting）
+// TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（M3，与 OTel trace 互查）
+builder.Services.AddSerilog((_, cfg) => cfg
+    .ReadFrom.Configuration(builder.Configuration)
+    .Enrich.FromLogContext()
+    .Enrich.With<TraceIdEnricher>()
+    .WriteTo.Console()
+    .WriteTo.File("logs/worker-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
+    .WriteTo.File("logs/worker-error-.log",
+        restrictedToMinimumLevel: LogEventLevel.Error,
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 30));
 
 // 容器门禁：与 Api 对齐（构建期全量校验 + 作用域校验，transaction-refactor-plan §3.2）
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
@@ -46,8 +62,6 @@ builder.Services.AddRuoYiObservability(builder.Configuration, "ruoyi-jobworker")
 // 执行器来自模块程序集（Jobs 目录）与宿主自定义程序集；Infrastructure 程序集由装配内部默认追加。
 builder.Services.AddRuoYiScheduling(builder.Configuration, [typeof(Program).Assembly, .. moduleAssemblies]);
 
-builder.Services.AddHostedService<Worker>();
-
 // 启动自检：与 Api 保持一致，防止 Worker 侧派发丢失 Inbox 幂等（仅检查注册，不实例化数据库依赖）
 if (!builder.Services.Any(d =>
         d.ServiceType == typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher)))
@@ -57,4 +71,10 @@ if (!builder.Services.Any(d =>
 }
 
 var host = builder.Build();
+
+// 启动完成标记：容器校验与全部 IHostedService 启动均已通过（JobWorkerDiSmokeTests 以此为判据）
+var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+var startupLogger = host.Services.GetRequiredService<ILogger<Program>>();
+lifetime.ApplicationStarted.Register(() => startupLogger.LogInformation("JobWorker 宿主启动完成"));
+
 host.Run();

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
+using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Domain.System;
@@ -210,5 +211,33 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
     public async Task 重建不存在用户应返回空()
     {
         Assert.Null(await _manager.RebuildAsync(999, "c1"));
+    }
+
+    [Fact]
+    public async Task 按令牌撤销应吊销会话并广播()
+    {
+        await SaveSessionAsync("t1", 100);
+        await _tokens.StoreRefreshTokenAsync("r-t1", new RefreshTokenInfo(100, "t1", "c1"), TimeSpan.FromHours(1));
+
+        await _manager.RevokeByTokenAsync("t1");
+
+        Assert.Null(await _tokens.LoadSessionAsync("t1"));
+        Assert.Null(await _tokens.RedeemRefreshTokenAsync("r-t1"));
+        await _bus.Received(1).PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+            Arg.Is<string>(p => p.Contains("\"userId\":100") && p.Contains("\"token\":\"t1\"")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 按令牌撤销会话缺失应幂等且经反向键清理刷新记录()
+    {
+        // 会话已自然过期、仅剩 refresh 记录与反向键
+        await _tokens.StoreRefreshTokenAsync("r-t1", new RefreshTokenInfo(100, "t1", "c1"), TimeSpan.FromHours(1));
+
+        await _manager.RevokeByTokenAsync("t1");
+
+        Assert.Null(await _tokens.RedeemRefreshTokenAsync("r-t1"));
+        await _bus.DidNotReceive().PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 }

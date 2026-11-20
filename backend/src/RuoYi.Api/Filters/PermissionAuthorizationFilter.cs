@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
 using RuoYi.Api.Contracts.Context;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Security;
 using RuoYi.SharedKernel.Web;
@@ -38,6 +39,7 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
                 : PermissionChecker.HasAnyPermission(loginUser.MenuPermission, attr.Permissions);
             if (!allowed)
             {
+                context.HttpContext.Items[OperLogConstants.ErrorItemKey] = "没有访问权限";
                 context.Result = Forbidden(string.Join("|", attr.Permissions));
                 return;
             }
@@ -51,6 +53,7 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
                 : PermissionChecker.HasAnyRole(roles, attr.Roles);
             if (!allowed)
             {
+                context.HttpContext.Items[OperLogConstants.ErrorItemKey] = "没有访问权限";
                 context.Result = Forbidden(string.Join("|", attr.Roles));
                 return;
             }

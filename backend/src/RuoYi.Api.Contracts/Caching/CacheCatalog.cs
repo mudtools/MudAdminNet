@@ -1,9 +1,11 @@
+using RuoYi.Api.Contracts.Context;
 using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Api.Contracts.Caching;
 
-/// <summary>缓存名称描述（对应源 CacheConstants/CacheNames：名称 + 说明 + 键前缀）</summary>
-public sealed record CacheNameDescriptor(string CacheName, string Remark, string KeyPattern);
+/// <summary>缓存名称描述（对应源 CacheConstants/CacheNames：名称 + 说明 + 键前缀；SuperAdminOnly 项仅超管可见可操作）</summary>
+public sealed record CacheNameDescriptor(string CacheName, string Remark, string KeyPattern, bool SuperAdminOnly = false);
 
 /// <summary>
 /// 缓存目录（对应源 <c>CacheConstants</c> 的枚举清单 + <c>CacheUtils</c> 的 name→前缀约定）：
@@ -11,10 +13,13 @@ public sealed record CacheNameDescriptor(string CacheName, string Remark, string
 /// </summary>
 public static class CacheCatalog
 {
+    /// <summary>会话缓存名（键名即 JWT、值含 RefreshToken，整体仅超管可见）</summary>
+    public const string LoginTokens = "login_tokens";
+
     /// <summary>用户名下全部缓存（顺序与源端菜单一致）</summary>
     public static IReadOnlyList<CacheNameDescriptor> All { get; } =
     [
-        new("login_tokens", "用户信息", TokenConstants.LOGIN_TOKEN_PREFIX + "*"),
+        new(LoginTokens, "用户信息", TokenConstants.LOGIN_TOKEN_PREFIX + "*", SuperAdminOnly: true),
         new("sys_config", "配置信息", CacheConstants.SYS_CONFIG_KEY + "*"),
         new("sys_dict", "数据字典", CacheConstants.SYS_DICT_KEY + "*"),
         new("captcha_codes", "验证码", CacheConstants.CaptchaCodeKey + "*"),
@@ -31,4 +36,24 @@ public static class CacheCatalog
     /// <summary>键是否属于目录内任一缓存（清理单键时的白名单校验）</summary>
     public static bool IsManagedKey(string key)
         => All.Any(item => key.StartsWith(item.KeyPattern.TrimEnd('*'), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>超管门控：SuperAdminOnly 缓存对非超管整体不可见（601，不泄露存在性）</summary>
+    public static void EnsureAccessible(CacheNameDescriptor descriptor, ICurrentUser currentUser)
+    {
+        if (descriptor.SuperAdminOnly && currentUser.LoginUser?.IsSuperAdmin != true)
+        {
+            throw new DomainException("没有访问权限");
+        }
+    }
+
+    /// <summary>超管门控（单键路径）：键命中 SuperAdminOnly 前缀时同样校验</summary>
+    public static void EnsureKeyAccessible(string key, ICurrentUser currentUser)
+    {
+        var descriptor = All.FirstOrDefault(item =>
+            item.SuperAdminOnly && key.StartsWith(item.KeyPattern.TrimEnd('*'), StringComparison.OrdinalIgnoreCase));
+        if (descriptor is not null)
+        {
+            EnsureAccessible(descriptor, currentUser);
+        }
+    }
 }

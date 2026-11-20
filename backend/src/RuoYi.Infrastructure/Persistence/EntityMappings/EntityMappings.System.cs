@@ -303,6 +303,25 @@ public static partial class EntityMappings
             a.Index("idx_sys_login_info_login_time", "login_time");
         });
 
+        // ── 调度执行日志（无审计基类）─────────────────────────
+        Map<SysJobLog>(fsql, "sys_job_log", [], a =>
+        {
+            a.Property(p => p.JobLogId).Name("job_log_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.JobName).Name("job_name").IsNullable(true).StringLength(64).Position(2);
+            a.Property(p => p.JobGroup).Name("job_group").IsNullable(true).StringLength(64).Position(3);
+            a.Property(p => p.ExecutorName).Name("executor_name").IsNullable(true).StringLength(128).Position(4);
+            a.Property(p => p.JobParams).Name("job_params").IsNullable(true).StringLength(2000).Position(5);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(6);
+            a.Property(p => p.JobMessage).Name("job_message").IsNullable(true).StringLength(500).Position(7);
+            a.Property(p => p.ExceptionInfo).Name("exception_info").IsNullable(true).StringLength(2000).Position(8);
+            a.Property(p => p.StartTime).Name("start_time").IsNullable(true).Position(9);
+            a.Property(p => p.StopTime).Name("stop_time").IsNullable(true).Position(10);
+            a.Property(p => p.CostTime).Name("cost_time").IsNullable(false).Position(11);
+
+            a.Index("idx_sys_job_log_job_name", "job_name");
+            a.Index("idx_sys_job_log_start_time", "start_time");
+        });
+
         // ── 客户端 ───────────────────────────────────────────
         Map<SysClient>(fsql, "sys_client", ["IsDisabled", "DomainEvents"], a =>
         {

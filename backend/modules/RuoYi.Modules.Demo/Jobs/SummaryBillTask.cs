@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using FreeSql;
+
 using Microsoft.Extensions.Logging;
 
 using Quartz;
@@ -13,8 +15,8 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 从 wfContext 读取 wechat/alipay 账单金额并相加，输出总金额（源端依赖前序节点写入的上下文）。
 /// </summary>
 [JobExecutor("summaryBillTask", Group = "ruoyi", Description = "DAG工作流任务-模拟汇总账单")]
-public sealed class SummaryBillTask(ILogger<SummaryBillTask> logger, IJobRetryPolicy retryPolicy)
-    : RuoYiJob(logger, retryPolicy)
+public sealed class SummaryBillTask(ILogger<SummaryBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+    : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {

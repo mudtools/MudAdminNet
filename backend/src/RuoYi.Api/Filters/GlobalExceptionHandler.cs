@@ -1,6 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Diagnostics;
-using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
@@ -37,6 +37,8 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
             logger.LogWarning("业务异常：{Path} {Code} {Message}", httpContext.Request.Path, code, message);
         }
 
+        // 操作日志成败标记：与 GlobalExceptionFilter 同规则（中间件/授权阶段异常同样如实记失败）
+        httpContext.Items[OperLogConstants.ErrorItemKey] = message;
         httpContext.Response.StatusCode = code == HttpStatus.UNAUTHORIZED
             ? (int)HttpStatusCode.Unauthorized
             : (int)HttpStatusCode.OK;

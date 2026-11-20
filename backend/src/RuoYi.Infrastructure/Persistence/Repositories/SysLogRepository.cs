@@ -38,6 +38,20 @@ public sealed class SysLogRepository(IFreeSql fsql) : ISysLogRepository
     public async Task<int> CleanLoginInfosAsync(CancellationToken ct = default)
         => await LoginInfoDelete().Where(a => a.InfoId > 0).ExecuteAffrowsAsync(ct);
 
+    public async Task<int> DeleteJobLogsAsync(IReadOnlyCollection<long> jobLogIds, CancellationToken ct = default)
+    {
+        var idArray = jobLogIds as long[] ?? jobLogIds.ToArray();
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        return await fsql.Delete<SysJobLog>().Where(a => idArray.Contains(a.JobLogId)).ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<int> CleanJobLogsAsync(CancellationToken ct = default)
+        => await fsql.Delete<SysJobLog>().Where(a => a.JobLogId > 0).ExecuteAffrowsAsync(ct);
+
     private IDelete<SysOperLog> OperLogDelete()
         => fsql.Delete<SysOperLog>();
 

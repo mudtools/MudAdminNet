@@ -1,0 +1,262 @@
+using FreeSql;
+
+using Microsoft.Extensions.Logging;
+
+using NSubstitute;
+
+using Quartz;
+
+using RuoYi.Api.Contracts.Scheduling;
+using RuoYi.Domain.System;
+using RuoYi.Infrastructure.Persistence;
+using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Infrastructure.Scheduling.Semantics;
+
+namespace RuoYi.UnitTests;
+
+/// <summary>
+/// 调度执行器基类测试（observability-remediation-plan J1/J2，Sqlite 临时库）：
+/// 成功/失败/取消的日志级别与异常传播（重试耗尽不再静默成功）、重试参数从 JobDataMap 读取、
+/// 执行终态三路落 sys_job_log（含异常栈）、落库失败不影响任务结果。
+/// </summary>
+public sealed class RuoYiJobTests : IDisposable
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_job_{Guid.NewGuid():N}.db");
+    private readonly IFreeSql _fsql;
+
+    public RuoYiJobTests()
+    {
+        _fsql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+            .UseAutoSyncStructure(false)
+            .Build();
+        _fsql.ConfigureEntityMappings();
+        _fsql.CodeFirst.SyncStructure<SysJobLog>();
+        SnowflakeId.Initialize();
+        AuditAop.Register(_fsql, TimeProvider.System);
+    }
+
+    public void Dispose()
+    {
+        _fsql.Dispose();
+        if (File.Exists(_dbPath))
+        {
+            File.Delete(_dbPath);
+        }
+    }
+
+    private sealed class RecordingLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            => Entries.Add((logLevel, formatter(state, exception)));
+    }
+
+    private sealed class TestJob(
+        ILogger logger,
+        IJobRetryPolicy retryPolicy,
+        IFreeSql fsql,
+        Func<IJobExecutionContext, CancellationToken, Task<JobExecutionResult>> core) : RuoYiJob(logger, retryPolicy, fsql)
+    {
+        protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
+            => core(context, ct);
+    }
+
+    private static IJobExecutionContext Context(JobDataMap? data = null)
+    {
+        var context = Substitute.For<IJobExecutionContext>();
+        context.JobDetail.Returns(JobBuilder.Create<TestJob>().WithIdentity("test", "group").Build());
+        context.MergedJobDataMap.Returns(data ?? []);
+        context.FireInstanceId.Returns("fire-1");
+        return context;
+    }
+
+    private TestJob Job(Func<IJobExecutionContext, CancellationToken, Task<JobExecutionResult>> core,
+        ILogger? logger = null, IFreeSql? fsql = null)
+        => new(logger ?? new RecordingLogger(), new ExponentialBackoffJobRetryPolicy(), fsql ?? _fsql, core);
+
+    [Fact]
+    public async Task 成功应记开始与完成日志()
+    {
+        var logger = new RecordingLogger();
+        var job = Job((_, _) => Task.FromResult(JobExecutionResult.Success()), logger);
+
+        await job.Execute(Context());
+
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("任务开始"));
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("任务完成"));
+        Assert.DoesNotContain(logger.Entries, e => e.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task 重试耗尽仍失败应记错误并抛出()
+    {
+        var logger = new RecordingLogger();
+        var job = Job((_, _) => Task.FromResult(JobExecutionResult.Failure("数据库不可用")), logger);
+
+        var ex = await Assert.ThrowsAsync<JobExecutionException>(async () => await job.Execute(Context()));
+
+        Assert.Contains("任务[test]执行失败: 数据库不可用", ex.Message);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("任务失败"));
+    }
+
+    [Fact]
+    public async Task 核心抛异常应转为失败结果并抛出()
+    {
+        var logger = new RecordingLogger();
+        var job = Job((_, _) => throw new InvalidOperationException("连接超时"), logger);
+
+        var ex = await Assert.ThrowsAsync<JobExecutionException>(async () => await job.Execute(Context()));
+
+        Assert.Contains("连接超时", ex.Message);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task 取消应记警告并抛出取消异常()
+    {
+        var logger = new RecordingLogger();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var job = Job((_, _) => throw new OperationCanceledException(cts.Token), logger);
+
+        var ex = await Assert.ThrowsAsync<JobExecutionException>(async () => await job.Execute(Context(), cts.Token));
+
+        Assert.Contains("被取消", ex.Message);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("任务取消"));
+    }
+
+    [Fact]
+    public async Task 重试参数应从JobDataMap读取()
+    {
+        var data = new JobDataMap
+        {
+            { RuoYiJob.MaxRetryTimesKey, 3 },
+            { RuoYiJob.RetryIntervalKey, 7 }
+        };
+        var policy = Substitute.For<IJobRetryPolicy>();
+        policy.ExecuteAsync(Arg.Any<Func<CancellationToken, Task<JobExecutionResult>>>(),
+                Arg.Any<int>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+            .Returns(JobExecutionResult.Success());
+        var job = new TestJob(new RecordingLogger(), policy, _fsql,
+            (_, _) => Task.FromResult(JobExecutionResult.Success()));
+
+        await job.Execute(Context(data));
+
+        await policy.Received(1).ExecuteAsync(Arg.Any<Func<CancellationToken, Task<JobExecutionResult>>>(),
+            3, TimeSpan.FromSeconds(7), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 成功应落执行日志()
+    {
+        var data = new JobDataMap
+        {
+            { RuoYiJob.ExecutorNameKey, "demoExecutor" },
+            { RuoYiJob.JobParamsKey, "1,100" }
+        };
+        var job = Job((_, _) => Task.FromResult(JobExecutionResult.Success("处理完成")));
+
+        await job.Execute(Context(data));
+
+        var log = Assert.Single(await _fsql.Select<SysJobLog>().ToListAsync());
+        Assert.True(log.JobLogId > 0); // 雪花主键由 AOP 填充
+        Assert.Equal("test", log.JobName);
+        Assert.Equal("group", log.JobGroup);
+        Assert.Equal("demoExecutor", log.ExecutorName);
+        Assert.Equal("1,100", log.JobParams);
+        Assert.Equal("0", log.Status);
+        Assert.Equal("处理完成", log.JobMessage);
+        Assert.Null(log.ExceptionInfo);
+        Assert.NotNull(log.StartTime);
+        Assert.NotNull(log.StopTime);
+        Assert.True(log.StopTime >= log.StartTime);
+        Assert.True(log.CostTime >= 0);
+    }
+
+    [Fact]
+    public async Task 失败应落失败执行日志()
+    {
+        var job = Job((_, _) => Task.FromResult(JobExecutionResult.Failure("数据库不可用")));
+
+        await Assert.ThrowsAsync<JobExecutionException>(async () => await job.Execute(Context()));
+
+        var log = Assert.Single(await _fsql.Select<SysJobLog>().ToListAsync());
+        Assert.Equal("1", log.Status);
+        Assert.Equal("数据库不可用", log.JobMessage);
+    }
+
+    [Fact]
+    public async Task 核心异常应落失败日志并含异常信息()
+    {
+        var job = Job((_, _) => throw new InvalidOperationException("连接超时"));
+
+        await Assert.ThrowsAsync<JobExecutionException>(async () => await job.Execute(Context()));
+
+        // 重试策略把核心异常转为 Failure 结果（FromException），异常类型与消息进 job_message
+        var log = Assert.Single(await _fsql.Select<SysJobLog>().ToListAsync());
+        Assert.Equal("1", log.Status);
+        Assert.Contains("InvalidOperationException", log.JobMessage);
+        Assert.Contains("连接超时", log.JobMessage);
+    }
+
+    [Fact]
+    public async Task 取消应落取消执行日志()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var job = Job((_, _) => throw new OperationCanceledException(cts.Token));
+
+        await Assert.ThrowsAsync<JobExecutionException>(async () => await job.Execute(Context(), cts.Token));
+
+        var log = Assert.Single(await _fsql.Select<SysJobLog>().ToListAsync());
+        Assert.Equal("1", log.Status);
+        Assert.Equal("任务被取消", log.JobMessage);
+    }
+
+    [Fact]
+    public async Task 超长字段应按列宽截断()
+    {
+        var data = new JobDataMap { { RuoYiJob.JobParamsKey, new string('p', 3000) } };
+        var job = Job((_, _) => Task.FromResult(JobExecutionResult.Success(new string('m', 800))));
+
+        await job.Execute(Context(data));
+
+        var log = Assert.Single(await _fsql.Select<SysJobLog>().ToListAsync());
+        Assert.Equal(2000, log.JobParams!.Length);
+        Assert.Equal(500, log.JobMessage!.Length);
+    }
+
+    [Fact]
+    public async Task 落库失败不影响任务结果()
+    {
+        // 指向未建表的库：sys_job_log 不存在，Insert 必失败
+        var brokenPath = Path.Combine(Path.GetTempPath(), $"ruoyi_job_broken_{Guid.NewGuid():N}.db");
+        using var broken = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, $"Data Source={brokenPath}")
+            .UseAutoSyncStructure(false)
+            .Build();
+        broken.ConfigureEntityMappings();
+        var logger = new RecordingLogger();
+        var job = Job((_, _) => Task.FromResult(JobExecutionResult.Success("照常完成")), logger, broken);
+
+        await job.Execute(Context());
+
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("调度日志落库失败"));
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("任务完成"));
+        Assert.Empty(await _fsql.Select<SysJobLog>().ToListAsync());
+
+        broken.Dispose();
+        if (File.Exists(brokenPath))
+        {
+            File.Delete(brokenPath);
+        }
+    }
+}

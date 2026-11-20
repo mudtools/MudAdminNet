@@ -6,7 +6,7 @@ namespace RuoYi.Infrastructure.Identity;
 /// 登录令牌签发辅助（各登录策略共用：签发 access/refresh → 写 Redis 会话与 refresh 记录 → 组装 LoginVo）。
 /// 源端对应 LoginHelper.login + StpUtil 后处理；职责与 PasswordAuthStrategy 的原内联逻辑一致，抽离供 sms/email/social/xcx 复用。
 /// </summary>
-public sealed class LoginTokenIssuer(ITokenService tokenService, IOptions<AuthOptions> options)
+public sealed class LoginTokenIssuer(ITokenService tokenService, IOptions<AuthOptions> options, TimeProvider timeProvider)
 {
     public async Task<LoginVo> IssueAsync(LoginUser loginUser, string clientId, CancellationToken ct = default)
     {
@@ -18,7 +18,7 @@ public sealed class LoginTokenIssuer(ITokenService tokenService, IOptions<AuthOp
 
         loginUser.Token = accessToken;
         loginUser.RefreshToken = refreshToken;
-        loginUser.ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+        loginUser.ExpireTime = timeProvider.GetUtcNow().ToUnixTimeMilliseconds()
                                + auth.AccessTokenExpiresSeconds * 1000;
 
         // 会话必须在 Token/RefreshToken/ExpireTime 补齐后写入（登出/续期依赖完整快照）

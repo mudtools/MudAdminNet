@@ -15,14 +15,20 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptions<
 {
     private readonly int _database = options.Value.Database;
 
-    public async Task<IReadOnlyList<string>> ScanKeysAsync(string pattern, CancellationToken ct = default)
+    public async Task<IReadOnlyList<string>> ScanKeysAsync(string pattern, int? maxKeys = null,
+        CancellationToken ct = default)
     {
         var server = Server();
+        var limit = maxKeys ?? options.Value.MonitorScanMaxKeys;
         var keys = new List<string>();
         await foreach (var key in server.KeysAsync(_database, pattern: pattern, pageSize: 200)
                            .WithCancellation(ct))
         {
             keys.Add(key.ToString());
+            if (keys.Count >= limit)
+            {
+                break;
+            }
         }
         return keys;
     }
@@ -117,13 +123,6 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptions<
             removed += await database.KeyDeleteAsync([.. batch]).WaitAsync(ct);
         }
         return removed;
-    }
-
-    public async Task<long> FlushDatabaseAsync(CancellationToken ct = default)
-    {
-        var size = await GetDatabaseSizeAsync(ct);
-        await Server().FlushDatabaseAsync(_database).WaitAsync(ct);
-        return size;
     }
 
     private IServer Server() => connection.GetServer(connection.GetEndPoints().First());

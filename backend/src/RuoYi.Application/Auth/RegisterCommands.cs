@@ -30,7 +30,8 @@ public sealed class RegisterCommandHandler(
     IMediator mediator,
     IClientInfo clientInfo,
     IOptions<AuthOptions> options,
-    ILogger<RegisterCommandHandler> logger)
+    ILogger<RegisterCommandHandler> logger,
+    TimeProvider timeProvider)
     : ICommandHandler<RegisterCommand, object?>
 {
     public async ValueTask<object?> Handle(RegisterCommand command, CancellationToken cancellationToken)
@@ -60,7 +61,7 @@ public sealed class RegisterCommandHandler(
             // 验证码开关（源 captchaProperties.enable）
             if (options.Value.CaptchaEnabled)
             {
-                await ValidateCaptchaAsync(username, body.Code, body.Uuid, cancellationToken);
+                await ValidateCaptchaAsync(body.Code, body.Uuid, cancellationToken);
             }
 
             var exists = await userRepository.ExistsByUserNameAsync(username, ct: cancellationToken);
@@ -108,8 +109,8 @@ public sealed class RegisterCommandHandler(
         throw new ServiceException($"'UserType' not found By {userType}");
     }
 
-    /// <summary>校验图片验证码（源 validateCaptcha：取出即删，失败记登录日志）</summary>
-    private async Task ValidateCaptchaAsync(string username, string? code, string? uuid, CancellationToken ct)
+    /// <summary>校验图片验证码（源 validateCaptcha：取出即删；失败只抛异常，由外层 catch 统一发布一条日志）</summary>
+    private async Task ValidateCaptchaAsync(string? code, string? uuid, CancellationToken ct)
     {
         var key = CacheConstants.CaptchaCodeKey + (string.IsNullOrWhiteSpace(uuid) ? string.Empty : uuid);
         var expected = await cache.GetAsync<string>(key, ct);
@@ -117,12 +118,10 @@ public sealed class RegisterCommandHandler(
 
         if (expected is null)
         {
-            await TryPublishLoginEventAsync(username, "1", "验证码已失效");
             throw new CaptchaException("验证码已失效");
         }
         if (!string.Equals(expected, code, StringComparison.OrdinalIgnoreCase))
         {
-            await TryPublishLoginEventAsync(username, "1", "验证码错误");
             throw new CaptchaException("验证码错误");
         }
     }
@@ -142,7 +141,7 @@ public sealed class RegisterCommandHandler(
                 clientInfo.Os,
                 status,
                 message,
-                DateTime.UtcNow), CancellationToken.None);
+                timeProvider.GetUtcNow().UtcDateTime), CancellationToken.None);
         }
         catch (Exception ex)
         {

@@ -42,7 +42,7 @@ public sealed record ConfigSeed(long Id, string Name, string Key, string Value, 
 internal static class InstallSeedData
 {
     /// <summary>数据版本（写入报告与 sys_config）。</summary>
-    public const string SeedVersion = "1.4.0";
+    public const string SeedVersion = "1.5.0";
 
     /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
     public const string InstallTimeKey = "sys.install.time";
@@ -124,6 +124,7 @@ internal static class InstallSeedData
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
     private const long SchedulerMenu = 1761400000000018000L;
+    private const long JobLogMenu = 1761400000000018010L;
     private const long ModuleSeedMenu = 1761400000000019010L;
 
     /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
@@ -162,6 +163,7 @@ internal static class InstallSeedData
                 new(1761400000000000121L, MonitorDirId, "AI控制台", 7, "C", "snailai", "monitor/snailai/index", "monitor:snailai:list", "lucide:bot"),
                 // Quartz 执行器管理（/monitor/job/*）：与「任务调度中心」（SnailJob iframe）区分，页面需可见才能进入
                 new(SchedulerMenu, MonitorDirId, "任务调度", 8, "C", "job", "monitor/job/index", "monitor:job:list", "lucide:clock"),
+                new(JobLogMenu, MonitorDirId, "调度日志", 9, "C", "jobLog", "monitor/jobLog/index", "monitor:jobLog:list", "lucide:file-clock"),
 
                 // 日志管理
                 new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "lucide:activity"),
@@ -256,6 +258,9 @@ internal static class InstallSeedData
             Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),
             Btn(1761400000000018003L, SchedulerMenu, "任务暂停", "monitor:job:pause", 3),
             Btn(1761400000000018004L, SchedulerMenu, "任务恢复", "monitor:job:resume", 4),
+            // 调度日志
+            Btn(1761400000000018011L, JobLogMenu, "日志查询", "monitor:jobLog:list", 1),
+            Btn(1761400000000018012L, JobLogMenu, "日志删除", "monitor:jobLog:remove", 2),
             // 代码生成
             Btn(1761400000000001055L, GenMenu, "生成查询", "tool:gen:query", 1),
             Btn(1761400000000001056L, GenMenu, "生成修改", "tool:gen:edit", 2),

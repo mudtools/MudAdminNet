@@ -109,3 +109,40 @@ public class SysLoginInfo
     /// <summary>访问时间</summary>
     public DateTime? LoginTime { get; set; }
 }
+
+/// <summary>调度执行日志（sys_job_log；RuoYiJob 执行终态落库，无审计基类）</summary>
+public class SysJobLog
+{
+    /// <summary>日志主键</summary>
+    public long JobLogId { get; set; }
+
+    /// <summary>任务名（Quartz JobKey.Name）</summary>
+    public string? JobName { get; set; } = string.Empty;
+
+    /// <summary>任务分组（Quartz JobKey.Group）</summary>
+    public string? JobGroup { get; set; } = string.Empty;
+
+    /// <summary>执行器名（JobDataMap executorName）</summary>
+    public string? ExecutorName { get; set; } = string.Empty;
+
+    /// <summary>任务参数</summary>
+    public string? JobParams { get; set; } = string.Empty;
+
+    /// <summary>执行状态（0成功 1失败）</summary>
+    public string? Status { get; set; } = "0";
+
+    /// <summary>结果消息</summary>
+    public string? JobMessage { get; set; } = string.Empty;
+
+    /// <summary>异常摘要</summary>
+    public string? ExceptionInfo { get; set; } = string.Empty;
+
+    /// <summary>开始时间（UTC）</summary>
+    public DateTime? StartTime { get; set; }
+
+    /// <summary>结束时间（UTC）</summary>
+    public DateTime? StopTime { get; set; }
+
+    /// <summary>消耗时间（毫秒）</summary>
+    public long CostTime { get; set; }
+}

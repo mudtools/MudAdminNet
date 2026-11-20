@@ -50,6 +50,22 @@
         "200"
       ]
     },
+    "DELETE /monitor/jobLog/clean": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /monitor/jobLog/{jobLogIds}": {
+      "parameters": [
+        "path:jobLogIds"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /monitor/loginInfo/clean": {
       "parameters": [],
       "requestBodies": [],
@@ -529,6 +545,22 @@
     },
     "GET /monitor/job/list": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /monitor/jobLog/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:JobName",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -3930,6 +3962,10 @@
       "total": "any",
       "rows": "array<$ref:SysDictTypeVo>?"
     },
+    "PageResultOfSysJobLogVo": {
+      "total": "any",
+      "rows": "array<$ref:SysJobLogVo>?"
+    },
     "PageResultOfSysLoginInfoVo": {
       "total": "any",
       "rows": "array<$ref:SysLoginInfoVo>?"
@@ -4315,6 +4351,11 @@
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfSysDictTypeVo|null)"
     },
+    "ROfPageResultOfSysJobLogVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysJobLogVo|null)"
+    },
     "ROfPageResultOfSysLoginInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -4661,6 +4702,19 @@
       "dictType": "string?",
       "remark": "string?",
       "createTime": "any"
+    },
+    "SysJobLogVo": {
+      "jobLogId": "any",
+      "jobName": "string?",
+      "jobGroup": "string?",
+      "executorName": "string?",
+      "jobParams": "string?",
+      "status": "string?",
+      "jobMessage": "string?",
+      "exceptionInfo": "string?",
+      "startTime": "any",
+      "stopTime": "any",
+      "costTime": "any"
     },
     "SysLoginInfoVo": {
       "infoId": "any",

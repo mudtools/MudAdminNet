@@ -119,7 +119,7 @@ public class MonitorQueryHandlerTests
     private static (ICacheAdmin Admin, ITokenService Tokens) FakeSessions()
     {
         var admin = Substitute.For<ICacheAdmin>();
-        admin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", Arg.Any<CancellationToken>())
+        admin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", Arg.Any<int?>(), Arg.Any<CancellationToken>())
             .Returns([
                 TokenConstants.LOGIN_TOKEN_PREFIX + "t1",
                 TokenConstants.LOGIN_TOKEN_PREFIX + "t2",
@@ -178,24 +178,67 @@ public class MonitorQueryHandlerTests
         var (_, tokens) = FakeSessions();
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(1L);
-        var handler = new RemoveSelfOnlineCommandHandler(tokens, currentUser);
+        var sessions = Substitute.For<IUserSessionManager>();
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
 
         await Assert.ThrowsAsync<NotLoginException>(async () =>
             await handler.Handle(new RemoveSelfOnlineCommand("t2"), CancellationToken.None));
-        await tokens.DidNotReceive().RevokeAsync("t2", Arg.Any<CancellationToken>());
+        await sessions.DidNotReceive().RevokeByTokenAsync("t2", Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task 强制下线应撤销会话且空令牌幂等()
+    public async Task 强退自身设备当前用户不可知应拒绝()
     {
-        var tokens = Substitute.For<ITokenService>();
-        var handler = new ForceLogoutCommandHandler(tokens);
+        var (_, tokens) = FakeSessions();
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns((long?)null);
+        var sessions = Substitute.For<IUserSessionManager>();
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
+
+        await Assert.ThrowsAsync<NotLoginException>(async () =>
+            await handler.Handle(new RemoveSelfOnlineCommand("t1"), CancellationToken.None));
+        await sessions.DidNotReceive().RevokeByTokenAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 强退自身设备应经会话管理撤销()
+    {
+        var (_, tokens) = FakeSessions();
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(1L);
+        var sessions = Substitute.For<IUserSessionManager>();
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
+
+        await handler.Handle(new RemoveSelfOnlineCommand("t1"), CancellationToken.None);
+
+        await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 强退会话不存在应幂等成功()
+    {
+        var (_, tokens) = FakeSessions();
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(1L);
+        var sessions = Substitute.For<IUserSessionManager>();
+        var handler = new RemoveSelfOnlineCommandHandler(tokens, sessions, currentUser);
+
+        await handler.Handle(new RemoveSelfOnlineCommand("t3"), CancellationToken.None);
+
+        await sessions.DidNotReceive().RevokeByTokenAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 强制下线应经会话管理撤销且空令牌幂等()
+    {
+        var sessions = Substitute.For<IUserSessionManager>();
+        var handler = new ForceLogoutCommandHandler(sessions);
 
         await handler.Handle(new ForceLogoutCommand("t1"), CancellationToken.None);
-        await tokens.Received(1).RevokeAsync("t1", Arg.Any<CancellationToken>());
+        await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
 
         await handler.Handle(new ForceLogoutCommand(""), CancellationToken.None);
-        await tokens.Received(1).RevokeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await sessions.Received(1).RevokeByTokenAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

@@ -348,6 +348,15 @@
     "JobController.Trigger": [
       "monitor:job:trigger"
     ],
+    "JobLogController.Clean": [
+      "monitor:jobLog:remove"
+    ],
+    "JobLogController.List": [
+      "monitor:jobLog:list"
+    ],
+    "JobLogController.Remove": [
+      "monitor:jobLog:remove"
+    ],
     "ModuleSeedController.List": [
       "system:moduleSeed:list"
     ],
@@ -845,6 +854,8 @@
     "monitor:job:pause",
     "monitor:job:resume",
     "monitor:job:trigger",
+    "monitor:jobLog:list",
+    "monitor:jobLog:remove",
     "monitor:logininfo:export",
     "monitor:logininfo:list",
     "monitor:logininfo:remove",

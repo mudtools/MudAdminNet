@@ -22,6 +22,11 @@
     <InternalsVisibleTo Include="RuoYi.UnitTests" />
   </ItemGroup>
 
+  <!-- 可观测门禁（ObservabilityTests）需要触发 internal 的 AggregateEventMetrics 验证 Meter 订阅 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RuoYi.IntegrationTests" />
+  </ItemGroup>
+
   <!-- 数据访问：FreeSql 多数据库 + DbContext 包（仅用 UnitOfWorkManager 事务引擎；
        不装 FreeSql.Repository：仓储按聚合自定义实现，不用泛型仓储） -->
   <ItemGroup>
@@ -39,6 +44,11 @@
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="DistributedLock.Redis" />
+  </ItemGroup>
+
+  <!-- 健康检查（M4 存活/就绪分离）：仅抽象与注册器，不触 MVC；宿主 MapHealthChecks 暴露就绪探针 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
   </ItemGroup>
 
   <!-- 认证：JWT 签发 + 密码哈希（不依赖 ASP.NET Core 共享框架 / Identity / JwtBearer 中间件包） -->
@@ -85,6 +95,9 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
     <PackageReference Include="OpenTelemetry.Exporter.Console" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <!-- Serilog 核心：TraceIdEnricher（日志关联 Activity.Current.TraceId，宿主 Enrich.With 引用） -->
+    <PackageReference Include="Serilog" />
   </ItemGroup>
 
   <!-- AI：Microsoft Agent Framework

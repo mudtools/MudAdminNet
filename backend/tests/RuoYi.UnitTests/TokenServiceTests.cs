@@ -78,4 +78,41 @@ public class TokenServiceTests
         Assert.Null(await service.RedeemRefreshTokenAsync("r1"));
         Assert.Empty(await cache.SetMembersAsync(TokenService.UserIndexKey(100)));
     }
+
+    [Fact]
+    public async Task 签发刷新令牌应写反向索引()
+    {
+        var cache = new MemoryCacheStore();
+        var service = Build(cache);
+
+        await service.StoreRefreshTokenAsync("r1", new RefreshTokenInfo(100, "a1", "c1"), TimeSpan.FromHours(1));
+
+        Assert.Equal("r1", await cache.GetAsync<string>("access_refresh:a1"));
+    }
+
+    [Fact]
+    public async Task 兑换刷新令牌应清理反向索引()
+    {
+        var cache = new MemoryCacheStore();
+        var service = Build(cache);
+        await service.StoreRefreshTokenAsync("r1", new RefreshTokenInfo(100, "a1", "c1"), TimeSpan.FromHours(1));
+
+        await service.RedeemRefreshTokenAsync("r1");
+
+        Assert.Null(await cache.GetAsync<string>("access_refresh:a1"));
+    }
+
+    [Fact]
+    public async Task 会话缺失时吊销应经反向索引清理刷新记录()
+    {
+        var cache = new MemoryCacheStore();
+        var service = Build(cache);
+        // 只存 refresh 记录、不存会话：模拟会话已过期但 refresh 仍存活的窗口
+        await service.StoreRefreshTokenAsync("r1", new RefreshTokenInfo(100, "a1", "c1"), TimeSpan.FromHours(1));
+
+        await service.RevokeAsync("a1");
+
+        Assert.Null(await service.RedeemRefreshTokenAsync("r1"));
+        Assert.Null(await cache.GetAsync<string>("access_refresh:a1"));
+    }
 }

@@ -23,7 +23,8 @@ var api = builder.AddProject<Projects.RuoYi_Api>("api")
     .WithReference(mysql)
     .WithReference(redis)
     .WithReference(rabbitmq)
-    .WithHttpHealthCheck("/health")
+    // 就绪探针（M4）：DB/Redis 真正可用才算就绪，WaitFor 语义随之升级
+    .WithHttpHealthCheck("/health/ready")
     .WaitFor(mysql)
     .WaitFor(redis);
 

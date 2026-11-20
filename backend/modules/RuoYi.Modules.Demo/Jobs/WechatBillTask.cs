@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using FreeSql;
+
 using Microsoft.Extensions.Logging;
 
 using Quartz;
@@ -13,8 +15,8 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 读取 wfContext.settlementDate，生成微信账单写入上下文 wechat 键，并持久化回 JobDataMap。
 /// </summary>
 [JobExecutor("wechatBillTask", Group = "ruoyi", Description = "DAG工作流任务-模拟微信账单")]
-public sealed class WechatBillTask(ILogger<WechatBillTask> logger, IJobRetryPolicy retryPolicy)
-    : RuoYiJob(logger, retryPolicy)
+public sealed class WechatBillTask(ILogger<WechatBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+    : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {

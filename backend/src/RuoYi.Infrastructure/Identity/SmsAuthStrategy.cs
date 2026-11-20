@@ -32,7 +32,8 @@ public sealed partial class SmsAuthStrategy(
     IMediator mediator,
     IClientInfo clientInfo,
     IOptions<AuthOptions> options,
-    ILogger<SmsAuthStrategy> logger) : IAuthStrategy
+    ILogger<SmsAuthStrategy> logger,
+    TimeProvider timeProvider) : IAuthStrategy
 {
     public string GrantType => "sms";
 
@@ -80,8 +81,8 @@ public sealed partial class SmsAuthStrategy(
             throw new UserException("对不起，您的账号已停用");
         }
 
-        // 3) 校验短信验证码（一次性：取出即删；源端验证失败同时记录登录日志）
-        await ValidateSmsCodeAsync(phoneNumber, smsCode, user.UserName, clientId, ct);
+        // 3) 校验短信验证码（一次性：取出即删；失败只抛异常，由 LoginAsync 外层 catch 统一发布一条日志）
+        await ValidateSmsCodeAsync(phoneNumber, smsCode, ct);
 
         // 4) 装配 LoginUser + 签发令牌
         var loginUser = await loginUserBuilder.BuildAsync(user, clientId, options.Value.DefaultDeviceType, ct)
@@ -90,8 +91,7 @@ public sealed partial class SmsAuthStrategy(
         return await tokenIssuer.IssueAsync(loginUser, clientId, ct);
     }
 
-    private async Task ValidateSmsCodeAsync(string phoneNumber, string smsCode, string userName,
-        string clientId, CancellationToken ct)
+    private async Task ValidateSmsCodeAsync(string phoneNumber, string smsCode, CancellationToken ct)
     {
         var key = CacheConstants.CaptchaCodeKey + phoneNumber;
         var expected = await cache.GetAsync<string>(key, ct);
@@ -99,12 +99,10 @@ public sealed partial class SmsAuthStrategy(
 
         if (expected is null)
         {
-            await TryPublishLoginEventAsync(userName, clientId, "1", "验证码已过期");
             throw new CaptchaException("验证码已失效");
         }
         if (!string.Equals(expected, smsCode, StringComparison.Ordinal))
         {
-            await TryPublishLoginEventAsync(userName, clientId, "1", "验证码错误");
             throw new CaptchaException("验证码错误");
         }
     }
@@ -124,7 +122,7 @@ public sealed partial class SmsAuthStrategy(
                 clientInfo.Os,
                 status,
                 message,
-                DateTime.UtcNow), CancellationToken.None);
+                timeProvider.GetUtcNow().UtcDateTime), CancellationToken.None);
         }
         catch (Exception ex)
         {

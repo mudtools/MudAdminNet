@@ -10,8 +10,9 @@ public sealed record CacheCommandStat(string Name, string Value);
 /// </summary>
 public interface ICacheAdmin
 {
-    /// <summary>按模式枚举键（SCAN，非阻塞；对应源 RedisUtils.keys）</summary>
-    Task<IReadOnlyList<string>> ScanKeysAsync(string pattern, CancellationToken ct = default);
+    /// <summary>按模式枚举键（SCAN，非阻塞；对应源 RedisUtils.keys）。
+    /// maxKeys 为本次枚举上限，缺省用 RedisOptions.MonitorScanMaxKeys；达到上限即停止（超限截断）。</summary>
+    Task<IReadOnlyList<string>> ScanKeysAsync(string pattern, int? maxKeys = null, CancellationToken ct = default);
 
     /// <summary>当前库键总数（INFO keyspace / DBSIZE）</summary>
     Task<long> GetDatabaseSizeAsync(CancellationToken ct = default);
@@ -31,7 +32,4 @@ public interface ICacheAdmin
 
     /// <summary>按模式删除（SCAN+DEL，对应源 clearCacheName）</summary>
     Task<long> RemoveByPatternAsync(string pattern, CancellationToken ct = default);
-
-    /// <summary>清空当前库（对应源 clearCacheAll，危险操作，仅管理员菜单可达）</summary>
-    Task<long> FlushDatabaseAsync(CancellationToken ct = default);
 }

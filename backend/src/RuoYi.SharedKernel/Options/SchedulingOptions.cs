@@ -48,6 +48,9 @@ public sealed class SchedulingOptions
     /// <summary>Redis 注册表心跳间隔（秒）</summary>
     public int InstanceHeartbeatSeconds { get; set; } = 30;
 
+    /// <summary>调度执行日志（sys_job_log）保留天数，超期由 jobLogClean 任务清理；≤0 表示不清理</summary>
+    public int JobLogRetentionDays { get; set; } = 30;
+
     /// <summary>解析 Cron 时区；非法标识回退 UTC</summary>
     public TimeZoneInfo ResolveTimeZone()
         => TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out var zone) ? zone : TimeZoneInfo.Utc;

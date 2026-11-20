@@ -17,4 +17,10 @@ public interface ISysLogRepository
 
     /// <summary>清空登录日志</summary>
     Task<int> CleanLoginInfosAsync(CancellationToken ct = default);
+
+    /// <summary>批量删除调度执行日志</summary>
+    Task<int> DeleteJobLogsAsync(IReadOnlyCollection<long> jobLogIds, CancellationToken ct = default);
+
+    /// <summary>清空调度执行日志</summary>
+    Task<int> CleanJobLogsAsync(CancellationToken ct = default);
 }

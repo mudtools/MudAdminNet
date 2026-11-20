@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -21,11 +22,19 @@ public sealed class JobSchedulerBootstrap(
     ISchedulerFactory schedulerFactory,
     IJobExecutorRegistry registry,
     IOptions<SchedulingOptions> options,
+    IServiceScopeFactory scopeFactory,
+    ILoggerFactory loggerFactory,
     ILogger<JobSchedulerBootstrap> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+
+        // misfire 落痕监听（J4）：单例随调度器存活，落库经 scope 解析 Scoped IFreeSql
+        scheduler.ListenerManager.AddTriggerListener(
+            new JobAuditTriggerListener(scopeFactory, loggerFactory.CreateLogger<JobAuditTriggerListener>()),
+            [Matchers.AllTriggers()]);
+
         var configured = options.Value.Jobs;
         var manageOnly = options.Value.ManageOnly;
         var cronZone = options.Value.ResolveTimeZone();
@@ -94,22 +103,30 @@ public sealed class JobSchedulerBootstrap(
             .UsingJobData("retryInterval", descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture))
             .Build();
 
-    /// <summary>构建触发器：Cron 优先；其次固定间隔（RepeatForever）；都没有 → 立即触发一次</summary>
-    private static ITrigger? BuildTrigger(JobKey jobKey, JobScheduleOptions job, TimeZoneInfo cronZone)
+    /// <summary>
+    /// 构建触发器：Cron 优先；其次固定间隔（RepeatForever）；都没有 → 立即触发一次。
+    /// misfire 策略显式声明（J4）：Cron 错过后补跑一次（对齐源端补偿语义），Simple 立即补跑且不追加次数。
+    /// </summary>
+    internal static ITrigger? BuildTrigger(JobKey jobKey, JobScheduleOptions job, TimeZoneInfo cronZone)
     {
         var builder = TriggerBuilder.Create()
             .WithIdentity($"{job.Name}-trigger", job.Group);
 
         if (!string.IsNullOrWhiteSpace(job.Cron))
         {
-            return builder.WithCronSchedule(job.Cron, b => b.InTimeZone(cronZone)).ForJob(jobKey).Build();
+            return builder.WithCronSchedule(job.Cron, b => b
+                    .InTimeZone(cronZone)
+                    .WithMisfireInstruction(CronTriggerMisfireInstruction.FireAndProceed))
+                .ForJob(jobKey)
+                .Build();
         }
 
         if (job.IntervalSeconds is > 0)
         {
             return builder.WithSimpleSchedule(s => s
                     .WithInterval(TimeSpan.FromSeconds(job.IntervalSeconds.Value))
-                    .RepeatForever())
+                    .RepeatForever()
+                    .WithMisfireInstruction(SimpleTriggerMisfireInstruction.NowWithExistingCount))
                 .ForJob(jobKey)
                 .Build();
         }

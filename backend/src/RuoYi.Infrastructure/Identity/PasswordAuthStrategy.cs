@@ -36,6 +36,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
     private readonly IPasswordVerifier _passwordVerifier;
     private readonly ILogger<PasswordAuthStrategy> _logger;
     private readonly AuthOptions _options;
+    private readonly TimeProvider _timeProvider;
 
     public PasswordAuthStrategy(
         IFreeSql fsql,
@@ -46,7 +47,8 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         IClientInfo clientInfo,
         IPasswordVerifier passwordVerifier,
         ILogger<PasswordAuthStrategy> logger,
-        IOptions<AuthOptions> options)
+        IOptions<AuthOptions> options,
+        TimeProvider timeProvider)
     {
         _fsql = fsql;
         _loginUserBuilder = loginUserBuilder;
@@ -57,6 +59,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         _passwordVerifier = passwordVerifier;
         _logger = logger;
         _options = options.Value;
+        _timeProvider = timeProvider;
     }
 
     public string GrantType => "password";
@@ -116,7 +119,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         var refreshToken = _tokenService.CreateRefreshToken();
         loginUser.Token = accessToken;
         loginUser.RefreshToken = refreshToken;
-        loginUser.ExpireTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+        loginUser.ExpireTime = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds()
                                + _options.AccessTokenExpiresSeconds * 1000;
 
         // 会话必须在 Token/RefreshToken/ExpireTime 补齐后写入，否则 Redis 里是空快照，登出无法清理 refresh
@@ -153,7 +156,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
                 _clientInfo.Os,
                 status,
                 message,
-                DateTime.UtcNow), CancellationToken.None);
+                _timeProvider.GetUtcNow().UtcDateTime), CancellationToken.None);
         }
         catch (Exception ex)
         {

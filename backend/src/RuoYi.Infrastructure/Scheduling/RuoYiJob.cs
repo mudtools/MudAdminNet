@@ -1,10 +1,14 @@
 using System.Text.Json;
 
+using FreeSql;
+
 using Microsoft.Extensions.Logging;
 
 using Quartz;
 
 using RuoYi.Api.Contracts.Scheduling;
+using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Log;
 
 namespace RuoYi.Infrastructure.Scheduling;
 
@@ -13,11 +17,12 @@ namespace RuoYi.Infrastructure.Scheduling;
 /// - 统一日志（开始/结束/耗时/结果）
 /// - 失败重试委托给 <see cref="IJobRetryPolicy"/>（指数退避，语义对齐源端 max_retry_times/retry_interval）
 /// - 结果统一为 <see cref="JobExecutionResult"/>（Success/Failure）
+/// - 执行终态（成功/失败/取消）落 sys_job_log，落库失败仅记错误、绝不影响任务结果
 /// - DAG 上下文透传：JobDataMap["wfContext"] 承载 JSON 上下文（对应源 jobArgs.wfContext），
 ///   支持跨任务上下文读写（账单流任务 alipay→wechat→summary）
 /// 子类实现 <see cref="ExecuteCoreAsync"/> 即可；需要分布式语义（广播/分片/MapReduce）时注入对应组件。
 /// </summary>
-public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy) : IJob
+public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFreeSql fsql) : IJob
 {
     protected ILogger Logger { get; } = logger;
 
@@ -46,7 +51,7 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy) : IJ
 
     #endregion
 
-    /// <summary>执行入口（IJob）：日志包装 + 重试策略 + 结果记录</summary>
+    /// <summary>执行入口（IJob）：日志包装 + 重试策略 + 终态落库（成功/失败/取消均记录）</summary>
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken ct = default)
     {
         var key = context.JobDetail.Key;
@@ -54,21 +59,76 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy) : IJ
         var startedAt = DateTimeOffset.UtcNow;
 
         Logger.LogInformation("任务开始：{Executor}（job={Job}，fire={Fire}）", executorName, key, context.FireInstanceId);
+
+        var status = "0";
+        string? message = null;
+        string? exceptionInfo = null;
         try
         {
             var result = await ExecuteWithRetryAsync(context, ct);
+            message = result.Message;
+            if (!result.IsSuccess)
+            {
+                // 重试耗尽仍失败：如实记 Error 并抛出，Quartz 触发器记为失败（不再静默视为成功）
+                status = "1";
+                Logger.LogError("任务失败：{Executor}（job={Job}），消息={Message}，耗时={Elapsed}ms",
+                    executorName, key, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
+                throw new JobExecutionException($"任务[{executorName}]执行失败: {result.Message}");
+            }
             Logger.LogInformation("任务完成：{Executor} 成功={Success}，消息={Message}，耗时={Elapsed}ms",
                 executorName, result.IsSuccess, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            status = "1";
+            message = "任务被取消";
             Logger.LogWarning("任务取消：{Executor}（job={Job}）", executorName, key);
             throw new JobExecutionException($"任务[{executorName}]被取消");
         }
+        catch (JobExecutionException ex)
+        {
+            status = "1";
+            message ??= ex.Message;
+            throw; // 失败/取消路径已如实记录，避免二次包装
+        }
         catch (Exception ex)
         {
+            status = "1";
+            message ??= ex.Message;
+            exceptionInfo = ex.ToString();
             Logger.LogError(ex, "任务异常：{Executor}（job={Job}）", executorName, key);
             throw new JobExecutionException($"任务[{executorName}]执行失败: {ex.Message}", ex);
+        }
+        finally
+        {
+            await WriteJobLogAsync(context, key, executorName, startedAt, status, message, exceptionInfo);
+        }
+    }
+
+    /// <summary>执行终态落 sys_job_log（字符串按列宽截断）；落库失败仅记 Error，绝不影响任务结果与异常传播</summary>
+    private async Task WriteJobLogAsync(IJobExecutionContext context, JobKey key, string executorName,
+        DateTimeOffset startedAt, string status, string? message, string? exceptionInfo)
+    {
+        try
+        {
+            var stoppedAt = DateTimeOffset.UtcNow;
+            await fsql.Insert(new SysJobLog
+            {
+                JobName = LogFieldTruncator.Truncate(key.Name, 64),
+                JobGroup = LogFieldTruncator.Truncate(key.Group, 64),
+                ExecutorName = LogFieldTruncator.Truncate(executorName, 128),
+                JobParams = LogFieldTruncator.Truncate(context.MergedJobDataMap.GetString(JobParamsKey), 2000),
+                Status = status,
+                JobMessage = LogFieldTruncator.Truncate(message, 500),
+                ExceptionInfo = LogFieldTruncator.Truncate(exceptionInfo, 2000),
+                StartTime = startedAt.UtcDateTime,
+                StopTime = stoppedAt.UtcDateTime,
+                CostTime = (long)(stoppedAt - startedAt).TotalMilliseconds
+            }).ExecuteAffrowsAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "调度日志落库失败（不影响任务结果）：{Executor}（job={Job}）", executorName, key);
         }
     }
 
@@ -79,14 +139,25 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy) : IJ
     private async Task<JobExecutionResult> ExecuteWithRetryAsync(IJobExecutionContext context, CancellationToken ct)
     {
         var data = context.MergedJobDataMap;
-        var maxRetries = data.GetInt(MaxRetryTimesKey) is var m && m > 0 ? m : 0;
-        var intervalSeconds = data.GetInt(RetryIntervalKey) is var i && i > 0 ? i : 5;
+        // Quartz GetInt 缺键即抛 InvalidCastException：注册表未写重试参数的任务按默认值执行
+        var maxRetries = GetIntOrDefault(data, MaxRetryTimesKey, 0);
+        var intervalSeconds = GetIntOrDefault(data, RetryIntervalKey, 5);
 
         return await RetryPolicy.ExecuteAsync(
             token => ExecuteCoreAsync(context, token),
             maxRetries,
             TimeSpan.FromSeconds(intervalSeconds),
             ct);
+    }
+
+    private static int GetIntOrDefault(JobDataMap data, string key, int fallback)
+    {
+        if (!data.TryGetValue(key, out var value) || value is null)
+        {
+            return fallback;
+        }
+        var parsed = Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
+        return parsed > 0 ? parsed : fallback;
     }
 
     /// <summary>子类实现：执行任务并返回结果</summary>

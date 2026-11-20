@@ -247,6 +247,17 @@ public static class InfrastructureExtensions
         services.AddScoped<ISocialAuthProvider, Infrastructure.Social.SocialAuthProvider>();
         services.AddScoped<ISysSocialRepository, Persistence.Repositories.SysSocialRepository>();
 
+        // 10) 健康检查（M4 存活/就绪分离）：就绪探针统一 tag ready，宿主 MapHealthChecks 按 tag 过滤；
+        //      liveness 由宿主静态端点承担（进程存活不依赖外部组件）。MQTT 仅启用时纳入就绪。
+        var healthChecks = services.AddHealthChecks()
+            .AddCheck<Health.DatabaseHealthCheck>("database", tags: ["ready"])
+            .AddCheck<Health.RedisHealthCheck>("redis", tags: ["ready"]);
+        var mqttOptions = configuration.GetSection("Mqtt").Get<MqttOptions>() ?? new MqttOptions();
+        if (mqttOptions.Enabled)
+        {
+            healthChecks.AddCheck<Health.MqttHealthCheck>("mqtt", tags: ["ready"]);
+        }
+
         return services;
     }
 }

@@ -1,5 +1,7 @@
 using Mediator;
 
+using System.Diagnostics;
+
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -55,9 +57,11 @@ builder.Host.UseDefaultServiceProvider((_, options) =>
 });
 
 // —— 日志：Serilog（源端 logback；结构化 + 文件滚动）——
+// TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（M3，与 OTel trace 互查）
 builder.Host.UseSerilog((context, services, cfg) => cfg
     .ReadFrom.Configuration(context.Configuration)
     .Enrich.FromLogContext()
+    .Enrich.With<TraceIdEnricher>()
     .WriteTo.Console()
     .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
     // 独立错误日志（对应源端 logback 的 sys-error.log）：只收 Error/Fatal，与全量日志并存；
@@ -193,7 +197,19 @@ if (corsOptions.Enabled)
     app.UseCors(CorsOptions.PolicyName);
 }
 
-app.UseSerilogRequestLogging(); // 5. 请求日志（traceId/用户/耗时）
+// 5. 请求日志：追加 TraceId（同 Activity.Current）与 UserName（认证中间件交接的登录用户，匿名不写）
+app.UseSerilogRequestLogging(options => options.EnrichDiagnosticContext = (diagnostic, httpContext) =>
+{
+    var traceId = Activity.Current?.TraceId;
+    if (traceId is not null && traceId != default(ActivityTraceId))
+    {
+        diagnostic.Set("TraceId", traceId.Value.ToString());
+    }
+    if (httpContext.Items[TokenConstants.LOGIN_USER_KEY] is LoginUser { Username.Length: > 0 } user)
+    {
+        diagnostic.Set("UserName", user.Username);
+    }
+});
 
 // 9. 显式路由：使后续中间件可取端点元数据（管道顺序见 docs §3.4；
 // [ApiEncrypt] 判定依赖已解析端点，故 UseRouting 提到 API 加解密之前——相对方案第 9 级的唯一必要偏差）
@@ -253,8 +269,30 @@ else
     mcp.RequireAuthorization();
 }
 
-// 健康检查（Aspire 探活/网关上游检测；不触达数据库）
+// 健康检查（M4 存活/就绪分离）：
+// /health 静态 liveness——进程存活即可应答，供负载均衡摘流判定，不触达数据库；
+// /health/ready 就绪探针——按 tag ready 过滤（DB/Redis/MQTT/RabbitMQ），依赖故障返回 503 + 明细 JSON。
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "ruoyi-api" })).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = registration => registration.Tags.Contains("ready"),
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json; charset=utf-8";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            status = report.Status.ToString(),
+            totalDurationMs = report.TotalDuration.TotalMilliseconds,
+            entries = report.Entries.Select(entry => new
+            {
+                name = entry.Key,
+                status = entry.Value.Status.ToString(),
+                description = entry.Value.Description,
+                durationMs = entry.Value.Duration.TotalMilliseconds
+            })
+        });
+    }
+}).AllowAnonymous();
 
 app.Run();
 

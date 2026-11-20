@@ -1,18 +1,17 @@
-using FreeSql;
-
-using Mediator;
-
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Integration.IpLocation;
+using RuoYi.Infrastructure.Persistence.Inbox;
+using RuoYi.SharedKernel.Log;
 
 namespace RuoYi.Infrastructure.Notifications;
 
 /// <summary>
 /// 登录日志事件消费者（对应源登录成功/失败写入 sys_login_info）。
 /// 由登录策略发布；发布方负责吞掉本 Handler 的异常，保证日志失败不影响登录结果。
-/// 幂等由 <c>IdempotentNotificationPublisher</c> 统一处理（按 message_id + handler 去重）。
+/// 全字段按 sys_login_info 列宽截断（异常消息等超长不丢整行）。
 /// </summary>
+[SkipInbox] // 纯日志处理器：重复投递仅多一行日志、无业务副作用，无需收件箱事务
 public sealed class LoginInfoNotificationHandler(IFreeSql fsql, IIpLocationService ipLocation)
     : INotificationHandler<LoginInfoEvent>
 {
@@ -27,15 +26,15 @@ public sealed class LoginInfoNotificationHandler(IFreeSql fsql, IIpLocationServi
 
         await fsql.Insert(new SysLoginInfo
         {
-            UserName = notification.UserName,
-            ClientKey = notification.ClientKey,
-            DeviceType = notification.DeviceType,
-            Ipaddr = notification.Ipaddr,
-            LoginLocation = loginLocation,
-            Browser = notification.Browser,
-            Os = notification.Os,
-            Status = notification.Status,
-            Msg = notification.Msg,
+            UserName = LogFieldTruncator.Truncate(notification.UserName, 50),
+            ClientKey = LogFieldTruncator.Truncate(notification.ClientKey, 64),
+            DeviceType = LogFieldTruncator.Truncate(notification.DeviceType, 32),
+            Ipaddr = LogFieldTruncator.Truncate(notification.Ipaddr, 128),
+            LoginLocation = LogFieldTruncator.Truncate(loginLocation, 255),
+            Browser = LogFieldTruncator.Truncate(notification.Browser, 50),
+            Os = LogFieldTruncator.Truncate(notification.Os, 50),
+            Status = LogFieldTruncator.Truncate(notification.Status, 1),
+            Msg = LogFieldTruncator.Truncate(notification.Msg, 255),
             LoginTime = notification.LoginTime
         }).ExecuteAffrowsAsync(cancellationToken);
     }

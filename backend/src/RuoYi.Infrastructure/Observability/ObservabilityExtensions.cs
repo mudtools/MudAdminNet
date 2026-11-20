@@ -1,12 +1,6 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-
-using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-
-using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Infrastructure.Observability;
 
@@ -43,6 +37,7 @@ public static class ObservabilityExtensions
         }
 
         var serviceName = string.IsNullOrWhiteSpace(options.ServiceName) ? defaultServiceName : options.ServiceName!;
+        var otlpEndpoint = options.ResolveOtlpEndpoint();
 
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(serviceName))
@@ -54,14 +49,25 @@ public static class ObservabilityExtensions
                 {
                     tracing.AddConsoleExporter();
                 }
+                if (!string.IsNullOrWhiteSpace(otlpEndpoint))
+                {
+                    tracing.AddOtlpExporter(o => o.Endpoint = new Uri(otlpEndpoint));
+                }
             })
             .WithMetrics(metrics =>
             {
-                metrics.AddMeter(MeterName).AddHttpClientInstrumentation().AddRuntimeInstrumentation();
+                // 自定义 Meter 全量订阅：RuoYi.Net（业务挂载点）+ RuoYi.Persistence（聚合事件/Outbox 指标）
+                metrics.AddMeter(MeterName)
+                    .AddMeter(Persistence.UnitOfWork.AggregateEventMetrics.MeterName)
+                    .AddHttpClientInstrumentation().AddRuntimeInstrumentation();
                 configureMetrics?.Invoke(metrics);
                 if (options.ConsoleExporter)
                 {
                     metrics.AddConsoleExporter();
+                }
+                if (!string.IsNullOrWhiteSpace(otlpEndpoint))
+                {
+                    metrics.AddOtlpExporter(o => o.Endpoint = new Uri(otlpEndpoint));
                 }
             });
 

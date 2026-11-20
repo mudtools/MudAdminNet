@@ -31,9 +31,13 @@ public static class OrderByMapper
                 throw new ServiceException("排序参数有误");
             }
 
+            // 入参列名已由 PageQuery.BuildOrderItems 归一为下划线形态；
+            // 属性名为 PascalCase，ToUnderScoreCase 会带前导下划线（CostTime→_cost_time），
+            // 两侧统一去掉前导下划线再比对，避免多词列（cost_time/start_time）被误拒。
+            var normalizedColumn = column.TrimStart('_');
             var property = properties.FirstOrDefault(p =>
                 string.Equals(p.Name, column, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(StringUtils.ToUnderScoreCase(p.Name), column, StringComparison.OrdinalIgnoreCase));
+                || string.Equals(StringUtils.ToUnderScoreCase(p.Name).TrimStart('_'), normalizedColumn, StringComparison.OrdinalIgnoreCase));
             if (property is null)
             {
                 throw new ServiceException("排序参数有误");

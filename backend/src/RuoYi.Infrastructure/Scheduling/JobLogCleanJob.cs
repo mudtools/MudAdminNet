@@ -1,0 +1,39 @@
+using FreeSql;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using Quartz;
+
+using RuoYi.Domain.System;
+
+using SchedulingOptions = RuoYi.SharedKernel.Options.SchedulingOptions;
+
+namespace RuoYi.Infrastructure.Scheduling;
+
+/// <summary>
+/// 调度日志清理任务（observability-remediation-plan J1）：删除超过保留期的 sys_job_log。
+/// 保留期取 Scheduling:JobLogRetentionDays（默认 30 天，≤0 不清理）；
+/// 由部署侧按需挂 Cron 触发器（Scheduling:Jobs 配置 Type=jobLogClean），不引入常驻轮询。
+/// </summary>
+[JobExecutor("jobLogClean", Group = "ruoyi", Description = "清理超期调度执行日志")]
+public sealed class JobLogCleanJob(
+    ILogger<JobLogCleanJob> logger,
+    IJobRetryPolicy retryPolicy,
+    IFreeSql fsql,
+    IOptions<SchedulingOptions> options) : RuoYiJob(logger, retryPolicy, fsql)
+{
+    protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
+    {
+        var retentionDays = options.Value.JobLogRetentionDays;
+        if (retentionDays <= 0)
+        {
+            return JobExecutionResult.Success("未配置日志保留期，跳过清理");
+        }
+
+        var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
+        var deleted = await fsql.Delete<SysJobLog>().Where(a => a.StartTime < cutoff).ExecuteAffrowsAsync(ct);
+        Logger.LogInformation("已清理超期调度日志 {Count} 条（保留 {Days} 天，截止 {Cutoff}）", deleted, retentionDays, cutoff);
+        return JobExecutionResult.Success($"清理超期调度日志 {deleted} 条（保留 {retentionDays} 天）");
+    }
+}

@@ -3,7 +3,7 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
-using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
@@ -25,6 +25,7 @@ public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger,
         {
             NotLoginException e => (HttpStatus.UNAUTHORIZED, e.Message),
             NotPermissionException e => (HttpStatus.FORBIDDEN, e.Message),
+            NotRoleException e => (HttpStatus.FORBIDDEN, e.Message),
             DomainException e => (HttpStatus.WARN, e.Message),
             ServiceException e => (e.Code, e.Message),
             _ => (HttpStatus.ERROR, env.IsDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
@@ -39,6 +40,8 @@ public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger,
             logger.LogWarning("业务异常：{Path} {Code} {Message}", context.HttpContext.Request.Path, code, message);
         }
 
+        // 操作日志成败标记：HTTP 200 包装的业务异常经此交接给 OperLogMiddleware（异常标记优先判定）
+        context.HttpContext.Items[OperLogConstants.ErrorItemKey] = message;
         context.Result = new ObjectResult(R<object?>.Fail(code, message))
         {
             StatusCode = (int)HttpStatusCode.OK

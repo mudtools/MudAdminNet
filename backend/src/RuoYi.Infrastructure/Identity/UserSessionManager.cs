@@ -33,6 +33,18 @@ public sealed class UserSessionManager(
         }
     }
 
+    public async Task RevokeByTokenAsync(string accessToken, CancellationToken ct = default)
+    {
+        var session = await tokenService.LoadSessionAsync(accessToken, ct);
+        await tokenService.RevokeAsync(accessToken, ct);
+        // 广播载荷需要会话中的 UserId；会话已不存在时无 SSE 可联动，仅完成 refresh 兜底清理
+        if (session?.UserId is { } userId)
+        {
+            await bus.PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+                JsonSerializer.Serialize(new SessionRevoked(userId, accessToken), WebJson), ct);
+        }
+    }
+
     public async Task RefreshByUserAsync(long userId, CancellationToken ct = default)
     {
         foreach (var token in await cache.SetMembersAsync(TokenService.UserIndexKey(userId), ct))

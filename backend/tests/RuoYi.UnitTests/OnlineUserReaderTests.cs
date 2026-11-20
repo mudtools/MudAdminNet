@@ -1,0 +1,130 @@
+using System.Net;
+
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using RuoYi.Api.Contracts.Auth;
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Models;
+using RuoYi.Infrastructure.Caching;
+using RuoYi.Infrastructure.ReadModels.Monitor;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Options;
+
+using StackExchange.Redis;
+
+namespace RuoYi.UnitTests;
+
+/// <summary>
+/// 在线用户读取（observability-remediation-plan C6，离线）：
+/// RedisCacheAdmin SCAN 键枚举的安全上限截断（默认 MonitorScanMaxKeys / 显式 maxKeys），
+/// OnlineUserReader 有界并发（峰值 ≤16）与过期/登出（null 会话）键跳过。
+/// </summary>
+public sealed class OnlineUserReaderTests
+{
+    private static async IAsyncEnumerable<RedisKey> KeyStream(int count)
+    {
+        await Task.Yield();
+        for (var i = 0; i < count; i++)
+        {
+            yield return (RedisKey)$"{TokenConstants.LOGIN_TOKEN_PREFIX}token-{i}";
+        }
+    }
+
+    private static RedisCacheAdmin BuildAdmin(int monitorScanMaxKeys, int keyCount)
+    {
+        var server = Substitute.For<IServer>();
+        server.KeysAsync(Arg.Any<int>(), pattern: Arg.Any<RedisValue>(), pageSize: Arg.Any<int>())
+            .Returns(KeyStream(keyCount));
+        var multiplexer = Substitute.For<IConnectionMultiplexer>();
+        multiplexer.GetEndPoints().Returns([new IPEndPoint(IPAddress.Loopback, 6379)]);
+        multiplexer.GetServer(Arg.Any<EndPoint>()).Returns(server);
+        return new RedisCacheAdmin(multiplexer,
+            Options.Create(new RedisOptions { Database = 0, MonitorScanMaxKeys = monitorScanMaxKeys }));
+    }
+
+    [Fact]
+    public async Task SCAN应按默认上限截断()
+    {
+        var admin = BuildAdmin(monitorScanMaxKeys: 2000, keyCount: 5000);
+
+        var keys = await admin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*");
+
+        Assert.Equal(2000, keys.Count);
+    }
+
+    [Fact]
+    public async Task SCAN应按显式上限截断()
+    {
+        var admin = BuildAdmin(monitorScanMaxKeys: 2000, keyCount: 5000);
+
+        var keys = await admin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", maxKeys: 10);
+
+        Assert.Equal(10, keys.Count);
+    }
+
+    [Fact]
+    public async Task 读取会话并发峰值应不超过16()
+    {
+        var keys = Enumerable.Range(0, 200)
+            .Select(i => $"{TokenConstants.LOGIN_TOKEN_PREFIX}token-{i}")
+            .ToList();
+        var cacheAdmin = Substitute.For<ICacheAdmin>();
+        cacheAdmin.ScanKeysAsync(Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<CancellationToken>())
+            .Returns(keys);
+
+        var gate = new object();
+        var current = 0;
+        var peak = 0;
+        var tokenService = Substitute.For<ITokenService>();
+        tokenService.LoadSessionAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                lock (gate)
+                {
+                    current++;
+                    if (current > peak)
+                    {
+                        peak = current;
+                    }
+                }
+                await Task.Delay(10);
+                lock (gate)
+                {
+                    current--;
+                }
+                return new LoginUser { UserId = 1, Username = "admin" };
+            });
+
+        var sessions = await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, CancellationToken.None);
+
+        Assert.Equal(200, sessions.Count);
+        Assert.True(peak <= 16, $"并发峰值 {peak} 超过 16");
+    }
+
+    [Fact]
+    public async Task 过期或登出的null会话应跳过()
+    {
+        var keys = Enumerable.Range(0, 10)
+            .Select(i => $"{TokenConstants.LOGIN_TOKEN_PREFIX}token-{i}")
+            .ToList();
+        var cacheAdmin = Substitute.For<ICacheAdmin>();
+        cacheAdmin.ScanKeysAsync(Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<CancellationToken>())
+            .Returns(keys);
+
+        var tokenService = Substitute.For<ITokenService>();
+        tokenService.LoadSessionAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var token = ci.ArgAt<string>(0);
+                // 偶数键会话仍在，奇数键已登出/过期（null）
+                var index = int.Parse(token["token-".Length..]);
+                return Task.FromResult(index % 2 == 0 ? new LoginUser { UserId = 1, Username = "admin" } : null);
+            });
+
+        var sessions = await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, CancellationToken.None);
+
+        Assert.Equal(5, sessions.Count);
+    }
+}

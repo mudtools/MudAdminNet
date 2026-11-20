@@ -1,3 +1,5 @@
+using FreeSql;
+
 using Microsoft.Extensions.Logging;
 
 using Quartz;
@@ -18,7 +20,8 @@ namespace RuoYi.Modules.Workflow.Jobs;
 public sealed class WorkflowEventTimerJob(
     ILogger<WorkflowEventTimerJob> logger,
     IJobRetryPolicy retryPolicy,
-    IMediator mediator) : RuoYiJob(logger, retryPolicy)
+    IFreeSql fsql,
+    IMediator mediator) : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context,
         CancellationToken ct)

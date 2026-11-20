@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using FreeSql;
+
 using Microsoft.Extensions.Logging;
 
 using Quartz;
@@ -14,8 +16,8 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 并把更新后的上下文持久化回 JobDataMap（供后续 summaryBillTask 汇总）。
 /// </summary>
 [JobExecutor("alipayBillTask", Group = "ruoyi", Description = "DAG工作流任务-模拟支付宝账单")]
-public sealed class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPolicy retryPolicy)
-    : RuoYiJob(logger, retryPolicy)
+public sealed class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+    : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
