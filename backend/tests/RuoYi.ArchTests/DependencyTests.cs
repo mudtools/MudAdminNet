@@ -529,6 +529,26 @@ public class DependencyTests
         Assert.Empty(offenders);
     }
 
+    /// <summary>
+    /// 集成事件传输实现归属（WP-E）：端口在 Contracts、适配器必须在 Infrastructure.Messaging，
+    /// 禁止在 Application/宿主/模块定义实现——否则内层会直接绑定具体传输（MQ/HTTP），
+    /// 也避免"某模块私自开一条跨进程通道"绕过发件箱的可靠投递语义。
+    /// </summary>
+    [Fact]
+    public void 集成事件传输实现必须位于基础设施层()
+    {
+        var port = typeof(RuoYi.Api.Contracts.Messaging.IIntegrationEventTransport);
+        var offenders = new[] { Contracts, Application, Infrastructure, Api, JobWorker }
+            .Concat(ModuleAssemblies)
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(t => t is { IsClass: true, IsAbstract: false } && port.IsAssignableFrom(t))
+            .Where(t => t.Assembly != Infrastructure || t.Namespace != "RuoYi.Infrastructure.Messaging")
+            .Select(t => t.FullName)
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
     /// <summary>核心 + 模块的 Domain 命名空间类型（实体/事件/原语判定统一走 SharedKernel）</summary>
     private static IEnumerable<Type> DomainEntitiesAndEvents()
         => new[] { Domain }.Concat(ModuleAssemblies)

@@ -1,6 +1,6 @@
 # 聚合事件环境注册表（Repository 零 IUnitOfWork 注入）
 
-- 版本：v1.2（2026-11-18，追加 §9 Outbox 化与 Inbox 幂等）
+- 版本：v1.3（2026-11-20，追加 §10 跨进程集成事件传输）
 - 状态：已落地
 - 适用范围：`backend/` 全部工程（核心 10 个系统仓储 + 模块仓储 + 代码生成模板 + 架构门禁）
 - 关联文档：`transaction-refactor-plan.md`（事务机制唯一载体，本文只调整事件登记通道）、`ddd-refactor-plan.md` §4.4（派发规则不变）、`module-refactor-plan.md` §5（模块范式）
@@ -293,3 +293,28 @@ public Task BeginAsync(CancellationToken ct = default)
 阶段 2 使用 Mediator 的 `INotificationPublisher` 扩展点而非"通知管道行为"：本项目锁定的 Mediator 3.0.2 稳定版没有 `INotificationPipelineBehavior`（仅 Request 有 `IPipelineBehavior<,>`），发布器是唯一的自动拦截点。Api 与 JobWorker 均已配置，所有 `INotificationHandler<>`（含模块 Handler）自动获得幂等，无需改造 Handler。
 
 外部 I/O（邮件/短信/推送）不要包进该事务，应使用 `outbox_id` 作为下游幂等键或独立发送状态机；此类 Handler 标记 `[SkipInbox]` 即可豁免数据库事务与去重。
+
+## 10. 跨进程集成事件（v1.3，2026-11-20）
+
+§9 的发件箱只解决"提交后可靠地派发到**本进程**的 Mediator 消费者"；消息本身不出进程。本章补上跨进程这一维，
+决策与取舍见 `docs/ga-blockers-remediation-plan.md` WP-E（方案 C：保留自研发件箱/收件箱，不引入 CAP）。
+
+| 组件 | 落点 | 职责 |
+|---|---|---|
+| `IIntegrationEvent` | `SharedKernel/Domain` | 领域事件标记：除进程内分发外，还需经传输层投递给其它进程。放 SharedKernel 而非 Contracts，因领域层禁止依赖契约层；`EventName` 缺省取类型短名，作为路由键与下游幂等键前缀 |
+| `IIntegrationEventTransport` | `Api.Contracts/Messaging` | 传输端口；载荷为 `IntegrationEventEnvelope(OutboxId, EventName, EventType, Payload, OccurredOn)` |
+| `NullIntegrationEventTransport` | `Infrastructure/Messaging` | 默认注册的空实现：不投递，零行为变化；接入真实 MQ/HTTP 时替换该注册即可 |
+| `DomainEventOutboxDispatcher.PublishIntegrationAsync` | `Infrastructure/Persistence/Outbox` | 进程内 `IPublisher.Publish` **之后**对标记事件投递传输层 |
+
+**语义约定**：
+
+1. **顺序**：先进程内分发、再跨进程投递。传输失败时整行按失败退避重试（不是"只重投传输"），
+   重试会重新执行进程内消费者——由 Inbox 以 `message_id` 幂等去重，不产生重复副作用。
+2. **至少一次**：`IntegrationEventEnvelope.OutboxId` 即下游幂等键；实现方必须让异常向上抛出，
+   静默吞掉会造成"进程内已消费、跨进程静默丢失"的不一致。
+3. **载荷同源**：封包直接取发件箱行的 `EventType/Payload/OccurredOn`，不重新序列化，保证跨进程载荷与落库载荷逐字节一致。
+4. **不绕过可靠性**：传输层调用发生在 `OutboxMessageContext` 作用域内，标记与状态回写仍由发件箱统一负责。
+5. **归属门禁**：`IIntegrationEventTransport` 的实现必须位于 `Infrastructure.Messaging`（ArchTests `集成事件传输实现必须位于基础设施层`），
+   禁止在 Application/宿主/模块私开第二条跨进程通道。
+
+测试：`tests/RuoYi.UnitTests/IntegrationEventTransportTests.cs`（投递与顺序、非标记事件不投递、传输失败退避重试、已发布行不重复投递、未注册时零行为变化）。
