@@ -465,11 +465,16 @@ public sealed partial class InstallService
         _ => throw new ServiceException("暂不支持该数据库类型")
     };
 
+    /// <summary>
+    /// 安装期探测实例：**必须保留参数化**。探测语句使用 <c>@name</c>/<c>@schema</c> 占位符，
+    /// 若开启 <c>UseNoneCommandParameter(true)</c>（"不使用参数化、直接拼接"），FreeSql 不会为原始
+    /// Ado.Sql 注册 DbParameter，MySQL 驱动会抛 "Parameter '@name' must be defined"，导致账号密码
+    /// 正确也报"数据库连接失败"；SQLite 更会静默按 NULL 处理把 COUNT 查成 0。
+    /// </summary>
     private static IFreeSql BuildProbeSql(string connectionString, DataType dataType)
         => new FreeSqlBuilder()
             .UseConnectionString(dataType, connectionString)
             .UseAutoSyncStructure(false)
-            .UseNoneCommandParameter(true)
             .Build();
 
     private IFreeSql BuildInstallSql(DbSpec database)
@@ -477,7 +482,6 @@ public sealed partial class InstallService
         var fsql = new FreeSqlBuilder()
             .UseConnectionString(ToDataType(database), BuildDatabaseConnectionString(database, includeDatabase: true))
             .UseAutoSyncStructure(true)
-            .UseNoneCommandParameter(true)
             .Build();
         fsql.ConfigureEntityMappings(_options.ModuleAssemblies);
         return fsql;
@@ -548,6 +552,14 @@ public sealed partial class InstallService
     private static bool ContainsUnsafeConnectionChar(string value)
         => value.Any(c => c is ';' or '=' or ',' or '\'' or '"' || char.IsWhiteSpace(c) || char.IsControl(c));
 
+    /// <summary>
+    /// 把已校验的库名/常量安全写成 SQL 字面量。
+    /// 安装期探测**不能**使用 FreeSql 原始 Ado 的匿名对象参数：3.5.311 的 MySQL Provider（MySql.Data）
+    /// 不会为其登记 DbParameter，执行时报 "Parameter '@name' must be defined"（SQLite 则静默按 NULL 处理），
+    /// 结果就是账号密码全对也提示"数据库连接失败"。这里的入参都已过正则白名单校验，转义单引号即可。
+    /// </summary>
+    private static string SqlLiteral(string value) => "'" + value.Replace("'", "''") + "'";
+
     private static async Task<int> CountTablesAsync(IFreeSql fsql, string provider, string database,
         CancellationToken cancellationToken)
     {
@@ -557,12 +569,10 @@ public sealed partial class InstallService
             "sqlserver" => "SELECT COUNT(1) FROM sys.tables WHERE is_ms_shipped = 0",
             "postgresql" => "SELECT COUNT(1) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
             "oracle" => "SELECT COUNT(1) FROM user_tables",
-            _ => "SELECT COUNT(1) FROM information_schema.TABLES WHERE TABLE_SCHEMA = @schema AND TABLE_TYPE = 'BASE TABLE'"
+            _ => $"SELECT COUNT(1) FROM information_schema.TABLES WHERE TABLE_SCHEMA = {SqlLiteral(database)} AND TABLE_TYPE = 'BASE TABLE'"
         };
 
-        object? value = provider == "mysql"
-            ? await fsql.Ado.ExecuteScalarAsync(sql, new { schema = database }, cancellationToken)
-            : await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
+        var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
         return Convert.ToInt32(value ?? 0);
     }
 
@@ -576,12 +586,10 @@ public sealed partial class InstallService
             "sqlserver" => "SELECT name FROM sys.tables WHERE is_ms_shipped = 0",
             "postgresql" => "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
             "oracle" => "SELECT table_name FROM user_tables",
-            _ => "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = @schema AND TABLE_TYPE = 'BASE TABLE'"
+            _ => $"SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = {SqlLiteral(database)} AND TABLE_TYPE = 'BASE TABLE'"
         };
 
-        var rows = provider == "mysql"
-            ? await fsql.Ado.QueryAsync<string>(sql, new { schema = database }, cancellationToken: cancellationToken)
-            : await fsql.Ado.QueryAsync<string>(sql, cancellationToken: cancellationToken);
+        var rows = await fsql.Ado.QueryAsync<string>(sql, cancellationToken: cancellationToken);
         return rows.Where(name => !string.IsNullOrWhiteSpace(name)).ToList();
     }
 
@@ -632,11 +640,11 @@ public sealed partial class InstallService
     {
         try
         {
+            var key = SqlLiteral(InstallSeedData.InstallTimeKey);
             var sql = provider == "oracle"
-                ? "SELECT COUNT(1) FROM \"sys_config\" WHERE \"config_key\" = @key"
-                : "SELECT COUNT(1) FROM sys_config WHERE config_key = @key";
-            var marker = await fsql.Ado.ExecuteScalarAsync(sql, new { key = InstallSeedData.InstallTimeKey },
-                cancellationToken);
+                ? $"SELECT COUNT(1) FROM \"sys_config\" WHERE \"config_key\" = {key}"
+                : $"SELECT COUNT(1) FROM sys_config WHERE config_key = {key}";
+            var marker = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
             return Convert.ToInt32(marker ?? 0) > 0;
         }
         catch
@@ -660,6 +668,9 @@ public sealed partial class InstallService
         }
         catch (Exception ex)
         {
+            // 原始驱动异常（如 Access denied / 版本不支持）只写日志：对外仍返回分类后的中文提示，且不含密码
+            _logger.LogWarning(ex, "数据库探测异常：{Provider} {Host}:{Port} 用户={UserName}",
+                database.Provider, database.Host, database.Port, database.UserName);
             var (category, message, advice) = ClassifyDatabaseError(ex);
             return new DatabaseProbeResult(false, message, null, advice, category);
         }
@@ -699,9 +710,9 @@ public sealed partial class InstallService
                 version, "请使用 MySQL 8.0 及以上版本的数据库。", "version", version);
         }
 
+        var name = SqlLiteral(database.Database);
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            "SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @name",
-            new { name = database.Database })) > 0;
+            $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {name}")) > 0;
 
         if (!exists && !database.AutoCreate)
         {
@@ -714,8 +725,7 @@ public sealed partial class InstallService
         if (exists)
         {
             var charset = Convert.ToString(await server.Ado.ExecuteScalarAsync(
-                "SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @name",
-                new { name = database.Database })) ?? string.Empty;
+                $"SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {name}")) ?? string.Empty;
             if (!string.Equals(charset, "utf8mb4", StringComparison.OrdinalIgnoreCase))
             {
                 return new DatabaseProbeResult(false, "数据库字符集不是 utf8mb4",
@@ -738,8 +748,7 @@ public sealed partial class InstallService
             "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))")) ?? string.Empty;
 
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            "SELECT CASE WHEN DB_ID(@name) IS NULL THEN 0 ELSE 1 END",
-            new { name = database.Database })) > 0;
+            $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END")) > 0;
 
         if (!exists && !database.AutoCreate)
         {
@@ -766,8 +775,7 @@ public sealed partial class InstallService
         var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SHOW server_version")) ?? string.Empty;
 
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            "SELECT COUNT(1) FROM pg_database WHERE datname = @name",
-            new { name = database.Database })) > 0;
+            $"SELECT COUNT(1) FROM pg_database WHERE datname = {SqlLiteral(database.Database)}")) > 0;
 
         if (!exists && !database.AutoCreate)
         {
@@ -828,6 +836,7 @@ public sealed partial class InstallService
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "缓存探测异常：{Host}:{Port} 库={Database}", redis.Host, redis.Port, redis.Database);
             var (category, message, advice) = ClassifyRedisError(ex);
             return new RedisProbeResult(false, message, null, advice, category);
         }
@@ -947,8 +956,7 @@ public sealed partial class InstallService
         {
             using var sqlServer = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.SqlServer);
             var sqlServerExists = Convert.ToInt32(await sqlServer.Ado.ExecuteScalarAsync(
-                "SELECT CASE WHEN DB_ID(@name) IS NULL THEN 0 ELSE 1 END",
-                new { name = database.Database })) > 0;
+                $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END")) > 0;
             if (sqlServerExists)
             {
                 return;
@@ -976,8 +984,7 @@ public sealed partial class InstallService
         {
             using var postgres = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.PostgreSQL);
             var postgresExists = Convert.ToInt32(await postgres.Ado.ExecuteScalarAsync(
-                "SELECT COUNT(1) FROM pg_database WHERE datname = @name",
-                new { name = database.Database })) > 0;
+                $"SELECT COUNT(1) FROM pg_database WHERE datname = {SqlLiteral(database.Database)}")) > 0;
             if (postgresExists)
             {
                 return;
@@ -1002,8 +1009,7 @@ public sealed partial class InstallService
 
         using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.MySql);
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            "SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @name",
-            new { name = database.Database })) > 0;
+            $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {SqlLiteral(database.Database)}")) > 0;
 
         if (exists)
         {

@@ -149,6 +149,22 @@ public sealed partial class InstallService : IInstallService
         }
 
         var probe = await ProbeDatabaseAsync(spec, cancellationToken);
+        // 连接测试结果必须落日志：响应体里的中文提示只在向导页面上可见，
+        // 排障时（例如"账号或密码不正确"）需要能从 api 日志/安装日志直接定位到主机、账号与原因。
+        if (probe.Success)
+        {
+            _logger.LogInformation("安装向导数据库连接测试通过：{Provider} {Host}:{Port} {Detail}",
+                spec.Provider, spec.Host, spec.Port, probe.Detail);
+        }
+        else
+        {
+            _logger.LogWarning("安装向导数据库连接测试失败：{Provider} {Host}:{Port} 用户={UserName}，原因={Message}，建议={Advice}",
+                spec.Provider, spec.Host, spec.Port, spec.UserName, probe.Message, probe.Advice);
+            await AppendLogAsync(
+                $"数据库连接测试失败：{spec.Provider} {spec.Host}:{spec.Port} 用户={spec.UserName}；{probe.Message}；{probe.Advice}",
+                cancellationToken);
+        }
+
         return new InstallTestResultVo(probe.Success, probe.Message, probe.Detail, probe.Advice);
     }
 
@@ -170,6 +186,19 @@ public sealed partial class InstallService : IInstallService
         }
 
         var probe = await ProbeRedisAsync(spec, cancellationToken);
+        if (probe.Success)
+        {
+            _logger.LogInformation("安装向导缓存连接测试通过：{Host}:{Port}（{Detail}）",
+                spec.Host, spec.Port, probe.Detail);
+        }
+        else
+        {
+            _logger.LogWarning("安装向导缓存连接测试失败：{Host}:{Port}，原因={Message}，建议={Advice}",
+                spec.Host, spec.Port, probe.Message, probe.Advice);
+            await AppendLogAsync(
+                $"缓存连接测试失败：{spec.Host}:{spec.Port}；{probe.Message}；{probe.Advice}", cancellationToken);
+        }
+
         return new InstallTestResultVo(probe.Success, probe.Message, probe.Detail, probe.Advice);
     }
 
