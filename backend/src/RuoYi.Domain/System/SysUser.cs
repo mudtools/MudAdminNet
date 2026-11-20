@@ -189,14 +189,18 @@ public class SysUser : LogicalDeleteEntity, IAggregateRoot
         Password = passwordHash;
     }
 
-    /// <summary>修改账号状态（源 changeStatus）</summary>
+    /// <summary>修改账号状态（源 changeStatus；C1：仅接受合法值，非法值显式拒绝）</summary>
     public void ChangeStatus(string? status)
     {
         if (status is null)
         {
             return;
         }
-        Status = status == SystemConstants.DISABLE ? SystemConstants.DISABLE : SystemConstants.NORMAL;
+        if (status != SystemConstants.NORMAL && status != SystemConstants.DISABLE)
+        {
+            throw new DomainException("状态值非法");
+        }
+        Status = status;
     }
 
     /// <summary>停用账号（幂等）</summary>

@@ -22,6 +22,11 @@ public interface ISysRoleRepository
     /// <summary>角色权限字符是否已存在</summary>
     Task<bool> ExistsByKeyAsync(string roleKey, long? excludeId = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// 物理删除同权限字符墓碑行（del_flag='1'，W5/B6 唯一索引 uk_sys_role_role_key_del_flag 的插入前清理）
+    /// </summary>
+    Task<int> PurgeDeletedAsync(string roleKey, CancellationToken ct = default);
+
     /// <summary>给定角色中当前用户可见的数量（源 checkRoleDataScope：count != size 即越权）</summary>
     Task<long> CountVisibleAsync(IReadOnlyCollection<long> roleIds, CancellationToken ct = default);
 
@@ -45,6 +50,9 @@ public interface ISysRoleRepository
 
     /// <summary>重建角色自定义数据权限部门（先清后插，源 insertRoleDept 语义）</summary>
     Task ReplaceDeptScopesAsync(long roleId, IReadOnlyCollection<long> deptIds, CancellationToken ct = default);
+
+    /// <summary>删除指定部门的自定义数据权限引用（W9-C6：删除部门前清理 sys_role_dept 孤儿行）</summary>
+    Task<int> RemoveDeptScopesByDeptAsync(long deptId, CancellationToken ct = default);
 
     /// <summary>删除角色关联（菜单/部门授权），删除角色前调用</summary>
     Task DeleteLinksAsync(IReadOnlyCollection<long> roleIds, CancellationToken ct = default);

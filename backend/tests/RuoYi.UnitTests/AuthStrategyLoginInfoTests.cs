@@ -93,7 +93,8 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
     }
 
     private PasswordAuthStrategy Password() => new(_fsql, _builder, _tokens, _cache, _mediator, _clientInfo,
-        _verifier, NullLogger<PasswordAuthStrategy>.Instance, _authOptions, _clock);
+        _verifier, NullLogger<PasswordAuthStrategy>.Instance, _authOptions, _clock,
+        Substitute.For<ISysConfigRepository>(), new PasswordLockPolicy(_cache));
 
     private EmailAuthStrategy Email() => new(_fsql, _builder, _issuer, _cache, _mediator, _clientInfo,
         _authOptions, NullLogger<EmailAuthStrategy>.Instance, _clock);
@@ -138,7 +139,8 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
     {
         var options = Options.Create(new AuthOptions { CaptchaEnabled = true });
         var strategy = new PasswordAuthStrategy(_fsql, _builder, _tokens, _cache, _mediator, _clientInfo,
-            _verifier, NullLogger<PasswordAuthStrategy>.Instance, options, _clock);
+            _verifier, NullLogger<PasswordAuthStrategy>.Instance, options, _clock,
+            Substitute.For<ISysConfigRepository>(), new PasswordLockPolicy(_cache));
 
         await Assert.ThrowsAsync<CaptchaException>(async () =>
             await strategy.LoginAsync(new LoginBody { Username = "tester", Password = "p", Code = "1", Uuid = "u" }));

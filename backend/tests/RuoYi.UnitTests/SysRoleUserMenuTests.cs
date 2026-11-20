@@ -105,6 +105,134 @@ public class SysRoleCommandHandlerTests
         Assert.Equal("普通角色已分配，不能删除!", ex.Message);
         await repository.DidNotReceive().DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
     }
+
+    // ── authUser 系列越权收口（W1/A1）──────────────────────
+
+    private static ICurrentUser NormalUser(long userId = 100)
+    {
+        var user = Substitute.For<ICurrentUser>();
+        user.IsAdmin.Returns(false);
+        user.UserId.Returns(userId);
+        return user;
+    }
+
+    private static SysRole VisibleRole()
+        => new() { RoleId = 9, RoleName = "普通角色", RoleKey = "common" };
+
+    private static SysRole SuperAdminRole()
+        => new() { RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID, RoleName = "超级管理员", RoleKey = SystemConstants.SUPER_ADMIN_ROLE_KEY };
+
+    [Fact]
+    public async Task 非超管对超管角色SelectAll应拒绝且不授权()
+    {
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.GetAsync(SystemConstants.SUPER_ADMIN_ROLE_ID, Arg.Any<CancellationToken>())
+            .Returns(SuperAdminRole());
+        var userRepository = Substitute.For<ISysUserRepository>();
+
+        var handler = new SelectAllSysUserAuthCommandHandler(roleRepository, userRepository,
+            NormalUser(), Substitute.For<IUserSessionManager>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new SelectAllSysUserAuthCommand(SystemConstants.SUPER_ADMIN_ROLE_ID, [200]),
+                CancellationToken.None));
+
+        Assert.Equal("不允许操作超级管理员角色", ex.Message);
+        await userRepository.DidNotReceive().AddRolesAsync(Arg.Any<long>(),
+            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非超管对不可见角色SelectAll应拒绝()
+    {
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns((SysRole?)null);
+        var userRepository = Substitute.For<ISysUserRepository>();
+
+        var handler = new SelectAllSysUserAuthCommandHandler(roleRepository, userRepository,
+            NormalUser(), Substitute.For<IUserSessionManager>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new SelectAllSysUserAuthCommand(9, [200]), CancellationToken.None));
+
+        Assert.Equal("角色不存在或不可见", ex.Message);
+    }
+
+    [Fact]
+    public async Task 非超管对不可见角色Cancel与CancelAll应拒绝()
+    {
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns((SysRole?)null);
+        var userRepository = Substitute.For<ISysUserRepository>();
+        var currentUser = NormalUser();
+
+        var cancelHandler = new CancelSysUserAuthCommandHandler(roleRepository, userRepository,
+            currentUser, Substitute.For<IUserSessionManager>());
+        var ex1 = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await cancelHandler.Handle(new CancelSysUserAuthCommand(200, 9), CancellationToken.None));
+        Assert.Equal("角色不存在或不可见", ex1.Message);
+
+        var cancelAllHandler = new CancelAllSysUserAuthCommandHandler(roleRepository, userRepository,
+            currentUser, Substitute.For<IUserSessionManager>());
+        var ex2 = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await cancelAllHandler.Handle(new CancelAllSysUserAuthCommand(9, [200, 201]), CancellationToken.None));
+        Assert.Equal("角色不存在或不可见", ex2.Message);
+
+        await userRepository.DidNotReceive().RemoveRolesAsync(Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非超管对可见角色但目标用户不可见SelectAll应拒绝()
+    {
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(VisibleRole());
+        roleRepository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(1);
+        var userRepository = Substitute.For<ISysUserRepository>();
+        userRepository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(0);
+
+        var handler = new SelectAllSysUserAuthCommandHandler(roleRepository, userRepository,
+            NormalUser(), Substitute.For<IUserSessionManager>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new SelectAllSysUserAuthCommand(9, [200, 201]), CancellationToken.None));
+
+        Assert.Equal("没有权限访问用户数据", ex.Message);
+        await userRepository.DidNotReceive().AddRolesAsync(Arg.Any<long>(),
+            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 超管对可见角色与可见用户SelectAll应放行并刷新会话()
+    {
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(VisibleRole());
+        var userRepository = Substitute.For<ISysUserRepository>();
+        var sessionManager = Substitute.For<IUserSessionManager>();
+
+        var handler = new SelectAllSysUserAuthCommandHandler(roleRepository, userRepository,
+            Admin(), sessionManager);
+        await handler.Handle(new SelectAllSysUserAuthCommand(9, [200, 201]), CancellationToken.None);
+
+        await userRepository.Received(2).AddRolesAsync(Arg.Any<long>(),
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.Contains(9L)), Arg.Any<CancellationToken>());
+        await sessionManager.Received(2).RefreshByUserAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task authUser操作自己应仍拒绝()
+    {
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(VisibleRole());
+        var userRepository = Substitute.For<ISysUserRepository>();
+        var currentUser = NormalUser(userId: 200);
+
+        var handler = new SelectAllSysUserAuthCommandHandler(roleRepository, userRepository,
+            currentUser, Substitute.For<IUserSessionManager>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new SelectAllSysUserAuthCommand(9, [200]), CancellationToken.None));
+
+        Assert.Equal("不允许修改当前用户角色!", ex.Message);
+    }
 }
 
 /// <summary>用户应用层用例测试（超管保护、唯一性、密码哈希、角色授权过滤）。</summary>
@@ -138,7 +266,7 @@ public class SysUserCommandHandlerTests
         var deptRepository = Substitute.For<ISysDeptRepository>();
 
         var handler = new AddSysUserCommandHandler(repository, deptRepository, roleRepository, postReader,
-            Hasher(), Admin());
+            Substitute.For<ISysConfigRepository>(), Hasher(), Admin());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysUserCommand(new SysUserBo
             {
@@ -164,7 +292,7 @@ public class SysUserCommandHandlerTests
         postReader.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>()).Returns(1);
 
         var handler = new AddSysUserCommandHandler(repository, Substitute.For<ISysDeptRepository>(), roleRepository,
-            postReader, Hasher(), Admin());
+            postReader, Substitute.For<ISysConfigRepository>(), Hasher(), Admin());
         await handler.Handle(new AddSysUserCommand(new SysUserBo
         {
             UserName = "zhangsan",
@@ -269,6 +397,93 @@ public class SysUserCommandHandlerTests
             await handler.Handle(new ChangeSysUserPwdCommand("wrong", "NewPassw0rd!"), CancellationToken.None));
 
         Assert.Equal("修改密码失败，旧密码错误", ex.Message);
+    }
+
+    // ── 密码链路补强（W2/A2）──────────────────────────────
+
+    [Fact]
+    public async Task 新增用户不传密码应回退初始密码哈希落库()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.ExistsByUserNameAsync(Arg.Any<string>(), null, Arg.Any<CancellationToken>()).Returns(false);
+        var roleRepository = Substitute.For<ISysRoleRepository>();
+        roleRepository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(1);
+        var configRepository = Substitute.For<ISysConfigRepository>();
+        configRepository.GetByKeyAsync("sys.user.initPassword", Arg.Any<CancellationToken>())
+            .Returns(new SysConfig { ConfigKey = "sys.user.initPassword", ConfigValue = "Init@12345" });
+        var verifier = Substitute.For<IPasswordVerifier>();
+        verifier.Hash("Init@12345").Returns("$2a$10$init-hash");
+
+        var handler = new AddSysUserCommandHandler(repository, Substitute.For<ISysDeptRepository>(), roleRepository,
+            Substitute.For<ISysPostReader>(), configRepository, verifier, Admin());
+        await handler.Handle(new AddSysUserCommand(new SysUserBo
+        {
+            UserName = "lisi",
+            NickName = "李四",
+            RoleIds = [2]
+        }), CancellationToken.None);
+
+        await repository.Received(1).AddAsync(
+            Arg.Is<SysUser>(u => u.UserName == "lisi" && u.Password == "$2a$10$init-hash"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 新增用户密码为空串应被Validator拒绝()
+    {
+        var validator = new AddSysUserCommandValidator();
+        var result = await validator.ValidateAsync(new AddSysUserCommand(new SysUserBo
+        {
+            UserName = "zhangsan",
+            NickName = "张三",
+            Password = ""
+        }), CancellationToken.None);
+
+        Assert.False(result.IsValid);
+        Assert.Contains("密码长度必须在5到20个字符之间", result.Errors.Select(e => e.ErrorMessage));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("abc")]
+    [InlineData("0123456789012345678901")]
+    public async Task 重置密码为空或越界应被Validator拒绝(string password)
+    {
+        var validator = new ResetSysUserPwdCommandValidator();
+        var result = await validator.ValidateAsync(new ResetSysUserPwdCommand(new SysUserBo
+        {
+            UserId = 5,
+            Password = password
+        }), CancellationToken.None);
+
+        Assert.False(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("abc")]
+    [InlineData("0123456789012345678901")]
+    public async Task 修改个人密码为空或越界应被Validator拒绝(string newPassword)
+    {
+        var validator = new ChangeSysUserPwdCommandValidator();
+        var result = await validator.ValidateAsync(
+            new ChangeSysUserPwdCommand("OldPassw0rd!", newPassword), CancellationToken.None);
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public async Task 重置密码合法长度应通过Validator()
+    {
+        var validator = new ResetSysUserPwdCommandValidator();
+        var result = await validator.ValidateAsync(new ResetSysUserPwdCommand(new SysUserBo
+        {
+            UserId = 5,
+            Password = "Passw0rd!"
+        }), CancellationToken.None);
+
+        Assert.True(result.IsValid);
     }
 }
 
@@ -540,9 +755,12 @@ public class SysSessionHookTests
         var repository = Substitute.For<ISysRoleRepository>();
         repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
         repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>()).Returns(true);
+        var menuReader = Substitute.For<ISysMenuReader>();
+        menuReader.CountExistingAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(2);
         var sessionManager = Substitute.For<IUserSessionManager>();
 
-        var handler = new UpdateSysRolePermissionCommandHandler(repository, Admin(), sessionManager);
+        var handler = new UpdateSysRolePermissionCommandHandler(repository, menuReader, Admin(), sessionManager);
         await handler.Handle(new UpdateSysRolePermissionCommand(new SysRoleBo
         {
             RoleId = 9,
@@ -554,6 +772,35 @@ public class SysSessionHookTests
         }), CancellationToken.None);
 
         await sessionManager.Received(1).RefreshByRoleAsync(9, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 修改角色权限含不存在菜单应拒绝()
+    {
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        role.RoleId = 9;
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
+        repository.UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>()).Returns(true);
+        var menuReader = Substitute.For<ISysMenuReader>();
+        menuReader.CountExistingAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(1);
+
+        var handler = new UpdateSysRolePermissionCommandHandler(repository, menuReader, Admin(),
+            Substitute.For<IUserSessionManager>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysRolePermissionCommand(new SysRoleBo
+            {
+                RoleId = 9,
+                RoleName = "普通角色",
+                RoleKey = "common",
+                DataScope = "2",
+                MenuIds = [1, 999]
+            }), CancellationToken.None));
+
+        Assert.Equal("包含不存在或已删除的菜单", ex.Message);
+        await repository.DidNotReceive().ReplaceMenusAsync(Arg.Any<long>(),
+            Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -572,5 +819,40 @@ public class SysSessionHookTests
         await handler.Handle(new ChangeSysUserPwdCommand("OldPassw0rd!", "NewPassw0rd!"), CancellationToken.None);
 
         await sessionManager.Received(1).RevokeByUserAsync(5, Arg.Any<CancellationToken>());
+    }
+}
+/// <summary>状态归一化领域测试（W9-C1：非法状态值显式拒绝，杜绝"传任意值静默启用"）。</summary>
+public class SysStatusNormalizationTests
+{
+    [Fact]
+    public void 角色非法状态值应抛领域异常()
+    {
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+
+        Assert.Throws<DomainException>(() => role.ChangeStatus("abc"));
+    }
+
+    [Fact]
+    public void 用户非法状态值应抛领域异常()
+    {
+        var user = SysUser.Create("zhangsan", "张三", null, "sys_user", null, null, "0", null, "hash",
+            SystemConstants.NORMAL, null);
+
+        Assert.Throws<DomainException>(() => user.ChangeStatus("abc"));
+    }
+
+    [Theory]
+    [InlineData(SystemConstants.NORMAL)]
+    [InlineData(SystemConstants.DISABLE)]
+    public void 合法状态值应正常流转(string status)
+    {
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        role.ChangeStatus(status);
+        Assert.Equal(status, role.Status);
+
+        var user = SysUser.Create("zhangsan", "张三", null, "sys_user", null, null, "0", null, "hash",
+            SystemConstants.NORMAL, null);
+        user.ChangeStatus(status);
+        Assert.Equal(status, user.Status);
     }
 }

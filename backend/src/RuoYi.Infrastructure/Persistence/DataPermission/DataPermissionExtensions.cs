@@ -11,7 +11,7 @@ namespace RuoYi.Infrastructure.Persistence.DataPermission;
 /// 数据权限拦截（对应源 @DataPermission 拦截器 → ISelect 表达式树，docs §3.3）。
 /// 多角色语义与源 PlusDataPermissionHandler 一致：逐角色生成条件后 OR 合成（并集），
 /// 任一参与角色为 ALL 即整体放行；参与角色取自 LoginUser.DataScopeRoleMap[permissionKey]，
-/// 无映射时回退全部角色。提供 DisableDataPermission 逃生口。
+/// 无映射时回退全部角色。
 /// 位于基础设施层：表达式树是 FreeSql ISelect 的产物，ORM 类型不得上浮到应用层。
 /// 必须走 ISelect 表达式（全局过滤器/表达式对原生 SQL 旁路不生效）。
 /// </summary>

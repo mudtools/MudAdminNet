@@ -17,6 +17,9 @@ public interface ISysMenuReader
     /// <summary>是否存在子菜单（源 hasChildByMenuId）</summary>
     Task<long> CountChildrenAsync(long menuId, CancellationToken ct = default);
 
+    /// <summary>给定菜单ID中实际存在（未删除）的数量（W7/B5：角色菜单授权存在性校验）</summary>
+    Task<long> CountExistingAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default);
+
     /// <summary>给定集合之外是否仍有子菜单（源 hasChildByMenuId(Collection)：父在集合内则不算）</summary>
     Task<long> CountChildrenOutsideAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default);
 

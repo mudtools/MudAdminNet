@@ -83,8 +83,9 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
         return R.Ok(result.Analysis);
     }
 
-    /// <summary>导出用户导入模板（POST /system/user/importTemplate；仅表头）</summary>
+    /// <summary>导出用户导入模板（POST /system/user/importTemplate；仅表头；W9-C9：与导入同权限码）</summary>
     [HttpPost("importTemplate")]
+    [RequirePermission("system:user:import")]
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
     {
         var content = await excelExporter.ExportAsync(Array.Empty<SysUserImportVo>(), "用户数据", ct);

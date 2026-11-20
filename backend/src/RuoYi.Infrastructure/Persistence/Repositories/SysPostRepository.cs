@@ -53,6 +53,11 @@ public sealed class SysPostRepository(
         return await select.AnyAsync(ct);
     }
 
+    public async Task<int> PurgeDeletedAsync(string postCode, CancellationToken ct = default)
+        => await fsql.Delete<SysPost>().DisableGlobalFilter()
+            .Where(a => a.PostCode == postCode && a.DelFlag == "1")
+            .ExecuteAffrowsAsync(ct);
+
     public async Task<bool> ExistsByNameAsync(string postName, long deptId, long? excludeId = null,
         CancellationToken ct = default)
     {

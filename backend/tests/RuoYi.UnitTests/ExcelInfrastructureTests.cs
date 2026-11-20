@@ -184,8 +184,8 @@ public class SysUserImportCommandHandlerTests
         currentUser.UserId.Returns(1L);
         currentUser.IsAdmin.Returns(true);
 
-        return (new ImportSysUserCommandHandler(users, deptReader, Config(initPassword), dictService, hasher,
-            new ExcelImporter(), currentUser), users);
+        return (new ImportSysUserCommandHandler(users, deptReader, Substitute.For<ISysDeptRepository>(),
+            Config(initPassword), dictService, hasher, new ExcelImporter(), currentUser), users);
     }
 
     [Fact]

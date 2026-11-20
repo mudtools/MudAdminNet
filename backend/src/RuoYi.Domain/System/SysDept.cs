@@ -103,6 +103,13 @@ public class SysDept : LogicalDeleteEntity, IAggregateRoot
         Ancestors = BuildAncestors(newParent.Ancestors, newParent.DeptId);
     }
 
+    /// <summary>迁移到根（parentId=0，祖级列表归位根）</summary>
+    public void MoveToRoot()
+    {
+        ParentId = 0;
+        Ancestors = SystemConstants.ROOT_DEPT_ANCESTORS;
+    }
+
     /// <summary>
     /// 父部门迁移后重算后代祖先链（对应源 updateDeptChildren 的 replaceOnce 语义）：
     /// 只替换祖级列表中首次出现的旧前缀，保持后续层级不变。

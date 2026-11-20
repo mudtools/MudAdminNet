@@ -39,6 +39,13 @@ public sealed partial class SysUserBoValidator : AbstractValidator<SysUserBo>
             .WithMessage("手机号格式不正确")
             .When(x => !string.IsNullOrEmpty(x.PhoneNumber));
 
+        // 源 @Size(min=5, max=20) 对 null 不生效：新增用户可不填密码（回退 sys.user.initPassword），
+        // 但提交了就必须满足长度；空串与越界均拒绝
+        RuleFor(x => x.Password)
+            .Length(5, 20)
+            .WithMessage("密码长度必须在5到20个字符之间")
+            .When(x => x.Password is not null);
+
         // 源 @Size(min = 1) 对 null 不生效：未提交角色表示"不改动关联"，提交空数组才算非法
         RuleFor(x => x.RoleIds)
             .Must(roles => roles is not { Length: 0 })
@@ -60,5 +67,34 @@ public sealed class UpdateSysUserCommandValidator : AbstractValidator<UpdateSysU
     {
         RuleFor(x => x.Body).SetValidator(new SysUserBoValidator());
         RuleFor(x => x.Body.UserId).NotNull().WithMessage("用户主键不能为空");
+    }
+}
+
+/// <summary>
+/// 重置密码命令校验（源 SysUserBo.password @Size(min=5, max=20)；重置无回退路径，必须显式提交）：
+/// 非空 + 长度 5-20，杜绝空串变相锁号与弱口令。
+/// </summary>
+public sealed class ResetSysUserPwdCommandValidator : AbstractValidator<ResetSysUserPwdCommand>
+{
+    public ResetSysUserPwdCommandValidator()
+    {
+        RuleFor(x => x.Body.UserId).NotNull().WithMessage("用户主键不能为空");
+        RuleFor(x => x.Body.Password)
+            .NotEmpty().WithMessage("密码不能为空")
+            .Length(5, 20).WithMessage("密码长度必须在5到20个字符之间");
+    }
+}
+
+/// <summary>
+/// 修改个人密码命令校验（源 SysUserPasswordBo：oldPassword/newPassword 均必填，newPassword @Size(min=5, max=20)）。
+/// </summary>
+public sealed class ChangeSysUserPwdCommandValidator : AbstractValidator<ChangeSysUserPwdCommand>
+{
+    public ChangeSysUserPwdCommandValidator()
+    {
+        RuleFor(x => x.OldPassword).NotEmpty().WithMessage("旧密码不能为空");
+        RuleFor(x => x.NewPassword)
+            .NotEmpty().WithMessage("新密码不能为空")
+            .Length(5, 20).WithMessage("密码长度必须在5到20个字符之间");
     }
 }

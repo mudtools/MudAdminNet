@@ -12,6 +12,9 @@ public static class CacheConstants
     /// <summary>登录账户 redis key（登录失败次数，锁定语义）</summary>
     public const string PWD_ERR_CNT_KEY = "pwd_err_cnt:";
 
+    /// <summary>密码错误锁定 redis key（达到最大错误次数后写入，TTL = 锁定时长）</summary>
+    public const string PWD_ERR_LOCK_KEY = "pwd_err_lock:";
+
     /// <summary>防重提交 redis key</summary>
     public const string REPEAT_SUBMIT_KEY = "repeat_submit:";
 

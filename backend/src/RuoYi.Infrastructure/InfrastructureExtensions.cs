@@ -231,6 +231,7 @@ public static class InfrastructureExtensions
         services.Configure<AuthOptions>(configuration.GetSection("Auth"));
         services.AddScoped<ILoginUserBuilder, LoginUserBuilder>();
         services.AddScoped<LoginTokenIssuer>();
+        services.AddScoped<PasswordLockPolicy>();
         services.AddScoped<IAuthStrategy, PasswordAuthStrategy>();
         services.AddScoped<IAuthStrategy, SmsAuthStrategy>();
         services.AddScoped<IAuthStrategy, EmailAuthStrategy>();

@@ -29,16 +29,4 @@ public sealed class BcryptPasswordService : IPasswordVerifier
         }
     }
 
-    /// <summary>是否包含控制字符（后续扩展口令策略用）</summary>
-    public static bool ContainsInvalidChar(string text)
-    {
-        foreach (var c in text)
-        {
-            if (char.IsControl(c))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 }

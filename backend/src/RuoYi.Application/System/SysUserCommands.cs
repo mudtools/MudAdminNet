@@ -124,13 +124,14 @@ internal static class SysUserGuards
 
 /// <summary>
 /// 新增用户 Handler（校验顺序与源控制器一致：部门数据范围 → 账号 → 手机号 → 邮箱）：
-/// 密码 BCrypt 哈希后落库，随后写入岗位与角色关联。
+/// 密码缺省回退 sys.user.initPassword（源 insertUser 语义），BCrypt 哈希后落库，随后写入岗位与角色关联。
 /// </summary>
 public sealed class AddSysUserCommandHandler(
     ISysUserRepository repository,
     ISysDeptRepository deptRepository,
     ISysRoleRepository roleRepository,
     ISysPostReader postReader,
+    ISysConfigRepository configRepository,
     IPasswordVerifier passwordVerifier,
     ICurrentUser currentUser)
     : ICommandHandler<AddSysUserCommand, object?>
@@ -156,7 +157,19 @@ public sealed class AddSysUserCommandHandler(
         var roles = await SysUserGuards.FilterRolesAsync(roleRepository, null, body.RoleIds, cancellationToken);
         var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, cancellationToken);
 
-        var passwordHash = passwordVerifier.Hash(body.Password ?? string.Empty);
+        // W5/B6：插入前清理同名墓碑行，避免唯一索引 (user_name, del_flag) 被已删数据占用
+        if (body.UserName is not null)
+        {
+            await repository.PurgeDeletedAsync(body.UserName, cancellationToken);
+        }
+
+        // 源 insertUser：未提交密码时回退初始密码（与导入路径行为一致）
+        var password = body.Password;
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            password = await SysUserPasswordDefaults.GetInitPasswordAsync(configRepository, cancellationToken);
+        }
+        var passwordHash = passwordVerifier.Hash(password);
         var entity = SysUser.Create(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
             body.PhoneNumber, body.Gender, body.Avatar, passwordHash, body.Status, body.Remark);
         await repository.AddAsync(entity, cancellationToken);
@@ -350,14 +363,22 @@ public sealed class InsertSysUserAuthCommandHandler(
     }
 }
 
-/// <summary>解锁用户 Handler（源 unlock：清空 pwd_err_cnt:{userName}）</summary>
-public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, ICacheStore cache)
+/// <summary>
+/// 解锁用户 Handler（源 unlock + W6/B8 越权收口）：
+/// 内置用户保护 + 目标用户数据范围 → 清空 pwd_err_cnt:{userName} 与 pwd_err_lock:{userName}。
+/// </summary>
+public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, ICurrentUser currentUser,
+    ICacheStore cache)
     : ICommandHandler<UnlockSysUserCommand, object?>
 {
     public async ValueTask<object?> Handle(UnlockSysUserCommand command, CancellationToken cancellationToken)
     {
+        SysUserGuards.EnsureAllowed(command.UserId);
+        await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, command.UserId, cancellationToken);
+
         var entity = await repository.GetAsync(command.UserId, cancellationToken) ?? throw new ServiceException("用户不存在");
         await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + entity.UserName, cancellationToken);
+        await cache.RemoveAsync(CacheConstants.PWD_ERR_LOCK_KEY + entity.UserName, cancellationToken);
         return null;
     }
 }
@@ -366,7 +387,8 @@ public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, I
 /// 修改个人资料 Handler（源 updateUserProfile）：
 /// 仅当前登录用户；手机号/邮箱仍需唯一（源端控制器前置校验，提示语含登录账号）。
 /// </summary>
-public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository repository, ICurrentUser currentUser)
+public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository repository, ICurrentUser currentUser,
+    IUserSessionManager sessionManager)
     : ICommandHandler<UpdateSysUserProfileCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysUserProfileCommand command, CancellationToken cancellationToken)
@@ -392,6 +414,8 @@ public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository reposi
         {
             throw new ServiceException("修改个人信息异常，请联系管理员");
         }
+        // C2：昵称/头像变更即时刷新在线会话，与 Update 主链行为一致
+        await sessionManager.RefreshByUserAsync(userId, cancellationToken);
         return null;
     }
 }
