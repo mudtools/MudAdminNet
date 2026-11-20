@@ -260,6 +260,31 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         Assert.NotEqual(200, Code(second));
     }
 
+    // ---------- ⑧ 任务元数据读端点与事件等待列表的权限归属 ----------
+
+    [Fact(DisplayName = "E2E-08 任务元数据读端点需 workflow:task:list；事件等待列表不再挂在实例权限下")]
+    public async Task E2E08_TaskMetaRead_RequiresTaskListPermission()
+    {
+        // 只有实例查看权限、没有任务权限：四个元数据读端点都必须 403（不再"仅需登录"）
+        var instanceViewer = await factory.CreateClientForAsync(
+            WorkflowE2EHostFactory.NewUser(250, 500, "workflow:instance:list"));
+
+        Assert.Equal(403, Code(await GetR(instanceViewer, "/workflow/task/getTask/1")));
+        Assert.Equal(403, Code(await GetR(instanceViewer, "/workflow/task/currentTaskAllUser/1")));
+        Assert.Equal(403, Code(await GetR(instanceViewer, "/workflow/task/getBackTaskNode/1/apply")));
+        Assert.Equal(403, Code(await PostJson(instanceViewer, "/workflow/task/getNextNodeList",
+            new { taskId = 1 })));
+
+        // 事件等待记录统一由 workflow:eventWait:list 把关：实例查看权限读不到
+        Assert.Equal(403, Code(await GetR(instanceViewer,
+            "/workflow/event/wait/list?pageNum=1&pageSize=10")));
+
+        // 有任务权限时通过鉴权（任务不存在返回业务错误/空数据，不再是 403）
+        var taskUser = await factory.CreateClientForAsync(
+            WorkflowE2EHostFactory.NewUser(251, 500, "workflow:task:list"));
+        Assert.NotEqual(403, Code(await GetR(taskUser, "/workflow/task/getTask/1")));
+    }
+
     // ---------- 辅助 ----------
 
     private string DumpTasks()

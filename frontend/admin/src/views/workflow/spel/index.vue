@@ -6,6 +6,7 @@ import { ref, useTemplateRef } from 'vue';
 
 import { spelDelete, spelList } from '@/api/workflow/spel';
 import { Page, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -19,6 +20,9 @@ import spelModal from './spel-modal.vue';
 import SpelSearchForm from './spel-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof SpelSearchForm>>();
+
+/** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
+const { hasAccessByCodes } = useAccess();
 
 const tableLoading = ref(false);
 
@@ -191,16 +195,17 @@ function syncCheckedRows() {
                 >
                   {{ $t('pages.common.edit') }}
                 </action-button>
+                <!--
+                  Popconfirm 整体按权限码显隐（而非在子元素上挂 v-access）：
+                  v-access 在 mounted 时 el.remove()，会留下一个没有 trigger 的空 Popconfirm。
+                -->
                 <Popconfirm
+                  v-if="hasAccessByCodes(['workflow:spel:remove'])"
                   placement="left"
                   title="确认删除？"
                   @confirm="handleDelete(row)"
                 >
-                  <action-button
-                    danger
-                    v-access:code="['workflow:spel:remove']"
-                    @click.stop=""
-                  >
+                  <action-button danger @click.stop="">
                     {{ $t('pages.common.delete') }}
                   </action-button>
                 </Popconfirm>

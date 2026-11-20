@@ -20,6 +20,7 @@ import {
   urgeTask,
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import { cn, getPopupContainer } from '@/utils';
 import {
   ArrowLeftOutlined,
@@ -58,6 +59,20 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   reload: [];
 }>();
+
+/**
+ * 拿回/催办/改派/流程干预在后端均要求 workflow:task:edit，
+ * 前端必须同一口径显隐，否则无权限用户"点得到但 403"。
+ */
+const { hasAccessByCodes } = useAccess();
+const canEditTask = computed(() => hasAccessByCodes(['workflow:task:edit']));
+/** 撤销申请 / 删除实例分别对应后端 workflow:instance:cancel / workflow:instance:remove */
+const canCancelInstance = computed(() =>
+  hasAccessByCodes(['workflow:instance:cancel']),
+);
+const canRemoveInstance = computed(() =>
+  hasAccessByCodes(['workflow:instance:remove']),
+);
 
 // 是否显示 `其他` 按钮
 const showButtonOther = computed(() => {
@@ -406,7 +421,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
     <div class="flex justify-end">
       <Space v-if="type === 'myself'">
         <a-button
-          v-if="revocable"
+          v-if="revocable && canCancelInstance"
           variant="outlined"
           color="danger"
           :icon="h(RollbackOutlined)"
@@ -424,7 +439,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           重新编辑
         </a-button>
         <a-button
-          v-if="editableAndRemoveable"
+          v-if="editableAndRemoveable && canRemoveInstance"
           variant="outlined"
           color="danger"
           :icon="h(EditOutlined)"
@@ -433,7 +448,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           删除
         </a-button>
         <a-button
-          v-if="urgeable"
+          v-if="urgeable && canEditTask"
           variant="outlined"
           color="primary"
           :icon="h(BellOutlined)"
@@ -442,7 +457,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           催办
         </a-button>
       </Space>
-      <Space v-if="type === 'finish'">
+      <Space v-if="type === 'finish' && canEditTask">
         <a-button
           variant="outlined"
           color="primary"
@@ -452,7 +467,8 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           撤回审批
         </a-button>
       </Space>
-      <Space v-if="type === 'approve'">
+      <!-- 通过/驳回/终止与加签转办等后端均为 workflow:task:edit -->
+      <Space v-if="type === 'approve' && canEditTask">
         <a-button
           type="primary"
           variant="outlined"
@@ -500,7 +516,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           @finish="handleReductionSignature"
         />
       </Space>
-      <Space v-if="type === 'admin'">
+      <Space v-if="type === 'admin' && canEditTask">
         <a-button @click="handleFlowInterfere"> 流程干预 </a-button>
         <a-button @click="() => updateAssigneeModalApi.open()">
           修改办理人

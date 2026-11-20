@@ -62,8 +62,8 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 // definition.FormCustom, definition.FormPath) 分流，读模型若只回退 FormPath 会让
                 // 「定义级 formCustom=Y、节点未单独设置」的流程返回 FormCustom=null + 数字表单 id，前端无法分流。
                 FormCustom = string.IsNullOrEmpty(t.FormCustom) ? d.FormCustom : t.FormCustom,
-                // 源端 COALESCE(NULLIF(TRIM(t.form_path),''), d.form_path)：任务节点表单优先，回退流程定义表单
-                FormPath = t.FormPath ?? d.FormPath,
+                // 任务节点表单优先，缺省/空串回退流程定义表单（两字段判空口径保持一致）
+                FormPath = string.IsNullOrEmpty(t.FormPath) ? d.FormPath : t.FormPath,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 FlowStatus = i.FlowStatus,
@@ -250,8 +250,9 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
                 Ext = a.Ext,
                 CreateBy = i.CreateBy,
                 Category = d.Category,
-                FormCustom = a.FormCustom,
-                FormPath = a.FormPath,
+                // 与待办/详情同口径：历史任务未落表单字段时回退流程定义，避免「已办」打开后业务表单不渲染
+                FormCustom = string.IsNullOrEmpty(a.FormCustom) ? d.FormCustom : a.FormCustom,
+                FormPath = string.IsNullOrEmpty(a.FormPath) ? d.FormPath : a.FormPath,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 BusinessCode = biz.BusinessCode,
@@ -355,8 +356,9 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 NodeCode = b.NodeCode,
                 NodeName = b.NodeName,
                 NodeType = b.NodeType ?? 0,
-                FormCustom = b.FormCustom,
-                FormPath = b.FormPath,
+                // 抄送行同样回退定义级表单，保证「我的抄送」详情与待办/已办呈现一致
+                FormCustom = string.IsNullOrEmpty(b.FormCustom) ? d.FormCustom : b.FormCustom,
+                FormPath = string.IsNullOrEmpty(b.FormPath) ? d.FormPath : b.FormPath,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 FlowStatus = c.FlowStatus,
@@ -433,7 +435,7 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
                 NodeName = t.NodeName,
                 NodeType = t.NodeType,
                 FormCustom = string.IsNullOrEmpty(t.FormCustom) ? d.FormCustom : t.FormCustom,
-                FormPath = t.FormPath ?? d.FormPath,
+                FormPath = string.IsNullOrEmpty(t.FormPath) ? d.FormPath : t.FormPath,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 FlowStatus = i.FlowStatus,

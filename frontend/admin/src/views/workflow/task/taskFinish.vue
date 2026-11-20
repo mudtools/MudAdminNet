@@ -279,7 +279,8 @@ onMounted(async () => {
           </div>
         </div>
       </div>
-      <ApprovalPanel :task="currentTask" type="finish" />
+      <!-- 撤回(拿回)成功后必须重新拉列表：否则右侧详情仍停在已办行，用户以为未生效 -->
+      <ApprovalPanel :task="currentTask" type="finish" @reload="reload()" />
     </div>
   </Page>
 </template>

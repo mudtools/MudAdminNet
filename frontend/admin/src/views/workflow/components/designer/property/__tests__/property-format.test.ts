@@ -1,9 +1,12 @@
+import type { NodeEventFields } from '../property-format';
+
 import { describe, expect, it } from 'vitest';
 
 import {
   buildNodeRatio,
   buildSkipCondition,
   collaborativeWayFromRatio,
+  formatNodeEventLabel,
   initExtDefaults,
   joinListenerPath,
   joinListenerType,
@@ -240,5 +243,31 @@ describe('会签/表达式校验（与后端保存期拒绝规则一致）', () 
     expect(validateExpression('spel', '${x}')).not.toBeNull();
     expect(validateExpression('snel', '#{x > 1}')).toBeNull();
     expect(validateExpression('spel', '')).not.toBeNull();
+  });
+});
+
+describe('节点事件只读提示（两套设计器共用文案）', () => {
+  it('字段名必须是 DefJson 原样（eventType/eventName/attachedToNodeCode）', () => {
+    expect(
+      formatNodeEventLabel({
+        eventType: 'TIMER_BOUNDARY',
+        eventName: 'timeout',
+        attachedToNodeCode: 'manager',
+        interrupting: 'Y',
+      }),
+    ).toBe('TIMER_BOUNDARY，事件名 timeout，挂载于 manager，中断');
+  });
+
+  it('短键名不产生文案（防再次读错字段）', () => {
+    const legacy = { type: 'TIMER_START' } as unknown as NodeEventFields;
+    expect(formatNodeEventLabel(legacy)).toBe('');
+  });
+
+  it('无事件与缺省段落', () => {
+    expect(formatNodeEventLabel(undefined)).toBe('');
+    expect(formatNodeEventLabel({})).toBe('');
+    expect(formatNodeEventLabel({ eventType: 'MESSAGE_CATCH' })).toBe(
+      'MESSAGE_CATCH，非中断',
+    );
   });
 });

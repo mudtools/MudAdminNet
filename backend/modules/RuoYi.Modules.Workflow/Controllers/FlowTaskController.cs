@@ -93,11 +93,13 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>任务详情（GET /workflow/task/getTask/{taskId}）</summary>
     [HttpGet("getTask/{taskId:long}")]
+    [RequirePermission("workflow:task:list")]
     public async Task<R<FlowTaskVo?>> GetTask(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowTaskQuery(taskId), ct));
 
     /// <summary>任务办理人列表（GET /workflow/task/currentTaskAllUser/{taskId}）</summary>
     [HttpGet("currentTaskAllUser/{taskId:long}")]
+    [RequirePermission("workflow:task:list")]
     public async Task<R<IReadOnlyList<WorkflowTaskUserVo>>> CurrentTaskAllUser(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetCurrentTaskUsersQuery(taskId), ct));
 
@@ -124,6 +126,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>下一节点列表（POST /workflow/task/getNextNodeList；条件按变量试算）</summary>
     [HttpPost("getNextNodeList")]
+    [RequirePermission("workflow:task:list")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetNextNodeList([FromBody] FlowNextNodeBo body,
         CancellationToken ct)
     {
@@ -176,6 +179,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>可退回节点列表（GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}）</summary>
     [HttpGet("getBackTaskNode/{taskId:long}/{nowNodeCode}")]
+    [RequirePermission("workflow:task:list")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetBackTaskNode(long taskId, [FromRoute] string nowNodeCode,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetBackTaskNodesQuery(taskId, nowNodeCode), ct));

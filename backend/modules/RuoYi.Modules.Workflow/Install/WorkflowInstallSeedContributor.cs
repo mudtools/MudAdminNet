@@ -33,6 +33,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         1761400000000011633L, // 我的抄送
         1761400000000011638L, // 请假申请
         1761400000000011660L, // 待办任务修改（申请人提交自己的申请任务）
+        1761400000000011659L, // 流程实例撤销（申请人撤销自己的申请，引擎侧校验 CreateBy 归属）
         1761400000000011639L, // 请假查询
         1761400000000011640L, // 请假新增
         1761400000000011641L, // 请假修改
@@ -113,12 +114,11 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             // 待办任务（管理端）
             Button(1761400000000011660L, TaskWaitingMenuId, "待办任务修改", "workflow:task:edit", 1),
             Button(1761400000000011664L, TaskWaitingMenuId, "全部待办查看", "workflow:task:all", 2),
-            // 事件等待（运维）
+            // 事件等待（运维）：投递/扫描同样挂在运维菜单下，避免按钮挂在一级目录上导致授权树层级混乱
             Button(1761400000000011662L, 1761400000000011661L, "事件等待查询", "workflow:eventWait:query", 1),
             Button(1761400000000011663L, 1761400000000011661L, "事件手动触发", "workflow:eventWait:trigger", 2),
-            // 事件投递/定时扫描：内部复用由后端持有，不借用流程实例/任务权限
-            Button(1761400000000011665L, WorkflowDirId, "消息投递", "workflow:event:message", 1),
-            Button(1761400000000011666L, WorkflowDirId, "定时扫描", "workflow:event:scan", 2),
+            Button(1761400000000011665L, 1761400000000011661L, "消息投递", "workflow:event:message", 3),
+            Button(1761400000000011666L, 1761400000000011661L, "定时扫描", "workflow:event:scan", 4),
             // 请假申请
             Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1),
             Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),

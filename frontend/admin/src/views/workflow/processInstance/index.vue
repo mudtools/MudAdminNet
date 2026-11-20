@@ -111,7 +111,7 @@ const gridOptions = withDefaultVxeGridOptions<Recordable<any>>({
   rowConfig: {
     keyField: 'id',
   },
-  id: 'workflow-definition-index',
+  id: 'workflow-instance-index',
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',

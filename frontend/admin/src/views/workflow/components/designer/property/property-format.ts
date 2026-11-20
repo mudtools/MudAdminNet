@@ -230,6 +230,27 @@ export function hasNodeEvent(source?: null | Record<string, any>): boolean {
 }
 
 /**
+ * 事件只读提示文案（两套设计器共用）。
+ *
+ * 经典设计器与 MIMIC 面板都展示同一句话；共用此函数可避免"一处改了键名、另一处仍读短键名"
+ * 导致提示条静默失效（字段名必须与 {@link NODE_EVENT_FIELDS} 一致）。
+ */
+export function formatNodeEventLabel(event?: NodeEventFields | null): string {
+  if (!event?.eventType) {
+    return '';
+  }
+  const parts = [event.eventType];
+  if (event.eventName) {
+    parts.push(`事件名 ${event.eventName}`);
+  }
+  if (event.attachedToNodeCode) {
+    parts.push(`挂载于 ${event.attachedToNodeCode}`);
+  }
+  parts.push(event.interrupting === 'Y' ? '中断' : '非中断');
+  return parts.join('，');
+}
+
+/**
  * 保存兜底（ADR-09）：把「原始 DefJson 中存在、序列化结果缺失」的事件字段按 nodeCode 合并回去。
  *
  * 两套设计器各自的 parse/serialize 都可能有遗漏，这一层白名单合并是最后防线；
@@ -254,7 +275,9 @@ export function mergeNodeEvents<T extends { nodeList?: any[] }>(
   }
 
   for (const node of nextNodes) {
-    const source = node?.nodeCode ? byCode.get(String(node.nodeCode)) : undefined;
+    const source = node?.nodeCode
+      ? byCode.get(String(node.nodeCode))
+      : undefined;
     if (!source) {
       continue;
     }

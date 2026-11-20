@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Recordable } from '@/types';
-import type { VxeGridInstance, VxeGridListeners, VxeGridProps } from 'vxe-table';
+import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
 import { h, onMounted, ref, useTemplateRef } from 'vue';
 
@@ -68,6 +68,9 @@ function buildQuery() {
     statuses: statusFilter.value.length > 0 ? statusFilter.value.join(',') : undefined,
     eventTypes:
       eventTypeFilter.value.length > 0 ? eventTypeFilter.value.join(',') : undefined,
+    // 后端默认 timerOnly=true 只返回定时类；运维页要能看到消息类等待行（含 DEAD），
+    // 故显式关闭该默认，筛选交给事件类型多选。
+    timerOnly: false,
   };
 }
 
@@ -211,11 +214,9 @@ async function handleDetail(row: Recordable<any>) {
 }
 
 const canRevive = (row: Recordable<any>) => row.status === 'DEAD';
-const canTrigger = (row: Recordable<any>) => row.eventType === 'TIMER_START';
-
-const gridEvents: VxeGridListeners = {
-  // 行操作全部走按钮，保留监听器占位以便后续扩展
-};
+/** 后端 TryStartFromWaitAsync 支持启动类事件（定时启动/消息启动）手动补发 */
+const canTrigger = (row: Recordable<any>) =>
+  ['MESSAGE_START', 'TIMER_START'].includes(row.eventType);
 
 onMounted(loadSummary);
 </script>
@@ -241,7 +242,6 @@ onMounted(loadSummary);
           ref="tableRef"
           class="p-2 pt-0"
           v-bind="gridOptions"
-          v-on="gridEvents"
         >
           <template #toolbar-left>
             <Space>

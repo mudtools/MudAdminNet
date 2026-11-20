@@ -22,6 +22,7 @@ import HandlerSelectModal from '../../handler/handler-select-modal.vue';
 import ListenerRows from '../../property/listener-rows.vue';
 import NodeExtList from '../../property/node-ext-list.vue';
 import {
+  formatNodeEventLabel,
   initExtDefaults,
   joinListenerPath,
   joinListenerType,
@@ -231,21 +232,7 @@ function handleTimeoutBlur() {
 }
 
 /** 节点事件只读提示（W-04 / ADR-12）：设计器不提供事件编辑 UI，但保存不丢配置 */
-const nodeEventLabel = computed(() => {
-  const event = step.value?.event;
-  if (!event?.eventType) {
-    return '';
-  }
-  const parts = [event.eventType];
-  if (event.eventName) {
-    parts.push(`事件名 ${event.eventName}`);
-  }
-  if (event.attachedToNodeCode) {
-    parts.push(`挂载于 ${event.attachedToNodeCode}`);
-  }
-  parts.push(event.interrupting === 'Y' ? '中断' : '非中断');
-  return parts.join('，');
-});
+const nodeEventLabel = computed(() => formatNodeEventLabel(step.value?.event));
 
 let initialized = false;
 
