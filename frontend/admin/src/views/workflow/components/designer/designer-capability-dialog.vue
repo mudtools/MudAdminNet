@@ -77,8 +77,8 @@ const KIND_COLOR: Record<string, string> = {
 </script>
 
 <template>
-  <!-- 单根节点：views 下的模板由路由 <transition> 包裹，多根会触发 build/vite/plugins/check-transition 报错 -->
   <div class="inline-flex">
+    <!-- 单根节点：views 下的模板由路由 <transition> 包裹，多根会触发 build/vite/plugins/check-transition 报错 -->
     <Button size="small" type="text" @click="open = true">能力边界</Button>
     <Modal
       v-model:open="open"
