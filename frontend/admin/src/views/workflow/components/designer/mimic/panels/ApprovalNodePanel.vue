@@ -16,7 +16,16 @@ import {
   nodeExt,
 } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
-import { Button, Input, Modal, RadioGroup, Select, Tag } from 'antdv-next';
+import {
+  Button,
+  Input,
+  Modal,
+  RadioGroup,
+  Select,
+  TabPane,
+  Tabs,
+  Tag,
+} from 'antdv-next';
 
 import HandlerSelectModal from '../../handler/handler-select-modal.vue';
 import ListenerRows from '../../property/listener-rows.vue';
@@ -24,19 +33,29 @@ import NodeExtList from '../../property/node-ext-list.vue';
 import {
   formatNodeEventLabel,
   initExtDefaults,
+  isKnownPermissionCode,
   joinListenerPath,
   joinListenerType,
   parseListenerRows,
 } from '../../property/property-format';
+import PersonRuleMenu from '../components/PersonRuleMenu.vue';
 import {
   findApprovalStep,
   useFlowEditor,
 } from '../composables/use-flow-editor';
+import { firstFieldError } from '../model/issues';
+import { permissionFlagLabel } from '../model/summary';
+import FormPermissionPanel from './FormPermissionPanel.vue';
 
 defineOptions({ name: 'ApprovalNodePanel' });
 
+const emit = defineEmits<{ done: [] }>();
+
 const editor = useFlowEditor();
 const selection = editor.selection;
+const issues = editor.issues;
+
+const activeTab = ref('approver');
 
 const step = computed(() => {
   if (selection.value.type !== 'step') return null;
@@ -135,6 +154,7 @@ const rejectTo = computed({
 });
 
 const flagInput = ref('');
+const codeDraft = ref('');
 const listeners = ref<ListenerVo[]>([]);
 const rows = ref<ListenerRow[]>([]);
 const ext = ref<Record<string, any>>({});
@@ -153,6 +173,35 @@ const voteTypeOptions = [
 
 const flags = computed(() => step.value?.permissionFlag ?? []);
 const rejectOptions = computed(() => collectPreceding(stepId.value));
+const errors = computed(() =>
+  issues.value.filter(
+    (issue) => issue.level === 'error' && issue.stepId === stepId.value,
+  ),
+);
+const errorCount = computed(() => errors.value.length);
+const nameError = computed(() =>
+  firstFieldError(issues.value, stepId.value, 'name'),
+);
+const codeError = computed(() =>
+  firstFieldError(issues.value, stepId.value, 'code'),
+);
+const permissionError = computed(() =>
+  firstFieldError(issues.value, stepId.value, 'permissionFlag'),
+);
+const voteError = computed(() =>
+  firstFieldError(issues.value, stepId.value, 'vote'),
+);
+
+const knownExtList = computed(() =>
+  extList.value.filter((item) => item.code && isKnownPermissionCode(item.code)),
+);
+const unknownExtList = computed(() =>
+  extList.value.filter(
+    (item) => !item.code || !isKnownPermissionCode(item.code),
+  ),
+);
+
+const isTimeoutApproval = computed(() => Boolean(ext.value.timeout));
 
 function commitStep(mutator: (target: ApprovalStep) => void) {
   const id = stepId.value;
@@ -172,66 +221,138 @@ function addFlag() {
   const value = flagInput.value.trim();
   if (!value) return;
   commitStep((target) => {
-    target.permissionFlag.push(value);
+    if (!target.permissionFlag.includes(value)) {
+      target.permissionFlag.push(value);
+    }
   });
   flagInput.value = '';
 }
 
-function openSelect() {
+function addRuleFlag(flag: string) {
+  commitStep((target) => {
+    if (!target.permissionFlag.includes(flag)) {
+      target.permissionFlag.push(flag);
+    }
+  });
+}
+
+function openSelect(tab?: string) {
+  if (editor.openHandlerPicker) {
+    editor.openHandlerPicker(stepId.value, tab);
+    return;
+  }
   selectModalApi.setData({
     selected: flags.value.map((flag) => ({
       handlerName: editor.nameMap.value[flag] ?? flag,
       storageId: flag,
     })),
+    tab,
   });
   selectModalApi.open();
 }
 
 function handleUserSelect(selected: HandlerAuthVo[]) {
-  const values = selected
-    .map((row) => row.storageId)
-    .filter((value): value is string => Boolean(value));
+  const values = [
+    ...new Set(
+      selected
+        .map((row) => row.storageId)
+        .filter((value): value is string => Boolean(value)),
+    ),
+  ];
   commitStep((target) => {
     target.permissionFlag = values;
   });
 }
 
-function handleCodeBlur(event: Event) {
-  const value = (event.target as HTMLInputElement).value.trim();
+function handleCodeBlur() {
   const current = step.value?.id ?? '';
-  if (!value || value === current) return;
-  editor.renameCode(current, value);
+  const value = codeDraft.value.trim();
+  if (!value || value === current) {
+    codeDraft.value = current;
+    return;
+  }
+  Modal.confirm({
+    title: '修改节点编码',
+    content:
+      '节点编码用于事件与跳转关联；修改后已配置的事件可能不再匹配。确认修改？',
+    okText: '修改',
+    cancelText: '取消',
+    onOk: () => editor.renameCode(current, value),
+    onCancel: () => {
+      codeDraft.value = current;
+    },
+  });
 }
 
 function handleRemove() {
   if (!step.value) return;
-  editor.remove(step.value.id);
+  Modal.confirm({
+    title: '删除审批节点',
+    content: `确认删除「${step.value.name || '未命名节点'}」？删除后可通过撤销恢复。`,
+    okText: '删除',
+    okType: 'danger',
+    cancelText: '取消',
+    onOk: () => editor.remove(step.value!.id),
+  });
 }
 
-// ADR-05：开启超时自动审批前二次确认（ext.timeout = ISO-8601 时长）
 let lastTimeout = '';
-function handleTimeoutBlur() {
-  const value = String(ext.value.timeout ?? '');
-  if (editor.disabled || !value || value === lastTimeout) {
-    lastTimeout = value;
+
+function handleApprovalType(value: 'manual' | 'timeout') {
+  if (editor.disabled) return;
+  if (value === 'manual') {
+    if (!ext.value.timeout) return;
+    Modal.confirm({
+      title: '关闭超时自动通过',
+      content: '关闭后该节点需人工办理，确认关闭？',
+      okText: '关闭',
+      cancelText: '取消',
+      onOk: () => {
+        delete ext.value.timeout;
+        lastTimeout = '';
+      },
+    });
     return;
   }
-  const previous = lastTimeout;
   Modal.confirm({
     title: '开启超时自动审批',
-    content: `到达设定时长（${value}）后，系统将以 AUTO_PASS 自动通过该节点并沿审批通过跳转继续流转，无需人工办理。确认开启？`,
+    content:
+      '到达设定时长后，系统将以 AUTO_PASS 自动通过该节点并沿审批通过继续流转，无需人工办理。确认开启？',
     okText: '确认开启',
+    cancelText: '取消',
+    onOk: () => {
+      if (!ext.value.timeout) ext.value.timeout = 'PT12H';
+      lastTimeout = String(ext.value.timeout ?? '');
+    },
+  });
+}
+
+function handleTimeoutBlur() {
+  const value = String(ext.value.timeout ?? '');
+  if (editor.disabled) return;
+  if (!value) {
+    delete ext.value.timeout;
+    lastTimeout = '';
+    return;
+  }
+  if (value === lastTimeout) return;
+  const previous = lastTimeout;
+  Modal.confirm({
+    title: '调整超时自动审批',
+    content: `到达设定时长（${value}）后，系统将以 AUTO_PASS 自动通过该节点。确认修改？`,
+    okText: '确认',
     cancelText: '取消',
     onOk: () => {
       lastTimeout = value;
     },
     onCancel: () => {
-      ext.value.timeout = previous;
+      if (previous) ext.value.timeout = previous;
+      else delete ext.value.timeout;
     },
   });
 }
 
-/** 节点事件只读提示（W-04 / ADR-12）：设计器不提供事件编辑 UI，但保存不丢配置 */
+/** 节点事件只读提示（W-04 / ADR-12）：保存不丢配置 */
 const nodeEventLabel = computed(() => formatNodeEventLabel(step.value?.event));
 
 let initialized = false;
@@ -270,12 +391,15 @@ watch(
   { deep: true },
 );
 
-onMounted(async () => {
+async function syncStep(resetTab = false) {
   const current = step.value;
   if (!current) return;
+  initialized = false;
+  if (resetTab) activeTab.value = 'approver';
+  codeDraft.value = current.id;
   rows.value = parseListenerRows(current.listenerType, current.listenerPath);
   if (rows.value.length === 0) rows.value = [{}];
-  ext.value = { ...(current.ext ?? {}) };
+  ext.value = initExtDefaults({ ...(current.ext ?? {}) }, extList.value);
   lastTimeout = String(ext.value.timeout ?? '');
 
   // 已选办理人名称回显（父级 nameMap 可能尚未刷新）
@@ -295,7 +419,15 @@ onMounted(async () => {
       // 回显失败不影响编辑
     }
   }
+  await nextTick();
+  initialized = true;
+}
 
+watch(stepId, () => {
+  void syncStep(true);
+});
+
+onMounted(async () => {
   try {
     listeners.value = await listenerList();
   } catch {
@@ -307,11 +439,7 @@ onMounted(async () => {
   } catch {
     extList.value = [];
   }
-  // 下拉/多选类扩展项未赋值时按默认勾选回填（口径见 property-format 的 initExtDefaults），
-  // 否则新建节点保存的 ext 为空，运行期要靠后端兜底才不至于只剩「通过」。
-  ext.value = initExtDefaults(ext.value, extList.value);
-  await nextTick();
-  initialized = true;
+  await syncStep(true);
 });
 
 function collectPreceding(
@@ -350,144 +478,227 @@ function collectPreceding(
 </script>
 
 <template>
-  <div v-if="step" class="flex flex-col gap-4">
-    <h3 class="text-sm font-semibold">审批节点</h3>
-
-    <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">节点名称</span>
-      <Input v-model:value="name" :disabled="editor.disabled" />
-    </div>
-    <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">节点编码</span>
+  <div v-if="step" class="flex h-full min-h-0 flex-col">
+    <div class="flex shrink-0 items-center gap-2">
       <Input
-        :value="step.id"
+        v-model:value="name"
+        size="small"
+        class="!font-medium"
         :disabled="editor.disabled"
-        @blur="handleCodeBlur"
+        :status="nameError ? 'error' : undefined"
+        placeholder="节点名称"
       />
+      <Tag v-if="errorCount > 0" color="red" class="!m-0 shrink-0">
+        {{ errorCount }} 个问题
+      </Tag>
     </div>
+    <span v-if="nameError" class="text-xs text-red-500">{{ nameError }}</span>
 
-    <div class="flex flex-col gap-2">
-      <span class="text-muted-foreground text-xs">审批人</span>
-      <div class="flex flex-wrap items-center gap-1">
-        <Tag
-          v-for="(flag, index) in flags"
-          :key="`${flag}-${index}`"
-          :closable="!editor.disabled"
-          @close="removeFlag(index)"
-        >
-          {{ editor.nameMap.value[flag] ?? flag }}
-        </Tag>
-        <span v-if="flags.length === 0" class="text-muted-foreground text-xs">
-          未设置审批人
-        </span>
-      </div>
-      <div v-if="!editor.disabled" class="flex gap-2">
-        <Input
-          v-model:value="flagInput"
-          size="small"
-          placeholder="如 role:2 / dept:3 / ${initiator}"
-          @press-enter="addFlag"
-        />
-        <Button size="small" @click="addFlag">添加</Button>
-        <Button size="small" type="primary" @click="openSelect">
-          选择办理人
-        </Button>
-      </div>
-    </div>
+    <Tabs
+      v-model:active-key="activeTab"
+      size="small"
+      class="mt-2 min-h-0 flex-1 overflow-y-auto"
+    >
+      <TabPane key="approver" tab="设置审批人">
+        <div class="flex flex-col gap-4 pt-1">
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">审批类型</span>
+            <RadioGroup
+              :value="isTimeoutApproval ? 'timeout' : 'manual'"
+              option-type="button"
+              button-style="solid"
+              :disabled="editor.disabled"
+              :options="[
+                { label: '人工审批', value: 'manual' },
+                { label: '超时自动通过', value: 'timeout' },
+              ]"
+              @update:value="(value: any) => handleApprovalType(value)"
+            />
+            <Input
+              v-if="isTimeoutApproval"
+              v-model:value="ext.timeout"
+              size="small"
+              :disabled="editor.disabled"
+              placeholder="ISO-8601 时长，如 PT12H / P1D"
+              @blur="handleTimeoutBlur"
+            />
+          </div>
 
-    <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">多人审批</span>
-      <RadioGroup
-        v-model:value="collaborativeWay"
-        :disabled="editor.disabled"
-        option-type="button"
-        button-style="solid"
-        :options="[
-          { label: '或签', value: 'or' },
-          { label: '会签', value: 'countersign' },
-          { label: '票签', value: 'vote' },
-        ]"
-      />
-    </div>
+          <div class="flex flex-col gap-2">
+            <span class="text-muted-foreground text-xs">审批人</span>
+            <PersonRuleMenu
+              :disabled="editor.disabled"
+              :selected="flags"
+              @add="addRuleFlag"
+              @pick="openSelect"
+            />
+            <div class="flex flex-wrap items-center gap-1">
+              <Tag
+                v-for="(flag, index) in flags"
+                :key="`${flag}-${index}`"
+                :closable="!editor.disabled"
+                @close="removeFlag(index)"
+              >
+                {{ permissionFlagLabel(flag, editor.nameMap.value) }}
+              </Tag>
+              <span v-if="flags.length === 0" class="text-xs text-red-500">
+                请至少设置一名审批人
+              </span>
+            </div>
+            <div v-if="!editor.disabled" class="flex gap-2">
+              <Button size="small" type="primary" @click="openSelect()">
+                添加审批人
+              </Button>
+            </div>
+            <span v-if="permissionError" class="text-xs text-red-500">
+              {{ permissionError }}
+            </span>
+          </div>
 
-    <div v-if="collaborativeWay === 'vote'" class="flex flex-col gap-2">
-      <span class="text-muted-foreground text-xs">票签策略</span>
-      <Select
-        v-model:value="voteType"
-        :options="voteTypeOptions"
-        :disabled="editor.disabled"
-      />
-      <Input
-        v-model:value="voteValue"
-        :disabled="editor.disabled"
-        :placeholder="
-          voteType === 'ratio'
-            ? '通过率 0.001-100'
-            : voteType === 'expression'
-              ? '如 spel@@#{#pass > 1}'
-              : '正整数'
-        "
-      />
-    </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">多人审批</span>
+            <RadioGroup
+              v-model:value="collaborativeWay"
+              :disabled="editor.disabled"
+              option-type="button"
+              button-style="solid"
+              :options="[
+                { label: '或签', value: 'or' },
+                { label: '会签', value: 'countersign' },
+                { label: '票签', value: 'vote' },
+              ]"
+            />
+          </div>
 
-    <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">驳回至</span>
-      <Select
-        v-model:value="rejectTo"
-        :options="rejectOptions"
-        :disabled="editor.disabled"
-        allow-clear
-        placeholder="默认为发起人"
-      />
-    </div>
+          <div v-if="collaborativeWay === 'vote'" class="flex flex-col gap-2">
+            <span class="text-muted-foreground text-xs">票签策略</span>
+            <Select
+              v-model:value="voteType"
+              :options="voteTypeOptions"
+              :disabled="editor.disabled"
+            />
+            <Input
+              v-model:value="voteValue"
+              :disabled="editor.disabled"
+              :status="voteError ? 'error' : undefined"
+              :placeholder="
+                voteType === 'ratio'
+                  ? '通过率 0.001-100'
+                  : voteType === 'expression'
+                    ? '如 spel@@#{#pass > 1}'
+                    : '正整数'
+              "
+            />
+            <span v-if="voteError" class="text-xs text-red-500">
+              {{ voteError }}
+            </span>
+          </div>
 
-    <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">审批表单路径</span>
-      <Input
-        v-model:value="formPath"
-        :disabled="editor.disabled"
-        placeholder="留空则使用流程表单"
-      />
-    </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">驳回至</span>
+            <Select
+              v-model:value="rejectTo"
+              :options="rejectOptions"
+              :disabled="editor.disabled"
+              allow-clear
+              placeholder="默认为发起人"
+            />
+          </div>
+        </div>
+      </TabPane>
+
+      <TabPane key="permission" tab="表单操作权限">
+        <div class="pt-1">
+          <FormPermissionPanel
+            :items="knownExtList"
+            :model-value="ext"
+            :disabled="editor.disabled"
+            @update:model-value="(value: Record<string, any>) => (ext = value)"
+          />
+        </div>
+      </TabPane>
+
+      <TabPane key="advanced" tab="高级设置">
+        <div class="flex flex-col gap-4 pt-1">
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">节点编码</span>
+            <Input
+              v-model:value="codeDraft"
+              :disabled="editor.disabled"
+              :status="codeError ? 'error' : undefined"
+              @blur="handleCodeBlur"
+            />
+            <span v-if="codeError" class="text-xs text-red-500">
+              {{ codeError }}
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">审批表单路径</span>
+            <Input
+              v-model:value="formPath"
+              :disabled="editor.disabled"
+              placeholder="留空则使用流程表单"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">自定义权限标识</span>
+            <div class="flex gap-2">
+              <Input
+                v-model:value="flagInput"
+                size="small"
+                :disabled="editor.disabled"
+                placeholder="如 role:2 / dept:3 / ${initiator}"
+                @press-enter="addFlag"
+              />
+              <Button size="small" :disabled="editor.disabled" @click="addFlag">
+                添加
+              </Button>
+            </div>
+            <span class="text-muted-foreground text-xs">
+              支持用户 id、role:、dept:、post:、${initiator} 与 SpEL 表达式。
+            </span>
+          </div>
+
+          <div
+            v-if="nodeEventLabel"
+            class="rounded border border-dashed px-2 py-1 text-xs opacity-70"
+          >
+            本节点已配置事件：{{ nodeEventLabel }}。事件配置需在流程 JSON
+            中维护，设计器暂不提供编辑（保存不会丢弃该配置）。
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <span class="text-muted-foreground text-xs">监听器</span>
+            <ListenerRows
+              :rows="rows"
+              :disabled="editor.disabled"
+              :listeners="listeners"
+            />
+          </div>
+
+          <div v-if="unknownExtList.length > 0" class="flex flex-col gap-2">
+            <span class="text-muted-foreground text-xs">其他扩展属性</span>
+            <NodeExtList
+              v-model="ext"
+              :form-list="unknownExtList"
+              :disabled="editor.disabled"
+            />
+          </div>
+        </div>
+      </TabPane>
+    </Tabs>
 
     <div
-      v-if="nodeEventLabel"
-      class="rounded border border-dashed px-2 py-1 text-xs opacity-70"
+      class="bg-card sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-2 border-t pt-3"
     >
-      本节点已配置事件：{{ nodeEventLabel }}。事件配置需在流程 JSON 中维护，设计器暂不提供编辑（保存不会丢弃该配置）。
+      <Button v-if="!editor.disabled" danger @click="handleRemove">
+        删除节点
+      </Button>
+      <span v-else />
+      <Button type="primary" @click="emit('done')">完成</Button>
     </div>
-
-    <div class="flex flex-col gap-2">
-      <span class="text-muted-foreground text-xs">监听器</span>
-      <ListenerRows
-        :rows="rows"
-        :disabled="editor.disabled"
-        :listeners="listeners"
-      />
-    </div>
-
-    <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">超时自动审批</span>
-      <Input
-        v-model:value="ext.timeout"
-        :disabled="editor.disabled"
-        placeholder="ISO-8601 时长，如 PT12H / P1D"
-        @blur="handleTimeoutBlur"
-      />
-    </div>
-
-    <div v-if="extList.length > 0" class="flex flex-col gap-2">
-      <span class="text-muted-foreground text-xs">节点扩展属性</span>
-      <NodeExtList
-        v-model="ext"
-        :form-list="extList"
-        :disabled="editor.disabled"
-      />
-    </div>
-
-    <Button v-if="!editor.disabled" danger block @click="handleRemove">
-      删除节点
-    </Button>
 
     <SelectModal @finish="handleUserSelect" />
   </div>

@@ -25,6 +25,7 @@ function createContext(steps: FlowStep[]) {
     document,
     duplicate: vi.fn(),
     errors: computed(() => new Map<string, string[]>()),
+    issues: computed(() => []),
     insert: vi.fn(),
     move: vi.fn(),
     moveBranch: vi.fn(),
@@ -117,7 +118,9 @@ describe('StepList', () => {
       props: { parentId: 'root', steps: [] },
       global: { provide: { [FLOW_EDITOR_KEY]: context } },
     });
-    expect(wrapper.find('[aria-label="插入节点"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="在流程开头插入节点"]').exists()).toBe(
+      true,
+    );
     wrapper.unmount();
   });
 });
@@ -131,7 +134,7 @@ describe('InsertLine', () => {
       global: { provide: { [FLOW_EDITOR_KEY]: context } },
     });
 
-    await wrapper.find('[aria-label="插入节点"]').trigger('click');
+    await wrapper.find('[aria-label="在流程开头插入节点"]').trigger('click');
     await nextTick();
     await new Promise((resolve) => setTimeout(resolve, 100));
 

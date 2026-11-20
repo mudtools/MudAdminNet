@@ -382,3 +382,41 @@ export function skipConditionPlaceholder(type?: string): string {
     }
   }
 }
+
+/**
+ * 已知按钮权限扩展项的业务文案。
+ *
+ * node-ext 的 code 由后端下发；未识别的 code 不在表中，由 NodeExtList 兜底展示，
+ * 避免把未知配置吞掉。
+ */
+export const BUTTON_PERMISSION_LABELS: Record<string, string> = {
+  addSign: '加签',
+  assign: '指派',
+  back: '退回',
+  cancel: '撤销',
+  comment: '评论',
+  copy: '抄送',
+  delegate: '委托',
+  pass: '通过',
+  reduceSign: '减签',
+  reject: '驳回',
+  rollback: '回滚',
+  save: '保存',
+  sign: '签收',
+  submit: '提交',
+  takeBack: '拿回',
+  terminate: '终止',
+  transfer: '转办',
+  urge: '催办',
+};
+
+/** 按钮权限业务文案；未知 code 回退为原值 */
+export function permissionCodeLabel(code?: string): string {
+  if (!code) return '';
+  return BUTTON_PERMISSION_LABELS[code] ?? code;
+}
+
+/** 是否为已识别的按钮权限扩展项 */
+export function isKnownPermissionCode(code?: string): boolean {
+  return Boolean(code && code in BUTTON_PERMISSION_LABELS);
+}

@@ -23,10 +23,20 @@ const props = withDefaults(
     expanded?: boolean;
     nameMap?: Record<string, string>;
     runtime?: NodeRuntime;
+    selectable?: boolean;
+    selected?: boolean;
     step: ApprovalStep;
   }>(),
-  { expanded: true, nameMap: () => ({}), runtime: undefined },
+  {
+    expanded: true,
+    nameMap: () => ({}),
+    runtime: undefined,
+    selectable: false,
+    selected: false,
+  },
 );
+
+const emit = defineEmits<{ select: [step: ApprovalStep] }>();
 
 const summary = computed(() => approvalStepSummary(props.step, props.nameMap));
 
@@ -76,7 +86,18 @@ watch(
 </script>
 
 <template>
-  <div class="bg-card border-border rounded-lg border px-3 py-2">
+  <div
+    class="bg-card border-border rounded-lg border px-3 py-2 transition-shadow"
+    :class="[
+      selectable ? 'hover:border-primary cursor-pointer' : '',
+      selected ? 'border-primary ring-primary/30 ring-2' : '',
+      status === 1 && !selected ? 'ring-2 ring-amber-300' : '',
+    ]"
+    :role="selectable ? 'button' : undefined"
+    :tabindex="selectable ? 0 : undefined"
+    @click="selectable && emit('select', step)"
+    @keydown.enter="selectable && emit('select', step)"
+  >
     <div class="flex items-center gap-2">
       <span
         class="bg-primary/10 text-primary flex size-7 items-center justify-center rounded-full"

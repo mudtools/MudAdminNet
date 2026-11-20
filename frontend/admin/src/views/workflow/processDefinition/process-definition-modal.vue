@@ -20,7 +20,7 @@ import { addFullName, cloneDeep, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { Form, FormItem } from 'antdv-next';
 
-const emit = defineEmits<{ reload: [type: 'add' | 'update'] }>();
+const emit = defineEmits<{ reload: [type: 'add' | 'update', id?: string] }>();
 
 const isUpdate = ref(false);
 const title = computed(() => {
@@ -110,8 +110,8 @@ async function handleConfirm() {
       await workflowDefinitionUpdate(data);
       emit('reload', 'update');
     } else {
-      await workflowDefinitionAdd(data);
-      emit('reload', 'add');
+      const id = await workflowDefinitionAdd(data);
+      emit('reload', 'add', id ? String(id) : undefined);
     }
     resetInitialized();
     modalApi.close();

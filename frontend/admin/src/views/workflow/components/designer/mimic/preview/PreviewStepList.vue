@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PreviewRuntime } from '../composables/use-preview-model';
-import type { FlowStep } from '../model/types';
+import type { ApprovalStep, FlowStep } from '../model/types';
 
 import PreviewApprovalCard from './PreviewApprovalCard.vue';
 import PreviewBranchBlock from './PreviewBranchBlock.vue';
@@ -12,10 +12,20 @@ withDefaults(
     expanded?: boolean;
     nameMap?: Record<string, string>;
     runtime?: PreviewRuntime;
+    selectable?: boolean;
+    selectedId?: null | string;
     steps: FlowStep[];
   }>(),
-  { expanded: true, nameMap: () => ({}), runtime: undefined },
+  {
+    expanded: true,
+    nameMap: () => ({}),
+    runtime: undefined,
+    selectable: false,
+    selectedId: null,
+  },
 );
+
+const emit = defineEmits<{ select: [step: ApprovalStep] }>();
 </script>
 
 <template>
@@ -26,7 +36,10 @@ withDefaults(
           :expanded="expanded"
           :name-map="nameMap"
           :runtime="runtime?.nodes.get(step.id)"
+          :selectable="selectable"
+          :selected="selectedId === step.id"
           :step="step"
+          @select="(target: ApprovalStep) => emit('select', target)"
         />
       </template>
       <PreviewBranchBlock
@@ -40,7 +53,10 @@ withDefaults(
             :expanded="expanded"
             :name-map="nameMap"
             :runtime="runtime"
+            :selectable="selectable"
+            :selected-id="selectedId"
             :steps="branch.steps"
+            @select="(target: ApprovalStep) => emit('select', target)"
           />
         </template>
       </PreviewBranchBlock>

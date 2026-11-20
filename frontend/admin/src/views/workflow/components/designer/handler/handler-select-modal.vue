@@ -182,8 +182,9 @@ const rowSelection = computed<TableProps['rowSelection']>(() => ({
 const treeFieldNames = { key: 'id', title: 'name', children: 'children' };
 
 async function handleOpened() {
-  const { selected = [] } = (modalApi.getData() ?? {}) as {
+  const { selected = [], tab } = (modalApi.getData() ?? {}) as {
     selected?: HandlerAuthVo[];
+    tab?: string;
   };
   selectedMap.value = new Map(
     selected.filter((row) => row.storageId).map((row) => [row.storageId!, row]),
@@ -196,7 +197,10 @@ async function handleOpened() {
   if (tabsList.value.length === 0) {
     const types = await handlerType();
     tabsList.value = types ?? [];
-    tabsValue.value = tabsList.value[0] ?? '';
+    tabsValue.value =
+      tab && tabsList.value.includes(tab) ? tab : (tabsList.value[0] ?? '');
+  } else if (tab && tabsList.value.includes(tab)) {
+    tabsValue.value = tab;
   }
   await getList();
 }

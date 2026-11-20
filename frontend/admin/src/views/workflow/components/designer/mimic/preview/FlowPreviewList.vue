@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PreviewRuntime } from '../composables/use-preview-model';
-import type { FlowDocument, FlowStep } from '../model/types';
+import type { ApprovalStep, FlowDocument, FlowStep } from '../model/types';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -17,12 +17,24 @@ defineOptions({ name: 'FlowPreviewList' });
 const props = withDefaults(
   defineProps<{
     document: FlowDocument;
+    fill?: boolean;
     runtime?: PreviewRuntime;
+    selectable?: boolean;
+    selectedId?: null | string;
     statusText?: string;
     title?: string;
   }>(),
-  { runtime: undefined, statusText: '', title: '' },
+  {
+    runtime: undefined,
+    statusText: '',
+    title: '',
+    selectable: false,
+    selectedId: null,
+    fill: false,
+  },
 );
+
+const emit = defineEmits<{ select: [step: ApprovalStep] }>();
 
 const expanded = ref(true);
 
@@ -106,7 +118,10 @@ const statusLabel = computed(() => {
       </Button>
     </div>
 
-    <div class="max-h-[70vh] overflow-y-auto pr-1">
+    <div
+      class="overflow-y-auto pr-1"
+      :class="fill ? 'min-h-0 flex-1' : 'max-h-[70vh]'"
+    >
       <div
         class="bg-card flex items-center gap-2 rounded-lg border border-emerald-200 px-3 py-2"
       >
@@ -127,7 +142,10 @@ const statusLabel = computed(() => {
         :expanded="expanded"
         :name-map="nameMap"
         :runtime="runtime"
+        :selectable="selectable"
+        :selected-id="selectedId"
         :steps="document.steps"
+        @select="(step: ApprovalStep) => emit('select', step)"
       />
       <div
         class="bg-muted/40 text-muted-foreground flex items-center justify-center gap-1 rounded-lg border border-dashed py-2 text-xs"

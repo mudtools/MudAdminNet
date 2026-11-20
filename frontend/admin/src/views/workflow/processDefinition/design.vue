@@ -1,22 +1,17 @@
 <script setup lang="ts">
 import type { DefJson, TreeVo } from '@/api/workflow/designer/model';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { workflowDefinitionInfo } from '@/api/workflow/definition';
+import {
+  workflowDefinitionAdd,
+  workflowDefinitionInfo,
+} from '@/api/workflow/definition';
 import { queryDef, queryDefById } from '@/api/workflow/designer';
 import { useTabs } from '@/hooks';
 import { ArrowLeftOutlined } from '@antdv-next/icons';
-import {
-  Alert,
-  Button,
-  Input,
-  Modal,
-  Spin,
-  Tag,
-  TreeSelect,
-} from 'antdv-next';
+import { Alert, Button, Input, Modal, Spin, Tag, TreeSelect } from 'antdv-next';
 
 import MimicDesigner from '../components/designer/mimic/MimicDesigner.vue';
 import {
@@ -31,7 +26,9 @@ const route = useRoute();
 const router = useRouter();
 const { closeCurrentTab } = useTabs();
 
-const definitionId = (route.query.definitionId as string) || null;
+const definitionId = ref<null | string>(
+  (route.query.definitionId as string) || null,
+);
 
 const loading = ref(true);
 const loadError = ref('');
@@ -49,7 +46,7 @@ const newForm = reactive({
 
 const previewMode = computed(
   () =>
-    Boolean(definitionId) &&
+    Boolean(definitionId.value) &&
     def.value?.isPublish !== undefined &&
     def.value.isPublish !== 0,
 );
@@ -89,20 +86,41 @@ async function handleClose() {
   await closeCurrentTab();
 }
 
-// 新建流程首次保存后后端才返回 id，同步到路由，刷新时仍能回到该定义
-const appliedDefinitionId = ref<null | string>(definitionId);
+// 新建/复制流程后切换到新的定义 id，MimicDesigner 通过 key 重新挂载
 function handleSaved(payload: { id: null | string }) {
-  if (!payload.id || payload.id === appliedDefinitionId.value) return;
-  appliedDefinitionId.value = payload.id;
+  if (!payload.id || payload.id === definitionId.value) return;
+  definitionId.value = payload.id;
   router.replace({ query: { ...route.query, definitionId: payload.id } });
 }
 
-function handleCreate() {
+async function handleCreate() {
   if (!newForm.flowName.trim() || !newForm.flowCode.trim()) {
     window.message.warning('请填写流程名称与编码');
     return;
   }
-  newVisible.value = false;
+  try {
+    const id = await workflowDefinitionAdd({
+      category: newForm.category,
+      flowCode: newForm.flowCode,
+      flowName: newForm.flowName,
+      formPath: newForm.formPath,
+    });
+    newVisible.value = false;
+    if (id) {
+      definitionId.value = String(id);
+      def.value = null;
+      router.replace({
+        query: { ...route.query, definitionId: String(id) },
+      });
+      return;
+    }
+    window.message.warning('流程已创建，请返回列表打开未发布流程进入设计器');
+    handleClose();
+  } catch (error) {
+    window.message.error(
+      (error as { message?: string })?.message ?? '创建流程失败',
+    );
+  }
 }
 
 function handleCancelCreate() {
@@ -110,23 +128,23 @@ function handleCancelCreate() {
   handleClose();
 }
 
-onMounted(async () => {
+async function loadDefinition() {
+  loading.value = true;
+  loadError.value = '';
   try {
-    const data = definitionId
-      ? await queryDefById(definitionId)
-      : await queryDef();
-    if (data && definitionId && data.isPublish === undefined) {
-      const info = await workflowDefinitionInfo(definitionId);
+    const id = definitionId.value;
+    const data = id ? await queryDefById(id) : await queryDef();
+    if (data && id && data.isPublish === undefined) {
+      const info = await workflowDefinitionInfo(id);
       data.isPublish = info.isPublish;
     }
     def.value = data ?? null;
     categoryList.value = data?.categoryList ?? [];
     formPathList.value = data?.formPathList ?? [];
-    if (!definitionId) {
+    if (!id) {
       newForm.flowName = '';
       newForm.flowCode = '';
       newVisible.value = true;
-      return;
     }
   } catch (error) {
     loadError.value =
@@ -134,7 +152,28 @@ onMounted(async () => {
   } finally {
     loading.value = false;
   }
-});
+}
+
+async function handleOpenVersion(id: string) {
+  if (!id || id === definitionId.value) return;
+  definitionId.value = id;
+  def.value = null;
+  await router.replace({ query: { ...route.query, definitionId: id } });
+  await loadDefinition();
+}
+
+watch(
+  () => route.query.definitionId,
+  (value) => {
+    const next = (value as string) || null;
+    if (!next || next === definitionId.value) return;
+    definitionId.value = next;
+    def.value = null;
+    void loadDefinition();
+  },
+);
+
+onMounted(loadDefinition);
 </script>
 
 <template>
@@ -202,7 +241,8 @@ onMounted(async () => {
                 />
                 <span class="text-muted-foreground text-xs">
                   表单库为空或在线表单未启用（S4），请直接填写业务页面路由路径；
-                  前端需在 views/workflow/register.ts 的 flowComponentsMap 中登记同名 key。
+                  前端需在 views/workflow/register.ts 的 flowComponentsMap
+                  中登记同名 key。
                 </span>
               </div>
             </div>
@@ -241,9 +281,11 @@ onMounted(async () => {
     </template>
     <MimicDesigner
       v-else
+      :key="definitionId || 'new'"
       :definition-id="definitionId"
       :initial="initialInfo"
       @close="handleClose"
+      @open-version="handleOpenVersion"
       @saved="handleSaved"
     />
   </div>

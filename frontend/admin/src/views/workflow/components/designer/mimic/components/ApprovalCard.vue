@@ -3,17 +3,16 @@ import type { ApprovalStep } from '../model/types';
 
 import { computed, nextTick, ref } from 'vue';
 
-import {
-  ArrowRightOutlined,
-  ExclamationCircleFilled,
-  HolderOutlined,
-  UserOutlined,
-} from '@antdv-next/icons';
-import { Input, Tooltip } from 'antdv-next';
+import { Input, Modal } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { approvalStepSummary } from '../model/summary';
+import {
+  approvalStepSummary,
+  collaborativeWayLabel,
+  permissionSummary,
+} from '../model/summary';
 import NodeActions from './NodeActions.vue';
+import NodeCardShell from './NodeCardShell.vue';
 
 defineOptions({ name: 'ApprovalCard' });
 
@@ -34,10 +33,21 @@ const selected = computed(
     editor.selection.value.type === 'step' &&
     editor.selection.value.id === props.step.id,
 );
+const flags = computed(() => (props.step.permissionFlag ?? []).filter(Boolean));
+const hasFlags = computed(() => flags.value.length > 0);
 const summary = computed(() =>
   approvalStepSummary(props.step, editor.nameMap.value),
 );
+const personSummary = computed(() =>
+  permissionSummary(flags.value, editor.nameMap.value),
+);
+const badge = computed(() =>
+  hasFlags.value
+    ? `${collaborativeWayLabel(props.step.collaborativeWay)} · ${flags.value.length} 人`
+    : '未配置',
+);
 const errors = computed(() => editor.errors.value.get(props.step.id) ?? []);
+const errorText = computed(() => errors.value.join('；'));
 
 function handleSelect() {
   editor.select({ type: 'step', id: props.step.id });
@@ -63,9 +73,31 @@ function cancelEdit() {
   editing.value = false;
 }
 
+function handleEmpty() {
+  if (editor.disabled) return;
+  editor.select({ type: 'step', id: props.step.id });
+  if (editor.openHandlerPicker) {
+    editor.openHandlerPicker(props.step.id);
+  } else {
+    editor.openPanel?.();
+  }
+}
+
+function handleRemove() {
+  if (editor.disabled) return;
+  Modal.confirm({
+    title: '删除审批节点',
+    content: `确认删除「${props.step.name || '未命名节点'}」？删除后可通过撤销恢复。`,
+    okText: '删除',
+    okType: 'danger',
+    cancelText: '取消',
+    onOk: () => editor.remove(props.step.id),
+  });
+}
+
 function handleAction(action: 'down' | 'duplicate' | 'remove' | 'up') {
   if (editor.disabled) return;
-  if (action === 'remove') editor.remove(props.step.id);
+  if (action === 'remove') handleRemove();
   else if (action === 'duplicate') editor.duplicate(props.step.id);
   else if (action === 'up')
     editor.move(props.parentId, props.index, props.index - 1);
@@ -74,62 +106,74 @@ function handleAction(action: 'down' | 'duplicate' | 'remove' | 'up') {
 </script>
 
 <template>
-  <div
-    class="bg-card group relative flex min-h-[64px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 transition-all duration-150"
-    :class="[
-      selected
-        ? 'border-primary ring-primary/20 ring-2'
-        : 'border-border hover:shadow-sm',
-    ]"
-    :data-step-id="step.id"
-    role="button"
-    tabindex="0"
-    @click="handleSelect"
-    @keydown.enter="handleSelect"
+  <NodeCardShell
+    tone="approval"
+    title="审批人"
+    :badge="badge"
+    :error="errorText"
+    :selected="selected"
+    :disabled="editor.disabled"
+    :data-id="step.id"
+    show-handle
+    removable
+    @remove="handleRemove"
+    @select="handleSelect"
   >
-    <span
-      class="drag-handle text-muted-foreground cursor-grab opacity-0 transition group-hover:opacity-60"
-      aria-hidden="true"
-    >
-      <HolderOutlined />
-    </span>
-    <span
-      class="text-primary bg-primary/10 flex size-8 shrink-0 items-center justify-center rounded-full"
-    >
-      <UserOutlined />
-    </span>
-    <div class="min-w-0 flex-1">
-      <div v-if="editing" @click.stop>
-        <Input
-          ref="inputRef"
-          v-model:value="draft"
-          size="small"
-          @blur="commitEdit"
-          @keydown.enter="commitEdit"
-          @keydown.esc="cancelEdit"
-        />
-      </div>
-      <div
-        v-else
-        class="truncate text-sm font-medium"
-        @dblclick.stop="startEdit"
+    <template #actions>
+      <NodeActions
+        :can-down="index < length - 1"
+        :can-up="index > 0"
+        :disabled="editor.disabled"
+        @duplicate="handleAction('duplicate')"
+        @down="handleAction('down')"
+        @remove="handleAction('remove')"
+        @up="handleAction('up')"
+      />
+    </template>
+    <div class="flex items-center gap-2">
+      <span
+        class="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-xs text-amber-600"
+        aria-hidden="true"
       >
-        {{ step.name || '未命名节点' }}
+        {{ index + 1 }}
+      </span>
+      <div class="min-w-0 flex-1">
+        <div v-if="editing" @click.stop>
+          <Input
+            ref="inputRef"
+            v-model:value="draft"
+            size="small"
+            @blur="commitEdit"
+            @keydown.enter="commitEdit"
+            @keydown.esc="cancelEdit"
+          />
+        </div>
+        <div
+          v-else
+          class="truncate text-sm font-medium"
+          @dblclick.stop="startEdit"
+        >
+          {{ step.name || '未命名节点' }}
+        </div>
+        <div v-if="hasFlags" class="text-muted-foreground truncate text-xs">
+          {{ personSummary }}
+        </div>
+        <button
+          v-else
+          type="button"
+          class="text-primary mt-0.5 inline-flex items-center gap-1 text-xs hover:underline disabled:cursor-default"
+          :disabled="editor.disabled"
+          @click.stop="handleEmpty"
+        >
+          {{ editor.disabled ? '未设置审批人' : '＋ 请选择审批人' }}
+        </button>
+        <div
+          v-if="hasFlags && step.collaborativeWay === 'vote'"
+          class="text-muted-foreground truncate text-xs"
+        >
+          {{ summary }}
+        </div>
       </div>
-      <div class="text-muted-foreground truncate text-xs">{{ summary }}</div>
     </div>
-    <Tooltip v-if="errors.length > 0" :title="errors.join('；')">
-      <ExclamationCircleFilled class="shrink-0 text-red-500" />
-    </Tooltip>
-    <NodeActions
-      :can-down="index < length - 1"
-      :can-up="index > 0"
-      :disabled="editor.disabled"
-      @duplicate="handleAction('duplicate')"
-      @down="handleAction('down')"
-      @remove="handleAction('remove')"
-      @up="handleAction('up')"
-    />
-    <ArrowRightOutlined class="text-muted-foreground shrink-0 text-xs" />
-  </div>
+  </NodeCardShell>
 </template>
