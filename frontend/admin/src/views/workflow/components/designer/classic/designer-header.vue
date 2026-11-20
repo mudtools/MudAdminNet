@@ -6,6 +6,8 @@ import {
 } from '@antdv-next/icons';
 import { Button, Tooltip } from 'antdv-next';
 
+import DesignerCapabilityDialog from '../designer-capability-dialog.vue';
+
 defineOptions({ name: 'DesignerHeader' });
 
 withDefaults(
@@ -58,7 +60,8 @@ const steps = [
         <span>{{ step.title }}</span>
       </div>
     </div>
-    <div class="flex flex-1 justify-end">
+    <div class="flex flex-1 items-center justify-end gap-2">
+      <DesignerCapabilityDialog />
       <Button v-if="!disabled" type="primary" @click="emit('save')">
         <template #icon><SaveOutlined /></template>
         保存

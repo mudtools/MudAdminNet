@@ -58,7 +58,10 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 NodeCode = t.NodeCode,
                 NodeName = t.NodeName,
                 NodeType = t.NodeType,
-                FormCustom = t.FormCustom,
+                // 与 FormPath 同口径回退：引擎按 ResolveFormId(node.FormCustom, node.FormPath,
+                // definition.FormCustom, definition.FormPath) 分流，读模型若只回退 FormPath 会让
+                // 「定义级 formCustom=Y、节点未单独设置」的流程返回 FormCustom=null + 数字表单 id，前端无法分流。
+                FormCustom = string.IsNullOrEmpty(t.FormCustom) ? d.FormCustom : t.FormCustom,
                 // 源端 COALESCE(NULLIF(TRIM(t.form_path),''), d.form_path)：任务节点表单优先，回退流程定义表单
                 FormPath = t.FormPath ?? d.FormPath,
                 FlowCode = d.FlowCode,
@@ -391,7 +394,10 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .FirstAsync(ct);
         var ext = WorkflowNodeEventConfig.ReadExt(node?.Ext);
-        vo.ButtonList = SplitList(ext.GetValueOrDefault("ButtonPermissionEnum"));
+        // 节点未配置按钮权限（ext 无该键或值为空）时回退设计器默认集：
+        // MIMIC 新建节点不会写 ext，若不兜底审批页只剩「通过」，与设计期预期不一致。
+        var configured = SplitList(ext.GetValueOrDefault(WorkflowConstants.EXT_BUTTON_PERMISSION));
+        vo.ButtonList = configured.Count > 0 ? configured : WorkflowConstants.DefaultButtonPermissions;
         vo.VarList = ParseKeyValues(ext.GetValueOrDefault("VariablesEnum"));
         vo.CopyList = [];
 
@@ -426,8 +432,8 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
                 NodeCode = t.NodeCode,
                 NodeName = t.NodeName,
                 NodeType = t.NodeType,
-                FormCustom = t.FormCustom,
-                FormPath = t.FormPath,
+                FormCustom = string.IsNullOrEmpty(t.FormCustom) ? d.FormCustom : t.FormCustom,
+                FormPath = t.FormPath ?? d.FormPath,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 FlowStatus = i.FlowStatus,

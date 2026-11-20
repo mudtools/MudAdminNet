@@ -4,6 +4,7 @@
  * 该模型是「结构化的顺序 + 分支树」，不包含画布坐标；
  * 序列化时才合成为后端 DefJson（start/between/gateway/end）。
  */
+import type { NodeEventFields } from '../../property/property-format';
 
 /** 多人审批方式 */
 export type CollaborativeWay = 'countersign' | 'or' | 'vote';
@@ -43,6 +44,11 @@ export interface ApprovalStep {
   listenerType?: string;
   listenerPath?: string;
   ext?: Record<string, unknown>;
+  /**
+   * 节点事件配置（定时/消息启动、定时/消息捕获、边界事件）。
+   * 设计器只透传不编辑（ADR-12）：一旦丢弃，已配置事件会在"打开保存一次"后永久丢失。
+   */
+  event?: NodeEventFields;
 }
 
 /** 分支节点（条件/并行/包含） */

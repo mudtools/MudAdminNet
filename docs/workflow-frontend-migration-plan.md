@@ -142,8 +142,9 @@ src/views/workflow/components/designer/
 ### 3.7 范围裁定：自定义表单（formCustom=Y）本期不迁
 
 - 本仓审批表单走 `formCustom=N` + `formPath` 业务组件（`flowComponentsMap`），链路已原生闭环。
-- form-create 自定义表单（`form-content`/`execute/*` 端点）依赖 `@form-create/designer`（element-plus 版），与 antdv-next 栈冲突。**本期设计器基础信息面板隐藏/禁用 formCustom=Y 选项**，仅保留业务表单路径选择（formPathList 树）。
-- 后端 `form-content`/`execute/*` 端点保留不动；自定义表单渲染若未来需要，另立方案。
+- **结论修订（2026-11-20）**：原判断"form-create 为 element-plus 栈、与 antdv-next 冲突"只对**官方可视化设计器**成立，对**渲染层不成立** —— `@form-create/antdv-next@3.3.6` 已存在（peer 仅 `vue ^3.5.12`），可直接跑在 antdv-next 上；冲突的是 `@form-create/designer@3.6.0`（`element-plus ^2.11.1` 写在 `dependencies`）。
+- 因此本期仍是"设计器禁用 `formCustom=Y`"，但理由改为"在线表单模块未立项"，而不是"技术栈不可调和"。**本期设计器基础信息/节点面板保留 `formCustom=Y` 的禁用态**，并保留业务表单路径选择（`formPathList` 树，当前为空时给出明确空态文案）。
+- 后端 `form-content`/`execute/*` 端点与前端 6 个 api 封装**保留不动**（属在线表单专用，当前无调用点属预期）。补齐方案见 `workflow-bugfix-and-enhancement-plan.md` §9（S4，需先过 POC 闸门）。
 
 ## 4. 契约红线与行为保真
 
@@ -291,7 +292,7 @@ P0~P6 全部完成。设计器（经典/仿钉钉双模式）与流程图预览�
 
 | 对象                                           | 配置                                                                                                                                         | 原因                                                                                   |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| flow_definition 900001（demo_leave）           | `form_path='/workflow/leaveEdit/index'`、`category=1762300000000000101`                                                                      | 原 NULL/'100' 导致审批面板无业务表单、分类空                                           |
+| flow_definition 900001（demo_leave）           | `form_path='/workflow/leave'`、`category=1762300000000000101`                                                                                | 原 NULL/'100' 导致审批面板无业务表单、分类空；取值须与 `views/workflow/register.ts` 的 `flowComponentsMap` key（业务页面真实路由）一致 |
 | manager 节点                                   | `permission_flag='role:1761300000000000001'`                                                                                                 | 原 `role:2` 无对应角色（角色为雪花 id）                                                |
 | manager 节点 ext                               | 按钮码 back,copy,file,termination,pop,trust,transfer,addSign,subSign + `node_ratio='100'`                                                    | 驱动全按钮族 E2E                                                                       |
 | sys_role_menu（test 角色 1761300000000000003） | 补 1761400000000011660（workflow:task:edit）+ 父 1761400000000011631；1761400000000011653（workflow:instance:query）+ 父 1761400000000011621 | 否则 completeTask / flowHisTaskList 返回「没有访问权限」；权限有登录缓存，补授后需重登 |

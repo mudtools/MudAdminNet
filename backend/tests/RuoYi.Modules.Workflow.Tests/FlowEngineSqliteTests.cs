@@ -703,7 +703,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         var applyVo = await handler.Handle(new GetFlowTaskQuery(applyTask.Id), default);
         Assert.True(applyVo!.ApplyNode);
-        Assert.Empty(applyVo.ButtonList!);
+        // apply 节点未配置 ext：按设计器默认集兜底（W-01），不再返回空按钮集
+        Assert.Equal(WorkflowConstants.DefaultButtonPermissions.ToArray(), applyVo.ButtonList!.ToArray());
 
         await engine.CompleteAsync(new FlowCompleteBo
         {

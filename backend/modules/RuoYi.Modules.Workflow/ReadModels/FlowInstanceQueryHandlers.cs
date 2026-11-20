@@ -96,7 +96,45 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
                 BusinessTitle = biz.BusinessTitle
             }, ct);
 
+        await FillCurrentTaskIdsAsync(fsql, rows, ct);
         return PageResult<FlowInstanceVo>.Build(rows, total);
+    }
+
+    /// <summary>
+    /// 批量回填当前待办任务 id（「我发起的」页催办需要 taskId，避免逐行 N+1）：
+    /// 只对运行态实例、按 instanceIds 一次 IN 查询 flow_task。
+    /// 已结束实例即便残留任务行也不回填（页面按 flowStatus 判定可催办）。
+    /// </summary>
+    private static async Task FillCurrentTaskIdsAsync(IFreeSql fsql, List<FlowInstanceVo> rows, CancellationToken ct)
+    {
+        var runningIds = rows
+            .Where(row => row.FlowStatus is not null && WorkflowStatus.Running.Contains(row.FlowStatus))
+            .Select(row => row.Id)
+            .ToArray();
+        if (runningIds.Length == 0)
+        {
+            return;
+        }
+
+        var tasks = await fsql.Select<FlowTask>()
+            .Where(t => runningIds.Contains(t.InstanceId)
+                        && t.NodeType == WorkflowNodeType.BETWEEN
+                        && t.FlowStatus == WorkflowTaskStatus.PENDING
+                        && (t.DelFlag == null || t.DelFlag != "1"))
+            .OrderBy(t => t.Id)
+            .ToListAsync(t => new { t.Id, t.InstanceId }, ct);
+        if (tasks.Count == 0)
+        {
+            return;
+        }
+
+        var byInstance = tasks
+            .GroupBy(task => task.InstanceId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<long>)group.Select(task => task.Id).ToList());
+        foreach (var row in rows)
+        {
+            row.CurrentTaskIds = byInstance.GetValueOrDefault(row.Id);
+        }
     }
 }
 

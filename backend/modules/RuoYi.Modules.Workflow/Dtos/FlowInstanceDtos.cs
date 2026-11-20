@@ -82,6 +82,9 @@ public class FlowInstanceVo
 
     /// <summary>业务标题</summary>
     public string? BusinessTitle { get; set; }
+
+    /// <summary>当前待办任务 id 集合（仅运行态实例有值；催办按此投递站内信）</summary>
+    public IReadOnlyList<long>? CurrentTaskIds { get; set; }
 }
 
 /// <summary>流程实例查询条件（对应源 FlowInstanceBo）</summary>

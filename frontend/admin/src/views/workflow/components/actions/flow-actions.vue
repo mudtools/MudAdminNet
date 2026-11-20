@@ -13,14 +13,17 @@ import {
   deleteByInstanceIds,
 } from '@/api/workflow/instance';
 import {
+  takeBack,
   taskOperation,
   terminationTask,
   updateAssignee,
+  urgeTask,
 } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { cn, getPopupContainer } from '@/utils';
 import {
   ArrowLeftOutlined,
+  BellOutlined,
   CheckOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
@@ -66,6 +69,13 @@ const showButtonOther = computed(() => {
 
 // 进行中 可以撤销
 const revocable = computed(() => props.task?.flowStatus === 'waiting');
+
+/** 「我发起的」可催办：实例审批中且后端回填了当前待办任务 id */
+const urgeable = computed(
+  () =>
+    props.task?.flowStatus === 'waiting' &&
+    (props.task.currentTaskIds?.length ?? 0) > 0,
+);
 async function handleCancel() {
   window.modal.confirm({
     title: '提示',
@@ -108,6 +118,50 @@ function handleRemove() {
     okButtonProps: { danger: true },
     onOk: async () => {
       await deleteByInstanceIds([props.task!.id]);
+      emit('reload');
+    },
+  });
+}
+
+/**
+ * 催办：向当前待办办理人发站内信。
+ * 「我发起的」的载体是实例行，taskId 由后端 FlowInstanceVo.currentTaskIds 下发（ADR-10）；
+ * 「全部待办」（admin）行本身就是任务行，直接用 row.id。
+ */
+function handleUrge(taskIds: (number | string | undefined)[]) {
+  const taskIdList = taskIds
+    .filter((id): id is number | string => id !== undefined && id !== '')
+    .map((id) => String(id));
+  if (taskIdList.length === 0) {
+    window.message.warning('当前没有待办任务可催办');
+    return;
+  }
+  approveWithReasonModal({
+    title: '催办',
+    description: `将向 ${taskIdList.length} 个待办节点发送站内信提醒，可填写催办说明`,
+    okDanger: false,
+    onOk: async (reason) => {
+      const count = await urgeTask({
+        taskIdList,
+        message: reason || undefined,
+      });
+      window.message.success(`已通知 ${count} 人`);
+      emit('reload');
+    },
+  });
+}
+
+/**
+ * 拿回（撤回自己刚办结的任务，流程回到该节点重新待办）。
+ * hisTaskId 即「我的已办」行 id（后端 FlowHisTaskVo.Id）；后续节点已办理时后端拒绝并给出文案。
+ */
+function handleTakeBack() {
+  window.modal.confirm({
+    title: '提示',
+    content: '确认撤回该审批？撤回后该任务会重新回到你的待办。',
+    centered: true,
+    onOk: async () => {
+      await takeBack({ hisTaskId: props.task!.id, message: '审批人撤回' });
       emit('reload');
     },
   });
@@ -378,6 +432,25 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         >
           删除
         </a-button>
+        <a-button
+          v-if="urgeable"
+          variant="outlined"
+          color="primary"
+          :icon="h(BellOutlined)"
+          @click="handleUrge(task?.currentTaskIds ?? [])"
+        >
+          催办
+        </a-button>
+      </Space>
+      <Space v-if="type === 'finish'">
+        <a-button
+          variant="outlined"
+          color="primary"
+          :icon="h(RollbackOutlined)"
+          @click="handleTakeBack"
+        >
+          撤回审批
+        </a-button>
       </Space>
       <Space v-if="type === 'approve'">
         <a-button
@@ -431,6 +504,9 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         <a-button @click="handleFlowInterfere"> 流程干预 </a-button>
         <a-button @click="() => updateAssigneeModalApi.open()">
           修改办理人
+        </a-button>
+        <a-button :icon="h(BellOutlined)" @click="handleUrge([task?.id])">
+          催办
         </a-button>
         <FlowInterfereModal @complete="$emit('reload')" />
         <UpdateAssigneeModal mode="single" @finish="handleUpdateAssignee" />

@@ -30,8 +30,10 @@ const emit = defineEmits<Emits>();
 
 interface ModalProps {
   taskId: string;
+  /** 节点级默认流程变量（流程变量会被带进本次办理） */
   taskVariables: Record<string, any>;
-  variables?: any; // 这个干啥的
+  /** 本次办理补充的流程变量（与 taskVariables 合并后提交） */
+  variables?: Record<string, any>;
 }
 
 interface FormData {
@@ -52,11 +54,9 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const copyPermission = ref(false);
 
-const messageTypeOptions = [
-  { disabled: true, label: '站内信', value: '1' },
-  { label: '邮件', value: '2' },
-  { label: '短信', value: '3' },
-];
+// 引擎当前只投递站内信（WarmFlowEngine 按 messageType 含 "1" 处理）；
+// 邮件/短信属平台 P3 通道能力，未接入前不展示选项，避免"选了没效果"。
+const messageTypeOptions = [{ disabled: true, label: '站内信', value: '1' }];
 
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 

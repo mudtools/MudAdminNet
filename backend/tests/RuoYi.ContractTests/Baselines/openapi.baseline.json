@@ -3494,7 +3494,8 @@
       "category": "string?",
       "categoryName": "string?",
       "businessCode": "string?",
-      "businessTitle": "string?"
+      "businessTitle": "string?",
+      "currentTaskIds": "array<any>?"
     },
     "FlowInvalidBo": {
       "id": "any",

@@ -5,6 +5,11 @@
     <AcceptNPOIOSMFLicense>true</AcceptNPOIOSMFLicense>
   </PropertyGroup>
 
+  <!-- 工作流测试项目需要读取安装种子（InstallSeedData）以校验「控制器声明的权限码必须能被角色授予」 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RuoYi.Modules.Workflow.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\RuoYi.Domain\RuoYi.Domain.csproj" />
     <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />

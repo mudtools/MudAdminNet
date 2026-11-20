@@ -55,6 +55,8 @@ import {
   Tag,
 } from 'antdv-next';
 
+import DesignerCapabilityDialog from '../designer-capability-dialog.vue';
+import { mergeNodeEvents } from '../property/property-format';
 import ApplicantCard from './components/ApplicantCard.vue';
 import EndCard from './components/EndCard.vue';
 import FlowColumn from './components/FlowColumn.vue';
@@ -129,6 +131,8 @@ const saving = ref(false);
 const loadError = ref('');
 const saveError = ref('');
 const rebuildDocument = ref<FlowDocument | null>(null);
+/** 打开设计器时的原始定义（保存兜底合并事件字段用，见 mergeNodeEvents） */
+const originalDef = ref<DefJson | null>(null);
 const categoryList = ref<TreeVo[]>([]);
 const formPathList = ref<TreeVo[]>([]);
 const nameMap = ref<Record<string, string>>({});
@@ -490,7 +494,10 @@ async function handleSave() {
   saving.value = true;
   saveError.value = '';
   try {
-    await saveDesignerJson(serializeDocument(document.value));
+    // 保存兜底：事件四字段设计器不编辑，按 nodeCode 把原始定义里存在而结果缺失的字段合并回去
+    await saveDesignerJson(
+      mergeNodeEvents(originalDef.value, serializeDocument(document.value)),
+    );
     markSaved();
     // 新建流程保存后后端才生成 id；回查同一编码的最新版本并回填，
     // 否则再次保存会重复创建流程定义。
@@ -572,13 +579,12 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
 
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload);
-  let rawDef: DefJson | null = null;
   try {
     const data = props.definitionId
       ? await queryDefById(props.definitionId)
       : await queryDef();
     const def = data as DefJson;
-    rawDef = def ?? null;
+    originalDef.value = def ?? null;
     if (def && props.definitionId && def.isPublish === undefined) {
       const info = await workflowDefinitionInfo(props.definitionId);
       def.isPublish = info.isPublish;
@@ -611,12 +617,12 @@ onMounted(async () => {
         rebuildDocument.value = {
           ...createEmptyDocument(),
           id: String(props.definitionId),
-          flowName: rawDef?.flowName ?? '',
-          flowCode: rawDef?.flowCode ?? '',
-          category: rawDef?.category,
-          formPath: rawDef?.formPath,
-          version: rawDef?.version,
-          isPublish: rawDef?.isPublish,
+          flowName: originalDef.value?.flowName ?? '',
+          flowCode: originalDef.value?.flowCode ?? '',
+          category: originalDef.value?.category,
+          formPath: originalDef.value?.formPath,
+          version: originalDef.value?.version,
+          isPublish: originalDef.value?.isPublish,
         };
       }
     } else {
@@ -778,6 +784,7 @@ function regenerateStep(step: FlowStep): FlowStep {
         <template #icon><EyeOutlined /></template>
         预览
       </Button>
+      <DesignerCapabilityDialog />
       <Button
         type="primary"
         size="small"

@@ -33,7 +33,6 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         1761400000000011633L, // 我的抄送
         1761400000000011638L, // 请假申请
         1761400000000011660L, // 待办任务修改（申请人提交自己的申请任务）
-        1761400000000011701L, // 请假申请表单
         1761400000000011639L, // 请假查询
         1761400000000011640L, // 请假新增
         1761400000000011641L, // 请假修改
@@ -63,10 +62,12 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011620L, WorkflowDirId, "流程定义", 3, "C", "processDefinition", "workflow/processDefinition/index", "workflow:definition:list", "lucide:git-branch"),
             new(WorkflowMonitorDirId, WorkflowDirId, "流程监控", 4, "M", "processMonitor", null, null, "lucide:monitor"),
             new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "processInstance", "workflow/processInstance/index", "workflow:instance:list", "lucide:git-commit"),
-            new(TaskWaitingMenuId, WorkflowMonitorDirId, "待办任务", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:list", "lucide:clipboard-list"),
+            // 范围隔离码：与个人待办 workflow:task:list 分离，避免普通员工翻看全公司审批
+            new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部待办", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:all", "lucide:clipboard-list"),
             new(1761400000000011700L, WorkflowDirId, "流程设计", 5, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "#", Hidden: true),
-            new(1761400000000011701L, WorkflowDirId, "请假申请表单", 6, "C", "leaveEdit/index", "workflow/leave/leaveEdit", "workflow:leave:edit", "#", Hidden: true),
-            new(1761400000000011638L, WorkflowDirId, "请假申请", 7, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
+            new(1761400000000011638L, WorkflowDirId, "请假申请", 6, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
+            // 事件等待运维页：补种子前控制器已声明 workflow:eventWait:*，普通角色无法被授予导致端点恒 403
+            new(1761400000000011661L, WorkflowDirId, "事件等待", 7, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer"),
 
             // 我的任务
             new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "lucide:send"),
@@ -109,9 +110,15 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011803L, 1761400000000011801L, "流程表达式新增", "workflow:spel:add", 2),
             Button(1761400000000011804L, 1761400000000011801L, "流程表达式修改", "workflow:spel:edit", 3),
             Button(1761400000000011805L, 1761400000000011801L, "流程表达式删除", "workflow:spel:remove", 4),
-            Button(1761400000000011806L, 1761400000000011801L, "流程表达式导出", "workflow:spel:export", 5),
             // 待办任务（管理端）
             Button(1761400000000011660L, TaskWaitingMenuId, "待办任务修改", "workflow:task:edit", 1),
+            Button(1761400000000011664L, TaskWaitingMenuId, "全部待办查看", "workflow:task:all", 2),
+            // 事件等待（运维）
+            Button(1761400000000011662L, 1761400000000011661L, "事件等待查询", "workflow:eventWait:query", 1),
+            Button(1761400000000011663L, 1761400000000011661L, "事件手动触发", "workflow:eventWait:trigger", 2),
+            // 事件投递/定时扫描：内部复用由后端持有，不借用流程实例/任务权限
+            Button(1761400000000011665L, WorkflowDirId, "消息投递", "workflow:event:message", 1),
+            Button(1761400000000011666L, WorkflowDirId, "定时扫描", "workflow:event:scan", 2),
             // 请假申请
             Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1),
             Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),
@@ -288,7 +295,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
                 Version = WorkflowConstants.INITIAL_VERSION,
                 IsPublish = WorkflowPublishStatus.PUBLISHED,
                 FormCustom = "N",
-                FormPath = "/workflow/leaveEdit/index",
+                // 业务页面真实路由（菜单 工作流/请假申请 拼出），前端 register.ts 的 flowComponentsMap 用同一字符串作 key
+                FormPath = "/workflow/leave",
                 ActivityStatus = WorkflowActivityStatus.ACTIVE,
                 DelFlag = "0",
                 CreateDept = createDept,
@@ -338,7 +346,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         Node(900011L, WorkflowNodeType.START, definitionId, "start", "开始", "150,200|150,200|0,0|0,0", "0", now, createBy, createDept,
             nodeRatio: "0"),
         Node(900012L, WorkflowNodeType.BETWEEN, definitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", "0", now, createBy, createDept,
-            permissionFlag: "${" + WorkflowConstants.INITIATOR + "}", nodeRatio: "0", formPath: "/workflow/leaveEdit/index"),
+            permissionFlag: "${" + WorkflowConstants.INITIATOR + "}", nodeRatio: "0", formPath: "/workflow/leave"),
         Node(900013L, WorkflowNodeType.BETWEEN, definitionId, "manager", "部门主管审批", "450,200|450,200|0,0|0,0", "0", now, createBy, createDept,
             permissionFlag: $"role:{SystemConstants.SUPER_ADMIN_ROLE_ID}", nodeRatio: "100", ext: ManagerExt),
         Node(900014L, WorkflowNodeType.END, definitionId, "end", "结束", "600,200|600,200|0,0|0,0", "0", now, createBy, createDept,

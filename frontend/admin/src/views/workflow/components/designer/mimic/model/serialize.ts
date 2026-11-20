@@ -171,6 +171,8 @@ export function serializeDocument(document: FlowDocument): DefJson {
       formCustom: step.formCustom ?? 'N',
       formPath: step.formPath || undefined,
       ext: serializeExt(step.ext),
+      // 事件四字段原样带回（parse 读取 → serialize 写回，保证往返幂等）
+      ...(step.event ?? {}),
       coordinate: nodeCoordinate(point),
       skipList: [],
     });

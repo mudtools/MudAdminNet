@@ -38,6 +38,11 @@ export interface TaskInfo {
   createByName: string;
   targetNodeName?: string;
   buttonList: ButtonWithPermission[];
+  /**
+   * 当前待办任务 id 集合（仅 `/workflow/instance/pageByCurrent`（我发起的）返回；
+   * 后端 FlowInstanceVo 的增量字段，催办按此投递站内信）。其余列表接口为 undefined。
+   */
+  currentTaskIds?: string[];
 }
 
 export interface CompleteTaskReqData {

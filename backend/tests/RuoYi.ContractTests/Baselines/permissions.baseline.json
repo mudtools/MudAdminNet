@@ -148,10 +148,10 @@
       "workflow:instance:list"
     ],
     "FlowEventController.Message": [
-      "<authenticated>"
+      "workflow:event:message"
     ],
     "FlowEventController.ScanTimers": [
-      "workflow:instance:list"
+      "workflow:event:scan"
     ],
     "FlowEventWaitController.GetInfo": [
       "workflow:eventWait:query"
@@ -244,19 +244,19 @@
       "<authenticated>"
     ],
     "FlowTaskController.PageByAllTaskFinish": [
-      "workflow:task:list"
+      "workflow:task:all"
     ],
     "FlowTaskController.PageByAllTaskWait": [
-      "workflow:task:list"
+      "workflow:task:all"
     ],
     "FlowTaskController.PageByTaskCopy": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "FlowTaskController.PageByTaskFinish": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "FlowTaskController.PageByTaskWait": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "FlowTaskController.StartWorkFlow": [
       "workflow:task:edit"
@@ -942,6 +942,8 @@
     "workflow:definition:publish",
     "workflow:definition:query",
     "workflow:definition:remove",
+    "workflow:event:message",
+    "workflow:event:scan",
     "workflow:eventWait:list",
     "workflow:eventWait:query",
     "workflow:eventWait:trigger",
@@ -965,6 +967,7 @@
     "workflow:spel:list",
     "workflow:spel:query",
     "workflow:spel:remove",
+    "workflow:task:all",
     "workflow:task:edit",
     "workflow:task:list"
   ]

@@ -154,7 +154,7 @@ defineExpose({ validate });
         <Radio value="Y" disabled>
           是
           <Tooltip
-            title="本期不支持自定义表单（form-create 与 antdv-next 栈冲突），请使用业务表单路径"
+            title="在线表单设计待立项（S4，见 docs/workflow-bugfix-and-enhancement-plan.md §9）；当前请使用业务表单路径"
           >
             <QuestionCircleOutlined class="ml-1 opacity-60" />
           </Tooltip>

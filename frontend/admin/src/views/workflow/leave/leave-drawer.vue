@@ -28,7 +28,7 @@ import {
   leaveUpdate,
   submitAndStartWorkflow,
 } from './api';
-import { leaveFlowOptions, leaveTypeOptions } from './data';
+import { LEAVE_FLOW_CODE, leaveTypeOptions } from './data';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -39,14 +39,12 @@ const title = computed(() => {
 
 interface FormData extends LeaveForm {
   dateRange?: [Dayjs, Dayjs];
-  flowType?: string;
   type?: string;
 }
 
 function getDefaultValues(): FormData {
   return {
     dateRange: undefined,
-    flowType: 'leave1',
     id: undefined,
     leaveDays: undefined,
     leaveType: undefined,
@@ -60,7 +58,6 @@ const formInstance = ref<FormInstance>();
 
 const formRules = ref<AntdFormRules<FormData>>({
   dateRange: [{ required: true, message: $t('ui.formRules.required') }],
-  flowType: [{ required: true, message: $t('ui.formRules.selectRequired') }],
   leaveType: [{ required: true, message: $t('ui.formRules.selectRequired') }],
 });
 
@@ -127,7 +124,7 @@ function handleDateRangeChange(dates: Dayjs[] | null) {
 async function getFormData() {
   await formInstance.value?.validate();
   let data = cloneDeep(formData.value) as any;
-  data = omit(data, 'flowType', 'type');
+  data = omit(data, 'type');
   // 处理日期
   data.startDate = dayjs(data.dateRange[0]).format('YYYY-MM-DD');
   data.endDate = dayjs(data.dateRange[1]).format('YYYY-MM-DD');
@@ -180,18 +177,17 @@ async function handleStartWorkFlow() {
       case 'frontend': {
         // 保存业务
         const leaveResp = await handleSaveOrUpdate();
-        // 启动流程
+        // 启动流程：办理人由流程定义的 permission_flag 解析（种子节点 manager 为 role:2），前端不传 userList
         const taskVariables = {
           leaveDays: leaveResp!.leaveDays,
-          userList: ['1', '3', '4'],
+          leaveType: leaveResp!.leaveType,
         };
-        const flowCode = formData.value.flowType ?? 'leave1';
         const startWorkFlowData: StartWorkFlowReqData = {
           businessId: leaveResp!.id,
-          flowCode,
+          flowCode: LEAVE_FLOW_CODE,
           variables: taskVariables,
           flowInstanceBizExtBo: {
-            businessTitle: '请假申请 - 自定义标题',
+            businessTitle: `请假申请 ${leaveResp!.startDate}~${leaveResp!.endDate}`,
             businessCode: leaveResp!.applyCode,
           },
         };
@@ -219,13 +215,10 @@ async function handleStartWorkFlow() {
 <template>
   <BasicDrawer :title="title" :size="600">
     <Form layout="vertical" ref="formInstance" :model="formData">
-      <FormItem label="流程类型" name="flowType" :rules="formRules.flowType">
-        <Select
-          class="w-full"
-          :get-popup-container="getPopupContainer"
-          :options="leaveFlowOptions"
-          v-model:value="formData.flowType"
-        />
+      <FormItem label="绑定流程">
+        <span class="text-muted-foreground">
+          请假流程（{{ LEAVE_FLOW_CODE }}）
+        </span>
       </FormItem>
       <FormItem label="发起类型" name="type">
         <Select

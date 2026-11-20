@@ -9,6 +9,8 @@ import ApprovalContent from './approval-content.vue';
 export interface ApproveWithReasonModalProps {
   title: string;
   description: string;
+  /** 确认按钮是否用危险色（终止/驳回等破坏性操作）；催办这类非破坏性操作为 false */
+  okDanger?: boolean;
   onOk: (reason: string) => void;
 }
 
@@ -17,7 +19,7 @@ export interface ApproveWithReasonModalProps {
  * @param props props
  */
 export function approveWithReasonModal(props: ApproveWithReasonModalProps) {
-  const { onOk, title, description } = props;
+  const { onOk, title, description, okDanger = true } = props;
   const content = ref('');
   window.modal.confirm({
     title,
@@ -35,7 +37,7 @@ export function approveWithReasonModal(props: ApproveWithReasonModalProps) {
       }),
     ),
     centered: true,
-    okButtonProps: { danger: true },
+    okButtonProps: okDanger ? { danger: true } : undefined,
     onOk: () => onOk(content.value),
   });
 }

@@ -14,14 +14,14 @@ export const leaveTypeOptions = [
   { label: '其他 🤔', value: '7' },
 ];
 
-export const leaveFlowOptions = [
-  { label: '请假流程-普通', value: 'leave1' },
-  { label: '请假流程-排他网关', value: 'leave2' },
-  { label: '请假流程-并行网关', value: 'leave3' },
-  { label: '请假流程-会签', value: 'leave4' },
-  { label: '请假申请-并行会签网关', value: 'leave5' },
-  { label: '请假申请-排他并行网关', value: 'leave6' },
-];
+/**
+ * 请假示例绑定的流程编码。
+ *
+ * 业务页面与流程定义是编译期绑定关系（同 register.ts 的 formPath 映射），不提供用户可选的流程下拉：
+ * 一是防止用请假单数据去发起别的流程，二是避免依赖 workflow:definition:list 权限。
+ * 与 db/seeds/workflow_demo_leave_mysql.sql 的 flow_code 保持一致。
+ */
+export const LEAVE_FLOW_CODE = 'demo_leave';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },

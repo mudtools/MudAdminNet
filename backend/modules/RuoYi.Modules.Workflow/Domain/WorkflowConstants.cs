@@ -186,6 +186,16 @@ public static class WorkflowConstants
 
     /// <summary>通知方式：站内信（源 MessageTypeEnum.SYSTEM_MESSAGE）</summary>
     public const string MESSAGE_TYPE_SYSTEM = "1";
+
+    /// <summary>节点扩展属性：审批按钮权限多选键（ext 中的 code）</summary>
+    public const string EXT_BUTTON_PERMISSION = "ButtonPermissionEnum";
+
+    /// <summary>
+    /// 审批节点未配置 <see cref="EXT_BUTTON_PERMISSION"/> 时的回退默认集
+    /// （与设计器「权限」页签默认勾选项一致，见 GetNodeExtQueryHandler）。
+    /// 只覆盖「驳回/抄送/终止/附件」四项通用能力；加签/减签/转办/委托/弹窗选人仍须显式开启。
+    /// </summary>
+    public static readonly IReadOnlyList<string> DefaultButtonPermissions = ["copy", "back", "termination", "file"];
 }
 
 /// <summary>工作流错误文案（对应源 warm-flow ExceptionCons 与 RuoYi 工作流服务文案）</summary>

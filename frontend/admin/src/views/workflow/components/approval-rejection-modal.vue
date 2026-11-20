@@ -46,11 +46,8 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const nodeOptions = ref<{ label: string; value: string }[]>([]);
 
-const messageTypeOptions = [
-  { disabled: true, label: '站内信', value: '1' },
-  { label: '邮件', value: '2' },
-  { label: '短信', value: '3' },
-];
+// 引擎当前只投递站内信；邮件/短信属平台 P3 通道能力，未接入前不展示选项
+const messageTypeOptions = [{ disabled: true, label: '站内信', value: '1' }];
 
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 

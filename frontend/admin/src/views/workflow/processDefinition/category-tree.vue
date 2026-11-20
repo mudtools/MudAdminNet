@@ -82,7 +82,6 @@ function handleSelect(keys: Key[]) {
           </SpaceCompact>
         </div>
         <div class="h-full overflow-x-hidden px-[8px]">
-          <!-- TODO: 适配antdv-next -->
           <Tree
             v-bind="$attrs"
             v-if="categoryTreeArray.length > 0"

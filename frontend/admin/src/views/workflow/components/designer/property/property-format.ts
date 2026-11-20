@@ -190,6 +190,85 @@ export function initExtDefaults(
   return result;
 }
 
+/**
+ * 节点事件四字段（DefJson 原样字段名）。
+ *
+ * 设计器不提供事件编辑 UI（ADR-12），但必须原样透传：后端 FlowDefinitionJson 的
+ * ToEntities/FromEntities 已双向映射这四个字段，前端一旦丢弃就等于"打开保存一次即永久丢失事件配置"。
+ */
+export const NODE_EVENT_FIELDS = [
+  'eventType',
+  'eventName',
+  'attachedToNodeCode',
+  'interrupting',
+] as const;
+
+export type NodeEventFields = Partial<
+  Record<(typeof NODE_EVENT_FIELDS)[number], string>
+>;
+
+/** 从节点对象中提取四个事件字段（空值不保留，便于判定"是否存在事件配置"） */
+export function pickNodeEvent(
+  source?: null | Record<string, any>,
+): NodeEventFields {
+  const result: NodeEventFields = {};
+  if (!source) {
+    return result;
+  }
+  for (const field of NODE_EVENT_FIELDS) {
+    const value = source[field];
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      result[field] = String(value).trim();
+    }
+  }
+  return result;
+}
+
+/** 是否存在任一事件字段 */
+export function hasNodeEvent(source?: null | Record<string, any>): boolean {
+  return Object.keys(pickNodeEvent(source)).length > 0;
+}
+
+/**
+ * 保存兜底（ADR-09）：把「原始 DefJson 中存在、序列化结果缺失」的事件字段按 nodeCode 合并回去。
+ *
+ * 两套设计器各自的 parse/serialize 都可能有遗漏，这一层白名单合并是最后防线；
+ * 未来新增需要透传的字段，只需扩 <see cref="NODE_EVENT_FIELDS"/>。
+ * 注意：按 nodeCode 匹配，设计器里改了节点编码会被视为"新节点"（与"删旧建新"语义一致）。
+ */
+export function mergeNodeEvents<T extends { nodeList?: any[] }>(
+  original: null | T | undefined,
+  next: T,
+): T {
+  const originalNodes = original?.nodeList ?? [];
+  const nextNodes = next.nodeList ?? [];
+  if (originalNodes.length === 0 || nextNodes.length === 0) {
+    return next;
+  }
+
+  const byCode = new Map<string, Record<string, any>>();
+  for (const node of originalNodes) {
+    if (node?.nodeCode) {
+      byCode.set(String(node.nodeCode), node);
+    }
+  }
+
+  for (const node of nextNodes) {
+    const source = node?.nodeCode ? byCode.get(String(node.nodeCode)) : undefined;
+    if (!source) {
+      continue;
+    }
+    const event = pickNodeEvent(source);
+    for (const field of NODE_EVENT_FIELDS) {
+      const value = event[field];
+      if (value && !node[field]) {
+        node[field] = value;
+      }
+    }
+  }
+  return next;
+}
+
 /** 通过率校验（passRatio）：0.001~100，最多三位小数 */
 export function validatePassRatio(value?: string): null | string {
   if (value === '' || value === undefined || value === null) {

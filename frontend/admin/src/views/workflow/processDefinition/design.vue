@@ -237,11 +237,16 @@ onMounted(async () => {
                 placeholder="请选择表单路径"
                 tree-default-expand-all
               />
-              <Input
-                v-else
-                v-model:value="newForm.formPath"
-                placeholder="如 system/process/approve"
-              />
+              <div v-else class="flex flex-col gap-1">
+                <Input
+                  v-model:value="newForm.formPath"
+                  placeholder="如 /workflow/leave"
+                />
+                <span class="text-muted-foreground text-xs">
+                  表单库为空或在线表单未启用（S4），请直接填写业务页面路由路径；
+                  前端需在 views/workflow/register.ts 的 flowComponentsMap 中登记同名 key。
+                </span>
+              </div>
             </div>
           </div>
         </Modal>
