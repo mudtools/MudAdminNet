@@ -1,15 +1,8 @@
 <script lang="ts" setup>
-import type { InstallApi as InstallApiNs } from '@/api/install';
+import type { InstallApi as InstallApiNs } from "@/api/install"
 
-import {
-  computed,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  watch,
-} from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
+import { useRouter } from "vue-router"
 
 import {
   downloadInstallFile,
@@ -19,41 +12,45 @@ import {
   testInstallDatabaseApi,
   testInstallRedisApi,
   verifyInstallTokenApi,
-} from '@/api/install';
-import { LOGIN_PATH } from '@/constants';
-import { invalidateInstallStatusCache } from '@/router/guard';
-import { Button, Checkbox, Input, InputPassword, RadioGroup } from 'antdv-next';
+} from "@/api/install"
+import { LOGIN_PATH } from "@/constants"
+import { invalidateInstallStatusCache } from "@/router/guard"
+import { Button, Checkbox, Input, InputPassword, RadioGroup } from "antdv-next"
 
-defineOptions({ name: 'Install' });
+defineOptions({ name: "Install" })
 
-const router = useRouter();
+const router = useRouter()
 
-const status = ref<InstallApiNs.InstallStatus>();
-const precheck = ref<InstallApiNs.PrecheckResult>();
-const loading = ref(true);
-const tokenGate = ref(false);
-const tokenInput = ref('');
-const tokenChecking = ref(false);
-const step = ref(0);
+const status = ref<InstallApiNs.InstallStatus>()
+const precheck = ref<InstallApiNs.PrecheckResult>()
+const loading = ref(true)
+const tokenGate = ref(false)
+const tokenInput = ref("")
+const tokenChecking = ref(false)
+const step = ref(0)
 
 type DatabaseProvider =
-  'mysql' | 'oracle' | 'postgresql' | 'sqlite' | 'sqlserver';
+  | "mysql"
+  | "oracle"
+  | "postgresql"
+  | "sqlite"
+  | "sqlserver"
 
 const providerOptions: { label: string; value: DatabaseProvider }[] = [
-  { label: 'MySQL', value: 'mysql' },
-  { label: 'SQL Server', value: 'sqlserver' },
-  { label: 'PostgreSQL', value: 'postgresql' },
-  { label: 'Oracle', value: 'oracle' },
-  { label: 'SQLite（本地文件）', value: 'sqlite' },
-];
+  { label: "MySQL", value: "mysql" },
+  { label: "SQL Server", value: "sqlserver" },
+  { label: "PostgreSQL", value: "postgresql" },
+  { label: "Oracle", value: "oracle" },
+  { label: "SQLite（本地文件）", value: "sqlite" },
+]
 
 const providerLabels: Record<DatabaseProvider, string> = {
-  mysql: 'MySQL',
-  oracle: 'Oracle',
-  postgresql: 'PostgreSQL',
-  sqlite: 'SQLite',
-  sqlserver: 'SQL Server',
-};
+  mysql: "MySQL",
+  oracle: "Oracle",
+  postgresql: "PostgreSQL",
+  sqlite: "SQLite",
+  sqlserver: "SQL Server",
+}
 
 const providerPorts: Record<DatabaseProvider, number> = {
   mysql: 3306,
@@ -61,141 +58,143 @@ const providerPorts: Record<DatabaseProvider, number> = {
   postgresql: 5432,
   oracle: 1521,
   sqlite: 0,
-};
+}
 
 // 各数据库默认库名（MySQL 的连字符在 PostgreSQL/Oracle 中不合法）
 const providerDatabaseDefaults: Record<DatabaseProvider, string> = {
-  mysql: 'ry-vue-plus',
-  sqlserver: 'ry-vue-plus',
-  postgresql: 'ry_vue_plus',
-  oracle: 'RY_VUE_PLUS',
-  sqlite: '',
-};
+  mysql: "ry-vue-plus",
+  sqlserver: "ry-vue-plus",
+  postgresql: "ry_vue_plus",
+  oracle: "RY_VUE_PLUS",
+  sqlite: "",
+}
 
 const database = reactive({
-  provider: 'mysql' as DatabaseProvider,
-  host: '127.0.0.1',
-  port: '3306',
-  database: 'ry-vue-plus',
-  sqlitePath: '',
-  userName: '',
-  password: '',
+  provider: "mysql" as DatabaseProvider,
+  host: "127.0.0.1",
+  port: "3306",
+  database: "ry-vue-plus",
+  sqlitePath: "",
+  userName: "",
+  password: "",
   autoCreateDatabase: true,
-});
+})
 
 const redis = reactive({
-  host: '127.0.0.1',
-  port: '6379',
-  password: '',
-  database: '0',
-});
+  host: "127.0.0.1",
+  port: "6379",
+  password: "",
+  database: "0",
+})
 
 const admin = reactive({
-  userName: 'admin',
-  nickName: '系统管理员',
-  password: '',
-  confirmPassword: '',
-  email: '',
-});
+  userName: "admin",
+  nickName: "系统管理员",
+  password: "",
+  confirmPassword: "",
+  email: "",
+})
 
-const databaseTest = ref<InstallApiNs.InstallTestResult>();
-const redisTest = ref<InstallApiNs.InstallTestResult>();
-const testingDatabase = ref(false);
-const testingRedis = ref(false);
+const databaseTest = ref<InstallApiNs.InstallTestResult>()
+const redisTest = ref<InstallApiNs.InstallTestResult>()
+const testingDatabase = ref(false)
+const testingRedis = ref(false)
 // 连接配置来源：部署配置（appsettings.json / 环境变量）或向导手工填写
-const connectionSource = ref<'current' | 'manual'>('manual');
-const confirmed = ref(false);
-const executing = ref(false);
-const downloading = ref(false);
+const connectionSource = ref<"current" | "manual">("manual")
+const confirmed = ref(false)
+const executing = ref(false)
+const downloading = ref(false)
 
 // 连接参数一旦变化，之前的测试结果立即失效，避免用旧结果继续下一步
-let databaseTestSeq = 0;
-let redisTestSeq = 0;
+let databaseTestSeq = 0
+let redisTestSeq = 0
 watch(database, () => {
-  databaseTestSeq++;
-  databaseTest.value = undefined;
-});
+  databaseTestSeq++
+  databaseTest.value = undefined
+})
 watch(redis, () => {
-  redisTestSeq++;
-  redisTest.value = undefined;
-});
+  redisTestSeq++
+  redisTest.value = undefined
+})
 
-let pollTimer: number | undefined;
-const managed = computed(() => status.value?.mode === 'managed');
-const installed = computed(() => status.value?.status === 'installed');
-const failed = computed(() => status.value?.status === 'failed');
-const installing = computed(() => status.value?.status === 'installing');
+let pollTimer: number | undefined
+const managed = computed(() => status.value?.mode === "managed")
+const installed = computed(() => status.value?.status === "installed")
+const failed = computed(() => status.value?.status === "failed")
+const installing = computed(() => status.value?.status === "installing")
 const currentConfigAvailable = computed(
-  () => status.value?.currentConfigAvailable === true,
-);
+  () => status.value?.currentConfigAvailable === true
+)
 // 使用部署配置中的已有连接（无需重填密码，尤其适合运维手工配置连接串的场景）
 const useCurrentConfig = computed(
   () =>
     !managed.value &&
     currentConfigAvailable.value &&
-    connectionSource.value === 'current',
-);
+    connectionSource.value === "current"
+)
 // 连接字段只读：托管部署或直接复用部署配置
-const fieldsLocked = computed(() => managed.value || useCurrentConfig.value);
+const fieldsLocked = computed(() => managed.value || useCurrentConfig.value)
 const connectionSourceOptions: {
-  label: string;
-  value: 'current' | 'manual';
+  label: string
+  value: "current" | "manual"
 }[] = [
-  { label: '使用部署配置中的连接（推荐）', value: 'current' },
-  { label: '在向导中手工填写', value: 'manual' },
-];
+  { label: "使用部署配置中的连接（推荐）", value: "current" },
+  { label: "在向导中手工填写", value: "manual" },
+]
 
 // 切换数据库类型时同步默认端口；Oracle 必须提前建库，不允许自动创建
 watch(
   () => database.provider,
   (provider, previous) => {
-    database.port = String(providerPorts[provider] || 3306);
-    database.autoCreateDatabase = provider !== 'oracle';
+    database.port = String(providerPorts[provider] || 3306)
+    database.autoCreateDatabase = provider !== "oracle"
     // 仍是上一个类型的默认库名时，切到新类型的默认库名，避免沿用非法名称
     if (
       !database.database ||
       database.database === providerDatabaseDefaults[previous]
     ) {
-      database.database = providerDatabaseDefaults[provider];
+      database.database = providerDatabaseDefaults[provider]
     }
   },
-  { flush: 'sync' },
-);
+  { flush: "sync" }
+)
 
-const stepTitles = ['数据库', '缓存', '管理员', '执行'];
-const stepNames = ['数据库配置', '缓存配置', '管理员账号', '确认并执行安装'];
+const stepTitles = ["数据库", "缓存", "管理员", "执行"]
+const stepNames = ["数据库配置", "缓存配置", "管理员账号", "确认并执行安装"]
 
-const activeStepHint = computed(() => stepNames[step.value] ?? '');
+const activeStepHint = computed(() => stepNames[step.value] ?? "")
 
 const databaseSummary = computed(() => {
   if (fieldsLocked.value) {
-    const connection = status.value?.currentConfig;
+    const connection = status.value?.currentConfig
     const provider = (connection?.databaseProvider ||
-      'mysql') as DatabaseProvider;
-    return provider === 'sqlite'
-      ? `SQLite ${connection?.databaseName ?? ''}`
-      : `${providerLabels[provider]} ${connection?.databaseHost ?? ''}:${
-          connection?.databasePort ?? ''
-        }/${connection?.databaseName ?? ''}`;
+      "mysql") as DatabaseProvider
+    return provider === "sqlite"
+      ? `SQLite ${connection?.databaseName ?? ""}`
+      : `${providerLabels[provider]} ${connection?.databaseHost ?? ""}:${
+          connection?.databasePort ?? ""
+        }/${connection?.databaseName ?? ""}`
   }
-  return database.provider === 'sqlite'
+  return database.provider === "sqlite"
     ? `SQLite ${database.sqlitePath}`
-    : `${providerLabels[database.provider]} ${database.host}:${database.port}/${database.database}`;
-});
+    : `${providerLabels[database.provider]} ${database.host}:${database.port}/${
+        database.database
+      }`
+})
 
-const adminError = computed(() => validateAdmin());
+const adminError = computed(() => validateAdmin())
 
 function databasePayload(): InstallApiNs.DatabaseConfig {
-  if (database.provider === 'sqlite') {
+  if (database.provider === "sqlite") {
     return {
-      provider: 'sqlite',
-      host: '',
+      provider: "sqlite",
+      host: "",
       port: 0,
       database: database.sqlitePath.trim(),
-      userName: '',
-      password: '',
+      userName: "",
+      password: "",
       autoCreateDatabase: database.autoCreateDatabase,
-    };
+    }
   }
   return {
     provider: database.provider,
@@ -205,7 +204,7 @@ function databasePayload(): InstallApiNs.DatabaseConfig {
     userName: database.userName,
     password: database.password,
     autoCreateDatabase: database.autoCreateDatabase,
-  };
+  }
 }
 
 function redisPayload(): InstallApiNs.RedisConfig {
@@ -213,283 +212,285 @@ function redisPayload(): InstallApiNs.RedisConfig {
     ...redis,
     port: Number(redis.port) || 6379,
     database: Number(redis.database) || 0,
-  };
+  }
 }
 
 const canNext = computed(() => {
   if (step.value === 0) {
-    return fieldsLocked.value || databaseTest.value?.success === true;
+    return fieldsLocked.value || databaseTest.value?.success === true
   }
   if (step.value === 1) {
-    return fieldsLocked.value || redisTest.value?.success === true;
+    return fieldsLocked.value || redisTest.value?.success === true
   }
   if (step.value === 2) {
-    return !adminError.value;
+    return !adminError.value
   }
-  return true;
-});
+  return true
+})
 
 function validateAdmin(): string {
   if (!/^[A-Za-z][A-Za-z0-9_]{3,29}$/.test(admin.userName)) {
-    return '用户名需 4-30 位，以字母开头，只能包含字母、数字和下划线';
+    return "用户名需 4-30 位，以字母开头，只能包含字母、数字和下划线"
   }
   if (!admin.nickName.trim() || admin.nickName.length > 30) {
-    return '昵称需 1-30 个字符';
+    return "昵称需 1-30 个字符"
   }
   if (admin.password.length < 8 || admin.password.length > 30) {
-    return '密码需 8-30 位';
+    return "密码需 8-30 位"
   }
   if (!/[A-Za-z]/.test(admin.password) || !/\d/.test(admin.password)) {
-    return '密码必须同时包含字母和数字';
+    return "密码必须同时包含字母和数字"
   }
   if (admin.password.toLowerCase() === admin.userName.toLowerCase()) {
-    return '密码不能与用户名相同';
+    return "密码不能与用户名相同"
   }
   if (admin.password !== admin.confirmPassword) {
-    return '两次输入的密码不一致';
+    return "两次输入的密码不一致"
   }
   if (admin.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(admin.email)) {
-    return '邮箱格式不正确';
+    return "邮箱格式不正确"
   }
-  return '';
+  return ""
 }
 
 function applyCurrentConnection(connection?: InstallApiNs.InstallConnection) {
   if (!connection) {
-    return;
+    return
   }
-  const provider = connection.databaseProvider;
+  const provider = connection.databaseProvider
   database.provider =
     provider && provider in providerLabels
       ? (provider as DatabaseProvider)
-      : 'mysql';
-  if (database.provider === 'sqlite') {
-    database.sqlitePath = connection.databaseName || database.sqlitePath;
+      : "mysql"
+  if (database.provider === "sqlite") {
+    database.sqlitePath = connection.databaseName || database.sqlitePath
   } else {
-    database.host = connection.databaseHost || database.host;
-    database.port = String(connection.databasePort || database.port);
-    database.database = connection.databaseName || database.database;
-    database.userName = connection.databaseUserName || database.userName;
+    database.host = connection.databaseHost || database.host
+    database.port = String(connection.databasePort || database.port)
+    database.database = connection.databaseName || database.database
+    database.userName = connection.databaseUserName || database.userName
   }
-  redis.host = connection.redisHost || redis.host;
-  redis.port = String(connection.redisPort || redis.port);
-  redis.database = String(connection.redisDatabase ?? redis.database);
+  redis.host = connection.redisHost || redis.host
+  redis.port = String(connection.redisPort || redis.port)
+  redis.database = String(connection.redisDatabase ?? redis.database)
 }
 
 async function loadStatus(initial = false) {
   try {
-    status.value = await getInstallStatusApi();
+    status.value = await getInstallStatusApi()
     // 部署配置中已有连接时默认直接复用，避免重新输入密码；手工模式下不做覆盖
     if (
       status.value.currentConfigAvailable &&
       !managed.value &&
-      (initial || connectionSource.value === 'current')
+      (initial || connectionSource.value === "current")
     ) {
-      connectionSource.value = 'current';
+      connectionSource.value = "current"
     }
     if (initial || fieldsLocked.value) {
-      applyCurrentConnection(status.value.currentConfig);
+      applyCurrentConnection(status.value.currentConfig)
     }
-    if (status.value.status === 'installed') {
-      stopPolling();
-    } else if (status.value.status === 'installing') {
-      step.value = 3;
-      startPolling();
-    } else if (status.value.status === 'failed') {
+    if (status.value.status === "installed") {
+      stopPolling()
+    } else if (status.value.status === "installing") {
+      step.value = 3
+      startPolling()
+    } else if (status.value.status === "failed") {
       // 密码不会落盘，刷新后重试需要重新填写连接信息与管理员密码
-      step.value = initial ? 0 : 3;
+      step.value = initial ? 0 : 3
     }
 
     if (status.value.tokenRequired && !status.value.tokenVerified) {
-      tokenGate.value = true;
+      tokenGate.value = true
     }
   } catch {
     // 后端不可达时保持当前页面，用户可重新加载重试
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 async function loadPrecheck() {
   try {
-    const result = await precheckInstallApi();
-    precheck.value = decoratePrecheck(result);
+    const result = await precheckInstallApi()
+    precheck.value = decoratePrecheck(result)
   } catch {
-    precheck.value = undefined;
+    precheck.value = undefined
   }
 }
 
 /** 追加浏览器与服务器时间偏差提示（仅警告，不阻断）。 */
 function decoratePrecheck(
-  result: InstallApiNs.PrecheckResult,
+  result: InstallApiNs.PrecheckResult
 ): InstallApiNs.PrecheckResult {
-  const items = [...result.items];
-  const serverTime = Date.parse(result.serverTime);
+  const items = [...result.items]
+  const serverTime = Date.parse(result.serverTime)
   if (!Number.isNaN(serverTime)) {
-    const diffMinutes = Math.abs(serverTime - Date.now()) / 60_000;
-    const skewed = diffMinutes > 5;
+    const diffMinutes = Math.abs(serverTime - Date.now()) / 60_000
+    const skewed = diffMinutes > 5
     items.push({
-      key: 'clock-sync',
-      name: '时钟同步',
-      level: skewed ? 'warn' : 'pass',
+      key: "clock-sync",
+      name: "时钟同步",
+      level: skewed ? "warn" : "pass",
       message: skewed
-        ? `服务器与浏览器时间相差约 ${Math.round(diffMinutes)} 分钟，可能影响任务执行和令牌校验`
-        : '时间偏差正常',
-    });
+        ? `服务器与浏览器时间相差约 ${Math.round(
+            diffMinutes
+          )} 分钟，可能影响任务执行和令牌校验`
+        : "时间偏差正常",
+    })
   }
-  return { ...result, items };
+  return { ...result, items }
 }
 
 function startPolling() {
-  stopPolling();
+  stopPolling()
   pollTimer = window.setInterval(async () => {
-    await loadStatus();
-    if (status.value?.status !== 'installing') {
-      stopPolling();
+    await loadStatus()
+    if (status.value?.status !== "installing") {
+      stopPolling()
     }
-  }, 2000);
+  }, 2000)
 }
 
 function stopPolling() {
   if (pollTimer) {
-    window.clearInterval(pollTimer);
-    pollTimer = undefined;
+    window.clearInterval(pollTimer)
+    pollTimer = undefined
   }
 }
 
 async function submitToken() {
-  const token = tokenInput.value.trim();
+  const token = tokenInput.value.trim()
   if (!token) {
-    window.message.warning('请输入安装令牌');
-    return;
+    window.message.warning("请输入安装令牌")
+    return
   }
 
-  tokenChecking.value = true;
+  tokenChecking.value = true
   try {
-    await verifyInstallTokenApi(token);
-    tokenGate.value = false;
-    window.message.success('令牌校验通过');
-    await Promise.all([loadStatus(), loadPrecheck()]);
+    await verifyInstallTokenApi(token)
+    tokenGate.value = false
+    window.message.success("令牌校验通过")
+    await Promise.all([loadStatus(), loadPrecheck()])
   } catch (error: any) {
     window.message.error(
-      error?.message || '安装令牌不正确，请核对服务启动日志中的令牌',
-    );
+      error?.message || "安装令牌不正确，请核对服务启动日志中的令牌"
+    )
   } finally {
-    tokenChecking.value = false;
+    tokenChecking.value = false
   }
 }
 
 async function testDatabase() {
-  testingDatabase.value = true;
-  databaseTest.value = undefined;
-  const seq = ++databaseTestSeq;
-  const payload = databasePayload();
+  testingDatabase.value = true
+  databaseTest.value = undefined
+  const seq = ++databaseTestSeq
+  const payload = databasePayload()
   try {
-    const result = await testInstallDatabaseApi(payload);
+    const result = await testInstallDatabaseApi(payload)
     // 测试期间参数被修改时丢弃过期结果
     if (seq !== databaseTestSeq) {
-      return;
+      return
     }
-    databaseTest.value = result;
+    databaseTest.value = result
     if (result.success) {
-      window.message.success('数据库连接成功');
+      window.message.success("数据库连接成功")
     } else {
-      window.message.warning(result.message);
+      window.message.warning(result.message)
     }
   } catch (error: any) {
     if (seq !== databaseTestSeq) {
-      return;
+      return
     }
     databaseTest.value = {
       success: false,
-      message: error?.message || '数据库连接测试失败',
-    };
+      message: error?.message || "数据库连接测试失败",
+    }
   } finally {
-    testingDatabase.value = false;
+    testingDatabase.value = false
   }
 }
 
 async function testRedis() {
-  testingRedis.value = true;
-  redisTest.value = undefined;
-  const seq = ++redisTestSeq;
-  const payload = redisPayload();
+  testingRedis.value = true
+  redisTest.value = undefined
+  const seq = ++redisTestSeq
+  const payload = redisPayload()
   try {
-    const result = await testInstallRedisApi(payload);
+    const result = await testInstallRedisApi(payload)
     // 测试期间参数被修改时丢弃过期结果
     if (seq !== redisTestSeq) {
-      return;
+      return
     }
-    redisTest.value = result;
+    redisTest.value = result
     if (result.success) {
-      window.message.success('缓存连接成功');
+      window.message.success("缓存连接成功")
     } else {
-      window.message.warning(result.message);
+      window.message.warning(result.message)
     }
   } catch (error: any) {
     if (seq !== redisTestSeq) {
-      return;
+      return
     }
     redisTest.value = {
       success: false,
-      message: error?.message || '缓存连接测试失败',
-    };
+      message: error?.message || "缓存连接测试失败",
+    }
   } finally {
-    testingRedis.value = false;
+    testingRedis.value = false
   }
 }
 
 function generatePassword() {
-  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
-  const digits = '23456789';
-  const all = letters + digits;
-  const bytes = crypto.getRandomValues(new Uint8Array(14));
-  let password = '';
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz"
+  const digits = "23456789"
+  const all = letters + digits
+  const bytes = crypto.getRandomValues(new Uint8Array(14))
+  let password = ""
   for (let index = 0; index < 12; index++) {
-    password += all[bytes[index]! % all.length];
+    password += all[bytes[index]! % all.length]
   }
   // 确保同时包含字母与数字
   password =
     letters[bytes[12]! % letters.length]! +
     password +
-    digits[bytes[13]! % digits.length]!;
-  admin.password = password;
-  admin.confirmPassword = password;
+    digits[bytes[13]! % digits.length]!
+  admin.password = password
+  admin.confirmPassword = password
   navigator.clipboard?.writeText(password).then(
-    () => window.message.success('已生成强密码并复制到剪贴板，请妥善保存'),
-    () => window.message.success('已生成强密码，请妥善保存'),
-  );
+    () => window.message.success("已生成强密码并复制到剪贴板，请妥善保存"),
+    () => window.message.success("已生成强密码，请妥善保存")
+  )
 }
 
 function goTo(target: number) {
   if (target === step.value) {
-    return;
+    return
   }
   // 返回管理员步骤之前时清空密码，避免长时间驻留
   if (target < 2) {
-    admin.password = '';
-    admin.confirmPassword = '';
+    admin.password = ""
+    admin.confirmPassword = ""
   }
   // 离开执行步骤后需要重新确认配置
   if (target !== 3) {
-    confirmed.value = false;
+    confirmed.value = false
   }
-  step.value = target;
+  step.value = target
 }
 
 async function startInstall() {
   if (!confirmed.value) {
-    window.message.warning('请先确认配置无误');
-    return;
+    window.message.warning("请先确认配置无误")
+    return
   }
-  const error = validateAdmin();
+  const error = validateAdmin()
   if (error) {
-    window.message.warning(error);
-    step.value = 2;
-    return;
+    window.message.warning(error)
+    step.value = 2
+    return
   }
 
-  executing.value = true;
+  executing.value = true
   try {
     status.value = await executeInstallApi({
       database: databasePayload(),
@@ -503,58 +504,58 @@ async function startInstall() {
       confirm: true,
       // 复用部署配置时服务端直接读取 appsettings.json / 环境变量中的连接串
       useCurrentConfig: fieldsLocked.value,
-    });
-    step.value = 3;
-    startPolling();
+    })
+    step.value = 3
+    startPolling()
   } catch (error: any) {
-    window.message.error(error?.message || '启动安装失败，请稍后重试');
+    window.message.error(error?.message || "启动安装失败，请稍后重试")
   } finally {
-    executing.value = false;
+    executing.value = false
   }
 }
 
-async function download(kind: 'logs' | 'report') {
-  downloading.value = true;
+async function download(kind: "logs" | "report") {
+  downloading.value = true
   try {
-    await downloadInstallFile(kind);
+    await downloadInstallFile(kind)
   } catch (error: any) {
-    window.message.error(error?.message || '下载失败');
+    window.message.error(error?.message || "下载失败")
   } finally {
-    downloading.value = false;
+    downloading.value = false
   }
 }
 
 function goLogin() {
   // 安装已完成，清空路由守卫里的安装状态缓存，避免旧状态把用户送回向导
-  invalidateInstallStatusCache();
-  router.replace(LOGIN_PATH);
+  invalidateInstallStatusCache()
+  router.replace(LOGIN_PATH)
 }
 
 function stepState(index: number): string {
-  const current = status.value;
-  if (current?.status === 'installed') {
-    return 'success';
+  const current = status.value
+  if (current?.status === "installed") {
+    return "success"
   }
   if (index < step.value) {
-    return 'success';
+    return "success"
   }
   if (index === step.value) {
-    return current?.status === 'failed' ? 'failed' : 'active';
+    return current?.status === "failed" ? "failed" : "active"
   }
-  return 'waiting';
+  return "waiting"
 }
 
 onMounted(async () => {
-  await loadStatus(true);
+  await loadStatus(true)
   if (!tokenGate.value && !installed.value) {
-    await loadPrecheck();
+    await loadPrecheck()
     if (installing.value) {
-      startPolling();
+      startPolling()
     }
   }
-});
+})
 
-onBeforeUnmount(stopPolling);
+onBeforeUnmount(stopPolling)
 </script>
 
 <template>
@@ -570,9 +571,7 @@ onBeforeUnmount(stopPolling);
         </div>
         <div class="install-meta">
           <span class="mode-chip">{{ managed ? '托管部署' : '单机部署' }}</span>
-          <span class="mode-chip subtle"
-            >v{{ status?.version || '1.0.0' }}</span
-          >
+          <span class="mode-chip subtle">v{{ status?.version || '1.0.0' }}</span>
         </div>
       </header>
 
@@ -585,19 +584,9 @@ onBeforeUnmount(stopPolling);
           安装令牌可在服务启动日志中获取。若您从服务器本机访问该页面，通常无需输入令牌。
         </p>
         <div class="token-row">
-          <Input
-            v-model:value="tokenInput"
-            :disabled="tokenChecking"
-            placeholder="请输入安装令牌"
-            size="large"
-            @press-enter="submitToken"
-          />
-          <Button
-            type="primary"
-            size="large"
-            :loading="tokenChecking"
-            @click="submitToken"
-          >
+          <Input v-model:value="tokenInput" :disabled="tokenChecking" placeholder="请输入安装令牌" size="large"
+                 @press-enter="submitToken" />
+          <Button type="primary" size="large" :loading="tokenChecking" @click="submitToken">
             校验令牌
           </Button>
         </div>
@@ -627,11 +616,7 @@ onBeforeUnmount(stopPolling);
 
         <div class="complete-actions">
           <Button type="primary" size="large" @click="goLogin">前往登录</Button>
-          <Button
-            size="large"
-            :loading="downloading"
-            @click="download('report')"
-          >
+          <Button size="large" :loading="downloading" @click="download('report')">
             下载安装报告
           </Button>
         </div>
@@ -644,12 +629,7 @@ onBeforeUnmount(stopPolling);
       <!-- 向导步骤 -->
       <template v-else>
         <ol class="step-bar">
-          <li
-            v-for="(title, index) in stepTitles"
-            :key="title"
-            class="step-item"
-            :class="stepState(index)"
-          >
+          <li v-for="(title, index) in stepTitles" :key="title" class="step-item" :class="stepState(index)">
             <span class="step-index">{{ index + 1 }}</span>
             <span class="step-label">{{ title }}</span>
           </li>
@@ -660,15 +640,12 @@ onBeforeUnmount(stopPolling);
 
           <!-- 数据库 -->
           <div v-if="step === 0" class="form-grid">
-            <div
-              v-if="
+            <div v-if="
                 failed &&
                 !fieldsLocked &&
                 !database.password &&
                 !database.sqlitePath
-              "
-              class="managed-note"
-            >
+              " class="managed-note">
               上次安装未完成，已完成的步骤会自动跳过。出于安全考虑，请重新填写数据库与缓存密码后继续。
             </div>
             <div v-if="managed" class="managed-note">
@@ -677,12 +654,8 @@ onBeforeUnmount(stopPolling);
             <template v-else-if="currentConfigAvailable">
               <label class="span-2">
                 连接配置来源
-                <RadioGroup
-                  v-model:value="connectionSource"
-                  :options="connectionSourceOptions"
-                  button-style="solid"
-                  option-type="button"
-                />
+                <RadioGroup v-model:value="connectionSource" :options="connectionSourceOptions" button-style="solid"
+                            option-type="button" />
               </label>
               <div v-if="useCurrentConfig" class="managed-note">
                 已检测到部署配置（appsettings.json
@@ -696,78 +669,47 @@ onBeforeUnmount(stopPolling);
             </template>
             <label class="span-2">
               数据库类型
-              <RadioGroup
-                v-model:value="database.provider"
-                :disabled="fieldsLocked"
-                :options="providerOptions"
-                button-style="solid"
-                option-type="button"
-              />
+              <RadioGroup v-model:value="database.provider" :disabled="fieldsLocked" :options="providerOptions"
+                          button-style="solid" option-type="button" />
             </label>
             <template v-if="database.provider !== 'sqlite'">
-              <label>
-                主机
-                <Input
-                  v-model:value="database.host"
-                  :disabled="fieldsLocked"
-                  size="large"
-                />
-              </label>
-              <label>
-                端口
-                <Input
-                  v-model:value="database.port"
-                  :disabled="fieldsLocked"
-                  size="large"
-                  type="number"
-                />
-              </label>
-              <label>
-                {{
-                  database.provider === 'oracle'
-                    ? '服务名 / Schema'
-                    : '数据库名'
-                }}
-                <Input
-                  v-model:value="database.database"
-                  :disabled="fieldsLocked"
-                  size="large"
-                />
-              </label>
+              <div class="span-2 endpoint-row">
+                <label>
+                  主机
+                  <Input v-model:value="database.host" :disabled="fieldsLocked" size="large" />
+                </label>
+                <label>
+                  端口
+                  <Input v-model:value="database.port" :disabled="fieldsLocked" size="large" type="number" />
+                </label>
+                <label>
+                  {{
+                    database.provider === 'oracle'
+                      ? '服务名 / Schema'
+                      : '数据库名'
+                  }}
+                  <Input v-model:value="database.database" :disabled="fieldsLocked" size="large" />
+                </label>
+              </div>
               <label>
                 用户名
-                <Input
-                  v-model:value="database.userName"
-                  :disabled="fieldsLocked"
-                  size="large"
-                />
+                <Input v-model:value="database.userName" :disabled="fieldsLocked" size="large" />
               </label>
-              <label class="span-2">
+              <label>
                 密码
-                <InputPassword
-                  v-model:value="database.password"
-                  :disabled="fieldsLocked"
-                  placeholder="数据库密码"
-                  size="large"
-                />
+                <InputPassword v-model:value="database.password" :disabled="fieldsLocked" placeholder="数据库密码"
+                               size="large" />
               </label>
             </template>
             <template v-else>
               <label class="span-2">
                 数据库文件路径
-                <Input
-                  v-model:value="database.sqlitePath"
-                  :disabled="fieldsLocked"
-                  placeholder="例如：D:/ruoyi-data/ruoyi.db"
-                  size="large"
-                />
+                <Input v-model:value="database.sqlitePath" :disabled="fieldsLocked"
+                       placeholder="例如：D:/ruoyi-data/ruoyi.db" size="large" />
               </label>
             </template>
-            <Checkbox
-              v-model:checked="database.autoCreateDatabase"
-              :disabled="fieldsLocked || database.provider === 'oracle'"
-              class="span-2"
-            >
+            <Checkbox v-model:checked="database.autoCreateDatabase"
+                      :disabled="fieldsLocked || database.provider === 'oracle'" class="span-2">
               {{
                 database.provider === 'sqlite'
                   ? '数据库文件不存在时自动创建（自动创建所在目录）'
@@ -783,27 +725,16 @@ onBeforeUnmount(stopPolling);
               </span>
             </div>
             <div v-else class="span-2 test-row">
-              <Button :loading="testingDatabase" @click="testDatabase"
-                >测试连接</Button
-              >
-              <span
-                v-if="databaseTest"
-                class="test-result"
-                :class="databaseTest.success ? 'ok' : 'fail'"
-              >
+              <Button :loading="testingDatabase" @click="testDatabase">测试连接</Button>
+              <span v-if="databaseTest" class="test-result" :class="databaseTest.success ? 'ok' : 'fail'">
                 {{ databaseTest.success ? '✓ ' : '✕ '
                 }}{{ databaseTest.message }}
-                <small v-if="databaseTest.detail"
-                  >（{{ databaseTest.detail }}）</small
-                >
+                <small v-if="databaseTest.detail">（{{ databaseTest.detail }}）</small>
               </span>
             </div>
-            <p
-              v-if="
+            <p v-if="
                 databaseTest && !databaseTest.success && databaseTest.advice
-              "
-              class="span-2 advice"
-            >
+              " class="span-2 advice">
               {{ databaseTest.advice }}
             </p>
           </div>
@@ -818,38 +749,20 @@ onBeforeUnmount(stopPolling);
             </div>
             <label>
               主机
-              <Input
-                v-model:value="redis.host"
-                :disabled="fieldsLocked"
-                size="large"
-              />
+              <Input v-model:value="redis.host" :disabled="fieldsLocked" size="large" />
             </label>
             <label>
               端口
-              <Input
-                v-model:value="redis.port"
-                :disabled="fieldsLocked"
-                size="large"
-                type="number"
-              />
+              <Input v-model:value="redis.port" :disabled="fieldsLocked" size="large" type="number" />
             </label>
             <label>
               密码
-              <InputPassword
-                v-model:value="redis.password"
-                :disabled="fieldsLocked"
-                placeholder="没有密码时留空"
-                size="large"
-              />
+              <InputPassword v-model:value="redis.password" :disabled="fieldsLocked" placeholder="没有密码时留空"
+                             size="large" />
             </label>
             <label>
               数据库序号
-              <Input
-                v-model:value="redis.database"
-                :disabled="fieldsLocked"
-                size="large"
-                type="number"
-              />
+              <Input v-model:value="redis.database" :disabled="fieldsLocked" size="large" type="number" />
             </label>
 
             <div v-if="fieldsLocked" class="span-2 test-row">
@@ -858,24 +771,13 @@ onBeforeUnmount(stopPolling);
               </span>
             </div>
             <div v-else class="span-2 test-row">
-              <Button :loading="testingRedis" @click="testRedis"
-                >测试连接</Button
-              >
-              <span
-                v-if="redisTest"
-                class="test-result"
-                :class="redisTest.success ? 'ok' : 'fail'"
-              >
+              <Button :loading="testingRedis" @click="testRedis">测试连接</Button>
+              <span v-if="redisTest" class="test-result" :class="redisTest.success ? 'ok' : 'fail'">
                 {{ redisTest.success ? '✓ ' : '✕ ' }}{{ redisTest.message }}
-                <small v-if="redisTest.detail"
-                  >（{{ redisTest.detail }}）</small
-                >
+                <small v-if="redisTest.detail">（{{ redisTest.detail }}）</small>
               </span>
             </div>
-            <p
-              v-if="redisTest && !redisTest.success && redisTest.advice"
-              class="span-2 advice"
-            >
+            <p v-if="redisTest && !redisTest.success && redisTest.advice" class="span-2 advice">
               {{ redisTest.advice }}
             </p>
             <p class="span-2 advice">
@@ -895,26 +797,15 @@ onBeforeUnmount(stopPolling);
             </label>
             <label>
               密码
-              <InputPassword
-                v-model:value="admin.password"
-                placeholder="8-30 位，含字母和数字"
-                size="large"
-              />
+              <InputPassword v-model:value="admin.password" placeholder="8-30 位，含字母和数字" size="large" />
             </label>
             <label>
               确认密码
-              <InputPassword
-                v-model:value="admin.confirmPassword"
-                size="large"
-              />
+              <InputPassword v-model:value="admin.confirmPassword" size="large" />
             </label>
             <label class="span-2">
               邮箱（可选）
-              <Input
-                v-model:value="admin.email"
-                placeholder="用于接收系统通知"
-                size="large"
-              />
+              <Input v-model:value="admin.email" placeholder="用于接收系统通知" size="large" />
             </label>
             <div class="span-2 test-row">
               <Button @click="generatePassword">生成强密码</Button>
@@ -932,15 +823,13 @@ onBeforeUnmount(stopPolling);
               </div>
               <div>
                 <span>缓存</span>
-                <strong
-                  >{{
+                <strong>{{
                     fieldsLocked
                       ? status?.currentConfig?.redisHost
                       : redis.host
                   }}:{{
                     fieldsLocked ? status?.currentConfig?.redisPort : redis.port
-                  }}</strong
-                >
+                  }}</strong>
               </div>
               <div>
                 <span>管理员</span>
@@ -961,12 +850,7 @@ onBeforeUnmount(stopPolling);
             </div>
 
             <div v-if="precheck" class="precheck-list">
-              <span
-                v-for="item in precheck.items"
-                :key="item.key"
-                class="precheck-item"
-                :class="item.level"
-              >
+              <span v-for="item in precheck.items" :key="item.key" class="precheck-item" :class="item.level">
                 {{ item.name }}：{{ item.message }}
               </span>
             </div>
@@ -976,18 +860,11 @@ onBeforeUnmount(stopPolling);
             </Checkbox>
 
             <div class="progress-list">
-              <div
-                v-for="item in status?.steps || []"
-                :key="item.key"
-                class="progress-item"
-                :class="item.status"
-              >
+              <div v-for="item in status?.steps || []" :key="item.key" class="progress-item" :class="item.status">
                 <span class="dot" />
                 <span class="progress-name">{{ item.name }}</span>
                 <span class="progress-message">{{ item.message }}</span>
-                <span v-if="item.elapsedMs" class="progress-time"
-                  >{{ item.elapsedMs }} ms</span
-                >
+                <span v-if="item.elapsedMs" class="progress-time">{{ item.elapsedMs }} ms</span>
               </div>
             </div>
 
@@ -995,53 +872,29 @@ onBeforeUnmount(stopPolling);
               <p class="error-title">{{ status.error.message }}</p>
               <p>{{ status.error.advice }}</p>
               <div class="error-actions">
-                <Button
-                  size="small"
-                  :loading="downloading"
-                  @click="download('logs')"
-                  >下载安装日志</Button
-                >
+                <Button size="small" :loading="downloading" @click="download('logs')">下载安装日志</Button>
               </div>
             </div>
 
             <div class="execute-actions">
-              <Button
-                type="primary"
-                size="large"
-                :disabled="!confirmed || installing"
-                :loading="executing || installing"
-                @click="startInstall"
-              >
+              <Button type="primary" size="large" :disabled="!confirmed || installing"
+                      :loading="executing || installing" @click="startInstall">
                 {{
                   failed ? '重试安装' : installing ? '正在安装…' : '开始安装'
                 }}
               </Button>
-              <Button v-if="failed" size="large" @click="goTo(0)"
-                >返回修改</Button
-              >
+              <Button v-if="failed" size="large" @click="goTo(0)">返回修改</Button>
             </div>
           </div>
         </div>
 
         <footer class="install-footer">
-          <Button v-if="step > 0 && step < 3" @click="goTo(step - 1)"
-            >上一步</Button
-          >
+          <Button v-if="step > 0 && step < 3" @click="goTo(step - 1)">上一步</Button>
           <span v-else />
-          <Button
-            v-if="step < 2"
-            type="primary"
-            :disabled="!canNext"
-            @click="goTo(step + 1)"
-          >
+          <Button v-if="step < 2" type="primary" :disabled="!canNext" @click="goTo(step + 1)">
             下一步
           </Button>
-          <Button
-            v-else-if="step === 2"
-            type="primary"
-            :disabled="!canNext"
-            @click="goTo(3)"
-          >
+          <Button v-else-if="step === 2" type="primary" :disabled="!canNext" @click="goTo(3)">
             下一步
           </Button>
         </footer>
@@ -1054,8 +907,11 @@ onBeforeUnmount(stopPolling);
 .install-page {
   min-height: 100vh;
   padding: 48px 16px;
-  background:
-    radial-gradient(circle at 12% 18%, rgb(59 130 246 / 18%), transparent 42%),
+  background: radial-gradient(
+      circle at 12% 18%,
+      rgb(59 130 246 / 18%),
+      transparent 42%
+    ),
     radial-gradient(circle at 88% 8%, rgb(16 185 129 / 14%), transparent 38%),
     var(--background, #f5f7fb);
 }
@@ -1312,6 +1168,13 @@ onBeforeUnmount(stopPolling);
   grid-column: span 2;
 }
 
+/* 主机 / 端口 / 数据库名同一行：端口只需窄栏，两端等宽保证长主机名与库名可读 */
+.endpoint-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 1.6fr);
+  gap: 18px 24px;
+}
+
 .test-row {
   display: flex;
   flex-wrap: wrap;
@@ -1523,6 +1386,10 @@ onBeforeUnmount(stopPolling);
 
   .span-2 {
     grid-column: span 1;
+  }
+
+  .endpoint-row {
+    grid-template-columns: 1fr;
   }
 
   .step-bar {
