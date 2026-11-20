@@ -17,8 +17,8 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
     /// <summary>流程名称</summary>
     public string FlowName { get; set; } = string.Empty;
 
-    /// <summary>设计器模型（CLASSICS经典模型 MIMIC仿钉钉模型）</summary>
-    public string ModelValue { get; set; } = "CLASSICS";
+    /// <summary>设计器模型（当前仅 MIMIC；经典画布已移除，见 WorkflowConstants.DESIGNER_MODEL_MIMIC）</summary>
+    public string ModelValue { get; set; } = WorkflowConstants.DESIGNER_MODEL_MIMIC;
 
     /// <summary>流程类别（存流程分类 id 字符串）</summary>
     public string? Category { get; set; }

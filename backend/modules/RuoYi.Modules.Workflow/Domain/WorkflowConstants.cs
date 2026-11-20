@@ -178,6 +178,12 @@ public static class WorkflowConstants
     /// <summary>流程定义版本号起始值</summary>
     public const string INITIAL_VERSION = "1";
 
+    /// <summary>
+    /// 设计器模型：仿钉钉（MIMIC）。当前唯一支持的设计器，经典画布（CLASSICS/LogicFlow）已移除；
+    /// 保存、导入、发布、复制统一归一为该值，其它值显式拒绝（见 <see cref="WorkflowMessages.DESIGNER_MODEL_UNSUPPORTED"/>）。
+    /// </summary>
+    public const string DESIGNER_MODEL_MIMIC = "MIMIC";
+
     /// <summary>我的抄送页路由（源 PATH_TASK_COPY；抄送站内消息跳转目标）</summary>
     public const string TASK_COPY_PATH = "/workflow/task/taskCopyList";
 
@@ -282,4 +288,7 @@ public static class WorkflowMessages
 
     /// <summary>顺签配置不支持</summary>
     public const string SEQUENCE_UNSUPPORTED = "暂不支持顺签(@sequence)配置，请改用或签/会签/票签";
+
+    /// <summary>设计器模型不支持（经典画布已移除）</summary>
+    public const string DESIGNER_MODEL_UNSUPPORTED = "仅支持仿钉钉设计器（MIMIC），经典画布（CLASSICS）已移除";
 }

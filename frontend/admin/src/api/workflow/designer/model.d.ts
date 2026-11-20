@@ -9,7 +9,7 @@ export interface DefJson {
   id?: null | number | string;
   flowCode?: string;
   flowName?: string;
-  /** CLASSICS 经典模型 / MIMIC 仿钉钉模型 */
+  /** 设计器模型（当前仅 MIMIC；CLASSICS 经典画布已移除） */
   modelValue?: string;
   category?: string;
   version?: string;

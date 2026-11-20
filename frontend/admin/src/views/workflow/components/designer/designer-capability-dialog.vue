@@ -77,27 +77,34 @@ const KIND_COLOR: Record<string, string> = {
 </script>
 
 <template>
-  <Button size="small" type="text" @click="open = true">能力边界</Button>
-  <Modal
-    v-model:open="open"
-    :footer="null"
-    title="流程设计能力边界"
-    width="760px"
-  >
-    <div class="flex max-h-[60vh] flex-col gap-3 overflow-auto py-1">
-      <div
-        v-for="(item, index) in items"
-        :key="item.title"
-        class="border-border rounded-md border border-solid px-3 py-2"
-      >
-        <div class="flex items-center gap-2">
-          <span class="text-sm font-medium">{{ index + 1 }}. {{ item.title }}</span>
-          <Tag :color="KIND_COLOR[item.kind] ?? 'default'">{{ item.kind }}</Tag>
-        </div>
-        <div class="text-muted-foreground mt-1 text-xs leading-relaxed">
-          {{ item.desc }}
+  <!-- 单根节点：views 下的模板由路由 <transition> 包裹，多根会触发 build/vite/plugins/check-transition 报错 -->
+  <div class="inline-flex">
+    <Button size="small" type="text" @click="open = true">能力边界</Button>
+    <Modal
+      v-model:open="open"
+      :footer="null"
+      title="流程设计能力边界"
+      width="760px"
+    >
+      <div class="flex max-h-[60vh] flex-col gap-3 overflow-auto py-1">
+        <div
+          v-for="(item, index) in items"
+          :key="item.title"
+          class="border-border rounded-md border border-solid px-3 py-2"
+        >
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-medium"
+              >{{ index + 1 }}. {{ item.title }}</span
+            >
+            <Tag :color="KIND_COLOR[item.kind] ?? 'default'">{{
+              item.kind
+            }}</Tag>
+          </div>
+          <div class="text-muted-foreground mt-1 text-xs leading-relaxed">
+            {{ item.desc }}
+          </div>
         </div>
       </div>
-    </div>
-  </Modal>
+    </Modal>
+  </div>
 </template>

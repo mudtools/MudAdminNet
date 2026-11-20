@@ -1,5 +1,6 @@
 using FluentValidation;
 
+using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
 
 namespace RuoYi.Modules.Workflow.Application;
@@ -16,7 +17,12 @@ public sealed class FlowDefinitionBoValidator : AbstractValidator<FlowDefinition
             .NotEmpty().WithMessage("流程名称不能为空!")
             .MaximumLength(100).WithMessage("流程名称长度不能超过 100 个字符");
         RuleFor(x => x.ModelValue)
-            .MaximumLength(40).WithMessage("设计器模型长度不能超过 40 个字符");
+            .MaximumLength(40).WithMessage("设计器模型长度不能超过 40 个字符")
+            // 经典画布已移除：仅接受空（归一为 MIMIC）或 MIMIC 本身
+            .Must(value => string.IsNullOrWhiteSpace(value)
+                           || string.Equals(value, WorkflowConstants.DESIGNER_MODEL_MIMIC,
+                               StringComparison.OrdinalIgnoreCase))
+            .WithMessage(WorkflowMessages.DESIGNER_MODEL_UNSUPPORTED);
         RuleFor(x => x.Category)
             .MaximumLength(100).WithMessage("流程分类长度不能超过 100 个字符");
         RuleFor(x => x.FormCustom)

@@ -4,6 +4,9 @@
 > 范围：`frontend/admin` 工作流 `MIMIC`（仿钉钉）模型的流程设计器与流程图预览。
 > 前置文档：`workflow-frontend-migration-plan.md`（原生迁移基线）、`workflow-remediation-plan.md`（能力边界）。
 > 重构策略：**一次交付、无灰度、无双引擎、无过渡 UI**。项目未发布，旧 MIMIC 画布实现随本次改造一并删除。
+>
+> **后续变更（2026-11-20）**：`CLASSICS`（LogicFlow 经典画布）已被整体移除，本文中「保留 CLASSICS」的结论作废，以
+> `workflow-remove-classic-designer-plan.md` 为准；MIMIC 成为唯一设计器。
 
 ---
 
@@ -19,7 +22,7 @@
 |---|---|
 | `MIMIC` 设计器 | **完全重写为 DOM 竖向流程编辑器**，删除 LogicFlow 仿钉钉节点/网关/拓扑操作 |
 | `MIMIC` 预览 | **完全重写为列表式流程预览**，设计态与运行态共用渲染模型 |
-| `CLASSICS` 设计器 | **保持 LogicFlow 实现不动**；仅做隔离（独立组件/独立分包） |
+| `CLASSICS` 设计器 | ~~保持 LogicFlow 实现不动；仅做隔离~~ → **已整体移除**（2026-11-20，见 `workflow-remove-classic-designer-plan.md`） |
 | 后端 | **零改动**；继续使用 `query-def`、`save-json`、`query-flow-chart`、`handler-*`、`node-ext` 等既有端点 |
 | 数据契约 | `DefJson / NodeJson / SkipJson` 字段与格式不变（见 §6） |
 | 旧 MIMIC 代码 | 同批删除，不保留开关或回退分支 |
@@ -684,7 +687,7 @@ pnpm build
 |---|---|---|
 | MIMIC 渲染方式 | DOM | 顺序/嵌套结构天然适配；内联编辑、拖拽、响应式、可访问性成本最低 |
 | 是否保留 MIMIC LogicFlow | 不保留 | 双实现会长期分叉；项目未发布，直接删 |
-| 是否保留 CLASSICS | 保留 | 独立产品能力；删除涉及后端与产品范围，不是钉钉改造的必要条件 |
+| 是否保留 CLASSICS | ~~保留~~ → **已移除**（2026-11-20） | 产品确认不再需要画布能力；项目未发布、不兼容 Java 流程数据，删除范围可控（见 `workflow-remove-classic-designer-plan.md`） |
 | 发起人如何表达 | 隐式 + 首个 `between` | 与后端 `ResolveApplyNode` 语义一致；UI 与钉钉一致 |
 | 结束节点 | 隐式 | 减少无效操作，序列化合成 |
 | 坐标怎么办 | 自动生成、只写不读 | 兼容导出/旧消费方，同时让 UI 不依赖坐标 |

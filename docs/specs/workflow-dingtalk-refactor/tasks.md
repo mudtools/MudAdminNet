@@ -2,6 +2,7 @@
 
 > 依据：`docs/specs/workflow-dingtalk-refactor/spec.md` + `docs/workflow-dingtalk-refactor-plan.md`
 > 规则：一次交付、无开关、无旧 MIMIC 回退；每个任务完成即跑对应验证。
+> 后续变更（2026-11-20）：`CLASSICS` 经典画布已整体移除，相关任务与勾选项仅作历史记录，现行范围见 `docs/workflow-remove-classic-designer-plan.md`。
 
 ---
 

@@ -15,6 +15,18 @@ public static class FlowDefinitionRules
     public static void Structure(FlowDefinition definition, IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
     {
         var flowName = definition.FlowName;
+
+        // 经典画布已移除：这里同时归一（空值 → MIMIC）与拒绝（其它值），
+        // 覆盖设计器保存、导入、发布、复制四条写入路径，避免落库一个前端无法打开的定义。
+        if (!string.IsNullOrWhiteSpace(definition.ModelValue)
+            && !string.Equals(definition.ModelValue, WorkflowConstants.DESIGNER_MODEL_MIMIC,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainException($"[{flowName}]{WorkflowMessages.DESIGNER_MODEL_UNSUPPORTED}");
+        }
+
+        definition.ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC;
+
         if (string.IsNullOrWhiteSpace(definition.FlowCode))
         {
             throw new DomainException($"【{flowName}】流程flowCode为空!");

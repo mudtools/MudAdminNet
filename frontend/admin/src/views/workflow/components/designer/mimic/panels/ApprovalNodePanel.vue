@@ -307,8 +307,8 @@ onMounted(async () => {
   } catch {
     extList.value = [];
   }
-  // 与经典设计器对齐（between.vue 的 initExtDefaults）：下拉/多选类扩展项未赋值时按默认勾选回填，
-  // 否则 MIMIC 新建节点保存的 ext 为空，运行期要靠后端兜底才不至于只剩「通过」。
+  // 下拉/多选类扩展项未赋值时按默认勾选回填（口径见 property-format 的 initExtDefaults），
+  // 否则新建节点保存的 ext 为空，运行期要靠后端兜底才不至于只剩「通过」。
   ext.value = initExtDefaults(ext.value, extList.value);
   await nextTick();
   initialized = true;

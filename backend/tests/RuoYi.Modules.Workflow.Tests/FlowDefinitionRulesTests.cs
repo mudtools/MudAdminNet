@@ -347,6 +347,44 @@ public class FlowDefinitionRulesTests
     }
 
     [Fact]
+    public void 结构校验_经典画布模型应在保存期拒绝()
+    {
+        var definition = Definition();
+        definition.ModelValue = "CLASSICS";
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.END, "end")
+        };
+        var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "end") };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(definition, nodes, skips));
+        Assert.Contains("经典画布", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_模型空值与小写取值统一归一为MIMIC()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.END, "end")
+        };
+
+        var empty = Definition();
+        empty.ModelValue = "";
+        FlowDefinitionRules.Structure(empty, nodes, [Skip("start", "apply"), Skip("apply", "end")]);
+        Assert.Equal(WorkflowConstants.DESIGNER_MODEL_MIMIC, empty.ModelValue);
+
+        var lower = Definition();
+        lower.ModelValue = "mimic";
+        FlowDefinitionRules.Structure(lower, nodes, [Skip("start", "apply"), Skip("apply", "end")]);
+        Assert.Equal(WorkflowConstants.DESIGNER_MODEL_MIMIC, lower.ModelValue);
+    }
+
+    [Fact]
     public void 结构校验_顺签配置应在保存期拒绝()
     {
         var nodes = new List<FlowNode>

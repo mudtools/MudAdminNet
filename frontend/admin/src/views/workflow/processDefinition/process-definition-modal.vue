@@ -18,9 +18,7 @@ import {
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { Form, FormItem, RadioGroup } from 'antdv-next';
-
-import { designerModeOptions } from './data';
+import { Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [type: 'add' | 'update'] }>();
 
@@ -35,7 +33,6 @@ interface FormData {
   flowName?: string;
   formPath?: string;
   id?: number | string;
-  modelValue?: string;
 }
 
 function getDefaultValues(): FormData {
@@ -45,7 +42,6 @@ function getDefaultValues(): FormData {
     flowName: '',
     formPath: '',
     id: undefined,
-    modelValue: 'CLASSICS',
   };
 }
 
@@ -58,7 +54,6 @@ const formRules = ref<AntdFormRules<FormData>>({
   flowCode: [{ required: true, message: $t('ui.formRules.required') }],
   flowName: [{ required: true, message: $t('ui.formRules.required') }],
   formPath: [{ required: true, message: $t('ui.formRules.required') }],
-  modelValue: [{ required: true, message: $t('ui.formRules.selectRequired') }],
 });
 
 function formValueGetter() {
@@ -162,18 +157,6 @@ async function handleClosed() {
         </FormItem>
         <FormItem label="流程名称" name="flowName" :rules="formRules.flowName">
           <Input allow-clear class="w-full" v-model:value="formData.flowName" />
-        </FormItem>
-        <FormItem
-          label="设计器模式"
-          name="modelValue"
-          :rules="formRules.modelValue"
-        >
-          <RadioGroup
-            button-style="solid"
-            option-type="button"
-            :options="designerModeOptions"
-            v-model:value="formData.modelValue"
-          />
         </FormItem>
         <FormItem label="表单路径" name="formPath" :rules="formRules.formPath">
           <Input allow-clear class="w-full" v-model:value="formData.formPath" />

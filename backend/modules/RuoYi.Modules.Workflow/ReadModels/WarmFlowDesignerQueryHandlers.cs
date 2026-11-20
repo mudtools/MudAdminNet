@@ -79,7 +79,7 @@ public sealed class GetWarmFlowConfigQueryHandler(IConfiguration configuration)
 }
 
 /// <summary>
-/// 设计器读取定义 Handler（源 queryDef）：id 为空返回草稿（CLASSICS + 非自定义表单），
+/// 设计器读取定义 Handler（源 queryDef）：id 为空返回草稿（MIMIC + 非自定义表单），
 /// 存在时返回定义 + 节点 + skipList，并附流程分类树供分类选择。
 /// </summary>
 public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
@@ -92,7 +92,7 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
         {
             defJson = new DefJson
             {
-                ModelValue = "CLASSICS",
+                ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC,
                 FormCustom = "N",
                 IsPublish = null
             };

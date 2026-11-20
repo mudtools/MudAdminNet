@@ -183,7 +183,7 @@ export function serializeDocument(document: FlowDocument): DefJson {
     const gwStart = branchStartCode(step);
     const gwEnd = branchEndCode(step);
     // 并行/包含分支后端只允许各自直接汇聚到结束节点；串行分支若解析时本来就
-    // 汇聚在结束节点（老数据/经典画布），也不能再合成同名结束网关。
+    // 汇聚在结束节点（导入的既有定义），也不能再合成同名结束网关。
     const terminal = step.gateway !== 'serial' || gwEnd === endCode;
     const startPoint = coordinates.get(gwStart) ?? { x: 600, y: 300 };
     const endPoint = coordinates.get(gwEnd) ?? { x: 600, y: 420 };

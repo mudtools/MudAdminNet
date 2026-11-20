@@ -1,8 +1,8 @@
 # Spec：工作流前端「钉钉式」流程编辑与预览全量重构
 
-> 状态：待批准
-> 上级方案（SSOT）：`docs/workflow-dingtalk-refactor-plan.md`
-> 范围：`frontend/admin` 工作流 `MIMIC` 设计器与预览；`CLASSICS` 仅隔离迁移，不改行为；后端零改动。
+> 状态：已实施；`CLASSICS` 已于 2026-11-20 整体移除
+> 上级方案（SSOT）：`docs/workflow-dingtalk-refactor-plan.md`、`docs/workflow-remove-classic-designer-plan.md`
+> 范围：`frontend/admin` 工作流 `MIMIC` 设计器与预览；`CLASSICS`（含后端模型缺省值）已删除，不再作为产品能力保留。
 
 ---
 

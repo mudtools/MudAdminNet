@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DefJson, TreeVo } from '@/api/workflow/designer/model';
 
-import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { workflowDefinitionInfo } from '@/api/workflow/definition';
@@ -13,7 +13,6 @@ import {
   Button,
   Input,
   Modal,
-  Select,
   Spin,
   Tag,
   TreeSelect,
@@ -28,14 +27,6 @@ import FlowPreviewList from '../components/designer/mimic/preview/FlowPreviewLis
 
 defineOptions({ name: 'WorkflowProcessDefinitionDesign' });
 
-// 经典设计器/预览（LogicFlow）按需加载，避免进入 MIMIC 时下载图引擎
-const DefinitionPreview = defineAsyncComponent(
-  () => import('../components/designer/classic/DefinitionPreview.vue'),
-);
-const FlowDesigner = defineAsyncComponent(
-  () => import('../components/designer/classic/flow-designer.vue'),
-);
-
 const route = useRoute();
 const router = useRouter();
 const { closeCurrentTab } = useTabs();
@@ -49,20 +40,13 @@ const def = ref<DefJson | null>(null);
 const categoryList = ref<TreeVo[]>([]);
 const formPathList = ref<TreeVo[]>([]);
 const newVisible = ref(false);
-const newConfirmed = ref(false);
 
 const newForm = reactive({
   category: undefined as string | undefined,
   flowCode: '',
   flowName: '',
   formPath: '',
-  model: 'MIMIC',
 });
-
-const modelValue = computed(() =>
-  newConfirmed.value ? newForm.model : (def.value?.modelValue ?? 'MIMIC'),
-);
-const isMimic = computed(() => modelValue.value.toUpperCase() === 'MIMIC');
 
 const previewMode = computed(
   () =>
@@ -103,18 +87,6 @@ const initialInfo = computed(() => ({
   formPath: newForm.formPath,
 }));
 
-const initialClassicDef = computed<DefJson | null>(() => {
-  if (!def.value) return null;
-  return {
-    ...def.value,
-    modelValue: 'CLASSICS',
-    flowCode: newForm.flowCode || def.value.flowCode,
-    flowName: newForm.flowName || def.value.flowName,
-    category: newForm.category ?? def.value.category,
-    formPath: newForm.formPath || def.value.formPath,
-  };
-});
-
 async function handleClose() {
   await closeCurrentTab();
 }
@@ -132,7 +104,6 @@ function handleCreate() {
     window.message.warning('请填写流程名称与编码');
     return;
   }
-  newConfirmed.value = true;
   newVisible.value = false;
 }
 
@@ -156,7 +127,6 @@ onMounted(async () => {
     if (!definitionId) {
       newForm.flowName = '';
       newForm.flowCode = '';
-      newForm.model = 'MIMIC';
       newVisible.value = true;
       return;
     }
@@ -213,16 +183,6 @@ onMounted(async () => {
               />
             </div>
             <div class="flex flex-col gap-1">
-              <span class="text-muted-foreground text-xs">设计模型</span>
-              <Select
-                v-model:value="newForm.model"
-                :options="[
-                  { label: '仿钉钉（推荐）', value: 'MIMIC' },
-                  { label: '经典画布', value: 'CLASSICS' },
-                ]"
-              />
-            </div>
-            <div class="flex flex-col gap-1">
               <span class="text-muted-foreground text-xs">审批表单路径</span>
               <TreeSelect
                 v-if="formPathList.length > 0"
@@ -267,35 +227,26 @@ onMounted(async () => {
           <div class="flex-1" />
         </header>
         <div class="min-h-0 flex-1 overflow-auto p-4">
-          <template v-if="isMimic">
-            <FlowPreviewList
-              v-if="mimicPreview.document"
-              :document="mimicPreview.document"
-            />
-            <Alert
-              v-else
-              type="error"
-              show-icon
-              message="流程结构不受支持"
-              :description="mimicPreview.error"
-            />
-          </template>
-          <DefinitionPreview v-else-if="def" :def="def" />
+          <FlowPreviewList
+            v-if="mimicPreview.document"
+            :document="mimicPreview.document"
+          />
+          <Alert
+            v-else
+            type="error"
+            show-icon
+            message="流程结构不受支持"
+            :description="mimicPreview.error"
+          />
         </div>
       </div>
     </template>
     <MimicDesigner
-      v-else-if="isMimic"
+      v-else
       :definition-id="definitionId"
       :initial="initialInfo"
       @close="handleClose"
       @saved="handleSaved"
-    />
-    <FlowDesigner
-      v-else
-      :definition-id="definitionId"
-      :initial-def="initialClassicDef"
-      @close="handleClose"
     />
   </div>
 </template>

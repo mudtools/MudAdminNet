@@ -184,3 +184,72 @@ describe('serializeDocument', () => {
     expect(types.every((type) => type === 'PASS')).toBe(true);
   });
 });
+
+/**
+ * 安装种子 `demo_leave`（WorkflowInstallSeedContributor）的拓扑：
+ * start → apply(发起人) → manager(审批) → end，另有 manager → apply 的 REJECT 边。
+ * 经典画布移除后该定义按 MIMIC 打开，此用例锁住"装库后演示流程可用"。
+ */
+describe('演示种子定义（demo_leave）按 MIMIC 解析', () => {
+  function demoLeaveDef(): DefJson {
+    return {
+      flowCode: 'demo_leave',
+      flowName: '请假流程',
+      modelValue: 'MIMIC',
+      formPath: '/workflow/leave',
+      nodeList: [
+        {
+          nodeType: 0,
+          nodeCode: 'start',
+          nodeName: '开始',
+          nodeRatio: '0',
+          skipList: [
+            { nowNodeCode: 'start', nextNodeCode: 'apply', skipType: 'PASS' },
+          ],
+        },
+        {
+          nodeType: 1,
+          nodeCode: 'apply',
+          nodeName: '请假申请',
+          permissionFlag: '${initiator}',
+          nodeRatio: '0',
+          formPath: '/workflow/leave',
+          skipList: [
+            { nowNodeCode: 'apply', nextNodeCode: 'manager', skipType: 'PASS' },
+          ],
+        },
+        {
+          nodeType: 1,
+          nodeCode: 'manager',
+          nodeName: '部门主管审批',
+          permissionFlag: 'role:1',
+          nodeRatio: '100',
+          skipList: [
+            { nowNodeCode: 'manager', nextNodeCode: 'end', skipType: 'PASS' },
+            { nowNodeCode: 'manager', nextNodeCode: 'apply', skipType: 'REJECT' },
+          ],
+        },
+        {
+          nodeType: 2,
+          nodeCode: 'end',
+          nodeName: '结束',
+          nodeRatio: '0',
+          skipList: [],
+        },
+      ],
+    };
+  }
+
+  it('解析出 1 个发起人 + 1 个审批步骤，驳回目标为申请人', () => {
+    const document = parseDefinition(demoLeaveDef());
+
+    expect(document.applicant.id).toBe('apply');
+    expect(document.steps).toHaveLength(1);
+    const step = document.steps[0]!;
+    expect(step.kind).toBe('approval');
+    expect(step.id).toBe('manager');
+    if (step.kind === 'approval') {
+      expect(step.rejectTo).toBe('apply');
+    }
+  });
+});

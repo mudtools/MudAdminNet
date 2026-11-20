@@ -1,11 +1,9 @@
-<!-- 流程图预览：MIMIC 竖向列表 / CLASSICS 只读画布（经典画布按需加载） -->
+<!-- 流程图预览：仿钉钉竖向列表。历史 CLASSICS 定义同样按 MIMIC 结构解析，不兼容时给出明确错误 -->
 <script setup lang="ts">
-import type { DefJson } from '@/api/workflow/designer/model';
-
 import type { PreviewRuntime } from './designer/mimic/composables/use-preview-model';
 import type { FlowDocument } from './designer/mimic/model/types';
 
-import { defineAsyncComponent, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 
 import { queryFlowChart } from '@/api/workflow/designer';
 import { flowInfo } from '@/api/workflow/instance';
@@ -25,20 +23,21 @@ const props = defineProps<{
   instanceId: string;
 }>();
 
-const ClassicFlowPreview = defineAsyncComponent(
-  () => import('./designer/classic/ClassicFlowPreview.vue'),
-);
-
 const loading = ref(true);
-const mode = ref<'classic' | 'empty' | 'mimic'>('empty');
 const parseError = ref('');
-const defJson = ref<DefJson | null>(null);
 const mimicDocument = ref<FlowDocument | null>(null);
 const mimicRuntime = ref<PreviewRuntime>();
 
-async function loadMimic(data: DefJson) {
+async function load() {
+  loading.value = true;
+  parseError.value = '';
+  mimicDocument.value = null;
+  mimicRuntime.value = undefined;
   try {
-    const document = parseDefinition(data);
+    const data = await queryFlowChart(props.instanceId);
+    if (!data) {
+      return;
+    }
     let history: any[] = [];
     if (props.businessId) {
       try {
@@ -48,11 +47,10 @@ async function loadMimic(data: DefJson) {
         history = [];
       }
     }
-    mimicDocument.value = document;
+    // 设计器只剩 MIMIC：不再按 modelValue 分流，历史定义由解析器判定是否可用
+    mimicDocument.value = parseDefinition(data);
     mimicRuntime.value = buildPreviewRuntime(data, history);
-    mode.value = 'mimic';
   } catch (error) {
-    mode.value = 'mimic';
     parseError.value =
       error instanceof FlowParseError
         ? error.issues
@@ -63,28 +61,6 @@ async function loadMimic(data: DefJson) {
             )
             .join('；')
         : ((error as { message?: string })?.message ?? '流程结构解析失败');
-  }
-}
-
-async function load() {
-  loading.value = true;
-  parseError.value = '';
-  mode.value = 'empty';
-  mimicDocument.value = null;
-  mimicRuntime.value = undefined;
-  try {
-    const data = await queryFlowChart(props.instanceId);
-    defJson.value = data ?? null;
-    if (!data) {
-      return;
-    }
-    if ((data.modelValue ?? '').toUpperCase() === 'MIMIC') {
-      await loadMimic(data);
-      return;
-    }
-    mode.value = 'classic';
-  } catch {
-    mode.value = 'empty';
   } finally {
     loading.value = false;
   }
@@ -104,26 +80,22 @@ watch(() => props.instanceId, load);
       <Spin />
     </div>
     <div
-      v-else-if="mode === 'mimic'"
+      v-else-if="parseError"
       class="bg-card border-border rounded-md border p-4"
     >
-      <FlowPreviewList
-        v-if="mimicDocument"
-        :document="mimicDocument"
-        :runtime="mimicRuntime"
-      />
       <Alert
-        v-else
         type="error"
         show-icon
         message="流程结构不受支持"
         :description="parseError"
       />
     </div>
-    <ClassicFlowPreview
-      v-else-if="mode === 'classic' && defJson"
-      :def="defJson"
-    />
+    <div
+      v-else-if="mimicDocument"
+      class="bg-card border-border rounded-md border p-4"
+    >
+      <FlowPreviewList :document="mimicDocument" :runtime="mimicRuntime" />
+    </div>
     <div
       v-else
       class="text-muted-foreground flex min-h-[120px] items-center justify-center text-sm opacity-60"

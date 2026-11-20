@@ -4,6 +4,9 @@
 > 范围：`frontend/admin` 工作流设计器与流程图预览的去 iframe 原生化迁移。
 > 上游基线：`D:\Repos\warm-flow` @ `c083ee8b`（2026-08-07），主要参照 `warm-flow-vue-designer/src`（UI 解耦版）与 `warm-flow-ui/src/views/flow-design/flowChart.vue`（预览）。
 > 关联文档：`workflow-remediation-plan.md`（其"非范围：设计器前端实现"即本方案承接的缺口）、`dotnet10-migration-plan.md` §设计器契约。
+>
+> **后续变更（2026-11-20）**：本文 §1 第 3 条「图形引擎层保留复用」与 §2.2 的 LogicFlow 引擎层已随经典画布一起删除；
+> 现仅保留仿钉钉（MIMIC）DOM 列表设计器，详见 `workflow-remove-classic-designer-plan.md`。
 
 ---
 

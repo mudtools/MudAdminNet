@@ -49,7 +49,8 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
         {
             FlowCode = body.FlowCode.Trim(),
             FlowName = body.FlowName ?? string.Empty,
-            ModelValue = string.IsNullOrWhiteSpace(body.ModelValue) ? "CLASSICS" : body.ModelValue!,
+            // 设计器模型只有 MIMIC 一种；非 MIMIC 入参由 FlowDefinitionBoValidator 显式拒绝
+            ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC,
             Category = body.Category,
             Version = FlowDefinitionRules.NextVersion(siblings.Select(d => ((string?)d.Version, d.CreateTime))),
             IsPublish = WorkflowPublishStatus.UNPUBLISHED,
@@ -89,10 +90,8 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
         {
             definition.FlowName = body.FlowName;
         }
-        if (!string.IsNullOrWhiteSpace(body.ModelValue))
-        {
-            definition.ModelValue = body.ModelValue;
-        }
+        // 经典画布已移除：无论入参是否携带模型值，一律归一为 MIMIC（校验器已拒绝其它值）
+        definition.ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC;
         if (body.Category is not null)
         {
             definition.Category = body.Category;
@@ -262,7 +261,8 @@ public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository r
         {
             FlowCode = source.FlowCode,
             FlowName = source.FlowName,
-            ModelValue = source.ModelValue,
+            // 历史数据可能是经典画布：复制出的新版本统一按 MIMIC 落库
+            ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC,
             Category = source.Category,
             Version = FlowDefinitionRules.NextVersion(siblings.Select(item => ((string?)item.Version, item.CreateTime))),
             IsPublish = WorkflowPublishStatus.UNPUBLISHED,

@@ -168,7 +168,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
             Id = definitionId,
             FlowCode = flowCode,
             FlowName = "请假流程",
-            ModelValue = "CLASSICS",
+            ModelValue = "MIMIC",
             Version = "1",
             IsPublish = WorkflowPublishStatus.PUBLISHED,
             ActivityStatus = WorkflowActivityStatus.ACTIVE,

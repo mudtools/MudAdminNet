@@ -104,14 +104,14 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         {
             new()
             {
-                Id = 1, FlowCode = "demo_listener", FlowName = "监听器流程", ModelValue = "CLASSICS",
+                Id = 1, FlowCode = "demo_listener", FlowName = "监听器流程", ModelValue = "MIMIC",
                 Version = "1", IsPublish = WorkflowPublishStatus.PUBLISHED,
                 ActivityStatus = WorkflowActivityStatus.ACTIVE, CreateBy = Initiator,
                 ListenerType = "create", ListenerPath = "test.definition"
             },
             new()
             {
-                Id = 2, FlowCode = "demo_listener_gw", FlowName = "监听器网关流程", ModelValue = "CLASSICS",
+                Id = 2, FlowCode = "demo_listener_gw", FlowName = "监听器网关流程", ModelValue = "MIMIC",
                 Version = "1", IsPublish = WorkflowPublishStatus.PUBLISHED,
                 ActivityStatus = WorkflowActivityStatus.ACTIVE, CreateBy = Initiator
             }

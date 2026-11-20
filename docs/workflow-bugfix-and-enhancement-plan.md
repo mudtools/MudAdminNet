@@ -722,6 +722,10 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 
 ## 11. v3.0 复验补修记录（13 项）
 
+> **后续变更（2026-11-20）**：经典画布（CLASSICS / LogicFlow）已整体移除，见 `workflow-remove-classic-designer-plan.md`。
+> 本节与经典设计器相关的条目（如 D1 的 `classic/property/between.vue`、D3 的 `Popconfirm` 空触发器）仅作当时的修复记录；
+> D1 抽出的 `formatNodeEventLabel` 仍被 MIMIC 面板使用，保留有效。
+
 复验方式：按 §4/§5 的「落地实现」逐条读代码核对 → 全门禁重跑 → 逐项修复 → 再跑门禁。
 下表证据均取自修复前代码；所有修复已在本次改动内完成，无遗留 TODO。
 

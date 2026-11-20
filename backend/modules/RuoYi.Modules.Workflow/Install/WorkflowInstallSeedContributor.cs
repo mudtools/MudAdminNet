@@ -290,7 +290,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
                 Id = DemoDefinitionId,
                 FlowCode = DemoFlowCode,
                 FlowName = "请假流程",
-                ModelValue = "CLASSICS",
+                ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC,
                 Category = LeaveCategoryId,
                 Version = WorkflowConstants.INITIAL_VERSION,
                 IsPublish = WorkflowPublishStatus.PUBLISHED,

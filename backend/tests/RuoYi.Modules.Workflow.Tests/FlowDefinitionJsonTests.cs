@@ -16,7 +16,7 @@ public class FlowDefinitionJsonTests
         var definition = new FlowDefinition
         {
             Id = 10, FlowCode = "demo", FlowName = "演示", Version = "2", IsPublish = 1,
-            ModelValue = "CLASSICS", FormCustom = "N"
+            ModelValue = "MIMIC", FormCustom = "N"
         };
         var nodes = new List<FlowNode>
         {
@@ -73,5 +73,16 @@ public class FlowDefinitionJsonTests
     public void 反序列化空内容应拒绝()
     {
         Assert.Throws<SharedKernel.Exceptions.ServiceException>(() => FlowDefinitionJson.Deserialize("null"));
+    }
+
+    [Fact]
+    public void 导入_未携带模型字段时按MIMIC落库()
+    {
+        var defJson = FlowDefinitionJson.Deserialize(
+            "{\"flowCode\":\"leave\",\"flowName\":\"请假\",\"nodeList\":[]}");
+
+        var (definition, _, _) = FlowDefinitionJson.ToEntities(defJson);
+
+        Assert.Equal(WorkflowConstants.DESIGNER_MODEL_MIMIC, definition.ModelValue);
     }
 }

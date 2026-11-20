@@ -101,7 +101,10 @@ public static class FlowDefinitionJson
             Id = defJson.Id ?? 0,
             FlowCode = defJson.FlowCode ?? string.Empty,
             FlowName = defJson.FlowName ?? string.Empty,
-            ModelValue = string.IsNullOrWhiteSpace(defJson.ModelValue) ? "CLASSICS" : defJson.ModelValue!,
+            // 经典画布已移除：缺省归一为 MIMIC；显式传入其它值由 FlowDefinitionRules.Structure 拒绝
+            ModelValue = string.IsNullOrWhiteSpace(defJson.ModelValue)
+                ? WorkflowConstants.DESIGNER_MODEL_MIMIC
+                : defJson.ModelValue!,
             Category = defJson.Category,
             Version = defJson.Version ?? WorkflowConstants.INITIAL_VERSION,
             FormCustom = defJson.FormCustom,

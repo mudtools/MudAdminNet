@@ -1,5 +1,8 @@
 # 验收清单：工作流前端「钉钉式」流程编辑与预览重构
 
+> 后续变更（2026-11-20）：`CLASSICS` 经典画布已整体移除，清单中「CLASSICS 行为与改造前一致」等条目作废，
+> 现行验收口径见 `docs/workflow-remove-classic-designer-plan.md` §4。
+
 ## 门禁
 
 - [x] `pnpm lint`：本次改动文件零错误（工作流范围 eslint + prettier 全绿；全局 36 个历史遗留问题均位于未修改文件）

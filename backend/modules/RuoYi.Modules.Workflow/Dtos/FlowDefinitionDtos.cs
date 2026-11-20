@@ -70,7 +70,7 @@ public class FlowDefinitionBo
     /// <summary>流程名称</summary>
     public string? FlowName { get; set; }
 
-    /// <summary>设计器模型（CLASSICS/MIMIC）</summary>
+    /// <summary>设计器模型（当前仅 MIMIC；经典画布已移除）</summary>
     public string? ModelValue { get; set; }
 
     /// <summary>流程分类id</summary>

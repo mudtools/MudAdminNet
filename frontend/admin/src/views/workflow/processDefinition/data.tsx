@@ -4,17 +4,6 @@ import { OptionsTag } from '@/components/table';
 
 import { publishStatusOptions } from './constant';
 
-export const designerModeOptions = [
-  {
-    label: '经典模式',
-    value: 'CLASSICS',
-  },
-  {
-    label: '仿钉钉模式',
-    value: 'MIMIC',
-  },
-];
-
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
@@ -27,11 +16,6 @@ export const columns: VxeGridProps['columns'] = [
     title: '流程code',
     minWidth: 150,
   },
-  // {
-  //   field: 'modelValue',
-  //   title: '设计器模式',
-  //   minWidth: 150,
-  // },
   {
     field: 'version',
     title: '版本号',
