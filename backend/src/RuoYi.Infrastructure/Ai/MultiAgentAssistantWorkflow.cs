@@ -3,8 +3,6 @@ using Microsoft.Agents.AI.Workflows;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-using RuoYi.SharedKernel.Options;
-
 namespace RuoYi.Infrastructure.Ai;
 
 /// <summary>

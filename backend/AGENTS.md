@@ -104,8 +104,10 @@ RuoYi.Net.slnx
 
 ## 请求处理管道（RuoYi.Api）
 
-中间件顺序（`Program.cs`）：异常处理 → Serilog 请求日志 → `UseRouting()`（显式提前）→ **`UseApiCrypto()`**（认证前）→
-OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复提交 → 操作日志 → 控制器。
+中间件顺序（`Program.cs`，与 docs §3.4 对齐）：异常处理 → HTTPS 跳转（`Web:HttpsRedirection` 开关）→ 响应压缩 →
+CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提前）→ **`UseApiCrypto()`**（认证前）→ XSS →
+请求本地化 → OSS 静态文件 → 认证 → clientid 校验 → 授权 → 当前用户作用域 → 端点限流（`[RateLimit]`）→
+防重复提交 → 操作日志 → 控制器。
 
 - MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` + `TranslationResultFilter`；
   授权/中间件阶段的兜底统一由 `GlobalExceptionHandler` 输出 R 错误体。
@@ -113,6 +115,10 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
 - Controller 一律显式返回 `R<T>`（文件下载、SSE 端点豁免）；未登录响应约定 HTTP 200 + `{"code":401,...}`。
 - 全局 JSON：camelCase、忽略 null、long→string、时间 ISO 8601（时刻带 `Z`/偏移、日历日期无偏移）、`[Sensitive]` 脱敏；
   `[Translation]` 由过滤器写响应前批量回填（按类型键分组一次调用，N+1 消除，失败仅记日志）；序列化回调内禁止访问数据库。
+- OpenAPI：全量 `v1` 文档 + 5 分组（`RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
+  新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
+- 可观测：`AddRuoYiObservability`（Infrastructure，双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与
+  ASP.NET Core/HTTP/Runtime 埋点；配置节 `Observability` 控制开关与服务名，默认只采集不导出。
 
 ## 横切关注点
 
@@ -174,16 +180,24 @@ OSS 静态文件 → 认证 → 授权 → 当前用户作用域 → 防重复�
 ## 常用命令
 
 ```powershell
+./tools/gate.ps1 -UseMafNuGet              # 一条命令：构建 + Arch/Contract/Unit/Demo/Workflow + 离线集成（CI 同款）
 dotnet build RuoYi.Net.slnx
 dotnet test tests/RuoYi.ArchTests          # 架构门禁，改动收尾必须全绿
-dotnet test tests/RuoYi.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文（允许新增、禁止变更）
+dotnet test tests/RuoYi.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文 + 权限目录（允许新增、禁止变更）
 dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
 dotnet test tests/RuoYi.Modules.Workflow.Tests
 ./tools/contract-gate.ps1                 # 契约门禁 + 架构守护（-UpdateBaseline 重写基线，审查后提交）
 ./tools/cutover-drill.ps1 -Modules /system -Target DotNet -DryRun   # 切流演练（docs/cutover-runbook.md）
-# 离线集成测试（不连库/Docker）：
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests"
+# 离线集成测试：直接跑 gate.ps1 的离线子集（S3/Redis 用例按环境变量自动跳过）
+
+# S3 实端点回归（M0 WP0.6）：MinIO/对象存储可达时用环境变量提供，密钥不得写入仓库
+$env:RUOYI_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:RUOYI_TEST_S3_BUCKET='hdexam'
+$env:RUOYI_TEST_S3_ACCESS_KEY='<ak>'; $env:RUOYI_TEST_S3_SECRET_KEY='<sk>'
+dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~OssS3EndpointTests"
+
+# 负载基线（M2 WP2.9）：同一参数可分别指向 Java 与 .NET，比较 RPS/P95
+dotnet run --project tools/LoadSmoke -- --base http://127.0.0.1:5082 --path "/system/user/list?pageNum=1&pageSize=10" --concurrency 16 --seconds 15
 
 dotnet run --project src/RuoYi.Api          # http://localhost:5082
 dotnet run --project workers/RuoYi.JobWorker
@@ -209,7 +223,10 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
+- 密钥治理：非 Development 环境由 `SecretGovernance` 启动守卫拦截示例密钥/口令（JWT/Redis/DB/加密口令、1024 位 RSA），
+  生产密钥走环境变量/user-secrets；离线演示才用 `Security:AllowInsecureSecrets=true`。
 - AI 依赖 MAF 本地源码：`Directory.Build.props` 的 `MafRepoRoot` 默认指向 `..\..\..\agent-framework\dotnet\`，
   可用 `-p:MafRepoRoot=<path>` 覆盖；无源码环境用 `-p:UseMafNuGet=true` 切 NuGet 1.25.0；
   仓库缺失且未切 NuGet 会直接构建失败（不静默降级），细节见 `../docs/ai-maf-integration.md`。
-- 交付门槛：改动收尾必须四套门禁全绿（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests）。
+- 交付门槛：改动收尾必须五套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），
+  工作流改动另跑 `Modules.Workflow.Tests`。

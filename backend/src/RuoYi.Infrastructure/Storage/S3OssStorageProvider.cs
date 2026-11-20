@@ -55,7 +55,9 @@ public sealed class S3OssStorageProvider : IOssStorageProvider, IDisposable
             Key = objectKey,
             InputStream = content,
             AutoCloseStream = false,
-            DisablePayloadSigning = true
+            // AWSSDK v4 仅在 HTTPS 下允许关闭载荷签名（内网 MinIO 常用 HTTP，关闭会直接被 SDK 拒绝）；
+            // HTTPS 关闭可避免 aws-chunked 校验头被 S3 兼容端点拒收，HTTP 则回退为真实载荷签名。
+            DisablePayloadSigning = _scheme == "https"
         };
         if (!string.IsNullOrEmpty(contentType))
         {
@@ -117,6 +119,9 @@ public sealed class S3OssStorageProvider : IOssStorageProvider, IDisposable
             BucketName = _bucket,
             Key = _prefix + key,
             Verb = HttpVerb.GET,
+            // 预签名默认走 HTTPS，与 ServiceURL 的 scheme 无关；HTTP 内网端点必须显式声明，
+            // 否则签名地址指向 9000 的明文端口会造成 TLS 握手失败。
+            Protocol = _scheme == "https" ? Protocol.HTTPS : Protocol.HTTP,
             Expires = DateTime.UtcNow.Add(expiry <= TimeSpan.Zero ? TimeSpan.FromHours(1) : expiry),
         };
         return await _client.GetPreSignedURLAsync(request);

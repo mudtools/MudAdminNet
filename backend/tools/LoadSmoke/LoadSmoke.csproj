@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>RuoYi.LoadSmoke</RootNamespace>
+  </PropertyGroup>
+
+</Project>

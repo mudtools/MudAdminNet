@@ -1,5 +1,6 @@
 using RuoYi.Application;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Observability;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.JobWorker;
 using RuoYi.Modules.Demo;
@@ -16,6 +17,13 @@ builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProvider
     ValidateOnBuild = true
 }));
 
+// 密钥治理（docs §7.3）：执行端不持有 JWT 签发密钥，故不强制 Jwt；示例 Redis/DB 口令同样拒绝
+RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
+    builder.Environment.EnvironmentName,
+    builder.Configuration,
+    requireJwt: false,
+    allowInsecure: builder.Configuration.GetValue("Security:AllowInsecureSecrets", false));
+
 builder.Services.AddRuoYiApplication();
 builder.Services.AddMediator(options =>
 {
@@ -30,6 +38,9 @@ var moduleAssemblies = new[] { DemoModule.Assembly, WorkflowModule.Assembly };
 builder.Services.AddRuoYiDemoModule();
 builder.Services.AddRuoYiWorkflowModule();
 builder.Services.AddRuoYiInfrastructure(builder.Configuration, moduleAssemblies);
+
+// 可观测（docs §7.1）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点
+builder.Services.AddRuoYiObservability(builder.Configuration, "ruoyi-jobworker");
 
 // 调度：Quartz 宿主（AdoJobStore 按 Scheduling:UseAdoStore 配置切换）+ 执行器注册 + 广播/分片/MapReduce
 // 执行器来自模块程序集（Jobs 目录）与宿主自定义程序集；Infrastructure 程序集由装配内部默认追加。

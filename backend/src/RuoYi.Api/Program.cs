@@ -7,12 +7,17 @@ using RuoYi.Api.Ai;
 using RuoYi.Api.Authentication;
 using RuoYi.Api.Captcha;
 using RuoYi.Api.Filters;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+
 using RuoYi.Api.Middleware;
+using RuoYi.Api.OpenApi;
 using RuoYi.Api.Pipeline;
 using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Observability;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Demo;
 using RuoYi.Modules.Workflow;
@@ -31,6 +36,13 @@ var builder = WebApplication.CreateBuilder(args);
 var installConfigPath = Path.Combine(builder.Environment.ContentRootPath, "appsettings.Install.json");
 builder.Configuration.AddJsonFile(installConfigPath, optional: true, reloadOnChange: false);
 builder.Configuration.AddEnvironmentVariables();
+
+// —— 密钥治理（docs §7.3）：非 Development 环境拒绝仓库示例密钥/口令，失败即拒绝启动 ——
+RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
+    builder.Environment.EnvironmentName,
+    builder.Configuration,
+    requireJwt: true,
+    allowInsecure: builder.Configuration.GetValue("Security:AllowInsecureSecrets", false));
 
 // —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：
 //    Scoped IFreeSql/UnitOfWorkManager 不得被 Singleton 俘获）——
@@ -57,7 +69,9 @@ builder.Services.AddControllers(options =>
 }).AddApplicationPart(RuoYi.Modules.Demo.DemoModule.Assembly)
     .AddApplicationPart(RuoYi.Modules.Workflow.WorkflowModule.Assembly);
 
+// —— OpenAPI：全量 v1 文档 + 源端 5 分组（docs §6.1；v1 保留给契约基线与 plus-ui 全量抓取）——
 builder.Services.AddOpenApi();
+builder.Services.AddRuoYiOpenApiGroups();
 
 // —— 最外层异常处理：覆盖授权/中间件阶段（MVC 异常过滤器覆盖不到）——
 // AddProblemDetails 仅用于满足 UseExceptionHandler 的中间件构造要求；
@@ -102,6 +116,11 @@ builder.Services.AddRuoYiJson();
 builder.Services.AddRuoYiWebPipeline(builder.Configuration);
 builder.Services.AddRuoYiCaptcha(builder.Configuration);
 
+// —— 可观测（docs §7.1）：Activity/Meter + ASP.NET Core/HTTP/Runtime 埋点；默认不导出，接入导出器即生效 ——
+builder.Services.AddRuoYiObservability(builder.Configuration, "ruoyi-api",
+    tracing => tracing.AddAspNetCoreInstrumentation(),
+    metrics => metrics.AddAspNetCoreInstrumentation());
+
 // —— AI（docs §5.8：Microsoft Agent Framework + MCP SDK）——
 // 工具两处共用 IAiToolService：AIFunction（Agent 的 ChatOptions.Tools）与 McpServerTool（POST /mcp）
 builder.Services.AddRuoYiAiTools();
@@ -142,7 +161,11 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
-    app.MapScalarApiReference().AllowAnonymous();
+    // Scalar 按文档名列出全量 v1 与 5 个分组（源 springdoc 分组下拉的等价体验）
+    app.MapScalarApiReference(options => options
+            .AddDocument("v1", "全量契约")
+            .AddDocuments(OpenApiGroupExtensions.All.Select(group => group.Name)))
+        .AllowAnonymous();
 }
 
 app.UseExceptionHandler(); // 1. 最外层：授权/中间件阶段异常 → 统一 R 错误体
