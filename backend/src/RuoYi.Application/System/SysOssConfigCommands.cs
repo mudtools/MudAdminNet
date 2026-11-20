@@ -1,11 +1,9 @@
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
-using RuoYi.Application.Behaviors;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
-using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Application.System;
 
@@ -32,10 +30,10 @@ public sealed record GetSysOssConfigQuery(long OssConfigId) : IQuery<SysOssConfi
 public sealed class AddSysOssConfigCommandHandler(ISysOssConfigRepository repository)
     : ICommandHandler<AddSysOssConfigCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddSysOssConfigCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddSysOssConfigCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        if (body.ConfigKey is not null && await repository.ExistsByKeyAsync(body.ConfigKey, null, ct))
+        if (body.ConfigKey is not null && await repository.ExistsByKeyAsync(body.ConfigKey, null, cancellationToken))
         {
             throw new ServiceException($"操作配置'{body.ConfigKey}'失败, 配置key已存在");
         }
@@ -43,7 +41,7 @@ public sealed class AddSysOssConfigCommandHandler(ISysOssConfigRepository reposi
         var entity = SysOssConfig.Create(body.ConfigKey, body.AccessKey, body.SecretKey, body.BucketName,
             body.Prefix, body.Domain, body.Endpoint, body.IsHttps, body.Region, body.Status, body.Ext1, body.Ext2,
             body.Remark);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
         return null;
     }
 }
@@ -52,23 +50,23 @@ public sealed class AddSysOssConfigCommandHandler(ISysOssConfigRepository reposi
 public sealed class UpdateSysOssConfigCommandHandler(ISysOssConfigRepository repository)
     : ICommandHandler<UpdateSysOssConfigCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysOssConfigCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysOssConfigCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.OssConfigId is not { } id)
         {
             throw new ServiceException("配置主键不能为空");
         }
-        if (body.ConfigKey is not null && await repository.ExistsByKeyAsync(body.ConfigKey, id, ct))
+        if (body.ConfigKey is not null && await repository.ExistsByKeyAsync(body.ConfigKey, id, cancellationToken))
         {
             throw new ServiceException($"操作配置'{body.ConfigKey}'失败, 配置key已存在");
         }
 
-        var entity = await repository.GetAsync(id, ct) ?? throw new ServiceException("配置不存在，无法修改");
+        var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("配置不存在，无法修改");
         entity.UpdateDetails(body.ConfigKey, body.AccessKey, body.SecretKey, body.BucketName, body.Prefix,
             body.Domain, body.Endpoint, body.IsHttps, body.Region, body.Status, body.Ext1, body.Ext2, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -83,18 +81,18 @@ public sealed class UpdateSysOssConfigCommandHandler(ISysOssConfigRepository rep
 public sealed class ChangeSysOssConfigStatusCommandHandler(ISysOssConfigRepository repository)
     : ICommandHandler<ChangeSysOssConfigStatusCommand, object?>
 {
-    public async ValueTask<object?> Handle(ChangeSysOssConfigStatusCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(ChangeSysOssConfigStatusCommand command, CancellationToken cancellationToken)
     {
         if (command.Body.OssConfigId is not { } id)
         {
             throw new ServiceException("配置主键不能为空");
         }
 
-        var entity = await repository.GetAsync(id, ct) ?? throw new ServiceException("配置不存在");
-        await repository.SetAllStatusAsync(SystemConstants.NO, ct);
+        var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("配置不存在");
+        await repository.SetAllStatusAsync(SystemConstants.NO, cancellationToken);
         entity.MarkDefault(true);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -106,11 +104,11 @@ public sealed class ChangeSysOssConfigStatusCommandHandler(ISysOssConfigReposito
 public sealed class DeleteSysOssConfigCommandHandler(ISysOssConfigRepository repository)
     : ICommandHandler<DeleteSysOssConfigCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysOssConfigCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysOssConfigCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length > 0)
         {
-            await repository.DeleteAsync(command.Ids, ct);
+            await repository.DeleteAsync(command.Ids, cancellationToken);
         }
         return null;
     }

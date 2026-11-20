@@ -191,6 +191,7 @@ dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
 dotnet test tests/RuoYi.Modules.Workflow.Tests
 ./tools/contract-gate.ps1                 # 契约门禁 + 架构守护（-UpdateBaseline 重写基线，审查后提交）
+./tools/permission-diff.ps1 -Strict       # 197 权限点：Java @SaCheckPermission vs .NET 基线（demo 模块独立对账）
 ./tools/cutover-drill.ps1 -Modules /system -Target DotNet -DryRun   # 切流演练（docs/cutover-runbook.md）
 # 离线集成测试：直接跑 gate.ps1 的离线子集（S3/Redis 用例按环境变量自动跳过）
 

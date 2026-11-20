@@ -81,12 +81,12 @@ internal static class SysMenuRouteRules
 public sealed class AddSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
     : ICommandHandler<AddSysMenuCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddSysMenuCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddSysMenuCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         var parentId = body.ParentId ?? SystemConstants.TOP_PARENT_ID;
 
-        if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, null, ct))
+        if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, null, cancellationToken))
         {
             throw new ServiceException($"新增菜单'{body.MenuName}'失败，菜单名称已存在");
         }
@@ -94,7 +94,7 @@ public sealed class AddSysMenuCommandHandler(ISysMenuRepository repository, ISys
         {
             throw new ServiceException($"新增菜单'{body.MenuName}'失败，地址必须以http(s)://开头");
         }
-        if (await SysMenuRouteRules.HasConflictAsync(reader, body, ct))
+        if (await SysMenuRouteRules.HasConflictAsync(reader, body, cancellationToken))
         {
             throw new ServiceException($"新增菜单'{body.MenuName}'失败，路由名称或地址已存在");
         }
@@ -102,7 +102,7 @@ public sealed class AddSysMenuCommandHandler(ISysMenuRepository repository, ISys
         var entity = SysMenu.Create(body.MenuName, parentId, body.OrderNum ?? 0, body.MenuType, body.Path,
             body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
             body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
         return null;
     }
 }
@@ -111,7 +111,7 @@ public sealed class AddSysMenuCommandHandler(ISysMenuRepository repository, ISys
 public sealed class UpdateSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
     : ICommandHandler<UpdateSysMenuCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysMenuCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysMenuCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.MenuId is not { } menuId)
@@ -120,7 +120,7 @@ public sealed class UpdateSysMenuCommandHandler(ISysMenuRepository repository, I
         }
 
         var parentId = body.ParentId ?? SystemConstants.TOP_PARENT_ID;
-        if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, menuId, ct))
+        if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, menuId, cancellationToken))
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，菜单名称已存在");
         }
@@ -132,17 +132,17 @@ public sealed class UpdateSysMenuCommandHandler(ISysMenuRepository repository, I
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，上级菜单不能选择自己");
         }
-        if (await SysMenuRouteRules.HasConflictAsync(reader, body, ct))
+        if (await SysMenuRouteRules.HasConflictAsync(reader, body, cancellationToken))
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，路由名称或地址已存在");
         }
 
-        var entity = await repository.GetAsync(menuId, ct) ?? throw new ServiceException("菜单不存在，无法修改");
+        var entity = await repository.GetAsync(menuId, cancellationToken) ?? throw new ServiceException("菜单不存在，无法修改");
         entity.UpdateDetails(body.MenuName, body.ParentId, body.OrderNum, body.MenuType, body.Path,
             body.Component, body.QueryParam, body.IsFrame, body.IsCache, body.Visible, body.Status,
             body.Perms, body.Icon, body.ActiveMenu, body.Ext, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -154,18 +154,18 @@ public sealed class UpdateSysMenuCommandHandler(ISysMenuRepository repository, I
 public sealed class DeleteSysMenuCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
     : ICommandHandler<DeleteSysMenuCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysMenuCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysMenuCommand command, CancellationToken cancellationToken)
     {
-        if (await reader.CountChildrenAsync(command.MenuId, ct) > 0)
+        if (await reader.CountChildrenAsync(command.MenuId, cancellationToken) > 0)
         {
             throw new ServiceWarnException("存在子菜单,不允许删除");
         }
-        if (await reader.ExistsRoleAssignmentAsync(command.MenuId, ct))
+        if (await reader.ExistsRoleAssignmentAsync(command.MenuId, cancellationToken))
         {
             throw new ServiceWarnException("菜单已分配,不允许删除");
         }
 
-        await repository.DeleteAsync([command.MenuId], ct);
+        await repository.DeleteAsync([command.MenuId], cancellationToken);
         return null;
     }
 }
@@ -174,20 +174,20 @@ public sealed class DeleteSysMenuCommandHandler(ISysMenuRepository repository, I
 public sealed class DeleteSysMenuCascadeCommandHandler(ISysMenuRepository repository, ISysMenuReader reader)
     : ICommandHandler<DeleteSysMenuCascadeCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysMenuCascadeCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysMenuCascadeCommand command, CancellationToken cancellationToken)
     {
         if (command.MenuIds.Length == 0)
         {
             return null;
         }
 
-        if (await reader.CountChildrenOutsideAsync(command.MenuIds, ct) > 0)
+        if (await reader.CountChildrenOutsideAsync(command.MenuIds, cancellationToken) > 0)
         {
             throw new ServiceWarnException("存在子菜单,不允许删除");
         }
 
-        await repository.DeleteAsync(command.MenuIds, ct);
-        await repository.DeleteRoleLinksAsync(command.MenuIds, ct);
+        await repository.DeleteAsync(command.MenuIds, cancellationToken);
+        await repository.DeleteRoleLinksAsync(command.MenuIds, cancellationToken);
         return null;
     }
 }

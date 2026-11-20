@@ -26,15 +26,15 @@ public sealed class AddSysNoticeCommandHandler(
     IMessageService messageService)
     : ICommandHandler<AddSysNoticeCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddSysNoticeCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddSysNoticeCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         var entity = SysNotice.Create(body.NoticeTitle, body.NoticeType, body.NoticeContent, body.Status,
             body.Remark);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
 
         // 源端语义：字典标签 + 公告摘要 → publishAll（通知类型 → sys_message.notice 分组 + 全局主题广播）
-        var typeLabel = await dictService.GetDictLabelAsync("sys_notice_type", entity.NoticeType, null, ct);
+        var typeLabel = await dictService.GetDictLabelAsync("sys_notice_type", entity.NoticeType, null, cancellationToken);
         var data = new Dictionary<string, object?>
         {
             ["noticeType"] = entity.NoticeType,
@@ -45,7 +45,7 @@ public sealed class AddSysNoticeCommandHandler(
             ["status"] = entity.Status
         };
         await messageService.PublishAllAsync(PushPayload.Of(PushType.Notice, PushSource.Notice,
-            $"[{typeLabel}] {entity.NoticeTitle}", data, $"/system/notice?noticeId={entity.NoticeId}"), ct);
+            $"[{typeLabel}] {entity.NoticeTitle}", data, $"/system/notice?noticeId={entity.NoticeId}"), cancellationToken);
 
         return null;
     }
@@ -55,7 +55,7 @@ public sealed class AddSysNoticeCommandHandler(
 public sealed class UpdateSysNoticeCommandHandler(ISysNoticeRepository repository)
     : ICommandHandler<UpdateSysNoticeCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateSysNoticeCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateSysNoticeCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.NoticeId is not { } noticeId)
@@ -63,10 +63,10 @@ public sealed class UpdateSysNoticeCommandHandler(ISysNoticeRepository repositor
             throw new ServiceException("公告主键不能为空");
         }
 
-        var entity = await repository.GetAsync(noticeId, ct) ?? throw new ServiceException("公告不存在，无法修改");
+        var entity = await repository.GetAsync(noticeId, cancellationToken) ?? throw new ServiceException("公告不存在，无法修改");
         entity.UpdateDetails(body.NoticeTitle, body.NoticeType, body.NoticeContent, body.Status, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
         }
@@ -78,11 +78,11 @@ public sealed class UpdateSysNoticeCommandHandler(ISysNoticeRepository repositor
 public sealed class DeleteSysNoticeCommandHandler(ISysNoticeRepository repository)
     : ICommandHandler<DeleteSysNoticeCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysNoticeCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysNoticeCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length > 0)
         {
-            await repository.DeleteAsync(command.Ids, ct);
+            await repository.DeleteAsync(command.Ids, cancellationToken);
         }
         return null;
     }

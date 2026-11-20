@@ -10,7 +10,7 @@
 |---|---|---|
 | M0 技术验证 | 8 项 PoC 均有代码落点；**缺结论纪要、内存/跨栈序列化实测** | ⚠️ 有条件通过 |
 | M1 基础框架 | 认证/FreeSql/Redis/推送/调度/网关齐备；**管道 15 级 + 契约门禁已补** | ✅ 通过（本端） |
-| M2 系统核心 | system/monitor 端点齐备（含缓存监控全套）；**E2E/197 权限矩阵缺**；性能基线本端首测完成（Java 对照待环境） | ⚠️ 有条件通过 |
+| M2 系统核心 | system/monitor 端点齐备（含缓存监控全套）；**E2E 缺**；197 权限点比对完成（参与比对模块 120/120 = 100%）；性能基线本端首测完成（Java 对照待环境） | ⚠️ 有条件通过 |
 | M3 资源与集成 | OSS（含预签名/流式）、短信（阿里云）、邮件、收件箱、MQTT、ip2region 齐备；**ES 未实现（可选）** | ✅ 通过（本端） |
 | M4 调度/生成/AI | Quartz 11 执行器、gen 16 套模板、**MAF Agent + MCP SDK 端点已落地**；**生成物编译验证缺** | ⚠️ 有条件通过 |
 | M5 工作流 | 见 `gates/m5-workflow-cutover-drill.md` | ⚠️ 有条件通过 |
@@ -47,8 +47,9 @@
 - 性能基线（本端首测，2026-11-20）：`tools/LoadSmoke`（零依赖执行器，同一参数可指向 Java/.NET 两端）对
   `/system/user/list` 16 并发 15s：**57.4 RPS，P50 30.7ms / P95 1225ms / P99 2200ms**（SQLite 文件库 + 本地 Redis 开发栈，
   非生产 MySQL，尾部延迟受 SQLite 写锁影响）；Java 基线对照需双跑环境。
-- 197 权限点：本端已产出机器可读目录基线（`Baselines/permissions.baseline.json`，动作→权限码 + 匿名/仅登录标记），
-  由 `PermissionCatalogTests` 守护漂移；**与 Java 源端清单逐项比对仍需 J 侧导出**。
+- 197 权限点：**已与本地 Java 源端逐码比对**（`tools/permission-diff.ps1 -Strict`）：源端 197 处注解 / 142 个码，
+  剔除 demo 模块（22 处 / 25 码）后 **120 个码 100% 覆盖**；.NET 新增 6 个码已补种子
+  （`menu_job.sql` 4 个 + `menu_permission_extras_mysql.sql` 2 个）。详见 `docs/permission-matrix.md`。
 
 ## M3 资源与集成
 
@@ -105,7 +106,7 @@
 
 1. M6 全套：灰度、压测、安全扫描、回滚演练、Java 退役；
 2. LoginUser 跨栈序列化实测（决定回切是否需重登）；
-3. plus-ui E2E + 197 权限点矩阵；
+3. plus-ui E2E（197 权限点静态比对已完成，见 `docs/permission-matrix.md`）；
 4. ~~契约结构层从"单文档"升级为"5 分组"~~（2026-11-20 已完成，见下）。
 
 ## 2026-11-20 补充（P0–P3 收口增量）
@@ -114,6 +115,7 @@
 |---|---|---|
 | OpenAPI 5 分组 | `RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`；`Program.cs` 在 `AddOpenApi()` 之后追加分组，Scalar 文档下拉含 v1+5 组 | `OpenApiGroupContractTests` 2 条：分组只含本前缀路径；并集等于全量 v1 且互不重叠（新增控制器未归组即红） |
 | 权限点目录基线 | `tests/RuoYi.ContractTests/PermissionCatalogTests.cs` + `Baselines/permissions.baseline.json`（动作→权限码，含 `<anonymous>`/`<authenticated>` 标记） | 2 条：每个动作必须声明权限或匿名/仅登录；目录与基线精确一致（漂移须 `RUOYI_CONTRACT_UPDATE=1` 重生成并审查） |
+| 197 权限点比对 | `tools/permission-diff.ps1`（Java `@SaCheckPermission` vs .NET 基线；demo 模块独立对账；`-Strict` 已纳入 `gate.ps1`）+ `docs/permission-matrix.md` + 新增权限点种子 `menu_permission_extras_mysql.sql` | 源端 197 处 / 142 码；剔除 demo（22 处 / 25 码）后 **120/120 = 100%**；Java-only 0；.NET 新增 6 码已补种子 |
 | 可观测 | `RuoYi.Infrastructure/Observability/ObservabilityExtensions.cs`（ActivitySource/Meter 名 `RuoYi.Net` + HTTP/Runtime 埋点）；Api 追加 ASP.NET Core 埋点；双宿主同装配，配置节 `Observability` | `ObservabilityTests` 3 条（启用注册 Tracer/Meter Provider、关闭不注册、配置绑定） |
 | OSS 实端点 | `S3OssStorageProvider` 两处协议缺陷修复（HTTP 载荷签名、预签名 Protocol）；`OssS3EndpointTests` 以环境变量驱动，密钥不入库 | 真实 MinIO：上传/存在/读回/预签名直链下载/删除闭环通过 |
 | 性能基线执行器 | `tools/LoadSmoke`（零依赖：登录 → N 并发 → RPS/P50/P95/P99；同一参数可指向 Java 与 .NET） | 本端 SQLite 16 并发 15s：57.4 RPS / P50 30.7ms / P95 1225ms |

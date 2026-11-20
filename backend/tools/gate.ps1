@@ -54,6 +54,18 @@ try {
         if ($LASTEXITCODE -ne 0) { $failed.Add($suite) }
     }
 
+    # 197 权限点静态比对（M2 WP2.5）：本地有 Java 源端时纳入门禁，缺失则跳过并提示
+    $javaRoot = Join-Path (Split-Path $backendRoot -Parent) '..\RuoYi-Vue-Plus'
+    if (Test-Path $javaRoot) {
+        Write-Host '== permission-diff (Java 197) ==' -ForegroundColor Cyan
+        & (Join-Path $PSScriptRoot 'permission-diff.ps1') -JavaRoot $javaRoot -Strict
+        if ($LASTEXITCODE -ne 0) { $failed.Add('permission-diff') }
+    }
+    else {
+        Write-Host '== permission-diff skipped（未找到 Java 源端，可用 tools/permission-diff.ps1 -JavaRoot 手动执行）=='
+            -ForegroundColor Yellow
+    }
+
     if (-not $SkipIntegration) {
         # 离线子集：只选不依赖 Docker/MySQL/RabbitMQ 的用例；S3/Redis 用例按环境变量自动跳过
         $offlineFilter = @(

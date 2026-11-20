@@ -756,6 +756,7 @@ app.Run();
 | 本地门禁 | `tools/gate.ps1` 一条命令执行构建 + Arch/Contract/Unit/Demo/Workflow/离线集成（`-UseMafNuGet` 适配无 MAF 源码环境） |
 | 密钥治理 | 启动守卫 `SecretGovernance`：非 Development 环境使用仓库示例 JWT/Redis/DB/加密口令或 1024 位 RSA 私钥即拒绝启动（`Security:AllowInsecureSecrets` 仅供离线演示） |
 | 读写分离 | `FreeSql:SlaveEnabled` + `SlaveConnectionString`：从库原始实例按 keyed 注册（从库不执行 DDL），`ReadOnlyDatabase` 无事务走从库、事务中回退主库；日志/登录日志读模型已切换，默认关闭零行为变化 |
+| 权限点比对 | `tools/permission-diff.ps1` 与本地 Java 源端逐码比对：197 处注解 / 142 个码，剔除 demo（22 处 / 25 码）后 **120/120 = 100% 覆盖**；.NET 新增 6 个码已补菜单种子（`menu_job.sql` + `menu_permission_extras_mysql.sql`），见 `docs/permission-matrix.md` |
 
 ### A.2 偏差（与正文不一致之处）
 
@@ -776,6 +777,6 @@ app.Run();
 
 1. M6 全量回归/压测/安全测试/灰度/回滚演练/Java 退役；
 2. LoginUser 跨栈序列化一致性实测（决定回切是否要求重新登录）；
-3. plus-ui E2E；197 权限点与 Java 侧清单逐项比对（本端已入库机器可读目录基线 `Baselines/permissions.baseline.json`，动作→权限码漂移即门禁红）；
+3. plus-ui E2E（197 权限点静态比对已完成：参与比对模块 100% 覆盖，见 `docs/permission-matrix.md`）；
 4. 生产双跑环境下的真实切流演练（脚本已就绪，见 `docs/cutover-runbook.md` §8）；
 5. 性能基线 Java 对照（`tools/LoadSmoke` 已可复用同一参数，需 Java 端可压测环境）。

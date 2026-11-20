@@ -2,10 +2,8 @@ using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
-using RuoYi.Application.Behaviors;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Application.System;
 
@@ -48,11 +46,11 @@ public sealed class UploadSysOssCommandHandler(
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ICommandHandler<UploadSysOssCommand, SysOssUploadVo>
 {
-    public async ValueTask<SysOssUploadVo> Handle(UploadSysOssCommand command, CancellationToken ct)
+    public async ValueTask<SysOssUploadVo> Handle(UploadSysOssCommand command, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream(command.Content, writable: false);
         return await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, stream,
-            command.Content.LongLength, command.OriginalName, command.ContentType, ct);
+            command.Content.LongLength, command.OriginalName, command.ContentType, cancellationToken);
     }
 }
 
@@ -63,9 +61,9 @@ public sealed class UploadSysOssStreamCommandHandler(
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ICommandHandler<UploadSysOssStreamCommand, SysOssUploadVo>
 {
-    public async ValueTask<SysOssUploadVo> Handle(UploadSysOssStreamCommand command, CancellationToken ct)
+    public async ValueTask<SysOssUploadVo> Handle(UploadSysOssStreamCommand command, CancellationToken cancellationToken)
         => await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, command.Content,
-            command.Length, command.OriginalName, command.ContentType, ct);
+            command.Length, command.OriginalName, command.ContentType, cancellationToken);
 }
 
 /// <summary>
@@ -117,20 +115,20 @@ internal static class SysOssUploader
 public sealed class DeleteSysOssCommandHandler(IOssProviderResolver resolver, ISysOssRepository repository)
     : ICommandHandler<DeleteSysOssCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysOssCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysOssCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length == 0)
         {
             return null;
         }
 
-        var entities = await repository.GetByIdsAsync(command.Ids, ct);
+        var entities = await repository.GetByIdsAsync(command.Ids, cancellationToken);
         foreach (var entity in entities)
         {
             try
             {
-                var provider = await resolver.ResolveAsync(entity.Service, ct);
-                await provider.DeleteAsync(entity.FileName, ct);
+                var provider = await resolver.ResolveAsync(entity.Service, cancellationToken);
+                await provider.DeleteAsync(entity.FileName, cancellationToken);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -138,7 +136,7 @@ public sealed class DeleteSysOssCommandHandler(IOssProviderResolver resolver, IS
             }
         }
 
-        await repository.DeleteAsync(command.Ids, ct);
+        await repository.DeleteAsync(command.Ids, cancellationToken);
         return null;
     }
 }

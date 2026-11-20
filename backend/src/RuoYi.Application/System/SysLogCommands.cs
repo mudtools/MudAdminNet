@@ -1,6 +1,5 @@
-using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Application.Behaviors;
+using RuoYi.Api.Contracts.Commands;
 using RuoYi.Application.System.Ports;
 using RuoYi.SharedKernel.Constants;
 
@@ -25,11 +24,11 @@ public sealed record UnlockLoginAccountCommand(string UserName) : ICommand<objec
 public sealed class DeleteSysOperLogCommandHandler(ISysLogRepository repository)
     : ICommandHandler<DeleteSysOperLogCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysOperLogCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysOperLogCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length > 0)
         {
-            await repository.DeleteOperLogsAsync(command.Ids, ct);
+            await repository.DeleteOperLogsAsync(command.Ids, cancellationToken);
         }
         return null;
     }
@@ -39,9 +38,9 @@ public sealed class DeleteSysOperLogCommandHandler(ISysLogRepository repository)
 public sealed class CleanSysOperLogCommandHandler(ISysLogRepository repository)
     : ICommandHandler<CleanSysOperLogCommand, object?>
 {
-    public async ValueTask<object?> Handle(CleanSysOperLogCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(CleanSysOperLogCommand command, CancellationToken cancellationToken)
     {
-        await repository.CleanOperLogsAsync(ct);
+        await repository.CleanOperLogsAsync(cancellationToken);
         return null;
     }
 }
@@ -50,11 +49,11 @@ public sealed class CleanSysOperLogCommandHandler(ISysLogRepository repository)
 public sealed class DeleteSysLoginInfoCommandHandler(ISysLogRepository repository)
     : ICommandHandler<DeleteSysLoginInfoCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteSysLoginInfoCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteSysLoginInfoCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length > 0)
         {
-            await repository.DeleteLoginInfosAsync(command.Ids, ct);
+            await repository.DeleteLoginInfosAsync(command.Ids, cancellationToken);
         }
         return null;
     }
@@ -64,9 +63,9 @@ public sealed class DeleteSysLoginInfoCommandHandler(ISysLogRepository repositor
 public sealed class CleanSysLoginInfoCommandHandler(ISysLogRepository repository)
     : ICommandHandler<CleanSysLoginInfoCommand, object?>
 {
-    public async ValueTask<object?> Handle(CleanSysLoginInfoCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(CleanSysLoginInfoCommand command, CancellationToken cancellationToken)
     {
-        await repository.CleanLoginInfosAsync(ct);
+        await repository.CleanLoginInfosAsync(cancellationToken);
         return null;
     }
 }
@@ -75,9 +74,9 @@ public sealed class CleanSysLoginInfoCommandHandler(ISysLogRepository repository
 public sealed class UnlockLoginAccountCommandHandler(ICacheStore cache)
     : ICommandHandler<UnlockLoginAccountCommand, object?>
 {
-    public async ValueTask<object?> Handle(UnlockLoginAccountCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UnlockLoginAccountCommand command, CancellationToken cancellationToken)
     {
-        await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + command.UserName, ct);
+        await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + command.UserName, cancellationToken);
         return null;
     }
 }
