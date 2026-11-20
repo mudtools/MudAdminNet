@@ -3,6 +3,8 @@ using System.Reflection;
 using FreeSql.Aop;
 
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Messaging;
+using RuoYi.Infrastructure.Messaging;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
 using RuoYi.Infrastructure.Persistence.Outbox;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
@@ -73,6 +75,10 @@ public static class FreeSqlConfigurator
         services.AddOptions<DomainEventOutboxOptions>();
         services.AddScoped<DomainEventOutboxWriter>();
         services.AddScoped<DomainEventOutboxDispatcher>();
+
+        // 跨进程集成事件传输（WP-E 方案 C：自研发件箱/收件箱不变，只补"出进程"这一维）：
+        // 默认空实现即零行为变化；接入真实 RabbitMQ/HTTP 投递时先于本方法注册，或不注册后 services.Replace(...)。
+        services.TryAddSingleton<IIntegrationEventTransport, NullIntegrationEventTransport>();
 
         // 消费者收件箱（Inbox）：幂等通知发布器依赖（与消费副作用同事务登记）
         services.AddScoped<Inbox.EventInbox>();

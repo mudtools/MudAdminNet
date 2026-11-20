@@ -3,6 +3,7 @@ using Mediator;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using RuoYi.Api.Contracts.Messaging;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
@@ -10,15 +11,18 @@ namespace RuoYi.Infrastructure.Persistence.Outbox;
 
 /// <summary>
 /// 发件箱派发器（aggregate-event-registry-plan Outbox 章）：
-/// 条件更新抢占（status + next_attempt_at + 租约）→ 反序列化 → IPublisher.Publish → 标记状态。
+/// 条件更新抢占（status + next_attempt_at + 租约）→ 反序列化 → IPublisher.Publish
+/// →（标记 <see cref="IIntegrationEvent"/> 的事件）IIntegrationEventTransport 跨进程投递 → 标记状态。
 /// 多实例经行级租约互斥；派发失败只更新行状态并记日志，绝不反向影响已提交业务。
 /// 语义为"至少一次"，消费者需保持幂等。
+/// 传输层未注册（null）时为零行为变化：集成事件同样只做进程内分发。
 /// </summary>
 public sealed class DomainEventOutboxDispatcher(
     IFreeSql fsql,
     IPublisher publisher,
     IOptions<DomainEventOutboxOptions> options,
-    ILogger<DomainEventOutboxDispatcher> logger)
+    ILogger<DomainEventOutboxDispatcher> logger,
+    IIntegrationEventTransport? integrationTransport = null)
 {
     private readonly DomainEventOutboxOptions _options = options.Value;
 
@@ -238,6 +242,9 @@ public sealed class DomainEventOutboxDispatcher(
             using (OutboxMessageContext.BeginScope(id))
             {
                 await publisher.Publish(domainEvent, ct);
+                // 跨进程投递排在进程内分发之后：失败则整行按失败退避重试，
+                // 重试会重新派发进程内消费者（由 Inbox 以 message_id 幂等去重），故不会重复产生副作用。
+                await PublishIntegrationAsync(id, domainEvent, row, ct);
             }
             // 状态回写不受请求取消/派发超时影响：已投递事实必须落库，否则租约到期会重复投递
             await MarkPublishedAsync(id, CancellationToken.None);
@@ -256,6 +263,23 @@ public sealed class DomainEventOutboxDispatcher(
                 logger.LogError(markEx, "更新发件箱失败状态时出错：{EventName} #{Id}", row.EventName, id);
             }
         }
+    }
+
+    /// <summary>
+    /// 跨进程投递：仅对实现了 <see cref="IIntegrationEvent"/> 且已注册传输层的事件生效。
+    /// 异常一律向上抛出——由外层按失败退避重试，避免"进程内已消费、跨进程静默丢失"的不一致。
+    /// </summary>
+    private async Task PublishIntegrationAsync(long id, IDomainEvent domainEvent, DomainEventOutboxEntry row,
+        CancellationToken ct)
+    {
+        if (integrationTransport is null || domainEvent is not IIntegrationEvent integrationEvent)
+        {
+            return;
+        }
+
+        await integrationTransport.PublishAsync(
+            new IntegrationEventEnvelope(id, integrationEvent.EventName, row.EventType, row.Payload, row.OccurredAt),
+            ct);
     }
 
     private async Task MarkPublishedAsync(long id, CancellationToken ct)
