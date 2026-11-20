@@ -13,6 +13,9 @@ internal sealed record MenuSeed(
     string? Icon,
     bool Hidden = false);
 
+/// <summary>岗位种子。</summary>
+internal sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null);
+
 /// <summary>字典类型种子。</summary>
 internal sealed record DictTypeSeed(long Id, string Name, string Type);
 
@@ -30,7 +33,7 @@ internal sealed record ConfigSeed(long Id, string Name, string Key, string Value
 internal static class InstallSeedData
 {
     /// <summary>数据版本（写入报告与 sys_config）。</summary>
-    public const string SeedVersion = "1.0.0";
+    public const string SeedVersion = "1.1.0";
 
     /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
     public const string InstallTimeKey = "sys.install.time";
@@ -51,6 +54,19 @@ internal static class InstallSeedData
         (DevDeptId, RootDeptId, "研发部门", 1),
         (MarketDeptId, RootDeptId, "市场部门", 2),
         (TestDeptId, RootDeptId, "测试部门", 3)
+    ];
+
+    // —— 岗位 ——
+
+    public const long DefaultPostId = 1761900000000000001L;
+
+    /// <summary>岗位（挂根部门；管理员默认关联第一个岗位）。</summary>
+    public static IReadOnlyList<PostSeed> Posts =>
+    [
+        new(DefaultPostId, RootDeptId, "ceo", "董事长", 1),
+        new(1761900000000000002L, RootDeptId, "se", "项目经理", 2),
+        new(1761900000000000003L, RootDeptId, "hr", "人力资源", 3),
+        new(1761900000000000004L, RootDeptId, "user", "普通员工", 4)
     ];
 
     // —— 菜单主键（固定值，保证重复安装幂等） ——
@@ -178,6 +194,11 @@ internal static class InstallSeedData
         Add(1761400000000000510L, "workflow:leave", "query", "add", "edit", "remove", "export");
         Add(1761400000000000511L, "workflow:spel", "query", "add", "edit", "remove");
 
+        // 追加按钮必须排在末尾：按钮主键按顺序生成，插入中间会让既有库的 ID 整体漂移
+        Add(1761400000000000302L, "monitor:cache:remove", "remove");
+        Add(1761400000000000502L, "workflow:definition:active", "active");
+        Add(1761400000000000503L, "workflow:instance:currentList", "currentList");
+
         return rows;
     }
 
@@ -203,6 +224,7 @@ internal static class InstallSeedData
         "invalid" => "作废",
         "variable" => "变量",
         "variableQuery" => "变量查询",
+        "currentList" => "当前流程",
         _ => action
     };
 
@@ -217,7 +239,12 @@ internal static class InstallSeedData
         new(1761600000000000005L, "通知类型", "sys_notice_type"),
         new(1761600000000000006L, "通知状态", "sys_notice_status"),
         new(1761600000000000007L, "操作类型", "sys_oper_type"),
-        new(1761600000000000008L, "系统状态", "sys_common_status")
+        new(1761600000000000008L, "系统状态", "sys_common_status"),
+        // 用户模块 / 客户端 / 登录日志 / 对象存储页面直接按类型名取值，缺任一项页面选项即空白
+        new(1761600000000000009L, "用户性别", "sys_user_gender"),
+        new(1761600000000000010L, "设备类型", "sys_device_type"),
+        new(1761600000000000011L, "授权类型", "sys_grant_type"),
+        new(1761600000000000012L, "权限桶类型", "oss_access_policy")
     ];
 
     public static IReadOnlyList<DictDataSeed> DictData
@@ -248,6 +275,16 @@ internal static class InstallSeedData
                 ("生成代码", "8", "warning"), ("清空数据", "9", "danger"));
             Add("sys_common_status", ("成功", "0", "primary"), ("失败", "1", "danger"));
 
+            // 下面几组必须按既有顺序追加，保证已安装库的字典主键不漂移
+            Add("sys_user_gender", ("男", "0", null), ("女", "1", null), ("未知", "2", null));
+            Add("sys_device_type", ("电脑端", "pc", "primary"), ("移动端", "app", "success"),
+                ("小程序", "xcx", "warning"));
+            Add("sys_grant_type", ("密码认证", "password", "primary"), ("短信认证", "sms", "success"),
+                ("邮件认证", "email", "warning"), ("社交登录", "social", "info"),
+                ("小程序登录", "xcx", "info"));
+            Add("oss_access_policy", ("公共读", "0", "primary"), ("私有", "1", "warning"),
+                ("自定义", "2", "info"));
+
             return list;
         }
     }
@@ -258,7 +295,8 @@ internal static class InstallSeedData
     [
         new(2100, "流程业务状态", "wf_business_status"),
         new(2101, "流程任务状态", "wf_task_status"),
-        new(2102, "请假类型", "leave_type")
+        new(2102, "请假类型", "leave_type"),
+        new(2103, "表单类型", "wf_form_type")
     ];
 
     public static IReadOnlyList<DictDataSeed> WorkflowDictData =>
@@ -289,7 +327,9 @@ internal static class InstallSeedData
         new(2143, "leave_type", "调休", "4", 4, "info"),
         new(2144, "leave_type", "婚假", "5", 5, "info"),
         new(2145, "leave_type", "产假", "6", 6, "info"),
-        new(2146, "leave_type", "丧假", "7", 7, "info")
+        new(2146, "leave_type", "丧假", "7", 7, "info"),
+        new(2150, "wf_form_type", "内置表单", "0", 1, "primary", Default: true),
+        new(2151, "wf_form_type", "外挂表单", "1", 2, "info")
     ];
 
     // —— 系统参数 ——
@@ -299,7 +339,10 @@ internal static class InstallSeedData
         new(1761700000000000001L, "账号自助-验证码开关", "sys.account.captchaEnabled", "false"),
         new(1761700000000000002L, "账号自助-是否开启用户注册功能", "sys.account.registerUser", "false"),
         new(1761700000000000003L, "OSS 预览列表资源开关", "sys.oss.previewListResource", "true"),
-        new(1761700000000000004L, "安装数据版本", InstallVersionKey, SeedVersion)
+        new(1761700000000000004L, "安装数据版本", InstallVersionKey, SeedVersion),
+        // 用户批量导入的实际读取点（SysUserImport），缺省会静默回退到 123456
+        new(1761700000000000006L, "用户管理-账号初始密码", "sys.user.initPassword", "123456",
+            Remark: "新增用户/导入用户未填写密码时使用")
     ];
 
     // —— 客户端 ——

@@ -21,6 +21,7 @@ import {
   verifyInstallTokenApi,
 } from '@/api/install';
 import { LOGIN_PATH } from '@/constants';
+import { invalidateInstallStatusCache } from '@/router/guard';
 import { Button, Checkbox, Input, InputPassword, RadioGroup } from 'antdv-next';
 
 defineOptions({ name: 'Install' });
@@ -524,6 +525,8 @@ async function download(kind: 'logs' | 'report') {
 }
 
 function goLogin() {
+  // 安装已完成，清空路由守卫里的安装状态缓存，避免旧状态把用户送回向导
+  invalidateInstallStatusCache();
   router.replace(LOGIN_PATH);
 }
 

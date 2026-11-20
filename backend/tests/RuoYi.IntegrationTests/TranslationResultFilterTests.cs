@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using RuoYi.Api.Contracts.Translation;
@@ -47,9 +48,18 @@ public class TranslationResultFilterTests
         }
     }
 
-    private static ResultExecutingContext CreateContext(IActionResult result)
-        => new(new ActionContext(new DefaultHttpContext(), new RouteData(), new ActionDescriptor()),
+    private static ResultExecutingContext CreateContext(IActionResult result, ITranslationService? service)
+    {
+        var httpContext = new DefaultHttpContext();
+        if (service is not null)
+        {
+            // 翻译服务从请求容器按需解析（过滤期不解析，避免无数据库场景构建 FreeSql）
+            httpContext.RequestServices = new ServiceCollection().AddSingleton(service).BuildServiceProvider();
+        }
+
+        return new ResultExecutingContext(new ActionContext(httpContext, new RouteData(), new ActionDescriptor()),
             new List<IFilterMetadata>(), result, new object());
+    }
 
     private static ResultExecutionDelegate Next(Action onCalled) => () =>
     {
@@ -57,18 +67,18 @@ public class TranslationResultFilterTests
         return Task.FromResult<ResultExecutedContext>(null!);
     };
 
-    private static TranslationResultFilter CreateFilter(FakeTranslationService service)
-        => new(service, NullLogger<TranslationResultFilter>.Instance);
+    private static TranslationResultFilter CreateFilter()
+        => new(NullLogger<TranslationResultFilter>.Instance);
 
     [Fact]
     public async Task ObjectResult应在写出前完成回填()
     {
         var service = new FakeTranslationService();
         var vo = new SampleVo { Code = "a" };
-        var context = CreateContext(new ObjectResult(R.Ok(vo)));
+        var context = CreateContext(new ObjectResult(R.Ok(vo)), service);
 
         var nextCalled = false;
-        await CreateFilter(service).OnResultExecutionAsync(context, Next(() => nextCalled = true));
+        await CreateFilter().OnResultExecutionAsync(context, Next(() => nextCalled = true));
 
         Assert.Equal("label:a", vo.CodeTag);
         Assert.True(nextCalled);
@@ -79,9 +89,9 @@ public class TranslationResultFilterTests
     {
         var service = new FakeTranslationService();
         var vo = new SampleVo { Code = "b" };
-        var context = CreateContext(new JsonResult(R.Ok(vo)));
+        var context = CreateContext(new JsonResult(R.Ok(vo)), service);
 
-        await CreateFilter(service).OnResultExecutionAsync(context, Next(() => { }));
+        await CreateFilter().OnResultExecutionAsync(context, Next(() => { }));
 
         Assert.Equal("label:b", vo.CodeTag);
     }
@@ -90,12 +100,24 @@ public class TranslationResultFilterTests
     public async Task 非JSON结果不应触发翻译()
     {
         var service = new FakeTranslationService();
-        var context = CreateContext(new EmptyResult());
+        var context = CreateContext(new EmptyResult(), service);
 
         var nextCalled = false;
-        await CreateFilter(service).OnResultExecutionAsync(context, Next(() => nextCalled = true));
+        await CreateFilter().OnResultExecutionAsync(context, Next(() => nextCalled = true));
 
         Assert.Equal(0, service.BatchCalls);
+        Assert.True(nextCalled);
+    }
+
+    [Fact]
+    public async Task 无翻译字段时不应解析翻译服务()
+    {
+        // 首次安装向导等场景没有数据库，翻译服务不可解析也必须正常写出响应
+        var context = CreateContext(new ObjectResult(R.Ok(new { Name = "无翻译字段" })), null!);
+
+        var nextCalled = false;
+        await CreateFilter().OnResultExecutionAsync(context, Next(() => nextCalled = true));
+
         Assert.True(nextCalled);
     }
 }

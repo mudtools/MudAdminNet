@@ -135,14 +135,26 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
 
     public async Task StartAsync(CancellationToken ct)
     {
-        // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
-        await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
-        // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
-        await _bus.SubscribeAsync(TokenConstants.SESSION_REVOKED_TOPIC, OnSessionRevokedAsync, _shutdown.Token);
-        _ = HeartbeatLoopAsync(_shutdown.Token);
-        _started.TrySetResult();
-        _logger.LogInformation("SSE 推送通道就绪：topic={Topic} heartbeat={Seconds}s", Topic,
-            _heartbeatInterval.TotalSeconds);
+        try
+        {
+            // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
+            await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
+            // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
+            await _bus.SubscribeAsync(TokenConstants.SESSION_REVOKED_TOPIC, OnSessionRevokedAsync, _shutdown.Token);
+            _logger.LogInformation("SSE 推送通道就绪：topic={Topic} heartbeat={Seconds}s", Topic,
+                _heartbeatInterval.TotalSeconds);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // 缓存尚未配置或不可用（首次安装向导阶段即如此）时不得阻断宿主启动，
+            // 否则安装页面本身无法访问。推送降级为仅本节点内存投递，缓存可用并重启后自动恢复。
+            _logger.LogWarning(ex, "SSE 推送通道未就绪（缓存不可用），已降级为仅本节点推送");
+        }
+        finally
+        {
+            _ = HeartbeatLoopAsync(_shutdown.Token);
+            _started.TrySetResult();
+        }
     }
 
     public Task StopAsync(CancellationToken ct)

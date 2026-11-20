@@ -28,7 +28,19 @@ public static partial class TranslationWalker
     /// <param name="service">翻译服务</param>
     /// <param name="logger">日志（翻译失败时记录，可为 null）</param>
     /// <param name="ct">取消令牌</param>
-    public static async Task ApplyAsync(object? value, ITranslationService service, ILogger? logger, CancellationToken ct)
+    public static Task ApplyAsync(object? value, ITranslationService service, ILogger? logger, CancellationToken ct)
+        => ApplyCoreAsync(value, () => service, logger, ct);
+
+    /// <summary>
+    /// 递归回填对象图中的翻译字段（翻译服务延迟解析）。翻译服务依赖数据库，
+    /// 响应中没有 [Translation] 字段时不解析，首次安装向导等无数据库场景的接口因此不受影响。
+    /// </summary>
+    public static Task ApplyAsync(object? value, Func<ITranslationService> serviceFactory, ILogger? logger,
+        CancellationToken ct)
+        => ApplyCoreAsync(value, serviceFactory, logger, ct);
+
+    private static async Task ApplyCoreAsync(object? value, Func<ITranslationService> serviceFactory, ILogger? logger,
+        CancellationToken ct)
     {
         var context = new CollectContext();
         Collect(value, context, 0);
@@ -37,6 +49,7 @@ public static partial class TranslationWalker
             return;
         }
 
+        var service = serviceFactory();
         foreach (var group in context.Assignments.GroupBy(a => (a.Binding.Attribute.TypeKey, a.Binding.Attribute.Other)))
         {
             string[] sources = [.. group.Select(a => a.Source).Distinct(StringComparer.Ordinal)];
