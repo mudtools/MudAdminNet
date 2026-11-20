@@ -7,17 +7,17 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 的 **.NET 10 + 
 
 ## 技术栈
 
-| 领域 | 选型 |
-|---|---|
-| 后端运行时 | C# / .NET 10 |
-| ORM | FreeSql（显式实体映射，CodeFirst 自动同步表结构） |
-| CQRS / 事件 | Mediator 源生成器 |
-| 缓存 | Redis + HybridCache |
-| 认证 | JWT + Redis 会话 + BCrypt |
-| 调度 | Quartz.NET（Api 管理端 / JobWorker 执行端） |
-| 推送 | SSE + Redis Pub/Sub |
-| 网关 | YARP 绞杀者分流 |
-| 前端 | Vue 3 + Vite + antdv-next + alova + Pinia |
+| 领域        | 选型                                              |
+| ----------- | ------------------------------------------------- |
+| 后端运行时  | C# / .NET 10                                      |
+| ORM         | FreeSql（显式实体映射，CodeFirst 自动同步表结构） |
+| CQRS / 事件 | Mediator 源生成器                                 |
+| 缓存        | Redis + HybridCache                               |
+| 认证        | JWT + Redis 会话 + BCrypt                         |
+| 调度        | Quartz.NET（Api 管理端 / JobWorker 执行端）       |
+| 推送        | SSE + Redis Pub/Sub                               |
+| 网关        | YARP 绞杀者分流                                   |
+| 前端        | Vue 3 + Vite + antdv-next + alova + Pinia         |
 
 ## 仓库结构
 
@@ -64,7 +64,7 @@ RuoYiPlusNet/
 
 ```powershell
 dotnet build RuoYi.Net.slnx
-dotnet run --project src/RuoYi.Api        # http://localhost:5082
+dotnet run --project src/RuoYi.Api        # http://localhost:5000
 dotnet run --project workers/RuoYi.JobWorker
 ```
 
@@ -87,11 +87,11 @@ pnpm dev                                  # http://localhost:5666
 ```
 
 开发代理 `/dev-api` 默认指向 Java 源端 `8080`。联调 .NET 后端时，将 `vite.config.ts` 的目标改为
-`http://127.0.0.1:5082`（直连 Api）或 `http://127.0.0.1:5014`（经网关）。
+`http://127.0.0.1:5000`（直连 Api）或 `http://127.0.0.1:5014`（经网关）。
 
 ### 网关
 
-`backend/gateways/RuoYi.Gateway` 默认监听 `5014`，`DotNetCluster` 指向 `5082`，Java 源端指向 `8080`。
+`backend/gateways/RuoYi.Gateway` 默认监听 `5014`，`DotNetCluster` 指向 `5000`，Java 源端指向 `8080`。
 已提交的 `strangler.override.json` 中 `KillSwitch` 为 `true`（全部流量回切 Java），验证 .NET 分流前先改为 `false`。
 
 ## 测试与门禁
@@ -119,16 +119,16 @@ pnpm test:unit
 
 ## 文档
 
-| 文档 | 说明 |
-|---|---|
-| [AGENTS.md](AGENTS.md) | 仓库地图与通用约定 |
-| [backend/AGENTS.md](backend/AGENTS.md) | 后端分层、CQRS、事务、模块范式（改动后端前必读） |
-| [docs/dotnet10-migration-plan.md](docs/dotnet10-migration-plan.md) | .NET 10 迁移总纲 |
-| [docs/layering-refactor-plan.md](docs/layering-refactor-plan.md) | 分层重构 |
-| [docs/ddd-refactor-plan.md](docs/ddd-refactor-plan.md) | DDD 重构 |
-| [docs/module-refactor-plan.md](docs/module-refactor-plan.md) | 模块范式 / 契约归位 / 代码生成（最高优先） |
-| [docs/transaction-refactor-plan.md](docs/transaction-refactor-plan.md) | 事务与生命周期 |
-| [frontend/admin/README.md](frontend/admin/README.md) | 前端说明 |
+| 文档                                                                   | 说明                                             |
+| ---------------------------------------------------------------------- | ------------------------------------------------ |
+| [AGENTS.md](AGENTS.md)                                                 | 仓库地图与通用约定                               |
+| [backend/AGENTS.md](backend/AGENTS.md)                                 | 后端分层、CQRS、事务、模块范式（改动后端前必读） |
+| [docs/dotnet10-migration-plan.md](docs/dotnet10-migration-plan.md)     | .NET 10 迁移总纲                                 |
+| [docs/layering-refactor-plan.md](docs/layering-refactor-plan.md)       | 分层重构                                         |
+| [docs/ddd-refactor-plan.md](docs/ddd-refactor-plan.md)                 | DDD 重构                                         |
+| [docs/module-refactor-plan.md](docs/module-refactor-plan.md)           | 模块范式 / 契约归位 / 代码生成（最高优先）       |
+| [docs/transaction-refactor-plan.md](docs/transaction-refactor-plan.md) | 事务与生命周期                                   |
+| [frontend/admin/README.md](frontend/admin/README.md)                   | 前端说明                                         |
 
 ## 约定
 

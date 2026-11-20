@@ -8,18 +8,18 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 
 ## 技术栈
 
-| 领域 | 选型 |
-|---|---|
-| 语言 / 运行时 | C# / .NET 10 |
-| ORM | FreeSql（显式实体映射，`UseAutoSyncStructure(true)` 自动同步表结构） |
-| CQRS / 事件 | Mediator（源生成器自动发现 Handler） |
-| 缓存 / 分布式 | Redis（SE.Redis）+ HybridCache 二级缓存 |
-| 认证 | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希） |
-| 调度 | Quartz.NET（Api 管理端 / JobWorker 执行端双宿主） |
-| 推送 | SSE + Redis Pub/Sub 跨节点广播 |
-| 校验 | FluentValidation（用例级管道） |
-| 网关 | YARP 绞杀者分流 |
-| 日志 | Serilog |
+| 领域          | 选型                                                                 |
+| ------------- | -------------------------------------------------------------------- |
+| 语言 / 运行时 | C# / .NET 10                                                         |
+| ORM           | FreeSql（显式实体映射，`UseAutoSyncStructure(true)` 自动同步表结构） |
+| CQRS / 事件   | Mediator（源生成器自动发现 Handler）                                 |
+| 缓存 / 分布式 | Redis（SE.Redis）+ HybridCache 二级缓存                              |
+| 认证          | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希）             |
+| 调度          | Quartz.NET（Api 管理端 / JobWorker 执行端双宿主）                    |
+| 推送          | SSE + Redis Pub/Sub 跨节点广播                                       |
+| 校验          | FluentValidation（用例级管道）                                       |
+| 网关          | YARP 绞杀者分流                                                      |
+| 日志          | Serilog                                                              |
 
 ## 解决方案结构
 
@@ -69,18 +69,18 @@ SharedKernel
 ```powershell
 dotnet build RuoYi.Net.slnx
 
-dotnet run --project src/RuoYi.Api          # http://localhost:5082
+dotnet run --project src/RuoYi.Api          # http://localhost:5000
 dotnet run --project workers/RuoYi.JobWorker
 ```
 
 默认配置见 [src/RuoYi.Api/appsettings.json](src/RuoYi.Api/appsettings.json)：
 
-| 配置节 | 默认值 |
-|---|---|
-| `FreeSql` | MySQL `127.0.0.1:3306/ry-vue-plus`，root/root |
-| `Redis` | `127.0.0.1:6379`，密码 `letmein` |
-| `Jwt` | Issuer/Audience 均为 `ruoyi` |
-| `Scheduling` | Api 为 `ManageOnly` 管理端 |
+| 配置节       | 默认值                                        |
+| ------------ | --------------------------------------------- |
+| `FreeSql`    | MySQL `127.0.0.1:3306/ry-vue-plus`，root/root |
+| `Redis`      | `127.0.0.1:6379`，密码 `letmein`              |
+| `Jwt`        | Issuer/Audience 均为 `ruoyi`                  |
+| `Scheduling` | Api 为 `ManageOnly` 管理端                    |
 
 FreeSql / Redis 为懒连接：本机缺少依赖时进程可能启动成功，但首个业务请求会失败。
 
@@ -96,7 +96,7 @@ AppHost 会启动 MySQL 8.4、Redis 7.4、RabbitMQ 4.1，并编排 Api、JobWork
 
 `gateways/RuoYi.Gateway` 默认监听 `5014`：
 
-- `DotNetCluster` → `http://localhost:5082`（本仓库 Api）
+- `DotNetCluster` → `http://localhost:5000`（本仓库 Api）
 - `JavaCluster` → `http://localhost:8080`（Java 存量源端）
 - 已提交的 [strangler.override.json](gateways/RuoYi.Gateway/strangler.override.json) 中 `KillSwitch: true` 会把全部流量回切 Java；验证 .NET 分流前先改为 `false`。
 
