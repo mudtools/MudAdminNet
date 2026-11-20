@@ -392,7 +392,7 @@ RuoYi.Net/
 | 字段加密 | FreeSql AOP 写入前加密/读取后解密（AES/RSA/SM2/SM4，BouncyCastle.Cryptography） |
 | API 加密 | 中间件：Header encrypt-key → RSA 解出 AES 密钥 → 解密请求体/加密响应体 |
 | SSE/WebSocket | SSE：IAsyncEnumerable + text/event-stream；WebSocket：ASP.NET Core 原生；PushSessionManager 移植，跨节点 Redis pub/sub |
-| 雪花 ID | Yitter.IdGenerator，workerId 按实例分段，双跑期与 Java 端不冲突 |
+| 雪花 ID | IdGen（45 时间戳 + 6 workerId + 12 序列，2020 纪元），workerId 按实例分段，双跑期与 Java 端不冲突（docs/idgen-migration-plan.md） |
 | 全局异常/错误码 | IExceptionHandler + 统一 R 错误体；错误码表与源 R 常量逐一对齐 |
 
 ### 3.4 中间件管道设计（横切关注点统一入口）
@@ -479,7 +479,7 @@ app.Run();
 | API 文档 | springdoc | Microsoft.AspNetCore.OpenApi（.NET 10 内建）+ Scalar | 5 分组对齐 |
 | 监控 | Spring Boot Admin | OpenTelemetry + Prometheus/Grafana 或 Aspire Dashboard | |
 | 分布式锁 | lock4j | DistributedLock（MIT）+ Redis provider | 内建看门狗续期（§7.2） |
-| ID 生成 | MP 雪花 | Yitter.IdGenerator | workerId 分段 |
+| ID 生成 | MP 雪花 | IdGen | workerId 分段 |
 | 重试 | SnailJob retry | Polly 8.x + 失败持久化重投 | |
 | 测试 | JUnit5/Mockito | xUnit + NSubstitute + Testcontainers + WebApplicationFactory | |
 

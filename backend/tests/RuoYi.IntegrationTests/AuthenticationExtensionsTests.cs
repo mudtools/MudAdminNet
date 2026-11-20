@@ -75,6 +75,43 @@ public class AuthenticationExtensionsTests
     private static JwtSecurityToken JwtWithClient(string clientId)
         => new(claims: [new Claim(TokenConstants.CLIENT_ID_CLAIM, clientId)]);
 
+    /// <summary>会话读取必然失败（模拟安装期 Redis:Configuration 未配置）。</summary>
+    private sealed class UnavailableCacheTokenService : ITokenService
+    {
+        public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
+            => throw new InvalidOperationException("尚未配置缓存连接（Redis:Configuration）");
+
+        public Task<string> CreateAccessTokenAsync(LoginUser user, string clientId, long expiresSeconds, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public string CreateRefreshToken() => throw new NotSupportedException();
+        public Task SaveSessionAsync(string token, LoginUser user, TimeSpan expiry, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task RemoveSessionAsync(string token, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task RevokeAsync(string accessToken, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
+    }
+
+    private static (JwtBearerOptions Options, DefaultHttpContext Http) CreatePipelineWith(ITokenService tokenService)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(tokenService);
+        services.AddRuoYiAuthentication(configuration);
+        var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+        var http = new DefaultHttpContext { RequestServices = provider };
+        http.Response.Body = new MemoryStream();
+        return (options, http);
+    }
+
     /// <summary>.NET 10 JwtBearer 默认 JsonWebTokenHandler：SecurityToken 为 JsonWebToken 而非 JwtSecurityToken</summary>
     private static JsonWebToken JsonWebTokenWithClient(string clientId)
     {
@@ -154,6 +191,46 @@ public class AuthenticationExtensionsTests
         // 会话校验必须作用于 JWT 校验的同一凭证（Query 优先），不得错位到 Header
         Assert.Equal("query-token", tokens.LastLoadedToken);
         Assert.Equal(1, (http.Items[TokenConstants.LOGIN_USER_KEY] as LoginUser)?.UserId);
+    }
+
+    [Theory]
+    [InlineData("/install/status")]
+    [InlineData("/install/database/test")]
+    [InlineData("/install/execute")]
+    public async Task 安装向导路径应跳过令牌提取(string path)
+    {
+        var (options, _, http) = CreatePipeline();
+        http.Request.Path = path;
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer stale-token";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+
+        // 安装期缓存/库未配置：残留 token 不得进入会话校验
+        Assert.Null(received.Token);
+        Assert.False(http.Items.ContainsKey(TokenConstants.AUTHENTICATION));
+    }
+
+    [Fact]
+    public async Task 会话校验缓存不可用时应Fail而非抛异常()
+    {
+        var (options, http) = CreatePipelineWith(new UnavailableCacheTokenService());
+        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer any-token";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JwtWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+
+        // 缓存不可用：认证失败（401），不得把 InvalidOperationException 抛出认证管道（500）
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.NotNull(validated.Result?.Failure);
+        Assert.Contains("会话校验", validated.Result!.Failure!.Message);
+        Assert.False(http.Items.ContainsKey(TokenConstants.LOGIN_USER_KEY));
     }
 
     [Fact]

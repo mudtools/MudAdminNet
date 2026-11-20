@@ -19,6 +19,7 @@ namespace RuoYi.UnitTests;
 /// 发件箱派发测试（aggregate-event-registry-plan Outbox 章，Sqlite 本地库）：
 /// 成功标记、失败退避、重试超限死信、并发抢占互斥、不可反序列化死信。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class DomainEventOutboxTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_outbox_{Guid.NewGuid():N}.db");

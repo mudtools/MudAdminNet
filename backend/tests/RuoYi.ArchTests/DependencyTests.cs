@@ -229,7 +229,7 @@ public class DependencyTests
     {
         var result = Types.InAssembly(Domain)
             .ShouldNot()
-            .HaveDependencyOnAny("BCrypt", "BouncyCastle", "Yitter", "System.Data")
+            .HaveDependencyOnAny("BCrypt", "BouncyCastle", "IdGen", "System.Data")
             .GetResult();
 
         Assert.True(result.IsSuccessful, Describe(result));

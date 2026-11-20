@@ -57,7 +57,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="BouncyCastle.Cryptography" />
-    <PackageReference Include="Yitter.IdGenerator" />
+    <PackageReference Include="IdGen" />
   </ItemGroup>
 
   <!-- 事件消费（INotificationHandler）；SourceGenerator 仍只装宿主 -->

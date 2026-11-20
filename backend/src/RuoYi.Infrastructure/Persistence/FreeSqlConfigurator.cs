@@ -119,7 +119,7 @@ public static class FreeSqlConfigurator
         fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
 
         // 3) 审计字段 + 雪花主键自动填充（Aop.AuditValue 逐列拦截），时钟取统一 TimeProvider
-        // Yitter 静态生成器须先初始化，否则任何 Insert 主键填充即抛 ApplicationException
+        // 雪花生成器显式初始化（IdGen 单例，幂等）；NextId 亦有懒初始化兜底
         SnowflakeId.Initialize();
         AuditAop.Register(fsql, sp.GetService<TimeProvider>() ?? TimeProvider.System);
 
@@ -181,8 +181,8 @@ public static class AuditAop
                     break;
             }
 
-            // 雪花主键：Insert 且主键未赋值（long 0）时自动填充（workerId 分段，双跑期不与 Java 冲突）
-            if (e.AuditValueType == AuditValueType.Insert
+            // 雪花主键：Insert/InsertOrUpdate 且主键未赋值（long 0）时自动填充（workerId 分段，双跑期不与 Java 冲突）
+            if (e.AuditValueType is AuditValueType.Insert or AuditValueType.InsertOrUpdate
                 && e.Column.Attribute?.IsPrimary == true
                 && e.Property.PropertyType == typeof(long)
                 && e.Value is 0L)

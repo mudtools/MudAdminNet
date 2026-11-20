@@ -19,6 +19,7 @@ namespace RuoYi.UnitTests;
 /// 聚合事件环境注册表测试（aggregate-event-registry-plan §5.2，Sqlite 本地库）：
 /// 验证根事务安装/提交后卸载、非事务空操作、提交后消费者写入不登记、回滚丢弃。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class AggregateEventRegistryTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_registry_{Guid.NewGuid():N}.db");

@@ -23,6 +23,7 @@ namespace RuoYi.UnitTests;
 /// 幂等通知发布器测试（Mediator INotificationPublisher）：
 /// 同一消息重复投递只执行一次、无 Outbox 环境值时不去重、Handler 失败回滚收件箱、不同 Handler 各自独立。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class EventInboxTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_inbox_{Guid.NewGuid():N}.db");

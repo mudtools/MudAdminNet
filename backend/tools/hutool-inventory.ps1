@@ -131,7 +131,8 @@ $rows = foreach ($file in $files) {
     }
 }
 $rows = @($rows)
-$byClass = $rows | Group-Object Class | Sort-Object Count -Descending
+# 同引用数按类名升序兜底，保证 -Check 跨运行确定性（文件枚举顺序不影响结果）
+$byClass = $rows | Group-Object Class | Sort-Object @{ Expression = 'Count'; Descending = $true }, Name
 $fileCount = ($rows | Select-Object -ExpandProperty File -Unique).Count
 $classCount = $byClass.Count
 $unmapped = @($byClass | Where-Object { -not $mapping.Contains($_.Name) })

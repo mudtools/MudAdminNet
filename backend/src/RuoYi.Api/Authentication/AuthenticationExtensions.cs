@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 using RuoYi.SharedKernel.Options;
@@ -18,6 +19,9 @@ namespace RuoYi.Api.Authentication;
 /// </summary>
 public static class AuthenticationExtensions
 {
+    /// <summary>安装向导路由前缀：安装期缓存/数据库未就绪，跳过 JWT 会话校验（端点自带一次性令牌）。</summary>
+    private const string InstallPathPrefix = "/install";
+
     public static IServiceCollection AddRuoYiAuthentication(this IServiceCollection services,
         IConfiguration configuration)
     {
@@ -46,6 +50,13 @@ public static class AuthenticationExtensions
                 {
                     OnMessageReceived = context =>
                     {
+                        // 安装向导端点自带一次性令牌机制，且安装期缓存/数据库尚未配置：
+                        // 浏览器残留旧 token 时若继续走会话校验，会因 Redis 未配置抛异常打断 /install/*。
+                        if (context.Request.Path.StartsWithSegments(InstallPathPrefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return Task.CompletedTask;
+                        }
+
                         var accessToken = ExtractToken(context.Request);
                         // 单一事实来源：会话校验/clientid 校验必须复用同一凭证，
                         // 否则 Query/Header 携带不同 token 时两道校验错位（身份混淆）
@@ -68,7 +79,20 @@ public static class AuthenticationExtensions
                         }
 
                         var tokenService = http.RequestServices.GetRequiredService<ITokenService>();
-                        var loginUser = await tokenService.LoadSessionAsync(rawToken, http.RequestAborted);
+                        LoginUser? loginUser;
+                        try
+                        {
+                            loginUser = await tokenService.LoadSessionAsync(rawToken, http.RequestAborted);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            // 缓存不可用（未安装/连接中断/超时）：按认证失败处理，避免 500 与堆栈外泄
+                            http.RequestServices.GetRequiredService<ILoggerFactory>()
+                                .CreateLogger(typeof(AuthenticationExtensions))
+                                .LogWarning(ex, "会话校验失败（缓存不可用），本次请求按未登录处理");
+                            context.Fail("会话校验暂时不可用，请稍后重试");
+                            return;
+                        }
                         if (loginUser is null)
                         {
                             // 会话已失效（登出/被踢/过期）→ 401

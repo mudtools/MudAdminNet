@@ -93,7 +93,7 @@
 
   <!-- 工具 / 映射 / 校验 -->
   <ItemGroup>
-    <PackageVersion Include="Yitter.IdGenerator" Version="1.0.15" />
+    <PackageVersion Include="IdGen" Version="3.0.7" />
     <PackageVersion Include="Mapperly" Version="1.0.0" />
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />

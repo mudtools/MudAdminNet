@@ -20,6 +20,7 @@ namespace RuoYi.UnitTests;
 /// 嵌套深度计数/回滚/事件尽力而为/Dispose 兜底（阻断 UnitOfWorkManager 自动提交）。
 /// 写入一律经 uowm.Orm（即 Scoped IFreeSql 的等价物），验证环境化传播链路。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class FreeSqlUnitOfWorkTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_tx_{Guid.NewGuid():N}.db");
