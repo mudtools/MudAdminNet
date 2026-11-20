@@ -25,6 +25,7 @@ export function useFlowDocument(initial?: FlowDocument) {
     initial ? cloneDocument(initial) : createEmptyDocument(),
   );
   const savedSnapshot = ref<string>(snapshot(document.value));
+  const lastSavedAt = ref<Date | null>(null);
   const past = ref<string[]>([]);
   const future = ref<string[]>([]);
 
@@ -86,6 +87,7 @@ export function useFlowDocument(initial?: FlowDocument) {
 
   function markSaved(): void {
     savedSnapshot.value = snapshot(document.value);
+    lastSavedAt.value = new Date();
     past.value = [];
     future.value = [];
     resetMerge();
@@ -106,9 +108,12 @@ export function useFlowDocument(initial?: FlowDocument) {
     commit,
     dirty,
     document,
+    lastSavedAt,
     load,
     markSaved,
     redo,
+    /** 当前文档 JSON 快照（本地草稿用） */
+    snapshot: () => snapshot(document.value),
     undo,
   };
 }

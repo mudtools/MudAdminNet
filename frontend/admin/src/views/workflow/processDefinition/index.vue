@@ -290,9 +290,16 @@ async function handleDeploySuccess() {
 }
 
 // 新增完成需要跳转到未发布
-async function handleReload(type: 'add' | 'update') {
+async function handleReload(type: 'add' | 'update', id?: string) {
   if (type === 'add') {
     currentStatus.value = 0;
+    if (id) {
+      router.push({
+        path: '/workflow/design/index',
+        query: { definitionId: id },
+      });
+      return;
+    }
   }
   await reload();
 }
@@ -402,7 +409,9 @@ function syncCheckedRows() {
                   @reload="() => query()"
                 />
                 <span v-else>
-                  {{ row.activityStatus === activeStatus.Enable ? '激活' : '挂起' }}
+                  {{
+                    row.activityStatus === activeStatus.Enable ? '激活' : '挂起'
+                  }}
                 </span>
               </template>
               <template #action="{ row }">

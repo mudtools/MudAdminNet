@@ -3,16 +3,13 @@ import type { Branch, BranchStep } from '../model/types';
 
 import { computed } from 'vue';
 
-import {
-  ApartmentOutlined,
-  ExclamationCircleFilled,
-  PlusOutlined,
-} from '@antdv-next/icons';
-import { Button, Tooltip } from 'antdv-next';
+import { PlusOutlined } from '@antdv-next/icons';
+import { Button } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
 import { gatewayLabel } from '../model/summary';
 import BranchRow from './BranchRow.vue';
+import NodeCardShell from './NodeCardShell.vue';
 
 defineOptions({ name: 'BranchBlock' });
 
@@ -26,6 +23,17 @@ const selected = computed(
     editor.selection.value.id === props.step.id,
 );
 const errors = computed(() => editor.errors.value.get(props.step.id) ?? []);
+const errorText = computed(() => errors.value.join('；'));
+const isDefaultBranch = (branch?: Branch) =>
+  Boolean(branch && branch.condition !== undefined && !branch.condition.trim());
+const hasDefault = computed(() =>
+  props.step.branches.some((branch) => isDefaultBranch(branch)),
+);
+const badge = computed(() =>
+  props.step.gateway === 'serial'
+    ? `${props.step.branches.length} 条条件 · 默认条件${hasDefault.value ? '已设置' : '未设置'}`
+    : `${props.step.branches.length} 条分支`,
+);
 const addLabel = computed(() =>
   props.step.gateway === 'serial' ? '添加条件' : '添加分支',
 );
@@ -45,60 +53,52 @@ function branchSlotProps(branch: Branch, index: number) {
 </script>
 
 <template>
-  <div
-    class="bg-card rounded-lg border transition-all duration-150"
-    :class="[
-      selected
-        ? 'border-primary ring-primary/20 ring-2'
-        : 'border-border hover:shadow-sm',
-    ]"
-    :data-step-id="step.id"
+  <NodeCardShell
+    tone="condition"
+    :title="gatewayLabel(step.gateway)"
+    :badge="badge"
+    :error="errorText"
+    :selected="selected"
+    :disabled="editor.disabled"
+    :data-id="step.id"
+    show-handle
+    @select="handleSelect"
   >
-    <div
-      class="flex cursor-pointer items-center gap-2 rounded-t-lg px-3 py-2"
-      role="button"
-      tabindex="0"
-      @click="handleSelect"
-      @keydown.enter="handleSelect"
-    >
-      <span
-        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-600"
-      >
-        <ApartmentOutlined />
-      </span>
-      <span class="text-sm font-medium">{{ gatewayLabel(step.gateway) }}</span>
-      <span class="text-muted-foreground text-xs">
-        {{ step.branches.length }} 条分支
-      </span>
-      <Tooltip v-if="errors.length > 0" :title="errors.join('；')">
-        <ExclamationCircleFilled class="text-red-500" />
-      </Tooltip>
-      <div class="flex-1" />
+    <template #actions>
       <Button
         v-if="!editor.disabled"
         type="text"
         size="small"
+        class="!h-5 !px-1 !text-white/90 hover:!bg-white/15 hover:!text-white"
         @click.stop="handleAdd"
       >
         <template #icon><PlusOutlined /></template>
         {{ addLabel }}
       </Button>
-    </div>
-    <div class="flex flex-col gap-2 px-2 pb-2">
+    </template>
+    <div class="flex flex-col gap-2">
+      <div
+        v-if="step.gateway === 'serial'"
+        class="text-muted-foreground text-xs"
+      >
+        自上而下匹配，第一个命中生效
+      </div>
       <BranchRow
         v-for="(branch, index) in step.branches"
         :key="branch.id"
         :branch="branch"
         :index="index"
+        :length="step.branches.length"
+        :next-default="isDefaultBranch(step.branches[index + 1])"
       >
         <slot name="branch" v-bind="branchSlotProps(branch, index)" />
       </BranchRow>
       <div
         v-if="step.gateway !== 'serial'"
-        class="text-muted-foreground px-2 text-xs"
+        class="text-muted-foreground text-xs"
       >
         所有分支将在结束节点汇聚，分支块之后不能再插入步骤
       </div>
     </div>
-  </div>
+  </NodeCardShell>
 </template>

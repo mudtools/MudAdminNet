@@ -53,7 +53,7 @@ export function workflowDefinitionInfo(id: ID) {
  * @param data
  */
 export function workflowDefinitionAdd(data: any) {
-  return alovaInstance.postWithMsg<void>('/workflow/definition', data);
+  return alovaInstance.postWithMsg<string>('/workflow/definition', data);
 }
 
 /**

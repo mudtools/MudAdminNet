@@ -6,6 +6,7 @@ import type {
   BranchStep,
   FlowApplicant,
   FlowDocument,
+  FlowIssue,
   FlowStep,
   InsertKind,
   Selection,
@@ -28,6 +29,7 @@ export interface FlowEditorContext {
   disabled: boolean;
   document: Ref<FlowDocument>;
   errors: ComputedRef<Map<string, string[]>>;
+  issues: ComputedRef<FlowIssue[]>;
   nameMap: Ref<Record<string, string>>;
   selection: Ref<Selection>;
   select: (selection: Selection) => void;
@@ -44,6 +46,12 @@ export interface FlowEditorContext {
   removeCondition: (branchId: string) => void;
   updateBranch: (branchId: string, patch: Partial<Branch>) => void;
   notify?: (message: string) => void;
+  /** 打开某节点的办理人选择器（可选页签） */
+  openHandlerPicker?: (nodeId: string, tab?: string) => void;
+  /** 打开属性面板（移动端 Sheet） */
+  openPanel?: () => void;
+  /** 关闭属性面板 */
+  closePanel?: () => void;
 }
 
 export const FLOW_EDITOR_KEY: InjectionKey<FlowEditorContext> =

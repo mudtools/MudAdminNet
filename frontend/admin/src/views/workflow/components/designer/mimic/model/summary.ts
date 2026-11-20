@@ -10,6 +10,8 @@ import type {
   VoteRule,
 } from './types';
 
+import { DEPT_LEADER_FLAG } from './person';
+
 const WAY_LABEL: Record<CollaborativeWay, string> = {
   or: '或签',
   countersign: '会签',
@@ -37,6 +39,7 @@ export function permissionFlagLabel(
 ): string {
   if (!flag) return '未设置';
   if (flag === '${initiator}' || flag === '$initiator') return '发起人';
+  if (flag === DEPT_LEADER_FLAG) return '发起人部门负责人';
   const named = nameMap?.[flag];
   if (named) return named;
   if (flag.startsWith('role:')) return `角色(${flag.slice(5)})`;

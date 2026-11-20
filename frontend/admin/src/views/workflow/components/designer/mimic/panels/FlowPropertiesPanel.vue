@@ -1,20 +1,12 @@
 <script setup lang="ts">
-import type { ListenerVo, TreeVo } from '@/api/workflow/designer/model';
+import type { TreeVo } from '@/api/workflow/designer/model';
 
-import type { ListenerRow } from '../../property/property-format';
+import { computed } from 'vue';
 
-import { computed, onMounted, ref, watch } from 'vue';
-
-import { listenerList } from '@/api/workflow/designer';
 import { Input, Tag, TreeSelect } from 'antdv-next';
 
-import ListenerRows from '../../property/listener-rows.vue';
-import {
-  joinListenerPath,
-  joinListenerType,
-  parseListenerRows,
-} from '../../property/property-format';
 import { useFlowEditor } from '../composables/use-flow-editor';
+import { firstFieldError } from '../model/issues';
 
 defineOptions({ name: 'FlowPropertiesPanel' });
 
@@ -31,12 +23,7 @@ withDefaults(
 
 const editor = useFlowEditor();
 const document = editor.document;
-const listeners = ref<ListenerVo[]>([]);
-
-const rows = ref<ListenerRow[]>(
-  parseListenerRows(document.value.listenerType, document.value.listenerPath),
-);
-if (rows.value.length === 0) rows.value = [{}];
+const issues = editor.issues;
 
 const flowName = computed({
   get: () => document.value.flowName,
@@ -86,27 +73,12 @@ const statusText = computed(() => {
   return '未发布';
 });
 
-watch(
-  rows,
-  (value) => {
-    editor.commit(
-      (draft) => {
-        draft.listenerType = joinListenerType(value) || undefined;
-        draft.listenerPath = joinListenerPath(value) || undefined;
-      },
-      { historyKey: 'flow.listener' },
-    );
-  },
-  { deep: true },
+const nameError = computed(() =>
+  firstFieldError(issues.value, undefined, 'flowName'),
 );
-
-onMounted(async () => {
-  try {
-    listeners.value = await listenerList();
-  } catch {
-    listeners.value = [];
-  }
-});
+const codeError = computed(() =>
+  firstFieldError(issues.value, undefined, 'flowCode'),
+);
 
 const categoryFieldNames = {
   children: 'children',
@@ -129,16 +101,20 @@ const categoryFieldNames = {
       <Input
         v-model:value="flowName"
         :disabled="editor.disabled"
+        :status="nameError ? 'error' : undefined"
         placeholder="请输入流程名称"
       />
+      <span v-if="nameError" class="text-xs text-red-500">{{ nameError }}</span>
     </div>
     <div class="flex flex-col gap-1">
       <span class="text-muted-foreground text-xs">流程编码</span>
       <Input
         v-model:value="flowCode"
         :disabled="editor.disabled"
+        :status="codeError ? 'error' : undefined"
         placeholder="请输入流程编码"
       />
+      <span v-if="codeError" class="text-xs text-red-500">{{ codeError }}</span>
     </div>
     <div class="flex flex-col gap-1">
       <span class="text-muted-foreground text-xs">流程分类</span>
@@ -172,17 +148,10 @@ const categoryFieldNames = {
       />
     </div>
 
-    <div class="flex flex-col gap-2">
-      <span class="text-muted-foreground text-xs">流程监听器</span>
-      <ListenerRows
-        :rows="rows"
-        :disabled="editor.disabled"
-        :listeners="listeners"
-      />
-    </div>
-
-    <div class="text-muted-foreground text-xs">
-      版本：{{ document.version || '-' }} · 发布状态在流程定义列表操作
+    <div class="text-muted-foreground flex flex-col gap-1 text-xs">
+      <span>定义 ID：{{ document.id || '保存后生成' }}</span>
+      <span>当前版本：{{ document.version || '-' }}</span>
+      <span>修改即时写回，Ctrl/Cmd+S 保存；发布请使用顶栏“发布”。</span>
     </div>
   </div>
 </template>

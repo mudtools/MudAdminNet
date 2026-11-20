@@ -15,13 +15,25 @@ import { branchEndCode, branchStartCode } from './layout';
 export function validateDocument(document: FlowDocument): FlowIssue[] {
   const issues: FlowIssue[] = [];
   if (!document.flowName.trim()) {
-    issues.push({ level: 'error', message: '流程名称不能为空' });
+    issues.push({
+      level: 'error',
+      message: '流程名称不能为空',
+      field: 'flowName',
+    });
   }
   if (!document.flowCode.trim()) {
-    issues.push({ level: 'error', message: '流程编码不能为空' });
+    issues.push({
+      level: 'error',
+      message: '流程编码不能为空',
+      field: 'flowCode',
+    });
   }
   if (!document.applicant.name.trim()) {
-    issues.push({ level: 'error', message: '发起人名称不能为空' });
+    issues.push({
+      level: 'error',
+      message: '发起人名称不能为空',
+      field: 'applicantName',
+    });
   }
 
   const usedCodes = new Set<string>([
@@ -79,6 +91,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         level: 'error',
         message: `节点编码重复：${step.id}`,
         stepId: step.id,
+        field: 'code',
       });
     } else {
       context.usedCodes.add(step.id);
@@ -89,6 +102,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         level: 'error',
         message: `第 ${index + 1} 个审批节点名称不能为空`,
         stepId: step.id,
+        field: 'name',
       });
     }
     if (!(step.permissionFlag ?? []).some(Boolean)) {
@@ -96,6 +110,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         level: 'error',
         message: `审批节点「${step.name || step.id}」未配置办理人`,
         stepId: step.id,
+        field: 'permissionFlag',
       });
     }
     if (step.collaborativeWay === 'vote') {
@@ -105,6 +120,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
           level: 'error',
           message: `审批节点「${step.name || step.id}」${voteError}`,
           stepId: step.id,
+          field: 'vote',
         });
       }
     }
@@ -114,12 +130,14 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
           level: 'error',
           message: `审批节点「${step.name || step.id}」不能驳回自身`,
           stepId: step.id,
+          field: 'rejectTo',
         });
       } else if (!context.preceding.includes(step.rejectTo)) {
         issues.push({
           level: 'error',
           message: `审批节点「${step.name || step.id}」的驳回目标不存在于前置节点`,
           stepId: step.id,
+          field: 'rejectTo',
         });
       }
     }
@@ -164,6 +182,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         level: 'error',
         message: '分支至少需要 2 条',
         stepId: step.id,
+        field: 'branch',
       });
     }
     if (mergedToEnd && index < length - 1) {
@@ -171,6 +190,18 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         level: 'error',
         message: '该分支直接汇聚到结束节点，其后不能再插入步骤',
         stepId: step.id,
+        field: 'branch',
+      });
+    }
+    if (
+      step.gateway === 'serial' &&
+      !step.branches.some((branch) => !(branch.condition ?? '').trim())
+    ) {
+      issues.push({
+        level: 'warning',
+        message: '条件分支未设置默认条件（其他情况）',
+        stepId: step.id,
+        field: 'branch',
       });
     }
 
@@ -181,6 +212,8 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
           level: 'error',
           message: `第 ${branchIndex + 1} 条分支不能为空`,
           stepId: step.id,
+          branchId: branch.id,
+          field: 'branch',
         });
       }
       const conditionError = validateConditionDsl(branch.condition);
@@ -189,6 +222,8 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
           level: 'error',
           message: `第 ${branchIndex + 1} 条分支条件错误：${conditionError}`,
           stepId: step.id,
+          branchId: branch.id,
+          field: 'condition',
         });
       }
       const conditionKey = (branch.condition ?? '').trim();
@@ -198,6 +233,8 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
             level: 'warning',
             message: `第 ${branchIndex + 1} 条分支条件重复：${conditionKey}`,
             stepId: step.id,
+            branchId: branch.id,
+            field: 'condition',
           });
         }
         conditions.add(conditionKey);

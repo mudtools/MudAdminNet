@@ -18,10 +18,15 @@ describe('ConditionEditor', () => {
     const wrapper = mount(ConditionEditor, {
       props: { modelValue: 'gt@@amount|1000' },
     });
-    const inputs = wrapper.findAll('input');
-    // 第一个 input 来自 Select 搜索框，变量为第二个
-    const variableInput = inputs[1];
-    if (!variableInput) throw new Error('未找到变量输入框');
+    const customButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('自定义'));
+    if (!customButton) throw new Error('未找到自定义变量入口');
+    await customButton.trigger('click');
+    const variableInput = wrapper.find(
+      'input[placeholder="如 amount / leaveDays"]',
+    );
+    if (!variableInput.exists()) throw new Error('未找到变量输入框');
     await variableInput.setValue('leaveDays');
     const emitted = wrapper.emitted('update:modelValue');
     expect(emitted).toBeTruthy();

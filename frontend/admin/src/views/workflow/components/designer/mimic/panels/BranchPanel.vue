@@ -3,7 +3,7 @@ import type { BranchStep } from '../model/types';
 
 import { computed } from 'vue';
 
-import { Button, Input, Tag } from 'antdv-next';
+import { Button, Input, Modal, Tag } from 'antdv-next';
 
 import {
   findBranchParent,
@@ -54,7 +54,24 @@ function handleAdd() {
 }
 
 function handleRemove(branchId: string) {
+  const branch = block.value?.branches.find((item) => item.id === branchId);
+  const isDefault = branch?.condition !== undefined && !branch.condition.trim();
+  if (isDefault) {
+    Modal.confirm({
+      title: '删除默认条件',
+      content: '删除后未命中任何条件时将无分支可走，确认删除？',
+      okText: '删除',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: () => editor.removeCondition(branchId),
+    });
+    return;
+  }
   editor.removeCondition(branchId);
+}
+
+function isDefaultBranch(condition?: string): boolean {
+  return condition !== undefined && !condition.trim();
 }
 
 function handleRemoveBlock() {
@@ -65,20 +82,37 @@ function handleRemoveBlock() {
 <template>
   <div v-if="block" class="flex flex-col gap-3">
     <h3 class="text-sm font-semibold">{{ gatewayLabel(block.gateway) }}</h3>
-    <Tag color="orange">{{ block.branches.length }} 条分支</Tag>
+    <div class="flex flex-wrap items-center gap-2">
+      <Tag color="orange">{{ block.branches.length }} 条分支</Tag>
+      <span class="text-muted-foreground text-xs">
+        自上而下匹配，第一个命中生效
+      </span>
+    </div>
     <div class="flex flex-col gap-2">
       <button
         v-for="(branch, index) in block.branches"
         :key="branch.id"
         type="button"
         class="border-border hover:bg-muted/40 flex items-center gap-2 rounded-md border px-2 py-2 text-left"
+        :class="
+          isDefaultBranch(branch.condition) ? 'bg-muted/40 border-dashed' : ''
+        "
         @click="handleSelectCondition(branch.id, index)"
       >
         <span class="text-xs font-medium">
-          {{ branch.name || `分支${index + 1}` }}
+          {{
+            isDefaultBranch(branch.condition) ? '默认条件' : `条件${index + 1}`
+          }}
+        </span>
+        <span class="bg-muted text-muted-foreground rounded px-1 text-[11px]">
+          优先级{{ index + 1 }}
         </span>
         <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
-          {{ conditionSummary(branch.condition) }}
+          {{
+            isDefaultBranch(branch.condition)
+              ? '其他条件进入此分支'
+              : conditionSummary(branch.condition)
+          }}
         </span>
         <span class="text-muted-foreground text-xs">
           {{ branch.steps.length }} 步
@@ -86,7 +120,7 @@ function handleRemoveBlock() {
       </button>
     </div>
     <Button v-if="!editor.disabled" dashed block @click="handleAdd">
-      添加分支
+      添加条件
     </Button>
     <Button v-if="!editor.disabled" danger block @click="handleRemoveBlock">
       删除分支块
@@ -95,6 +129,18 @@ function handleRemoveBlock() {
 
   <div v-else-if="conditionRow" class="flex flex-col gap-4">
     <h3 class="text-sm font-semibold">分支条件</h3>
+    <div class="flex flex-wrap items-center gap-2">
+      <Tag color="orange">优先级{{ conditionRow.index + 1 }}</Tag>
+      <Tag v-if="isDefaultBranch(conditionRow.branch.condition)">
+        默认条件
+      </Tag>
+      <span
+        v-if="isDefaultBranch(conditionRow.branch.condition)"
+        class="text-muted-foreground text-xs"
+      >
+        其他条件进入此分支
+      </span>
+    </div>
     <div class="flex flex-col gap-1">
       <span class="text-muted-foreground text-xs">分支名称</span>
       <Input

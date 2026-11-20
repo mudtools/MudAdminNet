@@ -107,11 +107,17 @@ export type Selection =
 /** 插入类型 */
 export type InsertKind = 'approval' | GatewayKind;
 
+/** 校验问题级别 */
+export type FlowIssueLevel = 'error' | 'info' | 'warning';
+
 /** 校验问题 */
 export interface FlowIssue {
-  level: 'error' | 'warning';
+  level: FlowIssueLevel;
   message: string;
   stepId?: string;
+  branchId?: string;
+  /** 字段级定位键（name/code/permissionFlag/condition 等） */
+  field?: string;
 }
 
 let sequence = 0;
