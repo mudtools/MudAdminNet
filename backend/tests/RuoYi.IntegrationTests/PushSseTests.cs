@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -68,6 +69,10 @@ public class PushSseTests
 
     private static SseSessionManager CreateManager(FakeBus bus, long heartbeatSeconds = 60)
         => new(bus, Options.Create(new PushOptions { HeartbeatIntervalSeconds = heartbeatSeconds }),
+            // Redis:Configuration 非空才会走 StartAsync 订阅分支（FakeBus 不真实连接）；
+            // 留空会降级为"仅本节点推送"，订阅回分发用例全部失效
+            new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Redis:Configuration"] = "127.0.0.1:6379" }).Build(),
             NullLogger<SseSessionManager>.Instance);
 
     private static PushPayload Payload(string message = "hi")

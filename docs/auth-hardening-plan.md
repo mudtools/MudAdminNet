@@ -337,3 +337,15 @@ dotnet run --project src/RuoYi.Api   # 或 dotnet run --project hosts/RuoYi.AppH
 
 1. **clientid 校验误杀全部带 clientid 头的请求**：.NET 10 JwtBearer 默认 `JsonWebTokenHandler`，`SecurityToken as JwtSecurityToken` 恒为 null → claim 读空 → 一致性校验必 Fail。改为从 `context.Principal` 读 claim（§3.1），补 JsonWebToken 形态一致/不一致回归测试 2 条（离线集成 81→83）。离线测试此前直接构造 `JwtSecurityToken` 未能暴露。
 2. **Redis 5.x 无 GETDEL**：本地 Redis 5.0.14 兑换 refresh 报 `ERR unknown command GETDEL`。`TakeAsync` 改为等价 Lua 原子脚本（§3.2），单次使用原子性不变。
+## 9. v2 修订记录（2026-11-20，auth-security-remediation-plan）
+
+本方案 v1 落地后，对登录用户管理全链条（认证 → 会话 → 上下文 → 权限校验 → 会话治理）的复审结论与增量修复记录在 **`docs/auth-security-remediation-plan.md`**（独立 TDD，按 P0 → P1 → P2 交付），核心机制（AsyncLocal 作用域交接、JWT+Redis 双重校验、refresh 原子兑换、会话撤销 SSE 联动）经复核无需结构性重构。v2 增量与本方案的关系：
+
+| 增量项 | 对本方案的修订                                                                 |
+| ------ | -------------------------------------------------------------------------------- |
+| S1 可信代理链 | IP 解析唯一权威收口为 ForwardedHeaders 中间件（`Web:KnownProxies`），本方案涉及的 IP 消费方（登录日志/操作日志/限流分区）一律改读 `Connection.RemoteIpAddress` |
+| S2 refresh user 维度反向索引 | §3.3 `RevokeByUserAsync` 补齐 user → refresh 索引遍历，改密/停用对"会话已过期的离线设备"同样即时失效；`ITokenService` 纯新增 `RevokeRefreshTokenAsync` |
+| S3 clientid 必传 | §3.1 的 clientid 一致性比对保留为纵深防御第二层，单点强制收敛到 `ClientIdCheckMiddleware`（缺失即 403，对齐源端"必传"语义） |
+| S4 低危加固 | `RevokeAsync` 改为先删 refresh 再删会话（fail-closed 顺序）；策略读取失败按 `ClientCheck:FailOpen` 可配置；§3.1 注释失实同步修正 |
+
+新增回归测试：`ForwardedHeadersTests`、`ClientIdCheckMiddlewareTests`（离线 IntegrationTests，已入 `tools/gate.ps1` 清单）；`TokenServiceTests`/`UserSessionManagerTests` 扩展 user 维度索引用例。双跑期边界（`refresh_tokens:*` 为 .NET 侧私有键，Java 端不互操作）见 `cutover-runbook.md`。
