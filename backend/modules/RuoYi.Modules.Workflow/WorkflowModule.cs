@@ -9,7 +9,10 @@ using RuoYi.Modules.Workflow.Application.Completion;
 using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Application.Ports;
+using RuoYi.Modules.Workflow.Install;
 using RuoYi.Modules.Workflow.Persistence;
+
+using RuoYi.Infrastructure.Install;
 
 namespace RuoYi.Modules.Workflow;
 
@@ -62,6 +65,9 @@ public static class WorkflowModule
 
         // 模块翻译类型（分类 id → 名称）由模块注册，共享内核只负责按类型键派发
         services.AddScoped<RuoYi.Api.Contracts.Translation.ITranslationProvider, FlowCategoryNameTranslationProvider>();
+
+        // 安装向导种子：流程分类 / SpEL 表达式 / 请假示例流程（安装完成后即可直接体验工作流）
+        services.AddSingleton<IInstallSeedContributor, WorkflowInstallSeedContributor>();
 
         // 模块校验器由模块自己注册（宿主 AddRuoYiApplication 只扫 Application 程序集）
         services.AddValidatorsFromAssembly(Assembly);
