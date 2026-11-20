@@ -8,7 +8,6 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Ai;
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Infrastructure.Ai;
 

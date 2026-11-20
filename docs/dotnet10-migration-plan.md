@@ -751,6 +751,10 @@ app.Run();
 | P4 AI/MCP | **Microsoft Agent Framework**（本地源码 1.22.0 / `-p:UseMafNuGet=true` 切 1.25.0）：`/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）、**`/snail-ai/chat/stream`（`RunStreamingAsync` + SSE）**、`/snail-ai/config`；`/mcp` 用 **ModelContextProtocol 2.2.0** 的 `McpServer` + Streamable HTTP 传输（initialize/tools/list/tools/call），支持 `Mcp-Session-Id` 有状态会话（30 分钟空闲回收、DELETE 终止）；并对接**外部 MCP 服务**（`McpClientToolSource`，工具并入 Agent）；`Ai:UseMultiAgent=true` 时走 **MAF Workflows 顺序编排**（规划 Agent → 回答 Agent，`Workflow.AsAIAgent`）；`Ai:UseSpecialistRouting=true` 时按关键词路由到运维/通用专家（确定性、省 token）；详见 `docs/ai-maf-integration.md` |
 | P5 工作流 | 责任链拆分（`Application/Completion`）、拿回（`POST /workflow/task/takeBack`）、跨栈回调（出站 `IProcessEventPublisher` + 入站 `/workflow/callback/processEvent`） |
 | 切流 | `tools/cutover-drill.ps1` + `docs/cutover-runbook.md` |
+| OSS 实端点 | 对真实 MinIO 验证上传/存在性/读回/**预签名直链下载**/删除闭环；修复 HTTP 端点载荷签名与预签名协议两处缺陷（`OssS3EndpointTests` 环境变量驱动，密钥不入库） |
+| 性能基线 | `tools/LoadSmoke` 零依赖执行器（登录 → N 并发 → RPS/P50/P95/P99，同一参数可指向 Java/.NET）；本端首测 16 并发：57.4 RPS / P95 1225ms（SQLite + 本地 Redis 开发栈），Java 对照待双跑 |
+| 本地门禁 | `tools/gate.ps1` 一条命令执行构建 + Arch/Contract/Unit/Demo/Workflow/离线集成（`-UseMafNuGet` 适配无 MAF 源码环境） |
+| 密钥治理 | 启动守卫 `SecretGovernance`：非 Development 环境使用仓库示例 JWT/Redis/DB/加密口令或 1024 位 RSA 私钥即拒绝启动（`Security:AllowInsecureSecrets` 仅供离线演示） |
 
 ### A.2 偏差（与正文不一致之处）
 
@@ -764,6 +768,7 @@ app.Run();
 | 6 | 代码生成用 Scriban（§9 P4 表述） | 自研 `PlaceholderTemplateRenderer` | 与 §3.1 一致；零模板引擎依赖 |
 | 7 | Excel 大文件备选 MiniExcel | 不启用，阈值与触发条件见 `docs/miniexcel-decision.md` | 现有数据规模远低于阈值 |
 | 8 | hutool 210 文件销项清单 | 能力级映射见 `docs/hutool-inventory.md`；逐文件清单待 Java 侧导出 | 源端 Java 代码不在本仓 |
+| 10 | 性能基线用 NBomber | 自研零依赖 `tools/LoadSmoke`（登录 → N 并发 → RPS/P50/P95/P99），同一参数可指向 Java 与 .NET | 本机无 NBomber 包缓存；后续接 CI 时可替换为 NBomber 场景，指标口径不变 |
 | 9 | 日期出站格式 `yyyy-MM-dd HH:mm:ss`（§5.4/§6.3 与源 JacksonConfig 对齐） | **ISO 8601**：Utc 带 `Z`、浮空值无后缀、`DateTimeOffset` 保留偏移（`DateTimeFormatConverter`） | 实现与 `DateTimePipelineTests`/`JsonPipelineTests` 已固化；如需回到源格式须同步前端与全部契约测试 |
 
 ### A.3 尚未完成（GA 阻塞项）
@@ -771,4 +776,5 @@ app.Run();
 1. M6 全量回归/压测/安全测试/灰度/回滚演练/Java 退役；
 2. LoginUser 跨栈序列化一致性实测（决定回切是否要求重新登录）；
 3. plus-ui E2E；197 权限点与 Java 侧清单逐项比对（本端已入库机器可读目录基线 `Baselines/permissions.baseline.json`，动作→权限码漂移即门禁红）；
-4. 生产双跑环境下的真实切流演练（脚本已就绪，见 `docs/cutover-runbook.md` §8）。
+4. 生产双跑环境下的真实切流演练（脚本已就绪，见 `docs/cutover-runbook.md` §8）；
+5. 性能基线 Java 对照（`tools/LoadSmoke` 已可复用同一参数，需 Java 端可压测环境）。

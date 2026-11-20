@@ -37,6 +37,13 @@ var installConfigPath = Path.Combine(builder.Environment.ContentRootPath, "appse
 builder.Configuration.AddJsonFile(installConfigPath, optional: true, reloadOnChange: false);
 builder.Configuration.AddEnvironmentVariables();
 
+// —— 密钥治理（docs §7.3）：非 Development 环境拒绝仓库示例密钥/口令，失败即拒绝启动 ——
+RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
+    builder.Environment.EnvironmentName,
+    builder.Configuration,
+    requireJwt: true,
+    allowInsecure: builder.Configuration.GetValue("Security:AllowInsecureSecrets", false));
+
 // —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：
 //    Scoped IFreeSql/UnitOfWorkManager 不得被 Singleton 俘获）——
 builder.Host.UseDefaultServiceProvider((_, options) =>

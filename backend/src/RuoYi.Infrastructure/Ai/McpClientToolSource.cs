@@ -5,8 +5,6 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-using RuoYi.SharedKernel.Options;
-
 namespace RuoYi.Infrastructure.Ai;
 
 /// <summary>

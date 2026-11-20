@@ -17,6 +17,13 @@ builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProvider
     ValidateOnBuild = true
 }));
 
+// 密钥治理（docs §7.3）：执行端不持有 JWT 签发密钥，故不强制 Jwt；示例 Redis/DB 口令同样拒绝
+RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
+    builder.Environment.EnvironmentName,
+    builder.Configuration,
+    requireJwt: false,
+    allowInsecure: builder.Configuration.GetValue("Security:AllowInsecureSecrets", false));
+
 builder.Services.AddRuoYiApplication();
 builder.Services.AddMediator(options =>
 {

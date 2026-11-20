@@ -10,7 +10,7 @@
 |---|---|---|
 | M0 技术验证 | 8 项 PoC 均有代码落点；**缺结论纪要、内存/跨栈序列化实测** | ⚠️ 有条件通过 |
 | M1 基础框架 | 认证/FreeSql/Redis/推送/调度/网关齐备；**管道 15 级 + 契约门禁已补** | ✅ 通过（本端） |
-| M2 系统核心 | system/monitor 端点齐备（含缓存监控全套）；**E2E/197 权限矩阵/性能基线缺** | ⚠️ 有条件通过 |
+| M2 系统核心 | system/monitor 端点齐备（含缓存监控全套）；**E2E/197 权限矩阵缺**；性能基线本端首测完成（Java 对照待环境） | ⚠️ 有条件通过 |
 | M3 资源与集成 | OSS（含预签名/流式）、短信（阿里云）、邮件、收件箱、MQTT、ip2region 齐备；**ES 未实现（可选）** | ✅ 通过（本端） |
 | M4 调度/生成/AI | Quartz 11 执行器、gen 16 套模板、**MAF Agent + MCP SDK 端点已落地**；**生成物编译验证缺** | ⚠️ 有条件通过 |
 | M5 工作流 | 见 `gates/m5-workflow-cutover-drill.md` | ⚠️ 有条件通过 |
@@ -23,7 +23,7 @@
 | Mediator+FreeSql CRUD（数据权限/填充/逻辑删除/分页） | ✅ | `DataPermissionExtensionsTests`、`SysUser` 系列集成测试 |
 | Identity+JWT + 存量 BCrypt + Redis 会话 | ✅ | `BcryptCompatibilityTests`（真实 hutool 哈希 4 条）、`AuthenticationExtensions` |
 | NPOI 映射层 | ✅ | `ExcelInfrastructureTests`、用户导入导出端点 |
-| AWSSDK.S3 实际端点 | ⚠️ | 只有代码路径与本地兜底；**无实际 OSS 端点验证报告** |
+| AWSSDK.S3 实际端点 | ✅ | 2026-11-20 对真实 MinIO（S3 兼容）跑通上传→存在性→读回→**预签名直链下载**→删除闭环（`OssS3EndpointTests`，环境变量驱动、密钥不入库）；过程中修复两处真实缺陷：① HTTP 端点下 `DisablePayloadSigning=true` 被 SDK 直接拒绝（改为仅 HTTPS 关闭）；② 预签名默认 HTTPS 导致明文端口 TLS 失败（按 scheme 显式指定 Protocol） |
 | RabbitMQ 延迟/优先/Outbox | ⚠️ | 广播（fanout/重连）有测试；**延迟/优先队列未实现，Outbox 为自研非 CAP** |
 | Quartz 持久化集群 | ✅ | `QRTZ_*` 五方言脚本 + `SchedulingSqliteStoreTests` |
 | warm-flow spike | ✅ | 语义差距已固化为 `workflow-remediation-plan.md` |
@@ -43,7 +43,10 @@
 
 - system 12 个控制器（含 getInfo/getRouters/导入导出），monitor 5 个（含 `monitor/cache` 全套：getNames/getKeys/getValue/clearCacheName/clearCacheKey/clearCacheAll）。
 - 数据权限 6 种范围有单测；缺 `DEPT_AND_CHILD` 命中子树正例。
-- 缺口：plus-ui E2E、NBomber 性能基线、生产认证切流。
+- 缺口：plus-ui E2E、生产认证切流。
+- 性能基线（本端首测，2026-11-20）：`tools/LoadSmoke`（零依赖执行器，同一参数可指向 Java/.NET 两端）对
+  `/system/user/list` 16 并发 15s：**57.4 RPS，P50 30.7ms / P95 1225ms / P99 2200ms**（SQLite 文件库 + 本地 Redis 开发栈，
+  非生产 MySQL，尾部延迟受 SQLite 写锁影响）；Java 基线对照需双跑环境。
 - 197 权限点：本端已产出机器可读目录基线（`Baselines/permissions.baseline.json`，动作→权限码 + 匿名/仅登录标记），
   由 `PermissionCatalogTests` 守护漂移；**与 Java 源端清单逐项比对仍需 J 侧导出**。
 
@@ -112,6 +115,10 @@
 | OpenAPI 5 分组 | `RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`；`Program.cs` 在 `AddOpenApi()` 之后追加分组，Scalar 文档下拉含 v1+5 组 | `OpenApiGroupContractTests` 2 条：分组只含本前缀路径；并集等于全量 v1 且互不重叠（新增控制器未归组即红） |
 | 权限点目录基线 | `tests/RuoYi.ContractTests/PermissionCatalogTests.cs` + `Baselines/permissions.baseline.json`（动作→权限码，含 `<anonymous>`/`<authenticated>` 标记） | 2 条：每个动作必须声明权限或匿名/仅登录；目录与基线精确一致（漂移须 `RUOYI_CONTRACT_UPDATE=1` 重生成并审查） |
 | 可观测 | `RuoYi.Infrastructure/Observability/ObservabilityExtensions.cs`（ActivitySource/Meter 名 `RuoYi.Net` + HTTP/Runtime 埋点）；Api 追加 ASP.NET Core 埋点；双宿主同装配，配置节 `Observability` | `ObservabilityTests` 3 条（启用注册 Tracer/Meter Provider、关闭不注册、配置绑定） |
+| OSS 实端点 | `S3OssStorageProvider` 两处协议缺陷修复（HTTP 载荷签名、预签名 Protocol）；`OssS3EndpointTests` 以环境变量驱动，密钥不入库 | 真实 MinIO：上传/存在/读回/预签名直链下载/删除闭环通过 |
+| 性能基线执行器 | `tools/LoadSmoke`（零依赖：登录 → N 并发 → RPS/P50/P95/P99；同一参数可指向 Java 与 .NET） | 本端 SQLite 16 并发 15s：57.4 RPS / P50 30.7ms / P95 1225ms |
+| 本地门禁脚本 | `tools/gate.ps1`（构建 + 五套门禁 + 离线集成子集；CI 直接调用；`-UseMafNuGet` 适配无 MAF 源码环境） | 本次全绿：37 / 36 / 387 / 22 / 263 / 132 |
+| 密钥治理 | `RuoYi.Infrastructure/Security/SecretGovernance.cs`：非 Development 环境拒绝示例 JWT 密钥、`password=letmein`、`root` 数据库口令、1024 位 RSA 私钥与示例加密口令；Api 强制 Jwt，Worker 不强制；`Security:AllowInsecureSecrets` 仅离线演示 | 单测 6 条；生产环境实启动被拒并逐项列出 5 处违规 |
 
-本轮门禁（`-p:UseMafNuGet=true`，2026-11-20）：ArchTests 37 / ContractTests 36 / UnitTests 387 /
-Modules.Demo.Tests 22 / Modules.Workflow.Tests 263 / 离线 IntegrationTests 子集 98，全部通过。
+本轮门禁（`tools/gate.ps1 -UseMafNuGet`，2026-11-20）：ArchTests 37 / ContractTests 36 / UnitTests 387 /
+Modules.Demo.Tests 22 / Modules.Workflow.Tests 263 / 离线 IntegrationTests 子集 132，全部通过。

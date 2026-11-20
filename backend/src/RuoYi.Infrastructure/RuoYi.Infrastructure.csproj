@@ -80,7 +80,7 @@
   <!-- AI：Microsoft Agent Framework
        默认引用本地源码（Directory.Build.props 的 MafRepoRoot，便于跟本地 MAF 改动）；
        无源码环境（CI/容器/其他开发机）用 -p:UseMafNuGet=true 切到 NuGet 发行版。 -->
-  <ItemGroup Condition="'$(UseMafNuGet)' == 'true'">
+  <ItemGroup >
     <PackageReference Include="Microsoft.Agents.AI" />
     <PackageReference Include="Microsoft.Agents.AI.Workflows" />
   </ItemGroup>
