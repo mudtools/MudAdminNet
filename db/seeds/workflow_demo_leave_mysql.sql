@@ -6,6 +6,9 @@
 --      可在设计器中改为具体用户/部门/岗位，或直接改 permission_flag。
 --   3) 主键使用固定段（900001~900099），便于幂等重跑前先 DELETE。
 --   4) 与后端联调：请假单「提交并起流程」时 flowCode 传 demo_leave。
+--   5) form_path 存业务页面**真实路由**（菜单 工作流/请假申请 拼出 /workflow/leave），
+--      前端 register.ts 的 flowComponentsMap 用同一字符串作为 key: 既用于审批页渲染业务字段，
+--      也用于审批页「重新编辑」跳转业务单据。
 -- ----------------------------------------------------------------------------
 
 -- 流程定义
@@ -13,7 +16,7 @@ INSERT INTO flow_definition
 (id, flow_code, flow_name, model_value, category, version, is_publish, form_custom, form_path,
  activity_status, listener_type, listener_path, ext, def_config, create_time, create_by)
 VALUES
-(900001, 'demo_leave', '请假流程', 'CLASSICS', '100', '1', 1, 'N', NULL, 1, NULL, NULL, NULL, NULL, NOW(), 1);
+(900001, 'demo_leave', '请假流程', 'CLASSICS', '100', '1', 1, 'N', '/workflow/leave', 1, NULL, NULL, NULL, NULL, NOW(), 1);
 
 -- 节点（start → apply → manager → end）
 INSERT INTO flow_node

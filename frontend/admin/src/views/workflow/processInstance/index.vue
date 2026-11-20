@@ -9,8 +9,10 @@ import {
   deleteByInstanceIds,
   pageByFinish,
   pageByRunning,
+  workflowInstanceActive,
 } from '@/api/workflow/instance';
 import { Page, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -28,6 +30,9 @@ import instanceVariableModal from './instance-variable-modal.vue';
 import ProcessInstanceSearchForm from './process-instance-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof ProcessInstanceSearchForm>>();
+
+/** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
+const { hasAccessByCodes } = useAccess();
 
 // 左边分类用
 const selectedCode = ref<number[] | string[]>([]);
@@ -141,6 +146,12 @@ async function handleDelete(row: Recordable<any>) {
   await query();
 }
 
+/** 挂起/恢复实例（activityStatus：1=激活 0=挂起，与 flow_instance.activity_status 一致） */
+async function handleActive(row: Recordable<any>) {
+  await workflowInstanceActive(row.id, row.activityStatus !== 1);
+  await query();
+}
+
 function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: any) => row.id);
@@ -169,7 +180,6 @@ const [FlowInfoModal, flowInfoModalApi] = useVbenModal({
   connectedComponent: flowInfoModal,
 });
 function handleInfo(row: any) {
-  console.log(row);
   flowInfoModalApi.setData({ businessId: row.businessId });
   flowInfoModalApi.open();
 }
@@ -249,7 +259,7 @@ function syncCheckedRows() {
                     :disabled="checkedRows.length === 0"
                     danger
                     type="primary"
-                    v-access:code="['system:user:remove']"
+                    v-access:code="['workflow:instance:remove']"
                     @click="handleMultiDelete"
                   >
                     {{ $t('pages.common.delete') }}
@@ -260,6 +270,7 @@ function syncCheckedRows() {
                 <div class="flex flex-col">
                   <div v-if="currentType === 'process_running'">
                     <a-button
+                      v-if="hasAccessByCodes(['workflow:instance:invalid'])"
                       danger
                       size="small"
                       type="link"
@@ -268,6 +279,7 @@ function syncCheckedRows() {
                       作废流程
                     </a-button>
                     <Popconfirm
+                      v-if="hasAccessByCodes(['workflow:instance:remove'])"
                       placement="left"
                       title="确认删除？"
                       @confirm="handleDelete(row)"
@@ -276,9 +288,24 @@ function syncCheckedRows() {
                         删除流程
                       </a-button>
                     </Popconfirm>
+                    <Popconfirm
+                      v-if="hasAccessByCodes(['workflow:instance:active'])"
+                      :title="
+                        row.activityStatus === 1
+                          ? '确认挂起该流程实例？挂起后审批人办理会被拒绝。'
+                          : '确认恢复该流程实例？'
+                      "
+                      placement="left"
+                      @confirm="handleActive(row)"
+                    >
+                      <a-button size="small" type="link" @click.stop="">
+                        {{ row.activityStatus === 1 ? '挂起' : '恢复' }}
+                      </a-button>
+                    </Popconfirm>
                   </div>
                   <div>
                     <a-button
+                      v-if="hasAccessByCodes(['workflow:instance:query'])"
                       size="small"
                       type="link"
                       @click.stop="handleInfo(row)"
@@ -286,6 +313,9 @@ function syncCheckedRows() {
                       流程预览
                     </a-button>
                     <a-button
+                      v-if="
+                        hasAccessByCodes(['workflow:instance:variableQuery'])
+                      "
                       size="small"
                       type="link"
                       @click.stop="handleVariable(row)"

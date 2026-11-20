@@ -25,6 +25,7 @@ import { Alert, Spin } from 'antdv-next';
 import {
   joinListenerPath,
   joinListenerType,
+  mergeNodeEvents,
   parseListenerRows,
 } from '../property/property-format';
 import { setCanvasDark } from './core/canvas-theme';
@@ -254,7 +255,9 @@ async function handleSave() {
   saving.value = true;
   try {
     const json = getFlowJson();
-    await saveDesignerJson(JSON.parse(json) as DefJson);
+    // 保存兜底：设计器不编辑事件四字段，按 nodeCode 把原始定义里存在而结果缺失的字段合并回去
+    const payload = mergeNodeEvents(defData.value, JSON.parse(json) as DefJson);
+    await saveDesignerJson(payload);
     emit('saved', { id: props.definitionId, json });
     setTimeout(() => emit('close'), 500);
   } finally {

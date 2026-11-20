@@ -20,6 +20,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 {
     /// <summary>我的待办（GET /workflow/task/pageByTaskWait）</summary>
     [HttpGet("pageByTaskWait")]
+    [RequirePermission("workflow:task:list")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByTaskWait([FromQuery] FlowTaskBo task,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
@@ -31,6 +32,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>我的已办（GET /workflow/task/pageByTaskFinish）</summary>
     [HttpGet("pageByTaskFinish")]
+    [RequirePermission("workflow:task:list")]
     public async Task<R<PageResult<FlowHisTaskVo>>> PageByTaskFinish([FromQuery] FlowTaskBo task,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
@@ -42,7 +44,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>全部待办（GET /workflow/task/pageByAllTaskWait）</summary>
     [HttpGet("pageByAllTaskWait")]
-    [RequirePermission("workflow:task:list")]
+    [RequirePermission("workflow:task:all")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByAllTaskWait([FromQuery] FlowTaskBo task,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
@@ -54,7 +56,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>全部已办（GET /workflow/task/pageByAllTaskFinish）</summary>
     [HttpGet("pageByAllTaskFinish")]
-    [RequirePermission("workflow:task:list")]
+    [RequirePermission("workflow:task:all")]
     public async Task<R<PageResult<FlowHisTaskVo>>> PageByAllTaskFinish([FromQuery] FlowTaskBo task,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
@@ -66,6 +68,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
 
     /// <summary>我的抄送（GET /workflow/task/pageByTaskCopy）</summary>
     [HttpGet("pageByTaskCopy")]
+    [RequirePermission("workflow:task:list")]
     public async Task<R<PageResult<FlowTaskVo>>> PageByTaskCopy([FromQuery] FlowTaskBo task,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,

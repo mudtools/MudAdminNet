@@ -169,14 +169,14 @@ function syncCheckedRows() {
                   :disabled="checkedRows.length === 0"
                   danger
                   type="primary"
-                  v-access:code="['system:config:remove']"
+                  v-access:code="['workflow:spel:remove']"
                   @click="handleMultiDelete"
                 >
                   {{ $t('pages.common.delete') }}
                 </a-button>
                 <a-button
                   type="primary"
-                  v-access:code="['system:config:add']"
+                  v-access:code="['workflow:spel:add']"
                   @click="handleAdd"
                 >
                   {{ $t('pages.common.add') }}
@@ -186,7 +186,7 @@ function syncCheckedRows() {
             <template #action="{ row }">
               <Space>
                 <action-button
-                  v-access:code="['system:config:edit']"
+                  v-access:code="['workflow:spel:edit']"
                   @click.stop="handleEdit(row)"
                 >
                   {{ $t('pages.common.edit') }}
@@ -198,7 +198,7 @@ function syncCheckedRows() {
                 >
                   <action-button
                     danger
-                    v-access:code="['system:config:remove']"
+                    v-access:code="['workflow:spel:remove']"
                     @click.stop=""
                   >
                     {{ $t('pages.common.delete') }}

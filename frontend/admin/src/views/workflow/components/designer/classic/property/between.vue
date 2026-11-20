@@ -71,6 +71,28 @@ const props = withDefaults(
 const formRef = ref<FormInstance>();
 const form = props.modelValue;
 form.ext ??= {};
+
+/**
+ * 节点事件只读提示（W-04 / ADR-12）：设计器不提供事件编辑 UI，
+ * 但保存时必须原样带回，否则已配置的定时/消息/边界事件会被静默丢弃。
+ */
+const nodeEventLabel = computed(() => {
+  const event = form.event as
+    | undefined
+    | { attachedTo?: string; interrupting?: string; name?: string; type?: string };
+  if (!event?.type) {
+    return '';
+  }
+  const parts = [event.type];
+  if (event.name) {
+    parts.push(`事件名 ${event.name}`);
+  }
+  if (event.attachedTo) {
+    parts.push(`挂载于 ${event.attachedTo}`);
+  }
+  parts.push(event.interrupting === 'Y' ? '中断' : '非中断');
+  return parts.join('，');
+});
 const tabsValue = ref('1');
 const baseExtCollapsed = ref(false);
 
@@ -386,13 +408,20 @@ defineExpose({ validate });
               <Radio value="Y" disabled>
                 是
                 <Tooltip
-                  title="本期不支持自定义表单（form-create 与 antdv-next 栈冲突），请使用业务表单路径"
+                  title="在线表单设计待立项（S4，见 docs/workflow-bugfix-and-enhancement-plan.md §9）；当前请使用业务表单路径"
                 >
                   <QuestionCircleOutlined class="ml-1 opacity-60" />
                 </Tooltip>
               </Radio>
             </RadioGroup>
           </FormItem>
+          <div
+            v-if="nodeEventLabel"
+            class="mb-2 rounded border border-dashed px-2 py-1 text-xs opacity-70"
+          >
+            本节点已配置事件：{{ nodeEventLabel }}。事件配置需在流程 JSON 中维护，设计器暂不提供编辑
+            （保存不会丢弃该配置）。
+          </div>
           <FormItem
             v-if="form.formCustom !== 'Y'"
             label="表单路径"

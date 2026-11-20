@@ -21,9 +21,7 @@ const props = withDefaults(defineProps<{ info: Props; rowKey?: string }>(), {
 
 const emit = defineEmits<{ click: [string] }>();
 
-/**
- * TODO: 这里要优化 事件没有用到
- */
+/** 卡片点击：把行主键（默认 id，流程监控页传 randomId）抛给列表页做选中 */
 function handleClick() {
   const idKey = props.rowKey as keyof TaskInfo;
   emit('click', props.info[idKey]);

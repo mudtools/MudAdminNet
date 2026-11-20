@@ -60,3 +60,27 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 
 > 说明：本比对是**静态集合级**（权限码维度）。逐端点（HTTP 方法+路径 → 权限码）的机器化比对需要源端 OpenAPI 导出，
 > 当前由契约测试的端点存在性用例 + 本表覆盖；如需全自动，可在 Java 端导出 springdoc JSON 后扩展到本脚本。
+
+## 5. 增量记录：工作流链路修复（`workflow-bugfix-and-enhancement-plan.md` W-10/W-15）
+
+> §1~§4 是 2026-11-20 的静态快照。此后工作流链路修复改动了权限码，**上表的总数需重跑脚本刷新**（本机无 Java 源端仓库，未执行）。
+
+**新增 .NET-only 权限码（2 个）**
+
+| 权限码 | 来源 | 处置 |
+|---|---|---|
+| `workflow:event:message` | 事件投递端点原本**无权限码**（任何登录用户可投递事件启动/推进流程），W-15 收紧 | `InstallSeedData` 已补按钮行 |
+| `workflow:event:scan` | 定时扫描原借用 `workflow:instance:list`，W-15 改为专属码 | 同上 |
+
+**权限码归属迁移（3 处，不新增码）**
+
+| 端点 | 原权限码 | 现权限码 | 原因 |
+|---|---|---|---|
+| `FlowTaskController.PageByAllTaskWait` / `PageByAllTaskFinish` | `workflow:task:list` | `workflow:task:all`（**新增码**） | 与个人待办隔离，避免普通员工翻看全公司审批（W-10） |
+| `FlowTaskController.PageByTaskWait` / `PageByTaskFinish` / `PageByTaskCopy` | `<authenticated>`（无码） | `workflow:task:list` | 与菜单 `perms` 对齐（菜单可见 ⇒ 接口可调用），并避免该码从基线消失（ADR-18） |
+
+**已存在的码但此前缺种子（本轮补齐，非新增）**：`workflow:eventWait:list/query/trigger` —— 控制器与基线早已声明，但 `InstallSeedData` 无按钮行，导致普通角色无法被授予（端点永远 403）。现已补菜单 `…513` + 2 个按钮，并新增 `SeedPermissionCoverageTests` 双向门禁防复发。
+
+**基线 diff 审查口径**：见方案 §6.2（五类）。
+
+**已修正的种子缺陷（W-17）**：`workflow:definition:active:active`、`workflow:instance:currentList:currentList`、`monitor:cache:remove:remove` 三处双后缀（`Add()` 的 `module` 参数误把动作也写进去），等价于这三个权限码从未被真正种下；现分别修正为 `workflow:definition:active`、`workflow:instance:currentList`、`monitor:cache:remove`。

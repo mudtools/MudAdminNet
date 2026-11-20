@@ -100,6 +100,9 @@ export function listenerList() {
 
 /**
  * 已发布的流程表单列表
+ *
+ * 在线表单专用（见 docs/workflow-bugfix-and-enhancement-plan.md §9）；当前无调用点属预期，
+ * 不是死代码 —— 表单库管理页与流程设计器表单下拉都会复用它。
  */
 export function publishedForm() {
   return alovaInstance.get<FlowFormVo[]>('/warm-flow/published-form');
@@ -107,6 +110,8 @@ export function publishedForm() {
 
 /**
  * 查询表单内容
+ *
+ * 在线表单专用（§9）；当前无调用点属预期。
  * @param id 表单主键
  */
 export function formContent(id: ID) {
@@ -115,6 +120,8 @@ export function formContent(id: ID) {
 
 /**
  * 保存表单内容
+ *
+ * 在线表单专用（§9）；当前无调用点属预期。
  * @param data id + formContent
  */
 export function saveFormContent(data: FlowFormContentBo) {
@@ -123,6 +130,8 @@ export function saveFormContent(data: FlowFormContentBo) {
 
 /**
  * 办理页加载表单与数据
+ *
+ * 在线表单专用（§9）；当前无调用点属预期。
  * @param taskId 任务 id
  */
 export function executeLoad(taskId: ID) {
@@ -131,6 +140,8 @@ export function executeLoad(taskId: ID) {
 
 /**
  * 历史办理页加载表单与数据
+ *
+ * 在线表单专用（§9）；当前无调用点属预期。
  * @param hisTaskId 历史任务 id
  */
 export function executeHisLoad(hisTaskId: ID) {
@@ -141,6 +152,9 @@ export function executeHisLoad(hisTaskId: ID) {
 
 /**
  * 办理执行（query 传任务与跳转参数，body 传表单数据）
+ *
+ * 在线表单专用（§9）；当前无调用点属预期。
+ * 注意：在线表单必须走本端点（数据落 variables.formData），业务表单走 completeTask。
  * @param query taskId/skipType/message/nodeCode
  * @param formData 表单数据
  */

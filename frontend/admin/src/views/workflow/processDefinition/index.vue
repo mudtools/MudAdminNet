@@ -15,8 +15,10 @@ import {
   workflowDefinitionExport,
   workflowDefinitionList,
   workflowDefinitionPublish,
+  workflowDefinitionUnPublish,
 } from '@/api/workflow/definition';
 import { Page, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
 import {
   resolveQueryFormValues,
@@ -35,6 +37,9 @@ import processDefinitionModal from './process-definition-modal.vue';
 import ProcessDefinitionSearchForm from './process-definition-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof ProcessDefinitionSearchForm>>();
+
+/** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
+const { hasAccessByCodes } = useAccess();
 
 // 左边部门用
 const selectedCode = ref<number[] | string[]>([]);
@@ -171,7 +176,8 @@ function handleDesign(row: any, _disabled: boolean) {
   });
 }
 
-// ...跟系统其他定义的变量竟然是反的
+// 与 flow_definition.activity_status 语义一致（1=激活/0=挂起）。
+// 注意：与系统内其他「status」列（0=正常）方向相反，不是笔误，勿按其他模块口径修改。
 const activeStatus = {
   Enable: 1,
   Disable: 0,
@@ -232,10 +238,19 @@ function handleEdit(row: any) {
 }
 
 /**
- * 导出xml
+ * 取消发布（已产生实例时后端拒绝并给出中文文案）
  * @param row row
  */
-async function handleExportXml(row: any) {
+async function handleUnPublish(row: any) {
+  await workflowDefinitionUnPublish(row.id);
+  await reload();
+}
+
+/**
+ * 导出流程定义 JSON（后端 exportDef 返回 DefJson 文本，非 XML）
+ * @param row row
+ */
+async function handleExportJson(row: any) {
   const hideLoading = window.message.loading(
     $t('pages.common.downloadLoading'),
     0,
@@ -361,20 +376,20 @@ function syncCheckedRows() {
                     :disabled="checkedRows.length === 0"
                     danger
                     type="primary"
-                    v-access:code="['system:user:remove']"
+                    v-access:code="['workflow:definition:remove']"
                     @click="handleMultiDelete"
                   >
                     {{ $t('pages.common.delete') }}
                   </a-button>
                   <a-button
-                    v-access:code="['system:user:add']"
+                    v-access:code="['workflow:definition:import']"
                     @click="handleDeploy"
                   >
                     部署
                   </a-button>
                   <a-button
                     type="primary"
-                    v-access:code="['system:user:add']"
+                    v-access:code="['workflow:definition:add']"
                     @click="handleAdd"
                   >
                     {{ $t('pages.common.add') }}
@@ -383,20 +398,34 @@ function syncCheckedRows() {
               </template>
               <template #activityStatus="{ row }">
                 <ApiSwitch
+                  v-if="hasAccessByCodes(['workflow:definition:active'])"
                   :value="row.activityStatus === activeStatus.Enable"
                   checked-children="激活"
                   un-checked-children="挂起"
                   :api="(checked) => handleActive(row, Boolean(checked))"
                   @reload="() => query()"
                 />
+                <span v-else>
+                  {{ row.activityStatus === activeStatus.Enable ? '激活' : '挂起' }}
+                </span>
               </template>
               <template #action="{ row }">
+                <!--
+                  行内动作统一用 v-if + hasAccessByCodes（而非 v-access 指令）：
+                  v-access 在 mounted 时 el.remove()，若落在 Popconfirm 的子元素上会留下空 trigger。
+                -->
                 <div class="flex flex-col gap-1">
                   <div>
-                    <a-button size="small" type="link" @click="handleEdit(row)">
+                    <a-button
+                      v-if="hasAccessByCodes(['workflow:definition:edit'])"
+                      size="small"
+                      type="link"
+                      @click="handleEdit(row)"
+                    >
                       编辑信息
                     </a-button>
                     <Popconfirm
+                      v-if="hasAccessByCodes(['workflow:definition:remove'])"
                       placement="left"
                       title="确认删除？"
                       @confirm="handleDelete(row)"
@@ -408,6 +437,7 @@ function syncCheckedRows() {
                   </div>
                   <div>
                     <a-button
+                      v-if="hasAccessByCodes(['workflow:definition:edit'])"
                       size="small"
                       type="link"
                       @click="handleDesign(row, !!row.isPublish)"
@@ -415,31 +445,44 @@ function syncCheckedRows() {
                       {{ row.isPublish ? '查看流程' : '设计流程' }}
                     </a-button>
                     <Popconfirm
+                      v-if="
+                        !row.isPublish &&
+                        hasAccessByCodes(['workflow:definition:publish'])
+                      "
                       :title="`确认发布流程[${row.flowName}]?`"
                       placement="left"
                       @confirm="handlePublish(row)"
                     >
-                      <a-button v-if="!row.isPublish" size="small" type="link">
-                        发布流程
-                      </a-button>
-                      <span v-else></span>
-                      <!-- 必须要保证在Popconfirm存在元素 所以用v-else来接收 -->
+                      <a-button size="small" type="link">发布流程</a-button>
+                    </Popconfirm>
+                    <Popconfirm
+                      v-else-if="
+                        row.isPublish &&
+                        hasAccessByCodes(['workflow:definition:publish'])
+                      "
+                      :title="`确认取消发布流程[${row.flowName}]?`"
+                      placement="left"
+                      @confirm="handleUnPublish(row)"
+                    >
+                      <a-button size="small" type="link">取消发布</a-button>
                     </Popconfirm>
                   </div>
                   <div>
                     <Popconfirm
+                      v-if="hasAccessByCodes(['workflow:definition:copy'])"
                       :title="`确认复制流程[${row.flowName}]?`"
                       placement="left"
                       @confirm="handleCopy(row)"
                     >
-                      <a-button size="small" type="link"> 复制流程 </a-button>
+                      <a-button size="small" type="link">复制流程</a-button>
                     </Popconfirm>
                     <a-button
+                      v-if="hasAccessByCodes(['workflow:definition:export'])"
                       size="small"
                       type="link"
-                      @click="handleExportXml(row)"
+                      @click="handleExportJson(row)"
                     >
-                      导出流程
+                      导出 JSON
                     </a-button>
                   </div>
                 </div>

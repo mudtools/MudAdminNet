@@ -9,13 +9,17 @@ const LeaveDescription = defineAsyncComponent(
 );
 
 /**
- * key为流程的路径(task.formPath) value为要显示的组件
+ * key 为流程定义/节点配置的 formPath，value 为要显示的组件。
+ *
+ * 约定：key = **业务页面真实路由路径**（由菜单种子拼出，见 router/access.ts 的路径拼接规则）。
+ * 请假页菜单为 工作流(workflow) / 请假申请(leave)，故路由是 `/workflow/leave`；写成
+ * `/workflow/leave/index` 会让「重新编辑」跳转到不存在的地址。
  */
 export const flowComponentsMap = {
   /**
    * 请假申请 详情
    */
-  '/workflow/leaveEdit/index': markRaw(LeaveDescription),
+  '/workflow/leave': markRaw(LeaveDescription),
 };
 
 export type FlowComponentsMapMapKey = keyof typeof flowComponentsMap;

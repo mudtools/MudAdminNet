@@ -32,13 +32,14 @@ public sealed class FlowEventController(IMediator mediator) : ControllerBase
     /// </summary>
     [HttpPost("message/{eventName}")]
     [RepeatSubmit]
+    [RequirePermission("workflow:event:message")]
     public async Task<R<int>> Message([FromRoute] string eventName, [FromBody] FlowEventMessageBo body,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new DeliverEventMessageCommand(eventName, body), ct));
 
     /// <summary>扫描到期定时事件（POST /workflow/event/timer/scan；由调度器周期调用）</summary>
     [HttpPost("timer/scan")]
-    [RequirePermission("workflow:instance:list")]
+    [RequirePermission("workflow:event:scan")]
     public async Task<R<int>> ScanTimers([FromQuery] int? limit, CancellationToken ct)
         => R.Ok(await mediator.Send(new ScanEventTimersCommand(limit ?? 50), ct));
 }

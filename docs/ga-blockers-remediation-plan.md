@@ -198,7 +198,7 @@
 | 责任链 16 组件拆分 | 行为等价，属整洁度 | 新增链步骤时同步拆分 |
 | `/monitor/job` add/edit/remove/changeStatus | 作业由代码元数据驱动 | 需要运行期 DDL 式作业管理 |
 | 工作流：子流程 CallActivity / 网关中途汇聚 / 顺签 `@sequence` / 循环定时边界 / `AFTER`·`POINT_IN_TIME` 重复触发 / 跨库分片等待行 | 上游同样未实现或无调用方；保存期已显式拒绝（`workflow-remediation-plan.md` §8） | 上游实现或产品明确要求；届时另立方案 |
-| `formCustom=Y` 自定义表单前端 | `@form-create/designer` 为 element-plus 栈，与 antdv-next 冲突（`workflow-frontend-migration-plan.md` §3.7） | 需要可视化表单设计时另立方案 |
+| `formCustom=Y` 自定义表单前端 | 渲染适配包 `@form-create/antdv-next@3.3.6` 已支持 antdv-next；冲突的只是官方**设计器**（`@form-create/designer` 强绑 element-plus）→ 需自研设计器，见 `workflow-bugfix-and-enhancement-plan.md` §9（S4，POC 闸门未过不启动） | 业务提出"流程自带表单"诉求时按 §9 立项 |
 
 ---
 

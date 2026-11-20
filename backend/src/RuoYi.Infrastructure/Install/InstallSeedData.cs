@@ -118,12 +118,13 @@ internal static class InstallSeedData
                 new(1761400000000000504L, WorkflowDirId, "流程任务", 4, "M", "task", null, null, "lucide:list-checks"),
                 new(1761400000000000505L, 1761400000000000504L, "待办任务", 1, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "lucide:clipboard-list"),
                 new(1761400000000000506L, 1761400000000000504L, "已办任务", 2, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "lucide:check-circle"),
-                new(1761400000000000507L, 1761400000000000504L, "全部待办", 3, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:list", "lucide:inbox"),
+                new(1761400000000000507L, 1761400000000000504L, "全部待办", 3, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:all", "lucide:inbox"),
                 new(1761400000000000508L, 1761400000000000504L, "抄送我的", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "lucide:send"),
-                new(1761400000000000509L, 1761400000000000504L, "我的文档", 5, "C", "myDocument", "workflow/task/myDocument", "workflow:task:list", "lucide:file"),
+                new(1761400000000000509L, 1761400000000000504L, "我的文档", 5, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "lucide:file"),
                 new(1761400000000000510L, WorkflowDirId, "请假申请", 5, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
                 new(1761400000000000511L, WorkflowDirId, "表达式", 6, "C", "spel", "workflow/spel/index", "workflow:spel:list", "lucide:variable"),
-                new(1761400000000000512L, WorkflowDirId, "流程设计", 7, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "#", Hidden: true)
+                new(1761400000000000512L, WorkflowDirId, "流程设计", 7, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "#", Hidden: true),
+                new(1761400000000000513L, WorkflowDirId, "事件等待", 8, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer")
             };
 
             list.AddRange(BuildButtons());
@@ -195,9 +196,16 @@ internal static class InstallSeedData
         Add(1761400000000000511L, "workflow:spel", "query", "add", "edit", "remove");
 
         // 追加按钮必须排在末尾：按钮主键按顺序生成，插入中间会让既有库的 ID 整体漂移
-        Add(1761400000000000302L, "monitor:cache:remove", "remove");
-        Add(1761400000000000502L, "workflow:definition:active", "active");
-        Add(1761400000000000503L, "workflow:instance:currentList", "currentList");
+        Add(1761400000000000302L, "monitor:cache", "remove");
+        // 注意 module 只写到「模块:子模块」，动作由 Add 拼接：写成 workflow:definition:active 会得到 ...:active:active
+        Add(1761400000000000502L, "workflow:definition", "active");
+        Add(1761400000000000503L, "workflow:instance", "currentList");
+        // 「全部待办/全部已办」的范围隔离码：与个人待办 workflow:task:list 分离，避免普通员工翻看全公司审批
+        Add(1761400000000000505L, "workflow:task", "all");
+        // 事件等待运维页按钮（控制器早已声明这三码，此前缺种子导致普通角色无法被授予）
+        Add(1761400000000000513L, "workflow:eventWait", "query", "trigger");
+        // 事件投递/定时扫描：供外部系统与运维补发使用，不再借用 workflow:instance:list
+        Add(WorkflowDirId, "workflow:event", "message", "scan");
 
         return rows;
     }
@@ -225,6 +233,10 @@ internal static class InstallSeedData
         "variable" => "变量",
         "variableQuery" => "变量查询",
         "currentList" => "当前流程",
+        "all" => "全部查看",
+        "trigger" => "手动触发",
+        "message" => "消息投递",
+        "scan" => "定时扫描",
         _ => action
     };
 

@@ -1,4 +1,6 @@
 // @ts-nocheck 上游非严格模式 vendored 源码，类型不入本仓门禁；行为由契约单测锁定（见 UPSTREAM.md）
+import { pickNodeEvent } from '../../property/property-format';
+
 const NODE_TYPE_MAP = {
   0: 'start',
   1: 'between',
@@ -74,6 +76,8 @@ export const json2LogicFlowJson = (definition) => {
       lfNode.properties.status = node.status;
       lfNode.properties.chartStatusColor = definition.chartStatusColor;
       lfNode.properties.promptContent = node.promptContent;
+      // 事件字段原样透传到属性面板（设计器不提供编辑 UI，但保存时必须带回，否则静默丢失）
+      lfNode.properties.event = pickNodeEvent(node);
       lfNode.properties.ext = {};
       if (node.ext && typeof node.ext === 'string') {
         try {
@@ -249,6 +253,8 @@ export const logicFlowJsonToWarmFlow = (data) => {
       );
     });
     node.ext = JSON.stringify(node.ext);
+    // 事件字段原样写回（与 json2LogicFlowJson 的 properties.event 对称）
+    Object.assign(node, pickNodeEvent(anyNode.properties.event));
     node.coordinate = anyNode.x + ',' + anyNode.y;
     if (anyNode.text && anyNode.text.x && anyNode.text.y) {
       node.coordinate =

@@ -77,6 +77,13 @@ const showFooter = computed(() => {
   ) {
     return false;
   }
+  // 我的已办：只有流程仍在运行态时才可能出现「撤回(拿回)」
+  if (
+    props.type === 'finish' &&
+    !['back', 'draft', 'waiting'].includes(props.task?.flowStatus ?? '')
+  ) {
+    return false;
+  }
   return true;
 });
 

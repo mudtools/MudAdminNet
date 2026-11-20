@@ -279,7 +279,7 @@ onMounted(async () => {
           </div>
         </div>
       </div>
-      <ApprovalPanel :task="currentTask" type="readonly" />
+      <ApprovalPanel :task="currentTask" type="finish" />
     </div>
   </Page>
 </template>

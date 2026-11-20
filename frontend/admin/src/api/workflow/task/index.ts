@@ -156,6 +156,23 @@ export function backProcess(data: any) {
 }
 
 /**
+ * 拿回（撤回自己刚办结的任务，流程回到该节点重新待办）
+ * @param data hisTaskId 为「已办」列表行 id；后续节点已办理时后端拒绝
+ */
+export function takeBack(data: { hisTaskId: string; message?: string }) {
+  return alovaInstance.postWithMsg<void>('/workflow/task/takeBack', data);
+}
+
+/**
+ * 催办（向当前待办办理人发站内信）
+ * @param data taskIdList 为待办任务 id 集合；message 缺省时后端用默认文案
+ * @returns 实际通知人数
+ */
+export function urgeTask(data: { message?: string; taskIdList: string[] }) {
+  return alovaInstance.post<number>('/workflow/task/urgeTask', data);
+}
+
+/**
  * 获取可驳回节点
  * @param taskId 任务ID
  * @param nodeCode 当前节点编码

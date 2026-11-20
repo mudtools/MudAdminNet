@@ -91,12 +91,15 @@ public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repositor
 }
 
 /// <summary>
-/// 提交并起流程 Handler（源 submitAndFlowStart）：落库 → 调引擎发起（缺省流程编码 leave1）→ 状态由流程回调回写。
-/// 已有实例（撤回/退回后再提交）沿用同一 businessId，引擎按业务 id 幂等定位。
+/// 提交并起流程 Handler（源 submitAndFlowStart）：落库 → 调引擎发起（缺省流程编码见 <see cref="DefaultFlowCode"/>）→
+/// 状态由流程回调回写。已有实例（撤回/退回后再提交）沿用同一 businessId，引擎按业务 id 幂等定位。
 /// </summary>
 public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine)
     : ICommandHandler<SubmitTestLeaveCommand, TestLeaveVo>
 {
+    /// <summary>缺省流程编码，与 db/seeds/workflow_demo_leave_mysql.sql 的 flow_code 一致</summary>
+    public const string DefaultFlowCode = "demo_leave";
+
     public async ValueTask<TestLeaveVo> Handle(SubmitTestLeaveCommand command, CancellationToken ct)
     {
         var body = command.Body;
@@ -114,7 +117,7 @@ public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repositor
             await repository.AddAsync(leave, ct);
         }
 
-        var flowCode = string.IsNullOrWhiteSpace(body.FlowCode) ? "leave1" : body.FlowCode!;
+        var flowCode = string.IsNullOrWhiteSpace(body.FlowCode) ? DefaultFlowCode : body.FlowCode!;
         await engine.StartAsync(new FlowStartBo
         {
             FlowCode = flowCode,

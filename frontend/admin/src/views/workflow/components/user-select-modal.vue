@@ -268,7 +268,6 @@ async function handleDeptQuery() {
 
 function handleSubmit() {
   const records = rightTableRef.value?.getData() ?? [];
-  console.log(records);
   emit('finish', records);
   modalApi.close();
 }

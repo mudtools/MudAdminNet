@@ -538,17 +538,21 @@ public sealed class GetHandlerDictQueryHandler : IQueryHandler<GetHandlerDictQue
 /// </summary>
 public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IReadOnlyList<NodeExtVo>>
 {
-    private static readonly (string Value, string Label, bool Selected)[] ButtonPermissions =
+    /// <summary>
+    /// 权限页签的按钮清单（值 → 文案）。默认勾选项由 <see cref="WorkflowConstants.DefaultButtonPermissions"/> 决定，
+    /// 保证「设计器默认值」与「运行期读模型兜底」同源，不再两处各写一份。
+    /// </summary>
+    private static readonly (string Value, string Label)[] ButtonPermissions =
     [
-        ("pop", "是否弹窗选人", false),
-        ("trust", "是否能委托", false),
-        ("transfer", "是否能转办", false),
-        ("copy", "是否能抄送", true),
-        ("back", "是否显示退回", true),
-        ("addSign", "是否能加签", false),
-        ("subSign", "是否能减签", false),
-        ("termination", "是否能终止", true),
-        ("file", "是否能上传附件", true)
+        ("pop", "是否弹窗选人"),
+        ("trust", "是否能委托"),
+        ("transfer", "是否能转办"),
+        ("copy", "是否能抄送"),
+        ("back", "是否显示退回"),
+        ("addSign", "是否能加签"),
+        ("subSign", "是否能减签"),
+        ("termination", "是否能终止"),
+        ("file", "是否能上传附件")
     ];
 
     public ValueTask<IReadOnlyList<NodeExtVo>> Handle(GetNodeExtQuery query, CancellationToken ct)
@@ -582,14 +586,15 @@ public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IRea
                 [
                     new ChildNodeVo
                     {
-                        Code = "ButtonPermissionEnum",
+                        Code = WorkflowConstants.EXT_BUTTON_PERMISSION,
                         Label = "权限按钮",
                         Type = 4,
                         Must = false,
                         Multiple = true,
-                        Desc = "控制该节点的按钮权限",
+                        Desc = "控制该节点的按钮权限；未配置时按默认集（抄送/退回/终止/附件）生效",
                         Dict = ButtonPermissions
-                            .Select(item => new DictItemVo(item.Label, item.Value, item.Selected))
+                            .Select(item => new DictItemVo(item.Label, item.Value,
+                                WorkflowConstants.DefaultButtonPermissions.Contains(item.Value)))
                             .ToList()
                     }
                 ]

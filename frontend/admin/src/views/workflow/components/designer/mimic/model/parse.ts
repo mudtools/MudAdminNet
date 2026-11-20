@@ -23,8 +23,10 @@ import type {
 
 import {
   collaborativeWayFromRatio,
+  hasNodeEvent,
   parseNodeRatio,
   parsePermissionFlag,
+  pickNodeEvent,
 } from '../../property/property-format';
 
 export interface ParseIssue {
@@ -386,6 +388,10 @@ function parseApproval(node: NodeJson): ApprovalStep {
   if (node.formPath) step.formPath = node.formPath;
   if (node.listenerType) step.listenerType = node.listenerType;
   if (node.listenerPath) step.listenerPath = node.listenerPath;
+  // 事件字段只透传不编辑：不读取的话，保存时必然丢失
+  if (hasNodeEvent(node as unknown as Record<string, any>)) {
+    step.event = pickNodeEvent(node as unknown as Record<string, any>);
+  }
   return step;
 }
 

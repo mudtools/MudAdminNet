@@ -118,12 +118,12 @@ export function workflowDefinitionImport(data: {
 }
 
 /**
- * 导出流程定义
+ * 导出流程定义（返回 DefJson 文本，成功后由页面自行提示，故不用 postWithMsg）
  * @param id id
  * @returns blob
  */
 export function workflowDefinitionExport(id: ID) {
-  return alovaInstance.postWithMsg<Blob>(
+  return alovaInstance.post<Blob>(
     `/workflow/definition/exportDef/${id}`,
     {},
     {

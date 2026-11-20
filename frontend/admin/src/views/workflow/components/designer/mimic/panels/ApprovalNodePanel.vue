@@ -22,6 +22,7 @@ import HandlerSelectModal from '../../handler/handler-select-modal.vue';
 import ListenerRows from '../../property/listener-rows.vue';
 import NodeExtList from '../../property/node-ext-list.vue';
 import {
+  initExtDefaults,
   joinListenerPath,
   joinListenerType,
   parseListenerRows,
@@ -229,6 +230,23 @@ function handleTimeoutBlur() {
   });
 }
 
+/** 节点事件只读提示（W-04 / ADR-12）：设计器不提供事件编辑 UI，但保存不丢配置 */
+const nodeEventLabel = computed(() => {
+  const event = step.value?.event;
+  if (!event?.eventType) {
+    return '';
+  }
+  const parts = [event.eventType];
+  if (event.eventName) {
+    parts.push(`事件名 ${event.eventName}`);
+  }
+  if (event.attachedToNodeCode) {
+    parts.push(`挂载于 ${event.attachedToNodeCode}`);
+  }
+  parts.push(event.interrupting === 'Y' ? '中断' : '非中断');
+  return parts.join('，');
+});
+
 let initialized = false;
 
 watch(
@@ -302,6 +320,9 @@ onMounted(async () => {
   } catch {
     extList.value = [];
   }
+  // 与经典设计器对齐（between.vue 的 initExtDefaults）：下拉/多选类扩展项未赋值时按默认勾选回填，
+  // 否则 MIMIC 新建节点保存的 ext 为空，运行期要靠后端兜底才不至于只剩「通过」。
+  ext.value = initExtDefaults(ext.value, extList.value);
   await nextTick();
   initialized = true;
 });
@@ -440,6 +461,13 @@ function collectPreceding(
         :disabled="editor.disabled"
         placeholder="留空则使用流程表单"
       />
+    </div>
+
+    <div
+      v-if="nodeEventLabel"
+      class="rounded border border-dashed px-2 py-1 text-xs opacity-70"
+    >
+      本节点已配置事件：{{ nodeEventLabel }}。事件配置需在流程 JSON 中维护，设计器暂不提供编辑（保存不会丢弃该配置）。
     </div>
 
     <div class="flex flex-col gap-2">

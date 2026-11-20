@@ -128,7 +128,6 @@ function genSpel(
     viewSpEL.value = `#{@${values.componentName}.${values.methodName}(${methodParamsText})}`;
   }
   values.viewSpel = viewSpEL.value;
-  console.log('viewSpel', values);
 }
 </script>
 
