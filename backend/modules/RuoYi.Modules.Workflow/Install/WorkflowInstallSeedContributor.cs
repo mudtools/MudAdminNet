@@ -17,6 +17,12 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
 
     public int Order => 100;
 
+    /// <summary>
+    /// 沿用源端 ry_workflow.sql 的既有段位（菜单 11500~12000、字典 2100~2200），
+    /// 便于存量 Java 库与 .NET 新装库对账；该段禁止其他模块复用。
+    /// </summary>
+    public SeedIdRange? IdRange => new(1761400000000011500L, 1761400000000012000L, 2100L, 2200L);
+
     private const long WorkflowDirId = 1761400000000011616L;
     private const long TaskDirId = 1761400000000011618L;
     private const long WorkflowMonitorDirId = 1761400000000011630L;

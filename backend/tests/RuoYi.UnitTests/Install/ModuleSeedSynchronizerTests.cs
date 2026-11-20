@@ -116,6 +116,57 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
     }
 
     [Fact]
+    public async Task 同步_模块重新启用后应恢复被停用的菜单()
+    {
+        var synchronizer = CreateSynchronizer();
+        await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+        await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: false),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+        Assert.Equal("1", (await _fsql.Select<SysMenu>().Where(item => item.MenuId == DemoMenuId).FirstAsync())!.Status);
+        Assert.True((await _fsql.Select<SysModuleSeed>().Where(row => row.ModuleName == "Demo").FirstAsync())!.Disabled);
+
+        var result = await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+
+        Assert.Contains(result.Warnings, warning => warning.Contains("重新启用"));
+        Assert.Equal("0", (await _fsql.Select<SysMenu>().Where(item => item.MenuId == DemoMenuId).FirstAsync())!.Status);
+        Assert.False((await _fsql.Select<SysModuleSeed>().Where(row => row.ModuleName == "Demo").FirstAsync())!.Disabled);
+    }
+
+    [Fact]
+    public async Task 同步_未启用模块的菜单停用标记应幂等()
+    {
+        var synchronizer = CreateSynchronizer();
+        await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+
+        var first = await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: false),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+        var second = await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: false),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+
+        Assert.Contains("Demo", first.DisabledModules);
+        // 第二遍菜单已停止可停用，不重复上报，也不重复改状态
+        Assert.DoesNotContain("Demo", second.DisabledModules);
+        Assert.True((await _fsql.Select<SysModuleSeed>().Where(row => row.ModuleName == "Demo").FirstAsync())!.Disabled);
+    }
+
+    [Fact]
+    public async Task 同步_模块自有表失败只影响该模块的应用状态()
+    {
+        var synchronizer = CreateSynchronizer(new FakeContributor("Demo", fail: true),
+            new FakeContributor("Core", message: "核心自有表已就绪"));
+        var result = await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+
+        Assert.NotEmpty(result.Errors);
+        Assert.False(result.Modules.Single(module => module.ModuleName == "Demo").Applied);
+        Assert.True(result.Modules.Single(module => module.ModuleName == "Core").Applied);
+        Assert.Equal("核心自有表已就绪", result.Modules.Single(module => module.ModuleName == "Core").Message);
+    }
+
+    [Fact]
     public async Task 同步_校验失败时不落库()
     {
         var invalid = new SeedBundle("Demo", new ModuleSeedData(
@@ -129,9 +180,25 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
         Assert.Equal(0, await _fsql.Select<SysMenu>().CountAsync());
     }
 
-    private static ModuleSeedSynchronizer CreateSynchronizer()
-        => new(Array.Empty<IInstallSeedContributor>(), Options.Create(new InstallOptions()),
+    private static ModuleSeedSynchronizer CreateSynchronizer(params IInstallSeedContributor[] contributors)
+        => new(contributors, Options.Create(new InstallOptions()),
             NullLogger<ModuleSeedSynchronizer>.Instance);
+
+    /// <summary>模块自有表种子替身：可模拟失败与摘要消息。</summary>
+    private sealed class FakeContributor(string moduleName, string? message = null, bool fail = false)
+        : IInstallSeedContributor
+    {
+        public string ModuleName => moduleName;
+
+        public int Order => 10;
+
+        public ModuleSeedData GetSeedData() => new([], [], [], [], []);
+
+        public Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
+            => fail
+                ? throw new InvalidOperationException("模拟模块自有表种子失败")
+                : Task.FromResult(message);
+    }
 
     private static IReadOnlyList<SeedBundle> BuildBundles(bool includeDemo)
     {

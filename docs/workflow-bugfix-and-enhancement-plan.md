@@ -711,7 +711,7 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | W-02 | `leave/data.tsx`、`leave/leave-drawer.vue`、`Application/TestLeaveCommands.cs` | 人工 §7.4-1 |
 | W-03 | `processDefinition/index.vue`、`processInstance/index.vue`、`spel/index.vue` | 人工 §7.4-10 |
 | W-04 | `designer/property/property-format.ts`、`designer/mimic/model/{types,parse,serialize}.ts`、`designer/classic/core/tool.ts`、`MimicDesigner.vue`、`classic/flow-designer.vue`、`classic/property/between.vue`、`mimic/panels/ApprovalNodePanel.vue` | 前端 6 例 |
-| W-05 | `register.ts`、`components/approval-details.vue`、`db/seeds/workflow_demo_leave_mysql.sql`、`ReadModels/FlowTaskQueryHandlers.cs` | 后端 1 例 + 人工 §7.4-2 |
+| W-05 | `register.ts`、`components/approval-details.vue`、`Modules.Workflow/Install/WorkflowInstallSeedContributor.cs`、`ReadModels/FlowTaskQueryHandlers.cs` | 后端 1 例 + 人工 §7.4-2 |
 | W-06 | `api/workflow/task/index.ts`、`components/type.d.ts`、`components/approval-panel.vue`、`components/actions/flow-actions.vue`、`task/taskFinish.vue` | 人工 §7.4-4 |
 | W-07 | `Dtos/FlowInstanceDtos.cs`、`ReadModels/FlowInstanceQueryHandlers.cs`、`api/workflow/task/{index.ts,model.d.ts}`、`components/actions/flow-actions.vue`、`components/helper.tsx` | 后端 2 例 + 人工 §7.4-5 |
 | W-08 | `processDefinition/index.vue`、`processInstance/index.vue`、`api/workflow/definition/index.ts` | 人工 §7.4-8 |

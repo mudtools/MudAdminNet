@@ -79,7 +79,7 @@ static void EnsureRoles(IFreeSql fsql)
         {
             RoleId = InstallSeedCatalog.DeptScopeRoleId,
             RoleName = "本部门及以下",
-            RoleKey = "dept_scope",
+            RoleKey = "test1",
             RoleSort = 2,
             DataScope = "4",
             Status = SystemConstants.NORMAL,
@@ -89,7 +89,7 @@ static void EnsureRoles(IFreeSql fsql)
         {
             RoleId = InstallSeedCatalog.SelfScopeRoleId,
             RoleName = "仅本人",
-            RoleKey = "self_scope",
+            RoleKey = "test2",
             RoleSort = 3,
             DataScope = "5",
             Status = SystemConstants.NORMAL,

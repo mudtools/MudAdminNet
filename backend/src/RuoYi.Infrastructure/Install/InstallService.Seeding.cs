@@ -18,7 +18,7 @@ public sealed partial class InstallService
 
     // ———————————————————— 基础数据 ————————————————————
 
-    private async Task<string> SeedBaseDataAsync(IFreeSql fsql, CancellationToken cancellationToken)
+    private async Task<string> SeedBaseDataAsync(InstallState state, IFreeSql fsql, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var createBy = SystemConstants.SUPER_ADMIN_USER_ID;
@@ -128,6 +128,26 @@ public sealed partial class InstallService
             throw new InstallStepException(InstallSteps.Seed, $"基础数据初始化失败：{detail}",
                 "请重试安装；若仍失败，请下载安装日志并联系技术支持。");
         }
+
+        foreach (var warning in seedResult.Warnings)
+        {
+            _logger.LogWarning("安装种子告警：{Warning}", warning);
+        }
+
+        // 分模块结果写入状态文件，供安装报告 seedModules 明细展示
+        state.SeedModules = seedResult.Modules
+            .Select(module => new InstallSeedModuleState
+            {
+                ModuleName = module.ModuleName,
+                SeedVersion = module.SeedVersion,
+                Menus = module.Menus,
+                DictTypes = module.DictTypes,
+                DictData = module.DictData,
+                Configs = module.Configs,
+                Message = module.Message,
+                Applied = module.Applied
+            })
+            .ToList();
 
         // 安装完成标记最后写入，避免半成品被识别为已安装
         var markerInserted = false;
@@ -334,6 +354,21 @@ public sealed partial class InstallService
         var expectedMenuIds = bundles.SelectMany(bundle => bundle.Data.Menus).Select(menu => menu.Id).Distinct().ToList();
         var expectedDictTypes = bundles.SelectMany(bundle => bundle.Data.DictTypes).Select(dictType => dictType.Type).Distinct().ToList();
         var expectedConfigKeys = bundles.SelectMany(bundle => bundle.Data.Configs).Select(config => config.Key).Distinct().ToList();
+        var expectedDictData = bundles
+            .SelectMany(bundle => bundle.Data.DictData)
+            .Select(dictData => (dictData.Type, dictData.Value))
+            .Distinct()
+            .ToList();
+        var expectedPerms = bundles
+            .SelectMany(bundle => bundle.Data.Menus)
+            .Where(menu => !string.IsNullOrWhiteSpace(menu.Perms))
+            .Select(menu => menu.Perms!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var expectedSelfServiceMenuIds = bundles
+            .SelectMany(bundle => bundle.Data.SelfServiceMenuIds)
+            .Distinct()
+            .ToList();
 
         var menuCount = await fsql.Select<SysMenu>().CountAsync(cancellationToken);
         var postCount = await fsql.Select<SysPost>().CountAsync(cancellationToken);
@@ -355,6 +390,24 @@ public sealed partial class InstallService
             .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken);
         var registeredModules = await fsql.Select<SysModuleSeed>()
             .ToListAsync(seed => seed.ModuleName, cancellationToken);
+        var existingPerms = await fsql.Select<SysMenu>()
+            .Where(menu => expectedPerms.Contains(menu.Perms!))
+            .ToListAsync(menu => menu.Perms!, cancellationToken);
+        var existingDictData = (await fsql.Select<SysDictData>()
+                .Where(dictData => expectedDictTypes.Contains(dictData.DictType!))
+                .ToListAsync(cancellationToken))
+            .Select(dictData => (Type: dictData.DictType ?? string.Empty, Value: dictData.DictValue ?? string.Empty))
+            .ToHashSet();
+        var selfScopeRoleExists = await fsql.Select<SysRole>()
+            .Where(role => role.RoleId == InstallSeedData.SelfScopeRoleId)
+            .AnyAsync(cancellationToken);
+        var selfScopeMenuIds = new List<long>();
+        if (selfScopeRoleExists)
+        {
+            selfScopeMenuIds.AddRange(await fsql.Select<SysRoleMenu>()
+                .Where(roleMenu => roleMenu.RoleId == InstallSeedData.SelfScopeRoleId)
+                .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken));
+        }
 
         var problems = new List<string>();
         if (menuCount == 0)
@@ -401,10 +454,31 @@ public sealed partial class InstallService
             problems.Add($"缺失参数 {missingConfigKeys.Count} 个");
         }
 
+        var missingDictData = expectedDictData.Except(existingDictData).ToList();
+        if (missingDictData.Count > 0)
+        {
+            problems.Add($"缺失字典数据 {missingDictData.Count} 条");
+        }
+
+        var missingPerms = expectedPerms.Except(existingPerms, StringComparer.Ordinal).ToList();
+        if (missingPerms.Count > 0)
+        {
+            problems.Add($"缺失关键权限点 {missingPerms.Count} 个（{string.Join("、", missingPerms.Take(5))}）");
+        }
+
         var ungrantedMenuIds = expectedMenuIds.Except(grantedMenuIds).ToList();
         if (ungrantedMenuIds.Count > 0)
         {
             problems.Add($"超级管理员缺少 {ungrantedMenuIds.Count} 项菜单授权");
+        }
+
+        if (selfScopeRoleExists)
+        {
+            var ungrantedSelfService = expectedSelfServiceMenuIds.Except(selfScopeMenuIds).ToList();
+            if (ungrantedSelfService.Count > 0)
+            {
+                problems.Add($"“仅本人”角色缺少 {ungrantedSelfService.Count} 项自助菜单授权");
+            }
         }
 
         var missingModules = bundles
@@ -423,7 +497,8 @@ public sealed partial class InstallService
         }
 
         return $"自检通过：菜单 {menuCount} 项（核心与模块种子齐全）、模块登记 {bundles.Count} 个、岗位 {postCount} 个、"
-               + $"字典 {expectedDictTypes.Count} 类、参数 {expectedConfigKeys.Count} 个、管理员授权完整、数据库与缓存连接正常";
+               + $"字典 {expectedDictTypes.Count} 类/{expectedDictData.Count} 条、参数 {expectedConfigKeys.Count} 个、"
+               + $"权限点 {expectedPerms.Count} 个、角色 1/3/4 授权完整、数据库与缓存连接正常";
     }
 
     private async Task WriteReportAsync(InstallState state, CancellationToken cancellationToken)
@@ -450,6 +525,17 @@ public sealed partial class InstallService
             completedAt = state?.CompletedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz"),
             adminUserName = state?.AdminUserName,
             requiresRestart = state?.RequiresRestart ?? false,
+            seedModules = state?.SeedModules.Select(module => new
+            {
+                moduleName = module.ModuleName,
+                seedVersion = module.SeedVersion,
+                menus = module.Menus,
+                dictTypes = module.DictTypes,
+                dictData = module.DictData,
+                configs = module.Configs,
+                message = module.Message,
+                applied = module.Applied
+            }),
             steps = state?.Steps.Select(s => new
             {
                 key = s.Key,

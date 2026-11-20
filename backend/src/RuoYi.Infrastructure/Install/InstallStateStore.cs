@@ -56,6 +56,28 @@ public sealed class InstallConnectionState
     public int? RedisDatabase { get; set; }
 }
 
+/// <summary>种子步骤的分模块结果（写入安装报告 seedModules）。</summary>
+public sealed class InstallSeedModuleState
+{
+    public string ModuleName { get; set; } = string.Empty;
+
+    public string SeedVersion { get; set; } = string.Empty;
+
+    public int Menus { get; set; }
+
+    public int DictTypes { get; set; }
+
+    public int DictData { get; set; }
+
+    public int Configs { get; set; }
+
+    /// <summary>模块自有表种子摘要（如“请假示例流程已创建”）</summary>
+    public string? Message { get; set; }
+
+    /// <summary>该模块本次是否成功应用</summary>
+    public bool Applied { get; set; }
+}
+
 /// <summary>安装状态（部署目录 JSON，不依赖数据库）。</summary>
 public sealed class InstallState
 {
@@ -95,6 +117,9 @@ public sealed class InstallState
     public string? RestartHint { get; set; }
 
     public InstallConnectionState? LastConfig { get; set; }
+
+    /// <summary>种子步骤的分模块结果（报告 seedModules 明细）</summary>
+    public List<InstallSeedModuleState> SeedModules { get; set; } = [];
 }
 
 /// <summary>

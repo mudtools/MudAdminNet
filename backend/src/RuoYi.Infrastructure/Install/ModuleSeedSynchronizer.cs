@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Infrastructure.Install;
 
@@ -105,7 +106,8 @@ public sealed class ModuleSeedSynchronizer
         {
             stopwatch.Stop();
             _logger.LogError("种子同步校验失败（{Trigger}）：{Errors}", options.Trigger, string.Join("；", errors));
-            return BuildResult(bundles, options, 0, 0, 0, 0, 0, warnings, errors, [], stopwatch.ElapsedMilliseconds);
+            return BuildResult(bundles, options, 0, 0, 0, 0, 0, warnings, errors, [], stopwatch.ElapsedMilliseconds,
+                moduleOutcomes: null, blocked: true);
         }
 
         var now = DateTime.UtcNow;
@@ -124,7 +126,7 @@ public sealed class ModuleSeedSynchronizer
         var configInserted = await InstallSeedWriter.EnsureConfigsAsync(fsql,
             bundles.SelectMany(bundle => bundle.Data.Configs).ToList(), now, cancellationToken);
 
-        var moduleMessages = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var moduleOutcomes = new Dictionary<string, ModuleSeedOutcome>(StringComparer.OrdinalIgnoreCase);
         if (options.RunModuleTables)
         {
             foreach (var contributor in _contributors.OrderBy(contributor => contributor.Order))
@@ -137,22 +139,36 @@ public sealed class ModuleSeedSynchronizer
 
                 try
                 {
-                    moduleMessages[contributor.ModuleName] = await contributor.SeedAsync(fsql, cancellationToken);
+                    var message = await contributor.SeedAsync(fsql, cancellationToken);
+                    moduleOutcomes[contributor.ModuleName] = new ModuleSeedOutcome(message, null);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogError(ex, "模块 {Module} 种子同步失败（{Trigger}）", contributor.ModuleName, options.Trigger);
-                    errors.Add($"模块 {contributor.ModuleName} 自有表种子失败：{ex.Message}");
+                    var failure = $"模块 {contributor.ModuleName} 自有表种子失败：{ex.Message}";
+                    errors.Add(failure);
+                    moduleOutcomes[contributor.ModuleName] = new ModuleSeedOutcome(null, failure);
                 }
             }
         }
 
         if (options.RecordRegistry)
         {
+            var registry = await fsql.Select<SysModuleSeed>().ToListAsync(cancellationToken);
+            var registered = registry.ToDictionary(row => row.ModuleName, StringComparer.OrdinalIgnoreCase);
             foreach (var bundle in bundles)
             {
-                var version = ResolveSeedVersion(bundle.ModuleName);
-                await UpsertRegistryAsync(fsql, bundle, version, now, cancellationToken);
+                // 模块重新启用：把上次治理停用的菜单恢复为正常状态，避免“启用后菜单永久不可见”
+                if (registered.TryGetValue(bundle.ModuleName, out var row) && row.Disabled)
+                {
+                    var restored = await RestoreModuleMenusAsync(fsql, bundle, now, cancellationToken);
+                    warnings.Add(restored > 0
+                        ? $"模块 {bundle.ModuleName} 重新启用，已恢复 {restored} 项菜单为正常状态"
+                        : $"模块 {bundle.ModuleName} 重新启用，其登记菜单已恢复为正常状态");
+                    _logger.LogInformation("模块 {Module} 重新启用，恢复菜单 {Count} 项", bundle.ModuleName, restored);
+                }
+
+                await UpsertRegistryAsync(fsql, bundle, ResolveSeedVersion(bundle.ModuleName), now, cancellationToken);
             }
         }
 
@@ -165,7 +181,7 @@ public sealed class ModuleSeedSynchronizer
 
         stopwatch.Stop();
         var result = BuildResult(bundles, options, menuInserted, dictTypeInserted, dictDataInserted, configInserted,
-            roleMenuInserted, warnings, errors, disabledModules, stopwatch.ElapsedMilliseconds, moduleMessages);
+            roleMenuInserted, warnings, errors, disabledModules, stopwatch.ElapsedMilliseconds, moduleOutcomes, false);
         _logger.LogInformation(
             "种子同步完成（{Trigger}）：模块 {Modules} 个，新增菜单 {Menus}、字典类型 {DictTypes}、字典数据 {DictData}、参数 {Configs}、授权 {Grants}，耗时 {Elapsed} ms",
             options.Trigger, result.Modules.Count, menuInserted, dictTypeInserted, dictDataInserted, configInserted,
@@ -206,7 +222,8 @@ public sealed class ModuleSeedSynchronizer
                 ModuleName = bundle.ModuleName,
                 SeedVersion = seedVersion,
                 AppliedAt = appliedAt,
-                Detail = detail
+                Detail = detail,
+                Disabled = false
             }).ExecuteAffrowsAsync(cancellationToken);
             return;
         }
@@ -220,8 +237,33 @@ public sealed class ModuleSeedSynchronizer
     }
 
     /// <summary>
+    /// 模块重新启用后恢复菜单：只恢复该模块本次声明的菜单（种子数据），
+    /// 不触碰其他模块与用户自建菜单。返回恢复的行数。
+    /// </summary>
+    private static async Task<int> RestoreModuleMenusAsync(IFreeSql fsql, SeedBundle bundle, DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var menuIds = bundle.Data.Menus.Select(menu => menu.Id).ToArray();
+        var restored = 0;
+        if (menuIds.Length > 0)
+        {
+            restored = await fsql.Update<SysMenu>()
+                .Set(menu => menu.Status, SystemConstants.NORMAL)
+                .Set(menu => menu.UpdateTime, now)
+                .Where(menu => menuIds.Contains(menu.MenuId) && menu.Status != SystemConstants.NORMAL)
+                .ExecuteAffrowsAsync(cancellationToken);
+        }
+
+        await fsql.Update<SysModuleSeed>()
+            .Set(seed => seed.Disabled, false)
+            .Where(seed => seed.ModuleName == bundle.ModuleName)
+            .ExecuteAffrowsAsync(cancellationToken);
+        return restored;
+    }
+
+    /// <summary>
     /// 模块裁剪治理：注册表中存在、但本次未启用的模块，其登记菜单统一停用而非删除，
-    /// 保留历史数据与用户改动，重新启用模块后可再次缺补。
+    /// 保留历史数据与用户改动；重新启用模块后由 <see cref="RestoreModuleMenusAsync"/> 恢复。
     /// </summary>
     private async Task<List<string>> DisableOrphanedMenusAsync(IFreeSql fsql, IReadOnlyList<SeedBundle> bundles,
         DateTime now, CancellationToken cancellationToken)
@@ -250,6 +292,15 @@ public sealed class ModuleSeedSynchronizer
                 .Set(menu => menu.UpdateTime, now)
                 .Where(menu => menuIds.Contains(menu.MenuId) && menu.Status != "1")
                 .ExecuteAffrowsAsync(cancellationToken);
+            if (!row.Disabled)
+            {
+                // 标记“由种子治理停用”，模块重新启用时据此恢复，避免误动用户手工停用的菜单
+                await fsql.Update<SysModuleSeed>()
+                    .Set(seed => seed.Disabled, true)
+                    .Where(seed => seed.ModuleName == row.ModuleName)
+                    .ExecuteAffrowsAsync(cancellationToken);
+            }
+
             if (affected > 0)
             {
                 disabled.Add(row.ModuleName);
@@ -290,17 +341,23 @@ public sealed class ModuleSeedSynchronizer
     private ModuleSeedSyncResult BuildResult(IReadOnlyList<SeedBundle> bundles, ModuleSeedSyncOptions options,
         int menuInserted, int dictTypeInserted, int dictDataInserted, int configInserted, int roleMenuInserted,
         IReadOnlyList<string> warnings, IReadOnlyList<string> errors, IReadOnlyList<string> disabledModules,
-        long elapsedMs, IReadOnlyDictionary<string, string?>? moduleMessages = null)
+        long elapsedMs, IReadOnlyDictionary<string, ModuleSeedOutcome>? moduleOutcomes, bool blocked)
     {
-        var modules = bundles.Select(bundle => new ModuleSeedSyncModule(
-            bundle.ModuleName,
-            ResolveSeedVersion(bundle.ModuleName),
-            bundle.Data.Menus.Count,
-            bundle.Data.DictTypes.Count,
-            bundle.Data.DictData.Count,
-            bundle.Data.Configs.Count,
-            moduleMessages?.GetValueOrDefault(bundle.ModuleName),
-            errors.Count == 0)).ToList();
+        IReadOnlyDictionary<string, ModuleSeedOutcome> outcomes =
+            moduleOutcomes ?? new Dictionary<string, ModuleSeedOutcome>(StringComparer.OrdinalIgnoreCase);
+        var modules = bundles.Select(bundle =>
+        {
+            outcomes.TryGetValue(bundle.ModuleName, out var outcome);
+            return new ModuleSeedSyncModule(
+                bundle.ModuleName,
+                ResolveSeedVersion(bundle.ModuleName),
+                bundle.Data.Menus.Count,
+                bundle.Data.DictTypes.Count,
+                bundle.Data.DictData.Count,
+                bundle.Data.Configs.Count,
+                outcome?.Message,
+                !blocked && outcome?.Error is null);
+        }).ToList();
 
         return new ModuleSeedSyncResult(
             InstallSeedCatalog.CoreSeedVersion,
@@ -316,4 +373,7 @@ public sealed class ModuleSeedSynchronizer
             disabledModules,
             elapsedMs);
     }
+
+    /// <summary>单个模块的自有表种子执行结果（消息与失败原因，用于分模块报告）。</summary>
+    private sealed record ModuleSeedOutcome(string? Message, string? Error);
 }

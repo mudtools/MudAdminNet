@@ -19,7 +19,7 @@ export const leaveTypeOptions = [
  *
  * 业务页面与流程定义是编译期绑定关系（同 register.ts 的 formPath 映射），不提供用户可选的流程下拉：
  * 一是防止用请假单数据去发起别的流程，二是避免依赖 workflow:definition:list 权限。
- * 与 db/seeds/workflow_demo_leave_mysql.sql 的 flow_code 保持一致。
+ * 与后端安装种子 `WorkflowInstallSeedContributor`（`DemoFlowCode`）的 flow_code 保持一致。
  */
 export const LEAVE_FLOW_CODE = 'demo_leave';
 

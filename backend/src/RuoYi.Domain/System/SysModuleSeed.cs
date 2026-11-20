@@ -17,4 +17,10 @@ public sealed class SysModuleSeed
 
     /// <summary>同步明细（JSON：声明数量、菜单 ID、字典类型、参数键、同步时间）</summary>
     public string? Detail { get; set; }
+
+    /// <summary>
+    /// 模块当前未启用，其登记菜单已被安装/同步流程停用（<c>status=1</c>，数据保留）。
+    /// 模块重新启用后由下一次同步把受治理停用的菜单恢复为正常状态。
+    /// </summary>
+    public bool Disabled { get; set; }
 }

@@ -589,5 +589,6 @@ flowchart TD
 - 连接配置复用：`InstallStatusVo.CurrentConfigAvailable` 表示部署配置中已能同时解析出 `FreeSql` 与 `Redis` 连接；前端据此默认选中“使用部署配置中的连接”，`InstallExecuteBo.UseCurrentConfig = true` 时服务端直接使用当前配置（忽略表单字段），跳过写配置步骤且不要求重启。
 - 空库放行：校验步骤在目标库“有表但无 `sys.install.time` 标记”时，比对现有表名与本系统实体映射表名；全部属于本系统则继续初始化，存在陌生表仍按数据冲突阻断。`DbSpec.AutoCreate` 对复用连接默认开启（Oracle 除外），库/文件不存在时由安装步骤创建。
 - 无连接配置也能进向导：数据库与缓存都未配置时宿主仍须正常启动，安装接口（`/install/*`）不解析数据库/缓存依赖 —— 引用发布订阅改为懒连接（`RedisPubSub`）、SSE 订阅失败降级为仅本节点并告警、`clientid` 策略读取器与翻译服务改为按需解析；前端路由守卫在任意地址上先行判定安装状态，未安装（含未配置连接）一律跳转 `/install`，安装完成后清空该状态缓存再回登录页。
-- 种子数据版本 `InstallSeedData.SeedVersion = 1.1.0`：部门 / 岗位 / 角色 / 角色菜单权限 / 菜单与按钮 / 字典类型与字典数据 / 系统参数 / 客户端按固定 ID 幂等插入；管理员默认关联 `ceo` 岗位；工作流菜单与字典仅在加载 `RuoYi.Modules.Workflow` 时初始化。前端仅用于演示的 iframe 页面（`monitor/snailai`、`monitor/snailjob`、`monitor/admin`）与依赖外部对话服务的 `ai/chat` 不写入菜单，避免菜单指向不可访问的页面。
+- 种子数据版本以 `InstallSeedData.SeedVersion` 为准（当前 `1.4.0`，安装报告 `seedVersion` 与 `sys.install.version` 参数同源）：部门 / 岗位 / 角色 / 角色菜单权限 / 菜单与按钮 / 字典类型与字典数据 / 系统参数 / 客户端按固定 ID 幂等插入；管理员默认关联 `ceo` 岗位。声明式种子（菜单/字典/参数/授权）由 `ModuleSeedSynchronizer` 统一落库，模块专属数据由模块实现 `IInstallSeedContributor` 声明，工作流菜单与字典仅在加载 `RuoYi.Modules.Workflow` 时初始化；安装报告按模块输出 `seedModules` 明细。
+- 菜单指向的页面必须存在：`monitor/admin`、`monitor/snailjob`、`monitor/snailai` 为 iframe 占位页（指向外部服务，未部署时页面内为空白而非 404），`monitor/job` 为 Quartz 调度执行器管理页（`/monitor/job/*` 端点配套页面）；依赖外部对话服务的 `ai/chat` 仍不写入菜单。
 - 报告中不含密码与完整连接串；报告与日志下载在安装完成后仍要求令牌或本机访问。

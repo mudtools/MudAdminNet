@@ -10,7 +10,7 @@ import {
 } from '../tool';
 
 /**
- * 契约夹具：取自 db/seeds/workflow_demo_leave_mysql.sql（demo_leave 请假流程），
+ * 契约夹具：取自后端安装种子 `WorkflowInstallSeedContributor`（demo_leave 请假流程），
  * 坐标/ext 与库内真实数据同构，锁住 DefJson ↔ LogicFlow 双向转换的格式保真。
  */
 function demoLeaveDef() {
