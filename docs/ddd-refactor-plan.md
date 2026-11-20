@@ -8,7 +8,7 @@
 
 ## 1. 验收目标（Definition of Done）
 
-1. Domain 程序集不依赖任何第三方实现库（BCrypt / BouncyCastle / Yitter / ORM / Web），只依赖 BCL 与 `Mediator.Abstractions`。
+1. Domain 程序集不依赖任何第三方实现库（BCrypt / BouncyCastle / IdGen / ORM / Web），只依赖 BCL 与 `Mediator.Abstractions`。
 2. 至少一个聚合（`TestDemo`）走通"工厂/行为方法 → 不变量校验 → 领域事件 → 事务提交后派发 → 消费者落审计"的完整链路；
    `SysUser` 具备状态与密码相关行为方法，登录流程不再直接改字段。
 3. `IDataScopeService` 移出 Domain；Domain 只保留 `DataScopeType` 枚举与扩展。
@@ -114,7 +114,7 @@ Handler → aggregate.ChangeValue() → Raise(DomainEvent)
 
 ## 6. 门禁（ArchTests 新增）
 
-- Domain 不得依赖 `BCrypt`、`BouncyCastle`、`Yitter`、`FreeSql`、`Microsoft.AspNetCore`、`RuoYi.Api.Contracts`；
+- Domain 不得依赖 `BCrypt`、`BouncyCastle`、`IdGen`、`FreeSql`、`Microsoft.AspNetCore`、`RuoYi.Api.Contracts`；
 - Domain 聚合（`IAggregateRoot` 实现）必须继承 `EntityBase` 且 `Id` 属性存在；
 - 领域事件（`IDomainEvent` 实现）必须位于 `RuoYi.Domain.*` 且以 `Event` 结尾；
 - 每个 `IDomainEvent` 必须有 Handler（编译期 MSG0005 已覆盖）；

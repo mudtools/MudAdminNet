@@ -21,6 +21,7 @@ namespace RuoYi.UnitTests;
 /// 标记事件经传输层投递、非标记事件不进传输层、传输失败回退发件箱重试、已发布行不重复投递、未注册时零行为变化。
 /// 进程内分发的 Inbox 去重由既有 <see cref="EventInboxTests"/> / TransactionEventDispatchTests 覆盖。
 /// </summary>
+[Collection(SnowflakeIdCollection.Name)]
 public sealed class IntegrationEventTransportTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi_outbox_transport_{Guid.NewGuid():N}.db");
