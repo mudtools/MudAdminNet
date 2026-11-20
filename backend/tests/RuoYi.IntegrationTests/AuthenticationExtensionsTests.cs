@@ -45,6 +45,8 @@ public class AuthenticationExtensionsTests
             => throw new NotSupportedException();
         public Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
             => throw new NotSupportedException();
+        public Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+            => throw new NotSupportedException();
         public Task RemoveSessionAsync(string token, CancellationToken ct = default)
             => throw new NotSupportedException();
         public Task RevokeAsync(string accessToken, CancellationToken ct = default)
@@ -89,6 +91,8 @@ public class AuthenticationExtensionsTests
         public Task StoreRefreshTokenAsync(string refreshToken, RefreshTokenInfo info, TimeSpan expiry, CancellationToken ct = default)
             => throw new NotSupportedException();
         public Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
             => throw new NotSupportedException();
         public Task RemoveSessionAsync(string token, CancellationToken ct = default)
             => throw new NotSupportedException();

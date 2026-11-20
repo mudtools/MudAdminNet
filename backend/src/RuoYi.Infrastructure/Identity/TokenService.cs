@@ -86,8 +86,9 @@ public sealed class TokenService : ITokenService
         CancellationToken ct = default)
     {
         await _cache.SetAsync(RefreshKey(refreshToken), info, expiry, ct);
-        // 全部签发路径的唯一汇点：反向键与 refresh 记录同 TTL，兑换/撤销时清理
+        // 全部签发路径的唯一汇点：反向键与 user 索引和 refresh 记录同 TTL，兑换/撤销时清理
         await _cache.SetAsync(ReverseKey(info.AccessToken), refreshToken, expiry, ct);
+        await _cache.SetAddAsync(UserRefreshIndexKey(info.UserId), refreshToken, expiry, ct);
     }
 
     public async Task<RefreshTokenInfo?> RedeemRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
@@ -96,9 +97,23 @@ public sealed class TokenService : ITokenService
         var info = await _cache.TakeAsync<RefreshTokenInfo>(RefreshKey(refreshToken), ct);
         if (info is not null)
         {
+            // 轮换语义：旧 refresh 出索引（user 维度），新 refresh 经 Store 重新入索引
             await _cache.RemoveAsync(ReverseKey(info.AccessToken), ct);
+            await _cache.SetRemoveAsync(UserRefreshIndexKey(info.UserId), refreshToken, ct);
         }
         return info;
+    }
+
+    public async Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
+    {
+        // GETDEL 原子删除：并发兑换与吊销仅一方成功；幂等（记录不存在直接返回）
+        var info = await _cache.TakeAsync<RefreshTokenInfo>(RefreshKey(refreshToken), ct);
+        if (info is null)
+        {
+            return;
+        }
+        await _cache.RemoveAsync(ReverseKey(info.AccessToken), ct);
+        await _cache.SetRemoveAsync(UserRefreshIndexKey(info.UserId), refreshToken, ct);
     }
 
     public Task<LoginUser?> LoadSessionAsync(string token, CancellationToken ct = default)
@@ -117,13 +132,10 @@ public sealed class TokenService : ITokenService
     public async Task RevokeAsync(string accessToken, CancellationToken ct = default)
     {
         var loginUser = await LoadSessionAsync(accessToken, ct);
-        await _cache.RemoveAsync(SessionKey(accessToken), ct);
-        if (loginUser?.UserId is { } userId)
-        {
-            await _cache.SetRemoveAsync(UserIndexKey(userId), accessToken, ct);
-        }
 
-        // 会话快照优先；会话已过期时经反向键兜底，堵住"refresh 残留可复活会话"
+        // fail-closed 顺序（auth-security-remediation-plan S4.1）：先删 refresh 再删会话，
+        // 中途失败时 refresh 已不可用（安全方向偏移），压缩"读会话到删会话"之间 refresh 被兑换的 TOCTOU 窗口。
+        // 会话快照优先定位 refresh；会话已过期时经反向键兜底，堵住"refresh 残留可复活会话"。
         var refreshToken = loginUser?.RefreshToken;
         if (string.IsNullOrEmpty(refreshToken))
         {
@@ -131,14 +143,26 @@ public sealed class TokenService : ITokenService
         }
         if (!string.IsNullOrEmpty(refreshToken))
         {
-            await _cache.RemoveAsync(RefreshKey(refreshToken), ct);
+            await RevokeRefreshTokenAsync(refreshToken, ct);
         }
-        await _cache.RemoveAsync(ReverseKey(accessToken), ct);
+        else
+        {
+            await _cache.RemoveAsync(ReverseKey(accessToken), ct);
+        }
+
+        await _cache.RemoveAsync(SessionKey(accessToken), ct);
+        if (loginUser?.UserId is { } userId)
+        {
+            await _cache.SetRemoveAsync(UserIndexKey(userId), accessToken, ct);
+        }
     }
 
     public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
 
     public static string UserIndexKey(long userId) => TokenConstants.LOGIN_USER_TOKENS_PREFIX + userId;
+
+    /// <summary>user 维度 refresh 反向索引（refresh_tokens:{userId}，成员 = refreshToken）</summary>
+    public static string UserRefreshIndexKey(long userId) => TokenConstants.REFRESH_TOKENS_PREFIX + userId;
 
     private static string RefreshKey(string refreshToken) => RefreshKeyPrefix + refreshToken;
 

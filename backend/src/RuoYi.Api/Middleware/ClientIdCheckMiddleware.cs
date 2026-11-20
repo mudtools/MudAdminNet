@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 using RuoYi.Api.Contracts.Directory;
 using RuoYi.SharedKernel.Domain;
 
@@ -5,11 +7,17 @@ namespace RuoYi.Api.Middleware;
 
 /// <summary>
 /// 客户端校验中间件（对应源 SecurityConfig 的 clientid 拦截器，docs §3.4 第 11 级）：
-/// 1) 请求头/Query 的 clientid 必须与 token 声明一致（缺失时以 token 为准，兼容 SSE Query 传参）；
+/// 1) clientid 必传（auth-security-remediation-plan S3）：已认证请求且 token 含 clientid claim 时，
+///    header/Query 均缺失即拒绝（对齐源端"必传"语义，缺失即跳过会使一致性校验成为可选防线）；
+///    请求头/Query 的 clientid 必须与 token 声明一致（SSE EventSource 走 Query 传参）；
 /// 2) 按 sys_client 运行期策略校验：停用即拒绝、IP 白名单、访问路径前缀（access_path）。
-/// 只对已认证请求生效；策略读取失败时降级放行并告警（认证/会话校验已前置，不因目录库抖动拒绝全部请求）。
+/// 只对已认证请求生效；策略读取失败时按 ClientCheck:FailOpen 决定放行或拒绝（默认放行并告警，
+/// 认证/会话校验已前置，不因目录库抖动拒绝全部请求）。
 /// </summary>
-public sealed class ClientIdCheckMiddleware(RequestDelegate next, ILogger<ClientIdCheckMiddleware> logger)
+public sealed class ClientIdCheckMiddleware(
+    RequestDelegate next,
+    ILogger<ClientIdCheckMiddleware> logger,
+    IOptions<RuoYi.Api.Pipeline.ClientCheckOptions> clientCheck)
 {
     /// <summary>
     /// 策略读取器依赖数据库，故意不放进方法签名：匿名请求（例如首次安装向导 /install/*）不应因
@@ -36,7 +44,15 @@ public sealed class ClientIdCheckMiddleware(RequestDelegate next, ILogger<Client
             headerClientId = context.Request.Query[TokenConstants.CLIENT_ID].ToString();
         }
 
-        if (!string.IsNullOrEmpty(headerClientId) && headerClientId != tokenClientId)
+        // 必传强制（源端语义：缺失直接拒绝）。前端 alova 实例全局携带 ClientID header，
+        // SSE EventSource 无法带自定义 header、走 Query 传参（src/utils/message.ts 已追加 clientid query）。
+        if (string.IsNullOrEmpty(headerClientId))
+        {
+            await RejectAsync(context, "客户端id不能为空");
+            return;
+        }
+
+        if (headerClientId != tokenClientId)
         {
             await RejectAsync(context, "非法请求，客户端id无效");
             return;
@@ -50,8 +66,18 @@ public sealed class ClientIdCheckMiddleware(RequestDelegate next, ILogger<Client
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "读取客户端策略失败，降级放行：clientid={ClientId}", tokenClientId);
-            await next(context);
+            // 策略读取失败按 ClientCheck:FailOpen 决定放行/拒绝（auth-security-remediation-plan S4.2）：
+            // 默认放行（认证/会话校验已前置，不因目录库抖动拒绝全部请求）；
+            // 配置了 IP 白名单的敏感 clientid 可设 false 收紧为 fail-closed。
+            if (clientCheck.Value.FailOpen)
+            {
+                logger.LogWarning(ex, "读取客户端策略失败，降级放行：clientid={ClientId}", tokenClientId);
+                await next(context);
+                return;
+            }
+
+            logger.LogWarning(ex, "读取客户端策略失败，按 FailOpen=false 拒绝：clientid={ClientId}", tokenClientId);
+            await RejectAsync(context, "客户端策略校验暂不可用，请稍后重试");
             return;
         }
 
@@ -94,18 +120,14 @@ public sealed class ClientIdCheckMiddleware(RequestDelegate next, ILogger<Client
             context.RequestAborted);
     }
 
+    /// <summary>
+    /// 真实客户端 IP 唯一来源是 Connection.RemoteIpAddress（反向代理场景由 ForwardedHeaders 中间件还原，
+    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段命中 IP 白名单，auth-security-remediation-plan P0）。
+    /// </summary>
     private static string ResolveClientIp(HttpContext context, IClientInfo clientInfo)
     {
-        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrEmpty(forwarded))
-        {
-            var first = forwarded.Split(',', 2)[0].Trim();
-            if (!string.IsNullOrEmpty(first))
-            {
-                return first;
-            }
-        }
-
-        return clientInfo.Ip ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return context.Connection.RemoteIpAddress?.ToString()
+               ?? clientInfo.Ip
+               ?? "unknown";
     }
 }
