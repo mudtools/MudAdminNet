@@ -128,6 +128,13 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     public async Task<R<bool>> Active(long id, [FromQuery] bool active, CancellationToken ct)
         => R.Ok(await mediator.Send(new ActivateFlowDefinitionCommand(id, active), ct));
 
+    /// <summary>设计态模拟运行（POST /workflow/definition/{id}/simulate；只读 dry-run）</summary>
+    [HttpPost("{id:long}/simulate")]
+    [RequirePermission("workflow:definition:query")]
+    public async Task<R<WorkflowSimulationVo>> Simulate(long id, [FromBody] WorkflowSimulationBo? body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new SimulateFlowDefinitionQuery(id, body?.Variables), ct));
+
     /// <summary>逗号分隔 id 串解析（源 @PathVariable List&lt;Long&gt; 的等价绑定）</summary>
     private static long[] ParseIds(string ids)
         => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

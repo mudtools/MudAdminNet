@@ -73,10 +73,12 @@ const emit = defineEmits<{
   publish: [];
   redo: [];
   save: [];
+  simulate: [];
   toggleOutline: [];
   undo: [];
   'update:activeTab': [tab: DesignerTab];
   'update:name': [name: string];
+  versionCompare: [id: string];
   versionCopy: [id: string];
   versionSelect: [id: string];
 }>();
@@ -144,6 +146,7 @@ function formatTime(value: Date): string {
           :can-copy="canCopy"
           :current-id="currentId"
           :flow-code="flowCode"
+          @compare="(id: string) => emit('versionCompare', id)"
           @copy="(id: string) => emit('versionCopy', id)"
           @select="(id: string) => emit('versionSelect', id)"
         />
@@ -196,6 +199,7 @@ function formatTime(value: Date): string {
           <template #icon><EyeOutlined /></template>
           预览
         </Button>
+        <Button size="small" @click="emit('simulate')">模拟</Button>
         <Button
           v-if="canPublishNow"
           type="primary"
@@ -252,6 +256,7 @@ function formatTime(value: Date): string {
                 :can-copy="canCopy"
                 :current-id="currentId"
                 :flow-code="flowCode"
+                @compare="(id: string) => emit('versionCompare', id)"
                 @copy="(id: string) => emit('versionCopy', id)"
                 @select="(id: string) => emit('versionSelect', id)"
               />
@@ -261,6 +266,9 @@ function formatTime(value: Date): string {
             </Button>
             <Button type="text" size="small" @click="emit('preview')">
               流程预览
+            </Button>
+            <Button type="text" size="small" @click="emit('simulate')">
+              模拟运行
             </Button>
             <Button
               type="text"

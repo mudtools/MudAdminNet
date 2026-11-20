@@ -1,0 +1,186 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+using Microsoft.Extensions.Logging;
+
+using RuoYi.Api.Contracts.Push;
+using RuoYi.Modules.Workflow.Domain;
+using RuoYi.Modules.Workflow.Dtos;
+
+namespace RuoYi.Modules.Workflow.Application;
+
+/// <summary>
+/// 自动化节点执行器：按 node.ext.AutomationEnum 依次执行 http / variable / message 三类动作。
+/// 安全约束：仅 http/https、禁止回环/私网/链路本地地址、禁止自动重定向、单请求超时 10s；
+/// 任一动作失败即抛错（fail-fast），由外层事务整体回滚。
+/// </summary>
+public sealed class WorkflowAutomationExecutor(
+    IHttpClientFactory httpClientFactory,
+    IMessageService messages,
+    ILogger<WorkflowAutomationExecutor> logger)
+{
+
+    /// <summary>执行节点上的全部自动化动作</summary>
+    public async Task ExecuteAsync(FlowNode node, Dictionary<string, object?> variables, CancellationToken ct)
+    {
+        var actions = WorkflowAutomationConfig.Parse(node);
+        foreach (var action in actions)
+        {
+            switch (action.Type?.Trim().ToLowerInvariant())
+            {
+                case WorkflowAutomationConfig.ActionTypes.HTTP:
+                    await ExecuteHttpAsync(node, action, variables, ct);
+                    break;
+                case WorkflowAutomationConfig.ActionTypes.VARIABLE:
+                    variables[action.Key!] = action.Value;
+                    break;
+                case WorkflowAutomationConfig.ActionTypes.MESSAGE:
+                    await SendMessageAsync(node, action, ct);
+                    break;
+            }
+        }
+    }
+
+    private async Task ExecuteHttpAsync(FlowNode node, WorkflowAutomationAction action,
+        IReadOnlyDictionary<string, object?> variables, CancellationToken ct)
+    {
+        var url = ReplaceVariables(action.Url!, variables);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new DomainException($"节点【{NodeLabel(node)}】自动化 HTTP 地址不合法：{action.Url}");
+        }
+
+        await EnsurePublicAddressAsync(uri);
+
+        // 命名客户端在模块装配时禁用自动重定向，避免公开地址跳转到内网
+        var client = httpClientFactory.CreateClient(WorkflowModule.AutomationHttpClient);
+        using var request = new HttpRequestMessage(ParseMethod(action.Method), uri);
+        if (action.Headers is { Count: > 0 })
+        {
+            foreach (var (key, value) in action.Headers)
+            {
+                request.Headers.TryAddWithoutValidation(key, ReplaceVariables(value, variables));
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(action.Body))
+        {
+            request.Content = new StringContent(ReplaceVariables(action.Body, variables), Encoding.UTF8,
+                "application/json");
+        }
+
+        using var response = await client.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new DomainException(
+                $"节点【{NodeLabel(node)}】自动化 HTTP 调用失败：{(int)response.StatusCode}");
+        }
+    }
+
+    private async Task SendMessageAsync(FlowNode node, WorkflowAutomationAction action, CancellationToken ct)
+    {
+        var receivers = (action.UserIds ?? string.Empty)
+            .Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(text => long.TryParse(text, out var id) ? id : 0L)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToArray();
+        if (receivers.Length == 0)
+        {
+            // 接收人配置错误不应阻断流程（与抄送一致：消息是通知性能力）
+            logger.LogWarning("自动化节点[{Node}]消息动作未解析到接收人，已跳过", NodeLabel(node));
+            return;
+        }
+
+        var payload = PushPayload.Of(PushType.Message, PushSource.Workflow, action.Content!, null,
+            WorkflowConstants.TASK_WAITING_PATH);
+        await messages.PublishMessageAsync(receivers, payload, ct);
+    }
+
+    private static HttpMethod ParseMethod(string? method)
+        => method?.Trim().ToUpperInvariant() switch
+        {
+            "GET" => HttpMethod.Get,
+            "PUT" => HttpMethod.Put,
+            "DELETE" => HttpMethod.Delete,
+            _ => HttpMethod.Post
+        };
+
+    private static string ReplaceVariables(string text, IReadOnlyDictionary<string, object?> variables)
+    {
+        var result = text;
+        foreach (var (key, value) in variables)
+        {
+            result = result.Replace($"${{{key}}}", value?.ToString() ?? string.Empty,
+                StringComparison.OrdinalIgnoreCase);
+        }
+        return result;
+    }
+
+    /// <summary>拒绝回环/私网/链路本地地址（防 SSRF）</summary>
+    internal static async Task EnsurePublicAddressAsync(Uri uri)
+    {
+        if (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainException($"自动化 HTTP 地址禁止访问本机：{uri.Host}");
+        }
+
+        if (IPAddress.TryParse(uri.Host, out var literal))
+        {
+            EnsurePublic(uri.Host, literal);
+            return;
+        }
+
+        IPAddress[] addresses;
+        try
+        {
+            addresses = await Dns.GetHostAddressesAsync(uri.Host);
+        }
+        catch (SocketException)
+        {
+            throw new DomainException($"自动化 HTTP 地址无法解析：{uri.Host}");
+        }
+
+        foreach (var address in addresses)
+        {
+            EnsurePublic(uri.Host, address);
+        }
+    }
+
+    private static void EnsurePublic(string host, IPAddress address)
+    {
+        if (IPAddress.IsLoopback(address) || IsPrivate(address))
+        {
+            throw new DomainException($"自动化 HTTP 地址禁止访问内网：{host}");
+        }
+    }
+
+    private static bool IsPrivate(IPAddress address)
+    {
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal)
+            {
+                return true;
+            }
+            var bytes = address.GetAddressBytes();
+            // fc00::/7 唯一本地地址
+            return (bytes[0] & 0xFE) == 0xFC;
+        }
+
+        var parts = address.GetAddressBytes();
+        return parts[0] switch
+        {
+            10 => true,
+            127 => true,
+            169 when parts[1] == 254 => true,
+            172 when parts[1] is >= 16 and <= 31 => true,
+            192 when parts[1] == 168 => true,
+            _ => false
+        };
+    }
+
+    private static string NodeLabel(FlowNode node)
+        => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!;
+}

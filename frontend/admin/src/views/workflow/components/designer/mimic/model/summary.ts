@@ -7,10 +7,37 @@ import type {
   BranchStep,
   CollaborativeWay,
   GatewayKind,
+  NodeKind,
   VoteRule,
 } from './types';
 
 import { DEPT_LEADER_FLAG } from './person';
+
+const NODE_KIND_LABEL: Record<NodeKind, string> = {
+  approval: '审批人',
+  automation: '自动化',
+  cc: '抄送人',
+  recipient: '办理人',
+};
+
+/** 节点种类标题 */
+export function nodeKindLabel(kind?: NodeKind): string {
+  return NODE_KIND_LABEL[kind ?? 'approval'];
+}
+
+/** 非审批节点摘要：抄送/办理人显示人数，自动化显示动作数 */
+export function nodeKindSummary(step: ApprovalStep): string {
+  const kind = step.nodeKind ?? 'approval';
+  if (kind === 'automation') {
+    return `${step.automation?.length ?? 0} 个动作`;
+  }
+  const count = (step.permissionFlag ?? []).filter(Boolean).length;
+  if (kind === 'cc') return count > 0 ? `抄送 ${count} 人` : '未配置抄送人';
+  if (kind === 'recipient') {
+    return count > 0 ? `办理人 ${count} 人` : '未配置办理人';
+  }
+  return count > 0 ? `${count} 人` : '未配置';
+}
 
 const WAY_LABEL: Record<CollaborativeWay, string> = {
   or: '或签',

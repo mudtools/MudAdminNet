@@ -12,12 +12,14 @@ import type {
 
 import type {
   ApprovalStep,
+  AutomationAction,
   Branch,
   BranchStep,
   CollaborativeWay,
   FlowDocument,
   FlowStep,
   GatewayKind,
+  NodeKind,
   VoteRule,
 } from './types';
 
@@ -374,6 +376,7 @@ function parseApproval(node: NodeJson): ApprovalStep {
   const vote = way === 'vote' ? parseVote(ratio) : undefined;
   const rejectTo = node.anyNodeSkip || firstRejectTarget(node) || undefined;
   const ext = parseExt(node.ext);
+  const nodeKind = readNodeKind(ext);
   const step: ApprovalStep = {
     kind: 'approval',
     id: node.nodeCode!,
@@ -382,6 +385,10 @@ function parseApproval(node: NodeJson): ApprovalStep {
     collaborativeWay: way,
     formCustom: node.formCustom === 'Y' ? 'Y' : 'N',
   };
+  if (nodeKind !== 'approval') step.nodeKind = nodeKind;
+  if (nodeKind === 'automation') {
+    step.automation = parseAutomation(ext?.AutomationEnum);
+  }
   if (vote) step.vote = vote;
   if (rejectTo) step.rejectTo = rejectTo;
   if (ext) step.ext = ext;
@@ -426,6 +433,9 @@ function parseVote(nodeRatio?: string): undefined | VoteRule {
   }
 }
 
+/** 这些扩展值本身就是 JSON 字符串，不能按逗号拆分 */
+const JSON_EXT_CODES = new Set(['AutomationEnum', 'FormFieldPermissionEnum']);
+
 function parseExt(raw?: string): Record<string, unknown> | undefined {
   if (!raw) return undefined;
   try {
@@ -435,13 +445,34 @@ function parseExt(raw?: string): Record<string, unknown> | undefined {
     for (const item of list) {
       if (!item?.code) continue;
       const value = item.value;
-      ext[item.code] = String(value ?? '').includes(',')
-        ? String(value).split(',')
-        : value;
+      const text = String(value ?? '');
+      ext[item.code] =
+        !JSON_EXT_CODES.has(item.code) && text.includes(',')
+          ? text.split(',')
+          : value;
     }
     return Object.keys(ext).length > 0 ? ext : undefined;
   } catch {
     return undefined;
+  }
+}
+
+function readNodeKind(ext?: Record<string, unknown>): NodeKind {
+  const raw = ext?.NodeKindEnum;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return value === 'cc' || value === 'recipient' || value === 'automation'
+    ? value
+    : 'approval';
+}
+
+function parseAutomation(raw: unknown): AutomationAction[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const list = JSON.parse(raw) as AutomationAction[];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    // 配置损坏时保留原 ext 值，避免保存时被清空
+    return [];
   }
 }
 

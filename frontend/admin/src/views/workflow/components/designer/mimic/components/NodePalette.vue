@@ -47,7 +47,7 @@ function readRecent(): InsertKind[] {
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
       ? parsed.filter((item): item is InsertKind =>
-          ['approval', 'inclusive', 'parallel', 'serial'].includes(item),
+          ['approval', 'automation', 'cc', 'inclusive', 'parallel', 'recipient', 'serial'].includes(item),
         )
       : [];
   } catch {
@@ -82,17 +82,17 @@ const groups = computed<PaletteGroup[]>(() => [
       },
       {
         key: 'cc',
+        kind: 'cc',
         label: '抄送人',
         icon: SendOutlined,
-        disabled: true,
-        tip: '抄送节点需要后端支持，当前可在办理时指定抄送人',
+        tip: '经过时自动通知，不产生待办',
       },
       {
-        key: 'assignee',
+        key: 'recipient',
+        kind: 'recipient',
         label: '办理人',
         icon: UserOutlined,
-        disabled: true,
-        tip: '办理人节点需要后端新增任务类型，当前未启用',
+        tip: '只填写表单，不能审批或退回',
       },
     ],
   },
@@ -129,21 +129,14 @@ const groups = computed<PaletteGroup[]>(() => [
     ],
   },
   {
-    label: '自动化（未启用）',
+    label: '自动化',
     items: [
       {
         key: 'automation',
+        kind: 'automation',
         label: '自动化',
         icon: RobotOutlined,
-        disabled: true,
-        tip: '自动化需要后端动作编排能力，当前仅支持监听器与事件节点',
-      },
-      {
-        key: 'connector',
-        label: '连接器',
-        icon: RobotOutlined,
-        disabled: true,
-        tip: '连接器需要后端集成能力，当前未启用',
+        tip: 'HTTP 连接器 / 设置变量 / 发消息',
       },
     ],
   },

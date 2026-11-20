@@ -679,7 +679,9 @@ public sealed class GetTaskFormQueryHandler(
         return new FlowExecuteVo
         {
             Form = form is null ? null : DesignerDefaults.MapForm(form),
-            Data = WorkflowVariables.ReadFormData(instance.Variable)
+            Data = WorkflowVariables.ReadFormData(instance.Variable),
+            NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind,
+            FieldPermissions = WorkflowFormFieldPermissionConfig.Parse(node)
         };
     }
 }
@@ -710,7 +712,9 @@ public sealed class GetHisTaskFormQueryHandler(
         return new FlowExecuteVo
         {
             Form = form is null ? null : DesignerDefaults.MapForm(form),
-            Data = WorkflowVariables.ReadFormData(hisTask.Variable)
+            Data = WorkflowVariables.ReadFormData(hisTask.Variable),
+            NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind,
+            FieldPermissions = WorkflowFormFieldPermissionConfig.Parse(node)
         };
     }
 }

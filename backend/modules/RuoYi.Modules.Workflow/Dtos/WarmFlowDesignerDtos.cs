@@ -233,4 +233,10 @@ public class FlowExecuteVo
 
     /// <summary>表单数据（流程变量中的 formData，原样返回）</summary>
     public object? Data { get; set; }
+
+    /// <summary>当前节点种类（approval/cc/recipient/automation）</summary>
+    public string? NodeKind { get; set; }
+
+    /// <summary>字段级权限（字段键 → hidden/readonly/editable；未配置为空）</summary>
+    public IReadOnlyDictionary<string, string>? FieldPermissions { get; set; }
 }

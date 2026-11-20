@@ -9,6 +9,8 @@ import { useFlowEditor } from '../composables/use-flow-editor';
 import {
   approvalStepSummary,
   collaborativeWayLabel,
+  nodeKindLabel,
+  nodeKindSummary,
   permissionSummary,
 } from '../model/summary';
 import NodeActions from './NodeActions.vue';
@@ -35,17 +37,34 @@ const selected = computed(
 );
 const flags = computed(() => (props.step.permissionFlag ?? []).filter(Boolean));
 const hasFlags = computed(() => flags.value.length > 0);
+const kind = computed(() => props.step.nodeKind ?? 'approval');
+const emptyText = computed(() => {
+  if (editor.disabled) {
+    return kind.value === 'cc'
+      ? '未设置抄送人'
+      : kind.value === 'recipient'
+        ? '未设置办理人'
+        : '未设置审批人';
+  }
+  return kind.value === 'cc'
+    ? '＋ 请选择抄送人'
+    : kind.value === 'recipient'
+      ? '＋ 请选择办理人'
+      : '＋ 请选择审批人';
+});
 const summary = computed(() =>
   approvalStepSummary(props.step, editor.nameMap.value),
 );
 const personSummary = computed(() =>
   permissionSummary(flags.value, editor.nameMap.value),
 );
-const badge = computed(() =>
-  hasFlags.value
-    ? `${collaborativeWayLabel(props.step.collaborativeWay)} · ${flags.value.length} 人`
-    : '未配置',
-);
+const badge = computed(() => {
+  if (kind.value === 'automation') return nodeKindSummary(props.step);
+  if (!hasFlags.value) return '未配置';
+  if (kind.value === 'cc') return `${flags.value.length} 人`;
+  if (kind.value === 'recipient') return `${flags.value.length} 人`;
+  return `${collaborativeWayLabel(props.step.collaborativeWay)} · ${flags.value.length} 人`;
+});
 const errors = computed(() => editor.errors.value.get(props.step.id) ?? []);
 const errorText = computed(() => errors.value.join('；'));
 
@@ -76,6 +95,10 @@ function cancelEdit() {
 function handleEmpty() {
   if (editor.disabled) return;
   editor.select({ type: 'step', id: props.step.id });
+  if (kind.value === 'automation') {
+    editor.openPanel?.();
+    return;
+  }
   if (editor.openHandlerPicker) {
     editor.openHandlerPicker(props.step.id);
   } else {
@@ -107,8 +130,8 @@ function handleAction(action: 'down' | 'duplicate' | 'remove' | 'up') {
 
 <template>
   <NodeCardShell
-    tone="approval"
-    title="审批人"
+    :tone="kind"
+    :title="nodeKindLabel(kind)"
     :badge="badge"
     :error="errorText"
     :selected="selected"
@@ -155,24 +178,32 @@ function handleAction(action: 'down' | 'duplicate' | 'remove' | 'up') {
         >
           {{ step.name || '未命名节点' }}
         </div>
-        <div v-if="hasFlags" class="text-muted-foreground truncate text-xs">
-          {{ personSummary }}
-        </div>
-        <button
-          v-else
-          type="button"
-          class="text-primary mt-0.5 inline-flex items-center gap-1 text-xs hover:underline disabled:cursor-default"
-          :disabled="editor.disabled"
-          @click.stop="handleEmpty"
-        >
-          {{ editor.disabled ? '未设置审批人' : '＋ 请选择审批人' }}
-        </button>
         <div
-          v-if="hasFlags && step.collaborativeWay === 'vote'"
+          v-if="kind === 'automation'"
           class="text-muted-foreground truncate text-xs"
         >
-          {{ summary }}
+          {{ nodeKindSummary(step) }}
         </div>
+        <template v-else>
+          <div v-if="hasFlags" class="text-muted-foreground truncate text-xs">
+            {{ personSummary }}
+          </div>
+          <button
+            v-else
+            type="button"
+            class="text-primary mt-0.5 inline-flex items-center gap-1 text-xs hover:underline disabled:cursor-default"
+            :disabled="editor.disabled"
+            @click.stop="handleEmpty"
+          >
+            {{ emptyText }}
+          </button>
+          <div
+            v-if="hasFlags && step.collaborativeWay === 'vote'"
+            class="text-muted-foreground truncate text-xs"
+          >
+            {{ summary }}
+          </div>
+        </template>
       </div>
     </div>
   </NodeCardShell>

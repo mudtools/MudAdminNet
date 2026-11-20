@@ -135,6 +135,9 @@
     "FlowDefinitionController.Remove": [
       "workflow:definition:remove"
     ],
+    "FlowDefinitionController.Simulate": [
+      "workflow:definition:query"
+    ],
     "FlowDefinitionController.UnPublish": [
       "workflow:definition:publish"
     ],

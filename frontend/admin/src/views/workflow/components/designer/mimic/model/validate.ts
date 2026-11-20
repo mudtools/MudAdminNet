@@ -71,7 +71,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
 
     steps.forEach((step, index) => {
       if (step.kind === 'approval') {
-        approvalCount += 1;
+        if (!step.nodeKind || step.nodeKind === 'approval') approvalCount += 1;
         validateApproval(step, context, index);
         return;
       }
@@ -106,12 +106,21 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
       });
     }
     if (!(step.permissionFlag ?? []).some(Boolean)) {
+      const label = nodeKindLabel(step);
       issues.push({
         level: 'error',
-        message: `审批节点「${step.name || step.id}」未配置办理人`,
+        message: `${label}「${step.name || step.id}」未配置${
+          step.nodeKind === 'cc' ? '抄送人' : '办理人'
+        }`,
         stepId: step.id,
         field: 'permissionFlag',
       });
+    }
+    if (nodeKindOf(step) === 'automation') {
+      validateAutomation(step, issues);
+    }
+    if (nodeKindOf(step) !== 'approval') {
+      return;
     }
     if (step.collaborativeWay === 'vote') {
       const voteError = validateVote(step);
@@ -246,6 +255,69 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
       });
     });
   }
+}
+
+function nodeKindOf(step: ApprovalStep): 'approval' | 'automation' | 'cc' | 'recipient' {
+  return step.nodeKind ?? 'approval';
+}
+
+function nodeKindLabel(step: ApprovalStep): string {
+  switch (nodeKindOf(step)) {
+    case 'automation': {
+      return '自动化节点';
+    }
+    case 'cc': {
+      return '抄送节点';
+    }
+    case 'recipient': {
+      return '办理节点';
+    }
+    default: {
+      return '审批节点';
+    }
+  }
+}
+
+function validateAutomation(
+  step: ApprovalStep,
+  issues: FlowIssue[],
+): void {
+  const actions = step.automation ?? [];
+  if (actions.length === 0) {
+    issues.push({
+      level: 'error',
+      message: `自动化节点「${step.name || step.id}」至少需要配置一个动作`,
+      stepId: step.id,
+      field: 'automation',
+    });
+    return;
+  }
+  actions.forEach((action, actionIndex) => {
+    if (action.type === 'http' && !/^https?:\/\/.+/i.test(action.url ?? '')) {
+      issues.push({
+        level: 'error',
+        message: `自动化节点「${step.name || step.id}」第 ${actionIndex + 1} 个 HTTP 动作地址不合法`,
+        stepId: step.id,
+        field: 'automation',
+      });
+    }
+    if (action.type === 'variable' && !(action.key ?? '').trim()) {
+      issues.push({
+        level: 'error',
+        message: `自动化节点「${step.name || step.id}」第 ${actionIndex + 1} 个变量动作缺少 key`,
+        stepId: step.id,
+        field: 'automation',
+      });
+    }
+    if (action.type === 'message' && !(action.content ?? '').trim()) {
+      issues.push({
+        level: 'error',
+        message: `自动化节点「${step.name || step.id}」第 ${actionIndex + 1} 个消息动作缺少内容`,
+        stepId: step.id,
+        field: 'automation',
+      });
+    }
+  });
 }
 
 function validateVote(step: ApprovalStep): null | string {

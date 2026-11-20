@@ -51,7 +51,9 @@ import EndCard from './components/EndCard.vue';
 import FlowColumn from './components/FlowColumn.vue';
 import FlowOutline from './components/FlowOutline.vue';
 import ProblemDrawer from './components/ProblemDrawer.vue';
+import SimulateDrawer from './components/SimulateDrawer.vue';
 import StepList from './components/StepList.vue';
+import VersionDiffDrawer from './components/VersionDiffDrawer.vue';
 import { useFlowDocument } from './composables/use-flow-document';
 import {
   clearDraft,
@@ -60,7 +62,6 @@ import {
   writeDraft,
 } from './composables/use-flow-draft';
 import {
-  createApprovalStep,
   createBranch,
   createBranchStep,
   findApprovalStep,
@@ -74,13 +75,14 @@ import { useFlowSelection } from './composables/use-flow-selection';
 import { useFlowShortcuts } from './composables/use-flow-shortcuts';
 import { FlowParseError, parseDefinition } from './model/parse';
 import { serializeDocument } from './model/serialize';
-import { newNodeCode } from './model/types';
+import { createNodeStep, newNodeCode } from './model/types';
 import { validateDocument } from './model/validate';
 import ApplicantPanel from './panels/ApplicantPanel.vue';
 import ApprovalNodePanel from './panels/ApprovalNodePanel.vue';
 import BranchPanel from './panels/BranchPanel.vue';
 import FlowAdvancedPanel from './panels/FlowAdvancedPanel.vue';
 import FlowPropertiesPanel from './panels/FlowPropertiesPanel.vue';
+import NodeKindPanel from './panels/NodeKindPanel.vue';
 import FlowPreviewList from './preview/FlowPreviewList.vue';
 import PreviewDetail from './preview/PreviewDetail.vue';
 
@@ -154,6 +156,11 @@ const outlineCollapsed = ref(false);
 const previewDocument = ref<FlowDocument | null>(null);
 const previewStepId = ref<null | string>(null);
 const previewStatusText = ref('');
+const simulateOpen = ref(false);
+const versionCompareOpen = ref(false);
+const diffBase = ref<FlowDocument | null>(null);
+const diffTarget = ref<FlowDocument | null>(null);
+const diffLabel = ref('');
 const clipboard = ref<FlowStep | null>(null);
 const pickerNodeId = ref('');
 const draftReady = ref(false);
@@ -203,7 +210,12 @@ const titleName = computed({
 
 const panelComponent = computed(() => {
   const current = selection.value;
-  if (current.type === 'step') return ApprovalNodePanel;
+  if (current.type === 'step') {
+    const step = findApprovalStep(document.value.steps, current.id);
+    return step && (step.nodeKind ?? 'approval') !== 'approval'
+      ? NodeKindPanel
+      : ApprovalNodePanel;
+  }
   if (current.type === 'branch' || current.type === 'condition') {
     return BranchPanel;
   }
@@ -287,7 +299,9 @@ function regenerateStep(source: FlowStep): FlowStep {
 function insert(parentId: string, index: number, kind: InsertKind) {
   if (disabled.value) return;
   const step: FlowStep =
-    kind === 'approval' ? createApprovalStep() : createBranchStep(kind);
+    kind === 'serial' || kind === 'parallel' || kind === 'inclusive'
+      ? createBranchStep(kind)
+      : createNodeStep(kind);
   commit((draft) => {
     const list = resolveSteps(draft, parentId);
     if (!list) return;
@@ -647,6 +661,14 @@ function downloadJson() {
   );
 }
 
+function handleSimulate() {
+  if (!currentId.value) {
+    notify('请先保存流程后再模拟运行');
+    return;
+  }
+  simulateOpen.value = true;
+}
+
 function openPreview() {
   previewDocument.value = null;
   previewStepId.value = null;
@@ -663,6 +685,22 @@ async function handleVersionSelect(id: string) {
     previewOpen.value = true;
   } catch {
     notify('历史版本加载失败');
+  }
+}
+
+async function handleVersionCompare(id: string) {
+  try {
+    const def = await queryDefById(id);
+    diffBase.value = document.value;
+    diffTarget.value = parseDefinition(def);
+    diffLabel.value = def.version ? `V${def.version}` : `#${id}`;
+    versionCompareOpen.value = true;
+  } catch (error) {
+    notify(
+      error instanceof FlowParseError
+        ? `历史版本解析失败：${error.message}`
+        : '历史版本加载失败',
+    );
   }
 }
 
@@ -940,8 +978,10 @@ onBeforeUnmount(() => {
       @publish="handlePublish"
       @redo="redo"
       @save="handleSave"
+      @simulate="handleSimulate"
       @toggle-outline="outlineCollapsed = !outlineCollapsed"
       @undo="undo"
+      @version-compare="handleVersionCompare"
       @version-copy="handleVersionCopy"
       @version-select="handleVersionSelect"
     />
@@ -1043,6 +1083,19 @@ onBeforeUnmount(() => {
       @close="problemOpen = false"
       @locate="handleLocate"
       @revalidate="problemsRevalidate"
+    />
+
+    <SimulateDrawer
+      v-model:open="simulateOpen"
+      :definition-id="currentId"
+      :document="document"
+    />
+
+    <VersionDiffDrawer
+      v-model:open="versionCompareOpen"
+      :base="diffBase"
+      :target="diffTarget"
+      :target-label="diffLabel"
     />
 
     <Modal

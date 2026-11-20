@@ -396,6 +396,7 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .FirstAsync(ct);
         var ext = WorkflowNodeEventConfig.ReadExt(node?.Ext);
+        vo.NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind;
         // 节点未配置按钮权限（ext 无该键或值为空）时回退设计器默认集：
         // MIMIC 新建节点不会写 ext，若不兜底审批页只剩「通过」，与设计期预期不一致。
         var configured = SplitList(ext.GetValueOrDefault(WorkflowConstants.EXT_BUTTON_PERMISSION));

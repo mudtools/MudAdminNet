@@ -22,15 +22,25 @@ describe('NodePalette', () => {
     vi.unstubAllGlobals();
   });
 
-  it('按人工/分支/自动化分组并禁用后端未支持节点', () => {
+  it('按人工/分支/自动化分组并启用 P2 节点', () => {
     const wrapper = mount(NodePalette);
     expect(wrapper.text()).toContain('人工节点');
     expect(wrapper.text()).toContain('分支节点');
-    expect(wrapper.text()).toContain('自动化（未启用）');
+    expect(wrapper.text()).toContain('自动化');
     const cc = wrapper
       .findAll('button')
       .find((button) => button.text().includes('抄送人'));
-    expect(cc?.attributes('disabled')).toBeDefined();
+    expect(cc?.attributes('disabled')).toBeUndefined();
+  });
+
+  it('点击抄送人触发 cc 选择', async () => {
+    const wrapper = mount(NodePalette);
+    const cc = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('抄送人'));
+    if (!cc) throw new Error('未找到抄送人节点');
+    await cc.trigger('click');
+    expect(wrapper.emitted('select')).toEqual([['cc']]);
   });
 
   it('点击可用节点触发 select 并关闭', async () => {

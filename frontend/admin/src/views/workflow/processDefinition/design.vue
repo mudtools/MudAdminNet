@@ -18,6 +18,7 @@ import {
   FlowParseError,
   parseDefinition,
 } from '../components/designer/mimic/model/parse';
+import SimulateDrawer from '../components/designer/mimic/components/SimulateDrawer.vue';
 import FlowPreviewList from '../components/designer/mimic/preview/FlowPreviewList.vue';
 
 defineOptions({ name: 'WorkflowProcessDefinitionDesign' });
@@ -33,6 +34,7 @@ const definitionId = ref<null | string>(
 const loading = ref(true);
 const loadError = ref('');
 const def = ref<DefJson | null>(null);
+const simulateOpen = ref(false);
 const categoryList = ref<TreeVo[]>([]);
 const formPathList = ref<TreeVo[]>([]);
 const newVisible = ref(false);
@@ -263,6 +265,7 @@ onMounted(loadDefinition);
           }}</span>
           <Tag color="green">只读预览</Tag>
           <div class="flex-1" />
+          <Button size="small" @click="simulateOpen = true">模拟运行</Button>
         </header>
         <div class="min-h-0 flex-1 overflow-auto p-4">
           <FlowPreviewList
@@ -287,6 +290,11 @@ onMounted(loadDefinition);
       @close="handleClose"
       @open-version="handleOpenVersion"
       @saved="handleSaved"
+    />
+    <SimulateDrawer
+      v-model:open="simulateOpen"
+      :definition-id="definitionId"
+      :document="mimicPreview.document"
     />
   </div>
 </template>
