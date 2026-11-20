@@ -57,7 +57,7 @@
 | 现状 | `frontend/admin/package.json` 仅 `test:unit`（vitest，37 个纯函数用例）；无 runner、无 `playwright.config.*`、无 e2e 目录；catalog 只有 `playwright: 1.62.1`（缺 `@playwright/test`）。好消息：`vite.config.ts:40` 代理已指向 `127.0.0.1:5082`，E2E 可直连 .NET |
 | 目标 | 覆盖 `dotnet10-migration-plan.md` §6「前后端闭环走查清单」全部 9 行 |
 | 落点 | ① `frontend/admin/e2e/`（`playwright.config.ts` + `fixtures/` + 用例）；② `pnpm-workspace.yaml` catalog 增 `@playwright/test: 1.62.1`；③ `package.json` 增 `test:e2e`；④ 数据准备：`backend/tools/SmokeSeed` 当前只支持 SQLite（`Program.cs:11` 入参为 db 绝对路径），新增 `-Db mysql` 分支复用于 E2E |
-| 用例集 | 登录（含 `encrypt-key` 加密体）→ `getInfo`/`getRouters` → 用户/角色/菜单 CRUD → 字典回显 → 上传 → 导出 → 工作流（`db/seeds/workflow_demo_leave_mysql.sql` 的 demo_leave：发起→办理→拿回→完成→状态回写）→ SSE 收消息（Query token） |
+| 用例集 | 登录（含 `encrypt-key` 加密体）→ `getInfo`/`getRouters` → 用户/角色/菜单 CRUD → 字典回显 → 上传 → 导出 → 工作流（`WorkflowInstallSeedContributor` 的 demo_leave：发起→办理→拿回→完成→状态回写）→ SSE 收消息（Query token） |
 | 验收 | 本地 dev 栈（Api 5082 + MySQL + Redis）`pnpm test:e2e` 全绿；`tools/gate.ps1` 增 `-IncludeE2E` 可选段（默认跳过，避免无浏览器环境误红） |
 | 注意 | 不引入第二套 HTTP 层：E2E 走真实浏览器会话；断言以用户可见行为为准，不做接口级重复断言（接口层已由 ContractTests 覆盖） |
 
@@ -129,7 +129,7 @@
 |---|---|
 | 现状 | Demo 模块 7 个控制器（TestDemo/Swagger/Sensitive/RedisLock/RateLimiter/Cache/Mqtt），缺方案 M4 WP4.6 列举的「加密 / Excel / 队列」样本 |
 | 补 | `demo/encrypt`（`[ApiEncrypt]` 请求解密 + 响应加密）、`demo/excel`（导入导出映射层 + 字典/枚举格式）；队列样本待 WP-F 触发 |
-| 门禁 | 新增权限码须同步 `docs/permission-matrix.md` 与 `db/seeds/menu_permission_extras_mysql.sql`（`permission-diff.ps1 -Strict` 会红） |
+| 门禁 | 新增权限码须同步 `docs/permission-matrix.md` 与核心安装种子 `InstallSeedData`（`permission-diff.ps1 -Strict` 会红） |
 
 ### WP-K MiniExcel 阈值实测（G1，1.5 人天）
 

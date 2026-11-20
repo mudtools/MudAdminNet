@@ -18,6 +18,13 @@
         "200"
       ]
     },
+    "DELETE /mcp": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /monitor/cache/clearCacheAll": {
       "parameters": [],
       "requestBodies": [],
@@ -474,6 +481,13 @@
       ]
     },
     "GET /install/status": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /mcp": {
       "parameters": [],
       "requestBodies": [],
       "responses": [
@@ -964,6 +978,13 @@
       "parameters": [
         "path:menuId"
       ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/module-seed/list": {
+      "parameters": [],
       "requestBodies": [],
       "responses": [
         "200"
@@ -2300,6 +2321,13 @@
         "application/json",
         "text/json"
       ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/module-seed/sync": {
+      "parameters": [],
+      "requestBodies": [],
       "responses": [
         "200"
       ]
@@ -3787,6 +3815,39 @@
       "scope": "string?",
       "openid": "string?"
     },
+    "ModuleSeedSyncModuleVo": {
+      "moduleName": "string",
+      "seedVersion": "string",
+      "menus": "union(integer|string)",
+      "dictTypes": "union(integer|string)",
+      "dictData": "union(integer|string)",
+      "configs": "union(integer|string)",
+      "message": "string?",
+      "applied": "boolean"
+    },
+    "ModuleSeedSyncResultVo": {
+      "seedVersion": "string",
+      "trigger": "string",
+      "modules": "array<$ref:ModuleSeedSyncModuleVo>",
+      "menuInserted": "union(integer|string)",
+      "dictTypeInserted": "union(integer|string)",
+      "dictDataInserted": "union(integer|string)",
+      "configInserted": "union(integer|string)",
+      "roleMenuInserted": "union(integer|string)",
+      "warnings": "array<string>",
+      "errors": "array<string>",
+      "disabledModules": "array<string>",
+      "elapsedMs": "any"
+    },
+    "ModuleSeedVo": {
+      "moduleName": "string",
+      "seedVersion": "string",
+      "appliedAt": "any",
+      "menuCount": "union(integer|string)",
+      "dictTypeCount": "union(integer|string)",
+      "dictDataCount": "union(integer|string)",
+      "configCount": "union(integer|string)"
+    },
     "NodeExtVo": {
       "code": "string?",
       "name": "string?",
@@ -4064,6 +4125,11 @@
       "msg": "string?",
       "data": "array<$ref:ListenerVo>?"
     },
+    "ROfIReadOnlyListOfModuleSeedVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:ModuleSeedVo>?"
+    },
     "ROfIReadOnlyListOfNodeExtVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -4173,6 +4239,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:LoginVo|null)"
+    },
+    "ROfModuleSeedSyncResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:ModuleSeedSyncResultVo|null)"
     },
     "ROfObject": {
       "code": "union(integer|string)",

@@ -17,6 +17,11 @@
     <ProjectReference Include="..\RuoYi.Application\RuoYi.Application.csproj" />
   </ItemGroup>
 
+  <!-- 安装种子完整性测试需要访问 internal 的核心种子定义 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RuoYi.UnitTests" />
+  </ItemGroup>
+
   <!-- 数据访问：FreeSql 多数据库 + DbContext 包（仅用 UnitOfWorkManager 事务引擎；
        不装 FreeSql.Repository：仓储按聚合自定义实现，不用泛型仓储） -->
   <ItemGroup>

@@ -40,11 +40,11 @@
 
 | 权限码 | 来源 | 处置 |
 |---|---|---|
-| `monitor:job:list/trigger/pause/resume` | Quartz 管理 API（源端无原生 job 页面，方案 §5.7 明示为新增） | 种子 `db/seeds/menu_job.sql` 已提供 |
-| `system:notice:export` | 公告导出为 .NET 新增端点（源 `SysNoticeController` 无导出） | 种子 `db/seeds/menu_permission_extras_mysql.sql` |
-| `monitor:cache:remove` | 缓存清理为 .NET 新增端点（源 `CacheController` 仅 `GET /monitor/cache`） | 种子 `db/seeds/menu_permission_extras_mysql.sql` |
+| `monitor:job:list/trigger/pause/resume` | Quartz 管理 API（源端无原生 job 页面，方案 §5.7 明示为新增） | 核心安装种子 `InstallSeedData`（类实例） |
+| `system:notice:export` | 公告导出为 .NET 新增端点（源 `SysNoticeController` 无导出） | 核心安装种子 `InstallSeedData`（类实例） |
+| `monitor:cache:remove` | 缓存清理为 .NET 新增端点（源 `CacheController` 仅 `GET /monitor/cache`） | 核心安装种子 `InstallSeedData`（类实例） |
 
-切流前置：执行上述两个种子，并按角色分配新按钮权限；超管直通无需分配。
+切流前置：由安装向导写入上述类实例种子，并按角色分配新按钮权限；超管直通无需分配。
 
 ## 4. 复现
 

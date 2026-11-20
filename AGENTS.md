@@ -9,7 +9,7 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 | `backend/`        | .NET 10 解决方案 `RuoYi.Net.slnx`：`src/` 核心分层、`modules/` 扩展模块、`workers/` 调度执行端、`gateways/` YARP 绞杀者网关、`hosts/` Aspire 编排                                                     |
 | `frontend/admin/` | Vben 5.7 单仓版管理端（antdv-next + alova），pnpm workspace 根                                                                                                                                        |
 | `frontend/home/`  | 空占位（仅一个空 readme），没有可改代码                                                                                                                                                               |
-| `db/`             | Quartz 多方言建表脚本、调度菜单种子、工作流字典/演示流程种子（`db/seeds/workflow_*.sql`）；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |
+| `db/`             | Quartz 多方言建表脚本（`db/quartz/`）。安装种子数据统一以 C# 类实例定义在 `RuoYi.Infrastructure/Install` 与各模块的 `IInstallSeedContributor` 中，不再维护种子 SQL；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |
 | `docs/`           | 重构计划；`module-refactor-plan.md` 优先级最高，索引见 `backend/AGENTS.md`                                                                                                                            |
 
 ## 后端
@@ -56,6 +56,14 @@ pnpm vitest run --dom src/utils/__tests__/util.test.ts   # 单个测试
 - 这是 pnpm workspace 根：新增/升级依赖用 `pnpm add -w`，版本写进 `pnpm-workspace.yaml` 的 `catalog:`；`package.json` 里统一是 `catalog:` 引用，不要直接写版本。
 - 开发代理 `/dev-api` 默认指向 **Java 源端 8080**（`vite.config.ts`）。联调 .NET 时改为 `http://127.0.0.1:5000`（直连 Api）或 `http://127.0.0.1:5014`（经网关）。
 - 请求统一走 `src/utils/http`（alova + axios adapter，含 JWT、加解密、401 登出）；接口模块放 `src/api/`，不要另起 axios 实例。
+
+## 种子数据规范
+
+- **单一来源**：菜单/字典/参数只以 C# 类实例定义（核心 `InstallSeedData`，模块实现 `IInstallSeedContributor`）；禁止新增 `db/seeds/*.sql`。
+- **声明与落库分离**：模块只声明数据，Domain 实体由 Infrastructure 统一落库（`InstallSeedCatalog` 收集、`ModuleSeedSynchronizer` 校验+缺补）。
+- **ID 段**：核心菜单 `< 1761400000000020000`（Workflow 固定 `1761400000000011500~1761400000000012000`）；新模块菜单从 `1761400000000020000` 起，字典从 `1761602000000000000` 起，参数从 `1761700000000000100` 起。越界会被校验拦截。
+- **运行期补种**：`Seeds:AutoSync`（默认 true）启动后自动缺补；`Seeds:DisableOrphanedMenus`（默认 true）模块裁剪后停用其菜单而不删除；管理端入口 `POST /system/module-seed/sync`，登记表 `sys_module_seed`。
+- **对账/冒烟**：`backend/tools/SeedDiff`（只读差异报告，不写库）、`backend/tools/SeedSmoke`（在一次性测试库跑两遍种子验证幂等）。
 
 ## 通用约定
 

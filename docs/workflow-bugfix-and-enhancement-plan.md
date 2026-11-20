@@ -349,7 +349,7 @@
 ### W-09 事件等待行运维页 【P1 · 2.0 人日】✅
 
 **落地实现**：
-1. 种子：新增菜单 `…513`「事件等待」（`workflow/eventWait/index`，perms `workflow:eventWait:list`，order 8）+ 按钮 `workflow:eventWait:query/trigger`。
+1. 种子：`WorkflowInstallSeedContributor` 新增菜单 `…11661`「事件等待」（`workflow/eventWait/index`，perms `workflow:eventWait:list`）+ 按钮 `…11662/11663`（`workflow:eventWait:query/trigger`）。工作流菜单已迁出核心 `InstallSeedData`，ID 落在 Workflow 段 `[1761400000000011500, 1761400000000012000)`。
 2. 前端 `api/workflow/eventWait/index.ts`：`list`/`summary`/`detail`/`trigger`/`revive` + `event/timer/scan`，含 `EventWaitItem` 类型。
 3. 前端 `views/workflow/eventWait/index.vue`：4 张统计卡（WAITING/RUNNING/RETRY/DEAD，DEAD 红）、状态与事件类型多选筛选、VxeGrid 列表、行操作「手动触发（仅 TIMER_START）」「复活（仅 DEAD）」「详情」（Modal + Descriptions 展示 payload/lastError/重试与触发次数）、工具栏「立即扫描」。
 4. **可观测补强无需新增**：`ScanEventTimersCommandHandler.MarkFailureAsync` 早已在置 DEAD 时打 `LogError`（v1.1 的"可选补强"实际已完成）。
@@ -360,7 +360,7 @@
 
 **落地实现**：
 1. `FlowTaskController`：`pageByAllTaskWait`/`pageByAllTaskFinish` 改 `workflow:task:all`；**同时** `pageByTaskWait`/`pageByTaskFinish`/`pageByTaskCopy` 补 `workflow:task:list`（ADR-18）。
-2. 种子：新增按钮 `workflow:task:all`；菜单 507「全部待办」perms 改 `workflow:task:all`；菜单 509「我的文档」perms 改 `workflow:instance:currentList`（对齐它实际调用的端点）；`ActionName` 补「全部查看」。
+2. 种子（`WorkflowInstallSeedContributor`）：新增按钮 `…11664` `workflow:task:all`；「全部待办」菜单（`…11631`，`allTaskWaiting`）perms 改 `workflow:task:all`；「我发起的」（原「我的文档」，`…11629`）perms 用 `workflow:instance:currentList`（对齐它实际调用的端点）。
 3. 权限基线重生成（§6.2）。
 
 **验收**：人工 §7.4-10。
@@ -373,7 +373,7 @@
 
 **现状**：`FlowEventController.Message`（`POST /workflow/event/message/{eventName}`）无 `[RequirePermission]`——任何登录用户可投递事件，按事件名匹配"消息启动订阅"**新建实例**，或唤醒实例上的消息捕获/边界事件推进流程；`ScanTimers` 借用 `workflow:instance:list`。
 
-**落地实现**：新增 `workflow:event:message` / `workflow:event:scan` 两码，`ActionName` 补「消息投递」「定时扫描」，种子在 `WorkflowDirId` 下补按钮行，基线重生成。
+**落地实现**：新增 `workflow:event:message` / `workflow:event:scan` 两码，种子在 `WorkflowInstallSeedContributor` 的 `WorkflowDirId` 下补两个按钮行（`…11665/11666`），基线重生成。
 
 ### W-16 种子 / 权限码一致性门禁 【P1 · 0.3 人日】✅（评审新增）
 
@@ -452,9 +452,9 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | 变更 | 空白库 | 存量库（若已装） |
 |---|---|---|
 | 演示定义 `form_path` | seed 直接正确 | `UPDATE flow_definition SET form_path='/workflow/leave' WHERE flow_code='demo_leave';` |
-| 新增菜单「事件等待」（`…513`） | 自动创建 | 依赖 `InstallSeedData` 幂等补种 |
+| 新增菜单「事件等待」（`…11661`） | 自动创建 | 依赖 `WorkflowInstallSeedContributor` 声明 + 模块种子同步（`Seeds:AutoSync` 缺补） |
 | 权限码 `workflow:task:all` / `workflow:event:message` / `workflow:event:scan` / `workflow:eventWait:query|trigger` | 自动创建按钮行 | 同上；**普通角色需在角色管理手动授权**，超管自动放行 |
-| 菜单 507/509 perms 变更 | 直接生效 | `UPDATE sys_menu SET perms='workflow:task:all' WHERE menu_id=…507;`、`UPDATE sys_menu SET perms='workflow:instance:currentList' WHERE menu_id=…509;` |
+| 「全部待办」/「我发起的」perms 变更 | 直接生效 | `UPDATE sys_menu SET perms='workflow:task:all' WHERE menu_id=…11631;`、`UPDATE sys_menu SET perms='workflow:instance:currentList' WHERE menu_id=…11629;` |
 | 三处双后缀缺陷 | 已修正 | `DELETE FROM sys_menu WHERE perms IN ('workflow:definition:active:active','workflow:instance:currentList:currentList','monitor:cache:remove:remove');`（重装/补种后新行即为正确码） |
 
 ### 6.4 对既有用户的影响（需写入发布说明）

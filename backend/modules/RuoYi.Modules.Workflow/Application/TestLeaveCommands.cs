@@ -97,7 +97,7 @@ public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repositor
 public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine)
     : ICommandHandler<SubmitTestLeaveCommand, TestLeaveVo>
 {
-    /// <summary>缺省流程编码，与 db/seeds/workflow_demo_leave_mysql.sql 的 flow_code 一致</summary>
+    /// <summary>缺省流程编码，与安装种子写入的请假示例流程 flow_code 一致（见 <c>WorkflowInstallSeedContributor</c>）</summary>
     public const string DefaultFlowCode = "demo_leave";
 
     public async ValueTask<TestLeaveVo> Handle(SubmitTestLeaveCommand command, CancellationToken ct)

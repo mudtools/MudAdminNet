@@ -206,8 +206,8 @@ RuoYi.Net/
 > ⑭ 收尾补齐：① `getTask` 详情补全 `buttonList`（节点 ext 的 ButtonPermissionEnum）、`varList`（VariablesEnum，
 > key=value）、`copyList`（node_config 未启用时为空）、`applyNode` 标记，并按源 `checkTaskReadAccess`
 > 加读权限（管理员/发起人/当前办理人）；② `POST /workflow/task/backProcess` 驳回到申请人（当前已在申请人节点则拒绝）；
-> ③ 新增 `db/seeds/workflow_dict_mysql.sql`（wf_business_status / wf_task_status 本端语义化取值 + leave_type）
-> 与 `db/seeds/workflow_demo_leave_mysql.sql`（demo_leave 演示流程，可直接跑通请假单闭环）。
+> ③ 新增工作流字典种子（wf_business_status / wf_task_status 本端语义化取值 + leave_type，定义于 `WorkflowInstallSeedContributor.GetSeedData()`）
+> 与 demo_leave 演示流程种子（同一贡献者，可直接跑通请假单闭环）。
 > ⑮ 交付前核验与修复（本轮）：逐项核对源端路由与实现，修复 8 个缺陷 ——
 > ① 设计器保存/复制/导入导出丢失节点事件字段（DefJson 缺 eventType/eventName/attachedToNodeCode/interrupting，
 > 重新保存会静默把定时/消息节点变成普通审批节点）；② 设计器保存覆盖 `def_config` 与激活状态（挂起定义被改回激活）；
@@ -323,7 +323,7 @@ RuoYi.Net/
 
 > 已知裁剪（后续补齐）：顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
 > 另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串（pending/pass/back/approval…），
-> 与源端数字键（1/2/9/13）不同，字典已由 `db/seeds/workflow_dict_mysql.sql` 提供。
+> 与源端数字键（1/2/9/13）不同，字典已由 `WorkflowInstallSeedContributor` 提供。
 
 > ㉒ 流程实体基类统一（工程收敛）：`flow_definition/node/skip/instance/task/user/his_task/flow_form` 统一继承
 > `LogicalDeleteEntity`（移除专用 `WarmFlowEntity`）；源核心表缺 `create_dept`（`flow_his_task` 另缺
@@ -551,7 +551,7 @@ app.Run();
   **MapReduce**（自研拆分/汇总 Job）、**重试**（指数退避 + maxRetryTimes/retryInterval）。
 - 管理端：自研轻量 Quartz 管理 API `/monitor/job/*`（新增端点，不破坏既有签名；
   plus-ui 无原生 job 页面）。权限点 `monitor:job:list/trigger/pause/resume` 的菜单
-  种子见 `db/seeds/menu_job.sql`（新增 C 菜单+按钮，不修改源端菜单/角色）。
+  种子见核心 `InstallSeedData`（新增 C 菜单+按钮，不修改源端菜单/角色）。
 
 ### 5.8 AI（Microsoft Agent Framework）
 
@@ -756,7 +756,7 @@ app.Run();
 | 本地门禁 | `tools/gate.ps1` 一条命令执行构建 + Arch/Contract/Unit/Demo/Workflow/离线集成（`-UseMafNuGet` 适配无 MAF 源码环境） |
 | 密钥治理 | 启动守卫 `SecretGovernance`：非 Development 环境使用仓库示例 JWT/Redis/DB/加密口令或 1024 位 RSA 私钥即拒绝启动（`Security:AllowInsecureSecrets` 仅供离线演示） |
 | 读写分离 | `FreeSql:SlaveEnabled` + `SlaveConnectionString`：从库原始实例按 keyed 注册（从库不执行 DDL），`ReadOnlyDatabase` 无事务走从库、事务中回退主库；日志/登录日志读模型已切换，默认关闭零行为变化 |
-| 权限点比对 | `tools/permission-diff.ps1` 与本地 Java 源端逐码比对：197 处注解 / 142 个码，剔除 demo（22 处 / 25 码）后 **120/120 = 100% 覆盖**；.NET 新增 6 个码已补菜单种子（`menu_job.sql` + `menu_permission_extras_mysql.sql`），见 `docs/permission-matrix.md` |
+| 权限点比对 | `tools/permission-diff.ps1` 与本地 Java 源端逐码比对：197 处注解 / 142 个码，剔除 demo（22 处 / 25 码）后 **120/120 = 100% 覆盖**；.NET 新增 6 个码已补核心类实例种子（`InstallSeedData`），见 `docs/permission-matrix.md` |
 
 ### A.2 偏差（与正文不一致之处）
 

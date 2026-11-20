@@ -1,0 +1,62 @@
+using System.Reflection;
+
+namespace RuoYi.Infrastructure.Install;
+
+/// <summary>
+/// 种子目录：统一组装“核心 + 已启用模块”的声明式种子，供安装、同步、自检与对账工具共用。
+/// 模块是否启用只看程序集清单（精确匹配 <c>RuoYi.Modules.{ModuleName}</c>），核心不感知模块业务。
+/// </summary>
+public static class InstallSeedCatalog
+{
+    /// <summary>核心种子包的模块名</summary>
+    public const string CoreModuleName = "Core";
+
+    /// <summary>核心种子版本（安装数据版本）</summary>
+    public static string CoreSeedVersion => InstallSeedData.SeedVersion;
+
+    /// <summary>“本部门及以下”演示角色 ID（安装默认授权全量菜单）</summary>
+    public const long DeptScopeRoleId = InstallSeedData.DeptScopeRoleId;
+
+    /// <summary>“仅本人”演示角色 ID（安装默认授权模块声明的自助菜单）</summary>
+    public const long SelfScopeRoleId = InstallSeedData.SelfScopeRoleId;
+
+    /// <summary>核心声明式种子（菜单/字典/参数；核心没有模块自助菜单范围）。</summary>
+    public static ModuleSeedData CoreSeedData => new(
+        InstallSeedData.Menus,
+        InstallSeedData.DictTypes,
+        InstallSeedData.DictData,
+        InstallSeedData.Configs,
+        Array.Empty<long>());
+
+    /// <summary>模块是否启用：按 <c>RuoYi.Modules.{ModuleName}</c> 程序集名精确匹配，避免相近名称误判。</summary>
+    public static bool IsModuleEnabled(string moduleName, IEnumerable<Assembly> moduleAssemblies)
+    {
+        var expected = $"RuoYi.Modules.{moduleName}";
+        return moduleAssemblies.Any(assembly =>
+            string.Equals(assembly.GetName().Name, expected, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>收集核心与已启用模块的种子包（核心在前，模块按 Order 升序）。</summary>
+    public static IReadOnlyList<SeedBundle> BuildBundles(IEnumerable<IInstallSeedContributor> contributors,
+        IEnumerable<Assembly> moduleAssemblies)
+    {
+        var assemblies = moduleAssemblies as IReadOnlyCollection<Assembly> ?? moduleAssemblies.ToList();
+        var bundles = new List<SeedBundle> { new(CoreModuleName, CoreSeedData) };
+        bundles.AddRange(contributors
+            .Where(contributor => IsModuleEnabled(contributor.ModuleName, assemblies))
+            .OrderBy(contributor => contributor.Order)
+            .Select(contributor => new SeedBundle(contributor.ModuleName, contributor.GetSeedData())));
+        return bundles;
+    }
+
+    /// <summary>从程序集加载种子贡献者（供只读对账/冒烟工具在不启动宿主时使用）。</summary>
+    public static IReadOnlyList<IInstallSeedContributor> LoadContributors(IEnumerable<Assembly> assemblies)
+        => assemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type is { IsAbstract: false, IsInterface: false }
+                           && typeof(IInstallSeedContributor).IsAssignableFrom(type)
+                           && type.GetConstructor(Type.EmptyTypes) is not null)
+            .OrderBy(type => type.FullName, StringComparer.Ordinal)
+            .Select(type => (IInstallSeedContributor)Activator.CreateInstance(type)!)
+            .ToList();
+}

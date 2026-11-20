@@ -135,7 +135,7 @@ src/views/workflow/components/designer/
 
 - 请求：一律 `src/utils/http`，禁止另起 axios 实例；接口模块一律 `src/api/workflow/designer`。
 - 组件：antdv-next 具名 import；弹窗/抽屉用 `useVbenModal/useVbenDrawer`；表单用原生 antdv Form + 全局表单件；不引入 element-plus、wf-\* 中性层或任何 UI 适配器。
-- 状态字典渲染沿用本仓语义化字符串键（`wf_business_status`/`wf_task_status`，见 `db/seeds/workflow_dict_mysql.sql`），不得引入 warm-flow 数字键。
+- 状态字典渲染沿用本仓语义化字符串键（`wf_business_status`/`wf_task_status`，定义见 `RuoYi.Modules.Workflow/Install/WorkflowInstallSeedContributor.cs`），不得引入 warm-flow 数字键。
 - 文案中文；不引入上游 i18n 机制，如需多语言后续接 Vben i18n。
 - 构建：LogicFlow + 设计器体积较大，在 `build/vite/config/code-split.ts` 为设计器/预览增加独立 manualChunks，避免污染首屏与公共 chunk。
 
@@ -158,7 +158,7 @@ src/views/workflow/components/designer/
 
 **契约单测（UI 重写的行为安全网，`pnpm test:unit` 覆盖）**：
 
-- DefJson 序列化往返：`tool.ts` 双向转换对坐标、ext 字符串、skipList 摊平/回组保真（用 `db/seeds/workflow_demo_leave_mysql.sql` 的真实节点数据做夹具）。
+- DefJson 序列化往返：`tool.ts` 双向转换对坐标、ext 字符串、skipList 摊平/回组保真（用 `WorkflowInstallSeedContributor` 中 demo_leave 的真实节点数据做夹具）。
 - 属性面板输出格式：会签比例、条件表达式前缀、`@@`/`|` 分隔拼接与上游规则逐条对齐。
 - 结构校验：≥1 开始/≥1 结束/无孤立节点；能力边界（汇聚中间节点、顺签）前置提示与后端拒绝规则一致。
 
@@ -292,7 +292,7 @@ P0~P6 全部完成。设计器（经典/仿钉钉双模式）与流程图预览�
 
 | 对象                                           | 配置                                                                                                                                         | 原因                                                                                   |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| flow_definition 900001（demo_leave）           | `form_path='/workflow/leaveEdit/index'`、`category=1762300000000000101`                                                                      | 原 NULL/'100' 导致审批面板无业务表单、分类空                                           |
+| flow_definition 900001（demo_leave）           | `form_path='/workflow/leave'`、`category=1762300000000000101`                                                                                | 原 NULL/'100' 导致审批面板无业务表单、分类空；取值须与 `views/workflow/register.ts` 的 `flowComponentsMap` key（业务页面真实路由）一致 |
 | manager 节点                                   | `permission_flag='role:1761300000000000001'`                                                                                                 | 原 `role:2` 无对应角色（角色为雪花 id）                                                |
 | manager 节点 ext                               | 按钮码 back,copy,file,termination,pop,trust,transfer,addSign,subSign + `node_ratio='100'`                                                    | 驱动全按钮族 E2E                                                                       |
 | sys_role_menu（test 角色 1761300000000000003） | 补 1761400000000011660（workflow:task:edit）+ 父 1761400000000011631；1761400000000011653（workflow:instance:query）+ 父 1761400000000011621 | 否则 completeTask / flowHisTaskList 返回「没有访问权限」；权限有登录缓存，补授后需重登 |
@@ -315,5 +315,5 @@ P0~P6 全部完成。设计器（经典/仿钉钉双模式）与流程图预览�
 - query-def 响应缺 `isPublish`（前端经 definitionInfo 补齐）。
 - `FlowTaskVo` 不回填 `NodeRatio`（仅节点 VO 有），前端已改权限驱动。
 - `buttonList` 为 `string[]`、`flowHisTaskList` 用 `approverName/flowTaskStatus` 命名，与源 Java 契约不一致（前端 transform 归一化）。
-- `WarmFlowUiConfigController` 已废弃待删除；`db/seeds/menu_job.sql` 与本次范围无关跳过。
+- `WarmFlowUiConfigController` 已废弃待删除；调度菜单种子已并入核心安装种子，与本次范围无关跳过。
 - `leave/data.tsx` 的 leaveFlowOptions（leave1~leave6）与库中定义不符，E2E 以 demo_leave 运行时注入；建议后续按 definition 列表动态加载。
