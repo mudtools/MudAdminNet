@@ -9,12 +9,12 @@ using System.Text.Json.Nodes;
 // 轻量负载基线工具（docs §9 M2 WP2.9 的零依赖执行器）：
 // 登录一次 → N 并发持续压测一个读端点 → 输出 RPS 与 P50/P95/P99，便于对 Java 源端与 .NET 端跑同一组参数。
 // 用法（不在 slnx，属手工工具；禁止在 CI 中自动运行）：
-//   dotnet run --project tools/LoadSmoke -- --base http://127.0.0.1:5082 --path "/system/user/list?pageNum=1&pageSize=10" \
+//   dotnet run --project tools/LoadSmoke -- --base http://127.0.0.1:5000 --path "/system/user/list?pageNum=1&pageSize=10" \
 //       --concurrency 16 --seconds 15 --user admin --password admin123
 var argsMap = ParseArgs(args);
 string Get(string key, string fallback) => argsMap.TryGetValue(key, out var value) ? value : fallback;
 
-var baseUrl = Get("base", "http://127.0.0.1:5082").TrimEnd('/');
+var baseUrl = Get("base", "http://127.0.0.1:5000").TrimEnd('/');
 var path = Get("path", "/system/user/list?pageNum=1&pageSize=10");
 var concurrency = int.Parse(Get("concurrency", "16"), CultureInfo.InvariantCulture);
 var seconds = int.Parse(Get("seconds", "15"), CultureInfo.InvariantCulture);

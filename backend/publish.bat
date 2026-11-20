@@ -56,7 +56,7 @@ if not "%~1"=="" for %%A in (%*) do (
     )
 )
 
-if "%CONFIG%"=="" set "CONFIG=Release"
+if "%CONFIG%"=="" set "CONFIG=Debug"
 if defined SELF_CONTAINED if "%RID%"=="" (
     echo [错误] /self-contained 必须同时指定运行时标识，例如：publish.bat Release win-x64 /self-contained
     goto :failed
@@ -121,11 +121,11 @@ if defined WITH_FRONTEND echo   后台前端 : %OUT_ROOT%\web ^(交给 Nginx 等
 echo.
 echo   运行方式：进入对应目录，Windows 执行 RuoYi.Api.exe 等可执行文件，
 echo             其他平台执行 dotnet RuoYi.Api.dll（框架依赖需先安装 .NET 10 运行时）。
-echo   首次启动：进入安装向导（http://localhost:5082/install），
+echo   首次启动：进入安装向导（http://localhost:5000/install），
 echo             安装令牌见 logs\api-*.log 或控制台输出。
 echo   生产配置：在各宿主目录放置 appsettings.Production.json，或使用环境变量：
 echo     ASPNETCORE_ENVIRONMENT=Production
-echo     ASPNETCORE_URLS=http://0.0.0.0:5082
+echo     ASPNETCORE_URLS=http://0.0.0.0:5000
 echo     FreeSql__ConnectionString / Redis__Configuration 等
 goto :done
 

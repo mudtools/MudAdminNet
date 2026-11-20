@@ -37,7 +37,7 @@ export default defineConfig(async () => {
             changeOrigin: true,
             rewrite: (path) => path.replace(/^\/dev-api/, ''),
             // 联调 .NET 后端（原 Java 源端为 8080）
-            target: 'http://127.0.0.1:5082',
+            target: 'http://127.0.0.1:5000',
             ws: true,
           },
         },

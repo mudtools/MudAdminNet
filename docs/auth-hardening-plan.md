@@ -13,23 +13,23 @@
 
 ## 2. 处置总表
 
-| 编号 | 缺陷 | 最终规则 | 阶段 | 核心测试 |
-|---|---|---|---|---|
-| A1 | 两处 token 提取不一致（Cookie 失效 / Query+Header 身份混淆） | 提取一次、全链复用（§3.1） | P0 | AuthenticationExtensionsTests |
-| A2 | refresh 兑换 GET→REMOVE 非原子，可重放 | `ICacheStore.TakeAsync`（GETDEL）原子兑换（§3.2） | P1 | TokenServiceTests |
-| A3 | 停用/改密/改角色后在线会话不失效、快照不刷新 | 用户→令牌索引 + `IUserSessionManager` 同步撤销/刷新（§3.3） | P1 | UserSessionManagerTests + 命令钩子断言 |
-| A4 | access 过期后 refresh 必然失败，长 TTL 形同虚设 | refresh 以 refresh 记录为准，会话缺失按 UserId 重建快照（§3.4） | P1 | RefreshTokenCommandHandlerTests |
-| A5 | 匿名放行仅靠控制器记得标 `[Authorize]`，无门禁 | FallbackPolicy 默认要求认证 + ArchTests 门禁（§3.5） | P0 | ArchTests + 匿名端点回归 |
-| A6 | `RequireRole` 缺 ALL 模式（源 `@SaCheckRole(mode=ALL)`） | 特性补 `Mode`，过滤器与 Checker 支持 HasAllRoles（§3.6） | P1 | PermissionFilterTests 扩展 |
-| A7 | 超管判定双来源（`IsSuperAdmin` vs Checker 内嵌 roleKey） | 唯一来源 `LoginUser.IsSuperAdmin`，Checker 纯集合化（§3.7） | P1 | PermissionCheckerTests + SensitivePipelineTests |
-| A8 | `CurrentUserScopeMiddleware` 注释机制描述错误 | Items 交接 + 请求起点写入 Ambient（§3.8） | P2 | CurrentUserScopeMiddlewareTests |
-| A9 | 强踢/登出后已建立 SSE 连接继续收推送 | 撤销广播 `session-revoked`，SSE 按令牌关闭（§3.9） | P2 | PushSseTests 扩展 |
-| B1 | 权限装配不过滤停用角色/菜单 | 装配仅取启用角色与启用菜单（§4.1） | P0 | LoginUserBuilderTests |
-| B2 | `DataScopeRoleMap` 退化为全权限→全角色，数据范围越权 | 权限码→实际授予该菜单的角色子集（§4.2） | P0 | LoginUserBuilderTests |
-| B3 | 未知 data_scope 回退放行（fail-open）；注释与实现相反 | 逐角色条件 OR 合成，非法编码该角色条件恒假（§4.3） | P1 | DataPermissionExtensionsTests |
-| B4 | CUSTOM 只取首角色部门，多角色并集丢失；混合范围取最宽近似 | 同 B3 逐角色 OR 合成，精确对齐源并集语义（§4.3） | P1 | DataPermissionExtensionsTests |
-| B5 | `DEPT_AND_CHILD` 分支 `DeptId!.Value` 空引用 500 | 无部门用户该角色条件恒假（§4.3） | P1 | DataPermissionExtensionsTests |
-| B6 | `GetDeptAndChildAsync` 每次全表拉部门 | HybridCache + 全局版本号失效（§4.4） | P2 | DataScopeServiceTests |
+| 编号 | 缺陷                                                         | 最终规则                                                        | 阶段 | 核心测试                                        |
+| ---- | ------------------------------------------------------------ | --------------------------------------------------------------- | ---- | ----------------------------------------------- |
+| A1   | 两处 token 提取不一致（Cookie 失效 / Query+Header 身份混淆） | 提取一次、全链复用（§3.1）                                      | P0   | AuthenticationExtensionsTests                   |
+| A2   | refresh 兑换 GET→REMOVE 非原子，可重放                       | `ICacheStore.TakeAsync`（GETDEL）原子兑换（§3.2）               | P1   | TokenServiceTests                               |
+| A3   | 停用/改密/改角色后在线会话不失效、快照不刷新                 | 用户→令牌索引 + `IUserSessionManager` 同步撤销/刷新（§3.3）     | P1   | UserSessionManagerTests + 命令钩子断言          |
+| A4   | access 过期后 refresh 必然失败，长 TTL 形同虚设              | refresh 以 refresh 记录为准，会话缺失按 UserId 重建快照（§3.4） | P1   | RefreshTokenCommandHandlerTests                 |
+| A5   | 匿名放行仅靠控制器记得标 `[Authorize]`，无门禁               | FallbackPolicy 默认要求认证 + ArchTests 门禁（§3.5）            | P0   | ArchTests + 匿名端点回归                        |
+| A6   | `RequireRole` 缺 ALL 模式（源 `@SaCheckRole(mode=ALL)`）     | 特性补 `Mode`，过滤器与 Checker 支持 HasAllRoles（§3.6）        | P1   | PermissionFilterTests 扩展                      |
+| A7   | 超管判定双来源（`IsSuperAdmin` vs Checker 内嵌 roleKey）     | 唯一来源 `LoginUser.IsSuperAdmin`，Checker 纯集合化（§3.7）     | P1   | PermissionCheckerTests + SensitivePipelineTests |
+| A8   | `CurrentUserScopeMiddleware` 注释机制描述错误                | Items 交接 + 请求起点写入 Ambient（§3.8）                       | P2   | CurrentUserScopeMiddlewareTests                 |
+| A9   | 强踢/登出后已建立 SSE 连接继续收推送                         | 撤销广播 `session-revoked`，SSE 按令牌关闭（§3.9）              | P2   | PushSseTests 扩展                               |
+| B1   | 权限装配不过滤停用角色/菜单                                  | 装配仅取启用角色与启用菜单（§4.1）                              | P0   | LoginUserBuilderTests                           |
+| B2   | `DataScopeRoleMap` 退化为全权限→全角色，数据范围越权         | 权限码→实际授予该菜单的角色子集（§4.2）                         | P0   | LoginUserBuilderTests                           |
+| B3   | 未知 data_scope 回退放行（fail-open）；注释与实现相反        | 逐角色条件 OR 合成，非法编码该角色条件恒假（§4.3）              | P1   | DataPermissionExtensionsTests                   |
+| B4   | CUSTOM 只取首角色部门，多角色并集丢失；混合范围取最宽近似    | 同 B3 逐角色 OR 合成，精确对齐源并集语义（§4.3）                | P1   | DataPermissionExtensionsTests                   |
+| B5   | `DEPT_AND_CHILD` 分支 `DeptId!.Value` 空引用 500             | 无部门用户该角色条件恒假（§4.3）                                | P1   | DataPermissionExtensionsTests                   |
+| B6   | `GetDeptAndChildAsync` 每次全表拉部门                        | HybridCache + 全局版本号失效（§4.4）                            | P2   | DataScopeServiceTests                           |
 
 ## 3. 鉴权侧设计
 
@@ -87,11 +87,11 @@ public interface IUserSessionManager
 
 **命令钩子**（Application 层 Handler 注入端口，仓储保存成功后同步调用）：
 
-| 命令 | 动作 |
-|---|---|
-| ChangeSysUserStatus（停用）/ DeleteSysUser / ResetSysUserPwd / ChangeSysUserPwd | `RevokeByUserAsync` |
+| 命令                                                                                                                | 动作                             |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| ChangeSysUserStatus（停用）/ DeleteSysUser / ResetSysUserPwd / ChangeSysUserPwd                                     | `RevokeByUserAsync`              |
 | UpdateSysUser（部门/角色变更）/ InsertSysUserAuth / CancelSysUserAuth / CancelAllSysUserAuth / SelectAllSysUserAuth | `RefreshByUserAsync`（目标用户） |
-| UpdateSysRolePermission / UpdateSysRole（数据范围变更） | `RefreshByRoleAsync` |
+| UpdateSysRolePermission / UpdateSysRole（数据范围变更）                                                             | `RefreshByRoleAsync`             |
 
 角色停用/删除不挂 `RevokeByRoleAsync` 钩子：源端语义下「角色已分配用户则禁止停用/删除」的前置校验使该路径不可达（挂了即死代码）；端口能力保留，供未来放开前置校验时使用。启用用户不撤销（ChangeSysUserStatus 仅停用分支触发）。
 
@@ -173,15 +173,15 @@ public interface IUserSessionManager
 
 **逐角色条件**（每个参与角色独立生成，角色间 OR）：
 
-| DataScope | 条件 |
-|---|---|
-| ALL(1) | 恒真 → 整体短路，不拦截 |
-| CUSTOM(2) | `dept IN GetRoleCustomAsync(roleId)`；空集 → 恒假 |
-| DEPT(3) | `dept = user.DeptId`；DeptId 为 null → 恒假 |
-| DEPT_AND_CHILD(4) | `dept IN GetDeptAndChildAsync(user.DeptId)`；DeptId 为 null → 恒假（B5） |
-| SELF(5) | `userCol = user.UserId` |
-| DEPT_AND_CHILD_OR_SELF(6) | 部门子树 OR 本人 |
-| 空/非法编码 | 该角色条件恒假（fail-closed，B3） |
+| DataScope                 | 条件                                                                     |
+| ------------------------- | ------------------------------------------------------------------------ |
+| ALL(1)                    | 恒真 → 整体短路，不拦截                                                  |
+| CUSTOM(2)                 | `dept IN GetRoleCustomAsync(roleId)`；空集 → 恒假                        |
+| DEPT(3)                   | `dept = user.DeptId`；DeptId 为 null → 恒假                              |
+| DEPT_AND_CHILD(4)         | `dept IN GetDeptAndChildAsync(user.DeptId)`；DeptId 为 null → 恒假（B5） |
+| SELF(5)                   | `userCol = user.UserId`                                                  |
+| DEPT_AND_CHILD_OR_SELF(6) | 部门子树 OR 本人                                                         |
+| 空/非法编码               | 该角色条件恒假（fail-closed，B3）                                        |
 
 **实现要点**：
 
@@ -201,23 +201,23 @@ public interface IUserSessionManager
 
 ## 5. 新增/变更构件清单
 
-| 构件 | 位置 | 动作 |
-|---|---|---|
-| `ICacheStore.TakeAsync/SetAddAsync/SetRemoveAsync/SetMembersAsync` | Api.Contracts/Caching | 新增方法 |
-| `RedisService` | Infrastructure/Caching | 实现上述方法（GETDEL / SADD / SREM / SMEMBERS） |
-| `IUserSessionManager` | Api.Contracts/Auth | 新增端口（含 `RebuildAsync`） |
-| `UserSessionManager` | Infrastructure/Identity | 新增实现；`InfrastructureExtensions` 注册 Scoped |
-| `TokenService` | Infrastructure/Identity | 索引维护 + TakeAsync 兑换 |
-| `AuthenticationExtensions` | Api/Authentication | Items 单一提取 + FallbackPolicy |
-| `RefreshTokenCommandHandler` | Application/Auth | 会话缺失重建路径 |
-| `LoginUserBuilder` | Infrastructure/Identity | 状态过滤 + 精确映射 |
-| `DataPermissionExtensions` | Infrastructure/Persistence/DataPermission | 逐角色 OR 合成 |
-| `DataScopeService` | Infrastructure/Persistence/DataPermission | 版本化缓存 |
-| `RequireRoleAttribute` / `PermissionChecker` | SharedKernel | Mode / HasAllRoles / 去内嵌超管 |
-| `PermissionAuthorizationFilter` / `SensitiveConverter` | Api | 角色 Mode 分派 / 超管豁免收口 |
-| `IPushSessionManager` / `SseSessionManager` / `NullPushSessionManager` | Contracts/Push、Api/Push、Infrastructure | CloseByTokenAsync + 撤销订阅 |
-| 系统命令 Handler（§3.3 表） | Application/System | 注入 `IUserSessionManager` 钩子 |
-| `GenTemplates` | Application/Tool | 核对无影响：模板不生成角色特性/数据权限调用，无需改动 |
+| 构件                                                                   | 位置                                      | 动作                                                  |
+| ---------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------- |
+| `ICacheStore.TakeAsync/SetAddAsync/SetRemoveAsync/SetMembersAsync`     | Api.Contracts/Caching                     | 新增方法                                              |
+| `RedisService`                                                         | Infrastructure/Caching                    | 实现上述方法（GETDEL / SADD / SREM / SMEMBERS）       |
+| `IUserSessionManager`                                                  | Api.Contracts/Auth                        | 新增端口（含 `RebuildAsync`）                         |
+| `UserSessionManager`                                                   | Infrastructure/Identity                   | 新增实现；`InfrastructureExtensions` 注册 Scoped      |
+| `TokenService`                                                         | Infrastructure/Identity                   | 索引维护 + TakeAsync 兑换                             |
+| `AuthenticationExtensions`                                             | Api/Authentication                        | Items 单一提取 + FallbackPolicy                       |
+| `RefreshTokenCommandHandler`                                           | Application/Auth                          | 会话缺失重建路径                                      |
+| `LoginUserBuilder`                                                     | Infrastructure/Identity                   | 状态过滤 + 精确映射                                   |
+| `DataPermissionExtensions`                                             | Infrastructure/Persistence/DataPermission | 逐角色 OR 合成                                        |
+| `DataScopeService`                                                     | Infrastructure/Persistence/DataPermission | 版本化缓存                                            |
+| `RequireRoleAttribute` / `PermissionChecker`                           | SharedKernel                              | Mode / HasAllRoles / 去内嵌超管                       |
+| `PermissionAuthorizationFilter` / `SensitiveConverter`                 | Api                                       | 角色 Mode 分派 / 超管豁免收口                         |
+| `IPushSessionManager` / `SseSessionManager` / `NullPushSessionManager` | Contracts/Push、Api/Push、Infrastructure  | CloseByTokenAsync + 撤销订阅                          |
+| 系统命令 Handler（§3.3 表）                                            | Application/System                        | 注入 `IUserSessionManager` 钩子                       |
+| `GenTemplates`                                                         | Application/Tool                          | 核对无影响：模板不生成角色特性/数据权限调用，无需改动 |
 
 分层核对：新端口全部落 Contracts；Application 不出现 ORM/Redis 类型；`UserSessionManager` 在 Infrastructure 内使用 IFreeSql 合规；宿主无新增装配以外的改动。
 
@@ -225,18 +225,18 @@ public interface IUserSessionManager
 
 ### 6.1 新增测试文件
 
-| 文件 | 套件 | 关键用例 |
-|---|---|---|
-| `TokenServiceTests` | UnitTests | claims 对齐；TakeAsync 单次兑换（并发双取仅一方成功）；Revoke 清会话+refresh+索引；SaveSession 维护索引 |
-| `RefreshTokenCommandHandlerTests` | UnitTests | 轮换后旧会话失效；refresh 重放拒绝；会话缺失按 UserId 重建；停用/不存在用户拒绝 |
-| `LogoutCommandHandlerTests` | UnitTests | 无令牌幂等；Revoke 调用 |
-| `UserSessionManagerTests` | UnitTests | 按用户/角色撤销与刷新；快照保留 Token/RefreshToken/ExpireTime；索引缺失容错 |
-| `PermissionCheckerTests` | UnitTests | Any/All 权限与角色；`*:*:*` 通配；纯集合语义（无内嵌超管） |
-| `DataPermissionExtensionsTests` | UnitTests | 逐角色 OR：CUSTOM 并集、混合范围并集、非法编码恒假、null DeptId 恒假、超管/匿名豁免、仅部门列模板退化；表达式编译后对内存对象断言（IDataScopeService 用替身） |
-| `LoginUserBuilderTests` | UnitTests（SQLite 临时库，复用 FlowEngineSqliteTests 基建模式） | 停用角色不授权；停用菜单不授权；停用 superadmin 角色非超管；DataScopeRoleMap 按菜单归属；超管通配 |
-| `DataScopeServiceTests` | UnitTests（SQLite） | 祖级链子树；自定义部门；版本递增后缓存失效 |
-| `AuthenticationExtensionsTests` | IntegrationTests（离线） | ExtractToken 顺序与前缀；OnTokenValidated 与 OnMessageReceived 同凭证（含 Cookie-only 成功、Query+Header 不同值不再错位）；会话缺失 Fail；clientid 不一致 Fail；OnChallenge 200+401 体 |
-| `CurrentUserScopeMiddlewareTests` | IntegrationTests（离线） | 正常/异常路径结束后 Ambient 为 null |
+| 文件                              | 套件                                                            | 关键用例                                                                                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TokenServiceTests`               | UnitTests                                                       | claims 对齐；TakeAsync 单次兑换（并发双取仅一方成功）；Revoke 清会话+refresh+索引；SaveSession 维护索引                                                                                |
+| `RefreshTokenCommandHandlerTests` | UnitTests                                                       | 轮换后旧会话失效；refresh 重放拒绝；会话缺失按 UserId 重建；停用/不存在用户拒绝                                                                                                        |
+| `LogoutCommandHandlerTests`       | UnitTests                                                       | 无令牌幂等；Revoke 调用                                                                                                                                                                |
+| `UserSessionManagerTests`         | UnitTests                                                       | 按用户/角色撤销与刷新；快照保留 Token/RefreshToken/ExpireTime；索引缺失容错                                                                                                            |
+| `PermissionCheckerTests`          | UnitTests                                                       | Any/All 权限与角色；`*:*:*` 通配；纯集合语义（无内嵌超管）                                                                                                                             |
+| `DataPermissionExtensionsTests`   | UnitTests                                                       | 逐角色 OR：CUSTOM 并集、混合范围并集、非法编码恒假、null DeptId 恒假、超管/匿名豁免、仅部门列模板退化；表达式编译后对内存对象断言（IDataScopeService 用替身）                          |
+| `LoginUserBuilderTests`           | UnitTests（SQLite 临时库，复用 FlowEngineSqliteTests 基建模式） | 停用角色不授权；停用菜单不授权；停用 superadmin 角色非超管；DataScopeRoleMap 按菜单归属；超管通配                                                                                      |
+| `DataScopeServiceTests`           | UnitTests（SQLite）                                             | 祖级链子树；自定义部门；版本递增后缓存失效                                                                                                                                             |
+| `AuthenticationExtensionsTests`   | IntegrationTests（离线）                                        | ExtractToken 顺序与前缀；OnTokenValidated 与 OnMessageReceived 同凭证（含 Cookie-only 成功、Query+Header 不同值不再错位）；会话缺失 Fail；clientid 不一致 Fail；OnChallenge 200+401 体 |
+| `CurrentUserScopeMiddlewareTests` | IntegrationTests（离线）                                        | 正常/异常路径结束后 Ambient 为 null                                                                                                                                                    |
 
 ### 6.2 扩展既有测试
 
@@ -269,22 +269,22 @@ public interface IUserSessionManager
 
 **全部任务已完成**，四套门禁全绿：ArchTests 36 / UnitTests 330 / Modules.Demo.Tests 22 / 离线 IntegrationTests 83（过滤清单含 AuthenticationExtensionsTests、CurrentUserScopeMiddlewareTests、SensitivePipelineTests、RepeatSubmitMiddlewareTests）。在线冒烟六项判据全部通过（见本节末执行记录）。
 
-| 编号 | 状态 | 落地载体 |
-|---|---|---|
-| A1 | ✅ 完成 | AuthenticationExtensions Items 单一提取 + LoginUser Items 交接；AuthenticationExtensionsTests |
-| A2 | ✅ 完成 | ICacheStore.TakeAsync（GETDEL）+ RedisService 实现；TokenServiceTests |
-| A3 | ✅ 完成 | 令牌索引 SET + UserSessionManager + 命令钩子；UserSessionManagerTests、SysSessionHookTests |
-| A4 | ✅ 完成 | RefreshTokenCommandHandler 会话缺失经 RebuildAsync 重建；RefreshTokenCommandHandlerTests |
-| A5 | ✅ 完成 | FallbackPolicy + 匿名清单核对 + ArchTests 互斥门禁；匿名端点回归 |
-| A6 | ✅ 完成 | RequireRoleAttribute.Mode + HasAllRoles + 过滤器分派；PermissionFilterTests 扩展 |
-| A7 | ✅ 完成 | Checker 纯集合化 + SensitiveConverter 超管豁免收口；PermissionCheckerTests、SensitivePipelineTests |
-| A8 | ✅ 完成 | CurrentUserScopeMiddleware 改为 Items→Ambient 请求起点写入（§3.8）；CurrentUserScopeMiddlewareTests |
-| A9 | ✅ 完成 | session-revoked 主题逐令牌广播 + SseSessionManager 订阅关闭；PushSseTests 扩展、UserSessionManagerTests 广播断言 |
-| B1 | ✅ 完成 | LoginUserBuilder 启用角色/菜单过滤；LoginUserBuilderTests |
-| B2 | ✅ 完成 | DataScopeRoleMap 权限码→授予角色子集；LoginUserBuilderTests |
-| B3/B4/B5 | ✅ 完成 | DataPermissionExtensions 逐角色 OR 合成（ResolveScope 删除）；DataPermissionExtensionsTests |
-| B6 | ✅ 完成 | DataScopeService 版本化 HybridCache + 部门写命令递增版本；DataScopeServiceTests、SysDeptPostCommandHandlerTests 版本断言 |
-| 模板同步 | ✅ 核对无影响 | GenTemplates 不生成角色特性/数据权限调用，无需改动 |
+| 编号     | 状态          | 落地载体                                                                                                                 |
+| -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A1       | ✅ 完成       | AuthenticationExtensions Items 单一提取 + LoginUser Items 交接；AuthenticationExtensionsTests                            |
+| A2       | ✅ 完成       | ICacheStore.TakeAsync（GETDEL）+ RedisService 实现；TokenServiceTests                                                    |
+| A3       | ✅ 完成       | 令牌索引 SET + UserSessionManager + 命令钩子；UserSessionManagerTests、SysSessionHookTests                               |
+| A4       | ✅ 完成       | RefreshTokenCommandHandler 会话缺失经 RebuildAsync 重建；RefreshTokenCommandHandlerTests                                 |
+| A5       | ✅ 完成       | FallbackPolicy + 匿名清单核对 + ArchTests 互斥门禁；匿名端点回归                                                         |
+| A6       | ✅ 完成       | RequireRoleAttribute.Mode + HasAllRoles + 过滤器分派；PermissionFilterTests 扩展                                         |
+| A7       | ✅ 完成       | Checker 纯集合化 + SensitiveConverter 超管豁免收口；PermissionCheckerTests、SensitivePipelineTests                       |
+| A8       | ✅ 完成       | CurrentUserScopeMiddleware 改为 Items→Ambient 请求起点写入（§3.8）；CurrentUserScopeMiddlewareTests                      |
+| A9       | ✅ 完成       | session-revoked 主题逐令牌广播 + SseSessionManager 订阅关闭；PushSseTests 扩展、UserSessionManagerTests 广播断言         |
+| B1       | ✅ 完成       | LoginUserBuilder 启用角色/菜单过滤；LoginUserBuilderTests                                                                |
+| B2       | ✅ 完成       | DataScopeRoleMap 权限码→授予角色子集；LoginUserBuilderTests                                                              |
+| B3/B4/B5 | ✅ 完成       | DataPermissionExtensions 逐角色 OR 合成（ResolveScope 删除）；DataPermissionExtensionsTests                              |
+| B6       | ✅ 完成       | DataScopeService 版本化 HybridCache + 部门写命令递增版本；DataScopeServiceTests、SysDeptPostCommandHandlerTests 版本断言 |
+| 模板同步 | ✅ 核对无影响 | GenTemplates 不生成角色特性/数据权限调用，无需改动                                                                       |
 
 实施偏差（均已融入上文最终规则）：
 
@@ -316,20 +316,20 @@ dotnet run --project src/RuoYi.Api   # 或 dotnet run --project hosts/RuoYi.AppH
 
   ```bash
   FreeSql__Provider=sqlite FreeSql__ConnectionString="Data Source=.../tools/SmokeSeed/smoke.db" \
-  Outbox__RelayEnabled=false ApiDecrypt__Enabled=false ASPNETCORE_URLS=http://127.0.0.1:5082 \
+  Outbox__RelayEnabled=false ApiDecrypt__Enabled=false ASPNETCORE_URLS=http://127.0.0.1:5000 \
   dotnet run --project src/RuoYi.Api
   ```
 
 - 脚本：`tools/SmokeSeed/out/smoke.mjs`（判据 1/2/3/5/6，19 项断言）；`smoke4.mjs`（判据 4，10 项断言，Api 追加 `Auth__AccessTokenExpiresSeconds=5 Jwt__AccessTokenExpiresSeconds=5` 重启）。
 
-| 判据 | 结果 | 关键证据 |
-|---|---|---|
-| 1 登录→权限请求→数据范围 | ✅ 4/4 | smoke 仅见 userId=200；admin 见全部 3 用户 |
-| 2 停用→立即 401 + SSE revoked | ✅ 4/4 | 停用后原令牌即 401；SSE 收 `event: message / data: revoked` |
-| 3 refresh 单次使用 + 轮换 | ✅ 3/3 | 兑换轮换成功；旧 refresh 重放 401「刷新令牌无效或已使用」 |
+| 判据                               | 结果     | 关键证据                                                                                                           |
+| ---------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1 登录→权限请求→数据范围           | ✅ 4/4   | smoke 仅见 userId=200；admin 见全部 3 用户                                                                         |
+| 2 停用→立即 401 + SSE revoked      | ✅ 4/4   | 停用后原令牌即 401；SSE 收 `event: message / data: revoked`                                                        |
+| 3 refresh 单次使用 + 轮换          | ✅ 3/3   | 兑换轮换成功；旧 refresh 重放 401「刷新令牌无效或已使用」                                                          |
 | 4 access 过期→refresh 重建新鲜快照 | ✅ 10/10 | TTL=5s 过期后原令牌 401；过期后新增菜单并授权角色 2，refresh 重建的 scope/getInfo 权限含新权限码 smoke:fresh:check |
-| 5 登出→会话与 refresh 均失效 | ✅ 3/3 | 登出后 access 401、refresh 兑换拒绝 |
-| 6 部门写→子树缓存版本失效 | ✅ 5/5 | 预热仅见 200；新增子部门+用户后同一会话立即见新子树用户 |
+| 5 登出→会话与 refresh 均失效       | ✅ 3/3   | 登出后 access 401、refresh 兑换拒绝                                                                                |
+| 6 部门写→子树缓存版本失效          | ✅ 5/5   | 预热仅见 200；新增子部门+用户后同一会话立即见新子树用户                                                            |
 
 判据 4 时序要点：角色授权命令会即时刷新在线会话（`RefreshByRoleAsync`），故权限变更必须安排在会话过期**之后**，才能证明重建走 `RebuildAsync` 读新鲜 DB 快照而非沿用旧会话。
 

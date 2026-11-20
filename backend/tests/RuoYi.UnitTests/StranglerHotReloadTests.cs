@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+
 using RuoYi.Gateway;
 
 namespace RuoYi.UnitTests;
@@ -39,7 +40,7 @@ public class StranglerHotReloadTests : IDisposable
             {
                 ["Strangler:OverrideFile"] = overrideFile,
                 ["Strangler:JavaCluster"] = "http://java:8080/",
-                ["Strangler:DotNetCluster"] = "http://dotnet:5082/",
+                ["Strangler:DotNetCluster"] = "http://dotnet:5000/",
                 ["Strangler:DotNetEnabled"] = "true",
                 ["Strangler:Modules:/auth"] = "DotNet"
             })
