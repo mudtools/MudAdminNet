@@ -150,6 +150,9 @@ public sealed class PublishFlowDefinitionCommandHandler(
         var definition = await repository.GetAsync(command.Id, ct)
                          ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
 
+        // 经典画布已移除：发布同样过结构校验（模型归一/拒绝），避免历史 CLASSICS 定义被原样发布回写
+        FlowDefinitionRules.Structure(definition, nodes, skips);
+
         // 同编码的其他已发布版本：被实例使用过 → 已失效(9)；未使用 → 回退未发布(0)
         var siblings = await repository.GetByFlowCodeAsync(definition.FlowCode, ct);
         var otherIds = siblings
@@ -274,12 +277,9 @@ public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository r
             Ext = source.Ext,
             DefConfig = source.DefConfig
         };
-        await repository.AddAsync(definition, ct);
-
         var nodes = (await repository.GetNodesAsync(source.Id, ct)).Select(node => new FlowNode
         {
             NodeType = node.NodeType,
-            DefinitionId = definition.Id,
             NodeCode = node.NodeCode,
             NodeName = node.NodeName,
             PermissionFlag = node.PermissionFlag,
@@ -299,7 +299,6 @@ public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository r
 
         var skips = (await repository.GetSkipsAsync(source.Id, ct)).Select(skip => new FlowSkip
         {
-            DefinitionId = definition.Id,
             NowNodeCode = skip.NowNodeCode,
             NowNodeType = skip.NowNodeType,
             NextNodeCode = skip.NextNodeCode,
@@ -309,6 +308,21 @@ public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository r
             SkipCondition = skip.SkipCondition,
             Coordinate = skip.Coordinate
         }).ToList();
+
+        // 经典画布已移除：复制出的新版本按 MIMIC 落库，落库前先过结构校验，
+        // 历史 CLASSICS 的任意拓扑不满足约束时直接拒绝，避免复制出前端打不开的定义
+        FlowDefinitionRules.Structure(definition, nodes, skips);
+
+        await repository.AddAsync(definition, ct);
+
+        foreach (var node in nodes)
+        {
+            node.DefinitionId = definition.Id;
+        }
+        foreach (var skip in skips)
+        {
+            skip.DefinitionId = definition.Id;
+        }
 
         await repository.AddNodesAsync(nodes, ct);
         await repository.AddSkipsAsync(skips, ct);

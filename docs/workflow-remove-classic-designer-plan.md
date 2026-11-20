@@ -37,7 +37,7 @@
 
 | # | 文件 | 改动 |
 |---|---|---|
-| 1 | `Domain/WorkflowConstants.cs` | 新增 `DESIGNER_MODEL_MIMIC = "MIMIC"`；`WorkflowMessages` 新增 `DESIGNER_MODEL_UNSUPPORTED = "仅支持仿钉钉设计器(MIMIC)，经典画布已移除"` |
+| 1 | `Domain/WorkflowConstants.cs` | 新增 `DESIGNER_MODEL_MIMIC = "MIMIC"`；`WorkflowMessages` 新增 `DESIGNER_MODEL_UNSUPPORTED = "仅支持仿钉钉设计器（MIMIC），经典画布（CLASSICS）已移除"` |
 | 2 | `Domain/FlowDefinition.cs` | 缺省值 → `WorkflowConstants.DESIGNER_MODEL_MIMIC`；注释改为"仅 MIMIC" |
 | 3 | `Application/FlowDefinitionCommands.cs` | 新增/修改均写 `MIMIC`（忽略入参里的模型值，由校验器显式拒绝非 MIMIC） |
 | 4 | `Application/FlowDefinitionJson.cs` | `ToEntities` 缺省/归一 `MIMIC` |
@@ -111,3 +111,17 @@
 | 附带修复 | `designer-capability-dialog.vue` 多根节点导致 `pnpm build` 失败（`check-transition` 插件，先于本次改动即存在），已包为单根容器 |
 
 **实测门禁**：后端 `dotnet build` 0 error；ArchTests 38、ContractTests 36、Modules.Workflow 278、UnitTests 412、Modules.Demo 22、离线集成 131、端到端 8 全绿；前端 `vue-tsc` 0 error、ESLint（workflow 范围）0 problem、vitest 13 文件 80 例通过、`pnpm build` 通过。
+
+## 8. 验收复核与修复（2026-11-20）
+
+全链路复核发现并修复以下问题：
+
+| # | 问题 | 修复 |
+|---|---|---|
+| 1 | 发布路径未调用 `FlowDefinitionRules.Structure`：历史 CLASSICS 定义可原样发布并把 `CLASSICS` 再次写库，P0-7「覆盖四条路径」未生效 | `PublishFlowDefinitionCommandHandler` 在状态更新前补 `Structure` 校验（模型归一/拒绝 + 结构合法性） |
+| 2 | 复制路径未做结构校验：历史 CLASSICS 的任意拓扑会被静默复制成标着 MIMIC、前端打不开的新版本 | `CopyFlowDefinitionCommandHandler` 改为先加载节点/跳转 → `Structure` 校验通过后再落库；线性拓扑恰好满足约束时复制成功并归一 MIMIC |
+| 3 | `design.vue` 的 `previewMode` 含冗余分支（`isPublish === 1` 被后续条件蕴含），`mode=preview` 路由参数与发布态判定重复 | 简化为按 `isPublish` 判定；删除 `previewRequested` 与列表页 `handleDesign` 的 `mode=preview` 传参 |
+
+新增测试 3 例（`FlowEngineSqliteTests`）：发布 CLASSICS 定义拒绝、复制 CLASSICS 任意拓扑拒绝且不落库、复制 CLASSICS 线性拓扑新版本归一 MIMIC。
+
+**复核门禁**：后端 `dotnet build` 0 error；ArchTests 39、ContractTests 36、Modules.Workflow 282、UnitTests 418、Modules.Demo 22、离线集成 131、端到端 8 全绿；前端 `vue-tsc` 0 error、ESLint（workflow 范围）0 problem、vitest 37 文件 290 例通过、`pnpm build` 通过。

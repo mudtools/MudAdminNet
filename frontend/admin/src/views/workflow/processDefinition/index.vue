@@ -162,17 +162,13 @@ function handleMultiDelete() {
 
 const router = useRouter();
 /**
- * 流程设计/预览
+ * 流程设计/预览：已发布定义进入只读预览，未发布进入设计器（由 design.vue 按 isPublish 判定）
  * @param row row
- * @param _disabled true为预览，false为设计
  */
-function handleDesign(row: any, _disabled: boolean) {
+function handleDesign(row: any) {
   router.push({
     path: '/workflow/design/index',
-    query: {
-      definitionId: row.id,
-      ...(_disabled ? { mode: 'preview' } : {}),
-    },
+    query: { definitionId: row.id },
   });
 }
 
@@ -440,7 +436,7 @@ function syncCheckedRows() {
                       v-if="hasAccessByCodes(['workflow:definition:edit'])"
                       size="small"
                       type="link"
-                      @click="handleDesign(row, !!row.isPublish)"
+                      @click="handleDesign(row)"
                     >
                       {{ row.isPublish ? '查看流程' : '设计流程' }}
                     </a-button>

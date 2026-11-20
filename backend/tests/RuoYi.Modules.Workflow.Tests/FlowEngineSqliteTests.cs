@@ -404,6 +404,56 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 171, DefinitionId = 8, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
             new() { Id = 172, DefinitionId = 8, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
         }).ExecuteAffrows();
+
+        // 历史经典画布定义（未发布）：开始节点两条 PASS 跳转，不满足 MIMIC 结构约束，
+        // 用于锁定发布/复制路径对 CLASSICS 的拒绝（模型收口见 FlowDefinitionRules.Structure）
+        raw.Insert(new FlowDefinition
+        {
+            Id = 9,
+            FlowCode = "demo_classics",
+            FlowName = "历史经典画布流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new() { Id = 180, DefinitionId = 9, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 181, DefinitionId = 9, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
+            new() { Id = 182, DefinitionId = 9, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 185, DefinitionId = 9, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 186, DefinitionId = 9, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 187, DefinitionId = 9, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
+
+        // 历史经典画布定义（线性拓扑恰好满足 MIMIC 约束）：复制出的新版本应归一为 MIMIC
+        raw.Insert(new FlowDefinition
+        {
+            Id = 10,
+            FlowCode = "demo_classics_linear",
+            FlowName = "历史经典线性流程",
+            ModelValue = "CLASSICS",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            CreateBy = Initiator
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new() { Id = 190, DefinitionId = 10, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 191, DefinitionId = 10, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
+            new() { Id = 192, DefinitionId = 10, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 195, DefinitionId = 10, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 196, DefinitionId = 10, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+        }).ExecuteAffrows();
     }
 
     [Fact]
@@ -780,6 +830,49 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .Single(node => node.NodeCode == "timer");
         Assert.Equal(WorkflowEventType.TIMER_CATCH, copiedTimer.EventType);
         Assert.Contains("eventTriggerType", copiedTimer.Ext);
+        Assert.Equal(WorkflowPublishStatus.UNPUBLISHED, copy.IsPublish);
+    }
+
+    [Fact]
+    public async Task 发布_历史经典画布定义应拒绝()
+    {
+        using var scope = _provider!.CreateScope();
+        var publish = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
+
+        var ex = await Assert.ThrowsAsync<DomainException>(
+            async () => await publish.Handle(new PublishFlowDefinitionCommand(9), default));
+        Assert.Contains("经典画布", ex.Message);
+    }
+
+    [Fact]
+    public async Task 复制_历史经典画布任意拓扑应拒绝且不落库()
+    {
+        using var scope = _provider!.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
+        var copyHandler = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+
+        await Assert.ThrowsAsync<DomainException>(
+            async () => await copyHandler.Handle(new CopyFlowDefinitionCommand(9), default));
+
+        // 结构校验先于落库：拒绝后不得产生新版本
+        Assert.Single(await repository.GetByFlowCodeAsync("demo_classics", default));
+    }
+
+    [Fact]
+    public async Task 复制_历史经典画布线性拓扑新版本归一为MIMIC()
+    {
+        using var scope = _provider!.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowDefinitionRepository>();
+        var copyHandler = scope.ServiceProvider
+            .GetRequiredService<Mediator.ICommandHandler<CopyFlowDefinitionCommand, bool>>();
+
+        Assert.True(await copyHandler.Handle(new CopyFlowDefinitionCommand(10), default));
+
+        var definitions = await repository.GetByFlowCodeAsync("demo_classics_linear", default);
+        var copy = definitions.Single(definition => definition.Id != 10);
+        Assert.Equal(WorkflowConstants.DESIGNER_MODEL_MIMIC, copy.ModelValue);
         Assert.Equal(WorkflowPublishStatus.UNPUBLISHED, copy.IsPublish);
     }
 

@@ -32,7 +32,6 @@ const router = useRouter();
 const { closeCurrentTab } = useTabs();
 
 const definitionId = (route.query.definitionId as string) || null;
-const previewRequested = route.query.mode === 'preview';
 
 const loading = ref(true);
 const loadError = ref('');
@@ -51,9 +50,8 @@ const newForm = reactive({
 const previewMode = computed(
   () =>
     Boolean(definitionId) &&
-    (previewRequested ||
-      def.value?.isPublish === 1 ||
-      (def.value?.isPublish !== undefined && def.value.isPublish !== 0)),
+    def.value?.isPublish !== undefined &&
+    def.value.isPublish !== 0,
 );
 
 const mimicPreview = computed(() => {
