@@ -40,7 +40,7 @@ public sealed class SecretGovernanceTests
 
         Assert.Contains("Jwt:IssuerSigningKey", exception.Message);
         Assert.Contains("password=letmein", exception.Message);
-        Assert.Contains("root", exception.Message);
+        Assert.Contains("FreeSql:ConnectionString", exception.Message);
         Assert.Contains("ApiDecrypt:PrivateKey", exception.Message);
         Assert.Contains("Encryption:Password", exception.Message);
         Assert.Contains("user-secrets", exception.Message);

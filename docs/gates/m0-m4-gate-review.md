@@ -118,7 +118,8 @@
 | OSS 实端点 | `S3OssStorageProvider` 两处协议缺陷修复（HTTP 载荷签名、预签名 Protocol）；`OssS3EndpointTests` 以环境变量驱动，密钥不入库 | 真实 MinIO：上传/存在/读回/预签名直链下载/删除闭环通过 |
 | 性能基线执行器 | `tools/LoadSmoke`（零依赖：登录 → N 并发 → RPS/P50/P95/P99；同一参数可指向 Java 与 .NET） | 本端 SQLite 16 并发 15s：57.4 RPS / P50 30.7ms / P95 1225ms |
 | 本地门禁脚本 | `tools/gate.ps1`（构建 + 五套门禁 + 离线集成子集；CI 直接调用；`-UseMafNuGet` 适配无 MAF 源码环境） | 本次全绿：37 / 36 / 387 / 22 / 263 / 132 |
-| 密钥治理 | `RuoYi.Infrastructure/Security/SecretGovernance.cs`：非 Development 环境拒绝示例 JWT 密钥、`password=letmein`、`root` 数据库口令、1024 位 RSA 私钥与示例加密口令；Api 强制 Jwt，Worker 不强制；`Security:AllowInsecureSecrets` 仅离线演示 | 单测 6 条；生产环境实启动被拒并逐项列出 5 处违规 |
+| 密钥治理 | `RuoYi.Infrastructure/Security/SecretGovernance.cs`：非 Development 环境拒绝示例 JWT 密钥、`password=letmein`、`root`/`letmein` 数据库口令（主库与从库连接串）、1024 位 RSA 私钥与示例加密口令；Api 强制 Jwt，Worker 不强制；`Security:AllowInsecureSecrets` 仅离线演示 | 单测 6 条；生产环境实启动被拒并逐项列出 5 处违规 |
+| 读写分离 | `FreeSql:SlaveEnabled` + `SlaveConnectionString`；从库 keyed 原始实例（`autoSyncStructure=false`）；`ReadOnlyDatabase` 无事务走从库、事务中回退主库；操作日志/登录日志读模型已切换 | 单测 4 条：从库路由、事务回退、未启用复用主库、容器可解析；默认关闭，门禁零回归 |
 
 本轮门禁（`tools/gate.ps1 -UseMafNuGet`，2026-11-20）：ArchTests 37 / ContractTests 36 / UnitTests 387 /
 Modules.Demo.Tests 22 / Modules.Workflow.Tests 263 / 离线 IntegrationTests 子集 132，全部通过。
