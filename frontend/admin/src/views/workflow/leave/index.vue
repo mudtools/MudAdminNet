@@ -7,6 +7,7 @@ import { ref, useTemplateRef } from 'vue';
 
 import { cancelProcessApply } from '@/api/workflow/instance';
 import { Page, useVbenDrawer, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -24,6 +25,12 @@ import leaveDrawer from './leave-drawer.vue';
 import LeaveSearchForm from './leave-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof LeaveSearchForm>>();
+
+/**
+ * 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应）：
+ * 撤销走实例撤销端点（workflow:instance:cancel），删除走请假删除端点。
+ */
+const { hasAccessByCodes } = useAccess();
 
 const tableLoading = ref(false);
 
@@ -264,7 +271,13 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.edit') }}
               </a-button>
+              <!--
+                Popconfirm 整体按权限码显隐：v-access 落在 trigger 子元素上会 el.remove()，
+                留下一个没有 trigger 的空 Popconfirm。
+                撤销调 cancelProcessApply（workflow:instance:cancel），不是 workflow:leave:edit。
+              -->
               <Popconfirm
+                v-if="hasAccessByCodes(['workflow:instance:cancel'])"
                 placement="left"
                 title="确认撤销？"
                 :disabled="!['waiting'].includes(row.status)"
@@ -275,13 +288,13 @@ function syncCheckedRows() {
                   size="small"
                   type="link"
                   :disabled="!['waiting'].includes(row.status)"
-                  v-access:code="['workflow:leave:edit']"
                   @click.stop=""
                 >
                   撤销
                 </a-button>
               </Popconfirm>
               <Popconfirm
+                v-if="hasAccessByCodes(['workflow:leave:remove'])"
                 placement="left"
                 title="确认删除？"
                 :disabled="!['draft', 'cancel', 'back'].includes(row.status)"
@@ -293,7 +306,6 @@ function syncCheckedRows() {
                   type="link"
                   :disabled="!['draft', 'cancel', 'back'].includes(row.status)"
                   danger
-                  v-access:code="['workflow:leave:remove']"
                   @click.stop=""
                 >
                   {{ $t('pages.common.delete') }}

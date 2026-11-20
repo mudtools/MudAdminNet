@@ -69,7 +69,7 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 
 | 权限码 | 来源 | 处置 |
 |---|---|---|
-| `workflow:event:message` | 事件投递端点原本**无权限码**（任何登录用户可投递事件启动/推进流程），W-15 收紧 | `InstallSeedData` 已补按钮行 |
+| `workflow:event:message` | 事件投递端点原本**无权限码**（任何登录用户可投递事件启动/推进流程），W-15 收紧 | `WorkflowInstallSeedContributor` 已补按钮行（挂在「事件等待」菜单下） |
 | `workflow:event:scan` | 定时扫描原借用 `workflow:instance:list`，W-15 改为专属码 | 同上 |
 
 **权限码归属迁移（3 处，不新增码）**
@@ -79,8 +79,20 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 | `FlowTaskController.PageByAllTaskWait` / `PageByAllTaskFinish` | `workflow:task:list` | `workflow:task:all`（**新增码**） | 与个人待办隔离，避免普通员工翻看全公司审批（W-10） |
 | `FlowTaskController.PageByTaskWait` / `PageByTaskFinish` / `PageByTaskCopy` | `<authenticated>`（无码） | `workflow:task:list` | 与菜单 `perms` 对齐（菜单可见 ⇒ 接口可调用），并避免该码从基线消失（ADR-18） |
 
-**已存在的码但此前缺种子（本轮补齐，非新增）**：`workflow:eventWait:list/query/trigger` —— 控制器与基线早已声明，但 `InstallSeedData` 无按钮行，导致普通角色无法被授予（端点永远 403）。现已补菜单 `…513` + 2 个按钮，并新增 `SeedPermissionCoverageTests` 双向门禁防复发。
+**已存在的码但此前缺种子（本轮补齐，非新增）**：`workflow:eventWait:list/query/trigger` —— 控制器与基线早已声明，但种子无按钮行，导致普通角色无法被授予（端点永远 403）。现已补菜单 `…11661`（事件等待）+ 4 个按钮（查询/手动触发/消息投递/定时扫描），并新增 `SeedPermissionCoverageTests` 双向门禁防复发。
 
-**基线 diff 审查口径**：见方案 §6.2（五类）。
+**v3.0 复验的权限归属收紧（5 处，不新增码）**
 
-**已修正的种子缺陷（W-17）**：`workflow:definition:active:active`、`workflow:instance:currentList:currentList`、`monitor:cache:remove:remove` 三处双后缀（`Add()` 的 `module` 参数误把动作也写进去），等价于这三个权限码从未被真正种下；现分别修正为 `workflow:definition:active`、`workflow:instance:currentList`、`monitor:cache:remove`。
+| 端点 | 原权限码 | 现权限码 | 原因 |
+|---|---|---|---|
+| `FlowTaskController.GetTask` | `<authenticated>` | `workflow:task:list` | 任务详情含节点/表单/办理人元数据，读任务必须有任务读权限（handler 内仍有归属校验） |
+| `FlowTaskController.CurrentTaskAllUser` | `<authenticated>` | `workflow:task:list` | 办理人 id/昵称属任务数据 |
+| `FlowTaskController.GetNextNodeList` | `<authenticated>` | `workflow:task:list` | 按 taskId 推导后续节点 |
+| `FlowTaskController.GetBackTaskNode` | `<authenticated>` | `workflow:task:list` | 按 taskId 推导可退回节点 |
+| `FlowEventController.List`（`GET /workflow/event/wait/list`） | `workflow:instance:list` | `workflow:eventWait:list` | 与 `GET /workflow/eventWait/list` 同源数据，统一权限码 |
+
+> 「仅本人」演示角色的自助范围新增 `workflow:instance:cancel`（申请人撤销自己的申请）；引擎 `CancelAsync` 已校验 `CreateBy` 归属，授权不放宽数据范围。
+
+**基线 diff 审查口径**：见方案 §6.2（v3.0 起为六类）。
+
+**已修正的种子缺陷（W-17）**：`workflow:definition:active:active`、`workflow:instance:currentList:currentList`、`monitor:cache:remove:remove` 三处双后缀（旧种子辅助方法按 `"{module}:{action}"` 拼接，调用处把动作也写进了 module），等价于这三个权限码从未被真正种下；现分别修正为 `workflow:definition:active`、`workflow:instance:currentList`、`monitor:cache:remove`。当前种子改为 `MenuSeed.Perms` 显式写全串，结构上不再可能产生双后缀。

@@ -1,15 +1,23 @@
 # 工作流模块链路修复与功能完善方案
 
-- 版本：**v2.0（2026-11-20，四维评审 + S1~S3 全部落地 + 事实性错误修订）**
+- 版本：**v3.0（2026-11-20，复验补修 13 项缺陷 + 门禁重跑）**
 - 变更记录：
   - v1.0：基于《工作流模块功能梳理与验收报告》产出 14 个链路修复任务（S1/S2/S3）。
   - v1.1：并入《在线表单设计模块技术评估》结论，新增 §9 在线表单专项（S4）；W-12 改为"止损收口 + 指向 §9"；新增附录 C/D。
-  - **v2.0（本版）**：
+  - **v2.0**：
     1. **新增 §2 四维评审**（产品/架构/程序员/QA），逐条核校 v1.1 的事实描述，修正 9 处错误（含 1 处会导致修复无效、1 处会导致跳转 404、1 处设计分支为死代码）。
     2. **新增 3 个任务**：W-15（事件投递端点越权）、W-16（种子/权限码一致性门禁）、W-17（种子双后缀缺陷）。任务总数 14 → **17（S1~S3）/ 25（含 S4）**。
     3. **S1~S3 全部落地**，逐任务回填「落地实现 + 验收结果」；附录 C 全部勾选。
     4. **S4 未启动**：POC 闸门（§10.2）未执行，按方案自身规则不进入 FB-02~FB-08；F-07 仍待业务立项。
     5. 门禁矩阵与基线 diff 口径按实测更新（diff 由 3 类扩为 5 类）。
+  - **v3.0（本版）**：S1~S3 交付后复验（代码级 + 全门禁重跑），修复 13 项遗留缺陷，逐项见 §11：
+    1. **功能失效 4 项**：经典设计器「已配置事件」提示条键名不匹配（永久不显示）；「我的已办」撤回后列表不刷新；`spel`/`category`/`leave` 的 `v-access` 落在 `Popconfirm` 子元素上（留下空触发器）；实例列表 `VxeGrid` 的 `id` 与流程定义页重复。
+    2. **权限口径 3 项**：`getTask`/`currentTaskAllUser`/`getNextNodeList`/`getBackTaskNode` 仅需登录；`GET /workflow/event/wait/list` 借用 `workflow:instance:list`；前端撤回/催办/改派/撤销/删除按钮缺权限码门禁。
+    3. **读模型 2 项**：`FormPath` 回退用 `??`（空串不回退）；已办/抄送投影未做定义级回退。
+    4. **测试基础设施 1 项**：`WorkflowE2EHostFactory` 未注入 `Redis:Configuration`，干净机器上 7 例全红（v2.0 的"7/7"依赖外部环境变量）。
+    5. **事件运维 2 项**：`MESSAGE_START` 行无法手动触发（后端支持）；运维页默认被 `timerOnly=true` 过滤掉消息类等待行。
+    6. **文档漂移 1 项**：删除已不存在的 `db/seeds/*.sql` 引用、未落地的 `ActionName` 描述，门禁数字按实测回填。
+    7. **S4 仍未启动**，§10 结论不变。
 - 依据：《工作流模块功能梳理与验收报告》（2026-11-20）、《在线表单设计模块技术评估》（2026-11-20 实测）、本版 §2 的代码级复核（2026-11-20）。
 - 上游承接：`workflow-remediation-plan.md`（后端正确性，已收口 v2.0）、`workflow-frontend-migration-plan.md`（设计器原生化，已收口 v2.0）。
 - 定位：`dotnet10-milestone-plan.md` **M5（工作流切流）** 的前端链路收口；后端引擎正确性不再作为本方案内容。
@@ -29,9 +37,9 @@
 | **S3 收尾** | W-12 表单引擎止损收口、W-13 前端卫生、W-14 能力边界提示面板 | ✅ 完成 | `pnpm lint`/`typecheck` + 代码审查 |
 | **S4 在线表单**（可选） | FB-01 ~ FB-08 | ⛔ **未启动**（POC 闸门未执行，见 §10） | — |
 
-**S1~S3 实测门禁结果**（详见 §7.2）：后端 `dotnet build` 0 error；ArchTests 38 ✅、ContractTests 36 ✅、UnitTests 402 ✅、Modules.Demo 22 ✅、Modules.Workflow 272 ✅、离线集成子集 138 ✅、**端到端（SQLite + 本机 Redis）7 ✅**；前端 `vue-tsc` 0 error、ESLint 0 problem（workflow 范围）、vitest 14 文件 86 例 ✅。
+**S1~S3 实测门禁结果（v3.0 复验后重跑，详见 §7.2）**：后端 `dotnet build` 0 error；ArchTests 38 ✅、ContractTests 36 ✅、UnitTests 412 ✅、Modules.Demo 22 ✅、Modules.Workflow 275 ✅、离线集成子集 131 ✅、**端到端（SQLite + 本机 Redis）8 ✅**；前端 `vue-tsc` 0 error、ESLint 0 problem（workflow 范围）、vitest 14 文件 89 例 ✅。
 
-**端到端结论**（§7.5）：W-01/W-05/W-07/W-09/W-10/W-15 在真实 HTTP 管道 + SQLite + 真实 Redis 下全部按预期工作，**未发现功能性缺陷**；同时修复了 2 项测试基础设施缺陷（`DiSmokeTests` 环境依赖、集合并行下 FreeSql 静态映射被清空）。
+**端到端结论**（§7.5）：W-01/W-05/W-07/W-09/W-10/W-15 在真实 HTTP 管道 + SQLite + 真实 Redis 下全部按预期工作；v3.0 复验补修了 13 项遗留缺陷（§11），其中含 1 项端到端用例本身的环境依赖缺陷（`WorkflowE2EHostFactory` 未注入 Redis 连接串）。
 
 ### 0.2 关键判断（v2.0 修订后仍是四条）
 
@@ -62,6 +70,7 @@
 |---|---|
 | 了解评审结论 | §2 四维评审 → §0.3 修订摘要 |
 | 复核已落地的改动 | §4/§5 逐任务「落地实现」→ 附录 A 文件索引 |
+| 复验补修的 13 项 | §11 缺陷清单（含证据与验证方式） |
 | 动契约/权限码 | §2.6 落位表 → §6.2 基线重生成（5 类 diff 审查口径） |
 | 验收 | §7.1 门禁矩阵 → §7.2 实测结果 → §7.4 待人工走查项 |
 | 做在线表单 | §10 全章（**先过 POC 闸门**） |
@@ -267,7 +276,7 @@
 1. `leave/data.tsx` 删除 `leaveFlowOptions`，改为导出 `LEAVE_FLOW_CODE = 'demo_leave'` 常量（含"业务页与流程定义是编译期绑定"的注释）。
 2. `leave/leave-drawer.vue` 删除流程下拉，改为只读「绑定流程」展示；移除 `userList`/`businessTitle` 硬编码（标题取请假单自身起止日）。
 3. 后端 `TestLeaveCommands.cs` 新增 `SubmitTestLeaveCommandHandler.DefaultFlowCode = "demo_leave"` 并替换 `"leave1"`。
-4. seed `workflow_demo_leave_mysql.sql` 的 `flow_code` 本就是 `demo_leave`，仅补 `form_path`（见 W-05）。
+4. 演示流程由 `WorkflowInstallSeedContributor` 代码种子写入（`DemoFlowCode = "demo_leave"`），本次只补定义级 `form_path`（见 W-05）；仓库已无种子 SQL。
 
 **验收**：人工 §7.4-1（空白库 → 请假单提交并起流程 → 经理待办）。
 
@@ -310,7 +319,7 @@
 
 **落地实现**：
 1. `register.ts` 键改为 **`/workflow/leave`**（真实路由，见 §0.3 #4），并注释说明取值规则。
-2. seed `demo_leave` 的 `form_path` 改为 `/workflow/leave`。
+2. 代码种子 `WorkflowInstallSeedContributor` 的 `demo_leave` 定义 `FormPath` 改为 `/workflow/leave`。
 3. 删除 `leave/leaveEdit.vue`（无路由中转页）与 `leave/leave-form.vue`（0 引用）。
 4. `components/approval-details.vue` 重写：`formCustom==='Y'` 不查组件映射（避免把数字表单 id 当路由）；未命中时渲染明确空态文案（区分"未绑定""未注册""在线表单未启用"三种原因）。
 5. **顺带修 `FlowTaskVo.FormCustom`/`FormPath` 回退**：`FlowTaskQueryHandlers` 两处投影（列表 + `LoadAsync`）都改为 `string.IsNullOrEmpty(t.FormCustom) ? d.FormCustom : t.FormCustom` 与 `t.FormPath ?? d.FormPath`。
@@ -428,7 +437,7 @@
 
 **S1~S3 无 DDL**。`FlowInstanceVo.CurrentTaskIds` 是查询期计算字段；W-01/W-10/W-15 不涉及持久化变更；`flow_event_wait` 现有列已满足 W-09 展示需求。
 
-### 6.2 基线重生成（实测 diff 为 5 类）
+### 6.2 基线变更（v2.0 为 5 类，v3.0 增 1 类）
 
 ```powershell
 # 仅在确认 diff 符合预期后执行；生成结果必须人工逐行审查再提交
@@ -437,32 +446,34 @@ dotnet test backend/tests/RuoYi.ContractTests
 Remove-Item Env:RUOYI_CONTRACT_UPDATE
 ```
 
-**`permissions.baseline.json` 的允许 diff（5 类）**：
+**`permissions.baseline.json` 的允许 diff**：
 
 1. `FlowTaskController.PageByAllTaskWait` / `PageByAllTaskFinish`：`workflow:task:list` → `workflow:task:all`；
 2. `FlowTaskController.PageByTaskWait` / `PageByTaskFinish` / `PageByTaskCopy`：`<authenticated>` → `workflow:task:list`；
 3. `FlowEventController.Message`：`<authenticated>` → `workflow:event:message`；`ScanTimers`：`workflow:instance:list` → `workflow:event:scan`；
 4. `codes` 新增 `workflow:event:message`、`workflow:event:scan`、`workflow:task:all`（`workflow:task:list` 保留）；
-5. OpenAPI schema → `FlowInstanceVo` 新增 `currentTaskIds`。
+5. OpenAPI schema → `FlowInstanceVo` 新增 `currentTaskIds`；
+6. **（v3.0）**`FlowTaskController.GetTask` / `CurrentTaskAllUser` / `GetNextNodeList` / `GetBackTaskNode`：`<authenticated>` → `workflow:task:list`；`FlowEventController.List`：`workflow:instance:list` → `workflow:eventWait:list`。仅改权限归属，`codes` 无新增。
+
+> v3.0 的 6 类 diff 均用手工精确编辑完成（未跑 `RUOYI_CONTRACT_UPDATE=1`），避免生成器把既有 `/mcp` 漂移混进提交；`RuoYi.ContractTests` 36 例通过即证明基线与代码一致。
 
 > ⚠️ 生成器会把此前漏提交的 `/mcp`（`GET/DELETE /mcp`）一并写入；这两条与本次改动无关，已在提交前手工剔除，保持 diff 可审。下次重生成仍会出现，属既有基线滞后，建议单独提交一次。
 
 ### 6.3 种子与存量库
 
-| 变更 | 空白库 | 存量库（若已装） |
-|---|---|---|
-| 演示定义 `form_path` | seed 直接正确 | `UPDATE flow_definition SET form_path='/workflow/leave' WHERE flow_code='demo_leave';` |
-| 新增菜单「事件等待」（`…11661`） | 自动创建 | 依赖 `WorkflowInstallSeedContributor` 声明 + 模块种子同步（`Seeds:AutoSync` 缺补） |
-| 权限码 `workflow:task:all` / `workflow:event:message` / `workflow:event:scan` / `workflow:eventWait:query|trigger` | 自动创建按钮行 | 同上；**普通角色需在角色管理手动授权**，超管自动放行 |
-| 「全部待办」/「我发起的」perms 变更 | 直接生效 | `UPDATE sys_menu SET perms='workflow:task:all' WHERE menu_id=…11631;`、`UPDATE sys_menu SET perms='workflow:instance:currentList' WHERE menu_id=…11629;` |
-| 三处双后缀缺陷 | 已修正 | `DELETE FROM sys_menu WHERE perms IN ('workflow:definition:active:active','workflow:instance:currentList:currentList','monitor:cache:remove:remove');`（重装/补种后新行即为正确码） |
+**项目未发布，不保留存量库迁移脚本。** 菜单/按钮/权限码全部以 `WorkflowInstallSeedContributor` 的 C# 声明为唯一来源，落库由 `InstallSeedWriter` 完成：
 
-### 6.4 对既有用户的影响（需写入发布说明）
+- 空白库：安装即得到正确菜单、按钮、权限码与演示定义 `form_path='/workflow/leave'`。
+- 已装过的开发/联调库：重装或 `Seeds:AutoSync` 缺补即可；不要手工 `UPDATE sys_menu`。
+- 角色授权：模块声明的 `SelfServiceMenuIds` 自动授予「仅本人」演示角色（含 `workflow:instance:cancel`，用于申请人撤销自己的申请）；其他角色在角色管理按需授予。
 
-1. 「全部待办」对普通角色**默认不可见** —— 安全收紧，需提前通知相关角色管理员。
-2. 审批页的「驳回/终止/抄送/附件」对**未配置节点扩展**的流程**默认出现** —— 属预期恢复，不再需要逐节点配置。
-3. 既有事件类流程定义如曾被设计器保存过，事件配置可能已丢失，需按 §6.3 核对并从配置源重新导入。
-4. 「我的文档」菜单权限码改为 `workflow:instance:currentList` —— 只授了 `workflow:task:list` 的角色会失去该菜单，需补授。
+### 6.4 对既有数据的影响
+
+项目未发布，无存量数据兼容问题；联调环境重置库即可。仅以下语义变化需在联调说明中告知：
+
+1. 「全部待办」需要独立的 `workflow:task:all`，普通员工角色默认不可见。
+2. 审批页的「驳回/终止/抄送/附件」对**未配置节点扩展**的流程默认出现（W-01 兜底），不再需要逐节点配置。
+3. 撤回/催办/改派/流程干预按 `workflow:task:edit` 显隐，撤销申请按 `workflow:instance:cancel` 显隐 —— 无权限角色不再"点得到但 403"。
 
 ---
 
@@ -478,27 +489,27 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | 模块 | `dotnet test tests/RuoYi.Modules.Workflow.Tests` | 全部（含 W-16 门禁） |
 | 单元 | `dotnet test tests/RuoYi.UnitTests` | 全部 |
 | 模块样板 | `dotnet test tests/RuoYi.Modules.Demo.Tests` | 全部 |
-| 离线集成 | `gate.ps1` 的离线子集 | 全部 |
+| 离线集成 | `backend/gate.ps1` 的离线子集（见 `AGENTS.md` 的 `--filter`） | 全部 |
 | 前端类型 | `pnpm typecheck`（或 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit`） | 全部 |
 | 前端规范 | `pnpm lint` | 全部 |
 | 前端单测 | `pnpm vitest run src/views/workflow src/api/workflow` | S2/S3 |
 | 权限对账 | `backend/tools/permission-diff.ps1 -Strict` | 需 Java 源端仓库在本地；**-Strict 只对"Java 有、.NET 缺"报红，本端新增码允许** —— v1.1 §2.4-1 的担忧不成立 |
 
-### 7.2 实测结果（2026-11-20）
+### 7.2 实测结果（2026-11-20，v3.0 复验重跑）
 
 | 门禁 | 结果 |
 |---|---|
-| `dotnet build RuoYi.Net.slnx` | **0 error**（503 条既有 warning，`TreatWarningsAsErrors=false`） |
+| `dotnet build RuoYi.Net.slnx` | **0 error**（1033 条既有 warning，`TreatWarningsAsErrors=false`） |
 | `RuoYi.ArchTests` | **38 / 38 ✅** |
-| `RuoYi.ContractTests` | **36 / 36 ✅**（基线已重生成并人工审查） |
-| `RuoYi.UnitTests` | **402 / 402 ✅** |
+| `RuoYi.ContractTests` | **36 / 36 ✅**（基线按 §6.2 六类 diff 人工精确编辑） |
+| `RuoYi.UnitTests` | **412 / 412 ✅** |
 | `RuoYi.Modules.Demo.Tests` | **22 / 22 ✅** |
-| `RuoYi.Modules.Workflow.Tests` | **272 / 272 ✅**（原 264 + W-01/W-05/W-07 六例 + W-16 门禁二例） |
-| 离线集成子集（13 个管线类 + DiSmoke） | **138 / 138 ✅**（首轮 134/138：`DiSmokeTests` 4 例因 `FreeSql` 配置留空恒红，已于 §7.5-A1 修复） |
-| **端到端（SQLite + 本机 Redis）** | **7 / 7 ✅** `WorkflowEndToEndTests`（§7.5）：真实组合根 + TestServer + SQLite 临时库 + `127.0.0.1:6379` 真实会话/防重 |
+| `RuoYi.Modules.Workflow.Tests` | **275 / 275 ✅**（含 W-01/W-05/W-07 六例 + W-16 门禁二例） |
+| 离线集成子集（13 个管线类 + DiSmoke） | **131 / 131 ✅** |
+| **端到端（SQLite + 本机 Redis）** | **8 / 8 ✅** `WorkflowEndToEndTests`（§7.5）：真实组合根 + TestServer + SQLite 临时库 + `127.0.0.1:6379` 真实会话/防重；v3.0 新增 E2E-08 |
 | `vue-tsc --noEmit`（admin） | **0 error** |
 | ESLint（`src/views/workflow/**`、`src/api/workflow/**`） | **0 problem** |
-| vitest（workflow 范围） | **14 文件 / 86 例 ✅** |
+| vitest（workflow 范围） | **14 文件 / 89 例 ✅**（v3.0 新增 3 例事件提示文案） |
 | `permission-diff.ps1 -Strict` | 未执行（本机无 Java 源端仓库）；新增码均为本端增量，脚本对新增不报红 |
 
 ### 7.3 前端交互契约（易错点固化）
@@ -514,7 +525,7 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | 1 | 空白库装库 → 请假单「提交并起流程」 | 生成 `demo_leave` 实例；经理收到站内信与待办 | 后端链路 **✅ E2E-01**（不含安装向导）；前端渲染待联调 |
 | 2 | 经理打开待办 | 显示请假字段；通过/驳回/终止/抄送可用；加签/转办不可见 | 接口 **✅ E2E-01**；前端渲染待联调 |
 | 3 | 经理驳回 → 申请人重新提交 → 经理通过 | 实例 `finish`；时间线完整 | 单测覆盖（`Remediation` 驳回链）；端到端待联调 |
-| 4 | 经理在「已办」撤回 | 任务回到经理待办；下一节点已办理时撤回失败并给后端文案 | 单测覆盖（`WorkflowTaskMaintenance`）；端到端待联调 |
+| 4 | 经理在「已办」撤回 | 任务回到经理待办，列表自动刷新；下一节点已办理时撤回失败并给后端文案 | 单测覆盖（`WorkflowTaskMaintenance`）；列表刷新已修（§11-D2），端到端待联调 |
 | 5 | 申请人在「我发起的」催办 | toast「已通知 N 人」；经理收到站内信 | **✅ E2E-02**（含 `sys_message` 落库断言） |
 | 6 | MIMIC 新建流程（不点开属性面板）→ 发布 → 发起 → 审批 | 审批页仍有驳回/终止/抄送（W-01 生效） | **✅ E2E-01**（断言 `buttonList` 四项）+ 单测 |
 | 7 | 导入含 `eventType` 的定义 → 设计器打开保存 → 查库 | `flow_node.event_type` 未丢（W-04 生效） | **✅ 前端单测 6 例**（`event-passthrough.test.ts`，无浏览器环境） |
@@ -522,6 +533,10 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | 9 | 仅 `workflow:task:list` 角色登录 | 无「全部待办」菜单；直接调接口 403 | **✅ E2E-03**（接口 403）+ 种子门禁 |
 | 10 | 仅 `workflow:definition:list` 角色打开流程定义页 | 无任何写操作按钮（不再"点得到但 403"） | 代码级（`hasAccessByCodes`）+ 待联调 |
 | 11 | 仅登录（无任何 workflow 角色）POST `/workflow/event/message/{name}` | **403**（W-15 生效） | **✅ E2E-04** |
+| 12 | 仅 `workflow:instance:list` 角色调 `getTask`/`currentTaskAllUser`/`getNextNodeList`/`getBackTaskNode` 与 `event/wait/list` | 全部 **403**（v3.0 收紧） | **✅ E2E-08** |
+| 13 | 仅 `workflow:task:list`（无 `task:edit`）打开待办详情 | 不显示通过/驳回/终止/撤回/催办/改派（不再"点得到但 403"） | 代码级（`hasAccessByCodes`），待联调 |
+| 14 | 经典设计器打开带 `eventType` 的定义 | 节点属性面板出现「本节点已配置事件：…」只读提示，保存后事件不丢 | 代码级（键名对齐 §11-D1）+ 新增 3 例文案单测 + 既有 6 例透传单测，待联调 |
+| 15 | 事件等待页出现 `MESSAGE_START` 行 | 可「手动触发」；未选事件类型时也能看到消息类等待行 | 代码级（`canTrigger`/`timerOnly`），待联调 |
 
 ### 7.5 端到端验证结论（SQLite 临时库 + 本机 Redis，2026-11-20）
 
@@ -538,23 +553,25 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | E2E-05 | **W-09**：`eventWait/list`、`eventWait/summary` 可用；无 `workflow:eventWait:list` → 403 |
 | E2E-06 | Redis 会话双重校验：无 token → `code=401`；有 token → 200；`RemoveSessionAsync` 后同一 token 立即 `code=401` |
 | E2E-07 | 防重（Redis 固定窗口）：同用户同路径同请求体 5 秒内第二次提交被拒（`不允许重复提交`） |
+| E2E-08 | **v3.0**：仅 `workflow:instance:list` 调四个任务元数据读端点与 `event/wait/list` → 全部 403；有 `workflow:task:list` 时进入业务逻辑 |
 
-**结论：本次工作流链路修复的 6 个关键点（W-01/W-05/W-07/W-09/W-10/W-15）在真实 HTTP + SQLite + Redis 环境下全部按预期工作，未发现功能性缺陷。**
+**结论：本次工作流链路修复的 6 个关键点（W-01/W-05/W-07/W-09/W-10/W-15）在真实 HTTP + SQLite + Redis 环境下全部按预期工作；v3.0 复验新增 E2E-08，锁住任务读端点的权限归属。**
 
-**验证过程中修复的测试基础设施缺陷（已在本次一并修复）**：
+**验证过程中修复的测试基础设施缺陷**：
 
 | 编号 | 缺陷 | 根因 | 修复 |
 |---|---|---|---|
-| A1 | `DiSmokeTests` 4 例在无库环境恒红（`请配置 masterConnectionString`），与其"不连库冒烟"注释矛盾 | `appsettings.json` 按"首次安装向导写入"策略刻意不预置连接串，而 `AddRuoYiInfrastructure` 解析 `IFreeSql` 必须有连接串 | 冒烟宿主改为指向 **SQLite 临时库** + `AutoSyncStructure=false` + 关闭加密 AOP；用例仍不执行任何 SQL。离线子集 134/138 → **138/138** |
+| A1 | `DiSmokeTests` 4 例在无库环境恒红（`请配置 masterConnectionString`），与其"不连库冒烟"注释矛盾 | `appsettings.json` 按"首次安装向导写入"策略刻意不预置连接串，而 `AddRuoYiInfrastructure` 解析 `IFreeSql` 必须有连接串 | 冒烟宿主改为指向 **SQLite 临时库** + `AutoSyncStructure=false` + 关闭加密 AOP；用例仍不执行任何 SQL |
 | A2 | 新增 E2E 与既有用例**并行**时随机 `no such table: flow_definition` | `EntityMappings.ConfigureEntityMappings` 是**进程级静态快照**（每次 Build 先 `Configured.Clear()` 再重填），多宿主并发构建会互相清空，导致后建宿主读到不完整映射清单 | 新增 `tests/RuoYi.IntegrationTests/xunit.runner.json`（`parallelizeTestCollections=false`）；串行后稳定全绿 |
+| A3 | **（v3.0）** 干净机器上 `WorkflowEndToEndTests` 7 例全红：`尚未配置缓存连接（Redis:Configuration）` | `WorkflowE2EHostFactory` 只注入了 `FreeSql:*`，未注入 Redis；v2.0 的"7/7"依赖本机环境变量 `Redis__Configuration` | 工厂显式 `UseSetting("Redis:Configuration", RUOYI_TEST_REDIS ?? "127.0.0.1:6379,password=letmein,defaultDatabase=0")`（与 `TranslationSqliteTests` 同口径）；复跑 8/8 |
 
-**仍存在的产品侧缺口（未修，按严重度登记，供决策）**：
+**产品侧缺口处置**：
 
-| 编号 | 级别 | 描述 | 建议 |
+| 编号 | 级别 | 描述 | 处置 |
 |---|---|---|---|
-| B1 | P3 | 「后端发起」模式 `POST /workflow/leave/submitAndFlowStart` 返回 `TestLeaveVo`（**无 taskId**），前端 `backend` 分支提交后不打开办理弹窗 → 请假单停在申请节点，用户须自行去「我的待办」办理 | 与源端行为一致（该分支标注为演示）；如需完善：`TestLeaveVo` 增 `TaskId`（或改返回 `FlowStartVo`）+ 前端复用 `frontend` 分支的弹窗逻辑，需同步重生成 OpenAPI 基线 |
-| B2 | P3 | `GET /workflow/event/wait/list`（`FlowEventController`，`workflow:instance:list`）与 `GET /workflow/eventWait/list`（`FlowEventWaitController`，`workflow:eventWait:list`）功能重叠、权限码不一致，前端只用后者 | 下线前者或改挂 `workflow:eventWait:list` |
-| B3 | P3 | `getTask` / `currentTaskAllUser` / `getNextNodeList` / `getBackTaskNode` 无 `[RequirePermission]`（仅 `[Authorize]`）；其中 `getTask` 由 handler 内 `EnsureReadAccessAsync`（管理员/发起人/当前办理人）兜住水平越权，另三个仅需登录即可读节点与办理人元数据 | 按需补 `workflow:task:list`，或显式注释"仅元数据、需登录"的取舍 |
+| B1 | P3 | 「后端发起」模式 `POST /workflow/leave/submitAndFlowStart` 返回 `TestLeaveVo`（**无 taskId**），前端 `backend` 分支提交后不打开办理弹窗 → 请假单停在申请节点，用户须自行去「我的待办」办理 | **保留现状**：与源端行为一致（演示分支）；如需完善属需求变更（`TestLeaveVo` 增 `TaskId` + OpenAPI 基线重生成） |
+| B2 | — | ~~`GET /workflow/event/wait/list` 与 `GET /workflow/eventWait/list` 权限码不一致~~ | **已修（v3.0）**：统一挂 `workflow:eventWait:list`（§11-D6） |
+| B3 | — | ~~`getTask`/`currentTaskAllUser`/`getNextNodeList`/`getBackTaskNode` 仅需登录~~ | **已修（v3.0）**：统一补 `workflow:task:list`（§11-D5） |
 
 **本轮 E2E 的覆盖边界（如实声明）**：
 1. 会话由 `ITokenService` 直接签发（与登录端点同链路：`CreateAccessTokenAsync` + `SaveSessionAsync`），**未覆盖** `/auth/login` 之前的"用户 → 角色 → 菜单 → `LoginUser.MenuPermission`"装配（属系统模块，由 `PermissionCatalogTests` 契约基线 + `SeedPermissionCoverageTests` 门禁 + 角色管理单测覆盖）。
@@ -583,7 +600,7 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | W-10 收紧后既有用户"全部待办"消失 | 使用习惯断层 | 发布说明 + 角色管理一键授予（§6.3 核对 SQL） |
 | 「全关按钮」不可表达（ADR-17） | 极端场景无法关闭全部可选按钮 | 属既定语义：至少保留一项；面板 `Desc` 已说明"未配置时按默认集生效" |
 | W-04 兜底按 `nodeCode` 匹配，改编码即"新节点" | 改编码丢事件 | 符合"删旧建新"语义；已写入能力边界面板第 8 条 |
-| 契约基线重生成误带无关改动 | 掩盖其他模块变更 | §6.2 五类 diff 口径 + 手工剔除既有 `/mcp` 漂移 |
+| 契约基线变更误带无关改动 | 掩盖其他模块变更 | §6.2 六类 diff 口径 + 优先手工精确编辑（v3.0 未跑生成器） |
 | 权限码新增与 Java 源端不一致 | `permission-diff -Strict` 报红 | 脚本只对"Java 有、.NET 缺"报红；新增码安全 |
 | 4 任务页未重构 | W-06/W-07 若按页面各写会重复 | 已统一落 `flow-actions.vue` 分支，页面只传 `type` |
 | S4 引入新依赖 | 主题/版本双重风险 | POC 闸门未过不启动（§10.2） |
@@ -703,6 +720,50 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 
 ---
 
+## 11. v3.0 复验补修记录（13 项）
+
+复验方式：按 §4/§5 的「落地实现」逐条读代码核对 → 全门禁重跑 → 逐项修复 → 再跑门禁。
+下表证据均取自修复前代码；所有修复已在本次改动内完成，无遗留 TODO。
+
+| # | 级别 | 缺陷（证据） | 修复 |
+|---|---|---|---|
+| D1 | **高（功能失效）** | 经典设计器「本节点已配置事件」提示条**永不显示**：`classic/property/between.vue` 按 `event.type/name/attachedTo` 读取，而 `classic/core/tool.ts` 写入的是 `eventType/eventName/attachedToNodeCode`，`if (!event?.type) return ''` 恒真 | 文案抽到 `property-format.ts` 的 `formatNodeEventLabel`，两套设计器共用；新增 3 例用例（含"短键名不产生文案"防回归） |
+| D2 | **高（功能失效）** | 「我的已办」撤回成功后列表不刷新：`taskFinish.vue` 的 `<ApprovalPanel type="finish">` 未绑 `@reload`，`flow-actions` 的 `emit('reload')` 断链 | 补 `@reload="reload()"` |
+| D3 | **高（功能失效）** | `v-access` 落在 `Popconfirm` 子元素上：无权限时 trigger 被 `el.remove()`，留下空 Popconfirm（`spel/index.vue`、`category/index.vue`、`leave/index.vue`）；且请假页「撤销」用的码是 `workflow:leave:edit`，实际调用 `cancelProcessApply`（`workflow:instance:cancel`） | 三处改为 `Popconfirm` 整体 `v-if="hasAccessByCodes([...])"`；请假撤销改用 `workflow:instance:cancel` |
+| D4 | **中（体验缺陷）** | 审批/撤回/催办/改派/流程干预/撤销/删除按钮无权限门禁：无 `workflow:task:edit` 的角色仍看到按钮，点击才 403；`approve`/`finish` 还会留下空白操作栏 | `flow-actions.vue` 增加 `canEditTask`/`canCancelInstance`/`canRemoveInstance`；`approval-panel.vue` 的 `showFooter` 对 `approve`/`finish` 无 `task:edit` 时直接不渲染 |
+| D5 | **高（安全）** | `getTask`/`currentTaskAllUser`/`getNextNodeList`/`getBackTaskNode` 仅 `[Authorize]`，任意登录用户可读任意任务的节点与办理人元数据 | 四个端点统一补 `[RequirePermission("workflow:task:list")]`；基线手工改 4 条 |
+| D6 | **中（权限错位）** | `GET /workflow/event/wait/list` 挂 `workflow:instance:list`，与 `GET /workflow/eventWait/list`（`workflow:eventWait:list`）同源数据不同权限 | 统一为 `workflow:eventWait:list`；基线手工改 1 条 |
+| D7 | **中（读模型不一致）** | `FormPath` 回退用 `??`，注释却写 `COALESCE(NULLIF(TRIM(...),''))`，空串不回退；已办列表与抄送列表投影完全没做定义级回退 | 两处改 `string.IsNullOrEmpty(t.FormPath) ? d.FormPath : t.FormPath`；已办（`FlowHisTaskVo`）与抄送投影同步补齐 |
+| D8 | **高（测试基础设施）** | `WorkflowE2EHostFactory` 未注入 `Redis:Configuration`：干净机器上 7 例全红（`尚未配置缓存连接`），v2.0 的"7/7"实际依赖本机环境变量 | 工厂显式注入（`RUOYI_TEST_REDIS` 可覆盖，默认 `127.0.0.1:6379,password=letmein,defaultDatabase=0`）；新增 E2E-08 锁权限归属 |
+| D9 | **中（误配）** | `processInstance/index.vue` 的 `VxeGrid` id 与 `processDefinition/index.vue` 同为 `workflow-definition-index`，两页共用列宽/排序/分页缓存 | 改为 `workflow-instance-index` |
+| D10 | **低（未生效逻辑）** | 事件等待页「手动触发」只对 `TIMER_START` 开放，而后端 `TryStartFromWaitAsync` 明确支持 `TIMER_START`/`MESSAGE_START` | `canTrigger` 放开到两种启动事件 |
+| D11 | **低（可见性）** | 运维页未传 `timerOnly`，后端默认 `true` 只返回定时类：消息类等待行（含 DEAD）默认看不到、统计卡也不含；另有空 `gridEvents` 占位 | `buildQuery` 显式 `timerOnly: false`；删除空 `gridEvents`（含 `v-on` 与类型导入） |
+| D12 | **低（种子层级）** | `workflow:event:message`/`workflow:event:scan` 两个按钮挂在**一级目录** `WorkflowDirId` 下，order 1/2 与同级菜单冲突 | 挂到「事件等待」菜单（`…11661`）下，order 3/4 |
+| D13 | **低（文档漂移）** | 文档引用已删除的 `db/seeds/workflow_demo_leave_mysql.sql`、未落地的 `ActionName`、把 `Workflow.Tests` 的 `DiSmokeTests` 说成 SQLite 化；前端两处注释仍指向该 SQL | 本版一并更正（§0/§6/§7/附录 A/C） |
+
+**修复后的门禁**（`backend/` 下执行；前端在 `frontend/admin/`）：
+
+| 门禁 | 结果 |
+|---|---|
+| `dotnet build RuoYi.Net.slnx` | 0 error |
+| `dotnet test tests/RuoYi.ArchTests` | 38 ✅ |
+| `dotnet test tests/RuoYi.ContractTests` | 36 ✅（六类 diff 人工核对） |
+| `dotnet test tests/RuoYi.Modules.Workflow.Tests` | 275 ✅ |
+| `dotnet test tests/RuoYi.UnitTests` | 412 ✅ |
+| `dotnet test tests/RuoYi.Modules.Demo.Tests` | 22 ✅ |
+| 离线集成子集 | 131 ✅ |
+| `WorkflowEndToEndTests`（本机 Redis） | **8 ✅**（新增 E2E-08） |
+| `pnpm run typecheck` | 0 error |
+| `pnpm exec eslint src/views/workflow src/api/workflow` | 0 problem |
+| `pnpm exec vitest run --dom src/views/workflow src/api/workflow` | 14 文件 / 89 例 ✅ |
+
+**复验未改动、仅确认的项**（避免误改）：
+
+- `DefaultButtonPermissions` 为 `static readonly` 且 `ButtonList` 类型为 `IReadOnlyList<string>`，接口只读可满足"默认集单一来源"，不做防御性拷贝。
+- `WorkflowStatus.Running` 含 `draft`，草稿实例也会走 `FillCurrentTaskIdsAsync`，但草稿没有 `BETWEEN + PENDING` 任务行，结果为空，无副作用。
+- 三处 `messageTypeOptions` 仍是三份单元素数组（D2 的既定取舍：5 行代码，抽象成本高于收益）。
+- `classic/property/base-info.vue` 的 `formCustom === 'Y'` 分支保留：已存在的 `Y` 定义（历史导入）仍需显示 `formKey`，不是死代码。
+
 ## 附录 A：任务 → 文件 → 验收 索引
 
 | 任务 | 主要改动文件 | 验收载体 |
@@ -711,20 +772,21 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 | W-02 | `leave/data.tsx`、`leave/leave-drawer.vue`、`Application/TestLeaveCommands.cs` | 人工 §7.4-1 |
 | W-03 | `processDefinition/index.vue`、`processInstance/index.vue`、`spel/index.vue` | 人工 §7.4-10 |
 | W-04 | `designer/property/property-format.ts`、`designer/mimic/model/{types,parse,serialize}.ts`、`designer/classic/core/tool.ts`、`MimicDesigner.vue`、`classic/flow-designer.vue`、`classic/property/between.vue`、`mimic/panels/ApprovalNodePanel.vue` | 前端 6 例 |
-| W-05 | `register.ts`、`components/approval-details.vue`、`Modules.Workflow/Install/WorkflowInstallSeedContributor.cs`、`ReadModels/FlowTaskQueryHandlers.cs` | 后端 1 例 + 人工 §7.4-2 |
+| W-05 | `register.ts`、`components/approval-details.vue`、`WorkflowInstallSeedContributor.cs`（演示定义 `form_path`）、`ReadModels/FlowTaskQueryHandlers.cs` | 后端 1 例 + 人工 §7.4-2 |
 | W-06 | `api/workflow/task/index.ts`、`components/type.d.ts`、`components/approval-panel.vue`、`components/actions/flow-actions.vue`、`task/taskFinish.vue` | 人工 §7.4-4 |
 | W-07 | `Dtos/FlowInstanceDtos.cs`、`ReadModels/FlowInstanceQueryHandlers.cs`、`api/workflow/task/{index.ts,model.d.ts}`、`components/actions/flow-actions.vue`、`components/helper.tsx` | 后端 2 例 + 人工 §7.4-5 |
 | W-08 | `processDefinition/index.vue`、`processInstance/index.vue`、`api/workflow/definition/index.ts` | 人工 §7.4-8 |
-| W-09 | `InstallSeedData.cs`、`api/workflow/eventWait/index.ts`、`views/workflow/eventWait/index.vue` | 人工 §7.4-8 |
-| W-10 | `Controllers/FlowTaskController.cs`、`InstallSeedData.cs`、`permissions.baseline.json` | 人工 §7.4-9 |
+| W-09 | `WorkflowInstallSeedContributor.cs`、`api/workflow/eventWait/index.ts`、`views/workflow/eventWait/index.vue` | 人工 §7.4-8 |
+| W-10 | `Controllers/FlowTaskController.cs`、`WorkflowInstallSeedContributor.cs`、`permissions.baseline.json` | 人工 §7.4-9 |
 | W-11 | `components/{apply-modal,approval-modal,approval-rejection-modal}.vue` | 人工 |
 | W-12 | `api/workflow/designer/index.ts`、`designer/classic/property/{between,base-info}.vue`、`processDefinition/design.vue` | 代码审查 + 全仓 grep |
 | W-13 | `leave/{leave-form,leaveEdit}.vue`（删除）、5 处 console、`processDefinition/index.vue`、`category-tree.vue`、`approval-card.vue`、`apply-modal.vue` | `pnpm lint` + 代码审查 |
 | W-14 | `designer/designer-capability-dialog.vue`（新增）、`classic/designer-header.vue`、`MimicDesigner.vue` | 人工（10 条边界可见） |
-| W-15 | `Controllers/FlowEventController.cs`、`InstallSeedData.cs`、`permissions.baseline.json` | **E2E-04** |
+| W-15 | `Controllers/FlowEventController.cs`、`WorkflowInstallSeedContributor.cs`、`permissions.baseline.json` | **E2E-04** |
 | W-16 | `tests/.../SeedPermissionCoverageTests.cs`（新增）、`RuoYi.Infrastructure.csproj` | 后端 2 例 |
-| W-17 | `InstallSeedData.cs` | 后端 2 例（W-16 门禁覆盖） |
-| **E2E** | `tests/RuoYi.IntegrationTests/{WorkflowEndToEndTests.cs,WorkflowE2EHostFactory.cs,xunit.runner.json}`（新增）、`DiSmokeTests.cs`（SQLite 化） | **7 例全绿**（§7.5） |
+| W-17 | `WorkflowInstallSeedContributor.cs` | 后端 2 例（W-16 门禁覆盖） |
+| **E2E** | `tests/RuoYi.IntegrationTests/{WorkflowEndToEndTests.cs,WorkflowE2EHostFactory.cs,xunit.runner.json}`（新增）、`DiSmokeTests.cs`（SQLite 化） | **8 例全绿**（§7.5） |
+| **§11 复验补修** | `flow-actions.vue`、`approval-panel.vue`、`taskFinish.vue`、`spel/index.vue`、`category/index.vue`、`leave/index.vue`、`eventWait/index.vue`、`processInstance/index.vue`、`classic/property/between.vue`、`FlowTaskController.cs`、`FlowEventController.cs`、`FlowTaskQueryHandlers.cs`、`WorkflowInstallSeedContributor.cs`、`WorkflowE2EHostFactory.cs` | E2E-08 + 全门禁重跑 |
 | FB-01~08 | 见 §10.4（未启动） | — |
 
 ## 附录 B：本方案对既有文档的修订（已执行）
@@ -781,13 +843,13 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 
 **W-08 / W-09 / W-10 / W-11 / W-15 / W-16 / W-17**
 - [x] W-08：定义页「取消发布」、实例页「挂起/恢复」，均带 `v-access`
-- [x] W-09：种子菜单 `…513` + 2 个按钮；`api/workflow/eventWait/index.ts` + `views/workflow/eventWait/index.vue`
-- [x] W-10：菜单 507/509 perms；`FlowTaskController` 6 处权限码；`ActionName` 补文案
+- [x] W-09：种子菜单 `…11661`（事件等待）+ 4 个按钮（查询/手动触发/消息投递/定时扫描）；`api/workflow/eventWait/index.ts` + `views/workflow/eventWait/index.vue`
+- [x] W-10：菜单 `…11631`（全部待办）/`…11629`（我发起的）perms；`FlowTaskController` 6 处权限码
 - [x] W-11：三处 `messageTypeOptions` 收敛为站内信
 - [x] W-15：`workflow:event:message|scan` 两码 + 种子
 - [x] W-16：`SeedPermissionCoverageTests` 双向门禁 + `InternalsVisibleTo`
 - [x] W-17：三处双后缀修正
-- [x] **一次性重生成基线**（§6.2）+ 按五类 diff 口径审查 + 剔除既有 `/mcp` 漂移
+- [x] **一次性重生成基线**（§6.2）+ 按 diff 口径审查 + 剔除既有 `/mcp` 漂移（v3.0 的 6 类 diff 改为手工精确编辑，见 §11）
 
 ### C.3 S3 收尾
 
@@ -795,10 +857,27 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 - [x] W-12：代码中「form-create 与 antdv-next 栈冲突」零命中（仅本方案文档作为历史记录引用）
 - [x] W-13：5 处 `console` 清理、死代码删除、`handleExportXml` → `handleExportJson`、导出改 `post`、TODO 注释清理、`activeStatus` 注释
 - [x] W-14：设计器「能力边界」面板（10 条）+ 两套设计器接入
-- [x] §7.4 后端可自动化部分：E2E-01~E2E-07（SQLite + 本机 Redis，7/7 全绿，见 §7.5）
+- [x] §7.4 后端可自动化部分：E2E-01~E2E-08（SQLite + 本机 Redis，8/8 全绿，见 §7.5）
 - [ ] §7.4 前端渲染/交互部分（浏览器环境联调，交联调阶段）
 
-### C.4 S4 在线表单（未启动）
+### C.4 v3.0 复验补修
+
+- [x] D1 经典设计器事件提示条改长键名（`eventType/eventName/attachedToNodeCode`）
+- [x] D2 `taskFinish.vue` 补 `@reload`
+- [x] D3 `spel`/`category`/`leave` 的 `Popconfirm` 整体按权限码显隐；请假撤销改 `workflow:instance:cancel`
+- [x] D4 `flow-actions.vue` 四个分支按 `task:edit`/`instance:cancel`/`instance:remove` 显隐；`approval-panel` 空页脚收口
+- [x] D5 四个任务元数据读端点补 `workflow:task:list`
+- [x] D6 `GET /workflow/event/wait/list` 改挂 `workflow:eventWait:list`
+- [x] D7 `FormPath` 回退改 `IsNullOrEmpty`；已办/抄送投影补齐定义级回退
+- [x] D8 E2E 宿主注入 `Redis:Configuration`（`RUOYI_TEST_REDIS` 可覆盖）+ 新增 E2E-08
+- [x] D9 实例页 `VxeGrid` id 改为 `workflow-instance-index`
+- [x] D10 `MESSAGE_START` 可手动触发
+- [x] D11 运维页 `timerOnly=false`；删除空 `gridEvents`
+- [x] D12 `event:message`/`event:scan` 按钮移到「事件等待」菜单下
+- [x] D13 文档与注释去除 `db/seeds/*.sql`、`ActionName` 等漂移描述
+- [x] 全门禁重跑（§11 末表）
+
+### C.5 S4 在线表单（未启动）
 
 - [ ] FB-01 ~ FB-08：**本轮不执行**（无业务诉求，POC 闸门未跑）
 
@@ -807,19 +886,21 @@ Remove-Item Env:RUOYI_CONTRACT_UPDATE
 **后端**
 1. **分层**：Application 层不得出现 `IFreeSql`/`ISelect`；查询实现必须在 `ReadModels`。W-07 的填充只写在 `FlowInstanceQueryHandlers`。
 2. **事务**：新增写命令必须标 `ITransactionalCommand`；仓储不得注入 `IUnitOfWork`。
-3. **权限**：新增端点必须有 `[RequirePermission]`，且权限码同步进 `InstallSeedData`（否则 `PermissionCatalogTests` 与新增的 `SeedPermissionCoverageTests` 双红）。
-4. **种子**：`BuildButtons()` 的新增调用**只能追加在末尾**（插入中间会让既有库 ID 整体漂移）；`Add(parentId, module, action)` 的 `module` **只写到「模块:子模块」**，把动作写进去会产生双后缀（W-17 教训）。
+3. **权限**：新增端点必须有 `[RequirePermission]`，且权限码同步进 `InstallSeedData`（否则 `PermissionCatalogTests` 与新增的 `SeedPermissionCoverageTests` 双红）。**同源数据的不同入口必须用同一权限码**（v3.0-D6）。
+4. **种子**：`BuildButtons()` 的新增调用**只能追加在末尾**（插入中间会让既有库 ID 整体漂移）；按钮的 `parentId` 必须是可授权的 `C` 菜单而不是一级 `M` 目录，同级 `order` 不得与菜单冲突（v3.0-D12）。
 5. **时间**：禁止 `DateTime.Now`，用 `TimeProvider`（ArchTests 门禁）。
 6. **DTO**：long 主键在 JSON 中是字符串，前端类型必须写 `string`（W-07 `currentTaskIds` 为范例）。
-7. **契约基线**：任何 DTO/权限码变更后必须走 §6.2，且 diff 只允许既定五类。
+7. **契约基线**：任何 DTO/权限码变更后必须走 §6.2；diff 只允许既定六类，且优先手工精确编辑，避免生成器带入无关漂移。
 8. **空值语义**：`ParseExt`/两套设计器序列化都会丢弃 ext 空值 —— 设计"空值是否有意义"时必须先确认它能落库（ADR-17 教训）。
+9. **回退表达式**：字符串回退统一用 `string.IsNullOrEmpty`，不要用 `??`（空串不回退），且同一 VO 在各投影里口径必须一致（v3.0-D7）。
+10. **测试宿主**：`WebApplicationFactory` 型测试必须自带数据库与 Redis 连接串（`RUOYI_TEST_REDIS` 可覆盖），不得依赖本机环境变量（v3.0-D8 教训）。
 
 **前端**
 1. **UI 栈**：只用 `antdv-next`；禁止引入 element-plus（S4 的官方设计器包不得出现）。
 2. **请求**：只用 `src/utils/http` 的封装，不另起 axios 实例；导出类接口用 `post` 而非 `postWithMsg`（避免已由页面提示时再弹一次）。
-3. **权限**：按钮级 `v-access:code` 必须与后端 `[RequirePermission]` 一一对应（W-03 教训）。
-4. **指令落点**：`v-access` 只能落在具名元素上，不能落在 `<template>` 根。
-5. **设计器契约红线**：`coordinate` 格式 `"x,y|..."`、`ext` 为 `[{code,value}]` JSON 字符串、办理人 `@@` 分隔，均不可改。
+3. **权限**：按钮级 `v-access:code` 必须与后端 `[RequirePermission]` 一一对应（W-03 教训）；`flow-actions.vue` 里的动作同样要按 `task:edit`/`instance:cancel`/`instance:remove` 显隐（v3.0-D4）。
+4. **指令落点**：`v-access` 只能落在具名元素上，不能落在 `<template>` 根，**也不能落在 `Popconfirm`/`Dropdown` 的子元素上**（`el.remove()` 会留下空触发器）—— 这类容器整体用 `v-if="hasAccessByCodes([...])"`（v3.0-D3）。
+5. **设计器契约红线**：`coordinate` 格式 `"x,y|..."`、`ext` 为 `[{code,value}]` JSON 字符串、办理人 `@@` 分隔，均不可改；事件四字段必须用 DefJson 原字段名（`eventType/eventName/attachedToNodeCode/interrupting`），面板读取与 `tool.ts` 写入必须同名（v3.0-D1）。
 6. **字典**：状态渲染走 `wf_business_status`/`wf_task_status` 语义化字符串键，禁止数字键。
 7. **死代码**：删除文件后全仓 grep 确认无引用（本轮 `leave-form.vue` 实测 0 引用、`leaveEdit.vue` 仅字符串引用）。
 8. **重复实现**：两套设计器必须共用 `property-format.ts` 的纯函数，不得各自实现事件透传/默认值（D4/D5 教训）。

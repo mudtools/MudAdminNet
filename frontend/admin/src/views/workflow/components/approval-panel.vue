@@ -1,6 +1,5 @@
 <!--
-TODO: 优化项
-会先加载流程信息 再加载业务表单信息
+加载顺序：先取流程信息（flowInfo）再渲染业务表单；按钮权限仅在审批类型下额外请求 getTask。
 -->
 <script setup lang="ts">
 import type { FlowInfoResponse } from '@/api/workflow/instance/model';
@@ -14,6 +13,7 @@ import { computed, h, ref, watch } from 'vue';
 import { flowInfo } from '@/api/workflow/instance';
 import { getTaskByTaskId } from '@/api/workflow/task';
 import { Fallback, VbenAvatar } from '@/components';
+import { useAccess } from '@/components/access';
 import { DictEnum } from '@/constants';
 import { cn } from '@/utils';
 import { renderDict } from '@/utils/render';
@@ -66,8 +66,18 @@ const buttonPermissions = computed(() => {
   return record;
 });
 
+const { hasAccessByCodes } = useAccess();
+
 const showFooter = computed(() => {
   if (props.type === 'readonly') {
+    return false;
+  }
+  // 审批类动作与「撤回(拿回)」后端均要求 workflow:task:edit；
+  // 无该码时不渲染空页脚（否则留一条空白操作栏）
+  if (
+    ['approve', 'finish'].includes(props.type) &&
+    !hasAccessByCodes(['workflow:task:edit'])
+  ) {
     return false;
   }
   // 我发起的 && [已完成, 已作废] 不显示

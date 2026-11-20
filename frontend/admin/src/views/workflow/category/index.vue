@@ -6,6 +6,7 @@ import { nextTick, ref, useTemplateRef } from 'vue';
 
 import { categoryList, categoryRemove } from '@/api/workflow/category';
 import { Page, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -19,6 +20,9 @@ import CategorySearchForm from './category-search.vue';
 import { columns } from './data';
 
 const searchFormRef = ref<InstanceType<typeof CategorySearchForm>>();
+
+/** 行内动作按权限码显隐（与后端 [RequirePermission] 一一对应） */
+const { hasAccessByCodes } = useAccess();
 
 const tableLoading = ref(false);
 
@@ -170,16 +174,17 @@ function handleSearchReset() {
                 >
                   {{ $t('pages.common.add') }}
                 </action-button>
+                <!--
+                  Popconfirm 整体按权限码显隐（而非在子元素上挂 v-access）：
+                  v-access 在 mounted 时 el.remove()，会留下一个没有 trigger 的空 Popconfirm。
+                -->
                 <Popconfirm
+                  v-if="hasAccessByCodes(['workflow:category:remove'])"
                   placement="left"
                   title="确认删除？"
                   @confirm="handleDelete(row)"
                 >
-                  <action-button
-                    danger
-                    v-access:code="['workflow:category:remove']"
-                    @click.stop=""
-                  >
+                  <action-button danger @click.stop="">
                     {{ $t('pages.common.delete') }}
                   </action-button>
                 </Popconfirm>

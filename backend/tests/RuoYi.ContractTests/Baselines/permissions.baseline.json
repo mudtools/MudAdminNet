@@ -145,7 +145,7 @@
       "workflow:definition:query"
     ],
     "FlowEventController.List": [
-      "workflow:instance:list"
+      "workflow:eventWait:list"
     ],
     "FlowEventController.Message": [
       "workflow:event:message"
@@ -232,16 +232,16 @@
       "workflow:task:edit"
     ],
     "FlowTaskController.CurrentTaskAllUser": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "FlowTaskController.GetBackTaskNode": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "FlowTaskController.GetNextNodeList": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "FlowTaskController.GetTask": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "FlowTaskController.PageByAllTaskFinish": [
       "workflow:task:all"

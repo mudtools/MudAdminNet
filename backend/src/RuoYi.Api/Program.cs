@@ -27,6 +27,8 @@ using Scalar.AspNetCore;
 
 using Serilog;
 
+using Serilog.Events;
+
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -57,7 +59,13 @@ builder.Host.UseSerilog((context, services, cfg) => cfg
     .ReadFrom.Configuration(context.Configuration)
     .Enrich.FromLogContext()
     .WriteTo.Console()
-    .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30));
+    .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
+    // 独立错误日志（对应源端 logback 的 sys-error.log）：只收 Error/Fatal，与全量日志并存；
+    // 无错误事件时不创建文件（Sink 惰性创建）。
+    .WriteTo.File("logs/api-error-.log",
+        restrictedToMinimumLevel: LogEventLevel.Error,
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 30));
 
 // —— MVC + 异常/权限/翻译过滤器（源 GlobalExceptionHandler / @SaCheckPermission / @Translation）——
 // 模块控制器经 ApplicationPart 接入（全局过滤器天然覆盖）；裁剪模块时同步删除对应 AddApplicationPart

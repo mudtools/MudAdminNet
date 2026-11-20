@@ -10,8 +10,8 @@ import {
 } from '../tool';
 
 /**
- * 契约夹具：取自后端安装种子 `WorkflowInstallSeedContributor`（demo_leave 请假流程），
- * 坐标/ext 与库内真实数据同构，锁住 DefJson ↔ LogicFlow 双向转换的格式保真。
+ * 契约夹具：与安装种子写入的 demo_leave 请假流程同构，
+ * 坐标/ext 与库内真实数据一致，锁住 DefJson ↔ LogicFlow 双向转换的格式保真。
  */
 function demoLeaveDef() {
   return {
