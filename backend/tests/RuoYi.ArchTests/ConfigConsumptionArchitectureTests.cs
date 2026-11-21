@@ -23,6 +23,15 @@ public sealed class ConfigConsumptionArchitectureTests
     /// <summary>整节仅允许出现在 backend/appsettings.Shared.json（宿主重复整段即为漂移）</summary>
     private static readonly string[] SharedOnlySections = ["Outbox", "Display"];
 
+    /// <summary>
+    /// 共享节下的整块嵌套子节：宿主不得再声明（两宿主结构完全相同的块上移共享文件）。
+    /// 例：<c>Scheduling:Broadcast</c> 的 9 个 RabbitMQ 参数在 Api / JobWorker 完全一致。
+    /// </summary>
+    private static readonly Dictionary<string, string[]> NestedSharedOnlySections = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Scheduling"] = ["Broadcast"]
+    };
+
     /// <summary>共享节下设"宿主差异键"：宿主只允许声明这些子键，其余必须留在共享文件</summary>
     private static readonly Dictionary<string, string[]> HostSpecificKeys = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -124,12 +133,22 @@ public sealed class ConfigConsumptionArchitectureTests
                     continue;
                 }
 
+                var sectionKeys = ReadSectionKeys(host, section);
+                if (NestedSharedOnlySections.TryGetValue(section, out var nestedSections))
+                {
+                    foreach (var nested in sectionKeys.Where(key =>
+                                 nestedSections.Contains(key, StringComparer.OrdinalIgnoreCase)))
+                    {
+                        duplicated.Add($"{hostName}/appsettings.json → {section}:{nested}（整块应上移到共享文件）");
+                    }
+                }
+
                 if (!HostSpecificKeys.TryGetValue(section, out var allowed))
                 {
                     continue;
                 }
 
-                foreach (var key in ReadSectionKeys(host, section).Where(key => !allowed.Contains(key, StringComparer.OrdinalIgnoreCase)))
+                foreach (var key in sectionKeys.Where(key => !allowed.Contains(key, StringComparer.OrdinalIgnoreCase)))
                 {
                     duplicated.Add($"{hostName}/appsettings.json → {section}:{key}（非宿主差异键，应上移到共享文件）");
                 }

@@ -267,6 +267,11 @@
 4. 向导 `BuildRedisConfiguration`（`InstallService.Seeding.cs:345-358`）**移除** `,defaultDatabase=` 段落（库号只经 `database` 键表达）。
 5. ~~兼容读取连接串 `defaultDatabase` 并告警~~「评审修订 O-5」：删除兼容分支（未发布、无存量部署），仅保留"启动日志打印生效库号"用于排障。
 
+> **实施说明（落地时核验）**：HybridCache 的 L2 直接复用基础设施的单一 `IConnectionMultiplexer`。
+> 当前 `Microsoft.Extensions.Caching.StackExchangeRedis` 的 `RedisCache` 在提供 `ConnectionMultiplexerFactory` 时
+> 调用**无参** `GetDatabase()`（取 multiplexer 的 `DefaultDatabase`），并不读取 `RedisCacheOptions.DatabaseNumber`；
+> 因此落地方式为"共享 multiplexer"，库号仍只由 `RedisConnectionFactory` 写入，显式 `DatabaseNumber` 会成为无效配置。
+
 **改动点**：新增 `RedisConnectionFactory`、`InfrastructureExtensions.cs`、`RuoYi.Api/Program.cs`、`InstallService.Seeding.cs`。
 
 **验收**：新增 `RedisConnectionFactoryTests`（`database=3` 且连接串带 `defaultDatabase=0` → 解析结果 `DefaultDatabase==3`）；`InstallConfigWriterTests` 断言向导产物不含 `defaultDatabase`；离线 `DiSmokeTests` 不连库通过。
@@ -316,11 +321,14 @@
 2. `docs/config-manifest.md`（人读，从 JSON 生成或同源维护）：按节分组，标注「保留 / 收敛（值删、注释留）/ 计划删除 / 缺失待补」——本轮审计第 4 节"取默认即可"的清单直接落成此表的 `opsEditable=false` 列。
 3. 门禁 `tests/RuoYi.ArchTests/ConfigManifestArchitectureTests.cs`（三条 + 金丝雀）：
    - **G-1 键存在性**：`RuoYi.Api/appsettings.json`、`appsettings.Shared.json`、`JobWorker/appsettings.json`、`Gateway/appsettings.json` 的所有叶子路径 ⊆ manifest.path ∪ 框架白名单（`Logging`、`Urls`、`AllowedHosts`、`ConnectionStrings`、`Serilog`）。
-   - **G-2 消费方存在性**：每条 `consumer` 文件必须存在，且文件内容包含该键最后一段或对应 Options 属性名（防"清单写了但代码删了"）。
-   - **G-3 反向覆盖**：扫描 `src`/`modules`/`workers` 中所有 `Configure<T>(configuration.GetSection("X"))` 与 `GetSection("X").Get<T>()` 的节名（含 `SectionName` 常量），断言每个节在 manifest 中有条目（防"新增节未登记"）。
-   - **金丝雀**：3 正 2 负样本，判据必须在样本上命中（沿用 `ConfigConsumptionArchitectureTests.裸读判据应命中典型样本` 风格）。
+   - **G-2 反向覆盖（实施调整）**：manifest 登记的键必须真实存在于对应文件（防"清单已腐烂"）。
+     ~~"consumer 文件内容必须包含键/Options 属性名"~~ 需 Roslyn 级符号分析、且 `consumer` 为自由文本，成本高于收益，未实现。
+   - **G-3 归属校验（实施调整）**：`role=base` 的每个条目必须写明 `consumer`（防"登记了但没人负责"）。
+     ~~"扫描 `Configure<T>`/`GetSection` 节名反查 manifest"~~ 因 `Redis/Mail/JustAuth/Install/Translation/WarmFlow` 等节不落配置文件、
+     且节名常量需解析，暂不实现；取舍见 `docs/config-manifest.md`「已知取舍」。
+   - **金丝雀**：判据必须在正反样本上命中（`清单判据应命中未登记键且不误伤已登记键`）。
 4. 扩展 `ConfigConsumptionArchitectureTests.cs:24-31`：
-   - `SharedOnlySections` 增加 `Scheduling` 的嵌套子节 `Broadcast`（两宿主结构完全相同的 8 键整块上移共享文件，宿主只留 `Jobs`/`ManageOnly`/`InstanceId` 等差异键——实现方式为新增 `NestedSharedOnlySections` 映射：`Scheduling → Broadcast`）。
+   - `SharedOnlySections` 增加 `Scheduling` 的嵌套子节 `Broadcast`（两宿主结构完全相同的 9 键整块上移共享文件，宿主只留 `Jobs`/`ManageOnly`/`InstanceId` 等差异键——实现方式为新增 `NestedSharedOnlySections` 映射：`Scheduling → Broadcast`）。
    - `Logging` 归入框架白名单（4 处重复是框架级差异，纳入门禁噪音大于收益），仅在 manifest 中标注 `opsEditable: false`。
 
 **工作量**：manifest 约 120 条（13 个宿主/共享节 + 22 个 Options 类的键）；建议 1 人 1.5 天，可与 T-09/T-11 合并进行（改一处登记一处）。
@@ -613,10 +621,10 @@
 | 2 | T-08 TimerEnabled | 完成 | 删 `WorkflowOptions` 类 + `Configure` + DTO 字段 + 前端类型 + 查询参数；`/monitor/job/list` 已覆盖"执行端是否在跑" |
 | 2 | T-11 注释与死键 | 完成 | 去掉三处无效 `ReadFrom.Configuration`；改写 ApiDecrypt/Oss/Observability 注释；删除 `Auth:DefaultClientId` 与两个令牌有效期键（默认值由 `AuthOptions` 提供，自检按默认值比较） |
 | 3 | T-09 短信 | 完成 | 删根级 `Sms:Provider`（`SmsOptions.Provider`、`SmsSenderRouter` 分支同步）；模板值清空；`CharLength` 仅非 math 校验；删除 `sys.account.captchaEnabled` 种子行（`CacheAdminTests` 改用 `sys.account.registerUser`） |
-| 3 | T-10 Redis 库号 | 完成 | 新增 `RedisConnectionFactory`（唯一构造入口，强制 `DefaultDatabase=Redis:Database`）；向导不再写 `defaultDatabase`；启动打印生效库号 |
+| 3 | T-10 Redis 库号 | 完成 | 新增 `RedisConnectionFactory`（唯一构造入口，强制 `DefaultDatabase=Redis:Database`）；向导不再写 `defaultDatabase`；启动打印生效库号；HybridCache 复用同一 multiplexer（`RedisCache` 无参 `GetDatabase()` 取 `DefaultDatabase`，`DatabaseNumber` 不参与） |
 | 3 | F-02 自检 12 条 | 完成 | 规则 1~14（其中原规则 10 按评审 O-6 删除）；`Error` 拒绝启动、`Warning` 打印 |
 | 3 | F-03 部署画像 | 完成 | 新增 `DeploymentOptions`（Single/ApiOnly/Cluster）+ 自检规则 14；`appsettings` 默认 `Single` |
 | 3 | F-04 限流开关 | 完成 | 新增 `RateLimitOptions`；中间件支持 `Enabled` / `ScalePercent` / `Default*`；自检规则 13 |
-| 4 | F-01 配置清单 | 完成 | `backend/config.manifest.json`（自动扫描初稿 + 人工归属审计，48 条目覆盖全部叶子键）；`ConfigManifestArchitectureTests` 三向门禁；`docs/config-manifest.md` |
+| 4 | F-01 配置清单 | 完成 | `backend/config.manifest.json`（自动扫描初稿 + 人工归属审计，53 条目 / 161 键覆盖全部叶子键）；`ConfigManifestArchitectureTests` 三向门禁；`docs/config-manifest.md`；**`Scheduling:Broadcast` 9 键上移共享文件**，`ConfigConsumptionArchitectureTests` 新增嵌套共享节门禁（宿主再次复制即红） |
 
-**门禁结果**：`dotnet build` 0 error；ArchTests 57 / UnitTests 701 / ContractTests 39 / Demo 22 / Workflow 306 / 离线 Integration 195 全绿；`openapi.baseline.json` 仅删除 `timerEnabled` 一行。前端 `pnpm` 在本机 pnpm store 损坏（`D:\.pnpm-store\...\pnpm` 路径失效），`typecheck`/`lint` 未能执行；本次前端改动仅为删除一个可选字段，`grep` 确认全仓库无 `timerEnabled` 残留引用。
+**门禁结果（2026-11-21 复核）**：`dotnet build` 0 error；ArchTests 57 / UnitTests 710 / ContractTests 39 / Demo 22 / Workflow 306 / 离线 Integration 196 全绿；`openapi.baseline.json` 仅删除 `timerEnabled` 一行。前端 `pnpm` CLI 在本机仍因 pnpm store 路径失效不可用，改用 `node_modules/.bin` 直跑：`vue-tsc --noEmit --skipLibCheck` 通过、`vitest run --dom` 354 通过；`node scripts/lint.mjs` 仍有 35 个**既有**错误（均在未改动的 `tree.ts`/`base64Conver.ts`/`sort-imports` 等文件），本次未扩大 diff 处理。`grep` 确认全仓库无 `timerEnabled` 残留引用。

@@ -52,6 +52,21 @@
             "Port",
             "ReconnectDelaySeconds"
           ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions.Broadcast → RabbitMqBroadcastRouter / JobSchedulerBootstrap",
+          "keys": [
+            "Broadcast:ExchangeName",
+            "Broadcast:HostName",
+            "Broadcast:Password",
+            "Broadcast:Port",
+            "Broadcast:QueuePrefix",
+            "Broadcast:ReconnectIntervalSeconds",
+            "Broadcast:Transport",
+            "Broadcast:UserName",
+            "Broadcast:VirtualHost"
+          ]
         }
       ]
     },
@@ -236,15 +251,6 @@
           "section": "Scheduling",
           "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
           "keys": [
-            "Broadcast:ExchangeName",
-            "Broadcast:HostName",
-            "Broadcast:Password",
-            "Broadcast:Port",
-            "Broadcast:QueuePrefix",
-            "Broadcast:ReconnectIntervalSeconds",
-            "Broadcast:Transport",
-            "Broadcast:UserName",
-            "Broadcast:VirtualHost",
             "InstanceId",
             "ManageOnly",
             "UseAdoStore"
@@ -422,15 +428,6 @@
           "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
           "keys": [
             "AdoProvider",
-            "Broadcast:ExchangeName",
-            "Broadcast:HostName",
-            "Broadcast:Password",
-            "Broadcast:Port",
-            "Broadcast:QueuePrefix",
-            "Broadcast:ReconnectIntervalSeconds",
-            "Broadcast:Transport",
-            "Broadcast:UserName",
-            "Broadcast:VirtualHost",
             "ConnectionString",
             "EnableClustering",
             "InstanceId",

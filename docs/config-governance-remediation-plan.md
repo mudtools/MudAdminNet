@@ -4,6 +4,8 @@
 > 状态：阶段 A/B/C 全部实施并通过后端全部门禁；原 6 项待产品决策已按"项目未发布、可一步到位"重新裁决（见 §7）
 > 来源：`appsettings.json` / `appsettings.Development.json` / `appsettings.Install.json` / `appsettings.Shared.json` 与 `RuoYi.SharedKernel/Options` 全量配置审查（2026-11-21）
 > 参考硬约束：`backend/AGENTS.md`（分层/依赖方向、CQRS、事务、种子数据规范、交付门禁）
+>
+> **第二轮增量**：`config-audit-remediation-plan.md` 已在此基础上继续加固（CORS 危险组合升级为 Error、`Workflow:TimerEnabled` 删除、`sys.account.captchaEnabled` 种子行删除、共享节增加 `Scheduling:Broadcast` 等）。两文冲突时以第二轮为准。
 
 ---
 
@@ -363,7 +365,7 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 | `Scheduling:ManageOnly` | 否 | Api `true` / Worker `false` | 恒生效（宿主差异项） | 是 |
 | `Scheduling:Broadcast:Transport` | 否 | `InProcess` | `RabbitMQ` 时其余 Broadcast 键生效，`HostName` 必填 | 是 |
 | `Scheduling:Broadcast:HostName/Port/…` | 条件必填 | `127.0.0.1/5672/…` | 仅 `Transport=RabbitMQ` | 是 |
-| `Workflow:TimerEnabled` | 否 | `true` | 恒生效（运维页"定时扫描已关闭"提示；实际扫描由 JobWorker 调度决定） | 是 |
+| ~~`Workflow:TimerEnabled`~~ | — | **已删除（第二轮 T-08）** | 定时扫描由执行端 `Scheduling:Jobs → workflowEventTimer` 单一决定 | — |
 | `Message:Enabled` | 否 | `true` | false 时 SSE 端点返回"未启用"；true 需 `Redis:Configuration` | 是 |
 | `Message:HeartbeatIntervalSeconds/MaxConnectionsPerUser/…` | 否 | `60/10/…` | `Message:Enabled=true` | 是 |
 | `Outbox:*`（14 键） | 否 | 见共享文件 | 恒生效（`RelayEnabled=false` 关闭中继） | 是 |
@@ -376,7 +378,7 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 | `FreeSql:*` | ✅ 运行必需 | 无 | 安装向导或环境变量提供 | 是 |
 | `sys.account.registerUser` | 否 | `false` | **即时**：`POST /auth/register` 开关 | 否 |
 | `sys.oss.previewListResource` | 否 | `true` | **即时**：`/resource/oss/list` 可见范围 | 否 |
-| `sys.account.captchaEnabled` | — | `false` | **已废弃**，由 `Auth:CaptchaEnabled` 取代 | — |
+| ~~`sys.account.captchaEnabled`~~ | — | **已删除（第二轮 T-09）** | 唯一开关为 `Auth:CaptchaEnabled`，种子行已移除 | — |
 
 ---
 

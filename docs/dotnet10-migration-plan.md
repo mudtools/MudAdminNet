@@ -224,8 +224,9 @@ RuoYi.Net/
 > timerOnly 默认只查定时类、flowCode/businessId/nodeCode/eventName、nextTriggerAt 区间、排序白名单）、
 > `GET /workflow/eventWait/summary`（waiting/retry/running/dead/cancelled 计数）、`GET /workflow/eventWait/{id}`、
 > `POST /workflow/eventWait/trigger`（定时启动手动补发）、`POST /workflow/eventWait/{id}/revive`（已死记录复活）；
-> 视图对象按源 `FlowEventWaitVo` 补全 flowName/businessId/eventTypeName/statusName/timezone/retry* 与
-> `timerEnabled`（配置 `Workflow:TimerEnabled`，缺省开启）；
+> 视图对象按源 `FlowEventWaitVo` 补全 flowName/businessId/eventTypeName/statusName/timezone/retry*；
+> ~~`timerEnabled`~~（第二轮配置审计 T-08 已删除该配置键与 DTO 字段：定时扫描是否开启由执行端
+> `Scheduling:Jobs → workflowEventTimer` 单一决定，不再返回"假绿灯"）；
 > ③ **定时启动（TIMER_START）**：定义发布/激活时按开始节点事件配置重建等待行（`definition_id + node_code`，
 > 无实例），下架/挂起/删除取消待触发行，旧发布版本一并取消；到期扫描区分 `TIMER_START`（新建实例）与
 > `TIMER_CATCH`（唤醒实例）；定时启动实例的申请节点按 `auto_pass` 自动通过（留痕 approver=system），

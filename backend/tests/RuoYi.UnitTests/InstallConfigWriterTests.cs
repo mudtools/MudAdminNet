@@ -89,4 +89,15 @@ public sealed class InstallConfigWriterTests
         using var document = JsonDocument.Parse(merged);
         Assert.True(document.RootElement.TryGetProperty("freeSql", out _));
     }
+
+    [Fact]
+    public void 向导缓存连接串不应包含库号()
+    {
+        var connection = InstallService.BuildRedisConfiguration(
+            new InstallService.RedisSpec("127.0.0.1", 6379, "p@ss", 3));
+
+        // 库号只经 Redis:Database 表达，连接串里再写一份会让两个来源漂移（T-10）
+        Assert.DoesNotContain("defaultDatabase", connection, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("abortConnect=false", connection, StringComparison.OrdinalIgnoreCase);
+    }
 }

@@ -284,6 +284,18 @@ public class WebPipelineTests
     }
 
     [Fact]
+    public async Task 限流缩放放大一倍应按百分比调整阈值()
+    {
+        var limiter = new FakeRateLimiter(true);
+
+        await BuildRateLimit().InvokeAsync(LimitContext(new RateLimitAttribute(10, 60)),
+            limiter, new FakeCurrentUser(1), new FakeClientInfo("1.1.1.1"),
+            new FakeOptionsMonitor<RateLimitOptions>(new RateLimitOptions { ScalePercent = 200 }));
+
+        Assert.Equal(20, Assert.Single(limiter.Limits));
+    }
+
+    [Fact]
     public async Task 超过清洗上限的报文应原样透传()
     {
         var context = JsonContext("{\"content\":\"<script>alert(1)</script>\"}");

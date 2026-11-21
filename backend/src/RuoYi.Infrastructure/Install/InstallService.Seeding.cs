@@ -344,7 +344,7 @@ public sealed partial class InstallService
         File.Move(temp, path, overwrite: true);
     }
 
-    private static string BuildRedisConfiguration(RedisSpec redis)
+    internal static string BuildRedisConfiguration(RedisSpec redis)
     {
         var builder = new StringBuilder();
         builder.Append(redis.Host).Append(':').Append(redis.Port);

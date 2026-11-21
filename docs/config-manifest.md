@@ -10,7 +10,7 @@
 - 键没人读 → 运维以为改了就生效，实际是死配置（本轮审计 35 项里 21 项属于此类）；
 - 读的键没人声明 → 代码 `GetSection("X")` 拿不到值后静默走默认分支。
 
-`backend/config.manifest.json` 把"每个键归谁消费"变成可机检的事实，让配置评审从"人眼比对 120 个键"降级为"看门禁是否绿"。
+`backend/config.manifest.json` 把"每个键归谁消费"变成可机检的事实，让配置评审从"人眼比对 160+ 个键"降级为"看门禁是否绿"。
 
 ## 文件格式
 
@@ -53,6 +53,8 @@
 3. 多值表（多厂商、多路由、多任务）用 `dynamic` 声明前缀，避免把每个实例键都抄一遍。
 4. 环境覆盖文件（`*.Development.json`）只登记"相对基线的差异键"，不必重复基线。
 5. 安装向导产物 `appsettings.Install.json` 不入清单（运行期生成，内容由向导模板约束）。
+6. 两宿主完全相同的嵌套块上移 `appsettings.Shared.json`（当前为 `Scheduling:Broadcast`），宿主只留差异键；
+   `ConfigConsumptionArchitectureTests` 的嵌套共享节门禁会拦截再次复制。
 
 ## 已知取舍
 
