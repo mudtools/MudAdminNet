@@ -78,7 +78,9 @@ export function diffDocuments(
       id,
       name: entry.step.name || id,
       status: 'removed',
-      changes: [{ type: 'removed', label: '删除节点', before: entry.step.name }],
+      changes: [
+        { type: 'removed', label: '删除节点', before: entry.step.name },
+      ],
     });
   }
 
@@ -87,8 +89,7 @@ export function diffDocuments(
     flow,
     nodes,
     branches,
-    hasChanges:
-      flow.length + nodes.length + branches.length > 0,
+    hasChanges: flow.length + nodes.length + branches.length > 0,
   };
 }
 
@@ -107,9 +108,19 @@ function diffApproval(before: ApprovalStep, after: ApprovalStep): DiffEntry[] {
     (before.permissionFlag ?? []).join('@@'),
     (after.permissionFlag ?? []).join('@@'),
   );
-  compareProperty(changes, '协作方式', before.collaborativeWay, after.collaborativeWay);
+  compareProperty(
+    changes,
+    '协作方式',
+    before.collaborativeWay,
+    after.collaborativeWay,
+  );
   compareProperty(changes, '票签', voteLabel(before), voteLabel(after));
-  compareProperty(changes, '驳回目标', before.rejectTo ?? '', after.rejectTo ?? '');
+  compareProperty(
+    changes,
+    '驳回目标',
+    before.rejectTo ?? '',
+    after.rejectTo ?? '',
+  );
   compareProperty(changes, '表单', formLabel(before), formLabel(after));
   compareProperty(
     changes,
@@ -154,7 +165,9 @@ function diffBranches(before: FlowStep[], after: FlowStep[]): DiffEntry[] {
   return entries;
 }
 
-function flatten(steps: FlowStep[]): Map<string, { path: string; step: ApprovalStep }> {
+function flatten(
+  steps: FlowStep[],
+): Map<string, { path: string; step: ApprovalStep }> {
   const map = new Map<string, { path: string; step: ApprovalStep }>();
   const walk = (list: FlowStep[], path: string) => {
     for (const step of list) {
@@ -200,9 +213,19 @@ function compareProperty(
   target.push({ type: 'changed', label, before: left, after: right });
 }
 
-function formLabel(document: { formCustom?: 'N' | 'Y'; formPath?: string }): string {
-  if (document.formCustom !== 'Y') return '使用流程表单';
-  return document.formPath || '自定义表单（未指定路径）';
+function formLabel(document: {
+  formCustom?: '' | 'N' | 'Y';
+  formPath?: string;
+}): string {
+  if (document.formCustom === 'Y') {
+    return document.formPath
+      ? `在线表单：${document.formPath}`
+      : '在线表单（未指定）';
+  }
+  if (document.formCustom === 'N') {
+    return document.formPath || '业务表单（未指定路径）';
+  }
+  return '跟随流程表单';
 }
 
 function listenerLabel(type?: string, path?: string): string {

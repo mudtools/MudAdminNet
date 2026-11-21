@@ -11,6 +11,7 @@ publicHoistPattern:
 
 overrides:
   '@ctrl/tinycolor': 'catalog:'
+  '@form-create/antdv-next': 'catalog:'
   antdv-next: 'catalog:'
   clsx: 'catalog:'
   pinia: 'catalog:'
@@ -22,6 +23,7 @@ catalog:
   '@antdv-next/x-markdown': 0.3.0
   '@ctrl/tinycolor': 4.2.0
   '@eslint/js': 10.0.1
+  '@form-create/antdv-next': 3.3.6
   '@iconify/icons-ri': 1.2.10
   '@iconify/icons-simple-icons': 1.2.74
   '@iconify/json': 2.2.509
@@ -75,6 +77,7 @@ catalog:
   dotenv: 17.4.2
   echarts: 6.1.0
   eslint: 10.8.0
+  form-create-antd-designer-next: 3.5.5
   eslint-config-prettier: 10.1.8
   eslint-plugin-import: 2.32.0
   eslint-plugin-jsonc: 3.4.1
@@ -140,6 +143,7 @@ catalog:
 allowBuilds:
   '@parcel/watcher': true
   core-js: true
+  core-js-pure: false
   esbuild: true
   json-editor-vue: false
   lefthook: false

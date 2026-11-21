@@ -383,7 +383,8 @@ function parseApproval(node: NodeJson): ApprovalStep {
     name: node.nodeName || '审批人',
     permissionFlag: parsePermissionFlag(node.permissionFlag).filter(Boolean),
     collaborativeWay: way,
-    formCustom: node.formCustom === 'Y' ? 'Y' : 'N',
+    formCustom:
+      node.formCustom === 'Y' ? 'Y' : node.formCustom === 'N' ? 'N' : '',
   };
   if (nodeKind !== 'approval') step.nodeKind = nodeKind;
   if (nodeKind === 'automation') {

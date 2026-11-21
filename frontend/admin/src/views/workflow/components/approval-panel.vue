@@ -2,14 +2,20 @@
 加载顺序：先取流程信息（flowInfo）再渲染业务表单；按钮权限仅在审批类型下额外请求 getTask。
 -->
 <script setup lang="ts">
+import type { FlowExecuteVo } from '@/api/workflow/designer/model';
 import type { FlowInfoResponse } from '@/api/workflow/instance/model';
 import type { TaskInfo } from '@/api/workflow/task/model';
 import type { TabsProps } from 'antdv-next';
 
-import type { ApprovalType } from './type';
+import type { ApprovalType, OnlineFormHandle } from './type';
 
 import { computed, h, ref, watch } from 'vue';
 
+import {
+  executeHisLoad,
+  executeInstance,
+  executeLoad,
+} from '@/api/workflow/designer';
 import { flowInfo } from '@/api/workflow/instance';
 import { getTaskByTaskId } from '@/api/workflow/task';
 import { Fallback, VbenAvatar } from '@/components';
@@ -99,6 +105,52 @@ const showFooter = computed(() => {
 
 const currentFlowInfo = ref<FlowInfoResponse>();
 /**
+ * 在线表单加载结果（formCustom=Y 时才有值）
+ */
+const onlineForm = ref<FlowExecuteVo>();
+const onlineFormLoading = ref(false);
+const onlineFormError = ref('');
+
+/**
+ * 在线表单句柄：渲染器挂载后回填真实方法，审批弹窗据此校验/取数。
+ * 使用可变对象透传，避免跨多级组件透传 ref。
+ */
+const onlineFormHandle: OnlineFormHandle = {
+  validate: async () => false,
+  getData: () => ({}),
+};
+onlineFormHandle.bind = (renderer) => {
+  if (!renderer) {
+    return;
+  }
+  onlineFormHandle.validate = () => renderer.validate();
+  onlineFormHandle.getData = () => renderer.getData();
+};
+
+/** 按审批类型选择在线表单来源：待办/全部待办=load，已办/抄送=hisLoad，我发起的=instance */
+async function loadOnlineForm(task: TaskInfo | undefined) {
+  onlineForm.value = undefined;
+  onlineFormError.value = '';
+  if (!task || task.formCustom !== 'Y') {
+    return;
+  }
+  onlineFormLoading.value = true;
+  try {
+    onlineForm.value =
+      props.type === 'myself'
+        ? await executeInstance(task.id)
+        : ['admin', 'approve'].includes(props.type)
+          ? await executeLoad(task.id)
+          : await executeHisLoad(task.id);
+  } catch (error) {
+    onlineFormError.value =
+      error instanceof Error ? error.message : '在线表单加载失败';
+  } finally {
+    onlineFormLoading.value = false;
+  }
+}
+
+/**
  * card的loading状态
  */
 const loading = ref(false);
@@ -114,6 +166,7 @@ async function handleLoadInfo(task: TaskInfo | undefined) {
     return null;
   }
   clearTimeout(loadingTimer);
+  const onlinePromise = loadOnlineForm(task);
   try {
     loadingTimer = setTimeout(() => {
       loading.value = true;
@@ -130,7 +183,7 @@ async function handleLoadInfo(task: TaskInfo | undefined) {
       // 请求取消
       abortList.push(flowRespApi.abort);
       // 获取数据
-      const flowResp = await flowRespApi;
+      const [flowResp] = await Promise.all([flowRespApi, onlinePromise]);
       currentFlowInfo.value = flowResp;
       return;
     }
@@ -144,7 +197,11 @@ async function handleLoadInfo(task: TaskInfo | undefined) {
     // 请求取消
     abortList.push(flowInfoApi.abort, taskRespApi.abort);
 
-    const [flowResp, taskResp] = await Promise.all([flowInfoApi, taskRespApi]);
+    const [flowResp, taskResp] = await Promise.all([
+      flowInfoApi,
+      taskRespApi,
+      onlinePromise,
+    ]);
 
     currentFlowInfo.value = flowResp;
     onlyForBtnPermissionTask.value = taskResp;
@@ -179,6 +236,11 @@ const tabItems = computed<TabsProps['items']>(() => {
       content: h(ApprovalDetails, {
         currentFlowInfo: currentFlowInfo.value,
         task: props.task!,
+        onlineForm: onlineForm.value,
+        onlineFormLoading: onlineFormLoading.value,
+        onlineFormError: onlineFormError.value,
+        formReadonly: props.type !== 'approve',
+        formHandle: onlineFormHandle,
       }),
     },
     {
@@ -271,6 +333,7 @@ const tabItems = computed<TabsProps['items']>(() => {
         :type="type"
         :task="task"
         :button-permissions="buttonPermissions"
+        :online-form="onlineForm?.form ? onlineFormHandle : undefined"
         @reload="$emit('reload')"
       />
     </Card>

@@ -3,7 +3,7 @@ import type { TreeVo } from '@/api/workflow/designer/model';
 
 import { computed } from 'vue';
 
-import { Input, Tag, TreeSelect } from 'antdv-next';
+import { Input, RadioGroup, Tag, TreeSelect } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
 import { firstFieldError } from '../model/issues';
@@ -85,6 +85,18 @@ const categoryFieldNames = {
   label: 'name',
   value: 'id',
 };
+const formCustom = computed({
+  get: () => document.value.formCustom === 'Y',
+  set: (online: boolean) =>
+    editor.commit(
+      (draft) => {
+        draft.formCustom = online ? 'Y' : 'N';
+        // 切换类型时清空旧值：业务路由不是表单 id，反之亦然
+        draft.formPath = '';
+      },
+      { historyKey: 'flow.formCustom' },
+    ),
+});
 </script>
 
 <template>
@@ -129,23 +141,44 @@ const categoryFieldNames = {
       />
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground text-xs">审批表单路径</span>
+      <span class="text-muted-foreground text-xs">表单类型</span>
+      <RadioGroup
+        :value="formCustom"
+        :disabled="editor.disabled"
+        :options="[
+          { label: '业务表单', value: false },
+          { label: '在线表单', value: true },
+        ]"
+        @update:value="(value: any) => (formCustom = Boolean(value))"
+      />
+    </div>
+    <div class="flex flex-col gap-1">
+      <span class="text-muted-foreground text-xs">
+        {{ formCustom ? '在线表单' : '业务表单路径' }}
+      </span>
       <TreeSelect
-        v-if="formPathList.length > 0"
+        v-if="formCustom && formPathList.length > 0"
         v-model:value="formPath"
         :tree-data="formPathList"
         :field-names="categoryFieldNames"
         :disabled="editor.disabled"
         allow-clear
-        placeholder="请选择表单路径"
+        placeholder="请选择已发布的在线表单"
         tree-default-expand-all
       />
       <Input
         v-else
         v-model:value="formPath"
         :disabled="editor.disabled"
-        placeholder="如 system/process/approve"
+        :placeholder="
+          formCustom
+            ? '先发布在线表单，再在此选择'
+            : '如 system/process/approve'
+        "
       />
+      <span v-if="formCustom && !formPath" class="text-xs text-red-500">
+        在线表单必须选择表单后才可发布
+      </span>
     </div>
 
     <div class="text-muted-foreground flex flex-col gap-1 text-xs">

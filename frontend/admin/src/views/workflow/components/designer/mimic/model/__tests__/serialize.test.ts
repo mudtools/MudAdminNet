@@ -257,4 +257,57 @@ describe('serializeDocument 分支结构', () => {
     const node = output.nodeList.find((item) => item.nodeCode === 'v')!;
     expect(node.nodeRatio).toBe('default@@#{#pass > 1}');
   });
+
+  describe('节点表单三态', () => {
+    it('跟随流程：节点不写 formCustom，回退定义级绑定', () => {
+      const doc = createEmptyDocument();
+      doc.flowCode = 'follow';
+      doc.flowName = '跟随流程';
+      doc.formCustom = 'Y';
+      doc.formPath = '88';
+      doc.steps = [
+        {
+          kind: 'approval',
+          id: 'a',
+          name: '审批',
+          permissionFlag: ['role:1'],
+          collaborativeWay: 'or',
+          formCustom: '',
+        },
+      ];
+      const output = serializeDocument(doc);
+      const node = output.nodeList.find((item) => item.nodeCode === 'a')!;
+      expect(node.formCustom).toBeUndefined();
+      expect(node.formPath).toBeUndefined();
+      // 申请节点承接定义级表单 id，保证发起时能按任务 formPath 加载
+      const applicant = output.nodeList.find(
+        (item) => item.nodeCode === 'apply',
+      )!;
+      expect(applicant.formCustom).toBe('Y');
+      expect(applicant.formPath).toBe('88');
+    });
+
+    it('业务表单：显式 N + 路由，不回退定义级', () => {
+      const doc = createEmptyDocument();
+      doc.flowCode = 'biz';
+      doc.flowName = '业务表单';
+      doc.formCustom = 'Y';
+      doc.formPath = '88';
+      doc.steps = [
+        {
+          kind: 'approval',
+          id: 'a',
+          name: '审批',
+          permissionFlag: ['role:1'],
+          collaborativeWay: 'or',
+          formCustom: 'N',
+          formPath: '/workflow/leave',
+        },
+      ];
+      const output = serializeDocument(doc);
+      const node = output.nodeList.find((item) => item.nodeCode === 'a')!;
+      expect(node.formCustom).toBe('N');
+      expect(node.formPath).toBe('/workflow/leave');
+    });
+  });
 });

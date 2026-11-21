@@ -44,7 +44,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         1761400000000011640L, // 请假新增
         1761400000000011641L, // 请假修改
         1761400000000011642L, // 请假删除
-        1761400000000011643L  // 请假导出
+        1761400000000011643L, // 请假导出
+        1761400000000011678L  // 发起流程（在线表单发起）
     ];
 
     /// <summary>模块声明的工作流菜单、字典与自助授权范围；由核心统一落库与授权。</summary>
@@ -75,12 +76,15 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011638L, WorkflowDirId, "请假申请", 6, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
             // 事件等待运维页：补种子前控制器已声明 workflow:eventWait:*，普通角色无法被授予导致端点恒 403
             new(1761400000000011661L, WorkflowDirId, "事件等待", 7, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer"),
+            new(1761400000000011670L, WorkflowDirId, "表单库", 8, "C", "form", "workflow/form/index", "workflow:form:list", "lucide:file-text"),
+            new(1761400000000011671L, WorkflowDirId, "表单设计", 9, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
 
             // 我的任务
             new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "lucide:send"),
             new(1761400000000011619L, TaskDirId, "我的待办", 2, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "lucide:inbox"),
             new(1761400000000011632L, TaskDirId, "我的已办", 3, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "lucide:check-circle"),
-            new(1761400000000011633L, TaskDirId, "我的抄送", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "lucide:copy")
+            new(1761400000000011633L, TaskDirId, "我的抄送", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "lucide:copy"),
+            new(1761400000000011678L, TaskDirId, "发起流程", 5, "C", "start", "workflow/start/index", "workflow:task:edit", "lucide:play-circle")
         };
 
         static MenuSeed Button(long id, long parentId, string name, string perms, int order) =>
@@ -125,6 +129,13 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011663L, 1761400000000011661L, "事件手动触发", "workflow:eventWait:trigger", 2),
             Button(1761400000000011665L, 1761400000000011661L, "消息投递", "workflow:event:message", 3),
             Button(1761400000000011666L, 1761400000000011661L, "定时扫描", "workflow:event:scan", 4),
+            // 表单库
+            Button(1761400000000011672L, 1761400000000011670L, "表单查询", "workflow:form:query", 1),
+            Button(1761400000000011673L, 1761400000000011670L, "表单新增", "workflow:form:add", 2),
+            Button(1761400000000011674L, 1761400000000011670L, "表单修改", "workflow:form:edit", 3),
+            Button(1761400000000011675L, 1761400000000011670L, "表单删除", "workflow:form:remove", 4),
+            Button(1761400000000011676L, 1761400000000011670L, "表单发布/失效", "workflow:form:publish", 5),
+            Button(1761400000000011677L, 1761400000000011670L, "表单复制", "workflow:form:copy", 6),
             // 请假申请
             Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1),
             Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),
@@ -141,7 +152,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2100, "流程业务状态", "wf_business_status"),
         new(2101, "流程任务状态", "wf_task_status"),
         new(2102, "请假类型", "leave_type"),
-        new(2103, "表单类型", "wf_form_type")
+        new(2103, "表单类型", "wf_form_type"),
+        new(2104, "表单发布状态", "wf_form_publish_status")
     ];
 
     private static List<DictDataSeed> BuildDictData() =>
@@ -174,7 +186,10 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2145, "leave_type", "产假", "6", 6, "info"),
         new(2146, "leave_type", "丧假", "7", 7, "info"),
         new(2150, "wf_form_type", "内置表单", "0", 1, "primary", Default: true),
-        new(2151, "wf_form_type", "外挂表单", "1", 2, "info")
+        new(2151, "wf_form_type", "外挂表单", "1", 2, "info"),
+        new(2152, "wf_form_publish_status", "未发布", "0", 1, "info", Default: true),
+        new(2153, "wf_form_publish_status", "已发布", "1", 2, "success"),
+        new(2154, "wf_form_publish_status", "已失效", "9", 3, "danger")
     ];
 
     private const long DemoDefinitionId = 900001L;

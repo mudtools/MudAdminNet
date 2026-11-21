@@ -3,7 +3,7 @@ import type { User } from '@/api/core/user';
 import type { TaskInfo } from '@/api/workflow/task/model';
 import type { DropdownEmits, MenuItemType } from 'antdv-next';
 
-import type { ApprovalType } from '../type';
+import type { ApprovalType, OnlineFormHandle } from '../type';
 
 import { computed, h } from 'vue';
 import { useRouter } from 'vue-router';
@@ -53,6 +53,10 @@ interface Props {
    * 为审批类型时候 显示的按钮(按钮权限)
    */
   buttonPermissions: Record<string, boolean>;
+  /**
+   * 在线表单句柄（节点 formCustom=Y 时由审批面板传入；存在即走 execute/handle）
+   */
+  onlineForm?: OnlineFormHandle;
 }
 const props = defineProps<Props>();
 
@@ -227,6 +231,7 @@ function handleApproval() {
     taskId: props.task?.id,
     copyPermission,
     assignPermission,
+    onlineForm: props.onlineForm,
   });
   approvalModalApi.open();
 }

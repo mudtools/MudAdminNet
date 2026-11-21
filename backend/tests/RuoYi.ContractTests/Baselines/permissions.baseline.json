@@ -183,6 +183,48 @@
     "FlowEventWaitController.Trigger": [
       "workflow:eventWait:trigger"
     ],
+    "FlowFormController.Add": [
+      "workflow:form:add"
+    ],
+    "FlowFormController.Copy": [
+      "workflow:form:copy"
+    ],
+    "FlowFormController.Edit": [
+      "workflow:form:edit"
+    ],
+    "FlowFormController.Fields": [
+      "workflow:form:query"
+    ],
+    "FlowFormController.GetContent": [
+      "workflow:form:query"
+    ],
+    "FlowFormController.GetInfo": [
+      "workflow:form:query"
+    ],
+    "FlowFormController.Invalid": [
+      "workflow:form:publish"
+    ],
+    "FlowFormController.List": [
+      "workflow:form:list"
+    ],
+    "FlowFormController.Publish": [
+      "workflow:form:publish"
+    ],
+    "FlowFormController.Published": [
+      "workflow:form:list"
+    ],
+    "FlowFormController.Remove": [
+      "workflow:form:remove"
+    ],
+    "FlowFormController.SaveContent": [
+      "workflow:form:edit"
+    ],
+    "FlowFormController.Start": [
+      "workflow:task:edit"
+    ],
+    "FlowFormController.Startable": [
+      "workflow:task:edit"
+    ],
     "FlowInstanceController.Active": [
       "workflow:instance:active"
     ],
@@ -808,16 +850,16 @@
       "workflow:leave:add"
     ],
     "WarmFlowDesignerController.ExecuteHandle": [
-      "<authenticated>"
+      "workflow:task:edit"
     ],
     "WarmFlowDesignerController.ExecuteHisLoad": [
-      "<authenticated>"
+      "workflow:task:list"
+    ],
+    "WarmFlowDesignerController.ExecuteInstance": [
+      "workflow:task:list"
     ],
     "WarmFlowDesignerController.ExecuteLoad": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.FormContent": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "WarmFlowDesignerController.HandlerDict": [
       "<authenticated>"
@@ -837,9 +879,6 @@
     "WarmFlowDesignerController.NodeExt": [
       "<authenticated>"
     ],
-    "WarmFlowDesignerController.PublishedForm": [
-      "<authenticated>"
-    ],
     "WarmFlowDesignerController.QueryDef": [
       "<authenticated>"
     ],
@@ -847,9 +886,6 @@
       "<authenticated>"
     ],
     "WarmFlowDesignerController.QueryFlowChart": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.SaveFormContent": [
       "<authenticated>"
     ],
     "WarmFlowDesignerController.SaveJson": [
@@ -974,6 +1010,13 @@
     "workflow:eventWait:list",
     "workflow:eventWait:query",
     "workflow:eventWait:trigger",
+    "workflow:form:add",
+    "workflow:form:copy",
+    "workflow:form:edit",
+    "workflow:form:list",
+    "workflow:form:publish",
+    "workflow:form:query",
+    "workflow:form:remove",
     "workflow:instance:active",
     "workflow:instance:cancel",
     "workflow:instance:currentList",

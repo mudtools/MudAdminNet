@@ -38,9 +38,11 @@ public sealed class WorkflowInstallSeedContributorTests
 
         Assert.Contains(data.Menus, menu => menu.Id == 1761400000000011616L);
         Assert.Contains(data.Menus, menu => menu.Perms == "workflow:task:edit");
-        Assert.Equal(4, data.DictTypes.Count);
+        Assert.Equal(5, data.DictTypes.Count);
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "leave_type");
+        Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_form_publish_status");
         Assert.Contains(1761400000000011660L, data.SelfServiceMenuIds);
+        Assert.Contains(1761400000000011678L, data.SelfServiceMenuIds);
     }
 
     [Fact]

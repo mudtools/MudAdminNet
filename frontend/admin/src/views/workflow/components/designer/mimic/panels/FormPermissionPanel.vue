@@ -116,7 +116,7 @@ function handleCheckbox(item: ChildNodeVo, value: (number | string)[]) {
       当前后端未下发可识别的按钮权限扩展项；未识别的扩展属性会保留在「高级设置」。
     </div>
     <div class="text-muted-foreground text-xs">
-      字段级权限（只读/必填）需在线表单支持，本期不提供。
+      字段级权限（只读/隐藏/可编辑）在「高级设置 → 字段级表单权限」中配置。
     </div>
   </div>
 </template>

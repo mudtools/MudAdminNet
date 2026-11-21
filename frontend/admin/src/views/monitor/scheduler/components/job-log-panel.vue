@@ -166,61 +166,63 @@ defineExpose({ reload });
 </script>
 
 <template>
-  <Spin
-    :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
-    :spinning="tableLoading"
-    size="large"
-    :delay="300"
-  >
-    <div class="flex h-full flex-col gap-3">
-      <JobLogSearchForm
-        ref="searchFormRef"
-        @submit="handleSearchSubmit"
-        @reset="handleSearchReset"
-      />
-      <div class="bg-card flex-1 overflow-hidden rounded-lg">
-        <VxeGrid
-          ref="tableRef"
-          class="p-2 pt-0"
-          v-bind="gridOptions"
-          v-on="gridEvents"
-        >
-          <template #toolbar-left>
-            <div class="text-[16px] font-medium">执行历史</div>
-          </template>
-          <template #toolbar-right>
-            <Space>
-              <a-button
-                v-access:code="['monitor:jobLog:remove']"
-                @click="handleClear"
+  <div class="h-full">
+    <Spin
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      :spinning="tableLoading"
+      size="large"
+      :delay="300"
+    >
+      <div class="flex h-full flex-col gap-3">
+        <JobLogSearchForm
+          ref="searchFormRef"
+          @submit="handleSearchSubmit"
+          @reset="handleSearchReset"
+        />
+        <div class="bg-card flex-1 overflow-hidden rounded-lg">
+          <VxeGrid
+            ref="tableRef"
+            class="p-2 pt-0"
+            v-bind="gridOptions"
+            v-on="gridEvents"
+          >
+            <template #toolbar-left>
+              <div class="text-[16px] font-medium">执行历史</div>
+            </template>
+            <template #toolbar-right>
+              <Space>
+                <a-button
+                  v-access:code="['monitor:jobLog:remove']"
+                  @click="handleClear"
+                >
+                  {{ $t('pages.common.clear') }}
+                </a-button>
+                <a-button
+                  :disabled="checkedRows.length === 0"
+                  danger
+                  type="primary"
+                  v-access:code="['monitor:jobLog:remove']"
+                  @click="handleDelete"
+                >
+                  {{ $t('pages.common.delete') }}
+                </a-button>
+              </Space>
+            </template>
+            <template #action="{ row }">
+              <action-button
+                v-access:code="['monitor:jobLog:list']"
+                @click.stop="handlePreview(row)"
               >
-                {{ $t('pages.common.clear') }}
-              </a-button>
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['monitor:jobLog:remove']"
-                @click="handleDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-            </Space>
-          </template>
-          <template #action="{ row }">
-            <action-button
-              v-access:code="['monitor:jobLog:list']"
-              @click.stop="handlePreview(row)"
-            >
-              {{ $t('pages.common.preview') }}
-            </action-button>
-          </template>
-          <template #loading>
-            <Spin :spinning="true" size="large" />
-          </template>
-        </VxeGrid>
+                {{ $t('pages.common.preview') }}
+              </action-button>
+            </template>
+            <template #loading>
+              <Spin :spinning="true" size="large" />
+            </template>
+          </VxeGrid>
+        </div>
       </div>
-    </div>
-  </Spin>
-  <JobLogDetailDrawerComp />
+    </Spin>
+    <JobLogDetailDrawerComp />
+  </div>
 </template>

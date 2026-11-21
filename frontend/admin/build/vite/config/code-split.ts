@@ -133,7 +133,15 @@ const matchAntdvNextMarkdownChunk = createChunkMatcher(
   fromPnpm('@antdv-next/x-markdown'),
 );
 const matchAntdvNextChunk = createChunkMatcher(['antdv-next']);
+// @form-create/antdv-next 的 id 同样包含 "antdv-next"，必须先排除，
+// 否则会被 antdv-vendor（优先级 47）抢走，把仅懒加载的表单渲染器钉进首屏。
+const matchFormCreateChunk = createChunkMatcher([
+  '/node_modules/@form-create/',
+  '/node_modules/.pnpm/@form-create+',
+  'form-create-antd-designer-next',
+]);
 const matchAntdvNextVendorChunk = (id: string) =>
+  !matchFormCreateChunk(id) &&
   !matchAntdvNextMarkdownChunk(id) &&
   (matchAntdvNextIconsChunk(id) ||
     matchAntdvNextThemeChunk(id) ||
@@ -184,6 +192,25 @@ const matchJsoneditorVendorChunk = createChunkMatcher(
 );
 const matchCryptoVendorChunk = createChunkMatcher(
   fromPnpm('crypto-js', 'jsencrypt', 'sm-crypto'),
+);
+// 在线表单渲染器：审批页/发起页按需加载，绝不进首屏
+const matchFormCreateRenderChunk = createChunkMatcher([
+  ...fromPnpm(
+    '@form-create/antdv-next',
+    '@form-create/core',
+    '@form-create/utils',
+  ),
+  '/node_modules/@form-create/component-',
+]);
+// 在线表单设计器：仅表单设计页加载（含拖拽/签名/美化等辅助依赖）
+const matchFormCreateDesignerChunk = createChunkMatcher(
+  fromPnpm(
+    'form-create-antd-designer-next',
+    'vuedraggable',
+    'signature_pad',
+    'js-beautify',
+    'marked',
+  ),
 );
 const matchMotionVendorChunk = createChunkMatcher(fromPnpm('motion-v'));
 const matchVbenCoreChunk = createChunkMatcher([
@@ -412,6 +439,18 @@ function createApplicationCodeSplitting() {
         name: 'motion-vendor',
         priority: 7,
         test: matchMotionVendorChunk,
+      },
+      {
+        name: 'form-create-render',
+        priority: 6,
+        test: matchFormCreateRenderChunk,
+      },
+      {
+        // 设计器只允许在表单设计页出现：优先级低于首屏组与渲染器，
+        // 高于 app-views，避免被路由 chunk 吸收后重复打包
+        name: 'form-create-designer',
+        priority: 2,
+        test: matchFormCreateDesignerChunk,
       },
       {
         name: 'app-workflow-components',

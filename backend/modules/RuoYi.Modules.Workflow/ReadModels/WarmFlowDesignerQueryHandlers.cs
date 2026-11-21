@@ -82,7 +82,7 @@ public sealed class GetWarmFlowConfigQueryHandler(IConfiguration configuration)
 /// 设计器读取定义 Handler（源 queryDef）：id 为空返回草稿（MIMIC + 非自定义表单），
 /// 存在时返回定义 + 节点 + skipList，并附流程分类树供分类选择。
 /// </summary>
-public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
+public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql, IFlowFormRepository forms)
     : IQueryHandler<GetWarmFlowDesignQuery, DefJson>
 {
     public async ValueTask<DefJson> Handle(GetWarmFlowDesignQuery query, CancellationToken cancellationToken)
@@ -124,7 +124,16 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
         defJson.CategoryList = DesignerDefaults.BuildTree(categories
             .Select(item => (item.CategoryId.ToString(), (string?)item.CategoryName, item.ParentId.ToString()))
             .ToList());
-        defJson.FormPathList = [];
+        // 已发布表单供设计器"在线表单"下拉（源端由 warm-flow-ui 从 publishedForm 组装）
+        defJson.FormPathList = (await forms.GetPublishedAsync(cancellationToken))
+            .Select(form => new TreeVo
+            {
+                Id = form.Id.ToString(CultureInfo.InvariantCulture),
+                Name = form.FormName ?? form.FormCode,
+                ParentId = "0",
+                Children = []
+            })
+            .ToList();
 
         return defJson;
     }
@@ -613,25 +622,6 @@ public sealed class GetListenerListQueryHandler(WorkflowListenerDispatcher dispa
         => new(dispatcher.Registered()
             .Select(item => new ListenerVo { Path = item.Path, Description = item.Description })
             .ToList());
-}
-
-/// <summary>已发布表单 Handler（源 WarmFlowService.publishedForm：is_publish=1）</summary>
-public sealed class GetPublishedFormQueryHandler(IFlowFormRepository forms)
-    : IQueryHandler<GetPublishedFormQuery, IReadOnlyList<FlowFormVo>>
-{
-    public async ValueTask<IReadOnlyList<FlowFormVo>> Handle(GetPublishedFormQuery query, CancellationToken cancellationToken)
-        => (await forms.GetPublishedAsync(cancellationToken)).Select(DesignerDefaults.MapForm).ToList();
-}
-
-/// <summary>表单内容 Handler（源 WarmFlowService.getFormContent）</summary>
-public sealed class GetFormContentQueryHandler(IFlowFormRepository forms)
-    : IQueryHandler<GetFormContentQuery, string?>
-{
-    public async ValueTask<string?> Handle(GetFormContentQuery query, CancellationToken cancellationToken)
-    {
-        var form = await forms.GetAsync(query.Id, cancellationToken) ?? throw new ServiceException("表单不存在");
-        return form.FormContent;
-    }
 }
 
 /// <summary>

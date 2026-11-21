@@ -7,8 +7,11 @@ import type {
 } from '@/api/workflow/task/model';
 import type { FormInstance } from 'antdv-next';
 
+import type { OnlineFormHandle } from './type';
+
 import { ref } from 'vue';
 
+import { executeHandle } from '@/api/workflow/designer';
 import { completeTask, getNextNodeList } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FormTextArea as TextArea } from '@/components/global/form';
@@ -27,6 +30,8 @@ interface ModalProps {
   copyPermission: boolean;
   // 是有具有选人权限
   assignPermission: boolean;
+  // 在线表单句柄（存在时走 execute/handle，否则走 completeTask）
+  onlineForm?: OnlineFormHandle;
 }
 
 interface FormData {
@@ -53,6 +58,8 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const copyPermission = ref(false);
 const assignPermission = ref(false);
+/** 在线表单句柄（节点 formCustom=Y 时由审批面板下发） */
+const onlineForm = ref<OnlineFormHandle>();
 
 // 引擎当前只投递站内信；邮件/短信属平台 P3 通道能力，未接入前不展示选项
 const messageTypeOptions = [{ disabled: true, label: '站内信', value: '1' }];
@@ -77,6 +84,7 @@ const [BasicModal, modalApi] = useVbenModal({
     const { taskId } = data;
     copyPermission.value = data.copyPermission;
     assignPermission.value = data.assignPermission;
+    onlineForm.value = data.onlineForm;
 
     if (assignPermission.value) {
       const resp = await getNextNodeList({ taskId });
@@ -126,7 +134,31 @@ async function handleSubmit() {
       requestData.assigneeMap = assigneeMap;
     }
 
-    await completeTask(requestData);
+    // 在线表单：必须先通过渲染器校验，再携带 formData 走 execute/handle（服务端会二次兜底字段权限）
+    if (onlineForm.value) {
+      const valid = await onlineForm.value.validate();
+      if (!valid) {
+        window.message.warning('请完善在线表单必填项');
+        return;
+      }
+      await executeHandle(
+        {
+          taskId: Number(data.taskId),
+          skipType: 'PASS',
+          message: data.message,
+        },
+        {
+          formData: onlineForm.value.getData(),
+          fileId: data.attachment,
+          flowCopyList,
+          assigneeMap: requestData.assigneeMap,
+          messageType: data.messageType,
+          notice: data.message,
+        },
+      );
+    } else {
+      await completeTask(requestData);
+    }
     modalApi.close();
     emit('complete');
   } catch (error) {
@@ -140,6 +172,7 @@ function handleReset() {
   formData.value = getDefaultValues();
   copyPermission.value = false;
   assignPermission.value = false;
+  onlineForm.value = undefined;
   nextNodeInfo.value = [];
   formInstance.value?.resetFields();
 }

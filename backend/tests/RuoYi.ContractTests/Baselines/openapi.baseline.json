@@ -283,6 +283,15 @@
         "200"
       ]
     },
+    "DELETE /workflow/form/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /workflow/instance/deleteByBusinessIds/{businessIds}": {
       "parameters": [
         "path:businessIds"
@@ -1472,18 +1481,18 @@
         "200"
       ]
     },
-    "GET /warm-flow/execute/load/{taskId}": {
+    "GET /warm-flow/execute/instance/{instanceId}": {
       "parameters": [
-        "path:taskId"
+        "path:instanceId"
       ],
       "requestBodies": [],
       "responses": [
         "200"
       ]
     },
-    "GET /warm-flow/form-content/{id}": {
+    "GET /warm-flow/execute/load/{taskId}": {
       "parameters": [
-        "path:id"
+        "path:taskId"
       ],
       "requestBodies": [],
       "responses": [
@@ -1535,13 +1544,6 @@
       ]
     },
     "GET /warm-flow/node-ext": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/published-form": {
       "parameters": [],
       "requestBodies": [],
       "responses": [
@@ -1733,6 +1735,63 @@
       ]
     },
     "GET /workflow/eventWait/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/list": {
+      "parameters": [
+        "query:FormCode",
+        "query:FormName",
+        "query:FormType",
+        "query:IsAsc",
+        "query:IsPublish",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/published": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/startable": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/{id}/content": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/{id}/fields": {
       "parameters": [
         "path:id"
       ],
@@ -2595,17 +2654,6 @@
         "200"
       ]
     },
-    "POST /warm-flow/form-content": {
-      "parameters": [],
-      "requestBodies": [
-        "application/*+json",
-        "application/json",
-        "text/json"
-      ],
-      "responses": [
-        "200"
-      ]
-    },
     "POST /warm-flow/save-json": {
       "parameters": [
         "header:onlyNodeSkip"
@@ -2742,6 +2790,37 @@
         "path:id"
       ],
       "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/form": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/form/copy/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/form/start": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -3235,6 +3314,48 @@
         "200"
       ]
     },
+    "PUT /workflow/form": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /workflow/form/invalid/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /workflow/form/publish/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /workflow/form/{id}/content": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /workflow/instance/active/{instanceId}": {
       "parameters": [
         "path:instanceId",
@@ -3506,15 +3627,39 @@
       "createTime": "any",
       "updateTime": "any"
     },
+    "FlowExecuteHandleBo": {
+      "formData": "object?",
+      "fileId": "string?",
+      "flowCopyList": "array<$ref:FlowCopyUserBo>?",
+      "assigneeMap": "object?",
+      "messageType": "array<string>?",
+      "notice": "string?"
+    },
     "FlowExecuteVo": {
       "form": "oneOf($ref:FlowFormVo|null)",
       "data": "any",
       "nodeKind": "string?",
       "fieldPermissions": "object?"
     },
+    "FlowFormBo": {
+      "id": "any",
+      "formCode": "string?",
+      "formName": "string?",
+      "version": "string?",
+      "formType": "union(integer|string)?",
+      "formPath": "string?",
+      "formContent": "string?",
+      "ext": "string?"
+    },
     "FlowFormContentBo": {
       "id": "any",
       "formContent": "string?"
+    },
+    "FlowFormFieldVo": {
+      "field": "string?",
+      "title": "string?",
+      "type": "string?",
+      "path": "string?"
     },
     "FlowFormVo": {
       "id": "any",
@@ -3525,7 +3670,9 @@
       "formType": "union(integer|string)",
       "formPath": "string?",
       "formContent": "string?",
-      "ext": "string?"
+      "ext": "string?",
+      "createTime": "any",
+      "updateTime": "any"
     },
     "FlowHisTaskTimelineVo": {
       "list": "array<$ref:FlowHisTaskVo>",
@@ -4019,6 +4166,13 @@
       "status": "union(integer|string)?",
       "promptContent": "oneOf($ref:PromptContentVo|null)"
     },
+    "OnlineFormStartBo": {
+      "definitionId": "any",
+      "businessTitle": "string?",
+      "formData": "object?",
+      "fileId": "string?",
+      "flowCopyList": "array<$ref:FlowCopyUserBo>?"
+    },
     "PageResultOfFlowDefinitionVo": {
       "total": "any",
       "rows": "array<$ref:FlowDefinitionVo>?"
@@ -4026,6 +4180,10 @@
     "PageResultOfFlowEventWaitVo": {
       "total": "any",
       "rows": "array<$ref:FlowEventWaitVo>?"
+    },
+    "PageResultOfFlowFormVo": {
+      "total": "any",
+      "rows": "array<$ref:FlowFormVo>?"
     },
     "PageResultOfFlowHisTaskVo": {
       "total": "any",
@@ -4185,6 +4343,11 @@
       "msg": "string?",
       "data": "oneOf($ref:FlowExecuteVo|null)"
     },
+    "ROfFlowFormVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowFormVo|null)"
+    },
     "ROfFlowHisTaskTimelineVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -4255,6 +4418,11 @@
       "msg": "string?",
       "data": "array<$ref:FlowDefinitionVo>?"
     },
+    "ROfIReadOnlyListOfFlowFormFieldVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:FlowFormFieldVo>?"
+    },
     "ROfIReadOnlyListOfFlowFormVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -4289,6 +4457,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:RouterVo>?"
+    },
+    "ROfIReadOnlyListOfStartableDefinitionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:StartableDefinitionVo>?"
     },
     "ROfIReadOnlyListOfSysDeptTreeVo": {
       "code": "union(integer|string)",
@@ -4414,6 +4587,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfFlowEventWaitVo|null)"
+    },
+    "ROfPageResultOfFlowFormVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfFlowFormVo|null)"
     },
     "ROfPageResultOfFlowHisTaskVo": {
       "code": "union(integer|string)",
@@ -4705,6 +4883,15 @@
       "coordinate": "string?",
       "createBy": "string?",
       "updateBy": "string?"
+    },
+    "StartableDefinitionVo": {
+      "definitionId": "any",
+      "flowCode": "string?",
+      "flowName": "string?",
+      "category": "string?",
+      "version": "string?",
+      "formId": "any",
+      "formName": "string?"
     },
     "SysClientBo": {
       "id": "any",

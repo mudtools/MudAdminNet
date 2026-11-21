@@ -1,0 +1,110 @@
+using RuoYi.Modules.Workflow.Application;
+using RuoYi.SharedKernel.Exceptions;
+
+namespace RuoYi.Modules.Workflow.Tests;
+
+/// <summary>表单 rule 校验器：包装结构、白名单、体积/深度/节点限制、数据校验与字段权限应用。</summary>
+public sealed class WorkflowFormRuleValidatorTests
+{
+    private const string Wrapped =
+        "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\"," +
+        "\"rule\":[{\"type\":\"input\",\"field\":\"reason\",\"title\":\"事由\",\"validate\":[{\"required\":true}]}," +
+        "{\"type\":\"inputNumber\",\"field\":\"days\",\"title\":\"天数\"}],\"option\":{}}";
+
+    [Fact]
+    public void 合法包装_通过且能提取字段()
+    {
+        WorkflowFormRuleValidator.ValidateSchema(Wrapped);
+
+        var fields = WorkflowFormRuleValidator.ExtractFields(Wrapped);
+        Assert.Equal(["reason", "days"], fields.Select(field => field.Field));
+        Assert.Equal("事由", fields[0].Title);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not-json")]
+    [InlineData("{\"engine\":\"form-create\",\"rule\":[]}")]
+    [InlineData("{\"schemaVersion\":1,\"engine\":\"other\",\"rule\":[]}")]
+    [InlineData("{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":{}}")]
+    public void 非法包装_被拒绝(string json)
+    {
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(json));
+    }
+
+    [Fact]
+    public void 非白名单控件与危险属性_被拒绝()
+    {
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"html\",\"field\":\"x\"}]")));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"x\",\"props\":{\"innerHTML\":\"<script>\"}}]")));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"x\",\"onClick\":\"alert(1)\"}]")));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"x\",\"unknownKey\":1}]")));
+    }
+
+    [Fact]
+    public void 非法字段名与同层重复_被拒绝()
+    {
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"1bad\"}]")));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"a\"},{\"type\":\"input\",\"field\":\"a\"}]")));
+    }
+
+    [Fact]
+    public void 节点数量与体积超限_被拒绝()
+    {
+        var many = string.Join(',', Enumerable.Range(0, WorkflowFormRuleValidator.MaxNodes + 1)
+            .Select(index => $"{{\"type\":\"input\",\"field\":\"f{index}\"}}"));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope($"[{many}]")));
+
+        var huge = new string('x', WorkflowFormRuleValidator.MaxBytes);
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(huge));
+    }
+
+    [Fact]
+    public void 数据校验_必填与未知字段()
+    {
+        WorkflowFormRuleValidator.ValidateData(Wrapped, new Dictionary<string, object?>
+        {
+            ["reason"] = "事假",
+            ["days"] = 2
+        });
+
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(Wrapped,
+            new Dictionary<string, object?> { ["days"] = 2 }));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(Wrapped,
+            new Dictionary<string, object?> { ["reason"] = "事假", ["other"] = 1 }));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(Wrapped,
+            new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = "两天" }));
+    }
+
+    [Fact]
+    public void 字段权限_hidden剥离_readonly有旧值覆盖_无旧值放行()
+    {
+        var permissions = new Dictionary<string, string>
+        {
+            ["secret"] = WorkflowFormFieldPermissionConfig.Hidden,
+            ["days"] = WorkflowFormFieldPermissionConfig.Readonly,
+            ["reason"] = WorkflowFormFieldPermissionConfig.Readonly
+        };
+        var previous = new Dictionary<string, object?> { ["days"] = 1 };
+        var submitted = new Dictionary<string, object?>
+        {
+            ["reason"] = "改后",
+            ["days"] = 99,
+            ["secret"] = "不应落库"
+        };
+
+        var result = WorkflowFormRuleValidator.ApplyFieldPermissions(submitted, permissions, previous);
+        Assert.False(result.ContainsKey("secret"));
+        Assert.Equal(1, result["days"]);
+        Assert.Equal("改后", result["reason"]);
+    }
+
+    private static string Envelope(string rule) =>
+        $"{{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":{rule},\"option\":{{}}}}";
+}

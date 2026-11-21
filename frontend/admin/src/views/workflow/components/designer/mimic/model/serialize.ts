@@ -86,8 +86,17 @@ export function serializeDocument(document: FlowDocument): DefJson {
     permissionFlag:
       joinPermissionFlag(document.applicant.permissionFlag ?? []) || undefined,
     nodeRatio: '0',
-    formCustom: document.formCustom ?? 'N',
-    formPath: document.applicant.formPath || undefined,
+    // 定义级在线表单需要把表单 id 落到申请节点：运行时按任务 formPath 加载表单
+    formCustom:
+      document.formCustom === 'Y'
+        ? 'Y'
+        : document.applicant.formPath
+          ? 'N'
+          : undefined,
+    formPath:
+      document.formCustom === 'Y'
+        ? document.formPath || undefined
+        : document.applicant.formPath || undefined,
     ext: '[]',
     coordinate: nodeCoordinate(
       coordinates.get(applicantCode) ?? { x: 600, y: 180 },
@@ -183,8 +192,9 @@ export function serializeDocument(document: FlowDocument): DefJson {
       anyNodeSkip: step.rejectTo || undefined,
       listenerType: step.listenerType || undefined,
       listenerPath: step.listenerPath || undefined,
-      formCustom: step.formCustom ?? 'N',
-      formPath: step.formPath || undefined,
+      // 三态：空表示跟随流程定义级绑定，序列化不写 formCustom（后端按空值回退定义级）
+      formCustom: step.formCustom || undefined,
+      formPath: step.formCustom ? step.formPath || undefined : undefined,
       ext: serializeExt(ext),
       // 事件四字段原样带回（parse 读取 → serialize 写回，保证往返幂等）
       ...(step.event ?? {}),

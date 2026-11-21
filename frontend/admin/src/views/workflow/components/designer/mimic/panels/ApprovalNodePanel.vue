@@ -6,7 +6,11 @@ import type {
 } from '@/api/workflow/designer/model';
 
 import type { ListenerRow } from '../../property/property-format';
-import type { ApprovalStep, FieldPermissionRow, VoteType } from '../model/types';
+import type {
+  ApprovalStep,
+  FieldPermissionRow,
+  VoteType,
+} from '../model/types';
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
@@ -15,6 +19,7 @@ import {
   listenerList,
   nodeExt,
 } from '@/api/workflow/designer';
+import { flowFormFields, flowFormPublished } from '@/api/workflow/form';
 import { useVbenModal } from '@/components';
 import {
   Button,
@@ -97,6 +102,96 @@ const formPath = computed({
     );
   },
 });
+
+/**
+ * 节点表单绑定三态：
+ * - follow：跟随流程定义级绑定（序列化不写 formCustom）
+ * - business：业务表单（写 N + 业务路由）
+ * - online：在线表单（写 Y + 表单库 id）
+ */
+const formMode = computed<'business' | 'follow' | 'online'>(() => {
+  const mode = step.value?.formCustom;
+  if (mode === 'Y') return 'online';
+  if (mode === 'N') return 'business';
+  return 'follow';
+});
+
+const formModeOptions = [
+  { label: '跟随流程', value: 'follow' },
+  { label: '业务表单', value: 'business' },
+  { label: '在线表单', value: 'online' },
+];
+
+const publishedFormOptions = ref<{ label: string; value: string }[]>([]);
+const formFieldOptions = ref<{ label: string; value: string }[]>([]);
+let publishedLoaded = false;
+
+function setFormMode(mode: 'business' | 'follow' | 'online') {
+  const id = stepId.value;
+  editor.commit(
+    (draft) => {
+      const target = findApprovalStep(draft.steps, id);
+      if (!target) return;
+      if (mode === 'follow') {
+        target.formCustom = '';
+        target.formPath = '';
+        return;
+      }
+      target.formCustom = mode === 'business' ? 'N' : 'Y';
+      // 切换类型时清空旧值，避免业务路由被当成表单 id
+      if (mode === 'business' && /^\d+$/.test(target.formPath ?? '')) {
+        target.formPath = '';
+      }
+      if (mode === 'online' && !/^\d+$/.test(target.formPath ?? '')) {
+        target.formPath = '';
+      }
+    },
+    { historyKey: `approval.formCustom.${id}` },
+  );
+  if (mode === 'online') {
+    void ensurePublishedForms();
+  }
+}
+
+async function ensurePublishedForms() {
+  if (publishedLoaded) return;
+  const list = await flowFormPublished();
+  publishedLoaded = true;
+  publishedFormOptions.value = (list ?? []).map((form) => ({
+    label: `${form.formName ?? form.formCode} (${form.version})`,
+    value: String(form.id),
+  }));
+}
+
+async function loadFields(formId: string) {
+  if (!formId || !/^\d+$/.test(formId)) {
+    formFieldOptions.value = [];
+    return;
+  }
+  const fields = await flowFormFields(formId);
+  formFieldOptions.value = (fields ?? [])
+    .filter((field) => field.field)
+    .map((field) => ({
+      label: `${field.title ?? field.field} (${field.field})`,
+      value: field.field!,
+    }));
+}
+
+watch(
+  () => (formMode.value === 'online' ? (step.value?.formPath ?? '') : ''),
+  (formId) => {
+    void loadFields(formId);
+  },
+  { immediate: true },
+);
+
+watch(
+  () => formMode.value === 'online',
+  (online) => {
+    if (online) void ensurePublishedForms();
+  },
+  { immediate: true },
+);
 
 const collaborativeWay = computed({
   get: () => step.value?.collaborativeWay ?? 'or',
@@ -668,6 +763,7 @@ function collectPreceding(
         <div class="flex flex-col gap-4 pt-1">
           <FieldPermissionEditor
             v-model="fieldPermissions"
+            :fields="formFieldOptions"
             :disabled="editor.disabled"
           />
           <div class="flex flex-col gap-1">
@@ -684,12 +780,34 @@ function collectPreceding(
           </div>
 
           <div class="flex flex-col gap-1">
-            <span class="text-muted-foreground text-xs">审批表单路径</span>
+            <span class="text-muted-foreground text-xs">节点表单</span>
+            <Select
+              :value="formMode"
+              :options="formModeOptions"
+              :disabled="editor.disabled"
+              @update:value="(value: any) => setFormMode(value)"
+            />
             <Input
+              v-if="formMode === 'business'"
               v-model:value="formPath"
               :disabled="editor.disabled"
-              placeholder="留空则使用流程表单"
+              placeholder="业务表单路由，如 /workflow/leave"
             />
+            <Select
+              v-if="formMode === 'online'"
+              v-model:value="formPath"
+              :options="publishedFormOptions"
+              :disabled="editor.disabled"
+              show-search
+              allow-clear
+              placeholder="选择已发布的在线表单"
+            />
+            <span
+              v-if="formMode === 'follow'"
+              class="text-muted-foreground text-xs"
+            >
+              使用流程定义级表单绑定
+            </span>
           </div>
 
           <div class="flex flex-col gap-1">
