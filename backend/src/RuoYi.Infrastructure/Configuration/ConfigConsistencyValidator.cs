@@ -38,7 +38,7 @@ public static class ConfigConsistencyValidator
         if (captchaEnabled)
         {
             var captchaType = configuration.GetValue("Captcha:Type", "math") ?? "math";
-            var numberLength = configuration.GetValue("Captcha:NumberLength", 2);
+            var numberLength = configuration.GetValue("Captcha:NumberLength", 1);
             var charLength = configuration.GetValue("Captcha:CharLength", 4);
             if (numberLength is < 1 or > 3)
             {
