@@ -11,7 +11,7 @@ namespace RuoYi.Api.Filters;
 /// 兜住 MVC 过滤器覆盖不到的阶段（中间件、路由、授权/资源过滤器），保证任何路径都返回统一 R 错误体。
 /// MVC 内部的 action/result 阶段异常仍由 <see cref="GlobalExceptionFilter"/> 处理（避免重复写响应）。
 /// </summary>
-public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalExceptionHandler> logger)
+public sealed partial class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalExceptionHandler> logger)
     : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception,
@@ -30,11 +30,11 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
 
         if (code >= HttpStatus.Error)
         {
-            logger.LogError(exception, "请求处理异常：{Path}", httpContext.Request.Path);
+            Log.LogError1(logger, exception, httpContext.Request.Path);
         }
         else
         {
-            logger.LogWarning("业务异常：{Path} {Code} {Message}", httpContext.Request.Path, code, message);
+            Log.LogWarning2(logger, httpContext.Request.Path, code, message);
         }
 
         // 操作日志成败标记：与 GlobalExceptionFilter 同规则（中间件/授权阶段异常同样如实记失败）
@@ -45,5 +45,16 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
         httpContext.Response.ContentType = "application/json;charset=utf-8";
         await httpContext.Response.WriteAsJsonAsync(R.Fail(code, message), cancellationToken);
         return true;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "请求处理异常：{Path}")]
+        public static partial void LogError1(ILogger logger, Exception exception, Microsoft.AspNetCore.Http.PathString path);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "业务异常：{Path} {Code} {Message}")]
+        public static partial void LogWarning2(ILogger logger, Microsoft.AspNetCore.Http.PathString path, int code, string message);
+
     }
 }

@@ -11,7 +11,7 @@ namespace RuoYi.Infrastructure.Caching;
 /// 复用宿主单一 IConnectionMultiplexer；负载为字符串，序列化由调用方负责（camelCase JSON）。
 /// 订阅回调在 Redis 订阅线程触发，内部转后台任务执行以支持异步处理机。
 /// </summary>
-public sealed class RedisPubSub(
+public sealed partial class RedisPubSub(
     IConnectionMultiplexer connection,
     ILogger<RedisPubSub> logger) : IPubSubBus
 {
@@ -41,10 +41,18 @@ public sealed class RedisPubSub(
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Redis 订阅处理失败：{Channel}", channel);
+                    Log.LogError1(logger, ex, channel);
                 }
             });
         });
         return Task.CompletedTask;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "Redis 订阅处理失败：{Channel}")]
+        public static partial void LogError1(ILogger logger, Exception exception, string channel);
+
     }
 }

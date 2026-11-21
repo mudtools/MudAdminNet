@@ -35,7 +35,7 @@ public sealed record ReviveEventWaitCommand(long Id) : ICommand<bool>, ITransact
 /// ② 两者均未命中 → 视为消息启动：按事件名匹配 MESSAGE_START 订阅行，逐条新建实例
 /// （业务主键显式传入时只允许命中唯一订阅，避免同一业务重复起流程）。
 /// </summary>
-public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine,
+public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine,
     IMediator mediator, TimeProvider timeProvider, ILogger<DeliverEventMessageCommandHandler> logger)
     : ICommandHandler<DeliverEventMessageCommand, int>
 {
@@ -103,8 +103,16 @@ public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repo
             }
         }
 
-        logger.LogInformation("消息事件[{EventName}]启动流程 {Count} 个实例", command.EventName, started);
+        Log.LogInformation1(logger, command.EventName, started);
         return started;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "消息事件[{EventName}]启动流程 {Count} 个实例")]
+        public static partial void LogInformation1(ILogger logger, string eventName, int count);
+
     }
 }
 
@@ -112,7 +120,7 @@ public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repo
 /// 定时扫描 Handler：回收过期租约 → 取到期行 → 逐行抢占 → 独立事务触发。
 /// 单行失败只登记重试（超过上限置 DEAD），不阻断整批，也不会把半截写入提交到库里。
 /// </summary>
-public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository repository, IMediator mediator,
+public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository repository, IMediator mediator,
     TimeProvider timeProvider, ILogger<ScanEventTimersCommandHandler> logger)
     : ICommandHandler<ScanEventTimersCommand, int>
 {
@@ -152,11 +160,7 @@ public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository reposito
 
         if (waits.Count > 0 || released > 0 || failed > 0)
         {
-            logger.LogInformation(
-                "定时事件扫描：候选={Candidate} 触发={Fired} 失败={Failed} 回收租约={Released} 重试堆积={RetryPending} 已死={Dead}",
-                waits.Count, fired, failed, released,
-                await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Retry, ct),
-                await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Dead, ct));
+            Log.LogInformation2(logger, waits.Count, fired, failed, released, await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Retry, ct), await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Dead, ct));
         }
         return fired;
     }
@@ -180,19 +184,29 @@ public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository reposito
             wait.Status = WorkflowEventWaitStatus.Dead;
             wait.NextTriggerAt = null;
             wait.RetryAt = null;
-            logger.LogError(exception,
-                "定时事件重试超上限置为已死：waitId={WaitId} eventType={EventType} retryCount={RetryCount}",
-                wait.Id, wait.EventType, wait.RetryCount);
+            Log.LogError3(logger, exception, wait.Id, wait.EventType, wait.RetryCount);
         }
         else
         {
             wait.Status = WorkflowEventWaitStatus.Retry;
             wait.RetryAt = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(5);
-            logger.LogWarning(exception,
-                "定时事件处理失败待重试：waitId={WaitId} eventType={EventType} retryCount={RetryCount}",
-                wait.Id, wait.EventType, wait.RetryCount);
+            Log.LogWarning4(logger, exception, wait.Id, wait.EventType, wait.RetryCount);
         }
         await repository.UpdateEventWaitAsync(wait, ct);
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "定时事件扫描：候选={Candidate} 触发={Fired} 失败={Failed} 回收租约={Released} 重试堆积={RetryPending} 已死={Dead}")]
+        public static partial void LogInformation2(ILogger logger, int candidate, int fired, int failed, int released, int retryPending, int dead);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "定时事件重试超上限置为已死：waitId={WaitId} eventType={EventType} retryCount={RetryCount}")]
+        public static partial void LogError3(ILogger logger, Exception exception, long waitId, string eventType, int? retryCount);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "定时事件处理失败待重试：waitId={WaitId} eventType={EventType} retryCount={RetryCount}")]
+        public static partial void LogWarning4(ILogger logger, Exception exception, long waitId, string eventType, int? retryCount);
+
     }
 }
 

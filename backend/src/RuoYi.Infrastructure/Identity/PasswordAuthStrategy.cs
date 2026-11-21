@@ -26,7 +26,7 @@ namespace RuoYi.Infrastructure.Identity;
 /// 4) 装配 LoginUser（菜单/角色/数据权限）→ 签发 JWT + 写 Redis 会话；
 /// 5) 登录成功/失败发布 LoginInfoEvent（源端异步登录日志，由 Notification Handler 落库）。
 /// </summary>
-public sealed class PasswordAuthStrategy : IAuthStrategy
+public sealed partial class PasswordAuthStrategy : IAuthStrategy
 {
     private readonly IFreeSql _fsql;
     private readonly ILoginUserBuilder _loginUserBuilder;
@@ -187,7 +187,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "登录日志写入失败（不影响登录结果）：user={UserName} status={Status}", userName, status);
+            Log.LogWarning1(_logger, ex, userName, status);
         }
     }
 
@@ -204,5 +204,13 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         {
             throw new CaptchaException("验证码错误或已失效");
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "登录日志写入失败（不影响登录结果）：user={UserName} status={Status}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, string userName, string status);
+
     }
 }

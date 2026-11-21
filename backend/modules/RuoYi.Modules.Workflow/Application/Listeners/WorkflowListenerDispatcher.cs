@@ -12,7 +12,7 @@ namespace RuoYi.Modules.Workflow.Application.Listeners;
 /// 路径为 <c>#{@bean.method(#listenerVariable)}</c> 时按表达式侧效执行（源 <c>ListenerStrategySpel</c>），
 /// 未注册的路径只记日志并跳过（源端对取不到的 bean 同样静默跳过）。
 /// </summary>
-public sealed class WorkflowListenerDispatcher
+public sealed partial class WorkflowListenerDispatcher
 {
     private static readonly string[] EngineTypes =
     [
@@ -41,7 +41,7 @@ public sealed class WorkflowListenerDispatcher
         {
             if (string.IsNullOrWhiteSpace(listener.Path))
             {
-                _logger.LogWarning("监听器[{Listener}]未声明 Path，已忽略", listener.GetType().FullName);
+                Log.LogWarning1(_logger, listener.GetType().FullName);
                 continue;
             }
             _listeners[listener.Path.Trim()] = listener;
@@ -102,7 +102,7 @@ public sealed class WorkflowListenerDispatcher
 
             if (!_listeners.TryGetValue(path, out var listener))
             {
-                _logger.LogDebug("监听器路径[{Path}]未注册，跳过（类型 {Type}）", path, type);
+                Log.LogDebug2(_logger, path, type);
                 continue;
             }
 
@@ -140,10 +140,20 @@ public sealed class WorkflowListenerDispatcher
             throw new DomainException($"监听器表达式[{path}]执行失败：{ex.Message}");
         }
     }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "监听器[{Listener}]未声明 Path，已忽略")]
+        public static partial void LogWarning1(ILogger logger, string listener);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "监听器路径[{Path}]未注册，跳过（类型 {Type}）")]
+        public static partial void LogDebug2(ILogger logger, string path, string type);
+    }
 }
 
 /// <summary>监听器配置解析（源 ListenerUtil.execute / getListenerPath）</summary>
-public static class WorkflowListenerConfig
+public static partial class WorkflowListenerConfig
 {
     /// <summary>
     /// 从类型串 + 路径串中取出指定类型的路径（下标对齐），并拆出括号内参数。
@@ -168,7 +178,11 @@ public static class WorkflowListenerConfig
             }
             if (index >= pathArray.Length)
             {
-                logger?.LogWarning("监听器配置缺少路径（类型 {Type}，下标 {Index}），已跳过", type, index);
+                if (logger is not null)
+                {
+                    Log.LogListenerPathMissing(logger, type, index);
+                }
+
                 continue;
             }
 
@@ -213,5 +227,12 @@ public static class WorkflowListenerConfig
             return false;
         }
         return planned is null || !planned.OrderBy(id => id).SequenceEqual(desired.OrderBy(id => id));
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "监听器配置缺少路径（类型 {Type}，下标 {Index}），已跳过")]
+        public static partial void LogListenerPathMissing(ILogger logger, string type, int index);
     }
 }

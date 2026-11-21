@@ -125,14 +125,14 @@ public sealed partial class InstallService
         if (seedResult.Errors.Count > 0)
         {
             var detail = string.Join("；", seedResult.Errors);
-            _logger.LogError("安装种子落库失败：{Errors}", detail);
+            Log.LogError1(_logger, detail);
             throw new InstallStepException(InstallSteps.Seed, $"基础数据初始化失败：{detail}",
                 "请重试安装；若仍失败，请下载安装日志并联系技术支持。");
         }
 
         foreach (var warning in seedResult.Warnings)
         {
-            _logger.LogWarning("安装种子告警：{Warning}", warning);
+            Log.LogWarning2(_logger, warning);
         }
 
         // 分模块结果写入状态文件，供安装报告 seedModules 明细展示
@@ -577,5 +577,16 @@ public sealed partial class InstallService
                     database = config.RedisDatabase
                 }
         };
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "安装种子落库失败：{Errors}")]
+        public static partial void LogError1(ILogger logger, string errors);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "安装种子告警：{Warning}")]
+        public static partial void LogWarning2(ILogger logger, string warning);
+
     }
 }

@@ -23,7 +23,7 @@ public sealed record WorkflowCallbackCommand(ProcessCallbackBo Body, string? Sup
     : ICommand<bool>, ITransactionalCommand;
 
 /// <summary>回调处理：密钥校验 → 状态合法性 → 事件键幂等 → 广播业务回写</summary>
-public sealed class WorkflowCallbackCommandHandler(
+public sealed partial class WorkflowCallbackCommandHandler(
     IFlowStatusBroadcaster broadcaster,
     ICacheStore cache,
     IOptionsMonitor<WorkflowCallbackOptions> options,
@@ -73,8 +73,7 @@ public sealed class WorkflowCallbackCommandHandler(
             TimeSpan.FromHours(Math.Max(1, settings.IdempotencyHours)), ct);
         if (!acquired)
         {
-            logger.LogInformation("重复的流程回调已忽略：eventKey={EventKey} businessId={BusinessId}",
-                eventKey, body.BusinessId);
+            Log.LogInformation1(logger, eventKey, body.BusinessId);
             return false;
         }
 
@@ -91,14 +90,13 @@ public sealed class WorkflowCallbackCommandHandler(
             }
             catch (Exception cleanupEx)
             {
-                logger.LogWarning(cleanupEx, "释放回调幂等键失败：eventKey={EventKey}", eventKey);
+                Log.LogWarning1(logger, cleanupEx, eventKey);
             }
 
             throw;
         }
 
-        logger.LogInformation("流程回调已处理：businessId={BusinessId} status={Status} eventKey={EventKey}",
-            body.BusinessId, status, eventKey);
+        Log.LogInformation2(logger, body.BusinessId, status, eventKey);
         return true;
     }
 
@@ -115,4 +113,18 @@ public sealed class WorkflowCallbackCommandHandler(
         return expectedBytes.Length == suppliedBytes.Length
                && CryptographicOperations.FixedTimeEquals(expectedBytes, suppliedBytes);
     }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "重复的流程回调已忽略：eventKey={EventKey} businessId={BusinessId}")]
+        public static partial void LogInformation1(ILogger logger, string eventKey, string businessId);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "流程回调已处理：businessId={BusinessId} status={Status} eventKey={EventKey}")]
+        public static partial void LogInformation2(ILogger logger, string businessId, string status, string eventKey);
+
+            [LoggerMessage(Level = LogLevel.Warning, Message = "释放回调幂等键失败：eventKey={EventKey}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, string eventKey);
+
+}
 }

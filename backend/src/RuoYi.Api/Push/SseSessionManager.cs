@@ -24,7 +24,7 @@ namespace RuoYi.Api.Push;
 /// </list>
 /// 仅宿主持有（SSE 依赖 HttpContext 响应流），以 <see cref="IPushSessionManager"/> 端口暴露给业务侧。
 /// </summary>
-public sealed class SseSessionManager : IPushSessionManager, IHostedService
+public sealed partial class SseSessionManager : IPushSessionManager, IHostedService
 {
     private const string TopicName = "global:message";
     private const string KickedPayload = """{"reason":"kicked"}""";
@@ -101,14 +101,12 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
         if (previous is not null && !ReferenceEquals(previous, client))
         {
             await previous.CloseAsync(PushFrame.KickedEvent, KickedPayload);
-            _logger.LogDebug("SSE 连接被同标识重连替换：userId={UserId} connection={Connection}",
-                client.UserId, client.ConnectionId);
+            Log.LogDebug1(_logger, client.UserId, client.ConnectionId);
         }
 
         await EnforceConnectionLimitAsync(client, perUser);
         await client.SendCommentAsync("connected");
-        _logger.LogDebug("SSE 连接建立：userId={UserId} connection={Connection}",
-            client.UserId, client.ConnectionId);
+        Log.LogDebug2(_logger, client.UserId, client.ConnectionId);
     }
 
     /// <summary>
@@ -119,8 +117,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
         if (TryRemove(client.UserId, client.ConnectionId, client))
         {
             client.Close();
-            _logger.LogDebug("SSE 连接断开：userId={UserId} connection={Connection}",
-                client.UserId, client.ConnectionId);
+            Log.LogDebug3(_logger, client.UserId, client.ConnectionId);
         }
 
         return Task.CompletedTask;
@@ -189,8 +186,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "推送主题发布失败，已降级为本节点投递：topic={Topic} users={Count}",
-                Topic, dto.UserIds?.Count ?? 0);
+            Log.LogWarning4(_logger, ex, Topic, dto.UserIds?.Count ?? 0);
             await DeliverLocallyAsync(dto);
         }
     }
@@ -223,7 +219,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
             }
         }
 
-        _logger.LogDebug("SSE 会话撤销联动完成：userId={UserId}", userId);
+        Log.LogDebug5(_logger, userId);
     }
 
     // —— IHostedService ——
@@ -234,7 +230,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
         // 避免用异常堆栈污染启动日志（安装向导写入配置并重启后自动恢复跨节点广播）。
         if (!_redisConfigured)
         {
-            _logger.LogInformation("尚未配置缓存连接（首次安装前），SSE 推送降级为仅本节点投递");
+            Log.LogInformation6(_logger);
         }
         else
         {
@@ -245,13 +241,12 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
                 // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
                 await _bus.SubscribeAsync(TokenConstants.SessionRevokedTopic, OnSessionRevokedAsync, _shutdown.Token);
                 _busReady = true;
-                _logger.LogInformation("SSE 推送通道就绪：topic={Topic} heartbeat={Seconds}s",
-                    Topic, _heartbeatInterval.TotalSeconds);
+                Log.LogInformation7(_logger, Topic, _heartbeatInterval.TotalSeconds);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // 缓存不可用不得阻断宿主启动（否则安装页面本身无法访问）：推送降级为仅本节点内存投递
-                _logger.LogWarning(ex, "SSE 推送通道未就绪（缓存不可用），已降级为仅本节点投递");
+                Log.LogWarning8(_logger, ex);
             }
         }
 
@@ -284,7 +279,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
         {
-            _logger.LogDebug(ex, "SSE 关闭等待超时，已强制退出");
+            Log.LogDebug9(_logger, ex);
         }
     }
 
@@ -304,7 +299,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "推送主题消息处理失败");
+            Log.LogWarning10(_logger, ex);
         }
     }
 
@@ -322,7 +317,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "会话撤销消息处理失败");
+            Log.LogWarning11(_logger, ex);
         }
     }
 
@@ -417,13 +412,13 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
                     if (TryRemove(userId, client.ConnectionId, client))
                     {
                         await client.CloseAsync(PushFrame.RevokedEvent, RevokedPayload);
-                        _logger.LogInformation("SSE 连接会话已失效，已关闭：userId={UserId}", userId);
+                        Log.LogInformation12(_logger, userId);
                     }
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogWarning(ex, "SSE 会话复验失败，保留连接等待下一拍：userId={UserId}", userId);
+                Log.LogWarning13(_logger, ex, userId);
             }
         }
     }
@@ -459,8 +454,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
             }
 
             await oldest.CloseAsync(PushFrame.KickedEvent, TooManyPayload);
-            _logger.LogInformation("SSE 连接数超限，已关闭最早连接：userId={UserId} limit={Limit}",
-                current.UserId, limit);
+            Log.LogInformation14(_logger, current.UserId, limit);
         }
     }
 
@@ -489,4 +483,51 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
     }
 
     private string Serialize<T>(T value) => JsonSerializer.Serialize(value, _jsonOptions);
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Debug, Message = "SSE 连接被同标识重连替换：userId={UserId} connection={Connection}")]
+        public static partial void LogDebug1(ILogger logger, long userId, string connection);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "SSE 连接建立：userId={UserId} connection={Connection}")]
+        public static partial void LogDebug2(ILogger logger, long userId, string connection);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "SSE 连接断开：userId={UserId} connection={Connection}")]
+        public static partial void LogDebug3(ILogger logger, long userId, string connection);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "推送主题发布失败，已降级为本节点投递：topic={Topic} users={Count}")]
+        public static partial void LogWarning4(ILogger logger, Exception exception, string topic, int count);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "SSE 会话撤销联动完成：userId={UserId}")]
+        public static partial void LogDebug5(ILogger logger, long userId);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "尚未配置缓存连接（首次安装前），SSE 推送降级为仅本节点投递")]
+        public static partial void LogInformation6(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "SSE 推送通道就绪：topic={Topic} heartbeat={Seconds}s")]
+        public static partial void LogInformation7(ILogger logger, string topic, double seconds);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "SSE 推送通道未就绪（缓存不可用），已降级为仅本节点投递")]
+        public static partial void LogWarning8(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "SSE 关闭等待超时，已强制退出")]
+        public static partial void LogDebug9(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "推送主题消息处理失败")]
+        public static partial void LogWarning10(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "会话撤销消息处理失败")]
+        public static partial void LogWarning11(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "SSE 连接会话已失效，已关闭：userId={UserId}")]
+        public static partial void LogInformation12(ILogger logger, long userId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "SSE 会话复验失败，保留连接等待下一拍：userId={UserId}")]
+        public static partial void LogWarning13(ILogger logger, Exception exception, long userId);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "SSE 连接数超限，已关闭最早连接：userId={UserId} limit={Limit}")]
+        public static partial void LogInformation14(ILogger logger, long userId, int limit);
+
+    }
 }

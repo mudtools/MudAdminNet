@@ -15,7 +15,7 @@ namespace RuoYi.Infrastructure.Install;
 /// 已安装实例启动后按当前程序集清单补缺核心/模块种子，并同步 sys_module_seed。
 /// 数据库不可用或尚未安装时只记录日志，不影响服务启动。
 /// </summary>
-public sealed class ModuleSeedSyncHostedService(
+public sealed partial class ModuleSeedSyncHostedService(
     IServiceScopeFactory scopeFactory,
     IOptions<SeedsOptions> seedsOptions,
     IOptions<FreeSqlOptions> freeSqlOptions,
@@ -28,7 +28,7 @@ public sealed class ModuleSeedSyncHostedService(
         var seeds = seedsOptions.Value;
         if (!seeds.AutoSync)
         {
-            logger.LogInformation("模块种子自动补种已关闭（Seeds:AutoSync=false）");
+            Log.LogInformation1(logger);
             return;
         }
 
@@ -47,7 +47,7 @@ public sealed class ModuleSeedSyncHostedService(
             // 把异常堆栈写进启动日志。安装向导完成并重启后自动生效（与 DomainEventOutboxRelay 判定口径一致）。
             if (string.IsNullOrWhiteSpace(freeSqlOptions.Value.ConnectionString))
             {
-                logger.LogInformation("尚未配置数据库连接（首次安装前），跳过模块种子自动补种");
+                Log.LogInformation2(logger);
                 return;
             }
 
@@ -58,7 +58,7 @@ public sealed class ModuleSeedSyncHostedService(
                 .AnyAsync(stoppingToken);
             if (!installed)
             {
-                logger.LogInformation("数据库尚未完成安装，跳过模块种子自动补种");
+                Log.LogInformation3(logger);
                 return;
             }
 
@@ -69,7 +69,7 @@ public sealed class ModuleSeedSyncHostedService(
                 new ModuleSeedSyncOptions("startup", seeds.DisableOrphanedMenus), stoppingToken);
             if (result.Errors.Count > 0)
             {
-                logger.LogWarning("模块种子自动补种完成但存在错误：{Errors}", string.Join("；", result.Errors));
+                Log.LogWarning4(logger, string.Join("；", result.Errors));
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -78,7 +78,27 @@ public sealed class ModuleSeedSyncHostedService(
         catch (Exception ex)
         {
             // 启动期数据库可能尚未就绪：记录后继续运行，不阻断服务
-            logger.LogWarning(ex, "模块种子自动补种失败，本次启动跳过（可稍后在管理端手工同步）");
+            Log.LogWarning5(logger, ex);
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "模块种子自动补种已关闭（Seeds:AutoSync=false）")]
+        public static partial void LogInformation1(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "尚未配置数据库连接（首次安装前），跳过模块种子自动补种")]
+        public static partial void LogInformation2(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "数据库尚未完成安装，跳过模块种子自动补种")]
+        public static partial void LogInformation3(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "模块种子自动补种完成但存在错误：{Errors}")]
+        public static partial void LogWarning4(ILogger logger, string errors);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "模块种子自动补种失败，本次启动跳过（可稍后在管理端手工同步）")]
+        public static partial void LogWarning5(ILogger logger, Exception exception);
+
     }
 }

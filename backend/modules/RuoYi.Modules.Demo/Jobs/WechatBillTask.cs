@@ -15,7 +15,7 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 读取 wfContext.settlementDate，生成微信账单写入上下文 wechat 键，并持久化回 JobDataMap。
 /// </summary>
 [JobExecutor("wechatBillTask", Group = "ruoyi", Description = "DAG工作流任务-模拟微信账单")]
-public sealed class WechatBillTask(ILogger<WechatBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+public sealed partial class WechatBillTask(ILogger<WechatBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
     : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
@@ -29,7 +29,15 @@ public sealed class WechatBillTask(ILogger<WechatBillTask> logger, IJobRetryPoli
         wfContext["wechat"] = JsonSerializer.Serialize(bill);
 
         await UpdatePersistedWfContextAsync(context, wfContext, ct);
-        Logger.LogInformation("上下文: {Context}", SerializeWfContext(wfContext));
+        Log.LogInformation1(Logger, SerializeWfContext(wfContext));
         return JobExecutionResult.Success($"微信账单生成：{JsonSerializer.Serialize(bill)}");
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "上下文: {Context}")]
+        public static partial void LogInformation1(ILogger logger, string context);
+
     }
 }

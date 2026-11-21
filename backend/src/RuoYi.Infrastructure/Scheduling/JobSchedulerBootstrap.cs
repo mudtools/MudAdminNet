@@ -18,7 +18,7 @@ namespace RuoYi.Infrastructure.Scheduling;
 /// 并对未配置触发器的执行器注册为 durable job（供管理 API/手动触发）。
 /// 对应源端 SnailJob 服务端任务注册（sj_job）语义：任务定义与触发调度分离。
 /// </summary>
-public sealed class JobSchedulerBootstrap(
+public sealed partial class JobSchedulerBootstrap(
     ISchedulerFactory schedulerFactory,
     IJobExecutorRegistry registry,
     IOptions<SchedulingOptions> options,
@@ -47,13 +47,13 @@ public sealed class JobSchedulerBootstrap(
             var descriptor = registry.Resolve(job.Type);
             if (descriptor is null)
             {
-                logger.LogWarning("配置的任务 {Name} 指向不存在的执行器 {Type}，已跳过", job.Name, job.Type);
+                Log.LogWarning1(logger, job.Name, job.Type);
                 continue;
             }
 
             var detail = CreateJobDetail(descriptor, job);
             await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, cancellationToken);
-            logger.LogInformation("已注册任务 {Name}（执行器 {Type}）", job.Name, job.Type);
+            Log.LogInformation2(logger, job.Name, job.Type);
 
             if (manageOnly)
             {
@@ -64,8 +64,7 @@ public sealed class JobSchedulerBootstrap(
             if (trigger is not null)
             {
                 await scheduler.ScheduleJob(trigger, new ScheduleJobOptions(), cancellationToken);
-                logger.LogInformation("已注册触发器 {Name}：{Schedule}", job.Name,
-                    job.Cron ?? (job.IntervalSeconds is not null ? $"每 {job.IntervalSeconds}s" : "立即触发一次"));
+                Log.LogInformation3(logger, job.Name, job.Cron ?? (job.IntervalSeconds is not null ? $"每 {job.IntervalSeconds}s" : "立即触发一次"));
             }
         }
 
@@ -88,7 +87,7 @@ public sealed class JobSchedulerBootstrap(
                 .UsingJobData("retryInterval", descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture))
                 .Build();
             await scheduler.AddJob(detail, new AddJobOptions { Replace = true }, cancellationToken);
-            logger.LogInformation("已注册执行器任务 {Name}（手动触发）", descriptor.Name);
+            Log.LogInformation4(logger, descriptor.Name);
         }
     }
 
@@ -134,5 +133,22 @@ public sealed class JobSchedulerBootstrap(
         }
 
         return null; // 无触发器：durable job，管理 API TriggerJob
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "配置的任务 {Name} 指向不存在的执行器 {Type}，已跳过")]
+        public static partial void LogWarning1(ILogger logger, string name, string type);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "已注册任务 {Name}（执行器 {Type}）")]
+        public static partial void LogInformation2(ILogger logger, string name, string type);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "已注册触发器 {Name}：{Schedule}")]
+        public static partial void LogInformation3(ILogger logger, string name, string schedule);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "已注册执行器任务 {Name}（手动触发）")]
+        public static partial void LogInformation4(ILogger logger, string name);
+
     }
 }

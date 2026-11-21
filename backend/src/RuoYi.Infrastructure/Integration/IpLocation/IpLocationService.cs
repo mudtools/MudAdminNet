@@ -68,7 +68,7 @@ public sealed partial class IpLocationService(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "IP 地址离线解析失败：{Ip}", ip);
+            Log.LogError1(logger, ex, ip);
             return _options.UnknownAddress;
         }
     }
@@ -108,4 +108,12 @@ public sealed partial class IpLocationService(
 
     [GeneratedRegex("<[^>]*>", RegexOptions.CultureInvariant)]
     private static partial Regex HtmlTagRegex();
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "IP 地址离线解析失败：{Ip}")]
+        public static partial void LogError1(ILogger logger, Exception exception, string ip);
+
+    }
 }

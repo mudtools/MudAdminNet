@@ -14,7 +14,7 @@ namespace RuoYi.Api.Middleware;
 /// 只对已认证请求生效；策略读取失败时按 ClientCheck:FailOpen 决定放行或拒绝（默认放行并告警，
 /// 认证/会话校验已前置，不因目录库抖动拒绝全部请求）。
 /// </summary>
-public sealed class ClientIdCheckMiddleware(
+public sealed partial class ClientIdCheckMiddleware(
     RequestDelegate next,
     ILogger<ClientIdCheckMiddleware> logger,
     IOptions<RuoYi.Api.Pipeline.ClientCheckOptions> clientCheck)
@@ -71,12 +71,12 @@ public sealed class ClientIdCheckMiddleware(
             // 配置了 IP 白名单的敏感 clientid 可设 false 收紧为 fail-closed。
             if (clientCheck.Value.FailOpen)
             {
-                logger.LogWarning(ex, "读取客户端策略失败，降级放行：clientid={ClientId}", tokenClientId);
+                Log.LogWarning1(logger, ex, tokenClientId);
                 await next(context);
                 return;
             }
 
-            logger.LogWarning(ex, "读取客户端策略失败，按 FailOpen=false 拒绝：clientid={ClientId}", tokenClientId);
+            Log.LogWarning2(logger, ex, tokenClientId);
             await RejectAsync(context, "客户端策略校验暂不可用，请稍后重试");
             return;
         }
@@ -97,14 +97,14 @@ public sealed class ClientIdCheckMiddleware(
         var ip = ResolveClientIp(context, clientInfo);
         if (policy.IpWhitelist.Count > 0 && !ClientPolicyMatcher.MatchAnyIp(policy.IpWhitelist, ip))
         {
-            logger.LogWarning("客户端 IP 不在白名单：clientid={ClientId} ip={Ip}", tokenClientId, ip);
+            Log.LogWarning3(logger, tokenClientId, ip);
             await RejectAsync(context, "非法请求，客户端IP不在白名单");
             return;
         }
 
         if (policy.AccessPaths.Count > 0 && !ClientPolicyMatcher.MatchAnyPath(policy.AccessPaths, context.Request.Path))
         {
-            logger.LogWarning("客户端访问路径受限：clientid={ClientId} path={Path}", tokenClientId, context.Request.Path);
+            Log.LogWarning4(logger, tokenClientId, context.Request.Path);
             await RejectAsync(context, "非法请求，客户端无该接口访问权限");
             return;
         }
@@ -129,5 +129,22 @@ public sealed class ClientIdCheckMiddleware(
         return context.Connection.RemoteIpAddress?.ToString()
                ?? clientInfo.Ip
                ?? "unknown";
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "读取客户端策略失败，降级放行：clientid={ClientId}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, string clientId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "读取客户端策略失败，按 FailOpen=false 拒绝：clientid={ClientId}")]
+        public static partial void LogWarning2(ILogger logger, Exception exception, string clientId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "客户端 IP 不在白名单：clientid={ClientId} ip={Ip}")]
+        public static partial void LogWarning3(ILogger logger, string clientId, string ip);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "客户端访问路径受限：clientid={ClientId} path={Path}")]
+        public static partial void LogWarning4(ILogger logger, string clientId, Microsoft.AspNetCore.Http.PathString path);
+
     }
 }

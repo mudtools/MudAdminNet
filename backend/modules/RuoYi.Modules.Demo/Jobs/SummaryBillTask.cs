@@ -15,7 +15,7 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 从 wfContext 读取 wechat/alipay 账单金额并相加，输出总金额（源端依赖前序节点写入的上下文）。
 /// </summary>
 [JobExecutor("summaryBillTask", Group = "ruoyi", Description = "DAG工作流任务-模拟汇总账单")]
-public sealed class SummaryBillTask(ILogger<SummaryBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+public sealed partial class SummaryBillTask(ILogger<SummaryBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
     : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
@@ -26,7 +26,7 @@ public sealed class SummaryBillTask(ILogger<SummaryBillTask> logger, IJobRetryPo
         var alipayAmount = ParseBillAmount(wfContext, "alipay");
         var totalAmount = wechatAmount + alipayAmount;
 
-        Logger.LogInformation("总金额: {TotalAmount}", totalAmount);
+        Log.LogInformation1(Logger, totalAmount);
         return Task.FromResult(JobExecutionResult.Success($"汇总账单金额：{totalAmount}"));
     }
 
@@ -45,5 +45,13 @@ public sealed class SummaryBillTask(ILogger<SummaryBillTask> logger, IJobRetryPo
         {
             throw new JobExecutionException($"wfContext.{key} 中的账单 JSON 非法：{billJson}", ex);
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "总金额: {TotalAmount}")]
+        public static partial void LogInformation1(ILogger logger, decimal totalAmount);
+
     }
 }

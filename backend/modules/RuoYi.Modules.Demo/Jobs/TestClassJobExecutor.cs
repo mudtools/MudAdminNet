@@ -13,13 +13,20 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 源端未显式标注 @JobExecutor，SnailJob 按类名驼峰注册为 testClassJobExecutor；此处按该名对齐。
 /// </summary>
 [JobExecutor("testClassJobExecutor", Group = "ruoyi", Description = "正常任务-类继承示例（源 TestClassJobExecutor）")]
-public sealed class TestClassJobExecutor(ILogger<TestClassJobExecutor> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+public sealed partial class TestClassJobExecutor(ILogger<TestClassJobExecutor> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
     : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
-        Logger.LogInformation("testClassJobExecutor. jobParams:{JobParams}",
-            context.MergedJobDataMap.GetString(JobParamsKey));
+        Log.LogInformation1(Logger, context.MergedJobDataMap.GetString(JobParamsKey));
         return Task.FromResult(JobExecutionResult.Success("TestJobExecutor测试成功"));
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "testClassJobExecutor. jobParams:{JobParams}")]
+        public static partial void LogInformation1(ILogger logger, string jobParams);
+
     }
 }

@@ -83,7 +83,7 @@ public static class InstallExtensions
 /// 启动时确保安装状态文件存在，并把一次性安装令牌输出到服务端日志（PRD FR-08）。
 /// 已安装部署只记录入口已关闭，不再输出令牌。
 /// </summary>
-public sealed class InstallStateInitializer : IHostedService
+public sealed partial class InstallStateInitializer : IHostedService
 {
     private readonly InstallStateStore _store;
     private readonly ILogger<InstallStateInitializer> _logger;
@@ -109,7 +109,7 @@ public sealed class InstallStateInitializer : IHostedService
                     await _store.WriteAsync(state, cancellationToken);
                 }
 
-                _logger.LogInformation("系统已完成安装，安装入口已关闭");
+                Log.LogInformation1(_logger);
                 return;
             }
 
@@ -129,16 +129,33 @@ public sealed class InstallStateInitializer : IHostedService
                 state.ErrorAdvice = "请重新执行安装，已完成的步骤会自动跳过。";
                 state.CompletedAt = null;
                 await _store.WriteAsync(state, cancellationToken);
-                _logger.LogWarning("检测到未完成的安装任务，已重置为可重试状态");
+                Log.LogWarning2(_logger);
             }
 
-            _logger.LogWarning("首次安装向导已就绪。安装令牌：{Token}（服务器本机访问安装页面可免令牌）", state.Token);
+            Log.LogWarning3(_logger, state.Token);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "初始化安装状态失败，请检查部署目录写入权限");
+            Log.LogError4(_logger, ex);
         }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "系统已完成安装，安装入口已关闭")]
+        public static partial void LogInformation1(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检测到未完成的安装任务，已重置为可重试状态")]
+        public static partial void LogWarning2(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "首次安装向导已就绪。安装令牌：{Token}（服务器本机访问安装页面可免令牌）")]
+        public static partial void LogWarning3(ILogger logger, string token);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "初始化安装状态失败，请检查部署目录写入权限")]
+        public static partial void LogError4(ILogger logger, Exception exception);
+
+    }
 }

@@ -15,7 +15,7 @@ namespace RuoYi.Api.Middleware;
 /// 位于授权之后，才能取到登录用户；未标注端点零开销直通。
 /// 阈值 = 特性值（缺省取 RateLimit:Default*）× RateLimit:ScalePercent；RateLimit:Enabled=false 时全站跳过。
 /// </summary>
-public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitMiddleware> logger)
+public sealed partial class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitMiddleware> logger)
 {
     public async Task InvokeAsync(HttpContext context, IRateLimiter rateLimiter, ICurrentUser currentUser,
         IClientInfo clientInfo, IOptionsMonitor<RateLimitOptions> optionsMonitor)
@@ -48,8 +48,7 @@ public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitM
             return;
         }
 
-        logger.LogWarning("限流触发：path={Path} partition={Partition} limit={Limit}/{Seconds}s",
-            context.Request.Path, partition, limit, window.TotalSeconds);
+        Log.LogWarning1(logger, context.Request.Path, partition, limit, window.TotalSeconds);
 
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
@@ -104,5 +103,13 @@ public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitM
         return context.Connection.RemoteIpAddress?.ToString()
                ?? clientInfo.Ip
                ?? "unknown";
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "限流触发：path={Path} partition={Partition} limit={Limit}/{Seconds}s")]
+        public static partial void LogWarning1(ILogger logger, Microsoft.AspNetCore.Http.PathString path, string partition, int limit, double seconds);
+
     }
 }

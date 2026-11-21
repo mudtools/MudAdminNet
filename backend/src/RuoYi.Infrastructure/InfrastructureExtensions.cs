@@ -41,7 +41,7 @@ namespace RuoYi.Infrastructure;
 /// 注意：认证管道（JwtBearer 事件）、MVC 过滤器、中间件与 JSON 管线属于表示层，由 Api 装配；
 /// 本层只提供后端适配能力，不引用 ASP.NET Core MVC。
 /// </summary>
-public static class InfrastructureExtensions
+public static partial class InfrastructureExtensions
 {
     public static IServiceCollection AddRuoYiInfrastructure(this IServiceCollection services,
         IConfiguration configuration, Assembly[]? moduleAssemblies = null)
@@ -94,9 +94,11 @@ public static class InfrastructureExtensions
             }
 
             // 库号唯一来源 Redis:Database（连接串里的 defaultDatabase 会被覆盖），启动打印生效值便于排障
-            sp.GetService<ILoggerFactory>()
-                ?.CreateLogger("RuoYi.Infrastructure.Redis")
-                .LogInformation("Redis 连接生效库号：{Database}（来源：Redis:Database）", redisOptions.Database);
+            var redisLogger = sp.GetService<ILoggerFactory>()?.CreateLogger("RuoYi.Infrastructure.Redis");
+            if (redisLogger is not null)
+            {
+                Log.RedisDatabaseInEffect(redisLogger, redisOptions.Database);
+            }
 
             return ConnectionMultiplexer.Connect(RedisConnectionFactory.Build(redisOptions));
         }));
@@ -281,5 +283,12 @@ public static class InfrastructureExtensions
         }
 
         return services;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "Redis 连接生效库号：{Database}（来源：Redis:Database）")]
+        public static partial void RedisDatabaseInEffect(ILogger logger, int database);
     }
 }

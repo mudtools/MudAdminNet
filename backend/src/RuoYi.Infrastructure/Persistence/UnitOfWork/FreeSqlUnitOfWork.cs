@@ -15,7 +15,7 @@ namespace RuoYi.Infrastructure.Persistence.UnitOfWork;
 /// 领域事件登记经 <see cref="AggregateEventRegistry"/> 环境槽：根 Begin 安装；
 /// 根提交前取事件写入发件箱（与业务同事务），提交后立即派发并标记，失败保留 pending 由中继重试。
 /// </summary>
-public sealed class FreeSqlUnitOfWork(
+public sealed partial class FreeSqlUnitOfWork(
     UnitOfWorkManager uowManager,
     AggregateEventRegistry registry,
     DomainEventOutboxWriter outbox,
@@ -123,7 +123,7 @@ public sealed class FreeSqlUnitOfWork(
         }
         catch (Exception rollbackEx)
         {
-            logger.LogError(rollbackEx, "根事务提交失败后的回滚出错");
+            Log.LogError1(logger, rollbackEx);
         }
     }
 
@@ -175,5 +175,13 @@ public sealed class FreeSqlUnitOfWork(
         {
             uow.Dispose();
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "根事务提交失败后的回滚出错")]
+        public static partial void LogError1(ILogger logger, Exception exception);
+
     }
 }

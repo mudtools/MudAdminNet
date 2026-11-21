@@ -17,7 +17,7 @@ namespace RuoYi.Infrastructure.Persistence.Outbox;
 /// 语义为"至少一次"，消费者需保持幂等。
 /// 传输层未注册（null）时为零行为变化：集成事件同样只做进程内分发。
 /// </summary>
-public sealed class DomainEventOutboxDispatcher(
+public sealed partial class DomainEventOutboxDispatcher(
     IFreeSql fsql,
     IPublisher publisher,
     IOptions<DomainEventOutboxOptions> options,
@@ -61,7 +61,7 @@ public sealed class DomainEventOutboxDispatcher(
         catch (Exception ex)
         {
             // 立即派发失败不影响已提交业务；行仍为 pending，中继会重试
-            logger.LogError(ex, "发件箱立即派发失败（保留待中继重试）");
+            Log.LogError1(logger, ex);
         }
     }
 
@@ -104,13 +104,13 @@ public sealed class DomainEventOutboxDispatcher(
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 // 本行超时（非宿主停止）：该行未抢占成功或已按失败处理，继续下一行
-                logger.LogWarning("发件箱行派发超时，等待下一轮重试 #{Id}", row.Id);
+                Log.LogWarning2(logger, row.Id);
             }
         }
 
         if (rows.Count > 0)
         {
-            logger.LogInformation("发件箱中继本轮扫描 {Scanned} 条待派发事件（积压 {Pending} 条）", rows.Count, pending);
+            Log.LogInformation3(logger, rows.Count, pending);
         }
     }
 
@@ -130,8 +130,7 @@ public sealed class DomainEventOutboxDispatcher(
 
         if (published + dead + inbox > 0)
         {
-            logger.LogInformation("发件箱清理完成：已发布 {Published} 条、死信 {Dead} 条、收件箱 {Inbox} 条",
-                published, dead, inbox);
+            Log.LogInformation4(logger, published, dead, inbox);
         }
     }
 
@@ -231,7 +230,7 @@ public sealed class DomainEventOutboxDispatcher(
         catch (Exception ex)
         {
             // 类型缺失/坏 JSON：重试无法恢复，直接死信（aggregate-event-registry-plan Outbox §8.2）
-            logger.LogError(ex, "领域事件反序列化失败，置为死信：{EventName} #{Id}", row.EventName, id);
+            Log.LogError5(logger, ex, row.EventName, id);
             await MarkDeadAsync(row, ex, CancellationToken.None);
             return;
         }
@@ -252,7 +251,7 @@ public sealed class DomainEventOutboxDispatcher(
         catch (Exception ex)
         {
             AggregateEventMetrics.OnOutboxFailed();
-            logger.LogError(ex, "领域事件派发失败（保留待重试）：{EventName} #{Id}", row.EventName, id);
+            Log.LogError6(logger, ex, row.EventName, id);
             try
             {
                 await MarkFailedAsync(row, ex, CancellationToken.None);
@@ -260,7 +259,7 @@ public sealed class DomainEventOutboxDispatcher(
             catch (Exception markEx)
             {
                 // 标记失败时租约到期后中继会再次尝试，不向外抛出
-                logger.LogError(markEx, "更新发件箱失败状态时出错：{EventName} #{Id}", row.EventName, id);
+                Log.LogError2(logger, markEx, row.EventName, id);
             }
         }
     }
@@ -299,7 +298,7 @@ public sealed class DomainEventOutboxDispatcher(
         }
 
         // 租约已过期且被其他实例接管：本次投递可能重复，交由消费者幂等兜底
-        logger.LogWarning("发件箱已投递但状态更新未命中（租约过期或已被接管，存在重复投递风险）：#{Id}", id);
+        Log.LogWarning7(logger, id);
     }
 
     private async Task MarkDeadAsync(DomainEventOutboxEntry row, Exception exception, CancellationToken ct)
@@ -318,7 +317,7 @@ public sealed class DomainEventOutboxDispatcher(
             AggregateEventMetrics.OnOutboxDead();
             return;
         }
-        logger.LogWarning("发件箱死信状态更新未命中（租约过期或已被接管）：{EventName} #{Id}", row.EventName, row.Id);
+        Log.LogWarning8(logger, row.EventName, row.Id);
     }
 
     private async Task MarkFailedAsync(DomainEventOutboxEntry row, Exception exception, CancellationToken ct)
@@ -345,7 +344,7 @@ public sealed class DomainEventOutboxDispatcher(
         var affected = await update.ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {
-            logger.LogWarning("发件箱失败状态更新未命中（租约过期或已被接管）：{EventName} #{Id}", row.EventName, row.Id);
+            Log.LogWarning9(logger, row.EventName, row.Id);
             return;
         }
         if (isDead)
@@ -362,4 +361,39 @@ public sealed class DomainEventOutboxDispatcher(
     }
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "发件箱立即派发失败（保留待中继重试）")]
+        public static partial void LogError1(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱行派发超时，等待下一轮重试 #{Id}")]
+        public static partial void LogWarning2(ILogger logger, long id);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱中继本轮扫描 {Scanned} 条待派发事件（积压 {Pending} 条）")]
+        public static partial void LogInformation3(ILogger logger, int scanned, long pending);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱清理完成：已发布 {Published} 条、死信 {Dead} 条、收件箱 {Inbox} 条")]
+        public static partial void LogInformation4(ILogger logger, int published, int dead, int inbox);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "领域事件反序列化失败，置为死信：{EventName} #{Id}")]
+        public static partial void LogError5(ILogger logger, Exception exception, string eventName, long id);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "领域事件派发失败（保留待重试）：{EventName} #{Id}")]
+        public static partial void LogError6(ILogger logger, Exception exception, string eventName, long id);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱已投递但状态更新未命中（租约过期或已被接管，存在重复投递风险）：#{Id}")]
+        public static partial void LogWarning7(ILogger logger, long id);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱死信状态更新未命中（租约过期或已被接管）：{EventName} #{Id}")]
+        public static partial void LogWarning8(ILogger logger, string eventName, long id);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱失败状态更新未命中（租约过期或已被接管）：{EventName} #{Id}")]
+        public static partial void LogWarning9(ILogger logger, string eventName, long id);
+
+            [LoggerMessage(Level = LogLevel.Error, Message = "更新发件箱失败状态时出错：{EventName} #{Id}")]
+        public static partial void LogError2(ILogger logger, Exception exception, object? eventName, long id);
+
+}
 }

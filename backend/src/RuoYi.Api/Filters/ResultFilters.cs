@@ -15,7 +15,7 @@ namespace RuoYi.Api.Filters;
 /// 与源端一致：HTTP 状态码恒为 200，业务码放在 R.code；其中 401 场景额外回写 401 状态码便于前端拦截。
 /// 成功响应由 Controller 显式返回 R&lt;T&gt;（不再隐式包装），因此 OpenAPI 文档与运行时一致。
 /// </summary>
-public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger, IHostEnvironment env) : IExceptionFilter
+public sealed partial class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger, IHostEnvironment env) : IExceptionFilter
 {
     public void OnException(ExceptionContext context)
     {
@@ -33,11 +33,11 @@ public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger,
 
         if (code >= HttpStatus.Error)
         {
-            logger.LogError(exception, "请求处理异常：{Path}", context.HttpContext.Request.Path);
+            Log.LogError1(logger, exception, context.HttpContext.Request.Path);
         }
         else
         {
-            logger.LogWarning("业务异常：{Path} {Code} {Message}", context.HttpContext.Request.Path, code, message);
+            Log.LogWarning2(logger, context.HttpContext.Request.Path, code, message);
         }
 
         // 操作日志成败标记：HTTP 200 包装的业务异常经此交接给 OperLogMiddleware（异常标记优先判定）
@@ -53,5 +53,16 @@ public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger,
         {
             context.HttpContext.Response.StatusCode = (int)HttpStatusCode.Unauthorized;
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "请求处理异常：{Path}")]
+        public static partial void LogError1(ILogger logger, Exception exception, Microsoft.AspNetCore.Http.PathString path);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "业务异常：{Path} {Code} {Message}")]
+        public static partial void LogWarning2(ILogger logger, Microsoft.AspNetCore.Http.PathString path, int code, string message);
+
     }
 }

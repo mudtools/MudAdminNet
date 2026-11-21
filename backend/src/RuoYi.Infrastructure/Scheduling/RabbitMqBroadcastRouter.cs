@@ -21,7 +21,7 @@ namespace RuoYi.Infrastructure.Scheduling;
 /// - 断线自动重连：后台任务监听连接关闭事件，按固定间隔重建连接/队列/消费者
 /// 启动顺序：本服务先行启动（IHostedService 注册靠前）建立连接与队列，再启动广播订阅服务。
 /// </summary>
-public sealed class RabbitMqBroadcastRouter(
+public sealed partial class RabbitMqBroadcastRouter(
     IOptions<SchedulingOptions> scheduling,
     ILogger<RabbitMqBroadcastRouter> logger) : IBroadcastRouter, IHostedService
 {
@@ -76,7 +76,7 @@ public sealed class RabbitMqBroadcastRouter(
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "关闭广播路由连接时发生异常（可忽略）");
+            Log.LogDebug1(logger, ex);
         }
 
         lock (_gate)
@@ -170,9 +170,7 @@ public sealed class RabbitMqBroadcastRouter(
             queueName, autoAck: true, consumerTag: string.Empty, noLocal: false, exclusive: false,
             arguments: null, _consumer, ct);
 
-        logger.LogInformation("广播路由已连接：{Host}:{Port}/{VHost} exchange={Exchange} queue={Queue}",
-            brokerOptions.HostName, brokerOptions.Port, brokerOptions.VirtualHost,
-            brokerOptions.ExchangeName, queueName);
+        Log.LogInformation2(logger, brokerOptions.HostName, brokerOptions.Port, brokerOptions.VirtualHost, brokerOptions.ExchangeName, queueName);
     }
 
     private async Task OnReceivedAsync(object sender, BasicDeliverEventArgs args)
@@ -184,7 +182,7 @@ public sealed class RabbitMqBroadcastRouter(
         }
         catch (JsonException ex)
         {
-            logger.LogWarning(ex, "广播消息反序列化失败，已丢弃：{Raw}", Encoding.UTF8.GetString(args.Body.Span));
+            Log.LogWarning3(logger, ex, Encoding.UTF8.GetString(args.Body.Span));
             return;
         }
 
@@ -213,7 +211,7 @@ public sealed class RabbitMqBroadcastRouter(
             return; // 主动停止：StopAsync 已自行清理
         }
 
-        logger.LogWarning("广播路由连接关闭：{ReplyCode} {ReplyText}，立即触发重连", e.ReplyCode, e.ReplyText);
+        Log.LogWarning4(logger, e.ReplyCode, e.ReplyText);
         await CleanupConnectionAsync();
 
         // 释放重连信号：让 ReconnectLoopAsync 立即重试，而不是等满轮询间隔。
@@ -276,8 +274,7 @@ public sealed class RabbitMqBroadcastRouter(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "广播路由重连失败，{Interval}s 后重试",
-                    options.ReconnectIntervalSeconds);
+                Log.LogWarning5(logger, ex, options.ReconnectIntervalSeconds);
             }
         }
     }
@@ -320,5 +317,25 @@ public sealed class RabbitMqBroadcastRouter(
     private sealed class Subscription(Action unsubscribe) : IDisposable
     {
         public void Dispose() => unsubscribe();
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Debug, Message = "关闭广播路由连接时发生异常（可忽略）")]
+        public static partial void LogDebug1(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "广播路由已连接：{Host}:{Port}/{VHost} exchange={Exchange} queue={Queue}")]
+        public static partial void LogInformation2(ILogger logger, string host, int port, string vHost, string exchange, string queue);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "广播消息反序列化失败，已丢弃：{Raw}")]
+        public static partial void LogWarning3(ILogger logger, JsonException exception, string raw);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "广播路由连接关闭：{ReplyCode} {ReplyText}，立即触发重连")]
+        public static partial void LogWarning4(ILogger logger, ushort replyCode, string replyText);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "广播路由重连失败，{Interval}s 后重试")]
+        public static partial void LogWarning5(ILogger logger, Exception exception, int interval);
+
     }
 }

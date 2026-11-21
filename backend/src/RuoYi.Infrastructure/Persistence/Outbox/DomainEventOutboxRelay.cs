@@ -14,7 +14,7 @@ namespace RuoYi.Infrastructure.Persistence.Outbox;
 /// 每轮创建独立 DI 作用域解析派发器，处理到期待派发行；异常只记日志，不退出宿主。
 /// 多实例同时运行由派发器的行级租约抢占保证不重复处理。
 /// </summary>
-public sealed class DomainEventOutboxRelay(
+public sealed partial class DomainEventOutboxRelay(
     IServiceScopeFactory scopeFactory,
     IOptions<DomainEventOutboxOptions> options,
     ILogger<DomainEventOutboxRelay> logger) : BackgroundService
@@ -28,7 +28,7 @@ public sealed class DomainEventOutboxRelay(
         {
             // 中继关闭时无轮询者刷新积压指标，显式归零避免监控看到陈旧值
             AggregateEventMetrics.OnOutboxPending(0);
-            logger.LogInformation("发件箱中继未启用（Outbox:RelayEnabled=false）");
+            Log.LogInformation1(logger);
             return;
         }
 
@@ -67,7 +67,7 @@ public sealed class DomainEventOutboxRelay(
                         }
                         catch (Exception ex)
                         {
-                            logger.LogError(ex, "发件箱清理失败，等待下一周期");
+                            Log.LogError2(logger, ex);
                         }
                     }
                 }
@@ -77,7 +77,7 @@ public sealed class DomainEventOutboxRelay(
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "发件箱中继轮询失败，等待下一轮");
+                    Log.LogError3(logger, ex);
                 }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -108,5 +108,19 @@ public sealed class DomainEventOutboxRelay(
 
         var state = await store.ReadAsync(cancellationToken);
         return state?.Status == InstallStatuses.Installed;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱中继未启用（Outbox:RelayEnabled=false）")]
+        public static partial void LogInformation1(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "发件箱清理失败，等待下一周期")]
+        public static partial void LogError2(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "发件箱中继轮询失败，等待下一轮")]
+        public static partial void LogError3(ILogger logger, Exception exception);
+
     }
 }

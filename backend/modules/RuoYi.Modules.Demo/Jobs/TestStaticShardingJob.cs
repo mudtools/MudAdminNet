@@ -18,7 +18,7 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// （对应源端 SnailJob 服务端静态分片 + 客户端只处理 assigned shard 的语义）。
 /// </summary>
 [JobExecutor("testStaticShardingJob", Group = "ruoyi", Description = "静态分片任务（按实例数切分参数区间）")]
-public sealed class TestStaticShardingJob(
+public sealed partial class TestStaticShardingJob(
     ILogger<TestStaticShardingJob> logger,
     IJobRetryPolicy retryPolicy,
     IFreeSql fsql,
@@ -47,11 +47,21 @@ public sealed class TestStaticShardingJob(
         var instanceIndex = Math.Max(0, ordered.IndexOf(instanceId));
         var (shardFrom, shardTo) = StaticSharding.ShardRange(fromId, toId, instanceIndex, ordered.Count);
 
-        Logger.LogInformation("开始对id范围:{From}-{To}进行加密处理（实例 {Instance} = {Index}/{Count}，原始区间 {RawFrom}-{RawTo}）",
-            shardFrom, shardTo, instanceId, instanceIndex + 1, ordered.Count, fromId, toId);
+        Log.LogInformation1(Logger, shardFrom, shardTo, instanceId, instanceIndex + 1, ordered.Count, fromId, toId);
         await Task.Delay(TimeSpan.FromSeconds(3), ct); // 模拟数据库加密处理耗时（源端 Thread.sleep(3000)）
-        Logger.LogInformation("对id范围:{From}-{To}进行加密处理完成", shardFrom, shardTo);
+        Log.LogInformation2(Logger, shardFrom, shardTo);
 
         return JobExecutionResult.Success($"执行分片任务完成（区间 {shardFrom}-{shardTo}）");
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "开始对id范围:{From}-{To}进行加密处理（实例 {Instance} = {Index}/{Count}，原始区间 {RawFrom}-{RawTo}）")]
+        public static partial void LogInformation1(ILogger logger, long from, long to, string instance, int index, int count, long rawFrom, long rawTo);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "对id范围:{From}-{To}进行加密处理完成")]
+        public static partial void LogInformation2(ILogger logger, long from, long to);
+
     }
 }

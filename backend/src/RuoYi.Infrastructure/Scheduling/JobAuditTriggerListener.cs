@@ -16,7 +16,7 @@ namespace RuoYi.Infrastructure.Scheduling;
 /// 监听器随调度器单例存活，经 IServiceScopeFactory 创建 scope 解析 Scoped IFreeSql。
 /// Quartz 4.x ITriggerListener 全成员带默认实现，此处只关心 misfire。
 /// </summary>
-public sealed class JobAuditTriggerListener(
+public sealed partial class JobAuditTriggerListener(
     IServiceScopeFactory scopeFactory,
     ILogger<JobAuditTriggerListener> logger) : ITriggerListener
 {
@@ -24,8 +24,7 @@ public sealed class JobAuditTriggerListener(
 
     public async ValueTask TriggerMisfired(ITrigger trigger, IScheduler scheduler, CancellationToken cancellationToken = default)
     {
-        logger.LogWarning("触发器 misfire：{Trigger}（job={Job}，计划触发 {FireTime}）",
-            trigger.Key, trigger.JobKey, trigger.NextFireTimeUtc);
+        Log.LogWarning1(logger, trigger.Key, trigger.JobKey, trigger.NextFireTimeUtc);
 
         try
         {
@@ -46,7 +45,18 @@ public sealed class JobAuditTriggerListener(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "misfire 落痕失败（不影响调度）：{Trigger}", trigger.Key);
+            Log.LogError2(logger, ex, trigger.Key);
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "触发器 misfire：{Trigger}（job={Job}，计划触发 {FireTime}）")]
+        public static partial void LogWarning1(ILogger logger, Quartz.TriggerKey trigger, Quartz.JobKey job, DateTimeOffset? fireTime);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "misfire 落痕失败（不影响调度）：{Trigger}")]
+        public static partial void LogError2(ILogger logger, Exception exception, Quartz.TriggerKey trigger);
+
     }
 }

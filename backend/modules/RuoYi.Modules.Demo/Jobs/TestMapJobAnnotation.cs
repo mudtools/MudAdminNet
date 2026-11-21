@@ -14,7 +14,7 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 本实现以 IMapReduceExecutor 承载"拆分 + 并行 Map"语义（只分片不关注汇总结果，与源端一致）。
 /// </summary>
 [JobExecutor("testMapJobAnnotation", Group = "ruoyi", Description = "Map任务（1..200 每 50 一片并行累加）")]
-public sealed class TestMapJobAnnotation(
+public sealed partial class TestMapJobAnnotation(
     ILogger<TestMapJobAnnotation> logger,
     IJobRetryPolicy retryPolicy,
     IFreeSql fsql,
@@ -27,18 +27,29 @@ public sealed class TestMapJobAnnotation(
         // 源端 IntStream.rangeClosed(1, 200) 且 (i-1)/50 分片；C# 侧用 Chunk 等价切分
         var partitions = Enumerable.Range(1, 200).Chunk(PartitionSize).ToList();
 
-        Logger.LogInformation("完成分配任务：{PartitionCount} 个分片", partitions.Count);
+        Log.LogInformation1(Logger, partitions.Count);
         return await mapReduceExecutor.ExecuteAsync(
             partitions,
             async (partition, token) =>
             {
                 var partitionTotal = partition.Sum();
                 await Task.Delay(TimeSpan.FromSeconds(3), token); // 源端 ThreadUtil.sleep(3, SECONDS) 模拟分片计算
-                Logger.LogInformation("partitionTotal: {PartitionTotal}", partitionTotal);
+                Log.LogInformation2(Logger, partitionTotal);
                 return partitionTotal;
             },
             (results, token) => Task.FromResult<object>(results.Sum()),
             mapParallelism: 4,
             ct);
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "完成分配任务：{PartitionCount} 个分片")]
+        public static partial void LogInformation1(ILogger logger, int partitionCount);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "partitionTotal: {PartitionTotal}")]
+        public static partial void LogInformation2(ILogger logger, int partitionTotal);
+
     }
 }

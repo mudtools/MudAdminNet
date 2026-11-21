@@ -10,7 +10,7 @@ namespace RuoYi.Infrastructure.Install;
 /// 故以启动 Ado DDL 方式安装（与模块种子自动补种同时机执行，数据库不可用时只记日志）。
 /// 复合唯一键含 del_flag：墓碑行占用唯一键的问题由各仓储插入前墓碑清理（PurgeDeletedAsync）解决。
 /// </summary>
-internal static class UniqueIndexInstaller
+internal static partial class UniqueIndexInstaller
 {
     private static readonly (string Table, string Name, string Columns)[] Indexes =
     [
@@ -47,8 +47,16 @@ WHERE table_schema = DATABASE() AND table_name = @table AND index_name = @name",
             catch (Exception ex)
             {
                 // 单个索引失败不阻断其余索引与种子补种（重复脏数据导致的失败属期望 fail-fast，需人工清理）
-                logger.LogWarning(ex, "唯一索引 {IndexName} 安装失败（表 {Table}）", name, table);
+                Log.LogWarning1(logger, ex, name, table);
             }
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "唯一索引 {IndexName} 安装失败（表 {Table}）")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, string indexName, string table);
+
     }
 }

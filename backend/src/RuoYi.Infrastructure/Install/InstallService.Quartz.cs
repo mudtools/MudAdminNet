@@ -64,7 +64,7 @@ public sealed partial class InstallService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "调度持久化表初始化失败（{Provider}）", provider);
+            Log.LogError1(_logger, ex, provider);
             throw new InstallStepException(InstallSteps.Schema,
                 $"调度持久化表初始化失败（{provider}）：{ex.Message}",
                 "请检查 Scheduling:ConnectionString 是否可连接、账号是否有建表权限；也可先用 db/quartz 下对应脚本手工建表后重试。",
@@ -162,5 +162,13 @@ public sealed partial class InstallService
         }
 
         return false;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "调度持久化表初始化失败（{Provider}）")]
+        public static partial void LogError1(ILogger logger, Exception exception, string provider);
+
     }
 }

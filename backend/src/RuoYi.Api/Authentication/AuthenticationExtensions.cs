@@ -17,7 +17,7 @@ namespace RuoYi.Api.Authentication;
 /// 4) 校验通过后把 LoginUser 写入请求上下文（ICurrentUser 实现，数据权限/审计消费）。
 /// 属表示层集成：JwtBearer 事件绑定 HTTP 管道，故位于 Api 而非 Infrastructure。
 /// </summary>
-public static class AuthenticationExtensions
+public static partial class AuthenticationExtensions
 {
     /// <summary>安装向导路由前缀：安装期缓存/数据库未就绪，跳过 JWT 会话校验（端点自带一次性令牌）。</summary>
     private const string InstallPathPrefix = "/install";
@@ -95,9 +95,10 @@ public static class AuthenticationExtensions
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
                             // 缓存不可用（未安装/连接中断/超时）：按认证失败处理，避免 500 与堆栈外泄
-                            http.RequestServices.GetRequiredService<ILoggerFactory>()
-                                .CreateLogger(typeof(AuthenticationExtensions))
-                                .LogWarning(ex, "会话校验失败（缓存不可用），本次请求按未登录处理");
+                            Log.SessionCacheUnavailable(
+                                http.RequestServices.GetRequiredService<ILoggerFactory>()
+                                    .CreateLogger(typeof(AuthenticationExtensions)),
+                                ex);
                             context.Fail("会话校验暂时不可用，请稍后重试");
                             return;
                         }
@@ -185,4 +186,11 @@ public static class AuthenticationExtensions
 
     /// <summary>读取当前登录用户（调试/诊断用；业务代码请注入 ICurrentUser）</summary>
     public static LoginUser? GetLoginUser(this HttpContext context) => CurrentUserAmbient.Current;
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "会话校验失败（缓存不可用），本次请求按未登录处理")]
+        public static partial void SessionCacheUnavailable(ILogger logger, Exception exception);
+    }
 }

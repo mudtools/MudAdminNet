@@ -20,7 +20,7 @@ namespace RuoYi.Modules.Workflow.Application;
 /// 会签/票签/或签、委派/转办/加减签、跳转条件求值、事件等待、定时启动、节点/定义/全局监听器。
 /// 并发安全：待办关闭为条件更新（后到者失败），事件等待行由扫描侧抢占后串行处理。
 /// </summary>
-public sealed class WarmFlowEngine(
+public sealed partial class WarmFlowEngine(
     IFlowDefinitionRepository definitions,
     IFlowEngineRepository runtime,
     WorkflowAssigneeService assignees,
@@ -500,8 +500,7 @@ public sealed class WarmFlowEngine(
         instance.ActivityStatus = target;
         var updated = await runtime.UpdateInstanceAsync(instance, ct);
         await NotifyListenersAsync(instance, ct);
-        logger.LogInformation("流程挂起状态变更：instanceId={InstanceId} active={Active} operator={Operator}",
-            instance.Id, active, userId);
+        Log.LogInformation1(logger, instance.Id, active, userId);
         return updated;
     }
 
@@ -628,9 +627,7 @@ public sealed class WarmFlowEngine(
         }
         ClearEventLock(wait);
         await runtime.UpdateEventWaitAsync(wait, ct);
-        logger.LogInformation(
-            "流程已挂起，事件顺延：instanceId={InstanceId} eventType={EventType} nodeCode={NodeCode}",
-            instance.Id, wait.EventType, wait.NodeCode);
+        Log.LogInformation2(logger, instance.Id, wait.EventType, wait.NodeCode);
         return false;
     }
 
@@ -1859,7 +1856,7 @@ public sealed class WarmFlowEngine(
         }
         catch (DomainException ex)
         {
-            logger.LogWarning(ex, "抄送节点[{Node}]未解析到抄送人，已跳过", node.NodeCode);
+            Log.LogWarning3(logger, ex, node.NodeCode);
             return;
         }
 
@@ -2047,5 +2044,19 @@ public sealed class WarmFlowEngine(
         var snapshot = FlowDefinitionJson.FromEntities(definition, nodes, skips);
         snapshot.IsPublish = null;
         return FlowDefinitionJson.Serialize(snapshot);
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "流程挂起状态变更：instanceId={InstanceId} active={Active} operator={Operator}")]
+        public static partial void LogInformation1(ILogger logger, long instanceId, bool active, long @operator);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "流程已挂起，事件顺延：instanceId={InstanceId} eventType={EventType} nodeCode={NodeCode}")]
+        public static partial void LogInformation2(ILogger logger, long instanceId, string eventType, string nodeCode);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "抄送节点[{Node}]未解析到抄送人，已跳过")]
+        public static partial void LogWarning3(ILogger logger, RuoYi.SharedKernel.Exceptions.DomainException exception, string node);
+
     }
 }
