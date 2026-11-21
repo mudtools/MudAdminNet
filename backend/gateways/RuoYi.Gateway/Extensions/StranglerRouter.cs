@@ -11,6 +11,7 @@ public sealed class StranglerRouter : IStranglerRouter, IDisposable
 {
     private readonly IConfigurationRoot _root;
     private readonly IDisposable _reloadRegistration;
+    private readonly string _killSwitchSource;
     private StranglerSnapshot _current;
 
     public StranglerRouter(IConfiguration configuration)
@@ -25,27 +26,40 @@ public sealed class StranglerRouter : IStranglerRouter, IDisposable
         var builder = new ConfigurationBuilder()
             .SetBasePath(basePath)
             .AddConfiguration(configuration);
+        string? fullPath = null;
         if (!string.IsNullOrWhiteSpace(overrideFile))
         {
             // 相对路径按基准目录解析，确保 FileSystemWatcher 监听到变更
-            var fullPath = Path.IsPathRooted(overrideFile)
+            fullPath = Path.IsPathRooted(overrideFile)
                 ? overrideFile
                 : Path.Combine(basePath, overrideFile);
             if (File.Exists(fullPath))
             {
                 builder.AddJsonFile(fullPath, optional: true, reloadOnChange: true);
             }
+            else
+            {
+                fullPath = null;
+            }
         }
         _root = builder.Build();
-        _current = Build(_root);
-        _reloadRegistration = ChangeToken.OnChange(_root.GetReloadToken, () => _current = Build(_root));
+
+        // 生效来源：覆盖文件真实存在且显式声明 KillSwitch 才算覆盖，否则主配置说了算。
+        // 用于启动日志与 /gateway/strangler 报告，避免"主配置写 false 但实际全量回切"的误判。
+        _killSwitchSource = fullPath is not null
+                            && _root.GetSection("Strangler").GetSection("KillSwitch").Value is not null
+            ? fullPath
+            : "appsettings.json";
+
+        _current = Build(_root, _killSwitchSource);
+        _reloadRegistration = ChangeToken.OnChange(_root.GetReloadToken, () => _current = Build(_root, _killSwitchSource));
     }
 
     public StranglerSnapshot Current => _current;
 
     public IChangeToken GetReloadToken() => _root.GetReloadToken();
 
-    private static StranglerSnapshot Build(IConfiguration configuration)
+    private static StranglerSnapshot Build(IConfiguration configuration, string killSwitchSource)
     {
         var section = configuration.GetSection("Strangler");
         var options = section.Get<StranglerOptions>() ?? new StranglerOptions();
@@ -62,6 +76,7 @@ public sealed class StranglerRouter : IStranglerRouter, IDisposable
             options.JavaCluster,
             options.DotNetCluster,
             options.OverrideFile,
+            killSwitchSource,
             modules,
             section.GetReloadToken());
     }

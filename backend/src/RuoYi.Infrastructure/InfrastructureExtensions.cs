@@ -1,5 +1,7 @@
 using System.Reflection;
 
+using Microsoft.Extensions.Logging;
+
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dictionaries;
@@ -82,17 +84,21 @@ public static class InfrastructureExtensions
         services.Configure<RedisOptions>(configuration.GetSection("Redis"));
         services.AddSingleton<IConnectionMultiplexer>(sp => LazyConnection.Create(() =>
         {
-            var redisConfiguration = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<RedisOptions>>()
-                .Value.Configuration;
+            var redisOptions = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<RedisOptions>>().Value;
             // 首次安装时缓存连接还没填：只在使用缓存能力时才给出可读提示，
             // 允许宿主正常启动，安装向导才能通过 /install/* 完成配置。
-            if (string.IsNullOrWhiteSpace(redisConfiguration))
+            if (string.IsNullOrWhiteSpace(redisOptions.Configuration))
             {
                 throw new InvalidOperationException(
                     "尚未配置缓存连接（Redis:Configuration）：请完成首次安装向导，或由运维在部署配置中填写");
             }
 
-            return ConnectionMultiplexer.Connect(redisConfiguration);
+            // 库号唯一来源 Redis:Database（连接串里的 defaultDatabase 会被覆盖），启动打印生效值便于排障
+            sp.GetService<ILoggerFactory>()
+                ?.CreateLogger("RuoYi.Infrastructure.Redis")
+                .LogInformation("Redis 连接生效库号：{Database}（来源：Redis:Database）", redisOptions.Database);
+
+            return ConnectionMultiplexer.Connect(RedisConnectionFactory.Build(redisOptions));
         }));
         services.AddSingleton<RedisService>();
         services.AddSingleton<ICacheStore>(sp => sp.GetRequiredService<RedisService>());
@@ -137,9 +143,8 @@ public static class InfrastructureExtensions
             provider => provider.GetRequiredService<MafAiChatClient>());
 
         // 3.4) 工作流跨栈回调（docs §5.6/R16）：出站默认关闭；
-        //      命名客户端挂标准弹性管道（重试/超时），幂等由稳定事件键保证
-        //      同节的工作流运行期开关（TimerEnabled）绑定到 WorkflowOptions，供模块经 IOptions 读取
-        services.Configure<WorkflowOptions>(configuration.GetSection(WorkflowOptions.SectionName));
+        //      命名客户端挂标准弹性管道（重试/超时），幂等由稳定事件键保证。
+        //      注：原 Workflow:TimerEnabled 已删除——"是否定时扫描"由执行端 Scheduling:Jobs 单一决定。
         services.Configure<WorkflowCallbackOptions>(
             configuration.GetSection(WorkflowCallbackOptions.SectionName));
         services.AddHttpClient(WorkflowSidecarPublisher.HttpClientName, (sp, client) =>

@@ -65,15 +65,17 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
-    public void 任意来源加凭证在非开发环境应告警()
+    public void 任意来源加凭证在非开发环境应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Cors:AllowAnyOrigin", "true"),
             ("Cors:AllowCredentials", "true")), "Production");
 
-        var warning = Assert.Single(issues);
-        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
-        Assert.Contains("AllowAnyOrigin", warning.Message);
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("AllowAnyOrigin", error.Message);
+        // 错误文案必须给出可操作的逃生路径
+        Assert.Contains("Cors__AllowAnyOrigin=false", error.Message);
     }
 
     [Fact]
@@ -134,9 +136,7 @@ public sealed class ConfigConsistencyValidatorTests
     public void 告警只输出不阻断_错误项才抛异常()
     {
         var warnings = new List<string>();
-        var warningOnly = Config(
-            ("Cors:AllowAnyOrigin", "true"),
-            ("Cors:AllowCredentials", "true"));
+        var warningOnly = Config(("Seeds:AutoSync", "false"));
 
         var exception = Record.Exception(() =>
             ConfigConsistencyValidator.ValidateOrThrow(warningOnly, "Production", warnings.Add));
@@ -149,5 +149,158 @@ public sealed class ConfigConsistencyValidatorTests
         var thrown = Assert.Throws<InvalidOperationException>(() =>
             ConfigConsistencyValidator.ValidateOrThrow(fatal, "Production", _ => { }));
         Assert.Contains("配置一致性自检失败", thrown.Message);
+    }
+
+    [Fact]
+    public void 配了从库串但未开开关应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("FreeSql:SlaveConnectionString", "Server=slave;Database=x"),
+            ("FreeSql:SlaveEnabled", "false")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("SlaveEnabled", warning.Message);
+    }
+
+    [Fact]
+    public void 开了从库开关但没配串应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("FreeSql:SlaveEnabled", "true")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("SlaveConnectionString", warning.Message);
+    }
+
+    [Fact]
+    public void 读写分离两键一致不应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("FreeSql:SlaveConnectionString", "Server=slave;Database=x"),
+            ("FreeSql:SlaveEnabled", "true")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void 字段加密启用但算法为Base64应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", "BASE64")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("Base64", warning.Message);
+    }
+
+    [Fact]
+    public void 字段加密启用且算法为AES不应误报()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", "AES"),
+            ("Encryption:Password", "0123456789abcdef")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void AI双开关同时开启应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Enabled", "true"),
+            ("Ai:UseMultiAgent", "true"),
+            ("Ai:UseSpecialistRouting", "true")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("UseSpecialistRouting", warning.Message);
+    }
+
+    [Fact]
+    public void 关闭种子补种应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(("Seeds:AutoSync", "false")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("Seeds:AutoSync", warning.Message);
+    }
+
+    [Fact]
+    public void 限流缩放越界应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(("RateLimit:ScalePercent", "0")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("ScalePercent", error.Message);
+    }
+
+    [Fact]
+    public void 部署画像为ApiOnly时应提示无执行端()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "ApiOnly"),
+            ("Scheduling:ManageOnly", "true")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("无执行端", warning.Message);
+    }
+
+    [Fact]
+    public void 部署画像为Cluster但调度三键缺失应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "Cluster")), "Production");
+
+        var error = Assert.Single(issues, issue => issue.Level == ConfigIssueLevel.Error);
+        Assert.Contains("UseAdoStore", error.Message);
+        Assert.Contains("InstanceRegistry", error.Message);
+        Assert.Contains("Transport", error.Message);
+    }
+
+    [Fact]
+    public void 部署画像为Cluster且三键齐备时仅提示代理配置()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "Cluster"),
+            ("Scheduling:UseAdoStore", "true"),
+            ("Scheduling:ConnectionString", "Server=x;Database=q"),
+            ("Scheduling:InstanceRegistry", "Redis"),
+            ("Scheduling:Broadcast:Transport", "RabbitMQ"),
+            ("Scheduling:Broadcast:HostName", "127.0.0.1")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("KnownProxies", warning.Message);
+    }
+
+    [Fact]
+    public void 部署画像为Single且管理端配置了任务应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Deployment:Profile", "Single"),
+            ("Scheduling:ManageOnly", "true"),
+            ("Scheduling:Jobs:0:Name", "x"),
+            ("Scheduling:Jobs:0:Type", "y")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("ManageOnly", warning.Message);
+    }
+
+    [Fact]
+    public void 未知部署画像应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(("Deployment:Profile", "MultiZone")), "Production");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("Deployment:Profile", warning.Message);
     }
 }

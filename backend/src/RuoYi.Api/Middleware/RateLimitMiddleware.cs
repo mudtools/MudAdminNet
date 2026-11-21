@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Api.Middleware;
 
@@ -11,11 +13,12 @@ namespace RuoYi.Api.Middleware;
 /// 从端点元数据读取 [RateLimit]，按分区维度（用户/IP/集群）用 Redis 固定窗口计数；
 /// 超限返回 HTTP 200 + 业务错误体（与源端 ServiceException 一致）。
 /// 位于授权之后，才能取到登录用户；未标注端点零开销直通。
+/// 阈值 = 特性值（缺省取 RateLimit:Default*）× RateLimit:ScalePercent；RateLimit:Enabled=false 时全站跳过。
 /// </summary>
 public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitMiddleware> logger)
 {
     public async Task InvokeAsync(HttpContext context, IRateLimiter rateLimiter, ICurrentUser currentUser,
-        IClientInfo clientInfo)
+        IClientInfo clientInfo, IOptionsMonitor<RateLimitOptions> optionsMonitor)
     {
         var attribute = ResolveAttribute(context);
         if (attribute is null)
@@ -24,10 +27,19 @@ public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitM
             return;
         }
 
+        var options = optionsMonitor.CurrentValue;
+        if (!options.Enabled)
+        {
+            await next(context);
+            return;
+        }
+
         var partition = ResolvePartition(attribute.Partition, context, currentUser, clientInfo);
         var key = $"{CacheConstants.RATE_LIMIT_KEY}{context.Request.Path}:{partition}";
-        var window = TimeSpan.FromSeconds(attribute.Seconds > 0 ? attribute.Seconds : 60);
-        var limit = attribute.Count > 0 ? attribute.Count : 100;
+        var baseSeconds = attribute.Seconds > 0 ? attribute.Seconds : options.DefaultSeconds;
+        var window = TimeSpan.FromSeconds(Math.Max(1, baseSeconds));
+        var baseCount = attribute.Count > 0 ? attribute.Count : options.DefaultCount;
+        var limit = Math.Max(1, (int)Math.Round(baseCount * options.ScalePercent / 100.0));
 
         var allowed = await rateLimiter.TryAcquireAsync(key, window, limit, context.RequestAborted);
         if (allowed)

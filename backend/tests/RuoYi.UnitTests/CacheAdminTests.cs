@@ -172,10 +172,10 @@ public class CacheAdminTests
     public async Task 键值详情应返回内容()
     {
         var admin = new FakeCacheAdmin();
-        admin.Values["sys_config:sys.account.captchaEnabled"] = "false";
+        admin.Values["sys_config:sys.account.registerUser"] = "false";
         var handler = new GetCacheValueQueryHandler(admin, User(superAdmin: false));
 
-        var info = await handler.Handle(new GetCacheValueQuery("sys_config", "sys_config:sys.account.captchaEnabled"),
+        var info = await handler.Handle(new GetCacheValueQuery("sys_config", "sys_config:sys.account.registerUser"),
             default);
 
         Assert.Equal("sys_config", info.CacheName);

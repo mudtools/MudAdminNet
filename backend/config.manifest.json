@@ -1,0 +1,493 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "path": "appsettings.Shared.json",
+      "role": "shared",
+      "entries": [
+        {
+          "section": "Outbox",
+          "consumer": "DomainEventOutboxOptions → Outbox 派发器",
+          "keys": [
+            "BatchSize",
+            "CleanupBatchSize",
+            "CleanupIntervalMinutes",
+            "DeadRetentionDays",
+            "ImmediateDispatchTimeoutSeconds",
+            "InboxRetentionDays",
+            "InitialRetryDelaySeconds",
+            "LeaseSeconds",
+            "MaxRetryCount",
+            "MaxRetryDelaySeconds",
+            "PollIntervalSeconds",
+            "RelayEnabled",
+            "RetentionDays",
+            "RowDispatchTimeoutSeconds"
+          ]
+        },
+        {
+          "section": "Display",
+          "consumer": "DisplayOptions → 时间/时区管线",
+          "keys": [
+            "TimeZone"
+          ]
+        },
+        {
+          "section": "Observability",
+          "consumer": "ObservabilityOptions → OTel 装配",
+          "keys": [
+            "ConsoleExporter",
+            "Enabled"
+          ]
+        },
+        {
+          "section": "Mqtt",
+          "consumer": "MqttOptions → MQTT 连接与订阅",
+          "keys": [
+            "CleanStart",
+            "ConnectTimeoutSeconds",
+            "Enabled",
+            "Host",
+            "KeepAliveSeconds",
+            "Port",
+            "ReconnectDelaySeconds"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/RuoYi.Api/appsettings.json",
+      "role": "base",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.AspNetCore"
+          ]
+        },
+        {
+          "section": "AllowedHosts",
+          "consumer": "(框架) HostFiltering 中间件",
+          "keys": [
+            ""
+          ]
+        },
+        {
+          "section": "Urls",
+          "consumer": "(框架) Kestrel 监听地址",
+          "keys": [
+            ""
+          ]
+        },
+        {
+          "section": "Web",
+          "consumer": "WebOptions → RuoYi.Api/Program.cs",
+          "keys": [
+            "HttpsRedirection",
+            "KnownProxies"
+          ]
+        },
+        {
+          "section": "Cors",
+          "consumer": "CorsOptions → WebPipelineExtensions.AddCors",
+          "keys": [
+            "AllowAnyOrigin",
+            "AllowCredentials",
+            "AllowedHeaders",
+            "AllowedMethods",
+            "AllowedOrigins",
+            "Enabled",
+            "ExposedHeaders",
+            "MaxAgeSeconds"
+          ]
+        },
+        {
+          "section": "Xss",
+          "consumer": "XssOptions → XssMiddleware",
+          "keys": [
+            "Enabled",
+            "ExcludePaths",
+            "MaxBodyBytes",
+            "SanitizeForm",
+            "SanitizeJsonBody",
+            "SanitizeQuery"
+          ]
+        },
+        {
+          "section": "Sms",
+          "consumer": "SmsOptions → SmsSenderRouter",
+          "keys": [
+            "DefaultConfigKey",
+            "Enabled"
+          ]
+        },
+        {
+          "section": "Sms",
+          "consumer": "SmsOptions → SmsSenderRouter",
+          "dynamic": "Sms:Configs"
+        },
+        {
+          "section": "Ai",
+          "consumer": "AiOptions → AI 对话/多智能体服务",
+          "keys": [
+            "ApiKey",
+            "BaseUrl",
+            "Enabled",
+            "MaxMessages",
+            "McpAllowAnonymous",
+            "McpServers",
+            "Model",
+            "PlannerPrompt",
+            "SessionTtlMinutes",
+            "SystemPrompt",
+            "TimeoutSeconds",
+            "UseMultiAgent",
+            "UseSpecialistRouting"
+          ]
+        },
+        {
+          "section": "Workflow",
+          "consumer": "WorkflowCallbackOptions → 工作流跨栈回调发送器",
+          "keys": [
+            "Callback:AllowAnonymous",
+            "Callback:Enabled",
+            "Callback:IdempotencyHours",
+            "Callback:Secret",
+            "Callback:SidecarUrl",
+            "Callback:TimeoutSeconds"
+          ]
+        },
+        {
+          "section": "Localization",
+          "consumer": "LocalizationOptions → 多语言资源解析",
+          "keys": [
+            "DefaultCulture",
+            "Enabled",
+            "SupportedCultures"
+          ]
+        },
+        {
+          "section": "FreeSql",
+          "consumer": "FreeSqlOptions → FreeSqlConfigurator（读写分离）",
+          "keys": [
+            "SlaveConnectionString",
+            "SlaveEnabled"
+          ]
+        },
+        {
+          "section": "Deployment",
+          "consumer": "DeploymentOptions → ConfigConsistencyValidator",
+          "keys": [
+            "Profile"
+          ]
+        },
+        {
+          "section": "Jwt",
+          "consumer": "JwtOptions → JwtTokenService",
+          "keys": [
+            "Audience",
+            "Issuer"
+          ]
+        },
+        {
+          "section": "Auth",
+          "consumer": "AuthOptions → TokenService / PasswordAuthStrategy",
+          "keys": [
+            "CaptchaEnabled",
+            "DefaultDeviceType"
+          ]
+        },
+        {
+          "section": "ClientCheck",
+          "consumer": "ClientCheckOptions → ClientCheckMiddleware",
+          "keys": [
+            "FailOpen"
+          ]
+        },
+        {
+          "section": "Captcha",
+          "consumer": "CaptchaOptions → CaptchaGenerator",
+          "keys": [
+            "CharLength",
+            "NumberLength",
+            "Type"
+          ]
+        },
+        {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager",
+          "keys": [
+            "Algorithm",
+            "Enabled",
+            "Encode"
+          ]
+        },
+        {
+          "section": "ApiDecrypt",
+          "consumer": "ApiDecryptOptions → ApiCryptoMiddleware",
+          "keys": [
+            "Enabled",
+            "HeaderFlag"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
+          "keys": [
+            "Broadcast:ExchangeName",
+            "Broadcast:HostName",
+            "Broadcast:Password",
+            "Broadcast:Port",
+            "Broadcast:QueuePrefix",
+            "Broadcast:ReconnectIntervalSeconds",
+            "Broadcast:Transport",
+            "Broadcast:UserName",
+            "Broadcast:VirtualHost",
+            "InstanceId",
+            "ManageOnly",
+            "UseAdoStore"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
+          "dynamic": "Scheduling:Jobs"
+        },
+        {
+          "section": "Message",
+          "consumer": "PushOptions → PushDispatcher（SSE）",
+          "keys": [
+            "Enabled",
+            "HeartbeatIntervalSeconds",
+            "MaxConnectionsPerUser",
+            "RevalidateIntervalSeconds",
+            "RevalidateOnHeartbeat"
+          ]
+        },
+        {
+          "section": "Observability",
+          "consumer": "ObservabilityOptions → OTel 装配",
+          "keys": [
+            "ServiceName"
+          ]
+        },
+        {
+          "section": "Ip2Region",
+          "consumer": "IpLocationOptions → IP 归属地解析",
+          "keys": [
+            "CachePolicy",
+            "Enabled",
+            "XdbPath"
+          ]
+        },
+        {
+          "section": "Mqtt",
+          "consumer": "MqttOptions → MQTT 连接与订阅",
+          "keys": [
+            "ClientId",
+            "Subscriptions"
+          ]
+        },
+        {
+          "section": "Oss",
+          "consumer": "OssOptions → OssService",
+          "keys": [
+            "MaxFileSize",
+            "PublicBase",
+            "RootPath"
+          ]
+        },
+        {
+          "section": "Excel",
+          "consumer": "ExcelOptions → 导入导出管线",
+          "keys": [
+            "MaxExportRows",
+            "MaxImportBytes",
+            "MaxImportRows"
+          ]
+        },
+        {
+          "section": "RateLimit",
+          "consumer": "RateLimitOptions → RateLimitMiddleware",
+          "keys": [
+            "DefaultCount",
+            "DefaultSeconds",
+            "Enabled",
+            "ScalePercent"
+          ]
+        },
+        {
+          "section": "Seeds",
+          "consumer": "SeedsOptions → ModuleSeedSynchronizer",
+          "keys": [
+            "AutoSync",
+            "DisableOrphanedMenus"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/RuoYi.Api/appsettings.Development.json",
+      "role": "override",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.AspNetCore"
+          ]
+        },
+        {
+          "section": "Jwt",
+          "consumer": "JwtOptions → JwtTokenService",
+          "keys": [
+            "IssuerSigningKey"
+          ]
+        },
+        {
+          "section": "Cors",
+          "consumer": "CorsOptions → WebPipelineExtensions.AddCors",
+          "keys": [
+            "AllowAnyOrigin",
+            "AllowCredentials"
+          ]
+        },
+        {
+          "section": "ApiDecrypt",
+          "consumer": "ApiDecryptOptions → ApiCryptoMiddleware",
+          "keys": [
+            "Enabled",
+            "PrivateKey",
+            "PublicKey"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "workers/RuoYi.JobWorker/appsettings.json",
+      "role": "base",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.Hosting.Lifetime",
+            "LogLevel:Quartz"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
+          "keys": [
+            "AdoProvider",
+            "Broadcast:ExchangeName",
+            "Broadcast:HostName",
+            "Broadcast:Password",
+            "Broadcast:Port",
+            "Broadcast:QueuePrefix",
+            "Broadcast:ReconnectIntervalSeconds",
+            "Broadcast:Transport",
+            "Broadcast:UserName",
+            "Broadcast:VirtualHost",
+            "ConnectionString",
+            "EnableClustering",
+            "InstanceId",
+            "ManageOnly",
+            "TablePrefix",
+            "ThreadCount",
+            "UseAdoStore"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → JobSchedulerBootstrap / Quartz 装配",
+          "dynamic": "Scheduling:Jobs"
+        },
+        {
+          "section": "Observability",
+          "consumer": "ObservabilityOptions → OTel 装配",
+          "keys": [
+            "ServiceName"
+          ]
+        },
+        {
+          "section": "Mqtt",
+          "consumer": "MqttOptions → MQTT 连接与订阅",
+          "keys": [
+            "ClientId",
+            "Subscriptions"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "workers/RuoYi.JobWorker/appsettings.Development.json",
+      "role": "override",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.Hosting.Lifetime"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "gateways/RuoYi.Gateway/appsettings.json",
+      "role": "base",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.AspNetCore"
+          ]
+        },
+        {
+          "section": "AllowedHosts",
+          "consumer": "(框架) HostFiltering 中间件",
+          "keys": [
+            ""
+          ]
+        },
+        {
+          "section": "Strangler",
+          "consumer": "StranglerOptions → StranglerRouter（网关切流）",
+          "keys": [
+            "DotNetCluster",
+            "DotNetEnabled",
+            "JavaCluster",
+            "KillSwitch",
+            "OverrideFile"
+          ]
+        },
+        {
+          "section": "Strangler",
+          "consumer": "StranglerOptions → StranglerRouter（网关切流）",
+          "dynamic": "Strangler:Modules"
+        }
+      ]
+    },
+    {
+      "path": "gateways/RuoYi.Gateway/appsettings.Development.json",
+      "role": "override",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.AspNetCore"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1170,7 +1170,6 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal("定时启动", row.EventTypeName);
         Assert.Equal("待触发", row.StatusName);
         Assert.Equal("定时启动流程", row.FlowName);
-        Assert.True(row.TimerEnabled);
 
         // 显式放开消息类事件后可查到消息等待行
         var all = await listHandler.Handle(new GetFlowEventWaitListQuery(

@@ -40,7 +40,7 @@ dotnet run --project workers/RuoYi.JobWorker
 ## 网关
 
 - `backend/gateways/RuoYi.Gateway` 默认监听 5014，`DotNetCluster` 指向 5000、Java 源端 8080。
-- 已提交的 `strangler.override.json` 中 **`KillSwitch: true`**，会覆盖主配置并把全部流量回切 Java；验证 .NET 分流前先改为 `false`。
+- 仓库**只带** `strangler.override.sample.json`（`KillSwitch: false`，不参与启动）；`strangler.override.json` 由部署侧按需放置并热更新。`ArchTests.StranglerConfigArchitectureTests` 阻止把 `KillSwitch=true` 的覆盖文件提交进仓库。启动首行日志打印 `KillSwitch` 生效值与来源（覆盖文件 / 主配置），`GET /gateway/strangler` 同样返回 `killSwitchSource`。
 
 ## 前端
 
@@ -66,6 +66,12 @@ pnpm vitest run --dom src/utils/__tests__/util.test.ts   # 单个测试
 - **运行期补种**：`Seeds:AutoSync`（默认 true）启动后自动缺补；`Seeds:DisableOrphanedMenus`（默认 true）模块裁剪后停用其菜单而不删除（`sys_module_seed.disabled` 打标，重新启用后自动恢复 `status=0`）；管理端入口 `POST /system/module-seed/sync`，页面 `system/module-seed`，登记表 `sys_module_seed`。
 - **门禁**：`ArchTests.SeedDataArchitectureTests` 阻止重新提交 `db/seeds/*.sql`（`db` 下只允许 `db/quartz` 的 DDL）。
 - **对账/冒烟**：`backend/tools/SeedDiff`（只读差异报告，不写库）、`backend/tools/SeedSmoke`（在一次性测试库跑两遍种子验证幂等）。
+
+## 配置约定
+
+- **新增/删除配置键必须同步 `backend/config.manifest.json`**（写清消费方），门禁 `ArchTests.ConfigManifestArchitectureTests` 双向校验：配置文件叶子键必须登记、登记的键必须真实存在、`role=base` 条目必须有 consumer。格式与取舍见 `docs/config-manifest.md`。
+- 启动自检 `ConfigConsistencyValidator`（`RuoYi.Infrastructure/Configuration`）在 Api 与 JobWorker 同时执行：`Error` 直接拒绝启动，`Warning` 打印后继续。新增"跨键组合"风险优先加在这里，不要散落到各处 `LogWarning`。
+- 部署形态用 `Deployment:Profile` 表述：`Single`（默认）/ `ApiOnly`（无执行端）/ `Cluster`（要求 AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动）。
 
 ## 通用约定
 

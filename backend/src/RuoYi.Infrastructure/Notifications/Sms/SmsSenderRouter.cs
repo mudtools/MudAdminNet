@@ -29,9 +29,15 @@ public sealed class SmsSenderRouter(
     {
         var settings = options.CurrentValue;
         var config = settings.ResolveDefaultConfig();
-        var provider = config?.Provider ?? settings.Provider;
 
-        if (config is null || string.Equals(provider, LoggingProvider, StringComparison.OrdinalIgnoreCase))
+        // 未启用 / 无可用配置 → 日志兜底（开发环境零依赖，不阻断登录流程）
+        if (config is null)
+        {
+            return loggingSender.SendCodeAsync(phoneNumber, templateId, code, ct);
+        }
+
+        var provider = config.Provider;
+        if (string.Equals(provider, LoggingProvider, StringComparison.OrdinalIgnoreCase))
         {
             return loggingSender.SendCodeAsync(phoneNumber, templateId, code, ct);
         }

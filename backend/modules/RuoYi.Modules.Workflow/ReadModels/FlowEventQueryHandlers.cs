@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Options;
-
 using FreeSql;
 
 using RuoYi.Api.Contracts.Querying;
@@ -7,13 +5,12 @@ using RuoYi.Infrastructure.ReadModels;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
-using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Modules.Workflow.ReadModels;
 
 /// <summary>
 /// 事件等待记录查询公共件：条件装配（多值 OR、条件之间 AND）、定义/实例名回填、状态文案。
-/// 定时扫描开关取配置 <c>Workflow:TimerEnabled</c>（缺省开启），仅供运维页提示，不参与引擎判定。
+/// 定时扫描是否开启由执行端 <c>Scheduling:Jobs</c> 单一决定，本查询不再暴露"配置暗示"字段。
 /// </summary>
 internal static class FlowEventWaitReader
 {
@@ -94,7 +91,7 @@ internal static class FlowEventWaitReader
 
     /// <summary>批量回填流程名/业务主键（避免逐行查询）与展示文案</summary>
     public static async Task<IReadOnlyList<FlowEventWaitVo>> FillAsync(IFreeSql fsql, IReadOnlyList<FlowEventWaitVo> rows,
-        bool timerEnabled, CancellationToken ct)
+        CancellationToken ct)
     {
         if (rows.Count == 0)
         {
@@ -129,16 +126,13 @@ internal static class FlowEventWaitReader
             row.BusinessId = row.InstanceId is { } instanceId ? businessIds.GetValueOrDefault(instanceId) : null;
             row.EventTypeName = WorkflowEventNames.EventTypeName(row.EventType);
             row.StatusName = WorkflowEventNames.StatusName(row.Status);
-            row.TimerEnabled = timerEnabled;
         }
         return rows;
     }
-
-    public static bool TimerEnabled(IOptions<WorkflowOptions> options) => options.Value.TimerEnabled;
 }
 
 /// <summary>事件等待分页 Handler（对应源 GET /workflow/eventWait/list）</summary>
-public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql, IOptions<WorkflowOptions> workflowOptions)
+public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitListQuery, PageResult<FlowEventWaitVo>>
 {
     public async ValueTask<PageResult<FlowEventWaitVo>> Handle(GetFlowEventWaitListQuery query, CancellationToken ct)
@@ -191,7 +185,7 @@ public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql, IOptions<Wor
                 UpdateTime = a.UpdateTime
             }, ct);
 
-        var filled = await FlowEventWaitReader.FillAsync(fsql, rows, FlowEventWaitReader.TimerEnabled(workflowOptions), ct);
+        var filled = await FlowEventWaitReader.FillAsync(fsql, rows, ct);
         return PageResult<FlowEventWaitVo>.Build(filled.ToList(), total);
     }
 }
@@ -225,7 +219,7 @@ public sealed class GetFlowEventWaitSummaryQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>事件等待详情 Handler（对应源 GET /workflow/eventWait/{id}）</summary>
-public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql, IOptions<WorkflowOptions> workflowOptions)
+public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitDetailQuery, FlowEventWaitVo?>
 {
     public async ValueTask<FlowEventWaitVo?> Handle(GetFlowEventWaitDetailQuery query, CancellationToken ct)
@@ -262,8 +256,7 @@ public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql, IOptions<W
             CreateTime = wait.CreateTime,
             UpdateTime = wait.UpdateTime
         };
-        var filled = await FlowEventWaitReader.FillAsync(fsql, [vo],
-            FlowEventWaitReader.TimerEnabled(workflowOptions), ct);
+        var filled = await FlowEventWaitReader.FillAsync(fsql, [vo], ct);
         return filled[0];
     }
 }

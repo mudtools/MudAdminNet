@@ -11,6 +11,8 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="NetArchTest.Rules" />
+    <!-- 调度配置门禁需要校验 Cron 表达式合法性（版本由 Directory.Packages.props 统一管理） -->
+    <PackageReference Include="Quartz" />
   </ItemGroup>
 
   <ItemGroup>

@@ -21,9 +21,9 @@ builder.Configuration.AddRuoYiInstallConfiguration(builder.Environment.ContentRo
 
 // 日志装配与 Api 完全同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
 // HostApplicationBuilder 无 .Host，经 Services.AddSerilog 装配（Serilog.Extensions.Hosting）
+// sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 MEL 过滤器控制。
 // TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（M3，与 OTel trace 互查）
 builder.Services.AddSerilog((_, cfg) => cfg
-    .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext()
     .Enrich.With<TraceIdEnricher>()
     .WriteTo.Console()
