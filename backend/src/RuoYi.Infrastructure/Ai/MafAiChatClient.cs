@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Ai;
 using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Context;
 
 namespace RuoYi.Infrastructure.Ai;
 
@@ -23,11 +24,10 @@ public sealed class MafAiChatClient(
     IEnumerable<AIFunction> functions,
     IMcpClientToolSource mcpToolSource,
     ICacheStore cache,
+    ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
     ILoggerFactory loggerFactory) : IAiChatClient, IAiChatStreamClient
 {
-    /// <summary>会话快照缓存前缀</summary>
-    public const string SessionKeyPrefix = "ai:session:";
 
     public async Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default)
     {
@@ -88,10 +88,11 @@ public sealed class MafAiChatClient(
     }
 
     /// <summary>
-    /// 一次对话的运行时上下文（Agent + 会话 + 待发送消息 + 会话 id）：
+    /// 一次对话的运行时上下文（Agent + 会话 + 待发送消息 + 会话 id/缓存键）：
+    /// <see cref="SessionKey"/> 按用户分区（ai:session:{userId}:{sessionId}），
     /// <see cref="AnswerAgentId"/> 仅多智能体模式有值，用于流式过滤「规划 Agent」的增量。
     /// </summary>
-    private sealed record MafConversation(string SessionId, AIAgent Agent, AgentSession Session,
+    private sealed record MafConversation(string SessionId, string SessionKey, AIAgent Agent, AgentSession Session,
         List<ChatMessage> Messages, string? AnswerAgentId);
 
     private AiOptions ValidateSettings()
@@ -120,19 +121,28 @@ public sealed class MafAiChatClient(
         var (tools, instructions) = SelectProfile(settings, request.Messages, allTools);
 
         var (agent, answerAgentId) = CreateAgent(settings, tools, instructions);
+
+        // 前端传入的会话序号必须与删除端点同口径校验（限长、不含 ':'），否则可拼接出越权键
+        if (!string.IsNullOrWhiteSpace(request.SessionId) && !AiSessionKeys.IsValid(request.SessionId))
+        {
+            throw new DomainException("会话标识不合法");
+        }
+
         var sessionId = string.IsNullOrWhiteSpace(request.SessionId)
             ? Guid.NewGuid().ToString("N")
-            : request.SessionId!.Trim();
+            : request.SessionId.Trim();
 
-        var session = await LoadSessionAsync(agent, sessionId, ct);
-        return new MafConversation(sessionId, agent, session, BuildMessages(settings, request.Messages),
+        // 会话键按用户分区：sessionId 来自前端，不加用户维度即可被他人续聊/清空（IDOR）
+        var sessionKey = AiSessionKeys.Key(currentUser.UserId ?? 0, sessionId);
+        var session = await LoadSessionAsync(agent, sessionKey, ct);
+        return new MafConversation(sessionId, sessionKey, agent, session, BuildMessages(settings, request.Messages),
             answerAgentId);
     }
 
     private async Task SaveSessionAsync(MafConversation conversation, AiOptions settings, CancellationToken ct)
     {
         var state = await conversation.Agent.SerializeSessionAsync(conversation.Session, cancellationToken: ct);
-        await cache.SetAsync(SessionKeyPrefix + conversation.SessionId, state.GetRawText(),
+        await cache.SetAsync(conversation.SessionKey, state.GetRawText(),
             TimeSpan.FromMinutes(Math.Max(1, settings.SessionTtlMinutes)), ct);
     }
 
@@ -187,9 +197,9 @@ public sealed class MafAiChatClient(
     }
 
     /// <summary>会话恢复：缓存命中则反序列化，缺失/损坏时新建（损坏不阻塞对话）</summary>
-    private async ValueTask<AgentSession> LoadSessionAsync(AIAgent agent, string sessionId, CancellationToken ct)
+    private async ValueTask<AgentSession> LoadSessionAsync(AIAgent agent, string sessionKey, CancellationToken ct)
     {
-        var cached = await cache.GetAsync<string>(SessionKeyPrefix + sessionId, ct);
+        var cached = await cache.GetAsync<string>(sessionKey, ct);
         if (string.IsNullOrWhiteSpace(cached))
         {
             return await agent.CreateSessionAsync(ct);

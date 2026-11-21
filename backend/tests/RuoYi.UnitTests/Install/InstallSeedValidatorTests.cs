@@ -32,10 +32,12 @@ public sealed class InstallSeedValidatorTests
     }
 
     [Fact]
-    public void 核心种子_包含任务调度菜单与四个权限点()
+    public void 核心种子_包含调度中心菜单与全部按钮权限点()
     {
         var menu = InstallSeedData.Menus.Single(m => m.Id == 1761400000000018000L);
+        Assert.Equal("调度中心", menu.Name);
         Assert.Equal("monitor:job:list", menu.Perms);
+        Assert.Equal("monitor/scheduler/index", menu.Component);
 
         var buttonPerms = InstallSeedData.Menus
             .Where(m => m.ParentId == menu.Id)
@@ -44,9 +46,23 @@ public sealed class InstallSeedValidatorTests
         Assert.Equal(
             new HashSet<string?>
             {
-                "monitor:job:list", "monitor:job:trigger", "monitor:job:pause", "monitor:job:resume"
+                "monitor:job:list", "monitor:job:trigger", "monitor:job:pause", "monitor:job:resume",
+                "monitor:jobLog:list", "monitor:jobLog:remove"
             },
             buttonPerms);
+    }
+
+    [Fact]
+    public void 核心种子_包含AI助手菜单且不残留死链菜单()
+    {
+        var assistant = InstallSeedData.Menus.Single(m => m.Id == 1761400000000000004L);
+        Assert.Equal("AI 助手", assistant.Name);
+        Assert.Equal("ai:chat:use", assistant.Perms);
+        Assert.Equal("ai/assistant/index", assistant.Component);
+
+        Assert.DoesNotContain(InstallSeedData.Menus, menu => menu.Id is 1761400000000000120L or 1761400000000000121L);
+        Assert.DoesNotContain(InstallSeedData.Menus,
+            menu => menu.Perms is "monitor:snailjob:list" or "monitor:snailai:list");
     }
 
     [Fact]

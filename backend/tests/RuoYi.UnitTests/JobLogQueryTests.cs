@@ -76,10 +76,11 @@ public sealed class JobLogQueryTests : IDisposable
 
     private ValueTask<PageResult<SysJobLogVo>> Query(
         int? pageNum = 1, int? pageSize = 10, string? jobName = null, string? status = null,
-        DateTime? begin = null, DateTime? end = null, string? orderBy = null, string? isAsc = null)
+        DateTime? begin = null, DateTime? end = null, string? orderBy = null, string? isAsc = null,
+        string? jobGroup = null, string? executorName = null)
         => _handler.Handle(new GetSysJobLogPageQuery(
             new PageQuery { PageNum = pageNum, PageSize = pageSize, OrderByColumn = orderBy, IsAsc = isAsc },
-            jobName, status, begin, end), CancellationToken.None);
+            jobName, jobGroup, executorName, status, begin, end), CancellationToken.None);
 
     [Fact]
     public async Task 分页应默认按主键降序()
@@ -110,6 +111,21 @@ public sealed class JobLogQueryTests : IDisposable
 
         Assert.Equal(2, page.Total);
         Assert.All(page.Rows, r => Assert.Equal("1", r.Status));
+    }
+
+    [Fact]
+    public async Task 分组与执行器应等值过滤()
+    {
+        await _fsql.Update<SysJobLog>().Set(a => a.JobGroup, "workflow")
+            .Where(a => a.JobLogId == 7).ExecuteAffrowsAsync();
+        await _fsql.Update<SysJobLog>().Set(a => a.ExecutorName, "exec-alias")
+            .Where(a => a.JobLogId == 6).ExecuteAffrowsAsync();
+
+        var byGroup = await Query(jobGroup: "workflow");
+        Assert.Equal(7, Assert.Single(byGroup.Rows).JobLogId);
+
+        var byExecutor = await Query(executorName: "exec-alias");
+        Assert.Equal(6, Assert.Single(byExecutor.Rows).JobLogId);
     }
 
     [Fact]

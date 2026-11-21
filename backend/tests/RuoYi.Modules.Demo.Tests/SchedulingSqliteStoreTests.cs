@@ -47,7 +47,7 @@ public class SchedulingSqliteStoreTests
             Assert.Equal(11, registry.All.Count);
 
             // 引导服务把执行器注册为 durable job，经 AdoJobStore 持久化
-            var jobs = await jobScheduler.GetRegisteredJobsAsync();
+            var jobs = await jobScheduler.GetJobsAsync();
             Assert.Equal(11, jobs.Count);
             Assert.Contains(jobs, j => j.Name == "testJobExecutor");
 

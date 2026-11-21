@@ -139,12 +139,15 @@ public static partial class InfrastructureExtensions
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<RuoYi.Infrastructure.Ai.IMcpClientToolSource, McpClientToolSource>();
-        // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:* 快照）
+        // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:{userId}:{sessionId} 快照）
         services.AddScoped<MafAiChatClient>();
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiChatClient>(
             provider => provider.GetRequiredService<MafAiChatClient>());
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiChatStreamClient>(
             provider => provider.GetRequiredService<MafAiChatClient>());
+        // 运行时信息（/ai/config）与会话清理（DELETE /ai/session/{id}）
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiRuntimeInfoProvider, AiRuntimeInfoProvider>();
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiSessionStore, AiSessionStore>();
 
         // 3.4) 工作流跨栈回调（docs §5.6/R16）：出站默认关闭；
         //      命名客户端挂标准弹性管道（重试/超时），幂等由稳定事件键保证。

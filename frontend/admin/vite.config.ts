@@ -32,7 +32,7 @@ export default defineConfig(async () => {
       },
       server: {
         proxy: {
-          // 不要用/api 会跟snail-ai的路径冲突
+          // 统一走 /dev-api 前缀（含 /ai 对话与 SSE 流式端点，避免与静态资源路径冲突）
           '/dev-api': {
             changeOrigin: true,
             rewrite: (path) => path.replace(/^\/dev-api/, ''),

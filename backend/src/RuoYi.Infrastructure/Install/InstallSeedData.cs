@@ -124,8 +124,10 @@ internal static class InstallSeedData
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
     private const long SchedulerMenu = 1761400000000018000L;
-    private const long JobLogMenu = 1761400000000018010L;
     private const long ModuleSeedMenu = 1761400000000019010L;
+
+    /// <summary>AI 助手（一级菜单；权限码 ai:chat:use，页面在 Ai:Enabled=false 时展示引导态）</summary>
+    private const long AssistantMenu = 1761400000000000004L;
 
     /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
     public static IReadOnlyList<MenuSeed> Menus
@@ -138,6 +140,7 @@ internal static class InstallSeedData
                 new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "lucide:settings"),
                 new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "lucide:activity"),
                 new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "lucide:wrench"),
+                new(AssistantMenu, 0, "AI 助手", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
 
                 // 系统管理
                 new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "lucide:users"),
@@ -158,12 +161,9 @@ internal static class InstallSeedData
                 // 系统监控
                 new(OnlineMenu, MonitorDirId, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "lucide:radio"),
                 new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "lucide:cpu"),
-                new(1761400000000000117L, MonitorDirId, "Admin监控", 5, "C", "admin", "monitor/admin/index", "monitor:admin:list", "lucide:dashboard"),
-                new(1761400000000000120L, MonitorDirId, "任务调度中心", 6, "C", "snailjob", "monitor/snailjob/index", "monitor:snailjob:list", "lucide:clock"),
-                new(1761400000000000121L, MonitorDirId, "AI控制台", 7, "C", "snailai", "monitor/snailai/index", "monitor:snailai:list", "lucide:bot"),
-                // Quartz 执行器管理（/monitor/job/*）：与「任务调度中心」（SnailJob iframe）区分，页面需可见才能进入
-                new(SchedulerMenu, MonitorDirId, "任务调度", 8, "C", "job", "monitor/job/index", "monitor:job:list", "lucide:clock"),
-                new(JobLogMenu, MonitorDirId, "调度日志", 9, "C", "jobLog", "monitor/jobLog/index", "monitor:jobLog:list", "lucide:file-clock"),
+                new(1761400000000000117L, MonitorDirId, "Admin监控", 4, "C", "admin", "monitor/admin/index", "monitor:admin:list", "lucide:dashboard"),
+                // 调度中心（/monitor/job/*）：四 Tab（概览/任务/执行历史/实例），执行历史并入同一页面
+                new(SchedulerMenu, MonitorDirId, "调度中心", 6, "C", "scheduler", "monitor/scheduler/index", "monitor:job:list", "lucide:clock"),
 
                 // 日志管理
                 new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "lucide:activity"),
@@ -258,9 +258,9 @@ internal static class InstallSeedData
             Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),
             Btn(1761400000000018003L, SchedulerMenu, "任务暂停", "monitor:job:pause", 3),
             Btn(1761400000000018004L, SchedulerMenu, "任务恢复", "monitor:job:resume", 4),
-            // 调度日志
-            Btn(1761400000000018011L, JobLogMenu, "日志查询", "monitor:jobLog:list", 1),
-            Btn(1761400000000018012L, JobLogMenu, "日志删除", "monitor:jobLog:remove", 2),
+            // 调度中心 - 执行历史（原「调度日志」菜单已并入调度中心，权限码保持）
+            Btn(1761400000000018011L, SchedulerMenu, "日志查询", "monitor:jobLog:list", 5),
+            Btn(1761400000000018012L, SchedulerMenu, "日志删除", "monitor:jobLog:remove", 6),
             // 代码生成
             Btn(1761400000000001055L, GenMenu, "生成查询", "tool:gen:query", 1),
             Btn(1761400000000001056L, GenMenu, "生成修改", "tool:gen:edit", 2),

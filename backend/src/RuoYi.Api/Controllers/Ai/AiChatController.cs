@@ -8,35 +8,38 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Ai;
 using RuoYi.Api.Push;
+using RuoYi.Application.Ai;
 using RuoYi.SharedKernel.Domain;
-using RuoYi.SharedKernel.Options;
 using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.Ai;
 
 /// <summary>
-/// AI 聊天控制器（对应源 ruoyi-ai 的 /snail-ai 契约精简版，docs §5.8）：
-/// 未启用时 /snail-ai/chat 返回明确业务错误，config 端点供前端决定是否展示入口。
+/// AI 助手控制器（docs v2.0 §5.3.3）：原 /snail-ai 前缀是 Java 侧车遗留标识，.NET 栈内统一为 /ai。
+/// 未启用时 /ai/chat 返回明确业务错误，/ai/config 供前端决定展示对话区还是配置引导态。
+/// 权限统一 ai:chat:use（原为仅登录），会话按用户隔离（键见 AiSessionKeys）。
 /// [SkipXss]：聊天内容可能包含代码片段，不能被 HTML 清洗改写。
 /// </summary>
 [ApiController]
-[Route("snail-ai")]
+[Route("ai")]
 [Authorize]
 [SkipXss]
-public sealed class SnailAiController(
+[RequirePermission("ai:chat:use")]
+public sealed class AiChatController(
     IAiChatClient chatClient,
     IAiChatStreamClient streamClient,
-    IOptionsMonitor<AiOptions> options,
-    IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> jsonOptions) : ControllerBase
+    IAiRuntimeInfoProvider runtimeInfo,
+    IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> jsonOptions,
+    IMediator mediator) : ControllerBase
 {
-    /// <summary>发送对话（POST /snail-ai/chat）</summary>
+    /// <summary>发送对话（POST /ai/chat）</summary>
     [HttpPost("chat")]
     [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
     public async Task<R<AiChatReply>> Chat([FromBody] AiChatRequest body, CancellationToken ct)
         => R.Ok(await chatClient.ChatAsync(body, ct));
 
     /// <summary>
-    /// 流式对话（POST /snail-ai/chat/stream，text/event-stream）：
+    /// 流式对话（POST /ai/chat/stream，text/event-stream）：
     /// 逐帧下发 <c>event: message</c>（data 为 AiChatStreamChunk），结束下发 <c>event: done</c>，
     /// 失败下发 <c>event: error</c>（此时响应已开始，不能再改写成 R 错误体）。
     /// </summary>
@@ -69,8 +72,13 @@ public sealed class SnailAiController(
         }
     }
 
-    /// <summary>AI 能力信息（GET /snail-ai/config；前端据此决定是否显示聊天入口）</summary>
+    /// <summary>AI 能力信息（GET /ai/config；前端据此决定是否展示对话区）</summary>
     [HttpGet("config")]
-    public R<AiRuntimeInfo> Config()
-        => R.Ok(new AiRuntimeInfo(options.CurrentValue.Enabled, options.CurrentValue.Model));
+    public async Task<R<AiRuntimeInfo>> Config(CancellationToken ct)
+        => R.Ok(await runtimeInfo.GetAsync(ct));
+
+    /// <summary>清空当前用户的会话（DELETE /ai/session/{sessionId}；仅清缓存，不涉及推送会话）</summary>
+    [HttpDelete("session/{sessionId}")]
+    public async Task<R<bool>> DeleteSession([FromRoute] string sessionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteAiSessionCommand(sessionId), ct));
 }

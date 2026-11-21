@@ -10,11 +10,13 @@ namespace RuoYi.Application.Monitor;
 
 /// <summary>
 /// 调度执行日志分页（GET /monitor/jobLog/list）：
-/// jobName 模糊、status 等值、开始时间区间（半开）；默认 job_log_id 降序。
+/// jobName 模糊、jobGroup/executorName 等值、status 等值、开始时间区间（半开）；默认 job_log_id 降序。
 /// </summary>
 public sealed record GetSysJobLogPageQuery(
     PageQuery Page,
     string? JobName,
+    string? JobGroup,
+    string? ExecutorName,
     string? Status,
     DateTime? BeginTime,
     DateTime? EndTime) : IQuery<PageResult<SysJobLogVo>>;

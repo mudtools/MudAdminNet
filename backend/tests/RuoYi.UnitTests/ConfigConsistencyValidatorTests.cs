@@ -43,6 +43,29 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
+    public void AI已启用但缺少密钥与端点应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Enabled", "true")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning && issue.Message.Contains("Ai:ApiKey"));
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning && issue.Message.Contains("Ai:BaseUrl"));
+        // 懒失败策略：只告警，不阻断启动
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error);
+    }
+
+    [Fact]
+    public void AI已启用且密钥端点齐全不应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Enabled", "true"),
+            ("Ai:ApiKey", "sk-test"),
+            ("Ai:BaseUrl", "https://api.deepseek.com/v1")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
     public void 刷新令牌短于访问令牌应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
@@ -212,6 +235,8 @@ public sealed class ConfigConsistencyValidatorTests
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Ai:Enabled", "true"),
+            ("Ai:ApiKey", "sk-test"),
+            ("Ai:BaseUrl", "https://api.deepseek.com/v1"),
             ("Ai:UseMultiAgent", "true"),
             ("Ai:UseSpecialistRouting", "true")), "Production");
 

@@ -24,6 +24,9 @@ namespace RuoYi.UnitTests;
 /// </summary>
 public class AiTests
 {
+    /// <summary>测试登录用户 ID（会话键按用户分区：ai:session:{userId}:{sessionId}）</summary>
+    private const long TestUserId = 7;
+
     private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
         public T CurrentValue { get; } = value;
@@ -185,6 +188,7 @@ public class AiTests
         bool specialistRouting = false, string systemPrompt = "你是若依助手",
         params AIFunction[] functions)
         => new(new StubProvider(chat), functions, new EmptyMcpToolSource(), cache,
+            new StubCurrentUser(new LoginUser { UserId = TestUserId }),
             new FakeOptionsMonitor<AiOptions>(new AiOptions
             {
                 Enabled = enabled,
@@ -240,9 +244,9 @@ public class AiTests
         var client = Client(chat, cache);
 
         var first = await client.ChatAsync(Request(null, "第一句"));
-        Assert.True(cache.Values.ContainsKey(MafAiChatClient.SessionKeyPrefix + first.SessionId));
+        Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, first.SessionId)));
 
-        var cached = (string)cache.Values[MafAiChatClient.SessionKeyPrefix + first.SessionId]!;
+        var cached = (string)cache.Values[AiSessionKeys.Key(TestUserId, first.SessionId)]!;
         Assert.Contains("第一句", cached);
 
         await client.ChatAsync(Request(first.SessionId, "第二句"));
@@ -258,7 +262,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var cache = new FakeCacheStore();
-        cache.Values[MafAiChatClient.SessionKeyPrefix + "broken"] = "{not-json";
+        cache.Values[AiSessionKeys.Key(TestUserId, "broken")] = "{not-json";
 
         var reply = await Client(chat, cache).ChatAsync(Request("broken", "你好"));
 
@@ -283,8 +287,8 @@ public class AiTests
         var last = chunks[^1];
         Assert.True(last.Done);
         Assert.Equal(32, last.SessionId.Length);
-        Assert.True(cache.Values.ContainsKey(MafAiChatClient.SessionKeyPrefix + last.SessionId));
-        Assert.Contains("你好", (string)cache.Values[MafAiChatClient.SessionKeyPrefix + last.SessionId]!);
+        Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, last.SessionId)));
+        Assert.Contains("你好", (string)cache.Values[AiSessionKeys.Key(TestUserId, last.SessionId)]!);
     }
 
     [Fact]
@@ -437,6 +441,50 @@ public class AiTests
         var service = new AiToolService(new StubCurrentUser(null), TimeProvider.System);
         var json = JsonDocument.Parse(service.GetCurrentUserJson()).RootElement;
         Assert.Contains("未绑定登录用户", json.GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData("abc", true)]
+    [InlineData("2f8a1c4d9e0b4d6fa1c2d3e4f5a6b7c8", true)]
+    [InlineData("", false)]
+    [InlineData(" ", false)]
+    [InlineData("1:other", false)]
+    public void 会话标识合法性应与删除端点同口径(string sessionId, bool expected)
+        => Assert.Equal(expected, AiSessionKeys.IsValid(sessionId));
+
+    [Fact]
+    public async Task 非法会话标识应拒绝续聊()
+    {
+        var ex = await Assert.ThrowsAsync<DomainException>(async () =>
+            await Client(new RecordingChatClient(), new FakeCacheStore())
+                .ChatAsync(Request("7:someone-else", "你好")));
+        Assert.Contains("不合法", ex.Message);
+    }
+
+    [Fact]
+    public async Task 删除会话只能命中当前用户命名空间()
+    {
+        var cache = new FakeCacheStore();
+        cache.Values[AiSessionKeys.Key(TestUserId, "s1")] = "{}";
+        // 他人的同名会话（仅 userId 不同）
+        cache.Values[AiSessionKeys.Key(TestUserId + 1, "s1")] = "{}";
+
+        var store = new AiSessionStore(cache, new StubCurrentUser(new LoginUser { UserId = TestUserId }));
+
+        Assert.True(await store.DeleteAsync("s1"));
+        Assert.False(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, "s1")));
+        Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId + 1, "s1")));
+    }
+
+    [Fact]
+    public async Task 未登录或非法标识时删除会话应返回false()
+    {
+        var cache = new FakeCacheStore();
+        var anonymous = new AiSessionStore(cache, new StubCurrentUser(null));
+
+        Assert.False(await anonymous.DeleteAsync("s1"));
+        Assert.False(await anonymous.DeleteAsync("7:s1"));
+        Assert.False(await anonymous.DeleteAsync(new string('a', AiSessionKeys.MaxSessionIdLength + 1)));
     }
 
     private sealed class StubCurrentUser(LoginUser? loginUser) : ICurrentUser
