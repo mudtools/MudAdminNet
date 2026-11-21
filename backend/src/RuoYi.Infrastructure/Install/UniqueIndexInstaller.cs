@@ -30,19 +30,15 @@ internal static partial class UniqueIndexInstaller
                 {
                     await fsql.Ado.ExecuteNonQueryAsync(
                         $"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})", ct);
+                    continue;
                 }
-                else
+
+                if (await IndexExistsAsync(fsql, table, name, ct))
                 {
-                    var exists = Convert.ToInt32(await fsql.Ado.ExecuteScalarAsync(@"
-SELECT COUNT(1) FROM information_schema.statistics
-WHERE table_schema = DATABASE() AND table_name = @table AND index_name = @name",
-                        new { table, name }, ct), CultureInfo.CurrentCulture);
-                    if (exists == 0)
-                    {
-                        await fsql.Ado.ExecuteNonQueryAsync(
-                            $"ALTER TABLE {table} ADD UNIQUE INDEX {name} ({columns})", ct);
-                    }
+                    continue;
                 }
+
+                await fsql.Ado.ExecuteNonQueryAsync(BuildCreateIndexSql(fsql.Ado.DataType, table, name, columns), ct);
             }
             catch (Exception ex)
             {
@@ -50,6 +46,44 @@ WHERE table_schema = DATABASE() AND table_name = @table AND index_name = @name",
                 Log.LogWarning1(logger, ex, name, table);
             }
         }
+    }
+
+    /// <summary>按数据库方言生成建索引 DDL（仅覆盖安装向导支持的 5 种数据库）。</summary>
+    private static string BuildCreateIndexSql(DataType dataType, string table, string name, string columns)
+    {
+        var quotedColumns = string.Join(", ", columns.Split(',').Select(column => $"\"{column.Trim()}\""));
+        return dataType switch
+        {
+            // PostgreSQL 支持 IF NOT EXISTS；SQL Server / Oracle 不支持该子句，已由 IndexExistsAsync 先行判断
+            DataType.PostgreSQL => $"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})",
+            DataType.SqlServer => $"CREATE UNIQUE INDEX {name} ON {table} ({columns})",
+            // Oracle 的表/列由 FreeSql 以小写引号创建，DDL 必须保持同样的大小写
+            DataType.Oracle => $"CREATE UNIQUE INDEX {name} ON \"{table}\" ({quotedColumns})",
+            _ => $"ALTER TABLE {table} ADD UNIQUE INDEX {name} ({columns})"
+        };
+    }
+
+    /// <summary>按数据库方言查询索引是否已存在；未识别的方言交由调用方直接尝试创建。</summary>
+    private static async Task<bool> IndexExistsAsync(IFreeSql fsql, string table, string name, CancellationToken ct)
+    {
+        var sql = fsql.Ado.DataType switch
+        {
+            DataType.MySql => @"SELECT COUNT(1) FROM information_schema.statistics
+WHERE table_schema = DATABASE() AND table_name = @table AND index_name = @name",
+            DataType.PostgreSQL => @"SELECT COUNT(1) FROM pg_indexes
+WHERE schemaname = current_schema() AND tablename = @table AND indexname = @name",
+            DataType.SqlServer => "SELECT COUNT(1) FROM sys.indexes WHERE object_id = OBJECT_ID(@table) AND name = @name",
+            DataType.Oracle => "SELECT COUNT(1) FROM user_indexes WHERE UPPER(table_name) = UPPER(@table) AND UPPER(index_name) = UPPER(@name)",
+            _ => null
+        };
+
+        if (sql is null)
+        {
+            return false;
+        }
+
+        var count = await fsql.Ado.ExecuteScalarAsync(sql, new { table, name }, ct);
+        return Convert.ToInt32(count ?? 0, CultureInfo.CurrentCulture) > 0;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

@@ -778,30 +778,28 @@ public sealed partial class InstallService : IInstallService
     /// <summary>状态文件缺失时，通过当前配置的数据库识别是否已经完成安装。</summary>
     private async Task<bool> DetectInstalledDatabaseAsync(CancellationToken cancellationToken)
     {
-        var freeSqlSection = _configuration.GetSection("FreeSql");
-        var connectionString = freeSqlSection.Get<FreeSqlOptions>()?.ConnectionString;
-        if (string.IsNullOrWhiteSpace(connectionString))
+        var configured = ReadConfiguredConnection();
+        if (configured is null)
         {
             return false;
         }
 
-        var provider = freeSqlSection["Provider"];
-        provider = string.IsNullOrWhiteSpace(provider) ? "mysql" : provider.Trim().ToLowerInvariant();
+        var spec = configured.Database;
+        if (spec.IsSqlite && !File.Exists(spec.Database))
+        {
+            return false;
+        }
+
         try
         {
-            var spec = ParseDatabaseConnectionString(connectionString, provider);
-            if (spec.IsSqlite && !File.Exists(spec.Database))
-            {
-                return false;
-            }
-
-            using var fsql = BuildProbeSql(connectionString, ToDataType(provider));
-            var tables = await CountTablesAsync(fsql, provider, spec.Database, cancellationToken);
+            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(spec, includeDatabase: true), ToDataType(spec));
+            var tables = await CountTablesAsync(fsql, spec.Provider, spec.Database, cancellationToken);
             if (tables == 0)
             {
                 return false;
             }
-            return await HasInstallMarkerAsync(fsql, provider, cancellationToken);
+
+            return await HasInstallMarkerAsync(fsql, spec.Provider, cancellationToken);
         }
         catch
         {

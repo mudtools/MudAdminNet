@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Dtos.Install;
@@ -72,6 +73,21 @@ public sealed partial class InstallService
     {
         var connectionString = _configuration["FreeSql:ConnectionString"];
         var redisConfiguration = _configuration["Redis:Configuration"];
+        var provider = _configuration["FreeSql:Provider"];
+
+        // 安装向导刚写入 appsettings.Install.json 时，当前进程的 IConfiguration 仍是启动期快照
+        //（启动时文件可能尚不存在，且该配置源不监听文件变更），需回读磁盘后再判定。
+        if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(redisConfiguration))
+        {
+            var fromFile = ReadInstallFileConfiguration();
+            if (fromFile is not null)
+            {
+                connectionString = NullIfWhiteSpace(connectionString) ?? fromFile["FreeSql:ConnectionString"];
+                redisConfiguration = NullIfWhiteSpace(redisConfiguration) ?? fromFile["Redis:Configuration"];
+                provider ??= fromFile["FreeSql:Provider"];
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(redisConfiguration))
         {
             return null;
@@ -80,7 +96,7 @@ public sealed partial class InstallService
         try
         {
             return new ConfiguredConnection(
-                ParseDatabaseConnectionString(connectionString, _configuration["FreeSql:Provider"]),
+                ParseDatabaseConnectionString(connectionString, provider),
                 ParseRedisConfiguration(redisConfiguration));
         }
         catch
@@ -88,6 +104,29 @@ public sealed partial class InstallService
             return null;
         }
     }
+
+    /// <summary>回读安装向导写入的配置文件；文件不存在或非法时返回 null。</summary>
+    private IConfiguration? ReadInstallFileConfiguration()
+    {
+        var path = _options.ConfigFile;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return new ConfigurationBuilder()
+                .AddJsonFile(path, optional: true, reloadOnChange: false)
+                .Build();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? NullIfWhiteSpace(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     /// <summary>
     /// 使用部署配置中的连接执行安装（托管部署，或运维已手工填写连接串的场景），管理员仍由用户填写。
