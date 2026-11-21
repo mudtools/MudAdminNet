@@ -1,12 +1,21 @@
 using FreeSql;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using RuoYi.Api.Contracts.Caching;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
 
 /// <summary>用户ID → 昵称（对应源 NicknameTranslationImpl，TransConstant.USER_ID_TO_NICKNAME）</summary>
-public sealed class NicknameTranslationProvider(IFreeSql fsql) : IdLookupTranslationProvider
+public sealed class NicknameTranslationProvider(
+    IFreeSql fsql,
+    ICacheStore cache,
+    IOptions<TranslationCacheOptions> options,
+    ILogger<NicknameTranslationProvider> logger)
+    : IdLookupTranslationProvider(cache, options, logger)
 {
     /// <inheritdoc />
     public override string TypeKey => TranslationType.USER_ID_TO_NICKNAME.ToKey();

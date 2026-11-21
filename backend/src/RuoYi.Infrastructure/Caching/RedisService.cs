@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Caching;
@@ -13,16 +14,22 @@ namespace RuoYi.Infrastructure.Caching;
 /// 契约位于 RuoYi.Api.Contracts.Caching，本类不向调用方暴露 IDatabase/RedisKey 等客户端类型：
 /// 统一 JSON 序列化（camelCase，兼容双跑期 Java Redisson codec）只能从这里走，禁止绕过。
 /// </summary>
-public sealed class RedisService : ICacheStore, IDistributedLock, IAtomicScript
+public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomicScript
 {
+    /// <summary>单次批量命令上限（MGET/SET pipeline 一致），避免超大单条命令</summary>
+    private const int BatchChunkSize = 500;
+
     private readonly IConnectionMultiplexer _connection;
     private readonly JsonSerializerOptions _jsonOptions;
     private readonly int _database;
+    private readonly ILogger _logger;
 
-    public RedisService(IConnectionMultiplexer connection, IOptions<RedisOptions> options)
+    public RedisService(IConnectionMultiplexer connection, IOptions<RedisOptions> options,
+        ILogger<RedisService> logger)
     {
         _connection = connection;
         _database = options.Value.Database;
+        _logger = logger;
         _jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
@@ -39,11 +46,68 @@ public sealed class RedisService : ICacheStore, IDistributedLock, IAtomicScript
         return value.IsNullOrEmpty ? default : JsonSerializer.Deserialize<T>(value.ToString(), _jsonOptions);
     }
 
+    public async Task<IReadOnlyDictionary<string, T>> GetManyAsync<T>(IReadOnlyCollection<string> keys,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, T>(keys.Count, StringComparer.Ordinal);
+        if (keys.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (var chunk in keys.Chunk(BatchChunkSize))
+        {
+            var redisKeys = chunk.Select(static key => (RedisKey)key).ToArray();
+            var values = await Database.StringGetAsync(redisKeys).WaitAsync(ct);
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (values[i].IsNullOrEmpty)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    result[chunk[i]] = JsonSerializer.Deserialize<T>(values[i].ToString(), _jsonOptions)!;
+                }
+                catch (JsonException ex)
+                {
+                    // 单个键损坏不拖垮整批：跳过并按未命中处理
+                    LogCorruptValue(chunk[i], ex);
+                }
+            }
+        }
+
+        return result;
+    }
+
     public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
     {
         var json = JsonSerializer.Serialize(value, _jsonOptions);
         // 直接走 TimeSpan? 重载（3 参会绑定到 Expiration 版本）：null = 不带过期（SET 清除既有 TTL，等效持久化）
         return Database.StringSetAsync(key, json, expiry, When.Always).WaitAsync(ct);
+    }
+
+    public async Task SetManyAsync<T>(IReadOnlyDictionary<string, T> values, TimeSpan? expiry = null,
+        CancellationToken ct = default)
+    {
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var chunk in values.Chunk(BatchChunkSize))
+        {
+            var batch = Database.CreateBatch();
+            var writes = new Task[chunk.Length];
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                var json = JsonSerializer.Serialize(chunk[i].Value, _jsonOptions);
+                writes[i] = batch.StringSetAsync(chunk[i].Key, json, expiry, When.Always);
+            }
+            batch.Execute();
+            await Task.WhenAll(writes).WaitAsync(ct);
+        }
     }
 
     public Task<bool> SetIfNotExistsAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
@@ -122,4 +186,7 @@ public sealed class RedisService : ICacheStore, IDistributedLock, IAtomicScript
         var result = await Database.ScriptEvaluateAsync(script, redisKeys, redisArgs).WaitAsync(ct);
         return result.IsNull ? null : (long)result;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "缓存键 {Key} 的反序列化失败，按未命中处理")]
+    private partial void LogCorruptValue(string key, Exception exception);
 }

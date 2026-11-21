@@ -32,9 +32,23 @@ public class WorkflowCallbackTests
 
         public Task<T?> GetAsync<T>(string key, CancellationToken ct = default) => Task.FromResult<T?>(default);
 
+        public Task<IReadOnlyDictionary<string, T>> GetManyAsync<T>(IReadOnlyCollection<string> keys,
+            CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyDictionary<string, T>>(new Dictionary<string, T>(StringComparer.Ordinal));
+
         public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
         {
             _keys.Add(key);
+            return Task.CompletedTask;
+        }
+
+        public Task SetManyAsync<T>(IReadOnlyDictionary<string, T> values, TimeSpan? expiry = null,
+            CancellationToken ct = default)
+        {
+            foreach (var (key, _) in values)
+            {
+                _keys.Add(key);
+            }
             return Task.CompletedTask;
         }
 

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Api.Serialization.Translation;
 using RuoYi.SharedKernel.Attributes;
@@ -76,6 +78,41 @@ public class TranslationWalkerTests
 
         [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(UserId))]
         public string? UserIdTag => null;
+    }
+
+    private sealed class DecimalVo
+    {
+        public decimal Amount { get; set; }
+
+        [Translation(TranslationType.USER_ID_TO_NAME, Mapper = nameof(Amount))]
+        public string? AmountTag { get; set; }
+    }
+
+    /// <summary>下钻属性 getter 抛异常</summary>
+    private sealed class ThrowingChildVo
+    {
+        public string? Code { get; set; } = "a";
+
+        [Translation(TranslationType.DICT_LABEL, DictType = "test_key", Mapper = nameof(Code))]
+        public string? CodeTag { get; set; }
+
+        public SampleVo Explodes => throw new InvalidOperationException("下钻 getter 失败");
+
+        public SampleVo Child { get; set; } = new() { Code = "b" };
+    }
+
+    /// <summary>Mapper 属性 getter 抛异常</summary>
+    private sealed class ThrowingMapperVo
+    {
+        public SampleVo Explodes => throw new InvalidOperationException("Mapper getter 失败");
+
+        [Translation(TranslationType.USER_ID_TO_NAME, Mapper = nameof(Explodes))]
+        public string? ExplodesTag { get; set; }
+    }
+
+    private sealed class BulkWrapper
+    {
+        public List<SampleVo> Rows { get; set; } = [];
     }
 
     [Fact]
@@ -212,5 +249,70 @@ public class TranslationWalkerTests
 
         Assert.Empty(service.Batches);
         Assert.Null(vo.UserIdTag);
+    }
+
+    [Fact]
+    public async Task 来源值应使用不变文化转换()
+    {
+        var service = new RecordingTranslationService();
+        var vo = new DecimalVo { Amount = 1.5m };
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+
+        Assert.Equal(new[] { "1.5" }, Assert.Single(service.Batches).Sources);
+    }
+
+    [Fact]
+    public async Task 属性getter异常应跳过而不影响其余字段()
+    {
+        var service = new RecordingTranslationService();
+        var vo = new ThrowingChildVo();
+
+        await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
+
+        Assert.Equal("dict_type_to_label:a", vo.CodeTag);
+        Assert.Equal("dict_type_to_label:b", vo.Child.CodeTag);
+    }
+
+    [Fact]
+    public async Task 来源字段getter异常应跳过而不抛异常()
+    {
+        var service = new RecordingTranslationService();
+        var vo = new ThrowingMapperVo();
+
+        await TranslationWalker.ApplyAsync(vo, service, null, CancellationToken.None);
+
+        Assert.Null(vo.ExplodesTag);
+        Assert.Empty(service.Batches);
+    }
+
+    [Fact]
+    public async Task 同一类型元数据只构建一次()
+    {
+        var service = new RecordingTranslationService();
+        Assert.False(TranslationWalker.HasDescendableMetadata(typeof(BulkWrapper)));
+
+        await TranslationWalker.ApplyAsync(new BulkWrapper { Rows = CreateRows() }, service, null,
+            CancellationToken.None);
+
+        Assert.True(TranslationWalker.HasDescendableMetadata(typeof(BulkWrapper)));
+        var built = TranslationWalker.DescendablePropertiesFor(typeof(BulkWrapper));
+
+        await TranslationWalker.ApplyAsync(new BulkWrapper { Rows = CreateRows() }, service, null,
+            CancellationToken.None);
+
+        // 引用相等证明 500 行第二遍未重建反射元数据
+        Assert.Same(built, TranslationWalker.DescendablePropertiesFor(typeof(BulkWrapper)));
+
+        static List<SampleVo> CreateRows()
+            => [.. Enumerable.Range(0, 500).Select(_ => new SampleVo { Code = "a" })];
     }
 }

@@ -10,8 +10,14 @@ public interface ICacheStore
     /// <summary>读取并反序列化</summary>
     Task<T?> GetAsync<T>(string key, CancellationToken ct = default);
 
+    /// <summary>批量读取（一次 MGET）；未命中的键不出现在结果中</summary>
+    Task<IReadOnlyDictionary<string, T>> GetManyAsync<T>(IReadOnlyCollection<string> keys, CancellationToken ct = default);
+
     /// <summary>写入（expiry 为 null 表示持久化）</summary>
     Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default);
+
+    /// <summary>批量写入（一次 pipeline，expiry 为 null 表示持久化）</summary>
+    Task SetManyAsync<T>(IReadOnlyDictionary<string, T> values, TimeSpan? expiry = null, CancellationToken ct = default);
 
     /// <summary>仅当 key 不存在时写入（SETNX 语义）</summary>
     Task<bool> SetIfNotExistsAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default);

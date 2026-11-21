@@ -83,14 +83,15 @@ public class CacheAdminTests
     }
 
     [Fact]
-    public async Task 超管名称清单应覆盖源端七类()
+    public async Task 超管名称清单应覆盖目录内全部缓存()
     {
         var handler = new GetCacheNamesQueryHandler(User(superAdmin: true));
         var names = await handler.Handle(new GetCacheNamesQuery(), default);
 
-        Assert.Equal(7, names.Count);
+        Assert.Equal(8, names.Count);
         Assert.Contains(names, item => item.CacheName == "login_tokens" && !string.IsNullOrWhiteSpace(item.Remark));
         Assert.Contains(names, item => item.CacheName == "sys_dict");
+        Assert.Contains(names, item => item.CacheName == "trans");
     }
 
     [Fact]
@@ -99,7 +100,7 @@ public class CacheAdminTests
         var handler = new GetCacheNamesQueryHandler(User(superAdmin: false));
         var names = await handler.Handle(new GetCacheNamesQuery(), default);
 
-        Assert.Equal(6, names.Count);
+        Assert.Equal(7, names.Count);
         Assert.DoesNotContain(names, item => item.CacheName == "login_tokens");
     }
 
@@ -286,8 +287,8 @@ public class CacheAdminTests
         Assert.True(await new ClearCacheAllCommandHandler(admin, User(superAdmin: true), sessions)
             .Handle(new ClearCacheAllCommand(), default));
 
-        // 目录内 6 类非会话缓存按前缀清理；会话走撤销链；不 FLUSHDB、不触目录外键
-        Assert.Equal(6, admin.RemovedPatterns.Count);
+        // 目录内 7 类非会话缓存按前缀清理；会话走撤销链；不 FLUSHDB、不触目录外键
+        Assert.Equal(7, admin.RemovedPatterns.Count);
         Assert.DoesNotContain(TokenConstants.LOGIN_TOKEN_PREFIX + "*", admin.RemovedPatterns);
         await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
         Assert.Empty(admin.RemovedKeys);

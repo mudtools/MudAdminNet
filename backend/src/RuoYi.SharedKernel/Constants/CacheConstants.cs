@@ -42,6 +42,9 @@ public static class CacheConstants
     /// <summary>部门子树缓存全局版本号（部门写命令成功后递增，版本变更即整体失效）</summary>
     public const string DEPT_SCOPE_VERSION_KEY = "datascope:dept:ver";
 
+    /// <summary>字段翻译缓存（key = trans:{typeKey}:{id}，正/负缓存均由 TTL 过期）</summary>
+    public const string TRANSLATION_KEY = "trans:";
+
     /// <summary>缓存有效期（默认，分钟）</summary>
     public const int DEFAULT_EXPIRES = 30;
 
