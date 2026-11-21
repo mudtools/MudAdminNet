@@ -5,7 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSseConnection } from '../connection';
 
 /** 构造流式响应替身：所有 chunk 依次进入同一个 ReadableStream */
-function streamResponse(chunks: string[], status = 200): Response {
+function streamResponse(
+  chunks: string[],
+  status = 200,
+  contentType = 'text/event-stream; charset=utf-8',
+): Response {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -18,8 +22,10 @@ function streamResponse(chunks: string[], status = 200): Response {
 
   return {
     body,
+    headers: new Headers({ 'content-type': contentType }),
     ok: status >= 200 && status < 300,
     status,
+    text: () => Promise.resolve(chunks.join('')),
   } as unknown as Response;
 }
 
@@ -154,5 +160,45 @@ describe('createSseConnection', () => {
       expect(onOpen).toHaveBeenCalledTimes(1);
     });
     connection.close();
+  });
+
+  it('HTTP 200 但非事件流时只告警一次并按退避重试', async () => {
+    const errors: Error[] = [];
+    const delays: number[] = [];
+    const onOpen = vi.fn();
+    let calls = 0;
+    let connection: null | { close: () => void } = null;
+
+    connection = createSseConnection({
+      fetchImpl: async () => {
+        calls += 1;
+        return streamResponse(
+          ['{"code":500,"msg":"推送功能未启用"}'],
+          200,
+          'application/json; charset=utf-8',
+        );
+      },
+      onError: (error) => errors.push(error as Error),
+      onEvent: () => {},
+      onOpen,
+      sleepImpl: async (ms) => {
+        delays.push(ms);
+        if (delays.length >= 3) {
+          connection?.close();
+        }
+      },
+      url: '/resource/message',
+    });
+
+    await vi.waitFor(() => {
+      expect(delays.length).toBeGreaterThanOrEqual(3);
+    });
+
+    // 业务错误体不得当作连接成功，也不重复告警（推送关闭时控制台只出现一条）
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toBe('推送功能未启用');
+    expect(calls).toBeGreaterThanOrEqual(3);
+    expect(delays.slice(0, 3)).toEqual([1000, 2000, 4000]);
   });
 });

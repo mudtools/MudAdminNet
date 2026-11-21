@@ -24,6 +24,9 @@ namespace RuoYi.IntegrationTests;
 /// </summary>
 public class SseSessionConcurrencyTests
 {
+    /// <summary>建连序号：让默认 CreatedAt 严格递增，与生产"按建立时刻淘汰"语义一致</summary>
+    private static long _sequence;
+
     private sealed class FakeBus : IPubSubBus
     {
         public Task PublishAsync(string channel, string payload, CancellationToken ct = default)
@@ -56,12 +59,13 @@ public class SseSessionConcurrencyTests
     }
 
     private static SseClient NewClient(out MemoryStream body, string connectionId, long userId = 1L,
-        string token = "t1")
+        string token = "t1", DateTimeOffset? createdAt = null)
     {
         body = new MemoryStream();
         var context = new DefaultHttpContext { Response = { Body = body } };
+        // 建连时刻默认严格递增：连接数上限按 CreatedAt 淘汰，随机时刻会让用例时快时慢
         var identity = new SseConnectionIdentity(userId, token, connectionId,
-            DateTimeOffset.UtcNow.AddMilliseconds(-Random.Shared.Next(0, 10_000)));
+            createdAt ?? DateTimeOffset.UnixEpoch.AddTicks(Interlocked.Increment(ref _sequence)));
         return SseClient.BeginAsync(context.Response, CancellationToken.None, identity)
             .GetAwaiter().GetResult();
     }
@@ -166,11 +170,11 @@ public class SseSessionConcurrencyTests
         var bodies = new List<MemoryStream>();
         for (var i = 0; i < 3; i++)
         {
+            // CreatedAt 由建连序号递增（不依赖系统时钟与 Task.Delay，避免时快时慢）
             var client = NewClient(out var body, $"c-{i}");
             clients.Add(client);
             bodies.Add(body);
             await manager.ConnectAsync(client);
-            await Task.Delay(5); // 保证 CreatedAt 可区分
         }
 
         Assert.Equal(3, manager.ConnectionCount);

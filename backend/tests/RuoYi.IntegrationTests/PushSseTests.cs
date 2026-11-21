@@ -31,6 +31,9 @@ namespace RuoYi.IntegrationTests;
 /// </summary>
 public class PushSseTests
 {
+    /// <summary>建连序号：让默认 CreatedAt 严格递增（连接数上限按建立时刻淘汰，顺序必须可判定）</summary>
+    private static long _sequence;
+
     private sealed class FakeBus : IPubSubBus
     {
         public List<(string Channel, string Payload)> Published { get; } = [];
@@ -71,11 +74,12 @@ public class PushSseTests
     private static string SerializeDto(PushDto dto) => JsonSerializer.Serialize(dto, WebJson);
 
     private static SseClient NewClient(out MemoryStream body, string token = "t1", string connectionId = "c1",
-        long userId = 1)
+        long userId = 1, DateTimeOffset? createdAt = null)
     {
         body = new MemoryStream();
         var context = new DefaultHttpContext { Response = { Body = body } };
-        var identity = new SseConnectionIdentity(userId, token, connectionId, DateTimeOffset.UnixEpoch);
+        var identity = new SseConnectionIdentity(userId, token, connectionId,
+            createdAt ?? DateTimeOffset.UnixEpoch.AddTicks(Interlocked.Increment(ref _sequence)));
         return SseClient.BeginAsync(context.Response, CancellationToken.None, identity)
             .GetAwaiter().GetResult();
     }

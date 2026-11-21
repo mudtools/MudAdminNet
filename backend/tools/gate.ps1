@@ -74,7 +74,8 @@ try {
         # 离线子集：只选不依赖 Docker/MySQL/RabbitMQ 的用例；S3/Redis 用例按环境变量自动跳过
         $offlineFilter = @(
             'ApiCryptoMiddlewareTests', 'DiSmokeTests', 'TranslationWalkerTests', 'TranslationSqliteTests',
-            'JsonPipelineTests', 'PermissionFilterTests', 'PushSseTests', 'AuthenticationExtensionsTests',
+            'JsonPipelineTests', 'PermissionFilterTests', 'PushSseTests', 'SseClientLifecycleTests',
+            'SseSessionConcurrencyTests', 'AuthenticationExtensionsTests',
             'CurrentUserScopeMiddlewareTests', 'SensitivePipelineTests', 'RepeatSubmitMiddlewareTests',
             'OperLogMiddlewareTests', 'WebPipelineTests', 'ObservabilityTests', 'OssS3EndpointTests',
             'ForwardedHeadersTests', 'ClientIdCheckMiddlewareTests'

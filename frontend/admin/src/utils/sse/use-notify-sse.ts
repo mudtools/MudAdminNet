@@ -8,15 +8,18 @@ import { useAppConfig } from '@/hooks';
 import { useAccessStore } from '@/stores';
 
 import { createSseConnection } from './connection';
-import { parsePushPayload } from './parse';
+import { parseCloseReason, parsePushPayload } from './parse';
 import { buildSseUrl } from './url';
 
 export interface NotifySseHandlers {
   /** 业务消息（已完成 JSON 校验与类型收窄） */
   onMessage: (payload: SSEMessage) => void;
-  /** 同标识重连或连接数超限：被服务端踢下线 */
-  onKicked: () => void;
-  /** 会话撤销（强踢/登出/停用/改密/令牌过期） */
+  /**
+   * 连接被服务端关闭（`kicked`）：同标识重连的幂等替换，或超出单用户连接上限。
+   * `reason` 取自控制帧负载（`kicked` / `too-many-connections`），调用方据此决定是否提示。
+   */
+  onKicked: (reason?: string) => void;
+  /** 会话撤销（强踢/登出/停用/改密/令牌过期）：真正失效，需要重新登录 */
   onRevoked: () => void;
   /** 断线重连成功（用于补拉断线期间的消息） */
   onReconnected: () => void;
@@ -47,7 +50,6 @@ export function useNotifySse(handlers: NotifySseHandlers): { close: () => void }
   const connectionId = createConnectionId();
 
   let connection: null | SseConnection = null;
-  let connectedOnce = false;
 
   const stop = () => {
     connection?.close();
@@ -60,16 +62,22 @@ export function useNotifySse(handlers: NotifySseHandlers): { close: () => void }
       return;
     }
 
-    connectedOnce = false;
+    /** 本次连接实例是否已成功建立过（用于区分"首次建连"与"重连"） */
+    let opened = false;
+    /** 本次连接实例是否发生过失败（首次建连失败后恢复同样需要补拉） */
+    let failed = false;
+
     connection = createSseConnection({
       headers: { Authorization: `Bearer ${token}` },
       url: buildSseUrl({ apiURL, clientId, connectionId }),
       onError(error) {
-        console.warn('[通知] SSE 连接异常，将自动重连', error);
+        // 可能是可重试的瞬时故障（内部自动退避重连），也可能是凭证失效（已停止重试，交由令牌联动重建）
+        failed = true;
+        console.warn('[通知] SSE 连接异常', error);
       },
       onEvent(event) {
         if (event.event === 'kicked') {
-          handlers.onKicked();
+          handlers.onKicked(parseCloseReason(event.data));
           return;
         }
         if (event.event === 'revoked') {
@@ -86,10 +94,12 @@ export function useNotifySse(handlers: NotifySseHandlers): { close: () => void }
         }
       },
       onOpen() {
-        if (connectedOnce) {
+        // 首次建连失败后恢复也算重连：断线窗口内的消息必须补拉
+        if (opened || failed) {
           handlers.onReconnected();
         }
-        connectedOnce = true;
+        opened = true;
+        failed = false;
       },
     });
   };

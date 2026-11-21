@@ -76,6 +76,24 @@ function parseBlock(block: string): null | SseEvent {
 }
 
 /**
+ * 解析控制帧负载（`event: kicked|revoked` 的 `data`）：取 `reason` 字段。
+ * 非 JSON 或缺字段返回 undefined（不抛异常，调用方按缺省语义处理）。
+ */
+export function parseCloseReason(raw?: null | string): string | undefined {
+  const text = raw?.trim();
+  if (!text || !text.startsWith('{')) {
+    return undefined;
+  }
+
+  try {
+    const value = JSON.parse(text) as { reason?: unknown };
+    return typeof value?.reason === 'string' ? value.reason : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * 解析业务消息负载：仅接受 JSON 对象且 `type` 为字符串。
  * 非 JSON（历史控制帧、服务端预留的纯文本）返回 null 而不是抛异常 —— 这是 D3 的根因防线。
  */

@@ -35,6 +35,21 @@ const defaultSleep = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
+/** 从 `R` 错误体（`{ code, msg }`）中取提示语；非 JSON 返回 null */
+function readBusinessMessage(raw: string): null | string {
+  const text = raw?.trim();
+  if (!text || !text.startsWith('{')) {
+    return null;
+  }
+
+  try {
+    const value = JSON.parse(text) as { message?: string; msg?: string };
+    return value?.msg ?? value?.message ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 基于 `fetch` + `ReadableStream` 的 SSE 客户端。
  *
@@ -43,7 +58,9 @@ const defaultSleep = (ms: number) =>
  * 服务端零改动即可复用既有认证管道（`ExtractToken` 已支持 header）。
  *
  * 重连策略：指数退避 1s→2s→4s→…→30s 上限，无限重试（连接成功即重置）；
- * 401/403 视为凭证失效，停止重试交由令牌联动重建连接（避免无意义刷接口）。
+ * 401/403 视为凭证失效，停止重试交由令牌联动重建连接（避免无意义刷接口）；
+ * HTTP 200 但非事件流（推送关闭 / clientid 校验失败 / 连接限流等业务错误体）不算连接成功：
+ * 只告警一次，按退避继续重试（限流窗口过去或配置恢复后自愈，不要求用户刷新页面）。
  */
 export function createSseConnection(options: SseConnectionOptions): SseConnection {
   const {
@@ -63,6 +80,8 @@ export function createSseConnection(options: SseConnectionOptions): SseConnectio
   let delay = initialDelayMs;
   /** 本次连接是否真的收到过事件：只有"拿到数据"才算连接成功，退避才重置 */
   let receivedAny = false;
+  /** 非事件流响应只告警一次（推送关闭时避免每次退避重试都刷控制台） */
+  let warnedNonStream = false;
 
   const consume = async (body: ReadableStream<Uint8Array>) => {
     const reader = body.getReader();
@@ -115,8 +134,25 @@ export function createSseConnection(options: SseConnectionOptions): SseConnectio
           throw new Error(`SSE 连接失败：HTTP ${response.status}`);
         }
 
-        onOpen?.();
-        await consume(response.body);
+        // 业务异常走 HTTP 200 + `R` 错误体（推送未启用 / clientid 校验失败 / 建连限流等）：
+        // 不是事件流就不能当"连接成功"（否则既不告警也不重连），也不重复告警。
+        const contentType = response.headers?.get?.('content-type') ?? '';
+        if (contentType && !contentType.includes('text/event-stream')) {
+          if (!warnedNonStream) {
+            warnedNonStream = true;
+            const body = await response.text().catch(() => '');
+            onError?.(
+              new Error(
+                readBusinessMessage(body) ??
+                  `SSE 端点返回非事件流响应：HTTP ${response.status}`,
+              ),
+            );
+          }
+        } else {
+          warnedNonStream = false;
+          onOpen?.();
+          await consume(response.body);
+        }
       } catch (error) {
         if (closed) {
           return;

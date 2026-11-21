@@ -7,7 +7,12 @@ import { computed, ref } from 'vue';
 import { getNotificationList } from '@/api';
 import { SvgMessageUrl } from '@/icons';
 import { $t } from '@/locales';
-import { useNotifySse } from '@/utils/sse';
+import {
+  createLocalNotificationId,
+  mergeNotificationItems,
+  registerSseStopHandler,
+  useNotifySse,
+} from '@/utils/sse';
 import dayjs from 'dayjs';
 import { flattenDeep } from 'lodash-es';
 import { defineStore } from 'pinia';
@@ -51,7 +56,8 @@ function sseMessageToVbenNotification(m: SSEMessage): NotificationItem {
     avatar: SvgMessageUrl,
     date: dayjs(m.timestamp).format('YYYY-MM-DD HH:mm:ss'),
     extra: m.data,
-    id: m.messageId,
+    // 未落库消息（LLM/在线消息）没有 messageId：复用 undefined 会被去重当成同一条，故生成本地唯一 ID
+    id: m.messageId || createLocalNotificationId(),
     isRead: false,
     link: type === 'notice' ? undefined : m.path,
     message: m.message,
@@ -92,23 +98,9 @@ export const useNotifyStore = defineStore(
      * 后端 messageId 为 long，SSE 帧内是数字、消息盒子里是字符串，统一按字符串比较。
      */
     function mergeNotifications(items: NotificationItem[]) {
-      if (items.length === 0) {
-        return;
-      }
-
-      const merged = [...notificationList.value];
-      const known = new Set(merged.map((item) => String(item.id)));
-      for (const item of items) {
-        const id = String(item.id);
-        if (known.has(id)) {
-          continue;
-        }
-        known.add(id);
-        merged.push(item);
-      }
-
-      notificationList.value = merged.toSorted(
-        (a, b) => dayjs(b.date).valueOf() - dayjs(a.date).valueOf(),
+      notificationList.value = mergeNotificationItems(
+        notificationList.value,
+        items,
       );
     }
 
@@ -143,7 +135,7 @@ export const useNotifyStore = defineStore(
       mergeNotifications([sseMessageToVbenNotification(m)]);
     }
 
-    /** 服务端主动关闭连接（踢线/会话撤销）：提示并走既有登出流程 */
+    /** 服务端撤销会话（强制下线/登出/停用/改密/令牌过期）：提示并走既有登出流程 */
     function handleSessionInvalid(description: string) {
       stopListeningMessage();
       window.notification.warning({
@@ -157,10 +149,27 @@ export const useNotifyStore = defineStore(
         .catch(() => {});
     }
 
+    /**
+     * 连接被服务端关闭（`kicked`）：同标识重连的幂等替换，或超出单用户连接上限。
+     * 只停本标签的推送，**不登出** —— 登出会撤销令牌，把该账号的全部标签与全部节点一起踢下线。
+     */
+    function handleConnectionStopped(reason?: string, description?: string) {
+      stopListeningMessage();
+      if (description) {
+        window.notification.warning({
+          description,
+          duration: 5,
+          title: $t('component.notice.title'),
+        });
+      }
+      console.warn('[通知] SSE 连接已被服务端替换，本页推送已停止', reason);
+    }
+
     function stopListeningMessage() {
       sseHandle?.close();
       sseHandle = null;
       listening = false;
+      registerSseStopHandler(null);
     }
 
     /**
@@ -175,13 +184,23 @@ export const useNotifyStore = defineStore(
 
       // 先建监听、后拉历史：拉取失败或较慢都不会丢失期间推送的消息
       sseHandle = useNotifySse({
-        onKicked: () => handleSessionInvalid('当前账号已在其他位置登录'),
+        onKicked: (reason) => {
+          // 超限淘汰才需要提示用户；同标识重连的替换是正常事件（旧连接已被新连接取代）
+          handleConnectionStopped(
+            reason,
+            reason === 'too-many-connections'
+              ? '打开的页面过多，本页消息推送已暂停，关闭多余页面后刷新即可恢复'
+              : undefined,
+          );
+        },
         onMessage: handleSseMessage,
         onReconnected: () => {
           void refreshNotificationList();
         },
         onRevoked: () => handleSessionInvalid('登录状态已失效，请重新登录'),
       });
+      // 主动登出前先摘除本地监听（登出会触发服务端 session-revoked 广播，见 sse/lifecycle.ts）
+      registerSseStopHandler(stopListeningMessage);
       void refreshNotificationList();
     }
 

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { parsePushPayload, parseSseFrames } from '../parse';
+import {
+  parseCloseReason,
+  parsePushPayload,
+  parseSseFrames,
+} from '../parse';
 
 describe('parseSseFrames', () => {
   it('解析业务消息帧并保留 id', () => {
@@ -81,5 +85,24 @@ describe('parsePushPayload', () => {
   it('缺少 type 的对象不算业务消息', () => {
     expect(parsePushPayload('{"message":"x"}')).toBeNull();
     expect(parsePushPayload('{"type":123}')).toBeNull();
+  });
+});
+
+describe('parseCloseReason', () => {
+  it('取控制帧的 reason', () => {
+    expect(parseCloseReason('{"reason":"kicked"}')).toBe('kicked');
+    expect(parseCloseReason('{"reason":"too-many-connections"}')).toBe(
+      'too-many-connections',
+    );
+    expect(parseCloseReason('{"reason":"revoked"}')).toBe('revoked');
+  });
+
+  it('非 JSON / 缺字段 / 非字符串返回 undefined 且不抛', () => {
+    expect(parseCloseReason('kicked')).toBeUndefined();
+    expect(parseCloseReason('{oops')).toBeUndefined();
+    expect(parseCloseReason('{}')).toBeUndefined();
+    expect(parseCloseReason('{"reason":1}')).toBeUndefined();
+    expect(parseCloseReason(null)).toBeUndefined();
+    expect(parseCloseReason(undefined)).toBeUndefined();
   });
 });

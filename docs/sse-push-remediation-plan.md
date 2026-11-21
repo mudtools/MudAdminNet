@@ -1,9 +1,11 @@
 # SSE 消息推送修复与功能完善方案（sse-push-remediation-plan）
 
-> **版本**：v2（2026-11-21 全链条代码审查 + 改造落地）
+> **版本**：v2.1（2026-11-21 全链条代码审查 + 改造落地 + 交付验证补丁，见 §9）
 > **状态**：已实施并通过门禁（ArchTests 44 / ContractTests 39 / UnitTests 653 / Modules.Demo 22 /
-> Modules.Workflow 306 / 离线 IntegrationTests 192；前端 `typecheck` 通过、改动文件 `eslint` 干净、`test:unit` 344 例全绿）
-> **关系**：本版取代 v1 的 WP0–WP8 划分。§0 给出对 v1 的逐条裁定与修正理由，§4 是与代码一一对应的最终方案。
+> Modules.Workflow 306 / 离线 IntegrationTests 192；前端 `typecheck` 通过、改动文件 `eslint` 干净、`test:unit` 51 文件 354 例全绿，
+> 其中 `src/utils/sse` 28 例）
+> **关系**：本版取代 v1 的 WP0–WP8 划分。§0 给出对 v1 的逐条裁定与修正理由，§4 是与代码一一对应的最终方案，
+> §9 记录 v2 交付后逐条验证发现的缺陷与补丁。
 > **关联**：`auth-hardening-plan.md`（会话治理）、`auth-security-remediation-plan.md`（安全基线）、
 > `backend/AGENTS.md` §推送与站内消息、`docs/§3.4`（请求管道顺序）。
 > **影响面**：`RuoYi.Api`（宿主层，主战场）＋ `RuoYi.Application`（1 个 Handler）＋ 前端 `frontend/admin`；
@@ -227,11 +229,13 @@ catch (Exception ex) when (ex is not OperationCanceledException)
 
 ```
 sse/
-├── parse.ts             // parseSseFrames（增量帧解析）+ parsePushPayload（容错 JSON）
+├── parse.ts             // parseSseFrames（增量帧解析）+ parsePushPayload（容错 JSON）+ parseCloseReason
 ├── url.ts               // buildSseUrl（不含 token，只带 clientid/connectionId）
 ├── connection.ts        // fetch + ReadableStream + 指数退避重连 + abort 关闭
+├── notification.ts      // mergeNotificationItems（按 id 去重排序）+ createLocalNotificationId
+├── lifecycle.ts         // 本地监听闸门（主动登出先断开，避免 session-revoked 自伤）
 ├── use-notify-sse.ts    // 令牌联动 + 控制帧分派（组合式，薄胶水）
-└── __tests__/           // parse / url / connection 共 21 例
+└── __tests__/           // parse 12 / url 5 / connection 7 / notification 4，共 28 例
 ```
 
 关键点：
@@ -239,19 +243,28 @@ sse/
 1. **凭证走请求头**（S1）：`headers: { Authorization: 'Bearer ' + token }`；URL 只有非敏感标识。
 2. **令牌联动**（D6）：`watch(accessStore.accessToken)` → 关闭旧连接、按新令牌重建。
 3. **控制帧分派**（D3）：`kicked`/`revoked` 走独立回调，`message` 才走 `parsePushPayload`；非 JSON 返回 `null` 不抛。
+   `kicked` 的 `reason` 经 `parseCloseReason` 取出后交给业务侧：**只有 `revoked` 才登出**，
+   `kicked`（同标识替换）与 `too-many-connections`（超限淘汰）只停本页推送 —— 若也走登出，
+   会撤销令牌把该账号全部标签与全部节点一起踢下线（11 个标签互相顶替的极端场景会连锁登出）。
+   `kicked` 帧一律停止本连接重试，否则同标识连接会互相顶替形成重连风暴。
 4. **退避重连**（D6）：1s→2s→4s→…→30s 上限，无限重试；**只有收到过事件才重置退避**（服务端秒断时不刷请求）；
-   401/403 视为凭证失效直接停止（交由令牌联动重建）。
+   401/403 视为凭证失效直接停止（交由令牌联动重建）；**HTTP 200 但 `content-type` 不是 `text/event-stream`**
+   （推送未启用 / `clientid` 校验失败 / 建连限流等业务错误体）不算连接成功：取 `R.msg` **只告警一次**、
+   不触发 `onOpen`，继续按退避重试（限流窗口过去或配置恢复后自愈，不需要用户刷新页面）。
 5. **断线补拉**（D7）：`onReconnected` → `refreshNotificationList()`，与本地列表按 `messageId` 去重（后端 long 在帧内是数字、
-   在消息盒子里是字符串，统一按字符串比较）。
+   在消息盒子里是字符串，统一按字符串比较）。**首次建连失败后恢复同样算重连**（否则建连失败窗口内的消息会静默丢失）。
+   未落库消息（LLM/在线消息）没有 `messageId`：以 `createLocalNotificationId()` 生成本地唯一 ID，
+   避免 `undefined` 参与去重把第二条起全部丢弃。
 6. **多标签**（D8）：`connectionId` 每标签页生成一次（`crypto.randomUUID`，缺失时降级随机串），重连复用。
 7. **启动顺序**（D10）：先建监听、后拉历史；拉取失败只告警，不阻断实时消息。
 8. **幂等启动**：`startListeningMessage` 加 `listening` 守卫，布局重复挂载不会建第二条连接；`$reset`（登出/`resetAllStores`）
-   关闭连接。
+   关闭连接。主动登出（`authStore.logout`）在调用登出接口**之前**经 `lifecycle.ts` 摘除本地监听，
+   避免服务端 `session-revoked` 在本标签触发"登录状态已失效"提示与嵌套登出（其他标签页仍由广播关闭）。
 
 配套清理：`utils/message.ts` 删除 `useSseMessage`（保留源端遗留 WebSocket 备选实现）；
 `api/core/auth.ts` 删除 `seeConnectionClose`（连同两级 barrel 导出）；`stores/auth.ts` 的 `logout` 只调 `doLogout()`。
 
-**验证**：`parse.test.ts`(10)、`url.test.ts`(5)、`connection.test.ts`(6)。
+**验证**：`parse.test.ts`(12)、`url.test.ts`(5)、`connection.test.ts`(7)、`notification.test.ts`(4)。
 
 ---
 
@@ -276,7 +289,7 @@ sse/
 |---|---|---|
 | `tests/RuoYi.IntegrationTests/SseClientLifecycleTests.cs`（新） | D1/D9/D11：关闭完成、关闭后写入不抛、并发不交错、请求中止不留半帧、写失败自动关闭、`id:` 帧、匿名流 | 8 例通过 |
 | `tests/RuoYi.IntegrationTests/SseSessionConcurrencyTests.cs`（新） | D2/D8/S3：旧收尾不摘新会话、多标签并存、并发无残留、同标识并发重连、ABA、超限淘汰、撤销精确匹配 | 8 例通过 |
-| `tests/RuoYi.IntegrationTests/PushSseTests.cs`（改） | 帧格式/`id:`、踢线与多标签、发布降级、主题回分发、撤销联动、心跳与复验、端点元数据 | 27 例通过 |
+| `tests/RuoYi.IntegrationTests/PushSseTests.cs`（改） | 帧格式/`id:`、踢线与多标签、发布降级、主题回分发、撤销联动、心跳与复验、端点元数据 | 28 例通过 |
 | `tests/RuoYi.IntegrationTests/WebPipelineTests.cs`（改） | S4：`/resource/message`、`/resource/message/box` 必须清洗，`/resource/oss/download` 豁免 | 通过 |
 | `tests/RuoYi.ContractTests/PushRegistrationTests.cs`（新） | D4：关闭时端口回落空实现、不注册后台服务、`Enabled=false` | 3 例通过 |
 | `tests/RuoYi.UnitTests/LogoutCommandHandlerTests.cs`（改） | S2：登出经 `IUserSessionManager`（含广播） | 通过 |
@@ -288,9 +301,9 @@ sse/
 
 ```powershell
 Set-Location frontend/admin
-npx eslint "src/utils/sse/**/*.ts" src/stores/notify.ts src/utils/message.ts   # 改动文件干净
+npx eslint "src/utils/sse/**/*.ts" src/stores/notify.ts src/stores/auth.ts src/utils/message.ts   # 改动文件干净
 pnpm typecheck      # 通过
-pnpm test:unit      # 50 文件 / 344 例全部通过（含新增 21 例）
+pnpm test:unit      # 51 文件 / 354 例全部通过（含 sse 目录 28 例）
 ```
 
 > 注：仓库既有 `pnpm lint` 存在 37 个与本改动无关的历史错误（如 `utils/helpers/tree.ts` 的非空断言），
@@ -304,9 +317,12 @@ pnpm test:unit      # 50 文件 / 344 例全部通过（含新增 21 例）
 4. 管理员"在线用户"强踢该用户：前端立刻提示并跳登录页（D3/S2）；
 5. 点"退出登录"：DevTools 中 `/resource/message` 请求结束（`finished`），不再 pending（D1）；
 6. 停掉 Redis：发公告仍成功（D5），接口返回正常，日志有 Warning；页面刷新后消息盒子仍有该公告；
-7. `Message:Enabled=false` 启动：`/resource/message` 返回业务错误（不挂起），前端控制台只出现一条告警（D4）；
+7. `Message:Enabled=false` 启动：`/resource/message` 返回业务错误（HTTP 200 + `R` 错误体，不挂起），
+   前端控制台只出现**一条**告警（提示语取 `R.msg`；后续退避重试不重复告警）（D4）；
 8. DevTools 中 SSE 请求 URL **不含 JWT**，`Authorization` 头存在（S1）；
-9. 与第 2 条配合：关闭标签 A 后，服务端连接数在下一次心跳周期内下降（`Message:MaxConnectionsPerUser` 未触发）。
+9. 与第 2 条配合：关闭标签 A 后，服务端连接数在下一次心跳周期内下降（`Message:MaxConnectionsPerUser` 未触发）；
+10. 把 `Message:MaxConnectionsPerUser` 调成 2 后开 3 个标签：被淘汰的标签只提示"推送已暂停"且**不登出**，
+    另外两个标签继续收推送、刷新页面即恢复（验证 `kicked` 不再触发登出）。
 
 ---
 
@@ -409,10 +425,56 @@ if (session is null || session.UserId != userId)
 
 ```ts
 onEvent(event) {
-  if (event.event === 'kicked') return handlers.onKicked();
+  if (event.event === 'kicked') return handlers.onKicked(parseCloseReason(event.data));
   if (event.event === 'revoked') return handlers.onRevoked();
   if (event.event !== 'message') return;
   const payload = parsePushPayload(event.data);   // 非 JSON → null，不抛
   if (payload) handlers.onMessage(payload);
 }
 ```
+
+---
+
+## 9. 交付验证记录与补丁（v2.1）
+
+验证方式：逐条比对 §1 缺陷清单、§3 线协议、§4 方案与代码，再跑全部门禁（后端 6 个套件 + 前端 `typecheck`/`eslint`/`test:unit`）
+与 §6.3 所列语义的手工推演。门禁结果：ArchTests 44 / ContractTests 39 / UnitTests 653 / Modules.Demo 22 /
+Modules.Workflow 306 / 离线 IntegrationTests 192（AGENTS.md 过滤器已含 3 个 SSE 测试类）、
+前端 51 文件 354 例，全部通过，`dotnet build` 0 error。
+
+### 9.1 已核实无误的部分
+
+- D1/D9/D11：`SseClient` 关闭令牌 + `WaitForCloseAsync` 唯一退出点，写帧一律用联动令牌，写失败自动关闭；`StopAsync` 等待心跳任务。
+- D2/D8/S3：会话表 `(userId, connectionId)` 两级字典、唯一移除通道 `TryRemove(KeyValuePair)`、先入表再关旧、按 `CreatedAt` 淘汰。
+- D5：`PublishMessageAsync` 未就绪/失败均降级本节点投递，异常不外抛；`SysMessageService` 未被污染。
+- D4：`Message:Enabled=false` 时端口回落 `NullPushSessionManager`、不注册后台服务、端点写头前抛业务异常（`PushRegistrationTests` 覆盖）。
+- S2/S4/端点契约：登出走 `IUserSessionManager.RevokeByTokenAsync`（含广播）、SSE 端点 `[SkipXss]` + `[RateLimit]`、XSS 前缀豁免收窄、
+  `/resource/message/close` 与 `seeConnectionClose`/`useSseMessage` 已下线、`openapi.baseline.json` 已重新生成（ContractTests 全绿）。
+
+### 9.2 验证发现并已修复的缺陷
+
+| 编号 | 问题（补丁前） | 影响 | 修复 |
+|---|---|---|---|
+| V1 | `connection.ts` 把"HTTP 200 + `R` 错误体"当成连接成功并无限退避重试 | D4 的"前端只出现一条告警"不成立；推送关闭/`clientid` 校验失败/建连限流时既无提示也误触发 `onReconnected` 反复补拉 | 校验 `content-type` 含 `text/event-stream`：否则取 `R.msg` **告警一次**、不触发 `onOpen`，按退避继续重试（限流与临时关闭可自愈） |
+| V2 | `kicked` 一律按"账号在别处登录"处理 → 走完整登出 | ①同标识幂等替换（正常事件）会登出；②超出 `MaxConnectionsPerUser` 时撤销令牌，把该账号**全部标签 + 全部节点**一起踢下线 | 控制帧携带 `reason`（`parseCloseReason`）；只有 `revoked` 登出，`kicked`/`too-many-connections` 只停本页推送并停止重试（避免同标识互相顶替的重连风暴），超限才给用户可见提示 |
+| V3 | `onReconnected` 依赖"上一次连接曾成功 open"，首次建连失败后恢复不补拉 | D7 在建连失败窗口仍然丢消息 | 以"已 open 过 或 本次发生过失败"判定重连 |
+| V4 | 未落库消息（LLM/在线消息）的 `messageId` 为 `undefined`，被当作去重键 | 第二条起全部被 `mergeNotifications` 丢弃 | 新增 `createLocalNotificationId()` 生成本地唯一 ID（`notification.ts` 提供纯函数，可单测） |
+| V5 | 主动登出时 SSE 仍在线，服务端 `session-revoked` 立刻回推本标签 | 登出过程中弹"登录状态已失效"提示，并嵌套触发一次登出（重复请求 + 重复跳转） | 新增 `sse/lifecycle.ts` 闸门：`authStore.logout` 在调用登出接口前先 `stopSseListening()`（其他标签仍由广播关闭） |
+| V6 | `SseSessionConcurrencyTests` / `PushSseTests` 的测试客户端用随机或相同 `CreatedAt` | "超限淘汰最早连接"用例随机失败（实测复现 1 次），门禁不稳定 | 测试客户端默认 `CreatedAt` 改为按建连序号严格递增，淘汰用例不再依赖时钟与 `Task.Delay` |
+
+> 说明：`createdAt` 相同（同一毫秒内建连）时 `OrderBy` 的淘汰对象不确定。生产连接数为个位数、
+> 且毫秒级同刻建连属极端情况，故不改生产排序（保持"按建立时刻"语义），只把用例改为确定性数据。
+
+### 9.3 与本方案无关但阻塞门禁的合并回退（已修复）
+
+验证时 `dotnet build RuoYi.Net.slnx` 报 9 个 `CS1729`：合并提交 `79627d4` 把
+"翻译缓存精确失效"（`e50a8a0`）在 `SysDeptCommands.cs` / `SysUserCommands.cs` 的改动覆盖掉了，
+而 `RuoYi.UnitTests` 仍按含 `ITranslationCacheInvalidator` 的构造签名实例化。
+已按 `e50a8a0` 原样恢复 5 个 Handler（`Update/DeleteSysDept`、`Update/Delete/UpdateProfileSysUser`）的依赖与失效调用，
+门禁恢复全绿。该修复与 SSE 无逻辑交集，仅为让验证可执行。
+
+### 9.4 未改动的已知限制（沿用 §7）
+
+`Last-Event-ID` 服务端重放、推送指标、`SendUserIds` 规范化、HTTP/2 长连接压测均按 §7 保持不做。
+`kicked` 语义变更后，"账号在别处登录"只由 `session-revoked`→`revoked` 表达（登录/强踢/停用/改密/令牌过期），
+控制帧与登出的对应关系因此是 1:1 的，不再有交叉语义。

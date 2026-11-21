@@ -184,6 +184,9 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   写帧使用连接令牌（不随业务请求取消），写失败自动关闭连接。
 - 线协议：业务帧 `[id: messageId]event: message`，控制帧 `event: kicked` / `event: revoked`（data 为 `{"reason":"..."}`），
   心跳/建连走注释帧 `: heartbeat` / `: connected`。
+- 控制帧语义：`kicked`（同标识替换 / `too-many-connections` 超限淘汰）**只停本页推送**，不得触发登出；
+  只有 `revoked`（登出/强踢/停用/改密/令牌过期）才走登出。登出会把令牌撤销广播给全部标签与节点，
+  误用 `kicked` 登出会导致"多标签互相顶替 → 整账号掉线"。
 - 配置节 `Message`：`Enabled`（false=不连 Redis、不跑心跳、端口回落空实现、端点返回业务错误）、`HeartbeatIntervalSeconds`、
   `Topic`、`MaxConnectionsPerUser`（0=不限，超限淘汰最早连接）、`RevalidateOnHeartbeat`/`RevalidateIntervalSeconds`
   （心跳期复验会话，覆盖广播丢失与令牌自然过期；复验异常不关连接）。

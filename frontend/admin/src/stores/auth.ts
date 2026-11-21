@@ -12,6 +12,7 @@ import {
 import { LOGIN_PATH } from '@/constants';
 import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
+import { stopSseListening } from '@/utils/sse/lifecycle';
 import { defineStore } from 'pinia';
 
 import { useDictStore } from './dict';
@@ -83,8 +84,10 @@ export const useAuthStore = defineStore('auth', () => {
   async function logout(redirect: boolean = true) {
     try {
       loadingStore.globalLoading = true;
-      // SSE 连接由 notify store 的 $reset（resetAllStores）本地 abort 关闭；
-      // 服务端登出经 IUserSessionManager 撤销并广播 session-revoked，其他标签页/节点一并关闭
+      // 先摘除本标签的 SSE 监听：服务端登出会立刻广播 session-revoked，
+      // 不断开会在登出过程中收到 revoked 帧，弹出"登录状态已失效"并嵌套触发一次登出。
+      // 其他标签页/节点仍由该广播正常关闭（close 语义见 sse/lifecycle.ts）。
+      stopSseListening();
       await doLogout();
     } catch (error) {
       console.error(error);
