@@ -67,11 +67,11 @@ public static class ConfigConsistencyValidator
                 $"Auth:RefreshTokenExpiresSeconds({refreshExpires}) 小于 Auth:AccessTokenExpiresSeconds({accessExpires})：刷新令牌会先于访问令牌失效"));
         }
 
-        // 3) CORS：任意来源 + 允许凭证 = 反射任意 Origin；仅 Development 可接受，其余环境拒绝启动
+        // 3) CORS：任意来源 + 允许凭证 = 反射任意 Origin；仅 Development/Local 可接受
         var allowAnyOrigin = configuration.GetValue("Cors:AllowAnyOrigin", false);
         var allowCredentials = configuration.GetValue("Cors:AllowCredentials", false);
         if (allowAnyOrigin && allowCredentials
-            && !string.Equals(environmentName, "Development", StringComparison.OrdinalIgnoreCase))
+            && !HostEnvironmentNames.IsDevelopmentLike(environmentName))
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Cors:AllowAnyOrigin=true 且 AllowCredentials=true 等价反射任意 Origin（仅限开发环境），" +
@@ -225,7 +225,7 @@ public static class ConfigConsistencyValidator
                     string.Join("、", missing));
             }
 
-            if (!string.Equals(environmentName, "Development", StringComparison.OrdinalIgnoreCase)
+            if (!HostEnvironmentNames.IsDevelopmentLike(environmentName)
                 && !configuration.GetSection(WebOptions.SectionName)
                     .GetSection(nameof(WebOptions.KnownProxies))
                     .GetChildren()

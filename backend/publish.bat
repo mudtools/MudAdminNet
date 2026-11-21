@@ -249,6 +249,7 @@ echo     publish.bat
 echo     publish.bat Release win-x64
 echo     publish.bat Release linux-x64 /self-contained /clean
 echo     publish.bat Release /frontend
+pause
 goto :done
 
 :failed

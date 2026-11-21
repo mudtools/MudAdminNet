@@ -28,7 +28,7 @@ public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger,
             NotRoleException e => (HttpStatus.FORBIDDEN, e.Message),
             DomainException e => (HttpStatus.WARN, e.Message),
             ServiceException e => (e.Code, e.Message),
-            _ => (HttpStatus.ERROR, env.IsDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
+            _ => (HttpStatus.ERROR, env.IsLocalOrDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
         };
 
         if (code >= HttpStatus.ERROR)

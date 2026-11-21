@@ -367,6 +367,44 @@
       ]
     },
     {
+      "path": "src/RuoYi.Api/appsettings.Local.json",
+      "role": "override",
+      "entries": [
+        {
+          "section": "Logging",
+          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
+          "keys": [
+            "LogLevel:Default",
+            "LogLevel:Microsoft.AspNetCore"
+          ]
+        },
+        {
+          "section": "Jwt",
+          "consumer": "JwtOptions → JwtTokenService",
+          "keys": [
+            "IssuerSigningKey"
+          ]
+        },
+        {
+          "section": "Cors",
+          "consumer": "CorsOptions → WebPipelineExtensions.AddCors",
+          "keys": [
+            "AllowAnyOrigin",
+            "AllowCredentials"
+          ]
+        },
+        {
+          "section": "ApiDecrypt",
+          "consumer": "ApiDecryptOptions → ApiCryptoMiddleware",
+          "keys": [
+            "Enabled",
+            "PrivateKey",
+            "PublicKey"
+          ]
+        }
+      ]
+    },
+    {
       "path": "workers/RuoYi.JobWorker/appsettings.json",
       "role": "base",
       "entries": [

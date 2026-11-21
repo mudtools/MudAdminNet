@@ -5,6 +5,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using RuoYi.Api;
 using RuoYi.Api.Ai;
 using RuoYi.Api.Authentication;
 using RuoYi.Api.Captcha;
@@ -226,7 +227,7 @@ if (knownProxies.Length > 0)
     app.UseForwardedHeaders(forwardedOptions);
 }
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsLocalOrDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
     // Scalar 按文档名列出全量 v1 与 5 个分组（源 springdoc 分组下拉的等价体验）
