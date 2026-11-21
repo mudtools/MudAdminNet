@@ -1,14 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-
-using FreeSql;
 
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Dtos.Install;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.SharedKernel.Exceptions;
 
 using StackExchange.Redis;
 
@@ -573,7 +571,7 @@ public sealed partial class InstallService
         };
 
         var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
-        return Convert.ToInt32(value ?? 0);
+        return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture);
     }
 
     /// <summary>列出目标库现有业务表名。</summary>

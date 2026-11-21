@@ -18,17 +18,17 @@ public sealed record DeleteFlowSpelCommand(long[] Ids) : ICommand<object?>, ITra
 public sealed class AddFlowSpelCommandHandler(IFlowSpelRepository repository)
     : ICommandHandler<AddFlowSpelCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddFlowSpelCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddFlowSpelCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        if (!string.IsNullOrWhiteSpace(body.ViewSpel) && await repository.ExistsViewSpelAsync(body.ViewSpel, null, ct))
+        if (!string.IsNullOrWhiteSpace(body.ViewSpel) && await repository.ExistsViewSpelAsync(body.ViewSpel, null, cancellationToken))
         {
             throw new ServiceException("SpEL表达式已存在，请勿重复添加");
         }
 
         var entity = FlowSpel.Create(body.ComponentName, body.MethodName, body.MethodParams, body.ViewSpel,
             body.Status, body.Remark);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
         return null;
     }
 }
@@ -37,23 +37,23 @@ public sealed class AddFlowSpelCommandHandler(IFlowSpelRepository repository)
 public sealed class UpdateFlowSpelCommandHandler(IFlowSpelRepository repository)
     : ICommandHandler<UpdateFlowSpelCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateFlowSpelCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateFlowSpelCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.Id is not { } id)
         {
             throw new ServiceException("主键不能为空");
         }
-        if (!string.IsNullOrWhiteSpace(body.ViewSpel) && await repository.ExistsViewSpelAsync(body.ViewSpel, id, ct))
+        if (!string.IsNullOrWhiteSpace(body.ViewSpel) && await repository.ExistsViewSpelAsync(body.ViewSpel, id, cancellationToken))
         {
             throw new ServiceException("SpEL表达式已存在，请勿重复添加");
         }
 
-        var existing = await repository.GetAsync(id, ct) ?? throw new ServiceException("SpEL表达式不存在，无法修改");
+        var existing = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("SpEL表达式不存在，无法修改");
         existing.UpdateDetails(body.ComponentName, body.MethodName, body.MethodParams, body.ViewSpel,
             body.Status, body.Remark);
 
-        if (!await repository.UpdateAsync(existing, ct))
+        if (!await repository.UpdateAsync(existing, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
@@ -65,11 +65,11 @@ public sealed class UpdateFlowSpelCommandHandler(IFlowSpelRepository repository)
 public sealed class DeleteFlowSpelCommandHandler(IFlowSpelRepository repository)
     : ICommandHandler<DeleteFlowSpelCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteFlowSpelCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteFlowSpelCommand command, CancellationToken cancellationToken)
     {
         if (command.Ids.Length > 0)
         {
-            await repository.DeleteAsync(command.Ids, ct);
+            await repository.DeleteAsync(command.Ids, cancellationToken);
         }
         return null;
     }

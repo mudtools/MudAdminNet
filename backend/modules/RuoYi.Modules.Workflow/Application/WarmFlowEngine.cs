@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -1391,9 +1393,9 @@ public sealed class WarmFlowEngine(
                 NodeType = task.NodeType,
                 TargetNodeCode = task.NodeCode,
                 TargetNodeName = task.NodeName,
-                Approver = operatorId?.ToString(),
+                Approver = operatorId?.ToString(CultureInfo.CurrentCulture),
                 CooperateType = "change_assignee",
-                Collaborator = assignee.ToString(),
+                Collaborator = assignee.ToString(CultureInfo.CurrentCulture),
                 SkipType = WorkflowSkipType.None,
                 FlowStatus = WorkflowTaskStatus.Approval,
                 FormCustom = task.FormCustom,

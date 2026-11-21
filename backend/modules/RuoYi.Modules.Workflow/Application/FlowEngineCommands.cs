@@ -64,10 +64,10 @@ public sealed record TakeBackFlowTaskCommand(FlowTakeBackBo Body) : ICommand<boo
 public sealed class StartFlowCommandHandler(WarmFlowEngine engine, IFlowEngineRepository runtime)
     : ICommandHandler<StartFlowCommand, FlowStartVo>
 {
-    public async ValueTask<FlowStartVo> Handle(StartFlowCommand command, CancellationToken ct)
+    public async ValueTask<FlowStartVo> Handle(StartFlowCommand command, CancellationToken cancellationToken)
     {
-        var instanceId = await engine.StartAsync(command.Body, ct);
-        var tasks = await runtime.GetTasksAsync(instanceId, ct);
+        var instanceId = await engine.StartAsync(command.Body, cancellationToken);
+        var tasks = await runtime.GetTasksAsync(instanceId, cancellationToken);
         return new FlowStartVo
         {
             ProcessInstanceId = instanceId,
@@ -80,52 +80,52 @@ public sealed class StartFlowCommandHandler(WarmFlowEngine engine, IFlowEngineRe
 public sealed class CompleteFlowTaskCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<CompleteFlowTaskCommand, bool>
 {
-    public async ValueTask<bool> Handle(CompleteFlowTaskCommand command, CancellationToken ct)
-        => await engine.CompleteAsync(command.Body, ct);
+    public async ValueTask<bool> Handle(CompleteFlowTaskCommand command, CancellationToken cancellationToken)
+        => await engine.CompleteAsync(command.Body, cancellationToken);
 }
 
 /// <summary>终止流程 Handler</summary>
 public sealed class TerminateFlowTaskCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<TerminateFlowTaskCommand, bool>
 {
-    public async ValueTask<bool> Handle(TerminateFlowTaskCommand command, CancellationToken ct)
-        => await engine.TerminateAsync(command.Body, ct);
+    public async ValueTask<bool> Handle(TerminateFlowTaskCommand command, CancellationToken cancellationToken)
+        => await engine.TerminateAsync(command.Body, cancellationToken);
 }
 
 /// <summary>撤销流程 Handler</summary>
 public sealed class CancelFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<CancelFlowCommand, bool>
 {
-    public async ValueTask<bool> Handle(CancelFlowCommand command, CancellationToken ct)
-        => await engine.CancelAsync(command.Body, ct);
+    public async ValueTask<bool> Handle(CancelFlowCommand command, CancellationToken cancellationToken)
+        => await engine.CancelAsync(command.Body, cancellationToken);
 }
 
 /// <summary>作废流程 Handler</summary>
 public sealed class InvalidFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<InvalidFlowCommand, bool>
 {
-    public async ValueTask<bool> Handle(InvalidFlowCommand command, CancellationToken ct)
-        => await engine.InvalidAsync(command.Body, ct);
+    public async ValueTask<bool> Handle(InvalidFlowCommand command, CancellationToken cancellationToken)
+        => await engine.InvalidAsync(command.Body, cancellationToken);
 }
 
 /// <summary>挂起/激活 Handler</summary>
 public sealed class ActivateFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<ActivateFlowCommand, bool>
 {
-    public async ValueTask<bool> Handle(ActivateFlowCommand command, CancellationToken ct)
-        => await engine.ActivateAsync(command.InstanceId, command.Active, ct);
+    public async ValueTask<bool> Handle(ActivateFlowCommand command, CancellationToken cancellationToken)
+        => await engine.ActivateAsync(command.InstanceId, command.Active, cancellationToken);
 }
 
 /// <summary>变量更新 Handler</summary>
 public sealed class UpdateFlowVariableCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<UpdateFlowVariableCommand, bool>
 {
-    public async ValueTask<bool> Handle(UpdateFlowVariableCommand command, CancellationToken ct)
-        => await engine.UpdateVariableAsync(command.Body, ct);
+    public async ValueTask<bool> Handle(UpdateFlowVariableCommand command, CancellationToken cancellationToken)
+        => await engine.UpdateVariableAsync(command.Body, cancellationToken);
 }
 
 /// <summary>任务协作操作 Handler（路由 taskOperation/{taskOperation}，对应源 TaskOperationBo）</summary>
 public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<FlowTaskOperationCommand, bool>
 {
-    public async ValueTask<bool> Handle(FlowTaskOperationCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(FlowTaskOperationCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         var taskId = body.TaskId ?? throw new DomainException("任务id不能为空");
@@ -135,13 +135,13 @@ public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
         return operation switch
         {
             "transfertask" or "transfer" =>
-                await engine.TransferAsync(taskId, SingleUser(body), message, ct),
+                await engine.TransferAsync(taskId, SingleUser(body), message, cancellationToken),
             "delegatetask" or "delegate" or "depute" =>
-                await engine.DeputeAsync(taskId, SingleUser(body), message, ct),
+                await engine.DeputeAsync(taskId, SingleUser(body), message, cancellationToken),
             "addsignature" or "addsign" =>
-                await engine.AddSignatureAsync(taskId, MultiUsers(body), message, ct),
+                await engine.AddSignatureAsync(taskId, MultiUsers(body), message, cancellationToken),
             "reductionsignature" or "reducesignature" or "reducesign" or "removesignature" =>
-                await engine.ReduceSignatureAsync(taskId, MultiUsers(body), message, ct),
+                await engine.ReduceSignatureAsync(taskId, MultiUsers(body), message, cancellationToken),
             _ => throw new DomainException($"未知的任务操作类型[{command.Operation}]")
         };
     }
@@ -177,36 +177,36 @@ public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
 public sealed class DeleteFlowInstancesCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<DeleteFlowInstancesCommand, bool>
 {
-    public async ValueTask<bool> Handle(DeleteFlowInstancesCommand command, CancellationToken ct)
-        => await engine.DeleteByInstanceIdsAsync(command.InstanceIds, ct);
+    public async ValueTask<bool> Handle(DeleteFlowInstancesCommand command, CancellationToken cancellationToken)
+        => await engine.DeleteByInstanceIdsAsync(command.InstanceIds, cancellationToken);
 }
 
 /// <summary>按业务 id 删除 Handler</summary>
 public sealed class DeleteFlowInstancesByBusinessIdsCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<DeleteFlowInstancesByBusinessIdsCommand, bool>
 {
-    public async ValueTask<bool> Handle(DeleteFlowInstancesByBusinessIdsCommand command, CancellationToken ct)
-        => await engine.DeleteByBusinessIdsAsync(command.BusinessIds, ct);
+    public async ValueTask<bool> Handle(DeleteFlowInstancesByBusinessIdsCommand command, CancellationToken cancellationToken)
+        => await engine.DeleteByBusinessIdsAsync(command.BusinessIds, cancellationToken);
 }
 
 /// <summary>按实例 id 删除已结束实例 Handler</summary>
 public sealed class DeleteHistoryFlowInstancesCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<DeleteHistoryFlowInstancesCommand, bool>
 {
-    public async ValueTask<bool> Handle(DeleteHistoryFlowInstancesCommand command, CancellationToken ct)
-        => await engine.DeleteFinishedByInstanceIdsAsync(command.InstanceIds, ct);
+    public async ValueTask<bool> Handle(DeleteHistoryFlowInstancesCommand command, CancellationToken cancellationToken)
+        => await engine.DeleteFinishedByInstanceIdsAsync(command.InstanceIds, cancellationToken);
 }
 
 /// <summary>驳回到申请人 Handler</summary>
 public sealed class BackProcessCommandHandler(WarmFlowEngine engine) : ICommandHandler<BackProcessCommand, bool>
 {
-    public async ValueTask<bool> Handle(BackProcessCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(BackProcessCommand command, CancellationToken cancellationToken)
     {
         if (command.Body.TaskId is not { } taskId)
         {
             throw new DomainException("任务id不能为空");
         }
-        return await engine.BackProcessAsync(taskId, command.Body.Message, command.Body.FileId, ct);
+        return await engine.BackProcessAsync(taskId, command.Body.Message, command.Body.FileId, cancellationToken);
     }
 }
 
@@ -214,13 +214,13 @@ public sealed class BackProcessCommandHandler(WarmFlowEngine engine) : ICommandH
 public sealed class UpdateTaskAssigneeCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<UpdateTaskAssigneeCommand, bool>
 {
-    public async ValueTask<bool> Handle(UpdateTaskAssigneeCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(UpdateTaskAssigneeCommand command, CancellationToken cancellationToken)
     {
         if (command.TaskIdList.Count == 0)
         {
             throw new DomainException("任务id不能为空");
         }
-        return await engine.UpdateAssigneeAsync(command.TaskIdList, command.UserId, ct);
+        return await engine.UpdateAssigneeAsync(command.TaskIdList, command.UserId, cancellationToken);
     }
 }
 
@@ -228,10 +228,10 @@ public sealed class UpdateTaskAssigneeCommandHandler(WarmFlowEngine engine)
 public sealed class TakeBackFlowTaskCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<TakeBackFlowTaskCommand, bool>
 {
-    public async ValueTask<bool> Handle(TakeBackFlowTaskCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(TakeBackFlowTaskCommand command, CancellationToken cancellationToken)
     {
         var hisTaskId = command.Body.HisTaskId ?? throw new DomainException("历史任务id不能为空");
-        return await engine.TakeBackAsync(hisTaskId, command.Body.Message, ct);
+        return await engine.TakeBackAsync(hisTaskId, command.Body.Message, cancellationToken);
     }
 }
 
@@ -239,7 +239,7 @@ public sealed class TakeBackFlowTaskCommandHandler(WarmFlowEngine engine)
 public sealed class UrgeFlowTaskCommandHandler(WorkflowUrgeService urgeService)
     : ICommandHandler<UrgeFlowTaskCommand, int>
 {
-    public async ValueTask<int> Handle(UrgeFlowTaskCommand command, CancellationToken ct)
+    public async ValueTask<int> Handle(UrgeFlowTaskCommand command, CancellationToken cancellationToken)
     {
         var taskIds = command.Body.TaskIdList ?? [];
         if (taskIds.Count == 0)
@@ -247,7 +247,7 @@ public sealed class UrgeFlowTaskCommandHandler(WorkflowUrgeService urgeService)
             throw new DomainException("任务id不能为空");
         }
 
-        var sent = await urgeService.UrgeAsync(taskIds, command.Body.Message, ct);
+        var sent = await urgeService.UrgeAsync(taskIds, command.Body.Message, cancellationToken);
         if (sent == 0)
         {
             throw new DomainException("当前任务没有可催办的办理人!");
