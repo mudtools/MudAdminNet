@@ -87,28 +87,31 @@ public sealed class CaptchaGeneratorTests
             Assert.Equal(CaptchaImageGenerator.Width, bitmap.Width);
             Assert.Equal(CaptchaImageGenerator.Height, bitmap.Height);
 
-            var (minX, minY, maxX, maxY) = InkBounds(bitmap);
+            var (minX, minY, maxX, maxY) = TextBounds(bitmap);
 
-            // 内容必须完整落在画布内：贴边即代表字形/干扰被裁切（用户可见的残缺验证码）
-            Assert.True(minX >= 2, $"「{display}」左侧内容贴边被裁（minX={minX}）");
-            Assert.True(minY >= 2, $"「{display}」顶部内容贴边被裁（minY={minY}）");
-            Assert.True(maxX <= bitmap.Width - 3, $"「{display}」右侧内容贴边被裁（maxX={maxX}）");
-            Assert.True(maxY <= bitmap.Height - 3, $"「{display}」底部内容贴边被裁（maxY={maxY}）");
+            // 字形必须完整落在画布内：贴边即代表被裁切（用户可见的残缺验证码）
+            Assert.True(minX >= 2, $"「{display}」左侧字形贴边被裁（minX={minX}）");
+            Assert.True(minY >= 2, $"「{display}」顶部字形贴边被裁（minY={minY}）");
+            Assert.True(maxX <= bitmap.Width - 3, $"「{display}」右侧字形贴边被裁（maxX={maxX}）");
+            Assert.True(maxY <= bitmap.Height - 3, $"「{display}」底部字形贴边被裁（maxY={maxY}）");
 
-            // 内容不应缩成画布中间一小团：横向铺开需接近可用宽度
+            // 字形不应缩成画布中间一小团：横向铺开需接近可用宽度
             Assert.True(maxX - minX >= bitmap.Width / 2,
-                $"「{display}」内容过窄（跨度={maxX - minX}），字号自适应可能过度缩小");
+                $"「{display}」字形过窄（跨度={maxX - minX}），字号自适应可能过度缩小");
         }
     }
 
-    private static (int MinX, int MinY, int MaxX, int MaxY) InkBounds(SKBitmap bitmap)
+    /// <summary>统计深色字形像素的包围盒（白底与浅色干扰不计入，避免掩盖裁切问题）</summary>
+    private static (int MinX, int MinY, int MaxX, int MaxY) TextBounds(SKBitmap bitmap)
     {
         var (minX, minY, maxX, maxY) = (bitmap.Width, bitmap.Height, -1, -1);
         for (var y = 0; y < bitmap.Height; y++)
         {
             for (var x = 0; x < bitmap.Width; x++)
             {
-                if (bitmap.GetPixel(x, y).Alpha == 0)
+                var color = bitmap.GetPixel(x, y);
+                // 字形取 20~120 深色，白底 765、浅色干扰 ≥450，用 400 作为区分阈值
+                if (color.Red + color.Green + color.Blue >= 400)
                 {
                     continue;
                 }
@@ -120,7 +123,7 @@ public sealed class CaptchaGeneratorTests
             }
         }
 
-        Assert.True(maxX >= 0, "验证码图片是空白的");
+        Assert.True(maxX >= 0, "验证码图片中没有字形像素");
         return (minX, minY, maxX, maxY);
     }
 }

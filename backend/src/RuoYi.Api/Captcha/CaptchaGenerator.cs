@@ -61,10 +61,11 @@ public static class CaptchaCodeGenerator
 }
 
 /// <summary>
-/// 验证码图片渲染（对应源 hutool WaveAndCircleCaptcha：160×60、透明底、
-/// Arial Bold 45、正弦波浪 + 随机旋转 + 干扰圆/线/点，输出 PNG）。
+/// 验证码图片渲染（对应源 hutool WaveAndCircleCaptcha：160×60、白底、
+/// Arial Bold 45、正弦波浪 + 随机旋转 + 浅色干扰圆/线/点，输出 PNG）。
 /// 使用 SkiaSharp（跨平台，生产 Linux 容器可用）。
-/// 内容按实际字形宽度排版并自适应字号，字符始终完整落在画布内。
+/// 内容按实际字形宽度排版并自适应字号，字符始终完整落在画布内；
+/// 干扰图形用浅色绘制在字符下层，避免与深色字形争夺注意力导致人眼无法辨认。
 /// </summary>
 public static class CaptchaImageGenerator
 {
@@ -81,13 +82,13 @@ public static class CaptchaImageGenerator
     private const float MinFontSize = 14f;
 
     /// <summary>左右安全边距：容纳字符旋转后的外接盒扩展</summary>
-    private const float PaddingX = 10f;
+    private const float PaddingX = 12f;
 
     /// <summary>上下安全边距：容纳基线偏移与字符旋转后的外接盒扩展</summary>
     private const float PaddingY = 6f;
 
-    /// <summary>单字符随机旋转幅度（度），过大时外接盒会顶出画布</summary>
-    private const int RotationDegrees = 14;
+    /// <summary>单字符随机旋转幅度（度），过大时外接盒会顶出画布且字形易粘连</summary>
+    private const int RotationDegrees = 10;
 
     /// <summary>正弦波浪垂直位移幅度（像素）</summary>
     private const float WaveAmplitude = 4f;
@@ -102,7 +103,8 @@ public static class CaptchaImageGenerator
         using var bitmap = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using (var canvas = new SKCanvas(bitmap))
         {
-            canvas.Clear(SKColors.Transparent);
+            // 固定白底：不随站点暗色主题变化，深色字形始终有足够对比度
+            canvas.Clear(SKColors.White);
 
             // 干扰图形先画，字符压在上层：干扰线不横穿笔画，保证可读性
             DrawInterference(canvas);
@@ -135,7 +137,7 @@ public static class CaptchaImageGenerator
 
             using var paint = new SKPaint
             {
-                Color = RandomColor(),
+                Color = RandomTextColor(),
                 IsAntialias = true,
                 Style = SKPaintStyle.Fill
             };
@@ -192,7 +194,7 @@ public static class CaptchaImageGenerator
     }
 
     /// <summary>字间距：随字号缩放，避免旋转后的字形彼此粘连</summary>
-    private static float CharSpacing(float fontSize) => fontSize * 0.06f;
+    private static float CharSpacing(float fontSize) => fontSize * 0.12f;
 
     /// <summary>逐字符步进宽度；逐字测量避免用固定字宽（如 "W"）估算导致内容溢出画布</summary>
     private static float[] MeasureAdvances(SKFont font, string text)
@@ -217,37 +219,38 @@ public static class CaptchaImageGenerator
         return total;
     }
 
-    /// <summary>干扰图形：圆/弧线 + 直线 + 散点（源 drawInterfere 语义），全部内缩以防贴边被裁</summary>
+    /// <summary>
+    /// 干扰图形：圆 + 直线 + 散点（源 drawInterfere 语义）。
+    /// 用浅色细线绘制并全部内缩，既避免贴边被裁，也不与深色字形争夺注意力。
+    /// </summary>
     private static void DrawInterference(SKCanvas canvas)
     {
         const int inset = 6;
 
-        // 圆与弧线
-        for (var i = 0; i < 2; i++)
+        // 圆
+        using (var paint = new SKPaint
         {
-            using var paint = new SKPaint
-            {
-                Color = RandomColor(alpha: 140),
-                Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1.2f,
-                IsAntialias = true
-            };
-            var radius = RandomNumberGenerator.GetInt32(6, 18);
+            Color = RandomNoiseColor(),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 1f,
+            IsAntialias = true
+        })
+        {
+            var radius = RandomNumberGenerator.GetInt32(7, 15);
             var cx = RandomNumberGenerator.GetInt32(radius + inset, Width - radius - inset);
             var cy = RandomNumberGenerator.GetInt32(radius + inset, Height - radius - inset);
             canvas.DrawCircle(cx, cy, radius, paint);
         }
 
         // 直线
-        for (var i = 0; i < 2; i++)
+        using (var paint = new SKPaint
         {
-            using var paint = new SKPaint
-            {
-                Color = RandomColor(alpha: 140),
-                Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1f,
-                IsAntialias = true
-            };
+            Color = RandomNoiseColor(),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 1f,
+            IsAntialias = true
+        })
+        {
             var x1 = RandomNumberGenerator.GetInt32(inset, Width - inset);
             var y1 = RandomNumberGenerator.GetInt32(inset, Height - inset);
             var x2 = RandomNumberGenerator.GetInt32(inset, Width - inset);
@@ -260,9 +263,9 @@ public static class CaptchaImageGenerator
         {
             using var paint = new SKPaint
             {
-                Color = RandomColor(alpha: 160),
+                Color = RandomNoiseColor(),
                 Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1.5f,
+                StrokeWidth = 1f,
                 StrokeCap = SKStrokeCap.Round,
                 IsAntialias = true
             };
@@ -272,12 +275,21 @@ public static class CaptchaImageGenerator
         }
     }
 
-    private static SKColor RandomColor(byte alpha = 255)
+    /// <summary>字形颜色：深色，与白底形成高对比</summary>
+    private static SKColor RandomTextColor()
     {
-        // 深色前景（验证码可读性），与源端随机色语义对齐
         var r = (byte)RandomNumberGenerator.GetInt32(20, 120);
         var g = (byte)RandomNumberGenerator.GetInt32(20, 120);
         var b = (byte)RandomNumberGenerator.GetInt32(20, 120);
-        return new SKColor(r, g, b, alpha);
+        return new SKColor(r, g, b);
+    }
+
+    /// <summary>干扰颜色：浅色，远离字形亮度区间，避免干扰线与笔画混为一团</summary>
+    private static SKColor RandomNoiseColor()
+    {
+        var r = (byte)RandomNumberGenerator.GetInt32(150, 200);
+        var g = (byte)RandomNumberGenerator.GetInt32(150, 200);
+        var b = (byte)RandomNumberGenerator.GetInt32(150, 200);
+        return new SKColor(r, g, b);
     }
 }
