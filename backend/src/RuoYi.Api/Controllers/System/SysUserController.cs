@@ -252,11 +252,10 @@ public sealed class SysUserController(
             throw new ServiceException("上传文件不能为空");
         }
 
-        using var buffer = new MemoryStream();
-        await avatarfile.CopyToAsync(buffer, ct);
-
+        // 流式直通（与 /resource/oss/upload 同一口径）：不整体读入内存，大小上限由上传用例统一校验
+        await using var stream = avatarfile.OpenReadStream();
         var uploaded = await mediator.Send(
-            new UploadSysOssCommand(avatarfile.FileName, avatarfile.ContentType, buffer.ToArray()), ct);
+            new UploadSysOssStreamCommand(avatarfile.FileName, avatarfile.ContentType, avatarfile.Length, stream), ct);
 
         if (long.TryParse(uploaded.OssId, out var ossId))
         {

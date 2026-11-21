@@ -3,10 +3,6 @@ obj/
 logs/
 install-state.json
 appsettings.Install.json
-# 本地开发 SQLite 数据库（appsettings.Development.json）
-ruoyi-dev.db
-ruoyi-dev.db-shm
-ruoyi-dev.db-wal
 bin-check/
 .vs/
 .idea/

@@ -30,7 +30,8 @@ dotnet run --project src/RuoYi.Api          # http://localhost:5000
 dotnet run --project workers/RuoYi.JobWorker
 ```
 
-- Api 默认连 `127.0.0.1:3306/ry-vue-plus`（root/root）与 `127.0.0.1:6379`（password `letmein`）。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/RuoYi.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
+- 数据库/缓存连接**不预置**：首次启动进入安装向导（`/install`），写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑），或由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/RuoYi.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
+- 本地开发必须由 `appsettings.Development.json` 提供 JWT 开发密钥（生产由环境变量 `Jwt__IssuerSigningKey` 注入，≥32 字节）；配置治理约束见 `docs/config-governance-remediation-plan.md`。
 - 全量 `RuoYi.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `RUOYI_TEST_MYSQL` 指向本地库，RabbitMQ 用例在无 Docker 时自动跳过。
 - `dotnet build` 当前有 400+ 既有 warning、0 error（`TreatWarningsAsErrors=false`）；不要顺手修无关 warning 而扩大 diff。
 - 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 用无版本 `<PackageReference>`。

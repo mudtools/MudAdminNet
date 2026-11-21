@@ -26,4 +26,9 @@
     <PackageReference Include="Serilog.Sinks.File" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 跨宿主公共配置（backend/appsettings.Shared.json）：与 Api 同一份文件，缺失时宿主启动即失败 -->
+    <Content Include="..\..\appsettings.Shared.json" Link="appsettings.Shared.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

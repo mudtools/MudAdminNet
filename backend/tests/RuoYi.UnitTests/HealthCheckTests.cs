@@ -85,8 +85,10 @@ public sealed class HealthCheckTests
     public async Task RabbitMQ未连接应返回不健康()
     {
         var router = new RabbitMqBroadcastRouter(
-            Options.Create(new BroadcastRabbitMqOptions()),
-            Options.Create(new SchedulingOptions()),
+            Options.Create(new SchedulingOptions
+            {
+                Broadcast = new BroadcastRabbitMqOptions { Transport = "RabbitMQ" }
+            }),
             NullLogger<RabbitMqBroadcastRouter>.Instance);
 
         var result = await new RabbitMqHealthCheck(router).CheckHealthAsync(Context);

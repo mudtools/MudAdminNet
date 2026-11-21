@@ -15,9 +15,6 @@ public sealed class PushOptions
     /// <summary>SSE 心跳间隔（秒；对应源 message.heartbeat-interval）</summary>
     public long HeartbeatIntervalSeconds { get; set; } = 60;
 
-    /// <summary>全局消息主题（对应源 MessageConstants.MESSAGE_TOPIC = global:message）</summary>
-    public string Topic { get; set; } = "global:message";
-
     /// <summary>
     /// 单用户最大并发 SSE 连接数（0 = 不限）。超限时关闭该用户最早建立的连接（淘汰而非拒绝），
     /// 防止 Connection 耗尽（Kestrel 连接是最稀缺的宿主资源）。

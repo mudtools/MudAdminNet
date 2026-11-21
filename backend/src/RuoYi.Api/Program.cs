@@ -18,6 +18,7 @@ using RuoYi.Api.Pipeline;
 using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Configuration;
 using RuoYi.Infrastructure.Install;
 using RuoYi.Infrastructure.Observability;
 using RuoYi.Infrastructure.Scheduling;
@@ -35,18 +36,23 @@ using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// —— 安装向导写入的配置覆盖文件：位于 appsettings.json 之后、环境变量之前，
-//    保证容器/编排通过环境变量托管的配置仍然优先。——
-var installConfigPath = Path.Combine(builder.Environment.ContentRootPath, "appsettings.Install.json");
-builder.Configuration.AddJsonFile(installConfigPath, optional: true, reloadOnChange: false);
-builder.Configuration.AddEnvironmentVariables();
+// —— 配置加载顺序（与 JobWorker 完全一致，单一入口 ConfigFileExtensions）：
+//    公共配置（最低优先级） → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
+builder.Configuration.AddRuoYiSharedConfiguration(builder.Environment.ContentRootPath);
+builder.Configuration.AddRuoYiInstallConfiguration(builder.Environment.ContentRootPath);
 
-// —— 密钥治理（docs §7.3）：非 Development 环境拒绝仓库示例密钥/口令，失败即拒绝启动 ——
+// —— 密钥治理（docs §7.3）：签名密钥缺失/过短在任何环境都拒绝启动；
+//    非 Development 环境额外拒绝仓库示例密钥/口令。---
 RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
     builder.Environment.EnvironmentName,
     builder.Configuration,
-    requireJwt: true,
-    allowInsecure: builder.Configuration.GetValue("Security:AllowInsecureSecrets", false));
+    requireJwt: true);
+
+// —— 跨键一致性自检：把"要到运行期才爆炸"的组合配置提前到启动期（告警 + 拒绝启动两级）——
+RuoYi.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
+    builder.Configuration,
+    builder.Environment.EnvironmentName,
+    warning => Console.WriteLine($"[配置自检] {warning}"));
 
 // —— 容器门禁：构建期全量校验 + 作用域校验（transaction-refactor-plan §3.2：
 //    Scoped IFreeSql/UnitOfWorkManager 不得被 Singleton 俘获）——
@@ -128,6 +134,15 @@ builder.Services.AddRuoYiJson();
 builder.Services.AddRuoYiWebPipeline(builder.Configuration);
 builder.Services.AddRuoYiCaptcha(builder.Configuration);
 
+// —— 上传体积上限：Kestrel/FormOptions 默认 30MB，超限会变成 413 异常页而非业务错误。
+//    这里按 Oss:MaxFileSize 显式配置宿主上限（留 1MB 余量给 multipart 头部），
+//    超限的具体中文提示由上传用例（SysOssUploader）负责。——
+var ossLimit = (builder.Configuration.GetSection("Oss").Get<OssOptions>() ?? new OssOptions()).MaxFileSize;
+var multipartLimit = Math.Max(ossLimit, 0) + 1024 * 1024;
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = multipartLimit);
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+    options.MultipartBodyLengthLimit = multipartLimit);
+
 // —— 可观测（docs §7.1）：Activity/Meter + ASP.NET Core/HTTP/Runtime 埋点；默认不导出，接入导出器即生效 ——
 builder.Services.AddRuoYiObservability(builder.Configuration, "ruoyi-api",
     tracing => tracing.AddAspNetCoreInstrumentation(),
@@ -150,7 +165,9 @@ builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Context
 // （消息落库不受影响，SSE 端点直接返回业务错误）；会话管理器本身仍注册，供控制器解析并读取开关。
 builder.Services.Configure<RuoYi.Api.Push.PushOptions>(builder.Configuration.GetSection("Message"));
 builder.Services.AddSingleton<RuoYi.Api.Push.SseSessionManager>();
-if (builder.Configuration.GetValue("Message:Enabled", true))
+var pushOptions = builder.Configuration.GetSection("Message").Get<RuoYi.Api.Push.PushOptions>()
+                  ?? new RuoYi.Api.Push.PushOptions();
+if (pushOptions.Enabled)
 {
     builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Push.IPushSessionManager>(
         sp => sp.GetRequiredService<RuoYi.Api.Push.SseSessionManager>()));
@@ -179,7 +196,8 @@ var app = builder.Build();
 //    从右向左剥离已知代理还原真实客户端 IP；为空时不启用，XFF 头被完全忽略（不可伪造）。
 //    必须显式构造 options 并清空 KnownNetworks：默认注册含 loopback 与保留网段，本机调试会信任任意 XFF。
 //    （.NET 10 起 ForwardedHeadersOptions 位于 Microsoft.AspNetCore.Builder，网段类型为 HttpOverrides.IPNetwork）
-var knownProxies = builder.Configuration.GetSection("Web:KnownProxies").Get<string[]>() ?? [];
+var webOptions = builder.Configuration.GetSection(WebOptions.SectionName).Get<WebOptions>() ?? new WebOptions();
+var knownProxies = webOptions.KnownProxies;
 if (knownProxies.Length > 0)
 {
     var forwardedOptions = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
@@ -216,7 +234,7 @@ if (app.Environment.IsDevelopment())
 app.UseExceptionHandler(); // 1. 最外层：授权/中间件阶段异常 → 统一 R 错误体
 
 // 2. HTTPS 跳转：生产由 YARP/入口网关终止 TLS，默认关闭，避免反代后重定向环路
-if (builder.Configuration.GetValue("Web:HttpsRedirection", false))
+if (webOptions.HttpsRedirection)
 {
     app.UseHttpsRedirection();
 }
@@ -227,6 +245,14 @@ app.UseResponseCompression(); // 3. Brotli/Gzip（SSE 的 text/event-stream 不�
 var corsOptions = builder.Configuration.GetSection(CorsOptions.SectionName).Get<CorsOptions>() ?? new CorsOptions();
 if (corsOptions.Enabled)
 {
+    // 防御性告警：任意来源 + 允许凭证等价于反射任意 Origin（仅限开发环境使用）
+    if (corsOptions.AllowAnyOrigin && corsOptions.AllowCredentials)
+    {
+        app.Services.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("RuoYi.Api.Pipeline.Cors")
+            .LogWarning("Cors:AllowAnyOrigin=true 且 AllowCredentials=true：等价反射任意 Origin，仅限开发环境；生产请配置 AllowedOrigins 白名单");
+    }
+
     app.UseCors(CorsOptions.PolicyName);
 }
 
@@ -292,8 +318,9 @@ app.UseMiddleware<OperLogMiddleware>(); // 15
 app.MapControllers();
 
 // —— MCP 端点（Streamable HTTP，协议处理由 ModelContextProtocol SDK 承载）——
+// 匿名开关经已绑定的 AiOptions 读取（不绕过配置治理另行裸读配置节）
 var mcp = app.MapRuoYiMcp();
-if (app.Configuration.GetValue<bool>("Ai:McpAllowAnonymous"))
+if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AiOptions>>().Value.McpAllowAnonymous)
 {
     mcp.AllowAnonymous();
 }

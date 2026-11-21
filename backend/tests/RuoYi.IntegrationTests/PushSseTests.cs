@@ -16,6 +16,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Push;
 using RuoYi.Api.Controllers.Push;
+using RuoYi.SharedKernel.Options;
 using RuoYi.Api.Push;
 using RuoYi.Application.Monitor;
 using RuoYi.Infrastructure.Identity;
@@ -107,14 +108,13 @@ public class PushSseTests
         IServiceScopeFactory? scopeFactory = null, bool redisConfigured = true)
     {
         options ??= new PushOptions();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?>
-            {
-                // Redis:Configuration 非空才会走 StartAsync 订阅分支（FakeBus 不真实连接）
-                ["Redis:Configuration"] = redisConfigured ? "127.0.0.1:6379" : null
-            }).Build();
+        // Redis:Configuration 非空才会走 StartAsync 订阅分支（FakeBus 不真实连接）
+        var redis = Options.Create(new RedisOptions
+        {
+            Configuration = redisConfigured ? "127.0.0.1:6379" : string.Empty
+        });
 
-        return new SseSessionManager(bus, Options.Create(options), configuration,
+        return new SseSessionManager(bus, Options.Create(options), redis,
             scopeFactory ?? ScopeFactory(), TimeProvider.System, NullLogger<SseSessionManager>.Instance);
     }
 

@@ -25,6 +25,7 @@ public sealed record RegisterCommand(RegisterBody Body) : ICommand<object?>, ITr
 /// </summary>
 public sealed class RegisterCommandHandler(
     ISysUserRepository userRepository,
+    ISysConfigRepository configRepository,
     IPasswordVerifier passwordVerifier,
     ICacheStore cache,
     IMediator mediator,
@@ -34,6 +35,9 @@ public sealed class RegisterCommandHandler(
     TimeProvider timeProvider)
     : ICommandHandler<RegisterCommand, object?>
 {
+    /// <summary>用户注册开关（源端 sys.account.registerUser）</summary>
+    public const string RegisterUserConfigKey = "sys.account.registerUser";
+
     public async ValueTask<object?> Handle(RegisterCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
@@ -58,7 +62,15 @@ public sealed class RegisterCommandHandler(
 
         try
         {
-            // 验证码开关（源 captchaProperties.enable）
+            // 注册开关（源端 sys.account.registerUser，管理端"系统参数"可配；缺省视为开启以兼容未初始化场景）
+            var registerSwitch = await configRepository.GetByKeyAsync(RegisterUserConfigKey, cancellationToken);
+            if (registerSwitch is not null
+                && string.Equals(registerSwitch.ConfigValue, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ServiceException("当前系统未开放注册，请联系管理员");
+            }
+
+            // 验证码开关（唯一来源 AuthOptions.CaptchaEnabled）
             if (options.Value.CaptchaEnabled)
             {
                 await ValidateCaptchaAsync(body.Code, body.Uuid, cancellationToken);

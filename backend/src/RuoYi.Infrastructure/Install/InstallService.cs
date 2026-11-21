@@ -49,6 +49,7 @@ public sealed partial class InstallService : IInstallService
     private readonly InstallOptions _options;
     private readonly InstallStateStore _store;
     private readonly IConfiguration _configuration;
+    private readonly AuthOptions _authOptions;
     private readonly ILogger<InstallService> _logger;
     private readonly ModuleSeedSynchronizer _seedSynchronizer;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -59,12 +60,14 @@ public sealed partial class InstallService : IInstallService
         IOptions<InstallOptions> options,
         InstallStateStore store,
         IConfiguration configuration,
+        IOptions<AuthOptions> authOptions,
         ILogger<InstallService> logger,
         ModuleSeedSynchronizer seedSynchronizer)
     {
         _options = options.Value;
         _store = store;
         _configuration = configuration;
+        _authOptions = authOptions.Value;
         _logger = logger;
         _seedSynchronizer = seedSynchronizer;
         _configWritable = new Lazy<bool>(ProbeConfigWritable);

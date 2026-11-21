@@ -1,6 +1,9 @@
 using System.Text;
+
 using Microsoft.Extensions.Options;
+
 using NSubstitute;
+
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Translation;
@@ -129,7 +132,7 @@ public class SysOssConfigCommandHandlerTests
 public class SysOssCommandHandlerTests
 {
     private static (UploadSysOssCommandHandler Handler, ISysOssRepository Repository,
-        LocalOssStorageProvider Provider, string Root) Build()
+        LocalOssStorageProvider Provider, string Root) Build(long maxFileSize = 20 * 1024 * 1024)
     {
         var root = Path.Combine(Path.GetTempPath(), "ruoyi-oss-cmd-" + Guid.NewGuid().ToString("N"));
         var provider = new LocalOssStorageProvider(Options.Create(new OssOptions
@@ -152,7 +155,8 @@ public class SysOssCommandHandlerTests
         var resolver = Substitute.For<IOssProviderResolver>();
         resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
 
-        return (new UploadSysOssCommandHandler(resolver, repository, currentUser, TimeProvider.System), repository, provider, root);
+        return (new UploadSysOssCommandHandler(resolver, repository, currentUser,
+            Options.Create(new OssOptions { MaxFileSize = maxFileSize }), TimeProvider.System), repository, provider, root);
     }
 
     [Fact]
@@ -197,6 +201,33 @@ public class SysOssCommandHandlerTests
         Assert.Equal("上传文件不能为空", ex.Message);
     }
 
+    /// <summary>上传上限（Oss:MaxFileSize）在唯一收口点校验：超限给中文业务错误，不写存储、不落库</summary>
+    [Fact]
+    public async Task 超过上限的上传应返回业务错误且不落库()
+    {
+        var (handler, repository, provider, root) = Build(maxFileSize: 4);
+        try
+        {
+            var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+                await handler.Handle(
+                    new UploadSysOssCommand("big.txt", "text/plain", Encoding.UTF8.GetBytes("12345")),
+                    CancellationToken.None));
+
+            Assert.Contains("超过上限", ex.Message);
+            Assert.Contains("MB", ex.Message);
+            await repository.DidNotReceive().AddAsync(Arg.Any<SysOss>(), Arg.Any<CancellationToken>());
+            // 存储目录可能尚未创建（未发生写入），存在时也必须为空
+            Assert.False(Directory.Exists(root) && Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Any());
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
     /// <summary>流式路径（docs §7.3）：请求流直通存储，不整体缓冲、不关闭调用方流</summary>
     [Fact]
     public async Task 流式上传应落库且不关闭调用方流()
@@ -208,7 +239,8 @@ public class SysOssCommandHandlerTests
             resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
             var currentUser = Substitute.For<ICurrentUser>();
             currentUser.UserId.Returns(7L);
-            var handler = new UploadSysOssStreamCommandHandler(resolver, repository, currentUser, TimeProvider.System);
+            var handler = new UploadSysOssStreamCommandHandler(resolver, repository, currentUser,
+                Options.Create(new OssOptions()), TimeProvider.System);
 
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes("stream-body"));
             var result = await handler.Handle(

@@ -47,13 +47,19 @@ public static class InfrastructureExtensions
         // 统一时钟端口：业务代码禁止 DateTime.Now/Today，统一注入 TimeProvider（测试用 FakeTimeProvider）
         services.TryAddSingleton(TimeProvider.System);
 
-        // 展示时区：仅服务端生成物（Excel 单元格）使用；接口 JSON 一律 ISO 8601
-        services.Configure<DisplayOptions>(configuration.GetSection("Display"));
+        // 系统时区（唯一来源）：Excel 单元格/导出文件名与 Cron 解释共用；接口 JSON 一律 ISO 8601
+        services.Configure<DisplayOptions>(configuration.GetSection(DisplayOptions.SectionName));
+
+        // Web 宿主行为开关（HTTPS 跳转 / 可信代理链）与种子补种开关：统一经 IOptions 读取
+        services.Configure<WebOptions>(configuration.GetSection(WebOptions.SectionName));
+        services.Configure<SeedsOptions>(configuration.GetSection(SeedsOptions.SectionName));
 
         // Excel 资源闸门（行数/体积上限，缺省即启用；配置节缺失时保持默认值）
         services.Configure<ExcelOptions>(configuration.GetSection(ExcelOptions.SectionName));
 
-        // 0) 字段加密配置（对应源 mybatis-encryptor；默认关闭，开启时才挂载 AOP）
+        // 0) 字段加密配置（对应源 mybatis-encryptor；默认关闭，开启时才挂载 AOP）——
+        //    唯一绑定点在基础设施，启动期决策复用同一份已绑定实例
+        services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));
         var encryption = configuration.GetSection("Encryption").Get<EncryptionOptions>() ?? new EncryptionOptions();
         if (encryption.Enabled)
         {
@@ -74,9 +80,10 @@ public static class InfrastructureExtensions
 
         // 2) Redis：单一连接多路复用 + 三个语义端口（同一实例，避免多套连接/配置源）
         services.Configure<RedisOptions>(configuration.GetSection("Redis"));
-        services.AddSingleton<IConnectionMultiplexer>(LazyConnection.Create(() =>
+        services.AddSingleton<IConnectionMultiplexer>(sp => LazyConnection.Create(() =>
         {
-            var redisConfiguration = configuration.GetSection("Redis").Get<RedisOptions>()?.Configuration;
+            var redisConfiguration = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<RedisOptions>>()
+                .Value.Configuration;
             // 首次安装时缓存连接还没填：只在使用缓存能力时才给出可读提示，
             // 允许宿主正常启动，安装向导才能通过 /install/* 完成配置。
             if (string.IsNullOrWhiteSpace(redisConfiguration))
@@ -224,7 +231,6 @@ public static class InfrastructureExtensions
         // 8) 序列化支撑：翻译服务（按类型键派发到各翻译实现，按请求注册以便复用请求级数据访问依赖）
         //    内置类型：字典/用户账号/用户昵称/部门名称/OSS 地址；模块可再注册 ITranslationProvider 扩展类型
         //    ID 型翻译经 Translation:Cache 配置节启用批量缓存（短 TTL + 负缓存，故障自动降级直查）
-        services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));
         services.Configure<TranslationCacheOptions>(configuration.GetSection(TranslationCacheOptions.SectionName));
         services.AddSingleton<ITranslationCacheInvalidator, TranslationCacheInvalidator>();
         services.AddScoped<ITranslationService, TranslationService>();

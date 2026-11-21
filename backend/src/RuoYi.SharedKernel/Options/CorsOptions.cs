@@ -2,7 +2,8 @@ namespace RuoYi.SharedKernel.Options;
 
 /// <summary>
 /// 跨域配置（对应源 ResourcesConfig#corsFilter，docs §3.4 第 4 级）。
-/// 源端默认 allowedOriginPatterns("*") + allowCredentials(true)；本端按配置节 <c>Cors</c> 绑定。
+/// 默认安全值：不反射任意来源、不允许携带凭证；本地开发由 appsettings.Development.json 显式放开。
+/// 注意：<see cref="AllowAnyOrigin"/>=true 时 <see cref="AllowedOrigins"/> 完全失效（等价反射任意 Origin）。
 /// </summary>
 public sealed class CorsOptions
 {
@@ -15,14 +16,14 @@ public sealed class CorsOptions
     /// <summary>是否启用跨域（关闭时不注册策略中间件）</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>是否允许任意来源（源端 "*" 语义）</summary>
-    public bool AllowAnyOrigin { get; set; } = true;
+    /// <summary>是否允许任意来源（等价反射任意 Origin；仅本地开发建议开启）</summary>
+    public bool AllowAnyOrigin { get; set; }
 
-    /// <summary>显式允许的来源（AllowAnyOrigin=false 时生效）</summary>
+    /// <summary>显式允许的来源（<see cref="AllowAnyOrigin"/>=false 时生效）</summary>
     public string[] AllowedOrigins { get; set; } = [];
 
     /// <summary>是否允许携带凭证（Cookie/Authorization）</summary>
-    public bool AllowCredentials { get; set; } = true;
+    public bool AllowCredentials { get; set; }
 
     /// <summary>允许的请求头（空 = 任意）</summary>
     public string[] AllowedHeaders { get; set; } = [];

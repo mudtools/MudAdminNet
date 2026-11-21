@@ -26,8 +26,8 @@ public static class SchedulingExtensions
         IConfiguration configuration,
         params Assembly[] executorAssemblies)
     {
+        // 单次绑定：Broadcast 作为 SchedulingOptions 的嵌套属性，配置节与 Options 类完全同构
         services.Configure<SchedulingOptions>(configuration.GetSection("Scheduling"));
-        services.Configure<BroadcastRabbitMqOptions>(configuration.GetSection("Scheduling:Broadcast"));
         var options = configuration.GetSection("Scheduling").Get<SchedulingOptions>() ?? new SchedulingOptions();
 
         // 1) 执行器注册表（构造函数即扫描 + 校验名称冲突）
@@ -62,7 +62,7 @@ public static class SchedulingExtensions
         //       （IBroadcastRouter / RabbitMqBroadcastRouter / IHostedService），保证订阅端与宿主管
         //       理的是同一个实例；IHostedService 注册必须先于 BroadcastSubscriptionService（见 5.2），
         //       确保先建立连接与队列再开始消费。
-        if (string.Equals(configuration["Scheduling:Broadcast:Transport"], "RabbitMQ", StringComparison.OrdinalIgnoreCase))
+        if (options.Broadcast.UseRabbitMq)
         {
             services.AddSingleton<RabbitMqBroadcastRouter>();
             services.AddSingleton<IBroadcastRouter>(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());

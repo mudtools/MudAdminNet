@@ -8,6 +8,7 @@ using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Push;
 using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Api.Push;
 
@@ -37,7 +38,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
     private readonly PushOptions _options;
-    private readonly IConfiguration _configuration;
+    private readonly bool _redisConfigured;
     private readonly ILogger<SseSessionManager> _logger;
     private readonly JsonSerializerOptions _jsonOptions;
     private readonly TimeSpan _heartbeatInterval;
@@ -50,16 +51,15 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
     /// <summary>主题通道是否就绪：未就绪时发布直接走本节点投递，不触发 Redis 异常</summary>
     private volatile bool _busReady;
 
-    public SseSessionManager(IPubSubBus bus, IOptions<PushOptions> options, IConfiguration configuration,
+    public SseSessionManager(IPubSubBus bus, IOptions<PushOptions> options, IOptions<RedisOptions> redisOptions,
         IServiceScopeFactory scopeFactory, TimeProvider timeProvider, ILogger<SseSessionManager> logger)
     {
         _bus = bus;
         _options = options.Value;
-        _configuration = configuration;
+        _redisConfigured = !string.IsNullOrWhiteSpace(redisOptions.Value.Configuration);
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
         _logger = logger;
-        Topic = string.IsNullOrWhiteSpace(_options.Topic) ? TopicName : _options.Topic;
         _heartbeatInterval = TimeSpan.FromSeconds(Math.Max(1, _options.HeartbeatIntervalSeconds));
         _jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
@@ -232,7 +232,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
     {
         // 首次安装前部署配置里没有缓存连接串：直接按"仅本节点推送"降级，不去触发 Redis 连接，
         // 避免用异常堆栈污染启动日志（安装向导写入配置并重启后自动恢复跨节点广播）。
-        if (string.IsNullOrWhiteSpace(_configuration["Redis:Configuration"]))
+        if (!_redisConfigured)
         {
             _logger.LogInformation("尚未配置缓存连接（首次安装前），SSE 推送降级为仅本节点投递");
         }

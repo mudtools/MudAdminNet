@@ -184,20 +184,24 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
     private RabbitMqBroadcastRouter CreateRouter(string instanceId, string queuePrefix)
     {
         var hostPort = _rabbit!.GetMappedPublicPort(5672);
-        var broadcast = Options.Create(new BroadcastRabbitMqOptions
+        var scheduling = Options.Create(new SchedulingOptions
         {
-            HostName = "127.0.0.1",
-            Port = hostPort,
-            VirtualHost = "/",
-            UserName = "guest",
-            Password = "guest",
-            // 每个测试独立的 exchange/队列前缀，避免并行测试相互串扰
-            ExchangeName = $"ruoyi.job.broadcast.{instanceId}",
-            QueuePrefix = queuePrefix,
-            ReconnectIntervalSeconds = 1
+            InstanceId = instanceId,
+            Broadcast = new BroadcastRabbitMqOptions
+            {
+                Transport = "RabbitMQ",
+                HostName = "127.0.0.1",
+                Port = hostPort,
+                VirtualHost = "/",
+                UserName = "guest",
+                Password = "guest",
+                // 每个测试独立的 exchange/队列前缀，避免并行测试相互串扰
+                ExchangeName = $"ruoyi.job.broadcast.{instanceId}",
+                QueuePrefix = queuePrefix,
+                ReconnectIntervalSeconds = 1
+            }
         });
-        var scheduling = Options.Create(new SchedulingOptions { InstanceId = instanceId });
-        return new RabbitMqBroadcastRouter(broadcast, scheduling, NullLogger<RabbitMqBroadcastRouter>.Instance);
+        return new RabbitMqBroadcastRouter(scheduling, NullLogger<RabbitMqBroadcastRouter>.Instance);
     }
 
     private static async Task<T> WaitWithTimeoutAsync<T>(Task<T> task, TimeSpan timeout)

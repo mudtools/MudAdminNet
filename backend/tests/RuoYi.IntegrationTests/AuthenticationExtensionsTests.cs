@@ -57,9 +57,18 @@ public class AuthenticationExtensionsTests
     private static readonly AuthenticationScheme Scheme =
         new(JwtBearerDefaults.AuthenticationScheme, JwtBearerDefaults.AuthenticationScheme, typeof(JwtBearerHandler));
 
+    /// <summary>测试用签名密钥（HS256 要求 ≥32 字节；生产由环境变量注入）</summary>
+    private static IConfiguration Configuration()
+        => new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:IssuerSigningKey"] = new string('k', 64)
+            })
+            .Build();
+
     private static (JwtBearerOptions Options, FakeTokenService Tokens, DefaultHttpContext Http) CreatePipeline()
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var configuration = Configuration();
         var services = new ServiceCollection();
         services.AddLogging();
         var tokens = new FakeTokenService();
@@ -103,7 +112,7 @@ public class AuthenticationExtensionsTests
 
     private static (JwtBearerOptions Options, DefaultHttpContext Http) CreatePipelineWith(ITokenService tokenService)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var configuration = Configuration();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(tokenService);

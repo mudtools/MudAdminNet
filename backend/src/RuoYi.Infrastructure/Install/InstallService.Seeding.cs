@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Infrastructure.Install;
 
@@ -169,7 +170,9 @@ public sealed partial class InstallService
         }
 
         // 默认登录客户端
-        var clientId = _configuration["Auth:DefaultClientId"] ?? InstallSeedData.DefaultClientId;
+        var clientId = string.IsNullOrWhiteSpace(_authOptions.DefaultClientId)
+            ? InstallSeedData.DefaultClientId
+            : _authOptions.DefaultClientId;
         if (!await fsql.Select<SysClient>().Where(c => c.Id == InstallSeedData.DefaultClientRowId).AnyAsync(cancellationToken))
         {
             await fsql.Insert(new SysClient
@@ -305,28 +308,37 @@ public sealed partial class InstallService
 
     // ———————————————————— 配置写入 ————————————————————
 
+    /// <summary>
+    /// 增量写入部署配置：只覆盖 FreeSql / Redis 两节，保留运维手工添加的其它键（合并逻辑见
+    /// <see cref="InstallConfigWriter"/>）。现有文件无法解析时拒绝写入并保留原文件。
+    /// </summary>
     private async Task WriteConfigFileAsync(InstallSpec spec, CancellationToken cancellationToken)
     {
-        var payload = new
+        var path = _options.ConfigFile;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+        var overrides = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
-            FreeSql = new
+            ["freeSql"] = new Dictionary<string, object?>
             {
-                Provider = spec.Database.Provider,
-                ConnectionString = BuildDatabaseConnectionString(spec.Database, includeDatabase: true),
-                SlaveConnectionString = (string?)null,
-                AutoSyncStructure = true
+                ["provider"] = spec.Database.Provider,
+                ["connectionString"] = BuildDatabaseConnectionString(spec.Database, includeDatabase: true),
+                ["slaveConnectionString"] = null,
+                ["autoSyncStructure"] = true
             },
-            Redis = new
+            ["redis"] = new Dictionary<string, object?>
             {
-                Configuration = BuildRedisConfiguration(spec.Redis),
-                Database = spec.Redis.Database
+                ["configuration"] = BuildRedisConfiguration(spec.Redis),
+                ["database"] = spec.Redis.Database
             }
         };
 
-        var path = _options.ConfigFile;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var existing = File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken) : null;
+        var content = InstallConfigWriter.Merge(existing, overrides);
+
+        // 原子替换：先写临时文件再 Move，避免写入中断留下半个配置文件
         var temp = path + ".tmp";
-        await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(payload, ConfigJsonOptions), Encoding.UTF8, cancellationToken);
+        await File.WriteAllTextAsync(temp, content, Encoding.UTF8, cancellationToken);
         File.Move(temp, path, overwrite: true);
     }
 

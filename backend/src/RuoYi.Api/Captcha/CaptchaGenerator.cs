@@ -15,8 +15,9 @@ public static class CaptchaCodeGenerator
     /// <summary>字符池（源 hutool RandomGenerator 默认池，剔除易混字符）</summary>
     private const string CharPool = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-    // 源端默认数字上限（MathGenerator 操作数为 numberLength 位以内随机数）
-    private const int MaxOperand = 99;
+    /// <summary>操作数上限：numberLength 位以内随机数（钳制 1-3 位，避免 10^9 量级算式溢出可读性）</summary>
+    internal static int MaxOperandFor(int numberLength)
+        => (int)Math.Pow(10, Math.Clamp(numberLength, 1, 3)) - 1;
 
     /// <summary>
     /// 生成验证码。
@@ -28,8 +29,9 @@ public static class CaptchaCodeGenerator
     {
         if (string.Equals(options.Type, "math", StringComparison.OrdinalIgnoreCase))
         {
-            var (a, b, op) = (RandomNumberGenerator.GetInt32(1, MaxOperand + 1),
-                RandomNumberGenerator.GetInt32(1, MaxOperand + 1),
+            var maxOperand = MaxOperandFor(options.NumberLength);
+            var (a, b, op) = (RandomNumberGenerator.GetInt32(1, maxOperand + 1),
+                RandomNumberGenerator.GetInt32(1, maxOperand + 1),
                 RandomNumberGenerator.GetInt32(0, 2) == 0 ? '+' : '-');
             // 减法保证非负结果（源端 SpEL 对算式求值同样要求非负可解）
             var answer = op == '+'

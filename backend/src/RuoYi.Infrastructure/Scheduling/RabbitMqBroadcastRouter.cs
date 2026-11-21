@@ -22,11 +22,13 @@ namespace RuoYi.Infrastructure.Scheduling;
 /// 启动顺序：本服务先行启动（IHostedService 注册靠前）建立连接与队列，再启动广播订阅服务。
 /// </summary>
 public sealed class RabbitMqBroadcastRouter(
-    IOptions<BroadcastRabbitMqOptions> options,
     IOptions<SchedulingOptions> scheduling,
     ILogger<RabbitMqBroadcastRouter> logger) : IBroadcastRouter, IHostedService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>广播连接参数：单一绑定点在 SchedulingOptions.Broadcast（配置节 Scheduling:Broadcast）</summary>
+    private BroadcastRabbitMqOptions options => scheduling.Value.Broadcast;
 
     private readonly object _gate = new();
     private readonly List<Func<BroadcastMessage, CancellationToken, Task>> _handlers = [];
@@ -98,7 +100,7 @@ public sealed class RabbitMqBroadcastRouter(
 
         var body = JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
         await channel.BasicPublishAsync(
-            options.Value.ExchangeName,
+            options.ExchangeName,
             routingKey: string.Empty,
             mandatory: false,
             new BasicProperties { ContentType = "application/json", DeliveryMode = DeliveryModes.Persistent },
@@ -130,11 +132,11 @@ public sealed class RabbitMqBroadcastRouter(
     {
         var factory = new ConnectionFactory
         {
-            HostName = options.Value.HostName,
-            Port = options.Value.Port,
-            VirtualHost = options.Value.VirtualHost,
-            UserName = options.Value.UserName,
-            Password = options.Value.Password,
+            HostName = options.HostName,
+            Port = options.Port,
+            VirtualHost = options.VirtualHost,
+            UserName = options.UserName,
+            Password = options.Password,
             AutomaticRecoveryEnabled = false // 自研重连控制
         };
 
@@ -150,7 +152,7 @@ public sealed class RabbitMqBroadcastRouter(
         }
 
         // fanout exchange：持久化、不自动删除；队列为每实例独占（autoDelete，实例退出即清理）
-        var brokerOptions = options.Value;
+        var brokerOptions = options;
         await consumeChannel.ExchangeDeclareAsync(
             brokerOptions.ExchangeName, "fanout",
             durable: true, autoDelete: false, arguments: null, passive: false, noWait: false, ct);
@@ -253,7 +255,7 @@ public sealed class RabbitMqBroadcastRouter(
                 // 等待断线唤醒信号（连接关闭时立即重连），否则按配置间隔轮询自检；
                 // 连接健康时 EnsureConnectedAsync 内部自检后直接返回
                 _ = await _reconnectSignal.WaitAsync(
-                    TimeSpan.FromSeconds(options.Value.ReconnectIntervalSeconds), ct);
+                    TimeSpan.FromSeconds(options.ReconnectIntervalSeconds), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -275,7 +277,7 @@ public sealed class RabbitMqBroadcastRouter(
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "广播路由重连失败，{Interval}s 后重试",
-                    options.Value.ReconnectIntervalSeconds);
+                    options.ReconnectIntervalSeconds);
             }
         }
     }

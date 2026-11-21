@@ -1,22 +1,19 @@
-using RuoYi.SharedKernel.Constants;
-
 namespace RuoYi.SharedKernel.Options;
 
-/// <summary>JWT 配置（复用源 jwt-secret-key；生产经环境变量/密钥服务注入，见 docs §7.3）</summary>
+/// <summary>
+/// JWT 签名/校验参数（对应源端 jwt 配置段）。
+/// 只承担签名与校验所需的 Key/Issuer/Audience；令牌有效期唯一来源是 <see cref="AuthOptions"/>，
+/// 此处刻意不提供时长属性，避免"改 Jwt 节时长"这种无效表达入口。
+/// 签名密钥必须由部署注入（环境变量 Jwt__IssuerSigningKey 或 user-secrets），仓库内不保留可用值。
+/// </summary>
 public sealed class JwtOptions
 {
-    /// <summary>签名密钥（HS256）</summary>
-    public string IssuerSigningKey { get; set; } = TokenConstants.SECRET;
+    /// <summary>签名密钥（HS256，至少 32 字节；缺失由启动自检拒绝启动）</summary>
+    public string IssuerSigningKey { get; set; } = string.Empty;
 
     /// <summary>签发者</summary>
     public string Issuer { get; set; } = "ruoyi";
 
     /// <summary>受众</summary>
     public string Audience { get; set; } = "ruoyi";
-
-    /// <summary>access_token 有效期（秒）</summary>
-    public long AccessTokenExpiresSeconds { get; set; } = TokenConstants.ACCESS_TOKEN_EXPIRE_SECONDS;
-
-    /// <summary>refresh_token 有效期（秒）</summary>
-    public long RefreshTokenExpiresSeconds { get; set; } = TokenConstants.REFRESH_TOKEN_EXPIRE_SECONDS;
 }

@@ -269,8 +269,15 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
-- 密钥治理：非 Development 环境由 `SecretGovernance` 启动守卫拦截示例密钥/口令（JWT/Redis/DB/加密口令、1024 位 RSA），
-  生产密钥走环境变量/user-secrets；离线演示才用 `Security:AllowInsecureSecrets=true`。
+- 配置治理（`../docs/config-governance-remediation-plan.md`，v2.0 已落地）：
+  - 配置读取只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或启动期一次性 `GetSection(...).Get<T>()`；
+    `configuration["Section:Key"]` 裸读仅限 3 个白名单文件（`SecretGovernance` / `ConfigConsistencyValidator` / `InstallService.Probes`），
+    由 `ArchTests.ConfigConsumptionArchitectureTests` 守护。新增配置节必须同时新增 Options 类。
+  - 跨宿主公共键只写 `backend/appsettings.Shared.json`（`Outbox`/`Observability`/`Mqtt` 连接参数/`Display`），宿主文件只放差异键。
+  - 配置加载顺序（两宿主共用 `ConfigFileExtensions`）：共享文件（最低）→ `appsettings.json` → `{Env}` → `appsettings.Install.json` → 环境变量。
+  - 启动自检：`SecretGovernance`（密钥，结构性校验任何环境生效）+ `ConfigConsistencyValidator`（跨键一致性，Error 拒绝启动 / Warning 打日志）。
+  - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey/PublicKey`；
+    仓库内不得出现可用密钥，也不存在"关掉校验"的开关。
 - AI 依赖 MAF 本地源码：`Directory.Build.props` 的 `MafRepoRoot` 默认指向 `..\..\..\agent-framework\dotnet\`，
   可用 `-p:MafRepoRoot=<path>` 覆盖；无源码环境用 `-p:UseMafNuGet=true` 切 NuGet 1.25.0；
   仓库缺失且未切 NuGet 会直接构建失败（不静默降级），细节见 `../docs/ai-maf-integration.md`。

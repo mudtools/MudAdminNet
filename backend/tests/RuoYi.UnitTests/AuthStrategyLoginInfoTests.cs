@@ -258,6 +258,7 @@ public class RegisterLoginInfoTests
 {
     private readonly IMediator _mediator = Substitute.For<IMediator>();
     private readonly ISysUserRepository _users = Substitute.For<ISysUserRepository>();
+    private readonly ISysConfigRepository _configs = Substitute.For<ISysConfigRepository>();
     private readonly IPasswordVerifier _verifier = Substitute.For<IPasswordVerifier>();
     private readonly MemoryCacheStore _cache = new();
     private readonly IClientInfo _clientInfo = Substitute.For<IClientInfo>();
@@ -265,9 +266,33 @@ public class RegisterLoginInfoTests
     private RegisterCommandHandler Handler(bool captchaEnabled = false)
     {
         _verifier.Hash(Arg.Any<string>()).Returns("hash");
-        return new RegisterCommandHandler(_users, _verifier, _cache, _mediator, _clientInfo,
+        return new RegisterCommandHandler(_users, _configs, _verifier, _cache, _mediator, _clientInfo,
             Options.Create(new AuthOptions { CaptchaEnabled = captchaEnabled }),
             NullLogger<RegisterCommandHandler>.Instance, TimeProvider.System);
+    }
+
+    /// <summary>注册开关（sys.account.registerUser）：与验证码开关相互独立的两条闸门</summary>
+    [Fact]
+    public async Task 注册开关为false时应拒绝注册()
+    {
+        _configs.GetByKeyAsync(RegisterCommandHandler.RegisterUserConfigKey, Arg.Any<CancellationToken>())
+            .Returns(SysConfig.Create("账号自助-是否开启用户注册功能", RegisterCommandHandler.RegisterUserConfigKey,
+                "false", "Y", null));
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await Handler().Handle(new RegisterCommand(Body()), CancellationToken.None));
+
+        Assert.Contains("未开放注册", ex.Message);
+        await _users.DidNotReceive().AddAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>注册开关缺失（未安装/未初始化）时保持开放，避免升级后意外锁死注册入口</summary>
+    [Fact]
+    public async Task 注册开关缺失时应放行()
+    {
+        await Handler().Handle(new RegisterCommand(Body()), CancellationToken.None);
+
+        await _users.Received(1).AddAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
     }
 
     private static RegisterBody Body(string? code = null, string? uuid = null)

@@ -49,6 +49,8 @@
   <!-- 健康检查（M4 存活/就绪分离）：仅抽象与注册器，不触 MVC；宿主 MapHealthChecks 暴露就绪探针 -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <!-- 配置文件加载（appsettings.Shared.json / appsettings.Install.json）：Api 与 JobWorker 共用同一实现 -->
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
   </ItemGroup>
 
   <!-- 认证：JWT 签发 + 密码哈希（不依赖 ASP.NET Core 共享框架 / Identity / JwtBearer 中间件包） -->

@@ -1,3 +1,5 @@
+using System.Text;
+
 using Microsoft.Extensions.Configuration;
 
 using RuoYi.Infrastructure.Security;
@@ -5,8 +7,10 @@ using RuoYi.Infrastructure.Security;
 namespace RuoYi.UnitTests;
 
 /// <summary>
-/// 密钥治理启动守卫（docs §7.3）：Development 放行；其它环境使用仓库示例密钥/口令时拒绝启动，
-/// 且 Api（requireJwt=true）与 JobWorker（requireJwt=false）的强制范围不同。
+/// 密钥治理启动守卫（docs §7.3）：
+/// 1) 结构性校验（缺失/过短签名密钥）在所有环境都拒绝启动——这类配置签不出令牌，属必错；
+/// 2) 示例值校验仅在非 Development 生效（开发用 appsettings.Development.json 的专用密钥）；
+/// 3) 字段加密与接口加解密只在"实际启用"时才要求密钥，避免未启用时的误伤。
 /// </summary>
 public sealed class SecretGovernanceTests
 {
@@ -19,15 +23,27 @@ public sealed class SecretGovernanceTests
         ("Jwt:IssuerSigningKey", SecretGovernance.DevelopmentJwtKey),
         ("Redis:Configuration", "127.0.0.1:6379,password=letmein"),
         ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=ry;Uid=root;Pwd=root;"),
+        ("Encryption:Enabled", "true"),
         ("Encryption:Password", SecretGovernance.DevelopmentEncryptionPassword),
         ("ApiDecrypt:Enabled", "true"),
+        ("ApiDecrypt:PublicKey", "sample-public"),
         ("ApiDecrypt:PrivateKey", "short-1024-bit-sample"));
+
+    private static IConfiguration StrongSecrets() => Config(
+        ("Jwt:IssuerSigningKey", new string('k', 64)),
+        ("Redis:Configuration", "10.0.0.8:6379,password=StrongP@ss"),
+        ("FreeSql:ConnectionString", "Server=10.0.0.9;Database=ry;Uid=ruoyi;Pwd=StrongP@ss;"),
+        ("Encryption:Enabled", "true"),
+        ("Encryption:Password", "another-strong-password"),
+        ("ApiDecrypt:Enabled", "true"),
+        ("ApiDecrypt:PublicKey", new string('B', 400)),
+        ("ApiDecrypt:PrivateKey", new string('A', 1600)));
 
     [Fact]
     public void Development环境不应拦截示例密钥()
     {
         var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
-            "Development", DevelopmentSamples(), requireJwt: true, allowInsecure: false));
+            "Development", DevelopmentSamples(), requireJwt: true));
 
         Assert.Null(exception);
     }
@@ -36,40 +52,99 @@ public sealed class SecretGovernanceTests
     public void Production环境使用示例密钥应拒绝启动并逐项说明()
     {
         var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
-            "Production", DevelopmentSamples(), requireJwt: true, allowInsecure: false));
+            "Production", DevelopmentSamples(), requireJwt: true));
 
         Assert.Contains("Jwt:IssuerSigningKey", exception.Message);
         Assert.Contains("password=letmein", exception.Message);
         Assert.Contains("FreeSql:ConnectionString", exception.Message);
         Assert.Contains("ApiDecrypt:PrivateKey", exception.Message);
         Assert.Contains("Encryption:Password", exception.Message);
-        Assert.Contains("user-secrets", exception.Message);
-    }
-
-    [Fact]
-    public void 显式允许不安全密钥时应放行()
-    {
-        var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
-            "Production", DevelopmentSamples(), requireJwt: true, allowInsecure: true));
-
-        Assert.Null(exception);
     }
 
     [Fact]
     public void Production环境使用强密钥应放行()
     {
+        var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
+            "Production", StrongSecrets(), requireJwt: true));
+
+        Assert.Null(exception);
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    public void 签名密钥缺失应在任何环境拒绝启动(string environment)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
+            environment, Config(("Jwt:Issuer", "ruoyi")), requireJwt: true));
+
+        Assert.Contains("Jwt:IssuerSigningKey 未配置", exception.Message);
+    }
+
+    [Fact]
+    public void 签名密钥短于256位应拒绝启动()
+    {
+        // HS256 需要 ≥32 字节：26 字节密钥在签发阶段必然抛 IDX10720，必须提前到启动期暴露
+        var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
+            "Development", Config(("Jwt:IssuerSigningKey", "abcdefghijklmnopqrstuvwxyz")), requireJwt: true));
+
+        Assert.Contains("长度不足", exception.Message);
+        Assert.Contains("32", exception.Message);
+    }
+
+    [Fact]
+    public void 字段加密未启用时示例口令不应误伤()
+    {
         var configuration = Config(
             ("Jwt:IssuerSigningKey", new string('k', 64)),
-            ("Redis:Configuration", "10.0.0.8:6379,password=StrongP@ss"),
-            ("FreeSql:ConnectionString", "Server=10.0.0.9;Database=ry;Uid=ruoyi;Pwd=StrongP@ss;"),
-            ("Encryption:Password", "another-strong-password"),
+            ("Encryption:Enabled", "false"),
+            ("Encryption:Password", SecretGovernance.DevelopmentEncryptionPassword));
+
+        var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
+            "Production", configuration, requireJwt: true));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void 字段加密启用时示例口令应拒绝()
+    {
+        var configuration = Config(
+            ("Jwt:IssuerSigningKey", new string('k', 64)),
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Password", SecretGovernance.DevelopmentEncryptionPassword));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
+            "Production", configuration, requireJwt: true));
+
+        Assert.Contains("Encryption:Password 仍为仓库示例值", exception.Message);
+    }
+
+    [Fact]
+    public void 接口加解密未启用时缺失RSA密钥不应误伤()
+    {
+        var configuration = Config(
+            ("Jwt:IssuerSigningKey", new string('k', 64)),
+            ("ApiDecrypt:Enabled", "false"));
+
+        var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
+            "Production", configuration, requireJwt: true));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void 接口加解密启用但公钥缺失应拒绝()
+    {
+        var configuration = Config(
+            ("Jwt:IssuerSigningKey", new string('k', 64)),
             ("ApiDecrypt:Enabled", "true"),
             ("ApiDecrypt:PrivateKey", new string('A', 1600)));
 
-        var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
-            "Production", configuration, requireJwt: true, allowInsecure: false));
+        var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
+            "Production", configuration, requireJwt: true));
 
-        Assert.Null(exception);
+        Assert.Contains("ApiDecrypt:PublicKey 未配置", exception.Message);
     }
 
     [Fact]
@@ -80,21 +155,15 @@ public sealed class SecretGovernanceTests
             ("FreeSql:ConnectionString", "Server=10.0.0.9;Database=ry;Uid=ruoyi;Pwd=StrongP@ss;"));
 
         var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
-            "Production", configuration, requireJwt: false, allowInsecure: false));
+            "Production", configuration, requireJwt: false));
 
         Assert.Null(exception);
     }
 
     [Fact]
-    public void Api启用加解密但私钥缺失应拒绝()
+    public void 开发专用密钥长度满足HS256要求()
     {
-        var configuration = Config(
-            ("Jwt:IssuerSigningKey", new string('k', 64)),
-            ("ApiDecrypt:Enabled", "true"));
-
-        var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
-            "Production", configuration, requireJwt: true, allowInsecure: false));
-
-        Assert.Contains("ApiDecrypt:PrivateKey 未配置", exception.Message);
+        // 防止 appsettings.Development.json 与守卫常量漂移导致开发环境启动失败
+        Assert.True(Encoding.UTF8.GetByteCount(SecretGovernance.DevelopmentJwtKey) >= 32);
     }
 }

@@ -15,7 +15,7 @@ namespace RuoYi.Modules.Workflow.Application;
 /// 定时启动行带 next_trigger_at（到点扫描），消息启动行只有 event_name（按事件名投递，订阅常驻）。
 /// </summary>
 public sealed class WorkflowTimerStartService(IFlowEngineRepository engine, TimeProvider timeProvider,
-    IOptions<SchedulingOptions> schedulingOptions, ILogger<WorkflowTimerStartService> logger)
+    IOptions<DisplayOptions> displayOptions, ILogger<WorkflowTimerStartService> logger)
 {
     /// <summary>重建定义的启动事件等待行（先取消旧行，再按开始节点配置生成新行）</summary>
     public async Task SyncAsync(FlowDefinition definition, IReadOnlyList<FlowNode> nodes, CancellationToken ct)
@@ -35,7 +35,7 @@ public sealed class WorkflowTimerStartService(IFlowEngineRepository engine, Time
             }
 
             var wait = config.ToStartWait(definition.Id, node.NodeCode, timeProvider.GetUtcNow().UtcDateTime,
-                schedulingOptions.Value.ResolveTimeZone());
+                displayOptions.Value.Resolve());
             await engine.AddEventWaitAsync(wait, ct);
 
             logger.LogInformation(

@@ -51,7 +51,7 @@ public sealed record WorkflowNodeEventConfig(
     }
 
     /// <summary>按节点配置生成等待行（NextTriggerAt 由调用方按基线时间计算）</summary>
-    /// <param name="defaultZone">节点未配置时区时的回退时区（宿主 <c>Scheduling:TimeZone</c>）</param>
+    /// <param name="defaultZone">节点未配置时区时的回退时区（宿主 <c>Display:TimeZone</c>）</param>
     public FlowEventWait ToWait(long definitionId, long instanceId, string nodeCode, long attachedTaskId,
         DateTime baseline, string? payload = null, TimeZoneInfo? defaultZone = null)
     {
@@ -155,7 +155,7 @@ public sealed record WorkflowNodeEventConfig(
     public static Dictionary<string, string> ReadExt(string? ext) => ParseExt(ext);
 
     /// <summary>
-    /// 解析时区：节点配置优先；未配置回退宿主 <c>Scheduling:TimeZone</c>；
+    /// 解析时区：节点配置优先；未配置回退宿主 <c>Display:TimeZone</c>；
     /// 非法 IANA 标识直接报错，避免「存而不用」或静默回退。
     /// </summary>
     public static TimeZoneInfo? ResolveZone(string? timezone, TimeZoneInfo? defaultZone)

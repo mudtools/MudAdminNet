@@ -1,4 +1,5 @@
 using FreeSql;
+using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.System;
@@ -9,13 +10,26 @@ using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Infrastructure.ReadModels.System;
 
-/// <summary>OSS 文件分页 Handler（对应源 queryPageList：默认 oss_id 降序）</summary>
-public sealed class GetSysOssPageQueryHandler(IFreeSql fsql)
+/// <summary>
+/// OSS 文件分页 Handler（对应源 queryPageList：默认 oss_id 降序）。
+/// 可见范围由系统参数 <c>sys.oss.previewListResource</c> 控制：false 时只返回本人上传的资源
+/// （源端同名开关语义）；参数缺失或为 true 时保持"返回全部"。
+/// </summary>
+public sealed class GetSysOssPageQueryHandler(
+    IFreeSql fsql,
+    ISysConfigRepository configRepository,
+    ICurrentUser currentUser)
     : IQueryHandler<GetSysOssPageQuery, PageResult<SysOssVo>>
 {
+    /// <summary>OSS 列表可见范围开关（源端 sys.oss.previewListResource）</summary>
+    public const string PreviewListResourceConfigKey = "sys.oss.previewListResource";
+
     public async ValueTask<PageResult<SysOssVo>> Handle(GetSysOssPageQuery query, CancellationToken ct)
     {
+        var previewAll = await PreviewAllAsync(configRepository, ct);
+
         var select = fsql.Select<SysOss>()
+            .WhereIf(!previewAll, a => a.CreateBy == currentUser.UserId)
             .WhereIf(!string.IsNullOrEmpty(query.FileName), a => a.FileName.Contains(query.FileName!))
             .WhereIf(!string.IsNullOrEmpty(query.OriginalName), a => a.OriginalName.Contains(query.OriginalName!))
             .WhereIf(!string.IsNullOrEmpty(query.Service), a => a.Service == query.Service)
@@ -46,6 +60,14 @@ public sealed class GetSysOssPageQueryHandler(IFreeSql fsql)
             }, ct);
 
         return PageResult<SysOssVo>.Build(rows, total);
+    }
+
+    /// <summary>读取预览列表范围开关：参数缺失视为"全部可见"（与源端默认一致）</summary>
+    private static async ValueTask<bool> PreviewAllAsync(ISysConfigRepository repository, CancellationToken ct)
+    {
+        var config = await repository.GetByKeyAsync(PreviewListResourceConfigKey, ct);
+        return config is null
+               || !string.Equals(config.ConfigValue, "false", StringComparison.OrdinalIgnoreCase);
     }
 }
 

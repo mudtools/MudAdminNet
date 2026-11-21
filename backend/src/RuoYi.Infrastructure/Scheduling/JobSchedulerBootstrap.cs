@@ -22,6 +22,7 @@ public sealed class JobSchedulerBootstrap(
     ISchedulerFactory schedulerFactory,
     IJobExecutorRegistry registry,
     IOptions<SchedulingOptions> options,
+    IOptions<DisplayOptions> displayOptions,
     IServiceScopeFactory scopeFactory,
     ILoggerFactory loggerFactory,
     ILogger<JobSchedulerBootstrap> logger) : IHostedService
@@ -37,7 +38,8 @@ public sealed class JobSchedulerBootstrap(
 
         var configured = options.Value.Jobs;
         var manageOnly = options.Value.ManageOnly;
-        var cronZone = options.Value.ResolveTimeZone();
+        // 时区唯一来源：Display:TimeZone（与 Excel 导出同源，避免两处各配一份导致解释偏移）
+        var cronZone = displayOptions.Value.Resolve();
 
         // 1) 配置的任务：注册 JobDetail +（非 ManageOnly 时）Trigger（存在同名执行器才注册）
         foreach (var job in configured)

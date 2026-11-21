@@ -15,9 +15,6 @@ public static class TokenConstants
     /// <summary>令牌前缀</summary>
     public const string PREFIX = "Bearer ";
 
-    /// <summary>JWT 秘钥（开发默认值，生产必须由环境变量/密钥服务注入，见 docs §7.3）</summary>
-    public const string SECRET = "abcdefghijklmnopqrstuvwxyz";
-
     /// <summary>JWT 登录用户标识 claim（对应 sa-token loginId）</summary>
     public const string LOGIN_USER_KEY = "login_user_key";
 

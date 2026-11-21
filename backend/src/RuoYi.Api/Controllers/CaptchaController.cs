@@ -23,7 +23,10 @@ namespace RuoYi.Api.Controllers;
 [ApiController]
 [Route("auth")]
 [AllowAnonymous]
-public sealed class CaptchaController(ICacheStore cache, IOptions<CaptchaOptions> captchaOptions)
+public sealed class CaptchaController(
+    ICacheStore cache,
+    IOptions<AuthOptions> authOptions,
+    IOptions<CaptchaOptions> captchaOptions)
     : ControllerBase
 {
     /// <summary>验证码有效期（分钟，源 Constants.CAPTCHA_EXPIRATION）</summary>
@@ -34,11 +37,13 @@ public sealed class CaptchaController(ICacheStore cache, IOptions<CaptchaOptions
     [RateLimit(Count = 10, Seconds = 60, Partition = RateLimitPartition.Ip)]
     public async Task<R<CaptchaVo>> GetCode(CancellationToken ct)
     {
-        var options = captchaOptions.Value;
-        if (!options.Enable)
+        // 唯一开关：Auth:CaptchaEnabled（与登录/注册校验共用同一事实来源）
+        if (!authOptions.Value.CaptchaEnabled)
         {
             return R.Ok(CaptchaVo.Disabled());
         }
+
+        var options = captchaOptions.Value;
 
         // 生成验证码 + 渲染（源 getCodeImpl）
         CaptchaCodeGenerator.Generate(options, out var display, out var answer);

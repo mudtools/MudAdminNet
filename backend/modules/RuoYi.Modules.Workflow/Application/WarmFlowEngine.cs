@@ -34,7 +34,7 @@ public sealed class WarmFlowEngine(
     WorkflowAutomationExecutor automation,
     ISystemDirectory directory,
     TimeProvider timeProvider,
-    IOptions<SchedulingOptions> schedulingOptions,
+    IOptions<DisplayOptions> displayOptions,
     ILogger<WarmFlowEngine> logger)
 {
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
@@ -763,7 +763,7 @@ public sealed class WarmFlowEngine(
 
             await runtime.AddEventWaitAsync(
                 config.ToWait(instance.DefinitionId, instance.Id, boundary.NodeCode, taskId,
-                    timeProvider.GetUtcNow().UtcDateTime, defaultZone: schedulingOptions.Value.ResolveTimeZone()), ct);
+                    timeProvider.GetUtcNow().UtcDateTime, defaultZone: displayOptions.Value.Resolve()), ct);
         }
     }
 
@@ -997,9 +997,9 @@ public sealed class WarmFlowEngine(
         return await runtime.UpdateEventWaitAsync(wait, ct);
     }
 
-    /// <summary>等待行时区：节点时区优先，未配置回退 Scheduling:TimeZone（与创建时一致）</summary>
+    /// <summary>等待行时区：节点时区优先，未配置回退 Display:TimeZone（与创建时一致）</summary>
     private TimeZoneInfo? ResolveWaitZone(FlowEventWait wait)
-        => WorkflowNodeEventConfig.ResolveZone(wait.Timezone, schedulingOptions.Value.ResolveTimeZone());
+        => WorkflowNodeEventConfig.ResolveZone(wait.Timezone, displayOptions.Value.Resolve());
 
     /// <summary>删除已结束的流程实例（对应源 DELETE /workflow/instance/deleteHisByInstanceIds：仅清理已结束实例）</summary>
     public async Task<bool> DeleteFinishedByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct)
@@ -1126,7 +1126,7 @@ public sealed class WarmFlowEngine(
             {
                 await runtime.AddEventWaitAsync(eventConfig.ToWait(definition.Id, instance.Id, node.NodeCode,
                     newTask.Id, timeProvider.GetUtcNow().UtcDateTime,
-                    defaultZone: schedulingOptions.Value.ResolveTimeZone()), ct);
+                    defaultZone: displayOptions.Value.Resolve()), ct);
                 plan.CatchEventTasks.Add(newTask.Id);
                 continue;
             }

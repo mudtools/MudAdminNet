@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
@@ -6,6 +8,7 @@ using RuoYi.Api.Contracts.Translation;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Application.System;
 
@@ -46,13 +49,14 @@ public sealed class UploadSysOssCommandHandler(
     IOssProviderResolver resolver,
     ISysOssRepository repository,
     ICurrentUser currentUser,
+    IOptions<OssOptions> ossOptions,
     TimeProvider timeProvider) : ICommandHandler<UploadSysOssCommand, SysOssUploadVo>
 {
     public async ValueTask<SysOssUploadVo> Handle(UploadSysOssCommand command, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream(command.Content, writable: false);
-        return await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, stream,
-            command.Content.LongLength, command.OriginalName, command.ContentType, cancellationToken);
+        return await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, ossOptions.Value,
+            stream, command.Content.LongLength, command.OriginalName, command.ContentType, cancellationToken);
     }
 }
 
@@ -61,26 +65,33 @@ public sealed class UploadSysOssStreamCommandHandler(
     IOssProviderResolver resolver,
     ISysOssRepository repository,
     ICurrentUser currentUser,
+    IOptions<OssOptions> ossOptions,
     TimeProvider timeProvider) : ICommandHandler<UploadSysOssStreamCommand, SysOssUploadVo>
 {
     public async ValueTask<SysOssUploadVo> Handle(UploadSysOssStreamCommand command, CancellationToken cancellationToken)
-        => await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, command.Content,
-            command.Length, command.OriginalName, command.ContentType, cancellationToken);
+        => await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider, ossOptions.Value,
+            command.Content, command.Length, command.OriginalName, command.ContentType, cancellationToken);
 }
 
 /// <summary>
-/// 上传公共逻辑：按 yyyy/MM/dd 生成对象 key → 写存储 → 落库 sys_oss。
-/// 两条路径（byte[]/Stream）共用同一套命名与落库语义，避免行为漂移。
+/// 上传公共逻辑（唯一收口点）：大小上限校验 → 按 yyyy/MM/dd 生成对象 key → 写存储 → 落库 sys_oss。
+/// 两条路径（byte[]/Stream）与所有上传入口（OSS 上传、个人头像）共用同一套校验与命名语义，避免行为漂移。
 /// </summary>
 internal static class SysOssUploader
 {
     public static async Task<SysOssUploadVo> UploadAsync(IOssProviderResolver resolver,
-        ISysOssRepository repository, ICurrentUser currentUser, TimeProvider timeProvider,
+        ISysOssRepository repository, ICurrentUser currentUser, TimeProvider timeProvider, OssOptions ossOptions,
         Stream content, long length, string originalName, string? contentType, CancellationToken ct)
     {
         if (length <= 0)
         {
             throw new ServiceException("上传文件不能为空");
+        }
+
+        if (ossOptions.MaxFileSize > 0 && length > ossOptions.MaxFileSize)
+        {
+            throw new ServiceException(
+                $"上传文件大小 {length / 1024d / 1024d:0.#}MB 超过上限 {ossOptions.MaxFileSizeText}");
         }
 
         // 上传走默认配置（源 OssFactory.instance()）

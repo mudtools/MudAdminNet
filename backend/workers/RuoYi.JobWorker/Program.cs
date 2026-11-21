@@ -1,5 +1,6 @@
 using RuoYi.Application;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Configuration;
 using RuoYi.Infrastructure.Observability;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Demo;
@@ -11,6 +12,12 @@ using Serilog.Events;
 // 后台任务宿主：与 Api 共用同一套应用层/基础设施装配（Composition Root 对齐）。
 // Quartz 调度器/执行器/自研语义（重试/广播/分片/MapReduce）在此装配（docs §5.7）。
 var builder = Host.CreateApplicationBuilder(args);
+
+// —— 配置加载顺序与 Api 完全一致（同一份 ConfigFileExtensions，杜绝双宿主分叉）：
+//    公共配置 → appsettings.json → appsettings.{Env}.json → appsettings.Install.json → 环境变量 ——
+// 执行端必须能读到安装向导写入的连接串，否则"只通过向导配置连接"时任务无法执行。
+builder.Configuration.AddRuoYiSharedConfiguration(builder.Environment.ContentRootPath);
+builder.Configuration.AddRuoYiInstallConfiguration(builder.Environment.ContentRootPath);
 
 // 日志装配与 Api 完全同构：控制台 + 按天滚动文件 + 独立 error 文件（重启不丢历史）
 // HostApplicationBuilder 无 .Host，经 Services.AddSerilog 装配（Serilog.Extensions.Hosting）
@@ -37,8 +44,13 @@ builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProvider
 RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
     builder.Environment.EnvironmentName,
     builder.Configuration,
-    requireJwt: false,
-    allowInsecure: builder.Configuration.GetValue("Security:AllowInsecureSecrets", false));
+    requireJwt: false);
+
+// 跨键一致性自检：与 Api 同一套规则（告警 + 拒绝启动两级）
+RuoYi.Infrastructure.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
+    builder.Configuration,
+    builder.Environment.EnvironmentName,
+    warning => Console.WriteLine($"[配置自检] {warning}"));
 
 builder.Services.AddRuoYiApplication();
 builder.Services.AddMediator(options =>

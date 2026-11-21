@@ -42,7 +42,7 @@ public sealed record ConfigSeed(long Id, string Name, string Key, string Value, 
 internal static class InstallSeedData
 {
     /// <summary>数据版本（写入报告与 sys_config）。</summary>
-    public const string SeedVersion = "1.5.0";
+    public const string SeedVersion = "1.6.0";
 
     /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
     public const string InstallTimeKey = "sys.install.time";
@@ -351,9 +351,13 @@ internal static class InstallSeedData
 
     public static IReadOnlyList<ConfigSeed> Configs =>
     [
-        new(1761700000000000001L, "账号自助-验证码开关", "sys.account.captchaEnabled", "false"),
-        new(1761700000000000002L, "账号自助-是否开启用户注册功能", "sys.account.registerUser", "false"),
-        new(1761700000000000003L, "OSS 预览列表资源开关", "sys.oss.previewListResource", "true"),
+        // 已废弃：验证码开关唯一来源是部署配置 Auth:CaptchaEnabled，本参数不参与任何判定（保留行避免既有库主键漂移）
+        new(1761700000000000001L, "账号自助-验证码开关（已废弃）", "sys.account.captchaEnabled", "false",
+            Remark: "【已废弃】验证码开关由部署配置 Auth:CaptchaEnabled 控制，本参数不生效"),
+        new(1761700000000000002L, "账号自助-是否开启用户注册功能", "sys.account.registerUser", "false",
+            Remark: "为 false 时 POST /auth/register 返回「当前系统未开放注册」"),
+        new(1761700000000000003L, "OSS 预览列表资源开关", "sys.oss.previewListResource", "true",
+            Remark: "为 false 时 /resource/oss/list 仅返回本人上传的资源"),
         new(1761700000000000004L, "安装数据版本", InstallVersionKey, SeedVersion),
         // 用户批量导入的实际读取点（SysUserImport），缺省会静默回退到 123456
         new(1761700000000000006L, "用户管理-账号初始密码", "sys.user.initPassword", "123456",

@@ -6,6 +6,9 @@ namespace RuoYi.SharedKernel.Options;
 /// </summary>
 public sealed class BroadcastRabbitMqOptions
 {
+    /// <summary>广播传输方式：InProcess（单机直发，开发默认）/ RabbitMQ（生产 fanout）</summary>
+    public string Transport { get; set; } = "InProcess";
+
     /// <summary>RabbitMQ 主机</summary>
     public string HostName { get; set; } = "127.0.0.1";
 
@@ -29,4 +32,7 @@ public sealed class BroadcastRabbitMqOptions
 
     /// <summary>断线重连间隔（秒；startup 时同样生效）</summary>
     public int ReconnectIntervalSeconds { get; set; } = 10;
+
+    /// <summary>是否使用 RabbitMQ 传输（忽略大小写）</summary>
+    public bool UseRabbitMq => string.Equals(Transport, "RabbitMQ", StringComparison.OrdinalIgnoreCase);
 }

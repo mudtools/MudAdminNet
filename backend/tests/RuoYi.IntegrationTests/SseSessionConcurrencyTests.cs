@@ -14,6 +14,7 @@ using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Push;
 using RuoYi.Api.Push;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.IntegrationTests;
 
@@ -51,11 +52,10 @@ public class SseSessionConcurrencyTests
 
     private static SseSessionManager CreateManager(PushOptions? options = null)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["Redis:Configuration"] = "127.0.0.1:6379" }).Build();
+        var redis = Options.Create(new RedisOptions { Configuration = "127.0.0.1:6379" });
 
         return new SseSessionManager(new FakeBus(), Options.Create(options ?? new PushOptions()),
-            configuration, ScopeFactory(), TimeProvider.System, NullLogger<SseSessionManager>.Instance);
+            redis, ScopeFactory(), TimeProvider.System, NullLogger<SseSessionManager>.Instance);
     }
 
     private static SseClient NewClient(out MemoryStream body, string connectionId, long userId = 1L,

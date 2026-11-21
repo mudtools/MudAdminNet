@@ -25,18 +25,26 @@ public static class AuthenticationExtensions
     public static IServiceCollection AddRuoYiAuthentication(this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
-
+        // JwtOptions 的唯一绑定点在基础设施（AddRuoYiInfrastructure），此处只做一次节→实例读取，
+        // 用于构造 JwtBearer 校验参数（不能在 AddJwtBearer 回调里解析 DI）。
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
                 var jwt = configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
+                // 签名密钥必须由部署注入（Jwt__IssuerSigningKey）。这里给出可读错误而不是让
+                // SymmetricSecurityKey 抛 IDX10703（"key length is zero" 对运维毫无指向性）。
+                if (Encoding.UTF8.GetByteCount(jwt.IssuerSigningKey ?? string.Empty) < 32)
+                {
+                    throw new InvalidOperationException(
+                        "Jwt:IssuerSigningKey 未配置或长度不足 32 字节：请通过环境变量 Jwt__IssuerSigningKey 注入 HS256 签名密钥");
+                }
+
                 options.RequireHttpsMetadata = false;
                 options.SaveToken = true;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.IssuerSigningKey)),
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.IssuerSigningKey!)),
                     ValidateIssuer = true,
                     ValidIssuer = jwt.Issuer,
                     ValidateAudience = true,
