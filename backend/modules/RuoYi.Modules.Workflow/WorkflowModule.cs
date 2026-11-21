@@ -25,10 +25,16 @@ namespace RuoYi.Modules.Workflow;
 /// </summary>
 public static class WorkflowModule
 {
+    /// <summary>自动化节点使用的命名 HttpClient（禁用自动重定向，超时 10s）</summary>
+    public const string AutomationHttpClient = "workflow-automation";
+
     public static Assembly Assembly => typeof(WorkflowModule).Assembly;
 
     public static IServiceCollection AddRuoYiWorkflowModule(this IServiceCollection services)
     {
+        services.AddHttpClient(AutomationHttpClient, client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+
         services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
         services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();
         services.AddScoped<IFlowDefinitionRepository, FlowDefinitionRepository>();
@@ -44,6 +50,7 @@ public static class WorkflowModule
         services.AddScoped<IWorkflowCompletionStep, CompletionTargetStep>();
         services.AddScoped<WorkflowCompletionChain>();
         services.AddScoped<WarmFlowEngine>();
+        services.AddScoped<WorkflowAutomationExecutor>();
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();
 

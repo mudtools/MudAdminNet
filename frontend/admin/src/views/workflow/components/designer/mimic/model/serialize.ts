@@ -158,6 +158,21 @@ export function serializeDocument(document: FlowDocument): DefJson {
 
   function buildApproval(step: ApprovalStep): BuiltUnit {
     const point = coordinates.get(step.id) ?? { x: 600, y: 300 };
+    const ext: Record<string, unknown> = { ...(step.ext ?? {}) };
+    if (step.nodeKind && step.nodeKind !== 'approval') {
+      ext.NodeKindEnum = step.nodeKind;
+    } else {
+      delete ext.NodeKindEnum;
+    }
+    if (step.nodeKind === 'automation') {
+      if (step.automation && step.automation.length > 0) {
+        ext.AutomationEnum = JSON.stringify(step.automation);
+      } else {
+        delete ext.AutomationEnum;
+      }
+    } else {
+      delete ext.AutomationEnum;
+    }
     addNode({
       nodeType: 1,
       nodeCode: step.id,
@@ -170,7 +185,7 @@ export function serializeDocument(document: FlowDocument): DefJson {
       listenerPath: step.listenerPath || undefined,
       formCustom: step.formCustom ?? 'N',
       formPath: step.formPath || undefined,
-      ext: serializeExt(step.ext),
+      ext: serializeExt(ext),
       // 事件四字段原样带回（parse 读取 → serialize 写回，保证往返幂等）
       ...(step.event ?? {}),
       coordinate: nodeCoordinate(point),

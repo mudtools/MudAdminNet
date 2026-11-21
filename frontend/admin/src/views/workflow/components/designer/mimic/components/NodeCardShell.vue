@@ -41,7 +41,12 @@ const emit = defineEmits<{
 }>();
 
 type NodeCardTone =
-  'applicant' | 'approval' | 'automation' | 'cc' | 'condition';
+  | 'applicant'
+  | 'approval'
+  | 'automation'
+  | 'cc'
+  | 'condition'
+  | 'recipient';
 
 const TONE_COLOR: Record<NodeCardTone, string> = {
   applicant: '#3B5B9A',
@@ -49,6 +54,7 @@ const TONE_COLOR: Record<NodeCardTone, string> = {
   cc: '#3B82F6',
   condition: '#6B7280',
   automation: '#8B5CF6',
+  recipient: '#0EA5E9',
 };
 
 const toneColor = computed(() => TONE_COLOR[props.tone]);

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Directory;
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Push;
 using RuoYi.Modules.Workflow.Application.Completion;
@@ -30,6 +31,8 @@ public sealed class WarmFlowEngine(
     IMessageService messages,
     IProcessEventPublisher processEventPublisher,
     WorkflowCompletionChain completionChain,
+    WorkflowAutomationExecutor automation,
+    ISystemDirectory directory,
     TimeProvider timeProvider,
     IOptions<SchedulingOptions> schedulingOptions,
     ILogger<WarmFlowEngine> logger)
@@ -216,6 +219,12 @@ public sealed class WarmFlowEngine(
         var applyNodeCode = completion.ApplyNodeCode;
         var variableJson = completion.VariableJson;
 
+        // 办理人节点只允许提交：驳回/退回会把「只填单」变成跳过审批的旁路
+        if (reject && WorkflowNodeKindConfig.Parse(completion.CurrentNode).IsRecipient)
+        {
+            throw new DomainException("办理人节点只能提交，不能退回或驳回");
+        }
+
         // 委派办理：受托人处理完成后回到委托人，流程不推进（源 TaskServiceImpl.handleDepute）
         if (await HandleDeputeAsync(task, userId, bo.Message, ct))
         {
@@ -233,6 +242,14 @@ public sealed class WarmFlowEngine(
         var nextNodes = completion.NextNodes;
         var targetNode = completion.TargetNode;
         var lastHis = completion.LastHis;
+
+        // 抄送/自动化节点就地执行并继续解析，返回真正需要阻塞的节点（退回不穿透）
+        if (!reject && nextNodes.Count > 0)
+        {
+            nextNodes = (await ResolveBlockingNodesAsync(definition, instance, nodes, completion.Skips,
+                nextNodes, variableMap, ct)).ToList();
+            targetNode = nextNodes.FirstOrDefault() ?? completion.TargetNode;
+        }
 
         // 关闭当前待办并留痕（并发办理时后到者在此失败并整体回滚）
         await CloseTasksAsync([task], skipType,
@@ -1019,7 +1036,10 @@ public sealed class WarmFlowEngine(
     {
         var variableMap = WorkflowVariables.ToMap(instance.Variable);
         var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, closedTask.NodeCode, WorkflowSkipType.PASS, null);
-        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans);
+        // 自动推进同样穿透抄送/自动化节点，保证与人工办理路径一致
+        var nextNodes = await ResolveBlockingNodesAsync(definition, instance, nodes, skips,
+            WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList(),
+            variableMap, ct);
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.BETWEEN).ToList();
         var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
 
@@ -1764,6 +1784,116 @@ public sealed class WarmFlowEngine(
         var payload = PushPayload.Of(PushType.Message, PushSource.Workflow,
             "您收到一条新的流程抄送，请及时查看。", null, WorkflowConstants.TASK_COPY_PATH);
         await messages.PublishMessageAsync(receivers, payload, ct);
+    }
+
+    /// <summary>
+    /// 把抄送/自动化节点就地执行并继续向后解析，返回真正需要阻塞的节点
+    /// （审批人/办理人/事件/结束）。抄送解析失败只记日志，不阻断主流程。
+    /// </summary>
+    private async Task<IReadOnlyList<FlowNode>> ResolveBlockingNodesAsync(FlowDefinition definition,
+        FlowInstance instance, IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        IReadOnlyList<FlowNode> candidates, Dictionary<string, object?> variables, CancellationToken ct)
+    {
+        if (skips.Count == 0 || candidates.Count == 0)
+        {
+            return candidates;
+        }
+
+        var result = new List<FlowNode>();
+        var queue = new Queue<FlowNode>(candidates);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var steps = 0;
+        while (queue.Count > 0)
+        {
+            if (++steps > 200)
+            {
+                throw new DomainException("流程存在环路，无法解析下一节点");
+            }
+
+            var node = queue.Dequeue();
+            if (!visited.Add(node.NodeCode))
+            {
+                continue;
+            }
+
+            var kind = WorkflowNodeKindConfig.Parse(node);
+            if (kind.IsCc)
+            {
+                await AddNodeCopyRecordsAsync(definition, instance, node, variables, ct);
+                EnqueueNext(node.NodeCode);
+                continue;
+            }
+            if (kind.IsAutomation)
+            {
+                await automation.ExecuteAsync(node, variables, ct);
+                EnqueueNext(node.NodeCode);
+                continue;
+            }
+            result.Add(node);
+        }
+        return result;
+
+        void EnqueueNext(string nodeCode)
+        {
+            var next = WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.PASS, null);
+            foreach (var item in WorkflowPath.ExpandGateway(nodes, skips, next, variables, spelBeans))
+            {
+                queue.Enqueue(item);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 设计期抄送节点落库（与运行态抄送同一数据形状）：
+    /// 一条 flow_status=copy 的历史记录 + 每个抄送人一条 flow_user(type=4) + 站内消息。
+    /// 节点未配置抄送人或解析失败时跳过，不影响流程流转。
+    /// </summary>
+    private async Task AddNodeCopyRecordsAsync(FlowDefinition definition, FlowInstance instance, FlowNode node,
+        IReadOnlyDictionary<string, object?> variables, CancellationToken ct)
+    {
+        var initiatorId = instance.CreateBy ?? currentUser.UserId ?? 0;
+        IReadOnlyList<long> users;
+        try
+        {
+            users = await assignees.ResolveAsync(node.PermissionFlag, initiatorId, variables, ct);
+        }
+        catch (DomainException ex)
+        {
+            logger.LogWarning(ex, "抄送节点[{Node}]未解析到抄送人，已跳过", node.NodeCode);
+            return;
+        }
+
+        var namesMap = await directory.GetUserNamesAsync(users, ct);
+        var names = string.Join('、', users.Select(id => namesMap.GetValueOrDefault(id, id.ToString())));
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var copyHis = new FlowHisTask
+        {
+            DefinitionId = definition.Id,
+            InstanceId = instance.Id,
+            TaskId = 0,
+            NodeCode = node.NodeCode,
+            NodeName = node.NodeName,
+            NodeType = node.NodeType,
+            CooperateType = "none",
+            SkipType = WorkflowSkipType.NONE,
+            FlowStatus = WorkflowTaskStatus.COPY,
+            Message = $"【抄送给】{names}",
+            Collaborator = string.Join(',', users),
+            CreateTime = now,
+            UpdateTime = now
+        };
+        await runtime.AddHisTasksAsync([copyHis], ct);
+        await runtime.AddUsersAsync(users.Select(userId => new FlowUser
+        {
+            Type = WorkflowUserType.COPY,
+            ProcessedBy = userId.ToString(),
+            Associated = copyHis.Id,
+            CreateTime = now
+        }).ToList(), ct);
+
+        var payload = PushPayload.Of(PushType.Message, PushSource.Workflow,
+            "您收到一条新的流程抄送，请及时查看。", null, WorkflowConstants.TASK_COPY_PATH);
+        await messages.PublishMessageAsync(users, payload, ct);
     }
     /// <summary>
     /// 退回申请人的结果消息：待办列表可见（W-01）之外再给发起人一条站内信，

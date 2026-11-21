@@ -310,6 +310,7 @@ public static class FlowDefinitionRules
             .Where(node => node.NodeType == WorkflowNodeType.BETWEEN
                            && node.NodeCode != applyNodeCode
                            && string.IsNullOrWhiteSpace(node.EventType)
+                           && !WorkflowNodeKind.IsAutomation(node.Ext)
                            && string.IsNullOrWhiteSpace(node.PermissionFlag))
             .Select(node => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!)
             .ToList();

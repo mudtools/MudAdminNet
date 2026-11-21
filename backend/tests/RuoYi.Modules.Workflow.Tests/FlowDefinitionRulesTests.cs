@@ -19,6 +19,48 @@ public class FlowDefinitionRulesTests
         => new() { NowNodeCode = now, NextNodeCode = next, SkipType = skipType, SkipCondition = condition };
 
     [Fact]
+    public void 办理人校验_自动化节点可缺省办理人()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "${initiator}"),
+            new()
+            {
+                NodeType = WorkflowNodeType.BETWEEN,
+                NodeCode = "auto",
+                NodeName = "自动化",
+                Ext = "[{\"code\":\"NodeKindEnum\",\"value\":\"automation\"}]"
+            },
+            Node(WorkflowNodeType.END, "end")
+        };
+
+        Assert.Empty(FlowDefinitionRules.FindNodesMissingAssignee(nodes, "apply"));
+    }
+
+    [Fact]
+    public void 办理人校验_抄送节点缺少抄送人应报告()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.START, "start"),
+            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "${initiator}"),
+            new()
+            {
+                NodeType = WorkflowNodeType.BETWEEN,
+                NodeCode = "cc1",
+                NodeName = "抄送财务",
+                Ext = "[{\"code\":\"NodeKindEnum\",\"value\":\"cc\"}]"
+            },
+            Node(WorkflowNodeType.END, "end")
+        };
+
+        var missing = FlowDefinitionRules.FindNodesMissingAssignee(nodes, "apply");
+
+        Assert.Contains("抄送财务", missing);
+    }
+
+    [Fact]
     public void 结构校验_合法流程应回填节点类型()
     {
         var nodes = new List<FlowNode>

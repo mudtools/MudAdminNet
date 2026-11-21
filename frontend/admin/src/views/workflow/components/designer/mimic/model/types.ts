@@ -28,12 +28,31 @@ export interface FlowApplicant {
   formPath?: string;
 }
 
+/** 节点业务种类（存放在节点 ext.NodeKindEnum；缺省为审批人） */
+export type NodeKind = 'approval' | 'automation' | 'cc' | 'recipient';
+
+/** 自动化动作（node.ext.AutomationEnum 的 JSON 数组元素） */
+export type AutomationAction =
+  | {
+      body?: string;
+      headers?: Record<string, string>;
+      method: 'DELETE' | 'GET' | 'POST' | 'PUT';
+      type: 'http';
+      url: string;
+    }
+  | { content: string; type: 'message'; userIds: string }
+  | { key: string; type: 'variable'; value: string };
+
 /** 审批节点 */
 export interface ApprovalStep {
   kind: 'approval';
   /** nodeCode */
   id: string;
   name: string;
+  /** 节点业务种类；缺省视为审批人 */
+  nodeKind?: NodeKind;
+  /** 自动化动作（nodeKind=automation 时生效） */
+  automation?: AutomationAction[];
   permissionFlag: string[];
   collaborativeWay: CollaborativeWay;
   vote?: VoteRule;
@@ -105,7 +124,16 @@ export type Selection =
   | { type: 'flow' };
 
 /** 插入类型 */
-export type InsertKind = 'approval' | GatewayKind;
+export type InsertKind = 'approval' | 'automation' | 'cc' | 'recipient' | GatewayKind;
+
+/** 字段级表单权限 */
+export type FieldPermissionMode = 'editable' | 'hidden' | 'readonly';
+
+/** 字段权限编辑行 */
+export interface FieldPermissionRow {
+  field: string;
+  mode: FieldPermissionMode;
+}
 
 /** 校验问题级别 */
 export type FlowIssueLevel = 'error' | 'info' | 'warning';
@@ -137,6 +165,21 @@ export function createApprovalStep(name = '审批人'): ApprovalStep {
     collaborativeWay: 'or',
     formCustom: 'N',
   };
+}
+
+const NODE_KIND_NAME: Record<NodeKind, string> = {
+  approval: '审批人',
+  automation: '自动化',
+  cc: '抄送人',
+  recipient: '办理人',
+};
+
+/** 按业务种类创建节点（cc/recipient/automation 复用审批节点结构，靠 ext 区分） */
+export function createNodeStep(kind: NodeKind): ApprovalStep {
+  const step = createApprovalStep(NODE_KIND_NAME[kind]);
+  if (kind !== 'approval') step.nodeKind = kind;
+  if (kind === 'automation') step.automation = [];
+  return step;
 }
 
 export function createBranch(gateway: GatewayKind, index: number): Branch {

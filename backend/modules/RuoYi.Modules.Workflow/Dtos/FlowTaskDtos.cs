@@ -35,6 +35,9 @@ public class FlowTaskVo
     /// <summary>节点类型</summary>
     public int NodeType { get; set; }
 
+    /// <summary>节点种类（approval/cc/recipient/automation；仅任务详情回填）</summary>
+    public string? NodeKind { get; set; }
+
     /// <summary>审批表单是否自定义（Y是 N否）</summary>
     public string? FormCustom { get; set; }
 

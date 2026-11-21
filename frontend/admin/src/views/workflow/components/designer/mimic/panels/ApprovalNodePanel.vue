@@ -6,7 +6,7 @@ import type {
 } from '@/api/workflow/designer/model';
 
 import type { ListenerRow } from '../../property/property-format';
-import type { ApprovalStep, VoteType } from '../model/types';
+import type { ApprovalStep, FieldPermissionRow, VoteType } from '../model/types';
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
@@ -43,8 +43,14 @@ import {
   findApprovalStep,
   useFlowEditor,
 } from '../composables/use-flow-editor';
+import {
+  buildFieldPermissionMap,
+  FIELD_PERMISSION_EXT_CODE,
+  parseFieldPermissions,
+} from '../model/field-permission';
 import { firstFieldError } from '../model/issues';
 import { permissionFlagLabel } from '../model/summary';
+import FieldPermissionEditor from './FieldPermissionEditor.vue';
 import FormPermissionPanel from './FormPermissionPanel.vue';
 
 defineOptions({ name: 'ApprovalNodePanel' });
@@ -159,6 +165,7 @@ const listeners = ref<ListenerVo[]>([]);
 const rows = ref<ListenerRow[]>([]);
 const ext = ref<Record<string, any>>({});
 const extList = ref<ChildNodeVo[]>([]);
+const fieldPermissions = ref<FieldPermissionRow[]>([]);
 
 const [SelectModal, selectModalApi] = useVbenModal({
   connectedComponent: HandlerSelectModal,
@@ -197,7 +204,9 @@ const knownExtList = computed(() =>
 );
 const unknownExtList = computed(() =>
   extList.value.filter(
-    (item) => !item.code || !isKnownPermissionCode(item.code),
+    (item) =>
+      item.code !== FIELD_PERMISSION_EXT_CODE &&
+      (!item.code || !isKnownPermissionCode(item.code)),
   ),
 );
 
@@ -383,9 +392,42 @@ watch(
     editor.commit(
       (draft) => {
         const target = findApprovalStep(draft.steps, id);
-        if (target) target.ext = { ...value };
+        if (!target) return;
+        const next = { ...value };
+        // 字段权限由独立编辑器维护，这里保留文档中的最新值，避免被扩展属性保存覆盖
+        const fieldPermission = target.ext?.[FIELD_PERMISSION_EXT_CODE];
+        if (fieldPermission === undefined) {
+          delete next[FIELD_PERMISSION_EXT_CODE];
+        } else {
+          next[FIELD_PERMISSION_EXT_CODE] = fieldPermission;
+        }
+        target.ext = next;
       },
       { historyKey: `approval.ext.${id}` },
+    );
+  },
+  { deep: true },
+);
+
+watch(
+  fieldPermissions,
+  (rows) => {
+    if (!initialized) return;
+    const id = stepId.value;
+    const map = buildFieldPermissionMap(rows);
+    editor.commit(
+      (draft) => {
+        const target = findApprovalStep(draft.steps, id);
+        if (!target) return;
+        const next = { ...(target.ext ?? {}) };
+        if (Object.keys(map).length === 0) {
+          delete next[FIELD_PERMISSION_EXT_CODE];
+        } else {
+          next[FIELD_PERMISSION_EXT_CODE] = JSON.stringify(map);
+        }
+        target.ext = next;
+      },
+      { historyKey: `approval.fieldPermission.${id}` },
     );
   },
   { deep: true },
@@ -400,6 +442,10 @@ async function syncStep(resetTab = false) {
   rows.value = parseListenerRows(current.listenerType, current.listenerPath);
   if (rows.value.length === 0) rows.value = [{}];
   ext.value = initExtDefaults({ ...(current.ext ?? {}) }, extList.value);
+  delete ext.value[FIELD_PERMISSION_EXT_CODE];
+  fieldPermissions.value = parseFieldPermissions(
+    current.ext?.[FIELD_PERMISSION_EXT_CODE],
+  );
   lastTimeout = String(ext.value.timeout ?? '');
 
   // 已选办理人名称回显（父级 nameMap 可能尚未刷新）
@@ -620,6 +666,10 @@ function collectPreceding(
 
       <TabPane key="advanced" tab="高级设置">
         <div class="flex flex-col gap-4 pt-1">
+          <FieldPermissionEditor
+            v-model="fieldPermissions"
+            :disabled="editor.disabled"
+          />
           <div class="flex flex-col gap-1">
             <span class="text-muted-foreground text-xs">节点编码</span>
             <Input

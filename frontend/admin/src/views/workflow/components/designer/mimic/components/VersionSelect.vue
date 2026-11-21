@@ -18,7 +18,11 @@ const props = withDefaults(
   { currentId: null, flowCode: '', canCopy: false },
 );
 
-const emit = defineEmits<{ copy: [id: string]; select: [id: string] }>();
+const emit = defineEmits<{
+  compare: [id: string];
+  copy: [id: string];
+  select: [id: string];
+}>();
 
 const versions = ref<ProcessDefinition[]>([]);
 const loading = ref(false);
@@ -72,6 +76,11 @@ function handleSelect(item: ProcessDefinition) {
 function handleCopy(item: ProcessDefinition) {
   open.value = false;
   emit('copy', String(item.id));
+}
+
+function handleCompare(item: ProcessDefinition) {
+  open.value = false;
+  emit('compare', String(item.id));
 }
 </script>
 
@@ -129,6 +138,16 @@ function handleCopy(item: ProcessDefinition) {
                 @keydown.enter.stop="handleCopy(item)"
               >
                 以此版本新建
+              </span>
+              <span
+                v-if="!isCurrent(item)"
+                class="text-primary shrink-0 text-xs hover:underline"
+                role="button"
+                tabindex="0"
+                @click.stop="handleCompare(item)"
+                @keydown.enter.stop="handleCompare(item)"
+              >
+                对比
               </span>
             </button>
           </template>

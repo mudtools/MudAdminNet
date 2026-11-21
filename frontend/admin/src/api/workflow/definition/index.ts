@@ -143,6 +143,42 @@ export function workflowDefinitionXml(id: ID) {
 }
 
 /**
+ * 设计态模拟运行（只读 dry-run）
+ * @param id 定义 id
+ * @param variables 模拟变量
+ */
+export interface WorkflowSimulationUser {
+  nickName?: null | string;
+  userId: number | string;
+}
+
+export interface WorkflowSimulationStep {
+  action?: null | string;
+  approvers?: WorkflowSimulationUser[];
+  condition?: null | string;
+  nodeCode?: null | string;
+  nodeKind?: null | string;
+  nodeName?: null | string;
+  warning?: null | string;
+}
+
+export interface WorkflowSimulationResult {
+  message?: null | string;
+  steps: WorkflowSimulationStep[];
+  success: boolean;
+}
+
+export function workflowDefinitionSimulate(
+  id: ID,
+  variables: Record<string, unknown>,
+) {
+  return alovaInstance.post<WorkflowSimulationResult>(
+    `/workflow/definition/${id}/simulate`,
+    { variables },
+  );
+}
+
+/**
  * 激活/挂起流程定义
  * @param id 流程定义id
  * @param active 激活/挂起
