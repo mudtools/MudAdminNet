@@ -1,10 +1,10 @@
+using System.Globalization;
 using System.Text.Json;
-using FreeSql;
+
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System;
 using RuoYi.Domain.System;
-using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Infrastructure.ReadModels.System;
 
@@ -24,7 +24,7 @@ public sealed class GetSysMessageBoxQueryHandler(IFreeSql fsql, ICurrentUser cur
     /// <summary>展示天数（源 BOX_DAYS）</summary>
     private const int BoxDays = 30;
 
-    public async ValueTask<SysMessageBoxVo> Handle(GetSysMessageBoxQuery query, CancellationToken ct)
+    public async ValueTask<SysMessageBoxVo> Handle(GetSysMessageBoxQuery query, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } userId)
         {
@@ -33,15 +33,15 @@ public sealed class GetSysMessageBoxQueryHandler(IFreeSql fsql, ICurrentUser cur
 
         return new SysMessageBoxVo
         {
-            SystemList = await SelectAsync("system", userId, ct),
-            NoticeList = await SelectAsync("notice", userId, ct),
-            WorkflowList = await SelectAsync("workflow", userId, ct)
+            SystemList = await SelectAsync("system", userId, cancellationToken),
+            NoticeList = await SelectAsync("notice", userId, cancellationToken),
+            WorkflowList = await SelectAsync("workflow", userId, cancellationToken)
         };
     }
 
     private async Task<List<SysMessageVo>> SelectAsync(string category, long userId, CancellationToken ct)
     {
-        var userText = userId.ToString();
+        var userText = userId.ToString(CultureInfo.CurrentCulture);
         var cutoff = DateTime.UtcNow.AddDays(-BoxDays);
         var commaUser = "," + userText;
 

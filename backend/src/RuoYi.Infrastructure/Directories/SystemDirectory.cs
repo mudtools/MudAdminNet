@@ -1,4 +1,4 @@
-using FreeSql;
+using System.Globalization;
 
 using RuoYi.Api.Contracts.Directory;
 using RuoYi.Domain.System;
@@ -157,7 +157,7 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
             // 祖先链定位后代部门（与 FlowCategory 展开同一策略，避免 N 次递归查询）
             foreach (var deptId in idArray)
             {
-                var token = deptId.ToString();
+                var token = deptId.ToString(CultureInfo.CurrentCulture);
                 var ancestors = await fsql.Select<SysDept>()
                     .Where(a => a.Ancestors!.Contains(token))
                     .ToListAsync(a => new { a.DeptId, a.Ancestors }, ct);

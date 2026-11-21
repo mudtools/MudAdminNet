@@ -643,7 +643,7 @@ public sealed partial class InstallService
                 ? $"SELECT COUNT(1) FROM \"sys_config\" WHERE \"config_key\" = {key}"
                 : $"SELECT COUNT(1) FROM sys_config WHERE config_key = {key}";
             var marker = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
-            return Convert.ToInt32(marker ?? 0) > 0;
+            return Convert.ToInt32(marker ?? 0, CultureInfo.CurrentCulture) > 0;
         }
         catch
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -63,7 +64,7 @@ public sealed class WorkflowCallbackCommandHandler(
         }
 
         var eventKey = string.IsNullOrWhiteSpace(body.EventKey)
-            ? string.Join(':', body.InstanceId?.ToString() ?? "-", body.BusinessId, status, body.NodeCode ?? "-")
+            ? string.Join(':', body.InstanceId?.ToString(CultureInfo.CurrentCulture) ?? "-", body.BusinessId, status, body.NodeCode ?? "-")
             : body.EventKey!.Trim();
 
         var idempotencyKey = IdempotencyKeyPrefix + eventKey;

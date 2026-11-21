@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -44,7 +45,7 @@ public sealed class AiToolService(ICurrentUser currentUser, TimeProvider timePro
         var now = timeProvider.GetLocalNow();
         return JsonSerializer.Serialize(new
         {
-            iso = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz"),
+            iso = now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.CurrentCulture),
             offsetMinutes = (int)now.Offset.TotalMinutes,
             timeZone = TimeZoneInfo.Local.Id
         }, SerializerOptions);
