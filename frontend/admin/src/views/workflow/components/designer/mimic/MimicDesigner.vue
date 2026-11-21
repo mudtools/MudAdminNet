@@ -1003,8 +1003,8 @@ onBeforeUnmount(() => {
       @close="saveError = ''"
     />
 
-    <div class="relative min-h-0 flex-1">
-      <Spin :spinning="loading" class="h-full w-full">
+    <div class="relative min-h-0 flex-1 overflow-hidden">
+      <Spin :spinning="loading" class="designer-body-spin h-full w-full">
         <div class="flex h-full min-h-0 flex-col">
           <Alert
             v-if="disabled"
@@ -1014,7 +1014,10 @@ onBeforeUnmount(() => {
             message="该流程已发布，当前为只读状态；如需修改请复制新版本。"
           />
 
-          <div v-if="activeTab === 'flow'" class="flex min-h-0 flex-1">
+          <div
+            v-if="activeTab === 'flow'"
+            class="flex min-h-0 flex-1 overflow-hidden"
+          >
             <FlowOutline
               v-if="isDesktop && !outlineCollapsed"
               :document="document"
@@ -1029,7 +1032,7 @@ onBeforeUnmount(() => {
             </FlowColumn>
             <aside
               v-if="isDesktop"
-              class="bg-card border-border flex min-h-0 w-[360px] shrink-0 flex-col border-l p-3"
+              class="bg-card border-border flex min-h-0 w-[360px] shrink-0 flex-col overflow-hidden border-l p-3"
             >
               <component
                 :is="panelComponent"
@@ -1180,3 +1183,15 @@ onBeforeUnmount(() => {
     <HandlerPicker @finish="handlePickerFinish" />
   </div>
 </template>
+
+<style scoped>
+/*
+ * Spin 的内容容器默认没有高度，会把内部的 h-full 链断成 auto，
+ * 导致三列随内容一起撑高、由页面整体滚动。这里让容器填满 Spin 根节点，
+ * 保证左大纲 / 中画布 / 右属性面板各自获得确定高度并独立滚动。
+ */
+:deep(.designer-body-spin > .ant-spin-container) {
+  height: 100%;
+  min-height: 0;
+}
+</style>

@@ -134,7 +134,7 @@ function handleSelect(row: OutlineRow) {
 
 <template>
   <aside
-    class="bg-card border-border flex w-[200px] shrink-0 flex-col border-r"
+    class="bg-card border-border flex min-h-0 w-[200px] shrink-0 flex-col overflow-hidden border-r"
   >
     <div class="text-muted-foreground border-border border-b px-3 py-2 text-xs">
       流程大纲
