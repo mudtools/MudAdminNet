@@ -197,6 +197,11 @@ const errorsByStep = computed(() => {
 
 const currentId = computed(() => props.definitionId ?? document.value.id);
 
+/** 顶层存在条件分支时放宽中栏，容纳横向泳道 */
+const hasRootBranch = computed(() =>
+  document.value.steps.some((step) => step.kind === 'branch'),
+);
+
 const titleName = computed({
   get: () => document.value.flowName,
   set: (value: string) =>
@@ -1025,7 +1030,7 @@ onBeforeUnmount(() => {
               :selection="selection"
               @select="handleOutlineSelect"
             />
-            <FlowColumn class="min-w-0">
+            <FlowColumn class="min-w-0" :wide="isDesktop && hasRootBranch">
               <ApplicantCard />
               <StepList parent-id="root" :steps="document.steps" />
               <EndCard />

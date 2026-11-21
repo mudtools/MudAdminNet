@@ -141,6 +141,14 @@ grep -r "nodes/mimic|setupMimicNodeView|initMimicData" src
 
 ---
 
+## 复检（2026-11-21）：条件分支横向泳道
+
+- [x] 顶层条件分支桌面端（≥1024px）横向泳道；窄屏与嵌套分支纵向降级。
+- [x] `BranchBlock` bus/stub 连线、`BranchRow` lane 紧凑列头与「前移/后移」、`FlowColumn` 顶层分支放宽至 960px。
+- [x] `PreviewBranchBlock` / `PreviewStepList` 预览同构，嵌套预览强制定向。
+- [x] 单测新增宽屏泳道 / 嵌套纵向 / 预览泳道 3 项，全量 47 files / 326 tests 通过。
+- 方案与验证记录：`docs/specs/workflow-dingtalk-refactor/branch-horizontal-layout.md`。
+
 ## 完成定义（DoD）
 
 - 全部 T1–T8 勾选，四条门禁全绿。

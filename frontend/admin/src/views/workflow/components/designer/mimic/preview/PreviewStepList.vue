@@ -9,6 +9,8 @@ defineOptions({ name: 'PreviewStepList' });
 
 withDefaults(
   defineProps<{
+    /** 嵌套深度：仅顶层分支使用横向泳道 */
+    depth?: number;
     expanded?: boolean;
     nameMap?: Record<string, string>;
     runtime?: PreviewRuntime;
@@ -17,6 +19,7 @@ withDefaults(
     steps: FlowStep[];
   }>(),
   {
+    depth: 0,
     expanded: true,
     nameMap: () => ({}),
     runtime: undefined,
@@ -44,12 +47,14 @@ const emit = defineEmits<{ select: [step: ApprovalStep] }>();
       </template>
       <PreviewBranchBlock
         v-else
+        :depth="depth"
         :expanded="expanded"
         :runtime="runtime"
         :step="step"
       >
         <template #branch="{ branch }">
           <PreviewStepList
+            :depth="depth + 1"
             :expanded="expanded"
             :name-map="nameMap"
             :runtime="runtime"
