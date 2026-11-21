@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Directory;
 using RuoYi.Api.Contracts.Querying;
@@ -15,7 +17,7 @@ namespace RuoYi.Modules.Workflow.ReadModels;
 public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetFlowTaskWaitPageQuery, PageResult<FlowTaskVo>>
 {
-    public async ValueTask<PageResult<FlowTaskVo>> Handle(GetFlowTaskWaitPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<FlowTaskVo>> Handle(GetFlowTaskWaitPageQuery query, CancellationToken cancellationToken)
     {
         var filter = query.Filter;
         var select = fsql.Select<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt>()
@@ -27,8 +29,8 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
 
         if (!query.All)
         {
-            var userId = currentUser.UserId?.ToString();
-            var taskIds = await LoadMyTaskIdsAsync(fsql, userId, ct);
+            var userId = currentUser.UserId?.ToString(CultureInfo.CurrentCulture);
+            var taskIds = await LoadMyTaskIdsAsync(fsql, userId, cancellationToken);
             select = select.Where((t, d, i, biz) => taskIds.Contains(t.Id));
         }
 
@@ -41,7 +43,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
         select = ApplyFilters(select, filter);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
         var rows = await select
             .OrderByDescending((t, d, i, biz) => t.CreateTime)
             .OrderByDescending((t, d, i, biz) => t.UpdateTime)
@@ -71,9 +73,9 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 CreateBy = i.CreateBy,
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
-            }, ct);
+            }, cancellationToken);
 
-        await FillAssigneeAsync(fsql, rows, ct);
+        await FillAssigneeAsync(fsql, rows, cancellationToken);
         return PageResult.Build(rows, total);
     }
 
@@ -165,7 +167,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
 public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetFlowTaskFinishPageQuery, PageResult<FlowHisTaskVo>>
 {
-    public async ValueTask<PageResult<FlowHisTaskVo>> Handle(GetFlowTaskFinishPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<FlowHisTaskVo>> Handle(GetFlowTaskFinishPageQuery query, CancellationToken cancellationToken)
     {
         var filter = query.Filter;
         var select = fsql.Select<FlowHisTask, FlowInstance, FlowDefinition, FlowInstanceBizExt>()
@@ -181,7 +183,7 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
 
         if (!query.All)
         {
-            var userId = currentUser.UserId?.ToString();
+            var userId = currentUser.UserId?.ToString(CultureInfo.CurrentCulture);
             select = select.Where((a, i, d, biz) => a.NodeType == WorkflowNodeType.Between && a.Approver == userId);
         }
 
@@ -215,12 +217,12 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
         }
         if (!string.IsNullOrWhiteSpace(filter.Category) && long.TryParse(filter.Category, out var categoryId))
         {
-            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
+            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, cancellationToken);
             select = select.Where((a, i, d, biz) => d.Category != null && categoryIds.Contains(d.Category));
         }
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
         var rows = await select
             .OrderByDescending((a, i, d, biz) => a.CreateTime)
             .OrderByDescending((a, i, d, biz) => a.UpdateTime)
@@ -257,7 +259,7 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
                 Version = d.Version,
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
-            }, ct);
+            }, cancellationToken);
 
         foreach (var row in rows)
         {
@@ -286,10 +288,10 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
 public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetFlowTaskCopyPageQuery, PageResult<FlowTaskVo>>
 {
-    public async ValueTask<PageResult<FlowTaskVo>> Handle(GetFlowTaskCopyPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<FlowTaskVo>> Handle(GetFlowTaskCopyPageQuery query, CancellationToken cancellationToken)
     {
         var filter = query.Filter;
-        var userId = currentUser.UserId?.ToString();
+        var userId = currentUser.UserId?.ToString(CultureInfo.CurrentCulture);
 
         var select = fsql.Select<FlowUser, FlowHisTask, FlowInstance, FlowDefinition, FlowInstanceBizExt>()
             .LeftJoin((a, b, c, d, biz) => b.Id == a.Associated)
@@ -334,12 +336,12 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
         }
         if (!string.IsNullOrWhiteSpace(filter.Category) && long.TryParse(filter.Category, out var categoryId))
         {
-            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
+            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, cancellationToken);
             select = select.Where((a, b, c, d, biz) => d.Category != null && categoryIds.Contains(d.Category));
         }
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
         var rows = await select
             .OrderByDescending((a, b, c, d, biz) => a.CreateTime)
             .OrderByDescending((a, b, c, d, biz) => b.UpdateTime)
@@ -367,7 +369,7 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 CreateBy = c.CreateBy,
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -380,21 +382,21 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
 public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>
 {
-    public async ValueTask<FlowTaskVo?> Handle(GetFlowTaskQuery query, CancellationToken ct)
+    public async ValueTask<FlowTaskVo?> Handle(GetFlowTaskQuery query, CancellationToken cancellationToken)
     {
-        var vo = await LoadAsync(query.TaskId, ct);
+        var vo = await LoadAsync(query.TaskId, cancellationToken);
         if (vo is null)
         {
             return null;
         }
 
-        await EnsureReadAccessAsync(vo, ct);
+        await EnsureReadAccessAsync(vo, cancellationToken);
 
         var node = await fsql.Select<FlowNode>()
             .Where(a => a.DefinitionId == vo.DefinitionId
                         && a.NodeCode == vo.NodeCode
                         && (a.DelFlag == null || a.DelFlag != "1"))
-            .FirstAsync(ct);
+            .FirstAsync(cancellationToken);
         var ext = WorkflowNodeEventConfig.ReadExt(node?.Ext);
         vo.NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind;
         // 节点未配置按钮权限（ext 无该键或值为空）时回退设计器默认集：
@@ -407,11 +409,11 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
         var nodes = await fsql.Select<FlowNode>()
             .Where(a => a.DefinitionId == vo.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         var skips = await fsql.Select<FlowSkip>()
             .Where(a => a.DefinitionId == vo.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         vo.ApplyNode = string.Equals(WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode, vo.NodeCode,
             StringComparison.Ordinal);
         return vo;
@@ -466,7 +468,7 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
         var users = await fsql.Select<FlowUser>()
             .Where(a => a.Associated == vo.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync(ct);
-        if (users.Any(user => user.ProcessedBy == userId.ToString()))
+        if (users.Any(user => user.ProcessedBy == userId?.ToString(CultureInfo.CurrentCulture)))
         {
             return;
         }
@@ -508,11 +510,11 @@ public sealed class GetCurrentTaskUsersQueryHandler(IFreeSql fsql, ISystemDirect
     : IQueryHandler<GetCurrentTaskUsersQuery, IReadOnlyList<WorkflowTaskUserVo>>
 {
     public async ValueTask<IReadOnlyList<WorkflowTaskUserVo>> Handle(GetCurrentTaskUsersQuery query,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         var users = await fsql.Select<FlowUser>()
             .Where(a => a.Associated == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         var ids = users.Select(user => long.TryParse(user.ProcessedBy, out var id) ? id : 0L)
             .Where(id => id > 0)
@@ -523,7 +525,7 @@ public sealed class GetCurrentTaskUsersQueryHandler(IFreeSql fsql, ISystemDirect
             return [];
         }
 
-        var names = await directory.GetUserNamesAsync(ids, ct);
+        var names = await directory.GetUserNamesAsync(ids, cancellationToken);
         return ids.Select(id => new WorkflowTaskUserVo
         {
             UserId = id,
@@ -539,25 +541,25 @@ public sealed class GetCurrentTaskUsersQueryHandler(IFreeSql fsql, ISystemDirect
 public sealed class GetNextNodeListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetNextNodeListQuery, IReadOnlyList<WorkflowNodeVo>>
 {
-    public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetNextNodeListQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetNextNodeListQuery query, CancellationToken cancellationToken)
     {
         var task = await fsql.Select<FlowTask>()
                        .Where(a => a.Id == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
-                       .FirstAsync(ct)
+                       .FirstAsync(cancellationToken)
                    ?? throw new DomainException("任务不存在！");
 
         var nodes = await fsql.Select<FlowNode>()
             .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         var skips = await fsql.Select<FlowSkip>()
             .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         var instance = await fsql.Select<FlowInstance>()
             .Where(a => a.Id == task.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
-            .FirstAsync(ct);
+            .FirstAsync(cancellationToken);
         var variables = WorkflowVariables.ToMap(instance?.Variable);
         if (query.Variables is not null)
         {
@@ -635,17 +637,17 @@ public sealed class GetNextNodeListQueryHandler(IFreeSql fsql)
 public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetBackTaskNodesQuery, IReadOnlyList<WorkflowNodeVo>>
 {
-    public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetBackTaskNodesQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetBackTaskNodesQuery query, CancellationToken cancellationToken)
     {
         var task = await fsql.Select<FlowTask>()
                        .Where(a => a.Id == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
-                       .FirstAsync(ct)
+                       .FirstAsync(cancellationToken)
                    ?? throw new DomainException("任务不存在！");
 
         var nodes = await fsql.Select<FlowNode>()
             .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         var currentNode = nodes.FirstOrDefault(node => node.NodeCode == query.NowNodeCode)
                           ?? throw new DomainException($"节点【{query.NowNodeCode}】不存在！");
 
@@ -660,7 +662,7 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
             .Where(a => a.Associated == task.Id
                         && a.Type == WorkflowUserType.Depute
                         && (a.DelFlag == null || a.DelFlag != "1"))
-            .AnyAsync(ct);
+            .AnyAsync(cancellationToken);
         if (hasDepute)
         {
             return [GetNextNodeListQueryHandler.MapNode(currentNode)];
@@ -669,7 +671,7 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
         var skips = await fsql.Select<FlowSkip>()
             .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         // 只取"审批类"留痕：协作留痕（skip_type=NONE）与抄送留痕（flow_status=copy）不代表节点已办理
         var noneSkip = WorkflowSkipType.None;
         var copyStatus = WorkflowTaskStatus.Copy;
@@ -680,7 +682,7 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
                             && a.SkipType != noneSkip
                             && a.FlowStatus != copyStatus
                             && (a.DelFlag == null || a.DelFlag != "1"))
-                .ToListAsync(ct))
+                .ToListAsync(cancellationToken))
             .Select(his => his.NodeCode ?? string.Empty)
             .ToHashSet(StringComparer.Ordinal);
 

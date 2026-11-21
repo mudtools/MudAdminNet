@@ -1,4 +1,5 @@
-using FreeSql;
+using System.Globalization;
+
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
@@ -6,7 +7,6 @@ using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Persistence.DataPermission;
-using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Infrastructure.ReadModels.System;
 
@@ -23,7 +23,7 @@ public sealed class GetSysPostPageQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysPostPageQuery, PageResult<SysPostVo>>
 {
-    public async ValueTask<PageResult<SysPostVo>> Handle(GetSysPostPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysPostVo>> Handle(GetSysPostPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysPost>()
             .WhereIf(!string.IsNullOrEmpty(query.PostCode), a => a.PostCode.Contains(query.PostCode!))
@@ -39,15 +39,15 @@ public sealed class GetSysPostPageQueryHandler(
         }
         else if (query.BelongDeptId.HasValue)
         {
-            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, query.BelongDeptId.Value, ct);
+            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, query.BelongDeptId.Value, cancellationToken);
             select = select.Where(a => deptIds.Contains(a.DeptId));
         }
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.CreateBy, "system:post:list", ct);
+            a => a.DeptId, a => a.CreateBy, "system:post:list", cancellationToken);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderBy(a => a.PostSort);
         foreach (var order in OrderByMapper.Map<SysPost>(pageRequest))
@@ -67,7 +67,7 @@ public sealed class GetSysPostPageQueryHandler(
                 Status = a.Status,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -76,7 +76,7 @@ public sealed class GetSysPostPageQueryHandler(
 /// <summary>岗位详情 Handler（对应源 selectPostById → selectVoById，无数据权限过滤）</summary>
 public sealed class GetSysPostQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysPostQuery, SysPostVo?>
 {
-    public async ValueTask<SysPostVo?> Handle(GetSysPostQuery query, CancellationToken ct)
+    public async ValueTask<SysPostVo?> Handle(GetSysPostQuery query, CancellationToken cancellationToken)
         => await fsql.Select<SysPost>()
             .Where(a => a.PostId == query.PostId)
             .FirstAsync(a => new SysPostVo
@@ -92,7 +92,7 @@ public sealed class GetSysPostQueryHandler(IFreeSql fsql) : IQueryHandler<GetSys
                 CreateTime = a.CreateTime,
                 // W8：编辑表单回传做强 CAS 的期望版本
                 Version = a.Version
-            }, ct);
+            }, cancellationToken);
 }
 
 /// <summary>
@@ -106,13 +106,13 @@ public sealed class GetSysPostOptionsQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysPostOptionsQuery, IReadOnlyList<SysPostVo>>
 {
-    public async ValueTask<IReadOnlyList<SysPostVo>> Handle(GetSysPostOptionsQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysPostVo>> Handle(GetSysPostOptionsQuery query, CancellationToken cancellationToken)
     {
         if (query.DeptId.HasValue)
         {
             var select = fsql.Select<SysPost>().Where(a => a.DeptId == query.DeptId.Value);
             select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-                a => a.DeptId, a => a.CreateBy, "system:post:list", ct);
+                a => a.DeptId, a => a.CreateBy, "system:post:list", cancellationToken);
             return await select.OrderBy(a => a.PostSort).ToListAsync(a => new SysPostVo
             {
                 PostId = a.PostId,
@@ -124,7 +124,7 @@ public sealed class GetSysPostOptionsQueryHandler(
                 Status = a.Status,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
         }
 
         if (query.PostIds is { Length: > 0 } postIds)
@@ -143,7 +143,7 @@ public sealed class GetSysPostOptionsQueryHandler(
                     Status = a.Status,
                     Remark = a.Remark,
                     CreateTime = a.CreateTime
-                }, ct);
+                }, cancellationToken);
         }
 
         return [];
@@ -158,7 +158,7 @@ internal static class DeptTree
 {
     public static async Task<long[]> GetSelfAndChildIdsAsync(IFreeSql fsql, long deptId, CancellationToken ct)
     {
-        var token = deptId.ToString();
+        var token = deptId.ToString(CultureInfo.CurrentCulture);
         var rows = await fsql.Select<SysDept>()
             .Where(a => a.DeptId == deptId || a.Ancestors!.Contains(token))
             .ToListAsync(a => new { a.DeptId, a.Ancestors }, ct);

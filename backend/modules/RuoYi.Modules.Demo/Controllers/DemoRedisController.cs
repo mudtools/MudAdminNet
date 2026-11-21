@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -56,7 +58,7 @@ public sealed class DemoRateLimiterController(IRateLimiter rateLimiter, ICurrent
     /// <summary>按登录用户限流（GET /demo/rateLimiter/test）</summary>
     [HttpGet("test")]
     public Task<R<string?>> Test([FromQuery] string? value, CancellationToken ct)
-        => RunAsync("user:" + (currentUser.UserId?.ToString() ?? "anonymous"), value, ct);
+        => RunAsync("user:" + (currentUser.UserId?.ToString(CultureInfo.CurrentCulture) ?? "anonymous"), value, ct);
 
     /// <summary>按 IP 限流（GET /demo/rateLimiter/testip）</summary>
     [HttpGet("testip")]

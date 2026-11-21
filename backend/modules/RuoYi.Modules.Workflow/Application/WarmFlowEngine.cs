@@ -86,7 +86,7 @@ public sealed class WarmFlowEngine(
             Variables = variables,
             Approvers = new Dictionary<long, List<long>>(),
             ApplyNodeCode = applyNode.NodeCode,
-            Handler = initiatorId.ToString(),
+            Handler = initiatorId.ToString(CultureInfo.CurrentCulture),
             SkipType = WorkflowSkipType.Pass
         }, ct);
 
@@ -125,13 +125,13 @@ public sealed class WarmFlowEngine(
             Variables = variables,
             Approvers = desiredApprovers,
             ApplyNodeCode = applyNode.NodeCode,
-            Handler = initiatorId.ToString(),
+            Handler = initiatorId.ToString(CultureInfo.CurrentCulture),
             SkipType = WorkflowSkipType.Pass
         };
         await listeners.NotifyAsync(WorkflowListenerTypes.Assignment, context, ct);
         await ApplyApproverOverridesAsync(planned, desiredApprovers, new HashSet<long>(), ct);
         await DispatchCreateAsync(definition, instance, [applyNode], [task], variables, applyNode.NodeCode,
-            initiatorId.ToString(), null, WorkflowSkipType.Pass, ct);
+            initiatorId.ToString(CultureInfo.CurrentCulture), null, WorkflowSkipType.Pass, ct);
 
         instance.Variable = WorkflowVariables.Serialize(variables);
         await runtime.UpdateInstanceAsync(instance, ct);
@@ -256,7 +256,7 @@ public sealed class WarmFlowEngine(
         // 关闭当前待办并留痕（并发办理时后到者在此失败并整体回滚）
         await CloseTasksAsync([task], skipType,
             reject ? WorkflowTaskStatus.Back : WorkflowTaskStatus.Pass,
-            targetNode, userId.ToString(), bo.Message, variableJson, ct, bo.FileId, requireAllClosed: true);
+            targetNode, userId.ToString(CultureInfo.CurrentCulture), bo.Message, variableJson, ct, bo.FileId, requireAllClosed: true);
 
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.Between).ToList();
         var plan = new NextTaskPlan();
@@ -308,7 +308,7 @@ public sealed class WarmFlowEngine(
             Variables = variableMap,
             Approvers = desiredApprovers,
             ApplyNodeCode = applyNodeCode,
-            Handler = userId.ToString(),
+            Handler = userId.ToString(CultureInfo.CurrentCulture),
             Message = bo.Message,
             SkipType = skipType
         };
@@ -317,7 +317,7 @@ public sealed class WarmFlowEngine(
         EnsureApprovers(plan);
         await listeners.NotifyAsync(WorkflowListenerTypes.Finish, finishContext, ct);
         await DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
-            userId.ToString(), bo.Message, skipType, ct);
+            userId.ToString(CultureInfo.CurrentCulture), bo.Message, skipType, ct);
 
         // 抄送/通知配置是一次性办理上下文（源 finish 结束后 removeVariables），不随实例长期保存
         variableMap.Remove(WorkflowVariables.FlowCopyList);
@@ -389,7 +389,7 @@ public sealed class WarmFlowEngine(
                 Variables = variableMap,
                 Approvers = new Dictionary<long, List<long>>(),
                 ApplyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode,
-                Handler = userId.ToString(),
+                Handler = userId.ToString(CultureInfo.CurrentCulture),
                 Message = bo.Comment,
                 SkipType = WorkflowSkipType.None
             }, ct);
@@ -398,7 +398,7 @@ public sealed class WarmFlowEngine(
 
         var tasks = await runtime.GetTasksAsync(instance.Id, ct);
         await CloseTasksAsync(tasks, WorkflowSkipType.None, WorkflowTaskStatus.Termination,
-            null, userId.ToString(), bo.Comment, variableJson, ct);
+            null, userId.ToString(CultureInfo.CurrentCulture), bo.Comment, variableJson, ct);
         instance.Variable = variableJson;
 
         instance.FlowStatus = WorkflowStatus.Termination;
@@ -430,7 +430,7 @@ public sealed class WarmFlowEngine(
 
         var tasks = await runtime.GetTasksAsync(instance.Id, ct);
         await CloseTasksAsync(tasks, WorkflowSkipType.Reject, WorkflowTaskStatus.Cancel,
-            null, userId.ToString(), bo.Message, instance.Variable, ct);
+            null, userId.ToString(CultureInfo.CurrentCulture), bo.Message, instance.Variable, ct);
 
         instance.FlowStatus = WorkflowStatus.Cancel;
         await runtime.UpdateInstanceAsync(instance, ct);
@@ -464,7 +464,7 @@ public sealed class WarmFlowEngine(
 
         var tasks = await runtime.GetTasksAsync(instance.Id, ct);
         await CloseTasksAsync(tasks, WorkflowSkipType.None, WorkflowTaskStatus.Invalid,
-            null, userId.ToString(), bo.Comment, instance.Variable, ct);
+            null, userId.ToString(CultureInfo.CurrentCulture), bo.Comment, instance.Variable, ct);
 
         instance.FlowStatus = WorkflowStatus.Invalid;
         await runtime.UpdateInstanceAsync(instance, ct);
@@ -1263,7 +1263,7 @@ public sealed class WarmFlowEngine(
 
         var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
         var isSuperAdmin = currentUser.LoginUser?.IsSuperAdmin == true;
-        if (!isSuperAdmin && !string.Equals(his.Approver, userId.ToString(), StringComparison.Ordinal))
+        if (!isSuperAdmin && !string.Equals(his.Approver, userId.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal))
         {
             throw new ServiceException("只有原办理人可以拿回该任务!");
         }
@@ -1300,7 +1300,7 @@ public sealed class WarmFlowEngine(
         // 1) 当前待办全部失效（take_back 留痕；CloseTasks 内部同步取消边界/超时等待行）
         var pending = await runtime.GetTasksAsync(instance.Id, ct);
         await CloseTasksAsync(pending, WorkflowSkipType.None, WorkflowTaskStatus.TakeBack, node,
-            userId.ToString(), message, instance.Variable, ct);
+            userId.ToString(CultureInfo.CurrentCulture), message, instance.Variable, ct);
 
         // 2) 原节点重建待办 + 办理人权限（优先还原原任务办理人，缺失时回退历史办理人）
         var task = NewTask(instance, node, definition);
@@ -1341,7 +1341,7 @@ public sealed class WarmFlowEngine(
         // 4) create 监听器 + 业务状态回写
         var variables = WorkflowVariables.ToMap(instance.Variable);
         await DispatchCreateAsync(definition, instance, [node], [task], variables, applyNodeCode,
-            userId.ToString(), message, WorkflowSkipType.None, ct);
+            userId.ToString(CultureInfo.CurrentCulture), message, WorkflowSkipType.None, ct);
         await NotifyListenersAsync(instance, ct);
         return true;
     }
@@ -1379,7 +1379,7 @@ public sealed class WarmFlowEngine(
             await runtime.AddUsersAsync([new FlowUser
             {
                 Type = WorkflowUserType.Approver,
-                ProcessedBy = assignee.ToString(),
+                ProcessedBy = assignee.ToString(CultureInfo.CurrentCulture),
                 Associated = taskId,
                 CreateBy = operatorId
             }], ct);
@@ -1478,7 +1478,7 @@ public sealed class WarmFlowEngine(
                 {
                     throw new DomainException("该用户已在此任务中，请勿重复操作!");
                 }
-                reduce.Add(userId.ToString());
+                reduce.Add(userId.ToString(CultureInfo.CurrentCulture));
                 break;
             case "add_signer":
                 if (add.Count == 0)
@@ -1514,7 +1514,7 @@ public sealed class WarmFlowEngine(
             NodeType = task.NodeType,
             TargetNodeCode = task.NodeCode,
             TargetNodeName = task.NodeName,
-            Approver = userId.ToString(),
+            Approver = userId.ToString(CultureInfo.CurrentCulture),
             CooperateType = cooperateType,
             Collaborator = string.Join(",", cooperateType == "remove_signer" ? reduce : add),
             SkipType = WorkflowSkipType.None,
@@ -1550,7 +1550,7 @@ public sealed class WarmFlowEngine(
     private async Task<bool> HandleDeputeAsync(FlowTask task, long userId, string? message, CancellationToken ct)
     {
         var users = await runtime.GetUsersAsync([task.Id], ct);
-        var text = userId.ToString();
+        var text = userId.ToString(CultureInfo.CurrentCulture);
         // 同时是审批人（含转办接手人）与受托人时按"审批"处理，避免误走委派回退分支
         if (users.Any(user => user.ProcessedBy == text
                               && user.Type is WorkflowUserType.Approver or WorkflowUserType.Transfer))
@@ -1573,7 +1573,7 @@ public sealed class WarmFlowEngine(
             NodeCode = task.NodeCode,
             NodeName = task.NodeName,
             NodeType = task.NodeType,
-            Approver = userId.ToString(),
+            Approver = userId.ToString(CultureInfo.CurrentCulture),
             CooperateType = "delegate",
             SkipType = WorkflowSkipType.None,
             FlowStatus = WorkflowTaskStatus.Approval,
@@ -1583,11 +1583,11 @@ public sealed class WarmFlowEngine(
             CreateTime = task.CreateTime,
             UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }], ct);
-        await runtime.DeleteUserAsync(task.Id, userId.ToString(), ct);
+        await runtime.DeleteUserAsync(task.Id, userId.ToString(CultureInfo.CurrentCulture), ct);
 
         if (myDepute.CreateBy is { } originalId && originalId > 0)
         {
-            var original = originalId.ToString();
+            var original = originalId.ToString(CultureInfo.CurrentCulture);
             if (!users.Any(user => user.Type == WorkflowUserType.Approver && user.ProcessedBy == original))
             {
                 await runtime.AddUsersAsync([new FlowUser
@@ -1657,7 +1657,7 @@ public sealed class WarmFlowEngine(
             NodeCode = task.NodeCode,
             NodeName = task.NodeName,
             NodeType = task.NodeType,
-            Approver = userId.ToString(),
+            Approver = userId.ToString(CultureInfo.CurrentCulture),
             CooperateType = mode == WorkflowCooperateMode.Countersign ? "countersign" : "vote",
             SkipType = reject ? WorkflowSkipType.Reject : WorkflowSkipType.Pass,
             FlowStatus = reject ? WorkflowTaskStatus.Back : WorkflowTaskStatus.Pass,
@@ -1667,7 +1667,7 @@ public sealed class WarmFlowEngine(
             CreateTime = task.CreateTime,
             UpdateTime = timeProvider.GetUtcNow().UtcDateTime
         }], ct);
-        await runtime.DeleteUserAsync(task.Id, userId.ToString(), ct);
+        await runtime.DeleteUserAsync(task.Id, userId.ToString(CultureInfo.CurrentCulture), ct);
         return true;
     }
 
@@ -1704,7 +1704,7 @@ public sealed class WarmFlowEngine(
     private async Task<bool> IsAssigneeAsync(long taskId, long userId, CancellationToken ct)
     {
         var users = await runtime.GetUsersAsync([taskId], ct);
-        var text = userId.ToString();
+        var text = userId.ToString(CultureInfo.CurrentCulture);
         return users.Any(user => user.ProcessedBy == text);
     }
 
@@ -1718,7 +1718,7 @@ public sealed class WarmFlowEngine(
         }
 
         var users = await runtime.GetUsersAsync(tasks.Select(task => task.Id).ToArray(), ct);
-        var text = userId.ToString();
+        var text = userId.ToString(CultureInfo.CurrentCulture);
         return users.Any(user => user.ProcessedBy == text);
     }
 
@@ -1754,7 +1754,7 @@ public sealed class WarmFlowEngine(
             NodeCode = task.NodeCode,
             NodeName = task.NodeName,
             NodeType = task.NodeType,
-            Approver = currentUser.UserId?.ToString(),
+            Approver = currentUser.UserId?.ToString(CultureInfo.CurrentCulture),
             CooperateType = "none",
             SkipType = WorkflowSkipType.None,
             FlowStatus = WorkflowTaskStatus.Copy,
@@ -1866,7 +1866,7 @@ public sealed class WarmFlowEngine(
         }
 
         var namesMap = await directory.GetUserNamesAsync(users, ct);
-        var names = string.Join('、', users.Select(id => namesMap.GetValueOrDefault(id, id.ToString())));
+        var names = string.Join('、', users.Select(id => namesMap.GetValueOrDefault(id, id.ToString(CultureInfo.CurrentCulture))));
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var copyHis = new FlowHisTask
         {
@@ -1888,7 +1888,7 @@ public sealed class WarmFlowEngine(
         await runtime.AddUsersAsync(users.Select(userId => new FlowUser
         {
             Type = WorkflowUserType.Copy,
-            ProcessedBy = userId.ToString(),
+            ProcessedBy = userId.ToString(CultureInfo.CurrentCulture),
             Associated = copyHis.Id,
             CreateTime = now
         }).ToList(), ct);
@@ -2024,7 +2024,7 @@ public sealed class WarmFlowEngine(
             return;
         }
 
-        var approver = currentUser.UserId?.ToString() ?? string.Empty;
+        var approver = currentUser.UserId?.ToString(CultureInfo.CurrentCulture) ?? string.Empty;
         await CloseTasksAsync(remaining, WorkflowSkipType.None, taskStatus, null, approver, null, null, ct);
     }
 
@@ -2041,7 +2041,7 @@ public sealed class WarmFlowEngine(
     };
 
     private static FlowUser NewUser(long associated, long userId)
-        => new() { Type = WorkflowUserType.Approver, ProcessedBy = userId.ToString(), Associated = associated };
+        => new() { Type = WorkflowUserType.Approver, ProcessedBy = userId.ToString(CultureInfo.CurrentCulture), Associated = associated };
 
     private static string BuildSnapshot(FlowDefinition definition, IReadOnlyList<FlowNode> nodes,
         IReadOnlyList<FlowSkip> skips)

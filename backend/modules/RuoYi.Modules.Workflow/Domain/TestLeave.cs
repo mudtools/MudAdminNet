@@ -1,4 +1,4 @@
-using RuoYi.SharedKernel.Attributes;
+using System.Globalization;
 
 namespace RuoYi.Modules.Workflow.Domain;
 
@@ -74,7 +74,7 @@ public class TestLeave : AuditableEntity, IAggregateRoot
     }
 
     /// <summary>申请编号（源 System.currentTimeMillis()，雪花 id 保证唯一，取时间戳毫秒）</summary>
-    public static string CurrentApplyCode() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+    public static string CurrentApplyCode() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.CurrentCulture);
 
     /// <summary>请假天数 = 日期差 + 1（截止日算一天）</summary>
     public static int CalcLeaveDays(DateTime? startDate, DateTime? endDate)

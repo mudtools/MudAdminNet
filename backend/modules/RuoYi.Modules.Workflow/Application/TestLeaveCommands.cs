@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
@@ -85,7 +87,7 @@ public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repositor
         }
 
         var deleted = await repository.DeleteAsync(ids, cancellationToken);
-        await engine.DeleteByBusinessIdsAsync(ids.Select(id => id.ToString()).ToArray(), cancellationToken);
+        await engine.DeleteByBusinessIdsAsync(ids.Select(id => id.ToString(CultureInfo.CurrentCulture)).ToArray(), cancellationToken);
         return deleted > 0;
     }
 }
@@ -121,7 +123,7 @@ public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repositor
         await engine.StartAsync(new FlowStartBo
         {
             FlowCode = flowCode,
-            BusinessId = leave.Id.ToString(),
+            BusinessId = leave.Id.ToString(CultureInfo.CurrentCulture),
             BusinessCode = leave.ApplyCode,
             BusinessTitle = $"{leave.LeaveType} {leave.LeaveDays}天",
             Variables = new Dictionary<string, object?>

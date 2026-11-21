@@ -85,7 +85,7 @@ public static class WorkflowAssigneeStorage
     };
 
     /// <summary>按类型与主键拼装存储标识</summary>
-    public static string Build(WorkflowAssigneeType type, long id) => Build(type, id.ToString());
+    public static string Build(WorkflowAssigneeType type, long id) => Build(type, id.ToString(CultureInfo.CurrentCulture));
 
     /// <summary>
     /// 表达式结果转用户 id（源 <c>HandlerStrategy.afterEval</c>：List / Object[] / 单值统一转字符串）：

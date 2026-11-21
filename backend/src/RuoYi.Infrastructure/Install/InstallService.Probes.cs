@@ -743,10 +743,10 @@ public sealed partial class InstallService
     {
         using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.SqlServer);
         var version = Convert.ToString(await server.Ado.ExecuteScalarAsync(
-            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))")) ?? string.Empty;
+            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))"), CultureInfo.CurrentCulture) ?? string.Empty;
 
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END")) > 0;
+            $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END"), CultureInfo.CurrentCulture) > 0;
 
         if (!exists && !database.AutoCreate)
         {

@@ -53,7 +53,7 @@ public static class CaptchaCodeGenerator
 
             // 只显示算式与等号，不显示问号：输入框本身即答案位置
             display = $"{a}{op}{b}=";
-            expectedAnswer = answer.ToString();
+            expectedAnswer = answer.ToString(CultureInfo.CurrentCulture);
         }
         else
         {

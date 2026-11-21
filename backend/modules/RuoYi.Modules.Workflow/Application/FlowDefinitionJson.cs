@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -48,8 +49,8 @@ public static class FlowDefinitionJson
                 EventName = node.EventName,
                 AttachedToNodeCode = node.AttachedToNodeCode,
                 Interrupting = node.Interrupting,
-                CreateBy = node.CreateBy?.ToString(),
-                UpdateBy = node.UpdateBy?.ToString()
+                CreateBy = node.CreateBy?.ToString(CultureInfo.CurrentCulture),
+                UpdateBy = node.UpdateBy?.ToString(CultureInfo.CurrentCulture)
             };
 
             if (skipByNow.TryGetValue(node.NodeCode, out var nodeSkips))
@@ -64,8 +65,8 @@ public static class FlowDefinitionJson
                         SkipType = skip.SkipType,
                         SkipCondition = skip.SkipCondition,
                         Coordinate = skip.Coordinate,
-                        CreateBy = skip.CreateBy?.ToString(),
-                        UpdateBy = skip.UpdateBy?.ToString()
+                        CreateBy = skip.CreateBy?.ToString(CultureInfo.CurrentCulture),
+                        UpdateBy = skip.UpdateBy?.ToString(CultureInfo.CurrentCulture)
                     });
                 }
             }
@@ -87,8 +88,8 @@ public static class FlowDefinitionJson
             ListenerType = definition.ListenerType,
             ListenerPath = definition.ListenerPath,
             Ext = definition.Ext,
-            CreateBy = definition.CreateBy?.ToString(),
-            UpdateBy = definition.UpdateBy?.ToString(),
+            CreateBy = definition.CreateBy?.ToString(CultureInfo.CurrentCulture),
+            UpdateBy = definition.UpdateBy?.ToString(CultureInfo.CurrentCulture),
             NodeList = nodeList
         };
     }

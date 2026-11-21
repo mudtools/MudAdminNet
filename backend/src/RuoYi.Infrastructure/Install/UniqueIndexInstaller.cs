@@ -1,4 +1,4 @@
-using FreeSql;
+using System.Globalization;
 
 using Microsoft.Extensions.Logging;
 
@@ -36,7 +36,7 @@ internal static class UniqueIndexInstaller
                     var exists = Convert.ToInt32(await fsql.Ado.ExecuteScalarAsync(@"
 SELECT COUNT(1) FROM information_schema.statistics
 WHERE table_schema = DATABASE() AND table_name = @table AND index_name = @name",
-                        new { table, name }, ct));
+                        new { table, name }, ct), CultureInfo.CurrentCulture);
                     if (exists == 0)
                     {
                         await fsql.Ado.ExecuteNonQueryAsync(

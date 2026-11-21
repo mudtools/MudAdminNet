@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 
@@ -85,7 +87,7 @@ public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitM
         IClientInfo clientInfo)
     {
         var ip = ResolveClientIp(context, clientInfo);
-        var userId = currentUser.UserId?.ToString();
+        var userId = currentUser.UserId?.ToString(CultureInfo.CurrentCulture);
         return partition switch
         {
             RateLimitPartition.Ip => ip,

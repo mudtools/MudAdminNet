@@ -1,4 +1,5 @@
-using FreeSql;
+using System.Globalization;
+
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
@@ -16,7 +17,7 @@ public sealed class SysDeptReader(IFreeSql fsql) : ISysDeptReader
 
     public async Task<long> CountNormalDescendantsAsync(long deptId, CancellationToken ct = default)
     {
-        var token = deptId.ToString();
+        var token = deptId.ToString(CultureInfo.CurrentCulture);
         var rows = await Select()
             .Where(a => a.Status == "0" && a.Ancestors!.Contains(token))
             .ToListAsync(a => a.Ancestors, ct);

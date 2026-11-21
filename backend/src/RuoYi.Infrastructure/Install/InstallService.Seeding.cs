@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -5,7 +6,6 @@ using Microsoft.Extensions.Logging;
 
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
-using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Infrastructure.Install;
 
@@ -159,7 +159,7 @@ public sealed partial class InstallService
                 ConfigId = 1761700000000000005L,
                 ConfigName = "安装完成时间",
                 ConfigKey = InstallSeedData.InstallTimeKey,
-                ConfigValue = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
+                ConfigValue = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture),
                 ConfigType = SystemConstants.Yes,
                 Remark = "系统安装完成后写入，用于识别数据库是否已完成安装",
                 CreateDept = InstallSeedData.RootDeptId,
@@ -531,12 +531,12 @@ public sealed partial class InstallService
             product = "RuoYi.Net",
             version = state?.Version ?? _options.Version,
             seedVersion = InstallSeedData.SeedVersion,
-            generatedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss zzz"),
+            generatedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.CurrentCulture),
             status = state?.Status ?? InstallStatuses.NotInstalled,
             mode = Mode,
             configWritable = IsConfigWritable,
-            startedAt = state?.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz"),
-            completedAt = state?.CompletedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz"),
+            startedAt = state?.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.CurrentCulture),
+            completedAt = state?.CompletedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.CurrentCulture),
             adminUserName = state?.AdminUserName,
             requiresRestart = state?.RequiresRestart ?? false,
             seedModules = state?.SeedModules.Select(module => new

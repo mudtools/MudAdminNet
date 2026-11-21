@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.Extensions.Caching.Hybrid;
 
 using RuoYi.Api.Contracts.Caching;
@@ -41,7 +43,7 @@ public class DataScopeService(IFreeSql fsql, HybridCache hybrid, ICacheStore cac
                     continue;
                 }
                 var ancestors = dept.Ancestors?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [];
-                if (ancestors.Contains(deptId.ToString()))
+                if (ancestors.Contains(deptId.ToString(CultureInfo.CurrentCulture)))
                 {
                     result.Add(dept.DeptId);
                 }

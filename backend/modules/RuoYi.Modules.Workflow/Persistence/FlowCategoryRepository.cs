@@ -1,4 +1,5 @@
-using RuoYi.Infrastructure.Persistence;
+using System.Globalization;
+
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 
@@ -12,7 +13,7 @@ namespace RuoYi.Modules.Workflow.Persistence;
 /// </summary>
 public sealed class FlowCategoryRepository(IFreeSql fsql) : IFlowCategoryRepository
 {
-    
+
     public async Task<FlowCategory?> GetAsync(long categoryId, CancellationToken ct = default)
         => await fsql.Select<FlowCategory>().Where(a => a.CategoryId == categoryId).FirstAsync(ct);
 
@@ -31,7 +32,7 @@ public sealed class FlowCategoryRepository(IFreeSql fsql) : IFlowCategoryReposit
     public async Task<IReadOnlyList<FlowCategory>> GetDescendantsAsync(long categoryId, CancellationToken ct = default)
     {
         // 源端 find_in_set(categoryId, ancestors)：先按 LIKE 粗筛，再按祖级列表精确匹配
-        var token = categoryId.ToString();
+        var token = categoryId.ToString(CultureInfo.CurrentCulture);
         var candidates = await ScopedSelect().Where(a => a.Ancestors!.Contains(token)).ToListAsync(ct);
         return candidates.Where(a => FlowCategory.ParseAncestors(a.Ancestors).Contains(categoryId)).ToList();
     }
@@ -52,7 +53,7 @@ public sealed class FlowCategoryRepository(IFreeSql fsql) : IFlowCategoryReposit
 
     public async Task<bool> ExistsDefinitionAsync(long categoryId, CancellationToken ct = default)
     {
-        var category = categoryId.ToString();
+        var category = categoryId.ToString(CultureInfo.CurrentCulture);
         return await fsql.Select<FlowDefinition>().Where(a => a.Category == category).AnyAsync(ct);
     }
 
