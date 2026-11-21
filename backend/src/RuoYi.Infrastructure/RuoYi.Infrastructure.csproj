@@ -122,6 +122,9 @@
   <!-- 调度：Quartz（AdoJobStore 集群依赖 MySqlConnector，由 FreeSql.Provider.MySql 传递） -->
   <ItemGroup>
     <PackageReference Include="Quartz" />
+    <!-- 安装向导初始化 AdoJobStore 表：db/quartz 是唯一 DDL 来源，构建时嵌入程序集随发布包分发 -->
+    <EmbeddedResource Include="..\..\..\db\quartz\*.sql"
+                      LogicalName="RuoYi.Infrastructure.Install.Quartz.%(Filename)%(Extension)" />
     <!-- UseSqlite 方言驱动（SQLiteDelegate / Microsoft.Data.Sqlite）：本地开发/测试 AdoStore 免装数据库 -->
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
