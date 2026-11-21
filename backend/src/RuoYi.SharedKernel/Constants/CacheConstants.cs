@@ -42,6 +42,9 @@ public static class CacheConstants
     /// <summary>部门子树缓存全局版本号（部门写命令成功后递增，版本变更即整体失效）</summary>
     public const string DeptScopeVersionKey = "datascope:dept:ver";
 
+    /// <summary>AI 会话快照缓存键前缀（key = ai:session:{userId}:{sessionId}，按用户分区防跨用户读写）</summary>
+    public const string AiSessionKeyPrefix = "ai:session:";
+
     /// <summary>字段翻译缓存键前缀（key = trans:{typeKey}:{id}，正/负缓存均由 TTL 过期）</summary>
     public const string TranslationKeyPrefix = "trans:";
 

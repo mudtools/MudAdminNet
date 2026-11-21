@@ -19,12 +19,16 @@ const emit = defineEmits<{
 
 interface SearchParams {
   jobName?: string;
+  jobGroup?: string;
+  executorName?: string;
   status?: string;
   startTime?: [Dayjs, Dayjs];
 }
 
 const model = ref<SearchParams>({
   jobName: undefined,
+  jobGroup: undefined,
+  executorName: undefined,
   status: undefined,
   startTime: undefined,
 });
@@ -57,6 +61,10 @@ async function handleReset() {
 
 defineExpose({
   getValues,
+  /** 外部带入任务名筛选（调度中心「任务」或「概览-失败 Top5」跳转） */
+  setJobName: (value?: string) => {
+    model.value.jobName = value;
+  },
   resetFields: () => formInstance.value?.resetFields(),
 });
 </script>
@@ -73,6 +81,20 @@ defineExpose({
         <template v-if="!searchCollapsed">
           <FormItem label="任务名称" name="jobName">
             <FormInput v-model:value="model.jobName" allow-clear />
+          </FormItem>
+          <FormItem label="任务分组" name="jobGroup">
+            <FormInput
+              v-model:value="model.jobGroup"
+              allow-clear
+              placeholder="精确匹配"
+            />
+          </FormItem>
+          <FormItem label="执行器" name="executorName">
+            <FormInput
+              v-model:value="model.executorName"
+              allow-clear
+              placeholder="精确匹配"
+            />
           </FormItem>
           <FormItem label="执行状态" name="status">
             <FormSelect

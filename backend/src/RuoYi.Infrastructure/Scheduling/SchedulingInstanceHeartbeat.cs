@@ -19,17 +19,18 @@ public sealed partial class SchedulingInstanceHeartbeat(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var instanceId = options.Value.InstanceId;
+        var role = options.Value.ManageOnly ? "api" : "worker";
         var interval = TimeSpan.FromSeconds(Math.Max(10, options.Value.InstanceHeartbeatSeconds));
 
         try
         {
-            await registry.RegisterAsync(instanceId, stoppingToken);
+            await registry.RegisterAsync(instanceId, role, stoppingToken);
             Log.LogInformation1(logger, instanceId, interval.TotalSeconds);
 
             using var timer = new PeriodicTimer(interval);
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                await registry.RegisterAsync(instanceId, stoppingToken);
+                await registry.RegisterAsync(instanceId, role, stoppingToken);
             }
         }
         catch (OperationCanceledException)

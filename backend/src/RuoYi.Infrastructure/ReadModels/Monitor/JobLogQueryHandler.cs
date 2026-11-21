@@ -20,6 +20,8 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
     {
         var select = db.Orm.Select<SysJobLog>()
             .WhereIf(!string.IsNullOrEmpty(query.JobName), a => a.JobName!.Contains(query.JobName!))
+            .WhereIf(!string.IsNullOrEmpty(query.JobGroup), a => a.JobGroup == query.JobGroup)
+            .WhereIf(!string.IsNullOrEmpty(query.ExecutorName), a => a.ExecutorName == query.ExecutorName)
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
             .WhereIf(query.BeginTime.HasValue, a => a.StartTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.StartTime < query.EndTime);

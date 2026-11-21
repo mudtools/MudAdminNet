@@ -19,7 +19,7 @@ UPDATE sys_menu SET icon = 'fluent:form-new-24-regular' WHERE menu_id = 17614000
 UPDATE sys_menu SET icon = 'tabler:code' WHERE menu_id = 1761400000000000115;
 UPDATE sys_menu SET icon = 'devicon:spring-wordmark' WHERE menu_id = 1761400000000000117;
 UPDATE sys_menu SET icon = 'solar:folder-with-files-outline' WHERE menu_id = 1761400000000000118;
-UPDATE sys_menu SET icon = 'svg:snail-job' WHERE menu_id = 1761400000000000120;
+UPDATE sys_menu SET icon = 'lucide:clock' WHERE menu_id = 1761400000000018000;
 UPDATE sys_menu SET icon = 'solar:monitor-smartphone-outline' WHERE menu_id = 1761400000000000123;
 UPDATE sys_menu SET icon = 'arcticons:one-hand-operation' WHERE menu_id = 1761400000000000500;
 UPDATE sys_menu SET icon = 'streamline:interface-login-dial-pad-finger-password-dial-pad-dot-finger' WHERE menu_id = 1761400000000000501;
@@ -44,7 +44,7 @@ UPDATE sys_menu SET icon = 'fluent-mdl2:leave-user' WHERE menu_id = 176140000000
 UPDATE sys_menu SET icon = 'fluent:form-24-regular' WHERE menu_id = 1761400000000011628;
 UPDATE sys_menu SET icon = 'material-symbols:regular-expression-rounded' WHERE menu_id = 1761400000000011801;
 UPDATE sys_menu SET icon = 'arcticons:openai-chatgpt' WHERE menu_id = 1761400000000000008;
-UPDATE sys_menu SET icon = 'svg:snail-job' WHERE menu_id = 1761400000000000121;
+UPDATE sys_menu SET icon = 'lucide:bot' WHERE menu_id = 1761400000000000004;
 /* 从本地迁移菜单管理的跳转菜单 */
 UPDATE sys_menu SET icon = 'tabler:code' WHERE menu_id = 1761400000000000116;
 UPDATE sys_menu SET icon = 'eos-icons:role-binding-outlined' WHERE menu_id = 1761400000000000130;

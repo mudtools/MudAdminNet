@@ -324,6 +324,9 @@ public static partial class EntityMappings
 
             a.Index("idx_sys_job_log_job_name", "job_name");
             a.Index("idx_sys_job_log_start_time", "start_time");
+            // 调度中心执行历史的两个筛选维度（分组/执行器 + 时间）
+            a.Index("idx_sys_job_log_group_time", "job_group,start_time");
+            a.Index("idx_sys_job_log_executor_time", "executor_name,start_time");
         });
 
         // ── 客户端 ───────────────────────────────────────────

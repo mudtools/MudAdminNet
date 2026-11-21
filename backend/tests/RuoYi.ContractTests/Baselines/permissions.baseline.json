@@ -1,5 +1,17 @@
 {
   "actions": {
+    "AiChatController.Chat": [
+      "ai:chat:use"
+    ],
+    "AiChatController.ChatStream": [
+      "ai:chat:use"
+    ],
+    "AiChatController.Config": [
+      "ai:chat:use"
+    ],
+    "AiChatController.DeleteSession": [
+      "ai:chat:use"
+    ],
     "AuthController.Binding": [
       "<anonymous>"
     ],
@@ -339,13 +351,25 @@
     "InstallController.VerifyToken": [
       "<anonymous>"
     ],
+    "JobController.Instances": [
+      "monitor:job:list"
+    ],
     "JobController.List": [
+      "monitor:job:list"
+    ],
+    "JobController.Overview": [
       "monitor:job:list"
     ],
     "JobController.Pause": [
       "monitor:job:pause"
     ],
+    "JobController.PauseJob": [
+      "monitor:job:pause"
+    ],
     "JobController.Resume": [
+      "monitor:job:resume"
+    ],
+    "JobController.ResumeJob": [
       "monitor:job:resume"
     ],
     "JobController.Trigger": [
@@ -371,15 +395,6 @@
     ],
     "ResourceCodeController.SmsCode": [
       "<anonymous>"
-    ],
-    "SnailAiController.Chat": [
-      "<authenticated>"
-    ],
-    "SnailAiController.ChatStream": [
-      "<authenticated>"
-    ],
-    "SnailAiController.Config": [
-      "<authenticated>"
     ],
     "SseController.Connect": [
       "<authenticated>"
@@ -848,6 +863,7 @@
     ]
   },
   "codes": [
+    "ai:chat:use",
     "monitor:cache:list",
     "monitor:cache:remove",
     "monitor:job:list",

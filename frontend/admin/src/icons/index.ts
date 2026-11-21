@@ -10,7 +10,6 @@ export {
   SvgMaxKeyIcon,
   SvgMessageUrl,
   SvgQQIcon,
-  SvgSnailJobIcon,
   SvgTopiamIcon,
   SvgWechatIcon,
 } from './svg';

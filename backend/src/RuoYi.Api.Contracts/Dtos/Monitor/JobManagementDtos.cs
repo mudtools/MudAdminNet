@@ -1,6 +1,11 @@
 namespace RuoYi.Api.Contracts.Dtos.Monitor;
 
 /// <summary>调度任务信息（Quartz 管理 API 响应体，/monitor/job/list）</summary>
+/// <param name="Name">执行器名（Quartz JobKey.Name）</param>
+/// <param name="Group">任务分组（Quartz JobKey.Group）</param>
+/// <param name="Executor">执行器标识（与 Name 一致，保留源端口径）</param>
+/// <param name="TriggerType">cron / interval / manual</param>
+/// <param name="Manageable">管理面是否可写（AdoJobStore 共享才为 true）</param>
 public sealed record JobInfoVo(
     string Name,
     string Group,
@@ -8,13 +13,50 @@ public sealed record JobInfoVo(
     string? Description,
     int MaxRetryTimes,
     int RetryInterval,
-    bool Scheduled);
+    bool Scheduled,
+    string TriggerType,
+    string? Cron,
+    int? IntervalSeconds,
+    DateTimeOffset? NextFireTime,
+    bool Paused,
+    bool Manageable);
 
 /// <summary>触发任务请求体（对齐源端任务参数 jobParams/jobArgs.wfContext）</summary>
 public sealed record TriggerJobRequest(string? Name, string? JobParams, string? WfContext);
 
 /// <summary>暂停/恢复分组请求体（默认 ruoyi 组）</summary>
 public sealed record JobGroupRequest(string Group = "ruoyi");
+
+/// <summary>调度实例（运维页「实例」Tab；Current 标记当前宿主）</summary>
+public sealed record JobInstanceVo(
+    string InstanceId,
+    string Role,
+    DateTimeOffset? LastHeartbeatAt,
+    bool Online,
+    bool Current);
+
+/// <summary>调度概览（运维页「概览」Tab；窗口由 hours 指定）</summary>
+public sealed record JobOverviewVo(
+    int Hours,
+    int Executions,
+    int Success,
+    int Failed,
+    double SuccessRate,
+    long AverageCostMs,
+    int OnlineInstances,
+    IReadOnlyList<JobFailureTopVo> FailureTop,
+    IReadOnlyList<JobUpcomingVo> Upcoming);
+
+/// <summary>失败 Top N（按任务+分组聚合）</summary>
+public sealed record JobFailureTopVo(string JobName, string JobGroup, int Failures, DateTimeOffset? LastFailureAt);
+
+/// <summary>即将触发 Top N（来自 Quartz NextFireTimeUtc）</summary>
+public sealed record JobUpcomingVo(
+    string JobName,
+    string JobGroup,
+    DateTimeOffset NextFireTime,
+    string? Cron,
+    int? IntervalSeconds);
 
 /// <summary>调度执行日志视图对象（sys_job_log；RuoYiJob 执行终态）</summary>
 public sealed record SysJobLogVo(
@@ -30,11 +72,17 @@ public sealed record SysJobLogVo(
     DateTime? StopTime,
     long CostTime);
 
-/// <summary>调度执行日志查询对象（jobName 模糊、status 等值；时间区间走 params[beginTime/endTime]）</summary>
+/// <summary>调度执行日志查询对象（jobName 模糊、jobGroup/executorName 等值、status 等值；时间区间走 params[beginTime/endTime]）</summary>
 public class SysJobLogBo
 {
     /// <summary>任务名（模糊）</summary>
     public string? JobName { get; set; }
+
+    /// <summary>任务分组（等值）</summary>
+    public string? JobGroup { get; set; }
+
+    /// <summary>执行器名（等值）</summary>
+    public string? ExecutorName { get; set; }
 
     /// <summary>执行状态（0成功 1失败）</summary>
     public string? Status { get; set; }

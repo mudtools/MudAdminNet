@@ -1,3 +1,4 @@
+export { type AiChatBubble, useAiChat } from './use-ai-chat';
 export { useAntdvNextTokens } from './use-antdv-next-tokens';
 export { useAppConfig } from './use-app-config';
 export { useContentMaximize } from './use-content-maximize';

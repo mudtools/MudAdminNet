@@ -38,7 +38,7 @@ public class SchedulingSmokeTests
         Assert.NotNull(registry.Resolve("testMapReduceAnnotation1"));
 
         // 引导服务把未配置的执行器注册为 durable job，管理端口可枚举
-        var jobs = await jobScheduler.GetRegisteredJobsAsync();
+        var jobs = await jobScheduler.GetJobsAsync();
         Assert.Contains(jobs, j => j.Name == "testJobExecutor");
         Assert.Contains(jobs, j => j.Name == "testBroadcastJob");
 
@@ -66,7 +66,7 @@ public class SchedulingSmokeTests
         await host.StartAsync();
 
         var jobScheduler = host.Services.GetRequiredService<IJobScheduler>();
-        var jobs = await jobScheduler.GetRegisteredJobsAsync();
+        var jobs = await jobScheduler.GetJobsAsync();
 
         // 管理端模式仍注册 durable 执行器（供 TriggerJob/Pause/Resume 操作），只是不建触发器
         Assert.Equal(11, jobs.Count);

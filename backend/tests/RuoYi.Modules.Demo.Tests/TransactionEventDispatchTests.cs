@@ -5,6 +5,8 @@ using Mediator;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using NSubstitute;
+
 using RuoYi.Application;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
@@ -57,6 +59,9 @@ public sealed class TransactionEventDispatchTests : IDisposable
             o.NotificationPublisherType = typeof(IdempotentNotificationPublisher);
         });
         services.AddRuoYiInfrastructure(configuration, [DemoModule.Assembly]);
+        // 调度中心读模型依赖两个调度端口；本用例不涉及调度，用替身保持"纯 Mediator + FreeSql"的装配面
+        services.AddSingleton(Substitute.For<RuoYi.Api.Contracts.Scheduling.IJobScheduler>());
+        services.AddSingleton(Substitute.For<RuoYi.Api.Contracts.Scheduling.IInstanceRegistry>());
         services.AddRuoYiDemoModule();
 
         _provider = services.BuildServiceProvider(new ServiceProviderOptions

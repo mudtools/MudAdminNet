@@ -27,6 +27,7 @@ public static class CacheCatalog
         new("rate_limit", "限流", CacheConstants.RateLimitKey + "*"),
         new("pwd_err_cnt", "密码错误次数", CacheConstants.PwdErrCntKey + "*"),
         new("trans", "翻译缓存", CacheConstants.TranslationKeyPrefix + "*"),
+        new("ai_session", "AI 会话", CacheConstants.AiSessionKeyPrefix + "*"),
     ];
 
     /// <summary>按名称查描述（大小写不敏感）</summary>

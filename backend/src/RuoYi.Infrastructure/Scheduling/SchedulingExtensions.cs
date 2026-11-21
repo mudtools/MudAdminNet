@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Reflection;
 
+using Microsoft.Extensions.Options;
+
 using Quartz;
 
 using RuoYi.Api.Contracts.Scheduling;
@@ -43,16 +45,17 @@ public static class SchedulingExtensions
 
         // 3) 自研语义组件
         // 实例注册表：静态分片的实例全集来源。Redis = 多实例心跳（生产）；Single = 单机固定自身。
-        // 管理端（ManageOnly）不参与分片，故不注册心跳，避免与执行端抢占同一 instanceId。
-        if (!options.ManageOnly
-            && string.Equals(options.InstanceRegistry, "Redis", StringComparison.OrdinalIgnoreCase))
+        // 两宿主都注册（含 ManageOnly 的管理端）：运维页需要看到 Api 与 Worker 两侧存活与角色，
+        // 只让执行端注册会导致管理页永远看不到自己、也无法判断执行端是否失联（docs v2.0 §D3）。
+        if (string.Equals(options.InstanceRegistry, "Redis", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IInstanceRegistry, RedisInstanceRegistry>();
             services.AddHostedService<SchedulingInstanceHeartbeat>();
         }
         else
         {
-            services.AddSingleton<IInstanceRegistry>(_ => new SingleInstanceRegistry(options.InstanceId));
+            var role = options.ManageOnly ? "api" : "worker";
+            services.AddSingleton<IInstanceRegistry>(_ => new SingleInstanceRegistry(options.InstanceId, role));
         }
         services.AddSingleton<IJobRetryPolicy, ExponentialBackoffJobRetryPolicy>();
         services.AddSingleton<IMapReduceExecutor, InProcessMapReduceExecutor>();
@@ -147,16 +150,26 @@ public static class SchedulingExtensions
     }
 }
 
-/// <summary>基于 Quartz IScheduler 的调度管理实现（触发器/暂停/恢复/枚举）</summary>
-public sealed class QuartzJobScheduler(ISchedulerFactory schedulerFactory, IJobExecutorRegistry registry)
-    : IJobScheduler
+/// <summary>
+/// 基于 Quartz IScheduler 的调度管理实现（触发器/暂停/恢复/枚举）。
+/// 身份约定（docs v2.0 §D1）：JobKey.Name = 执行器名，Group = 配置分组；
+/// 手动触发与列表按执行器名寻址，另对旧注册语义（JobKey.Name=配置名）做 JobDataMap 兜底扫描。
+/// </summary>
+public sealed class QuartzJobScheduler(
+    ISchedulerFactory schedulerFactory,
+    IJobExecutorRegistry registry,
+    IOptions<SchedulingOptions> options) : IJobScheduler
 {
+    /// <summary>管理面可写：共享 AdoJobStore，或本宿主就是执行端（RAM 模式下单机自洽）</summary>
+    public bool Manageable => options.Value.UseAdoStore || !options.Value.ManageOnly;
+
     public async Task TriggerAsync(string executorName, string? jobParams = null, string? wfContext = null,
         CancellationToken ct = default)
     {
         var descriptor = registry.Resolve(executorName)
                           ?? throw new KeyNotFoundException($"执行器不存在：{executorName}");
         var scheduler = await schedulerFactory.GetScheduler(ct);
+        var jobKey = await ResolveJobKeyAsync(scheduler, descriptor, ct);
         var data = new JobDataMap
         {
             [RuoYiJob.ExecutorNameKey] = descriptor.Name,
@@ -165,7 +178,7 @@ public sealed class QuartzJobScheduler(ISchedulerFactory schedulerFactory, IJobE
             [RuoYiJob.MaxRetryTimesKey] = descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture),
             [RuoYiJob.RetryIntervalKey] = descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture)
         };
-        await scheduler.TriggerJob(new JobKey(descriptor.Name, descriptor.Group), data, ct);
+        await scheduler.TriggerJob(jobKey, data, ct);
     }
 
     public async Task PauseAsync(string group = "ruoyi", CancellationToken ct = default)
@@ -180,10 +193,98 @@ public sealed class QuartzJobScheduler(ISchedulerFactory schedulerFactory, IJobE
         await scheduler.ResumeJobGroups(GroupMatcher<JobKey>.GroupEquals(group), ct);
     }
 
-    public async Task<IReadOnlyList<(string Name, string Group)>> GetRegisteredJobsAsync(CancellationToken ct = default)
+    public async Task PauseJobAsync(string name, string group, CancellationToken ct = default)
+    {
+        var scheduler = await schedulerFactory.GetScheduler(ct);
+        await scheduler.PauseJob(new JobKey(name, group), ct);
+    }
+
+    public async Task ResumeJobAsync(string name, string group, CancellationToken ct = default)
+    {
+        var scheduler = await schedulerFactory.GetScheduler(ct);
+        await scheduler.ResumeJob(new JobKey(name, group), ct);
+    }
+
+    public async Task<IReadOnlyList<JobScheduleItem>> GetJobsAsync(CancellationToken ct = default)
     {
         var scheduler = await schedulerFactory.GetScheduler(ct);
         var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
-        return keys.Select(k => (k.Name, k.Group)).ToList();
+        var items = new List<JobScheduleItem>(keys.Count);
+
+        foreach (var key in keys)
+        {
+            var detail = await scheduler.GetJobDetail(key, ct);
+            if (detail is null)
+            {
+                continue;
+            }
+
+            var executorName = detail.JobDataMap.GetString(RuoYiJob.ExecutorNameKey) ?? key.Name;
+            var triggers = await scheduler.GetTriggersOfJob(key, ct);
+
+            string triggerType = "manual";
+            string? cron = null;
+            int? intervalSeconds = null;
+            DateTimeOffset? nextFireTime = null;
+            var paused = triggers.Count > 0;
+
+            foreach (var trigger in triggers)
+            {
+                if (trigger is ICronTrigger { CronExpressionString: { } expression })
+                {
+                    triggerType = "cron";
+                    cron = expression;
+                }
+                else if (trigger is ISimpleTrigger simple && !string.Equals(triggerType, "cron", StringComparison.Ordinal))
+                {
+                    triggerType = "interval";
+                    intervalSeconds = (int)Math.Round(simple.RepeatInterval.TotalSeconds);
+                }
+                else
+                {
+                    // 其它触发器（日历/日间）按固定间隔口径展示
+                    triggerType = string.Equals(triggerType, "manual", StringComparison.Ordinal) ? "interval" : triggerType;
+                }
+
+                if (trigger.NextFireTimeUtc is { } fireTime && (nextFireTime is null || fireTime < nextFireTime))
+                {
+                    nextFireTime = fireTime;
+                }
+
+                if (await scheduler.GetTriggerState(trigger.Key, ct) != TriggerState.Paused)
+                {
+                    paused = false;
+                }
+            }
+
+            items.Add(new JobScheduleItem(key.Name, key.Group, executorName, detail.Description,
+                triggerType, cron, intervalSeconds, nextFireTime, paused));
+        }
+
+        return items;
+    }
+
+    /// <summary>按执行器名解析 JobKey：优先同名，其次扫描 JobDataMap.executorName（兼容配置名≠执行器名的旧注册）</summary>
+    private async Task<JobKey> ResolveJobKeyAsync(IScheduler scheduler, JobExecutorDescriptor descriptor, CancellationToken ct)
+    {
+        var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
+        var byName = keys.FirstOrDefault(k => string.Equals(k.Name, descriptor.Name, StringComparison.OrdinalIgnoreCase));
+        if (byName is not null)
+        {
+            return byName;
+        }
+
+        foreach (var key in keys)
+        {
+            var detail = await scheduler.GetJobDetail(key, ct);
+            if (detail is not null
+                && string.Equals(detail.JobDataMap.GetString(RuoYiJob.ExecutorNameKey), descriptor.Name,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return key;
+            }
+        }
+
+        throw new KeyNotFoundException($"执行器 {descriptor.Name} 尚未注册到调度器");
     }
 }

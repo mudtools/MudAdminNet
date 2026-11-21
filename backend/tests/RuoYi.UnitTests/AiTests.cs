@@ -24,6 +24,9 @@ namespace RuoYi.UnitTests;
 /// </summary>
 public class AiTests
 {
+    /// <summary>测试登录用户 ID（会话键按用户分区：ai:session:{userId}:{sessionId}）</summary>
+    private const long TestUserId = 7;
+
     private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     {
         public T CurrentValue { get; } = value;
@@ -185,6 +188,7 @@ public class AiTests
         bool specialistRouting = false, string systemPrompt = "你是若依助手",
         params AIFunction[] functions)
         => new(new StubProvider(chat), functions, new EmptyMcpToolSource(), cache,
+            new StubCurrentUser(new LoginUser { UserId = TestUserId }),
             new FakeOptionsMonitor<AiOptions>(new AiOptions
             {
                 Enabled = enabled,
@@ -240,9 +244,9 @@ public class AiTests
         var client = Client(chat, cache);
 
         var first = await client.ChatAsync(Request(null, "第一句"));
-        Assert.True(cache.Values.ContainsKey(MafAiChatClient.SessionKeyPrefix + first.SessionId));
+        Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, first.SessionId)));
 
-        var cached = (string)cache.Values[MafAiChatClient.SessionKeyPrefix + first.SessionId]!;
+        var cached = (string)cache.Values[AiSessionKeys.Key(TestUserId, first.SessionId)]!;
         Assert.Contains("第一句", cached);
 
         await client.ChatAsync(Request(first.SessionId, "第二句"));
@@ -258,7 +262,7 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var cache = new FakeCacheStore();
-        cache.Values[MafAiChatClient.SessionKeyPrefix + "broken"] = "{not-json";
+        cache.Values[AiSessionKeys.Key(TestUserId, "broken")] = "{not-json";
 
         var reply = await Client(chat, cache).ChatAsync(Request("broken", "你好"));
 
@@ -283,8 +287,8 @@ public class AiTests
         var last = chunks[^1];
         Assert.True(last.Done);
         Assert.Equal(32, last.SessionId.Length);
-        Assert.True(cache.Values.ContainsKey(MafAiChatClient.SessionKeyPrefix + last.SessionId));
-        Assert.Contains("你好", (string)cache.Values[MafAiChatClient.SessionKeyPrefix + last.SessionId]!);
+        Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, last.SessionId)));
+        Assert.Contains("你好", (string)cache.Values[AiSessionKeys.Key(TestUserId, last.SessionId)]!);
     }
 
     [Fact]

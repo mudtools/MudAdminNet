@@ -59,10 +59,10 @@ public sealed class SchedulingOptions
 /// <summary>单个任务的调度注册描述（对应源端 sj_job 一条记录）</summary>
 public sealed class JobScheduleOptions
 {
-    /// <summary>任务名（JobKey.Name，也用于管理 API）</summary>
+    /// <summary>显示别名（写入 JobDataMap.displayName，不参与 JobKey/管理 API 寻址）</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>执行器名（对应源端 @JobExecutor(name)，映射 JobExecutorRegistry 中的类型）</summary>
+    /// <summary>执行器名（对应源端 @JobExecutor(name)）：同时作为 Quartz JobKey.Name，管理 API 按它触发/暂停</summary>
     public string Type { get; set; } = "";
 
     /// <summary>Cron 表达式（trigger_type=1；与 IntervalSeconds 二选一，优先 Cron）</summary>

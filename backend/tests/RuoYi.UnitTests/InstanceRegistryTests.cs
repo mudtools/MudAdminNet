@@ -118,7 +118,7 @@ public class InstanceRegistryTests
     public async Task 注册应写心跳与实例集合()
     {
         var cache = new FakeCacheStore();
-        await Registry(cache).RegisterAsync("node-1");
+        await Registry(cache).RegisterAsync("node-1", "worker");
 
         Assert.True(cache.Values.ContainsKey(RedisInstanceRegistry.HeartbeatKeyPrefix + "node-1"));
         Assert.Contains("node-1", cache.Sets[RedisInstanceRegistry.InstancesKey]);
@@ -129,7 +129,7 @@ public class InstanceRegistryTests
     {
         var cache = new FakeCacheStore();
         var registry = Registry(cache);
-        await registry.RegisterAsync("node-1");
+        await registry.RegisterAsync("node-1", "worker");
         // 手工加入只有集合成员、没有心跳的"已下线"实例
         await cache.SetAddAsync(RedisInstanceRegistry.InstancesKey, "node-dead");
 
@@ -144,7 +144,7 @@ public class InstanceRegistryTests
     {
         var cache = new FakeCacheStore();
         var registry = Registry(cache);
-        await registry.RegisterAsync("node-1");
+        await registry.RegisterAsync("node-1", "worker");
 
         await registry.UnregisterAsync("node-1");
 
@@ -159,7 +159,7 @@ public class InstanceRegistryTests
         var registry = Registry(cache);
         foreach (var id in new[] { "node-c", "node-a", "node-b" })
         {
-            await registry.RegisterAsync(id);
+            await registry.RegisterAsync(id, "worker");
         }
 
         var active = await registry.GetActiveInstancesAsync();
@@ -173,10 +173,33 @@ public class InstanceRegistryTests
         var cache = new FakeCacheStore();
         var registry = Registry(cache);
 
-        await registry.RegisterAsync(" ");
+        await registry.RegisterAsync(" ", "worker");
         await registry.UnregisterAsync("");
 
         Assert.Empty(cache.Values);
         Assert.Empty(cache.Sets);
+    }
+
+    [Fact]
+    public async Task 实例明细应包含角色心跳与失联标记()
+    {
+        var cache = new FakeCacheStore();
+        var registry = Registry(cache);
+        await registry.RegisterAsync("node-worker", "worker");
+        await cache.SetAddAsync(RedisInstanceRegistry.InstancesKey, "node-dead");
+
+        var instances = await registry.GetInstancesAsync();
+
+        var worker = instances.Single(item => item.InstanceId == "node-worker");
+        Assert.Equal("worker", worker.Role);
+        Assert.True(worker.Online);
+        Assert.NotNull(worker.LastHeartbeatAt);
+
+        var dead = instances.Single(item => item.InstanceId == "node-dead");
+        Assert.False(dead.Online);
+        Assert.Equal(RedisInstanceRegistry.UnknownRole, dead.Role);
+        Assert.Null(dead.LastHeartbeatAt);
+        // 明细路径不做惰性清理：失联成员保留以便排障
+        Assert.Contains("node-dead", cache.Sets[RedisInstanceRegistry.InstancesKey]);
     }
 }

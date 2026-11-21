@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
+
+using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Api.Contracts.Ai;
 
@@ -6,7 +9,7 @@ namespace RuoYi.Api.Contracts.Ai;
 public sealed record AiChatMessage(string Role, string Content);
 
 /// <summary>
-/// 聊天请求（对应源 /snail-ai 的聊天入参精简版）：
+/// 聊天请求（/ai/chat 与 /ai/chat/stream 共用）：
 /// <paramref name="SessionId"/> 为空表示新会话，由服务端生成并回传。
 /// </summary>
 public sealed record AiChatRequest(string? SessionId, IReadOnlyList<AiChatMessage> Messages, string? AgentCode);
@@ -14,8 +17,42 @@ public sealed record AiChatRequest(string? SessionId, IReadOnlyList<AiChatMessag
 /// <summary>聊天响应（会话 id + 助手回复 + 实际使用的模型）</summary>
 public sealed record AiChatReply(string SessionId, string Content, string Model);
 
-/// <summary>AI 能力开关与模型信息（前端据此决定是否展示聊天入口）</summary>
-public sealed record AiRuntimeInfo(bool Enabled, string Model);
+/// <summary>
+/// AI 能力与运行时信息（前端据此决定展示对话区还是配置引导态）：
+/// <paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP），<paramref name="MultiAgent"/> 标识是否启用多智能体编排。
+/// </summary>
+public sealed record AiRuntimeInfo(
+    bool Enabled,
+    string Model,
+    int MaxMessages,
+    int SessionTtlMinutes,
+    bool MultiAgent,
+    IReadOnlyList<string> Tools);
+
+/// <summary>AI 运行时信息端口（实现聚合 AiOptions + 已注册工具，避免控制器依赖 M.E.AI 类型）</summary>
+public interface IAiRuntimeInfoProvider
+{
+    /// <summary>读取运行时信息（MCP 工具探测失败时退化为仅本地工具）</summary>
+    Task<AiRuntimeInfo> GetAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// AI 会话存储端口（一期仅 Redis）：删除"当前用户"的会话快照。
+/// 会话键必须按用户分区（见 <see cref="AiSessionKeys"/>），否则任意用户可凭 sessionId 续聊/清空他人会话。
+/// </summary>
+public interface IAiSessionStore
+{
+    /// <summary>删除当前登录用户的指定会话（不存在返回 false）</summary>
+    Task<bool> DeleteAsync(string sessionId, CancellationToken ct = default);
+}
+
+/// <summary>AI 会话键约定（写入方 MafAiChatClient 与删除方 AiSessionStore 必须共用）</summary>
+public static class AiSessionKeys
+{
+    /// <summary>拼装用户内会话键：ai:session:{userId}:{sessionId}</summary>
+    public static string Key(long userId, string sessionId)
+        => CacheConstants.AiSessionKeyPrefix + userId.ToString(CultureInfo.InvariantCulture) + ":" + sessionId;
+}
 
 /// <summary>
 /// 聊天客户端端口（对外契约；实现见 Infrastructure/Ai，基于 Microsoft Agent Framework 的 ChatClientAgent）。
