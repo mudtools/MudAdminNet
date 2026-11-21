@@ -85,11 +85,14 @@ public static class InstallExtensions
 /// </summary>
 public sealed partial class InstallStateInitializer : IHostedService
 {
+    private readonly InstallService _installService;
     private readonly InstallStateStore _store;
     private readonly ILogger<InstallStateInitializer> _logger;
 
-    public InstallStateInitializer(InstallStateStore store, ILogger<InstallStateInitializer> logger)
+    public InstallStateInitializer(InstallService installService, InstallStateStore store,
+        ILogger<InstallStateInitializer> logger)
     {
+        _installService = installService;
         _store = store;
         _logger = logger;
     }
@@ -98,7 +101,8 @@ public sealed partial class InstallStateInitializer : IHostedService
     {
         try
         {
-            var state = await _store.EnsureAsync(cancellationToken);
+            // 与 /install/status 共用同一套状态校正：连接配置缺失时自动重开安装入口
+            var state = await _installService.EnsureStateAsync(cancellationToken);
             if (state.Status == InstallStatuses.Installed)
             {
                 // 服务已重启并完成加载，重启提示不再成立

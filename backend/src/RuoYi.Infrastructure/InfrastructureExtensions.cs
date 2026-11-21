@@ -69,6 +69,8 @@ public static partial class InfrastructureExtensions
         }
 
         // 1) FreeSql 数据访问（延迟构建；加密开启时 postBuild 挂载加密字段 AOP；模块程序集透传给实体映射贡献点）
+        // IOptions 与构建快照必须来自同一配置节，否则启动期种子补种会误判为“未配置数据库连接”。
+        services.Configure<FreeSqlOptions>(configuration.GetSection("FreeSql"));
         services.AddRuoYiFreeSql(
             o => configuration.GetSection("FreeSql").Bind(o),
             encryption.Enabled

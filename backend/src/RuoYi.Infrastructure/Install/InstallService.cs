@@ -99,6 +99,23 @@ public sealed partial class InstallService : IInstallService
         }
     }
 
+    /// <summary>
+    /// 启动期校正安装状态：已安装标记与部署连接配置不一致（如 appsettings.Install.json 丢失、
+    /// SQLite 文件未随发布带出）时重新开放安装入口，避免"安装入口已关闭但数据库不可用"的死锁。
+    /// </summary>
+    public async Task<InstallState> EnsureStateAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await LoadOrDetectAsync(cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <inheritdoc />
     public async Task<InstallPrecheckVo> PrecheckAsync(string? token, bool localRequest, CancellationToken cancellationToken = default)
     {
@@ -555,6 +572,13 @@ public sealed partial class InstallService : IInstallService
         var state = await _store.ReadAsync(cancellationToken);
         if (state is not null)
         {
+            if (state.Status == InstallStatuses.Installed && IsInstalledConfigurationMissing())
+            {
+                ResetToNotInstalled(state);
+                await _store.WriteAsync(state, cancellationToken);
+                Log.LogWarning10(_logger, state.Token);
+            }
+
             return state;
         }
 
@@ -577,6 +601,39 @@ public sealed partial class InstallService : IInstallService
         }
 
         return await _store.EnsureAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 已安装标记是否已失去部署配置支撑：缺少连接配置，或 SQLite 指向的库文件已不存在。
+    /// 只做确定性检查，不对网络数据库发起探活，避免数据库短暂不可用时误重置安装状态。
+    /// </summary>
+    private bool IsInstalledConfigurationMissing()
+    {
+        var configured = ReadConfiguredConnection();
+        if (configured is null)
+        {
+            return true;
+        }
+
+        return configured.Database.IsSqlite && !File.Exists(configured.Database.Database);
+    }
+
+    private static void ResetToNotInstalled(InstallState state)
+    {
+        state.Status = InstallStatuses.NotInstalled;
+        state.Steps = InstallSteps.Create();
+        state.CompletedAt = null;
+        state.RequiresRestart = false;
+        state.RestartHint = null;
+        state.ErrorStepKey = null;
+        state.ErrorCategory = null;
+        state.ErrorMessage = null;
+        state.ErrorAdvice = null;
+        state.SeedModules = [];
+        if (string.IsNullOrEmpty(state.Token))
+        {
+            state.Token = InstallStateStore.CreateToken();
+        }
     }
 
     private async Task<InstallState> RequireTokenAsync(InstallState state, string? token, bool localRequest,
@@ -814,8 +871,11 @@ public sealed partial class InstallService : IInstallService
         [LoggerMessage(Level = LogLevel.Warning, Message = "写入安装日志失败")]
         public static partial void LogWarning9(ILogger logger, Exception exception);
 
-            [LoggerMessage(Level = LogLevel.Warning, Message = "安装失败：{Message}")]
+        [LoggerMessage(Level = LogLevel.Warning, Message = "安装失败：{Message}")]
         public static partial void LogWarning1(ILogger logger, Exception exception, object? message);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检测到已安装标记但部署连接配置缺失，已重新开放安装入口。安装令牌：{Token}")]
+        public static partial void LogWarning10(ILogger logger, string token);
 
 }
 }
