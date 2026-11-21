@@ -57,7 +57,6 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
         var file = new ExcelFile(content, exportNaming.Timestamped("参数数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
-    // （docs §5.5 / WP1.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
 
     /// <summary>根据参数编号获取详细信息（GET /system/config/{configId}）</summary>
     [HttpGet("{configId:long}")]

@@ -1,7 +1,7 @@
 import { $t } from '@/locales';
 import { useAuthStore } from '@/stores';
 import { alovaInstance } from '@/utils/http';
-import { serializeQueryParams } from '@/utils/http/query';
+import { buildExportRequestConfig } from '@/utils/http/query';
 
 /**
  * @description:  contentType
@@ -27,18 +27,7 @@ export const ContentTypeEnum = {
  * @returns blob二进制
  */
 export function commonExport(url: string, data: Record<string, any>) {
-  return alovaInstance.post<Blob>(
-    url,
-    {},
-    {
-      params: data,
-      paramsSerializer: serializeQueryParams,
-      // 全局 10s 对大报表下载不够（万行级导出常见 20s+），单独放宽
-      timeout: 60_000,
-      isTransformResponse: false,
-      responseType: 'blob',
-    },
-  );
+  return alovaInstance.post<Blob>(url, {}, buildExportRequestConfig(data));
 }
 
 /**

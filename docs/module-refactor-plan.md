@@ -28,7 +28,7 @@
 | RuoYi.Domain | src/ | 系统域聚合（System/Tool/Shared） | Common 原语迁出；Demo 迁出；只剩系统标准模块 |
 | RuoYi.Application | src/ | 系统模块用例 + 管道 Behaviors | Common/Ports 与 ITransactionalCommand 迁出；Demo 迁出 |
 | RuoYi.Infrastructure | src/ | 后端适配器（FreeSql/Redis/Quartz/Identity…） | Demo 适配器与演示 Job 迁出；映射注册改贡献点扫描 |
-| RuoYi.Api | src/ | 薄宿主：标准模块控制器 + 认证/过滤/中间件/JSON 管线 + 组合根 | Demo 控制器迁出；WeatherForecast.cs 删除；ExcelFileResults 留作宿主私有件 |
+| RuoYi.Api | src/ | 薄宿主：标准模块控制器 + 认证/过滤/中间件/JSON 管线 + 组合根 | Demo 控制器迁出；WeatherForecast.cs 删除；Excel 下载出口统一走 `Api.Contracts/Excel/ExcelFile` + `IExcelExportNaming`（`Api/Excel/ExcelFileResults.cs` 已删除） |
 | RuoYi.Modules.Demo | modules/（新建） | 纵向切片演示模块（全部 Demo + 9 个演示执行器 + 账单 DAG 示例） | 未来 `RuoYi.Modules.Project`/`RuoYi.Modules.Expense` 照此范式 |
 
 ### 2.2 目标依赖图
@@ -115,10 +115,12 @@
   `Api/Filters/PermissionAuthorizationFilter.cs` 文件内拆出至 `SharedKernel/Web/` 独立文件；过滤器本体留在 Api。
 - 宿主的 Filters/Middleware/JSON 管线**留在 Api**——全局管线经 MVC 全局过滤器与 ApplicationPart 机制
   自动覆盖模块控制器，无需随模块分发。
-- **`ExcelFileResults` 拆解，不整体迁移**：它是唯一依赖 MVC（`FileContentResult`）的件。
-  纯件（`XlsxContentType` 常量、`TimestampedName`）下沉 `SharedKernel/Excel/ExcelFileNames.cs`；
-  `FileContentResult` 构造留在调用侧——Api 的 ExcelFileResults 保留为宿主私有件（改引用 SharedKernel 纯件），
-  模块控制器需要 xlsx 下载时自行构造 `FileContentResult`（2 行，MIME/文件名取 SharedKernel 纯件）。
+- **Excel 下载出口已统一，`ExcelFileResults` 不再存在**（`docs/excel-import-export-remediation-plan.md` WP-8 落地）：
+  纯件（`XlsxContentType`、纯函数 `Timestamped`）在 `SharedKernel/Excel/ExcelFileNames.cs`；
+  跨宿主/模块的载荷 `ExcelFile(Content, FileNameWithoutExtension)` 在 `Api.Contracts/Excel`；
+  展示时区时间戳由 `Api.Contracts/Excel/IExcelExportNaming`（实现于 Infrastructure，注入 `TimeProvider`）提供。
+  12 个导出动作统一写 `return File(file.Content, ExcelFile.ContentType, file.FileName)`——
+  模块控制器与宿主控制器同形，无需各自手写 `FileContentResult`，也不再需要宿主私有件。
 - **SharedKernel 零 ASP.NET 依赖由门禁守住**（§7.2），防止 MVC 件渗入共享内核。
 
 ### D5 模块程序集范式（纵向切片）
@@ -198,8 +200,10 @@
 | Api/Filters/PermissionAuthorizationFilter.cs 内的 RequirePermissionAttribute / RequireRoleAttribute / PermissionMode | SharedKernel/Web/ 独立文件（过滤器本体留 Api） | RuoYi.SharedKernel.Web |
 | Api/Excel/ExcelFileResults.cs 中的 XlsxContentType / TimestampedName | SharedKernel/Excel/ExcelFileNames.cs（新建纯件） | RuoYi.SharedKernel.Excel |
 
-`Api/Excel/ExcelFileResults.cs` 本体留在 Api（宿主私有件），改引用 SharedKernel 纯件；
-`FileContentResult` 构造逻辑不变，14 个宿主下载动作签名统一收紧为 `Task<FileContentResult>`
+`Api/Excel/ExcelFileResults.cs` 已**整体删除**（后续 Excel 整改：它剩下的只是纯转发）：
+xlsx 载荷 `ExcelFile(Content, FileNameWithoutExtension)` 落在 `Api.Contracts/Excel/ExcelFile.cs`，
+文件名时间戳端口 `IExcelExportNaming` 落在 `Api.Contracts/Excel/`、实现于 `Infrastructure/Excel/ExcelExportNaming.cs`；
+12 个导出动作统一写 `File(file.Content, ExcelFile.ContentType, file.FileName)`，签名仍为 `Task<FileContentResult>`
 （单分支返回，配合 R 包装门禁的 FileResult 豁免，见 §7.1）。
 
 ### 4.4 迁移——Demo 全量（六程序集 → RuoYi.Modules.Demo，新建）

@@ -1,6 +1,6 @@
 # Excel 导入导出缺陷修复与能力完善方案（excel-import-export-remediation-plan）
 
-- 版本：**v2.0（2026-11-21 复核重修版）**，取代 v1.0；v1.0 的缺陷清单仍然成立，但**三条技术判断与两条边界被证伪**，见 §19「v1.0 勘误」。
+- 版本：**v2.1（2026-11-21 复核补记版）**，在 v2.0 基础上修正文档偏差并补 3 处实现/测试缺口（见 §22）；v2.0 取代 v1.0，v1.0 的缺陷清单仍然成立，但**三条技术判断与两条边界被证伪**，见 §19「v1.0 勘误」。
 - 适用范围：`backend/src/RuoYi.Infrastructure/Excel`、`backend/src/RuoYi.SharedKernel/Excel`、`backend/src/RuoYi.Api/Controllers`（10 个导出 + 1 个导入/模板入口）、`backend/modules/RuoYi.Modules.Workflow/Controllers`（分类/请假导出）、`frontend/admin` 导出请求层与 11 个导出调用点。
 - 上位约定：`backend/AGENTS.md` 的分层 / CQRS / 时钟 / 门禁硬约束；冲突时以本文细则为准。
 - 交付门槛：ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / Modules.Workflow.Tests / 离线 IntegrationTests 六套全绿；前端 `lint` + `typecheck` + `test:unit`。
@@ -138,7 +138,7 @@ v1.0 的用例矩阵（§13 表）方向正确，但有 4 个缺口，v2.0 已�
    }
    ```
 3. 形状对齐：`params[beginTime]`/`params[endTime]`（各列表页 `getValues()` 已产出 `{ params: { beginTime, endTime } }` 嵌套形状），数组按 `repeat` 展开，与列表页完全一致。
-4. 影响面：11 处调用点共用同一 helper，单点修复（system 7 + monitor 2 + workflow leave + demo）；`SysNoticeController`/`FlowCategoryController` 的后端端点当前无前端调用方，同样受益于统一规则。
+4. 影响面：后端 12 个导出端点对应的前端封装共用同一 helper，单点修复——system 7（用户/角色/岗位/字典类型/字典数据/参数/客户端）+ monitor 2（操作日志/登录日志）+ workflow leave 1；demo 1 已作为死代码删除，故实际保留 10 个封装。其中**角色/参数两页原先只封了 api、没有导出按钮**（权限码 `system:role:export`/`system:config:export` 已在种子数据中），v2.1 已补齐页面入口。`SysNoticeController`/`FlowCategoryController` 的后端端点当前无前端调用方，同样受益于统一规则。
 5. 删除 `frontend/admin/src/views/demo/demo/api/index.ts` 的 `demoExport`（后端无该端点，死代码）。
 6. 不做：不支持 form body 双绑（避免第二事实源）。
 
@@ -193,7 +193,7 @@ result.Rows.Add(entity);
 
 **落点**：`ExcelExporter.cs`、新增 `Infrastructure/Excel/ExcelDateFormat.cs`（internal 纯件）
 
-1. `ExcelDateFormat.ToExcelFormat(string netFormat)`：只接受受支持子集（`yyyy`/`yy`/`MM`/`dd`/`HH`/`mm`/`ss`/`fff` + 分隔符 `- / : . 空格`），映射到 Excel（`HH`→`hh`，其余同名，Excel 侧按上下文区分月/分）；遇到子集外 token（`'`/`"` 转义、`tt`、`zzz`、`K` 等）返回 `null`，调用方据此把该列退化为文本输出（I2）。
+1. `ExcelDateFormat.ToExcelFormat(string netFormat)`：只接受受支持子集（`yyyy`/`yy`/`MM`/`dd`/`HH`/`mm`/`ss` + 分隔符 `- / : . 空格 年月日时分秒`），映射到 Excel（`HH`→`hh`，其余同名，Excel 侧按上下文区分月/分）；遇到子集外 token（`fff`、`'`/`"` 转义、ISO 的 `T`、`tt`、`zzz`、`K` 等）返回 `null`，调用方据此把该列退化为文本输出（I2）。`fff` 不在子集内：Excel 无该格式码（毫秒需写 `hh:mm:ss.000`），写进去只会原样显示 `fff` 文本，故宁可退化。
 2. 样式按格式串缓存：`Dictionary<string, ICellStyle> dateStyles`，同一导出内每格式只建一次；默认 `yyyy-MM-dd HH:mm:ss`。
 3. `WriteCell` 的 `DateTime` 分支接收"本列样式"，列宽仍按 `text` 计算。
 4. `[CalendarDate]` 不参与时区换算（现状保留）；但 `text` 生成改用 `CultureInfo.InvariantCulture`。
@@ -292,7 +292,8 @@ public sealed class ExcelOptions
 | 同上 | `DateFormat` 三形态（默认/仅日期/子集外退化文本）+ `DataFormat` 断言 | E5 |
 | 同上 | 时区换算（`Asia/Shanghai` vs UTC）、`[CalendarDate]` 不换算 | I2 |
 | 同上 | 导出超行上限文案、`sheetName` 净化（`a/b:c*` → `a_b_c_`） | E9/E11 |
-| UnitTests `ExcelImporterTests` | 空白行/空格行跳过、必填列为空 → `Errors` 含行号列名、`0`/`false` 不算空、缺列报错（文件级）、行数超限、流长度超限、公式单元格（含 HSSF 路径）、枚举名/枚举数值/Guid/DateOnly/溢出/非法值 | E3/E4/E7/E8/E12 |
+| UnitTests `ExcelImporterTests` | 空白行/空格行跳过、必填列为空 → `Errors` 含行号列名、`0`/`false` 不算空、缺列报错（文件级）、行数超限、流长度超限、**非 Excel/损坏文件 → 业务异常（不 500）**、公式单元格（**XSSF 与 HSSF 两条路径**）、枚举名/枚举数值/Guid/DateOnly/溢出/非法值、**`uint`/`ulong`/`ushort`/`sbyte` 矩阵** | E3/E4/E7/E8/E12 |
+| UnitTests `ExcelImportResultTests` | `Analysis` 失败/成功明细 50 条上限 + `…（共 N 条）` 折叠摘要 + `HasFailure` 语义 | E8 截断（§13.6） |
 | UnitTests `ExcelValueFormatterTests` | `readConverterExp` 解析边界（空串、`a=b=c`、首尾空白、脏项跳过）、双向映射 | E1 |
 | UnitTests `ExcelColumnDeclarationTests` | `Order`/`Name` 声明规范（Contracts + Workflow 程序集） | E11 |
 | UnitTests `ExcelExportNamingTests` | `FakeTimeProvider` + `Display:TimeZone=Asia/Shanghai` 与 UTC 相差 8 小时、非法时区回退 UTC、纯函数单测 | E10 |
@@ -302,7 +303,8 @@ public sealed class ExcelOptions
 | Modules.Workflow.Tests `WorkflowExcelExportTests` | `TestLeaveVo` 导出：`[CalendarDate]` 列不倒时区、字典列出标签 | E5/E6 |
 | IntegrationTests `ExcelExportEndpointTests`（`[Trait("Category","RequiresRedis")]`，**不进离线子集**） | `POST /system/user/export?userName=xxx` 返回 `application/vnd...sheet`；`Content-Disposition` 含 `.xlsx`；未匹配关键字对应 0 数据行、精确命中对应 1 数据行（SQLite 预置两条记录，直接证明筛选经 query 生效）；`POST /system/user/importTemplate` 同样为 xlsx 附件 | E2/E10 |
 | 前端 vitest `utils/http/__tests__/query.test.ts` | 嵌套 `params[beginTime]` 编码为 `params%5BbeginTime%5D`、数组 `repeat` 展开 | E2 |
-| 前端 vitest `api/__tests__/helper.test.ts` | `commonExport` 以 `params`（非 body）传参、带 `paramsSerializer`、`timeout` 已放宽；经假 axios 断言最终 URL 含 query | E2/E14 |
+| 前端 vitest `api/__tests__/helper.test.ts` | `commonExport` 以 `params`（非 body）传参、带 `paramsSerializer`、`timeout` 已放宽 | E2/E14 |
+| 前端 vitest `utils/http/__tests__/export-request.test.ts` | 经真实 alova + `@alova/adapter-axios` + 假 axios，用 axios 的 URL 构建规则（`getUri`）断言**最终 URL** 含 `params%5BbeginTime%5D` 与数组重复键 | E2 |
 | DiSmokeTests 扩展 | `IExcelExporter`/`IExcelImporter`/`IExcelExportNaming` 可解析 | 装配 |
 
 ### 14.2 门禁命令
@@ -376,7 +378,7 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 | # | v1.0 的说法 | 复核结论 | v2.0 处置 |
 |---|---|---|---|
 | 1 | "alova 会自己序列化 params，`paramsSerializer` 可用于 POST" | **错**。alova `buildCompletedURL` 是无编码 `k=v` 拼接（数组变 `ids=1,2`，嵌套对象变 `[object Object]`）；真正生效的是 `@alova/adapter-axios` 丢弃 alova 的 URL、改由 axios 用 `paramsSerializer` 拼 query。若不显式传 `paramsSerializer`，POST 导出会得到**未编码**的 query（空格、中文、嵌套全坏） | WP-2 明确"调用点必须显式传 `paramsSerializer`"，并加请求层测试 |
-| 2 | "12 个导出端点零改动 / 11 个调用点（system 8 + monitor 2 + leave + demo）" | 端点 12 个成立；调用点实为 11 个 = system **7** + monitor 2 + leave 1 + demo 1。`SysNotice`/`FlowCategory` 端点无前端调用方；`demo/demo/export` 前端有调用但**后端端点不存在** | §6 修正计数；删除死代码 `demoExport` |
+| 2 | "12 个导出端点零改动 / 11 个调用点（system 8 + monitor 2 + leave + demo）" | 端点 12 个成立；前端封装实为 11 个 = system **7** + monitor 2 + leave 1 + demo 1。`SysNotice`/`FlowCategory` 端点无前端调用方；`demo/demo/export` 前端有调用但**后端端点不存在**；另：system 7 中**角色/参数两页 v2.0 只有 api 封装、没有导出按钮**（v2.1 补入口） | §6 修正计数；删除死代码 `demoExport`；v2.1 补角色/参数导出入口 |
 | 3 | WP-3 "`Required` 为空直接抛 `ServiceException`" | 与既有 `ExcelImportResult` 的逐行汇总模型冲突，同一文件出现两套报错形态；5000 行需逐行试错 | 改为 `ExcelReadResult.Errors` 行级收集（§7），端口签名同步变更 |
 | 4 | WP-7 "`ExcelImporter` 在 `WorkbookFactory.Create` 之前判 `stream.Length`" | 位置太晚：`SysUserController.ImportData` 已把整份文件 `CopyToAsync` 进 `MemoryStream` 并 `ToArray()`，内存早已被占 | 控制器在拷贝前用 `IFormFile.Length` 判（§11），importer 保留第二层 |
 | 5 | WP-9 "`Order` 用测试门禁兜住" | 当前 122 处声明全部 `Order > 0`，无实际缺陷；只加测试等于"门禁挡得住、代码没兜住" | 映射层容错（未声明排最后）+ 测试门禁双层（§13） |
@@ -416,7 +418,8 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 | `backend/tests/RuoYi.IntegrationTests/ExcelExportEndpointTests.cs` | 新增（`RequiresRedis`） |
 | `backend/tests/RuoYi.IntegrationTests/DiSmokeTests.cs` | 补 Excel 三段服务解析断言 |
 | `backend/tests/RuoYi.UnitTests/ExcelTestSupport.cs` | 新增（导出器/导入器夹具、工作簿读回与 XML 断言工具） |
-| `frontend/admin/src/**/__tests__/*.test.ts` | 新增 query 序列化与 `commonExport` 用例 |
+| `backend/tests/RuoYi.UnitTests/ExcelImportResultTests.cs` | 新增（`Analysis` 50 条截断与折叠摘要） |
+| `frontend/admin/src/**/__tests__/*.test.ts` | 新增 query 序列化、`commonExport` 入参、请求层最终 URL 三组用例 |
 
 ## 21. 实施记录（v2.0 落地，2026-11-21）
 
@@ -426,20 +429,41 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 | B2 能力 | ✅ | WP-4 `ExcelDateFormat` 子集映射 + 每格式一样式；WP-5 每 `DictType` 一次 `GetAllDictAsync` |
 | B3 防护 | ✅ | WP-7 `ExcelOptions` + 控制器拷贝前体积拦截 + importer 二次拦截 + `lastRow` off-by-one 修正；WP-8 `IExcelExportNaming` + `ExcelFile` 统一下载出口（`ExcelFileResults` 删除） |
 | B4 收口 | ✅ | WP-9 sheet 净化 / InvariantCulture / 公式缓存读 / `Order` 容错 + 声明门禁 / `DictService` indexer 覆盖 / `Analysis` 50 条截断；`demoExport` 死代码删除 |
-| 前端 | ✅ | `utils/http/query.ts` 共享序列化器；`commonExport` 改 query；新增 2 个 vitest 文件（7 例） |
+| 前端 | ✅ | `utils/http/query.ts` 共享序列化器 + `buildExportRequestConfig`（生产与测试共用同一份配置）；`commonExport` 改 query；新增 3 个 vitest 文件（10 例，含请求层最终 URL 断言） |
 
 门禁实测（本机，Redis 可用）：
 
 | 套件 | 结果 |
 |---|---|
-| `dotnet build RuoYi.Net.slnx` | 0 error（423 warning，均为既有） |
+| `dotnet build RuoYi.Net.slnx` | 0 error（warning 均为既有） |
 | ArchTests | 39 通过 |
 | ContractTests | 36 通过（零基线 diff） |
-| UnitTests | 630 通过（含新增 Excel 5 个文件） |
+| UnitTests | 640 通过（含新增 Excel 6 个文件：Exporter/Importer/ValueFormatter/ColumnDeclaration/ExportNaming/Options + ImportResult，另有 `ExcelTestSupport` 夹具） |
 | Modules.Demo.Tests | 22 通过 |
 | Modules.Workflow.Tests | 306 通过（含新增 `WorkflowExcelExportTests`） |
-| IntegrationTests `Category!=RequiresRedis` | 184 通过 |
+| IntegrationTests 离线子集（`tools/gate.ps1` 的 `$offlineFilter`，17 个类） | 163 通过 |
 | IntegrationTests `ExcelExportEndpointTests` | 2 通过（Redis 可用，筛选确实生效） |
 | 前端 `typecheck` | 通过 |
-| 前端 `vitest run` | 51 个文件全通过 |
+| 前端 `vitest run` | 47 个文件 / 323 例全通过 |
 | 前端 `eslint <改动文件>` | 通过（仓库既有 lint 债务不在本次范围） |
+
+---
+
+## 22. v2.1 复核补记（2026-11-21）
+
+逐条核对 v2.0 的落地结果（代码 / 测试 / 文档三方对账）后发现并修复以下问题：
+
+| # | 类型 | 问题 | 处置 |
+|---|---|---|---|
+| 1 | **实现缺陷** | `ExcelImporter` 直接 `WorkbookFactory.Create(stream)`：用户上传图片/文本改后缀、或 xlsx 损坏时，NPOI 抛 `IOException`/`POIXMLException` 等未捕获异常，最终 500。方案 I5 明确"流损坏"属文件级问题，必须整体失败。 | 新增 `CreateWorkbook` 收口，统一转 `ServiceException("导入文件无法解析…")`（`OOM`/取消不吞）；补单测 |
+| 2 | **实现缺陷** | `TryConvert` 类型矩阵缺 `uint`/`ulong`/`ushort`/`sbyte`，与 §10.1 显式支持列表不符；这些列导入会落到"该类型未支持导入转换"。 | 补齐四种类型 + 参数化单测 |
+| 3 | **功能缺口** | 前端 `roleExport`/`configExport` 只有 api 封装、页面无导出按钮（权限码 `system:role:export`/`system:config:export` 已在种子数据中），与 §6.4/§19.2 声称的"system 7 处调用点"不符——后端能力有、前端链条断。 | `views/system/role/role.vue`、`views/system/config/index.vue` 补导出入口（筛选与列表同形状，走 `commonExport`） |
+| 4 | **测试缺口** | §1.4 缺口 4 声称 v2.0 已补 `ExcelImportResult.Analysis` 50 条截断用例，实际无任何用例。 | 新增 `UnitTests/ExcelImportResultTests.cs`（4 例） |
+| 5 | **测试缺口** | §14.1 要求公式单元格覆盖"HSSF 路径"（HSSF 的 `ToString()` 返回公式文本，是 E12 的真实触发场景），实际只有 XSSF。 | `ExcelImporterTests` 补 HSSF 用例 |
+| 6 | **测试缺口** | §1.4 缺口 1 要求"经 `@alova/adapter-axios` + 假 axios 断言最终 URL"，v2.0 只断言了 `commonExport` 的入参，无法发现适配器行为变化。 | 抽出 `buildExportRequestConfig`（生产/测试共用）+ 新增 `utils/http/__tests__/export-request.test.ts`（3 例，断开筛选即红） |
+| 7 | **文档偏差** | §8.1 声称 `fff` 属受支持子集（实现与测试均为"退化文本"）；§6.4/§19.2 调用点计数；§21 门禁数字（UnitTests 630、前端 51 文件）。 | 本文已按实测修正 |
+| 8 | **文档未同步** | `docs/module-refactor-plan.md` 仍写 `ExcelFileResults` 留在 Api、`TimestampedName` 下沉；`docs/datetime-utc-remediation-plan.md` 仍写"DateFormat 固定 yyyy-MM-dd HH:mm:ss""导出文件名用 UTC"。 | 两份文档按本方案的 `ExcelFile` + `IExcelExportNaming` + 展示时区规则改写 |
+
+> 遗留（不在本次范围，已在 §1.3 登记）：`views/system/dict/type/index-refactor.vue` 为未路由的重复页面且导出不带筛选；`SysNoticeController`/`FlowCategoryController` 导出端点暂无前端调用方。
+
+---

@@ -53,7 +53,6 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
         var file = new ExcelFile(content, exportNaming.Timestamped("岗位数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
-    // （docs §5.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
 
     /// <summary>根据岗位编号获取详细信息（GET /system/post/{postId}）</summary>
     [HttpGet("{postId:long}")]
