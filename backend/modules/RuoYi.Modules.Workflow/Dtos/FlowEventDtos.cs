@@ -77,9 +77,6 @@ public class FlowEventWaitVo
 
     /// <summary>更新时间</summary>
     public DateTime? UpdateTime { get; set; }
-
-    /// <summary>定时扫描开关是否开启（关闭时等待行仍生成但不会自动触发）</summary>
-    public bool TimerEnabled { get; set; } = true;
 }
 
 /// <summary>

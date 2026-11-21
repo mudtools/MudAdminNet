@@ -1,5 +1,8 @@
 using Microsoft.Extensions.Configuration;
 
+using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Options;
+
 namespace RuoYi.Infrastructure.Configuration;
 
 /// <summary>配置自检问题级别</summary>
@@ -21,6 +24,7 @@ public sealed record ConfigIssue(ConfigIssueLevel Level, string Message);
 /// 配置一致性启动自检（纯函数，零依赖 DI）：
 /// 把"要等到运行期才爆炸"的组合配置提前到启动期暴露，遵循与 <c>SecretGovernance</c> 相同的
 /// "宁可起不来也不静默失效"取向。故意只做跨键一致性判断，不重复各 Options 类的取值范围校验。
+/// 分级口径：Warning = 可启动但需人工确认；Error = 必然故障或安全失效。
 /// </summary>
 public static class ConfigConsistencyValidator
 {
@@ -33,6 +37,7 @@ public static class ConfigConsistencyValidator
         var captchaEnabled = configuration.GetValue("Auth:CaptchaEnabled", false);
         if (captchaEnabled)
         {
+            var captchaType = configuration.GetValue("Captcha:Type", "math") ?? "math";
             var numberLength = configuration.GetValue("Captcha:NumberLength", 2);
             var charLength = configuration.GetValue("Captcha:CharLength", 4);
             if (numberLength is < 1 or > 3)
@@ -41,17 +46,22 @@ public static class ConfigConsistencyValidator
                     $"Auth:CaptchaEnabled=true 但 Captcha:NumberLength={numberLength} 非法（允许 1-3）"));
             }
 
-            if (charLength < 1)
+            // CharLength 只在非 math 类型生效（math 走 NumberLength），对 math 校验属误导
+            if (!string.Equals(captchaType, "math", StringComparison.OrdinalIgnoreCase) && charLength < 1)
             {
                 issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                    $"Auth:CaptchaEnabled=true 但 Captcha:CharLength={charLength} 非法（必须为正整数）"));
+                    $"Auth:CaptchaEnabled=true 但 Captcha:CharLength={charLength} 非法（必须为正整数，type={captchaType}）"));
             }
         }
 
         // 2) 令牌：refresh 短于 access 时，刷新必然在 access 失效后立刻失败
-        var accessExpires = configuration.GetValue<long?>("Auth:AccessTokenExpiresSeconds");
-        var refreshExpires = configuration.GetValue<long?>("Auth:RefreshTokenExpiresSeconds");
-        if (accessExpires is > 0 && refreshExpires is > 0 && refreshExpires < accessExpires)
+        // 未显式配置时取 AuthOptions 默认值（与运行期绑定一致），避免"只覆盖其中一个键"漏检
+        var authDefaults = new AuthOptions();
+        var accessExpires = configuration.GetValue<long?>("Auth:AccessTokenExpiresSeconds")
+                            ?? authDefaults.AccessTokenExpiresSeconds;
+        var refreshExpires = configuration.GetValue<long?>("Auth:RefreshTokenExpiresSeconds")
+                             ?? authDefaults.RefreshTokenExpiresSeconds;
+        if (accessExpires > 0 && refreshExpires > 0 && refreshExpires < accessExpires)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 $"Auth:RefreshTokenExpiresSeconds({refreshExpires}) 小于 Auth:AccessTokenExpiresSeconds({accessExpires})：刷新令牌会先于访问令牌失效"));
@@ -63,8 +73,10 @@ public static class ConfigConsistencyValidator
         if (allowAnyOrigin && allowCredentials
             && !HostEnvironmentNames.IsDevelopmentLike(environmentName))
         {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
-                "Cors:AllowAnyOrigin=true 且 AllowCredentials=true 等价反射任意 Origin（仅限开发环境），生产请改为 AllowedOrigins 白名单"));
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Cors:AllowAnyOrigin=true 且 AllowCredentials=true 等价反射任意 Origin（仅限开发环境），" +
+                "生产请配置 AllowedOrigins 白名单并置 AllowCredentials=false；" +
+                "应急可用环境变量 Cors__AllowAnyOrigin=false 覆盖，或 Cors__Enabled=false 临时关闭跨域"));
         }
 
         // 4) 推送：先装后启的顺序提示（Redis 未就绪时 SSE 会降级为本节点投递）
@@ -100,7 +112,138 @@ public static class ConfigConsistencyValidator
                 $"Display:TimeZone={timeZone} 不是本机可识别的时区标识，已回退 UTC（导出与 Cron 解释将偏移）"));
         }
 
+        // 7) 读写分离：配了从库串却没开开关（或反之）→ 读写分离静默不生效
+        var slaveConnection = configuration["FreeSql:SlaveConnectionString"];
+        var slaveEnabled = configuration.GetValue("FreeSql:SlaveEnabled", false);
+        if (!string.IsNullOrWhiteSpace(slaveConnection) && !slaveEnabled)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "FreeSql:SlaveConnectionString 已配置但 FreeSql:SlaveEnabled=false：读写分离不生效，读流量仍走主库"));
+        }
+        else if (slaveEnabled && string.IsNullOrWhiteSpace(slaveConnection))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "FreeSql:SlaveEnabled=true 但 FreeSql:SlaveConnectionString 为空：从库不会被创建，读流量仍走主库"));
+        }
+
+        // 8) 字段加密：启用了但算法仍是 BASE64（仅编码，无机密性）
+        if (configuration.GetValue("Encryption:Enabled", false))
+        {
+            var algorithm = configuration.GetValue<EncryptAlgorithm?>("Encryption:Algorithm")
+                            ?? EncryptAlgorithm.Base64;
+            if (algorithm is EncryptAlgorithm.Default or EncryptAlgorithm.Base64)
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                    "Encryption:Enabled=true 但默认算法为 Base64（仅编码，无机密性）：敏感字段请改用 AES/SM4 并注入 Encryption:Password"));
+            }
+        }
+
+        // 9) XSS 清洗上限：不在此处与 Excel:MaxImportBytes 比较——导入是 multipart（本就不清洗），
+        //    两者比较会在默认配置下永久告警（误报）。超限行为由 XssMiddleware 的按路径采样告警揭示。
+
+        // 10) AI：多智能体与专家路由同时开启时后者被静默忽略
+        if (configuration.GetValue("Ai:Enabled", false)
+            && configuration.GetValue("Ai:UseMultiAgent", false)
+            && configuration.GetValue("Ai:UseSpecialistRouting", false))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:UseMultiAgent 与 Ai:UseSpecialistRouting 同时为 true：专家路由被静默忽略（多智能体优先）"));
+        }
+
+        // 11) 种子补种：关闭后菜单/字典变更不落库，容易被误判为"功能没上线"
+        if (!configuration.GetValue("Seeds:AutoSync", true))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Seeds:AutoSync=false：新增菜单/字典/参数不会自动落库（仅安装期种子生效），确认这是刻意为之"));
+        }
+
+        // 12) 限流缩放：越界会把所有端点压到 0 或放到无穷（等于关闭防护）
+        var scalePercent = configuration.GetValue("RateLimit:ScalePercent", 100);
+        if (scalePercent is < 1 or > 1000)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                $"RateLimit:ScalePercent={scalePercent} 越界（允许 1-1000）：100=原样，200=放宽一倍，50=收紧一半"));
+        }
+
+        // 13) 部署形态画像（F-03）：把"多实例/无执行端"变成可校验事实
+        issues.AddRange(FindProfileIssues(configuration, environmentName));
+
         return issues;
+    }
+
+    /// <summary>按 <c>Deployment:Profile</c> 追加形态一致性规则</summary>
+    private static IEnumerable<ConfigIssue> FindProfileIssues(IConfiguration configuration, string environmentName)
+    {
+        var profile = configuration.GetValue<string>($"{DeploymentOptions.SectionName}:Profile") ?? DeploymentOptions.Single;
+        if (!DeploymentOptions.IsKnownProfile(profile))
+        {
+            yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                $"Deployment:Profile={profile} 不是已知形态（Single/ApiOnly/Cluster），已按 Single 处理");
+            yield break;
+        }
+
+        var manageOnly = configuration.GetValue("Scheduling:ManageOnly", false);
+        var hasJobs = configuration.GetSection("Scheduling:Jobs").GetChildren().Any();
+
+        if (string.Equals(profile, DeploymentOptions.ApiOnly, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!manageOnly)
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                    "Deployment:Profile=ApiOnly 但 Scheduling:ManageOnly=false：Api 会自行创建触发器并执行任务");
+            }
+
+            yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                "Deployment:Profile=ApiOnly：无执行端，工作流定时事件、调度日志清理等后台能力不会运行");
+            yield break;
+        }
+
+        if (string.Equals(profile, DeploymentOptions.Cluster, StringComparison.OrdinalIgnoreCase))
+        {
+            var missing = new List<string>();
+            if (!configuration.GetValue("Scheduling:UseAdoStore", false))
+            {
+                missing.Add("Scheduling:UseAdoStore=true");
+            }
+
+            if (!string.Equals(configuration.GetValue("Scheduling:InstanceRegistry", "Single"), "Redis",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                missing.Add("Scheduling:InstanceRegistry=Redis");
+            }
+
+            if (!string.Equals(configuration.GetValue("Scheduling:Broadcast:Transport", "InProcess"), "RabbitMQ",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                missing.Add("Scheduling:Broadcast:Transport=RabbitMQ");
+            }
+
+            if (missing.Count > 0)
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Error,
+                    "Deployment:Profile=Cluster 但多实例调度三键未就绪（会导致重复触发/分片不全）：" +
+                    string.Join("、", missing));
+            }
+
+            if (!HostEnvironmentNames.IsDevelopmentLike(environmentName)
+                && !configuration.GetSection(WebOptions.SectionName)
+                    .GetSection(nameof(WebOptions.KnownProxies))
+                    .GetChildren()
+                    .Any())
+            {
+                yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                    "Deployment:Profile=Cluster 且 Web:KnownProxies 为空：经网关部署时登录日志/限流会按网关 IP 聚合");
+            }
+
+            yield break;
+        }
+
+        // Single：Api 不建触发器时 Jobs 就是死配置
+        if (manageOnly && hasJobs)
+        {
+            yield return new ConfigIssue(ConfigIssueLevel.Warning,
+                "Deployment:Profile=Single 且 Scheduling:ManageOnly=true：本宿主不创建触发器，Scheduling:Jobs 不会执行");
+        }
     }
 
     /// <summary>存在 Error 级问题时抛异常；Warning 经 <paramref name="warn"/> 输出后继续启动</summary>

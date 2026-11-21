@@ -64,9 +64,9 @@ builder.Host.UseDefaultServiceProvider((_, options) =>
 });
 
 // —— 日志：Serilog（源端 logback；结构化 + 文件滚动）——
+// sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 MEL 过滤器控制。
 // TraceIdEnricher：全部日志事件关联 Activity.Current.TraceId（M3，与 OTel trace 互查）
 builder.Host.UseSerilog((context, services, cfg) => cfg
-    .ReadFrom.Configuration(context.Configuration)
     .Enrich.FromLogContext()
     .Enrich.With<TraceIdEnricher>()
     .WriteTo.Console()
@@ -180,6 +180,7 @@ if (pushOptions.Enabled)
 }
 
 // —— 二级缓存（HybridCache L1 内存 + L2 Redis）：复用基础设施的单一 Redis 连接 ——
+// 库号由该连接的 DefaultDatabase 决定（RedisConnectionFactory 以 Redis:Database 为准），此处无需重复设置
 builder.Services.AddHybridCache();
 builder.Services.AddStackExchangeRedisCache(_ => { });
 builder.Services.AddOptions<RedisCacheOptions>()
@@ -247,17 +248,10 @@ if (webOptions.HttpsRedirection)
 app.UseResponseCompression(); // 3. Brotli/Gzip（SSE 的 text/event-stream 不在 MIME 白名单，不会被缓冲）
 
 // 4. 跨域（源 ResourcesConfig#corsFilter）：Cors:Enabled=false 时策略未注册，跳过
+// AllowAnyOrigin+AllowCredentials 的危险组合由启动自检拦截（非 Development 直接拒绝启动），此处不再重复告警。
 var corsOptions = builder.Configuration.GetSection(CorsOptions.SectionName).Get<CorsOptions>() ?? new CorsOptions();
 if (corsOptions.Enabled)
 {
-    // 防御性告警：任意来源 + 允许凭证等价于反射任意 Origin（仅限开发环境使用）
-    if (corsOptions.AllowAnyOrigin && corsOptions.AllowCredentials)
-    {
-        app.Services.GetRequiredService<ILoggerFactory>()
-            .CreateLogger("RuoYi.Api.Pipeline.Cors")
-            .LogWarning("Cors:AllowAnyOrigin=true 且 AllowCredentials=true：等价反射任意 Origin，仅限开发环境；生产请配置 AllowedOrigins 白名单");
-    }
-
     app.UseCors(CorsOptions.PolicyName);
 }
 

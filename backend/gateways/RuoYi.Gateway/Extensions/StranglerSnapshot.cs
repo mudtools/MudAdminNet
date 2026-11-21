@@ -9,6 +9,7 @@ public sealed record StranglerSnapshot(
     string JavaCluster,
     string DotNetCluster,
     string? OverrideFile,
+    string KillSwitchSource,
     IReadOnlyDictionary<string, TargetStack> Modules,
     IChangeToken ChangeToken)
 {
@@ -37,6 +38,8 @@ public sealed record StranglerSnapshot(
         => new
         {
             killSwitch = KillSwitch,
+            // 生效来源：覆盖文件路径（运维放置）或 appsettings.json，用于回答"是谁覆盖了我的主配置"
+            killSwitchSource = KillSwitchSource,
             dotNetEnabled = DotNetEnabled,
             java = JavaCluster,
             dotNet = DotNetCluster,

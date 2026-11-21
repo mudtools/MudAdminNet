@@ -57,13 +57,12 @@ public class SmsTests
     private static SmsSenderRouter Router(StubHandler handler, bool enabled = true,
         string provider = "aliyun")
     {
-        // 根节点 Provider 与厂商配置 Provider 保持一致（配置项优先，便于逐配置切厂商）
+        // 服务商只由厂商配置决定（根级不再有 Provider 兜底键）
         var config = AliyunConfig();
         config.Provider = provider;
         var options = new SmsOptions
         {
             Enabled = enabled,
-            Provider = provider,
             DefaultConfigKey = "aliyun",
             Configs = { ["aliyun"] = config },
         };
@@ -150,6 +149,19 @@ public class SmsTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await Router(handler).SendCodeAsync("13800138000", string.Empty, "1234"));
         Assert.Contains("触发分钟级流控", ex.Message);
+    }
+
+    [Fact]
+    public async Task 无可用配置时应退化为日志实现()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, "{\"Code\":\"OK\"}");
+        var options = new SmsOptions { Enabled = true, DefaultConfigKey = "missing" };
+        var router = new SmsSenderRouter(new FakeOptionsMonitor<SmsOptions>(options), new StubFactory(handler),
+            new LoggingSmsSender(NullLogger<LoggingSmsSender>.Instance));
+
+        await router.SendCodeAsync("13800138000", string.Empty, "1234");
+
+        Assert.Null(handler.LastRequestUri);
     }
 
     [Fact]

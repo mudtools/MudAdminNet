@@ -324,6 +324,8 @@ public sealed partial class InstallService
                 ["provider"] = spec.Database.Provider,
                 ["connectionString"] = BuildDatabaseConnectionString(spec.Database, includeDatabase: true),
                 ["slaveConnectionString"] = null,
+                // 显式写入开关，避免"只填从库串却忘了开开关"导致读写分离静默不生效（自检也会告警）
+                ["slaveEnabled"] = false,
                 ["autoSyncStructure"] = true
             },
             ["redis"] = new Dictionary<string, object?>
@@ -352,7 +354,7 @@ public sealed partial class InstallService
             var password = redis.Password;
             builder.Append(password.IndexOfAny([',', ' ', '"']) >= 0 ? $"\"{password.Replace("\"", "\\\"")}\"" : password);
         }
-        builder.Append(",defaultDatabase=").Append(redis.Database);
+        // 库号只经 Redis:Database 表达（安装写入同批的 "database" 键），连接串不再重复 defaultDatabase
         builder.Append(",abortConnect=false");
         return builder.ToString();
     }

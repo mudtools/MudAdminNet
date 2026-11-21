@@ -351,9 +351,7 @@ internal static class InstallSeedData
 
     public static IReadOnlyList<ConfigSeed> Configs =>
     [
-        // 已废弃：验证码开关唯一来源是部署配置 Auth:CaptchaEnabled，本参数不参与任何判定（保留行避免既有库主键漂移）
-        new(1761700000000000001L, "账号自助-验证码开关（已废弃）", "sys.account.captchaEnabled", "false",
-            Remark: "【已废弃】验证码开关由部署配置 Auth:CaptchaEnabled 控制，本参数不生效"),
+        // 验证码开关唯一来源是部署配置 Auth:CaptchaEnabled；不再落一条"已废弃"参数行（未发布项目无迁移负担）
         new(1761700000000000002L, "账号自助-是否开启用户注册功能", "sys.account.registerUser", "false",
             Remark: "为 false 时 POST /auth/register 返回「当前系统未开放注册」"),
         new(1761700000000000003L, "OSS 预览列表资源开关", "sys.oss.previewListResource", "true",

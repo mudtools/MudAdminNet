@@ -21,9 +21,9 @@
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
   </ItemGroup>
 
-  <!-- 切流覆盖文件：复制到输出目录并允许运维就地修改（热更新，不重启） -->
+  <!-- 切流覆盖文件样例：仓库只带 .sample.json（不生效），部署侧按需复制为 strangler.override.json -->
   <ItemGroup>
-    <Content Update="strangler.override.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="strangler.override.sample.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

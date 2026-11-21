@@ -3,7 +3,7 @@ namespace RuoYi.SharedKernel.Options;
 /// <summary>
 /// 短信配置（对应源 sms4j blends 多配置，docs §5.9）：
 /// 支持按 configKey 配置多套厂商账号，<see cref="DefaultConfigKey"/> 未指定时取第一套有效配置；
-/// <see cref="Provider"/> 为 logging 时退化为日志实现（开发环境零依赖）。
+/// 服务商由每套 <see cref="SmsProviderConfig.Provider"/> 决定，未启用/无可用配置时退化为日志实现。
 /// </summary>
 public sealed class SmsOptions
 {
@@ -12,9 +12,6 @@ public sealed class SmsOptions
 
     /// <summary>是否启用真实发送（关闭时按 logging 语义只记日志）</summary>
     public bool Enabled { get; set; }
-
-    /// <summary>默认服务商：logging / aliyun</summary>
-    public string Provider { get; set; } = "logging";
 
     /// <summary>默认厂商配置 key（对应 Configs 的键）</summary>
     public string? DefaultConfigKey { get; set; }

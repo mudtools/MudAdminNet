@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -16,6 +17,8 @@ namespace RuoYi.Api.Middleware;
 /// 在模型绑定之前清洗 query string / 表单字段 / JSON 请求体中的字符串值。
 /// 语义是「剥离危险标签与伪协议」，不做 HTML 转义——转义引号会破坏 JSON 报文结构，
 /// 与源端 EscapeUtil.clean（HTMLFilter）一致。上传、SSE、显式标注 [SkipXss] 的端点跳过。
+/// 超过 <c>Xss:MaxBodyBytes</c> 的请求体不参与清洗，但会按路径每小时采样告警一次，
+/// 避免"以为在防护、其实全跳过"。
 /// </summary>
 public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> logger)
 {
@@ -25,7 +28,10 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public async Task InvokeAsync(HttpContext context, IOptionsMonitor<XssOptions> optionsMonitor)
+    /// <summary>按路径记录上次"跳过清洗"告警时间（Unix 毫秒），用于小时级采样节流</summary>
+    private readonly ConcurrentDictionary<string, long> _lastSkipWarning = new(StringComparer.Ordinal);
+
+    public async Task InvokeAsync(HttpContext context, IOptionsMonitor<XssOptions> optionsMonitor, TimeProvider timeProvider)
     {
         var options = optionsMonitor.CurrentValue;
         if (!options.Enabled || ShouldSkip(context, options))
@@ -48,7 +54,7 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
             }
             else if (options.SanitizeJsonBody && IsJsonRequest(context.Request))
             {
-                await SanitizeJsonBodyAsync(context, options);
+                await SanitizeJsonBodyAsync(context, options, timeProvider);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -133,11 +139,12 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
         }
     }
 
-    private static async Task SanitizeJsonBodyAsync(HttpContext context, XssOptions options)
+    private async Task SanitizeJsonBodyAsync(HttpContext context, XssOptions options, TimeProvider timeProvider)
     {
         if (options.MaxBodyBytes <= 0
             || context.Request.ContentLength is { } declaredLength && declaredLength > options.MaxBodyBytes)
         {
+            WarnSkippedOnce(context, options, timeProvider, context.Request.ContentLength);
             return;
         }
 
@@ -173,7 +180,8 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
         context.Request.Body.Position = 0;
         if (exceeded)
         {
-            // 超过 MaxBodyBytes：跳过改写，交由请求体大小限制处理
+            // 超过 MaxBodyBytes：跳过改写，交由请求体大小限制处理；必须留痕，避免"以为在防护"
+            WarnSkippedOnce(context, options, timeProvider, context.Request.ContentLength);
             return;
         }
 
@@ -203,6 +211,27 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
         var bytes = Encoding.UTF8.GetBytes(root.ToJsonString(WriteOptions));
         context.Request.Body = new MemoryStream(bytes);
         context.Request.ContentLength = bytes.Length;
+    }
+
+    /// <summary>同一路径每小时最多打一条"跳过清洗"告警（并发下仅一个线程输出）</summary>
+    private void WarnSkippedOnce(HttpContext context, XssOptions options, TimeProvider timeProvider, long? declaredLength)
+    {
+        var path = context.Request.Path.Value ?? string.Empty;
+        var now = timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        var last = _lastSkipWarning.GetOrAdd(path, 0L);
+        if (now - last < TimeSpan.FromHours(1).TotalMilliseconds)
+        {
+            return;
+        }
+
+        if (!_lastSkipWarning.TryUpdate(path, now, last))
+        {
+            return;
+        }
+
+        logger.LogWarning(
+            "XSS 清洗已跳过：{Path} 请求体超过 Xss:MaxBodyBytes={Limit}（声明长度 {Declared}），该请求不参与清洗",
+            path, options.MaxBodyBytes, declaredLength?.ToString() ?? "未知");
     }
 
     /// <summary>递归清洗 JSON 字符串值（对象键不动，避免破坏载荷契约）</summary>

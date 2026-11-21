@@ -46,7 +46,6 @@ export interface EventWaitItem {
   lastError?: string;
   createTime?: string;
   updateTime?: string;
-  timerEnabled?: boolean;
 }
 
 /** 查询条件（后端 FlowEventWaitBo） */

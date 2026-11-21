@@ -60,9 +60,12 @@ public class WebPipelineTests
     {
         public List<string> Keys { get; } = [];
 
+        public List<int> Limits { get; } = [];
+
         public Task<bool> TryAcquireAsync(string key, TimeSpan window, int limit, CancellationToken ct = default)
         {
             Keys.Add(key);
+            Limits.Add(limit);
             return Task.FromResult(allowed);
         }
     }
@@ -101,7 +104,7 @@ public class WebPipelineTests
         var context = JsonContext("""{"noticeTitle":"<script>alert(1)</script>公告","content":"<b>粗体</b>正文"}""");
         var options = new FakeOptionsMonitor<XssOptions>(new XssOptions());
 
-        await BuildXss().InvokeAsync(context, options);
+        await BuildXss().InvokeAsync(context, options, TimeProvider.System);
 
         context.Request.Body.Position = 0;
         using var reader = new StreamReader(context.Request.Body);
@@ -119,7 +122,7 @@ public class WebPipelineTests
         var context = JsonContext("""{"noticeTitle":"<script>alert(1)</script>公告"}""");
         context.Request.ContentLength = null; // 模拟 Transfer-Encoding: chunked
 
-        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()));
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
 
         context.Request.Body.Position = 0;
         using var doc = JsonDocument.Parse(
@@ -131,7 +134,7 @@ public class WebPipelineTests
     public async Task Xss应递归清洗嵌套数组()
     {
         var context = JsonContext("""{"rows":[{"name":"<iframe src=x></iframe>甲"},{"name":"乙"}]}""");
-        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()));
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
 
         context.Request.Body.Position = 0;
         using var doc = JsonDocument.Parse(await new StreamReader(context.Request.Body).ReadToEndAsync());
@@ -144,7 +147,7 @@ public class WebPipelineTests
     {
         const string json = """{"noticeTitle":"<script>alert(1)</script>"}""";
         var context = JsonContext(json, skipXss: true);
-        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()));
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
 
         context.Request.Body.Position = 0;
         var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
@@ -159,7 +162,7 @@ public class WebPipelineTests
         context.Request.QueryString = new QueryString("?q=%3Cscript%3Ealert(1)%3C/script%3Eabc");
         context.Response.Body = new MemoryStream();
 
-        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()));
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
 
         var sanitized = context.Request.Query["q"].ToString();
         Assert.DoesNotContain("<", sanitized, StringComparison.Ordinal);
@@ -183,7 +186,7 @@ public class WebPipelineTests
         context.Response.Body = new MemoryStream();
         var options = new XssOptions { ExcludePaths = ["/resource/oss/download"] };
 
-        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(options));
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(options), TimeProvider.System);
 
         var sanitized = context.Request.Query["q"].ToString();
         if (expectSanitized)
@@ -230,7 +233,7 @@ public class WebPipelineTests
         var middleware = BuildRateLimit();
 
         await middleware.InvokeAsync(context, new FakeRateLimiter(false), new FakeCurrentUser(null),
-            new FakeClientInfo("1.2.3.4"));
+            new FakeClientInfo("1.2.3.4"), new FakeOptionsMonitor<RateLimitOptions>(new RateLimitOptions()));
 
         context.Response.Body.Position = 0;
         var payload = await new StreamReader(context.Response.Body).ReadToEndAsync();
@@ -246,13 +249,51 @@ public class WebPipelineTests
         var middleware = BuildRateLimit();
 
         await middleware.InvokeAsync(LimitContext(new RateLimitAttribute(5, 60) { Partition = RateLimitPartition.Ip }),
-            limiter, new FakeCurrentUser(7), new FakeClientInfo("10.0.0.9"));
+            limiter, new FakeCurrentUser(7), new FakeClientInfo("10.0.0.9"),
+            new FakeOptionsMonitor<RateLimitOptions>(new RateLimitOptions()));
         await middleware.InvokeAsync(LimitContext(attribute: null), limiter, new FakeCurrentUser(7),
-            new FakeClientInfo("10.0.0.9"));
+            new FakeClientInfo("10.0.0.9"), new FakeOptionsMonitor<RateLimitOptions>(new RateLimitOptions()));
 
         Assert.Single(limiter.Keys);
         Assert.Contains("10.0.0.9", limiter.Keys[0]);
         Assert.Contains("/auth/code", limiter.Keys[0]);
+    }
+
+    [Fact]
+    public async Task 限流关闭时不应调用限流器()
+    {
+        var limiter = new FakeRateLimiter(false);
+
+        await BuildRateLimit().InvokeAsync(LimitContext(new RateLimitAttribute(1, 60)),
+            limiter, new FakeCurrentUser(1), new FakeClientInfo("1.1.1.1"),
+            new FakeOptionsMonitor<RateLimitOptions>(new RateLimitOptions { Enabled = false }));
+
+        Assert.Empty(limiter.Keys);
+    }
+
+    [Fact]
+    public async Task 限流缩放应按百分比调整阈值()
+    {
+        var limiter = new FakeRateLimiter(true);
+
+        await BuildRateLimit().InvokeAsync(LimitContext(new RateLimitAttribute(10, 60)),
+            limiter, new FakeCurrentUser(1), new FakeClientInfo("1.1.1.1"),
+            new FakeOptionsMonitor<RateLimitOptions>(new RateLimitOptions { ScalePercent = 50 }));
+
+        Assert.Equal(5, Assert.Single(limiter.Limits));
+    }
+
+    [Fact]
+    public async Task 超过清洗上限的报文应原样透传()
+    {
+        var context = JsonContext("{\"content\":\"<script>alert(1)</script>\"}");
+
+        await BuildXss().InvokeAsync(context,
+            new FakeOptionsMonitor<XssOptions>(new XssOptions { MaxBodyBytes = 10 }), TimeProvider.System);
+
+        context.Request.Body.Position = 0;
+        var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
+        Assert.Contains("<script>", body, StringComparison.Ordinal);
     }
 
     // —— clientid ——

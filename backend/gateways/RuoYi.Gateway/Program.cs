@@ -15,8 +15,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // —— 日志 ——
 // TraceId 增强器与独立 error 文件 sink 与 Api 同构（observability-remediation-plan M3/M5）
+// sink 与保留期由代码固定（仓库不含 Serilog 节），级别由 Logging:LogLevel 经 MEL 过滤器控制。
 builder.Host.UseSerilog((context, services, cfg) => cfg
-    .ReadFrom.Configuration(context.Configuration)
     .Enrich.FromLogContext()
     .Enrich.With<TraceIdEnricher>()
     .WriteTo.Console()
@@ -83,6 +83,14 @@ if (observability.GetValue("Enabled", true))
 }
 
 var app = builder.Build();
+
+// 切流生效值首行打印（P0）：仓库不再携带生效状态的 override 文件，
+// 运维必须能一眼确认 KillSwitch 的真实值与来源（覆盖文件 vs 主配置）。
+var strangler = app.Services.GetRequiredService<RuoYi.Gateway.IStranglerRouter>().Current;
+app.Logger.LogInformation(
+    "绞杀者分流生效：KillSwitch={KillSwitch}（来源：{Source}），DotNetEnabled={DotNetEnabled}，Java={Java}，DotNet={DotNet}",
+    strangler.KillSwitch, strangler.KillSwitchSource, strangler.DotNetEnabled,
+    strangler.JavaCluster, strangler.DotNetCluster);
 
 // 请求日志追加 TraceId（同 Activity.Current；网关无登录态，不写 UserName）
 app.UseSerilogRequestLogging(options => options.EnrichDiagnosticContext = (diagnostic, _) =>
