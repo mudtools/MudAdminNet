@@ -15,6 +15,7 @@ import {
   applyFieldPermissions,
   parseFormRule,
 } from '../form/components/rule-schema';
+import { loadFormRuntime } from './form-runtime';
 
 const props = withDefaults(
   defineProps<{
@@ -54,7 +55,7 @@ async function rebuild() {
       parseFormRule(props.content),
       props.fieldPermissions,
     );
-    const { default: formCreate } = await import('@form-create/antdv-next');
+    const formCreate = await loadFormRuntime();
     if (current !== generation) {
       return;
     }

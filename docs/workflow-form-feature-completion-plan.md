@@ -975,8 +975,29 @@ defineExpose({
   - 定义级二态、节点级三态表单绑定；字段权限字段下拉。
   - 发起流程页；`code-split` 新增 render/designer 分组。
 
-### 13.3 尚需人工确认
+### 13.3 真实环境端到端验证（SQLite + 本地 Redis）
+
+以 `FreeSql__Provider=Sqlite` + 本地 Redis 启动 API 与前端 dev，跑通「表单库 → 定义绑定 → 发起 → 审批 → 已办 → 引用保护」：
+
+| 范围 | 结果 | 证据 |
+|---|---|---|
+| 后端 API 全链路 | **34/34 PASS** | 表单 CRUD/发布/失效/复制、非法 rule 拒绝、必填/未知字段拒绝、`completeTask` 防绕过、字段权限覆盖（readonly 旧值覆盖 / hidden 剥离）、实例只读参与人校验、引用保护 |
+| 前端发起页 | **PASS** | 在线表单渲染出 事由/天数/内部备注，无 `Failed to resolve component`；填写后发起成功并按新路由跳到 `/task/taskWaiting` |
+| 前端审批 | **PASS** | 待办面板加载在线表单，`readonly` 字段禁用；「通过」提交返回“操作成功”，待办数递减 |
+| 前端已办 | **PASS** | 已办记录表单整体只读（3 个控件全禁用），不出现审批按钮 |
+| 表单库 / 设计器 | **PASS** | 表单库列表正常；设计器回填已发布表单，画布渲染 3 个真实字段（非设计器演示内容） |
+
+验证中发现并已修复：
+
+1. **渲染器/设计器组件解析失败**：`form-create` 通过 `resolveComponent('aInput')` 解析 antdv 组件，而 `formCreate.create()` 会新建独立 Vue 应用、设计器画布则走宿主应用；两处都未注册 antdv，导致表单区空白并报 `Failed to resolve component`。新增 `components/form-runtime.ts` 统一幂等注册（`formCreate.useApp` + 宿主 `app.use`），并顺带消除重复注册告警。
+2. **审批提交雪花 id 精度丢失**：`approval-modal.vue` 用 `Number(data.taskId)` 传任务 id，超过 `Number.MAX_SAFE_INTEGER` 后被舍入，后端返回“任务不存在或已办理!”。改为按字符串透传（`ExecuteHandleQuery.taskId: string`）。
+3. **设计器表单 id 精度丢失**：`form/design.vue` 的 `Number(route.query.id)` 同样舍入，打开表单详情失败、设计器显示“未发布”。改为字符串。
+4. **发起成功跳转路由错误**：硬编码 `/workflow/task/taskWaiting`，实际待办路由为 `/task/taskWaiting`。
+
+非本功能缺陷（未处理）：antd `labelAlign=left|right` 弃用告警、第三方设计器内部的 `a-form-item-rest` / `ADropdown trigger="click"` 告警；测试库 `admin.nickName` 显示 `???` 系早期安装脚本以非 UTF-8 发送请求体所致，与功能无关。
+
+### 13.4 尚需人工确认
 
 - 设计器控件在暗黑/紧凑模式下的视觉一致性（POC #2）。
 - 审批弹窗内“在线表单 + 附件 + 抄送 + 下一步办理人”组合的交互走查。
-- 真实数据库（MySQL/SQLite）下表单库全链路手工冒烟。
+

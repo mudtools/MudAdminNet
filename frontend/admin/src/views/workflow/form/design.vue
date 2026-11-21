@@ -7,9 +7,12 @@ import type { FormRuleSchema } from './components/rule-schema';
 import {
   computed,
   defineAsyncComponent,
+  getCurrentInstance,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
+  watch,
 } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
@@ -22,6 +25,7 @@ import { useAccess } from '@/components/access';
 import { Button, message, Modal, Space, Spin, Tag } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';
 
+import { loadFormRuntime } from '../components/form-runtime';
 import {
   emptyFormRule,
   parseFormRule,
@@ -33,15 +37,23 @@ import 'form-create-antd-designer-next/src/style/index.css';
 
 const jsonEditorMode: any = 'text';
 
-const FcDesigner = defineAsyncComponent(
-  () => import('form-create-antd-designer-next'),
-);
+const currentApp = getCurrentInstance()?.appContext.app;
+
+/**
+ * 设计器模板与画布都通过 resolveComponent('a-layout' / 'aInput' ...) 解析 antdv 组件，
+ * 解析走宿主应用上下文；loadFormRuntime 会把 antdv-next 幂等注册到当前应用。
+ */
+const FcDesigner = defineAsyncComponent(async () => {
+  await loadFormRuntime(currentApp);
+  return import('form-create-antd-designer-next');
+});
 
 const route = useRoute();
 const router = useRouter();
 const { hasAccessByCodes } = useAccess();
 
-const formId = Number(route.query.id ?? 0);
+/** 表单 id 为雪花 id，超出 Number 安全整数范围，必须保持字符串 */
+const formId = String(route.query.id ?? '');
 const forceReadonly = route.query.readonly === '1';
 
 const loading = ref(true);
@@ -61,12 +73,29 @@ async function load() {
     const detail = await flowFormInfo(formId);
     form.value = detail;
     schema.value = parseFormRule(detail.formContent);
-    await Promise.resolve();
+    await nextTick();
     applyToDesigner(schema.value);
   } finally {
     loading.value = false;
   }
 }
+
+/**
+ * FcDesigner 是异步组件，load() 返回时它可能尚未挂载，此时 `designerRef` 为空，
+ * setRule 会被静默丢弃并保留设计器自带的演示组件。
+ * 监听实例就绪后再回填一次，确保打开既有表单时画布与 rule 一致。
+ */
+watch(
+  designerRef,
+  async (designer) => {
+    if (!designer) {
+      return;
+    }
+    await nextTick();
+    applyToDesigner(schema.value);
+  },
+  { immediate: true },
+);
 
 function applyToDesigner(value: FormRuleSchema) {
   const designer = designerRef.value;
@@ -254,8 +283,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 <style scoped>
 .workflow-form-design {
   display: flex;
-  height: calc(100vh - 100px);
   flex-direction: column;
+  height: calc(100vh - 100px);
   padding: 12px;
 }
 
@@ -267,8 +296,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 }
 
 .design-body {
-  min-height: 0;
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--ant-color-border);
   border-radius: 8px;

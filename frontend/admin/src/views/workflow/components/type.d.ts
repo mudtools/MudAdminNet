@@ -12,8 +12,8 @@ export type ApprovalType = 'admin' | 'approve' | 'finish' | 'myself' | 'readonly
  * FlowActions/ApprovalModal 提交时通过同一句柄校验并取数，避免跨组件 ref 透传。
  */
 export interface OnlineFormHandle {
-  validate: () => Promise<boolean>;
   getData: () => Record<string, any>;
+  validate: () => Promise<boolean>;
   /** 渲染器挂载后回填方法 */
-  bind?: (renderer: null | { validate: () => Promise<boolean>; getData: () => Record<string, any> }) => void;
+  bind?: (renderer: null | { getData: () => Record<string, any>; validate: () => Promise<boolean> }) => void;
 }

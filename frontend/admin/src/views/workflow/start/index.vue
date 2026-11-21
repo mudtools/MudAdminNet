@@ -65,7 +65,7 @@ async function submit() {
     });
     message.success('发起成功');
     router.push({
-      path: '/workflow/task/taskWaiting',
+      path: '/task/taskWaiting',
       query: { processInstanceId: String(result.processInstanceId) },
     });
   } finally {

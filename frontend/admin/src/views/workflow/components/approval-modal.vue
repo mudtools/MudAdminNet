@@ -143,7 +143,7 @@ async function handleSubmit() {
       }
       await executeHandle(
         {
-          taskId: Number(data.taskId),
+          taskId: data.taskId,
           skipType: 'PASS',
           message: data.message,
         },

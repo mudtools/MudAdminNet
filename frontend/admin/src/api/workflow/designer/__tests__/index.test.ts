@@ -56,20 +56,20 @@ describe('设计器 api 参数序列化', () => {
 
   it('execute/handle query 传任务参数、body 传表单数据与办理扩展', () => {
     const body = { formData: { day: 3 }, fileId: 'f1' };
-    executeHandle({ taskId: 9, skipType: 'PASS', message: '同意' }, body);
+    executeHandle({ taskId: '9', skipType: 'PASS', message: '同意' }, body);
     expect(postWithMsg).toHaveBeenCalledWith(
       '/warm-flow/execute/handle',
       body,
-      { params: { taskId: 9, skipType: 'PASS', message: '同意' } },
+      { params: { taskId: '9', skipType: 'PASS', message: '同意' } },
     );
   });
 
   it('execute/handle 无表单数据时 body 为空对象', () => {
-    executeHandle({ taskId: 9 });
+    executeHandle({ taskId: '9' });
     expect(postWithMsg).toHaveBeenCalledWith(
       '/warm-flow/execute/handle',
       {},
-      { params: { taskId: 9 } },
+      { params: { taskId: '9' } },
     );
   });
 });

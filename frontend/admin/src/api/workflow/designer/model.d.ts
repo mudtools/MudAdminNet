@@ -195,7 +195,8 @@ export interface FlowExecuteVo {
 
 /** 办理执行入参（query 部分） */
 export interface ExecuteHandleQuery {
-  taskId: number;
+  /** 任务 id（雪花 id 超出 Number 安全整数范围，必须按字符串传递） */
+  taskId: string;
   skipType?: string;
   message?: string;
   nodeCode?: string;
