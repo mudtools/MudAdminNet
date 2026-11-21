@@ -37,9 +37,10 @@ const modelValue = defineModel<string>({ default: '' });
         :placeholder="placeholder"
       />
       <div class="relative rounded-r-lg border">
+        <!-- 后端图片 160×60（8:3）：按等比显示，避免拉伸挤压字形 -->
         <img
           :src="captcha"
-          class="h-[40px] w-[150px] cursor-pointer rounded-r-lg"
+          class="h-[40px] w-[107px] cursor-pointer rounded-r-lg object-contain"
           :class="{ 'pointer-events-none': loading }"
           @click="$emit('captchaClick')"
         />

@@ -1,6 +1,8 @@
 using RuoYi.Api.Captcha;
 using RuoYi.SharedKernel.Options;
 
+using SkiaSharp;
+
 namespace RuoYi.IntegrationTests;
 
 /// <summary>
@@ -59,5 +61,66 @@ public sealed class CaptchaGeneratorTests
 
         Assert.Equal(6, display.Length);
         Assert.Equal(display, answer);
+    }
+
+    [Theory]
+    [InlineData("3+1=?")]
+    [InlineData("999-999=?")]
+    [InlineData("999+999=?")]
+    [InlineData("a+b=?")]
+    [InlineData("Wxyz9")]
+    public void 验证码图片应完整容纳文本且不贴边(string display)
+    {
+        // 字符颜色/旋转/干扰都是随机的，多轮覆盖不同随机组合
+        for (var round = 0; round < 20; round++)
+        {
+            var png = CaptchaImageGenerator.RenderPng(display);
+
+            // PNG 魔数：确认返回的是可被浏览器 <img> 直接渲染的图片
+            Assert.Equal(0x89, png[0]);
+            Assert.Equal((byte)'P', png[1]);
+            Assert.Equal((byte)'N', png[2]);
+            Assert.Equal((byte)'G', png[3]);
+
+            using var bitmap = SKBitmap.Decode(png);
+            Assert.NotNull(bitmap);
+            Assert.Equal(CaptchaImageGenerator.Width, bitmap.Width);
+            Assert.Equal(CaptchaImageGenerator.Height, bitmap.Height);
+
+            var (minX, minY, maxX, maxY) = InkBounds(bitmap);
+
+            // 内容必须完整落在画布内：贴边即代表字形/干扰被裁切（用户可见的残缺验证码）
+            Assert.True(minX >= 2, $"「{display}」左侧内容贴边被裁（minX={minX}）");
+            Assert.True(minY >= 2, $"「{display}」顶部内容贴边被裁（minY={minY}）");
+            Assert.True(maxX <= bitmap.Width - 3, $"「{display}」右侧内容贴边被裁（maxX={maxX}）");
+            Assert.True(maxY <= bitmap.Height - 3, $"「{display}」底部内容贴边被裁（maxY={maxY}）");
+
+            // 内容不应缩成画布中间一小团：横向铺开需接近可用宽度
+            Assert.True(maxX - minX >= bitmap.Width / 2,
+                $"「{display}」内容过窄（跨度={maxX - minX}），字号自适应可能过度缩小");
+        }
+    }
+
+    private static (int MinX, int MinY, int MaxX, int MaxY) InkBounds(SKBitmap bitmap)
+    {
+        var (minX, minY, maxX, maxY) = (bitmap.Width, bitmap.Height, -1, -1);
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                if (bitmap.GetPixel(x, y).Alpha == 0)
+                {
+                    continue;
+                }
+
+                minX = Math.Min(minX, x);
+                minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x);
+                maxY = Math.Max(maxY, y);
+            }
+        }
+
+        Assert.True(maxX >= 0, "验证码图片是空白的");
+        return (minX, minY, maxX, maxY);
     }
 }
