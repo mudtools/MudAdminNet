@@ -23,9 +23,11 @@ const props = withDefaults(
     branch: Branch;
     index: number;
     length: number;
+    /** lane：横向泳道列；row：纵向优先级行 */
+    mode?: 'lane' | 'row';
     nextDefault?: boolean;
   }>(),
-  { nextDefault: false },
+  { mode: 'row', nextDefault: false },
 );
 
 const editor = useFlowEditor();
@@ -104,9 +106,94 @@ function handleMove(delta: number) {
         ? 'border-border/60 bg-muted/40 border-dashed'
         : 'border-border/70',
       selected ? 'ring-primary/30 ring-1' : '',
+      mode === 'lane' ? 'flex h-full min-h-[140px] flex-col' : '',
     ]"
   >
+    <!-- 横向泳道列头：两行紧凑布局，避免 280px 宽度内操作按钮溢出 -->
     <div
+      v-if="mode === 'lane'"
+      class="flex cursor-pointer flex-col gap-1 rounded-t-md px-2 py-1.5"
+      :class="[selected ? 'bg-primary/5' : 'hover:bg-muted/40']"
+      role="button"
+      tabindex="0"
+      @click="handleSelect"
+      @keydown.enter="handleSelect"
+    >
+      <div class="flex items-center gap-1">
+        <Button
+          type="text"
+          size="small"
+          class="!size-5 !p-0"
+          :aria-label="expanded ? '收起分支' : '展开分支'"
+          @click.stop="expanded = !expanded"
+        >
+          <template #icon>
+            <DownOutlined v-if="expanded" class="text-xs" />
+            <RightOutlined v-else class="text-xs" />
+          </template>
+        </Button>
+        <span class="min-w-0 truncate text-xs font-medium">{{ title }}</span>
+        <span
+          class="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[11px] leading-4"
+        >
+          优先级{{ index + 1 }}
+        </span>
+        <div class="flex-1" />
+        <Tooltip v-if="error" :title="error">
+          <ExclamationCircleFilled class="shrink-0 text-red-500" />
+        </Tooltip>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+          {{ summary }}
+        </span>
+        <span class="text-muted-foreground shrink-0 text-xs">
+          {{ branch.steps.length }} 步
+        </span>
+        <template v-if="!editor.disabled">
+          <Tooltip title="前移分支">
+            <Button
+              type="text"
+              size="small"
+              class="!size-5 !p-0"
+              aria-label="前移分支"
+              :disabled="!canUp"
+              @click.stop="handleMove(-1)"
+            >
+              <template #icon><UpOutlined class="text-xs" /></template>
+            </Button>
+          </Tooltip>
+          <Tooltip title="后移分支">
+            <Button
+              type="text"
+              size="small"
+              class="!size-5 !p-0"
+              aria-label="后移分支"
+              :disabled="!canDown"
+              @click.stop="handleMove(1)"
+            >
+              <template #icon><DownOutlined class="text-xs" /></template>
+            </Button>
+          </Tooltip>
+          <Tooltip title="删除分支">
+            <Button
+              type="text"
+              danger
+              size="small"
+              class="!size-5 !p-0"
+              aria-label="删除分支"
+              @click.stop="handleRemove"
+            >
+              <template #icon><DeleteOutlined class="text-xs" /></template>
+            </Button>
+          </Tooltip>
+        </template>
+      </div>
+    </div>
+
+    <!-- 纵向优先级行头 -->
+    <div
+      v-else
       class="flex cursor-pointer items-center gap-1.5 rounded-t-md px-2 py-1.5"
       :class="[selected ? 'bg-primary/5' : 'hover:bg-muted/40']"
       role="button"
@@ -126,7 +213,9 @@ function handleMove(delta: number) {
           <RightOutlined v-else class="text-xs" />
         </template>
       </Button>
-      <span class="text-xs font-medium">{{ title }}</span>
+      <span class="shrink-0 text-xs font-medium whitespace-nowrap">
+        {{ title }}
+      </span>
       <span
         class="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[11px] leading-4"
       >
@@ -180,7 +269,12 @@ function handleMove(delta: number) {
         </Tooltip>
       </template>
     </div>
-    <div v-show="expanded" class="border-border/70 border-t px-2 py-2">
+
+    <div
+      v-show="expanded"
+      class="border-border/70 border-t px-2 py-2"
+      :class="mode === 'lane' ? 'min-h-[92px] flex-1' : ''"
+    >
       <div v-if="error" class="mb-1 text-xs text-red-500">{{ error }}</div>
       <slot />
     </div>

@@ -123,6 +123,62 @@ describe('StepList', () => {
     );
     wrapper.unmount();
   });
+
+  it('宽屏顶层分支渲染横向泳道', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+    const context = createContext([branchStep]);
+    const wrapper = mount(StepList, {
+      props: { depth: 0, parentId: 'root', steps: [branchStep] },
+      global: { provide: { [FLOW_EDITOR_KEY]: context } },
+    });
+
+    expect(wrapper.find('[data-lane-layout="true"]').exists()).toBe(true);
+    expect(wrapper.findAll('.branch-lane').length).toBe(2);
+    expect(wrapper.text()).toContain('从左到右匹配，第一个命中生效');
+    expect(wrapper.find('[aria-label="前移分支"]').exists()).toBe(true);
+
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('嵌套分支保持纵向布局', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+    const context = createContext([branchStep]);
+    const wrapper = mount(StepList, {
+      props: { depth: 1, parentId: 'root', steps: [branchStep] },
+      global: { provide: { [FLOW_EDITOR_KEY]: context } },
+    });
+
+    expect(wrapper.find('[data-lane-layout="true"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('自上而下匹配，第一个命中生效');
+
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('InsertLine', () => {

@@ -81,7 +81,7 @@ function allowInsertAfter(step: FlowStep): boolean {
         :parent-id="parentId"
         :step="step"
       />
-      <BranchBlock v-else :step="step">
+      <BranchBlock v-else :depth="depth" :step="step">
         <template #branch="{ branch }">
           <StepList
             :depth="depth + 1"

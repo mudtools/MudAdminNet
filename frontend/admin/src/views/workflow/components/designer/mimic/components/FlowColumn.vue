@@ -5,17 +5,23 @@ withDefaults(
   defineProps<{
     empty?: boolean;
     emptyText?: string;
+    /** 顶层存在条件分支时放宽中栏，容纳横向泳道 */
+    wide?: boolean;
   }>(),
   {
     empty: false,
     emptyText: '暂未配置流程步骤，点击下方「＋」开始搭建',
+    wide: false,
   },
 );
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-1 justify-center overflow-y-auto">
-    <div class="w-full max-w-[640px] px-4 py-6">
+    <div
+      class="w-full px-4 py-6"
+      :class="wide ? 'max-w-[960px]' : 'max-w-[640px]'"
+    >
       <slot />
       <div
         v-if="empty"

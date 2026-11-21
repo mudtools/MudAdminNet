@@ -117,4 +117,32 @@ describe('FlowPreviewList', () => {
     expect(text).toContain('角色(2)');
     wrapper.unmount();
   });
+
+  it('宽屏顶层分支渲染横向泳道', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+    const wrapper = mount(FlowPreviewList, {
+      props: { document: createDocument() },
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-preview-lane-layout="true"]').exists()).toBe(
+      true,
+    );
+    expect(wrapper.findAll('.branch-lane').length).toBe(2);
+
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
 });
