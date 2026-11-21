@@ -44,7 +44,7 @@ public sealed class GetSysDictTypePageQueryHandler(IFreeSql fsql)
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<SysDictTypeVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 
@@ -125,7 +125,7 @@ public sealed class GetSysDictDataPageQueryHandler(IFreeSql fsql)
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<SysDictDataVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

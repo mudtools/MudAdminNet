@@ -97,7 +97,7 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
             }, ct);
 
         await FillCurrentTaskIdsAsync(fsql, rows, ct);
-        return PageResult<FlowInstanceVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 
     /// <summary>

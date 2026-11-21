@@ -83,7 +83,7 @@ public sealed class GetSysUserPageQueryHandler(
                 UpdateTime = a.UpdateTime
             }, ct);
 
-        return PageResult<SysUserVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 
@@ -525,7 +525,7 @@ internal static class UserQueries
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<SysUserVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 
     private static SysRoleVo ToRoleVo(SysRole a) => new()

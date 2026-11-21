@@ -47,7 +47,7 @@ public sealed class GetFlowSpelPageQueryHandler(IFreeSql fsql)
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<FlowSpelVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

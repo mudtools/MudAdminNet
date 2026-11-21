@@ -59,7 +59,7 @@ public sealed class GetSysOssPageQueryHandler(
                 UpdateTime = a.UpdateTime
             }, ct);
 
-        return PageResult<SysOssVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 
     /// <summary>读取预览列表范围开关：参数缺失视为"全部可见"（与源端默认一致）</summary>
@@ -118,7 +118,7 @@ public sealed class GetSysOssConfigPageQueryHandler(IFreeSql fsql)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
             .ToListAsync(ct);
 
-        return PageResult<SysOssConfigVo>.Build(entities.Select(Map).ToList(), total);
+        return PageResult.Build(entities.Select(Map).ToList(), total);
     }
 
     private static SysOssConfigVo Map(SysOssConfig a) => new()

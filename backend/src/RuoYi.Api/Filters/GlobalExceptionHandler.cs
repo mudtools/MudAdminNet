@@ -43,7 +43,7 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
             ? (int)HttpStatusCode.Unauthorized
             : (int)HttpStatusCode.OK;
         httpContext.Response.ContentType = "application/json;charset=utf-8";
-        await httpContext.Response.WriteAsJsonAsync(R<object?>.Fail(code, message), cancellationToken);
+        await httpContext.Response.WriteAsJsonAsync(R.Fail(code, message), cancellationToken);
         return true;
     }
 }

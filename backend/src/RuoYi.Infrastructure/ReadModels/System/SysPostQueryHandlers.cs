@@ -69,7 +69,7 @@ public sealed class GetSysPostPageQueryHandler(
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<SysPostVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

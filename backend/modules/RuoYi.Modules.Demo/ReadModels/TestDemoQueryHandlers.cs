@@ -57,7 +57,7 @@ public sealed class GetTestDemoPageQueryHandler(
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<TestDemoVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

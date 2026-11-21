@@ -53,7 +53,7 @@ public sealed class GetSysConfigPageQueryHandler(IFreeSql fsql)
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<SysConfigVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

@@ -37,7 +37,7 @@ public sealed class RepeatSubmitMiddleware(RequestDelegate next)
             context.Response.StatusCode = 200; // 与源端一致：HTTP 200 + 业务码
             context.Response.ContentType = "application/json; charset=utf-8";
             await context.Response.WriteAsJsonAsync(
-                R<object?>.Fail(HttpStatus.Error, attribute.Message), context.RequestAborted);
+                R.Fail(HttpStatus.Error, attribute.Message), context.RequestAborted);
             return;
         }
 

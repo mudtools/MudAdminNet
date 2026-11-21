@@ -462,7 +462,7 @@ public sealed class Get{{Model.ClassName}}PageQueryHandler(IFreeSql fsql{{#if Mo
 {{/each}}
             }, ct);
 
-        return PageResult<{{Model.ClassName}}Vo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

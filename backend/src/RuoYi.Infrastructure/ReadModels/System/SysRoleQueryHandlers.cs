@@ -62,7 +62,7 @@ public sealed class GetSysRolePageQueryHandler(
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<SysRoleVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

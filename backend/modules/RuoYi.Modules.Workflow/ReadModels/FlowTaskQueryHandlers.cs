@@ -74,7 +74,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
             }, ct);
 
         await FillAssigneeAsync(fsql, rows, ct);
-        return PageResult<FlowTaskVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 
     internal static ISelect<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt> ApplyFilters(
@@ -264,7 +264,7 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
             row.RunDuration = WorkflowDuration.Format(row.CreateTime, row.UpdateTime);
             row.CooperateTypeName = CooperateTypeName(row.CooperateType);
         }
-        return PageResult<FlowHisTaskVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 
     /// <summary>协作方式展示名（对应源 warm-flow CooperateType.getValueByKey）</summary>
@@ -369,7 +369,7 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 BusinessTitle = biz.BusinessTitle
             }, ct);
 
-        return PageResult<FlowTaskVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

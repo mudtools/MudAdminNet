@@ -33,7 +33,7 @@ public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
         }
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(ct);
-        return PageResult<SysClientVo>.Build(rows.Select(SysClientMapper.Map).ToList(), total);
+        return PageResult.Build(rows.Select(SysClientMapper.Map).ToList(), total);
     }
 }
 

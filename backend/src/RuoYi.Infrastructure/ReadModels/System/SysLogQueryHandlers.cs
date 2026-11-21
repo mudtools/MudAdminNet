@@ -64,7 +64,7 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
                 CostTime = a.CostTime
             }, ct);
 
-        return PageResult<SysOperLogVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 
@@ -111,6 +111,6 @@ public sealed class GetSysLoginInfoPageQueryHandler(ReadOnlyDatabase db)
                 LoginTime = a.LoginTime
             }, ct);
 
-        return PageResult<SysLoginInfoVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }

@@ -140,7 +140,7 @@ public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
         var select = await FlowEventWaitReader.BuildSelectAsync(fsql, query.Filter, ct);
         if (select is null)
         {
-            return PageResult<FlowEventWaitVo>.Build(Array.Empty<FlowEventWaitVo>(), 0);
+            return PageResult.Build(Array.Empty<FlowEventWaitVo>(), 0);
         }
 
         var pageRequest = PageRequest.Of(query.Page);
@@ -186,7 +186,7 @@ public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
             }, ct);
 
         var filled = await FlowEventWaitReader.FillAsync(fsql, rows, ct);
-        return PageResult<FlowEventWaitVo>.Build(filled.ToList(), total);
+        return PageResult.Build(filled.ToList(), total);
     }
 }
 
@@ -308,6 +308,6 @@ public sealed class GetFlowEventWaitPageQueryHandler(IFreeSql fsql)
                 UpdateTime = a.UpdateTime
             }, ct);
 
-        return PageResult<FlowEventWaitVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }

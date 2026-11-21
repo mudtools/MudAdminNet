@@ -44,7 +44,7 @@ public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
                 CreateTime = a.CreateTime
             }, ct);
 
-        return PageResult<SysNoticeVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }
 

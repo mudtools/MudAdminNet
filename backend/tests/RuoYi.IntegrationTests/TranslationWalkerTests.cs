@@ -207,7 +207,7 @@ public class TranslationWalkerTests
     public async Task 声明为object的容器仍应下钻翻译()
     {
         var service = new RecordingTranslationService();
-        var response = R<object?>.Ok(new PageResult<SampleVo>([new SampleVo { Code = "a" }], 1));
+        var response = R.Ok<object?>(new PageResult<SampleVo>([new SampleVo { Code = "a" }], 1));
 
         await TranslationWalker.ApplyAsync(response, service, null, CancellationToken.None);
 

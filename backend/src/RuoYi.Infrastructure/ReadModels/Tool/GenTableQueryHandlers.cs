@@ -39,7 +39,7 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
             .Take(pageRequest.PageSize)
             .ToList();
 
-        return PageResult<GenTableDbVo>.Build(rows, tables.Count);
+        return PageResult.Build(rows, tables.Count);
     }
 
     /// <summary>系统前缀判断（大小写不敏感）</summary>
@@ -74,7 +74,7 @@ public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
             .ToListAsync(ct);
 
-        return PageResult<GenTableVo>.Build(entities.Select(a => GenTableMapper.Map(a, includeColumns: false)).ToList(),
+        return PageResult.Build(entities.Select(a => GenTableMapper.Map(a, includeColumns: false)).ToList(),
             total);
     }
 }
@@ -115,7 +115,7 @@ public sealed class GetGenTableColumnListQueryHandler(IFreeSql fsql)
             .OrderBy(a => a.Sort)
             .ToListAsync(ct);
 
-        return PageResult<GenTableColumnVo>.Build(columns.Select(GenTableMapper.MapColumn).ToList());
+        return PageResult.Build(columns.Select(GenTableMapper.MapColumn).ToList());
     }
 }
 

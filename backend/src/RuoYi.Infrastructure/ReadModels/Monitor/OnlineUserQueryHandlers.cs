@@ -41,7 +41,7 @@ public sealed class GetSysOnlineUserPageQueryHandler(ICacheAdmin cacheAdmin, ITo
 
         sessions.Reverse();
         var rows = sessions.Select(OnlineUserReader.Map).ToList();
-        return PageResult<SysUserOnlineVo>.Build(rows);
+        return PageResult.Build(rows);
     }
 }
 
@@ -64,7 +64,7 @@ public sealed class GetSysOnlineSelfQueryHandler(
         sessions.Reverse();
 
         var rows = sessions.Select(OnlineUserReader.Map).ToList();
-        return PageResult<SysUserOnlineVo>.Build(rows);
+        return PageResult.Build(rows);
     }
 }
 

@@ -95,7 +95,7 @@ public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
         }
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(ct);
-        return PageResult<FlowDefinitionVo>.Build(rows.Select(FlowDefinitionProjection.Map).ToList(), total);
+        return PageResult.Build(rows.Select(FlowDefinitionProjection.Map).ToList(), total);
     }
 }
 

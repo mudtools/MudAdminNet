@@ -48,6 +48,6 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
                 a.StopTime,
                 a.CostTime), ct);
 
-        return PageResult<SysJobLogVo>.Build(rows, total);
+        return PageResult.Build(rows, total);
     }
 }

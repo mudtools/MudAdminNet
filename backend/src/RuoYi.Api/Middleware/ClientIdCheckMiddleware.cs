@@ -116,7 +116,7 @@ public sealed class ClientIdCheckMiddleware(
     {
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
-        await context.Response.WriteAsJsonAsync(R<object?>.Fail(HttpStatus.Forbidden, message),
+        await context.Response.WriteAsJsonAsync(R.Fail(HttpStatus.Forbidden, message),
             context.RequestAborted);
     }
 

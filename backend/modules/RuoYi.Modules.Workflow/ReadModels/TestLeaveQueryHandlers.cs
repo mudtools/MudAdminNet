@@ -50,7 +50,7 @@ public sealed class GetTestLeavePageQueryHandler(IFreeSql fsql)
         }
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(ct);
-        return PageResult<TestLeaveVo>.Build(rows.Select(leave => TestLeaveProjection.Map(leave)).ToList(), total);
+        return PageResult.Build(rows.Select(leave => TestLeaveProjection.Map(leave)).ToList(), total);
     }
 }
 
