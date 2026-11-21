@@ -95,10 +95,10 @@ public sealed class CaptchaGeneratorTests
     }
 
     [Theory]
-    [InlineData("8+6=?")]
-    [InlineData("9×9=?")]
-    [InlineData("7-3=?")]
-    [InlineData("999-999=?")]
+    [InlineData("8+6=")]
+    [InlineData("9×9=")]
+    [InlineData("7-3=")]
+    [InlineData("999-999=")]
     [InlineData("Wxyz9")]
     public void 验证码图片应完整容纳文本且不贴边(string display)
     {

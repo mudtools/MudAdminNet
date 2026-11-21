@@ -8,7 +8,7 @@ namespace RuoYi.Api.Captcha;
 
 /// <summary>
 /// 验证码内容生成（对应源 hutool CaptchaGenerator：math=MathGenerator、其他=RandomGenerator）。
-/// math 类型：生成「[a][运算符][b]=?」算式，运算符取加、减、乘，缓存值为计算结果；
+/// math 类型：生成「[a][运算符][b]=」算式（不显示问号），运算符取加、减、乘，缓存值为计算结果；
 /// 字符验证码遇 i/l/o/0/1 等易混字符剔除。
 /// </summary>
 public static class CaptchaCodeGenerator
@@ -51,7 +51,8 @@ public static class CaptchaCodeGenerator
                 _ => a * b
             };
 
-            display = $"{a}{op}{b}=?";
+            // 只显示算式与等号，不显示问号：输入框本身即答案位置
+            display = $"{a}{op}{b}=";
             expectedAnswer = answer.ToString();
         }
         else
@@ -72,7 +73,7 @@ public static class CaptchaCodeGenerator
 
 /// <summary>
 /// 验证码图片渲染（对应源 hutool WaveAndCircleCaptcha：160×60、白底、
-/// Arial Bold 45、正弦波浪 + 随机旋转/缩放 + 中灰干扰圆、线、点，输出 PNG）。
+/// Arial Bold 大字号、正弦波浪 + 随机旋转/缩放 + 中灰干扰圆、线、点，输出 PNG）。
 /// 使用 SkiaSharp（跨平台，生产 Linux 容器可用）。
 /// 内容按实际字形宽度排版并自适应字号，字符始终完整落在画布内；
 /// 干扰图形绘制在字符下层且亮度高于字形，既增加机器识别难度又不遮蔽笔画。
@@ -86,22 +87,22 @@ public static class CaptchaImageGenerator
     public const int Height = 60;
 
     /// <summary>初始字号，内容放不下时按比例缩小</summary>
-    private const float FontSize = 45f;
+    private const float FontSize = 56f;
 
     /// <summary>字号下限：配置允许超长文本时的兜底，避免字号趋零不可辨认</summary>
     private const float MinFontSize = 14f;
 
     /// <summary>左右安全边距：容纳字符旋转后的外接盒扩展</summary>
-    private const float PaddingX = 12f;
+    private const float PaddingX = 8f;
 
     /// <summary>上下安全边距：容纳基线偏移与字符旋转后的外接盒扩展</summary>
-    private const float PaddingY = 6f;
+    private const float PaddingY = 3f;
 
     /// <summary>单字符随机旋转幅度（度），过大时外接盒会顶出画布且字形易粘连</summary>
-    private const int RotationDegrees = 18;
+    private const int RotationDegrees = 12;
 
     /// <summary>正弦波浪垂直位移幅度（像素）</summary>
-    private const float WaveAmplitude = 5f;
+    private const float WaveAmplitude = 3f;
 
     private static readonly SKTypeface Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold);
 
