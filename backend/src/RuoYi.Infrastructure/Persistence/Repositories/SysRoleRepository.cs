@@ -58,6 +58,11 @@ public sealed class SysRoleRepository(
         return await select.AnyAsync(ct);
     }
 
+    public async Task<int> PurgeDeletedAsync(string roleKey, CancellationToken ct = default)
+        => await fsql.Delete<SysRole>().DisableGlobalFilter()
+            .Where(a => a.RoleKey == roleKey && a.DelFlag == "1")
+            .ExecuteAffrowsAsync(ct);
+
     public async Task<long> CountVisibleAsync(IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
     {
         var idArray = roleIds as long[] ?? roleIds.ToArray();
@@ -154,6 +159,9 @@ public sealed class SysRoleRepository(
         var insert = fsql.Insert(rows);
         await insert.ExecuteAffrowsAsync(ct);
     }
+
+    public async Task<int> RemoveDeptScopesByDeptAsync(long deptId, CancellationToken ct = default)
+        => await fsql.Delete<SysRoleDept>().Where(a => a.DeptId == deptId).ExecuteAffrowsAsync(ct);
 
     public async Task DeleteLinksAsync(IReadOnlyCollection<long> roleIds, CancellationToken ct = default)
     {

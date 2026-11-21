@@ -18,6 +18,11 @@ public interface ISysPostRepository
     /// <summary>岗位编码是否已存在（excludeId 用于修改场景排除自身）</summary>
     Task<bool> ExistsByCodeAsync(string postCode, long? excludeId = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// 物理删除同编码墓碑行（del_flag='1'，W5/B6 唯一索引 uk_sys_post_post_code_del_flag 的插入前清理）
+    /// </summary>
+    Task<int> PurgeDeletedAsync(string postCode, CancellationToken ct = default);
+
     /// <summary>同部门下岗位名称是否已存在（源 checkPostNameUnique：postName + deptId）</summary>
     Task<bool> ExistsByNameAsync(string postName, long deptId, long? excludeId = null, CancellationToken ct = default);
 

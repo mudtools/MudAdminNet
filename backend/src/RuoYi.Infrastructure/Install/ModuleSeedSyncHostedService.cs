@@ -60,6 +60,8 @@ public sealed class ModuleSeedSyncHostedService(
             }
 
             var synchronizer = scope.ServiceProvider.GetRequiredService<ModuleSeedSynchronizer>();
+            // 业务唯一索引幂等安装（W5/B6）：与种子补种同时机，先建索引再补数据
+            await UniqueIndexInstaller.InstallAsync(fsql, logger, stoppingToken);
             var disableOrphanedMenus = configuration.GetValue("Seeds:DisableOrphanedMenus", true);
             var result = await synchronizer.SyncAsync(fsql,
                 new ModuleSeedSyncOptions("startup", disableOrphanedMenus), stoppingToken);

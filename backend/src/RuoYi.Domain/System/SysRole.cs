@@ -152,7 +152,12 @@ public class SysRole : LogicalDeleteEntity, IAggregateRoot
 
     private void ApplyStatus(string status)
     {
-        Status = status == SystemConstants.DISABLE ? SystemConstants.DISABLE : SystemConstants.NORMAL;
+        // C1：状态值严格归一——非法值显式拒绝，杜绝"传任意值静默启用"
+        if (status != SystemConstants.NORMAL && status != SystemConstants.DISABLE)
+        {
+            throw new DomainException("状态值非法");
+        }
+        Status = status;
     }
 
     private static void Validate(string? roleName, string? roleKey)

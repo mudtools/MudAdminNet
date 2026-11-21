@@ -21,8 +21,17 @@ public interface ISysUserRepository
     /// <summary>目标用户在当前用户数据范围内是否可见</summary>
     Task<bool> IsVisibleAsync(long userId, CancellationToken ct = default);
 
+    /// <summary>目标用户集合在当前用户数据范围内的可见数量（authUser 系列批量校验）</summary>
+    Task<long> CountVisibleAsync(IReadOnlyCollection<long> userIds, CancellationToken ct = default);
+
     /// <summary>登录账号是否已存在</summary>
     Task<bool> ExistsByUserNameAsync(string userName, long? excludeId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// 物理删除同名墓碑行（del_flag='1'，W5/B6 唯一索引 uk_sys_user_user_name_del_flag 的插入前清理；
+    /// 墓碑行本为已删数据，操作日志另有留存）
+    /// </summary>
+    Task<int> PurgeDeletedAsync(string userName, CancellationToken ct = default);
 
     /// <summary>手机号是否已存在</summary>
     Task<bool> ExistsByPhoneAsync(string phoneNumber, long? excludeId = null, CancellationToken ct = default);

@@ -80,6 +80,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
 
     /// <summary>修改角色权限信息（PUT /system/role/permission；菜单授权 + 数据权限）</summary>
     [HttpPut("permission")]
+    [RepeatSubmit]
     [RequirePermission("system:role:edit")]
     public async Task<R<object?>> EditPermission([FromBody] SysRoleBo body, CancellationToken ct)
     {
@@ -89,6 +90,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
 
     /// <summary>修改角色状态（PUT /system/role/changeStatus；已分配禁止停用）</summary>
     [HttpPut("changeStatus")]
+    [RepeatSubmit]
     [RequirePermission("system:role:edit")]
     public async Task<R<object?>> ChangeStatus([FromBody] SysRoleBo body, CancellationToken ct)
     {

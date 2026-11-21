@@ -712,7 +712,7 @@
       "system:user:import"
     ],
     "SysUserController.ImportTemplate": [
-      "<authenticated>"
+      "system:user:import"
     ],
     "SysUserController.InsertAuthRole": [
       "system:user:edit"

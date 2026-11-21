@@ -24,28 +24,21 @@ public sealed record ImportSysUserCommand(byte[] Content, bool UpdateSupport)
 public sealed class ImportSysUserCommandHandler(
     ISysUserRepository repository,
     ISysDeptReader deptReader,
+    ISysDeptRepository deptRepository,
     ISysConfigRepository configRepository,
     IDictService dictService,
     IPasswordVerifier passwordVerifier,
     IExcelImporter importer,
     ICurrentUser currentUser) : ICommandHandler<ImportSysUserCommand, ExcelImportResult<SysUserImportVo>>
 {
-    /// <summary>初始化密码配置键（源 sys.user.initPassword）</summary>
-    private const string InitPasswordKey = "sys.user.initPassword";
-
-    /// <summary>配置缺失时的兜底密码（源端依赖配置存在，缺失等价于默认口令）</summary>
-    private const string DefaultInitPassword = "123456";
-
     public async ValueTask<ExcelImportResult<SysUserImportVo>> Handle(ImportSysUserCommand command,
         CancellationToken ct)
     {
         using var stream = new MemoryStream(command.Content);
         var rows = importer.Import<SysUserImportVo>(stream);
 
-        var initPassword = (await configRepository.GetByKeyAsync(InitPasswordKey, ct))?.ConfigValue;
-        var passwordHash = passwordVerifier.Hash(string.IsNullOrWhiteSpace(initPassword)
-            ? DefaultInitPassword
-            : initPassword);
+        var initPassword = await SysUserPasswordDefaults.GetInitPasswordAsync(configRepository, ct);
+        var passwordHash = passwordVerifier.Hash(initPassword);
 
         var result = new ExcelImportResult<SysUserImportVo> { Total = rows.Count };
         foreach (var row in rows)
@@ -100,6 +93,9 @@ public sealed class ImportSysUserCommandHandler(
     private async Task InsertAsync(SysUserImportVo row, long? deptId, string? gender, string? status,
         string passwordHash, CancellationToken ct)
     {
+        // W9-C4：新增分支与 AddSysUserCommand 同标准——部门须落在当前用户数据范围内
+        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, deptId, ct);
+
         if (!string.IsNullOrEmpty(row.PhoneNumber) && await repository.ExistsByPhoneAsync(row.PhoneNumber, null, ct))
         {
             throw new ServiceException("手机号码已存在");

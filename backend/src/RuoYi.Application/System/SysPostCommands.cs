@@ -1,4 +1,5 @@
 using RuoYi.Api.Contracts.Commands;
+using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
@@ -6,17 +7,21 @@ using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Application.System;
 
-/// <summary>新增岗位（对应源 POST /system/post；名称/编码唯一校验）</summary>
+/// <summary>新增岗位（对应源 POST /system/post；部门数据范围 + 部门有效性 + 名称/编码唯一校验）</summary>
 public sealed record AddSysPostCommand(SysPostBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>修改岗位（对应源 PUT /system/post；唯一校验 + 已分配用户禁止停用）</summary>
+/// <summary>修改岗位（对应源 PUT /system/post；唯一校验 + 已分配用户禁止停用 + 新部门数据范围与有效性）</summary>
 public sealed record UpdateSysPostCommand(SysPostBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>删除岗位（对应源 DELETE /system/post/{postIds}；已分配岗位禁止删除）</summary>
+/// <summary>删除岗位（对应源 DELETE /system/post/{postIds}；已分配岗位禁止删除；不可见 ID 整体拒绝）</summary>
 public sealed record DeleteSysPostCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>新增岗位 Handler：同部门名称唯一 → 编码唯一 → 聚合工厂（不变量在领域内）→ 持久化</summary>
-public sealed class AddSysPostCommandHandler(ISysPostRepository repository)
+/// <summary>
+/// 新增岗位 Handler：部门数据范围 → 部门存在且未停用（C5，对齐源 @NotNull）→
+/// 同部门名称唯一 → 编码唯一 → 聚合工厂（不变量在领域内）→ 持久化。
+/// </summary>
+public sealed class AddSysPostCommandHandler(ISysPostRepository repository, ISysDeptRepository deptRepository,
+    ICurrentUser currentUser)
     : ICommandHandler<AddSysPostCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysPostCommand command, CancellationToken cancellationToken)
@@ -24,6 +29,19 @@ public sealed class AddSysPostCommandHandler(ISysPostRepository repository)
         var body = command.Body;
         var deptId = body.DeptId ?? 0;
 
+        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
+        var dept = await deptRepository.GetAsync(deptId, cancellationToken)
+                   ?? throw new ServiceException("部门不存在，无法新增岗位");
+        if (dept.Status != SystemConstants.NORMAL)
+        {
+            throw new ServiceException("部门停用，不允许新增岗位");
+        }
+
+        // W5/B6：插入前清理同编码墓碑行，避免唯一索引 (post_code, del_flag) 被已删数据占用
+        if (body.PostCode is not null)
+        {
+            await repository.PurgeDeletedAsync(body.PostCode, cancellationToken);
+        }
         if (body.PostName is not null && await repository.ExistsByNameAsync(body.PostName, deptId, null, cancellationToken))
         {
             throw new ServiceException($"新增岗位'{body.PostName}'失败，岗位名称已存在");
@@ -41,10 +59,11 @@ public sealed class AddSysPostCommandHandler(ISysPostRepository repository)
 }
 
 /// <summary>
-/// 修改岗位 Handler：唯一校验 → 停用前置校验（已分配用户不可停用）→ 加载聚合 → 领域行为更新。
-/// 校验顺序与源控制器一致（名称 → 编码 → 停用分配校验），错误文案逐字复刻。
+/// 修改岗位 Handler：唯一校验 → 停用前置校验（已分配用户不可停用）→ 加载聚合 →
+/// 新部门数据范围与有效性（C5）→ 领域行为更新。校验顺序与源控制器一致，错误文案逐字复刻。
 /// </summary>
-public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, ISysUserReader userReader)
+public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, ISysDeptRepository deptRepository,
+    ISysUserReader userReader, ICurrentUser currentUser)
     : ICommandHandler<UpdateSysPostCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysPostCommand command, CancellationToken cancellationToken)
@@ -70,7 +89,18 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
         }
 
         var entity = await repository.GetAsync(postId, cancellationToken) ?? throw new ServiceException("岗位不存在，无法修改");
-        entity.UpdateDetails(deptId, body.PostCode, body.PostName, body.PostCategory,
+        var targetDeptId = body.DeptId ?? entity.DeptId;
+        if (body.DeptId is not null && body.DeptId != entity.DeptId)
+        {
+            await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
+            var dept = await deptRepository.GetAsync(targetDeptId, cancellationToken)
+                       ?? throw new ServiceException("部门不存在，无法修改岗位");
+            if (dept.Status != SystemConstants.NORMAL)
+            {
+                throw new ServiceException("部门停用，不允许选择");
+            }
+        }
+        entity.UpdateDetails(targetDeptId, body.PostCode, body.PostName, body.PostCategory,
             body.PostSort ?? entity.PostSort, body.Status, body.Remark);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
@@ -81,7 +111,10 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
     }
 }
 
-/// <summary>删除岗位 Handler（对应源 deletePostByIds）：逐项校验已分配即中止，然后批量逻辑删除</summary>
+/// <summary>
+/// 删除岗位 Handler（对应源 deletePostByIds）：可见数量与请求数量不一致整体拒绝（fail-fast，
+/// 不可见行等价于不存在），逐项校验已分配即中止，然后批量逻辑删除。
+/// </summary>
 public sealed class DeleteSysPostCommandHandler(ISysPostRepository repository, ISysUserReader userReader)
     : ICommandHandler<DeleteSysPostCommand, object?>
 {
@@ -93,6 +126,10 @@ public sealed class DeleteSysPostCommandHandler(ISysPostRepository repository, I
         }
 
         var list = await repository.GetByIdsAsync(command.Ids, cancellationToken);
+        if (list.Count != command.Ids.Distinct().Count())
+        {
+            throw new ServiceException("没有权限访问岗位的数据或岗位不存在");
+        }
         foreach (var post in list)
         {
             if (await userReader.CountByPostAsync(post.PostId, cancellationToken) > 0)

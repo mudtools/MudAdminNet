@@ -14,6 +14,18 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
     public async Task<long> CountChildrenAsync(long menuId, CancellationToken ct = default)
         => await Select().Where(a => a.ParentId == menuId).CountAsync(ct);
 
+    public async Task<long> CountExistingAsync(IReadOnlyCollection<long> menuIds, CancellationToken ct = default)
+    {
+        var idArray = menuIds as long[] ?? menuIds.ToArray();
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        // 全局 DelFlag 过滤器已排除已删除菜单（W7/B5 存在性校验）
+        return await Select().Where(a => idArray.Contains(a.MenuId)).CountAsync(ct);
+    }
+
     public async Task<long> CountChildrenOutsideAsync(IReadOnlyCollection<long> menuIds,
         CancellationToken ct = default)
     {

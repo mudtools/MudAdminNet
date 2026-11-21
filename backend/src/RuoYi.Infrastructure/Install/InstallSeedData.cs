@@ -357,7 +357,12 @@ internal static class InstallSeedData
         new(1761700000000000004L, "安装数据版本", InstallVersionKey, SeedVersion),
         // 用户批量导入的实际读取点（SysUserImport），缺省会静默回退到 123456
         new(1761700000000000006L, "用户管理-账号初始密码", "sys.user.initPassword", "123456",
-            Remark: "新增用户/导入用户未填写密码时使用")
+            Remark: "新增用户/导入用户未填写密码时使用"),
+        // 密码错误计数与账号锁定（W6/B8，对齐源端 SysPasswordService；PasswordAuthStrategy 读取）
+        new(1761700000000000007L, "账号自助-密码最大错误次数", "sys.account.maxRetryCount", "5",
+            Remark: "连续密码错误达到该次数后锁定账号"),
+        new(1761700000000000008L, "账号自助-账号锁定时长", "sys.account.lockTime", "10",
+            Remark: "账号锁定时长（分钟），unlock 端点可即时解锁")
     ];
 
     // —— 客户端 ——

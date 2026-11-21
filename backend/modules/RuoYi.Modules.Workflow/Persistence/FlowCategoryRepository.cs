@@ -12,6 +12,7 @@ namespace RuoYi.Modules.Workflow.Persistence;
 /// </summary>
 public sealed class FlowCategoryRepository(IFreeSql fsql) : IFlowCategoryRepository
 {
+    
     public async Task<FlowCategory?> GetAsync(long categoryId, CancellationToken ct = default)
         => await fsql.Select<FlowCategory>().Where(a => a.CategoryId == categoryId).FirstAsync(ct);
 

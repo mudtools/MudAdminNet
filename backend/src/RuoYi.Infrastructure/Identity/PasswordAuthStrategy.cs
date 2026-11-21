@@ -11,6 +11,7 @@ using RuoYi.Api.Contracts.Dtos;
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Security;
+using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
@@ -37,6 +38,8 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
     private readonly ILogger<PasswordAuthStrategy> _logger;
     private readonly AuthOptions _options;
     private readonly TimeProvider _timeProvider;
+    private readonly ISysConfigRepository _configRepository;
+    private readonly PasswordLockPolicy _lockPolicy;
 
     public PasswordAuthStrategy(
         IFreeSql fsql,
@@ -48,7 +51,9 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         IPasswordVerifier passwordVerifier,
         ILogger<PasswordAuthStrategy> logger,
         IOptions<AuthOptions> options,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ISysConfigRepository configRepository,
+        PasswordLockPolicy lockPolicy)
     {
         _fsql = fsql;
         _loginUserBuilder = loginUserBuilder;
@@ -60,6 +65,8 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         _logger = logger;
         _options = options.Value;
         _timeProvider = timeProvider;
+        _configRepository = configRepository;
+        _lockPolicy = lockPolicy;
     }
 
     public string GrantType => "password";
@@ -103,9 +110,15 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
             throw new UserException("对不起，您的账号已停用");
         }
 
-        // 3) 存量 BCrypt 校验（$2a$ 兼容 hutool）；哈希算法经 IPasswordVerifier 端口隔离
+        // 3) 密码错误计数与账号锁定（W6/B8，源 SysPasswordService 语义）：
+        //    锁定键存在即拒绝；密码校验失败递增计数，达到阈值写锁定键并清计数键
+        var (maxRetryCount, lockMinutes) = await GetLockSettingsAsync(ct);
+        await _lockPolicy.EnsureNotLockedAsync(username, maxRetryCount, lockMinutes, ct);
+
+        // 4) 存量 BCrypt 校验（$2a$ 兼容 hutool）；哈希算法经 IPasswordVerifier 端口隔离
         if (!_passwordVerifier.Verify(user.Password ?? string.Empty, body.Password ?? string.Empty))
         {
+            await _lockPolicy.RecordFailureAsync(username, maxRetryCount, lockMinutes, ct);
             throw new UserException("用户不存在/密码错误");
         }
 
@@ -139,6 +152,20 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
             ClientId = clientId,
             Scope = string.Join(",", loginUser.MenuPermission)
         };
+    }
+
+    /// <summary>读取锁定参数（sys_config，缺失/非法回退默认值：最大错误 5 次、锁定 10 分钟）</summary>
+    private async Task<(int MaxRetryCount, int LockMinutes)> GetLockSettingsAsync(CancellationToken ct)
+    {
+        var maxRetryCount = await ReadIntConfigAsync("sys.account.maxRetryCount", 5, ct);
+        var lockMinutes = await ReadIntConfigAsync("sys.account.lockTime", 10, ct);
+        return (maxRetryCount, lockMinutes);
+    }
+
+    private async Task<int> ReadIntConfigAsync(string key, int fallback, CancellationToken ct)
+    {
+        var value = (await _configRepository.GetByKeyAsync(key, ct))?.ConfigValue;
+        return int.TryParse(value, out var parsed) && parsed > 0 ? parsed : fallback;
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果，故整体兜底</summary>

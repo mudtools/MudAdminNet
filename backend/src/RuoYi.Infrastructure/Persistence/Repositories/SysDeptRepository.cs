@@ -64,6 +64,11 @@ public sealed class SysDeptRepository(
         return await select.AnyAsync(ct);
     }
 
+    public async Task<int> PurgeDeletedAsync(long parentId, string deptName, CancellationToken ct = default)
+        => await fsql.Delete<SysDept>().DisableGlobalFilter()
+            .Where(a => a.ParentId == parentId && a.DeptName == deptName && a.DelFlag == "1")
+            .ExecuteAffrowsAsync(ct);
+
     public async Task AddAsync(SysDept entity, CancellationToken ct = default)
     {
         await Insert(entity).ExecuteAffrowsAsync(ct);

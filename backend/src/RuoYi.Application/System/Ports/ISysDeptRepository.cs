@@ -22,6 +22,11 @@ public interface ISysDeptRepository
     /// <summary>同父部门下名称是否已存在（源 checkDeptNameUnique：deptName + parentId）</summary>
     Task<bool> ExistsByNameAsync(string deptName, long parentId, long? excludeId = null, CancellationToken ct = default);
 
+    /// <summary>
+    /// 物理删除同父级同名墓碑行（del_flag='1'，W5/B6 唯一索引 uk_sys_dept_parent_name_del_flag 的插入前清理）
+    /// </summary>
+    Task<int> PurgeDeletedAsync(long parentId, string deptName, CancellationToken ct = default);
+
     /// <summary>目标部门在当前用户数据范围内是否可见（对应源 countDeptById + @DataPermission）</summary>
     Task<bool> IsVisibleAsync(long deptId, CancellationToken ct = default);
 

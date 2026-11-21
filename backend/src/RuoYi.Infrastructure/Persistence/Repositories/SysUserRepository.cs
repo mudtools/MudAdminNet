@@ -44,9 +44,27 @@ public sealed class SysUserRepository(
         return await select.AnyAsync(ct);
     }
 
+    public async Task<long> CountVisibleAsync(IReadOnlyCollection<long> userIds, CancellationToken ct = default)
+    {
+        var idArray = userIds as long[] ?? userIds.ToArray();
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        var select = ScopedSelect().Where(a => idArray.Contains(a.UserId));
+        select = await ApplyPermissionsAsync(select, ct);
+        return await select.CountAsync(ct);
+    }
+
     public async Task<bool> ExistsByUserNameAsync(string userName, long? excludeId = null,
         CancellationToken ct = default)
         => await ExistsAsync(a => a.UserName == userName, excludeId, ct);
+
+    public async Task<int> PurgeDeletedAsync(string userName, CancellationToken ct = default)
+        => await fsql.Delete<SysUser>().DisableGlobalFilter()
+            .Where(a => a.UserName == userName && a.DelFlag == "1")
+            .ExecuteAffrowsAsync(ct);
 
     public async Task<bool> ExistsByPhoneAsync(string phoneNumber, long? excludeId = null,
         CancellationToken ct = default)
