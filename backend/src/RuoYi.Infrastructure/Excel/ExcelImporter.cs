@@ -15,7 +15,7 @@ namespace RuoYi.Infrastructure.Excel;
 /// <summary>
 /// NPOI 导入实现（对应源 ExcelBuilder.read(stream, clazz).doRead()）：
 /// 首个工作表、首行表头按列名（去空白）匹配。
-/// 失败语义：文件级问题（缺工作表/缺表头/缺必填列/超行数/超体积）抛业务异常整体失败；
+/// 失败语义：文件级问题（无法解析/缺工作表/缺表头/缺必填列/超行数/超体积）抛业务异常整体失败；
 /// 行级问题（必填为空、格式错误、类型不支持）跳过该行并在结果中登记行号列名，不再中断整份文件。
 /// 整行空白静默跳过（先判空、后校验必填），避免"删除数据行保留空行"产生脏数据。
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
             throw new ServiceException($"导入文件不能超过 {_limits.MaxImportBytesText}");
         }
 
-        using var workbook = WorkbookFactory.Create(stream);
+        using var workbook = CreateWorkbook(stream);
         var sheet = workbook.GetSheetAt(0) ?? throw new ServiceException("导入文件缺少工作表");
         var headerRow = sheet.GetRow(0) ?? throw new ServiceException("导入文件缺少表头");
 
@@ -134,6 +134,24 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
         }
 
         return new ExcelReadResult<T>(rows, errors);
+    }
+
+    /// <summary>
+    /// 打开工作簿：损坏/非 Excel 文件属"文件级"问题，统一转业务异常（I5：不允许解析异常逃逸成 500）。
+    /// NPOI 对非 OLE2/非 OOXML 流分别抛 IOException / POIXMLException / InvalidFormatException / 加密异常，
+    /// 类型分散且随版本变动，故在此边界统一收口（OOM 与取消不吞）。
+    /// </summary>
+    private static IWorkbook CreateWorkbook(Stream stream)
+    {
+        try
+        {
+            return WorkbookFactory.Create(stream);
+        }
+        catch (Exception ex) when (ex is not ServiceException and not OperationCanceledException
+                                       and not OutOfMemoryException)
+        {
+            throw new ServiceException("导入文件无法解析，请确认上传的是有效的 Excel 文件（.xlsx 或 .xls）");
+        }
     }
 
     /// <summary>单元格文本读取（数值/日期/布尔统一转字符串，空单元格为 null；公式读缓存结果）</summary>
@@ -259,9 +277,21 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
                 return true;
             }
 
+            if (type == typeof(uint))
+            {
+                value = uint.Parse(label, CultureInfo.InvariantCulture);
+                return true;
+            }
+
             if (type == typeof(long))
             {
                 value = long.Parse(label, CultureInfo.InvariantCulture);
+                return true;
+            }
+
+            if (type == typeof(ulong))
+            {
+                value = ulong.Parse(label, CultureInfo.InvariantCulture);
                 return true;
             }
 
@@ -271,9 +301,21 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
                 return true;
             }
 
+            if (type == typeof(ushort))
+            {
+                value = ushort.Parse(label, CultureInfo.InvariantCulture);
+                return true;
+            }
+
             if (type == typeof(byte))
             {
                 value = byte.Parse(label, CultureInfo.InvariantCulture);
+                return true;
+            }
+
+            if (type == typeof(sbyte))
+            {
+                value = sbyte.Parse(label, CultureInfo.InvariantCulture);
                 return true;
             }
 

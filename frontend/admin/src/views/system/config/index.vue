@@ -5,6 +5,7 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 import { ref, useTemplateRef } from 'vue';
 
 import {
+  configExport,
   configList,
   configRefreshCache,
   configRemove,
@@ -16,6 +17,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { YesNo } from '@/constants';
+import { useBlobExport } from '@/utils/file/export';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -123,6 +125,15 @@ async function handleRefreshCache() {
   await query();
 }
 
+const { exportBlob, exportLoading, buildExportFileName } =
+  useBlobExport(configExport);
+async function handleExport() {
+  // 筛选条件与列表同形状（含 params[beginTime]），由 commonExport 走 query
+  const formValues = (await searchFormRef.value?.getValues()) ?? {};
+  const fileName = buildExportFileName('参数数据');
+  exportBlob({ data: formValues, fileName });
+}
+
 function handleSearchSubmit(data: Record<string, any>) {
   reload(data);
 }
@@ -176,6 +187,14 @@ function syncCheckedRows() {
             </template>
             <template #toolbar-right>
               <Space>
+                <a-button
+                  v-access:code="['system:config:export']"
+                  :loading="exportLoading"
+                  :disabled="exportLoading"
+                  @click="handleExport"
+                >
+                  {{ $t('pages.common.export') }}
+                </a-button>
                 <Popconfirm
                   title="确认刷新参数缓存？"
                   @confirm="handleRefreshCache"

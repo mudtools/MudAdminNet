@@ -255,6 +255,80 @@ public class ExcelImporterTests
     }
 
     [Fact]
+    public void 无法解析的文件应整体失败而非抛未捕获异常()
+    {
+        // 用户把图片/文本改后缀上传是常见误操作：必须是"文件级"业务失败，不能逃逸成 500
+        using var garbage = new MemoryStream("这不是一个 Excel 文件"u8.ToArray());
+
+        var ex = Assert.Throws<ServiceException>(() =>
+            ExcelTestSupport.CreateImporter().Import<Row>(garbage));
+
+        Assert.Contains("无法解析", ex.Message);
+    }
+
+    [Fact]
+    public void HSSF公式单元格应读取缓存结果()
+    {
+        // HSSF 的 cell.ToString() 返回公式文本（"SUM(B2:B3)"），必须按缓存结果读（E12）
+        using var workbook = new NPOI.HSSF.UserModel.HSSFWorkbook();
+        var sheet = workbook.CreateSheet("Sheet1");
+        var header = sheet.CreateRow(0);
+        header.CreateCell(0).SetCellValue("编码");
+        header.CreateCell(1).SetCellValue("数量");
+        sheet.CreateRow(1).CreateCell(1).SetCellValue(1);
+        sheet.CreateRow(2).CreateCell(1).SetCellValue(2);
+        var row = sheet.CreateRow(3);
+        row.CreateCell(0).SetCellValue("A");
+        var formula = row.CreateCell(1);
+        formula.SetCellFormula("SUM(B2:B3)");
+        workbook.GetCreationHelper().CreateFormulaEvaluator().EvaluateFormulaCell(formula);
+
+        var result = ExcelTestSupport.CreateImporter().Import<Row>(
+            new MemoryStream(ExcelTestSupport.ToBytes(workbook)));
+
+        Assert.Equal(3, Assert.Single(result.Rows).Amount);
+    }
+
+    [Theory]
+    [InlineData("4000000000", "uint")]
+    [InlineData("18446744073709551615", "ulong")]
+    [InlineData("65535", "ushort")]
+    [InlineData("-128", "sbyte")]
+    public void 无符号与小整数类型应按数值解析(string text, string column)
+    {
+        var bytes = ExcelTestSupport.Build(["无符号整数", "超大无符号", "无符号短整型", "小整数"],
+            r => r.CreateCell(ColumnIndex(column)).SetCellValue(text));
+
+        var result = ExcelTestSupport.CreateImporter().Import<UnsignedRow>(new MemoryStream(bytes));
+
+        var row = Assert.Single(result.Rows);
+        Assert.Empty(result.Errors);
+        switch (column)
+        {
+            case "uint":
+                Assert.Equal(4000000000u, row.UInt);
+                break;
+            case "ulong":
+                Assert.Equal(18446744073709551615ul, row.ULong);
+                break;
+            case "ushort":
+                Assert.Equal(65535, row.UShort);
+                break;
+            default:
+                Assert.Equal(-128, row.SByte);
+                break;
+        }
+    }
+
+    private static int ColumnIndex(string column) => column switch
+    {
+        "uint" => 0,
+        "ulong" => 1,
+        "ushort" => 2,
+        _ => 3
+    };
+
+    [Fact]
     public void 空表应返回空结果()
     {
         var bytes = ExcelTestSupport.HeaderOnly(RowHeaders);
@@ -279,5 +353,21 @@ public class ExcelImporterTests
     private sealed class NoColumnRow
     {
         public string? Name { get; set; }
+    }
+
+    /// <summary>无符号/小整数类型矩阵（方案 §10.1 显式支持列表）</summary>
+    private sealed class UnsignedRow
+    {
+        [ExcelColumn("无符号整数", Order = 1)]
+        public uint UInt { get; set; }
+
+        [ExcelColumn("超大无符号", Order = 2)]
+        public ulong ULong { get; set; }
+
+        [ExcelColumn("无符号短整型", Order = 3)]
+        public ushort UShort { get; set; }
+
+        [ExcelColumn("小整数", Order = 4)]
+        public sbyte SByte { get; set; }
     }
 }
