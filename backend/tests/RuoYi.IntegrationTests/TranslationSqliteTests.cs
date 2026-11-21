@@ -45,6 +45,8 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
                 ["FreeSql:Provider"] = "sqlite",
                 ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
                 ["Encryption:Enabled"] = "false",
+                // 关闭 ID 型翻译缓存：用例只验证翻译正确性，避免本机 Redis 残留状态影响断言
+                ["Translation:Cache:Enabled"] = "false",
                 ["Redis:Configuration"] = Environment.GetEnvironmentVariable("RUOYI_TEST_REDIS")
                     ?? "127.0.0.1:6379,password=letmein,defaultDatabase=0",
                 ["Redis:Database"] = "0"

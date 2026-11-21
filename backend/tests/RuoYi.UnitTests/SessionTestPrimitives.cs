@@ -10,9 +10,33 @@ internal sealed class MemoryCacheStore : ICacheStore
     public Task<T?> GetAsync<T>(string key, CancellationToken ct = default)
         => Task.FromResult(_store.TryGetValue(key, out var value) ? (T?)value : default);
 
+    public Task<IReadOnlyDictionary<string, T>> GetManyAsync<T>(IReadOnlyCollection<string> keys,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var key in keys)
+        {
+            if (_store.TryGetValue(key, out var value) && value is T typed)
+            {
+                result[key] = typed;
+            }
+        }
+        return Task.FromResult<IReadOnlyDictionary<string, T>>(result);
+    }
+
     public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null, CancellationToken ct = default)
     {
         _store[key] = value;
+        return Task.CompletedTask;
+    }
+
+    public Task SetManyAsync<T>(IReadOnlyDictionary<string, T> values, TimeSpan? expiry = null,
+        CancellationToken ct = default)
+    {
+        foreach (var (key, value) in values)
+        {
+            _store[key] = value;
+        }
         return Task.CompletedTask;
     }
 

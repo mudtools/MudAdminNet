@@ -1,12 +1,21 @@
 using FreeSql;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using RuoYi.Api.Contracts.Caching;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
 
 /// <summary>用户ID → 账号（对应源 UserNameTranslationImpl，TransConstant.USER_ID_TO_NAME）</summary>
-public sealed class UserNameTranslationProvider(IFreeSql fsql) : IdLookupTranslationProvider
+public sealed class UserNameTranslationProvider(
+    IFreeSql fsql,
+    ICacheStore cache,
+    IOptions<TranslationCacheOptions> options,
+    ILogger<UserNameTranslationProvider> logger)
+    : IdLookupTranslationProvider(cache, options, logger)
 {
     /// <inheritdoc />
     public override string TypeKey => TranslationType.USER_ID_TO_NAME.ToKey();

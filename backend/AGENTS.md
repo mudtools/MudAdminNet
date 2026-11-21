@@ -10,7 +10,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 | 语言/运行时 | C# / .NET 10（file-scoped namespace、`sealed record`、主构造函数）                                                                                       |
 | ORM         | FreeSql 3.5.311（显式实体映射，禁止隐式建表/命名转换）                                                                                                   |
 | CQRS/事件   | Mediator 3.0.2（源生成器自动发现 Handler）                                                                                                               |
-| 缓存/分布式 | Redis（SE.Redis）单一连接复用 + HybridCache 二级缓存                                                                                                     |
+| 缓存/分布式 | Redis（SE.Redis）单一连接复用 + HybridCache 二级缓存（仅数据权限部门子树；翻译/字典走 `ICacheStore`）                                                                                                                    |
 | 认证        | JWT + Redis 会话 + BCrypt（兼容 hutool `$2a$` 存量哈希）                                                                                                 |
 | 调度        | Quartz.NET（Api 管理端 / JobWorker 执行端双宿主）                                                                                                        |
 | 推送        | SSE + Redis Pub/Sub（跨节点广播）                                                                                                                        |
@@ -122,6 +122,9 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 - Controller 一律显式返回 `R<T>`（文件下载、SSE 端点豁免）；未登录响应约定 HTTP 200 + `{"code":401,...}`。
 - 全局 JSON：camelCase、忽略 null、long→string、时间 ISO 8601（时刻带 `Z`/偏移、日历日期无偏移）、`[Sensitive]` 脱敏；
   `[Translation]` 由过滤器写响应前批量回填（按类型键分组一次调用，N+1 消除，失败仅记日志）；序列化回调内禁止访问数据库。
+  字典翻译每响应每字典类型只取一次整份字典后在内存映射；ID 类翻译（用户账号/昵称/部门/OSS/模块扩展）按
+  `trans:{typeKey}:{id}` 做批量缓存（正缓存 60s、负缓存 30s，配置节 `Translation:Cache`，故障自动降级直查），
+  因此改名/换部门名的最坏可见延迟为 TTL；清理入口在缓存管理页的 `trans` 目录。`TranslationCacheOptions.Enabled=false` 可整体关闭。
 - OpenAPI：全量 `v1` 文档 + 5 分组（`RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
   新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
 - 可观测：`AddRuoYiObservability`（Infrastructure，Api/JobWorker 双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与

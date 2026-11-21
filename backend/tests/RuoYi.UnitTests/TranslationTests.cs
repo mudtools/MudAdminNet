@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Infrastructure.Serialization.Translation;
@@ -38,6 +40,19 @@ public class TranslationServiceTests
 
     private static TranslationService Create(params ITranslationProvider[] providers)
         => new(providers, NullLogger<TranslationService>.Instance);
+
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<string> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            => Entries.Add(formatter(state, exception));
+    }
 
     [Fact]
     public async Task 应按类型键派发到对应实现()
@@ -84,6 +99,20 @@ public class TranslationServiceTests
         Assert.Equal("sys_user_gender", batch.Other);
         Assert.Equal(2, batch.Sources.Length);
     }
+
+    [Fact]
+    public async Task 未注册的类型键只告警一次()
+    {
+        var logger = new RecordingLogger<TranslationService>();
+        var service = new TranslationService([new StubProvider("custom")], logger);
+        // 静态去重集合跨用例共享，用随机键隔离
+        var typeKey = "unknown_" + Guid.NewGuid().ToString("N");
+
+        await service.TranslateBatchAsync(typeKey, ["1"]);
+        await service.TranslateBatchAsync(typeKey, ["2"]);
+
+        Assert.Single(logger.Entries);
+    }
 }
 
 /// <summary>逗号分隔 ID 解析与译文拼接（对应源 parseLongIds / joinMappedValues）</summary>
@@ -113,7 +142,10 @@ public class TranslationIdsTests
 /// <summary>ID 型翻译实现的批量取数与多值契约</summary>
 public class IdLookupTranslationProviderTests
 {
-    private sealed class StubIdProvider(Dictionary<long, string?> values) : IdLookupTranslationProvider
+    private sealed class StubIdProvider(Dictionary<long, string?> values)
+        : IdLookupTranslationProvider(new MemoryCacheStore(),
+            Options.Create(new TranslationCacheOptions { Enabled = false }),
+            NullLogger<IdLookupTranslationProvider>.Instance)
     {
         public int LoadCount { get; private set; }
 

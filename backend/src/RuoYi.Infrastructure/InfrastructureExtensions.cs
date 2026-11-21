@@ -218,7 +218,9 @@ public static class InfrastructureExtensions
 
         // 8) 序列化支撑：翻译服务（按类型键派发到各翻译实现，按请求注册以便复用请求级数据访问依赖）
         //    内置类型：字典/用户账号/用户昵称/部门名称/OSS 地址；模块可再注册 ITranslationProvider 扩展类型
+        //    ID 型翻译经 Translation:Cache 配置节启用批量缓存（短 TTL + 负缓存，故障自动降级直查）
         services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));
+        services.Configure<TranslationCacheOptions>(configuration.GetSection(TranslationCacheOptions.SectionName));
         services.AddScoped<ITranslationService, TranslationService>();
         services.AddScoped<ITranslationProvider, DictTranslationProvider>();
         services.AddScoped<ITranslationProvider, UserNameTranslationProvider>();

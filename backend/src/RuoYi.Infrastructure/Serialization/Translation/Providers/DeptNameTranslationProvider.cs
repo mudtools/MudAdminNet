@@ -1,12 +1,21 @@
 using FreeSql;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using RuoYi.Api.Contracts.Caching;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
 
 /// <summary>部门ID → 部门名称（对应源 DeptNameTranslationImpl，TransConstant.DEPT_ID_TO_NAME）</summary>
-public sealed class DeptNameTranslationProvider(IFreeSql fsql) : IdLookupTranslationProvider
+public sealed class DeptNameTranslationProvider(
+    IFreeSql fsql,
+    ICacheStore cache,
+    IOptions<TranslationCacheOptions> options,
+    ILogger<DeptNameTranslationProvider> logger)
+    : IdLookupTranslationProvider(cache, options, logger)
 {
     /// <inheritdoc />
     public override string TypeKey => TranslationType.DEPT_ID_TO_NAME.ToKey();

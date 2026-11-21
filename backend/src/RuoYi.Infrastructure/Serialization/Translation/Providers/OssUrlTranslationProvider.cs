@@ -1,12 +1,21 @@
 using FreeSql;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using RuoYi.Api.Contracts.Caching;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
 
 /// <summary>OSS ID → 访问 URL（对应源 OssUrlTranslationImpl，TransConstant.OSS_ID_TO_URL）</summary>
-public sealed class OssUrlTranslationProvider(IFreeSql fsql) : IdLookupTranslationProvider
+public sealed class OssUrlTranslationProvider(
+    IFreeSql fsql,
+    ICacheStore cache,
+    IOptions<TranslationCacheOptions> options,
+    ILogger<OssUrlTranslationProvider> logger)
+    : IdLookupTranslationProvider(cache, options, logger)
 {
     /// <inheritdoc />
     public override string TypeKey => TranslationType.OSS_ID_TO_URL.ToKey();

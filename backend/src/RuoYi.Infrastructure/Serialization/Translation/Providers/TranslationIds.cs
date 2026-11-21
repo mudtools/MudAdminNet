@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
 
 /// <summary>
@@ -17,10 +19,11 @@ public static class TranslationIds
             return [];
         }
 
+        var seen = new HashSet<long>();
         var ids = new List<long>();
         foreach (var part in source.Split(Separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (long.TryParse(part, out var id) && !ids.Contains(id))
+            if (long.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) && seen.Add(id))
             {
                 ids.Add(id);
             }

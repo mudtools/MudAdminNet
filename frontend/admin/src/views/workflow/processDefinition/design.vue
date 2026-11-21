@@ -179,7 +179,7 @@ onMounted(loadDefinition);
 </script>
 
 <template>
-  <div class="h-full">
+  <div class="workflow-design-page">
     <div v-if="loading" class="flex h-full items-center justify-center">
       <Spin tip="加载中" />
     </div>
@@ -298,3 +298,15 @@ onMounted(loadDefinition);
     />
   </div>
 </template>
+
+<style scoped>
+/*
+ * 布局内容区（main）高度由内容撑开，页面 h-full 无法获得确定高度，
+ * 会让设计器三栏一起被页面滚动。这里按固定头部 tabbar 高度锁定视口剩余高度，
+ * 使左大纲 / 中画布 / 右属性面板各自在内部滚动。
+ */
+.workflow-design-page {
+  height: calc(100vh - var(--vben-header-height, 0px));
+  overflow: hidden;
+}
+</style>

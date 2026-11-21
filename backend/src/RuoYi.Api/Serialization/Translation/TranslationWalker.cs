@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 
 using Microsoft.Extensions.Logging;
@@ -23,6 +25,19 @@ public static partial class TranslationWalker
 
     private static readonly ConcurrentDictionary<Type, TagBinding[]> Bindings = new();
 
+    /// <summary>每类型的“可下钻属性”数组（避免逐实例 GetProperties 反射）</summary>
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> Descendables = new();
+
+    /// <summary>已告警过的属性读取失败（键 = 类型全名.属性名，跨请求只提示一次）</summary>
+    private static readonly ConcurrentDictionary<string, byte> WarnedReadFailures = new(StringComparer.Ordinal);
+
+    /// <summary>测试专用：类型是否已建立下钻元数据</summary>
+    internal static bool HasDescendableMetadata(Type type) => Descendables.ContainsKey(type);
+
+    /// <summary>测试专用：取（并缓存）类型的下钻属性数组</summary>
+    internal static PropertyInfo[] DescendablePropertiesFor(Type type)
+        => Descendables.GetOrAdd(type, static t => BuildDescendables(t));
+
     /// <summary>递归回填对象图中的翻译字段</summary>
     /// <param name="value">响应对象（R&lt;T&gt;/PageResult&lt;T&gt;/集合/自定义 DTO）</param>
     /// <param name="service">翻译服务</param>
@@ -43,7 +58,7 @@ public static partial class TranslationWalker
         CancellationToken ct)
     {
         var context = new CollectContext();
-        Collect(value, context, 0);
+        Collect(value, context, 0, logger);
         if (context.Assignments.Count == 0)
         {
             return;
@@ -54,22 +69,27 @@ public static partial class TranslationWalker
         {
             string[] sources = [.. group.Select(a => a.Source).Distinct(StringComparer.Ordinal)];
             IReadOnlyDictionary<string, string?>? translated = null;
+            var started = Stopwatch.GetTimestamp();
+            var outcome = "ok";
             try
             {
                 translated = await service.TranslateBatchAsync(group.Key.TypeKey, sources, group.Key.Other, ct);
             }
             catch (OperationCanceledException)
             {
+                TranslationMetrics.Record(group.Key.TypeKey, "canceled", Stopwatch.GetElapsedTime(started));
                 throw;
             }
             catch (Exception ex)
             {
+                outcome = "error";
                 if (logger is not null)
                 {
                     LogBatchFailed(logger, group.Key.TypeKey, ex);
                 }
-                continue;
             }
+
+            TranslationMetrics.Record(group.Key.TypeKey, outcome, Stopwatch.GetElapsedTime(started));
 
             if (translated is null)
             {
@@ -99,7 +119,7 @@ public static partial class TranslationWalker
     }
 
     /// <summary>第一遍：收集待翻译字段与待写回目标</summary>
-    private static void Collect(object? value, CollectContext context, int depth)
+    private static void Collect(object? value, CollectContext context, int depth, ILogger? logger)
     {
         if (value is null || depth > MaxDepth)
         {
@@ -123,7 +143,7 @@ public static partial class TranslationWalker
             {
                 foreach (DictionaryEntry entry in dictionary)
                 {
-                    Collect(entry.Value, context, depth + 1);
+                    Collect(entry.Value, context, depth + 1, logger);
                 }
             }
             finally
@@ -143,7 +163,7 @@ public static partial class TranslationWalker
             {
                 foreach (var item in enumerable)
                 {
-                    Collect(item, context, depth + 1);
+                    Collect(item, context, depth + 1, logger);
                 }
             }
             finally
@@ -167,25 +187,72 @@ public static partial class TranslationWalker
         {
             foreach (var binding in Bindings.GetOrAdd(type, static t => Bind(t)))
             {
-                var source = binding.Mapper.GetValue(value)?.ToString();
+                string? source;
+                try
+                {
+                    // 统一 InvariantCulture：源值多为 long/string，但 decimal 等类型不得受请求文化影响
+                    source = Convert.ToString(binding.Mapper.GetValue(value), CultureInfo.InvariantCulture);
+                }
+                catch (Exception ex)
+                {
+                    WarnReadFailureOnce(logger, type, binding.Mapper, ex);
+                    continue;
+                }
+
                 if (!string.IsNullOrEmpty(source))
                 {
                     context.Assignments.Add(new Assignment(value, binding, source));
                 }
             }
 
-            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            foreach (var property in DescendablePropertiesFor(type))
             {
-                if (!property.CanRead || property.GetIndexParameters().Length > 0 || IsScalar(property.PropertyType))
+                object? child;
+                try
                 {
+                    child = property.GetValue(value);
+                }
+                catch (Exception ex)
+                {
+                    WarnReadFailureOnce(logger, type, property, ex);
                     continue;
                 }
-                Collect(property.GetValue(value), context, depth + 1);
+                Collect(child, context, depth + 1, logger);
             }
         }
         finally
         {
             context.Visited.Remove(value);
+        }
+    }
+
+    /// <summary>构建并缓存“可下钻属性”数组（非标量、非索引器、可读）</summary>
+    private static PropertyInfo[] BuildDescendables(Type type)
+    {
+        var properties = new List<PropertyInfo>();
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!property.CanRead || property.GetIndexParameters().Length > 0 || IsScalar(property.PropertyType))
+            {
+                continue;
+            }
+            properties.Add(property);
+        }
+        return [.. properties];
+    }
+
+    /// <summary>属性 getter 异常只告警一次并跳过，避免单个坏属性放大为整个响应 500</summary>
+    private static void WarnReadFailureOnce(ILogger? logger, Type type, PropertyInfo property, Exception exception)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        var key = (type.FullName ?? type.Name) + "." + property.Name;
+        if (WarnedReadFailures.TryAdd(key, 0))
+        {
+            LogPropertyReadFailed(logger, key, exception);
         }
     }
 
@@ -238,6 +305,9 @@ public static partial class TranslationWalker
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "翻译字段 {Property} 写回失败，字段保留原值")]
     private static partial void LogAssignFailed(ILogger logger, string property, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "翻译遍历读取属性 {Property} 失败，已跳过该属性")]
+    private static partial void LogPropertyReadFailed(ILogger logger, string property, Exception exception);
 
     private sealed record TagBinding(PropertyInfo Tag, TranslationAttribute Attribute, PropertyInfo Mapper);
 
