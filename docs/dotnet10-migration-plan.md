@@ -545,7 +545,8 @@ app.Run();
 - AdoJobStore 持久化集群（`Scheduling:UseAdoStore=true`，`AdoProvider` 支持
   mysql/sqlserver/postgres（postgresql）/oracle 四方言）；QRTZ_* 建表脚本见 `db/quartz/`
   （QRTZ_mysql.sql / QRTZ_sqlserver.sql / QRTZ_postgres.sql / QRTZ_oracle.sql，依据
-  Quartz.NET 4.7.3 官方脚本，含执行历史三表）。11 个 SnailJob 执行器逐个映射。
+  Quartz.NET 4.7.3 官方脚本，含执行历史三表），安装向导在 Schema 步骤按方言自动执行（脚本嵌入
+  Infrastructure 程序集，免依赖部署目录中的 db 文件）。11 个 SnailJob 执行器逐个映射。
 - 广播（RabbitMQ fanout + 每实例独占队列，`Scheduling:Broadcast:Transport=RabbitMQ`
   切换，规避 Quartz 集群单实例执行语义）、**静态分片**（JobDataMap 分片参数 + 实例注册表）、
   **MapReduce**（自研拆分/汇总 Job）、**重试**（指数退避 + maxRetryTimes/retryInterval）。

@@ -400,7 +400,8 @@ public sealed partial class InstallService : IInstallService
                 using var fsql = BuildInstallSql(spec.Database);
                 var types = EntityMappings.ConfiguredTypes.ToArray();
                 fsql.CodeFirst.SyncStructure(types);
-                return $"数据表结构已同步（{types.Length} 个实体）";
+                var quartzMessage = await InitializeQuartzSchemaAsync(spec.Database, cancellationToken);
+                return $"数据表结构已同步（{types.Length} 个实体）{quartzMessage}";
             }, cancellationToken);
 
             await RunStepAsync(state, InstallSteps.Seed, async () =>
