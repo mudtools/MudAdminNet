@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
@@ -39,12 +41,12 @@ internal static class TestLeaveMapper
 public sealed class AddTestLeaveCommandHandler(ITestLeaveRepository repository)
     : ICommandHandler<AddTestLeaveCommand, TestLeaveVo>
 {
-    public async ValueTask<TestLeaveVo> Handle(AddTestLeaveCommand command, CancellationToken ct)
+    public async ValueTask<TestLeaveVo> Handle(AddTestLeaveCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         var leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status,
             body.ApplyCode);
-        await repository.AddAsync(leave, ct);
+        await repository.AddAsync(leave, cancellationToken);
         return TestLeaveMapper.ToVo(leave);
     }
 }
@@ -53,7 +55,7 @@ public sealed class AddTestLeaveCommandHandler(ITestLeaveRepository repository)
 public sealed class UpdateTestLeaveCommandHandler(ITestLeaveRepository repository)
     : ICommandHandler<UpdateTestLeaveCommand, TestLeaveVo>
 {
-    public async ValueTask<TestLeaveVo> Handle(UpdateTestLeaveCommand command, CancellationToken ct)
+    public async ValueTask<TestLeaveVo> Handle(UpdateTestLeaveCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.Id is not { } id)
@@ -61,10 +63,10 @@ public sealed class UpdateTestLeaveCommandHandler(ITestLeaveRepository repositor
             throw new ServiceException("主键不能为空");
         }
 
-        var leave = await repository.GetAsync(id, ct) ?? throw new ServiceException("请假单不存在，无法修改");
+        var leave = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("请假单不存在，无法修改");
         leave.UpdateDetails(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status);
 
-        if (!await repository.UpdateAsync(leave, ct))
+        if (!await repository.UpdateAsync(leave, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
@@ -76,7 +78,7 @@ public sealed class UpdateTestLeaveCommandHandler(ITestLeaveRepository repositor
 public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine)
     : ICommandHandler<DeleteTestLeaveCommand, bool>
 {
-    public async ValueTask<bool> Handle(DeleteTestLeaveCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(DeleteTestLeaveCommand command, CancellationToken cancellationToken)
     {
         var ids = command.Ids.Distinct().ToArray();
         if (ids.Length == 0)
@@ -84,8 +86,8 @@ public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repositor
             return false;
         }
 
-        var deleted = await repository.DeleteAsync(ids, ct);
-        await engine.DeleteByBusinessIdsAsync(ids.Select(id => id.ToString()).ToArray(), ct);
+        var deleted = await repository.DeleteAsync(ids, cancellationToken);
+        await engine.DeleteByBusinessIdsAsync(ids.Select(id => id.ToString(CultureInfo.CurrentCulture)).ToArray(), cancellationToken);
         return deleted > 0;
     }
 }
@@ -100,28 +102,28 @@ public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repositor
     /// <summary>缺省流程编码，与安装种子写入的请假示例流程 flow_code 一致（见 <c>WorkflowInstallSeedContributor</c>）</summary>
     public const string DefaultFlowCode = "demo_leave";
 
-    public async ValueTask<TestLeaveVo> Handle(SubmitTestLeaveCommand command, CancellationToken ct)
+    public async ValueTask<TestLeaveVo> Handle(SubmitTestLeaveCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         TestLeave leave;
         if (body.Id is { } id)
         {
-            leave = await repository.GetAsync(id, ct) ?? throw new ServiceException("请假单不存在，无法提交");
+            leave = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("请假单不存在，无法提交");
             leave.UpdateDetails(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status);
-            await repository.UpdateAsync(leave, ct);
+            await repository.UpdateAsync(leave, cancellationToken);
         }
         else
         {
             leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status,
                 body.ApplyCode);
-            await repository.AddAsync(leave, ct);
+            await repository.AddAsync(leave, cancellationToken);
         }
 
         var flowCode = string.IsNullOrWhiteSpace(body.FlowCode) ? DefaultFlowCode : body.FlowCode!;
         await engine.StartAsync(new FlowStartBo
         {
             FlowCode = flowCode,
-            BusinessId = leave.Id.ToString(),
+            BusinessId = leave.Id.ToString(CultureInfo.CurrentCulture),
             BusinessCode = leave.ApplyCode,
             BusinessTitle = $"{leave.LeaveType} {leave.LeaveDays}天",
             Variables = new Dictionary<string, object?>
@@ -130,7 +132,7 @@ public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repositor
                 ["leaveType"] = leave.LeaveType,
                 ["remark"] = leave.Remark
             }
-        }, ct);
+        }, cancellationToken);
 
         return TestLeaveMapper.ToVo(leave, flowCode);
     }

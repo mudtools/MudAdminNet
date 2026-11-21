@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Infrastructure.ReadModels;
 using RuoYi.Modules.Workflow.Application;
@@ -35,7 +37,7 @@ internal static class FlowDefinitionProjection
     public static async Task<IReadOnlyList<string>> ExpandCategoryIdsAsync(IFreeSql fsql, long categoryId,
         CancellationToken ct)
     {
-        var token = categoryId.ToString();
+        var token = categoryId.ToString(CultureInfo.CurrentCulture);
         var rows = await fsql.Select<FlowCategory>()
             .Where(a => a.CategoryId == categoryId || a.Ancestors!.Contains(token))
             .ToListAsync(a => new { a.CategoryId, a.Ancestors }, ct);
@@ -48,7 +50,7 @@ internal static class FlowDefinitionProjection
                 ids.Add(row.CategoryId);
             }
         }
-        return ids.Distinct().Select(id => id.ToString()).ToList();
+        return ids.Distinct().Select(id => id.ToString(CultureInfo.CurrentCulture)).ToList();
     }
 
     public static ISelect<FlowDefinition> Alive(IFreeSql fsql)
@@ -62,7 +64,7 @@ internal static class FlowDefinitionProjection
 public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowDefinitionPageQuery, PageResult<FlowDefinitionVo>>
 {
-    public async ValueTask<PageResult<FlowDefinitionVo>> Handle(GetFlowDefinitionPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<FlowDefinitionVo>> Handle(GetFlowDefinitionPageQuery query, CancellationToken cancellationToken)
     {
         var select = FlowDefinitionProjection.Alive(fsql);
 
@@ -81,12 +83,12 @@ public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
         }
         if (!string.IsNullOrWhiteSpace(query.Category) && long.TryParse(query.Category, out var categoryId))
         {
-            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
+            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, cancellationToken);
             select = select.Where(a => a.Category != null && categoryIds.Contains(a.Category));
         }
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.CreateTime);
         foreach (var order in OrderByMapper.Map<FlowDefinition>(pageRequest))
@@ -94,7 +96,7 @@ public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }
 
-        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(ct);
+        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(cancellationToken);
         return PageResult.Build(rows.Select(FlowDefinitionProjection.Map).ToList(), total);
     }
 }
@@ -103,11 +105,11 @@ public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
 public sealed class GetFlowDefinitionQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowDefinitionQuery, FlowDefinitionVo?>
 {
-    public async ValueTask<FlowDefinitionVo?> Handle(GetFlowDefinitionQuery query, CancellationToken ct)
+    public async ValueTask<FlowDefinitionVo?> Handle(GetFlowDefinitionQuery query, CancellationToken cancellationToken)
     {
         var definition = await FlowDefinitionProjection.Alive(fsql)
             .Where(a => a.Id == query.Id)
-            .FirstAsync(ct);
+            .FirstAsync(cancellationToken);
         return definition is null ? null : FlowDefinitionProjection.Map(definition);
     }
 }
@@ -117,12 +119,12 @@ public sealed class GetFlowDefinitionHistoryQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowDefinitionHistoryQuery, IReadOnlyList<FlowDefinitionVo>>
 {
     public async ValueTask<IReadOnlyList<FlowDefinitionVo>> Handle(GetFlowDefinitionHistoryQuery query,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         var rows = await FlowDefinitionProjection.Alive(fsql)
             .Where(a => a.FlowCode == query.FlowCode)
             .OrderByDescending(a => a.CreateTime)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         return rows.Select(FlowDefinitionProjection.Map).ToList();
     }
 }
@@ -134,21 +136,21 @@ public sealed class GetFlowDefinitionHistoryQueryHandler(IFreeSql fsql)
 public sealed class GetFlowDefinitionJsonQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowDefinitionJsonQuery, string>
 {
-    public async ValueTask<string> Handle(GetFlowDefinitionJsonQuery query, CancellationToken ct)
+    public async ValueTask<string> Handle(GetFlowDefinitionJsonQuery query, CancellationToken cancellationToken)
     {
         var definition = await FlowDefinitionProjection.Alive(fsql)
                              .Where(a => a.Id == query.Id)
-                             .FirstAsync(ct)
+                             .FirstAsync(cancellationToken)
                          ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
         var nodes = await fsql.Select<FlowNode>()
             .Where(a => a.DefinitionId == definition.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         var skips = await fsql.Select<FlowSkip>()
             .Where(a => a.DefinitionId == definition.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         var defJson = FlowDefinitionJson.FromEntities(definition, nodes, skips);
         defJson.IsPublish = null;

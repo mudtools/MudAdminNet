@@ -1,14 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-
-using FreeSql;
 
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Dtos.Install;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.SharedKernel.Exceptions;
 
 using StackExchange.Redis;
 
@@ -573,7 +571,7 @@ public sealed partial class InstallService
         };
 
         var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
-        return Convert.ToInt32(value ?? 0);
+        return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture);
     }
 
     /// <summary>列出目标库现有业务表名。</summary>
@@ -645,7 +643,7 @@ public sealed partial class InstallService
                 ? $"SELECT COUNT(1) FROM \"sys_config\" WHERE \"config_key\" = {key}"
                 : $"SELECT COUNT(1) FROM sys_config WHERE config_key = {key}";
             var marker = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
-            return Convert.ToInt32(marker ?? 0) > 0;
+            return Convert.ToInt32(marker ?? 0, CultureInfo.CurrentCulture) > 0;
         }
         catch
         {
@@ -744,10 +742,10 @@ public sealed partial class InstallService
     {
         using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.SqlServer);
         var version = Convert.ToString(await server.Ado.ExecuteScalarAsync(
-            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))")) ?? string.Empty;
+            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))"), CultureInfo.CurrentCulture) ?? string.Empty;
 
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END")) > 0;
+            $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END"), CultureInfo.CurrentCulture) > 0;
 
         if (!exists && !database.AutoCreate)
         {

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Commands;
@@ -119,7 +121,7 @@ internal static class SysOssUploader
         {
             Url = entity.Url,
             FileName = safeOriginalName,
-            OssId = entity.OssId.ToString()
+            OssId = entity.OssId.ToString(CultureInfo.CurrentCulture)
         };
     }
 }

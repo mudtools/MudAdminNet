@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Infrastructure.ReadModels;
 using RuoYi.Modules.Workflow.Application;
@@ -37,11 +39,11 @@ internal static class TestLeaveProjection
 public sealed class GetTestLeavePageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetTestLeavePageQuery, PageResult<TestLeaveVo>>
 {
-    public async ValueTask<PageResult<TestLeaveVo>> Handle(GetTestLeavePageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<TestLeaveVo>> Handle(GetTestLeavePageQuery query, CancellationToken cancellationToken)
     {
         var select = TestLeaveProjection.Build(fsql, query.Filter);
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.CreateTime);
         foreach (var order in OrderByMapper.Map<TestLeave>(pageRequest))
@@ -49,7 +51,7 @@ public sealed class GetTestLeavePageQueryHandler(IFreeSql fsql)
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }
 
-        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(ct);
+        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(cancellationToken);
         return PageResult.Build(rows.Select(leave => TestLeaveProjection.Map(leave)).ToList(), total);
     }
 }
@@ -58,11 +60,11 @@ public sealed class GetTestLeavePageQueryHandler(IFreeSql fsql)
 public sealed class GetTestLeaveListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetTestLeaveListQuery, IReadOnlyList<TestLeaveVo>>
 {
-    public async ValueTask<IReadOnlyList<TestLeaveVo>> Handle(GetTestLeaveListQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<TestLeaveVo>> Handle(GetTestLeaveListQuery query, CancellationToken cancellationToken)
     {
         var rows = await TestLeaveProjection.Build(fsql, query.Filter)
             .OrderByDescending(a => a.CreateTime)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         return rows.Select(leave => TestLeaveProjection.Map(leave)).ToList();
     }
 }
@@ -70,24 +72,24 @@ public sealed class GetTestLeaveListQueryHandler(IFreeSql fsql)
 /// <summary>请假单详情 Handler（回填已发起流程的编码）</summary>
 public sealed class GetTestLeaveQueryHandler(IFreeSql fsql) : IQueryHandler<GetTestLeaveQuery, TestLeaveVo?>
 {
-    public async ValueTask<TestLeaveVo?> Handle(GetTestLeaveQuery query, CancellationToken ct)
+    public async ValueTask<TestLeaveVo?> Handle(GetTestLeaveQuery query, CancellationToken cancellationToken)
     {
-        var leave = await fsql.Select<TestLeave>().Where(a => a.Id == query.Id).FirstAsync(ct);
+        var leave = await fsql.Select<TestLeave>().Where(a => a.Id == query.Id).FirstAsync(cancellationToken);
         if (leave is null)
         {
             return null;
         }
 
-        var businessId = leave.Id.ToString();
+        var businessId = leave.Id.ToString(CultureInfo.CurrentCulture);
         var instance = await fsql.Select<FlowInstance>()
             .Where(a => a.BusinessId == businessId && (a.DelFlag == null || a.DelFlag != "1"))
-            .FirstAsync(ct);
+            .FirstAsync(cancellationToken);
         string? flowCode = null;
         if (instance is not null)
         {
             var codes = await fsql.Select<FlowDefinition>()
                 .Where(a => a.Id == instance.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
-                .ToListAsync(a => a.FlowCode, ct);
+                .ToListAsync(a => a.FlowCode, cancellationToken);
             flowCode = codes.FirstOrDefault();
         }
 

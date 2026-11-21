@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace RuoYi.Modules.Workflow.Domain;
 
 /// <summary>
@@ -350,7 +352,7 @@ public static class FlowDefinitionRules
 
         if (highest > 0)
         {
-            return (highest + 1).ToString();
+            return (highest + 1).ToString(CultureInfo.CurrentCulture);
         }
         return latestNonNumeric is null ? WorkflowConstants.InitialVersion : latestNonNumeric + "_1";
     }

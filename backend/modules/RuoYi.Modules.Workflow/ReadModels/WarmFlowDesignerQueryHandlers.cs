@@ -67,7 +67,7 @@ internal static class DesignerDefaults
 public sealed class GetWarmFlowConfigQueryHandler(IConfiguration configuration)
     : IQueryHandler<GetWarmFlowConfigQuery, WarmFlowConfigVo>
 {
-    public ValueTask<WarmFlowConfigVo> Handle(GetWarmFlowConfigQuery query, CancellationToken ct)
+    public ValueTask<WarmFlowConfigVo> Handle(GetWarmFlowConfigQuery query, CancellationToken cancellationToken)
     {
         var configured = configuration.GetSection("WarmFlow:TokenName").Get<string[]>();
         return new ValueTask<WarmFlowConfigVo>(new WarmFlowConfigVo
@@ -85,7 +85,7 @@ public sealed class GetWarmFlowConfigQueryHandler(IConfiguration configuration)
 public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetWarmFlowDesignQuery, DefJson>
 {
-    public async ValueTask<DefJson> Handle(GetWarmFlowDesignQuery query, CancellationToken ct)
+    public async ValueTask<DefJson> Handle(GetWarmFlowDesignQuery query, CancellationToken cancellationToken)
     {
         DefJson defJson;
         if (query.Id is not { } id)
@@ -101,17 +101,17 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
         {
             var definition = await fsql.Select<FlowDefinition>()
                                  .Where(a => a.Id == id && (a.DelFlag == null || a.DelFlag != "1"))
-                                 .FirstAsync(ct)
+                                 .FirstAsync(cancellationToken)
                              ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
             var nodes = await fsql.Select<FlowNode>()
                 .Where(a => a.DefinitionId == id && (a.DelFlag == null || a.DelFlag != "1"))
                 .OrderBy(a => a.Id)
-                .ToListAsync(ct);
+                .ToListAsync(cancellationToken);
             var skips = await fsql.Select<FlowSkip>()
                 .Where(a => a.DefinitionId == id && (a.DelFlag == null || a.DelFlag != "1"))
                 .OrderBy(a => a.Id)
-                .ToListAsync(ct);
+                .ToListAsync(cancellationToken);
 
             defJson = FlowDefinitionJson.FromEntities(definition, nodes, skips);
             defJson.IsPublish = null;
@@ -120,7 +120,7 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
         var categories = await fsql.Select<FlowCategory>()
             .OrderBy(a => a.ParentId)
             .OrderBy(a => a.OrderNum)
-            .ToListAsync(a => new { a.CategoryId, a.CategoryName, a.ParentId }, ct);
+            .ToListAsync(a => new { a.CategoryId, a.CategoryName, a.ParentId }, cancellationToken);
         defJson.CategoryList = DesignerDefaults.BuildTree(categories
             .Select(item => (item.CategoryId.ToString(), (string?)item.CategoryName, item.ParentId.ToString()))
             .ToList());
@@ -137,11 +137,11 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
 public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration configuration, ISystemDirectory directory)
     : IQueryHandler<GetWarmFlowChartQuery, DefJson>
 {
-    public async ValueTask<DefJson> Handle(GetWarmFlowChartQuery query, CancellationToken ct)
+    public async ValueTask<DefJson> Handle(GetWarmFlowChartQuery query, CancellationToken cancellationToken)
     {
         var instance = await fsql.Select<FlowInstance>()
                            .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                           .FirstAsync(ct)
+                           .FirstAsync(cancellationToken)
                        ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
 
         var defJson = string.IsNullOrWhiteSpace(instance.DefJson)
@@ -165,7 +165,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
         };
 
         // 节点着色 + 悬浮提示（源 ChartService.skipMetadata + FlwChartExtServiceImpl）
-        await DecorateAsync(instance, defJson, ct);
+        await DecorateAsync(instance, defJson, cancellationToken);
 
         defJson.ChartStatusColor = configuration.GetSection("WarmFlow:ChartStatusColor").Get<string[]>() is { Length: > 0 } colors
             ? [.. colors]
@@ -304,7 +304,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
 /// <summary>办理人页签 Handler（源 handler-type）</summary>
 public sealed class GetHandlerTypeQueryHandler : IQueryHandler<GetHandlerTypeQuery, IReadOnlyList<string>>
 {
-    public ValueTask<IReadOnlyList<string>> Handle(GetHandlerTypeQuery query, CancellationToken ct)
+    public ValueTask<IReadOnlyList<string>> Handle(GetHandlerTypeQuery query, CancellationToken cancellationToken)
         => new(WorkflowAssigneeStorage.HandlerTypes);
 }
 
@@ -315,7 +315,7 @@ public sealed class GetHandlerTypeQueryHandler : IQueryHandler<GetHandlerTypeQue
 public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory directory)
     : IQueryHandler<GetHandlerResultQuery, HandlerSelectVo>
 {
-    public async ValueTask<HandlerSelectVo> Handle(GetHandlerResultQuery query, CancellationToken ct)
+    public async ValueTask<HandlerSelectVo> Handle(GetHandlerResultQuery query, CancellationToken cancellationToken)
     {
         var condition = query.Query;
         var handlerType = string.IsNullOrWhiteSpace(condition.HandlerType) ? "用户" : condition.HandlerType!;
@@ -333,7 +333,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
                 {
                     needsDeptTree = true;
                     var page = await directory.ListUsersAsync(condition.HandlerCode, condition.HandlerName, groupId,
-                        pageNum, pageSize, ct);
+                        pageNum, pageSize, cancellationToken);
                     total = page.Total;
                     rows = page.Items.Select(item => new HandlerAuthVo
                     {
@@ -348,7 +348,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
             case "角色":
                 {
                     var page = await directory.ListRolesAsync(condition.HandlerCode, condition.HandlerName,
-                        pageNum, pageSize, ct);
+                        pageNum, pageSize, cancellationToken);
                     total = page.Total;
                     rows = page.Items.Select(item => new HandlerAuthVo
                     {
@@ -362,10 +362,10 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
             case "部门":
                 {
                     needsDeptTree = true;
-                    var depts = await directory.GetDeptsAsync(ct);
+                    var depts = await directory.GetDeptsAsync(cancellationToken);
                     var filtered = depts
                         .Where(item => groupId is null || item.ParentId == groupId)
-                        .Where(item => string.IsNullOrWhiteSpace(condition.HandlerCode) || item.Id.ToString() == condition.HandlerCode)
+                        .Where(item => string.IsNullOrWhiteSpace(condition.HandlerCode) || item.Id.ToString(CultureInfo.CurrentCulture) == condition.HandlerCode)
                         .Where(item => string.IsNullOrWhiteSpace(condition.HandlerName)
                                        || (item.Name ?? string.Empty).Contains(condition.HandlerName!))
                         .ToList();
@@ -373,7 +373,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
                     rows = filtered.Skip((pageNum - 1) * pageSize).Take(pageSize).Select(item => new HandlerAuthVo
                     {
                         StorageId = WorkflowAssigneeStorage.Build(WorkflowAssigneeType.Dept, item.Id),
-                        HandlerCode = item.Id.ToString(),
+                        HandlerCode = item.Id.ToString(CultureInfo.CurrentCulture),
                         HandlerName = item.Name,
                         GroupId = item.ParentId
                     }).ToList();
@@ -383,7 +383,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
                 {
                     needsDeptTree = true;
                     var page = await directory.ListPostsAsync(condition.HandlerCode, condition.HandlerName,
-                        pageNum, pageSize, ct);
+                        pageNum, pageSize, cancellationToken);
                     total = page.Total;
                     rows = page.Items.Select(item => new HandlerAuthVo
                     {
@@ -403,11 +403,11 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
                             a => a.ViewSpel.Contains(condition.HandlerCode!))
                         .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerName),
                             a => a.Remark!.Contains(condition.HandlerName!));
-                    total = await select.CountAsync(ct);
+                    total = await select.CountAsync(cancellationToken);
                     var spels = await select.OrderBy(a => a.Id)
                         .Skip((pageNum - 1) * pageSize)
                         .Take(pageSize)
-                        .ToListAsync(ct);
+                        .ToListAsync(cancellationToken);
                     rows = spels.Select(item => new HandlerAuthVo
                     {
                         StorageId = item.ViewSpel,
@@ -425,7 +425,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
         var groupIds = rows.Where(item => item.GroupId.HasValue).Select(item => item.GroupId!.Value).Distinct().ToArray();
         var groupNames = groupIds.Length == 0
             ? new Dictionary<long, string>()
-            : new Dictionary<long, string>(await directory.GetDeptNamesAsync(groupIds, ct));
+            : new Dictionary<long, string>(await directory.GetDeptNamesAsync(groupIds, cancellationToken));
         foreach (var row in rows)
         {
             row.GroupName = handlerType == "角色"
@@ -439,7 +439,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
         IReadOnlyList<TreeVo> tree = [];
         if (needsDeptTree)
         {
-            var depts = await directory.GetDeptsAsync(ct);
+            var depts = await directory.GetDeptsAsync(cancellationToken);
             tree = DesignerDefaults.BuildTree(depts
                 .Select(item => (item.Id.ToString(), item.Name, item.ParentId.ToString()))
                 .ToList());
@@ -458,7 +458,7 @@ public sealed class GetHandlerFeedbackQueryHandler(IFreeSql fsql, ISystemDirecto
     : IQueryHandler<GetHandlerFeedbackQuery, IReadOnlyList<HandlerFeedBackVo>>
 {
     public async ValueTask<IReadOnlyList<HandlerFeedBackVo>> Handle(GetHandlerFeedbackQuery query,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         var storageIds = query.StorageIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToArray();
         if (storageIds.Length == 0)
@@ -490,10 +490,10 @@ public sealed class GetHandlerFeedbackQueryHandler(IFreeSql fsql, ISystemDirecto
 
             IReadOnlyDictionary<long, string> loaded = type switch
             {
-                WorkflowAssigneeType.User => await directory.GetUserNamesAsync(ids, ct),
-                WorkflowAssigneeType.Role => await directory.GetRoleNamesAsync(ids, ct),
-                WorkflowAssigneeType.Dept => await directory.GetDeptNamesAsync(ids, ct),
-                WorkflowAssigneeType.Post => await directory.GetPostNamesAsync(ids, ct),
+                WorkflowAssigneeType.User => await directory.GetUserNamesAsync(ids, cancellationToken),
+                WorkflowAssigneeType.Role => await directory.GetRoleNamesAsync(ids, cancellationToken),
+                WorkflowAssigneeType.Dept => await directory.GetDeptNamesAsync(ids, cancellationToken),
+                WorkflowAssigneeType.Post => await directory.GetPostNamesAsync(ids, cancellationToken),
                 _ => new Dictionary<long, string>()
             };
 
@@ -501,7 +501,7 @@ public sealed class GetHandlerFeedbackQueryHandler(IFreeSql fsql, ISystemDirecto
             {
                 var spels = await fsql.Select<FlowSpel>()
                     .Where(a => keys.Contains(a.ViewSpel))
-                    .ToListAsync(a => new { a.ViewSpel, a.Remark }, ct);
+                    .ToListAsync(a => new { a.ViewSpel, a.Remark }, cancellationToken);
                 foreach (var spel in spels)
                 {
                     names[spel.ViewSpel] = spel.Remark;
@@ -523,7 +523,7 @@ public sealed class GetHandlerFeedbackQueryHandler(IFreeSql fsql, ISystemDirecto
 /// <summary>表达式下拉 Handler（源 handler-dict 的默认兜底项）</summary>
 public sealed class GetHandlerDictQueryHandler : IQueryHandler<GetHandlerDictQuery, IReadOnlyList<DictVo>>
 {
-    public ValueTask<IReadOnlyList<DictVo>> Handle(GetHandlerDictQuery query, CancellationToken ct)
+    public ValueTask<IReadOnlyList<DictVo>> Handle(GetHandlerDictQuery query, CancellationToken cancellationToken)
         => new(new List<DictVo>
         {
             new() { Label = "默认表达式", Value = "${handler}" },
@@ -555,7 +555,7 @@ public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IRea
         ("file", "是否能上传附件")
     ];
 
-    public ValueTask<IReadOnlyList<NodeExtVo>> Handle(GetNodeExtQuery query, CancellationToken ct)
+    public ValueTask<IReadOnlyList<NodeExtVo>> Handle(GetNodeExtQuery query, CancellationToken cancellationToken)
         => new(new List<NodeExtVo>
         {
             new()
@@ -609,7 +609,7 @@ public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IRea
 public sealed class GetListenerListQueryHandler(WorkflowListenerDispatcher dispatcher)
     : IQueryHandler<GetListenerListQuery, IReadOnlyList<ListenerVo>>
 {
-    public ValueTask<IReadOnlyList<ListenerVo>> Handle(GetListenerListQuery query, CancellationToken ct)
+    public ValueTask<IReadOnlyList<ListenerVo>> Handle(GetListenerListQuery query, CancellationToken cancellationToken)
         => new(dispatcher.Registered()
             .Select(item => new ListenerVo { Path = item.Path, Description = item.Description })
             .ToList());
@@ -619,17 +619,17 @@ public sealed class GetListenerListQueryHandler(WorkflowListenerDispatcher dispa
 public sealed class GetPublishedFormQueryHandler(IFlowFormRepository forms)
     : IQueryHandler<GetPublishedFormQuery, IReadOnlyList<FlowFormVo>>
 {
-    public async ValueTask<IReadOnlyList<FlowFormVo>> Handle(GetPublishedFormQuery query, CancellationToken ct)
-        => (await forms.GetPublishedAsync(ct)).Select(DesignerDefaults.MapForm).ToList();
+    public async ValueTask<IReadOnlyList<FlowFormVo>> Handle(GetPublishedFormQuery query, CancellationToken cancellationToken)
+        => (await forms.GetPublishedAsync(cancellationToken)).Select(DesignerDefaults.MapForm).ToList();
 }
 
 /// <summary>表单内容 Handler（源 WarmFlowService.getFormContent）</summary>
 public sealed class GetFormContentQueryHandler(IFlowFormRepository forms)
     : IQueryHandler<GetFormContentQuery, string?>
 {
-    public async ValueTask<string?> Handle(GetFormContentQuery query, CancellationToken ct)
+    public async ValueTask<string?> Handle(GetFormContentQuery query, CancellationToken cancellationToken)
     {
-        var form = await forms.GetAsync(query.Id, ct) ?? throw new ServiceException("表单不存在");
+        var form = await forms.GetAsync(query.Id, cancellationToken) ?? throw new ServiceException("表单不存在");
         return form.FormContent;
     }
 }
@@ -647,15 +647,15 @@ public sealed class GetTaskFormQueryHandler(
     ICurrentUser currentUser)
     : IQueryHandler<GetTaskFormQuery, FlowExecuteVo>
 {
-    public async ValueTask<FlowExecuteVo> Handle(GetTaskFormQuery query, CancellationToken ct)
+    public async ValueTask<FlowExecuteVo> Handle(GetTaskFormQuery query, CancellationToken cancellationToken)
     {
-        var task = await runtime.GetTaskAsync(query.TaskId, ct)
+        var task = await runtime.GetTaskAsync(query.TaskId, cancellationToken)
                    ?? throw new ServiceException("任务不存在或已办理!");
-        var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
+        var instance = await runtime.GetInstanceAsync(task.InstanceId, cancellationToken)
                        ?? throw new ServiceException(WorkflowMessages.InstanceNotFound);
-        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
+        var definition = await definitions.GetAsync(instance.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
-        var node = (await definitions.GetNodesAsync(definition.Id, ct))
+        var node = (await definitions.GetNodesAsync(definition.Id, cancellationToken))
                    .FirstOrDefault(item => item.NodeCode == task.NodeCode)
                    ?? throw new DomainException($"当前节点[{task.NodeCode}]不存在");
 
@@ -671,11 +671,11 @@ public sealed class GetTaskFormQueryHandler(
                 Task = task,
                 Variables = WorkflowVariables.ToMap(instance.Variable),
                 Approvers = new Dictionary<long, List<long>>(),
-                Handler = currentUser.UserId?.ToString()
-            }, ct);
+                Handler = currentUser.UserId?.ToString(CultureInfo.CurrentCulture)
+            }, cancellationToken);
         }
 
-        var form = formId is null ? null : await forms.GetAsync(formId.Value, ct);
+        var form = formId is null ? null : await forms.GetAsync(formId.Value, cancellationToken);
         return new FlowExecuteVo
         {
             Form = form is null ? null : DesignerDefaults.MapForm(form),
@@ -696,19 +696,19 @@ public sealed class GetHisTaskFormQueryHandler(
     IFlowFormRepository forms)
     : IQueryHandler<GetHisTaskFormQuery, FlowExecuteVo>
 {
-    public async ValueTask<FlowExecuteVo> Handle(GetHisTaskFormQuery query, CancellationToken ct)
+    public async ValueTask<FlowExecuteVo> Handle(GetHisTaskFormQuery query, CancellationToken cancellationToken)
     {
-        var hisTask = await runtime.GetHisTaskAsync(query.HisTaskId, ct)
+        var hisTask = await runtime.GetHisTaskAsync(query.HisTaskId, cancellationToken)
                       ?? throw new ServiceException("历史任务不存在!");
-        var definition = await definitions.GetAsync(hisTask.DefinitionId, ct)
+        var definition = await definitions.GetAsync(hisTask.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
-        var node = (await definitions.GetNodesAsync(definition.Id, ct))
+        var node = (await definitions.GetNodesAsync(definition.Id, cancellationToken))
                    .FirstOrDefault(item => item.NodeCode == hisTask.NodeCode)
                    ?? throw new DomainException($"当前节点[{hisTask.NodeCode}]不存在");
 
         var formId = WorkflowFormRules.ResolveFormId(node.FormCustom, hisTask.FormPath,
             definition.FormCustom, definition.FormPath);
-        var form = formId is null ? null : await forms.GetAsync(formId.Value, ct);
+        var form = formId is null ? null : await forms.GetAsync(formId.Value, cancellationToken);
         return new FlowExecuteVo
         {
             Form = form is null ? null : DesignerDefaults.MapForm(form),

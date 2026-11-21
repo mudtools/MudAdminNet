@@ -1,9 +1,7 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
-
-using RuoYi.Api.Contracts.Auth;
-using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Infrastructure.Social.OAuth2;
 
@@ -188,7 +186,7 @@ internal static class OAuth2Flow
             .FirstOrDefault(v => !string.IsNullOrEmpty(v));
         if (avatar is not null && profile.AvatarUrlFormat is { } fmt)
         {
-            avatar = string.Format(fmt, avatar);
+            avatar = string.Format(CultureInfo.CurrentCulture, fmt, avatar);
         }
 
         return new SocialAuthUser

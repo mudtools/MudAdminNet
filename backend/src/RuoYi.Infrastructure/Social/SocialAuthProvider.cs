@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -160,7 +161,7 @@ public sealed class SocialAuthProvider(
     {
         if (!_options.Value.Type.TryGetValue(source, out var config) || config is null || string.IsNullOrEmpty(config.ClientId))
         {
-            throw new ServiceException(string.Format(UnknownPlatform, source));
+            throw new ServiceException(string.Format(CultureInfo.CurrentCulture, UnknownPlatform, source));
         }
         return config;
     }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -30,7 +31,7 @@ internal static partial class VerificationCodeRules
     public const int RateLimitCount = 1;
 
     /// <summary>生成 4 位随机数字验证码（源 RandomUtil.randomNumbers(4)）</summary>
-    public static string NewCode() => RandomNumberGenerator.GetInt32(1000, 10000).ToString();
+    public static string NewCode() => RandomNumberGenerator.GetInt32(1000, 10000).ToString(CultureInfo.CurrentCulture);
 
     /// <summary>手机号格式（源 RegexValidator.isMobile）</summary>
     public static bool IsMobile(string? value) => !string.IsNullOrWhiteSpace(value) && MobileRegex().IsMatch(value);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -6,9 +7,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
-using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Api.Contracts.Models;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Infrastructure.Identity;
@@ -43,13 +42,13 @@ public sealed class TokenService : ITokenService
         {
             // sa-token jwt 语义：loginId = userType-userId
             new(JwtRegisteredClaimNames.Sub, user.GetLoginId()),
-            new(TokenConstants.UserIdClaim, user.UserId.ToString()!, ClaimValueTypes.Integer64),
-            new(TokenConstants.DeptIdClaim, (user.DeptId ?? 0).ToString(), ClaimValueTypes.Integer64),
+            new(TokenConstants.UserIdClaim, user.UserId?.ToString(CultureInfo.CurrentCulture)!, ClaimValueTypes.Integer64),
+            new(TokenConstants.DeptIdClaim, (user.DeptId ?? 0).ToString(CultureInfo.CurrentCulture), ClaimValueTypes.Integer64),
             new(TokenConstants.ClientIdClaim, clientId),
             new(TokenConstants.DeviceClaim, user.DeviceType ?? string.Empty),
-            new(TokenConstants.LoginUserKey, user.UserId.ToString()!),
+            new(TokenConstants.LoginUserKey, user.UserId?.ToString(CultureInfo.CurrentCulture)!),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
-            new(JwtRegisteredClaimNames.Iat, new DateTimeOffset(now).ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64)
+            new(JwtRegisteredClaimNames.Iat, new DateTimeOffset(now).ToUnixTimeSeconds().ToString(CultureInfo.CurrentCulture), ClaimValueTypes.Integer64)
         };
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.IssuerSigningKey));

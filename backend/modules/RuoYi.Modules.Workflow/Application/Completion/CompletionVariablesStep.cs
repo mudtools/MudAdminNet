@@ -72,7 +72,7 @@ public sealed partial class CompletionVariablesStep(
             Variables = variableMap,
             Approvers = new Dictionary<long, List<long>>(),
             ApplyNodeCode = applyNodeCode,
-            Handler = context.UserId.ToString(),
+            Handler = context.UserId.ToString(CultureInfo.CurrentCulture),
             Message = bo.Message,
             SkipType = context.SkipType
         }, ct);
