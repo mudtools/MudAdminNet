@@ -2,15 +2,17 @@ using System.Text;
 
 using Microsoft.Extensions.Configuration;
 
+using RuoYi.Infrastructure.Configuration;
+
 namespace RuoYi.Infrastructure.Security;
 
 /// <summary>
-/// 密钥治理启动守卫（docs §7.3）：非 Development 环境若仍使用仓库里的示例密钥/口令，直接拒绝启动，
+/// 密钥治理启动守卫（docs §7.3）：非 Development/Local 环境若仍使用仓库里的示例密钥/口令，直接拒绝启动，
 /// 避免"示例值上生产"这类静默风险。生产要求：环境变量或密钥管理服务注入（本地可用 user-secrets）。
 /// 校验分两层：
 /// <list type="number">
 /// <item>结构性校验（所有环境生效）：签名密钥缺失或长度不足 256 位时任何环境都签不出令牌，属于必错配置；</item>
-/// <item>示例值校验（仅非 Development 且未显式放行时生效）：仓库示例密钥/口令不得上生产。</item>
+/// <item>示例值校验（仅非 Development/Local 且未显式放行时生效）：仓库示例密钥/口令不得上生产。</item>
 /// </list>
 /// 只有"字段加密实际启用"时才校验 <c>Encryption:Password</c>，避免未启用时误伤；同理仅
 /// <c>ApiDecrypt:Enabled=true</c> 时才要求 RSA 密钥对。
@@ -129,7 +131,7 @@ public static class SecretGovernance
     }
 
     /// <summary>
-    /// 启动期校验：结构性违规在任何环境都抛异常；示例值违规在非 Development 且未显式放行时抛异常。
+    /// 启动期校验：结构性违规在任何环境都抛异常；示例值违规在非 Development/Local 且未显式放行时抛异常。
     /// 异常消息含逐项原因与整改方式。
     /// </summary>
     public static void ValidateOrThrow(string environmentName, IConfiguration configuration, bool requireJwt)
@@ -142,7 +144,8 @@ public static class SecretGovernance
                 "请通过环境变量或 user-secrets 注入签名密钥（Jwt__IssuerSigningKey，至少 32 字节）。");
         }
 
-        if (string.Equals(environmentName, "Development", StringComparison.OrdinalIgnoreCase))
+        // Local 为本地调试环境（显式 opt-in），与 Development 同等放行仓库示例密钥
+        if (HostEnvironmentNames.IsDevelopmentLike(environmentName))
         {
             return;
         }

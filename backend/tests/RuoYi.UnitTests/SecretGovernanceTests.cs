@@ -9,7 +9,7 @@ namespace RuoYi.UnitTests;
 /// <summary>
 /// 密钥治理启动守卫（docs §7.3）：
 /// 1) 结构性校验（缺失/过短签名密钥）在所有环境都拒绝启动——这类配置签不出令牌，属必错；
-/// 2) 示例值校验仅在非 Development 生效（开发用 appsettings.Development.json 的专用密钥）；
+/// 2) 示例值校验仅在非 Development/Local 生效（开发用 appsettings.Development.json / appsettings.Local.json 的专用密钥）；
 /// 3) 字段加密与接口加解密只在"实际启用"时才要求密钥，避免未启用时的误伤。
 /// </summary>
 public sealed class SecretGovernanceTests
@@ -44,6 +44,16 @@ public sealed class SecretGovernanceTests
     {
         var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
             "Development", DevelopmentSamples(), requireJwt: true));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void Local环境应与Development同等放行示例密钥()
+    {
+        // Local 是本地调试环境（显式 opt-in），直接运行编译产物默认仍是 Production
+        var exception = Record.Exception(() => SecretGovernance.ValidateOrThrow(
+            "Local", DevelopmentSamples(), requireJwt: true));
 
         Assert.Null(exception);
     }

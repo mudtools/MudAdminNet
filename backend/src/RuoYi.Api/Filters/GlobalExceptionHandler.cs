@@ -25,7 +25,7 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
             DomainException e => (HttpStatus.WARN, e.Message),
             ServiceException e => (e.Code, e.Message),
             _ => (HttpStatus.ERROR,
-                env.IsDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
+                env.IsLocalOrDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
         };
 
         if (code >= HttpStatus.ERROR)
