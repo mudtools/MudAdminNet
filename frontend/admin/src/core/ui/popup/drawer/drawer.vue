@@ -111,7 +111,7 @@ function onAfterOpenChange(open: boolean) {
     :keyboard="closeOnPressEscape && !submitting"
     :z-index="zIndex"
     :get-container="getContainer"
-    :destroy-on-close="destroyOnClose"
+    :destroy-on-hidden="destroyOnClose"
     :closable="false"
     :class="drawerClass"
     :classes="drawerClasses"

@@ -63,13 +63,8 @@ const {
   customRequest,
 } = useUpload(props, emit, ossIdList, 'image');
 
-const {
-  previewVisible,
-  previewImage,
-  handleOpenChange,
-  handlePreview,
-  handleAfterOpenChange,
-} = useImagePreview();
+const { previewVisible, previewImage, handleOpenChange, handlePreview } =
+  useImagePreview();
 
 function currentPreview(file: UploadFile) {
   // 有自定义预览逻辑走自定义
@@ -152,7 +147,6 @@ function currentPreview(file: UploadFile) {
       :preview="{
         open: previewVisible,
         onOpenChange: handleOpenChange,
-        afterOpenChange: handleAfterOpenChange,
       }"
     />
   </div>
