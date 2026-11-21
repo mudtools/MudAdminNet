@@ -12,7 +12,7 @@ namespace RuoYi.Modules.Workflow.Application.Completion;
 /// 派发节点/定义/全局 START 监听器并生成变量快照。
 /// 对应源 <c>CompletePrepareComponent</c> + <c>ListenerUtil.startListener</c>。
 /// </summary>
-public sealed class CompletionVariablesStep(
+public sealed partial class CompletionVariablesStep(
     WorkflowListenerDispatcher listeners,
     TimeProvider timeProvider,
     ILogger<CompletionVariablesStep> logger) : IWorkflowCompletionStep
@@ -61,10 +61,7 @@ public sealed class CompletionVariablesStep(
         if (string.Equals(instance.FlowStatus, WorkflowStatus.Back, StringComparison.Ordinal)
             && instance.UpdateTime is { } backSince)
         {
-            logger.LogInformation(
-                "流程退回后重新办理：instanceId={InstanceId} nodeCode={NodeCode} backPendingMinutes={BackPendingMinutes}",
-                instance.Id, context.Task.NodeCode,
-                (int)(timeProvider.GetUtcNow().UtcDateTime - backSince).TotalMinutes);
+            Log.LogInformation1(logger, instance.Id, context.Task.NodeCode, (int)(timeProvider.GetUtcNow().UtcDateTime - backSince).TotalMinutes);
         }
 
         // 开始监听器（源 TaskServiceImpl.skip：办理前执行，可注入节点参数、改写变量）
@@ -108,5 +105,13 @@ public sealed class CompletionVariablesStep(
             }
         }
         return result.ToArray();
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "流程退回后重新办理：instanceId={InstanceId} nodeCode={NodeCode} backPendingMinutes={BackPendingMinutes}")]
+        public static partial void LogInformation1(ILogger logger, long instanceId, string nodeCode, int backPendingMinutes);
+
     }
 }

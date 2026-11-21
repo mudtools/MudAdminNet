@@ -16,7 +16,7 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 实际工作：随机 [0,100)，小于 50 抛失败（对齐源端 RandomUtil.randomInt(100) 模拟成败）。
 /// </summary>
 [JobExecutor("testBroadcastJob", Group = "ruoyi", Description = "广播任务（fanout 触发全部实例）")]
-public sealed class TestBroadcastJob(
+public sealed partial class TestBroadcastJob(
     ILogger<TestBroadcastJob> logger,
     IJobRetryPolicy retryPolicy,
     IFreeSql fsql,
@@ -37,12 +37,20 @@ public sealed class TestBroadcastJob(
 
         // 本实例执行实际工作（对应源端 jobExecute）
         var randomInt = Random.Shared.Next(100);
-        Logger.LogInformation("随机数: {RandomInt}", randomInt);
+        Log.LogInformation1(Logger, randomInt);
         if (randomInt < 50)
         {
             return JobExecutionResult.Failure("随机数小于50，收集日志任务执行失败");
         }
 
         return JobExecutionResult.Success("随机数大于50，收集日志任务执行成功");
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "随机数: {RandomInt}")]
+        public static partial void LogInformation1(ILogger logger, int randomInt);
+
     }
 }

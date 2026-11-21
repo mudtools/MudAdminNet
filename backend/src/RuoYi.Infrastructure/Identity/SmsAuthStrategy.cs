@@ -126,10 +126,18 @@ public sealed partial class SmsAuthStrategy(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "登录日志写入失败（不影响登录结果）：user={UserName} status={Status}", userName, status);
+            Log.LogWarning1(logger, ex, userName, status);
         }
     }
 
     [GeneratedRegex(@"^1[3-9]\d{9}$")]
     private static partial Regex MobileRegex();
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "登录日志写入失败（不影响登录结果）：user={UserName} status={Status}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, string userName, string status);
+
+    }
 }

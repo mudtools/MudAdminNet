@@ -15,7 +15,7 @@ namespace RuoYi.Modules.Workflow.Application;
 /// 安全约束：仅 http/https、禁止回环/私网/链路本地地址、禁止自动重定向、单请求超时 10s；
 /// 任一动作失败即抛错（fail-fast），由外层事务整体回滚。
 /// </summary>
-public sealed class WorkflowAutomationExecutor(
+public sealed partial class WorkflowAutomationExecutor(
     IHttpClientFactory httpClientFactory,
     IMessageService messages,
     ILogger<WorkflowAutomationExecutor> logger)
@@ -89,7 +89,7 @@ public sealed class WorkflowAutomationExecutor(
         if (receivers.Length == 0)
         {
             // 接收人配置错误不应阻断流程（与抄送一致：消息是通知性能力）
-            logger.LogWarning("自动化节点[{Node}]消息动作未解析到接收人，已跳过", NodeLabel(node));
+            Log.LogWarning1(logger, NodeLabel(node));
             return;
         }
 
@@ -183,4 +183,12 @@ public sealed class WorkflowAutomationExecutor(
 
     private static string NodeLabel(FlowNode node)
         => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!;
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "自动化节点[{Node}]消息动作未解析到接收人，已跳过")]
+        public static partial void LogWarning1(ILogger logger, string node);
+
+    }
 }

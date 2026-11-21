@@ -22,7 +22,7 @@ namespace RuoYi.Infrastructure.Scheduling;
 ///   支持跨任务上下文读写（账单流任务 alipay→wechat→summary）
 /// 子类实现 <see cref="ExecuteCoreAsync"/> 即可；需要分布式语义（广播/分片/MapReduce）时注入对应组件。
 /// </summary>
-public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFreeSql fsql) : IJob
+public abstract partial class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFreeSql fsql) : IJob
 {
     protected ILogger Logger { get; } = logger;
 
@@ -58,7 +58,7 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFre
         var executorName = context.MergedJobDataMap.GetString(ExecutorNameKey) ?? key.Name;
         var startedAt = DateTimeOffset.UtcNow;
 
-        Logger.LogInformation("任务开始：{Executor}（job={Job}，fire={Fire}）", executorName, key, context.FireInstanceId);
+        Log.LogInformation1(Logger, executorName, key, context.FireInstanceId);
 
         var status = "0";
         string? message = null;
@@ -71,18 +71,16 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFre
             {
                 // 重试耗尽仍失败：如实记 Error 并抛出，Quartz 触发器记为失败（不再静默视为成功）
                 status = "1";
-                Logger.LogError("任务失败：{Executor}（job={Job}），消息={Message}，耗时={Elapsed}ms",
-                    executorName, key, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
+                Log.LogError2(Logger, executorName, key, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
                 throw new JobExecutionException($"任务[{executorName}]执行失败: {result.Message}");
             }
-            Logger.LogInformation("任务完成：{Executor} 成功={Success}，消息={Message}，耗时={Elapsed}ms",
-                executorName, result.IsSuccess, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
+            Log.LogInformation3(Logger, executorName, result.IsSuccess, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             status = "1";
             message = "任务被取消";
-            Logger.LogWarning("任务取消：{Executor}（job={Job}）", executorName, key);
+            Log.LogWarning4(Logger, executorName, key);
             throw new JobExecutionException($"任务[{executorName}]被取消");
         }
         catch (JobExecutionException ex)
@@ -96,7 +94,7 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFre
             status = "1";
             message ??= ex.Message;
             exceptionInfo = ex.ToString();
-            Logger.LogError(ex, "任务异常：{Executor}（job={Job}）", executorName, key);
+            Log.LogError5(Logger, ex, executorName, key);
             throw new JobExecutionException($"任务[{executorName}]执行失败: {ex.Message}", ex);
         }
         finally
@@ -128,7 +126,7 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFre
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "调度日志落库失败（不影响任务结果）：{Executor}（job={Job}）", executorName, key);
+            Log.LogError6(Logger, ex, executorName, key);
         }
     }
 
@@ -207,4 +205,27 @@ public abstract class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFre
         => JsonSerializer.Serialize(wfContext);
 
     #endregion
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "任务开始：{Executor}（job={Job}，fire={Fire}）")]
+        public static partial void LogInformation1(ILogger logger, string executor, Quartz.JobKey job, string fire);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "任务失败：{Executor}（job={Job}），消息={Message}，耗时={Elapsed}ms")]
+        public static partial void LogError2(ILogger logger, string executor, Quartz.JobKey job, string message, double elapsed);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "任务完成：{Executor} 成功={Success}，消息={Message}，耗时={Elapsed}ms")]
+        public static partial void LogInformation3(ILogger logger, string executor, bool success, string message, double elapsed);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "任务取消：{Executor}（job={Job}）")]
+        public static partial void LogWarning4(ILogger logger, string executor, Quartz.JobKey job);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "任务异常：{Executor}（job={Job}）")]
+        public static partial void LogError5(ILogger logger, Exception exception, string executor, Quartz.JobKey job);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "调度日志落库失败（不影响任务结果）：{Executor}（job={Job}）")]
+        public static partial void LogError6(ILogger logger, Exception exception, string executor, Quartz.JobKey job);
+
+    }
 }

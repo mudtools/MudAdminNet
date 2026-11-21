@@ -14,7 +14,7 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// Reduce 汇总总量与总条数（200），用于验证分片数与并行度可配置。
 /// </summary>
 [JobExecutor("testMapReduceAnnotation2", Group = "ruoyi", Description = "MapReduce任务（动态分片 + 计数汇总）")]
-public sealed class TestMapReduceAnnotation2(
+public sealed partial class TestMapReduceAnnotation2(
     ILogger<TestMapReduceAnnotation2> logger,
     IJobRetryPolicy retryPolicy,
     IFreeSql fsql,
@@ -25,26 +25,38 @@ public sealed class TestMapReduceAnnotation2(
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
         var partitions = Enumerable.Range(1, 200).Chunk(PartitionSize).ToList();
-        Logger.LogInformation("完成分配任务：{PartitionCount} 个分片（每片 {PartitionSize} 条）",
-            partitions.Count, PartitionSize);
+        Log.LogInformation1(Logger, partitions.Count, PartitionSize);
 
         return await mapReduceExecutor.ExecuteAsync(
             partitions,
             (partition, token) =>
             {
                 var sum = partition.Sum();
-                Logger.LogInformation("partitionTotal: {PartitionTotal} / count: {PartitionCount}", sum,
-                    partition.Length);
+                Log.LogInformation2(Logger, sum, partition.Length);
                 return Task.FromResult((Sum: sum, Count: partition.Length));
             },
             (results, token) =>
             {
                 var total = results.Sum(item => item.Sum);
                 var count = results.Sum(item => item.Count);
-                Logger.LogInformation("reduceTotal: {ReduceTotal} / reduceCount: {ReduceCount}", total, count);
+                Log.LogInformation3(Logger, total, count);
                 return Task.FromResult<object>(new { total, count });
             },
             mapParallelism: 8,
             ct);
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "完成分配任务：{PartitionCount} 个分片（每片 {PartitionSize} 条）")]
+        public static partial void LogInformation1(ILogger logger, int partitionCount, int partitionSize);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "partitionTotal: {PartitionTotal} / count: {PartitionCount}")]
+        public static partial void LogInformation2(ILogger logger, int partitionTotal, int partitionCount);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "reduceTotal: {ReduceTotal} / reduceCount: {ReduceCount}")]
+        public static partial void LogInformation3(ILogger logger, int reduceTotal, int reduceCount);
+
     }
 }

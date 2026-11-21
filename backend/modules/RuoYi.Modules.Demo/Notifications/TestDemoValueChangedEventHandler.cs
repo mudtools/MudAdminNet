@@ -11,15 +11,14 @@ namespace RuoYi.Modules.Demo.Notifications;
 /// 链路：聚合行为 raise → 工作单元提交后 publish → 本 Handler 转集成事件 → 系统侧落库。
 /// 说明：HTTP 入口的操作日志由中间件统一采集；本 Handler 同时服务非 HTTP 场景（后台任务/消息消费）。
 /// </summary>
-public sealed class TestDemoValueChangedEventHandler(
+public sealed partial class TestDemoValueChangedEventHandler(
     IPublisher publisher,
     ILogger<TestDemoValueChangedEventHandler> logger) : INotificationHandler<TestDemoValueChangedEvent>
 {
     public async ValueTask Handle(TestDemoValueChangedEvent notification, CancellationToken cancellationToken)
     {
         var ambient = CurrentUserAmbient.Current;
-        logger.LogInformation("测试单表值变更：id={Id} old={OldValue} new={NewValue}",
-            notification.Id, notification.OldValue, notification.NewValue);
+        Log.LogInformation1(logger, notification.Id, notification.OldValue, notification.NewValue);
 
         await publisher.Publish(new OperLogEvent(
             Title: "测试单表",
@@ -44,5 +43,13 @@ public sealed class TestDemoValueChangedEventHandler(
             ErrorMsg: null,
             OperTime: notification.OccurredOn.ToLocalTime(),
             CostTime: 0), cancellationToken);
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "测试单表值变更：id={Id} old={OldValue} new={NewValue}")]
+        public static partial void LogInformation1(ILogger logger, long id, string oldValue, string newValue);
+
     }
 }

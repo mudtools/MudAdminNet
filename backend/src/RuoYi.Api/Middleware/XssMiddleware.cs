@@ -20,7 +20,7 @@ namespace RuoYi.Api.Middleware;
 /// 超过 <c>Xss:MaxBodyBytes</c> 的请求体不参与清洗，但会按路径每小时采样告警一次，
 /// 避免"以为在防护、其实全跳过"。
 /// </summary>
-public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> logger)
+public sealed partial class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> logger)
 {
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
@@ -60,7 +60,7 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 清洗失败不阻断业务（源端过滤器异常同样只记录），但保留请求原貌
-            logger.LogWarning(ex, "XSS 清洗失败，已跳过：{Path}", context.Request.Path);
+            Log.LogWarning1(logger, ex, context.Request.Path);
         }
 
         await next(context);
@@ -229,9 +229,7 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
             return;
         }
 
-        logger.LogWarning(
-            "XSS 清洗已跳过：{Path} 请求体超过 Xss:MaxBodyBytes={Limit}（声明长度 {Declared}），该请求不参与清洗",
-            path, options.MaxBodyBytes, declaredLength?.ToString() ?? "未知");
+        Log.LogWarning2(logger, path, options.MaxBodyBytes, declaredLength?.ToString() ?? "未知");
     }
 
     /// <summary>递归清洗 JSON 字符串值（对象键不动，避免破坏载荷契约）</summary>
@@ -298,5 +296,16 @@ public sealed class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> l
             default:
                 return false;
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "XSS 清洗失败，已跳过：{Path}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, Microsoft.AspNetCore.Http.PathString path);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "XSS 清洗已跳过：{Path} 请求体超过 Xss:MaxBodyBytes={Limit}（声明长度 {Declared}），该请求不参与清洗")]
+        public static partial void LogWarning2(ILogger logger, string path, int limit, string declared);
+
     }
 }

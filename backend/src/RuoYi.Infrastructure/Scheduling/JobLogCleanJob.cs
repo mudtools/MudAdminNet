@@ -17,7 +17,7 @@ namespace RuoYi.Infrastructure.Scheduling;
 /// 由部署侧按需挂 Cron 触发器（Scheduling:Jobs 配置 Type=jobLogClean），不引入常驻轮询。
 /// </summary>
 [JobExecutor("jobLogClean", Group = "ruoyi", Description = "清理超期调度执行日志")]
-public sealed class JobLogCleanJob(
+public sealed partial class JobLogCleanJob(
     ILogger<JobLogCleanJob> logger,
     IJobRetryPolicy retryPolicy,
     IFreeSql fsql,
@@ -33,7 +33,15 @@ public sealed class JobLogCleanJob(
 
         var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
         var deleted = await fsql.Delete<SysJobLog>().Where(a => a.StartTime < cutoff).ExecuteAffrowsAsync(ct);
-        Logger.LogInformation("已清理超期调度日志 {Count} 条（保留 {Days} 天，截止 {Cutoff}）", deleted, retentionDays, cutoff);
+        Log.LogInformation1(Logger, deleted, retentionDays, cutoff);
         return JobExecutionResult.Success($"清理超期调度日志 {deleted} 条（保留 {retentionDays} 天）");
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "已清理超期调度日志 {Count} 条（保留 {Days} 天，截止 {Cutoff}）")]
+        public static partial void LogInformation1(ILogger logger, int count, int days, DateTime cutoff);
+
     }
 }

@@ -11,7 +11,7 @@ namespace RuoYi.Infrastructure.Scheduling;
 /// 调度实例心跳（docs §5.7 静态分片）：启动即注册，之后按间隔续约，退出时注销。
 /// 只有执行端（JobWorker，非 ManageOnly）且使用 Redis 注册表时才注册为托管服务。
 /// </summary>
-public sealed class SchedulingInstanceHeartbeat(
+public sealed partial class SchedulingInstanceHeartbeat(
     IInstanceRegistry registry,
     IOptions<SchedulingOptions> options,
     ILogger<SchedulingInstanceHeartbeat> logger) : BackgroundService
@@ -24,7 +24,7 @@ public sealed class SchedulingInstanceHeartbeat(
         try
         {
             await registry.RegisterAsync(instanceId, stoppingToken);
-            logger.LogInformation("调度实例已注册：{InstanceId}（心跳 {Interval}s）", instanceId, interval.TotalSeconds);
+            Log.LogInformation1(logger, instanceId, interval.TotalSeconds);
 
             using var timer = new PeriodicTimer(interval);
             while (await timer.WaitForNextTickAsync(stoppingToken))
@@ -39,19 +39,36 @@ public sealed class SchedulingInstanceHeartbeat(
         catch (Exception ex)
         {
             // 心跳失败不阻断宿主（下一次 tick 重试；分片可能暂时少算自身）
-            logger.LogWarning(ex, "调度实例心跳异常：{InstanceId}", instanceId);
+            Log.LogWarning2(logger, ex, instanceId);
         }
         finally
         {
             try
             {
                 await registry.UnregisterAsync(instanceId, CancellationToken.None);
-                logger.LogInformation("调度实例已注销：{InstanceId}", instanceId);
+                Log.LogInformation3(logger, instanceId);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "调度实例注销失败：{InstanceId}", instanceId);
+                Log.LogWarning4(logger, ex, instanceId);
             }
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "调度实例已注册：{InstanceId}（心跳 {Interval}s）")]
+        public static partial void LogInformation1(ILogger logger, string instanceId, double interval);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "调度实例心跳异常：{InstanceId}")]
+        public static partial void LogWarning2(ILogger logger, Exception exception, string instanceId);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "调度实例已注销：{InstanceId}")]
+        public static partial void LogInformation3(ILogger logger, string instanceId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "调度实例注销失败：{InstanceId}")]
+        public static partial void LogWarning4(ILogger logger, Exception exception, string instanceId);
+
     }
 }

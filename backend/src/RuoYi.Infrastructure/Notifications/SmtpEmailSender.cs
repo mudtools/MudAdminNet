@@ -12,7 +12,7 @@ namespace RuoYi.Infrastructure.Notifications;
 /// SMTP 邮件实现（System.Net.Mail；对应源 MailBuilder）。
 /// 生产建议替换为 MailKit 以支持 OAuth2/连接复用，端口语义不变。
 /// </summary>
-public sealed class SmtpEmailSender(IOptions<MailOptions> options, ILogger<SmtpEmailSender> logger) : IEmailSender
+public sealed partial class SmtpEmailSender(IOptions<MailOptions> options, ILogger<SmtpEmailSender> logger) : IEmailSender
 {
     private readonly MailOptions _options = options.Value;
 
@@ -50,8 +50,16 @@ public sealed class SmtpEmailSender(IOptions<MailOptions> options, ILogger<SmtpE
         }
         catch (Exception ex) when (ex is SmtpException or InvalidOperationException or FormatException)
         {
-            logger.LogError(ex, "验证码邮件发送异常 => {Email}", to);
+            Log.LogError1(logger, ex, to);
             throw new ServiceException(ex.Message);
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "验证码邮件发送异常 => {Email}")]
+        public static partial void LogError1(ILogger logger, Exception exception, string email);
+
     }
 }

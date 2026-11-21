@@ -17,7 +17,7 @@ namespace RuoYi.Infrastructure.Integration.Mqtt;
 /// 断线后按固定间隔自动重连；未启用（Mqtt:Enabled=false）时完全不建立连接。
 /// 同时实现 <see cref="IMqttPublisher"/>，供业务模块发布消息（/demo/mqtt/send）。
 /// </summary>
-public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDisposable
+public sealed partial class MqttConnection : IHostedService, IMqttPublisher, IAsyncDisposable
 {
     private readonly MqttOptions _options;
     private readonly ILogger<MqttConnection> _logger;
@@ -45,7 +45,7 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
     {
         if (!_options.Enabled)
         {
-            _logger.LogInformation("MQTT 未启用（Mqtt:Enabled=false），跳过客户端连接");
+            Log.LogInformation1(_logger);
             return;
         }
 
@@ -86,7 +86,7 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "MQTT 断开连接失败（停止阶段忽略）");
+            Log.LogDebug2(_logger, ex);
         }
 
         _client.Dispose();
@@ -96,13 +96,13 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
     {
         if (!_options.Enabled)
         {
-            _logger.LogDebug("MQTT 未启用，忽略发布：{Topic}", topic);
+            Log.LogDebug3(_logger, topic);
             return false;
         }
 
         if (!_client.IsConnected)
         {
-            _logger.LogWarning("MQTT 未连接，消息未发送：{Topic}", topic);
+            Log.LogWarning4(_logger, topic);
             return false;
         }
 
@@ -118,13 +118,13 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
             var result = await _client.PublishAsync(message, ct);
             if (!result.IsSuccess)
             {
-                _logger.LogWarning("MQTT 发布失败：{Topic}，原因 {Reason}", topic, result.ReasonCode);
+                Log.LogWarning5(_logger, topic, result.ReasonCode);
             }
             return result.IsSuccess;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "MQTT 发布异常：{Topic}", topic);
+            Log.LogWarning6(_logger, ex, topic);
             return false;
         }
     }
@@ -149,8 +149,7 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, _options.ConnectTimeoutSeconds)));
 
             var result = await _client.ConnectAsync(BuildClientOptions(), timeout.Token);
-            _logger.LogInformation("MQTT 已连接 {Host}:{Port}，结果 {ResultCode}",
-                _options.Host, _options.Port, result.ResultCode);
+            Log.LogInformation7(_logger, _options.Host, _options.Port, result.ResultCode);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -158,8 +157,7 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
         }
         catch (Exception ex)
         {
-            _logger.LogWarning("MQTT 连接失败 {Host}:{Port}，{Delay} 秒后重试：{Message}",
-                _options.Host, _options.Port, _options.ReconnectDelaySeconds, ex.Message);
+            Log.LogWarning8(_logger, _options.Host, _options.Port, _options.ReconnectDelaySeconds, ex.Message);
         }
         finally
         {
@@ -228,7 +226,7 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
             .ToList();
         if (subscriptions.Count == 0)
         {
-            _logger.LogInformation("MQTT 已连接，未配置订阅主题");
+            Log.LogInformation9(_logger);
             return;
         }
 
@@ -243,12 +241,11 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
             }
 
             await _client.SubscribeAsync(builder.Build());
-            _logger.LogInformation("MQTT 订阅完成：{Topics}",
-                string.Join(", ", subscriptions.Select(s => $"{s.Topic}(QoS{s.Qos})")));
+            Log.LogInformation10(_logger, string.Join(", ", subscriptions.Select(s => $"{s.Topic}(QoS{s.Qos})")));
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "MQTT 订阅失败");
+            Log.LogWarning11(_logger, ex);
         }
     }
 
@@ -259,7 +256,7 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
             return Task.CompletedTask;
         }
 
-        _logger.LogWarning("MQTT 连接断开（{Reason}），{Delay} 秒后自动重连", e.Reason, _options.ReconnectDelaySeconds);
+        Log.LogWarning12(_logger, e.Reason, _options.ReconnectDelaySeconds);
         if (_options.Enabled && _reconnectTask is null)
         {
             StartReconnectLoop();
@@ -275,11 +272,11 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
             var payload = e.ApplicationMessage.Payload.Length == 0
                 ? string.Empty
                 : Encoding.UTF8.GetString(e.ApplicationMessage.Payload);
-            _logger.LogInformation("MQTT 收到消息 topic:{Topic} payload:{Payload}", topic, payload);
+            Log.LogInformation13(_logger, topic, payload);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "MQTT 消息处理失败");
+            Log.LogWarning14(_logger, ex);
         }
         return Task.CompletedTask;
     }
@@ -290,4 +287,51 @@ public sealed class MqttConnection : IHostedService, IMqttPublisher, IAsyncDispo
         2 => MqttQualityOfServiceLevel.ExactlyOnce,
         _ => MqttQualityOfServiceLevel.AtMostOnce
     };
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "MQTT 未启用（Mqtt:Enabled=false），跳过客户端连接")]
+        public static partial void LogInformation1(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "MQTT 断开连接失败（停止阶段忽略）")]
+        public static partial void LogDebug2(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "MQTT 未启用，忽略发布：{Topic}")]
+        public static partial void LogDebug3(ILogger logger, string topic);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT 未连接，消息未发送：{Topic}")]
+        public static partial void LogWarning4(ILogger logger, string topic);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT 发布失败：{Topic}，原因 {Reason}")]
+        public static partial void LogWarning5(ILogger logger, string topic, MQTTnet.MqttClientPublishReasonCode reason);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT 发布异常：{Topic}")]
+        public static partial void LogWarning6(ILogger logger, Exception exception, string topic);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "MQTT 已连接 {Host}:{Port}，结果 {ResultCode}")]
+        public static partial void LogInformation7(ILogger logger, string host, int port, MQTTnet.MqttClientConnectResultCode resultCode);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT 连接失败 {Host}:{Port}，{Delay} 秒后重试：{Message}")]
+        public static partial void LogWarning8(ILogger logger, string host, int port, int delay, string message);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "MQTT 已连接，未配置订阅主题")]
+        public static partial void LogInformation9(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "MQTT 订阅完成：{Topics}")]
+        public static partial void LogInformation10(ILogger logger, string topics);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT 订阅失败")]
+        public static partial void LogWarning11(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT 连接断开（{Reason}），{Delay} 秒后自动重连")]
+        public static partial void LogWarning12(ILogger logger, MQTTnet.MqttClientDisconnectReason reason, int delay);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "MQTT 收到消息 topic:{Topic} payload:{Payload}")]
+        public static partial void LogInformation13(ILogger logger, string topic, string payload);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT 消息处理失败")]
+        public static partial void LogWarning14(ILogger logger, Exception exception);
+
+    }
 }

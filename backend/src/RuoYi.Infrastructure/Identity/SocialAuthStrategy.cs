@@ -114,7 +114,15 @@ public sealed partial class SocialAuthStrategy(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "登录日志写入失败（不影响登录结果）：source={Source} status={Status}", source, status);
+            Log.LogWarning1(logger, ex, source, status);
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "登录日志写入失败（不影响登录结果）：source={Source} status={Status}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, string source, string status);
+
     }
 }

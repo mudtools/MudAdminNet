@@ -20,7 +20,7 @@ public interface IMcpClientToolSource
 }
 
 /// <inheritdoc />
-public sealed class McpClientToolSource(
+public sealed partial class McpClientToolSource(
     IOptionsMonitor<AiOptions> options,
     IHttpClientFactory httpClientFactory,
     ILoggerFactory loggerFactory) : IMcpClientToolSource, IAsyncDisposable
@@ -77,13 +77,11 @@ public sealed class McpClientToolSource(
                     var client = await GetOrConnectAsync(server, ct);
                     var serverTools = await client.ListToolsAsync(cancellationToken: ct);
                     tools.AddRange(serverTools);
-                    _logger.LogInformation("已加载外部 MCP 工具：server={Server} count={Count}",
-                        server.Name, serverTools.Count);
+                    Log.LogInformation1(_logger, server.Name, serverTools.Count);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    _logger.LogWarning(ex, "外部 MCP 服务不可用，已跳过：server={Server} endpoint={Endpoint}",
-                        server.Name, server.Endpoint);
+                    Log.LogWarning2(_logger, ex, server.Name, server.Endpoint);
                 }
             }
 
@@ -140,7 +138,7 @@ public sealed class McpClientToolSource(
             }
             catch (Exception ex)
             {
-                _logger.LogDebug(ex, "关闭 MCP 客户端失败");
+                Log.LogDebug3(_logger, ex);
             }
         }
         _clients.Clear();
@@ -150,5 +148,19 @@ public sealed class McpClientToolSource(
     {
         await DisposeClientsAsync();
         _gate.Dispose();
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "已加载外部 MCP 工具：server={Server} count={Count}")]
+        public static partial void LogInformation1(ILogger logger, string server, int count);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "外部 MCP 服务不可用，已跳过：server={Server} endpoint={Endpoint}")]
+        public static partial void LogWarning2(ILogger logger, Exception exception, string server, string endpoint);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "关闭 MCP 客户端失败")]
+        public static partial void LogDebug3(ILogger logger, Exception exception);
+
     }
 }

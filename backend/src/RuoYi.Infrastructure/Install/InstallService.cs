@@ -156,13 +156,11 @@ public sealed partial class InstallService : IInstallService
         // 排障时（例如"账号或密码不正确"）需要能从 api 日志/安装日志直接定位到主机、账号与原因。
         if (probe.Success)
         {
-            _logger.LogInformation("安装向导数据库连接测试通过：{Provider} {Host}:{Port} {Detail}",
-                spec.Provider, spec.Host, spec.Port, probe.Detail);
+            Log.LogInformation1(_logger, spec.Provider, spec.Host, spec.Port, probe.Detail);
         }
         else
         {
-            _logger.LogWarning("安装向导数据库连接测试失败：{Provider} {Host}:{Port} 用户={UserName}，原因={Message}，建议={Advice}",
-                spec.Provider, spec.Host, spec.Port, spec.UserName, probe.Message, probe.Advice);
+            Log.LogWarning2(_logger, spec.Provider, spec.Host, spec.Port, spec.UserName, probe.Message, probe.Advice);
             await AppendLogAsync(
                 $"数据库连接测试失败：{spec.Provider} {spec.Host}:{spec.Port} 用户={spec.UserName}；{probe.Message}；{probe.Advice}",
                 cancellationToken);
@@ -191,13 +189,11 @@ public sealed partial class InstallService : IInstallService
         var probe = await ProbeRedisAsync(spec, cancellationToken);
         if (probe.Success)
         {
-            _logger.LogInformation("安装向导缓存连接测试通过：{Host}:{Port}（{Detail}）",
-                spec.Host, spec.Port, probe.Detail);
+            Log.LogInformation3(_logger, spec.Host, spec.Port, probe.Detail);
         }
         else
         {
-            _logger.LogWarning("安装向导缓存连接测试失败：{Host}:{Port}，原因={Message}，建议={Advice}",
-                spec.Host, spec.Port, probe.Message, probe.Advice);
+            Log.LogWarning4(_logger, spec.Host, spec.Port, probe.Message, probe.Advice);
             await AppendLogAsync(
                 $"缓存连接测试失败：{spec.Host}:{spec.Port}；{probe.Message}；{probe.Advice}", cancellationToken);
         }
@@ -345,7 +341,7 @@ public sealed partial class InstallService : IInstallService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "读取安装状态失败，安装任务终止");
+            Log.LogError5(_logger, ex);
             Interlocked.Exchange(ref _activeRun, 0);
             return;
         }
@@ -460,7 +456,7 @@ public sealed partial class InstallService : IInstallService
 
             await WriteReportAsync(state, cancellationToken);
             await AppendLogAsync("安装完成", cancellationToken);
-            _logger.LogInformation("RuoYi.Net 首次安装完成，管理员：{Admin}", spec.Admin.UserName);
+            Log.LogInformation6(_logger, spec.Admin.UserName);
         }
         catch (InstallStepException ex)
         {
@@ -468,7 +464,7 @@ public sealed partial class InstallService : IInstallService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "安装过程发生未预期错误");
+            Log.LogError7(_logger, ex);
             await MarkFailedAsync(state,
                 new InstallStepException("internal", "安装过程中发生未预期错误", "请下载安装日志并联系技术支持。", ex),
                 cancellationToken);
@@ -519,7 +515,7 @@ public sealed partial class InstallService : IInstallService
                 throw;
             }
 
-            _logger.LogError(ex, "安装步骤 {StepKey} 执行失败", step.Key);
+            Log.LogError8(_logger, ex, step.Key);
             throw new InstallStepException("internal", "安装步骤执行失败", "请下载安装日志并联系技术支持。", ex) { StepKey = step.Key };
         }
 
@@ -549,7 +545,7 @@ public sealed partial class InstallService : IInstallService
         }
 
         await AppendLogAsync($"安装失败：{exception.Message}；建议：{exception.Advice}", cancellationToken);
-        _logger.LogWarning(exception.InnerException ?? exception, "安装失败：{Message}", exception.Message);
+        Log.LogWarning1(_logger, exception.InnerException ?? exception, exception.Message);
     }
 
     // ———————————————————— 状态与令牌 ————————————————————
@@ -768,7 +764,7 @@ public sealed partial class InstallService : IInstallService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "写入安装日志失败");
+            Log.LogWarning9(_logger, ex);
         }
     }
 
@@ -787,4 +783,39 @@ public sealed partial class InstallService : IInstallService
             return false;
         }
     }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "安装向导数据库连接测试通过：{Provider} {Host}:{Port} {Detail}")]
+        public static partial void LogInformation1(ILogger logger, string provider, string host, int port, string detail);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "安装向导数据库连接测试失败：{Provider} {Host}:{Port} 用户={UserName}，原因={Message}，建议={Advice}")]
+        public static partial void LogWarning2(ILogger logger, string provider, string host, int port, string userName, string message, string advice);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "安装向导缓存连接测试通过：{Host}:{Port}（{Detail}）")]
+        public static partial void LogInformation3(ILogger logger, string host, int port, string detail);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "安装向导缓存连接测试失败：{Host}:{Port}，原因={Message}，建议={Advice}")]
+        public static partial void LogWarning4(ILogger logger, string host, int port, string message, string advice);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "读取安装状态失败，安装任务终止")]
+        public static partial void LogError5(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "RuoYi.Net 首次安装完成，管理员：{Admin}")]
+        public static partial void LogInformation6(ILogger logger, string admin);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "安装过程发生未预期错误")]
+        public static partial void LogError7(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "安装步骤 {StepKey} 执行失败")]
+        public static partial void LogError8(ILogger logger, Exception exception, string stepKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "写入安装日志失败")]
+        public static partial void LogWarning9(ILogger logger, Exception exception);
+
+            [LoggerMessage(Level = LogLevel.Warning, Message = "安装失败：{Message}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, object? message);
+
+}
 }

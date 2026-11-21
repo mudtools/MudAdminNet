@@ -87,9 +87,7 @@ var app = builder.Build();
 // 切流生效值首行打印（P0）：仓库不再携带生效状态的 override 文件，
 // 运维必须能一眼确认 KillSwitch 的真实值与来源（覆盖文件 vs 主配置）。
 var strangler = app.Services.GetRequiredService<RuoYi.Gateway.IStranglerRouter>().Current;
-app.Logger.LogInformation(
-    "绞杀者分流生效：KillSwitch={KillSwitch}（来源：{Source}），DotNetEnabled={DotNetEnabled}，Java={Java}，DotNet={DotNet}",
-    strangler.KillSwitch, strangler.KillSwitchSource, strangler.DotNetEnabled,
+StartupLog.StranglerInEffect(app.Logger, strangler.KillSwitch, strangler.KillSwitchSource, strangler.DotNetEnabled,
     strangler.JavaCluster, strangler.DotNetCluster);
 
 // 请求日志追加 TraceId（同 Activity.Current；网关无登录态，不写 UserName）
@@ -124,4 +122,13 @@ internal sealed class TraceIdEnricher : ILogEventEnricher
 
         logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty("TraceId", traceId.Value.ToString()));
     }
+}
+
+/// <summary>启动期日志定义（顶层语句无法声明 partial 方法，故用独立静态类；[LoggerMessage] 源生成，零分配）。</summary>
+internal static partial class StartupLog
+{
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "绞杀者分流生效：KillSwitch={KillSwitch}（来源：{Source}），DotNetEnabled={DotNetEnabled}，Java={Java}，DotNet={DotNet}")]
+    public static partial void StranglerInEffect(Microsoft.Extensions.Logging.ILogger logger, bool killSwitch, string source,
+        bool dotNetEnabled, string java, string dotNet);
 }

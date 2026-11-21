@@ -15,7 +15,7 @@ namespace RuoYi.Modules.Workflow.Application.Listeners;
 /// 由引擎在办理落库阶段直接执行（见 <c>WarmFlowEngine.AddCopyRecordsAsync</c> /
 /// <c>NotifyNextHandlersAsync</c>），业务状态回调由 <see cref="IFlowProcessListener"/> 承担。
 /// </summary>
-public sealed class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : IWorkflowGlobalListener
+public sealed partial class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : IWorkflowGlobalListener
 {
     public Task OnStartAsync(WorkflowListenerContext context, CancellationToken ct)
     {
@@ -51,7 +51,7 @@ public sealed class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : I
                     // 办理指定人只消费一次；驳回指定人变量需保留给后续重复驳回
                     context.Variables.Remove(key);
                 }
-                logger.LogDebug("节点[{Node}]办理人按变量[{Key}]改派为[{Users}]", nodeLabel, key, string.Join(",", userIds));
+                Log.LogDebug1(logger, nodeLabel, key, string.Join(",", userIds));
                 continue;
             }
 
@@ -63,5 +63,13 @@ public sealed class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : I
             }
         }
         return Task.CompletedTask;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Debug, Message = "节点[{Node}]办理人按变量[{Key}]改派为[{Users}]")]
+        public static partial void LogDebug1(ILogger logger, string node, string key, string users);
+
     }
 }

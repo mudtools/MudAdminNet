@@ -13,14 +13,22 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 仅记录任务参数后返回成功。
 /// </summary>
 [JobExecutor("testJobExecutor", Group = "ruoyi", Description = "正常任务-注解任务示例（源 TestAnnoJobExecutor）")]
-public sealed class TestAnnoJobExecutor(ILogger<TestAnnoJobExecutor> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+public sealed partial class TestAnnoJobExecutor(ILogger<TestAnnoJobExecutor> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
     : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {
         var jobParams = context.MergedJobDataMap.GetString(JobParamsKey);
         var wfContext = context.MergedJobDataMap.GetString(WfContextKey);
-        Logger.LogInformation("testJobExecutor. jobParams:{JobParams} wfContext:{WfContext}", jobParams, wfContext);
+        Log.LogInformation1(Logger, jobParams, wfContext);
         return Task.FromResult(JobExecutionResult.Success("测试成功"));
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "testJobExecutor. jobParams:{JobParams} wfContext:{WfContext}")]
+        public static partial void LogInformation1(ILogger logger, string jobParams, string wfContext);
+
     }
 }

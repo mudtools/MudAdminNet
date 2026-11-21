@@ -15,7 +15,7 @@ namespace RuoYi.Infrastructure.Scheduling;
 /// 以 broadcastDelivered 标记触发本地调度器执行（避免再次触发广播造成死循环）。
 /// 生产环境：IBroadcastRouter 为 RabbitMQ fanout 实现，本服务即每实例的执行接收端。
 /// </summary>
-public sealed class BroadcastSubscriptionService(
+public sealed partial class BroadcastSubscriptionService(
     IBroadcastRouter router,
     IJobExecutorRegistry registry,
     ISchedulerFactory schedulerFactory,
@@ -26,7 +26,7 @@ public sealed class BroadcastSubscriptionService(
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _subscription = router.Subscribe(HandleAsync);
-        logger.LogInformation("广播任务接收端已订阅（fanout）");
+        Log.LogInformation1(logger);
         return Task.CompletedTask;
     }
 
@@ -41,7 +41,7 @@ public sealed class BroadcastSubscriptionService(
         var descriptor = registry.Resolve(message.ExecutorName);
         if (descriptor is null)
         {
-            logger.LogWarning("广播消息指向不存在的执行器：{Executor}", message.ExecutorName);
+            Log.LogWarning2(logger, message.ExecutorName);
             return;
         }
 
@@ -58,6 +58,20 @@ public sealed class BroadcastSubscriptionService(
 
         // 触发本实例的执行器（JobKey = 执行器名，与引导服务注册的 durable job 一致）
         await scheduler.TriggerJob(new JobKey(descriptor.Name, descriptor.Group), data, ct);
-        logger.LogInformation("已接收广播任务并触发本实例执行：{Executor}", descriptor.Name);
+        Log.LogInformation3(logger, descriptor.Name);
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "广播任务接收端已订阅（fanout）")]
+        public static partial void LogInformation1(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "广播消息指向不存在的执行器：{Executor}")]
+        public static partial void LogWarning2(ILogger logger, string executor);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "已接收广播任务并触发本实例执行：{Executor}")]
+        public static partial void LogInformation3(ILogger logger, string executor);
+
     }
 }

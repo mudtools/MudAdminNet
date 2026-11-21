@@ -16,7 +16,7 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 并把更新后的上下文持久化回 JobDataMap（供后续 summaryBillTask 汇总）。
 /// </summary>
 [JobExecutor("alipayBillTask", Group = "ruoyi", Description = "DAG工作流任务-模拟支付宝账单")]
-public sealed class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
+public sealed partial class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
     : RuoYiJob(logger, retryPolicy, fsql)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
@@ -27,7 +27,7 @@ public sealed class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPoli
         wfContext["alipay"] = JsonSerializer.Serialize(bill);
 
         await UpdatePersistedWfContextAsync(context, wfContext, ct);
-        Logger.LogInformation("上下文: {Context}", SerializeWfContext(wfContext));
+        Log.LogInformation1(Logger, SerializeWfContext(wfContext));
         return JobExecutionResult.Success($"支付宝账单生成：{JsonSerializer.Serialize(bill)}");
     }
 
@@ -36,5 +36,13 @@ public sealed class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobRetryPoli
     {
         var raw = wfContext.GetValueOrDefault("settlementDate");
         return string.IsNullOrEmpty(raw) || raw == "sysdate" ? DateUtils.Format(DateTime.UtcNow) : raw;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "上下文: {Context}")]
+        public static partial void LogInformation1(ILogger logger, string context);
+
     }
 }

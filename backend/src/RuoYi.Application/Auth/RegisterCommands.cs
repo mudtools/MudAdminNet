@@ -23,7 +23,7 @@ public sealed record RegisterCommand(RegisterBody Body) : ICommand<object?>, ITr
 /// 3) 用户名唯一校验 → BCrypt 哈希 → 创建用户；
 /// 4) 发布注册登录日志（REGISTER）。失败同样记录登录日志（源端语义）。
 /// </summary>
-public sealed class RegisterCommandHandler(
+public sealed partial class RegisterCommandHandler(
     ISysUserRepository userRepository,
     ISysConfigRepository configRepository,
     IPasswordVerifier passwordVerifier,
@@ -157,8 +157,16 @@ public sealed class RegisterCommandHandler(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "注册日志写入失败（不影响注册结果）：user={UserName} status={Status}", username, status);
+            Log.LogWarning1(logger, ex, username, status);
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "注册日志写入失败（不影响注册结果）：user={UserName} status={Status}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, string userName, string status);
+
     }
 }
 

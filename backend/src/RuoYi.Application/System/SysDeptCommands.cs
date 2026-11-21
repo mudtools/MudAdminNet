@@ -86,7 +86,7 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICur
 /// 父级变更时校验新父级（数据范围/存在性/停用/环检测 B1）并重算祖级列表、级联后代 →
 /// 状态启用时自动启用所有上级部门。
 /// </summary>
-public sealed class UpdateSysDeptCommandHandler(
+public sealed partial class UpdateSysDeptCommandHandler(
     ISysDeptRepository repository,
     ISysDeptReader deptReader,
     ISysUserReader userReader,
@@ -194,7 +194,7 @@ public sealed class UpdateSysDeptCommandHandler(
             {
                 if (!currentUser.IsAdmin && !await repository.IsVisibleAsync(parent.DeptId, ct))
                 {
-                    logger.LogWarning("级联启用跳过不可见祖先部门：deptId={DeptId}", parent.DeptId);
+                    Log.LogWarning1(logger, parent.DeptId);
                     continue;
                 }
                 parent.Enable();
@@ -211,6 +211,14 @@ public sealed class UpdateSysDeptCommandHandler(
         // 部门名称可能变更：精确失效翻译缓存（TTL 仍作兜底）
         await translationCache.InvalidateAsync(TranslationTypes.DeptIdToName, deptId, ct);
         return null;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "级联启用跳过不可见祖先部门：deptId={DeptId}")]
+        public static partial void LogWarning1(ILogger logger, long deptId);
+
     }
 }
 

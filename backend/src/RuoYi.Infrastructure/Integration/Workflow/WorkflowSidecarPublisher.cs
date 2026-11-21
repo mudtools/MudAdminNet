@@ -14,7 +14,7 @@ namespace RuoYi.Infrastructure.Integration.Workflow;
 /// 可靠性：命名 HttpClient 挂标准弹性管道（重试/超时），重复投递由事件键兜底。
 /// 未启用时零开销；投递失败只告警，绝不影响本地事务（业务回写以本端为准）。
 /// </summary>
-public sealed class WorkflowSidecarPublisher(
+public sealed partial class WorkflowSidecarPublisher(
     IHttpClientFactory httpClientFactory,
     IOptionsMonitor<WorkflowCallbackOptions> options,
     ILogger<WorkflowSidecarPublisher> logger) : IProcessEventPublisher
@@ -46,15 +46,13 @@ public sealed class WorkflowSidecarPublisher(
             using var response = await client.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("流程事件回调失败：status={Status} instance={InstanceId} flowStatus={FlowStatus}",
-                    (int)response.StatusCode, snapshot.InstanceId, snapshot.FlowStatus);
+                Log.LogWarning1(logger, (int)response.StatusCode, snapshot.InstanceId, snapshot.FlowStatus);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 跨栈回写是最终一致的旁路：失败只记日志，本地事务不受影响
-            logger.LogWarning(ex, "流程事件回调异常：instance={InstanceId} flowStatus={FlowStatus}",
-                snapshot.InstanceId, snapshot.FlowStatus);
+            Log.LogWarning2(logger, ex, snapshot.InstanceId, snapshot.FlowStatus);
         }
     }
 
@@ -64,4 +62,15 @@ public sealed class WorkflowSidecarPublisher(
             snapshot.FlowStatus,
             snapshot.NodeCode ?? "-",
             snapshot.OccurredAt?.ToUniversalTime().Ticks.ToString() ?? "0");
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "流程事件回调失败：status={Status} instance={InstanceId} flowStatus={FlowStatus}")]
+        public static partial void LogWarning1(ILogger logger, int status, long instanceId, string flowStatus);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "流程事件回调异常：instance={InstanceId} flowStatus={FlowStatus}")]
+        public static partial void LogWarning2(ILogger logger, Exception exception, long instanceId, string flowStatus);
+
+    }
 }

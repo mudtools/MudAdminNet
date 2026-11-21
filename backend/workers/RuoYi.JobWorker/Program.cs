@@ -87,6 +87,13 @@ var host = builder.Build();
 // 启动完成标记：容器校验与全部 IHostedService 启动均已通过（JobWorkerDiSmokeTests 以此为判据）
 var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
 var startupLogger = host.Services.GetRequiredService<ILogger<Program>>();
-lifetime.ApplicationStarted.Register(() => startupLogger.LogInformation("JobWorker 宿主启动完成"));
+lifetime.ApplicationStarted.Register(() => StartupLog.HostStarted(startupLogger));
 
 host.Run();
+
+/// <summary>启动期日志定义（顶层语句无法声明 partial 方法，故用独立静态类；[LoggerMessage] 源生成，零分配）。</summary>
+internal static partial class StartupLog
+{
+    [LoggerMessage(Level = LogLevel.Information, Message = "JobWorker 宿主启动完成")]
+    public static partial void HostStarted(Microsoft.Extensions.Logging.ILogger logger);
+}

@@ -53,7 +53,7 @@ public sealed record ModuleSeedSyncResult(
 /// 再执行模块自有表种子并写入 <c>sys_module_seed</c>。
 /// 安装向导的 seed 步骤与运行期自动/手工同步共用本实现，保证行为一致。
 /// </summary>
-public sealed class ModuleSeedSynchronizer
+public sealed partial class ModuleSeedSynchronizer
 {
     private static readonly JsonSerializerOptions DetailJsonOptions = new()
     {
@@ -100,12 +100,12 @@ public sealed class ModuleSeedSynchronizer
         errors.AddRange(validation.Errors);
         foreach (var warning in validation.Warnings)
         {
-            _logger.LogWarning("种子同步告警（{Trigger}）：{Warning}", options.Trigger, warning);
+            Log.LogWarning1(_logger, options.Trigger, warning);
         }
         if (errors.Count > 0)
         {
             stopwatch.Stop();
-            _logger.LogError("种子同步校验失败（{Trigger}）：{Errors}", options.Trigger, string.Join("；", errors));
+            Log.LogError2(_logger, options.Trigger, string.Join("；", errors));
             return BuildResult(bundles, options, 0, 0, 0, 0, 0, warnings, errors, [], stopwatch.ElapsedMilliseconds,
                 moduleOutcomes: null, blocked: true);
         }
@@ -144,7 +144,7 @@ public sealed class ModuleSeedSynchronizer
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    _logger.LogError(ex, "模块 {Module} 种子同步失败（{Trigger}）", contributor.ModuleName, options.Trigger);
+                    Log.LogError3(_logger, ex, contributor.ModuleName, options.Trigger);
                     var failure = $"模块 {contributor.ModuleName} 自有表种子失败：{ex.Message}";
                     errors.Add(failure);
                     moduleOutcomes[contributor.ModuleName] = new ModuleSeedOutcome(null, failure);
@@ -165,7 +165,7 @@ public sealed class ModuleSeedSynchronizer
                     warnings.Add(restored > 0
                         ? $"模块 {bundle.ModuleName} 重新启用，已恢复 {restored} 项菜单为正常状态"
                         : $"模块 {bundle.ModuleName} 重新启用，其登记菜单已恢复为正常状态");
-                    _logger.LogInformation("模块 {Module} 重新启用，恢复菜单 {Count} 项", bundle.ModuleName, restored);
+                    Log.LogInformation4(_logger, bundle.ModuleName, restored);
                 }
 
                 await UpsertRegistryAsync(fsql, bundle, ResolveSeedVersion(bundle.ModuleName), now, cancellationToken);
@@ -182,10 +182,7 @@ public sealed class ModuleSeedSynchronizer
         stopwatch.Stop();
         var result = BuildResult(bundles, options, menuInserted, dictTypeInserted, dictDataInserted, configInserted,
             roleMenuInserted, warnings, errors, disabledModules, stopwatch.ElapsedMilliseconds, moduleOutcomes, false);
-        _logger.LogInformation(
-            "种子同步完成（{Trigger}）：模块 {Modules} 个，新增菜单 {Menus}、字典类型 {DictTypes}、字典数据 {DictData}、参数 {Configs}、授权 {Grants}，耗时 {Elapsed} ms",
-            options.Trigger, result.Modules.Count, menuInserted, dictTypeInserted, dictDataInserted, configInserted,
-            roleMenuInserted, result.ElapsedMs);
+        Log.LogInformation5(_logger, options.Trigger, result.Modules.Count, menuInserted, dictTypeInserted, dictDataInserted, configInserted, roleMenuInserted, result.ElapsedMs);
         return result;
     }
 
@@ -304,7 +301,7 @@ public sealed class ModuleSeedSynchronizer
             if (affected > 0)
             {
                 disabled.Add(row.ModuleName);
-                _logger.LogWarning("模块 {Module} 未启用，已停用其菜单 {Count} 项（未删除）", row.ModuleName, affected);
+                Log.LogWarning6(_logger, row.ModuleName, affected);
             }
         }
 
@@ -376,4 +373,27 @@ public sealed class ModuleSeedSynchronizer
 
     /// <summary>单个模块的自有表种子执行结果（消息与失败原因，用于分模块报告）。</summary>
     private sealed record ModuleSeedOutcome(string? Message, string? Error);
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "种子同步告警（{Trigger}）：{Warning}")]
+        public static partial void LogWarning1(ILogger logger, string trigger, string warning);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "种子同步校验失败（{Trigger}）：{Errors}")]
+        public static partial void LogError2(ILogger logger, string trigger, string errors);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "模块 {Module} 种子同步失败（{Trigger}）")]
+        public static partial void LogError3(ILogger logger, Exception exception, string module, string trigger);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "模块 {Module} 重新启用，恢复菜单 {Count} 项")]
+        public static partial void LogInformation4(ILogger logger, string module, int count);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "种子同步完成（{Trigger}）：模块 {Modules} 个，新增菜单 {Menus}、字典类型 {DictTypes}、字典数据 {DictData}、参数 {Configs}、授权 {Grants}，耗时 {Elapsed} ms")]
+        public static partial void LogInformation5(ILogger logger, string trigger, int modules, int menus, int dictTypes, int dictData, int configs, int grants, long elapsed);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "模块 {Module} 未启用，已停用其菜单 {Count} 项（未删除）")]
+        public static partial void LogWarning6(ILogger logger, string module, int count);
+
+    }
 }

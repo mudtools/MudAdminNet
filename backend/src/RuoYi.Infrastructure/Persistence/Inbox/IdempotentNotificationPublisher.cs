@@ -18,7 +18,7 @@ namespace RuoYi.Infrastructure.Persistence.Inbox;
 /// 已处理过的 Handler 直接跳过，异常回滚收件箱记录并向上抛出，由 Outbox 重试。
 /// 无消息环境值（普通进程内发布）时退化为顺序调用，行为与原 ForeachAwaitPublisher 一致。
 /// </summary>
-public sealed class IdempotentNotificationPublisher(
+public sealed partial class IdempotentNotificationPublisher(
     IServiceProvider services,
     ILogger<IdempotentNotificationPublisher> logger) : INotificationPublisher
 {
@@ -72,8 +72,7 @@ public sealed class IdempotentNotificationPublisher(
         if (await Inbox.IsProcessedAsync(handlerName, cancellationToken))
         {
             AggregateEventMetrics.OnOutboxConsumerSkipped();
-            logger.LogDebug("发件箱消息已由该处理器处理，跳过：{Handler} #{MessageId}",
-                handlerName, OutboxMessageContext.CurrentMessageId);
+            Log.LogDebug1(logger, handlerName, OutboxMessageContext.CurrentMessageId);
             return;
         }
 
@@ -84,8 +83,7 @@ public sealed class IdempotentNotificationPublisher(
             if (!await Inbox.TryBeginAsync(handlerName, cancellationToken))
             {
                 AggregateEventMetrics.OnOutboxConsumerSkipped();
-                logger.LogDebug("发件箱消息已被并发/其他实例处理，跳过：{Handler} #{MessageId}",
-                    handlerName, OutboxMessageContext.CurrentMessageId);
+                Log.LogDebug2(logger, handlerName, OutboxMessageContext.CurrentMessageId);
 
                 // 只关闭本层作用域，不得回滚外层事务；根作用域下回滚空事务
                 if (ownsRoot)
@@ -111,5 +109,16 @@ public sealed class IdempotentNotificationPublisher(
             await UnitOfWork.RollbackAsync(cancellationToken);
             throw;
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Debug, Message = "发件箱消息已由该处理器处理，跳过：{Handler} #{MessageId}")]
+        public static partial void LogDebug1(ILogger logger, string handler, long? messageId);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "发件箱消息已被并发/其他实例处理，跳过：{Handler} #{MessageId}")]
+        public static partial void LogDebug2(ILogger logger, string handler, long? messageId);
+
     }
 }

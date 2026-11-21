@@ -13,7 +13,7 @@ namespace RuoYi.Infrastructure.Integration.IpLocation;
 /// 单例注册；xdb 文件在首次查询时延迟加载，缺失/损坏只记录一次警告并降级（返回 null）。
 /// 源端把整个 xdb 读入内存（BufferCache），本端默认同为 Content 策略，可经配置切换为低内存策略。
 /// </summary>
-public sealed class Ip2RegionFileSearcher : IIpRegionSearcher, IDisposable
+public sealed partial class Ip2RegionFileSearcher : IIpRegionSearcher, IDisposable
 {
     private readonly ILogger<Ip2RegionFileSearcher> _logger;
     private readonly IpLocationOptions _options;
@@ -56,8 +56,7 @@ public sealed class Ip2RegionFileSearcher : IIpRegionSearcher, IDisposable
         var path = ResolveXdbPath(_options.XdbPath);
         if (path is null)
         {
-            _logger.LogWarning("未找到 ip2region 地址库文件 {XdbPath}，IP 归属地统一降级为未知（可从源端 resources 复制该文件到宿主输出目录）",
-                _options.XdbPath);
+            Log.LogWarning1(_logger, _options.XdbPath);
             return null;
         }
 
@@ -67,7 +66,7 @@ public sealed class Ip2RegionFileSearcher : IIpRegionSearcher, IDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "ip2region 地址库加载失败（{XdbPath}），IP 归属地统一降级为未知", path);
+            Log.LogWarning2(_logger, ex, path);
             return null;
         }
     }
@@ -104,4 +103,15 @@ public sealed class Ip2RegionFileSearcher : IIpRegionSearcher, IDisposable
             "FILE" => CachePolicy.File,
             _ => CachePolicy.Content
         };
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "未找到 ip2region 地址库文件 {XdbPath}，IP 归属地统一降级为未知（可从源端 resources 复制该文件到宿主输出目录）")]
+        public static partial void LogWarning1(ILogger logger, string xdbPath);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "ip2region 地址库加载失败（{XdbPath}），IP 归属地统一降级为未知")]
+        public static partial void LogWarning2(ILogger logger, Exception exception, string xdbPath);
+
+    }
 }

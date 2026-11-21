@@ -119,7 +119,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "操作日志采集失败：{Path}", context.Request.Path);
+            Log.LogWarning1(logger, ex, context.Request.Path);
         }
     }
 
@@ -252,7 +252,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         }
         catch (JsonException ex)
         {
-            logger.LogWarning(ex, "请求参数排除解析失败，按原文采集：{Path}", context.Request.Path);
+            Log.LogWarning2(logger, ex, context.Request.Path);
             return body;
         }
     }
@@ -333,5 +333,16 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             }
             base.Dispose(disposing);
         }
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "操作日志采集失败：{Path}")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, Microsoft.AspNetCore.Http.PathString path);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "请求参数排除解析失败，按原文采集：{Path}")]
+        public static partial void LogWarning2(ILogger logger, JsonException exception, Microsoft.AspNetCore.Http.PathString path);
+
     }
 }

@@ -11,7 +11,7 @@ using RuoYi.Domain.System;
 namespace RuoYi.Infrastructure.Install;
 
 /// <summary>模块种子管理实现：手工触发缺补同步 + 查询注册表。</summary>
-public sealed class ModuleSeedService(
+public sealed partial class ModuleSeedService(
     IFreeSql fsql,
     ModuleSeedSynchronizer synchronizer,
     ILogger<ModuleSeedService> logger) : IModuleSeedService
@@ -21,7 +21,7 @@ public sealed class ModuleSeedService(
         var result = await synchronizer.SyncAsync(fsql, new ModuleSeedSyncOptions(Trigger: "manual"), cancellationToken);
         if (result.Errors.Count > 0)
         {
-            logger.LogWarning("手工同步模块数据存在错误：{Errors}", string.Join("；", result.Errors));
+            Log.LogWarning1(logger, string.Join("；", result.Errors));
         }
 
         return new ModuleSeedSyncResultVo(
@@ -86,4 +86,12 @@ public sealed class ModuleSeedService(
 
     private static int ReadInt(JsonElement root, string property)
         => root.TryGetProperty(property, out var value) && value.TryGetInt32(out var number) ? number : 0;
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "手工同步模块数据存在错误：{Errors}")]
+        public static partial void LogWarning1(ILogger logger, string errors);
+
+    }
 }

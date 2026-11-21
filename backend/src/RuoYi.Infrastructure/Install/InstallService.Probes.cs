@@ -628,7 +628,7 @@ public sealed partial class InstallService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "读取目标库表清单失败，按存在陌生表处理");
+            Log.LogProbeReadTableFailed(_logger, ex);
             return false;
         }
     }
@@ -667,8 +667,7 @@ public sealed partial class InstallService
         catch (Exception ex)
         {
             // 原始驱动异常（如 Access denied / 版本不支持）只写日志：对外仍返回分类后的中文提示，且不含密码
-            _logger.LogWarning(ex, "数据库探测异常：{Provider} {Host}:{Port} 用户={UserName}",
-                database.Provider, database.Host, database.Port, database.UserName);
+            Log.LogProbeDatabaseFailed(_logger, ex, database.Provider, database.Host, database.Port, database.UserName);
             var (category, message, advice) = ClassifyDatabaseError(ex);
             return new DatabaseProbeResult(false, message, null, advice, category);
         }
@@ -834,7 +833,7 @@ public sealed partial class InstallService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "缓存探测异常：{Host}:{Port} 库={Database}", redis.Host, redis.Port, redis.Database);
+            Log.LogProbeRedisFailed(_logger, ex, redis.Host, redis.Port, redis.Database);
             var (category, message, advice) = ClassifyRedisError(ex);
             return new RedisProbeResult(false, message, null, advice, category);
         }
@@ -1073,4 +1072,18 @@ public sealed partial class InstallService
             ? null
             : new InstallConnectionVo(state.DatabaseHost, state.DatabasePort, state.DatabaseName, state.DatabaseUserName,
                 state.RedisHost, state.RedisPort, state.RedisDatabase, state.DatabaseProvider ?? "mysql");
+
+    /// <summary>本分部日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "读取目标库表清单失败，按存在陌生表处理")]
+        public static partial void LogProbeReadTableFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "数据库探测异常：{Provider} {Host}:{Port} 用户={UserName}")]
+        public static partial void LogProbeDatabaseFailed(ILogger logger, Exception exception, string provider, string host,
+            int port, string userName);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "缓存探测异常：{Host}:{Port} 库={Database}")]
+        public static partial void LogProbeRedisFailed(ILogger logger, Exception exception, string host, int port, int database);
+    }
 }
