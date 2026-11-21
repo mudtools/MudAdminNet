@@ -19,7 +19,7 @@ public sealed class PasswordLockPolicy(ICacheStore cache)
         {
             return;
         }
-        if (await cache.ExistsAsync(CacheConstants.PWD_ERR_LOCK_KEY + username, ct))
+        if (await cache.ExistsAsync(CacheConstants.PwdErrLockKey + username, ct))
         {
             throw new UserException($"密码输入错误{maxRetryCount}次，帐户锁定{lockMinutes}分钟");
         }
@@ -33,12 +33,12 @@ public sealed class PasswordLockPolicy(ICacheStore cache)
             return;
         }
 
-        var count = await cache.IncrementAsync(CacheConstants.PWD_ERR_CNT_KEY + username, ct: ct);
+        var count = await cache.IncrementAsync(CacheConstants.PwdErrCntKey + username, ct: ct);
         if (count >= maxRetryCount)
         {
-            await cache.SetAsync(CacheConstants.PWD_ERR_LOCK_KEY + username, "1",
+            await cache.SetAsync(CacheConstants.PwdErrLockKey + username, "1",
                 TimeSpan.FromMinutes(lockMinutes), ct);
-            await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + username, ct);
+            await cache.RemoveAsync(CacheConstants.PwdErrCntKey + username, ct);
         }
     }
 }

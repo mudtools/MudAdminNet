@@ -64,7 +64,7 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICur
         }
 
         var parent = await repository.GetAsync(parentId, ct) ?? throw new ServiceException("父部门不存在");
-        if (parent.Status != SystemConstants.NORMAL)
+        if (parent.Status != SystemConstants.Normal)
         {
             throw new ServiceException("部门停用，不允许新增");
         }
@@ -74,7 +74,7 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICur
             body.Leader, body.Phone, body.Email, body.Status, parent.Ancestors);
         await repository.AddAsync(entity, ct);
         // 部门结构变更：递增全局版本号，整体失效部门子树缓存
-        await cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct: ct);
+        await cache.IncrementAsync(CacheConstants.DeptScopeVersionKey, ct: ct);
         return null;
     }
 }
@@ -121,7 +121,7 @@ public sealed class UpdateSysDeptCommandHandler(
         {
             throw new ServiceException($"修改部门'{body.DeptName}'失败，部门名称已存在");
         }
-        if (body.Status == SystemConstants.DISABLE)
+        if (body.Status == SystemConstants.Disable)
         {
             if (await deptReader.CountNormalDescendantsAsync(deptId, ct) > 0)
             {
@@ -143,7 +143,7 @@ public sealed class UpdateSysDeptCommandHandler(
             {
                 newParent = await repository.GetAsync(parentId, ct)
                             ?? throw new ServiceException($"修改部门'{body.DeptName}'失败，上级部门不存在");
-                if (newParent.Status != SystemConstants.NORMAL)
+                if (newParent.Status != SystemConstants.Normal)
                 {
                     throw new ServiceException($"修改部门'{body.DeptName}'失败，部门停用，不允许选择");
                 }
@@ -185,9 +185,9 @@ public sealed class UpdateSysDeptCommandHandler(
 
         // 源端语义：部门启用时，其所有上级部门一并启用（祖级列表非根时）；
         // 不可见祖先跳过启用并记 Warning（防御脏数据，避免越权写放大）
-        if (entity.Status == SystemConstants.NORMAL
+        if (entity.Status == SystemConstants.Normal
             && !string.IsNullOrEmpty(entity.Ancestors)
-            && entity.Ancestors != SystemConstants.ROOT_DEPT_ANCESTORS)
+            && entity.Ancestors != SystemConstants.RootDeptAncestors)
         {
             var parents = await repository.GetByIdsAsync(SysDept.ParseAncestors(entity.Ancestors), ct);
             foreach (var parent in parents)
@@ -207,9 +207,9 @@ public sealed class UpdateSysDeptCommandHandler(
         }
 
         // 部门结构/状态变更：递增全局版本号，整体失效部门子树缓存
-        await cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct: ct);
+        await cache.IncrementAsync(CacheConstants.DeptScopeVersionKey, ct: ct);
         // 部门名称可能变更：精确失效翻译缓存（TTL 仍作兜底）
-        await translationCache.InvalidateAsync(TranslationTypes.DEPT_ID_TO_NAME, deptId, ct);
+        await translationCache.InvalidateAsync(TranslationTypes.DeptIdToName, deptId, ct);
         return null;
     }
 }
@@ -236,7 +236,7 @@ public sealed class DeleteSysDeptCommandHandler(
 
         await SysDeptGuards.EnsureDataScopeAsync(repository, currentUser, deptId, ct);
 
-        if (deptId == SystemConstants.DEFAULT_DEPT_ID)
+        if (deptId == SystemConstants.DefaultDeptId)
         {
             throw new ServiceWarnException("默认部门,不允许删除");
         }
@@ -257,8 +257,8 @@ public sealed class DeleteSysDeptCommandHandler(
         await roleRepository.RemoveDeptScopesByDeptAsync(deptId, ct);
         await repository.DeleteAsync(deptId, ct);
         // 部门结构变更：递增全局版本号，整体失效部门子树缓存
-        await cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct: ct);
-        await translationCache.InvalidateAsync(TranslationTypes.DEPT_ID_TO_NAME, deptId, ct);
+        await cache.IncrementAsync(CacheConstants.DeptScopeVersionKey, ct: ct);
+        await translationCache.InvalidateAsync(TranslationTypes.DeptIdToName, deptId, ct);
         return null;
     }
 }

@@ -14,8 +14,8 @@ public sealed class SysNoticeBoValidator : AbstractValidator<SysNoticeBo>
     {
         RuleFor(x => x.NoticeTitle)
             .NotEmpty().WithMessage("公告标题不能为空")
-            .MaximumLength(SysNotice.MAX_NOTICE_TITLE_LENGTH)
-            .WithMessage($"公告标题不能超过{SysNotice.MAX_NOTICE_TITLE_LENGTH}个字符");
+            .MaximumLength(SysNotice.MaxNoticeTitleLength)
+            .WithMessage($"公告标题不能超过{SysNotice.MaxNoticeTitleLength}个字符");
     }
 }
 

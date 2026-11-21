@@ -7,7 +7,7 @@ namespace RuoYi.Domain.System;
 public class SysNotice : AuditableEntity, IAggregateRoot
 {
     /// <summary>公告标题长度上限（源 @Size(max=50)）</summary>
-    public const int MAX_NOTICE_TITLE_LENGTH = 50;
+    public const int MaxNoticeTitleLength = 50;
 
     /// <summary>公告ID</summary>
     public long NoticeId { get; set; }
@@ -79,9 +79,9 @@ public class SysNotice : AuditableEntity, IAggregateRoot
         {
             throw new DomainException("公告标题不能为空");
         }
-        if (noticeTitle.Length > MAX_NOTICE_TITLE_LENGTH)
+        if (noticeTitle.Length > MaxNoticeTitleLength)
         {
-            throw new DomainException($"公告标题不能超过 {MAX_NOTICE_TITLE_LENGTH} 个字符");
+            throw new DomainException($"公告标题不能超过 {MaxNoticeTitleLength} 个字符");
         }
     }
 }

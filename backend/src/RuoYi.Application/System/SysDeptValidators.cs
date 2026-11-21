@@ -15,19 +15,19 @@ public sealed class SysDeptBoValidator : AbstractValidator<SysDeptBo>
     {
         RuleFor(x => x.DeptName)
             .NotEmpty().WithMessage("部门名称不能为空")
-            .MaximumLength(SysDept.MAX_DEPT_NAME_LENGTH)
-            .WithMessage($"部门名称长度不能超过{SysDept.MAX_DEPT_NAME_LENGTH}个字符");
+            .MaximumLength(SysDept.MaxDeptNameLength)
+            .WithMessage($"部门名称长度不能超过{SysDept.MaxDeptNameLength}个字符");
         RuleFor(x => x.DeptCategory)
-            .MaximumLength(SysDept.MAX_DEPT_CATEGORY_LENGTH)
-            .WithMessage($"部门类别编码长度不能超过{SysDept.MAX_DEPT_CATEGORY_LENGTH}个字符");
+            .MaximumLength(SysDept.MaxDeptCategoryLength)
+            .WithMessage($"部门类别编码长度不能超过{SysDept.MaxDeptCategoryLength}个字符");
         RuleFor(x => x.OrderNum).NotNull().WithMessage("显示顺序不能为空");
         RuleFor(x => x.Phone)
-            .MaximumLength(SysDept.MAX_PHONE_LENGTH)
-            .WithMessage($"联系电话长度不能超过{SysDept.MAX_PHONE_LENGTH}个字符");
+            .MaximumLength(SysDept.MaxPhoneLength)
+            .WithMessage($"联系电话长度不能超过{SysDept.MaxPhoneLength}个字符");
         RuleFor(x => x.Email)
             .EmailAddress().WithMessage("邮箱格式不正确")
-            .MaximumLength(SysDept.MAX_EMAIL_LENGTH)
-            .WithMessage($"邮箱长度不能超过{SysDept.MAX_EMAIL_LENGTH}个字符");
+            .MaximumLength(SysDept.MaxEmailLength)
+            .WithMessage($"邮箱长度不能超过{SysDept.MaxEmailLength}个字符");
     }
 }
 

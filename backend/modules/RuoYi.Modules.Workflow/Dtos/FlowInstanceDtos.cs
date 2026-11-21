@@ -45,7 +45,7 @@ public class FlowInstanceVo
     public string? FlowStatus { get; set; }
 
     /// <summary>流程状态名称（字典 wf_business_status）</summary>
-    [Translation(TranslationType.DICT_LABEL, Mapper = nameof(FlowStatus), DictType = "wf_business_status")]
+    [Translation(TranslationType.DictLabel, Mapper = nameof(FlowStatus), DictType = "wf_business_status")]
     public string? FlowStatusName { get; set; }
 
     /// <summary>流程激活状态（0挂起 1激活）</summary>
@@ -67,14 +67,14 @@ public class FlowInstanceVo
     public long? CreateBy { get; set; }
 
     /// <summary>发起人姓名（翻译回填）</summary>
-    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(CreateBy))]
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(CreateBy))]
     public string? CreateByName { get; set; }
 
     /// <summary>流程分类id</summary>
     public string? Category { get; set; }
 
     /// <summary>流程分类名称（翻译回填）</summary>
-    [Translation(Domain.WorkflowConstants.CATEGORY_ID_TO_NAME, Mapper = nameof(Category))]
+    [Translation(Domain.WorkflowConstants.CategoryIdToName, Mapper = nameof(Category))]
     public string? CategoryName { get; set; }
 
     /// <summary>业务编码</summary>

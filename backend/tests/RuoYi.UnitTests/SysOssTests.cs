@@ -86,8 +86,8 @@ public class SysOssConfigCommandHandlerTests
 
         Assert.Equal(string.Empty, config.Prefix);
         Assert.Equal(string.Empty, config.Domain);
-        Assert.Equal(SystemConstants.NO, config.Status);
-        Assert.Equal(SystemConstants.NO, config.IsHttps);
+        Assert.Equal(SystemConstants.No, config.Status);
+        Assert.Equal(SystemConstants.No, config.IsHttps);
         Assert.False(config.IsDefault);
     }
 
@@ -95,7 +95,7 @@ public class SysOssConfigCommandHandlerTests
     public async Task 切换默认配置应先把全部置非默认()
     {
         var config = SysOssConfig.Create("minio", "ak", "sk", "ruoyi", null, null, "127.0.0.1:9000",
-            SystemConstants.YES, null, SystemConstants.NO, null, null, null);
+            SystemConstants.Yes, null, SystemConstants.No, null, null, null);
         config.OssConfigId = 3;
 
         var repository = Substitute.For<ISysOssConfigRepository>();
@@ -106,7 +106,7 @@ public class SysOssConfigCommandHandlerTests
         await handler.Handle(new ChangeSysOssConfigStatusCommand(new SysOssConfigBo { OssConfigId = 3 }),
             CancellationToken.None);
 
-        await repository.Received(1).SetAllStatusAsync(SystemConstants.NO, Arg.Any<CancellationToken>());
+        await repository.Received(1).SetAllStatusAsync(SystemConstants.No, Arg.Any<CancellationToken>());
         Assert.True(config.IsDefault);
     }
 

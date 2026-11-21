@@ -10,7 +10,7 @@ namespace RuoYi.Modules.Workflow.Domain;
 public class TestLeave : AuditableEntity, IAggregateRoot
 {
     /// <summary>请假类型长度上限（对应表 varchar(255)）</summary>
-    public const int MAX_TEXT_LENGTH = 255;
+    public const int MaxTextLength = 255;
 
     /// <summary>主键</summary>
     public long Id { get; set; }
@@ -36,7 +36,7 @@ public class TestLeave : AuditableEntity, IAggregateRoot
     public string? Remark { get; set; }
 
     /// <summary>状态（draft/waiting/back/cancel/finish/termination/invalid）</summary>
-    public string Status { get; set; } = WorkflowStatus.DRAFT;
+    public string Status { get; set; } = WorkflowStatus.Draft;
 
     /// <summary>新增请假单（对应源 insertByBo：天数按起止日计算，状态缺省草稿）</summary>
     public static TestLeave Create(string? leaveType, DateTime? startDate, DateTime? endDate, string? remark,
@@ -52,7 +52,7 @@ public class TestLeave : AuditableEntity, IAggregateRoot
             EndDate = endDate,
             LeaveDays = CalcLeaveDays(startDate, endDate),
             Remark = remark,
-            Status = string.IsNullOrWhiteSpace(status) ? WorkflowStatus.DRAFT : status!
+            Status = string.IsNullOrWhiteSpace(status) ? WorkflowStatus.Draft : status!
         };
     }
 
@@ -93,9 +93,9 @@ public class TestLeave : AuditableEntity, IAggregateRoot
         {
             throw new DomainException("请假类型不能为空");
         }
-        if (leaveType.Length > MAX_TEXT_LENGTH || remark is { Length: > MAX_TEXT_LENGTH })
+        if (leaveType.Length > MaxTextLength || remark is { Length: > MaxTextLength })
         {
-            throw new DomainException($"请假类型/原因长度不能超过 {MAX_TEXT_LENGTH} 个字符");
+            throw new DomainException($"请假类型/原因长度不能超过 {MaxTextLength} 个字符");
         }
         if (startDate is null || endDate is null)
         {

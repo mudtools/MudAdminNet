@@ -34,7 +34,7 @@ public sealed class WorkflowCompletionContext(FlowCompleteBo request)
     public bool Reject { get; set; }
 
     /// <summary>归一后的跳转类型（PASS/REJECT）</summary>
-    public string SkipType { get; set; } = WorkflowSkipType.PASS;
+    public string SkipType { get; set; } = WorkflowSkipType.Pass;
 
     /// <summary>当前节点</summary>
     public FlowNode CurrentNode { get; set; } = null!;

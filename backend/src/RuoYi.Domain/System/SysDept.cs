@@ -8,16 +8,16 @@ namespace RuoYi.Domain.System;
 public class SysDept : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>部门名称长度上限（源 @Size(max=30)）</summary>
-    public const int MAX_DEPT_NAME_LENGTH = 30;
+    public const int MaxDeptNameLength = 30;
 
     /// <summary>部门类别编码长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_DEPT_CATEGORY_LENGTH = 100;
+    public const int MaxDeptCategoryLength = 100;
 
     /// <summary>联系电话长度上限（源 @Size(max=11)）</summary>
-    public const int MAX_PHONE_LENGTH = 11;
+    public const int MaxPhoneLength = 11;
 
     /// <summary>邮箱长度上限（源 @Size(max=50)）</summary>
-    public const int MAX_EMAIL_LENGTH = 50;
+    public const int MaxEmailLength = 50;
 
     /// <summary>部门id</summary>
     public long DeptId { get; set; }
@@ -26,7 +26,7 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
     public long ParentId { get; set; }
 
     /// <summary>祖级列表（逗号分隔的祖先部门 id，根部门为 0）</summary>
-    public string? Ancestors { get; set; } = SystemConstants.ROOT_DEPT_ANCESTORS;
+    public string? Ancestors { get; set; } = SystemConstants.RootDeptAncestors;
 
     /// <summary>部门名称</summary>
     public string DeptName { get; set; } = string.Empty;
@@ -47,10 +47,10 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
     public string? Email { get; set; }
 
     /// <summary>部门状态（0正常 1停用）</summary>
-    public string? Status { get; set; } = SystemConstants.NORMAL;
+    public string? Status { get; set; } = SystemConstants.Normal;
 
     /// <summary>是否停用</summary>
-    public bool IsDisabled => Status == SystemConstants.DISABLE;
+    public bool IsDisabled => Status == SystemConstants.Disable;
 
     /// <summary>
     /// 新增部门（对应源 insertDept）：父部门必须存在且为正常状态（由用例校验后传入祖先链）。
@@ -71,7 +71,7 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
             Leader = leader,
             Phone = phone,
             Email = email,
-            Status = status ?? SystemConstants.NORMAL
+            Status = status ?? SystemConstants.Normal
         };
     }
 
@@ -107,7 +107,7 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
     public void MoveToRoot()
     {
         ParentId = 0;
-        Ancestors = SystemConstants.ROOT_DEPT_ANCESTORS;
+        Ancestors = SystemConstants.RootDeptAncestors;
     }
 
     /// <summary>
@@ -135,27 +135,27 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
     /// <summary>停用部门（幂等；父部门状态级联由用例决定）</summary>
     public void Disable()
     {
-        if (Status == SystemConstants.DISABLE)
+        if (Status == SystemConstants.Disable)
         {
             return;
         }
-        Status = SystemConstants.DISABLE;
+        Status = SystemConstants.Disable;
     }
 
     /// <summary>启用部门（幂等）</summary>
     public void Enable()
     {
-        if (Status == SystemConstants.NORMAL)
+        if (Status == SystemConstants.Normal)
         {
             return;
         }
-        Status = SystemConstants.NORMAL;
+        Status = SystemConstants.Normal;
     }
 
     /// <summary>拼接祖级列表：父级 ancestors + 父级 id（父级为空时以根 0 起算）</summary>
     public static string BuildAncestors(string? parentAncestors, long parentId)
     {
-        var prefix = string.IsNullOrWhiteSpace(parentAncestors) ? SystemConstants.ROOT_DEPT_ANCESTORS : parentAncestors;
+        var prefix = string.IsNullOrWhiteSpace(parentAncestors) ? SystemConstants.RootDeptAncestors : parentAncestors;
         return $"{prefix},{parentId}";
     }
 
@@ -185,21 +185,21 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
         {
             throw new DomainException("部门名称不能为空");
         }
-        if (deptName.Length > MAX_DEPT_NAME_LENGTH)
+        if (deptName.Length > MaxDeptNameLength)
         {
-            throw new DomainException($"部门名称长度不能超过 {MAX_DEPT_NAME_LENGTH} 个字符");
+            throw new DomainException($"部门名称长度不能超过 {MaxDeptNameLength} 个字符");
         }
-        if (deptCategory is { Length: > MAX_DEPT_CATEGORY_LENGTH })
+        if (deptCategory is { Length: > MaxDeptCategoryLength })
         {
-            throw new DomainException($"部门类别编码长度不能超过 {MAX_DEPT_CATEGORY_LENGTH} 个字符");
+            throw new DomainException($"部门类别编码长度不能超过 {MaxDeptCategoryLength} 个字符");
         }
-        if (phone is { Length: > MAX_PHONE_LENGTH })
+        if (phone is { Length: > MaxPhoneLength })
         {
-            throw new DomainException($"联系电话长度不能超过 {MAX_PHONE_LENGTH} 个字符");
+            throw new DomainException($"联系电话长度不能超过 {MaxPhoneLength} 个字符");
         }
-        if (email is { Length: > MAX_EMAIL_LENGTH })
+        if (email is { Length: > MaxEmailLength })
         {
-            throw new DomainException($"邮箱长度不能超过 {MAX_EMAIL_LENGTH} 个字符");
+            throw new DomainException($"邮箱长度不能超过 {MaxEmailLength} 个字符");
         }
     }
 }

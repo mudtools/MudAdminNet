@@ -24,22 +24,22 @@ public sealed class SimulateFlowDefinitionQueryHandler(
     public async ValueTask<WorkflowSimulationVo> Handle(SimulateFlowDefinitionQuery query, CancellationToken ct)
     {
         var definition = await definitions.GetAsync(query.DefinitionId, ct)
-                         ?? throw new ServiceException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                         ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
         var nodes = await definitions.GetNodesAsync(definition.Id, ct);
         var skips = await definitions.GetSkipsAsync(definition.Id, ct);
         if (nodes.Count == 0)
         {
-            throw new ServiceException(WorkflowMessages.NOT_DRAW_FLOW);
+            throw new ServiceException(WorkflowMessages.NotDrawFlow);
         }
 
         var variables = WorkflowVariables.CopyMap(query.Variables);
         var initiatorId = currentUser.UserId ?? 0;
         if (initiatorId > 0)
         {
-            WorkflowVariables.SetBuiltIn(variables, WorkflowConstants.INITIATOR, initiatorId);
+            WorkflowVariables.SetBuiltIn(variables, WorkflowConstants.Initiator, initiatorId);
             if (currentUser.DeptId is { } deptId)
             {
-                variables.TryAdd(WorkflowConstants.INITIATOR_DEPT_ID, deptId);
+                variables.TryAdd(WorkflowConstants.InitiatorDeptId, deptId);
             }
         }
 
@@ -50,7 +50,7 @@ public sealed class SimulateFlowDefinitionQueryHandler(
 
         var firstNext = skips
             .Where(skip => skip.NowNodeCode == applyNode.NodeCode
-                           && skip.SkipType == WorkflowSkipType.PASS)
+                           && skip.SkipType == WorkflowSkipType.Pass)
             .Select(skip => skip.NextNodeCode)
             .FirstOrDefault();
         if (string.IsNullOrWhiteSpace(firstNext))
@@ -123,13 +123,13 @@ public sealed class SimulateFlowDefinitionQueryHandler(
                     return;
                 }
 
-                if (node.NodeType == WorkflowNodeType.END)
+                if (node.NodeType == WorkflowNodeType.End)
                 {
                     result.Steps.Add(new WorkflowSimulationStepVo
                     {
                         NodeCode = node.NodeCode,
                         NodeName = node.NodeName,
-                        NodeKind = WorkflowNodeKindConstants.APPROVAL,
+                        NodeKind = WorkflowNodeKindConstants.Approval,
                         Action = "end"
                     });
                     return;
@@ -161,7 +161,7 @@ public sealed class SimulateFlowDefinitionQueryHandler(
 
                 var next = skips
                     .Where(skip => skip.NowNodeCode == node.NodeCode
-                                   && skip.SkipType == WorkflowSkipType.PASS)
+                                   && skip.SkipType == WorkflowSkipType.Pass)
                     .Select(skip => skip.NextNodeCode)
                     .FirstOrDefault();
                 if (string.IsNullOrWhiteSpace(next))
@@ -212,12 +212,12 @@ public sealed class SimulateFlowDefinitionQueryHandler(
     private List<FlowSkip> MatchSkips(FlowNode gateway, List<FlowSkip> outgoing,
         IReadOnlyDictionary<string, object?> variables)
     {
-        if (gateway.NodeType == WorkflowNodeType.PARALLEL)
+        if (gateway.NodeType == WorkflowNodeType.Parallel)
         {
             return outgoing;
         }
 
-        if (gateway.NodeType == WorkflowNodeType.INCLUSIVE)
+        if (gateway.NodeType == WorkflowNodeType.Inclusive)
         {
             return outgoing
                 .Where(skip => string.IsNullOrWhiteSpace(skip.SkipCondition)

@@ -35,12 +35,12 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
         var now = DateTime.UtcNow;
         _fsql.Insert(new SysRole
         {
-            RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID,
+            RoleId = SystemConstants.SuperAdminRoleId,
             RoleName = "超级管理员",
-            RoleKey = SystemConstants.SUPER_ADMIN_ROLE_KEY,
+            RoleKey = SystemConstants.SuperAdminRoleKey,
             RoleSort = 1,
             DataScope = "1",
-            Status = SystemConstants.NORMAL,
+            Status = SystemConstants.Normal,
             DelFlag = "0",
             CreateTime = now
         }).ExecuteAffrows();
@@ -51,7 +51,7 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
             RoleKey = "dept_scope",
             RoleSort = 2,
             DataScope = "4",
-            Status = SystemConstants.NORMAL,
+            Status = SystemConstants.Normal,
             DelFlag = "0",
             CreateTime = now
         }).ExecuteAffrows();
@@ -62,7 +62,7 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
             RoleKey = "self_scope",
             RoleSort = 3,
             DataScope = "5",
-            Status = SystemConstants.NORMAL,
+            Status = SystemConstants.Normal,
             DelFlag = "0",
             CreateTime = now
         }).ExecuteAffrows();

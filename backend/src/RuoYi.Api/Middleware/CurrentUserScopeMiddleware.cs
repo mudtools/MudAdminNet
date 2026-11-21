@@ -15,7 +15,7 @@ public sealed class CurrentUserScopeMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.Items[TokenConstants.LOGIN_USER_KEY] is LoginUser user)
+        if (context.Items[TokenConstants.LoginUserKey] is LoginUser user)
         {
             CurrentUserAmbient.Set(user);
         }

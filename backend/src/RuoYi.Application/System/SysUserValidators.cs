@@ -20,18 +20,18 @@ public sealed partial class SysUserBoValidator : AbstractValidator<SysUserBo>
     {
         RuleFor(x => x.UserName)
             .NotEmpty().WithMessage("用户账号不能为空")
-            .Length(SysUser.MIN_USER_NAME_LENGTH, SysUser.MAX_USER_NAME_LENGTH)
-            .WithMessage($"用户账号长度必须在{SysUser.MIN_USER_NAME_LENGTH}到{SysUser.MAX_USER_NAME_LENGTH}个字符之间");
+            .Length(SysUser.MinUserNameLength, SysUser.MaxUserNameLength)
+            .WithMessage($"用户账号长度必须在{SysUser.MinUserNameLength}到{SysUser.MaxUserNameLength}个字符之间");
 
         RuleFor(x => x.NickName)
             .NotEmpty().WithMessage("用户昵称不能为空")
-            .MaximumLength(SysUser.MAX_NICK_NAME_LENGTH)
-            .WithMessage($"用户昵称长度不能超过{SysUser.MAX_NICK_NAME_LENGTH}个字符");
+            .MaximumLength(SysUser.MaxNickNameLength)
+            .WithMessage($"用户昵称长度不能超过{SysUser.MaxNickNameLength}个字符");
 
         RuleFor(x => x.Email)
             .EmailAddress().WithMessage("邮箱格式不正确")
-            .MaximumLength(SysUser.MAX_EMAIL_LENGTH)
-            .WithMessage($"邮箱长度不能超过{SysUser.MAX_EMAIL_LENGTH}个字符")
+            .MaximumLength(SysUser.MaxEmailLength)
+            .WithMessage($"邮箱长度不能超过{SysUser.MaxEmailLength}个字符")
             .When(x => !string.IsNullOrEmpty(x.Email));
 
         RuleFor(x => x.PhoneNumber)

@@ -17,15 +17,15 @@ public sealed class SysPostBoValidator : AbstractValidator<SysPostBo>
         RuleFor(x => x.DeptId).NotNull().WithMessage("部门id不能为空");
         RuleFor(x => x.PostCode)
             .NotEmpty().WithMessage("岗位编码不能为空")
-            .MaximumLength(SysPost.MAX_POST_CODE_LENGTH)
-            .WithMessage($"岗位编码长度不能超过{SysPost.MAX_POST_CODE_LENGTH}个字符");
+            .MaximumLength(SysPost.MaxPostCodeLength)
+            .WithMessage($"岗位编码长度不能超过{SysPost.MaxPostCodeLength}个字符");
         RuleFor(x => x.PostName)
             .NotEmpty().WithMessage("岗位名称不能为空")
-            .MaximumLength(SysPost.MAX_POST_NAME_LENGTH)
-            .WithMessage($"岗位名称长度不能超过{SysPost.MAX_POST_NAME_LENGTH}个字符");
+            .MaximumLength(SysPost.MaxPostNameLength)
+            .WithMessage($"岗位名称长度不能超过{SysPost.MaxPostNameLength}个字符");
         RuleFor(x => x.PostCategory)
-            .MaximumLength(SysPost.MAX_POST_CATEGORY_LENGTH)
-            .WithMessage($"类别编码长度不能超过{SysPost.MAX_POST_CATEGORY_LENGTH}个字符");
+            .MaximumLength(SysPost.MaxPostCategoryLength)
+            .WithMessage($"类别编码长度不能超过{SysPost.MaxPostCategoryLength}个字符");
         RuleFor(x => x.PostSort).NotNull().WithMessage("显示顺序不能为空");
     }
 }

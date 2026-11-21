@@ -9,13 +9,13 @@ namespace RuoYi.Domain.System;
 public class SysConfig : AuditableEntity, IAggregateRoot
 {
     /// <summary>参数名称长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_CONFIG_NAME_LENGTH = 100;
+    public const int MaxConfigNameLength = 100;
 
     /// <summary>参数键名长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_CONFIG_KEY_LENGTH = 100;
+    public const int MaxConfigKeyLength = 100;
 
     /// <summary>参数键值长度上限（源 @Size(max=500)）</summary>
-    public const int MAX_CONFIG_VALUE_LENGTH = 500;
+    public const int MaxConfigValueLength = 500;
 
     /// <summary>参数主键</summary>
     public long ConfigId { get; set; }
@@ -30,13 +30,13 @@ public class SysConfig : AuditableEntity, IAggregateRoot
     public string? ConfigValue { get; set; } = string.Empty;
 
     /// <summary>系统内置（Y是 N否）</summary>
-    public string? ConfigType { get; set; } = SystemConstants.NO;
+    public string? ConfigType { get; set; } = SystemConstants.No;
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
     /// <summary>是否系统内置（内置参数禁止删除，源 deleteConfigByIds 语义）</summary>
-    public bool IsBuiltIn => ConfigType == SystemConstants.YES;
+    public bool IsBuiltIn => ConfigType == SystemConstants.Yes;
 
     /// <summary>
     /// 创建聚合（对应源 POST /system/config）。
@@ -63,26 +63,26 @@ public class SysConfig : AuditableEntity, IAggregateRoot
     /// <summary>校验参数键名长度不变量（供仓储层唯一性校验前的防御）</summary>
     public static void ValidateKeyShape(string? configKey)
     {
-        if (configKey is { Length: > MAX_CONFIG_KEY_LENGTH })
+        if (configKey is { Length: > MaxConfigKeyLength })
         {
-            throw new DomainException($"参数键名长度不能超过 {MAX_CONFIG_KEY_LENGTH} 个字符");
+            throw new DomainException($"参数键名长度不能超过 {MaxConfigKeyLength} 个字符");
         }
     }
 
     private void Apply(string? configName, string? configKey, string? configValue,
         string? configType, string? remark)
     {
-        if (configName is { Length: > MAX_CONFIG_NAME_LENGTH })
+        if (configName is { Length: > MaxConfigNameLength })
         {
-            throw new DomainException($"参数名称不能超过 {MAX_CONFIG_NAME_LENGTH} 个字符");
+            throw new DomainException($"参数名称不能超过 {MaxConfigNameLength} 个字符");
         }
-        if (configKey is { Length: > MAX_CONFIG_KEY_LENGTH })
+        if (configKey is { Length: > MaxConfigKeyLength })
         {
-            throw new DomainException($"参数键名长度不能超过 {MAX_CONFIG_KEY_LENGTH} 个字符");
+            throw new DomainException($"参数键名长度不能超过 {MaxConfigKeyLength} 个字符");
         }
-        if (configValue is { Length: > MAX_CONFIG_VALUE_LENGTH })
+        if (configValue is { Length: > MaxConfigValueLength })
         {
-            throw new DomainException($"参数键值长度不能超过 {MAX_CONFIG_VALUE_LENGTH} 个字符");
+            throw new DomainException($"参数键值长度不能超过 {MaxConfigValueLength} 个字符");
         }
 
         // 非空字段才更新（对应源 MP NOT_NULL 更新策略；EditGroup 全字段=全量，updateByKey 局部=局部）

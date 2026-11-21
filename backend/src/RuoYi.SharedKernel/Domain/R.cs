@@ -17,25 +17,25 @@ public class R<T>
 
     #region 成功
 
-    public static R<T> Ok() => new() { Code = HttpStatus.SUCCESS, Msg = "操作成功" };
+    public static R<T> Ok() => new() { Code = HttpStatus.Success, Msg = "操作成功" };
 
-    public static R<T> Ok(T data) => new() { Code = HttpStatus.SUCCESS, Msg = "操作成功", Data = data };
+    public static R<T> Ok(T data) => new() { Code = HttpStatus.Success, Msg = "操作成功", Data = data };
 
-    public static R<T> Ok(string msg) => new() { Code = HttpStatus.SUCCESS, Msg = msg };
+    public static R<T> Ok(string msg) => new() { Code = HttpStatus.Success, Msg = msg };
 
-    public static R<T> Ok(string msg, T data) => new() { Code = HttpStatus.SUCCESS, Msg = msg, Data = data };
+    public static R<T> Ok(string msg, T data) => new() { Code = HttpStatus.Success, Msg = msg, Data = data };
 
     #endregion
 
     #region 失败
 
-    public static R<T> Fail() => new() { Code = HttpStatus.ERROR, Msg = "操作失败" };
+    public static R<T> Fail() => new() { Code = HttpStatus.Error, Msg = "操作失败" };
 
-    public static R<T> Fail(string msg) => new() { Code = HttpStatus.ERROR, Msg = msg };
+    public static R<T> Fail(string msg) => new() { Code = HttpStatus.Error, Msg = msg };
 
-    public static R<T> Fail(T data) => new() { Code = HttpStatus.ERROR, Msg = "操作失败", Data = data };
+    public static R<T> Fail(T data) => new() { Code = HttpStatus.Error, Msg = "操作失败", Data = data };
 
-    public static R<T> Fail(string msg, T data) => new() { Code = HttpStatus.ERROR, Msg = msg, Data = data };
+    public static R<T> Fail(string msg, T data) => new() { Code = HttpStatus.Error, Msg = msg, Data = data };
 
     public static R<T> Fail(int code, string msg) => new() { Code = code, Msg = msg };
 
@@ -43,16 +43,16 @@ public class R<T>
 
     #region 警告
 
-    public static R<T> Warn(string msg) => new() { Code = HttpStatus.WARN, Msg = msg };
+    public static R<T> Warn(string msg) => new() { Code = HttpStatus.Warn, Msg = msg };
 
-    public static R<T> Warn(string msg, T data) => new() { Code = HttpStatus.WARN, Msg = msg, Data = data };
+    public static R<T> Warn(string msg, T data) => new() { Code = HttpStatus.Warn, Msg = msg, Data = data };
 
     #endregion
 
     #region 判定
 
     /// <summary>是否成功</summary>
-    public static bool IsSuccess(R<T>? ret) => ret is { Code: HttpStatus.SUCCESS };
+    public static bool IsSuccess(R<T>? ret) => ret is { Code: HttpStatus.Success };
 
     /// <summary>是否失败</summary>
     public static bool IsError(R<T>? ret) => !IsSuccess(ret);

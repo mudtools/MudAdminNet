@@ -83,7 +83,7 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
         var oldAncestors = entity.Ancestors;
         var parentChanged = oldParentId != parentId;
 
-        if (oldParentId == FlowCategory.ROOT_PARENT_ID && parentChanged)
+        if (oldParentId == FlowCategory.RootParentId && parentChanged)
         {
             throw new ServiceException("不允许修改顶级分类的父级节点");
         }
@@ -125,7 +125,7 @@ public sealed class DeleteFlowCategoryCommandHandler(IFlowCategoryRepository rep
     {
         var categoryId = command.CategoryId;
 
-        if (categoryId == FlowCategory.DEFAULT_CATEGORY_ID)
+        if (categoryId == FlowCategory.DefaultCategoryId)
         {
             throw new ServiceWarnException("默认流程分类,不允许删除");
         }

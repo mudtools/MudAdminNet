@@ -103,10 +103,10 @@ public static class FlowDefinitionJson
             FlowName = defJson.FlowName ?? string.Empty,
             // 经典画布已移除：缺省归一为 MIMIC；显式传入其它值由 FlowDefinitionRules.Structure 拒绝
             ModelValue = string.IsNullOrWhiteSpace(defJson.ModelValue)
-                ? WorkflowConstants.DESIGNER_MODEL_MIMIC
+                ? WorkflowConstants.DesignerModelMimic
                 : defJson.ModelValue!,
             Category = defJson.Category,
-            Version = defJson.Version ?? WorkflowConstants.INITIAL_VERSION,
+            Version = defJson.Version ?? WorkflowConstants.InitialVersion,
             FormCustom = defJson.FormCustom,
             FormPath = defJson.FormPath,
             ListenerType = defJson.ListenerType,
@@ -120,7 +120,7 @@ public static class FlowDefinitionJson
         {
             nodes.Add(new FlowNode
             {
-                NodeType = nodeJson.NodeType ?? WorkflowNodeType.BETWEEN,
+                NodeType = nodeJson.NodeType ?? WorkflowNodeType.Between,
                 NodeCode = nodeJson.NodeCode ?? string.Empty,
                 NodeName = nodeJson.NodeName,
                 PermissionFlag = nodeJson.PermissionFlag,

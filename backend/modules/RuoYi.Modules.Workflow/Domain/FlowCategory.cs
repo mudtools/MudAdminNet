@@ -8,16 +8,16 @@ namespace RuoYi.Modules.Workflow.Domain;
 public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>分类名称长度上限（源 @Size(max = 30) / varchar(30)）</summary>
-    public const int MAX_CATEGORY_NAME_LENGTH = 30;
+    public const int MaxCategoryNameLength = 30;
 
     /// <summary>根节点父级 id（源顶级分类 parent_id = 0）</summary>
-    public const long ROOT_PARENT_ID = 0L;
+    public const long RootParentId = 0L;
 
     /// <summary>根节点祖级列表（源顶级分类 ancestors = "0"）</summary>
-    public const string ROOT_ANCESTORS = "0";
+    public const string RootAncestors = "0";
 
     /// <summary>默认流程分类 id（源 FlowConstant.FLOW_CATEGORY_ID，不允许删除）</summary>
-    public const long DEFAULT_CATEGORY_ID = 100L;
+    public const long DefaultCategoryId = 100L;
 
     /// <summary>流程分类ID</summary>
     public long CategoryId { get; set; }
@@ -26,7 +26,7 @@ public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
     public long ParentId { get; set; }
 
     /// <summary>祖级列表（逗号分隔的祖先分类 id）</summary>
-    public string? Ancestors { get; set; } = ROOT_ANCESTORS;
+    public string? Ancestors { get; set; } = RootAncestors;
 
     /// <summary>流程分类名称</summary>
     public string CategoryName { get; set; } = string.Empty;
@@ -92,7 +92,7 @@ public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
     /// <summary>拼接祖级列表：父级 ancestors + 父级 id（父级为空时以根 0 起算）</summary>
     public static string BuildAncestors(string? parentAncestors, long parentId)
     {
-        var prefix = string.IsNullOrWhiteSpace(parentAncestors) ? ROOT_ANCESTORS : parentAncestors;
+        var prefix = string.IsNullOrWhiteSpace(parentAncestors) ? RootAncestors : parentAncestors;
         return $"{prefix},{parentId}";
     }
 
@@ -122,9 +122,9 @@ public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
         {
             throw new DomainException("流程分类名称不能为空");
         }
-        if (categoryName.Length > MAX_CATEGORY_NAME_LENGTH)
+        if (categoryName.Length > MaxCategoryNameLength)
         {
-            throw new DomainException($"流程分类名称长度不能超过 {MAX_CATEGORY_NAME_LENGTH} 个字符");
+            throw new DomainException($"流程分类名称长度不能超过 {MaxCategoryNameLength} 个字符");
         }
     }
 }

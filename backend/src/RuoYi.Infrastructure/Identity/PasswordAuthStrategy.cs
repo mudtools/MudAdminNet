@@ -105,7 +105,7 @@ public sealed class PasswordAuthStrategy : IAuthStrategy
         {
             throw new UserException("用户不存在/密码错误");
         }
-        if (user.Status == SystemConstants.DISABLE)
+        if (user.Status == SystemConstants.Disable)
         {
             throw new UserException("对不起，您的账号已停用");
         }

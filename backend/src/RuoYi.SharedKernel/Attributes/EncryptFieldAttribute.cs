@@ -49,7 +49,7 @@ public enum EncryptEncode
 public sealed class EncryptFieldAttribute : Attribute
 {
     /// <summary>密文头标记（源 Constants.ENCRYPT_HEADER）：用于识别密文与防止重复加密</summary>
-    public const string ENCRYPT_HEADER = "ENC_";
+    public const string EncryptHeader = "ENC_";
 
     /// <summary>加密算法（默认取配置）</summary>
     public EncryptAlgorithm Algorithm { get; set; } = EncryptAlgorithm.Default;

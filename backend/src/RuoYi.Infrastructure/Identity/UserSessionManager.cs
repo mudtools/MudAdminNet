@@ -48,7 +48,7 @@ public sealed class UserSessionManager(
         // 广播载荷需要会话中的 UserId；会话已不存在时无 SSE 可联动，仅完成 refresh 兜底清理
         if (session?.UserId is { } userId)
         {
-            await bus.PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+            await bus.PublishAsync(TokenConstants.SessionRevokedTopic,
                 JsonSerializer.Serialize(new SessionRevoked(userId, accessToken), WebJson), ct);
         }
     }
@@ -107,7 +107,7 @@ public sealed class UserSessionManager(
     public async Task<LoginUser?> RebuildAsync(long userId, string? clientKey, CancellationToken ct = default)
     {
         var user = await fsql.Select<SysUser>().Where(a => a.UserId == userId).FirstAsync(ct);
-        if (user is null || user.Status == SystemConstants.DISABLE)
+        if (user is null || user.Status == SystemConstants.Disable)
         {
             return null;
         }
@@ -122,7 +122,7 @@ public sealed class UserSessionManager(
     private async Task RevokeAndNotifyAsync(long userId, string token, CancellationToken ct)
     {
         await tokenService.RevokeAsync(token, ct);
-        await bus.PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+        await bus.PublishAsync(TokenConstants.SessionRevokedTopic,
             JsonSerializer.Serialize(new SessionRevoked(userId, token), WebJson), ct);
     }
 }

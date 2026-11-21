@@ -23,13 +23,13 @@ internal static class SysMenuRouteRules
 {
     public static async Task<bool> HasConflictAsync(ISysMenuReader reader, SysMenuBo body, CancellationToken ct)
     {
-        if (body.MenuType == SystemConstants.TYPE_BUTTON)
+        if (body.MenuType == SystemConstants.TypeButton)
         {
             return false;
         }
 
         var menuId = body.MenuId ?? -1L;
-        var parentId = body.ParentId ?? SystemConstants.TOP_PARENT_ID;
+        var parentId = body.ParentId ?? SystemConstants.TopParentId;
         var path = body.Path;
         var routeName = SysMenuPresentation.RouteNameOf(parentId, body.MenuType, body.IsFrame, path);
         if (string.IsNullOrEmpty(routeName))
@@ -59,8 +59,8 @@ internal static class SysMenuRouteRules
             }
             // 根目录下路由必须唯一
             if (Same(path, dbPath)
-                && parentId == SystemConstants.TOP_PARENT_ID
-                && candidate.ParentId == SystemConstants.TOP_PARENT_ID)
+                && parentId == SystemConstants.TopParentId
+                && candidate.ParentId == SystemConstants.TopParentId)
             {
                 return true;
             }
@@ -84,13 +84,13 @@ public sealed class AddSysMenuCommandHandler(ISysMenuRepository repository, ISys
     public async ValueTask<object?> Handle(AddSysMenuCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        var parentId = body.ParentId ?? SystemConstants.TOP_PARENT_ID;
+        var parentId = body.ParentId ?? SystemConstants.TopParentId;
 
         if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, null, cancellationToken))
         {
             throw new ServiceException($"新增菜单'{body.MenuName}'失败，菜单名称已存在");
         }
-        if (body.IsFrame == SystemConstants.YES && !SysMenu.IsHttp(body.Path))
+        if (body.IsFrame == SystemConstants.Yes && !SysMenu.IsHttp(body.Path))
         {
             throw new ServiceException($"新增菜单'{body.MenuName}'失败，地址必须以http(s)://开头");
         }
@@ -119,12 +119,12 @@ public sealed class UpdateSysMenuCommandHandler(ISysMenuRepository repository, I
             throw new ServiceException("菜单主键不能为空");
         }
 
-        var parentId = body.ParentId ?? SystemConstants.TOP_PARENT_ID;
+        var parentId = body.ParentId ?? SystemConstants.TopParentId;
         if (body.MenuName is not null && await repository.ExistsByNameAsync(body.MenuName, parentId, menuId, cancellationToken))
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，菜单名称已存在");
         }
-        if (body.IsFrame == SystemConstants.YES && !SysMenu.IsHttp(body.Path))
+        if (body.IsFrame == SystemConstants.Yes && !SysMenu.IsHttp(body.Path))
         {
             throw new ServiceException($"修改菜单'{body.MenuName}'失败，地址必须以http(s)://开头");
         }

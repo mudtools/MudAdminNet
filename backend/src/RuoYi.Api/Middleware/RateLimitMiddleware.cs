@@ -35,7 +35,7 @@ public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitM
         }
 
         var partition = ResolvePartition(attribute.Partition, context, currentUser, clientInfo);
-        var key = $"{CacheConstants.RATE_LIMIT_KEY}{context.Request.Path}:{partition}";
+        var key = $"{CacheConstants.RateLimitKey}{context.Request.Path}:{partition}";
         var baseSeconds = attribute.Seconds > 0 ? attribute.Seconds : options.DefaultSeconds;
         var window = TimeSpan.FromSeconds(Math.Max(1, baseSeconds));
         var baseCount = attribute.Count > 0 ? attribute.Count : options.DefaultCount;
@@ -54,7 +54,7 @@ public sealed class RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitM
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
         await context.Response.WriteAsJsonAsync(
-            R<object?>.Fail(HttpStatus.ERROR, attribute.Message), context.RequestAborted);
+            R<object?>.Fail(HttpStatus.Error, attribute.Message), context.RequestAborted);
     }
 
     /// <summary>取 Action 级标注，缺省回退 Controller 级（源端方法优先于类）</summary>

@@ -22,8 +22,8 @@ public sealed class WorkflowUrgeService(IFlowEngineRepository repository, IMessa
 
         var users = await repository.GetUsersAsync(ids, ct);
         var userIds = users
-            .Where(user => user.Type is WorkflowUserType.APPROVER or WorkflowUserType.TRANSFER
-                or WorkflowUserType.DEPUTE)
+            .Where(user => user.Type is WorkflowUserType.Approver or WorkflowUserType.Transfer
+                or WorkflowUserType.Depute)
             .Select(user => long.TryParse(user.ProcessedBy, out var id) ? id : 0L)
             .Where(id => id > 0)
             .Distinct()
@@ -35,7 +35,7 @@ public sealed class WorkflowUrgeService(IFlowEngineRepository repository, IMessa
 
         var payload = PushPayload.Of(PushType.Message, PushSource.Workflow,
             string.IsNullOrWhiteSpace(message) ? "单据审批提醒" : message, null,
-            WorkflowConstants.TASK_WAITING_PATH);
+            WorkflowConstants.TaskWaitingPath);
         await messageService.PublishMessageAsync(userIds, payload, ct);
         return userIds.Length;
     }

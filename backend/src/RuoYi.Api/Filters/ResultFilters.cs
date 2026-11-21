@@ -23,15 +23,15 @@ public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger,
 
         var (code, message) = exception switch
         {
-            NotLoginException e => (HttpStatus.UNAUTHORIZED, e.Message),
-            NotPermissionException e => (HttpStatus.FORBIDDEN, e.Message),
-            NotRoleException e => (HttpStatus.FORBIDDEN, e.Message),
-            DomainException e => (HttpStatus.WARN, e.Message),
+            NotLoginException e => (HttpStatus.Unauthorized, e.Message),
+            NotPermissionException e => (HttpStatus.Forbidden, e.Message),
+            NotRoleException e => (HttpStatus.Forbidden, e.Message),
+            DomainException e => (HttpStatus.Warn, e.Message),
             ServiceException e => (e.Code, e.Message),
-            _ => (HttpStatus.ERROR, env.IsLocalOrDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
+            _ => (HttpStatus.Error, env.IsLocalOrDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
         };
 
-        if (code >= HttpStatus.ERROR)
+        if (code >= HttpStatus.Error)
         {
             logger.LogError(exception, "请求处理异常：{Path}", context.HttpContext.Request.Path);
         }
@@ -49,7 +49,7 @@ public sealed class GlobalExceptionFilter(ILogger<GlobalExceptionFilter> logger,
         context.ExceptionHandled = true;
 
         // 401：同步写入标准状态码，供前端请求拦截器触发重新登录
-        if (code == HttpStatus.UNAUTHORIZED)
+        if (code == HttpStatus.Unauthorized)
         {
             context.HttpContext.Response.StatusCode = (int)HttpStatusCode.Unauthorized;
         }

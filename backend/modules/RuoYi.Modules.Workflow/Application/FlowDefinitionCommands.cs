@@ -50,10 +50,10 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
             FlowCode = body.FlowCode.Trim(),
             FlowName = body.FlowName ?? string.Empty,
             // 设计器模型只有 MIMIC 一种；非 MIMIC 入参由 FlowDefinitionBoValidator 显式拒绝
-            ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC,
+            ModelValue = WorkflowConstants.DesignerModelMimic,
             Category = body.Category,
             Version = FlowDefinitionRules.NextVersion(siblings.Select(d => ((string?)d.Version, d.CreateTime))),
-            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            IsPublish = WorkflowPublishStatus.Unpublished,
             FormCustom = body.FormCustom,
             FormPath = body.FormPath,
             ListenerType = body.ListenerType,
@@ -80,7 +80,7 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
         }
 
         var definition = await repository.GetAsync(id, ct)
-                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
         if (!string.IsNullOrWhiteSpace(body.FlowCode))
         {
@@ -91,7 +91,7 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
             definition.FlowName = body.FlowName;
         }
         // 经典画布已移除：无论入参是否携带模型值，一律归一为 MIMIC（校验器已拒绝其它值）
-        definition.ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC;
+        definition.ModelValue = WorkflowConstants.DesignerModelMimic;
         if (body.Category is not null)
         {
             definition.Category = body.Category;
@@ -136,7 +136,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
         var nodes = await repository.GetNodesAsync(command.Id, ct);
         if (nodes.Count == 0)
         {
-            throw new DomainException(WorkflowMessages.NOT_DRAW_FLOW);
+            throw new DomainException(WorkflowMessages.NotDrawFlow);
         }
 
         var skips = await repository.GetSkipsAsync(command.Id, ct);
@@ -148,7 +148,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
         }
 
         var definition = await repository.GetAsync(command.Id, ct)
-                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
         // 经典画布已移除：发布同样过结构校验（模型归一/拒绝），避免历史 CLASSICS 定义被原样发布回写
         FlowDefinitionRules.Structure(definition, nodes, skips);
@@ -156,7 +156,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
         // 同编码的其他已发布版本：被实例使用过 → 已失效(9)；未使用 → 回退未发布(0)
         var siblings = await repository.GetByFlowCodeAsync(definition.FlowCode, ct);
         var otherIds = siblings
-            .Where(item => item.Id != definition.Id && item.IsPublish == WorkflowPublishStatus.PUBLISHED)
+            .Where(item => item.Id != definition.Id && item.IsPublish == WorkflowPublishStatus.Published)
             .Select(item => item.Id)
             .ToArray();
         if (otherIds.Length > 0)
@@ -164,8 +164,8 @@ public sealed class PublishFlowDefinitionCommandHandler(
             var usedIds = (await repository.GetUsedDefinitionIdsAsync(otherIds, ct)).ToHashSet();
             var expired = otherIds.Where(usedIds.Contains).ToArray();
             var unused = otherIds.Where(id => !usedIds.Contains(id)).ToArray();
-            await repository.UpdatePublishStatusAsync(expired, WorkflowPublishStatus.EXPIRED, ct);
-            await repository.UpdatePublishStatusAsync(unused, WorkflowPublishStatus.UNPUBLISHED, ct);
+            await repository.UpdatePublishStatusAsync(expired, WorkflowPublishStatus.Expired, ct);
+            await repository.UpdatePublishStatusAsync(unused, WorkflowPublishStatus.Unpublished, ct);
 
             // 旧版本不再作为发布版本，启动事件等待行同步取消，避免同编码多版本同时被定时/消息拉起
             foreach (var id in otherIds)
@@ -174,7 +174,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
             }
         }
 
-        definition.IsPublish = WorkflowPublishStatus.PUBLISHED;
+        definition.IsPublish = WorkflowPublishStatus.Published;
         await repository.UpdateAsync(definition, ct);
 
         // 开始节点配置了定时/消息启动事件时重建等待行（无配置则只做取消）
@@ -192,14 +192,14 @@ public sealed class UnPublishFlowDefinitionCommandHandler(
     public async ValueTask<bool> Handle(UnPublishFlowDefinitionCommand command, CancellationToken ct)
     {
         var definition = await repository.GetAsync(command.Id, ct)
-                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
         if (await repository.HasInstanceAsync(definition.Id, ct))
         {
-            throw new DomainException(WorkflowMessages.EXIST_START_TASK);
+            throw new DomainException(WorkflowMessages.ExistStartTask);
         }
 
-        definition.IsPublish = WorkflowPublishStatus.UNPUBLISHED;
+        definition.IsPublish = WorkflowPublishStatus.Unpublished;
         await repository.UpdateAsync(definition, ct);
         await timerStart.CancelAsync(definition.Id, ct);
         return true;
@@ -234,7 +234,7 @@ public sealed class DeleteFlowDefinitionCommandHandler(
         {
             if (await repository.HasInstanceAsync(id, ct))
             {
-                throw new DomainException(WorkflowMessages.EXIST_START_TASK);
+                throw new DomainException(WorkflowMessages.ExistStartTask);
             }
         }
 
@@ -257,7 +257,7 @@ public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository r
     public async ValueTask<bool> Handle(CopyFlowDefinitionCommand command, CancellationToken ct)
     {
         var source = await repository.GetAsync(command.Id, ct)
-                     ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                     ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
         var siblings = await repository.GetByFlowCodeAsync(source.FlowCode, ct);
         var definition = new FlowDefinition
@@ -265,10 +265,10 @@ public sealed class CopyFlowDefinitionCommandHandler(IFlowDefinitionRepository r
             FlowCode = source.FlowCode,
             FlowName = source.FlowName,
             // 历史数据可能是经典画布：复制出的新版本统一按 MIMIC 落库
-            ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC,
+            ModelValue = WorkflowConstants.DesignerModelMimic,
             Category = source.Category,
             Version = FlowDefinitionRules.NextVersion(siblings.Select(item => ((string?)item.Version, item.CreateTime))),
-            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
+            IsPublish = WorkflowPublishStatus.Unpublished,
             FormCustom = source.FormCustom,
             FormPath = source.FormPath,
             ActivityStatus = source.ActivityStatus,
@@ -339,23 +339,23 @@ public sealed class ActivateFlowDefinitionCommandHandler(
     public async ValueTask<bool> Handle(ActivateFlowDefinitionCommand command, CancellationToken ct)
     {
         var definition = await repository.GetAsync(command.Id, ct)
-                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
         if (command.Active)
         {
-            if (definition.ActivityStatus == WorkflowActivityStatus.ACTIVE)
+            if (definition.ActivityStatus == WorkflowActivityStatus.Active)
             {
-                throw new DomainException(WorkflowMessages.DEFINITION_ALREADY_ACTIVE);
+                throw new DomainException(WorkflowMessages.DefinitionAlreadyActive);
             }
-            definition.ActivityStatus = WorkflowActivityStatus.ACTIVE;
+            definition.ActivityStatus = WorkflowActivityStatus.Active;
         }
         else
         {
-            if (definition.ActivityStatus == WorkflowActivityStatus.SUSPENDED)
+            if (definition.ActivityStatus == WorkflowActivityStatus.Suspended)
             {
-                throw new DomainException(WorkflowMessages.DEFINITION_ALREADY_SUSPENDED);
+                throw new DomainException(WorkflowMessages.DefinitionAlreadySuspended);
             }
-            definition.ActivityStatus = WorkflowActivityStatus.SUSPENDED;
+            definition.ActivityStatus = WorkflowActivityStatus.Suspended;
         }
 
         var updated = await repository.UpdateAsync(definition, ct);
@@ -387,7 +387,7 @@ public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository
         }
 
         var (definition, nodes, skips) = FlowDefinitionJson.ToEntities(defJson);
-        definition.IsPublish = WorkflowPublishStatus.UNPUBLISHED;
+        definition.IsPublish = WorkflowPublishStatus.Unpublished;
 
         var siblings = await repository.GetByFlowCodeAsync(definition.FlowCode, ct);
         definition.Version = FlowDefinitionRules.NextVersion(

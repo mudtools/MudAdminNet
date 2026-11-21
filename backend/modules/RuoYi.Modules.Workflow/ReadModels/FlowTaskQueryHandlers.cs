@@ -23,7 +23,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
             .LeftJoin((t, d, i, biz) => i.Id == t.InstanceId)
             .LeftJoin((t, d, i, biz) => biz.InstanceId == i.Id)
             .Where((t, d, i, biz) => (t.DelFlag == null || t.DelFlag != "1")
-                                     && t.NodeType == WorkflowNodeType.BETWEEN);
+                                     && t.NodeType == WorkflowNodeType.Between);
 
         if (!query.All)
         {
@@ -128,9 +128,9 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
 
         var rows = await fsql.Select<FlowUser>()
             .Where(a => a.ProcessedBy == userId
-                        && (a.Type == WorkflowUserType.APPROVER
-                            || a.Type == WorkflowUserType.TRANSFER
-                            || a.Type == WorkflowUserType.DEPUTE))
+                        && (a.Type == WorkflowUserType.Approver
+                            || a.Type == WorkflowUserType.Transfer
+                            || a.Type == WorkflowUserType.Depute))
             .ToListAsync(a => a.Associated, ct);
         return rows.Distinct().ToArray();
     }
@@ -174,15 +174,15 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
             .LeftJoin((a, i, d, biz) => biz.InstanceId == i.Id)
             .Where((a, i, d, biz) => (a.DelFlag == null || a.DelFlag != "1")
                                      && a.NodeType != null
-                                     && (a.NodeType == WorkflowNodeType.BETWEEN
-                                         || a.NodeType == WorkflowNodeType.SERIAL
-                                         || a.NodeType == WorkflowNodeType.PARALLEL)
-                                     && a.FlowStatus != WorkflowTaskStatus.COPY);
+                                     && (a.NodeType == WorkflowNodeType.Between
+                                         || a.NodeType == WorkflowNodeType.Serial
+                                         || a.NodeType == WorkflowNodeType.Parallel)
+                                     && a.FlowStatus != WorkflowTaskStatus.Copy);
 
         if (!query.All)
         {
             var userId = currentUser.UserId?.ToString();
-            select = select.Where((a, i, d, biz) => a.NodeType == WorkflowNodeType.BETWEEN && a.Approver == userId);
+            select = select.Where((a, i, d, biz) => a.NodeType == WorkflowNodeType.Between && a.Approver == userId);
         }
 
         if (!string.IsNullOrWhiteSpace(filter.NodeName))
@@ -297,7 +297,7 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
             .LeftJoin((a, b, c, d, biz) => d.Id == c.DefinitionId)
             .LeftJoin((a, b, c, d, biz) => biz.InstanceId == c.Id)
             .Where((a, b, c, d, biz) => (a.DelFlag == null || a.DelFlag != "1")
-                                       && a.Type == WorkflowUserType.COPY
+                                       && a.Type == WorkflowUserType.Copy
                                        && a.ProcessedBy == userId);
 
         if (!string.IsNullOrWhiteSpace(filter.NodeName))
@@ -399,7 +399,7 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
         vo.NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind;
         // 节点未配置按钮权限（ext 无该键或值为空）时回退设计器默认集：
         // MIMIC 新建节点不会写 ext，若不兜底审批页只剩「通过」，与设计期预期不一致。
-        var configured = SplitList(ext.GetValueOrDefault(WorkflowConstants.EXT_BUTTON_PERMISSION));
+        var configured = SplitList(ext.GetValueOrDefault(WorkflowConstants.ExtButtonPermission));
         vo.ButtonList = configured.Count > 0 ? configured : WorkflowConstants.DefaultButtonPermissions;
         vo.VarList = ParseKeyValues(ext.GetValueOrDefault("VariablesEnum"));
         vo.CopyList = [];
@@ -579,12 +579,12 @@ public sealed class GetNextNodeListQueryHandler(IFreeSql fsql)
         while (queue.Count > 0)
         {
             var node = queue.Dequeue();
-            if (!visited.Add(node.NodeCode) || node.NodeType == WorkflowNodeType.END)
+            if (!visited.Add(node.NodeCode) || node.NodeType == WorkflowNodeType.End)
             {
                 continue;
             }
 
-            if (node.NodeType == WorkflowNodeType.BETWEEN)
+            if (node.NodeType == WorkflowNodeType.Between)
             {
                 result.Add(MapNode(node));
             }
@@ -603,7 +603,7 @@ public sealed class GetNextNodeListQueryHandler(IFreeSql fsql)
     {
         try
         {
-            var next = WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.PASS, null);
+            var next = WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.Pass, null);
             return WorkflowPath.ExpandGateway(nodes, skips, next, variables);
         }
         catch (DomainException)
@@ -658,7 +658,7 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
 
         var hasDepute = await fsql.Select<FlowUser>()
             .Where(a => a.Associated == task.Id
-                        && a.Type == WorkflowUserType.DEPUTE
+                        && a.Type == WorkflowUserType.Depute
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .AnyAsync(ct);
         if (hasDepute)
@@ -671,11 +671,11 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
         // 只取"审批类"留痕：协作留痕（skip_type=NONE）与抄送留痕（flow_status=copy）不代表节点已办理
-        var noneSkip = WorkflowSkipType.NONE;
-        var copyStatus = WorkflowTaskStatus.COPY;
+        var noneSkip = WorkflowSkipType.None;
+        var copyStatus = WorkflowTaskStatus.Copy;
         var hisCodes = (await fsql.Select<FlowHisTask>()
                 .Where(a => a.InstanceId == task.InstanceId
-                            && a.NodeType == WorkflowNodeType.BETWEEN
+                            && a.NodeType == WorkflowNodeType.Between
                             && a.SkipType != null
                             && a.SkipType != noneSkip
                             && a.FlowStatus != copyStatus
@@ -693,7 +693,7 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
         {
             var code = queue.Dequeue();
             foreach (var skip in skips.Where(item => item.NextNodeCode == code
-                                                    && item.SkipType == WorkflowSkipType.PASS))
+                                                    && item.SkipType == WorkflowSkipType.Pass))
             {
                 var previous = nodes.FirstOrDefault(node => node.NodeCode == skip.NowNodeCode);
                 if (previous is null || !visited.Add(previous.NodeCode))
@@ -701,7 +701,7 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
                     continue;
                 }
 
-                if (previous.NodeType == WorkflowNodeType.BETWEEN && hisCodes.Contains(previous.NodeCode))
+                if (previous.NodeType == WorkflowNodeType.Between && hisCodes.Contains(previous.NodeCode))
                 {
                     result.Add(GetNextNodeListQueryHandler.MapNode(previous));
                 }

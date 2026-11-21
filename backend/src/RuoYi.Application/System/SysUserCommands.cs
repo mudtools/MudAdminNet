@@ -44,7 +44,7 @@ internal static class SysUserGuards
     /// <summary>内置超级管理员用户不可编辑/删除（源 checkUserAllowed）</summary>
     public static void EnsureAllowed(long? userId)
     {
-        if (userId == SystemConstants.SUPER_ADMIN_USER_ID)
+        if (userId == SystemConstants.SuperAdminUserId)
         {
             throw new ServiceException("不允许操作超级管理员用户");
         }
@@ -91,9 +91,9 @@ internal static class SysUserGuards
         }
 
         var roles = roleIds.Where(id => id > 0).Distinct().ToList();
-        if (targetUserId != SystemConstants.SUPER_ADMIN_USER_ID)
+        if (targetUserId != SystemConstants.SuperAdminUserId)
         {
-            roles.Remove(SystemConstants.SUPER_ADMIN_ROLE_ID);
+            roles.Remove(SystemConstants.SuperAdminRoleId);
         }
         if (roles.Count == 0)
         {
@@ -248,8 +248,8 @@ public sealed class UpdateSysUserCommandHandler(
         // 部门/角色关联可能变更：即时刷新在线会话权限快照
         await sessionManager.RefreshByUserAsync(userId, cancellationToken);
         // 账号/昵称可能变更：精确失效翻译缓存（TTL 仍作兜底）
-        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NAME, userId, cancellationToken);
-        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NICKNAME, userId, cancellationToken);
+        await translationCache.InvalidateAsync(TranslationTypes.UserIdToName, userId, cancellationToken);
+        await translationCache.InvalidateAsync(TranslationTypes.UserIdToNickname, userId, cancellationToken);
         return null;
     }
 }
@@ -286,8 +286,8 @@ public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, I
             await sessionManager.RevokeByUserAsync(userId, cancellationToken);
         }
         // 已删除用户：清正缓存并让负缓存立即生效，列表不再反复查库
-        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NAME, command.Ids, cancellationToken);
-        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NICKNAME, command.Ids, cancellationToken);
+        await translationCache.InvalidateAsync(TranslationTypes.UserIdToName, command.Ids, cancellationToken);
+        await translationCache.InvalidateAsync(TranslationTypes.UserIdToNickname, command.Ids, cancellationToken);
         return null;
     }
 }
@@ -350,7 +350,7 @@ public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository reposit
             throw new ConcurrencyConflictException();
         }
         // 停用即时收权：撤销全部在线会话
-        if (body.Status == SystemConstants.DISABLE)
+        if (body.Status == SystemConstants.Disable)
         {
             await sessionManager.RevokeByUserAsync(userId, cancellationToken);
         }
@@ -390,8 +390,8 @@ public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, I
         await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, command.UserId, cancellationToken);
 
         var entity = await repository.GetAsync(command.UserId, cancellationToken) ?? throw new ServiceException("用户不存在");
-        await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + entity.UserName, cancellationToken);
-        await cache.RemoveAsync(CacheConstants.PWD_ERR_LOCK_KEY + entity.UserName, cancellationToken);
+        await cache.RemoveAsync(CacheConstants.PwdErrCntKey + entity.UserName, cancellationToken);
+        await cache.RemoveAsync(CacheConstants.PwdErrLockKey + entity.UserName, cancellationToken);
         return null;
     }
 }
@@ -431,7 +431,7 @@ public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository reposi
         // C2：昵称/头像变更即时刷新在线会话，与 Update 主链行为一致
         await sessionManager.RefreshByUserAsync(userId, cancellationToken);
         // 昵称变更：精确失效翻译缓存
-        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NICKNAME, userId, cancellationToken);
+        await translationCache.InvalidateAsync(TranslationTypes.UserIdToNickname, userId, cancellationToken);
         return null;
     }
 }

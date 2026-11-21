@@ -48,7 +48,7 @@ public sealed class TranslationArchitectureTests
     public void 字典标签必须声明字典类型()
     {
         var violations = Translations()
-            .Where(item => item.Attribute.TypeKey == TranslationTypes.DICT_TYPE_TO_LABEL)
+            .Where(item => item.Attribute.TypeKey == TranslationTypes.DictTypeToLabel)
             .Where(item => string.IsNullOrWhiteSpace(item.Attribute.DictType))
             .Select(item => $"{item.Type.FullName}.{item.Property.Name}")
             .ToList();
@@ -120,11 +120,11 @@ public sealed class TranslationArchitectureTests
         }
 
         // 内置四类必须先有实现，避免“门禁自身失效”时静默通过
-        Assert.Contains(TranslationTypes.DICT_TYPE_TO_LABEL, keys);
-        Assert.Contains(TranslationTypes.USER_ID_TO_NAME, keys);
-        Assert.Contains(TranslationTypes.USER_ID_TO_NICKNAME, keys);
-        Assert.Contains(TranslationTypes.DEPT_ID_TO_NAME, keys);
-        Assert.Contains(TranslationTypes.OSS_ID_TO_URL, keys);
+        Assert.Contains(TranslationTypes.DictTypeToLabel, keys);
+        Assert.Contains(TranslationTypes.UserIdToName, keys);
+        Assert.Contains(TranslationTypes.UserIdToNickname, keys);
+        Assert.Contains(TranslationTypes.DeptIdToName, keys);
+        Assert.Contains(TranslationTypes.OssIdToUrl, keys);
         Assert.True(failures.Count == 0,
             "以下翻译实现的 TypeKey 必须是常量表达式（不得依赖实例字段）：" + string.Join("、", failures));
 

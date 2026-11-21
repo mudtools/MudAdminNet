@@ -100,7 +100,7 @@ public sealed class GetSysDeptOptionsQueryHandler(
 {
     public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptOptionsQuery query, CancellationToken ct)
     {
-        var select = fsql.Select<SysDept>().Where(a => a.Status == SystemConstants.NORMAL);
+        var select = fsql.Select<SysDept>().Where(a => a.Status == SystemConstants.Normal);
         if (query.DeptIds is { Length: > 0 } deptIds)
         {
             select = select.Where(a => deptIds.Contains(a.DeptId));
@@ -231,7 +231,7 @@ internal static class SysDeptQueries
             ParentId = vo.ParentId ?? 0,
             Label = vo.DeptName,
             Weight = vo.OrderNum ?? 0,
-            Extra = new Dictionary<string, object?> { ["disabled"] = vo.Status == SystemConstants.DISABLE }
+            Extra = new Dictionary<string, object?> { ["disabled"] = vo.Status == SystemConstants.Disable }
         };
 
         // 深度保护：源端为树构建，正常数据不会成环；这里避免脏数据导致无限递归

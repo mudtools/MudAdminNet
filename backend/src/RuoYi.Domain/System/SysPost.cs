@@ -8,13 +8,13 @@ namespace RuoYi.Domain.System;
 public class SysPost : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>岗位编码长度上限（源 @Size(max=64)）</summary>
-    public const int MAX_POST_CODE_LENGTH = 64;
+    public const int MaxPostCodeLength = 64;
 
     /// <summary>岗位名称长度上限（源 @Size(max=50)）</summary>
-    public const int MAX_POST_NAME_LENGTH = 50;
+    public const int MaxPostNameLength = 50;
 
     /// <summary>岗位类别编码长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_POST_CATEGORY_LENGTH = 100;
+    public const int MaxPostCategoryLength = 100;
 
     /// <summary>岗位ID</summary>
     public long PostId { get; set; }
@@ -35,13 +35,13 @@ public class SysPost : ConcurrencyEntity, IAggregateRoot
     public int PostSort { get; set; }
 
     /// <summary>状态（0正常 1停用）</summary>
-    public string? Status { get; set; } = SystemConstants.NORMAL;
+    public string? Status { get; set; } = SystemConstants.Normal;
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
     /// <summary>是否停用</summary>
-    public bool IsDisabled => Status == SystemConstants.DISABLE;
+    public bool IsDisabled => Status == SystemConstants.Disable;
 
     /// <summary>新增岗位（对应源 insertPost）</summary>
     public static SysPost Create(long deptId, string? postCode, string? postName, string? postCategory,
@@ -60,7 +60,7 @@ public class SysPost : ConcurrencyEntity, IAggregateRoot
             PostName = postName!,
             PostCategory = postCategory,
             PostSort = postSort,
-            Status = status ?? SystemConstants.NORMAL,
+            Status = status ?? SystemConstants.Normal,
             Remark = remark
         };
     }
@@ -90,21 +90,21 @@ public class SysPost : ConcurrencyEntity, IAggregateRoot
     /// <summary>停用岗位（幂等；已分配用户时由用例拒绝）</summary>
     public void Disable()
     {
-        if (Status == SystemConstants.DISABLE)
+        if (Status == SystemConstants.Disable)
         {
             return;
         }
-        Status = SystemConstants.DISABLE;
+        Status = SystemConstants.Disable;
     }
 
     /// <summary>启用岗位（幂等）</summary>
     public void Enable()
     {
-        if (Status == SystemConstants.NORMAL)
+        if (Status == SystemConstants.Normal)
         {
             return;
         }
-        Status = SystemConstants.NORMAL;
+        Status = SystemConstants.Normal;
     }
 
     private static void Validate(string? postCode, string? postName, string? postCategory)
@@ -113,21 +113,21 @@ public class SysPost : ConcurrencyEntity, IAggregateRoot
         {
             throw new DomainException("岗位编码不能为空");
         }
-        if (postCode.Length > MAX_POST_CODE_LENGTH)
+        if (postCode.Length > MaxPostCodeLength)
         {
-            throw new DomainException($"岗位编码长度不能超过 {MAX_POST_CODE_LENGTH} 个字符");
+            throw new DomainException($"岗位编码长度不能超过 {MaxPostCodeLength} 个字符");
         }
         if (string.IsNullOrWhiteSpace(postName))
         {
             throw new DomainException("岗位名称不能为空");
         }
-        if (postName.Length > MAX_POST_NAME_LENGTH)
+        if (postName.Length > MaxPostNameLength)
         {
-            throw new DomainException($"岗位名称长度不能超过 {MAX_POST_NAME_LENGTH} 个字符");
+            throw new DomainException($"岗位名称长度不能超过 {MaxPostNameLength} 个字符");
         }
-        if (postCategory is { Length: > MAX_POST_CATEGORY_LENGTH })
+        if (postCategory is { Length: > MaxPostCategoryLength })
         {
-            throw new DomainException($"类别编码长度不能超过 {MAX_POST_CATEGORY_LENGTH} 个字符");
+            throw new DomainException($"类别编码长度不能超过 {MaxPostCategoryLength} 个字符");
         }
     }
 }

@@ -92,7 +92,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         Assert.Equal(200, Code(current));
         var instance = Data(current).GetProperty("rows").EnumerateArray()
             .First(row => row.GetProperty("businessId").GetString() == businessId.ToString());
-        Assert.Equal(WorkflowStatus.WAITING, instance.GetProperty("flowStatus").GetString());
+        Assert.Equal(WorkflowStatus.Waiting, instance.GetProperty("flowStatus").GetString());
         var currentTaskIds = instance.GetProperty("currentTaskIds").EnumerateArray()
             .Select(ReadLong).ToList();
         Assert.Equal([taskId], currentTaskIds);
@@ -109,7 +109,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
 
         var info = await GetR(initiator, $"/workflow/instance/getInfo/{businessId}");
         AssertOk(info, "查询实例详情");
-        Assert.Equal(WorkflowStatus.FINISH, Data(info).GetProperty("flowStatus").GetString());
+        Assert.Equal(WorkflowStatus.Finish, Data(info).GetProperty("flowStatus").GetString());
     }
 
     // ---------- ② 催办：写侧链路（站内信经 IMessageService 落库） ----------

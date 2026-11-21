@@ -10,13 +10,13 @@ namespace RuoYi.Domain.System;
 public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>规则串分隔符（源 StringUtils.SEPARATOR）</summary>
-    public const string RULE_SEPARATOR = ",";
+    public const string RuleSeparator = ",";
 
     /// <summary>规则串输入分隔符（源 CLIENT_RULE_SEPARATOR_REGEX：逗号/分号/换行）</summary>
     private static readonly Regex RuleSplitter = GetRuleSplitter();
 
     /// <summary>通配访问路径</summary>
-    public const string ACCESS_PATH_ALL = "/**";
+    public const string AccessPathAll = "/**";
 
     /// <summary>id</summary>
     public long Id { get; set; }
@@ -52,7 +52,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     public string? Status { get; set; } = "0";
 
     /// <summary>是否停用</summary>
-    public bool IsDisabled => Status == SystemConstants.DISABLE;
+    public bool IsDisabled => Status == SystemConstants.Disable;
 
     /// <summary>新增客户端（对应源 insertByBo：先归一化规则串再入库）</summary>
     public static SysClient Create(string? clientId, string? clientKey, string? clientSecret,
@@ -80,7 +80,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
             IpWhitelist = ResolveRules(ipWhitelist, ipWhitelistList, NormalizeRule),
             ActiveTimeout = activeTimeout ?? 1800,
             Timeout = timeout ?? 604800,
-            Status = status ?? SystemConstants.NORMAL
+            Status = status ?? SystemConstants.Normal
         };
     }
 
@@ -146,7 +146,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
     {
         if (status is not null)
         {
-            Status = status == SystemConstants.DISABLE ? SystemConstants.DISABLE : SystemConstants.NORMAL;
+            Status = status == SystemConstants.Disable ? SystemConstants.Disable : SystemConstants.Normal;
         }
     }
 
@@ -178,7 +178,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
         {
             return listValue is not null || rawValue is not null ? string.Empty : null;
         }
-        return string.Join(RULE_SEPARATOR, source);
+        return string.Join(RuleSeparator, source);
     }
 
     /// <summary>访问路径归一化（源 normalizeAccessPath：* → /**，缺失前导斜杠补齐）</summary>
@@ -190,9 +190,9 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
         }
 
         var trimmed = path.Trim();
-        if (trimmed is "*" or ACCESS_PATH_ALL)
+        if (trimmed is "*" or AccessPathAll)
         {
-            return ACCESS_PATH_ALL;
+            return AccessPathAll;
         }
         return trimmed.StartsWith('/') ? trimmed : "/" + trimmed;
     }
@@ -294,7 +294,7 @@ public class SysOssConfig : LogicalDeleteEntity
     public string? AccessPolicy { get; set; } = "1";
 
     /// <summary>是否默认配置（Y=是,N=否；对应列 status）</summary>
-    public string? Status { get; set; } = SystemConstants.NO;
+    public string? Status { get; set; } = SystemConstants.No;
 
     /// <summary>扩展字段</summary>
     public string? Ext1 { get; set; }
@@ -306,7 +306,7 @@ public class SysOssConfig : LogicalDeleteEntity
     public string? Remark { get; set; }
 
     /// <summary>是否为默认配置（源 status：Y=默认 N=非默认）</summary>
-    public bool IsDefault => Status == SystemConstants.YES;
+    public bool IsDefault => Status == SystemConstants.Yes;
 
     /// <summary>
     /// 新增配置（对应源 insertByBo）：配置 key 唯一由用例校验；
@@ -330,9 +330,9 @@ public class SysOssConfig : LogicalDeleteEntity
             Prefix = prefix ?? string.Empty,
             Domain = domain ?? string.Empty,
             Endpoint = endpoint,
-            IsHttps = isHttps ?? SystemConstants.NO,
+            IsHttps = isHttps ?? SystemConstants.No,
             Region = region ?? string.Empty,
-            Status = status ?? SystemConstants.NO,
+            Status = status ?? SystemConstants.No,
             Ext1 = ext1 ?? string.Empty,
             Ext2 = ext2 ?? string.Empty,
             Remark = remark ?? string.Empty
@@ -406,7 +406,7 @@ public class SysOssConfig : LogicalDeleteEntity
     /// <summary>标记为默认/非默认（源 updateOssConfigStatus 的单条更新部分）</summary>
     public void MarkDefault(bool isDefault)
     {
-        Status = isDefault ? SystemConstants.YES : SystemConstants.NO;
+        Status = isDefault ? SystemConstants.Yes : SystemConstants.No;
     }
 }
 

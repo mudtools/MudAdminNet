@@ -9,13 +9,13 @@ namespace RuoYi.SharedKernel.Utils;
 public static class StringUtils
 {
     /// <summary>空字符串</summary>
-    public const string EMPTY = "";
+    public const string Empty = "";
 
     /// <summary>下划线</summary>
-    public const char UNDERLINE = '_';
+    public const char Underline = '_';
 
     /// <summary>逗号分隔符</summary>
-    public const string SEPARATOR = ",";
+    public const string Separator = ",";
 
     /// <summary>是否空白</summary>
     public static bool IsBlank(string? str) => string.IsNullOrWhiteSpace(str);
@@ -74,7 +74,7 @@ public static class StringUtils
             var prevIsLower = i > 0 && char.IsLower(str[i - 1]);
             if (char.IsUpper(c) && (nextIsLower || prevIsLower))
             {
-                sb.Append(UNDERLINE);
+                sb.Append(Underline);
             }
             sb.Append(char.ToLowerInvariant(c));
         }
@@ -82,14 +82,14 @@ public static class StringUtils
     }
 
     /// <summary>截取子串</summary>
-    public static string Sub(string? str, int fromIndex) => str is null ? EMPTY : str[Math.Min(fromIndex, str.Length)..];
+    public static string Sub(string? str, int fromIndex) => str is null ? Empty : str[Math.Min(fromIndex, str.Length)..];
 
     /// <summary>多对一替换（hutool replaceEach 语义）</summary>
     public static string ReplaceEach(string? text, string[] searchList, string[] replacementList)
     {
         if (text is null || searchList.Length == 0)
         {
-            return text ?? EMPTY;
+            return text ?? Empty;
         }
         if (searchList.Length != replacementList.Length)
         {
@@ -104,10 +104,10 @@ public static class StringUtils
     }
 
     /// <summary>去空白</summary>
-    public static string Trim(string? str) => str?.Trim() ?? EMPTY;
+    public static string Trim(string? str) => str?.Trim() ?? Empty;
 
     /// <summary>null 兜底</summary>
-    public static string DefaultIfNull(string? str, string defaultVal = EMPTY) => str ?? defaultVal;
+    public static string DefaultIfNull(string? str, string defaultVal = Empty) => str ?? defaultVal;
 
     /// <summary>是否为数字字符串</summary>
     public static bool IsNumeric(string? str) => long.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out _);

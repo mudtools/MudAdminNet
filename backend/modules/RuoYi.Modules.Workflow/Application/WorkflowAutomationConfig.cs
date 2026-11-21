@@ -12,7 +12,7 @@ namespace RuoYi.Modules.Workflow.Application;
 public static class WorkflowAutomationConfig
 {
     /// <summary>自动化配置在 node.ext 中的编码</summary>
-    public const string EXT_CODE = "AutomationEnum";
+    public const string ExtCode = "AutomationEnum";
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -23,19 +23,19 @@ public static class WorkflowAutomationConfig
     public static class ActionTypes
     {
         /// <summary>HTTP 调用</summary>
-        public const string HTTP = "http";
+        public const string Http = "http";
 
         /// <summary>设置流程变量</summary>
-        public const string VARIABLE = "variable";
+        public const string Variable = "variable";
 
         /// <summary>发送站内消息</summary>
-        public const string MESSAGE = "message";
+        public const string Message = "message";
     }
 
     /// <summary>解析节点自动化动作；未配置返回空列表</summary>
     public static IReadOnlyList<WorkflowAutomationAction> Parse(FlowNode node)
     {
-        var raw = WorkflowNodeEventConfig.ReadExt(node.Ext).GetValueOrDefault(EXT_CODE);
+        var raw = WorkflowNodeEventConfig.ReadExt(node.Ext).GetValueOrDefault(ExtCode);
         if (string.IsNullOrWhiteSpace(raw))
         {
             return [];
@@ -68,19 +68,19 @@ public static class WorkflowAutomationConfig
         var label = NodeLabel(node);
         switch (action.Type?.Trim().ToLowerInvariant())
         {
-            case ActionTypes.HTTP:
+            case ActionTypes.Http:
                 if (string.IsNullOrWhiteSpace(action.Url))
                 {
                     throw new DomainException($"节点【{label}】自动化 HTTP 动作缺少 url");
                 }
                 break;
-            case ActionTypes.VARIABLE:
+            case ActionTypes.Variable:
                 if (string.IsNullOrWhiteSpace(action.Key))
                 {
                     throw new DomainException($"节点【{label}】自动化变量动作缺少 key");
                 }
                 break;
-            case ActionTypes.MESSAGE:
+            case ActionTypes.Message:
                 if (string.IsNullOrWhiteSpace(action.Content))
                 {
                     throw new DomainException($"节点【{label}】自动化消息动作缺少 content");

@@ -11,7 +11,7 @@ public class PermissionCheckerTests
     [Fact]
     public void 通配权限应全通()
     {
-        var granted = new[] { PermissionConstants.ALL_PERMISSION };
+        var granted = new[] { PermissionConstants.AllPermission };
 
         Assert.True(PermissionChecker.HasAnyPermission(granted, ["system:user:list"]));
         Assert.True(PermissionChecker.HasAllPermissions(granted, ["system:user:list", "system:role:list"]));
@@ -39,11 +39,11 @@ public class PermissionCheckerTests
     public void 角色判定不应内嵌超管旁路()
     {
         // 持有 superadmin 标识符不等于满足任意角色要求；超管豁免由 LoginUser.IsSuperAdmin 统一判定
-        var granted = new[] { PermissionConstants.SUPER_ADMIN };
+        var granted = new[] { PermissionConstants.SuperAdmin };
 
         Assert.False(PermissionChecker.HasAnyRole(granted, ["admin"]));
         Assert.False(PermissionChecker.HasAllRoles(granted, ["admin"]));
-        Assert.True(PermissionChecker.HasAnyRole(granted, [PermissionConstants.SUPER_ADMIN]));
+        Assert.True(PermissionChecker.HasAnyRole(granted, [PermissionConstants.SuperAdmin]));
     }
 
     [Fact]

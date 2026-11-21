@@ -14,7 +14,7 @@ public class TestLeaveTests
         var leave = TestLeave.Create("事假", Start, Start.AddDays(2), "事假两天", null, null);
 
         Assert.Equal(3, leave.LeaveDays);
-        Assert.Equal(WorkflowStatus.DRAFT, leave.Status);
+        Assert.Equal(WorkflowStatus.Draft, leave.Status);
         Assert.False(string.IsNullOrWhiteSpace(leave.ApplyCode));
     }
 
@@ -49,7 +49,7 @@ public class TestLeaveTests
 
         Assert.Equal(5, leave.LeaveDays);
         Assert.Equal("年假", leave.LeaveType);
-        Assert.Equal(WorkflowStatus.DRAFT, leave.Status);
+        Assert.Equal(WorkflowStatus.Draft, leave.Status);
     }
 
     [Fact]

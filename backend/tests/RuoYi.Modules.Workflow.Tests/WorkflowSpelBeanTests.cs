@@ -149,14 +149,14 @@ public class WorkflowSpelBeanTests
             {
                 NodeCode = "n1",
                 NodeName = "办理节点",
-                ListenerType = WorkflowListenerTypes.CREATE,
+                ListenerType = WorkflowListenerTypes.Create,
                 ListenerPath = "#{@sideEffect.run(#listenerVariable)}"
             },
             Variables = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["days"] = 3 },
             Approvers = new Dictionary<long, List<long>>()
         };
 
-        await dispatcher.NotifyAsync(WorkflowListenerTypes.CREATE, context, default);
+        await dispatcher.NotifyAsync(WorkflowListenerTypes.Create, context, default);
 
         Assert.True(bean.Invoked);
         Assert.Same(context, bean.ListenerVariable);

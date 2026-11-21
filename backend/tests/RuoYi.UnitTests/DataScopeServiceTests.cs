@@ -103,7 +103,7 @@ public sealed class DataScopeServiceTests : IAsyncLifetime
         Assert.Equal([10L, 11L], cached.Order().ToArray());
 
         // 部门写命令递增全局版本号：缓存键变化，整体失效后读到新子树
-        await _cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY);
+        await _cache.IncrementAsync(CacheConstants.DeptScopeVersionKey);
         var fresh = await _service.GetDeptAndChildAsync(10);
         Assert.Equal([10L, 11L, 12L], fresh.Order().ToArray());
     }

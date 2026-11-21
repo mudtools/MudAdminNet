@@ -263,7 +263,7 @@ app.UseSerilogRequestLogging(options => options.EnrichDiagnosticContext = (diagn
     {
         diagnostic.Set("TraceId", traceId.Value.ToString());
     }
-    if (httpContext.Items[TokenConstants.LOGIN_USER_KEY] is LoginUser { Username.Length: > 0 } user)
+    if (httpContext.Items[TokenConstants.LoginUserKey] is LoginUser { Username.Length: > 0 } user)
     {
         diagnostic.Set("UserName", user.Username);
     }

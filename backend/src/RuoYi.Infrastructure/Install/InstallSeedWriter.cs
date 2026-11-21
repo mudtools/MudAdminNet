@@ -35,14 +35,14 @@ internal static class InstallSeedWriter
                 MenuType = menu.Type,
                 Path = menu.Path ?? string.Empty,
                 Component = menu.Component,
-                IsFrame = SystemConstants.NO,
-                IsCache = SystemConstants.NO,
+                IsFrame = SystemConstants.No,
+                IsCache = SystemConstants.No,
                 Visible = menu.Hidden ? "1" : "0",
-                Status = SystemConstants.NORMAL,
+                Status = SystemConstants.Normal,
                 Perms = menu.Perms,
                 Icon = menu.Icon ?? "#",
                 CreateDept = InstallSeedData.RootDeptId,
-                CreateBy = SystemConstants.SUPER_ADMIN_USER_ID,
+                CreateBy = SystemConstants.SuperAdminUserId,
                 CreateTime = now
             }).ToList();
         if (menus.Count == 0)
@@ -70,7 +70,7 @@ internal static class InstallSeedWriter
         var declaredMenuIds = new HashSet<long>(allMenuIds);
         var grants = new Dictionary<long, IReadOnlyCollection<long>>
         {
-            [SystemConstants.SUPER_ADMIN_ROLE_ID] = allMenuIds,
+            [SystemConstants.SuperAdminRoleId] = allMenuIds,
             [InstallSeedData.DeptScopeRoleId] = allMenuIds,
             [InstallSeedData.SelfScopeRoleId] = selfServiceMenuIds.Where(declaredMenuIds.Contains).Distinct().ToList()
         };
@@ -133,7 +133,7 @@ internal static class InstallSeedWriter
                 DictName = dictType.Name,
                 DictType = dictType.Type,
                 CreateDept = InstallSeedData.RootDeptId,
-                CreateBy = SystemConstants.SUPER_ADMIN_USER_ID,
+                CreateBy = SystemConstants.SuperAdminUserId,
                 CreateTime = now
             }).ToList();
         if (dictTypes.Count == 0)
@@ -178,9 +178,9 @@ internal static class InstallSeedWriter
                 DictType = dictData.Type,
                 ListClass = dictData.ListClass,
                 CssClass = dictData.CssClass,
-                IsDefault = dictData.Default ? SystemConstants.YES : SystemConstants.NO,
+                IsDefault = dictData.Default ? SystemConstants.Yes : SystemConstants.No,
                 CreateDept = InstallSeedData.RootDeptId,
-                CreateBy = SystemConstants.SUPER_ADMIN_USER_ID,
+                CreateBy = SystemConstants.SuperAdminUserId,
                 CreateTime = now
             }).ToList();
         if (dictDataRows.Count == 0)
@@ -224,7 +224,7 @@ internal static class InstallSeedWriter
                 ConfigType = config.Type,
                 Remark = config.Remark,
                 CreateDept = InstallSeedData.RootDeptId,
-                CreateBy = SystemConstants.SUPER_ADMIN_USER_ID,
+                CreateBy = SystemConstants.SuperAdminUserId,
                 CreateTime = now
             }).ToList();
         if (configs.Count == 0)

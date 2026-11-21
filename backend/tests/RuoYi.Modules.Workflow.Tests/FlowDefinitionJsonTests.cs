@@ -20,21 +20,21 @@ public class FlowDefinitionJsonTests
         };
         var nodes = new List<FlowNode>
         {
-            new() { NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始", NodeRatio = "0" },
+            new() { NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始", NodeRatio = "0" },
             new()
             {
-                NodeType = WorkflowNodeType.BETWEEN, NodeCode = "timer", NodeName = "等待",
-                NodeRatio = "0", EventType = WorkflowEventType.TIMER_CATCH, EventName = "timer.event",
+                NodeType = WorkflowNodeType.Between, NodeCode = "timer", NodeName = "等待",
+                NodeRatio = "0", EventType = WorkflowEventType.TimerCatch, EventName = "timer.event",
                 Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"AFTER\"}]"
             },
-            new() { NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束", NodeRatio = "0" }
+            new() { NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束", NodeRatio = "0" }
         };
         var skips = new List<FlowSkip>
         {
-            new() { NowNodeCode = "start", NextNodeCode = "timer", SkipType = WorkflowSkipType.PASS },
+            new() { NowNodeCode = "start", NextNodeCode = "timer", SkipType = WorkflowSkipType.Pass },
             new()
             {
-                NowNodeCode = "timer", NextNodeCode = "end", SkipType = WorkflowSkipType.PASS,
+                NowNodeCode = "timer", NextNodeCode = "end", SkipType = WorkflowSkipType.Pass,
                 SkipCondition = "gt@@leaveDays|2"
             }
         };
@@ -47,7 +47,7 @@ public class FlowDefinitionJsonTests
         Assert.Equal("2", restored.Version);
 
         var timerNode = restoredNodes.Single(node => node.NodeCode == "timer");
-        Assert.Equal(WorkflowEventType.TIMER_CATCH, timerNode.EventType);
+        Assert.Equal(WorkflowEventType.TimerCatch, timerNode.EventType);
         Assert.Equal("timer.event", timerNode.EventName);
         Assert.Contains("eventTriggerType", timerNode.Ext);
 
@@ -60,7 +60,7 @@ public class FlowDefinitionJsonTests
         var definition = new FlowDefinition { Id = 99, FlowCode = "c", FlowName = "n" };
         var nodes = new List<FlowNode>
         {
-            new() { Id = 1234567890123, NodeType = WorkflowNodeType.START, NodeCode = "start" }
+            new() { Id = 1234567890123, NodeType = WorkflowNodeType.Start, NodeCode = "start" }
         };
 
         var json = FlowDefinitionJson.Serialize(FlowDefinitionJson.FromEntities(definition, nodes, []));
@@ -83,6 +83,6 @@ public class FlowDefinitionJsonTests
 
         var (definition, _, _) = FlowDefinitionJson.ToEntities(defJson);
 
-        Assert.Equal(WorkflowConstants.DESIGNER_MODEL_MIMIC, definition.ModelValue);
+        Assert.Equal(WorkflowConstants.DesignerModelMimic, definition.ModelValue);
     }
 }

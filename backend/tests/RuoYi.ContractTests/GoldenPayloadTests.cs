@@ -48,7 +48,7 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["r-ok"] = R<object?>.Ok(new { userId = 1L, deptId = 100L, nickName = "若依", admin = true }),
-            ["r-fail"] = R<object?>.Fail(HttpStatus.ERROR, "操作失败"),
+            ["r-fail"] = R<object?>.Fail(HttpStatus.Error, "操作失败"),
             ["page"] = PageResult<GoldenRow>.Build([row], 42),
             ["login"] = new LoginVo
             {

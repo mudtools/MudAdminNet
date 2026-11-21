@@ -55,12 +55,12 @@ public class TranslationWalkerTests
     {
         public string? Code { get; set; }
 
-        [Translation(TranslationType.DICT_LABEL, DictType = "test_key", Mapper = nameof(Code))]
+        [Translation(TranslationType.DictLabel, DictType = "test_key", Mapper = nameof(Code))]
         public string? CodeTag { get; set; }
 
         public string? UserId { get; set; }
 
-        [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(UserId))]
+        [Translation(TranslationType.UserIdToNickname, Mapper = nameof(UserId))]
         public string? UserIdTag { get; set; }
     }
 
@@ -76,7 +76,7 @@ public class TranslationWalkerTests
     {
         public string? UserId { get; set; }
 
-        [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(UserId))]
+        [Translation(TranslationType.UserIdToNickname, Mapper = nameof(UserId))]
         public string? UserIdTag => null;
     }
 
@@ -84,7 +84,7 @@ public class TranslationWalkerTests
     {
         public decimal Amount { get; set; }
 
-        [Translation(TranslationType.USER_ID_TO_NAME, Mapper = nameof(Amount))]
+        [Translation(TranslationType.UserIdToName, Mapper = nameof(Amount))]
         public string? AmountTag { get; set; }
     }
 
@@ -93,7 +93,7 @@ public class TranslationWalkerTests
     {
         public string? Code { get; set; } = "a";
 
-        [Translation(TranslationType.DICT_LABEL, DictType = "test_key", Mapper = nameof(Code))]
+        [Translation(TranslationType.DictLabel, DictType = "test_key", Mapper = nameof(Code))]
         public string? CodeTag { get; set; }
 
         public SampleVo Explodes => throw new InvalidOperationException("下钻 getter 失败");
@@ -106,7 +106,7 @@ public class TranslationWalkerTests
     {
         public SampleVo Explodes => throw new InvalidOperationException("Mapper getter 失败");
 
-        [Translation(TranslationType.USER_ID_TO_NAME, Mapper = nameof(Explodes))]
+        [Translation(TranslationType.UserIdToName, Mapper = nameof(Explodes))]
         public string? ExplodesTag { get; set; }
     }
 
@@ -125,7 +125,7 @@ public class TranslationWalkerTests
 
         Assert.Equal("dict_type_to_label:a", vo.CodeTag);
         var batch = Assert.Single(service.Batches);
-        Assert.Equal(TranslationTypes.DICT_TYPE_TO_LABEL, batch.TypeKey);
+        Assert.Equal(TranslationTypes.DictTypeToLabel, batch.TypeKey);
         Assert.Equal("test_key", batch.Other);
     }
 

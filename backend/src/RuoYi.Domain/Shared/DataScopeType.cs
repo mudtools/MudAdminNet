@@ -7,20 +7,20 @@ namespace RuoYi.Domain.Shared;
 public enum DataScopeType
 {
     /// <summary>全部数据权限</summary>
-    ALL = 1,
+    All = 1,
 
     /// <summary>自定数据权限</summary>
-    CUSTOM = 2,
+    Custom = 2,
 
     /// <summary>部门数据权限</summary>
-    DEPT = 3,
+    Dept = 3,
 
     /// <summary>部门及以下数据权限</summary>
-    DEPT_AND_CHILD = 4,
+    DeptAndChild = 4,
 
     /// <summary>仅本人数据权限</summary>
-    SELF = 5,
+    Self = 5,
 
     /// <summary>部门及以下或本人数据权限</summary>
-    DEPT_AND_CHILD_OR_SELF = 6
+    DeptAndChildOrSelf = 6
 }

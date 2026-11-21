@@ -25,7 +25,7 @@ public sealed class ExcelExportEndpointTests(WorkflowE2EHostFactory factory)
     {
         SeedUsers();
         var client = await factory.CreateClientForAsync(
-            WorkflowE2EHostFactory.NewUser(SystemConstants.SUPER_ADMIN_USER_ID, DeptId, "system:user:export"));
+            WorkflowE2EHostFactory.NewUser(SystemConstants.SuperAdminUserId, DeptId, "system:user:export"));
 
         // 用未匹配的关键字：导出结果应为 0 行（表头仍在），证明筛选真的进到了查询
         var empty = await client.PostAsync("/system/user/export?userName=__no_such_user__", null);
@@ -49,7 +49,7 @@ public sealed class ExcelExportEndpointTests(WorkflowE2EHostFactory factory)
     public async Task Export02_ImportTemplate()
     {
         var client = await factory.CreateClientForAsync(
-            WorkflowE2EHostFactory.NewUser(SystemConstants.SUPER_ADMIN_USER_ID, DeptId, "system:user:import"));
+            WorkflowE2EHostFactory.NewUser(SystemConstants.SuperAdminUserId, DeptId, "system:user:import"));
 
         var response = await client.PostAsync("/system/user/importTemplate", null);
 
@@ -81,10 +81,10 @@ public sealed class ExcelExportEndpointTests(WorkflowE2EHostFactory factory)
         UserName = userName,
         NickName = userName,
         UserType = "sys_user",
-        Status = SystemConstants.NORMAL,
+        Status = SystemConstants.Normal,
         DelFlag = "0",
         Version = 1,
-        CreateBy = SystemConstants.SUPER_ADMIN_USER_ID,
+        CreateBy = SystemConstants.SuperAdminUserId,
         CreateTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
     };
 

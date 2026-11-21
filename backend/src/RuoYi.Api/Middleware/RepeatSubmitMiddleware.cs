@@ -28,7 +28,7 @@ public sealed class RepeatSubmitMiddleware(RequestDelegate next)
         }
 
         var body = await ReadBodyAsync(context);
-        var key = CacheConstants.REPEAT_SUBMIT_KEY + Convert.ToHexString(SHA256.HashData(
+        var key = CacheConstants.RepeatSubmitKey + Convert.ToHexString(SHA256.HashData(
             Encoding.UTF8.GetBytes($"{userId}|{context.Request.Method}|{context.Request.Path}|{body}")));
 
         var acquired = await cache.SetIfNotExistsAsync(key, "1", TimeSpan.FromSeconds(attribute.IntervalSeconds));
@@ -37,7 +37,7 @@ public sealed class RepeatSubmitMiddleware(RequestDelegate next)
             context.Response.StatusCode = 200; // 与源端一致：HTTP 200 + 业务码
             context.Response.ContentType = "application/json; charset=utf-8";
             await context.Response.WriteAsJsonAsync(
-                R<object?>.Fail(HttpStatus.ERROR, attribute.Message), context.RequestAborted);
+                R<object?>.Fail(HttpStatus.Error, attribute.Message), context.RequestAborted);
             return;
         }
 

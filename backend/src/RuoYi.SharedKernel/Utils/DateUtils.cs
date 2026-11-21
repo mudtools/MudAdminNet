@@ -10,18 +10,18 @@ namespace RuoYi.SharedKernel.Utils;
 public static partial class DateUtils
 {
     /// <summary>默认日期时间格式（对外展示格式；接口契约已改为 ISO 8601）</summary>
-    public const string DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
+    public const string DateTimePattern = "yyyy-MM-dd HH:mm:ss";
 
     /// <summary>默认日期格式</summary>
-    public const string DATE_PATTERN = "yyyy-MM-dd";
+    public const string DatePattern = "yyyy-MM-dd";
 
-    public static string Format(DateTime? dateTime, string pattern = DATE_TIME_PATTERN)
+    public static string Format(DateTime? dateTime, string pattern = DateTimePattern)
         => dateTime?.ToString(pattern, CultureInfo.InvariantCulture) ?? string.Empty;
 
-    public static string Format(DateTimeOffset? dateTimeOffset, string pattern = DATE_TIME_PATTERN)
+    public static string Format(DateTimeOffset? dateTimeOffset, string pattern = DateTimePattern)
         => dateTimeOffset?.ToString(pattern, CultureInfo.InvariantCulture) ?? string.Empty;
 
-    public static DateTime? Parse(string? text, string pattern = DATE_TIME_PATTERN)
+    public static DateTime? Parse(string? text, string pattern = DateTimePattern)
         => DateTime.TryParseExact(text, pattern, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt) ? dt : null;
 
     /// <summary>
@@ -38,7 +38,7 @@ public static partial class DateUtils
 
         var raw = text.Trim();
 
-        if (DateTime.TryParseExact(raw, DATE_PATTERN, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateOnly))
+        if (DateTime.TryParseExact(raw, DatePattern, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateOnly))
         {
             return (DateTime.SpecifyKind(dateOnly, DateTimeKind.Unspecified), true);
         }

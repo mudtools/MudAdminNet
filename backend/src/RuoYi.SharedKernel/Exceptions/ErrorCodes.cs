@@ -4,5 +4,5 @@ namespace RuoYi.SharedKernel.Exceptions;
 public static class ErrorCodes
 {
     /// <summary>系统警告消息</summary>
-    public const int WARN = Domain.HttpStatus.WARN;
+    public const int Warn = Domain.HttpStatus.Warn;
 }

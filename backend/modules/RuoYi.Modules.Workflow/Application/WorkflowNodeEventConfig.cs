@@ -18,18 +18,18 @@ public sealed record WorkflowNodeEventConfig(
     string? Timezone)
 {
     /// <summary>是否为事件等待节点（实例等待：定时捕获 / 消息捕获）</summary>
-    public bool IsCatchEvent => EventType is WorkflowEventType.TIMER_CATCH or WorkflowEventType.MESSAGE_CATCH;
+    public bool IsCatchEvent => EventType is WorkflowEventType.TimerCatch or WorkflowEventType.MessageCatch;
 
     /// <summary>是否为启动事件（开始节点上配置：定时启动 / 消息启动）</summary>
-    public bool IsStartEvent => EventType is WorkflowEventType.TIMER_START or WorkflowEventType.MESSAGE_START;
+    public bool IsStartEvent => EventType is WorkflowEventType.TimerStart or WorkflowEventType.MessageStart;
 
     /// <summary>是否为边界事件（挂载在普通节点上：定时边界 / 消息边界）</summary>
-    public bool IsBoundaryEvent => EventType is WorkflowEventType.TIMER_BOUNDARY or WorkflowEventType.MESSAGE_BOUNDARY;
+    public bool IsBoundaryEvent => EventType is WorkflowEventType.TimerBoundary or WorkflowEventType.MessageBoundary;
 
     /// <summary>是否为消息类事件（消息启动/消息捕获/消息边界，按 event_name 投递）</summary>
     public bool IsMessageEvent
-        => EventType is WorkflowEventType.MESSAGE_START or WorkflowEventType.MESSAGE_CATCH
-            or WorkflowEventType.MESSAGE_BOUNDARY;
+        => EventType is WorkflowEventType.MessageStart or WorkflowEventType.MessageCatch
+            or WorkflowEventType.MessageBoundary;
 
     /// <summary>解析节点事件配置；普通审批节点返回 null</summary>
     public static WorkflowNodeEventConfig? Parse(FlowNode node)
@@ -73,12 +73,12 @@ public sealed record WorkflowNodeEventConfig(
             Timezone = Timezone,
             MaxRepeatCount = MaxRepeat,
             RepeatCount = 0,
-            Status = WorkflowEventWaitStatus.WAITING,
+            Status = WorkflowEventWaitStatus.Waiting,
             Payload = payload,
             CreateTime = baseline
         };
 
-        if (EventType is WorkflowEventType.TIMER_CATCH or WorkflowEventType.TIMER_BOUNDARY)
+        if (EventType is WorkflowEventType.TimerCatch or WorkflowEventType.TimerBoundary)
         {
             wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(TriggerType, TriggerInterval, baseline,
                 MaxRepeat, ResolveZone(defaultZone));
@@ -101,7 +101,7 @@ public sealed record WorkflowNodeEventConfig(
             throw new DomainException($"事件类型[{EventType}]不是启动事件，无法生成启动等待行");
         }
 
-        if (EventType == WorkflowEventType.MESSAGE_START)
+        if (EventType == WorkflowEventType.MessageStart)
         {
             if (string.IsNullOrWhiteSpace(EventName))
             {
@@ -121,7 +121,7 @@ public sealed record WorkflowNodeEventConfig(
                 NextTriggerAt = null,
                 Timezone = Timezone,
                 RepeatCount = 0,
-                Status = WorkflowEventWaitStatus.WAITING,
+                Status = WorkflowEventWaitStatus.Waiting,
                 CreateTime = baseline
             };
         }
@@ -146,7 +146,7 @@ public sealed record WorkflowNodeEventConfig(
             Timezone = Timezone,
             MaxRepeatCount = WorkflowEventTriggers.ParseFixedRepeatCount(TriggerInterval, MaxRepeat),
             RepeatCount = 0,
-            Status = WorkflowEventWaitStatus.WAITING,
+            Status = WorkflowEventWaitStatus.Waiting,
             CreateTime = baseline
         };
     }

@@ -22,7 +22,7 @@ public sealed partial class InstallService
     private async Task<string> SeedBaseDataAsync(InstallState state, IFreeSql fsql, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var createBy = SystemConstants.SUPER_ADMIN_USER_ID;
+        var createBy = SystemConstants.SuperAdminUserId;
 
         // 部门
         var deptIds = InstallSeedData.Depts.Select(d => d.Id).ToArray();
@@ -36,7 +36,7 @@ public sealed partial class InstallService
                 Ancestors = d.Ancestors,
                 DeptName = d.Name,
                 OrderNum = d.Order,
-                Status = SystemConstants.NORMAL,
+                Status = SystemConstants.Normal,
                 DelFlag = "0",
                 CreateDept = InstallSeedData.RootDeptId,
                 CreateBy = createBy,
@@ -59,7 +59,7 @@ public sealed partial class InstallService
                 PostCode = p.PostCode,
                 PostName = p.PostName,
                 PostSort = p.Sort,
-                Status = SystemConstants.NORMAL,
+                Status = SystemConstants.Normal,
                 Remark = p.Remark,
                 DelFlag = "0",
                 CreateDept = InstallSeedData.RootDeptId,
@@ -72,18 +72,18 @@ public sealed partial class InstallService
         }
 
         // 超级管理员角色
-        if (!await fsql.Select<SysRole>().Where(r => r.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID).AnyAsync(cancellationToken))
+        if (!await fsql.Select<SysRole>().Where(r => r.RoleId == SystemConstants.SuperAdminRoleId).AnyAsync(cancellationToken))
         {
             await fsql.Insert(new SysRole
             {
-                RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID,
+                RoleId = SystemConstants.SuperAdminRoleId,
                 RoleName = "超级管理员",
-                RoleKey = SystemConstants.SUPER_ADMIN_ROLE_KEY,
+                RoleKey = SystemConstants.SuperAdminRoleKey,
                 RoleSort = 1,
                 DataScope = "1",
                 MenuCheckStrictly = true,
                 DeptCheckStrictly = true,
-                Status = SystemConstants.NORMAL,
+                Status = SystemConstants.Normal,
                 Remark = "安装向导自动创建",
                 DelFlag = "0",
                 CreateDept = InstallSeedData.RootDeptId,
@@ -106,7 +106,7 @@ public sealed partial class InstallService
                 DataScope = r.DataScope,
                 MenuCheckStrictly = true,
                 DeptCheckStrictly = true,
-                Status = SystemConstants.NORMAL,
+                Status = SystemConstants.Normal,
                 Remark = r.Remark,
                 DelFlag = "0",
                 CreateDept = InstallSeedData.RootDeptId,
@@ -160,7 +160,7 @@ public sealed partial class InstallService
                 ConfigName = "安装完成时间",
                 ConfigKey = InstallSeedData.InstallTimeKey,
                 ConfigValue = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
-                ConfigType = SystemConstants.YES,
+                ConfigType = SystemConstants.Yes,
                 Remark = "系统安装完成后写入，用于识别数据库是否已完成安装",
                 CreateDept = InstallSeedData.RootDeptId,
                 CreateBy = createBy,
@@ -183,10 +183,10 @@ public sealed partial class InstallService
                 ClientSecret = Guid.NewGuid().ToString("N"),
                 GrantType = "password,sms,email,social",
                 DeviceType = "pc",
-                AccessPath = SysClient.ACCESS_PATH_ALL,
+                AccessPath = SysClient.AccessPathAll,
                 ActiveTimeout = 1800,
                 Timeout = 604800,
-                Status = SystemConstants.NORMAL,
+                Status = SystemConstants.Normal,
                 DelFlag = "0",
                 CreateDept = InstallSeedData.RootDeptId,
                 CreateBy = createBy,
@@ -210,13 +210,13 @@ public sealed partial class InstallService
     private async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var exists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SUPER_ADMIN_USER_ID).AnyAsync(cancellationToken);
+        var exists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SuperAdminUserId).AnyAsync(cancellationToken);
         if (!exists)
         {
             var passwordHash = BCrypt.Net.BCrypt.HashPassword(admin.Password);
             await fsql.Insert(new SysUser
             {
-                UserId = SystemConstants.SUPER_ADMIN_USER_ID,
+                UserId = SystemConstants.SuperAdminUserId,
                 DeptId = InstallSeedData.AdminDeptId,
                 UserName = admin.UserName,
                 NickName = admin.NickName,
@@ -225,37 +225,37 @@ public sealed partial class InstallService
                 PhoneNumber = string.Empty,
                 Gender = "0",
                 Password = passwordHash,
-                Status = SystemConstants.NORMAL,
+                Status = SystemConstants.Normal,
                 Remark = "安装向导创建",
                 DelFlag = "0",
                 CreateDept = InstallSeedData.AdminDeptId,
-                CreateBy = SystemConstants.SUPER_ADMIN_USER_ID,
+                CreateBy = SystemConstants.SuperAdminUserId,
                 CreateTime = now
             }).ExecuteAffrowsAsync(cancellationToken);
         }
 
         var roleAssigned = await fsql.Select<SysUserRole>()
-            .Where(ur => ur.UserId == SystemConstants.SUPER_ADMIN_USER_ID && ur.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
+            .Where(ur => ur.UserId == SystemConstants.SuperAdminUserId && ur.RoleId == SystemConstants.SuperAdminRoleId)
             .AnyAsync(cancellationToken);
         if (!roleAssigned)
         {
             await fsql.Insert(new SysUserRole
             {
-                UserId = SystemConstants.SUPER_ADMIN_USER_ID,
-                RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID
+                UserId = SystemConstants.SuperAdminUserId,
+                RoleId = SystemConstants.SuperAdminRoleId
             }).ExecuteAffrowsAsync(cancellationToken);
         }
 
         // 管理员默认岗位：用户管理列表/导出依赖该关联，缺失时岗位列为空
         var postAssigned = await fsql.Select<SysUserPost>()
-            .Where(up => up.UserId == SystemConstants.SUPER_ADMIN_USER_ID
+            .Where(up => up.UserId == SystemConstants.SuperAdminUserId
                          && up.PostId == InstallSeedData.DefaultPostId)
             .AnyAsync(cancellationToken);
         if (!postAssigned)
         {
             await fsql.Insert(new SysUserPost
             {
-                UserId = SystemConstants.SUPER_ADMIN_USER_ID,
+                UserId = SystemConstants.SuperAdminUserId,
                 PostId = InstallSeedData.DefaultPostId
             }).ExecuteAffrowsAsync(cancellationToken);
         }
@@ -278,11 +278,11 @@ public sealed partial class InstallService
                     PhoneNumber = string.Empty,
                     Gender = "0",
                     Password = BCrypt.Net.BCrypt.HashPassword(demo.Password),
-                    Status = SystemConstants.NORMAL,
+                    Status = SystemConstants.Normal,
                     Remark = "安装向导演示账号，请及时修改密码",
                     DelFlag = "0",
                     CreateDept = InstallSeedData.AdminDeptId,
-                    CreateBy = SystemConstants.SUPER_ADMIN_USER_ID,
+                    CreateBy = SystemConstants.SuperAdminUserId,
                     CreateTime = now
                 }).ExecuteAffrowsAsync(cancellationToken);
                 demoCreated++;
@@ -386,7 +386,7 @@ public sealed partial class InstallService
 
         var menuCount = await fsql.Select<SysMenu>().CountAsync(cancellationToken);
         var postCount = await fsql.Select<SysPost>().CountAsync(cancellationToken);
-        var adminExists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SUPER_ADMIN_USER_ID).AnyAsync(cancellationToken);
+        var adminExists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SuperAdminUserId).AnyAsync(cancellationToken);
         var marker = await fsql.Select<SysConfig>().Where(c => c.ConfigKey == InstallSeedData.InstallTimeKey).AnyAsync(cancellationToken);
         var redis = await ProbeRedisAsync(spec.Redis, cancellationToken);
 
@@ -400,7 +400,7 @@ public sealed partial class InstallService
             .Where(config => expectedConfigKeys.Contains(config.ConfigKey!))
             .ToListAsync(config => config.ConfigKey!, cancellationToken);
         var grantedMenuIds = await fsql.Select<SysRoleMenu>()
-            .Where(roleMenu => roleMenu.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
+            .Where(roleMenu => roleMenu.RoleId == SystemConstants.SuperAdminRoleId)
             .ToListAsync(roleMenu => roleMenu.MenuId, cancellationToken);
         var registeredModules = await fsql.Select<SysModuleSeed>()
             .ToListAsync(seed => seed.ModuleName, cancellationToken);

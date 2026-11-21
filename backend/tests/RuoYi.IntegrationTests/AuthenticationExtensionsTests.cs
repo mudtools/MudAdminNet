@@ -51,7 +51,7 @@ public class AuthenticationExtensionsTests
             => throw new NotSupportedException();
         public Task RevokeAsync(string accessToken, CancellationToken ct = default)
             => throw new NotSupportedException();
-        public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
+        public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
     }
 
     private static readonly AuthenticationScheme Scheme =
@@ -84,7 +84,7 @@ public class AuthenticationExtensionsTests
     }
 
     private static JwtSecurityToken JwtWithClient(string clientId)
-        => new(claims: [new Claim(TokenConstants.CLIENT_ID_CLAIM, clientId)]);
+        => new(claims: [new Claim(TokenConstants.ClientIdClaim, clientId)]);
 
     /// <summary>会话读取必然失败（模拟安装期 Redis:Configuration 未配置）。</summary>
     private sealed class UnavailableCacheTokenService : ITokenService
@@ -107,7 +107,7 @@ public class AuthenticationExtensionsTests
             => throw new NotSupportedException();
         public Task RevokeAsync(string accessToken, CancellationToken ct = default)
             => throw new NotSupportedException();
-        public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
+        public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
     }
 
     private static (JwtBearerOptions Options, DefaultHttpContext Http) CreatePipelineWith(ITokenService tokenService)
@@ -129,7 +129,7 @@ public class AuthenticationExtensionsTests
     private static JsonWebToken JsonWebTokenWithClient(string clientId)
     {
         var payload = System.Text.Json.JsonSerializer.Serialize(
-            new Dictionary<string, string> { [TokenConstants.CLIENT_ID_CLAIM] = clientId });
+            new Dictionary<string, string> { [TokenConstants.ClientIdClaim] = clientId });
         var encoded = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(payload));
         return new JsonWebToken($"eyJhbGciOiJIUzI1NiJ9.{encoded}.c2ln");
     }
@@ -140,8 +140,8 @@ public class AuthenticationExtensionsTests
     public void ExtractToken应Query优先于Header并去Bearer前缀()
     {
         var http = new DefaultHttpContext();
-        http.Request.QueryString = new QueryString($"?{TokenConstants.AUTHENTICATION}=query-token");
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer header-token";
+        http.Request.QueryString = new QueryString($"?{TokenConstants.Authentication}=query-token");
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer header-token";
 
         Assert.Equal("query-token", AuthenticationExtensions.ExtractToken(http.Request));
     }
@@ -150,11 +150,11 @@ public class AuthenticationExtensionsTests
     public void ExtractToken应Header次之Cookie兜底()
     {
         var http = new DefaultHttpContext();
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer header-token";
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer header-token";
         Assert.Equal("header-token", AuthenticationExtensions.ExtractToken(http.Request));
 
         var cookieOnly = new DefaultHttpContext();
-        cookieOnly.Request.Headers.Cookie = $"{TokenConstants.AUTHENTICATION}=cookie-token";
+        cookieOnly.Request.Headers.Cookie = $"{TokenConstants.Authentication}=cookie-token";
         Assert.Equal("cookie-token", AuthenticationExtensions.ExtractToken(cookieOnly.Request));
     }
 
@@ -163,7 +163,7 @@ public class AuthenticationExtensionsTests
     {
         var (options, tokens, http) = CreatePipeline();
         tokens.Sessions["cookie-token"] = User(7);
-        http.Request.Headers.Cookie = $"{TokenConstants.AUTHENTICATION}=cookie-token";
+        http.Request.Headers.Cookie = $"{TokenConstants.Authentication}=cookie-token";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
@@ -179,7 +179,7 @@ public class AuthenticationExtensionsTests
         Assert.Null(validated.Result?.Failure);
         Assert.Equal("cookie-token", tokens.LastLoadedToken);
         // LoginUser 经 Items 交接给 CurrentUserScopeMiddleware（AsyncLocal 写入不在认证事件内）
-        Assert.Equal(7, (http.Items[TokenConstants.LOGIN_USER_KEY] as LoginUser)?.UserId);
+        Assert.Equal(7, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
     }
 
     [Fact]
@@ -188,8 +188,8 @@ public class AuthenticationExtensionsTests
         var (options, tokens, http) = CreatePipeline();
         tokens.Sessions["query-token"] = User(1);
         tokens.Sessions["header-token"] = User(2);
-        http.Request.QueryString = new QueryString($"?{TokenConstants.AUTHENTICATION}=query-token");
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer header-token";
+        http.Request.QueryString = new QueryString($"?{TokenConstants.Authentication}=query-token");
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer header-token";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
@@ -203,7 +203,7 @@ public class AuthenticationExtensionsTests
 
         // 会话校验必须作用于 JWT 校验的同一凭证（Query 优先），不得错位到 Header
         Assert.Equal("query-token", tokens.LastLoadedToken);
-        Assert.Equal(1, (http.Items[TokenConstants.LOGIN_USER_KEY] as LoginUser)?.UserId);
+        Assert.Equal(1, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
     }
 
     [Theory]
@@ -214,21 +214,21 @@ public class AuthenticationExtensionsTests
     {
         var (options, _, http) = CreatePipeline();
         http.Request.Path = path;
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer stale-token";
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer stale-token";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
 
         // 安装期缓存/库未配置：残留 token 不得进入会话校验
         Assert.Null(received.Token);
-        Assert.False(http.Items.ContainsKey(TokenConstants.AUTHENTICATION));
+        Assert.False(http.Items.ContainsKey(TokenConstants.Authentication));
     }
 
     [Fact]
     public async Task 会话校验缓存不可用时应Fail而非抛异常()
     {
         var (options, http) = CreatePipelineWith(new UnavailableCacheTokenService());
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer any-token";
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer any-token";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
@@ -243,14 +243,14 @@ public class AuthenticationExtensionsTests
 
         Assert.NotNull(validated.Result?.Failure);
         Assert.Contains("会话校验", validated.Result!.Failure!.Message);
-        Assert.False(http.Items.ContainsKey(TokenConstants.LOGIN_USER_KEY));
+        Assert.False(http.Items.ContainsKey(TokenConstants.LoginUserKey));
     }
 
     [Fact]
     public async Task 会话缺失时应Fail()
     {
         var (options, _, http) = CreatePipeline();
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer revoked-token";
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer revoked-token";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
@@ -270,8 +270,8 @@ public class AuthenticationExtensionsTests
     {
         var (options, tokens, http) = CreatePipeline();
         tokens.Sessions["t1"] = User(1);
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer t1";
-        http.Request.Headers[TokenConstants.CLIENT_ID] = "other-client";
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
+        http.Request.Headers[TokenConstants.ClientId] = "other-client";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
@@ -290,20 +290,20 @@ public class AuthenticationExtensionsTests
     {
         var (options, tokens, http) = CreatePipeline();
         tokens.Sessions["t1"] = User(1);
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer t1";
-        http.Request.Headers[TokenConstants.CLIENT_ID] = "c1";
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
+        http.Request.Headers[TokenConstants.ClientId] = "c1";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
         var validated = new TokenValidatedContext(http, Scheme, options)
         {
             SecurityToken = JsonWebTokenWithClient("c1"),
-            Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(TokenConstants.CLIENT_ID_CLAIM, "c1")]))
+            Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(TokenConstants.ClientIdClaim, "c1")]))
         };
         await options.Events.OnTokenValidated(validated);
 
         Assert.Null(validated.Result?.Failure);
-        Assert.Equal(1, (http.Items[TokenConstants.LOGIN_USER_KEY] as LoginUser)?.UserId);
+        Assert.Equal(1, (http.Items[TokenConstants.LoginUserKey] as LoginUser)?.UserId);
     }
 
     [Fact]
@@ -311,15 +311,15 @@ public class AuthenticationExtensionsTests
     {
         var (options, tokens, http) = CreatePipeline();
         tokens.Sessions["t1"] = User(1);
-        http.Request.Headers[TokenConstants.AUTHENTICATION] = "Bearer t1";
-        http.Request.Headers[TokenConstants.CLIENT_ID] = "other-client";
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer t1";
+        http.Request.Headers[TokenConstants.ClientId] = "other-client";
 
         var received = new MessageReceivedContext(http, Scheme, options);
         await options.Events.OnMessageReceived(received);
         var validated = new TokenValidatedContext(http, Scheme, options)
         {
             SecurityToken = JsonWebTokenWithClient("c1"),
-            Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(TokenConstants.CLIENT_ID_CLAIM, "c1")]))
+            Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(TokenConstants.ClientIdClaim, "c1")]))
         };
         await options.Events.OnTokenValidated(validated);
 

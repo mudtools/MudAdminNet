@@ -8,19 +8,19 @@ namespace RuoYi.Domain.System;
 public class SysUser : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>用户账号最小长度（源 @Size(min=2)）</summary>
-    public const int MIN_USER_NAME_LENGTH = 2;
+    public const int MinUserNameLength = 2;
 
     /// <summary>用户账号长度上限（源 @Size(max=30)）</summary>
-    public const int MAX_USER_NAME_LENGTH = 30;
+    public const int MaxUserNameLength = 30;
 
     /// <summary>用户昵称长度上限（源 @Size(max=30)）</summary>
-    public const int MAX_NICK_NAME_LENGTH = 30;
+    public const int MaxNickNameLength = 30;
 
     /// <summary>邮箱长度上限（源 @Size(max=50)）</summary>
-    public const int MAX_EMAIL_LENGTH = 50;
+    public const int MaxEmailLength = 50;
 
     /// <summary>手机号长度上限（源 @Size(max=11) + 手机号正则）</summary>
-    public const int MAX_PHONE_LENGTH = 11;
+    public const int MaxPhoneLength = 11;
 
     /// <summary>用户ID</summary>
     public long UserId { get; set; }
@@ -53,7 +53,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     public string? Password { get; set; } = string.Empty;
 
     /// <summary>账号状态（0正常 1停用）</summary>
-    public string? Status { get; set; } = SystemConstants.NORMAL;
+    public string? Status { get; set; } = SystemConstants.Normal;
 
     /// <summary>最后登录IP</summary>
     public string? LoginIp { get; set; } = string.Empty;
@@ -65,10 +65,10 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     public string? Remark { get; set; }
 
     /// <summary>是否超级管理员用户（源 SystemConstants.SUPER_ADMIN_USER_ID 判定）</summary>
-    public bool IsSuperAdmin => UserId == SystemConstants.SUPER_ADMIN_USER_ID;
+    public bool IsSuperAdmin => UserId == SystemConstants.SuperAdminUserId;
 
     /// <summary>是否停用</summary>
-    public bool IsDisabled => Status == SystemConstants.DISABLE;
+    public bool IsDisabled => Status == SystemConstants.Disable;
 
     /// <summary>
     /// 新增用户（对应源 insertUser 的实体装配；密码已由用例哈希）。
@@ -93,7 +93,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
             Gender = gender ?? "0",
             Avatar = avatar,
             Password = passwordHash,
-            Status = status ?? SystemConstants.NORMAL,
+            Status = status ?? SystemConstants.Normal,
             Remark = remark
         };
     }
@@ -196,7 +196,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         {
             return;
         }
-        if (status != SystemConstants.NORMAL && status != SystemConstants.DISABLE)
+        if (status != SystemConstants.Normal && status != SystemConstants.Disable)
         {
             throw new DomainException("状态值非法");
         }
@@ -206,13 +206,13 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     /// <summary>停用账号（幂等）</summary>
     public void Disable()
     {
-        Status = SystemConstants.DISABLE;
+        Status = SystemConstants.Disable;
     }
 
     /// <summary>启用账号（幂等）</summary>
     public void Enable()
     {
-        Status = SystemConstants.NORMAL;
+        Status = SystemConstants.Normal;
     }
 
     /// <summary>记录登录信息（对应源 updateLoginInfo：IP + 时间）</summary>
@@ -232,9 +232,9 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         {
             throw new DomainException("用户账号不能为空");
         }
-        if (userName.Length is < MIN_USER_NAME_LENGTH or > MAX_USER_NAME_LENGTH)
+        if (userName.Length is < MinUserNameLength or > MaxUserNameLength)
         {
-            throw new DomainException($"用户账号长度必须在 {MIN_USER_NAME_LENGTH} 到 {MAX_USER_NAME_LENGTH} 个字符之间");
+            throw new DomainException($"用户账号长度必须在 {MinUserNameLength} 到 {MaxUserNameLength} 个字符之间");
         }
     }
 
@@ -248,21 +248,21 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         {
             throw new DomainException("用户昵称不能为空");
         }
-        if (nickName.Length > MAX_NICK_NAME_LENGTH)
+        if (nickName.Length > MaxNickNameLength)
         {
-            throw new DomainException($"用户昵称长度不能超过 {MAX_NICK_NAME_LENGTH} 个字符");
+            throw new DomainException($"用户昵称长度不能超过 {MaxNickNameLength} 个字符");
         }
     }
 
     private static void ValidateContact(string? email, string? phoneNumber)
     {
-        if (email is { Length: > MAX_EMAIL_LENGTH })
+        if (email is { Length: > MaxEmailLength })
         {
-            throw new DomainException($"邮箱长度不能超过 {MAX_EMAIL_LENGTH} 个字符");
+            throw new DomainException($"邮箱长度不能超过 {MaxEmailLength} 个字符");
         }
-        if (phoneNumber is { Length: > MAX_PHONE_LENGTH })
+        if (phoneNumber is { Length: > MaxPhoneLength })
         {
-            throw new DomainException($"手机号长度不能超过 {MAX_PHONE_LENGTH} 个字符");
+            throw new DomainException($"手机号长度不能超过 {MaxPhoneLength} 个字符");
         }
     }
 }

@@ -27,7 +27,7 @@ public class FlowDefinitionVo
     public string? Category { get; set; }
 
     /// <summary>流程分类名称（翻译回填）</summary>
-    [Translation(Domain.WorkflowConstants.CATEGORY_ID_TO_NAME, Mapper = nameof(Category))]
+    [Translation(Domain.WorkflowConstants.CategoryIdToName, Mapper = nameof(Category))]
     public string? CategoryName { get; set; }
 
     /// <summary>流程版本</summary>

@@ -37,9 +37,9 @@ public class SysConfigCommandHandlerTests
         }), CancellationToken.None);
 
         await repository.Received(1).AddAsync(Arg.Is<SysConfig>(e =>
-            e.ConfigKey == "k" && e.ConfigValue == "v" && e.ConfigName == "参数K" && e.ConfigType == SystemConstants.NO),
+            e.ConfigKey == "k" && e.ConfigValue == "v" && e.ConfigName == "参数K" && e.ConfigType == SystemConstants.No),
             Arg.Any<CancellationToken>());
-        await cache.Received(1).SetAsync(Arg.Is<string>(key => key == CacheConstants.SYS_CONFIG_KEY + "k"),
+        await cache.Received(1).SetAsync(Arg.Is<string>(key => key == CacheConstants.SysConfigKey + "k"),
             "v", Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
@@ -101,8 +101,8 @@ public class SysConfigCommandHandlerTests
 
         Assert.Equal("new", entity.ConfigKey);
         Assert.Equal("v2", entity.ConfigValue);
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_CONFIG_KEY + "old", Arg.Any<CancellationToken>());
-        await cache.Received(1).SetAsync(CacheConstants.SYS_CONFIG_KEY + "new", "v2",
+        await cache.Received(1).RemoveAsync(CacheConstants.SysConfigKey + "old", Arg.Any<CancellationToken>());
+        await cache.Received(1).SetAsync(CacheConstants.SysConfigKey + "new", "v2",
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
@@ -134,7 +134,7 @@ public class SysConfigCommandHandlerTests
                 CancellationToken.None));
 
         Assert.Equal("操作失败", ex.Message);
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_CONFIG_KEY + "k", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysConfigKey + "k", Arg.Any<CancellationToken>());
         await cache.DidNotReceive().SetAsync(Arg.Any<string>(), Arg.Any<object?>(), Arg.Any<TimeSpan?>(),
             Arg.Any<CancellationToken>());
     }
@@ -150,7 +150,7 @@ public class SysConfigCommandHandlerTests
             ConfigId = 1,
             ConfigKey = "sys.register",
             ConfigValue = "false",
-            ConfigType = SystemConstants.YES
+            ConfigType = SystemConstants.Yes
         });
         var cache = Substitute.For<ICacheStore>();
 
@@ -174,8 +174,8 @@ public class SysConfigCommandHandlerTests
         var handler = new DeleteSysConfigCommandHandler(repository, cache);
         await handler.Handle(new DeleteSysConfigCommand([1, 2]), CancellationToken.None);
 
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_CONFIG_KEY + "k1", Arg.Any<CancellationToken>());
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_CONFIG_KEY + "k2", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysConfigKey + "k1", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysConfigKey + "k2", Arg.Any<CancellationToken>());
         await repository.Received(1).DeleteAsync(Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 2),
             Arg.Any<CancellationToken>());
     }
@@ -190,7 +190,7 @@ public class SysConfigCommandHandlerTests
 
         await handler.Handle(new RefreshConfigCacheCommand(), CancellationToken.None);
 
-        await cache.Received(1).RemoveByPatternAsync(CacheConstants.SYS_CONFIG_KEY + "*", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveByPatternAsync(CacheConstants.SysConfigKey + "*", Arg.Any<CancellationToken>());
     }
 }
 
@@ -200,7 +200,7 @@ public class SysConfigDomainTests
     [Fact]
     public void 创建时键名超长应违例()
     {
-        var tooLong = new string('k', SysConfig.MAX_CONFIG_KEY_LENGTH + 1);
+        var tooLong = new string('k', SysConfig.MaxConfigKeyLength + 1);
 
         Assert.Throws<DomainException>(() => SysConfig.Create("n", tooLong, "v", null, null));
     }
@@ -209,7 +209,7 @@ public class SysConfigDomainTests
     public void 更新时键值超长应违例()
     {
         var entity = SysConfig.Create("n", "k", "v", null, null);
-        var tooLong = new string('v', SysConfig.MAX_CONFIG_VALUE_LENGTH + 1);
+        var tooLong = new string('v', SysConfig.MaxConfigValueLength + 1);
 
         Assert.Throws<DomainException>(() => entity.UpdateDetails("n", "k", tooLong, null, null));
     }
@@ -220,7 +220,7 @@ public class SysConfigDomainTests
         var entity = SysConfig.Create("参数", "k", "1", null, "备注");
 
         Assert.False(entity.IsBuiltIn);
-        Assert.Equal(SystemConstants.NO, entity.ConfigType);
+        Assert.Equal(SystemConstants.No, entity.ConfigType);
 
         // 局部更新：null 字段不生效（对应源 MP NOT_NULL 策略）
         entity.UpdateDetails(null, null, "2", null, null);
@@ -234,8 +234,8 @@ public class SysConfigDomainTests
     [Fact]
     public void 内置判定仅当配置类型为Y()
     {
-        Assert.True(SysConfig.Create("n", "k", "v", SystemConstants.YES, null).IsBuiltIn);
-        Assert.False(SysConfig.Create("n", "k", "v", SystemConstants.NO, null).IsBuiltIn);
+        Assert.True(SysConfig.Create("n", "k", "v", SystemConstants.Yes, null).IsBuiltIn);
+        Assert.False(SysConfig.Create("n", "k", "v", SystemConstants.No, null).IsBuiltIn);
         Assert.False(SysConfig.Create("n", "k", "v", "0", null).IsBuiltIn);
     }
 }

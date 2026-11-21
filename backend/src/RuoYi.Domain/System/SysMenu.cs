@@ -8,22 +8,22 @@ namespace RuoYi.Domain.System;
 public class SysMenu : AuditableEntity, IAggregateRoot
 {
     /// <summary>菜单名称长度上限（源 @Size(max=50)）</summary>
-    public const int MAX_MENU_NAME_LENGTH = 50;
+    public const int MaxMenuNameLength = 50;
 
     /// <summary>路由地址长度上限（源 @Size(max=200)）</summary>
-    public const int MAX_PATH_LENGTH = 200;
+    public const int MaxPathLength = 200;
 
     /// <summary>组件路径长度上限（源 @Size(max=200)）</summary>
-    public const int MAX_COMPONENT_LENGTH = 200;
+    public const int MaxComponentLength = 200;
 
     /// <summary>权限标识长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_PERMS_LENGTH = 100;
+    public const int MaxPermsLength = 100;
 
     /// <summary>激活菜单路径长度上限（源 @Size(max=255)）</summary>
-    public const int MAX_ACTIVE_MENU_LENGTH = 255;
+    public const int MaxActiveMenuLength = 255;
 
     /// <summary>扩展字段长度上限（源 @Size(max=2000)）</summary>
-    public const int MAX_EXT_LENGTH = 2000;
+    public const int MaxExtLength = 2000;
 
     private readonly List<SysMenu> _children = [];
 
@@ -49,10 +49,10 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     public string? QueryParam { get; set; }
 
     /// <summary>是否为外链（Y是 N否）</summary>
-    public string? IsFrame { get; set; } = SystemConstants.NO;
+    public string? IsFrame { get; set; } = SystemConstants.No;
 
     /// <summary>是否缓存（Y缓存 N不缓存）</summary>
-    public string? IsCache { get; set; } = SystemConstants.YES;
+    public string? IsCache { get; set; } = SystemConstants.Yes;
 
     /// <summary>菜单类型（M目录 C菜单 F按钮）</summary>
     public string? MenuType { get; set; } = string.Empty;
@@ -61,7 +61,7 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     public string? Visible { get; set; } = "0";
 
     /// <summary>菜单状态（0正常 1停用）</summary>
-    public string? Status { get; set; } = SystemConstants.NORMAL;
+    public string? Status { get; set; } = SystemConstants.Normal;
 
     /// <summary>权限标识</summary>
     public string? Perms { get; set; }
@@ -82,15 +82,15 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     public IReadOnlyList<SysMenu> Children => _children;
 
     /// <summary>是否为菜单内部跳转（一级菜单且非外链）</summary>
-    public bool IsMenuFrame => ParentId == SystemConstants.TOP_PARENT_ID
-                               && MenuType == SystemConstants.TYPE_MENU
-                               && IsFrame == SystemConstants.NO;
+    public bool IsMenuFrame => ParentId == SystemConstants.TopParentId
+                               && MenuType == SystemConstants.TypeMenu
+                               && IsFrame == SystemConstants.No;
 
     /// <summary>是否为内链组件（非外链且地址为 http(s)）</summary>
-    public bool IsInnerLink => IsFrame == SystemConstants.NO && IsHttp(Path);
+    public bool IsInnerLink => IsFrame == SystemConstants.No && IsHttp(Path);
 
     /// <summary>是否为 ParentView 组件（非一级目录）</summary>
-    public bool IsParentView => ParentId != SystemConstants.TOP_PARENT_ID && MenuType == SystemConstants.TYPE_DIR;
+    public bool IsParentView => ParentId != SystemConstants.TopParentId && MenuType == SystemConstants.TypeDir;
 
     /// <summary>路由名称（源 getRouteName：path 首字母大写，菜单内部跳转时为空）</summary>
     public string RouteName => IsMenuFrame ? string.Empty : Capitalize(Path);
@@ -101,13 +101,13 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         get
         {
             var routerPath = Path;
-            if (ParentId != SystemConstants.TOP_PARENT_ID && IsInnerLink)
+            if (ParentId != SystemConstants.TopParentId && IsInnerLink)
             {
                 routerPath = InnerLinkReplaceEach(routerPath);
             }
-            if (ParentId == SystemConstants.TOP_PARENT_ID
-                && MenuType == SystemConstants.TYPE_DIR
-                && IsFrame == SystemConstants.NO)
+            if (ParentId == SystemConstants.TopParentId
+                && MenuType == SystemConstants.TypeDir
+                && IsFrame == SystemConstants.No)
             {
                 return "/" + Path;
             }
@@ -129,16 +129,16 @@ public class SysMenu : AuditableEntity, IAggregateRoot
                 return Component;
             }
             if (string.IsNullOrEmpty(Component)
-                && ParentId != SystemConstants.TOP_PARENT_ID
+                && ParentId != SystemConstants.TopParentId
                 && IsInnerLink)
             {
-                return SystemConstants.INNER_LINK;
+                return SystemConstants.InnerLink;
             }
             if (string.IsNullOrEmpty(Component) && IsParentView)
             {
-                return SystemConstants.PARENT_VIEW;
+                return SystemConstants.ParentView;
             }
-            return SystemConstants.LAYOUT;
+            return SystemConstants.Layout;
         }
     }
 
@@ -167,9 +167,9 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         string? component, string? queryParam, string? isFrame, string? isCache, string? visible, string? status,
         string? perms, string? icon, string? activeMenu, string? ext, string? remark)
     {
-        if (menuName is { Length: > MAX_MENU_NAME_LENGTH })
+        if (menuName is { Length: > MaxMenuNameLength })
         {
-            throw new DomainException($"菜单名称长度不能超过 {MAX_MENU_NAME_LENGTH} 个字符");
+            throw new DomainException($"菜单名称长度不能超过 {MaxMenuNameLength} 个字符");
         }
         if (parentId.HasValue)
         {
@@ -215,9 +215,9 @@ public class SysMenu : AuditableEntity, IAggregateRoot
             {
                 throw new DomainException("菜单名称不能为空");
             }
-            if (menuName.Length > MAX_MENU_NAME_LENGTH)
+            if (menuName.Length > MaxMenuNameLength)
             {
-                throw new DomainException($"菜单名称长度不能超过 {MAX_MENU_NAME_LENGTH} 个字符");
+                throw new DomainException($"菜单名称长度不能超过 {MaxMenuNameLength} 个字符");
             }
             MenuName = menuName;
         }
@@ -229,25 +229,25 @@ public class SysMenu : AuditableEntity, IAggregateRoot
             }
             MenuType = menuType;
         }
-        if (path is { Length: > MAX_PATH_LENGTH })
+        if (path is { Length: > MaxPathLength })
         {
-            throw new DomainException($"路由地址长度不能超过 {MAX_PATH_LENGTH} 个字符");
+            throw new DomainException($"路由地址长度不能超过 {MaxPathLength} 个字符");
         }
-        if (component is { Length: > MAX_COMPONENT_LENGTH })
+        if (component is { Length: > MaxComponentLength })
         {
-            throw new DomainException($"组件路径长度不能超过 {MAX_COMPONENT_LENGTH} 个字符");
+            throw new DomainException($"组件路径长度不能超过 {MaxComponentLength} 个字符");
         }
-        if (perms is { Length: > MAX_PERMS_LENGTH })
+        if (perms is { Length: > MaxPermsLength })
         {
-            throw new DomainException($"权限标识长度不能超过 {MAX_PERMS_LENGTH} 个字符");
+            throw new DomainException($"权限标识长度不能超过 {MaxPermsLength} 个字符");
         }
-        if (activeMenu is { Length: > MAX_ACTIVE_MENU_LENGTH })
+        if (activeMenu is { Length: > MaxActiveMenuLength })
         {
-            throw new DomainException($"激活菜单路径长度不能超过 {MAX_ACTIVE_MENU_LENGTH} 个字符");
+            throw new DomainException($"激活菜单路径长度不能超过 {MaxActiveMenuLength} 个字符");
         }
-        if (ext is { Length: > MAX_EXT_LENGTH })
+        if (ext is { Length: > MaxExtLength })
         {
-            throw new DomainException($"扩展字段长度不能超过 {MAX_EXT_LENGTH} 个字符");
+            throw new DomainException($"扩展字段长度不能超过 {MaxExtLength} 个字符");
         }
 
         if (path is not null)

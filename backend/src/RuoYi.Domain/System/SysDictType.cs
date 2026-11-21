@@ -12,10 +12,10 @@ namespace RuoYi.Domain.System;
 public partial class SysDictType : AuditableEntity, IAggregateRoot
 {
     /// <summary>字典名称长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_DICT_NAME_LENGTH = 100;
+    public const int MaxDictNameLength = 100;
 
     /// <summary>字典类型长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_DICT_TYPE_LENGTH = 100;
+    public const int MaxDictTypeLength = 100;
 
     /// <summary>字典主键</summary>
     public long DictId { get; set; }
@@ -51,9 +51,9 @@ public partial class SysDictType : AuditableEntity, IAggregateRoot
     /// <summary>字典类型格式校验（供仓储层唯一性校验与用例防御调用）</summary>
     public static void ValidateTypeShape(string? dictType)
     {
-        if (dictType is { Length: > MAX_DICT_TYPE_LENGTH })
+        if (dictType is { Length: > MaxDictTypeLength })
         {
-            throw new DomainException($"字典类型长度不能超过 {MAX_DICT_TYPE_LENGTH} 个字符");
+            throw new DomainException($"字典类型长度不能超过 {MaxDictTypeLength} 个字符");
         }
         if (dictType is not null && !DictTypeShapeRegex().IsMatch(dictType))
         {
@@ -63,13 +63,13 @@ public partial class SysDictType : AuditableEntity, IAggregateRoot
 
     private void Apply(string? dictName, string? dictType, string? remark)
     {
-        if (dictName is { Length: > MAX_DICT_NAME_LENGTH })
+        if (dictName is { Length: > MaxDictNameLength })
         {
-            throw new DomainException($"字典名称不能超过 {MAX_DICT_NAME_LENGTH} 个字符");
+            throw new DomainException($"字典名称不能超过 {MaxDictNameLength} 个字符");
         }
-        if (dictType is { Length: > MAX_DICT_TYPE_LENGTH })
+        if (dictType is { Length: > MaxDictTypeLength })
         {
-            throw new DomainException($"字典类型长度不能超过 {MAX_DICT_TYPE_LENGTH} 个字符");
+            throw new DomainException($"字典类型长度不能超过 {MaxDictTypeLength} 个字符");
         }
         if (dictType is not null && !DictTypeShapeRegex().IsMatch(dictType))
         {

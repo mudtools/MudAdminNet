@@ -23,7 +23,7 @@ public sealed class ClientPolicyReader(IFreeSql fsql, ICacheStore cache) : IClie
             return null;
         }
 
-        var cacheKey = CacheConstants.SYS_CLIENT_KEY + clientId;
+        var cacheKey = CacheConstants.SysClientKey + clientId;
         var cached = await cache.GetAsync<ClientPolicy>(cacheKey, ct);
         if (cached is not null)
         {

@@ -74,7 +74,7 @@ internal static class OnlineUserReader
     public static async Task<List<(string Token, LoginUser Session)>> LoadAsync(ICacheAdmin cacheAdmin,
         ITokenService tokenService, CancellationToken ct)
     {
-        var keys = await cacheAdmin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", ct: ct);
+        var keys = await cacheAdmin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", ct: ct);
         if (keys.Count == 0)
         {
             return [];
@@ -88,8 +88,8 @@ internal static class OnlineUserReader
             new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = ct },
             async (key, token) =>
             {
-                var accessToken = key.StartsWith(TokenConstants.LOGIN_TOKEN_PREFIX, StringComparison.Ordinal)
-                    ? key[TokenConstants.LOGIN_TOKEN_PREFIX.Length..]
+                var accessToken = key.StartsWith(TokenConstants.LoginTokenPrefix, StringComparison.Ordinal)
+                    ? key[TokenConstants.LoginTokenPrefix.Length..]
                     : key;
                 var session = await tokenService.LoadSessionAsync(accessToken, token);
                 if (session is not null)
@@ -98,8 +98,8 @@ internal static class OnlineUserReader
                 }
             });
         return keys
-            .Select(key => key.StartsWith(TokenConstants.LOGIN_TOKEN_PREFIX, StringComparison.Ordinal)
-                ? key[TokenConstants.LOGIN_TOKEN_PREFIX.Length..]
+            .Select(key => key.StartsWith(TokenConstants.LoginTokenPrefix, StringComparison.Ordinal)
+                ? key[TokenConstants.LoginTokenPrefix.Length..]
                 : key)
             .Where(token => sessions.ContainsKey(token))
             .Select(token => (token, sessions[token]))

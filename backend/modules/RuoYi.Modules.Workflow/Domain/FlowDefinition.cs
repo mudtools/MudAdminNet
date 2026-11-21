@@ -18,13 +18,13 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
     public string FlowName { get; set; } = string.Empty;
 
     /// <summary>设计器模型（当前仅 MIMIC；经典画布已移除，见 WorkflowConstants.DESIGNER_MODEL_MIMIC）</summary>
-    public string ModelValue { get; set; } = WorkflowConstants.DESIGNER_MODEL_MIMIC;
+    public string ModelValue { get; set; } = WorkflowConstants.DesignerModelMimic;
 
     /// <summary>流程类别（存流程分类 id 字符串）</summary>
     public string? Category { get; set; }
 
     /// <summary>流程版本（按 flowCode 递增的整数字符串）</summary>
-    public string Version { get; set; } = WorkflowConstants.INITIAL_VERSION;
+    public string Version { get; set; } = WorkflowConstants.InitialVersion;
 
     /// <summary>是否发布（0未发布 1已发布 9已失效）</summary>
     public int IsPublish { get; set; }
@@ -36,7 +36,7 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
     public string? FormPath { get; set; }
 
     /// <summary>流程激活状态（0挂起 1激活）</summary>
-    public int ActivityStatus { get; set; } = WorkflowActivityStatus.ACTIVE;
+    public int ActivityStatus { get; set; } = WorkflowActivityStatus.Active;
 
     /// <summary>监听器类型</summary>
     public string? ListenerType { get; set; }

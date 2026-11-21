@@ -12,15 +12,15 @@ public class DomainModelTests
     [Fact]
     public void 停用启用应幂等()
     {
-        var user = new SysUser { Status = SystemConstants.NORMAL };
+        var user = new SysUser { Status = SystemConstants.Normal };
 
         user.Disable();
         user.Disable();
-        Assert.Equal(SystemConstants.DISABLE, user.Status);
+        Assert.Equal(SystemConstants.Disable, user.Status);
 
         user.Enable();
         user.Enable();
-        Assert.Equal(SystemConstants.NORMAL, user.Status);
+        Assert.Equal(SystemConstants.Normal, user.Status);
     }
 
     [Fact]

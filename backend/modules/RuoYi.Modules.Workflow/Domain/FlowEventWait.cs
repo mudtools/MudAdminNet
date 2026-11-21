@@ -4,75 +4,75 @@ namespace RuoYi.Modules.Workflow.Domain;
 public static class WorkflowEventType
 {
     /// <summary>消息启动事件</summary>
-    public const string MESSAGE_START = "MESSAGE_START";
+    public const string MessageStart = "MESSAGE_START";
 
     /// <summary>定时启动事件</summary>
-    public const string TIMER_START = "TIMER_START";
+    public const string TimerStart = "TIMER_START";
 
     /// <summary>定时捕获（实例等待到点自动流转）</summary>
-    public const string TIMER_CATCH = "TIMER_CATCH";
+    public const string TimerCatch = "TIMER_CATCH";
 
     /// <summary>消息捕获（实例等待消息唤醒）</summary>
-    public const string MESSAGE_CATCH = "MESSAGE_CATCH";
+    public const string MessageCatch = "MESSAGE_CATCH";
 
     /// <summary>消息抛出</summary>
-    public const string MESSAGE_THROW = "MESSAGE_THROW";
+    public const string MessageThrow = "MESSAGE_THROW";
 
     /// <summary>定时边界</summary>
-    public const string TIMER_BOUNDARY = "TIMER_BOUNDARY";
+    public const string TimerBoundary = "TIMER_BOUNDARY";
 
     /// <summary>
     /// 任务超时（超时自动审批）：挂接到待办任务，到点后由系统以 AUTO_PASS 自动通过并沿 PASS 跳转继续流转。
     /// 源端由应用侧 create 监听器 + 外部调度实现，本端以等待行统一承载（节点 ext 配置 timeout）。
     /// </summary>
-    public const string TIMER_TASK = "TIMER_TASK";
+    public const string TimerTask = "TIMER_TASK";
 
     /// <summary>消息边界</summary>
-    public const string MESSAGE_BOUNDARY = "MESSAGE_BOUNDARY";
+    public const string MessageBoundary = "MESSAGE_BOUNDARY";
 
     /// <summary>错误捕获</summary>
-    public const string ERROR_CATCH = "ERROR_CATCH";
+    public const string ErrorCatch = "ERROR_CATCH";
 
     /// <summary>错误边界</summary>
-    public const string ERROR_BOUNDARY = "ERROR_BOUNDARY";
+    public const string ErrorBoundary = "ERROR_BOUNDARY";
 
     /// <summary>终止结束</summary>
-    public const string TERMINATE_END = "TERMINATE_END";
+    public const string TerminateEnd = "TERMINATE_END";
 
     /// <summary>消息结束</summary>
-    public const string MESSAGE_END = "MESSAGE_END";
+    public const string MessageEnd = "MESSAGE_END";
 }
 
 /// <summary>等待状态（flow_event_wait.status）</summary>
 public static class WorkflowEventWaitStatus
 {
     /// <summary>等待中</summary>
-    public const string WAITING = "WAITING";
+    public const string Waiting = "WAITING";
 
     /// <summary>执行中（已被抢占）</summary>
-    public const string RUNNING = "RUNNING";
+    public const string Running = "RUNNING";
 
     /// <summary>已取消</summary>
-    public const string CANCELLED = "CANCELLED";
+    public const string Cancelled = "CANCELLED";
 
     /// <summary>待重试</summary>
-    public const string RETRY = "RETRY";
+    public const string Retry = "RETRY";
 
     /// <summary>已终结（失败或完成）</summary>
-    public const string DEAD = "DEAD";
+    public const string Dead = "DEAD";
 }
 
 /// <summary>触发策略类型（flow_event_wait.trigger_type）</summary>
 public static class WorkflowEventTriggerType
 {
     /// <summary>相对时长（如 PT5M / P1D）</summary>
-    public const string AFTER = "AFTER";
+    public const string After = "AFTER";
 
     /// <summary>固定间隔重复（如 R3/PT10M，次数取 max_repeat_count）</summary>
-    public const string FIXED = "FIXED";
+    public const string Fixed = "FIXED";
 
     /// <summary>绝对时间点（yyyy-MM-dd HH:mm:ss）</summary>
-    public const string POINT_IN_TIME = "POINT_IN_TIME";
+    public const string PointInTime = "POINT_IN_TIME";
 }
 
 /// <summary>
@@ -95,7 +95,7 @@ public class FlowEventWait : EntityBase
     public string? NodeCode { get; set; }
 
     /// <summary>事件类型</summary>
-    public string EventType { get; set; } = WorkflowEventType.TIMER_CATCH;
+    public string EventType { get; set; } = WorkflowEventType.TimerCatch;
 
     /// <summary>事件名称（消息事件使用）</summary>
     public string? EventName { get; set; }
@@ -122,7 +122,7 @@ public class FlowEventWait : EntityBase
     public int? MaxRepeatCount { get; set; }
 
     /// <summary>等待状态</summary>
-    public string Status { get; set; } = WorkflowEventWaitStatus.WAITING;
+    public string Status { get; set; } = WorkflowEventWaitStatus.Waiting;
 
     /// <summary>已重试次数</summary>
     public int? RetryCount { get; set; }

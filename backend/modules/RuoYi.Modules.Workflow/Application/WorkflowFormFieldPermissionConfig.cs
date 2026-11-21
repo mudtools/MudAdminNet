@@ -11,22 +11,22 @@ namespace RuoYi.Modules.Workflow.Application;
 public static class WorkflowFormFieldPermissionConfig
 {
     /// <summary>字段权限在 node.ext 中的编码</summary>
-    public const string EXT_CODE = "FormFieldPermissionEnum";
+    public const string ExtCode = "FormFieldPermissionEnum";
 
     /// <summary>隐藏</summary>
-    public const string HIDDEN = "hidden";
+    public const string Hidden = "hidden";
 
     /// <summary>只读</summary>
-    public const string READONLY = "readonly";
+    public const string Readonly = "readonly";
 
     /// <summary>可编辑</summary>
-    public const string EDITABLE = "editable";
+    public const string Editable = "editable";
 
     /// <summary>解析节点字段权限</summary>
     public static IReadOnlyDictionary<string, string> Parse(FlowNode? node)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var raw = WorkflowNodeEventConfig.ReadExt(node?.Ext).GetValueOrDefault(EXT_CODE);
+        var raw = WorkflowNodeEventConfig.ReadExt(node?.Ext).GetValueOrDefault(ExtCode);
         if (string.IsNullOrWhiteSpace(raw))
         {
             return result;
@@ -58,8 +58,8 @@ public static class WorkflowFormFieldPermissionConfig
     private static string Normalize(string? value)
         => value?.Trim().ToLowerInvariant() switch
         {
-            HIDDEN => HIDDEN,
-            READONLY => READONLY,
-            _ => EDITABLE
+            Hidden => Hidden,
+            Readonly => Readonly,
+            _ => Editable
         };
 }

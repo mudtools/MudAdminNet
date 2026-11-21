@@ -268,6 +268,12 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
   - 查询区间统一半开 `[beginTime, endTime)`，用 `QueryDateRange` 解析，纯日期上界自动 +1 天。
 
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
+- 标识符命名：常量（`const` / `static readonly`）与枚举成员一律 PascalCase（`MaxUserNameLength`、`TranslationType.DictLabel`、
+  `WorkflowConstants.ExtButtonPermission`），禁止 Java 源端的 SCREAMING_SNAKE（`MAX_USER_NAME_LENGTH`）；`docs/` 下历史计划文档里
+  出现的 SCREAMING 写法按此规则换算即可，不再回改。编译期 CA1707 只覆盖"含下划线"的名字，全大写的单词型标识符由
+  `ArchTests.IdentifierNamingArchitectureTests` 扫描源码兜底；`tests/` 下的中文 BDD 测试方法名不受 CA1707 约束
+  （`backend/.editorconfig` 的 `[tests/**/*.cs]` 段已关闭该规则）。导入 Java 源端常量时**只改符号名，`const` 的值（缓存键、
+  数据库状态值、字典类型）必须保持原样**。
 - 包版本只写在 `Directory.Packages.props`（CPM）；csproj 用无版本 `<PackageReference>`。
 - 配置治理（`../docs/config-governance-remediation-plan.md`，v2.0 已落地）：
   - 配置读取只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或启动期一次性 `GetSection(...).Get<T>()`；

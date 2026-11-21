@@ -28,12 +28,12 @@ public sealed class LoginUserBuilder(
 
         // 仅启用角色参与授权（停用即收权；del_flag 由全局过滤器负责）
         var roles = await fsql.Select<SysRole>()
-            .Where(r => r.Status == SystemConstants.NORMAL)
+            .Where(r => r.Status == SystemConstants.Normal)
             .Where(r => fsql.Select<SysUserRole>().Where(ur => ur.UserId == user.UserId && ur.RoleId == r.RoleId).Any())
             .ToListAsync(ct);
 
-        var isAdmin = user.UserId == SystemConstants.SUPER_ADMIN_USER_ID
-                      || roles.Any(r => r.RoleKey == SystemConstants.SUPER_ADMIN_ROLE_KEY);
+        var isAdmin = user.UserId == SystemConstants.SuperAdminUserId
+                      || roles.Any(r => r.RoleKey == SystemConstants.SuperAdminRoleKey);
 
         var roleIds = roles.Select(r => r.RoleId).ToList();
         var menuPerms = new HashSet<string>();
@@ -41,7 +41,7 @@ public sealed class LoginUserBuilder(
         var permRoleMap = new Dictionary<string, List<long>>();
         if (isAdmin)
         {
-            menuPerms.Add(RuoYi.SharedKernel.Security.PermissionConstants.ALL_PERMISSION);
+            menuPerms.Add(RuoYi.SharedKernel.Security.PermissionConstants.AllPermission);
         }
         else if (roleIds.Count > 0)
         {
@@ -49,7 +49,7 @@ public sealed class LoginUserBuilder(
             var rows = await fsql.Select<SysRoleMenu, SysMenu>()
                 .Where((rm, m) => rm.MenuId == m.MenuId
                                   && roleIds.Contains(rm.RoleId)
-                                  && m.Status == SystemConstants.NORMAL
+                                  && m.Status == SystemConstants.Normal
                                   && m.Perms != null && m.Perms != "")
                 .ToListAsync((rm, m) => new { rm.RoleId, m.Perms }, ct);
             foreach (var row in rows)
@@ -71,7 +71,7 @@ public sealed class LoginUserBuilder(
             .ToListAsync(ct);
 
         var roleKeySet = isAdmin
-            ? [SystemConstants.SUPER_ADMIN_ROLE_KEY]
+            ? [SystemConstants.SuperAdminRoleKey]
             : roles.Select(r => r.RoleKey).ToHashSet();
 
         // 请求来源上下文（对应源 LoginHelper.fillRequestContext）：IP、归属地、浏览器、操作系统

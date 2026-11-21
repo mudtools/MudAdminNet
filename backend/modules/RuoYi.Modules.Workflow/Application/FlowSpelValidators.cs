@@ -12,23 +12,23 @@ public sealed class FlowSpelBoValidator : AbstractValidator<FlowSpelBo>
     {
         RuleFor(x => x.ViewSpel)
             .NotEmpty().WithMessage("预览spel值不能为空")
-            .MaximumLength(FlowSpel.MAX_TEXT_LENGTH)
-            .WithMessage($"预览spel值长度不能超过 {FlowSpel.MAX_TEXT_LENGTH} 个字符");
+            .MaximumLength(FlowSpel.MaxTextLength)
+            .WithMessage($"预览spel值长度不能超过 {FlowSpel.MaxTextLength} 个字符");
         RuleFor(x => x.Status)
             .NotEmpty().WithMessage("状态（0正常 1停用）不能为空")
             .MaximumLength(1).WithMessage("状态长度不能超过 1 个字符");
         RuleFor(x => x.ComponentName)
-            .MaximumLength(FlowSpel.MAX_TEXT_LENGTH)
-            .WithMessage($"组件名称长度不能超过 {FlowSpel.MAX_TEXT_LENGTH} 个字符");
+            .MaximumLength(FlowSpel.MaxTextLength)
+            .WithMessage($"组件名称长度不能超过 {FlowSpel.MaxTextLength} 个字符");
         RuleFor(x => x.MethodName)
-            .MaximumLength(FlowSpel.MAX_TEXT_LENGTH)
-            .WithMessage($"方法名长度不能超过 {FlowSpel.MAX_TEXT_LENGTH} 个字符");
+            .MaximumLength(FlowSpel.MaxTextLength)
+            .WithMessage($"方法名长度不能超过 {FlowSpel.MaxTextLength} 个字符");
         RuleFor(x => x.MethodParams)
-            .MaximumLength(FlowSpel.MAX_TEXT_LENGTH)
-            .WithMessage($"参数长度不能超过 {FlowSpel.MAX_TEXT_LENGTH} 个字符");
+            .MaximumLength(FlowSpel.MaxTextLength)
+            .WithMessage($"参数长度不能超过 {FlowSpel.MaxTextLength} 个字符");
         RuleFor(x => x.Remark)
-            .MaximumLength(FlowSpel.MAX_TEXT_LENGTH)
-            .WithMessage($"备注长度不能超过 {FlowSpel.MAX_TEXT_LENGTH} 个字符");
+            .MaximumLength(FlowSpel.MaxTextLength)
+            .WithMessage($"备注长度不能超过 {FlowSpel.MaxTextLength} 个字符");
     }
 }
 

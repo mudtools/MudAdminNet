@@ -4,56 +4,56 @@ namespace RuoYi.SharedKernel.Constants;
 public static class SystemConstants
 {
     /// <summary>正常状态</summary>
-    public const string NORMAL = "0";
+    public const string Normal = "0";
 
     /// <summary>异常状态</summary>
-    public const string DISABLE = "1";
+    public const string Disable = "1";
 
     /// <summary>是</summary>
-    public const string YES = "Y";
+    public const string Yes = "Y";
 
     /// <summary>否</summary>
-    public const string NO = "N";
+    public const string No = "N";
 
     /// <summary>菜单类型（目录）</summary>
-    public const string TYPE_DIR = "M";
+    public const string TypeDir = "M";
 
     /// <summary>菜单类型（菜单）</summary>
-    public const string TYPE_MENU = "C";
+    public const string TypeMenu = "C";
 
     /// <summary>菜单类型（按钮）</summary>
-    public const string TYPE_BUTTON = "F";
+    public const string TypeButton = "F";
 
     /// <summary>Layout 组件标识</summary>
-    public const string LAYOUT = "Layout";
+    public const string Layout = "Layout";
 
     /// <summary>ParentView 组件标识</summary>
-    public const string PARENT_VIEW = "ParentView";
+    public const string ParentView = "ParentView";
 
     /// <summary>InnerLink 组件标识</summary>
-    public const string INNER_LINK = "InnerLink";
+    public const string InnerLink = "InnerLink";
 
     /// <summary>超级管理员用户ID</summary>
-    public const long SUPER_ADMIN_USER_ID = 1761100000000000001L;
+    public const long SuperAdminUserId = 1761100000000000001L;
 
     /// <summary>超级管理员角色ID</summary>
-    public const long SUPER_ADMIN_ROLE_ID = 1761300000000000001L;
+    public const long SuperAdminRoleId = 1761300000000000001L;
 
     /// <summary>超级管理员角色 roleKey</summary>
-    public const string SUPER_ADMIN_ROLE_KEY = "superadmin";
+    public const string SuperAdminRoleKey = "superadmin";
 
     /// <summary>顶级父节点ID（源 Constants.TOP_PARENT_ID）</summary>
-    public const long TOP_PARENT_ID = 0L;
+    public const long TopParentId = 0L;
 
     /// <summary>路由重定向标识（目录路由：面包屑不可点击）</summary>
-    public const string NO_REDIRECT = "noRedirect";
+    public const string NoRedirect = "noRedirect";
 
     /// <summary>根部门祖级列表</summary>
-    public const string ROOT_DEPT_ANCESTORS = "0";
+    public const string RootDeptAncestors = "0";
 
     /// <summary>默认部门 ID</summary>
-    public const long DEFAULT_DEPT_ID = 1761000000000000100L;
+    public const long DefaultDeptId = 1761000000000000100L;
 
     /// <summary>排除敏感属性字段</summary>
-    public static readonly string[] EXCLUDE_PROPERTIES = ["password", "oldPassword", "newPassword", "confirmPassword"];
+    public static readonly string[] ExcludeProperties = ["password", "oldPassword", "newPassword", "confirmPassword"];
 }

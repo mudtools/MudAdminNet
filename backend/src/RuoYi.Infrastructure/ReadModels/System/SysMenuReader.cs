@@ -48,7 +48,7 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
 
     public async Task<IReadOnlyList<SysMenuRouteCandidate>> GetRouteCandidatesAsync(CancellationToken ct = default)
         => await Select()
-            .Where(a => a.MenuType == SystemConstants.TYPE_DIR || a.MenuType == SystemConstants.TYPE_MENU)
+            .Where(a => a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu)
             .ToListAsync(a => new SysMenuRouteCandidate(a.MenuId, a.ParentId, a.Path, a.MenuType, a.IsFrame,
                 a.MenuName), ct);
 
@@ -59,7 +59,7 @@ public sealed class SysMenuReader(IFreeSql fsql) : ISysMenuReader
         var roleStatus = await fsql.Select<SysRole>()
             .Where(a => a.RoleId == roleId)
             .ToOneAsync(a => a.Status, ct);
-        if (roleStatus != SystemConstants.NORMAL)
+        if (roleStatus != SystemConstants.Normal)
         {
             return [];
         }

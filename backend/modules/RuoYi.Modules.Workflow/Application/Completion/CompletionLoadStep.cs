@@ -25,13 +25,13 @@ public sealed class CompletionLoadStep(
         context.Task = await runtime.GetTaskAsync(taskId, ct)
                        ?? throw new DomainException("任务不存在或已办理!");
         context.Instance = await runtime.GetInstanceAsync(context.Task.InstanceId, ct)
-                           ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+                           ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
         context.Definition = await definitions.GetAsync(context.Instance.DefinitionId, ct)
-                             ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                             ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
         context.Nodes = await definitions.GetNodesAsync(context.Definition.Id, ct);
         context.Skips = await definitions.GetSkipsAsync(context.Definition.Id, ct);
 
-        if (context.Instance.ActivityStatus == WorkflowActivityStatus.SUSPENDED)
+        if (context.Instance.ActivityStatus == WorkflowActivityStatus.Suspended)
         {
             throw new DomainException("流程已挂起，暂不能办理!");
         }
@@ -44,8 +44,8 @@ public sealed class CompletionLoadStep(
         }
 
         context.UserId = userId;
-        context.Reject = string.Equals(context.Request.SkipType, WorkflowSkipType.REJECT,
+        context.Reject = string.Equals(context.Request.SkipType, WorkflowSkipType.Reject,
             StringComparison.OrdinalIgnoreCase);
-        context.SkipType = context.Reject ? WorkflowSkipType.REJECT : WorkflowSkipType.PASS;
+        context.SkipType = context.Reject ? WorkflowSkipType.Reject : WorkflowSkipType.Pass;
     }
 }

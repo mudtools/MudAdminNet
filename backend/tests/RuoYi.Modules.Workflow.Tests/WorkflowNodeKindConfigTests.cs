@@ -10,7 +10,7 @@ namespace RuoYi.Modules.Workflow.Tests;
 public class WorkflowNodeKindConfigTests
 {
     private static FlowNode Node(string? ext = null)
-        => new() { NodeCode = "n1", NodeName = "节点1", NodeType = WorkflowNodeType.BETWEEN, Ext = ext };
+        => new() { NodeCode = "n1", NodeName = "节点1", NodeType = WorkflowNodeType.Between, Ext = ext };
 
     private static string Ext(params (string Code, string Value)[] items)
         => JsonSerializer.Serialize(items.Select(item => new { code = item.Code, value = item.Value }));

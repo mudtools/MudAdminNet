@@ -18,7 +18,7 @@ public class PasswordLockPolicyTests
     public async Task 锁定键存在时应拒绝登录()
     {
         var cache = Substitute.For<ICacheStore>();
-        cache.ExistsAsync(CacheConstants.PWD_ERR_LOCK_KEY + "admin", Arg.Any<CancellationToken>())
+        cache.ExistsAsync(CacheConstants.PwdErrLockKey + "admin", Arg.Any<CancellationToken>())
             .Returns(true);
         var policy = new PasswordLockPolicy(cache);
 
@@ -60,9 +60,9 @@ public class PasswordLockPolicyTests
 
         await policy.RecordFailureAsync("admin", 5, 10, CancellationToken.None);
 
-        await cache.Received(1).SetAsync(CacheConstants.PWD_ERR_LOCK_KEY + "admin", "1",
+        await cache.Received(1).SetAsync(CacheConstants.PwdErrLockKey + "admin", "1",
             Arg.Is<TimeSpan?>(t => t == TimeSpan.FromMinutes(10)), Arg.Any<CancellationToken>());
-        await cache.Received(1).RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + "admin", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.PwdErrCntKey + "admin", Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class UnlockSysUserCommandHandlerTests
         var handler = new UnlockSysUserCommandHandler(repository, AdminUser(), Substitute.For<ICacheStore>());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
-            await handler.Handle(new UnlockSysUserCommand(SystemConstants.SUPER_ADMIN_USER_ID),
+            await handler.Handle(new UnlockSysUserCommand(SystemConstants.SuperAdminUserId),
                 CancellationToken.None));
 
         Assert.Equal("不允许操作超级管理员用户", ex.Message);
@@ -133,7 +133,7 @@ public class UnlockSysUserCommandHandlerTests
 
         await handler.Handle(new UnlockSysUserCommand(9), CancellationToken.None);
 
-        await cache.Received(1).RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + "zhangsan", Arg.Any<CancellationToken>());
-        await cache.Received(1).RemoveAsync(CacheConstants.PWD_ERR_LOCK_KEY + "zhangsan", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.PwdErrCntKey + "zhangsan", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.PwdErrLockKey + "zhangsan", Arg.Any<CancellationToken>());
     }
 }

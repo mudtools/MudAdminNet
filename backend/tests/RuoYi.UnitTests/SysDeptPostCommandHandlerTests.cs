@@ -30,7 +30,7 @@ public class SysPostCommandHandlerTests
         return user;
     }
 
-    private static ISysDeptRepository DeptRepo(long deptId = 100, string status = SystemConstants.NORMAL)
+    private static ISysDeptRepository DeptRepo(long deptId = 100, string status = SystemConstants.Normal)
     {
         var deptRepository = Substitute.For<ISysDeptRepository>();
         deptRepository.GetAsync(deptId, Arg.Any<CancellationToken>())
@@ -93,7 +93,7 @@ public class SysPostCommandHandlerTests
             PostName = "董事长",
             PostCategory = "manage",
             PostSort = 1,
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         }), CancellationToken.None);
 
         await repository.Received(1).AddAsync(Arg.Is<SysPost>(e =>
@@ -127,7 +127,7 @@ public class SysPostCommandHandlerTests
     {
         var repository = Substitute.For<ISysPostRepository>();
 
-        var handler = new AddSysPostCommandHandler(repository, DeptRepo(status: SystemConstants.DISABLE), AdminUser());
+        var handler = new AddSysPostCommandHandler(repository, DeptRepo(status: SystemConstants.Disable), AdminUser());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new AddSysPostCommand(new SysPostBo
             {
@@ -181,7 +181,7 @@ public class SysPostCommandHandlerTests
                 PostCode = "ceo",
                 PostName = "董事长",
                 PostSort = 1,
-                Status = SystemConstants.DISABLE
+                Status = SystemConstants.Disable
             }), CancellationToken.None));
 
         Assert.Equal("该岗位下存在已分配用户，不能禁用!", ex.Message);
@@ -191,7 +191,7 @@ public class SysPostCommandHandlerTests
     [Fact]
     public async Task 修改应加载聚合并保存()
     {
-        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.NORMAL, null);
+        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.Normal, null);
         entity.PostId = 9;
         var repository = Substitute.For<ISysPostRepository>();
         repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
@@ -210,7 +210,7 @@ public class SysPostCommandHandlerTests
             PostCode = "ceo",
             PostName = "总裁",
             PostSort = 2,
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         }), CancellationToken.None);
 
         Assert.Equal("总裁", entity.PostName);
@@ -221,7 +221,7 @@ public class SysPostCommandHandlerTests
     [Fact]
     public async Task 修改岗位换到不可见部门应拒绝()
     {
-        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.NORMAL, null);
+        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.Normal, null);
         entity.PostId = 9;
         var repository = Substitute.For<ISysPostRepository>();
         repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
@@ -328,7 +328,7 @@ public class SysDeptCommandHandlerTests
         repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), null, Arg.Any<CancellationToken>())
             .Returns(false);
         repository.GetAsync(100L, Arg.Any<CancellationToken>())
-            .Returns(new SysDept { DeptId = 100, Ancestors = "0", Status = SystemConstants.DISABLE });
+            .Returns(new SysDept { DeptId = 100, Ancestors = "0", Status = SystemConstants.Disable });
 
         var handler = new AddSysDeptCommandHandler(repository, AdminUser(), Substitute.For<ICacheStore>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
@@ -349,7 +349,7 @@ public class SysDeptCommandHandlerTests
         repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), null, Arg.Any<CancellationToken>())
             .Returns(false);
         repository.GetAsync(100L, Arg.Any<CancellationToken>())
-            .Returns(new SysDept { DeptId = 100, Ancestors = "0", Status = SystemConstants.NORMAL });
+            .Returns(new SysDept { DeptId = 100, Ancestors = "0", Status = SystemConstants.Normal });
 
         var cache = Substitute.For<ICacheStore>();
         var handler = new AddSysDeptCommandHandler(repository, AdminUser(), cache);
@@ -363,7 +363,7 @@ public class SysDeptCommandHandlerTests
         await repository.Received(1).AddAsync(
             Arg.Is<SysDept>(e => e.ParentId == 100 && e.Ancestors == "0,100" && e.DeptName == "研发部"),
             Arg.Any<CancellationToken>());
-        await cache.Received(1).IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY,
+        await cache.Received(1).IncrementAsync(CacheConstants.DeptScopeVersionKey,
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
@@ -374,7 +374,7 @@ public class SysDeptCommandHandlerTests
         repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), null, Arg.Any<CancellationToken>())
             .Returns(false);
         repository.GetAsync(100L, Arg.Any<CancellationToken>())
-            .Returns(new SysDept { DeptId = 100, Ancestors = "0", Status = SystemConstants.NORMAL });
+            .Returns(new SysDept { DeptId = 100, Ancestors = "0", Status = SystemConstants.Normal });
         repository.IsVisibleAsync(100L, Arg.Any<CancellationToken>()).Returns(false);
 
         var handler = new AddSysDeptCommandHandler(repository, NormalUser(), Substitute.For<ICacheStore>());
@@ -433,7 +433,7 @@ public class SysDeptCommandHandlerTests
                 ParentId = 0,
                 DeptName = "研发部",
                 OrderNum = 1,
-                Status = SystemConstants.DISABLE
+                Status = SystemConstants.Disable
             }), CancellationToken.None));
 
         Assert.Equal("该部门包含未停用的子部门!", ex.Message);
@@ -494,7 +494,7 @@ public class SysDeptCommandHandlerTests
         repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
             .Returns(false);
         repository.GetAsync(300L, Arg.Any<CancellationToken>())
-            .Returns(new SysDept { DeptId = 300, ParentId = 0, Ancestors = "0", Status = SystemConstants.DISABLE });
+            .Returns(new SysDept { DeptId = 300, ParentId = 0, Ancestors = "0", Status = SystemConstants.Disable });
 
         var handler = UpdateHandler(repository);
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
@@ -520,7 +520,7 @@ public class SysDeptCommandHandlerTests
             .Returns(false);
         // 新父级 102 是 101 的直接子部门（其祖级链含 101）
         repository.GetAsync(102L, Arg.Any<CancellationToken>())
-            .Returns(new SysDept { DeptId = 102, ParentId = 101, Ancestors = "0,200,101", Status = SystemConstants.NORMAL });
+            .Returns(new SysDept { DeptId = 102, ParentId = 101, Ancestors = "0,200,101", Status = SystemConstants.Normal });
 
         var handler = UpdateHandler(repository);
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
@@ -545,9 +545,9 @@ public class SysDeptCommandHandlerTests
             ParentId = 100,
             Ancestors = "0,100",
             DeptName = "研发一组",
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         };
-        var parent = new SysDept { DeptId = 100, ParentId = 0, Ancestors = "0", Status = SystemConstants.DISABLE };
+        var parent = new SysDept { DeptId = 100, ParentId = 0, Ancestors = "0", Status = SystemConstants.Disable };
 
         var repository = Substitute.For<ISysDeptRepository>();
         repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
@@ -570,12 +570,12 @@ public class SysDeptCommandHandlerTests
             ParentId = 100,
             DeptName = "研发一组",
             OrderNum = 1,
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         }), CancellationToken.None);
 
-        Assert.Equal(SystemConstants.NORMAL, parent.Status);
+        Assert.Equal(SystemConstants.Normal, parent.Status);
         await repository.Received(1).UpdateAsync(parent, Arg.Any<CancellationToken>());
-        await cache.Received(1).IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY,
+        await cache.Received(1).IncrementAsync(CacheConstants.DeptScopeVersionKey,
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
 
@@ -588,9 +588,9 @@ public class SysDeptCommandHandlerTests
             ParentId = 100,
             Ancestors = "0,100",
             DeptName = "研发一组",
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         };
-        var parent = new SysDept { DeptId = 100, ParentId = 0, Ancestors = "0", Status = SystemConstants.DISABLE };
+        var parent = new SysDept { DeptId = 100, ParentId = 0, Ancestors = "0", Status = SystemConstants.Disable };
 
         var repository = Substitute.For<ISysDeptRepository>();
         repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
@@ -610,10 +610,10 @@ public class SysDeptCommandHandlerTests
             ParentId = 100,
             DeptName = "研发一组",
             OrderNum = 1,
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         }), CancellationToken.None);
 
-        Assert.Equal(SystemConstants.DISABLE, parent.Status);
+        Assert.Equal(SystemConstants.Disable, parent.Status);
         await repository.DidNotReceive().UpdateAsync(parent, Arg.Any<CancellationToken>());
     }
 
@@ -626,7 +626,7 @@ public class SysDeptCommandHandlerTests
             AdminUser(), Substitute.For<ICacheStore>(), Substitute.For<ITranslationCacheInvalidator>());
 
         var ex = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
-            await handler.Handle(new DeleteSysDeptCommand(SystemConstants.DEFAULT_DEPT_ID), CancellationToken.None));
+            await handler.Handle(new DeleteSysDeptCommand(SystemConstants.DefaultDeptId), CancellationToken.None));
 
         Assert.Equal("默认部门,不允许删除", ex.Message);
         Assert.Equal(601, ex.Code);
@@ -700,17 +700,17 @@ public class SysDeptPostDomainTests
         Assert.Throws<DomainException>(() => SysDept.Create(0, null, null, 1, null, null, null, null, "0"));
         Assert.Throws<DomainException>(() => SysDept.Create(0, "  ", null, 1, null, null, null, null, "0"));
 
-        var tooLong = new string('部', SysDept.MAX_DEPT_NAME_LENGTH + 1);
+        var tooLong = new string('部', SysDept.MaxDeptNameLength + 1);
         Assert.Throws<DomainException>(() => SysDept.Create(0, tooLong, null, 1, null, null, null, null, "0"));
     }
 
     [Fact]
     public void 部门电话与邮箱限长()
     {
-        var longPhone = new string('1', SysDept.MAX_PHONE_LENGTH + 1);
+        var longPhone = new string('1', SysDept.MaxPhoneLength + 1);
         Assert.Throws<DomainException>(() => SysDept.Create(0, "研发部", null, 1, null, longPhone, null, null, "0"));
 
-        var longEmail = new string('a', SysDept.MAX_EMAIL_LENGTH + 1);
+        var longEmail = new string('a', SysDept.MaxEmailLength + 1);
         Assert.Throws<DomainException>(() => SysDept.Create(0, "研发部", null, 1, null, null, longEmail, null, "0"));
     }
 
@@ -719,7 +719,7 @@ public class SysDeptPostDomainTests
     {
         var entity = SysDept.Create(100, "研发部", "dept", 1, 1, null, null, null, "0,10");
         Assert.Equal("0,10,100", entity.Ancestors);
-        Assert.Equal(SystemConstants.NORMAL, entity.Status);
+        Assert.Equal(SystemConstants.Normal, entity.Status);
     }
 
     [Fact]
@@ -759,17 +759,17 @@ public class SysDeptPostDomainTests
         Assert.Throws<DomainException>(() => SysPost.Create(1, "code", "", null, 1, null, null));
         Assert.Throws<DomainException>(() => SysPost.Create(0, "code", "岗位", null, 1, null, null));
 
-        var longCode = new string('c', SysPost.MAX_POST_CODE_LENGTH + 1);
+        var longCode = new string('c', SysPost.MaxPostCodeLength + 1);
         Assert.Throws<DomainException>(() => SysPost.Create(1, longCode, "岗位", null, 1, null, null));
 
-        var longName = new string('名', SysPost.MAX_POST_NAME_LENGTH + 1);
+        var longName = new string('名', SysPost.MaxPostNameLength + 1);
         Assert.Throws<DomainException>(() => SysPost.Create(1, "code", longName, null, 1, null, null));
     }
 
     [Fact]
     public void 岗位停用与启用应幂等()
     {
-        var entity = SysPost.Create(1, "code", "岗位", null, 1, SystemConstants.NORMAL, null);
+        var entity = SysPost.Create(1, "code", "岗位", null, 1, SystemConstants.Normal, null);
         entity.Disable();
         entity.Disable();
         Assert.True(entity.IsDisabled);

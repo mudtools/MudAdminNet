@@ -11,7 +11,7 @@ namespace RuoYi.Infrastructure.Serialization.Encryption.Encryptors;
 /// </summary>
 public sealed class RsaEncryptor : IEncryptor
 {
-    private const int MIN_RSA_KEY_SIZE = 1024;
+    private const int MinRsaKeySize = 1024;
 
     private readonly string? _publicKey;
     private readonly string? _privateKey;
@@ -52,9 +52,9 @@ public sealed class RsaEncryptor : IEncryptor
 
     private static void EnsureKeySize(RSA rsa)
     {
-        if (rsa.KeySize < MIN_RSA_KEY_SIZE)
+        if (rsa.KeySize < MinRsaKeySize)
         {
-            throw new ArgumentException($"RSA 密钥长度不能低于 {MIN_RSA_KEY_SIZE} 位，当前为 {rsa.KeySize} 位");
+            throw new ArgumentException($"RSA 密钥长度不能低于 {MinRsaKeySize} 位，当前为 {rsa.KeySize} 位");
         }
     }
 }

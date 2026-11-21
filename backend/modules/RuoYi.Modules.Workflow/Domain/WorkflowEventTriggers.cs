@@ -16,14 +16,14 @@ public static partial class WorkflowEventTriggers
     public static DateTime ComputeNextTrigger(string? triggerType, string? triggerInterval, DateTime baseline,
         int? maxRepeatCount = null, TimeZoneInfo? zone = null)
     {
-        var type = (triggerType ?? WorkflowEventTriggerType.AFTER).Trim().ToUpperInvariant();
+        var type = (triggerType ?? WorkflowEventTriggerType.After).Trim().ToUpperInvariant();
         var interval = triggerInterval?.Trim();
 
         return type switch
         {
-            WorkflowEventTriggerType.AFTER => baseline + ParseDuration(interval),
-            WorkflowEventTriggerType.FIXED => baseline + ParseFixedInterval(interval),
-            WorkflowEventTriggerType.POINT_IN_TIME => ParsePointInTime(interval, zone),
+            WorkflowEventTriggerType.After => baseline + ParseDuration(interval),
+            WorkflowEventTriggerType.Fixed => baseline + ParseFixedInterval(interval),
+            WorkflowEventTriggerType.PointInTime => ParsePointInTime(interval, zone),
             _ => throw new DomainException($"不支持的事件触发策略[{triggerType}]")
         };
     }
@@ -32,7 +32,7 @@ public static partial class WorkflowEventTriggers
     public static DateTime? ComputeFollowingTrigger(string? triggerType, string? triggerInterval, DateTime firedAt,
         int repeatCount, int? maxRepeatCount)
     {
-        if (!string.Equals(triggerType?.Trim(), WorkflowEventTriggerType.FIXED, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(triggerType?.Trim(), WorkflowEventTriggerType.Fixed, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

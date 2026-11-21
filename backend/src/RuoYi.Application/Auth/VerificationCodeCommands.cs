@@ -60,7 +60,7 @@ public sealed class SendSmsCodeCommandHandler(
         }
 
         var allowed = await rateLimiter.TryAcquireAsync(
-            CacheConstants.RATE_LIMIT_KEY + "sms:" + phoneNumber,
+            CacheConstants.RateLimitKey + "sms:" + phoneNumber,
             TimeSpan.FromSeconds(VerificationCodeRules.RateLimitSeconds),
             VerificationCodeRules.RateLimitCount, cancellationToken);
         if (!allowed)
@@ -98,7 +98,7 @@ public sealed class SendEmailCodeCommandHandler(
         }
 
         var allowed = await rateLimiter.TryAcquireAsync(
-            CacheConstants.RATE_LIMIT_KEY + "email:" + email,
+            CacheConstants.RateLimitKey + "email:" + email,
             TimeSpan.FromSeconds(VerificationCodeRules.RateLimitSeconds),
             VerificationCodeRules.RateLimitCount, cancellationToken);
         if (!allowed)

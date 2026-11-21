@@ -7,13 +7,13 @@ namespace RuoYi.Modules.Workflow.Domain;
 public class FlowSpel : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>表达式及相关文本字段长度上限（对应表 varchar(255)）</summary>
-    public const int MAX_TEXT_LENGTH = 255;
+    public const int MaxTextLength = 255;
 
     /// <summary>状态：正常</summary>
-    public const string STATUS_NORMAL = "0";
+    public const string StatusNormal = "0";
 
     /// <summary>状态：停用</summary>
-    public const string STATUS_DISABLE = "1";
+    public const string StatusDisable = "1";
 
     /// <summary>主键id</summary>
     public long Id { get; set; }
@@ -31,7 +31,7 @@ public class FlowSpel : LogicalDeleteEntity, IAggregateRoot
     public string ViewSpel { get; set; } = string.Empty;
 
     /// <summary>状态（0正常 1停用）</summary>
-    public string Status { get; set; } = STATUS_NORMAL;
+    public string Status { get; set; } = StatusNormal;
 
     /// <summary>备注（办理人描述，前端按该字段展示）</summary>
     public string? Remark { get; set; }
@@ -79,13 +79,13 @@ public class FlowSpel : LogicalDeleteEntity, IAggregateRoot
             throw new DomainException("状态（0正常 1停用）不能为空");
         }
 
-        if (viewSpel.Length > MAX_TEXT_LENGTH
-            || componentName is { Length: > MAX_TEXT_LENGTH }
-            || methodName is { Length: > MAX_TEXT_LENGTH }
-            || methodParams is { Length: > MAX_TEXT_LENGTH }
-            || remark is { Length: > MAX_TEXT_LENGTH })
+        if (viewSpel.Length > MaxTextLength
+            || componentName is { Length: > MaxTextLength }
+            || methodName is { Length: > MaxTextLength }
+            || methodParams is { Length: > MaxTextLength }
+            || remark is { Length: > MaxTextLength })
         {
-            throw new DomainException($"表达式字段长度不能超过 {MAX_TEXT_LENGTH} 个字符");
+            throw new DomainException($"表达式字段长度不能超过 {MaxTextLength} 个字符");
         }
     }
 }

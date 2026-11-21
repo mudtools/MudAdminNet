@@ -44,7 +44,7 @@ public sealed class ExecuteFlowFormCommandHandler(WarmFlowEngine engine, IFlowEn
         {
             variables = new Dictionary<string, object?>
             {
-                [WorkflowVariables.FORM_DATA] = command.FormData
+                [WorkflowVariables.FormData] = command.FormData
             };
         }
 

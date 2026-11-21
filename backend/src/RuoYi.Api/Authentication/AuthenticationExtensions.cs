@@ -68,7 +68,7 @@ public static class AuthenticationExtensions
                         var accessToken = ExtractToken(context.Request);
                         // 单一事实来源：会话校验/clientid 校验必须复用同一凭证，
                         // 否则 Query/Header 携带不同 token 时两道校验错位（身份混淆）
-                        context.HttpContext.Items[TokenConstants.AUTHENTICATION] = accessToken;
+                        context.HttpContext.Items[TokenConstants.Authentication] = accessToken;
                         if (!string.IsNullOrEmpty(accessToken))
                         {
                             context.Token = accessToken;
@@ -79,7 +79,7 @@ public static class AuthenticationExtensions
                     OnTokenValidated = async context =>
                     {
                         var http = context.HttpContext;
-                        var rawToken = http.Items[TokenConstants.AUTHENTICATION] as string;
+                        var rawToken = http.Items[TokenConstants.Authentication] as string;
                         if (string.IsNullOrEmpty(rawToken))
                         {
                             context.Fail("缺少令牌");
@@ -109,16 +109,16 @@ public static class AuthenticationExtensions
                         }
 
                         // clientid 一致性（源端：请求头 clientid 必须与 token 内一致）
-                        var headerClientId = http.Request.Headers[TokenConstants.CLIENT_ID].ToString();
+                        var headerClientId = http.Request.Headers[TokenConstants.ClientId].ToString();
                         if (string.IsNullOrEmpty(headerClientId))
                         {
-                            headerClientId = http.Request.Query[TokenConstants.CLIENT_ID].ToString();
+                            headerClientId = http.Request.Query[TokenConstants.ClientId].ToString();
                         }
                         // 从 Principal 读 claim：.NET 10 JwtBearer 默认 JsonWebTokenHandler，
                         // SecurityToken 是 JsonWebToken 而非 JwtSecurityToken，直接强转会丢 claim
-                        var tokenClientId = context.Principal?.FindFirst(TokenConstants.CLIENT_ID_CLAIM)?.Value
+                        var tokenClientId = context.Principal?.FindFirst(TokenConstants.ClientIdClaim)?.Value
                             ?? (context.SecurityToken as JwtSecurityToken)?.Claims
-                                .FirstOrDefault(c => c.Type == TokenConstants.CLIENT_ID_CLAIM)?.Value;
+                                .FirstOrDefault(c => c.Type == TokenConstants.ClientIdClaim)?.Value;
                         if (!string.IsNullOrEmpty(headerClientId) && headerClientId != tokenClientId)
                         {
                             context.Fail("非法请求，客户端id无效");
@@ -132,7 +132,7 @@ public static class AuthenticationExtensions
                         // 会话加载成功 → LoginUser 交接给 CurrentUserScopeMiddleware 写入环境值。
                         // 不在本事件内写 AsyncLocal：异步方法内的 AsyncLocal 写入不会上溯到调用方，
                         // 认证事件里写入下游管道读不到；Items 交接 + 中间件起点写入才可靠。
-                        http.Items[TokenConstants.LOGIN_USER_KEY] = loginUser;
+                        http.Items[TokenConstants.LoginUserKey] = loginUser;
                     },
 
                     OnChallenge = async context =>
@@ -145,7 +145,7 @@ public static class AuthenticationExtensions
                             : context.ErrorDescription;
                         var body = System.Text.Json.JsonSerializer.Serialize(new
                         {
-                            code = RuoYi.SharedKernel.Domain.HttpStatus.UNAUTHORIZED,
+                            code = RuoYi.SharedKernel.Domain.HttpStatus.Unauthorized,
                             msg = message,
                             data = (object?)null
                         });
@@ -164,14 +164,14 @@ public static class AuthenticationExtensions
     /// <summary>按 Query → Header → Cookie 顺序提取 token（去掉 Bearer 前缀）</summary>
     public static string? ExtractToken(HttpRequest request)
     {
-        var token = request.Query[TokenConstants.AUTHENTICATION].ToString();
+        var token = request.Query[TokenConstants.Authentication].ToString();
         if (string.IsNullOrEmpty(token))
         {
-            token = request.Headers[TokenConstants.AUTHENTICATION].ToString();
+            token = request.Headers[TokenConstants.Authentication].ToString();
         }
         if (string.IsNullOrEmpty(token))
         {
-            token = request.Cookies[TokenConstants.AUTHENTICATION];
+            token = request.Cookies[TokenConstants.Authentication];
         }
         return StripPrefix(token);
     }
@@ -179,8 +179,8 @@ public static class AuthenticationExtensions
     private static string? StripPrefix(string? token)
         => string.IsNullOrEmpty(token)
             ? token
-            : (token.StartsWith(TokenConstants.PREFIX, StringComparison.Ordinal)
-                ? token[TokenConstants.PREFIX.Length..]
+            : (token.StartsWith(TokenConstants.Prefix, StringComparison.Ordinal)
+                ? token[TokenConstants.Prefix.Length..]
                 : token);
 
     /// <summary>读取当前登录用户（调试/诊断用；业务代码请注入 ICurrentUser）</summary>

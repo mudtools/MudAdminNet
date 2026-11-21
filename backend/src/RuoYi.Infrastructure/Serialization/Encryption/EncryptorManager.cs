@@ -49,11 +49,11 @@ public sealed class EncryptorManager
         {
             return value;
         }
-        if (value.StartsWith(EncryptFieldAttribute.ENCRYPT_HEADER, StringComparison.Ordinal))
+        if (value.StartsWith(EncryptFieldAttribute.EncryptHeader, StringComparison.Ordinal))
         {
             return value;
         }
-        return EncryptFieldAttribute.ENCRYPT_HEADER + EncryptorOf(context).Encrypt(value, context.Encode);
+        return EncryptFieldAttribute.EncryptHeader + EncryptorOf(context).Encrypt(value, context.Encode);
     }
 
     /// <summary>解密（未带密文头的存量明文原样返回）</summary>
@@ -63,11 +63,11 @@ public sealed class EncryptorManager
         {
             return value;
         }
-        if (!value.StartsWith(EncryptFieldAttribute.ENCRYPT_HEADER, StringComparison.Ordinal))
+        if (!value.StartsWith(EncryptFieldAttribute.EncryptHeader, StringComparison.Ordinal))
         {
             return value;
         }
-        return EncryptorOf(context).Decrypt(value[EncryptFieldAttribute.ENCRYPT_HEADER.Length..]);
+        return EncryptorOf(context).Decrypt(value[EncryptFieldAttribute.EncryptHeader.Length..]);
     }
 
     private EncryptContext? CreateContext(PropertyInfo property)

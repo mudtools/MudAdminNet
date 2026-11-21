@@ -248,9 +248,9 @@ public sealed class ModuleSeedSynchronizer
         if (menuIds.Length > 0)
         {
             restored = await fsql.Update<SysMenu>()
-                .Set(menu => menu.Status, SystemConstants.NORMAL)
+                .Set(menu => menu.Status, SystemConstants.Normal)
                 .Set(menu => menu.UpdateTime, now)
-                .Where(menu => menuIds.Contains(menu.MenuId) && menu.Status != SystemConstants.NORMAL)
+                .Where(menu => menuIds.Contains(menu.MenuId) && menu.Status != SystemConstants.Normal)
                 .ExecuteAffrowsAsync(cancellationToken);
         }
 

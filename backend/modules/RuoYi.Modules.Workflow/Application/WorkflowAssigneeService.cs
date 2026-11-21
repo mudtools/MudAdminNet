@@ -107,7 +107,7 @@ public sealed class WorkflowAssigneeService
                 scope[key] = item;
             }
         }
-        scope.TryAdd(WorkflowConstants.INITIATOR, initiatorId);
+        scope.TryAdd(WorkflowConstants.Initiator, initiatorId);
 
         object? result;
         try

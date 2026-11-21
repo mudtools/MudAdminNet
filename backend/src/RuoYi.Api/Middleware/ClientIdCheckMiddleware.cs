@@ -31,17 +31,17 @@ public sealed class ClientIdCheckMiddleware(
             return;
         }
 
-        var tokenClientId = context.User.FindFirst(TokenConstants.CLIENT_ID_CLAIM)?.Value;
+        var tokenClientId = context.User.FindFirst(TokenConstants.ClientIdClaim)?.Value;
         if (string.IsNullOrEmpty(tokenClientId))
         {
             await next(context);
             return;
         }
 
-        var headerClientId = context.Request.Headers[TokenConstants.CLIENT_ID].ToString();
+        var headerClientId = context.Request.Headers[TokenConstants.ClientId].ToString();
         if (string.IsNullOrEmpty(headerClientId))
         {
-            headerClientId = context.Request.Query[TokenConstants.CLIENT_ID].ToString();
+            headerClientId = context.Request.Query[TokenConstants.ClientId].ToString();
         }
 
         // 必传强制（源端语义：缺失直接拒绝）。前端 alova 实例全局携带 ClientID header，
@@ -116,7 +116,7 @@ public sealed class ClientIdCheckMiddleware(
     {
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
-        await context.Response.WriteAsJsonAsync(R<object?>.Fail(HttpStatus.FORBIDDEN, message),
+        await context.Response.WriteAsJsonAsync(R<object?>.Fail(HttpStatus.Forbidden, message),
             context.RequestAborted);
     }
 

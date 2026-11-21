@@ -12,21 +12,21 @@ public class WorkflowPathTests
 {
     private static List<FlowNode> Nodes() =>
     [
-        new() { NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-        new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}" },
-        new() { NodeType = WorkflowNodeType.SERIAL, NodeCode = "gw", NodeName = "金额网关" },
-        new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "audit", NodeName = "部门经理", PermissionFlag = "1" },
-        new() { NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        new() { NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+        new() { NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}" },
+        new() { NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "金额网关" },
+        new() { NodeType = WorkflowNodeType.Between, NodeCode = "audit", NodeName = "部门经理", PermissionFlag = "1" },
+        new() { NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
     ];
 
     private static List<FlowSkip> Skips() =>
     [
-        new() { NowNodeCode = "start", NextNodeCode = "apply", SkipType = WorkflowSkipType.PASS },
-        new() { NowNodeCode = "apply", NextNodeCode = "gw", SkipType = WorkflowSkipType.PASS },
-        new() { NowNodeCode = "apply", NextNodeCode = "apply", SkipType = WorkflowSkipType.REJECT },
-        new() { NowNodeCode = "gw", NextNodeCode = "audit", SkipType = WorkflowSkipType.PASS },
-        new() { NowNodeCode = "audit", NextNodeCode = "end", SkipType = WorkflowSkipType.PASS },
-        new() { NowNodeCode = "audit", NextNodeCode = "apply", SkipType = WorkflowSkipType.REJECT }
+        new() { NowNodeCode = "start", NextNodeCode = "apply", SkipType = WorkflowSkipType.Pass },
+        new() { NowNodeCode = "apply", NextNodeCode = "gw", SkipType = WorkflowSkipType.Pass },
+        new() { NowNodeCode = "apply", NextNodeCode = "apply", SkipType = WorkflowSkipType.Reject },
+        new() { NowNodeCode = "gw", NextNodeCode = "audit", SkipType = WorkflowSkipType.Pass },
+        new() { NowNodeCode = "audit", NextNodeCode = "end", SkipType = WorkflowSkipType.Pass },
+        new() { NowNodeCode = "audit", NextNodeCode = "apply", SkipType = WorkflowSkipType.Reject }
     ];
 
     [Fact]
@@ -35,17 +35,17 @@ public class WorkflowPathTests
 
     [Fact]
     public void 下一节点_默认取PASS跳转()
-        => Assert.Equal("gw", WorkflowPath.ResolveNextNode(Nodes(), Skips(), "apply", WorkflowSkipType.PASS, null).NodeCode);
+        => Assert.Equal("gw", WorkflowPath.ResolveNextNode(Nodes(), Skips(), "apply", WorkflowSkipType.Pass, null).NodeCode);
 
     [Fact]
     public void 下一节点_指定节点优先()
-        => Assert.Equal("end", WorkflowPath.ResolveNextNode(Nodes(), Skips(), "apply", WorkflowSkipType.PASS, "end").NodeCode);
+        => Assert.Equal("end", WorkflowPath.ResolveNextNode(Nodes(), Skips(), "apply", WorkflowSkipType.Pass, "end").NodeCode);
 
     [Fact]
     public void 下一节点_目标不存在应拒绝()
     {
         var ex = Assert.Throws<DomainException>(() =>
-            WorkflowPath.ResolveNextNode(Nodes(), Skips(), "apply", WorkflowSkipType.PASS, "missing"));
+            WorkflowPath.ResolveNextNode(Nodes(), Skips(), "apply", WorkflowSkipType.Pass, "missing"));
         Assert.Contains("不存在", ex.Message);
     }
 
@@ -62,14 +62,14 @@ public class WorkflowPathTests
     {
         var nodes = new List<FlowNode>
         {
-            new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人" },
-            new() { NodeType = WorkflowNodeType.SERIAL, NodeCode = "gw", NodeName = "网关" },
-            new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "audit", NodeName = "经理" }
+            new() { NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人" },
+            new() { NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "网关" },
+            new() { NodeType = WorkflowNodeType.Between, NodeCode = "audit", NodeName = "经理" }
         };
         var skips = new List<FlowSkip>
         {
-            new() { NowNodeCode = "apply", NextNodeCode = "gw", SkipType = WorkflowSkipType.PASS },
-            new() { NowNodeCode = "gw", NextNodeCode = "audit", SkipType = WorkflowSkipType.PASS }
+            new() { NowNodeCode = "apply", NextNodeCode = "gw", SkipType = WorkflowSkipType.Pass },
+            new() { NowNodeCode = "gw", NextNodeCode = "audit", SkipType = WorkflowSkipType.Pass }
         };
 
         Assert.Equal("apply", WorkflowPath.ResolveBackNode(nodes, skips, "audit", null)!.NodeCode);

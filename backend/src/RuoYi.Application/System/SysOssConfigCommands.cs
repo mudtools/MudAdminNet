@@ -89,7 +89,7 @@ public sealed class ChangeSysOssConfigStatusCommandHandler(ISysOssConfigReposito
         }
 
         var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("配置不存在");
-        await repository.SetAllStatusAsync(SystemConstants.NO, cancellationToken);
+        await repository.SetAllStatusAsync(SystemConstants.No, cancellationToken);
         entity.MarkDefault(true);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))

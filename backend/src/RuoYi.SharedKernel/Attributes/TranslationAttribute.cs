@@ -8,38 +8,38 @@ namespace RuoYi.SharedKernel.Attributes;
 public enum TranslationType
 {
     /// <summary>字典值 → 字典标签（键 dict_type_to_label）</summary>
-    DICT_LABEL,
+    DictLabel,
 
     /// <summary>用户ID → 账号（键 user_id_to_name）</summary>
-    USER_ID_TO_NAME,
+    UserIdToName,
 
     /// <summary>用户ID → 昵称（键 user_id_to_nickname）</summary>
-    USER_ID_TO_NICKNAME,
+    UserIdToNickname,
 
     /// <summary>部门ID → 部门名称（键 dept_id_to_name）</summary>
-    DEPT_ID_TO_NAME,
+    DeptIdToName,
 
     /// <summary>OSS ID → 访问URL（键 oss_id_to_url）</summary>
-    OSS_ID_TO_URL
+    OssIdToUrl
 }
 
 /// <summary>翻译类型键（与源 TransConstant 的字符串常量 1:1）</summary>
 public static class TranslationTypes
 {
     /// <summary>字典值 → 字典标签</summary>
-    public const string DICT_TYPE_TO_LABEL = "dict_type_to_label";
+    public const string DictTypeToLabel = "dict_type_to_label";
 
     /// <summary>用户ID → 账号</summary>
-    public const string USER_ID_TO_NAME = "user_id_to_name";
+    public const string UserIdToName = "user_id_to_name";
 
     /// <summary>用户ID → 昵称</summary>
-    public const string USER_ID_TO_NICKNAME = "user_id_to_nickname";
+    public const string UserIdToNickname = "user_id_to_nickname";
 
     /// <summary>部门ID → 部门名称</summary>
-    public const string DEPT_ID_TO_NAME = "dept_id_to_name";
+    public const string DeptIdToName = "dept_id_to_name";
 
     /// <summary>OSS ID → 访问URL</summary>
-    public const string OSS_ID_TO_URL = "oss_id_to_url";
+    public const string OssIdToUrl = "oss_id_to_url";
 }
 
 /// <summary>翻译类型枚举 ↔ 类型键的映射</summary>
@@ -48,11 +48,11 @@ public static class TranslationTypeExtensions
     /// <summary>取枚举对应的类型键（翻译实现按此键注册）</summary>
     public static string ToKey(this TranslationType type) => type switch
     {
-        TranslationType.DICT_LABEL => TranslationTypes.DICT_TYPE_TO_LABEL,
-        TranslationType.USER_ID_TO_NAME => TranslationTypes.USER_ID_TO_NAME,
-        TranslationType.USER_ID_TO_NICKNAME => TranslationTypes.USER_ID_TO_NICKNAME,
-        TranslationType.DEPT_ID_TO_NAME => TranslationTypes.DEPT_ID_TO_NAME,
-        TranslationType.OSS_ID_TO_URL => TranslationTypes.OSS_ID_TO_URL,
+        TranslationType.DictLabel => TranslationTypes.DictTypeToLabel,
+        TranslationType.UserIdToName => TranslationTypes.UserIdToName,
+        TranslationType.UserIdToNickname => TranslationTypes.UserIdToNickname,
+        TranslationType.DeptIdToName => TranslationTypes.DeptIdToName,
+        TranslationType.OssIdToUrl => TranslationTypes.OssIdToUrl,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "未定义翻译类型键")
     };
 }

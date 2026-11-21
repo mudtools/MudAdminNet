@@ -128,7 +128,7 @@ public sealed partial class FlowEngineSqliteTests
         var tabs = await handler.Handle(new GetNodeExtQuery(), default);
         var buttonExt = tabs
             .SelectMany(tab => tab.Childs)
-            .Single(child => child.Code == WorkflowConstants.EXT_BUTTON_PERMISSION);
+            .Single(child => child.Code == WorkflowConstants.ExtButtonPermission);
 
         var selected = buttonExt.Dict
             .Where(item => item.Selected)
@@ -238,7 +238,7 @@ public sealed partial class FlowEngineSqliteTests
         // 直接置为已作废：结束态即便残留任务行也不回填（页面按 flowStatus 判定可催办）
         await fsql.Update<FlowInstance>()
             .Set(a => a.CreateBy, Initiator)
-            .Set(a => a.FlowStatus, WorkflowStatus.INVALID)
+            .Set(a => a.FlowStatus, WorkflowStatus.Invalid)
             .Where(a => a.Id == instanceId)
             .ExecuteAffrowsAsync();
 

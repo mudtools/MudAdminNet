@@ -81,7 +81,7 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
             try
             {
                 await _scope.ServiceProvider.GetRequiredService<ICacheStore>()
-                    .RemoveAsync(CacheConstants.SYS_DICT_KEY + _dictType);
+                    .RemoveAsync(CacheConstants.SysDictKey + _dictType);
             }
             catch (Exception ex)
             {
@@ -157,19 +157,19 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
         }
 
         var service = Translations();
-        var batch = await service.TranslateBatchAsync(TranslationType.DICT_LABEL.ToKey(), ["0", "1", "9"], _dictType);
+        var batch = await service.TranslateBatchAsync(TranslationType.DictLabel.ToKey(), ["0", "1", "9"], _dictType);
 
         Assert.Equal("正常", batch["0"]);
         Assert.Equal("停用", batch["1"]);
         Assert.False(batch.ContainsKey("9")); // 未命中不回退码值
-        Assert.Equal("正常,停用", await service.TranslateAsync(TranslationType.DICT_LABEL.ToKey(), "0,1", _dictType));
-        Assert.Null(await service.TranslateAsync(TranslationType.DICT_LABEL.ToKey(), "0", "unknown_dict"));
+        Assert.Equal("正常,停用", await service.TranslateAsync(TranslationType.DictLabel.ToKey(), "0,1", _dictType));
+        Assert.Null(await service.TranslateAsync(TranslationType.DictLabel.ToKey(), "0", "unknown_dict"));
 
         // 字典缓存必须真正落到 Redis（回归：无 TTL 的 SET 曾因 Expiration.Persist 抛 NotSupportedException）
         var cache = _scope!.ServiceProvider.GetRequiredService<ICacheStore>();
-        Assert.True(await cache.ExistsAsync(CacheConstants.SYS_DICT_KEY + _dictType));
+        Assert.True(await cache.ExistsAsync(CacheConstants.SysDictKey + _dictType));
         // 缓存命中路径：二次查询结果一致
-        Assert.Equal("正常", (await service.TranslateBatchAsync(TranslationType.DICT_LABEL.ToKey(), ["0"], _dictType))["0"]);
+        Assert.Equal("正常", (await service.TranslateBatchAsync(TranslationType.DictLabel.ToKey(), ["0"], _dictType))["0"]);
     }
 
     [Fact]
@@ -182,14 +182,14 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
 
         var service = Translations();
 
-        Assert.Equal("admin", await service.TranslateAsync(TranslationType.USER_ID_TO_NAME.ToKey(), "1"));
-        Assert.Equal("若依", await service.TranslateAsync(TranslationType.USER_ID_TO_NICKNAME.ToKey(), "1"));
-        Assert.Equal("研发部", await service.TranslateAsync(TranslationType.DEPT_ID_TO_NAME.ToKey(), "10"));
-        Assert.Equal("https://oss.local/logo.png", await service.TranslateAsync(TranslationType.OSS_ID_TO_URL.ToKey(), "101"));
+        Assert.Equal("admin", await service.TranslateAsync(TranslationType.UserIdToName.ToKey(), "1"));
+        Assert.Equal("若依", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "1"));
+        Assert.Equal("研发部", await service.TranslateAsync(TranslationType.DeptIdToName.ToKey(), "10"));
+        Assert.Equal("https://oss.local/logo.png", await service.TranslateAsync(TranslationType.OssIdToUrl.ToKey(), "101"));
 
         // 逗号分隔多值：按原顺序拼接，未命中的 ID 不占位
-        Assert.Equal("若依,管理员", await service.TranslateAsync(TranslationType.USER_ID_TO_NICKNAME.ToKey(), "1,2"));
-        Assert.Equal("管理员,若依", await service.TranslateAsync(TranslationType.USER_ID_TO_NICKNAME.ToKey(), "2,1,99"));
+        Assert.Equal("若依,管理员", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "1,2"));
+        Assert.Equal("管理员,若依", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "2,1,99"));
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
 
         var service = Translations();
 
-        var batch = await service.TranslateBatchAsync(TranslationType.DEPT_ID_TO_NAME.ToKey(), ["10", "11,10"]);
+        var batch = await service.TranslateBatchAsync(TranslationType.DeptIdToName.ToKey(), ["10", "11,10"]);
 
         Assert.Equal("研发部", batch["10"]);
         Assert.Equal("测试部,研发部", batch["11,10"]);

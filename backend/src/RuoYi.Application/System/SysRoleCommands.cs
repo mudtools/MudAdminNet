@@ -29,7 +29,7 @@ internal static class SysRoleGuards
     public static async Task EnsureAllowedAsync(ISysRoleRepository repository, SysRoleBo body,
         bool loadExisting = true, CancellationToken ct = default)
     {
-        if (body.RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID)
+        if (body.RoleId == SystemConstants.SuperAdminRoleId)
         {
             throw new ServiceException("不允许操作超级管理员角色");
         }
@@ -175,7 +175,7 @@ public sealed class UpdateSysRoleCommandHandler(ISysRoleRepository repository, I
         {
             throw new ServiceException($"修改角色'{body.RoleName}'失败，角色权限已存在");
         }
-        if (body.Status == SystemConstants.DISABLE && await userReader.CountByRoleAsync(roleId, cancellationToken) > 0)
+        if (body.Status == SystemConstants.Disable && await userReader.CountByRoleAsync(roleId, cancellationToken) > 0)
         {
             throw new ServiceException("角色已分配，不能禁用!");
         }
@@ -259,7 +259,7 @@ public sealed class ChangeSysRoleStatusCommandHandler(ISysRoleRepository reposit
         await SysRoleGuards.EnsureAllowedAsync(repository, body, loadExisting: true, cancellationToken);
         await SysRoleGuards.EnsureDataScopeAsync(repository, currentUser, [roleId], cancellationToken);
 
-        if (body.Status == SystemConstants.DISABLE && await userReader.CountByRoleAsync(roleId, cancellationToken) > 0)
+        if (body.Status == SystemConstants.Disable && await userReader.CountByRoleAsync(roleId, cancellationToken) > 0)
         {
             throw new ServiceException("角色已分配，不能禁用!");
         }

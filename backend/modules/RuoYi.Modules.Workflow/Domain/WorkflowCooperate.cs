@@ -34,13 +34,13 @@ public enum WorkflowCooperateMode
 public static class WorkflowCooperate
 {
     /// <summary>票签固定通过人数前缀</summary>
-    public const string PASS_COUNT_PREFIX = "passCount";
+    public const string PassCountPrefix = "passCount";
 
     /// <summary>票签固定驳回人数前缀</summary>
-    public const string REJECT_COUNT_PREFIX = "rejectCount";
+    public const string RejectCountPrefix = "rejectCount";
 
     /// <summary>顺签后缀（本端暂未实现顺签串行，仅识别以便提示）</summary>
-    public const string SEQUENCE_SUFFIX = "@sequence";
+    public const string SequenceSuffix = "@sequence";
 
     /// <summary>解析 nodeRatio 对应的办理模式</summary>
     public static WorkflowCooperateMode Parse(string? nodeRatio)
@@ -51,11 +51,11 @@ public static class WorkflowCooperate
         }
 
         var text = RemoveSequence(nodeRatio);
-        if (text.StartsWith(PASS_COUNT_PREFIX, StringComparison.OrdinalIgnoreCase))
+        if (text.StartsWith(PassCountPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return WorkflowCooperateMode.VoteSignPassCount;
         }
-        if (text.StartsWith(REJECT_COUNT_PREFIX, StringComparison.OrdinalIgnoreCase))
+        if (text.StartsWith(RejectCountPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return WorkflowCooperateMode.VoteSignRejectCount;
         }
@@ -78,12 +78,12 @@ public static class WorkflowCooperate
 
     /// <summary>是否配置了顺签后缀</summary>
     public static bool IsSequence(string? nodeRatio)
-        => nodeRatio is not null && nodeRatio.TrimEnd().EndsWith(SEQUENCE_SUFFIX, StringComparison.OrdinalIgnoreCase);
+        => nodeRatio is not null && nodeRatio.TrimEnd().EndsWith(SequenceSuffix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>去掉顺签后缀</summary>
     public static string RemoveSequence(string nodeRatio)
         => IsSequence(nodeRatio)
-            ? nodeRatio[..nodeRatio.TrimEnd().LastIndexOf(SEQUENCE_SUFFIX, StringComparison.OrdinalIgnoreCase)]
+            ? nodeRatio[..nodeRatio.TrimEnd().LastIndexOf(SequenceSuffix, StringComparison.OrdinalIgnoreCase)]
             : nodeRatio.Trim();
 
     /// <summary>
@@ -155,7 +155,7 @@ public static class WorkflowCooperate
                         voteVariables[key] = value;
                     }
                 }
-                voteVariables["skipType"] = isPass ? WorkflowSkipType.PASS : WorkflowSkipType.REJECT;
+                voteVariables["skipType"] = isPass ? WorkflowSkipType.Pass : WorkflowSkipType.Reject;
                 voteVariables["passNum"] = donePass;
                 voteVariables["rejectNum"] = doneReject;
                 voteVariables["todoNum"] = todoCount;

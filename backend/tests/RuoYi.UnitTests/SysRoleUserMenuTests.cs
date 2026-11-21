@@ -33,7 +33,7 @@ public class SysRoleCommandHandlerTests
             await handler.Handle(new AddSysRoleCommand(new SysRoleBo
             {
                 RoleName = "超管",
-                RoleKey = SystemConstants.SUPER_ADMIN_ROLE_KEY,
+                RoleKey = SystemConstants.SuperAdminRoleKey,
                 RoleSort = 1
             }), CancellationToken.None));
 
@@ -66,7 +66,7 @@ public class SysRoleCommandHandlerTests
     [Fact]
     public async Task 修改角色为停用且已分配应拒绝()
     {
-        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
         role.RoleId = 9;
         var repository = Substitute.For<ISysRoleRepository>();
         repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
@@ -84,7 +84,7 @@ public class SysRoleCommandHandlerTests
                 RoleName = "普通角色",
                 RoleKey = "common",
                 RoleSort = 2,
-                Status = SystemConstants.DISABLE
+                Status = SystemConstants.Disable
             }), CancellationToken.None));
 
         Assert.Equal("角色已分配，不能禁用!", ex.Message);
@@ -121,20 +121,20 @@ public class SysRoleCommandHandlerTests
         => new() { RoleId = 9, RoleName = "普通角色", RoleKey = "common" };
 
     private static SysRole SuperAdminRole()
-        => new() { RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID, RoleName = "超级管理员", RoleKey = SystemConstants.SUPER_ADMIN_ROLE_KEY };
+        => new() { RoleId = SystemConstants.SuperAdminRoleId, RoleName = "超级管理员", RoleKey = SystemConstants.SuperAdminRoleKey };
 
     [Fact]
     public async Task 非超管对超管角色SelectAll应拒绝且不授权()
     {
         var roleRepository = Substitute.For<ISysRoleRepository>();
-        roleRepository.GetAsync(SystemConstants.SUPER_ADMIN_ROLE_ID, Arg.Any<CancellationToken>())
+        roleRepository.GetAsync(SystemConstants.SuperAdminRoleId, Arg.Any<CancellationToken>())
             .Returns(SuperAdminRole());
         var userRepository = Substitute.For<ISysUserRepository>();
 
         var handler = new SelectAllSysUserAuthCommandHandler(roleRepository, userRepository,
             NormalUser(), Substitute.For<IUserSessionManager>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
-            await handler.Handle(new SelectAllSysUserAuthCommand(SystemConstants.SUPER_ADMIN_ROLE_ID, [200]),
+            await handler.Handle(new SelectAllSysUserAuthCommand(SystemConstants.SuperAdminRoleId, [200]),
                 CancellationToken.None));
 
         Assert.Equal("不允许操作超级管理员角色", ex.Message);
@@ -323,7 +323,7 @@ public class SysUserCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysUserCommand(new SysUserBo
             {
-                UserId = SystemConstants.SUPER_ADMIN_USER_ID,
+                UserId = SystemConstants.SuperAdminUserId,
                 UserName = "admin",
                 NickName = "超级管理员",
                 RoleIds = [2]
@@ -357,7 +357,7 @@ public class SysUserCommandHandlerTests
         var sessionManager = Substitute.For<IUserSessionManager>();
         var handler = new InsertSysUserAuthCommandHandler(repository, roleRepository, Admin(), sessionManager);
         await handler.Handle(new InsertSysUserAuthCommand(5,
-            [SystemConstants.SUPER_ADMIN_ROLE_ID, 2]), CancellationToken.None);
+            [SystemConstants.SuperAdminRoleId, 2]), CancellationToken.None);
 
         await repository.Received(1).ReplaceRolesAsync(5,
             Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 1 && ids.Contains(2L)),
@@ -374,7 +374,7 @@ public class SysUserCommandHandlerTests
         var handler = new InsertSysUserAuthCommandHandler(repository, roleRepository, Admin(),
             Substitute.For<IUserSessionManager>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
-            await handler.Handle(new InsertSysUserAuthCommand(5, [SystemConstants.SUPER_ADMIN_ROLE_ID]),
+            await handler.Handle(new InsertSysUserAuthCommand(5, [SystemConstants.SuperAdminRoleId]),
                 CancellationToken.None));
 
         Assert.Equal("不允许为普通用户分配超级管理员角色，请至少选择一个其他角色", ex.Message);
@@ -384,7 +384,7 @@ public class SysUserCommandHandlerTests
     public async Task 修改密码旧密码错误应拒绝()
     {
         var user = SysUser.Create("zhangsan", "张三", null, "sys_user", null, null, "0", null, "old-hash",
-            SystemConstants.NORMAL, null);
+            SystemConstants.Normal, null);
         user.UserId = 5;
         var repository = Substitute.For<ISysUserRepository>();
         repository.GetAsync(5L, Arg.Any<CancellationToken>()).Returns(user);
@@ -494,21 +494,21 @@ public class SysMenuDomainTests
     [Fact]
     public void 级目录路由应补斜杠且使用Layout组件()
     {
-        var menu = SysMenu.Create("系统管理", SystemConstants.TOP_PARENT_ID, 1, SystemConstants.TYPE_DIR, "system",
-            null, null, SystemConstants.NO, SystemConstants.YES, "0", SystemConstants.NORMAL, null, "system", null,
+        var menu = SysMenu.Create("系统管理", SystemConstants.TopParentId, 1, SystemConstants.TypeDir, "system",
+            null, null, SystemConstants.No, SystemConstants.Yes, "0", SystemConstants.Normal, null, "system", null,
             null, null);
         menu.MenuId = 100;
 
         Assert.Equal("System", menu.RouteName);
         Assert.Equal("/system", menu.RouterPath);
-        Assert.Equal(SystemConstants.LAYOUT, menu.ComponentInfo);
+        Assert.Equal(SystemConstants.Layout, menu.ComponentInfo);
     }
 
     [Fact]
     public void 一级菜单应为内部跳转()
     {
-        var menu = SysMenu.Create("用户管理", SystemConstants.TOP_PARENT_ID, 1, SystemConstants.TYPE_MENU, "user",
-            "system/user/index", null, SystemConstants.NO, SystemConstants.YES, "0", SystemConstants.NORMAL,
+        var menu = SysMenu.Create("用户管理", SystemConstants.TopParentId, 1, SystemConstants.TypeMenu, "user",
+            "system/user/index", null, SystemConstants.No, SystemConstants.Yes, "0", SystemConstants.Normal,
             "system:user:list", "user", null, null, null);
         menu.MenuId = 101;
 
@@ -516,7 +516,7 @@ public class SysMenuDomainTests
         Assert.Equal(string.Empty, menu.RouteName);
         Assert.Equal("/", menu.RouterPath);
         // 源 getComponentInfo：一级菜单内部跳转外层固定 Layout，页面组件下放到 children
-        Assert.Equal(SystemConstants.LAYOUT, menu.ComponentInfo);
+        Assert.Equal(SystemConstants.Layout, menu.ComponentInfo);
 
         var routers = SysMenuPresentation.BuildRouters([menu]);
         var root = Assert.Single(routers);
@@ -536,11 +536,11 @@ public class SysMenuDomainTests
     [Fact]
     public void 菜单名称必填且限长()
     {
-        Assert.Throws<DomainException>(() => SysMenu.Create(null, 0, 1, SystemConstants.TYPE_DIR, null, null,
+        Assert.Throws<DomainException>(() => SysMenu.Create(null, 0, 1, SystemConstants.TypeDir, null, null,
             null, null, null, null, null, null, null, null, null, null));
 
-        var tooLong = new string('菜', SysMenu.MAX_MENU_NAME_LENGTH + 1);
-        Assert.Throws<DomainException>(() => SysMenu.Create(tooLong, 0, 1, SystemConstants.TYPE_DIR, null, null,
+        var tooLong = new string('菜', SysMenu.MaxMenuNameLength + 1);
+        Assert.Throws<DomainException>(() => SysMenu.Create(tooLong, 0, 1, SystemConstants.TypeDir, null, null,
             null, null, null, null, null, null, null, null, null, null));
     }
 
@@ -552,7 +552,7 @@ public class SysMenuDomainTests
             .Returns(false);
         var reader = Substitute.For<ISysMenuReader>();
         reader.GetRouteCandidatesAsync(Arg.Any<CancellationToken>())
-            .Returns([new SysMenuRouteCandidate(9, 0, "system", SystemConstants.TYPE_DIR, SystemConstants.NO, "系统管理")]);
+            .Returns([new SysMenuRouteCandidate(9, 0, "system", SystemConstants.TypeDir, SystemConstants.No, "系统管理")]);
 
         var handler = new AddSysMenuCommandHandler(repository, reader);
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
@@ -560,7 +560,7 @@ public class SysMenuDomainTests
             {
                 ParentId = 0,
                 MenuName = "系统管理2",
-                MenuType = SystemConstants.TYPE_DIR,
+                MenuType = SystemConstants.TypeDir,
                 Path = "system",
                 OrderNum = 2
             }), CancellationToken.None));
@@ -582,9 +582,9 @@ public class SysMenuDomainTests
             {
                 ParentId = 0,
                 MenuName = "外链",
-                MenuType = SystemConstants.TYPE_MENU,
+                MenuType = SystemConstants.TypeMenu,
                 Path = "ruoyi.vip",
-                IsFrame = SystemConstants.YES,
+                IsFrame = SystemConstants.Yes,
                 OrderNum = 3
             }), CancellationToken.None));
 
@@ -643,7 +643,7 @@ public class SysUserRoleDomainTests
     [Fact]
     public void 角色数据范围非法应违例()
     {
-        var role = SysRole.Create("普通角色", "common", 1, "1", true, true, SystemConstants.NORMAL, null);
+        var role = SysRole.Create("普通角色", "common", 1, "1", true, true, SystemConstants.Normal, null);
         Assert.Throws<DomainException>(() => role.UpdatePermissionSettings("9", null, null));
 
         role.UpdatePermissionSettings("2", false, false);
@@ -655,7 +655,7 @@ public class SysUserRoleDomainTests
     public void 公告标题必填且限长()
     {
         Assert.Throws<DomainException>(() => SysNotice.Create(" ", "1", null, null, null));
-        var tooLong = new string('告', SysNotice.MAX_NOTICE_TITLE_LENGTH + 1);
+        var tooLong = new string('告', SysNotice.MaxNoticeTitleLength + 1);
         Assert.Throws<DomainException>(() => SysNotice.Create(tooLong, "1", null, null, null));
 
         var notice = SysNotice.Create("停服公告", "1", "内容", null, null);
@@ -677,7 +677,7 @@ public class SysSessionHookTests
     private static SysUser User(long userId = 5)
     {
         var user = SysUser.Create("zhangsan", "张三", null, "sys_user", null, null, "0", null, "old-hash",
-            SystemConstants.NORMAL, null);
+            SystemConstants.Normal, null);
         user.UserId = userId;
         return user;
     }
@@ -725,7 +725,7 @@ public class SysSessionHookTests
         await handler.Handle(new ChangeSysUserStatusCommand(new SysUserBo
         {
             UserId = 5,
-            Status = SystemConstants.DISABLE
+            Status = SystemConstants.Disable
         }), CancellationToken.None);
 
         await sessionManager.Received(1).RevokeByUserAsync(5, Arg.Any<CancellationToken>());
@@ -743,7 +743,7 @@ public class SysSessionHookTests
         await handler.Handle(new ChangeSysUserStatusCommand(new SysUserBo
         {
             UserId = 5,
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         }), CancellationToken.None);
 
         await sessionManager.DidNotReceive().RevokeByUserAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
@@ -752,7 +752,7 @@ public class SysSessionHookTests
     [Fact]
     public async Task 修改角色权限成功应刷新该角色在线会话()
     {
-        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
         role.RoleId = 9;
         var repository = Substitute.For<ISysRoleRepository>();
         repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
@@ -780,7 +780,7 @@ public class SysSessionHookTests
     [Fact]
     public async Task 修改角色权限含不存在菜单应拒绝()
     {
-        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
         role.RoleId = 9;
         var repository = Substitute.For<ISysRoleRepository>();
         repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns(role);
@@ -831,7 +831,7 @@ public class SysStatusNormalizationTests
     [Fact]
     public void 角色非法状态值应抛领域异常()
     {
-        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
 
         Assert.Throws<DomainException>(() => role.ChangeStatus("abc"));
     }
@@ -840,22 +840,22 @@ public class SysStatusNormalizationTests
     public void 用户非法状态值应抛领域异常()
     {
         var user = SysUser.Create("zhangsan", "张三", null, "sys_user", null, null, "0", null, "hash",
-            SystemConstants.NORMAL, null);
+            SystemConstants.Normal, null);
 
         Assert.Throws<DomainException>(() => user.ChangeStatus("abc"));
     }
 
     [Theory]
-    [InlineData(SystemConstants.NORMAL)]
-    [InlineData(SystemConstants.DISABLE)]
+    [InlineData(SystemConstants.Normal)]
+    [InlineData(SystemConstants.Disable)]
     public void 合法状态值应正常流转(string status)
     {
-        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
         role.ChangeStatus(status);
         Assert.Equal(status, role.Status);
 
         var user = SysUser.Create("zhangsan", "张三", null, "sys_user", null, null, "0", null, "hash",
-            SystemConstants.NORMAL, null);
+            SystemConstants.Normal, null);
         user.ChangeStatus(status);
         Assert.Equal(status, user.Status);
     }

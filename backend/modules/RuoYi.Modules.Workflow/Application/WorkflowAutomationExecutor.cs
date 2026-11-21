@@ -29,13 +29,13 @@ public sealed class WorkflowAutomationExecutor(
         {
             switch (action.Type?.Trim().ToLowerInvariant())
             {
-                case WorkflowAutomationConfig.ActionTypes.HTTP:
+                case WorkflowAutomationConfig.ActionTypes.Http:
                     await ExecuteHttpAsync(node, action, variables, ct);
                     break;
-                case WorkflowAutomationConfig.ActionTypes.VARIABLE:
+                case WorkflowAutomationConfig.ActionTypes.Variable:
                     variables[action.Key!] = action.Value;
                     break;
-                case WorkflowAutomationConfig.ActionTypes.MESSAGE:
+                case WorkflowAutomationConfig.ActionTypes.Message:
                     await SendMessageAsync(node, action, ct);
                     break;
             }
@@ -94,7 +94,7 @@ public sealed class WorkflowAutomationExecutor(
         }
 
         var payload = PushPayload.Of(PushType.Message, PushSource.Workflow, action.Content!, null,
-            WorkflowConstants.TASK_WAITING_PATH);
+            WorkflowConstants.TaskWaitingPath);
         await messages.PublishMessageAsync(receivers, payload, ct);
     }
 

@@ -29,10 +29,10 @@ public class FlowInstance : LogicalDeleteEntity
     public string? Variable { get; set; }
 
     /// <summary>流程状态（draft/waiting/back/cancel/finish/invalid/termination）</summary>
-    public string FlowStatus { get; set; } = WorkflowStatus.DRAFT;
+    public string FlowStatus { get; set; } = WorkflowStatus.Draft;
 
     /// <summary>流程激活状态（0挂起 1激活）</summary>
-    public int ActivityStatus { get; set; } = WorkflowActivityStatus.ACTIVE;
+    public int ActivityStatus { get; set; } = WorkflowActivityStatus.Active;
 
     /// <summary>流程定义快照 json</summary>
     public string? DefJson { get; set; }

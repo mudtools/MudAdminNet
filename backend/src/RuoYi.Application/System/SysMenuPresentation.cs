@@ -13,9 +13,9 @@ public static class SysMenuPresentation
     /// <summary>路由名称前缀（源 getRouteName：path 首字母大写；菜单内部跳转为空）</summary>
     public static string RouteNameOf(long parentId, string? menuType, string? isFrame, string? path)
     {
-        var isMenuFrame = parentId == SystemConstants.TOP_PARENT_ID
-                          && menuType == SystemConstants.TYPE_MENU
-                          && isFrame == SystemConstants.NO;
+        var isMenuFrame = parentId == SystemConstants.TopParentId
+                          && menuType == SystemConstants.TypeMenu
+                          && isFrame == SystemConstants.No;
         return isMenuFrame ? string.Empty : Capitalize(path);
     }
 
@@ -32,20 +32,20 @@ public static class SysMenuPresentation
         {
             var router = new RouterVo
             {
-                Hidden = menu.Visible == SystemConstants.DISABLE,
+                Hidden = menu.Visible == SystemConstants.Disable,
                 Name = RouteNameOf(menu.ParentId, menu.MenuType, menu.IsFrame, menu.Path) + menu.MenuId,
                 Path = menu.RouterPath,
                 Component = menu.ComponentInfo,
                 Query = menu.QueryParam,
                 Ext = menu.Ext,
-                Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.NO,
+                Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.No,
                     menu.Path, menu.ActiveMenu)
             };
 
-            if (menu.Children.Count > 0 && menu.MenuType == SystemConstants.TYPE_DIR)
+            if (menu.Children.Count > 0 && menu.MenuType == SystemConstants.TypeDir)
             {
                 router.AlwaysShow = true;
-                router.Redirect = SystemConstants.NO_REDIRECT;
+                router.Redirect = SystemConstants.NoRedirect;
                 router.Children = BuildRouters(menu.Children).ToList();
             }
             else if (menu.IsMenuFrame)
@@ -61,12 +61,12 @@ public static class SysMenuPresentation
                         Name = Capitalize(menu.Path) + menu.MenuId,
                         Query = menu.QueryParam,
                         Ext = menu.Ext,
-                        Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.NO,
+                        Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.No,
                             menu.Path, menu.ActiveMenu)
                     }
                 ];
             }
-            else if (menu.ParentId == SystemConstants.TOP_PARENT_ID && menu.IsInnerLink)
+            else if (menu.ParentId == SystemConstants.TopParentId && menu.IsInnerLink)
             {
                 // 一级内链：外层 path 固定 "/"，子路由指向替换后的内链地址
                 router.Meta = new RouterMetaVo { Title = menu.MenuName, Icon = menu.Icon };
@@ -77,7 +77,7 @@ public static class SysMenuPresentation
                     new RouterVo
                     {
                         Path = routerPath,
-                        Component = SystemConstants.INNER_LINK,
+                        Component = SystemConstants.InnerLink,
                         Name = Capitalize(routerPath) + menu.MenuId,
                         Ext = menu.Ext,
                         Meta = new RouterMetaVo { Title = menu.MenuName, Icon = menu.Icon, Link = menu.Path }

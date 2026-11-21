@@ -23,7 +23,7 @@ public class TranslationResultFilterTests
     {
         public string? Code { get; set; }
 
-        [Translation(TranslationType.DICT_LABEL, DictType = "test_key", Mapper = nameof(Code))]
+        [Translation(TranslationType.DictLabel, DictType = "test_key", Mapper = nameof(Code))]
         public string? CodeTag { get; set; }
     }
 

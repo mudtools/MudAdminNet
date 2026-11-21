@@ -17,7 +17,7 @@ public sealed class DictTranslationProvider(IDictService dictService) : Translat
         new Dictionary<string, string?>();
 
     /// <inheritdoc />
-    public override string TypeKey => TranslationType.DICT_LABEL.ToKey();
+    public override string TypeKey => TranslationType.DictLabel.ToKey();
 
     /// <inheritdoc />
     public override async Task<string?> TranslateAsync(string source, string? other, CancellationToken ct = default)

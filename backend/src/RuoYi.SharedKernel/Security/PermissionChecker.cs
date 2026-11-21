@@ -13,7 +13,7 @@ public static class PermissionChecker
     public static bool HasAnyPermission(IEnumerable<string> grantedPermissions, IEnumerable<string> required)
     {
         var granted = grantedPermissions as ICollection<string> ?? grantedPermissions.ToList();
-        if (granted.Contains(PermissionConstants.ALL_PERMISSION))
+        if (granted.Contains(PermissionConstants.AllPermission))
         {
             return true;
         }
@@ -24,7 +24,7 @@ public static class PermissionChecker
     public static bool HasAllPermissions(IEnumerable<string> grantedPermissions, IEnumerable<string> required)
     {
         var granted = grantedPermissions as ICollection<string> ?? grantedPermissions.ToList();
-        if (granted.Contains(PermissionConstants.ALL_PERMISSION))
+        if (granted.Contains(PermissionConstants.AllPermission))
         {
             return true;
         }

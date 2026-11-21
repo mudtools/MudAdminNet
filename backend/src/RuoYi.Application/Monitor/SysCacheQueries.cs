@@ -75,9 +75,9 @@ public sealed class ClearCacheKeyCommandHandler(
         }
         CacheCatalog.EnsureKeyAccessible(key, currentUser);
 
-        if (key.StartsWith(TokenConstants.LOGIN_TOKEN_PREFIX, StringComparison.OrdinalIgnoreCase))
+        if (key.StartsWith(TokenConstants.LoginTokenPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            await sessionManager.RevokeByTokenAsync(key[TokenConstants.LOGIN_TOKEN_PREFIX.Length..], cancellationToken);
+            await sessionManager.RevokeByTokenAsync(key[TokenConstants.LoginTokenPrefix.Length..], cancellationToken);
             return true;
         }
         return await cacheAdmin.RemoveKeyAsync(key, cancellationToken);

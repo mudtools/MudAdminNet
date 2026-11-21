@@ -67,9 +67,9 @@ public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
         var select = FlowDefinitionProjection.Alive(fsql);
 
         select = query.UnpublishedOnly
-            ? select.Where(a => a.IsPublish == WorkflowPublishStatus.UNPUBLISHED
-                                || a.IsPublish == WorkflowPublishStatus.EXPIRED)
-            : select.Where(a => a.IsPublish == WorkflowPublishStatus.PUBLISHED);
+            ? select.Where(a => a.IsPublish == WorkflowPublishStatus.Unpublished
+                                || a.IsPublish == WorkflowPublishStatus.Expired)
+            : select.Where(a => a.IsPublish == WorkflowPublishStatus.Published);
 
         if (!string.IsNullOrWhiteSpace(query.FlowCode))
         {
@@ -139,7 +139,7 @@ public sealed class GetFlowDefinitionJsonQueryHandler(IFreeSql fsql)
         var definition = await FlowDefinitionProjection.Alive(fsql)
                              .Where(a => a.Id == query.Id)
                              .FirstAsync(ct)
-                         ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
         var nodes = await fsql.Select<FlowNode>()
             .Where(a => a.DefinitionId == definition.Id && (a.DelFlag == null || a.DelFlag != "1"))

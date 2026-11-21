@@ -10,42 +10,42 @@ public static class WorkflowEventNames
 {
     private static readonly Dictionary<string, string> EventTypeNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        [WorkflowEventType.MESSAGE_START] = "消息启动",
-        [WorkflowEventType.TIMER_START] = "定时启动",
-        [WorkflowEventType.TIMER_CATCH] = "定时捕获",
-        [WorkflowEventType.MESSAGE_CATCH] = "消息捕获",
-        [WorkflowEventType.MESSAGE_THROW] = "消息抛出",
-        [WorkflowEventType.TIMER_BOUNDARY] = "定时边界",
-        [WorkflowEventType.TIMER_TASK] = "任务超时",
-        [WorkflowEventType.MESSAGE_BOUNDARY] = "消息边界",
-        [WorkflowEventType.TERMINATE_END] = "终止结束",
-        [WorkflowEventType.MESSAGE_END] = "消息结束",
-        [WorkflowEventType.ERROR_CATCH] = "错误捕获",
-        [WorkflowEventType.ERROR_BOUNDARY] = "错误边界"
+        [WorkflowEventType.MessageStart] = "消息启动",
+        [WorkflowEventType.TimerStart] = "定时启动",
+        [WorkflowEventType.TimerCatch] = "定时捕获",
+        [WorkflowEventType.MessageCatch] = "消息捕获",
+        [WorkflowEventType.MessageThrow] = "消息抛出",
+        [WorkflowEventType.TimerBoundary] = "定时边界",
+        [WorkflowEventType.TimerTask] = "任务超时",
+        [WorkflowEventType.MessageBoundary] = "消息边界",
+        [WorkflowEventType.TerminateEnd] = "终止结束",
+        [WorkflowEventType.MessageEnd] = "消息结束",
+        [WorkflowEventType.ErrorCatch] = "错误捕获",
+        [WorkflowEventType.ErrorBoundary] = "错误边界"
     };
 
     private static readonly Dictionary<string, string> StatusNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        [WorkflowEventWaitStatus.WAITING] = "待触发",
-        [WorkflowEventWaitStatus.RETRY] = "重试中",
-        [WorkflowEventWaitStatus.RUNNING] = "执行中",
-        [WorkflowEventWaitStatus.CANCELLED] = "已取消",
-        [WorkflowEventWaitStatus.DEAD] = "已死"
+        [WorkflowEventWaitStatus.Waiting] = "待触发",
+        [WorkflowEventWaitStatus.Retry] = "重试中",
+        [WorkflowEventWaitStatus.Running] = "执行中",
+        [WorkflowEventWaitStatus.Cancelled] = "已取消",
+        [WorkflowEventWaitStatus.Dead] = "已死"
     };
 
     /// <summary>定时类事件（timerOnly 默认范围）</summary>
     public static readonly string[] TimerEventTypes =
-        [WorkflowEventType.TIMER_START, WorkflowEventType.TIMER_CATCH, WorkflowEventType.TIMER_BOUNDARY,
-         WorkflowEventType.TIMER_TASK];
+        [WorkflowEventType.TimerStart, WorkflowEventType.TimerCatch, WorkflowEventType.TimerBoundary,
+         WorkflowEventType.TimerTask];
 
     /// <summary>汇总接口输出的状态键（顺序即前端展示顺序）</summary>
     public static readonly string[] SummaryStatuses =
     [
-        WorkflowEventWaitStatus.WAITING,
-        WorkflowEventWaitStatus.RETRY,
-        WorkflowEventWaitStatus.RUNNING,
-        WorkflowEventWaitStatus.DEAD,
-        WorkflowEventWaitStatus.CANCELLED
+        WorkflowEventWaitStatus.Waiting,
+        WorkflowEventWaitStatus.Retry,
+        WorkflowEventWaitStatus.Running,
+        WorkflowEventWaitStatus.Dead,
+        WorkflowEventWaitStatus.Cancelled
     ];
 
     /// <summary>事件类型文案（未收录时回显原值）</summary>

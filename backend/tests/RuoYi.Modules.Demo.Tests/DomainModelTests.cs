@@ -11,7 +11,7 @@ public class DomainModelTests
     [Fact]
     public void 创建时值超长应违例()
     {
-        var tooLong = new string('x', TestDemo.MAX_VALUE_LENGTH + 1);
+        var tooLong = new string('x', TestDemo.MaxValueLength + 1);
 
         var ex = Assert.Throws<DomainException>(() =>
             TestDemo.Create(null, null, null, "k", tooLong, null, null));
@@ -22,7 +22,7 @@ public class DomainModelTests
     [Fact]
     public void 创建时键超长应违例()
     {
-        var tooLong = new string('k', TestDemo.MAX_TEST_KEY_LENGTH + 1);
+        var tooLong = new string('k', TestDemo.MaxTestKeyLength + 1);
 
         Assert.Throws<DomainException>(() => TestDemo.Create(null, null, null, tooLong, null, null, null));
     }

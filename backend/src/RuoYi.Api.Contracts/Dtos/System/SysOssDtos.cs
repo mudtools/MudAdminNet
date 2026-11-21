@@ -27,7 +27,7 @@ public class SysOssVo
     public long? CreateBy { get; set; }
 
     /// <summary>创建者账号（翻译回填，源 @Translation(USER_ID_TO_NAME, mapper = "createBy")）</summary>
-    [Translation(TranslationType.USER_ID_TO_NAME, Mapper = nameof(CreateBy))]
+    [Translation(TranslationType.UserIdToName, Mapper = nameof(CreateBy))]
     public string? CreateByName { get; set; }
 
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>

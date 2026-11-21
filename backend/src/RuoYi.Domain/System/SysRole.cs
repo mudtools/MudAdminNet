@@ -8,10 +8,10 @@ namespace RuoYi.Domain.System;
 public class SysRole : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>角色名称长度上限（源 @Size(max=30)）</summary>
-    public const int MAX_ROLE_NAME_LENGTH = 30;
+    public const int MaxRoleNameLength = 30;
 
     /// <summary>角色权限字符长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_ROLE_KEY_LENGTH = 100;
+    public const int MaxRoleKeyLength = 100;
 
     /// <summary>角色ID</summary>
     public long RoleId { get; set; }
@@ -38,20 +38,20 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
     public bool? DeptCheckStrictly { get; set; } = true;
 
     /// <summary>角色状态（0正常 1停用）</summary>
-    public string? Status { get; set; } = SystemConstants.NORMAL;
+    public string? Status { get; set; } = SystemConstants.Normal;
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
     /// <summary>是否超级管理员角色（源 SystemConstants.SUPER_ADMIN_ROLE_ID 判定）</summary>
-    public bool IsSuperAdmin => RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID;
+    public bool IsSuperAdmin => RoleId == SystemConstants.SuperAdminRoleId;
 
     /// <summary>是否停用</summary>
-    public bool IsDisabled => Status == SystemConstants.DISABLE;
+    public bool IsDisabled => Status == SystemConstants.Disable;
 
     /// <summary>是否为内置管理员角色标识符（源 checkRoleAllowed 的 @superadmin 判定）</summary>
     public static bool IsSuperAdminKey(string? roleKey)
-        => string.Equals(roleKey, SystemConstants.SUPER_ADMIN_ROLE_KEY, StringComparison.Ordinal);
+        => string.Equals(roleKey, SystemConstants.SuperAdminRoleKey, StringComparison.Ordinal);
 
     /// <summary>新增角色（对应源 insertRole 的实体装配部分；菜单授权由用例随后写入）</summary>
     public static SysRole Create(string? roleName, string? roleKey, int roleSort, string? dataScope,
@@ -67,7 +67,7 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
             DataScope = dataScope ?? "1",
             MenuCheckStrictly = menuCheckStrictly ?? true,
             DeptCheckStrictly = deptCheckStrictly ?? true,
-            Status = status ?? SystemConstants.NORMAL,
+            Status = status ?? SystemConstants.Normal,
             Remark = remark
         };
     }
@@ -117,13 +117,13 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
     /// <summary>停用角色（幂等）</summary>
     public void Disable()
     {
-        Status = SystemConstants.DISABLE;
+        Status = SystemConstants.Disable;
     }
 
     /// <summary>启用角色（幂等）</summary>
     public void Enable()
     {
-        Status = SystemConstants.NORMAL;
+        Status = SystemConstants.Normal;
     }
 
     private void ApplyDetails(string? roleName, string? roleKey, int? roleSort, string? status, string? remark)
@@ -153,7 +153,7 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
     private void ApplyStatus(string status)
     {
         // C1：状态值严格归一——非法值显式拒绝，杜绝"传任意值静默启用"
-        if (status != SystemConstants.NORMAL && status != SystemConstants.DISABLE)
+        if (status != SystemConstants.Normal && status != SystemConstants.Disable)
         {
             throw new DomainException("状态值非法");
         }
@@ -168,9 +168,9 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
             {
                 throw new DomainException("角色名称不能为空");
             }
-            if (roleName.Length > MAX_ROLE_NAME_LENGTH)
+            if (roleName.Length > MaxRoleNameLength)
             {
-                throw new DomainException($"角色名称长度不能超过 {MAX_ROLE_NAME_LENGTH} 个字符");
+                throw new DomainException($"角色名称长度不能超过 {MaxRoleNameLength} 个字符");
             }
         }
         if (roleKey is not null)
@@ -179,9 +179,9 @@ public class SysRole : ConcurrencyEntity, IAggregateRoot
             {
                 throw new DomainException("角色权限字符串不能为空");
             }
-            if (roleKey.Length > MAX_ROLE_KEY_LENGTH)
+            if (roleKey.Length > MaxRoleKeyLength)
             {
-                throw new DomainException($"权限字符长度不能超过 {MAX_ROLE_KEY_LENGTH} 个字符");
+                throw new DomainException($"权限字符长度不能超过 {MaxRoleKeyLength} 个字符");
             }
         }
     }

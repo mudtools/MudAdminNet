@@ -156,7 +156,7 @@ public class DiSmokeTests
         var sp = scope.ServiceProvider;
 
         var provider = sp.GetServices<RuoYi.Api.Contracts.Translation.ITranslationProvider>()
-            .Single(item => item.TypeKey == WorkflowConstants.CATEGORY_ID_TO_NAME);
+            .Single(item => item.TypeKey == WorkflowConstants.CategoryIdToName);
         Assert.IsType<RuoYi.Modules.Workflow.Persistence.FlowCategoryNameTranslationProvider>(provider);
     }
 

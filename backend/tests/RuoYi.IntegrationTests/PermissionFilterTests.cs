@@ -52,7 +52,7 @@ public class PermissionFilterTests
         var result = Assert.IsType<ObjectResult>(context.Result);
         Assert.Equal(200, result.StatusCode); // 与源端一致：HTTP 200 + 业务码
         var body = Assert.IsType<R<object?>>(result.Value);
-        Assert.Equal(HttpStatus.FORBIDDEN, body.Code);
+        Assert.Equal(HttpStatus.Forbidden, body.Code);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class PermissionFilterTests
         filter.OnAuthorization(context);
 
         var result = Assert.IsType<ObjectResult>(context.Result);
-        Assert.Equal(HttpStatus.FORBIDDEN, Assert.IsType<R<object?>>(result.Value).Code);
+        Assert.Equal(HttpStatus.Forbidden, Assert.IsType<R<object?>>(result.Value).Code);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class PermissionFilterTests
         var fail = CreateContext(new RequireRoleAttribute("common", "admin") { Mode = PermissionMode.All });
         filter.OnAuthorization(fail);
         var body = Assert.IsType<R<object?>>(Assert.IsType<ObjectResult>(fail.Result).Value);
-        Assert.Equal(HttpStatus.FORBIDDEN, body.Code);
+        Assert.Equal(HttpStatus.Forbidden, body.Code);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class PermissionFilterTests
     [Fact]
     public void 内置超管应全通()
     {
-        var user = new LoginUser { UserId = SystemConstants.SUPER_ADMIN_USER_ID, Username = "admin" };
+        var user = new LoginUser { UserId = SystemConstants.SuperAdminUserId, Username = "admin" };
         var filter = new PermissionAuthorizationFilter(new StubCurrentUser(user));
         var context = CreateContext(
             new RequirePermissionAttribute("system:user:list"),
@@ -170,6 +170,6 @@ public class PermissionFilterTests
         var fail = CreateContext(new RequirePermissionAttribute("system:user:list"), new RequireRoleAttribute("admin"));
         filter.OnAuthorization(fail);
         var body = Assert.IsType<R<object?>>(Assert.IsType<ObjectResult>(fail.Result).Value);
-        Assert.Equal(HttpStatus.FORBIDDEN, body.Code);
+        Assert.Equal(HttpStatus.Forbidden, body.Code);
     }
 }

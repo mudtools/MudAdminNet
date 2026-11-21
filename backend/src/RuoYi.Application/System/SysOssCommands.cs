@@ -152,7 +152,7 @@ public sealed class DeleteSysOssCommandHandler(IOssProviderResolver resolver, IS
 
         await repository.DeleteAsync(command.Ids, cancellationToken);
         // 记录已删：清掉 ID→URL 的翻译缓存，避免列表继续引用失效地址
-        await translationCache.InvalidateAsync(TranslationTypes.OSS_ID_TO_URL, command.Ids, cancellationToken);
+        await translationCache.InvalidateAsync(TranslationTypes.OssIdToUrl, command.Ids, cancellationToken);
         return null;
     }
 }

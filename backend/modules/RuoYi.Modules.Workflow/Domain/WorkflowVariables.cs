@@ -133,21 +133,21 @@ public static class WorkflowVariables
     }
 
     /// <summary>表单数据变量名（源 <c>FlowCons.FORM_DATA</c>：通用表单办理写入流程变量）</summary>
-    public const string FORM_DATA = "formData";
+    public const string FormData = "formData";
 
     /// <summary>抄送列表变量名（源 FlowConstant.FLOW_COPY_LIST）</summary>
-    public const string FLOW_COPY_LIST = "flowCopyList";
+    public const string FlowCopyList = "flowCopyList";
 
     /// <summary>通知方式变量名（源 FlowConstant.MESSAGE_TYPE）</summary>
-    public const string MESSAGE_TYPE = "messageType";
+    public const string MessageType = "messageType";
 
     /// <summary>通知内容变量名（源 FlowConstant.MESSAGE_NOTICE）</summary>
-    public const string MESSAGE_NOTICE = "messageNotice";
+    public const string MessageNotice = "messageNotice";
 
     /// <summary>读取表单数据（缺失或 null 返回 null；存在则返回可直接序列化的 JsonElement）</summary>
     public static object? ReadFormData(string? json)
     {
-        var node = Parse(json)[FORM_DATA];
+        var node = Parse(json)[FormData];
         if (node is null)
         {
             return null;

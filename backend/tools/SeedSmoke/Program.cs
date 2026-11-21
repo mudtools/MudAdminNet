@@ -67,12 +67,12 @@ static void EnsureRoles(IFreeSql fsql)
     {
         new SysRole
         {
-            RoleId = SystemConstants.SUPER_ADMIN_ROLE_ID,
+            RoleId = SystemConstants.SuperAdminRoleId,
             RoleName = "超级管理员",
-            RoleKey = SystemConstants.SUPER_ADMIN_ROLE_KEY,
+            RoleKey = SystemConstants.SuperAdminRoleKey,
             RoleSort = 1,
             DataScope = "1",
-            Status = SystemConstants.NORMAL,
+            Status = SystemConstants.Normal,
             DelFlag = "0"
         },
         new SysRole
@@ -82,7 +82,7 @@ static void EnsureRoles(IFreeSql fsql)
             RoleKey = "test1",
             RoleSort = 2,
             DataScope = "4",
-            Status = SystemConstants.NORMAL,
+            Status = SystemConstants.Normal,
             DelFlag = "0"
         },
         new SysRole
@@ -92,7 +92,7 @@ static void EnsureRoles(IFreeSql fsql)
             RoleKey = "test2",
             RoleSort = 3,
             DataScope = "5",
-            Status = SystemConstants.NORMAL,
+            Status = SystemConstants.Normal,
             DelFlag = "0"
         }
     };

@@ -32,12 +32,12 @@ public class WorkflowEventTriggerTests
     [Fact]
     public void AFTER_应按基线时间顺延()
         => Assert.Equal(Baseline.AddMinutes(5),
-            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.AFTER, "PT5M", Baseline));
+            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.After, "PT5M", Baseline));
 
     [Fact]
     public void POINT_IN_TIME_应解析绝对时间()
         => Assert.Equal(new DateTime(2026, 12, 1, 10, 30, 0),
-            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.POINT_IN_TIME,
+            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.PointInTime,
                 "2026-12-01 10:30:00", Baseline));
 
     [Fact]
@@ -46,7 +46,7 @@ public class WorkflowEventTriggerTests
         var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai");
 
         Assert.Equal(new DateTime(2026, 12, 1, 2, 30, 0, DateTimeKind.Utc),
-            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.POINT_IN_TIME,
+            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.PointInTime,
                 "2026-12-01 10:30:00", Baseline, null, zone));
     }
 
@@ -67,7 +67,7 @@ public class WorkflowEventTriggerTests
     public void FIXED_应解析重复次数与间隔()
     {
         Assert.Equal(Baseline.AddMinutes(10),
-            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.FIXED, "R3/PT10M", Baseline));
+            WorkflowEventTriggers.ComputeNextTrigger(WorkflowEventTriggerType.Fixed, "R3/PT10M", Baseline));
         Assert.Equal(3, WorkflowEventTriggers.ParseFixedRepeatCount("R3/PT10M", null));
         Assert.Equal(5, WorkflowEventTriggers.ParseFixedRepeatCount("PT10M", 5));
     }
@@ -75,15 +75,15 @@ public class WorkflowEventTriggerTests
     [Fact]
     public void FIXED_达到最大次数后不再触发()
     {
-        Assert.Null(WorkflowEventTriggers.ComputeFollowingTrigger(WorkflowEventTriggerType.FIXED, "R2/PT10M",
+        Assert.Null(WorkflowEventTriggers.ComputeFollowingTrigger(WorkflowEventTriggerType.Fixed, "R2/PT10M",
             Baseline, 2, 2));
         Assert.Equal(Baseline.AddMinutes(10),
-            WorkflowEventTriggers.ComputeFollowingTrigger(WorkflowEventTriggerType.FIXED, "R2/PT10M", Baseline, 1, 2));
+            WorkflowEventTriggers.ComputeFollowingTrigger(WorkflowEventTriggerType.Fixed, "R2/PT10M", Baseline, 1, 2));
     }
 
     [Fact]
     public void 非固定间隔策略不重复触发()
-        => Assert.Null(WorkflowEventTriggers.ComputeFollowingTrigger(WorkflowEventTriggerType.AFTER, "PT5M",
+        => Assert.Null(WorkflowEventTriggers.ComputeFollowingTrigger(WorkflowEventTriggerType.After, "PT5M",
             Baseline, 1, null));
 
     [Fact]
@@ -105,8 +105,8 @@ public class WorkflowNodeEventConfigTests
         var node = new FlowNode
         {
             NodeCode = "timer",
-            NodeType = WorkflowNodeType.BETWEEN,
-            EventType = WorkflowEventType.TIMER_CATCH,
+            NodeType = WorkflowNodeType.Between,
+            EventType = WorkflowEventType.TimerCatch,
             Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"AFTER\"},{\"code\":\"eventTriggerInterval\",\"value\":\"PT30M\"},{\"code\":\"eventMaxRepeat\",\"value\":\"3\"},{\"code\":\"eventTimezone\",\"value\":\"Asia/Shanghai\"}]"
         };
 
@@ -118,7 +118,7 @@ public class WorkflowNodeEventConfigTests
 
         var baseline = new DateTime(2026, 11, 18, 9, 0, 0);
         var wait = config.ToWait(1, 2, "timer", 33, baseline);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, wait.Status);
         Assert.Equal(baseline.AddMinutes(30), wait.NextTriggerAt);
         Assert.Equal(33, wait.AttachedTaskId);
     }
@@ -129,8 +129,8 @@ public class WorkflowNodeEventConfigTests
         var node = new FlowNode
         {
             NodeCode = "timer",
-            NodeType = WorkflowNodeType.BETWEEN,
-            EventType = WorkflowEventType.TIMER_CATCH,
+            NodeType = WorkflowNodeType.Between,
+            EventType = WorkflowEventType.TimerCatch,
             Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"POINT_IN_TIME\"},{\"code\":\"eventTriggerInterval\",\"value\":\"2026-12-01 10:30:00\"}]"
         };
 
@@ -147,8 +147,8 @@ public class WorkflowNodeEventConfigTests
         var node = new FlowNode
         {
             NodeCode = "msg",
-            NodeType = WorkflowNodeType.BETWEEN,
-            EventType = WorkflowEventType.MESSAGE_CATCH,
+            NodeType = WorkflowNodeType.Between,
+            EventType = WorkflowEventType.MessageCatch,
             EventName = "leave.approved"
         };
 
@@ -164,7 +164,7 @@ public class WorkflowNodeEventConfigTests
         var node = new FlowNode
         {
             NodeCode = "timer",
-            EventType = WorkflowEventType.TIMER_CATCH,
+            EventType = WorkflowEventType.TimerCatch,
             Ext = "not-json"
         };
 

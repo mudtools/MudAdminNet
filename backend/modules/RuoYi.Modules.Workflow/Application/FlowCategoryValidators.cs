@@ -12,8 +12,8 @@ public sealed class FlowCategoryBoValidator : AbstractValidator<FlowCategoryBo>
     {
         RuleFor(x => x.CategoryName)
             .NotEmpty().WithMessage("流程分类名称不能为空")
-            .MaximumLength(FlowCategory.MAX_CATEGORY_NAME_LENGTH)
-            .WithMessage($"流程分类名称长度不能超过 {FlowCategory.MAX_CATEGORY_NAME_LENGTH} 个字符");
+            .MaximumLength(FlowCategory.MaxCategoryNameLength)
+            .WithMessage($"流程分类名称长度不能超过 {FlowCategory.MaxCategoryNameLength} 个字符");
     }
 }
 

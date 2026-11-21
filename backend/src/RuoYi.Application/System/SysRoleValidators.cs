@@ -15,12 +15,12 @@ public sealed class SysRoleBoValidator : AbstractValidator<SysRoleBo>
     {
         RuleFor(x => x.RoleName)
             .NotEmpty().WithMessage("角色名称不能为空")
-            .MaximumLength(SysRole.MAX_ROLE_NAME_LENGTH)
-            .WithMessage($"角色名称长度不能超过{SysRole.MAX_ROLE_NAME_LENGTH}个字符");
+            .MaximumLength(SysRole.MaxRoleNameLength)
+            .WithMessage($"角色名称长度不能超过{SysRole.MaxRoleNameLength}个字符");
         RuleFor(x => x.RoleKey)
             .NotEmpty().WithMessage("角色权限字符串不能为空")
-            .MaximumLength(SysRole.MAX_ROLE_KEY_LENGTH)
-            .WithMessage($"权限字符长度不能超过{SysRole.MAX_ROLE_KEY_LENGTH}个字符");
+            .MaximumLength(SysRole.MaxRoleKeyLength)
+            .WithMessage($"权限字符长度不能超过{SysRole.MaxRoleKeyLength}个字符");
         RuleFor(x => x.RoleSort).NotNull().WithMessage("显示顺序不能为空");
     }
 }

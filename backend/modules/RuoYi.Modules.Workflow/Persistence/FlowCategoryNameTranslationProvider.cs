@@ -20,7 +20,7 @@ public sealed class FlowCategoryNameTranslationProvider(
     : IdLookupTranslationProvider(cache, options, logger)
 {
     /// <inheritdoc />
-    public override string TypeKey => WorkflowConstants.CATEGORY_ID_TO_NAME;
+    public override string TypeKey => WorkflowConstants.CategoryIdToName;
 
     /// <inheritdoc />
     protected override async Task<IReadOnlyDictionary<long, string?>> LoadAsync(IReadOnlyCollection<long> ids,

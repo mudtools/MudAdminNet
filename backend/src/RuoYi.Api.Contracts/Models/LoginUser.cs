@@ -16,7 +16,7 @@ public sealed record PostDto(long PostId, string PostCode, string PostName);
 public class LoginUser
 {
     /// <summary>登录标识分隔符（与源一致：不用冒号，sa-token 1.46 起 loginId 禁冒号）</summary>
-    public const string LOGIN_ID_SEPARATOR = "-";
+    public const string LoginIdSeparator = "-";
 
     /// <summary>用户ID</summary>
     public long? UserId { get; set; }
@@ -95,9 +95,9 @@ public class LoginUser
     /// 数据权限、审计、菜单过滤等横切逻辑统一使用该判定，禁止在调用点硬编码用户ID。
     /// </summary>
     public bool IsSuperAdmin =>
-        UserId == SystemConstants.SUPER_ADMIN_USER_ID
-        || RolePermission.Contains(SystemConstants.SUPER_ADMIN_ROLE_KEY)
-        || RolePermission.Contains(PermissionConstants.ALL_PERMISSION);
+        UserId == SystemConstants.SuperAdminUserId
+        || RolePermission.Contains(SystemConstants.SuperAdminRoleKey)
+        || RolePermission.Contains(PermissionConstants.AllPermission);
 
     /// <summary>获取 Sa-Token 使用的登录标识（userType-userId）</summary>
     public string GetLoginId()
@@ -107,6 +107,6 @@ public class LoginUser
         {
             throw new ArgumentException("用户ID不能为空");
         }
-        return UserType + LOGIN_ID_SEPARATOR + UserId;
+        return UserType + LoginIdSeparator + UserId;
     }
 }

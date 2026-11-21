@@ -27,7 +27,7 @@ public class DataScopeService(IFreeSql fsql, HybridCache hybrid, ICacheStore cac
 
     public async Task<IReadOnlyList<long>> GetDeptAndChildAsync(long deptId, CancellationToken ct = default)
     {
-        var version = await cache.GetAsync<long>(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct);
+        var version = await cache.GetAsync<long>(CacheConstants.DeptScopeVersionKey, ct);
         var cacheKey = $"datascope:dept:{version}:{deptId}";
         return await hybrid.GetOrCreateAsync<IReadOnlyList<long>>(cacheKey, async token =>
         {

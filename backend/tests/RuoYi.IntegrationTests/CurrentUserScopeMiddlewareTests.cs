@@ -24,7 +24,7 @@ public class CurrentUserScopeMiddlewareTests
             seen = CurrentUserAmbient.Current;
         });
         var http = new DefaultHttpContext();
-        http.Items[TokenConstants.LOGIN_USER_KEY] = new LoginUser { UserId = 9, Username = "tester" };
+        http.Items[TokenConstants.LoginUserKey] = new LoginUser { UserId = 9, Username = "tester" };
 
         await middleware.InvokeAsync(http);
 
@@ -37,7 +37,7 @@ public class CurrentUserScopeMiddlewareTests
     {
         var middleware = new CurrentUserScopeMiddleware(_ => throw new InvalidOperationException("boom"));
         var http = new DefaultHttpContext();
-        http.Items[TokenConstants.LOGIN_USER_KEY] = new LoginUser { UserId = 9 };
+        http.Items[TokenConstants.LoginUserKey] = new LoginUser { UserId = 9 };
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => middleware.InvokeAsync(http));
 

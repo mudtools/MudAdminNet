@@ -80,32 +80,32 @@ public static class DataPermissionExtensions
         {
             switch (DataScopeTypeExtensions.FindByCode(role.DataScope))
             {
-                case DataScopeType.ALL:
+                case DataScopeType.All:
                     // 任一参与角色为全部数据权限：OR 并集即全集，直接放行
                     return select;
 
-                case DataScopeType.CUSTOM:
+                case DataScopeType.Custom:
                     {
                         var deptIds = await dataScopeService.GetRoleCustomAsync(role.RoleId, ct);
                         conditions.Add(deptIds.Count == 0 ? False<T>() : ContainsIn(deptIdSelector, deptIds));
                         break;
                     }
 
-                case DataScopeType.DEPT:
+                case DataScopeType.Dept:
                     conditions.Add(user.DeptId is null ? False<T>() : Equal(deptIdSelector, user.DeptId));
                     break;
 
-                case DataScopeType.DEPT_AND_CHILD:
+                case DataScopeType.DeptAndChild:
                     conditions.Add(await DeptSubtreeConditionAsync(dataScopeService, deptIdSelector, user.DeptId,
                         deptChildrenCache, ct));
                     break;
 
-                case DataScopeType.SELF:
+                case DataScopeType.Self:
                     // 仅部门列的模板无法解析用户列 → 该角色条件为 1 = 0（源端 elseSql）
                     conditions.Add(userIdSelector is null ? False<T>() : Equal(userIdSelector, user.UserId));
                     break;
 
-                case DataScopeType.DEPT_AND_CHILD_OR_SELF:
+                case DataScopeType.DeptAndChildOrSelf:
                     {
                         if (userIdSelector is null)
                         {

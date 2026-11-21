@@ -51,7 +51,7 @@ public sealed class AddSysDictDataCommandHandler(
         string dictType, CancellationToken ct)
     {
         var list = await reader.GetByTypeAsync(dictType, ct);
-        await cache.SetAsync(CacheConstants.SYS_DICT_KEY + dictType, list.ToList(), null, ct);
+        await cache.SetAsync(CacheConstants.SysDictKey + dictType, list.ToList(), null, ct);
     }
 }
 
@@ -114,7 +114,7 @@ public sealed class DeleteSysDictDataCommandHandler(ISysDictDataRepository repos
 
         foreach (var type in list.Select(a => a.DictType).Where(t => t is not null).Distinct())
         {
-            await cache.RemoveAsync(CacheConstants.SYS_DICT_KEY + type, cancellationToken);
+            await cache.RemoveAsync(CacheConstants.SysDictKey + type, cancellationToken);
         }
         return null;
     }

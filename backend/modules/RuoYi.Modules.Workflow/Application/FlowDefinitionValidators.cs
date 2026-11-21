@@ -20,9 +20,9 @@ public sealed class FlowDefinitionBoValidator : AbstractValidator<FlowDefinition
             .MaximumLength(40).WithMessage("设计器模型长度不能超过 40 个字符")
             // 经典画布已移除：仅接受空（归一为 MIMIC）或 MIMIC 本身
             .Must(value => string.IsNullOrWhiteSpace(value)
-                           || string.Equals(value, WorkflowConstants.DESIGNER_MODEL_MIMIC,
+                           || string.Equals(value, WorkflowConstants.DesignerModelMimic,
                                StringComparison.OrdinalIgnoreCase))
-            .WithMessage(WorkflowMessages.DESIGNER_MODEL_UNSUPPORTED);
+            .WithMessage(WorkflowMessages.DesignerModelUnsupported);
         RuleFor(x => x.Category)
             .MaximumLength(100).WithMessage("流程分类长度不能超过 100 个字符");
         RuleFor(x => x.FormCustom)

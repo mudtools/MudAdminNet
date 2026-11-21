@@ -36,7 +36,7 @@ public sealed class OssS3EndpointTests
 
         var config = SysOssConfig.Create("minio", accessKey, secretKey, bucket,
             prefix: null, domain: null, endpoint: endpoint,
-            isHttps: SystemConstants.NO, region: null, status: SystemConstants.YES,
+            isHttps: SystemConstants.No, region: null, status: SystemConstants.Yes,
             ext1: null, ext2: null, remark: "集成测试实端点");
         return new S3OssStorageProvider(config);
     }

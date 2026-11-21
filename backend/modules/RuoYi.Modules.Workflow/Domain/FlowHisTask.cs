@@ -43,10 +43,10 @@ public class FlowHisTask : LogicalDeleteEntity
     public string? Collaborator { get; set; }
 
     /// <summary>流转类型（PASS通过 REJECT退回 NONE无动作）</summary>
-    public string SkipType { get; set; } = WorkflowSkipType.NONE;
+    public string SkipType { get; set; } = WorkflowSkipType.None;
 
     /// <summary>任务状态（见 <see cref="WorkflowTaskStatus"/>）</summary>
-    public string FlowStatus { get; set; } = WorkflowTaskStatus.PENDING;
+    public string FlowStatus { get; set; } = WorkflowTaskStatus.Pending;
 
     /// <summary>审批表单是否自定义（Y是 N否）</summary>
     public string? FormCustom { get; set; }

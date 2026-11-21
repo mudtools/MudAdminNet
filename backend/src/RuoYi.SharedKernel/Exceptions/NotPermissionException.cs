@@ -5,11 +5,11 @@ public class NotPermissionException : ServiceException
 {
     public string? Permission { get; }
 
-    public NotPermissionException(string message = "没有访问权限") : base(Domain.HttpStatus.FORBIDDEN, message)
+    public NotPermissionException(string message = "没有访问权限") : base(Domain.HttpStatus.Forbidden, message)
     {
     }
 
-    public NotPermissionException(string? permission, string message = "没有访问权限") : base(Domain.HttpStatus.FORBIDDEN, message)
+    public NotPermissionException(string? permission, string message = "没有访问权限") : base(Domain.HttpStatus.Forbidden, message)
     {
         Permission = permission;
     }

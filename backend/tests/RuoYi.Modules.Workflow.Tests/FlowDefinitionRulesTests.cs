@@ -14,7 +14,7 @@ public class FlowDefinitionRulesTests
     private static FlowNode Node(int nodeType, string code, string? name = null, string? permissionFlag = null)
         => new() { NodeType = nodeType, NodeCode = code, NodeName = name ?? code, PermissionFlag = permissionFlag };
 
-    private static FlowSkip Skip(string now, string next, string skipType = WorkflowSkipType.PASS,
+    private static FlowSkip Skip(string now, string next, string skipType = WorkflowSkipType.Pass,
         string? condition = null)
         => new() { NowNodeCode = now, NextNodeCode = next, SkipType = skipType, SkipCondition = condition };
 
@@ -23,16 +23,16 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "${initiator}"),
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
             new()
             {
-                NodeType = WorkflowNodeType.BETWEEN,
+                NodeType = WorkflowNodeType.Between,
                 NodeCode = "auto",
                 NodeName = "自动化",
                 Ext = "[{\"code\":\"NodeKindEnum\",\"value\":\"automation\"}]"
             },
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.End, "end")
         };
 
         Assert.Empty(FlowDefinitionRules.FindNodesMissingAssignee(nodes, "apply"));
@@ -43,16 +43,16 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "${initiator}"),
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
             new()
             {
-                NodeType = WorkflowNodeType.BETWEEN,
+                NodeType = WorkflowNodeType.Between,
                 NodeCode = "cc1",
                 NodeName = "抄送财务",
                 Ext = "[{\"code\":\"NodeKindEnum\",\"value\":\"cc\"}]"
             },
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.End, "end")
         };
 
         var missing = FlowDefinitionRules.FindNodesMissingAssignee(nodes, "apply");
@@ -65,9 +65,9 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "initiator"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -78,14 +78,14 @@ public class FlowDefinitionRulesTests
         FlowDefinitionRules.Structure(Definition(), nodes, skips);
 
         Assert.All(skips, skip => Assert.NotNull(skip.NowNodeType));
-        Assert.Equal(WorkflowNodeType.BETWEEN, skips[0].NextNodeType);
-        Assert.Equal(WorkflowNodeType.END, skips[1].NextNodeType);
+        Assert.Equal(WorkflowNodeType.Between, skips[0].NextNodeType);
+        Assert.Equal(WorkflowNodeType.End, skips[1].NextNodeType);
     }
 
     [Fact]
     public void 结构校验_缺少开始节点应拒绝()
     {
-        var nodes = new List<FlowNode> { Node(WorkflowNodeType.BETWEEN, "apply") };
+        var nodes = new List<FlowNode> { Node(WorkflowNodeType.Between, "apply") };
         var skips = new List<FlowSkip> { Skip("apply", "end") };
 
         var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
@@ -97,9 +97,9 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start1"),
-            Node(WorkflowNodeType.START, "start2"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start1"),
+            Node(WorkflowNodeType.Start, "start2"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip> { Skip("start1", "end"), Skip("start2", "end") };
 
@@ -112,9 +112,9 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply"),
-            Node(WorkflowNodeType.BETWEEN, "apply")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply"),
+            Node(WorkflowNodeType.Between, "apply")
         };
         var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "apply") };
 
@@ -127,8 +127,8 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.End, "end")
         };
 
         var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, []));
@@ -140,8 +140,8 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip> { Skip("start", "missing") };
 
@@ -154,9 +154,9 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -174,9 +174,9 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.SERIAL, "gw"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Serial, "gw"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -195,10 +195,10 @@ public class FlowDefinitionRulesTests
         // 源端 key = 条件 + 目标节点：条件相同但目标不同是合法分支
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.SERIAL, "gw"),
-            Node(WorkflowNodeType.END, "end1"),
-            Node(WorkflowNodeType.END, "end2")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Serial, "gw"),
+            Node(WorkflowNodeType.End, "end1"),
+            Node(WorkflowNodeType.End, "end2")
         };
         var skips = new List<FlowSkip>
         {
@@ -215,9 +215,9 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.PARALLEL, "gw"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Parallel, "gw"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -235,11 +235,11 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply"),
-            Node(WorkflowNodeType.BETWEEN, "audit1"),
-            Node(WorkflowNodeType.BETWEEN, "audit2"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply"),
+            Node(WorkflowNodeType.Between, "audit1"),
+            Node(WorkflowNodeType.Between, "audit2"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -259,9 +259,9 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "end") };
 
@@ -273,10 +273,10 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人"),
-            Node(WorkflowNodeType.BETWEEN, "audit1", "部门经理", "deptLeader"),
-            Node(WorkflowNodeType.BETWEEN, "audit2", "总经理")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人"),
+            Node(WorkflowNodeType.Between, "audit1", "部门经理", "deptLeader"),
+            Node(WorkflowNodeType.Between, "audit2", "总经理")
         };
 
         var missing = FlowDefinitionRules.FindNodesMissingAssignee(nodes, "apply");
@@ -289,9 +289,9 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "msg", NodeName = "消息等待", EventType = WorkflowEventType.MESSAGE_CATCH },
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            new() { NodeType = WorkflowNodeType.Between, NodeCode = "msg", NodeName = "消息等待", EventType = WorkflowEventType.MessageCatch },
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip> { Skip("start", "msg"), Skip("msg", "end") };
 
@@ -304,14 +304,14 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "audit", "审批"),
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "audit", "审批"),
             new()
             {
-                NodeType = WorkflowNodeType.BETWEEN, NodeCode = "timer_bd", NodeName = "边界",
-                EventType = WorkflowEventType.TIMER_BOUNDARY, AttachedToNodeCode = "missing"
+                NodeType = WorkflowNodeType.Between, NodeCode = "timer_bd", NodeName = "边界",
+                EventType = WorkflowEventType.TimerBoundary, AttachedToNodeCode = "missing"
             },
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -327,15 +327,15 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人"),
-            Node(WorkflowNodeType.BETWEEN, "audit", "审批", "101"),
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人"),
+            Node(WorkflowNodeType.Between, "audit", "审批", "101"),
             new()
             {
-                NodeType = WorkflowNodeType.BETWEEN, NodeCode = "timer_bd", NodeName = "超时边界",
-                EventType = WorkflowEventType.TIMER_BOUNDARY, AttachedToNodeCode = "audit"
+                NodeType = WorkflowNodeType.Between, NodeCode = "timer_bd", NodeName = "超时边界",
+                EventType = WorkflowEventType.TimerBoundary, AttachedToNodeCode = "audit"
             },
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -351,12 +351,12 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.PARALLEL, "par", "并行网关"),
-            Node(WorkflowNodeType.BETWEEN, "a", "审批A", "101"),
-            Node(WorkflowNodeType.BETWEEN, "b", "审批B", "102"),
-            Node(WorkflowNodeType.BETWEEN, "join", "汇合审批", "103"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Parallel, "par", "并行网关"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Between, "b", "审批B", "102"),
+            Node(WorkflowNodeType.Between, "join", "汇合审批", "103"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -373,11 +373,11 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.PARALLEL, "par", "并行网关"),
-            Node(WorkflowNodeType.BETWEEN, "a", "审批A", "101"),
-            Node(WorkflowNodeType.BETWEEN, "b", "审批B", "102"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Parallel, "par", "并行网关"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Between, "b", "审批B", "102"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -395,9 +395,9 @@ public class FlowDefinitionRulesTests
         definition.ModelValue = "CLASSICS";
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "initiator"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "end") };
 
@@ -410,20 +410,20 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人", "initiator"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.End, "end")
         };
 
         var empty = Definition();
         empty.ModelValue = "";
         FlowDefinitionRules.Structure(empty, nodes, [Skip("start", "apply"), Skip("apply", "end")]);
-        Assert.Equal(WorkflowConstants.DESIGNER_MODEL_MIMIC, empty.ModelValue);
+        Assert.Equal(WorkflowConstants.DesignerModelMimic, empty.ModelValue);
 
         var lower = Definition();
         lower.ModelValue = "mimic";
         FlowDefinitionRules.Structure(lower, nodes, [Skip("start", "apply"), Skip("apply", "end")]);
-        Assert.Equal(WorkflowConstants.DESIGNER_MODEL_MIMIC, lower.ModelValue);
+        Assert.Equal(WorkflowConstants.DesignerModelMimic, lower.ModelValue);
     }
 
     [Fact]
@@ -431,10 +431,10 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人"),
-            new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "audit", NodeName = "顺签审批", PermissionFlag = "101,102", NodeRatio = "100@sequence" },
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人"),
+            new() { NodeType = WorkflowNodeType.Between, NodeCode = "audit", NodeName = "顺签审批", PermissionFlag = "101,102", NodeRatio = "100@sequence" },
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -450,10 +450,10 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.SERIAL, "gw", "网关"),
-            Node(WorkflowNodeType.BETWEEN, "audit", "审批", "101"),
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Serial, "gw", "网关"),
+            Node(WorkflowNodeType.Between, "audit", "审批", "101"),
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {
@@ -471,10 +471,10 @@ public class FlowDefinitionRulesTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "申请人"),
-            new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "audit", NodeName = "票签审批", PermissionFlag = "101,102", NodeRatio = "spel@@#passNum >" },
-            Node(WorkflowNodeType.END, "end")
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人"),
+            new() { NodeType = WorkflowNodeType.Between, NodeCode = "audit", NodeName = "票签审批", PermissionFlag = "101,102", NodeRatio = "spel@@#passNum >" },
+            Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
         {

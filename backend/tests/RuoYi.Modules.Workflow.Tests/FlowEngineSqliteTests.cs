@@ -124,35 +124,35 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "请假流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.PUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE
+            IsPublish = WorkflowPublishStatus.Published,
+            ActivityStatus = WorkflowActivityStatus.Active
         }).ExecuteAffrows();
 
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 10, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 11, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 12, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.SERIAL, NodeCode = "gw_c", NodeName = "天数网关", NodeRatio = "0" },
-            new() { Id = 13, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 14, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 15, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.PARALLEL, NodeCode = "par", NodeName = "并行网关", NodeRatio = "0" },
-            new() { Id = 16, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "c1", NodeName = "会签审批", PermissionFlag = $"{CounterSign1},{CounterSign2}", NodeRatio = "100" },
-            new() { Id = 17, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "c2", NodeName = "并行审批", PermissionFlag = ParallelApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 18, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 10, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 11, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 12, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Serial, NodeCode = "gw_c", NodeName = "天数网关", NodeRatio = "0" },
+            new() { Id = 13, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 14, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 15, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Parallel, NodeCode = "par", NodeName = "并行网关", NodeRatio = "0" },
+            new() { Id = 16, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "c1", NodeName = "会签审批", PermissionFlag = $"{CounterSign1},{CounterSign2}", NodeRatio = "100" },
+            new() { Id = 17, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "c2", NodeName = "并行审批", PermissionFlag = ParallelApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 18, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
 
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 20, DefinitionId = DefinitionId, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 21, DefinitionId = DefinitionId, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "gw_c", NextNodeType = 3, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 22, DefinitionId = DefinitionId, NowNodeCode = "gw_c", NowNodeType = 3, NextNodeCode = "short", NextNodeType = 1, SkipType = WorkflowSkipType.PASS, SkipCondition = "le@@leaveDays|2" },
-            new() { Id = 23, DefinitionId = DefinitionId, NowNodeCode = "gw_c", NowNodeType = 3, NextNodeCode = "long", NextNodeType = 1, SkipType = WorkflowSkipType.PASS, SkipCondition = "gt@@leaveDays|2" },
-            new() { Id = 24, DefinitionId = DefinitionId, NowNodeCode = "short", NowNodeType = 1, NextNodeCode = "par", NextNodeType = 4, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 25, DefinitionId = DefinitionId, NowNodeCode = "long", NowNodeType = 1, NextNodeCode = "par", NextNodeType = 4, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 26, DefinitionId = DefinitionId, NowNodeCode = "par", NowNodeType = 4, NextNodeCode = "c1", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 27, DefinitionId = DefinitionId, NowNodeCode = "par", NowNodeType = 4, NextNodeCode = "c2", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 28, DefinitionId = DefinitionId, NowNodeCode = "c1", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 29, DefinitionId = DefinitionId, NowNodeCode = "c2", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 20, DefinitionId = DefinitionId, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 21, DefinitionId = DefinitionId, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "gw_c", NextNodeType = 3, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 22, DefinitionId = DefinitionId, NowNodeCode = "gw_c", NowNodeType = 3, NextNodeCode = "short", NextNodeType = 1, SkipType = WorkflowSkipType.Pass, SkipCondition = "le@@leaveDays|2" },
+            new() { Id = 23, DefinitionId = DefinitionId, NowNodeCode = "gw_c", NowNodeType = 3, NextNodeCode = "long", NextNodeType = 1, SkipType = WorkflowSkipType.Pass, SkipCondition = "gt@@leaveDays|2" },
+            new() { Id = 24, DefinitionId = DefinitionId, NowNodeCode = "short", NowNodeType = 1, NextNodeCode = "par", NextNodeType = 4, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 25, DefinitionId = DefinitionId, NowNodeCode = "long", NowNodeType = 1, NextNodeCode = "par", NextNodeType = 4, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 26, DefinitionId = DefinitionId, NowNodeCode = "par", NowNodeType = 4, NextNodeCode = "c1", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 27, DefinitionId = DefinitionId, NowNodeCode = "par", NowNodeType = 4, NextNodeCode = "c2", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 28, DefinitionId = DefinitionId, NowNodeCode = "c1", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 29, DefinitionId = DefinitionId, NowNodeCode = "c2", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 定时事件流程：start → apply → timer(TIMER_CATCH, AFTER 30 分钟) → end
@@ -163,26 +163,26 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "定时流转流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.PUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE
+            IsPublish = WorkflowPublishStatus.Published,
+            ActivityStatus = WorkflowActivityStatus.Active
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 40, DefinitionId = 2, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 41, DefinitionId = 2, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 40, DefinitionId = 2, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 41, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
             new()
             {
-                Id = 42, DefinitionId = 2, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "timer", NodeName = "等待 30 分钟",
-                NodeRatio = "0", EventType = WorkflowEventType.TIMER_CATCH,
+                Id = 42, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "timer", NodeName = "等待 30 分钟",
+                NodeRatio = "0", EventType = WorkflowEventType.TimerCatch,
                 Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"AFTER\"},{\"code\":\"eventTriggerInterval\",\"value\":\"PT30M\"}]"
             },
-            new() { Id = 43, DefinitionId = 2, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 43, DefinitionId = 2, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 50, DefinitionId = 2, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 51, DefinitionId = 2, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "timer", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 52, DefinitionId = 2, NowNodeCode = "timer", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 50, DefinitionId = 2, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 51, DefinitionId = 2, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "timer", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 52, DefinitionId = 2, NowNodeCode = "timer", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 定时启动流程（未发布，由发布用例驱动）：start(TIMER_START R2/PT1M) → apply → approve(106) → end
@@ -193,27 +193,27 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "定时启动流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            IsPublish = WorkflowPublishStatus.Unpublished,
+            ActivityStatus = WorkflowActivityStatus.Active,
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
             new()
             {
-                Id = 60, DefinitionId = 3, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始",
-                EventType = WorkflowEventType.TIMER_START,
+                Id = 60, DefinitionId = 3, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始",
+                EventType = WorkflowEventType.TimerStart,
                 Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"FIXED\"},{\"code\":\"eventTriggerInterval\",\"value\":\"R2/PT1M\"},{\"code\":\"VariablesEnum\",\"value\":\"taskName=月度巡检\"}]"
             },
-            new() { Id = 61, DefinitionId = 3, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 62, DefinitionId = 3, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "巡检审批", PermissionFlag = "106", NodeRatio = "0" },
-            new() { Id = 63, DefinitionId = 3, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 61, DefinitionId = 3, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 62, DefinitionId = 3, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "巡检审批", PermissionFlag = "106", NodeRatio = "0" },
+            new() { Id = 63, DefinitionId = 3, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 70, DefinitionId = 3, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 71, DefinitionId = 3, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 72, DefinitionId = 3, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 70, DefinitionId = 3, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 71, DefinitionId = 3, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 72, DefinitionId = 3, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 消息启动流程（未发布，由发布用例驱动）：start(MESSAGE_START leave.submitted) → apply → approve(107) → end
@@ -224,27 +224,27 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "消息启动流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            IsPublish = WorkflowPublishStatus.Unpublished,
+            ActivityStatus = WorkflowActivityStatus.Active,
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
             new()
             {
-                Id = 80, DefinitionId = 4, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始",
-                EventType = WorkflowEventType.MESSAGE_START, EventName = "leave.submitted",
+                Id = 80, DefinitionId = 4, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始",
+                EventType = WorkflowEventType.MessageStart, EventName = "leave.submitted",
                 Ext = "[{\"code\":\"VariablesEnum\",\"value\":\"leaveType=annual\"}]"
             },
-            new() { Id = 81, DefinitionId = 4, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 82, DefinitionId = 4, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "消息审批", PermissionFlag = "107", NodeRatio = "0" },
-            new() { Id = 83, DefinitionId = 4, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 81, DefinitionId = 4, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 82, DefinitionId = 4, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "消息审批", PermissionFlag = "107", NodeRatio = "0" },
+            new() { Id = 83, DefinitionId = 4, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 90, DefinitionId = 4, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 91, DefinitionId = 4, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 92, DefinitionId = 4, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 90, DefinitionId = 4, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 91, DefinitionId = 4, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 92, DefinitionId = 4, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 边界事件流程（未发布）：start → apply → review(108) → end
@@ -257,38 +257,38 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "边界事件流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            IsPublish = WorkflowPublishStatus.Unpublished,
+            ActivityStatus = WorkflowActivityStatus.Active,
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 100, DefinitionId = 5, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 101, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 102, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "review", NodeName = "主管审批", PermissionFlag = "108", NodeRatio = "0" },
-            new() { Id = 103, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "escalate", NodeName = "升级审批", PermissionFlag = "109", NodeRatio = "0" },
+            new() { Id = 100, DefinitionId = 5, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 101, DefinitionId = 5, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 102, DefinitionId = 5, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "主管审批", PermissionFlag = "108", NodeRatio = "0" },
+            new() { Id = 103, DefinitionId = 5, NodeType = WorkflowNodeType.Between, NodeCode = "escalate", NodeName = "升级审批", PermissionFlag = "109", NodeRatio = "0" },
             new()
             {
-                Id = 104, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "timer_bd", NodeName = "超时边界",
-                NodeRatio = "0", EventType = WorkflowEventType.TIMER_BOUNDARY, AttachedToNodeCode = "review",
+                Id = 104, DefinitionId = 5, NodeType = WorkflowNodeType.Between, NodeCode = "timer_bd", NodeName = "超时边界",
+                NodeRatio = "0", EventType = WorkflowEventType.TimerBoundary, AttachedToNodeCode = "review",
                 Ext = "[{\"code\":\"eventTriggerType\",\"value\":\"AFTER\"},{\"code\":\"eventTriggerInterval\",\"value\":\"PT10M\"}]"
             },
             new()
             {
-                Id = 105, DefinitionId = 5, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "msg_bd", NodeName = "撤回边界",
-                NodeRatio = "0", EventType = WorkflowEventType.MESSAGE_BOUNDARY, EventName = "review.cancelled",
+                Id = 105, DefinitionId = 5, NodeType = WorkflowNodeType.Between, NodeCode = "msg_bd", NodeName = "撤回边界",
+                NodeRatio = "0", EventType = WorkflowEventType.MessageBoundary, EventName = "review.cancelled",
                 AttachedToNodeCode = "review"
             },
-            new() { Id = 106, DefinitionId = 5, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 106, DefinitionId = 5, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 110, DefinitionId = 5, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 111, DefinitionId = 5, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "review", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 112, DefinitionId = 5, NowNodeCode = "review", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 113, DefinitionId = 5, NowNodeCode = "timer_bd", NowNodeType = 1, NextNodeCode = "escalate", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 114, DefinitionId = 5, NowNodeCode = "escalate", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 115, DefinitionId = 5, NowNodeCode = "msg_bd", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 110, DefinitionId = 5, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 111, DefinitionId = 5, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "review", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 112, DefinitionId = 5, NowNodeCode = "review", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 113, DefinitionId = 5, NowNodeCode = "timer_bd", NowNodeType = 1, NextNodeCode = "escalate", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 114, DefinitionId = 5, NowNodeCode = "escalate", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 115, DefinitionId = 5, NowNodeCode = "msg_bd", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 部门负责人（SpEL 内置 Bean spelRuleComponent.selectDeptLeaderById 的数据源）
@@ -300,7 +300,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             DeptName = "研发部",
             OrderNum = 1,
             Leader = SpelLeader,
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         }).ExecuteAffrows();
 
         // SpEL 办理人流程：start → apply → leader(#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}) → end
@@ -311,34 +311,34 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "表达式办理人流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.PUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            IsPublish = WorkflowPublishStatus.Published,
+            ActivityStatus = WorkflowActivityStatus.Active,
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 120, DefinitionId = 6, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 121, DefinitionId = 6, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 120, DefinitionId = 6, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 121, DefinitionId = 6, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
             new()
             {
-                Id = 122, DefinitionId = 6, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "leader", NodeName = "部门负责人",
+                Id = 122, DefinitionId = 6, NodeType = WorkflowNodeType.Between, NodeCode = "leader", NodeName = "部门负责人",
                 NodeRatio = "0", PermissionFlag = "#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}"
             },
-            new() { Id = 123, DefinitionId = 6, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 123, DefinitionId = 6, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 130, DefinitionId = 6, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 131, DefinitionId = 6, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "leader", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 132, DefinitionId = 6, NowNodeCode = "leader", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 130, DefinitionId = 6, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 131, DefinitionId = 6, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "leader", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 132, DefinitionId = 6, NowNodeCode = "leader", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 表单库（published=1 的 1/3 进下拉；2 为草稿用于内容保存用例）
         raw.Insert(new List<FlowForm>
         {
-            new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", Version = "1", IsPublish = FlowForm.PUBLISHED, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" },
-            new() { Id = 2, FormCode = "f_draft", FormName = "草稿表单", Version = "1", IsPublish = 0, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" },
-            new() { Id = 3, FormCode = "f_def", FormName = "定义级表单", Version = "1", IsPublish = FlowForm.PUBLISHED, FormType = FlowForm.TYPE_INTERNAL, FormContent = "{\"fields\":[]}", DelFlag = "0" }
+            new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", Version = "1", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, FormContent = "{\"fields\":[]}", DelFlag = "0" },
+            new() { Id = 2, FormCode = "f_draft", FormName = "草稿表单", Version = "1", IsPublish = 0, FormType = FlowForm.TypeInternal, FormContent = "{\"fields\":[]}", DelFlag = "0" },
+            new() { Id = 3, FormCode = "f_def", FormName = "定义级表单", Version = "1", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, FormContent = "{\"fields\":[]}", DelFlag = "0" }
         }).ExecuteAffrows();
 
         // 表单流程：定义级表单 3；apply 节点自定义表单 1；approve 节点未设置 → 回落定义级表单 3
@@ -349,29 +349,29 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "表单流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.PUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
-            FormCustom = WorkflowFormRules.FORM_CUSTOM_Y,
+            IsPublish = WorkflowPublishStatus.Published,
+            ActivityStatus = WorkflowActivityStatus.Active,
+            FormCustom = WorkflowFormRules.FormCustomY,
             FormPath = "3",
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 140, DefinitionId = 7, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 140, DefinitionId = 7, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new()
             {
-                Id = 141, DefinitionId = 7, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人",
+                Id = 141, DefinitionId = 7, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人",
                 NodeRatio = "0", PermissionFlag = "${initiator}",
-                FormCustom = WorkflowFormRules.FORM_CUSTOM_Y, FormPath = "1"
+                FormCustom = WorkflowFormRules.FormCustomY, FormPath = "1"
             },
-            new() { Id = 142, DefinitionId = 7, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "部门负责人", NodeRatio = "0", PermissionFlag = SpelLeader.ToString() },
-            new() { Id = 143, DefinitionId = 7, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 142, DefinitionId = 7, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "部门负责人", NodeRatio = "0", PermissionFlag = SpelLeader.ToString() },
+            new() { Id = 143, DefinitionId = 7, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 150, DefinitionId = 7, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 151, DefinitionId = 7, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 152, DefinitionId = 7, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 150, DefinitionId = 7, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 151, DefinitionId = 7, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 152, DefinitionId = 7, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 超时自动审批流程：start → apply → approve(timeout=PT1M) → end
@@ -382,27 +382,27 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "超时自动审批流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.PUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            IsPublish = WorkflowPublishStatus.Published,
+            ActivityStatus = WorkflowActivityStatus.Active,
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 160, DefinitionId = 8, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 161, DefinitionId = 8, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
+            new() { Id = 160, DefinitionId = 8, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 161, DefinitionId = 8, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
             new()
             {
-                Id = 162, DefinitionId = 8, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "主管审批",
+                Id = 162, DefinitionId = 8, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "主管审批",
                 NodeRatio = "0", PermissionFlag = "106",
                 Ext = "[{\"code\":\"timeout\",\"value\":\"PT1M\"}]"
             },
-            new() { Id = 163, DefinitionId = 8, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 163, DefinitionId = 8, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 170, DefinitionId = 8, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 171, DefinitionId = 8, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 172, DefinitionId = 8, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 170, DefinitionId = 8, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 171, DefinitionId = 8, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 172, DefinitionId = 8, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 历史经典画布定义（未发布）：开始节点两条 PASS 跳转，不满足 MIMIC 结构约束，
@@ -414,21 +414,21 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "历史经典画布流程",
             ModelValue = "CLASSICS",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            IsPublish = WorkflowPublishStatus.Unpublished,
+            ActivityStatus = WorkflowActivityStatus.Active,
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 180, DefinitionId = 9, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 181, DefinitionId = 9, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
-            new() { Id = 182, DefinitionId = 9, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 180, DefinitionId = 9, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 181, DefinitionId = 9, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
+            new() { Id = 182, DefinitionId = 9, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 185, DefinitionId = 9, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 186, DefinitionId = 9, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 187, DefinitionId = 9, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 185, DefinitionId = 9, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 186, DefinitionId = 9, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 187, DefinitionId = 9, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         // 历史经典画布定义（线性拓扑恰好满足 MIMIC 约束）：复制出的新版本应归一为 MIMIC
@@ -439,20 +439,20 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             FlowName = "历史经典线性流程",
             ModelValue = "CLASSICS",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.UNPUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            IsPublish = WorkflowPublishStatus.Unpublished,
+            ActivityStatus = WorkflowActivityStatus.Active,
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 190, DefinitionId = 10, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 191, DefinitionId = 10, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
-            new() { Id = 192, DefinitionId = 10, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 190, DefinitionId = 10, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 191, DefinitionId = 10, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
+            new() { Id = 192, DefinitionId = 10, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 195, DefinitionId = 10, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 196, DefinitionId = 10, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 195, DefinitionId = 10, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 196, DefinitionId = 10, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
     }
 
@@ -475,12 +475,12 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         }, default);
 
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
-        Assert.Equal(WorkflowStatus.WAITING, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
 
         // 2) 申请人通过 → 互斥网关按条件走 short
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
         var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
 
@@ -488,7 +488,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         _currentUser.LoginUser = User(ShortApprover);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = shortTask.Id, SkipType = WorkflowSkipType.PASS, Message = "同意"
+            TaskId = shortTask.Id, SkipType = WorkflowSkipType.Pass, Message = "同意"
         }, default);
         var parallelTasks = await fsql.Select<FlowTask>()
             .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -502,16 +502,16 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         _currentUser.LoginUser = User(ParallelApprover);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = c2Task.Id, SkipType = WorkflowSkipType.PASS, Message = "并行同意"
+            TaskId = c2Task.Id, SkipType = WorkflowSkipType.Pass, Message = "并行同意"
         }, default);
-        Assert.Equal(WorkflowStatus.WAITING, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
 
         // 5) 会签节点：第一人通过 → 未达阈值，任务保留在第二人名下
         var c1Task = parallelTasks.Single(task => task.NodeCode == "c1");
         _currentUser.LoginUser = User(CounterSign1);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = c1Task.Id, SkipType = WorkflowSkipType.PASS, Message = "会签同意"
+            TaskId = c1Task.Id, SkipType = WorkflowSkipType.Pass, Message = "会签同意"
         }, default);
         var countersignHis = await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == c1Task.Id && (a.DelFlag == null || a.DelFlag != "1"))
@@ -527,11 +527,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         _currentUser.LoginUser = User(CounterSign2);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = c1Task.Id, SkipType = WorkflowSkipType.PASS, Message = "会签同意"
+            TaskId = c1Task.Id, SkipType = WorkflowSkipType.Pass, Message = "会签同意"
         }, default);
 
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.FINISH, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, instance!.FlowStatus);
         Assert.Equal("end", instance.NodeCode);
         Assert.Empty(await fsql.Select<FlowTask>()
             .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -542,17 +542,17 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
         Assert.Equal(5, hisTasks.Count);
-        Assert.Contains(hisTasks, his => his.NodeCode == "apply" && his.SkipType == WorkflowSkipType.PASS);
-        Assert.Contains(hisTasks, his => his.NodeCode == "c1" && his.SkipType == WorkflowSkipType.PASS);
+        Assert.Contains(hisTasks, his => his.NodeCode == "apply" && his.SkipType == WorkflowSkipType.Pass);
+        Assert.Contains(hisTasks, his => his.NodeCode == "c1" && his.SkipType == WorkflowSkipType.Pass);
 
         // 流程图着色：已办节点 DONE、结束节点 DONE，三原色顺序为「已办理/待办理/未办理」
         var chart = await scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetWarmFlowChartQuery, DefJson>>()
             .Handle(new GetWarmFlowChartQuery(instanceId), default);
         Assert.Equal(["56,161,105", "245,158,11", "107,114,128"], chart.ChartStatusColor!);
-        Assert.Equal(WorkflowChartStatus.DONE, chart.NodeList.Single(node => node.NodeCode == "apply").Status);
-        Assert.Equal(WorkflowChartStatus.DONE, chart.NodeList.Single(node => node.NodeCode == "c1").Status);
-        Assert.Equal(WorkflowChartStatus.DONE, chart.NodeList.Single(node => node.NodeCode == "end").Status);
+        Assert.Equal(WorkflowChartStatus.Done, chart.NodeList.Single(node => node.NodeCode == "apply").Status);
+        Assert.Equal(WorkflowChartStatus.Done, chart.NodeList.Single(node => node.NodeCode == "c1").Status);
+        Assert.Equal(WorkflowChartStatus.Done, chart.NodeList.Single(node => node.NodeCode == "end").Status);
         Assert.NotNull(chart.TopText);
         Assert.NotEmpty(chart.NodeList.Single(node => node.NodeCode == "apply").PromptContent!.Info);
     }
@@ -575,14 +575,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         // 定时节点：生成待办但无办理人，并落一条 WAITING 等待行
         var timerTask = await SingleTaskAsync(fsql, instanceId, "timer");
         var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
         var wait = Assert.Single(waits);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, wait.Status);
         Assert.Equal(timerTask.Id, wait.AttachedTaskId);
         Assert.NotNull(wait.NextTriggerAt);
         Assert.Empty(await fsql.Select<FlowUser>()
@@ -599,16 +599,16 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(1, fired);
 
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.FINISH, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, instance!.FlowStatus);
         Assert.Equal("end", instance.NodeCode);
 
         var waitAfter = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.DEAD, waitAfter!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Dead, waitAfter!.Status);
         Assert.Equal(1, waitAfter.RepeatCount);
 
         var autoHis = await fsql.Select<FlowHisTask>()
             .Where(a => a.InstanceId == instanceId
-                        && a.FlowStatus == WorkflowTaskStatus.AUTO_PASS
+                        && a.FlowStatus == WorkflowTaskStatus.AutoPass
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
         Assert.Single(autoHis);
@@ -633,7 +633,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         await SingleTaskAsync(fsql, instanceId, "long");
@@ -670,14 +670,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         _currentUser.LoginUser = User(Initiator);
         await Assert.ThrowsAsync<ServiceException>(async () => await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "越权"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "越权"
         }, default));
 
         // 新办理人可办理
         _currentUser.LoginUser = User(newAssignee);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "改派后办理"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "改派后办理"
         }, default);
         await SingleTaskAsync(fsql, instanceId, "timer");
     }
@@ -700,7 +700,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
         var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
 
@@ -709,7 +709,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.True(await engine.BackProcessAsync(shortTask.Id, "材料不全", null, default));
 
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.BACK, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Back, instance!.FlowStatus);
         Assert.Equal("apply", instance.NodeCode);
         var backTask = await SingleTaskAsync(fsql, instanceId, "apply");
         Assert.NotEqual(applyTask.Id, backTask.Id);
@@ -758,7 +758,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
         var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
 
@@ -800,7 +800,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.True(await engine.ActivateAsync(instanceId, false, default));
         var suspended = await Assert.ThrowsAsync<DomainException>(() => engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "挂起中"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "挂起中"
         }, default));
         Assert.Contains("已挂起", suspended.Message);
 
@@ -808,7 +808,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.True(await engine.ActivateAsync(instanceId, true, default));
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "恢复后办理"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "恢复后办理"
         }, default);
         await SingleTaskAsync(fsql, instanceId, "timer");
     }
@@ -828,9 +828,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var copy = definitions.Where(definition => definition.Id != 2).OrderByDescending(item => item.Id).First();
         var copiedTimer = (await repository.GetNodesAsync(copy.Id, default))
             .Single(node => node.NodeCode == "timer");
-        Assert.Equal(WorkflowEventType.TIMER_CATCH, copiedTimer.EventType);
+        Assert.Equal(WorkflowEventType.TimerCatch, copiedTimer.EventType);
         Assert.Contains("eventTriggerType", copiedTimer.Ext);
-        Assert.Equal(WorkflowPublishStatus.UNPUBLISHED, copy.IsPublish);
+        Assert.Equal(WorkflowPublishStatus.Unpublished, copy.IsPublish);
     }
 
     [Fact]
@@ -872,8 +872,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         var definitions = await repository.GetByFlowCodeAsync("demo_classics_linear", default);
         var copy = definitions.Single(definition => definition.Id != 10);
-        Assert.Equal(WorkflowConstants.DESIGNER_MODEL_MIMIC, copy.ModelValue);
-        Assert.Equal(WorkflowPublishStatus.UNPUBLISHED, copy.IsPublish);
+        Assert.Equal(WorkflowConstants.DesignerModelMimic, copy.ModelValue);
+        Assert.Equal(WorkflowPublishStatus.Unpublished, copy.IsPublish);
     }
 
     [Fact]
@@ -892,11 +892,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default));
-        wait.Status = WorkflowEventWaitStatus.RETRY;
+        wait.Status = WorkflowEventWaitStatus.Retry;
         wait.RetryAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
@@ -905,7 +905,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.FINISH, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, instance!.FlowStatus);
     }
 
     [Fact]
@@ -923,7 +923,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         Assert.True(await engine.DeleteByInstanceIdsAsync([instanceId], default));
@@ -980,11 +980,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
-        Assert.Equal(WorkflowEventType.TIMER_START, wait.EventType);
+        Assert.Equal(WorkflowEventType.TimerStart, wait.EventType);
         Assert.Equal("start", wait.NodeCode);
         Assert.Null(wait.InstanceId);
         Assert.Equal(2, wait.MaxRepeatCount);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, wait.Status);
         Assert.NotNull(wait.NextTriggerAt);
 
         // 到点扫描 → 新建实例：申请节点自动通过，待办落在配置的审批人上
@@ -1000,7 +1000,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .FirstAsync();
         Assert.NotNull(instance);
         Assert.StartsWith($"T{wait.Id}_", instance!.BusinessId);
-        Assert.Equal(WorkflowStatus.WAITING, instance.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, instance.FlowStatus);
         Assert.Equal("approve", instance.NodeCode);
         Assert.Equal(Initiator, instance.CreateBy);
 
@@ -1008,7 +1008,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
         Assert.Equal("apply", applyHis.NodeCode);
-        Assert.Equal(WorkflowTaskStatus.AUTO_PASS, applyHis.FlowStatus);
+        Assert.Equal(WorkflowTaskStatus.AutoPass, applyHis.FlowStatus);
         Assert.Equal("system", applyHis.Approver);
 
         var approveTask = await SingleTaskAsync(fsql, instance.Id, "approve");
@@ -1019,7 +1019,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 等待行按 FIXED 推进：已触发 1 次，仍待触发
         var advanced = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, advanced!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, advanced!.Status);
         Assert.Equal(1, advanced.RepeatCount);
         Assert.NotNull(advanced.NextTriggerAt);
 
@@ -1030,7 +1030,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
         var dead = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.DEAD, dead!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Dead, dead!.Status);
         Assert.Null(dead.NextTriggerAt);
         Assert.Equal(2, dead.RepeatCount);
     }
@@ -1066,7 +1066,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 源端语义：补发不读写等待记录，下次定时触发时间不变
         var unchanged = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, unchanged!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, unchanged!.Status);
         Assert.Equal(0, unchanged.RepeatCount);
         Assert.Equal(wait.NextTriggerAt, unchanged.NextTriggerAt);
     }
@@ -1089,7 +1089,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         Assert.True(await unPublish.Handle(new UnPublishFlowDefinitionCommand(3), default));
         var cancelled = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.CANCELLED, cancelled!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Cancelled, cancelled!.Status);
         Assert.Null(cancelled.NextTriggerAt);
     }
 
@@ -1109,14 +1109,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
 
-        wait.Status = WorkflowEventWaitStatus.DEAD;
+        wait.Status = WorkflowEventWaitStatus.Dead;
         wait.NextTriggerAt = null;
         wait.LastError = "历史失败";
         Assert.True(await repository.UpdateEventWaitAsync(wait, default));
 
         Assert.True(await revive.Handle(new ReviveEventWaitCommand(wait.Id), default));
         var revived = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, revived!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, revived!.Status);
         Assert.Null(revived.LastError);
         Assert.NotNull(revived.NextTriggerAt);
         Assert.True(revived.NextTriggerAt > DateTime.UtcNow);
@@ -1142,11 +1142,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         {
             DefinitionId = 3,
             NodeCode = "start",
-            EventType = WorkflowEventType.TIMER_START,
-            TriggerType = WorkflowEventTriggerType.FIXED,
+            EventType = WorkflowEventType.TimerStart,
+            TriggerType = WorkflowEventTriggerType.Fixed,
             TriggerInterval = "R2/PT1M",
             NextTriggerAt = DateTime.UtcNow.AddMinutes(5),
-            Status = WorkflowEventWaitStatus.WAITING,
+            Status = WorkflowEventWaitStatus.Waiting,
             CreateTime = DateTime.UtcNow
         };
         await repository.AddEventWaitAsync(timerWait, default);
@@ -1155,9 +1155,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             DefinitionId = 2,
             InstanceId = 999999,
             NodeCode = "timer",
-            EventType = WorkflowEventType.MESSAGE_CATCH,
+            EventType = WorkflowEventType.MessageCatch,
             EventName = "leave.approved",
-            Status = WorkflowEventWaitStatus.WAITING,
+            Status = WorkflowEventWaitStatus.Waiting,
             CreateTime = DateTime.UtcNow
         }, default);
 
@@ -1175,7 +1175,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var all = await listHandler.Handle(new GetFlowEventWaitListQuery(
             new RuoYi.Api.Contracts.Querying.PageQuery { PageNum = 1, PageSize = 10 },
             new FlowEventWaitBo { TimerOnly = false }), default);
-        Assert.Contains(all.Rows, item => item.EventType == WorkflowEventType.MESSAGE_CATCH);
+        Assert.Contains(all.Rows, item => item.EventType == WorkflowEventType.MessageCatch);
 
         // 状态统计：至少 1 条待触发
         var summary = await summaryHandler.Handle(new GetFlowEventWaitSummaryQuery(new FlowEventWaitBo()), default);
@@ -1224,12 +1224,12 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 4 && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
-        Assert.Equal(WorkflowEventType.MESSAGE_START, wait.EventType);
+        Assert.Equal(WorkflowEventType.MessageStart, wait.EventType);
         Assert.Equal("leave.submitted", wait.EventName);
         Assert.Equal("start", wait.NodeCode);
         Assert.Null(wait.InstanceId);
         Assert.Null(wait.NextTriggerAt);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, wait.Status);
 
         // 按事件名投递（不指定实例/业务主键）→ 新建实例，申请节点自动通过
         _currentUser.LoginUser = User(Initiator);
@@ -1242,7 +1242,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .FirstAsync();
         Assert.NotNull(instance);
         Assert.StartsWith($"M{wait.Id}_", instance!.BusinessId);
-        Assert.Equal(WorkflowStatus.WAITING, instance.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, instance.FlowStatus);
         Assert.Equal("approve", instance.NodeCode);
         Assert.Equal(Initiator, instance.CreateBy);
 
@@ -1250,7 +1250,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
         Assert.Equal("apply", applyHis.NodeCode);
-        Assert.Equal(WorkflowTaskStatus.AUTO_PASS, applyHis.FlowStatus);
+        Assert.Equal(WorkflowTaskStatus.AutoPass, applyHis.FlowStatus);
         Assert.Equal("system", applyHis.Approver);
 
         var approveTask = await SingleTaskAsync(fsql, instance.Id, "approve");
@@ -1261,7 +1261,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 订阅行常驻：已触发 1 次仍待触发，载荷留档
         var afterFirst = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, afterFirst!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, afterFirst!.Status);
         Assert.Equal(1, afterFirst.RepeatCount);
         Assert.Equal("{\"leaveId\":1}", afterFirst.Payload);
         Assert.Null(afterFirst.NextTriggerAt);
@@ -1306,7 +1306,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 补发不读写订阅行：触发次数与状态保持原样
         var unchanged = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, unchanged!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, unchanged!.Status);
         Assert.Equal(0, unchanged.RepeatCount);
         Assert.Null(unchanged.NextTriggerAt);
     }
@@ -1331,18 +1331,18 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
         var reviewTask = await SingleTaskAsync(fsql, instanceId, "review");
 
         // 进入 review 时按 attached_to_node_code 生成定时/消息两条边界等待行
         var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
         Assert.Equal(2, waits.Count);
-        var timerWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.TIMER_BOUNDARY);
+        var timerWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.TimerBoundary);
         Assert.Equal("timer_bd", timerWait.NodeCode);
         Assert.Equal(reviewTask.Id, timerWait.AttachedTaskId);
         Assert.NotNull(timerWait.NextTriggerAt);
-        var msgWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.MESSAGE_BOUNDARY);
+        var msgWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.MessageBoundary);
         Assert.Equal("review.cancelled", msgWait.EventName);
         Assert.Equal(reviewTask.Id, msgWait.AttachedTaskId);
 
@@ -1364,20 +1364,20 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(["109"], escalateUsers.Select(user => user.ProcessedBy));
 
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.WAITING, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, instance!.FlowStatus);
         Assert.Equal("escalate", instance.NodeCode);
 
         var reviewHis = Assert.Single(await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == reviewTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
-        Assert.Equal(WorkflowTaskStatus.AUTO_PASS, reviewHis.FlowStatus);
+        Assert.Equal(WorkflowTaskStatus.AutoPass, reviewHis.FlowStatus);
         Assert.Equal("system", reviewHis.Approver);
         Assert.Equal("escalate", reviewHis.TargetNodeCode);
 
         // 已触发的定时边界终结；同任务上的消息边界随待办关闭一并取消
-        Assert.Equal(WorkflowEventWaitStatus.DEAD,
+        Assert.Equal(WorkflowEventWaitStatus.Dead,
             (await repository.GetEventWaitAsync(timerWait.Id, default))!.Status);
-        Assert.Equal(WorkflowEventWaitStatus.CANCELLED,
+        Assert.Equal(WorkflowEventWaitStatus.Cancelled,
             (await repository.GetEventWaitAsync(msgWait.Id, default))!.Status);
     }
 
@@ -1403,7 +1403,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
         var reviewTask = await SingleTaskAsync(fsql, instanceId, "review");
 
@@ -1412,7 +1412,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new FlowEventMessageBo { InstanceId = instanceId }), default));
 
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.FINISH, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, instance!.FlowStatus);
         Assert.Equal("end", instance.NodeCode);
         Assert.Empty(await fsql.Select<FlowTask>()
             .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -1424,10 +1424,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal("end", reviewHis.TargetNodeCode);
 
         var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
-        var timerWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.TIMER_BOUNDARY);
-        Assert.Equal(WorkflowEventWaitStatus.CANCELLED, timerWait.Status);
-        var msgWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.MESSAGE_BOUNDARY
-                                                        && wait.Status == WorkflowEventWaitStatus.DEAD);
+        var timerWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.TimerBoundary);
+        Assert.Equal(WorkflowEventWaitStatus.Cancelled, timerWait.Status);
+        var msgWait = Assert.Single(waits, wait => wait.EventType == WorkflowEventType.MessageBoundary
+                                                        && wait.Status == WorkflowEventWaitStatus.Dead);
         Assert.Equal(instanceId, msgWait.InstanceId);
     }
 
@@ -1451,7 +1451,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
         var reviewTask = await SingleTaskAsync(fsql, instanceId, "review");
 
@@ -1459,11 +1459,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         _currentUser.LoginUser = User(108);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = reviewTask.Id, SkipType = WorkflowSkipType.PASS, Message = "同意"
+            TaskId = reviewTask.Id, SkipType = WorkflowSkipType.Pass, Message = "同意"
         }, default);
 
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.FINISH, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, instance!.FlowStatus);
         Assert.Empty(await fsql.Select<FlowTask>()
             .Where(a => a.InstanceId == instanceId && a.NodeCode == "escalate"
                         && (a.DelFlag == null || a.DelFlag != "1"))
@@ -1471,7 +1471,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
         Assert.Equal(2, waits.Count);
-        Assert.All(waits, wait => Assert.Equal(WorkflowEventWaitStatus.CANCELLED, wait.Status));
+        Assert.All(waits, wait => Assert.Equal(WorkflowEventWaitStatus.Cancelled, wait.Status));
     }
 
     [Fact]
@@ -1497,7 +1497,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         // 办理人取自 #{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         var leaderTask = await SingleTaskAsync(fsql, instanceId, "leader");
@@ -1558,7 +1558,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Null(applyForm.Data);
 
         // 表单办理：formData 写入流程变量，流程流转到 approve
-        await handle.Handle(new ExecuteFlowFormCommand(applyTask.Id, WorkflowSkipType.PASS, "提交", null,
+        await handle.Handle(new ExecuteFlowFormCommand(applyTask.Id, WorkflowSkipType.Pass, "提交", null,
             new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 1 }), default);
 
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
@@ -1595,27 +1595,27 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
         var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default),
-            item => item.EventType == WorkflowEventType.TIMER_TASK);
+            item => item.EventType == WorkflowEventType.TimerTask);
         Assert.Equal(approveTask.Id, wait.AttachedTaskId);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, wait.Status);
 
         // 提前到已到期，交给定时扫描（生产由 JobWorker 的 workflowEventTimer 周期扫描）
         wait.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         await repository.UpdateEventWaitAsync(wait, default);
         Assert.True(await scan.Handle(new ScanEventTimersCommand(50), default) >= 1);
 
-        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
         var his = Assert.Single(await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
-        Assert.Equal(WorkflowTaskStatus.AUTO_PASS, his.FlowStatus);
+        Assert.Equal(WorkflowTaskStatus.AutoPass, his.FlowStatus);
         Assert.Equal("system", his.Approver);
-        Assert.Equal(WorkflowEventWaitStatus.DEAD,
+        Assert.Equal(WorkflowEventWaitStatus.Dead,
             (await repository.GetEventWaitAsync(wait.Id, default))!.Status);
     }
 
@@ -1635,21 +1635,21 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
 
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
         _currentUser.LoginUser = User(SpelLeader);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = approveTask.Id, SkipType = WorkflowSkipType.PASS, Message = "同意"
+            TaskId = approveTask.Id, SkipType = WorkflowSkipType.Pass, Message = "同意"
         }, default);
 
         var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default),
-            item => item.EventType == WorkflowEventType.TIMER_TASK);
-        Assert.Equal(WorkflowEventWaitStatus.CANCELLED, wait.Status);
+            item => item.EventType == WorkflowEventType.TimerTask);
+        Assert.Equal(WorkflowEventWaitStatus.Cancelled, wait.Status);
         Assert.Null(wait.NextTriggerAt);
-        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
     }
 
     [Fact]
@@ -1696,12 +1696,12 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id,
-            SkipType = WorkflowSkipType.PASS,
+            SkipType = WorkflowSkipType.Pass,
             Message = "提交",
             FileId = "file-9702",
             AssigneeMap = new Dictionary<string, string> { ["short"] = nextApprover.ToString() },
             FlowCopyList = [new FlowCopyUserBo { UserId = copyUser.ToString(), NickName = "抄送人" }],
-            MessageType = [WorkflowConstants.MESSAGE_TYPE_SYSTEM]
+            MessageType = [WorkflowConstants.MessageTypeSystem]
         }, default);
 
         // 弹窗指定下一节点办理人：写入待办办理人，变量按源 setPopAssigneeMap 一次性消费
@@ -1714,18 +1714,18 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         // 附件写入历史任务 ext；一次性的抄送/通知配置不残留在实例变量里
         var hisTask = Assert.Single(await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.PASS);
+            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.Pass);
         Assert.Equal("file-9702", hisTask.Ext);
         var instance = await InstanceAsync(fsql, instanceId);
         Assert.Null(WorkflowVariables.ReadString(instance!.Variable, "pass:short"));
-        Assert.Null(WorkflowVariables.ReadString(instance.Variable, WorkflowVariables.MESSAGE_TYPE));
+        Assert.Null(WorkflowVariables.ReadString(instance.Variable, WorkflowVariables.MessageType));
 
         // 指定了站内信：给新待办办理人落一条待办提醒，跳转我的待办
         var notices = await fsql.Select<SysMessage>()
             .Where(a => a.SendUserIds == nextApprover.ToString())
             .ToListAsync();
         var notice = Assert.Single(notices);
-        Assert.Equal(WorkflowConstants.TASK_WAITING_PATH, notice.Path);
+        Assert.Equal(WorkflowConstants.TaskWaitingPath, notice.Path);
         Assert.Contains("请假流程", notice.Message);
 
         // 抄送进入“我的抄送”，且只有本次新增的抄送人可见
@@ -1781,7 +1781,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     private static async Task<FlowHisTask> SinglePassHisAsync(IFreeSql fsql, long taskId)
         => Assert.Single(await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == taskId && (a.DelFlag == null || a.DelFlag != "1"))
-            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.PASS);
+            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.Pass);
 
     [Fact]
     public async Task 拿回应失效后续待办并回到原节点()
@@ -1801,7 +1801,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id,
-            SkipType = WorkflowSkipType.PASS,
+            SkipType = WorkflowSkipType.Pass,
             Message = "提交"
         }, default);
 
@@ -1811,10 +1811,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         // 实例回到申请人节点；后续待办失效并以 take_back 留痕
         var instance = await InstanceAsync(fsql, instanceId);
         Assert.Equal("apply", instance!.NodeCode);
-        Assert.Equal(WorkflowStatus.WAITING, instance.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, instance.FlowStatus);
 
         var invalidated = await fsql.Select<FlowHisTask>()
-            .Where(a => a.InstanceId == instanceId && a.FlowStatus == WorkflowTaskStatus.TAKE_BACK)
+            .Where(a => a.InstanceId == instanceId && a.FlowStatus == WorkflowTaskStatus.TakeBack)
             .ToListAsync();
         Assert.Single(invalidated);
         Assert.Equal("short", invalidated[0].NodeCode);
@@ -1830,7 +1830,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.True(await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = restored.Id,
-            SkipType = WorkflowSkipType.PASS,
+            SkipType = WorkflowSkipType.Pass,
             Message = "重新提交"
         }, default));
         Assert.NotNull(await SingleTaskAsync(fsql, instanceId, "short"));
@@ -1854,7 +1854,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id,
-            SkipType = WorkflowSkipType.PASS
+            SkipType = WorkflowSkipType.Pass
         }, default);
 
         // 下一节点已由主管办理 → 覆盖会丢失他人结论，拒绝拿回
@@ -1863,7 +1863,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = shortTask.Id,
-            SkipType = WorkflowSkipType.PASS
+            SkipType = WorkflowSkipType.Pass
         }, default);
 
         _currentUser.LoginUser = User(Initiator);
@@ -1891,7 +1891,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id,
-            SkipType = WorkflowSkipType.PASS
+            SkipType = WorkflowSkipType.Pass
         }, default);
 
         var applyHis = await SinglePassHisAsync(fsql, applyTask.Id);
@@ -1920,7 +1920,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id,
-            SkipType = WorkflowSkipType.PASS
+            SkipType = WorkflowSkipType.Pass
         }, default);
 
         _currentUser.LoginUser = User(ShortApprover);
@@ -1928,14 +1928,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = shortTask.Id,
-            SkipType = WorkflowSkipType.REJECT,
+            SkipType = WorkflowSkipType.Reject,
             TargetNodeCode = "apply",
             Message = "退回"
         }, default);
 
         var backHis = Assert.Single(await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == shortTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.BACK);
+            .ToListAsync(), item => item.FlowStatus == WorkflowTaskStatus.Back);
 
         var ex = await Assert.ThrowsAsync<DomainException>(async () =>
             await engine.TakeBackAsync(backHis.Id, null, default));

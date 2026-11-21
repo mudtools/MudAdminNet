@@ -43,7 +43,7 @@ public sealed partial class FlowEngineSqliteTests
 
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
         var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
 
@@ -52,19 +52,19 @@ public sealed partial class FlowEngineSqliteTests
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = shortTask.Id,
-            SkipType = WorkflowSkipType.REJECT,
+            SkipType = WorkflowSkipType.Reject,
             Message = "材料不全",
-            MessageType = [WorkflowConstants.MESSAGE_TYPE_SYSTEM]
+            MessageType = [WorkflowConstants.MessageTypeSystem]
         }, default);
 
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.BACK, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Back, instance!.FlowStatus);
 
         // 退回时给发起人一条「已退回」站内信（待办可见之外的通知兜底）
         var backMessage = await fsql.Select<SysMessage>()
             .Where(a => a.SendUserIds != null
                         && a.SendUserIds.Contains(Initiator.ToString())
-                        && a.Path == WorkflowConstants.TASK_WAITING_PATH)
+                        && a.Path == WorkflowConstants.TaskWaitingPath)
             .ToListAsync();
         Assert.NotEmpty(backMessage);
         var backTask = await SingleTaskAsync(fsql, instanceId, "apply");
@@ -76,14 +76,14 @@ public sealed partial class FlowEngineSqliteTests
             new PageQuery { PageNum = 1, PageSize = 20 }, new FlowTaskBo { InstanceId = instanceId }, false), default);
         var row = Assert.Single(page.Rows);
         Assert.Equal(backTask.Id, row.Id);
-        Assert.Equal(WorkflowStatus.BACK, row.FlowStatus);
+        Assert.Equal(WorkflowStatus.Back, row.FlowStatus);
 
         // 重新提交后回到主管待办
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = backTask.Id, SkipType = WorkflowSkipType.PASS, Message = "已补充"
+            TaskId = backTask.Id, SkipType = WorkflowSkipType.Pass, Message = "已补充"
         }, default);
-        Assert.Equal(WorkflowStatus.WAITING, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
         await SingleTaskAsync(fsql, instanceId, "short");
 
         // 已结束实例不再出现在待办列表
@@ -110,7 +110,7 @@ public sealed partial class FlowEngineSqliteTests
         _currentUser.LoginUser = User(CounterSign1);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = c1Task.Id, SkipType = WorkflowSkipType.PASS, Message = "会签同意"
+            TaskId = c1Task.Id, SkipType = WorkflowSkipType.Pass, Message = "会签同意"
         }, default);
 
         var page = await waitPage.Handle(new GetFlowTaskWaitPageQuery(
@@ -143,7 +143,7 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
 
@@ -154,12 +154,12 @@ public sealed partial class FlowEngineSqliteTests
         // 不指定目标节点退回：不得落到 approve（自己）
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = approveTask.Id, SkipType = WorkflowSkipType.REJECT, Message = "退回"
+            TaskId = approveTask.Id, SkipType = WorkflowSkipType.Reject, Message = "退回"
         }, default);
 
         var instance = await InstanceAsync(fsql, instanceId);
         Assert.Equal("apply", instance!.NodeCode);
-        Assert.Equal(WorkflowStatus.BACK, instance.FlowStatus);
+        Assert.Equal(WorkflowStatus.Back, instance.FlowStatus);
         var backTask = await SingleTaskAsync(fsql, instanceId, "apply");
         Assert.Empty(await TasksByNodeAsync(fsql, instanceId, "approve"));
 
@@ -167,13 +167,13 @@ public sealed partial class FlowEngineSqliteTests
         _currentUser.LoginUser = User(Initiator);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = backTask.Id, SkipType = WorkflowSkipType.PASS, Message = "再提交"
+            TaskId = backTask.Id, SkipType = WorkflowSkipType.Pass, Message = "再提交"
         }, default);
         var approveAgain = await SingleTaskAsync(fsql, instanceId, "approve");
         _currentUser.LoginUser = User(SpelLeader);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = approveAgain.Id, SkipType = WorkflowSkipType.REJECT, Message = "再退回"
+            TaskId = approveAgain.Id, SkipType = WorkflowSkipType.Reject, Message = "再退回"
         }, default);
         Assert.Equal("apply", (await InstanceAsync(fsql, instanceId))!.NodeCode);
         await SingleTaskAsync(fsql, instanceId, "apply");
@@ -198,15 +198,15 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
         _currentUser.LoginUser = User(106);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = approveTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = approveTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
-        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
 
         // 人为留下一条未关闭的待办行（模拟并行分支残留）
         var stray = new FlowTask
@@ -215,8 +215,8 @@ public sealed partial class FlowEngineSqliteTests
             InstanceId = instanceId,
             NodeCode = "apply",
             NodeName = "残留待办",
-            NodeType = WorkflowNodeType.BETWEEN,
-            FlowStatus = WorkflowTaskStatus.PENDING,
+            NodeType = WorkflowNodeType.Between,
+            FlowStatus = WorkflowTaskStatus.Pending,
             DelFlag = "0"
         };
         await fsql.Insert(stray).ExecuteAffrowsAsync();
@@ -250,7 +250,7 @@ public sealed partial class FlowEngineSqliteTests
         // 任务已关闭后再办理：拒绝，且不产生第二份历史
         await Assert.ThrowsAsync<DomainException>(() => engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "重复点击"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "重复点击"
         }, default));
         var his = await fsql.Select<FlowHisTask>()
             .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
@@ -306,7 +306,7 @@ public sealed partial class FlowEngineSqliteTests
             {
                 await scope.ServiceProvider.GetRequiredService<WarmFlowEngine>().CompleteAsync(new FlowCompleteBo
                 {
-                    TaskId = taskId, SkipType = WorkflowSkipType.PASS, Message = "并发办理"
+                    TaskId = taskId, SkipType = WorkflowSkipType.Pass, Message = "并发办理"
                 }, default);
                 return true;
             }
@@ -337,7 +337,7 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await first.ServiceProvider.GetRequiredService<WarmFlowEngine>().CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
 
         var wait = Assert.Single(await repository.GetEventWaitsByInstanceAsync(instanceId, default));
@@ -353,7 +353,7 @@ public sealed partial class FlowEngineSqliteTests
         // 无论谁先抢到，只有一次真正推进；另一次要么抢占失败要么已无到期行
         Assert.Equal(1, fired.Sum());
         var after = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.DEAD, after!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Dead, after!.Status);
         var his = await fsql.Select<FlowHisTask>()
             .Where(a => a.InstanceId == instanceId && a.NodeCode == "timer"
                         && (a.DelFlag == null || a.DelFlag != "1"))
@@ -385,7 +385,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal(0, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
         var after = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.RETRY, after!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Retry, after!.Status);
         Assert.Equal(1, after.RetryCount);
         Assert.Contains("流程定义不存在", after.LastError);
         Assert.Null(after.LockOwner);
@@ -393,7 +393,7 @@ public sealed partial class FlowEngineSqliteTests
 
         // 实例与待办保持原状：没有半截关闭、没有半截流转
         var instance = await InstanceAsync(fsql, instanceId);
-        Assert.Equal(WorkflowStatus.WAITING, instance!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, instance!.FlowStatus);
         Assert.Equal("timer", instance.NodeCode);
         await SingleTaskAsync(fsql, instanceId, "timer");
         var his = await fsql.Select<FlowHisTask>()
@@ -427,7 +427,7 @@ public sealed partial class FlowEngineSqliteTests
         // 第一次失败 → RETRY 1
         Assert.Equal(0, await scanner.Handle(new ScanEventTimersCommand(50), default));
         var first = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.RETRY, first!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Retry, first!.Status);
         Assert.Equal(1, first.RetryCount);
 
         // 第二次失败 → 达到上限置 DEAD 且不再排期
@@ -436,7 +436,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal(0, await scanner.Handle(new ScanEventTimersCommand(50), default));
 
         var dead = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.DEAD, dead!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Dead, dead!.Status);
         Assert.Equal(2, dead.RetryCount);
         Assert.Null(dead.NextTriggerAt);
         Assert.Null(dead.LockOwner);
@@ -462,10 +462,10 @@ public sealed partial class FlowEngineSqliteTests
         // apply 的直接后继是网关 gw_c，跳到 end 不在白名单
         var ex = await Assert.ThrowsAsync<DomainException>(() => engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, TargetNodeCode = "end", Message = "跳转"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, TargetNodeCode = "end", Message = "跳转"
         }, default));
         Assert.Contains("可跳转范围", ex.Message);
-        Assert.Equal(WorkflowStatus.WAITING, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Waiting, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
         await SingleTaskAsync(fsql, instanceId, "apply");
 
         // 节点显式配置 anyNodeSkip 后放行
@@ -475,9 +475,9 @@ public sealed partial class FlowEngineSqliteTests
             .ExecuteAffrowsAsync();
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, TargetNodeCode = "end", Message = "跳转"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, TargetNodeCode = "end", Message = "跳转"
         }, default);
-        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
     }
 
     // ── T-10 已产生实例的定义禁止原地编辑（W-08） ────────────────────────
@@ -529,7 +529,7 @@ public sealed partial class FlowEngineSqliteTests
         // 挂起期间：不流转、不消耗、不报错
         Assert.Equal(0, await scanner.Handle(new ScanEventTimersCommand(50), default));
         var deferred = await repository.GetEventWaitAsync(wait.Id, default);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, deferred!.Status);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, deferred!.Status);
         Assert.NotNull(deferred.NextTriggerAt);
         Assert.True(deferred.NextTriggerAt > DateTime.UtcNow);
         Assert.Null(deferred.LastError);
@@ -540,7 +540,7 @@ public sealed partial class FlowEngineSqliteTests
         deferred.NextTriggerAt = DateTime.UtcNow.AddMinutes(-1);
         Assert.True(await repository.UpdateEventWaitAsync(deferred, default));
         Assert.Equal(1, await scanner.Handle(new ScanEventTimersCommand(50), default));
-        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
 
         // 已结束实例不允许再挂起/激活
         var ex = await Assert.ThrowsAsync<DomainException>(() => engine.ActivateAsync(instanceId, false, default));
@@ -569,7 +569,7 @@ public sealed partial class FlowEngineSqliteTests
         var trace = Assert.Single(his);
         Assert.Equal("change_assignee", trace.CooperateType);
         Assert.Equal(newHandler.ToString(), trace.Collaborator);
-        Assert.Equal(WorkflowSkipType.NONE, trace.SkipType);
+        Assert.Equal(WorkflowSkipType.None, trace.SkipType);
 
         var users = await fsql.Select<FlowUser>()
             .Where(a => a.Associated == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
@@ -579,9 +579,9 @@ public sealed partial class FlowEngineSqliteTests
         _currentUser.LoginUser = User(newHandler);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = approveTask.Id, SkipType = WorkflowSkipType.PASS, Message = "改派后办理"
+            TaskId = approveTask.Id, SkipType = WorkflowSkipType.Pass, Message = "改派后办理"
         }, default);
-        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
 
         // 对已结束任务改派：明确拒绝而不是静默返回 false
         await Assert.ThrowsAsync<DomainException>(() =>
@@ -610,11 +610,11 @@ public sealed partial class FlowEngineSqliteTests
         _currentUser.LoginUser = User(SpelLeader);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = approveTask.Id, SkipType = WorkflowSkipType.PASS, Message = "审批通过"
+            TaskId = approveTask.Id, SkipType = WorkflowSkipType.Pass, Message = "审批通过"
         }, default);
 
         // 按审批处理：流程推进到结束，而不是"回到委托人"原地停留
-        Assert.Equal(WorkflowStatus.FINISH, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
     }
 
     // ── T-15 变量字典大小写口径（W-12） ─────────────────────────────────
@@ -645,7 +645,7 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
         await SingleTaskAsync(fsql, instanceId, "short");
     }
@@ -678,11 +678,11 @@ public sealed partial class FlowEngineSqliteTests
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id,
-            SkipType = WorkflowSkipType.PASS,
+            SkipType = WorkflowSkipType.Pass,
             FlowCopyList = [new FlowCopyUserBo { UserId = copyUser.ToString(), NickName = "抄送人" }]
         }, default);
         var copyRows = await fsql.Select<FlowUser>()
-            .Where(a => a.Type == WorkflowUserType.COPY && a.ProcessedBy == copyUser.ToString()
+            .Where(a => a.Type == WorkflowUserType.Copy && a.ProcessedBy == copyUser.ToString()
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
         Assert.Single(copyRows);
@@ -691,7 +691,7 @@ public sealed partial class FlowEngineSqliteTests
             new DeleteFlowInstancesCommand([timerInstanceId, leaveInstanceId]), default));
 
         var waits = await repository.GetEventWaitsByInstanceAsync(timerInstanceId, default);
-        Assert.All(waits, wait => Assert.Equal(WorkflowEventWaitStatus.CANCELLED, wait.Status));
+        Assert.All(waits, wait => Assert.Equal(WorkflowEventWaitStatus.Cancelled, wait.Status));
 
         // 已删行被全局过滤器屏蔽，按主键验证逻辑删除结果需显式关闭该过滤器
         var orphan = await fsql.Select<FlowUser>()
@@ -716,14 +716,14 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
 
         var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
         _currentUser.LoginUser = User(ShortApprover);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = shortTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = shortTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
         return instanceId;
     }
@@ -739,7 +739,7 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
         return instanceId;
     }
@@ -755,7 +755,7 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
         }, default);
         return instanceId;
     }

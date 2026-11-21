@@ -43,11 +43,11 @@ public sealed class TokenService : ITokenService
         {
             // sa-token jwt 语义：loginId = userType-userId
             new(JwtRegisteredClaimNames.Sub, user.GetLoginId()),
-            new(TokenConstants.USER_ID_CLAIM, user.UserId.ToString()!, ClaimValueTypes.Integer64),
-            new(TokenConstants.DEPT_ID_CLAIM, (user.DeptId ?? 0).ToString(), ClaimValueTypes.Integer64),
-            new(TokenConstants.CLIENT_ID_CLAIM, clientId),
-            new(TokenConstants.DEVICE_CLAIM, user.DeviceType ?? string.Empty),
-            new(TokenConstants.LOGIN_USER_KEY, user.UserId.ToString()!),
+            new(TokenConstants.UserIdClaim, user.UserId.ToString()!, ClaimValueTypes.Integer64),
+            new(TokenConstants.DeptIdClaim, (user.DeptId ?? 0).ToString(), ClaimValueTypes.Integer64),
+            new(TokenConstants.ClientIdClaim, clientId),
+            new(TokenConstants.DeviceClaim, user.DeviceType ?? string.Empty),
+            new(TokenConstants.LoginUserKey, user.UserId.ToString()!),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new(JwtRegisteredClaimNames.Iat, new DateTimeOffset(now).ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64)
         };
@@ -157,12 +157,12 @@ public sealed class TokenService : ITokenService
         }
     }
 
-    public string SessionKey(string token) => TokenConstants.LOGIN_TOKEN_PREFIX + token;
+    public string SessionKey(string token) => TokenConstants.LoginTokenPrefix + token;
 
-    public static string UserIndexKey(long userId) => TokenConstants.LOGIN_USER_TOKENS_PREFIX + userId;
+    public static string UserIndexKey(long userId) => TokenConstants.LoginUserTokensPrefix + userId;
 
     /// <summary>user 维度 refresh 反向索引（refresh_tokens:{userId}，成员 = refreshToken）</summary>
-    public static string UserRefreshIndexKey(long userId) => TokenConstants.REFRESH_TOKENS_PREFIX + userId;
+    public static string UserRefreshIndexKey(long userId) => TokenConstants.RefreshTokensPrefix + userId;
 
     private static string RefreshKey(string refreshToken) => RefreshKeyPrefix + refreshToken;
 

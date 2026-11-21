@@ -19,13 +19,13 @@ public static class FlowDefinitionRules
         // 经典画布已移除：这里同时归一（空值 → MIMIC）与拒绝（其它值），
         // 覆盖设计器保存、导入、发布、复制四条写入路径，避免落库一个前端无法打开的定义。
         if (!string.IsNullOrWhiteSpace(definition.ModelValue)
-            && !string.Equals(definition.ModelValue, WorkflowConstants.DESIGNER_MODEL_MIMIC,
+            && !string.Equals(definition.ModelValue, WorkflowConstants.DesignerModelMimic,
                 StringComparison.OrdinalIgnoreCase))
         {
-            throw new DomainException($"[{flowName}]{WorkflowMessages.DESIGNER_MODEL_UNSUPPORTED}");
+            throw new DomainException($"[{flowName}]{WorkflowMessages.DesignerModelUnsupported}");
         }
 
-        definition.ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC;
+        definition.ModelValue = WorkflowConstants.DesignerModelMimic;
 
         if (string.IsNullOrWhiteSpace(definition.FlowCode))
         {
@@ -33,7 +33,7 @@ public static class FlowDefinitionRules
         }
         if (nodes.Count == 0)
         {
-            throw new DomainException(WorkflowMessages.NOT_DRAW_FLOW);
+            throw new DomainException(WorkflowMessages.NotDrawFlow);
         }
 
         var skipByNow = skips.GroupBy(skip => skip.NowNodeCode)
@@ -46,17 +46,17 @@ public static class FlowDefinitionRules
         {
             if (string.IsNullOrWhiteSpace(node.NodeCode))
             {
-                throw new DomainException($"[{node.NodeName}]{WorkflowMessages.LOST_NODE_CODE}");
+                throw new DomainException($"[{node.NodeName}]{WorkflowMessages.LostNodeCode}");
             }
 
             var nodeSkips = skipByNow.TryGetValue(node.NodeCode, out var list) ? list : [];
-            if (node.NodeType != WorkflowNodeType.END && nodeSkips.Count == 0)
+            if (node.NodeType != WorkflowNodeType.End && nodeSkips.Count == 0)
             {
-                throw new DomainException(WorkflowMessages.MUST_SKIP);
+                throw new DomainException(WorkflowMessages.MustSkip);
             }
             if (WorkflowCooperate.IsSequence(node.NodeRatio))
             {
-                throw new DomainException($"[{node.NodeName ?? node.NodeCode}]{WorkflowMessages.SEQUENCE_UNSUPPORTED}");
+                throw new DomainException($"[{node.NodeName ?? node.NodeCode}]{WorkflowMessages.SequenceUnsupported}");
             }
 
             var betweenSet = new HashSet<string>(StringComparer.Ordinal);
@@ -65,54 +65,54 @@ public static class FlowDefinitionRules
 
             foreach (var skip in nodeSkips)
             {
-                if (node.NodeType == WorkflowNodeType.START && ++startSkipCount > 1)
+                if (node.NodeType == WorkflowNodeType.Start && ++startSkipCount > 1)
                 {
-                    throw new DomainException($"[{node.NodeName}]{WorkflowMessages.MULTI_START_SKIP}");
+                    throw new DomainException($"[{node.NodeName}]{WorkflowMessages.MultiStartSkip}");
                 }
                 if (string.IsNullOrWhiteSpace(skip.NextNodeCode))
                 {
-                    throw new DomainException($"【{node.NodeName}】{WorkflowMessages.LOST_DEST_NODE}");
+                    throw new DomainException($"【{node.NodeName}】{WorkflowMessages.LostDestNode}");
                 }
 
                 skip.NowNodeType = node.NodeType;
 
                 switch (node.NodeType)
                 {
-                    case WorkflowNodeType.SERIAL:
+                    case WorkflowNodeType.Serial:
                         if (!gatewaySet.Add($"{skip.SkipCondition}:{skip.NextNodeCode}"))
                         {
-                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SAME_CONDITION_NODE}");
+                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SameConditionNode}");
                         }
                         break;
-                    case WorkflowNodeType.PARALLEL:
+                    case WorkflowNodeType.Parallel:
                         if (!gatewaySet.Add(skip.NextNodeCode))
                         {
-                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SAME_DEST_NODE}");
+                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SameDestNode}");
                         }
                         break;
                     default:
                         if (!betweenSet.Add($"{skip.SkipType}:{skip.NextNodeCode}"))
                         {
-                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SAME_CONDITION_VALUE}");
+                            throw new DomainException($"[{node.NodeName}]{WorkflowMessages.SameConditionValue}");
                         }
                         break;
                 }
             }
 
-            if (node.NodeType == WorkflowNodeType.START && ++startCount > 1)
+            if (node.NodeType == WorkflowNodeType.Start && ++startCount > 1)
             {
-                throw new DomainException($"[{flowName}]{WorkflowMessages.MULTI_START_NODE}");
+                throw new DomainException($"[{flowName}]{WorkflowMessages.MultiStartNode}");
             }
             if (!nodeCodes.Add(node.NodeCode))
             {
-                throw new DomainException($"【{flowName}】{WorkflowMessages.SAME_NODE_CODE}");
+                throw new DomainException($"【{flowName}】{WorkflowMessages.SameNodeCode}");
             }
             nodeTypeByCode[node.NodeCode] = node.NodeType;
         }
 
         if (startCount == 0)
         {
-            throw new DomainException($"[{flowName}]{WorkflowMessages.LOST_START_NODE}");
+            throw new DomainException($"[{flowName}]{WorkflowMessages.LostStartNode}");
         }
 
         // 事件节点校验：消息类必须有事件名；边界事件必须挂载到本流程内的其它节点上
@@ -125,14 +125,14 @@ public static class FlowDefinitionRules
             }
 
             var eventType = node.EventType.Trim().ToUpperInvariant();
-            var isMessageEvent = eventType is WorkflowEventType.MESSAGE_START or WorkflowEventType.MESSAGE_CATCH
-                or WorkflowEventType.MESSAGE_BOUNDARY;
+            var isMessageEvent = eventType is WorkflowEventType.MessageStart or WorkflowEventType.MessageCatch
+                or WorkflowEventType.MessageBoundary;
             if (isMessageEvent && string.IsNullOrWhiteSpace(node.EventName))
             {
                 throw new DomainException($"【{node.NodeName}】消息事件必须配置事件名称!");
             }
 
-            if (eventType is WorkflowEventType.TIMER_BOUNDARY or WorkflowEventType.MESSAGE_BOUNDARY)
+            if (eventType is WorkflowEventType.TimerBoundary or WorkflowEventType.MessageBoundary)
             {
                 if (string.IsNullOrWhiteSpace(node.AttachedToNodeCode)
                     || !nodeCodes.Contains(node.AttachedToNodeCode)
@@ -146,7 +146,7 @@ public static class FlowDefinitionRules
         // 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）
         foreach (var (nowNodeCode, group) in skipByNow)
         {
-            if (!nodeTypeByCode.TryGetValue(nowNodeCode, out var nowType) || nowType != WorkflowNodeType.BETWEEN)
+            if (!nodeTypeByCode.TryGetValue(nowNodeCode, out var nowType) || nowType != WorkflowNodeType.Between)
             {
                 continue;
             }
@@ -155,11 +155,11 @@ public static class FlowDefinitionRules
             foreach (var skip in group)
             {
                 if (!nodeTypeByCode.TryGetValue(skip.NextNodeCode, out var nextType)
-                    || nextType != WorkflowNodeType.BETWEEN)
+                    || nextType != WorkflowNodeType.Between)
                 {
                     continue;
                 }
-                if (skip.SkipType == WorkflowSkipType.PASS)
+                if (skip.SkipType == WorkflowSkipType.Pass)
                 {
                     passCount++;
                 }
@@ -170,7 +170,7 @@ public static class FlowDefinitionRules
             }
             if (passCount > 1 || rejectCount > 1)
             {
-                throw new DomainException(WorkflowMessages.MULTI_SKIP_BETWEEN);
+                throw new DomainException(WorkflowMessages.MultiSkipBetween);
             }
         }
 
@@ -179,7 +179,7 @@ public static class FlowDefinitionRules
         {
             if (!nodeTypeByCode.TryGetValue(skip.NextNodeCode, out var nextType))
             {
-                throw new DomainException($"【{skip.NextNodeCode}】{WorkflowMessages.NULL_NODE_CODE}");
+                throw new DomainException($"【{skip.NextNodeCode}】{WorkflowMessages.NullNodeCode}");
             }
             skip.NextNodeType = nextType;
         }
@@ -188,7 +188,7 @@ public static class FlowDefinitionRules
         var useless = skips.FirstOrDefault(skip => !nodeCodes.Contains(skip.NowNodeCode));
         if (useless is not null)
         {
-            throw new DomainException($"[{flowName}]{WorkflowMessages.USELESS_SKIP}");
+            throw new DomainException($"[{flowName}]{WorkflowMessages.UselessSkip}");
         }
 
         EnsureParallelSplitOnly(nodes, skips, nodeTypeByCode);
@@ -203,10 +203,10 @@ public static class FlowDefinitionRules
         IReadOnlyDictionary<string, int> nodeTypeByCode)
     {
         foreach (var gateway in nodes.Where(node =>
-                     node.NodeType is WorkflowNodeType.PARALLEL or WorkflowNodeType.INCLUSIVE))
+                     node.NodeType is WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive))
         {
             var branches = skips
-                .Where(skip => skip.NowNodeCode == gateway.NodeCode && skip.SkipType == WorkflowSkipType.PASS)
+                .Where(skip => skip.NowNodeCode == gateway.NodeCode && skip.SkipType == WorkflowSkipType.Pass)
                 .Select(skip => skip.NextNodeCode)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
@@ -221,11 +221,11 @@ public static class FlowDefinitionRules
                 for (var j = i + 1; j < reachable.Count; j++)
                 {
                     var converged = reachable[i].Intersect(reachable[j], StringComparer.Ordinal)
-                        .Any(code => nodeTypeByCode.GetValueOrDefault(code) != WorkflowNodeType.END);
+                        .Any(code => nodeTypeByCode.GetValueOrDefault(code) != WorkflowNodeType.End);
                     if (converged)
                     {
                         throw new DomainException(
-                            $"[{gateway.NodeName ?? gateway.NodeCode}]{WorkflowMessages.PARALLEL_JOIN_UNSUPPORTED}");
+                            $"[{gateway.NodeName ?? gateway.NodeCode}]{WorkflowMessages.ParallelJoinUnsupported}");
                     }
                 }
             }
@@ -246,7 +246,7 @@ public static class FlowDefinitionRules
                 continue;
             }
             foreach (var skip in skips.Where(item => item.NowNodeCode == current
-                                                     && item.SkipType == WorkflowSkipType.PASS))
+                                                     && item.SkipType == WorkflowSkipType.Pass))
             {
                 queue.Enqueue(skip.NextNodeCode);
             }
@@ -307,7 +307,7 @@ public static class FlowDefinitionRules
     /// </summary>
     public static IReadOnlyList<string> FindNodesMissingAssignee(IReadOnlyList<FlowNode> nodes, string applyNodeCode)
         => nodes
-            .Where(node => node.NodeType == WorkflowNodeType.BETWEEN
+            .Where(node => node.NodeType == WorkflowNodeType.Between
                            && node.NodeCode != applyNodeCode
                            && string.IsNullOrWhiteSpace(node.EventType)
                            && !WorkflowNodeKind.IsAutomation(node.Ext)
@@ -352,6 +352,6 @@ public static class FlowDefinitionRules
         {
             return (highest + 1).ToString();
         }
-        return latestNonNumeric is null ? WorkflowConstants.INITIAL_VERSION : latestNonNumeric + "_1";
+        return latestNonNumeric is null ? WorkflowConstants.InitialVersion : latestNonNumeric + "_1";
     }
 }

@@ -59,7 +59,7 @@ public class ClientIdCheckMiddlewareTests
         context.Request.Path = "/system/user/list";
         context.Response.Body = new MemoryStream();
         context.User = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(TokenConstants.CLIENT_ID_CLAIM, "client-a")], "test"));
+            [new Claim(TokenConstants.ClientIdClaim, "client-a")], "test"));
         return context;
     }
 
@@ -98,7 +98,7 @@ public class ClientIdCheckMiddlewareTests
         context.Request.Query = new QueryCollection(
             new Dictionary<string, Microsoft.Extensions.Primitives.StringValues>
             {
-                [TokenConstants.CLIENT_ID] = "client-a"
+                [TokenConstants.ClientId] = "client-a"
             });
 
         await Build(() => called = true).InvokeAsync(
@@ -112,7 +112,7 @@ public class ClientIdCheckMiddlewareTests
     {
         var called = false;
         var context = AuthedContext();
-        context.Request.Headers[TokenConstants.CLIENT_ID] = "client-b";
+        context.Request.Headers[TokenConstants.ClientId] = "client-b";
 
         await Build(() => called = true).InvokeAsync(
             WithPolicyReader(context, new FakeClientPolicyReader(null)), new FakeClientInfo("10.0.0.1"));
@@ -153,7 +153,7 @@ public class ClientIdCheckMiddlewareTests
     {
         var called = false;
         var context = AuthedContext();
-        context.Request.Headers[TokenConstants.CLIENT_ID] = "client-a";
+        context.Request.Headers[TokenConstants.ClientId] = "client-a";
 
         await Build(() => called = true, failOpen: true).InvokeAsync(
             WithPolicyReader(context, new ThrowingPolicyReader()), new FakeClientInfo("10.0.0.1"));
@@ -166,7 +166,7 @@ public class ClientIdCheckMiddlewareTests
     {
         var called = false;
         var context = AuthedContext();
-        context.Request.Headers[TokenConstants.CLIENT_ID] = "client-a";
+        context.Request.Headers[TokenConstants.ClientId] = "client-a";
 
         await Build(() => called = true, failOpen: false).InvokeAsync(
             WithPolicyReader(context, new ThrowingPolicyReader()), new FakeClientInfo("10.0.0.1"));

@@ -12,13 +12,13 @@ public sealed class TestLeaveBoValidator : AbstractValidator<TestLeaveBo>
     {
         RuleFor(x => x.LeaveType)
             .NotEmpty().WithMessage("请假类型不能为空")
-            .MaximumLength(TestLeave.MAX_TEXT_LENGTH)
-            .WithMessage($"请假类型长度不能超过 {TestLeave.MAX_TEXT_LENGTH} 个字符");
+            .MaximumLength(TestLeave.MaxTextLength)
+            .WithMessage($"请假类型长度不能超过 {TestLeave.MaxTextLength} 个字符");
         RuleFor(x => x.StartDate).NotNull().WithMessage("开始时间不能为空");
         RuleFor(x => x.EndDate).NotNull().WithMessage("结束时间不能为空");
         RuleFor(x => x.Remark)
-            .MaximumLength(TestLeave.MAX_TEXT_LENGTH)
-            .WithMessage($"请假原因长度不能超过 {TestLeave.MAX_TEXT_LENGTH} 个字符");
+            .MaximumLength(TestLeave.MaxTextLength)
+            .WithMessage($"请假原因长度不能超过 {TestLeave.MaxTextLength} 个字符");
         RuleFor(x => x)
             .Must(x => x.StartDate is null || x.EndDate is null || x.EndDate >= x.StartDate)
             .WithMessage("结束时间不能早于开始时间");

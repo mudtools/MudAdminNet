@@ -105,55 +105,55 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
             new()
             {
                 Id = 1, FlowCode = "demo_listener", FlowName = "监听器流程", ModelValue = "MIMIC",
-                Version = "1", IsPublish = WorkflowPublishStatus.PUBLISHED,
-                ActivityStatus = WorkflowActivityStatus.ACTIVE, CreateBy = Initiator,
+                Version = "1", IsPublish = WorkflowPublishStatus.Published,
+                ActivityStatus = WorkflowActivityStatus.Active, CreateBy = Initiator,
                 ListenerType = "create", ListenerPath = "test.definition"
             },
             new()
             {
                 Id = 2, FlowCode = "demo_listener_gw", FlowName = "监听器网关流程", ModelValue = "MIMIC",
-                Version = "1", IsPublish = WorkflowPublishStatus.PUBLISHED,
-                ActivityStatus = WorkflowActivityStatus.ACTIVE, CreateBy = Initiator
+                Version = "1", IsPublish = WorkflowPublishStatus.Published,
+                ActivityStatus = WorkflowActivityStatus.Active, CreateBy = Initiator
             }
         }).ExecuteAffrows();
 
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = 10, DefinitionId = 1, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 11, DefinitionId = 1, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 10, DefinitionId = 1, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 11, DefinitionId = 1, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
             new()
             {
-                Id = 12, DefinitionId = 1, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "approve", NodeName = "审批",
+                Id = 12, DefinitionId = 1, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批",
                 PermissionFlag = Approver.ToString(), NodeRatio = "0",
                 ListenerType = "start,finish", ListenerPath = "test.node@@test.node({\"k\":\"v\"})"
             },
-            new() { Id = 13, DefinitionId = 1, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" },
+            new() { Id = 13, DefinitionId = 1, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
 
-            new() { Id = 20, DefinitionId = 2, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 20, DefinitionId = 2, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new()
             {
-                Id = 21, DefinitionId = 2, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人",
+                Id = 21, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人",
                 PermissionFlag = "${initiator}", NodeRatio = "0",
                 Ext = "[{\"code\":\"VariablesEnum\",\"value\":\"days=5\"}]"
             },
-            new() { Id = 22, DefinitionId = 2, NodeType = WorkflowNodeType.SERIAL, NodeCode = "gw", NodeName = "天数网关", NodeRatio = "0" },
-            new() { Id = 23, DefinitionId = 2, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 24, DefinitionId = 2, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 25, DefinitionId = 2, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 22, DefinitionId = 2, NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "天数网关", NodeRatio = "0" },
+            new() { Id = 23, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 24, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 25, DefinitionId = 2, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
 
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = 30, DefinitionId = 1, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 31, DefinitionId = 1, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 32, DefinitionId = 1, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
+            new() { Id = 30, DefinitionId = 1, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 31, DefinitionId = 1, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 32, DefinitionId = 1, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
 
-            new() { Id = 40, DefinitionId = 2, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 41, DefinitionId = 2, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "gw", NextNodeType = 3, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 42, DefinitionId = 2, NowNodeCode = "gw", NowNodeType = 3, NextNodeCode = "short", NextNodeType = 1, SkipType = WorkflowSkipType.PASS, SkipCondition = "le@@days|2" },
-            new() { Id = 43, DefinitionId = 2, NowNodeCode = "gw", NowNodeType = 3, NextNodeCode = "long", NextNodeType = 1, SkipType = WorkflowSkipType.PASS, SkipCondition = "gt@@days|2" },
-            new() { Id = 44, DefinitionId = 2, NowNodeCode = "short", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
-            new() { Id = 45, DefinitionId = 2, NowNodeCode = "long", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS }
+            new() { Id = 40, DefinitionId = 2, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 41, DefinitionId = 2, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "gw", NextNodeType = 3, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 42, DefinitionId = 2, NowNodeCode = "gw", NowNodeType = 3, NextNodeCode = "short", NextNodeType = 1, SkipType = WorkflowSkipType.Pass, SkipCondition = "le@@days|2" },
+            new() { Id = 43, DefinitionId = 2, NowNodeCode = "gw", NowNodeType = 3, NextNodeCode = "long", NextNodeType = 1, SkipType = WorkflowSkipType.Pass, SkipCondition = "gt@@days|2" },
+            new() { Id = 44, DefinitionId = 2, NowNodeCode = "short", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 45, DefinitionId = 2, NowNodeCode = "long", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
     }
 
@@ -172,12 +172,12 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
 
         // 发起：定义监听器 create（下一节点 apply）
         var created = Assert.Single(_recorder.Entries);
-        Assert.Equal((WorkflowListenerTypes.CREATE, "test.definition", "apply"), (created.Type, created.Path, created.Node));
+        Assert.Equal((WorkflowListenerTypes.Create, "test.definition", "apply"), (created.Type, created.Path, created.Node));
 
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         // 办理 apply：定义 create（approve 节点新建）
@@ -188,7 +188,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         _currentUser.LoginUser = User(Approver);
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = approveTask.Id, SkipType = WorkflowSkipType.PASS, Message = "同意"
+            TaskId = approveTask.Id, SkipType = WorkflowSkipType.Pass, Message = "同意"
         }, default);
 
         // 办理 approve：节点 start → 节点 finish（参数取自 listener_path 括号内原文）
@@ -196,8 +196,8 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
             .Where(entry => entry.Path == "test.node")
             .ToList();
         Assert.Equal(2, nodeEntries.Count);
-        Assert.Equal(WorkflowListenerTypes.START, nodeEntries[0].Type);
-        Assert.Equal(WorkflowListenerTypes.FINISH, nodeEntries[1].Type);
+        Assert.Equal(WorkflowListenerTypes.Start, nodeEntries[0].Type);
+        Assert.Equal(WorkflowListenerTypes.Finish, nodeEntries[1].Type);
         Assert.All(nodeEntries, entry => Assert.Equal("approve", entry.Node));
         // 路径按类型下标对齐：start 用不带参数的路径，finish 用括号内参数
         Assert.Null(nodeEntries[0].Parameters);
@@ -226,7 +226,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
 
         Assert.True(await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default));
         await SingleTaskAsync(fsql, instanceId, "approve");
     }
@@ -248,7 +248,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         var tasks = await fsql.Select<FlowTask>()
@@ -276,7 +276,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = applyTask.Id,
-            SkipType = WorkflowSkipType.PASS,
+            SkipType = WorkflowSkipType.Pass,
             Message = "提交",
             Variables = new Dictionary<string, object?> { ["pass:approve"] = "777" }
         }, default);
@@ -307,7 +307,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         await engine.CompleteAsync(new FlowCompleteBo
         {
-            TaskId = applyTask.Id, SkipType = WorkflowSkipType.PASS, Message = "提交"
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
         }, default);
 
         // 审批人退回申请节点并指定办理人 888
@@ -316,7 +316,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         await engine.CompleteAsync(new FlowCompleteBo
         {
             TaskId = approveTask.Id,
-            SkipType = WorkflowSkipType.REJECT,
+            SkipType = WorkflowSkipType.Reject,
             Message = "驳回",
             Variables = new Dictionary<string, object?> { ["back:apply"] = "888" }
         }, default);

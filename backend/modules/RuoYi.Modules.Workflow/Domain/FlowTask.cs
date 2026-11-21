@@ -25,7 +25,7 @@ public class FlowTask : LogicalDeleteEntity
     public int NodeType { get; set; }
 
     /// <summary>任务状态（见 <see cref="WorkflowTaskStatus"/>）</summary>
-    public string FlowStatus { get; set; } = WorkflowTaskStatus.PENDING;
+    public string FlowStatus { get; set; } = WorkflowTaskStatus.Pending;
 
     /// <summary>审批表单是否自定义（Y是 N否）</summary>
     public string? FormCustom { get; set; }
@@ -44,7 +44,7 @@ public class FlowUser : LogicalDeleteEntity
     public long Id { get; set; }
 
     /// <summary>人员类型（1审批人 2转办人 3委托人 4抄送人）</summary>
-    public string Type { get; set; } = WorkflowUserType.APPROVER;
+    public string Type { get; set; } = WorkflowUserType.Approver;
 
     /// <summary>权限人（用户 id 字符串）</summary>
     public string? ProcessedBy { get; set; }

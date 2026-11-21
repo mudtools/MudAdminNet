@@ -19,7 +19,7 @@ public sealed class SysOssConfigRepository(IFreeSql fsql) : ISysOssConfigReposit
 
     public async Task<SysOssConfig?> GetDefaultAsync(CancellationToken ct = default)
         => await ScopedSelect()
-            .Where(a => a.Status == SystemConstants.YES)
+            .Where(a => a.Status == SystemConstants.Yes)
             .OrderBy(a => a.OssConfigId)
             .FirstAsync(ct);
 

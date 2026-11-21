@@ -19,7 +19,7 @@ public sealed class DictService(IFreeSql fsql, ISysDictDataReader dictDataReader
 {
     public async Task<IReadOnlyList<SysDictDataVo>> GetDictDataByTypeAsync(string dictType, CancellationToken ct = default)
     {
-        var cacheKey = CacheConstants.SYS_DICT_KEY + dictType;
+        var cacheKey = CacheConstants.SysDictKey + dictType;
 
         var cached = await cache.GetAsync<List<SysDictDataVo>>(cacheKey, ct);
         if (cached is not null)
@@ -35,7 +35,7 @@ public sealed class DictService(IFreeSql fsql, ISysDictDataReader dictDataReader
 
     public async Task<SysDictTypeVo?> GetDictTypeByTypeAsync(string dictType, CancellationToken ct = default)
     {
-        var cacheKey = CacheConstants.SYS_DICT_TYPE_KEY + dictType;
+        var cacheKey = CacheConstants.SysDictTypeKey + dictType;
 
         var cached = await cache.GetAsync<SysDictTypeVo>(cacheKey, ct);
         if (cached is not null)

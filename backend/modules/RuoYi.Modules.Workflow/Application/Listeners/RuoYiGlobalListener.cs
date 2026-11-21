@@ -33,7 +33,7 @@ public sealed class RuoYiGlobalListener(ILogger<RuoYiGlobalListener> logger) : I
 
     public Task OnAssignmentAsync(WorkflowListenerContext context, CancellationToken ct)
     {
-        var taskStatus = string.Equals(context.SkipType, WorkflowSkipType.REJECT, StringComparison.OrdinalIgnoreCase)
+        var taskStatus = string.Equals(context.SkipType, WorkflowSkipType.Reject, StringComparison.OrdinalIgnoreCase)
             ? "back"
             : "pass";
 

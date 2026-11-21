@@ -6,7 +6,7 @@ namespace RuoYi.SharedKernel.Exceptions;
 public class ServiceException : Exception
 {
     /// <summary>业务错误码（默认系统内部错误）</summary>
-    public int Code { get; set; } = Domain.HttpStatus.ERROR;
+    public int Code { get; set; } = Domain.HttpStatus.Error;
 
     public ServiceException()
     {

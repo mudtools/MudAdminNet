@@ -9,11 +9,11 @@ public static class WorkflowPath
     /// <summary>开始节点经 PASS 跳转到达的申请人节点</summary>
     public static FlowNode ResolveApplyNode(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
     {
-        var startNode = nodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.START)
-                        ?? throw new DomainException(WorkflowMessages.LOST_APPLY_NODE);
+        var startNode = nodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.Start)
+                        ?? throw new DomainException(WorkflowMessages.LostApplyNode);
         var skip = skips.FirstOrDefault(item => item.NowNodeCode == startNode.NodeCode
-                                                && item.SkipType == WorkflowSkipType.PASS)
-                   ?? throw new DomainException(WorkflowMessages.LOST_APPLY_NODE);
+                                                && item.SkipType == WorkflowSkipType.Pass)
+                   ?? throw new DomainException(WorkflowMessages.LostApplyNode);
         return FindNode(nodes, skip.NextNodeCode);
     }
 
@@ -31,14 +31,14 @@ public static class WorkflowPath
 
         var skip = skips.FirstOrDefault(item => item.NowNodeCode == nowNodeCode && item.SkipType == skipType)
                    ?? skips.FirstOrDefault(item => item.NowNodeCode == nowNodeCode
-                                                   && item.SkipType == WorkflowSkipType.PASS)
+                                                   && item.SkipType == WorkflowSkipType.Pass)
                    ?? throw new DomainException($"节点【{nowNodeCode}】未找到可用的跳转线");
         return FindNode(nodes, skip.NextNodeCode);
     }
 
     /// <summary>是否网关节点（互斥/并行/包容）</summary>
     public static bool IsGateway(int nodeType)
-        => nodeType is WorkflowNodeType.SERIAL or WorkflowNodeType.PARALLEL or WorkflowNodeType.INCLUSIVE;
+        => nodeType is WorkflowNodeType.Serial or WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive;
 
     /// <summary>
     /// 展开网关分支（对应源 <c>NodeServiceImpl.getNextByCheckGateway</c>）：
@@ -72,7 +72,7 @@ public static class WorkflowPath
         List<FlowSkip> matched;
         switch (node.NodeType)
         {
-            case WorkflowNodeType.SERIAL:
+            case WorkflowNodeType.Serial:
             {
                 // 源端语义：顺序扫描，空条件分支作为兜底候选，命中条件的立即采用
                 FlowSkip? picked = null;
@@ -92,7 +92,7 @@ public static class WorkflowPath
                 matched = picked is null ? [] : [picked];
                 break;
             }
-            case WorkflowNodeType.INCLUSIVE:
+            case WorkflowNodeType.Inclusive:
                 matched = outgoing
                     .Where(skip => string.IsNullOrWhiteSpace(skip.SkipCondition)
                                    || WorkflowCondition.Evaluate(skip.SkipCondition, variables, beans))
@@ -136,7 +136,7 @@ public static class WorkflowPath
 
         var previousCode = skips
             .Where(item => item.NextNodeCode == nowNodeCode
-                           && item.SkipType == WorkflowSkipType.PASS
+                           && item.SkipType == WorkflowSkipType.Pass
                            && item.NowNodeCode != nowNodeCode)
             .Select(item => item.NowNodeCode)
             .FirstOrDefault();
@@ -147,7 +147,7 @@ public static class WorkflowPath
 
         var previous = nodes.FirstOrDefault(node => node.NodeCode == previousCode);
         // 上一节点是网关时继续向前追溯，避免退回落到网关节点（网关无办理人）
-        return previous is { NodeType: WorkflowNodeType.SERIAL or WorkflowNodeType.PARALLEL or WorkflowNodeType.INCLUSIVE }
+        return previous is { NodeType: WorkflowNodeType.Serial or WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive }
             ? ResolveBackNode(nodes, skips, previous.NodeCode, null)
             : previous;
     }
@@ -165,12 +165,12 @@ public static class WorkflowPath
             return;
         }
         if (skips.Any(skip => string.Equals(skip.NowNodeCode, currentNode.NodeCode, StringComparison.Ordinal)
-                              && skip.SkipType == WorkflowSkipType.PASS
+                              && skip.SkipType == WorkflowSkipType.Pass
                               && string.Equals(skip.NextNodeCode, targetNodeCode, StringComparison.Ordinal)))
         {
             return;
         }
-        throw new DomainException(WorkflowMessages.TARGET_NODE_NOT_ALLOWED);
+        throw new DomainException(WorkflowMessages.TargetNodeNotAllowed);
     }
 
     /// <summary>
@@ -182,14 +182,14 @@ public static class WorkflowPath
     {
         if (string.Equals(targetNodeCode, nowNodeCode, StringComparison.Ordinal))
         {
-            throw new DomainException(WorkflowMessages.BACK_TARGET_NOT_ALLOWED);
+            throw new DomainException(WorkflowMessages.BackTargetNotAllowed);
         }
         if (visitedNodeCodes.Contains(targetNodeCode)
             || CollectAncestors(skips, nowNodeCode).Contains(targetNodeCode))
         {
             return;
         }
-        throw new DomainException(WorkflowMessages.BACK_TARGET_NOT_ALLOWED);
+        throw new DomainException(WorkflowMessages.BackTargetNotAllowed);
     }
 
     /// <summary>沿 PASS 跳转反向收集全部上游节点编码（含网关，防环）</summary>
@@ -202,7 +202,7 @@ public static class WorkflowPath
         {
             var current = queue.Dequeue();
             foreach (var skip in skips.Where(item => item.NextNodeCode == current
-                                                     && item.SkipType == WorkflowSkipType.PASS))
+                                                     && item.SkipType == WorkflowSkipType.Pass))
             {
                 if (skip.NowNodeCode != nodeCode && result.Add(skip.NowNodeCode))
                 {
@@ -215,7 +215,7 @@ public static class WorkflowPath
 
     /// <summary>结束节点（引擎判定流程完成）</summary>
     public static FlowNode? ResolveEndNode(IReadOnlyList<FlowNode> nodes)
-        => nodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.END);
+        => nodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.End);
 
     private static FlowNode FindNode(IReadOnlyList<FlowNode> nodes, string nodeCode)
         => nodes.FirstOrDefault(node => node.NodeCode == nodeCode)

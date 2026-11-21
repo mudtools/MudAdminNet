@@ -152,7 +152,7 @@ public sealed class GetSysUserOptionsQueryHandler(
 {
     public async ValueTask<IReadOnlyList<SysUserVo>> Handle(GetSysUserOptionsQuery query, CancellationToken ct)
     {
-        var select = fsql.Select<SysUser>().Where(a => a.Status == SystemConstants.NORMAL)
+        var select = fsql.Select<SysUser>().Where(a => a.Status == SystemConstants.Normal)
             .WhereIf(query.DeptId.HasValue, a => a.DeptId == query.DeptId);
 
         if (query.UserIds is { Length: > 0 } userIds)
@@ -472,14 +472,14 @@ internal static class UserQueries
     public static async Task<List<SysRoleVo>> LoadAllRolesAsync(IFreeSql fsql, ICurrentUser currentUser,
         IDataScopeService dataScope, long targetUserId, CancellationToken ct)
     {
-        var select = fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.NORMAL);
+        var select = fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.Normal);
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
             a => a.CreateDept, a => a.CreateBy, "system:role:list", ct);
 
         var entities = await select.OrderBy(a => a.RoleSort).OrderBy(a => a.CreateTime).ToListAsync(ct);
         var roles = entities.Select(ToRoleVo).ToList();
 
-        return targetUserId == SystemConstants.SUPER_ADMIN_USER_ID
+        return targetUserId == SystemConstants.SuperAdminUserId
             ? roles
             : roles.Where(r => !r.SuperAdmin).ToList();
     }

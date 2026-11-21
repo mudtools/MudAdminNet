@@ -81,7 +81,7 @@ public sealed class GetRoutersQueryHandler(IFreeSql fsql, ICurrentUser currentUs
     public async ValueTask<IReadOnlyList<RouterVo>> Handle(GetRoutersQuery query, CancellationToken ct)
     {
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, true, null, null,
-            SystemConstants.NORMAL, null, null, ct);
+            SystemConstants.Normal, null, null, ct);
         if (menus.Count == 0)
         {
             return [];
@@ -115,7 +115,7 @@ internal static class MenuQueries
             }
 
             var normalRoleIds = await fsql.Select<SysRole>()
-                .Where(a => roleIds.Contains(a.RoleId) && a.Status == SystemConstants.NORMAL)
+                .Where(a => roleIds.Contains(a.RoleId) && a.Status == SystemConstants.Normal)
                 .ToListAsync(a => a.RoleId, ct);
             if (normalRoleIds.Count == 0)
             {
@@ -136,7 +136,7 @@ internal static class MenuQueries
 
         if (onlyDirAndMenu)
         {
-            select = select.Where(a => a.MenuType == SystemConstants.TYPE_DIR || a.MenuType == SystemConstants.TYPE_MENU);
+            select = select.Where(a => a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu);
         }
 
         var rows = await select
@@ -160,7 +160,7 @@ internal static class MenuQueries
         {
             menu.SetChildren(byParent.TryGetValue(menu.MenuId, out var children) ? children : []);
         }
-        return byParent.TryGetValue(SystemConstants.TOP_PARENT_ID, out var roots) ? roots : [];
+        return byParent.TryGetValue(SystemConstants.TopParentId, out var roots) ? roots : [];
     }
 
     public static SysMenuVo Map(SysMenu a) => new()

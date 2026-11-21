@@ -18,7 +18,7 @@ public sealed class DeptNameTranslationProvider(
     : IdLookupTranslationProvider(cache, options, logger)
 {
     /// <inheritdoc />
-    public override string TypeKey => TranslationType.DEPT_ID_TO_NAME.ToKey();
+    public override string TypeKey => TranslationType.DeptIdToName.ToKey();
 
     /// <inheritdoc />
     protected override async Task<IReadOnlyDictionary<long, string?>> LoadAsync(IReadOnlyCollection<long> ids,

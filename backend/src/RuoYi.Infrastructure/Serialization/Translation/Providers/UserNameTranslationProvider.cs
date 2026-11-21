@@ -18,7 +18,7 @@ public sealed class UserNameTranslationProvider(
     : IdLookupTranslationProvider(cache, options, logger)
 {
     /// <inheritdoc />
-    public override string TypeKey => TranslationType.USER_ID_TO_NAME.ToKey();
+    public override string TypeKey => TranslationType.UserIdToName.ToKey();
 
     /// <inheritdoc />
     protected override async Task<IReadOnlyDictionary<long, string?>> LoadAsync(IReadOnlyCollection<long> ids,

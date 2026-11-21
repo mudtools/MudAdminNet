@@ -367,7 +367,7 @@ public class PushSseTests
 
         Assert.Equal("global:message", bus.SubscribedChannel);
         Assert.NotNull(bus.Handler);
-        Assert.True(bus.Handlers.ContainsKey(TokenConstants.SESSION_REVOKED_TOPIC));
+        Assert.True(bus.Handlers.ContainsKey(TokenConstants.SessionRevokedTopic));
         await manager.StopAsync(CancellationToken.None);
     }
 
@@ -464,7 +464,7 @@ public class PushSseTests
         await manager.ConnectAsync(user1);
         await manager.ConnectAsync(user2);
 
-        await bus.Handlers[TokenConstants.SESSION_REVOKED_TOPIC](
+        await bus.Handlers[TokenConstants.SessionRevokedTopic](
             JsonSerializer.Serialize(new SessionRevoked(1L, "a"), WebJson), CancellationToken.None);
 
         Assert.Contains("event: revoked", ReadBody(body1));
@@ -481,7 +481,7 @@ public class PushSseTests
         var client = NewClient(out var body);
         await manager.ConnectAsync(client);
 
-        await bus.Handlers[TokenConstants.SESSION_REVOKED_TOPIC]("not-json", CancellationToken.None);
+        await bus.Handlers[TokenConstants.SessionRevokedTopic]("not-json", CancellationToken.None);
 
         Assert.DoesNotContain("revoked", ReadBody(body));
         await manager.SendMessageAsync(1L, Payload("hi"));
@@ -510,10 +510,10 @@ public class PushSseTests
         await tokens.Received(1).RevokeAsync("t1", Arg.Any<CancellationToken>());
         // FakeBus 只记录不投递（与既有用例一致）：断言广播主题与载荷后手动分发，等价 Redis 回环
         var (channel, payload) = Assert.Single(bus.Published);
-        Assert.Equal(TokenConstants.SESSION_REVOKED_TOPIC, channel);
+        Assert.Equal(TokenConstants.SessionRevokedTopic, channel);
         Assert.Contains("\"userId\":1", payload);
         Assert.Contains("\"token\":\"t1\"", payload);
-        await bus.Handlers[TokenConstants.SESSION_REVOKED_TOPIC](payload, CancellationToken.None);
+        await bus.Handlers[TokenConstants.SessionRevokedTopic](payload, CancellationToken.None);
         Assert.Contains("event: revoked", ReadBody(body));
         await manager.StopAsync(CancellationToken.None);
     }

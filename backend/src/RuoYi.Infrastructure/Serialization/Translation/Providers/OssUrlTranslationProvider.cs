@@ -18,7 +18,7 @@ public sealed class OssUrlTranslationProvider(
     : IdLookupTranslationProvider(cache, options, logger)
 {
     /// <inheritdoc />
-    public override string TypeKey => TranslationType.OSS_ID_TO_URL.ToKey();
+    public override string TypeKey => TranslationType.OssIdToUrl.ToKey();
 
     /// <inheritdoc />
     protected override async Task<IReadOnlyDictionary<long, string?>> LoadAsync(IReadOnlyCollection<long> ids,

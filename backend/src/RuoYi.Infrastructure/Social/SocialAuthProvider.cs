@@ -70,7 +70,7 @@ public sealed class SocialAuthProvider(
         }
 
         // state 防 CSRF：一次性消费（源 JustAuth 默认校验；失败即过期/篡改）
-        var stateKey = CacheConstants.SOCIAL_STATE_KEY + state;
+        var stateKey = CacheConstants.SocialStateKey + state;
         var cached = await _cache.GetAsync<string>(stateKey, ct);
         await _cache.RemoveAsync(stateKey, ct);
         if (cached is null || !string.Equals(cached, source, StringComparison.OrdinalIgnoreCase))

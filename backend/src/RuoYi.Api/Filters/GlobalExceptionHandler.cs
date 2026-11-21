@@ -19,16 +19,16 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
     {
         var (code, message) = exception switch
         {
-            NotLoginException e => (HttpStatus.UNAUTHORIZED, e.Message),
-            NotPermissionException e => (HttpStatus.FORBIDDEN, e.Message),
-            NotRoleException e => (HttpStatus.FORBIDDEN, e.Message),
-            DomainException e => (HttpStatus.WARN, e.Message),
+            NotLoginException e => (HttpStatus.Unauthorized, e.Message),
+            NotPermissionException e => (HttpStatus.Forbidden, e.Message),
+            NotRoleException e => (HttpStatus.Forbidden, e.Message),
+            DomainException e => (HttpStatus.Warn, e.Message),
             ServiceException e => (e.Code, e.Message),
-            _ => (HttpStatus.ERROR,
+            _ => (HttpStatus.Error,
                 env.IsLocalOrDevelopment() ? $"{exception.Message}\n{exception.StackTrace}" : "系统异常，请联系管理员")
         };
 
-        if (code >= HttpStatus.ERROR)
+        if (code >= HttpStatus.Error)
         {
             logger.LogError(exception, "请求处理异常：{Path}", httpContext.Request.Path);
         }
@@ -39,7 +39,7 @@ public sealed class GlobalExceptionHandler(IHostEnvironment env, ILogger<GlobalE
 
         // 操作日志成败标记：与 GlobalExceptionFilter 同规则（中间件/授权阶段异常同样如实记失败）
         httpContext.Items[OperLogConstants.ErrorItemKey] = message;
-        httpContext.Response.StatusCode = code == HttpStatus.UNAUTHORIZED
+        httpContext.Response.StatusCode = code == HttpStatus.Unauthorized
             ? (int)HttpStatusCode.Unauthorized
             : (int)HttpStatusCode.OK;
         httpContext.Response.ContentType = "application/json;charset=utf-8";

@@ -9,16 +9,16 @@ namespace RuoYi.Domain.Tool;
 public class GenTable : AuditableEntity, IAggregateRoot
 {
     /// <summary>模板类别：单表（crud）</summary>
-    public const string TPL_CRUD = "crud";
+    public const string TplCrud = "crud";
 
     /// <summary>模板类别：树表（tree）</summary>
-    public const string TPL_TREE = "tree";
+    public const string TplTree = "tree";
 
     /// <summary>生成方式：zip 压缩包</summary>
-    public const string GEN_TYPE_ZIP = "0";
+    public const string GenTypeZip = "0";
 
     /// <summary>生成方式：自定义路径</summary>
-    public const string GEN_TYPE_CUSTOM = "1";
+    public const string GenTypeCustom = "1";
 
     private readonly List<GenTableColumn> _columns = [];
 
@@ -38,7 +38,7 @@ public class GenTable : AuditableEntity, IAggregateRoot
     public string? ClassName { get; set; } = string.Empty;
 
     /// <summary>使用的模板（crud 单表 / tree 树表）</summary>
-    public string? TplCategory { get; set; } = TPL_CRUD;
+    public string? TplCategory { get; set; } = TplCrud;
 
     /// <summary>前端模板类型</summary>
     public string? FrontendType { get; set; } = "vue";
@@ -59,7 +59,7 @@ public class GenTable : AuditableEntity, IAggregateRoot
     public string? FunctionAuthor { get; set; }
 
     /// <summary>生成代码方式（0 zip / 1 自定义路径）</summary>
-    public string? GenType { get; set; } = GEN_TYPE_ZIP;
+    public string? GenType { get; set; } = GenTypeZip;
 
     /// <summary>生成路径</summary>
     public string? GenPath { get; set; } = "/";
@@ -74,7 +74,7 @@ public class GenTable : AuditableEntity, IAggregateRoot
     public IReadOnlyList<GenTableColumn> Columns => _columns;
 
     /// <summary>是否单表模板</summary>
-    public bool IsCrud => TplCategory == TPL_CRUD;
+    public bool IsCrud => TplCategory == TplCrud;
 
     /// <summary>主键列（无主键返回 null）</summary>
     public GenTableColumn? PrimaryColumn => _columns.FirstOrDefault(a => a.IsPrimaryKey);
@@ -106,14 +106,14 @@ public class GenTable : AuditableEntity, IAggregateRoot
             TableName = tableName,
             TableComment = tableComment ?? string.Empty,
             ClassName = Capitalize(BusinessNameOf(tableName)),
-            TplCategory = TPL_CRUD,
+            TplCategory = TplCrud,
             FrontendType = "vue",
             PackageName = "RuoYi.Application.System",
             ModuleName = "system",
             BusinessName = BusinessNameOf(tableName),
             FunctionName = tableComment ?? tableName,
             FunctionAuthor = authorNickName ?? string.Empty,
-            GenType = GEN_TYPE_ZIP,
+            GenType = GenTypeZip,
             GenPath = "/"
         };
     }

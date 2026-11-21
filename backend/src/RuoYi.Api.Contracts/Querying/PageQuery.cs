@@ -25,13 +25,13 @@ public partial class PageQuery
     /// <summary>排序方向 asc/desc（逗号分隔，兼容 ascending/descending）</summary>
     public string? IsAsc { get; set; }
 
-    public const int DEFAULT_PAGE_NUM = 1;
+    public const int DefaultPageNum = 1;
 
     /// <summary>每页显示记录数 默认值 默认查全部</summary>
-    public const int DEFAULT_PAGE_SIZE = int.MaxValue;
+    public const int DefaultPageSize = int.MaxValue;
 
     /// <summary>排序字段长度上限（参数形态检查）</summary>
-    private const int MAX_ORDER_BY_LENGTH = 100;
+    private const int MaxOrderByLength = 100;
 
     /// <summary>允许的排序参数形态：字母/数字/下划线/空格/逗号（不含括号、引号、分号等）</summary>
     [GeneratedRegex("[^a-zA-Z0-9_ ,]")]
@@ -49,7 +49,7 @@ public partial class PageQuery
         }
 
         var orderBy = OrderByColumn!.Trim();
-        if (orderBy.Length > MAX_ORDER_BY_LENGTH)
+        if (orderBy.Length > MaxOrderByLength)
         {
             throw new ServiceException("排序参数有误");
         }
@@ -59,8 +59,8 @@ public partial class PageQuery
         // 兼容前端排序类型
         var orderDirection = StringUtils.ReplaceEach(IsAsc!, ["ascending", "descending"], ["asc", "desc"]);
 
-        var orderByArr = orderBy.Split(StringUtils.SEPARATOR, StringSplitOptions.TrimEntries);
-        var isAscArr = orderDirection.Split(StringUtils.SEPARATOR, StringSplitOptions.TrimEntries);
+        var orderByArr = orderBy.Split(StringUtils.Separator, StringSplitOptions.TrimEntries);
+        var isAscArr = orderDirection.Split(StringUtils.Separator, StringSplitOptions.TrimEntries);
         if (isAscArr.Length != 1 && isAscArr.Length != orderByArr.Length)
         {
             throw new ServiceException("排序参数有误");

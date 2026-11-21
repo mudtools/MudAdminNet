@@ -52,7 +52,7 @@ public sealed class ApiCryptoMiddleware(RequestDelegate next, IOptions<ApiDecryp
                 context.Response.StatusCode = StatusCodes.Status200OK;
                 context.Response.ContentType = "application/json; charset=utf-8";
                 await context.Response.WriteAsJsonAsync(
-                    R<object?>.Fail(HttpStatus.FORBIDDEN, "没有访问权限，请联系管理员授权"),
+                    R<object?>.Fail(HttpStatus.Forbidden, "没有访问权限，请联系管理员授权"),
                     context.RequestAborted);
                 return;
             }

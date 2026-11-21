@@ -198,12 +198,12 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
 
         await _manager.RevokeByUserAsync(100);
 
-        await _bus.Received(2).PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+        await _bus.Received(2).PublishAsync(TokenConstants.SessionRevokedTopic,
             Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await _bus.Received(1).PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+        await _bus.Received(1).PublishAsync(TokenConstants.SessionRevokedTopic,
             Arg.Is<string>(p => p.Contains("\"userId\":100") && p.Contains("\"token\":\"t1\"")),
             Arg.Any<CancellationToken>());
-        await _bus.Received(1).PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+        await _bus.Received(1).PublishAsync(TokenConstants.SessionRevokedTopic,
             Arg.Is<string>(p => p.Contains("\"token\":\"t2\"")), Arg.Any<CancellationToken>());
     }
 
@@ -223,7 +223,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
 
         Assert.Null(await _tokens.LoadSessionAsync("t1"));
         Assert.Null(await _tokens.RedeemRefreshTokenAsync("r-t1"));
-        await _bus.Received(1).PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+        await _bus.Received(1).PublishAsync(TokenConstants.SessionRevokedTopic,
             Arg.Is<string>(p => p.Contains("\"userId\":100") && p.Contains("\"token\":\"t1\"")),
             Arg.Any<CancellationToken>());
     }
@@ -237,7 +237,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
         await _manager.RevokeByTokenAsync("t1");
 
         Assert.Null(await _tokens.RedeemRefreshTokenAsync("r-t1"));
-        await _bus.DidNotReceive().PublishAsync(TokenConstants.SESSION_REVOKED_TOPIC,
+        await _bus.DidNotReceive().PublishAsync(TokenConstants.SessionRevokedTopic,
             Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 

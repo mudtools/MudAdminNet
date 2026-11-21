@@ -24,7 +24,7 @@ public sealed class GetSocialBindingUrlQueryHandler(
         }
 
         var state = Guid.NewGuid().ToString("N");
-        await cache.SetAsync(CacheConstants.SOCIAL_STATE_KEY + state, source, StateExpiry, ct);
+        await cache.SetAsync(CacheConstants.SocialStateKey + state, source, StateExpiry, ct);
         return socialProvider.GetAuthorizeUrl(source, state);
     }
 }

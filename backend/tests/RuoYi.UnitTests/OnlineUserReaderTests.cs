@@ -28,7 +28,7 @@ public sealed class OnlineUserReaderTests
         await Task.Yield();
         for (var i = 0; i < count; i++)
         {
-            yield return (RedisKey)$"{TokenConstants.LOGIN_TOKEN_PREFIX}token-{i}";
+            yield return (RedisKey)$"{TokenConstants.LoginTokenPrefix}token-{i}";
         }
     }
 
@@ -49,7 +49,7 @@ public sealed class OnlineUserReaderTests
     {
         var admin = BuildAdmin(monitorScanMaxKeys: 2000, keyCount: 5000);
 
-        var keys = await admin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*");
+        var keys = await admin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*");
 
         Assert.Equal(2000, keys.Count);
     }
@@ -59,7 +59,7 @@ public sealed class OnlineUserReaderTests
     {
         var admin = BuildAdmin(monitorScanMaxKeys: 2000, keyCount: 5000);
 
-        var keys = await admin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", maxKeys: 10);
+        var keys = await admin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", maxKeys: 10);
 
         Assert.Equal(10, keys.Count);
     }
@@ -68,7 +68,7 @@ public sealed class OnlineUserReaderTests
     public async Task 读取会话并发峰值应不超过16()
     {
         var keys = Enumerable.Range(0, 200)
-            .Select(i => $"{TokenConstants.LOGIN_TOKEN_PREFIX}token-{i}")
+            .Select(i => $"{TokenConstants.LoginTokenPrefix}token-{i}")
             .ToList();
         var cacheAdmin = Substitute.For<ICacheAdmin>();
         cacheAdmin.ScanKeysAsync(Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<CancellationToken>())
@@ -107,7 +107,7 @@ public sealed class OnlineUserReaderTests
     public async Task 过期或登出的null会话应跳过()
     {
         var keys = Enumerable.Range(0, 10)
-            .Select(i => $"{TokenConstants.LOGIN_TOKEN_PREFIX}token-{i}")
+            .Select(i => $"{TokenConstants.LoginTokenPrefix}token-{i}")
             .ToList();
         var cacheAdmin = Substitute.For<ICacheAdmin>();
         cacheAdmin.ScanKeysAsync(Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<CancellationToken>())

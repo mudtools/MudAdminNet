@@ -134,7 +134,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
 
         var client = CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        client.DefaultRequestHeaders.Add(TokenConstants.CLIENT_ID, ClientId);
+        client.DefaultRequestHeaders.Add(TokenConstants.ClientId, ClientId);
         return client;
     }
 
@@ -170,25 +170,25 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
             FlowName = "请假流程",
             ModelValue = "MIMIC",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.PUBLISHED,
-            ActivityStatus = WorkflowActivityStatus.ACTIVE,
+            IsPublish = WorkflowPublishStatus.Published,
+            ActivityStatus = WorkflowActivityStatus.Active,
             FormPath = formPath,
         }).ExecuteAffrows();
 
         var nodeBase = definitionId * 100;
         raw.Insert(new List<FlowNode>
         {
-            new() { Id = nodeBase + 1, DefinitionId = definitionId, NodeType = WorkflowNodeType.START, NodeCode = "start", NodeName = "开始" },
-            new() { Id = nodeBase + 2, DefinitionId = definitionId, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = nodeBase + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.BETWEEN, NodeCode = "review", NodeName = "主管审批", PermissionFlag = approverId.ToString(), NodeRatio = "0" },
-            new() { Id = nodeBase + 4, DefinitionId = definitionId, NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" },
+            new() { Id = nodeBase + 1, DefinitionId = definitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = nodeBase + 2, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = nodeBase + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "主管审批", PermissionFlag = approverId.ToString(), NodeRatio = "0" },
+            new() { Id = nodeBase + 4, DefinitionId = definitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
         }).ExecuteAffrows();
 
         raw.Insert(new List<FlowSkip>
         {
-            new() { Id = nodeBase + 11, DefinitionId = definitionId, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = nodeBase + 12, DefinitionId = definitionId, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "review", NextNodeType = 1, SkipType = WorkflowSkipType.PASS },
-            new() { Id = nodeBase + 13, DefinitionId = definitionId, NowNodeCode = "review", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.PASS },
+            new() { Id = nodeBase + 11, DefinitionId = definitionId, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = nodeBase + 12, DefinitionId = definitionId, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "review", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = nodeBase + 13, DefinitionId = definitionId, NowNodeCode = "review", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
         }).ExecuteAffrows();
     }
 

@@ -36,7 +36,7 @@ public class SysDictTypeCommandHandlerTests
         await repository.Received(1).AddAsync(Arg.Is<SysDictType>(e =>
             e.DictType == "sys_normal" && e.DictName == "系统正常"), Arg.Any<CancellationToken>());
         // 新增 type 下无 data → 回填空列表（防缓存穿透，对应源 @CachePut new ArrayList<>()）
-        await cache.Received(1).SetAsync(CacheConstants.SYS_DICT_KEY + "sys_normal",
+        await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_normal",
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 0),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
@@ -118,11 +118,11 @@ public class SysDictTypeCommandHandlerTests
         Assert.All(children, child => Assert.Equal("new_type", child.DictType));
         await dictDataRepository.Received(2).UpdateAsync(Arg.Any<SysDictData>(), Arg.Any<CancellationToken>());
         // 失效旧键（数据 + 类型两个缓存名）
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_DICT_KEY + "old_type", Arg.Any<CancellationToken>());
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_DICT_TYPE_KEY + "old_type", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysDictKey + "old_type", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysDictTypeKey + "old_type", Arg.Any<CancellationToken>());
         // 按新 type 从读侧端口回填数据列表
         await reader.Received(1).GetByTypeAsync("new_type", Arg.Any<CancellationToken>());
-        await cache.Received(1).SetAsync(CacheConstants.SYS_DICT_KEY + "new_type",
+        await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "new_type",
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 1 && list[0].DictLabel == "男"),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
@@ -164,9 +164,9 @@ public class SysDictTypeCommandHandlerTests
         var handler = new DeleteSysDictTypeCommandHandler(repository, dictDataRepository, cache);
         await handler.Handle(new DeleteSysDictTypeCommand([1, 2]), CancellationToken.None);
 
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_DICT_KEY + "type_a", Arg.Any<CancellationToken>());
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_DICT_TYPE_KEY + "type_a", Arg.Any<CancellationToken>());
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_DICT_KEY + "type_b", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysDictKey + "type_a", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysDictTypeKey + "type_a", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysDictKey + "type_b", Arg.Any<CancellationToken>());
         await repository.Received(1).DeleteAsync(Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 2),
             Arg.Any<CancellationToken>());
     }
@@ -181,8 +181,8 @@ public class SysDictTypeCommandHandlerTests
 
         await handler.Handle(new ResetDictCacheCommand(), CancellationToken.None);
 
-        await cache.Received(1).RemoveByPatternAsync(CacheConstants.SYS_DICT_KEY + "*", Arg.Any<CancellationToken>());
-        await cache.Received(1).RemoveByPatternAsync(CacheConstants.SYS_DICT_TYPE_KEY + "*", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveByPatternAsync(CacheConstants.SysDictKey + "*", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveByPatternAsync(CacheConstants.SysDictTypeKey + "*", Arg.Any<CancellationToken>());
     }
 }
 
@@ -213,9 +213,9 @@ public class SysDictDataCommandHandlerTests
         }), CancellationToken.None);
 
         await repository.Received(1).AddAsync(Arg.Is<SysDictData>(e =>
-            e.DictType == "sys_user_sex" && e.DictLabel == "男" && e.DictValue == "0" && e.IsDefault == SystemConstants.NO),
+            e.DictType == "sys_user_sex" && e.DictLabel == "男" && e.DictValue == "0" && e.IsDefault == SystemConstants.No),
             Arg.Any<CancellationToken>());
-        await cache.Received(1).SetAsync(CacheConstants.SYS_DICT_KEY + "sys_user_sex",
+        await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_user_sex",
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 1 && list[0].DictLabel == "男"),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
@@ -286,7 +286,7 @@ public class SysDictDataCommandHandlerTests
         // 局部更新：null 字段不生效（对应源 MP NOT_NULL 策略）
         Assert.Equal("1", entity.DictValue);
         Assert.Equal("男", entity.DictLabel);
-        await cache.Received(1).SetAsync(CacheConstants.SYS_DICT_KEY + "sys_user_sex",
+        await cache.Received(1).SetAsync(CacheConstants.SysDictKey + "sys_user_sex",
             Arg.Is<List<SysDictDataVo>>(list => list.Count == 1 && list[0].DictValue == "1"),
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
     }
@@ -312,8 +312,8 @@ public class SysDictDataCommandHandlerTests
         await repository.Received(1).DeleteAsync(Arg.Is<IReadOnlyCollection<long>>(ids => ids.Count == 3),
             Arg.Any<CancellationToken>());
         // type_a 出现两次只失效一次（去重），type_b 一次
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_DICT_KEY + "type_a", Arg.Any<CancellationToken>());
-        await cache.Received(1).RemoveAsync(CacheConstants.SYS_DICT_KEY + "type_b", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysDictKey + "type_a", Arg.Any<CancellationToken>());
+        await cache.Received(1).RemoveAsync(CacheConstants.SysDictKey + "type_b", Arg.Any<CancellationToken>());
     }
 }
 
@@ -338,14 +338,14 @@ public class SysDictDomainTests
     [Fact]
     public void 创建时名称超长应违例()
     {
-        var tooLong = new string('名', SysDictType.MAX_DICT_NAME_LENGTH + 1);
+        var tooLong = new string('名', SysDictType.MaxDictNameLength + 1);
         Assert.Throws<DomainException>(() => SysDictType.Create(tooLong, "sys_normal", null));
     }
 
     [Fact]
     public void 创建时类型超长应违例()
     {
-        var tooLong = new string('t', SysDictType.MAX_DICT_TYPE_LENGTH + 1);
+        var tooLong = new string('t', SysDictType.MaxDictTypeLength + 1);
         Assert.Throws<DomainException>(() => SysDictType.Create("字典", tooLong, null));
     }
 
@@ -362,7 +362,7 @@ public class SysDictDomainTests
     [Fact]
     public void 数据标签超长应违例()
     {
-        var tooLong = new string('标', SysDictData.MAX_DICT_LABEL_LENGTH + 1);
+        var tooLong = new string('标', SysDictData.MaxDictLabelLength + 1);
         Assert.Throws<DomainException>(() =>
             SysDictData.Create(1, tooLong, "0", "sys_user_sex", null, null, null, null));
     }
@@ -371,12 +371,12 @@ public class SysDictDomainTests
     public void 数据默认值应为N且支持局部更新()
     {
         var entity = SysDictData.Create(1, "男", "0", "sys_user_sex", null, null, null, null);
-        Assert.Equal(SystemConstants.NO, entity.IsDefault);
+        Assert.Equal(SystemConstants.No, entity.IsDefault);
 
-        entity.UpdateDetails(null, null, "1", null, "color-primary", null, SystemConstants.YES, null);
+        entity.UpdateDetails(null, null, "1", null, "color-primary", null, SystemConstants.Yes, null);
         Assert.Equal("1", entity.DictValue);
         Assert.Equal("color-primary", entity.CssClass);
-        Assert.Equal(SystemConstants.YES, entity.IsDefault);
+        Assert.Equal(SystemConstants.Yes, entity.IsDefault);
         Assert.Equal("男", entity.DictLabel);
     }
 }

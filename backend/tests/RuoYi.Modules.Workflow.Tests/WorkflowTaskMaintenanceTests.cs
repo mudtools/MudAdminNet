@@ -20,9 +20,9 @@ public class WorkflowUrgeServiceTests
         repository.GetUsersAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(
             [
-                new FlowUser { Type = WorkflowUserType.APPROVER, ProcessedBy = "101", Associated = 7 },
-                new FlowUser { Type = WorkflowUserType.TRANSFER, ProcessedBy = "102", Associated = 7 },
-                new FlowUser { Type = WorkflowUserType.COPY, ProcessedBy = "103", Associated = 7 }
+                new FlowUser { Type = WorkflowUserType.Approver, ProcessedBy = "101", Associated = 7 },
+                new FlowUser { Type = WorkflowUserType.Transfer, ProcessedBy = "102", Associated = 7 },
+                new FlowUser { Type = WorkflowUserType.Copy, ProcessedBy = "103", Associated = 7 }
             ]);
 
         var service = new WorkflowUrgeService(repository, messages);
@@ -33,7 +33,7 @@ public class WorkflowUrgeServiceTests
             Arg.Is<IReadOnlyList<long>>(ids => ids.Count == 2 && ids.Contains(101) && ids.Contains(102)),
             Arg.Is<PushPayload>(payload => payload.Message == "请尽快审批"
                                            && payload.Source == PushSource.Workflow
-                                           && payload.Path == WorkflowConstants.TASK_WAITING_PATH),
+                                           && payload.Path == WorkflowConstants.TaskWaitingPath),
             Arg.Any<CancellationToken>());
     }
 

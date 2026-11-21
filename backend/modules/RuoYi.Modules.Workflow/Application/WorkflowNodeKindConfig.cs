@@ -6,19 +6,19 @@ namespace RuoYi.Modules.Workflow.Application;
 public static class WorkflowNodeKindConstants
 {
     /// <summary>节点种类在 node.ext 中的编码</summary>
-    public const string EXT_CODE = WorkflowNodeKind.EXT_CODE;
+    public const string ExtCode = WorkflowNodeKind.ExtCode;
 
     /// <summary>审批人（缺省）</summary>
-    public const string APPROVAL = WorkflowNodeKind.APPROVAL;
+    public const string Approval = WorkflowNodeKind.Approval;
 
     /// <summary>抄送人（穿透节点，不产生待办）</summary>
-    public const string CC = WorkflowNodeKind.CC;
+    public const string Cc = WorkflowNodeKind.Cc;
 
     /// <summary>办理人（只填单，产生待办但不可审批/退回）</summary>
-    public const string RECIPIENT = WorkflowNodeKind.RECIPIENT;
+    public const string Recipient = WorkflowNodeKind.Recipient;
 
     /// <summary>自动化/连接器（穿透节点，执行动作后继续）</summary>
-    public const string AUTOMATION = WorkflowNodeKind.AUTOMATION;
+    public const string Automation = WorkflowNodeKind.Automation;
 }
 
 /// <summary>
@@ -28,16 +28,16 @@ public static class WorkflowNodeKindConstants
 public sealed record WorkflowNodeKindConfig(string Kind)
 {
     /// <summary>是否为审批人节点</summary>
-    public bool IsApproval => Kind == WorkflowNodeKindConstants.APPROVAL;
+    public bool IsApproval => Kind == WorkflowNodeKindConstants.Approval;
 
     /// <summary>是否为抄送人节点</summary>
-    public bool IsCc => Kind == WorkflowNodeKindConstants.CC;
+    public bool IsCc => Kind == WorkflowNodeKindConstants.Cc;
 
     /// <summary>是否为办理人节点</summary>
-    public bool IsRecipient => Kind == WorkflowNodeKindConstants.RECIPIENT;
+    public bool IsRecipient => Kind == WorkflowNodeKindConstants.Recipient;
 
     /// <summary>是否为自动化节点</summary>
-    public bool IsAutomation => Kind == WorkflowNodeKindConstants.AUTOMATION;
+    public bool IsAutomation => Kind == WorkflowNodeKindConstants.Automation;
 
     /// <summary>解析节点种类</summary>
     public static WorkflowNodeKindConfig Parse(FlowNode node)

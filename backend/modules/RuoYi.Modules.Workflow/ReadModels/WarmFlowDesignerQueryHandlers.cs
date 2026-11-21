@@ -92,7 +92,7 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
         {
             defJson = new DefJson
             {
-                ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC,
+                ModelValue = WorkflowConstants.DesignerModelMimic,
                 FormCustom = "N",
                 IsPublish = null
             };
@@ -102,7 +102,7 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql)
             var definition = await fsql.Select<FlowDefinition>()
                                  .Where(a => a.Id == id && (a.DelFlag == null || a.DelFlag != "1"))
                                  .FirstAsync(ct)
-                             ?? throw new DomainException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                             ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
 
             var nodes = await fsql.Select<FlowNode>()
                 .Where(a => a.DefinitionId == id && (a.DelFlag == null || a.DelFlag != "1"))
@@ -142,7 +142,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
         var instance = await fsql.Select<FlowInstance>()
                            .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
                            .FirstAsync(ct)
-                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
 
         var defJson = string.IsNullOrWhiteSpace(instance.DefJson)
             ? new DefJson()
@@ -183,7 +183,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
     {
         var hisTasks = await fsql.Select<FlowHisTask>()
             .Where(a => a.InstanceId == instance.Id
-                        && a.NodeType == WorkflowNodeType.BETWEEN
+                        && a.NodeType == WorkflowNodeType.Between
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderByDescending(a => a.UpdateTime)
             .ToListAsync(ct);
@@ -195,9 +195,9 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
             ? []
             : await fsql.Select<FlowUser>()
                 .Where(a => taskIds.Contains(a.Associated)
-                            && (a.Type == WorkflowUserType.APPROVER
-                                || a.Type == WorkflowUserType.TRANSFER
-                                || a.Type == WorkflowUserType.DEPUTE)
+                            && (a.Type == WorkflowUserType.Approver
+                                || a.Type == WorkflowUserType.Transfer
+                                || a.Type == WorkflowUserType.Depute)
                             && (a.DelFlag == null || a.DelFlag != "1"))
                 .ToListAsync(ct);
 
@@ -224,7 +224,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
         foreach (var node in defJson.NodeList)
         {
             var nodeCode = node.NodeCode ?? string.Empty;
-            node.Status = WorkflowChartStatus.NOT_DONE;
+            node.Status = WorkflowChartStatus.NotDone;
             node.PromptContent = new PromptContentVo();
             node.PromptContent.Info.Add(new PromptInfoItemVo
             {
@@ -234,7 +234,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
 
             if (hisByNode.TryGetValue(nodeCode, out var nodeHis))
             {
-                node.Status = WorkflowChartStatus.DONE;
+                node.Status = WorkflowChartStatus.Done;
                 foreach (var his in nodeHis
                              .GroupBy(item => item.Approver ?? string.Empty)
                              .Select(group => group.OrderByDescending(item => item.UpdateTime).First()))
@@ -247,8 +247,8 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
                     node.PromptContent.Info.Add(new PromptInfoItemVo
                     {
                         Prefix = "审批状态: ",
-                        Content = his.FlowStatus == WorkflowTaskStatus.PASS ? "审批通过"
-                            : his.FlowStatus == WorkflowTaskStatus.BACK ? "已退回"
+                        Content = his.FlowStatus == WorkflowTaskStatus.Pass ? "审批通过"
+                            : his.FlowStatus == WorkflowTaskStatus.Back ? "已退回"
                             : his.FlowStatus ?? string.Empty
                     });
                     node.PromptContent.Info.Add(new PromptInfoItemVo
@@ -274,7 +274,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
 
             if (pendingByNode.TryGetValue(nodeCode, out var pending))
             {
-                node.Status = WorkflowChartStatus.TO_DO;
+                node.Status = WorkflowChartStatus.Todo;
                 foreach (var user in pending)
                 {
                     node.PromptContent.Info.Add(new PromptInfoItemVo
@@ -291,11 +291,11 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
             }
         }
 
-        if (instance.FlowStatus == WorkflowStatus.FINISH)
+        if (instance.FlowStatus == WorkflowStatus.Finish)
         {
-            foreach (var node in defJson.NodeList.Where(node => node.NodeType == WorkflowNodeType.END))
+            foreach (var node in defJson.NodeList.Where(node => node.NodeType == WorkflowNodeType.End))
             {
-                node.Status = WorkflowChartStatus.DONE;
+                node.Status = WorkflowChartStatus.Done;
             }
         }
     }
@@ -398,7 +398,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
             case "SpEL表达式":
                 {
                     var select = fsql.Select<FlowSpel>()
-                        .Where(a => a.Status == FlowSpel.STATUS_NORMAL)
+                        .Where(a => a.Status == FlowSpel.StatusNormal)
                         .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerCode),
                             a => a.ViewSpel.Contains(condition.HandlerCode!))
                         .WhereIf(!string.IsNullOrWhiteSpace(condition.HandlerName),
@@ -429,10 +429,10 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
         foreach (var row in rows)
         {
             row.GroupName = handlerType == "角色"
-                ? WorkflowAssigneeStorage.DEFAULT_GROUP_NAME
+                ? WorkflowAssigneeStorage.DefaultGroupName
                 : row.GroupId.HasValue && groupNames.TryGetValue(row.GroupId.Value, out var deptName)
                     ? deptName
-                    : WorkflowAssigneeStorage.DEFAULT_GROUP_NAME;
+                    : WorkflowAssigneeStorage.DefaultGroupName;
             row.GroupId = null;
         }
 
@@ -586,7 +586,7 @@ public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IRea
                 [
                     new ChildNodeVo
                     {
-                        Code = WorkflowConstants.EXT_BUTTON_PERMISSION,
+                        Code = WorkflowConstants.ExtButtonPermission,
                         Label = "权限按钮",
                         Type = 4,
                         Must = false,
@@ -652,9 +652,9 @@ public sealed class GetTaskFormQueryHandler(
         var task = await runtime.GetTaskAsync(query.TaskId, ct)
                    ?? throw new ServiceException("任务不存在或已办理!");
         var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
-                       ?? throw new ServiceException(WorkflowMessages.INSTANCE_NOT_FOUND);
+                       ?? throw new ServiceException(WorkflowMessages.InstanceNotFound);
         var definition = await definitions.GetAsync(instance.DefinitionId, ct)
-                         ?? throw new ServiceException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                         ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
         var node = (await definitions.GetNodesAsync(definition.Id, ct))
                    .FirstOrDefault(item => item.NodeCode == task.NodeCode)
                    ?? throw new DomainException($"当前节点[{task.NodeCode}]不存在");
@@ -663,7 +663,7 @@ public sealed class GetTaskFormQueryHandler(
             definition.FormCustom, definition.FormPath);
         if (formId is not null)
         {
-            await listeners.NotifyAsync(WorkflowListenerTypes.FORM_LOAD, new WorkflowListenerContext
+            await listeners.NotifyAsync(WorkflowListenerTypes.FormLoad, new WorkflowListenerContext
             {
                 Definition = definition,
                 Instance = instance,
@@ -701,7 +701,7 @@ public sealed class GetHisTaskFormQueryHandler(
         var hisTask = await runtime.GetHisTaskAsync(query.HisTaskId, ct)
                       ?? throw new ServiceException("历史任务不存在!");
         var definition = await definitions.GetAsync(hisTask.DefinitionId, ct)
-                         ?? throw new ServiceException(WorkflowMessages.DEFINITION_NOT_FOUND);
+                         ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
         var node = (await definitions.GetNodesAsync(definition.Id, ct))
                    .FirstOrDefault(item => item.NodeCode == hisTask.NodeCode)
                    ?? throw new DomainException($"当前节点[{hisTask.NodeCode}]不存在");

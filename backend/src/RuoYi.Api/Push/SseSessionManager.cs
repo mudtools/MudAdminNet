@@ -243,7 +243,7 @@ public sealed class SseSessionManager : IPushSessionManager, IHostedService
                 // 订阅全局主题（对应源 MessageTopicListener）：发送与订阅同实例，本节点发布也会经此回送（源端同语义）
                 await _bus.SubscribeAsync(Topic, OnTopicMessageAsync, _shutdown.Token);
                 // 订阅会话撤销主题：强踢/登出/停用经 Redis 广播到全部节点，按令牌关闭本地 SSE 连接
-                await _bus.SubscribeAsync(TokenConstants.SESSION_REVOKED_TOPIC, OnSessionRevokedAsync, _shutdown.Token);
+                await _bus.SubscribeAsync(TokenConstants.SessionRevokedTopic, OnSessionRevokedAsync, _shutdown.Token);
                 _busReady = true;
                 _logger.LogInformation("SSE 推送通道就绪：topic={Topic} heartbeat={Seconds}s",
                     Topic, _heartbeatInterval.TotalSeconds);

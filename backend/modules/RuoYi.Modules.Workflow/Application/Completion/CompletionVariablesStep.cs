@@ -39,15 +39,15 @@ public sealed class CompletionVariablesStep(
         }
         if (bo.FlowCopyList is { Count: > 0 })
         {
-            variables[WorkflowVariables.FLOW_COPY_LIST] = bo.FlowCopyList;
+            variables[WorkflowVariables.FlowCopyList] = bo.FlowCopyList;
         }
         if (bo.MessageType is { Count: > 0 })
         {
-            variables[WorkflowVariables.MESSAGE_TYPE] = bo.MessageType;
+            variables[WorkflowVariables.MessageType] = bo.MessageType;
         }
         if (!string.IsNullOrWhiteSpace(bo.Notice))
         {
-            variables[WorkflowVariables.MESSAGE_NOTICE] = bo.Notice;
+            variables[WorkflowVariables.MessageNotice] = bo.Notice;
         }
 
         var variableMap = WorkflowVariables.ToMap(WorkflowVariables.Merge(instance.Variable, variables));
@@ -56,7 +56,7 @@ public sealed class CompletionVariablesStep(
         var applyNodeCode = WorkflowPath.ResolveApplyNode(context.Nodes, context.Skips).NodeCode;
 
         // 退回中的待办被重新办理：用实例更新时间估算停留时长，供卡单观测
-        if (string.Equals(instance.FlowStatus, WorkflowStatus.BACK, StringComparison.Ordinal)
+        if (string.Equals(instance.FlowStatus, WorkflowStatus.Back, StringComparison.Ordinal)
             && instance.UpdateTime is { } backSince)
         {
             logger.LogInformation(
@@ -66,7 +66,7 @@ public sealed class CompletionVariablesStep(
         }
 
         // 开始监听器（源 TaskServiceImpl.skip：办理前执行，可注入节点参数、改写变量）
-        await listeners.NotifyAsync(WorkflowListenerTypes.START, new WorkflowListenerContext
+        await listeners.NotifyAsync(WorkflowListenerTypes.Start, new WorkflowListenerContext
         {
             Definition = context.Definition,
             Instance = instance,

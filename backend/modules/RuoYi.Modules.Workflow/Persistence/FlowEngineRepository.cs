@@ -69,7 +69,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             .ExecuteAffrowsAsync(ct);
         // 等待行随实例一并取消：单据删除后不再有定时扫描噪音与永久重试
         await fsql.Update<FlowEventWait>()
-            .Set(a => a.Status, WorkflowEventWaitStatus.CANCELLED)
+            .Set(a => a.Status, WorkflowEventWaitStatus.Cancelled)
             .Set(a => a.NextTriggerAt, (DateTime?)null)
             .Set(a => a.UpdateTime, now)
             .Where(a => a.InstanceId != null && idArray.Contains(a.InstanceId.Value))
@@ -206,11 +206,11 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
     public async Task<FlowHisTask?> GetLatestBetweenHisTaskAsync(long instanceId, string? excludeNodeCode = null,
         CancellationToken ct = default)
     {
-        var none = WorkflowSkipType.NONE;
-        var copy = WorkflowTaskStatus.COPY;
+        var none = WorkflowSkipType.None;
+        var copy = WorkflowTaskStatus.Copy;
         return await fsql.Select<FlowHisTask>()
             .Where(a => a.InstanceId == instanceId
-                        && a.NodeType == WorkflowNodeType.BETWEEN
+                        && a.NodeType == WorkflowNodeType.Between
                         // 协作留痕（转办/委派/加减签）与抄送留痕也写 flow_his_task，不能作为退回落点
                         && a.SkipType != null
                         && a.SkipType != none
@@ -225,11 +225,11 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
     public async Task<IReadOnlySet<string>> GetVisitedNodeCodesAsync(long instanceId,
         CancellationToken ct = default)
     {
-        var none = WorkflowSkipType.NONE;
-        var copy = WorkflowTaskStatus.COPY;
+        var none = WorkflowSkipType.None;
+        var copy = WorkflowTaskStatus.Copy;
         var codes = await fsql.Select<FlowHisTask>()
             .Where(a => a.InstanceId == instanceId
-                        && a.NodeType == WorkflowNodeType.BETWEEN
+                        && a.NodeType == WorkflowNodeType.Between
                         && a.SkipType != null
                         && a.SkipType != none
                         && a.FlowStatus != copy
@@ -252,9 +252,9 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             // 用 >= 而非 >：数据库时间精度截断到秒时，同秒内的后续办理也必须算"已办理"
             .Where(a => (a.UpdateTime != null && a.UpdateTime >= time)
                         || (a.UpdateTime == null && a.CreateTime >= time))
-            .Where(a => a.FlowStatus == WorkflowTaskStatus.PASS
-                        || a.FlowStatus == WorkflowTaskStatus.BACK
-                        || a.FlowStatus == WorkflowTaskStatus.AUTO_PASS)
+            .Where(a => a.FlowStatus == WorkflowTaskStatus.Pass
+                        || a.FlowStatus == WorkflowTaskStatus.Back
+                        || a.FlowStatus == WorkflowTaskStatus.AutoPass)
             .CountAsync(ct);
 
     public async Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default)
@@ -286,15 +286,15 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
         CancellationToken ct = default)
         => await fsql.Select<FlowEventWait>()
             .Where(a => (a.DelFlag == null || a.DelFlag != "1")
-                        && ((a.Status == WorkflowEventWaitStatus.WAITING
-                             && (a.EventType == WorkflowEventType.TIMER_CATCH
-                                 || a.EventType == WorkflowEventType.TIMER_START
-                                 || a.EventType == WorkflowEventType.TIMER_BOUNDARY
-                                 || a.EventType == WorkflowEventType.TIMER_TASK)
+                        && ((a.Status == WorkflowEventWaitStatus.Waiting
+                             && (a.EventType == WorkflowEventType.TimerCatch
+                                 || a.EventType == WorkflowEventType.TimerStart
+                                 || a.EventType == WorkflowEventType.TimerBoundary
+                                 || a.EventType == WorkflowEventType.TimerTask)
                              && a.NextTriggerAt != null
                              && a.NextTriggerAt <= now)
                             // 失败重试：pending 的 RETRY 行到点后重新参与扫描
-                            || (a.Status == WorkflowEventWaitStatus.RETRY
+                            || (a.Status == WorkflowEventWaitStatus.Retry
                                 && a.RetryAt != null
                                 && a.RetryAt <= now)))
             .OrderBy(a => a.NextTriggerAt)
@@ -303,13 +303,13 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
 
     public async Task<int> CancelStartWaitsAsync(long definitionId, CancellationToken ct = default)
         => await fsql.Update<FlowEventWait>()
-            .Set(a => a.Status, WorkflowEventWaitStatus.CANCELLED)
+            .Set(a => a.Status, WorkflowEventWaitStatus.Cancelled)
             .Set(a => a.NextTriggerAt, (DateTime?)null)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.DefinitionId == definitionId
-                        && (a.EventType == WorkflowEventType.TIMER_START
-                            || a.EventType == WorkflowEventType.MESSAGE_START)
-                        && a.Status == WorkflowEventWaitStatus.WAITING
+                        && (a.EventType == WorkflowEventType.TimerStart
+                            || a.EventType == WorkflowEventType.MessageStart)
+                        && a.Status == WorkflowEventWaitStatus.Waiting
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
 
@@ -325,10 +325,10 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
         => await fsql.Select<FlowEventWait>()
             .Where(a => (a.DelFlag == null || a.DelFlag != "1")
                         && a.InstanceId == instanceId
-                        && (a.EventType == WorkflowEventType.MESSAGE_CATCH
-                            || a.EventType == WorkflowEventType.MESSAGE_BOUNDARY)
+                        && (a.EventType == WorkflowEventType.MessageCatch
+                            || a.EventType == WorkflowEventType.MessageBoundary)
                         && a.EventName == eventName
-                        && a.Status == WorkflowEventWaitStatus.WAITING)
+                        && a.Status == WorkflowEventWaitStatus.Waiting)
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
 
@@ -336,10 +336,10 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
         CancellationToken ct = default)
         => await fsql.Select<FlowEventWait>()
             .Where(a => (a.DelFlag == null || a.DelFlag != "1")
-                        && a.EventType == WorkflowEventType.MESSAGE_START
+                        && a.EventType == WorkflowEventType.MessageStart
                         && a.EventName == eventName
                         && a.InstanceId == null
-                        && a.Status == WorkflowEventWaitStatus.WAITING)
+                        && a.Status == WorkflowEventWaitStatus.Waiting)
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
 
@@ -353,16 +353,16 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
         }
 
         return await fsql.Update<FlowEventWait>()
-            .Set(a => a.Status, WorkflowEventWaitStatus.CANCELLED)
+            .Set(a => a.Status, WorkflowEventWaitStatus.Cancelled)
             .Set(a => a.NextTriggerAt, (DateTime?)null)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.AttachedTaskId != null
                         && idArray.Contains(a.AttachedTaskId.Value)
-                        && (a.EventType == WorkflowEventType.TIMER_BOUNDARY
-                            || a.EventType == WorkflowEventType.MESSAGE_BOUNDARY
+                        && (a.EventType == WorkflowEventType.TimerBoundary
+                            || a.EventType == WorkflowEventType.MessageBoundary
                             // 任务超时随待办关闭一并取消（含自动审批时自身触发路径）
-                            || a.EventType == WorkflowEventType.TIMER_TASK)
-                        && a.Status == WorkflowEventWaitStatus.WAITING
+                            || a.EventType == WorkflowEventType.TimerTask)
+                        && a.Status == WorkflowEventWaitStatus.Waiting
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
     }
@@ -390,9 +390,9 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
     public async Task<bool> TryLockEventWaitAsync(long eventWaitId, string lockOwner, DateTime lockUntil,
         CancellationToken ct = default)
     {
-        var waiting = WorkflowEventWaitStatus.WAITING;
-        var retry = WorkflowEventWaitStatus.RETRY;
-        var running = WorkflowEventWaitStatus.RUNNING;
+        var waiting = WorkflowEventWaitStatus.Waiting;
+        var retry = WorkflowEventWaitStatus.Retry;
+        var running = WorkflowEventWaitStatus.Running;
         var affected = await fsql.Update<FlowEventWait>()
             .Set(a => a.Status, running)
             .Set(a => a.LockOwner, lockOwner)
@@ -407,8 +407,8 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
 
     public async Task<int> ReleaseExpiredEventLocksAsync(DateTime now, CancellationToken ct = default)
     {
-        var running = WorkflowEventWaitStatus.RUNNING;
-        var waiting = WorkflowEventWaitStatus.WAITING;
+        var running = WorkflowEventWaitStatus.Running;
+        var waiting = WorkflowEventWaitStatus.Waiting;
         return await fsql.Update<FlowEventWait>()
             .Set(a => a.Status, waiting)
             .Set(a => a.LockOwner, (string?)null)

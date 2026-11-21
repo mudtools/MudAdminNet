@@ -16,12 +16,12 @@ public sealed class WorkflowListenerDispatcher
 {
     private static readonly string[] EngineTypes =
     [
-        WorkflowListenerTypes.START,
-        WorkflowListenerTypes.ASSIGNMENT,
-        WorkflowListenerTypes.FINISH,
-        WorkflowListenerTypes.CREATE,
+        WorkflowListenerTypes.Start,
+        WorkflowListenerTypes.Assignment,
+        WorkflowListenerTypes.Finish,
+        WorkflowListenerTypes.Create,
         // 表单加载监听器：设计器 execute/load 读取表单前触发（源 ListenerUtil.execute(... FORM_LOAD ...)）
-        WorkflowListenerTypes.FORM_LOAD
+        WorkflowListenerTypes.FormLoad
     ];
 
     private readonly Dictionary<string, IWorkflowListener> _listeners;
@@ -70,16 +70,16 @@ public sealed class WorkflowListenerDispatcher
         {
             switch (type)
             {
-                case WorkflowListenerTypes.START:
+                case WorkflowListenerTypes.Start:
                     await globalListener.OnStartAsync(context, ct);
                     break;
-                case WorkflowListenerTypes.ASSIGNMENT:
+                case WorkflowListenerTypes.Assignment:
                     await globalListener.OnAssignmentAsync(context, ct);
                     break;
-                case WorkflowListenerTypes.FINISH:
+                case WorkflowListenerTypes.Finish:
                     await globalListener.OnFinishAsync(context, ct);
                     break;
-                case WorkflowListenerTypes.CREATE:
+                case WorkflowListenerTypes.Create:
                     await globalListener.OnCreateAsync(context, ct);
                     break;
             }

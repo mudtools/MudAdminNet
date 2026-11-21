@@ -21,13 +21,13 @@ public sealed class WorkflowTimerStartService(IFlowEngineRepository engine, Time
     public async Task SyncAsync(FlowDefinition definition, IReadOnlyList<FlowNode> nodes, CancellationToken ct)
     {
         await engine.CancelStartWaitsAsync(definition.Id, ct);
-        if (definition.IsPublish != WorkflowPublishStatus.PUBLISHED
-            || definition.ActivityStatus != WorkflowActivityStatus.ACTIVE)
+        if (definition.IsPublish != WorkflowPublishStatus.Published
+            || definition.ActivityStatus != WorkflowActivityStatus.Active)
         {
             return;
         }
 
-        foreach (var node in nodes.Where(node => node.NodeType == WorkflowNodeType.START))
+        foreach (var node in nodes.Where(node => node.NodeType == WorkflowNodeType.Start))
         {
             if (WorkflowNodeEventConfig.Parse(node) is not { } config || !config.IsStartEvent)
             {

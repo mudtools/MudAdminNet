@@ -76,7 +76,7 @@ public sealed class UnlockLoginAccountCommandHandler(ICacheStore cache)
 {
     public async ValueTask<object?> Handle(UnlockLoginAccountCommand command, CancellationToken cancellationToken)
     {
-        await cache.RemoveAsync(CacheConstants.PWD_ERR_CNT_KEY + command.UserName, cancellationToken);
+        await cache.RemoveAsync(CacheConstants.PwdErrCntKey + command.UserName, cancellationToken);
         return null;
     }
 }

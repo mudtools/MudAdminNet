@@ -54,14 +54,14 @@ public class FlowTaskVo
     public string? FlowStatus { get; set; }
 
     /// <summary>流程状态名称（字典 wf_business_status）</summary>
-    [Translation(TranslationType.DICT_LABEL, Mapper = nameof(FlowStatus), DictType = "wf_business_status")]
+    [Translation(TranslationType.DictLabel, Mapper = nameof(FlowStatus), DictType = "wf_business_status")]
     public string? FlowStatusName { get; set; }
 
     /// <summary>流程分类id</summary>
     public string? Category { get; set; }
 
     /// <summary>流程分类名称（翻译回填）</summary>
-    [Translation(Domain.WorkflowConstants.CATEGORY_ID_TO_NAME, Mapper = nameof(Category))]
+    [Translation(Domain.WorkflowConstants.CategoryIdToName, Mapper = nameof(Category))]
     public string? CategoryName { get; set; }
 
     /// <summary>办理人类型（flow_user.type）</summary>
@@ -71,14 +71,14 @@ public class FlowTaskVo
     public string? AssigneeIds { get; set; }
 
     /// <summary>办理人姓名（翻译回填）</summary>
-    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(AssigneeIds))]
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(AssigneeIds))]
     public string? AssigneeNames { get; set; }
 
     /// <summary>抄送人 id</summary>
     public string? ProcessedBy { get; set; }
 
     /// <summary>抄送人姓名（翻译回填）</summary>
-    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(ProcessedBy))]
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(ProcessedBy))]
     public string? ProcessedByName { get; set; }
 
     /// <summary>流程签署比例值</summary>
@@ -88,7 +88,7 @@ public class FlowTaskVo
     public long? CreateBy { get; set; }
 
     /// <summary>申请人姓名（翻译回填）</summary>
-    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(CreateBy))]
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(CreateBy))]
     public string? CreateByName { get; set; }
 
     /// <summary>业务编码</summary>
@@ -193,7 +193,7 @@ public class FlowHisTaskVo
     public string? Approver { get; set; }
 
     /// <summary>审批人姓名（翻译回填）</summary>
-    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(Approver))]
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(Approver))]
     public string? ApproverName { get; set; }
 
     /// <summary>协作人</summary>
@@ -209,7 +209,7 @@ public class FlowHisTaskVo
     public string? FlowTaskStatus { get; set; }
 
     /// <summary>流程状态名称（字典 wf_business_status）</summary>
-    [Translation(TranslationType.DICT_LABEL, Mapper = nameof(FlowStatus), DictType = "wf_business_status")]
+    [Translation(TranslationType.DictLabel, Mapper = nameof(FlowStatus), DictType = "wf_business_status")]
     public string? FlowStatusName { get; set; }
 
     /// <summary>审批意见</summary>
@@ -222,14 +222,14 @@ public class FlowHisTaskVo
     public long? CreateBy { get; set; }
 
     /// <summary>申请人姓名（翻译回填）</summary>
-    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(CreateBy))]
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(CreateBy))]
     public string? CreateByName { get; set; }
 
     /// <summary>流程分类id</summary>
     public string? Category { get; set; }
 
     /// <summary>流程分类名称（翻译回填）</summary>
-    [Translation(Domain.WorkflowConstants.CATEGORY_ID_TO_NAME, Mapper = nameof(Category))]
+    [Translation(Domain.WorkflowConstants.CategoryIdToName, Mapper = nameof(Category))]
     public string? CategoryName { get; set; }
 
     /// <summary>审批表单是否自定义（Y是 N否）</summary>

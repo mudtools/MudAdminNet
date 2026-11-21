@@ -134,7 +134,7 @@ public class SensitivePipelineTests
     {
         CurrentUserAmbient.Set(new LoginUser
         {
-            UserId = SystemConstants.SUPER_ADMIN_USER_ID,
+            UserId = SystemConstants.SuperAdminUserId,
             RolePermission = new HashSet<string>(),
             MenuPermission = new HashSet<string>()
         });

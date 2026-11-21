@@ -62,7 +62,7 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
     }
 
     private static ObjectResult Forbidden(string required)
-        => new(R<object?>.Fail(HttpStatus.FORBIDDEN, "没有访问权限"))
+        => new(R<object?>.Fail(HttpStatus.Forbidden, "没有访问权限"))
         {
             StatusCode = 200, // 与源端一致：HTTP 200 + 业务码
             DeclaredType = typeof(R<object?>)

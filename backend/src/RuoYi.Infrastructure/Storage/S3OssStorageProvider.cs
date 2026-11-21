@@ -27,7 +27,7 @@ public sealed class S3OssStorageProvider : IOssStorageProvider, IDisposable
         ServiceName = config.ConfigKey ?? "s3";
         _bucket = config.BucketName ?? string.Empty;
         _prefix = string.IsNullOrEmpty(config.Prefix) ? string.Empty : config.Prefix.Trim('/') + "/";
-        _scheme = config.IsHttps == SystemConstants.YES ? "https" : "http";
+        _scheme = config.IsHttps == SystemConstants.Yes ? "https" : "http";
         _endpoint = config.Endpoint ?? string.Empty;
         _domain = string.IsNullOrWhiteSpace(config.Domain) ? null : config.Domain!.TrimEnd('/');
 

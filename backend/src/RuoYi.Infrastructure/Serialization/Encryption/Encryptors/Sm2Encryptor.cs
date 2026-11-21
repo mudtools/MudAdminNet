@@ -18,7 +18,7 @@ namespace RuoYi.Infrastructure.Serialization.Encryption.Encryptors;
 /// </summary>
 public sealed class Sm2Encryptor : IEncryptor
 {
-    private const string CURVE_NAME = "sm2p256v1";
+    private const string CurveName = "sm2p256v1";
 
     private readonly string? _publicKey;
     private readonly string? _privateKey;
@@ -71,7 +71,7 @@ public sealed class Sm2Encryptor : IEncryptor
         }
         catch (Exception)
         {
-            var curve = GMNamedCurves.GetByName(CURVE_NAME);
+            var curve = GMNamedCurves.GetByName(CurveName);
             return new ECPublicKeyParameters(
                 curve.Curve.DecodePoint(bytes),
                 new ECDomainParameters(curve.Curve, curve.G, curve.N, curve.H));
@@ -87,7 +87,7 @@ public sealed class Sm2Encryptor : IEncryptor
         }
         catch (Exception)
         {
-            var curve = GMNamedCurves.GetByName(CURVE_NAME);
+            var curve = GMNamedCurves.GetByName(CurveName);
             return new ECPrivateKeyParameters(
                 new BigInteger(1, bytes),
                 new ECDomainParameters(curve.Curve, curve.G, curve.N, curve.H));

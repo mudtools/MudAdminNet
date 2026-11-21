@@ -17,11 +17,11 @@ public sealed class SysDictTypeBoValidator : AbstractValidator<SysDictTypeBo>
     {
         RuleFor(x => x.DictName)
             .NotEmpty().WithMessage("字典名称不能为空")
-            .MaximumLength(SysDictType.MAX_DICT_NAME_LENGTH).WithMessage($"字典类型名称长度不能超过{SysDictType.MAX_DICT_NAME_LENGTH}个字符");
+            .MaximumLength(SysDictType.MaxDictNameLength).WithMessage($"字典类型名称长度不能超过{SysDictType.MaxDictNameLength}个字符");
 
         RuleFor(x => x.DictType)
             .NotEmpty().WithMessage("字典类型不能为空")
-            .MaximumLength(SysDictType.MAX_DICT_TYPE_LENGTH).WithMessage($"字典类型类型长度不能超过{SysDictType.MAX_DICT_TYPE_LENGTH}个字符")
+            .MaximumLength(SysDictType.MaxDictTypeLength).WithMessage($"字典类型类型长度不能超过{SysDictType.MaxDictTypeLength}个字符")
             .Matches("^[a-z][a-z0-9_]*$").WithMessage("字典类型必须以字母开头，且只能为（小写字母，数字，下滑线）");
     }
 }
@@ -53,18 +53,18 @@ public sealed class SysDictDataBoValidator : AbstractValidator<SysDictDataBo>
     {
         RuleFor(x => x.DictLabel)
             .NotEmpty().WithMessage("字典标签不能为空")
-            .MaximumLength(SysDictData.MAX_DICT_LABEL_LENGTH).WithMessage($"字典标签长度不能超过{SysDictData.MAX_DICT_LABEL_LENGTH}个字符");
+            .MaximumLength(SysDictData.MaxDictLabelLength).WithMessage($"字典标签长度不能超过{SysDictData.MaxDictLabelLength}个字符");
 
         RuleFor(x => x.DictValue)
             .NotEmpty().WithMessage("字典键值不能为空")
-            .MaximumLength(SysDictData.MAX_DICT_VALUE_LENGTH).WithMessage($"字典键值长度不能超过{SysDictData.MAX_DICT_VALUE_LENGTH}个字符");
+            .MaximumLength(SysDictData.MaxDictValueLength).WithMessage($"字典键值长度不能超过{SysDictData.MaxDictValueLength}个字符");
 
         RuleFor(x => x.DictType)
             .NotEmpty().WithMessage("字典类型不能为空")
-            .MaximumLength(SysDictData.MAX_DICT_TYPE_LENGTH).WithMessage($"字典类型长度不能超过{SysDictData.MAX_DICT_TYPE_LENGTH}个字符");
+            .MaximumLength(SysDictData.MaxDictTypeLength).WithMessage($"字典类型长度不能超过{SysDictData.MaxDictTypeLength}个字符");
 
         RuleFor(x => x.CssClass)
-            .MaximumLength(SysDictData.MAX_CSS_CLASS_LENGTH).WithMessage($"样式属性长度不能超过{SysDictData.MAX_CSS_CLASS_LENGTH}个字符");
+            .MaximumLength(SysDictData.MaxCssClassLength).WithMessage($"样式属性长度不能超过{SysDictData.MaxCssClassLength}个字符");
     }
 }
 

@@ -6,7 +6,7 @@ namespace RuoYi.SharedKernel.Exceptions;
 /// </summary>
 public class ServiceWarnException : ServiceException
 {
-    public ServiceWarnException(string message) : base(Domain.HttpStatus.WARN, message)
+    public ServiceWarnException(string message) : base(Domain.HttpStatus.Warn, message)
     {
     }
 }

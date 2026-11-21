@@ -39,7 +39,7 @@ public class FlowCategoryTests
     [Fact]
     public void 新增_名称超长应拒绝()
     {
-        var tooLong = new string('流', FlowCategory.MAX_CATEGORY_NAME_LENGTH + 1);
+        var tooLong = new string('流', FlowCategory.MaxCategoryNameLength + 1);
 
         Assert.Throws<DomainException>(() => FlowCategory.Create(100, "0,100", tooLong, 0));
     }
@@ -93,9 +93,9 @@ public class FlowSpelTests
     [Fact]
     public void 新增_正常状态可写入且字段就位()
     {
-        var entity = FlowSpel.Create(null, null, null, "${initiator}", FlowSpel.STATUS_NORMAL, "流程发起人");
+        var entity = FlowSpel.Create(null, null, null, "${initiator}", FlowSpel.StatusNormal, "流程发起人");
 
-        Assert.Equal(FlowSpel.STATUS_NORMAL, entity.Status);
+        Assert.Equal(FlowSpel.StatusNormal, entity.Status);
         Assert.Equal("${initiator}", entity.ViewSpel);
         Assert.Equal("流程发起人", entity.Remark);
     }
@@ -111,7 +111,7 @@ public class FlowSpelTests
     [Fact]
     public void 新增_文本超长应拒绝()
     {
-        var tooLong = new string('x', FlowSpel.MAX_TEXT_LENGTH + 1);
+        var tooLong = new string('x', FlowSpel.MaxTextLength + 1);
 
         Assert.Throws<DomainException>(() => FlowSpel.Create(tooLong, null, null, "${initiator}", "0", null));
     }

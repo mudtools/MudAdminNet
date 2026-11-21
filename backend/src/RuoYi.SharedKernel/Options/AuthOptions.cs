@@ -14,10 +14,10 @@ public sealed class AuthOptions
     public string DefaultClientId { get; set; } = "e5cd7e4891bf95d1d19206ce24a7b32e";
 
     /// <summary>access_token 有效期（秒）</summary>
-    public long AccessTokenExpiresSeconds { get; set; } = RuoYi.SharedKernel.Constants.TokenConstants.ACCESS_TOKEN_EXPIRE_SECONDS;
+    public long AccessTokenExpiresSeconds { get; set; } = RuoYi.SharedKernel.Constants.TokenConstants.AccessTokenExpireSeconds;
 
     /// <summary>refresh_token 有效期（秒）</summary>
-    public long RefreshTokenExpiresSeconds { get; set; } = RuoYi.SharedKernel.Constants.TokenConstants.REFRESH_TOKEN_EXPIRE_SECONDS;
+    public long RefreshTokenExpiresSeconds { get; set; } = RuoYi.SharedKernel.Constants.TokenConstants.RefreshTokenExpireSeconds;
 
     /// <summary>设备类型：pc / app / xcx</summary>
     public string DefaultDeviceType { get; set; } = "pc";

@@ -316,10 +316,10 @@ public class WebPipelineTests
         context.Request.Path = path;
         context.Response.Body = new MemoryStream();
         context.User = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(TokenConstants.CLIENT_ID_CLAIM, "client-a")], "test"));
+            [new Claim(TokenConstants.ClientIdClaim, "client-a")], "test"));
         if (headerClientId is not null)
         {
-            context.Request.Headers[TokenConstants.CLIENT_ID] = headerClientId;
+            context.Request.Headers[TokenConstants.ClientId] = headerClientId;
         }
         return context;
     }

@@ -32,7 +32,7 @@ public sealed class AddSysPostCommandHandler(ISysPostRepository repository, ISys
         await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
         var dept = await deptRepository.GetAsync(deptId, cancellationToken)
                    ?? throw new ServiceException("部门不存在，无法新增岗位");
-        if (dept.Status != SystemConstants.NORMAL)
+        if (dept.Status != SystemConstants.Normal)
         {
             throw new ServiceException("部门停用，不允许新增岗位");
         }
@@ -83,7 +83,7 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
         {
             throw new ServiceException($"修改岗位'{body.PostName}'失败，岗位编码已存在");
         }
-        if (body.Status == SystemConstants.DISABLE && await userReader.CountByPostAsync(postId, cancellationToken) > 0)
+        if (body.Status == SystemConstants.Disable && await userReader.CountByPostAsync(postId, cancellationToken) > 0)
         {
             throw new ServiceException("该岗位下存在已分配用户，不能禁用!");
         }
@@ -97,7 +97,7 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
             await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
             var dept = await deptRepository.GetAsync(targetDeptId, cancellationToken)
                        ?? throw new ServiceException("部门不存在，无法修改岗位");
-            if (dept.Status != SystemConstants.NORMAL)
+            if (dept.Status != SystemConstants.Normal)
             {
                 throw new ServiceException("部门停用，不允许选择");
             }

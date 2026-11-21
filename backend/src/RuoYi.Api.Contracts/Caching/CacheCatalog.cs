@@ -19,14 +19,14 @@ public static class CacheCatalog
     /// <summary>用户名下全部缓存（顺序与源端菜单一致）</summary>
     public static IReadOnlyList<CacheNameDescriptor> All { get; } =
     [
-        new(LoginTokens, "用户信息", TokenConstants.LOGIN_TOKEN_PREFIX + "*", SuperAdminOnly: true),
-        new("sys_config", "配置信息", CacheConstants.SYS_CONFIG_KEY + "*"),
-        new("sys_dict", "数据字典", CacheConstants.SYS_DICT_KEY + "*"),
+        new(LoginTokens, "用户信息", TokenConstants.LoginTokenPrefix + "*", SuperAdminOnly: true),
+        new("sys_config", "配置信息", CacheConstants.SysConfigKey + "*"),
+        new("sys_dict", "数据字典", CacheConstants.SysDictKey + "*"),
         new("captcha_codes", "验证码", CacheConstants.CaptchaCodeKey + "*"),
-        new("repeat_submit", "防重提交", CacheConstants.REPEAT_SUBMIT_KEY + "*"),
-        new("rate_limit", "限流", CacheConstants.RATE_LIMIT_KEY + "*"),
-        new("pwd_err_cnt", "密码错误次数", CacheConstants.PWD_ERR_CNT_KEY + "*"),
-        new("trans", "翻译缓存", CacheConstants.TRANSLATION_KEY + "*"),
+        new("repeat_submit", "防重提交", CacheConstants.RepeatSubmitKey + "*"),
+        new("rate_limit", "限流", CacheConstants.RateLimitKey + "*"),
+        new("pwd_err_cnt", "密码错误次数", CacheConstants.PwdErrCntKey + "*"),
+        new("trans", "翻译缓存", CacheConstants.TranslationKeyPrefix + "*"),
     ];
 
     /// <summary>按名称查描述（大小写不敏感）</summary>

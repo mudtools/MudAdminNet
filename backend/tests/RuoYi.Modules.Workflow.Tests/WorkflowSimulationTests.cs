@@ -17,7 +17,7 @@ public class WorkflowSimulationTests
         => new() { NodeType = type, NodeCode = code, NodeName = name ?? code, PermissionFlag = flag, Ext = ext };
 
     private static FlowSkip Skip(string now, string next, string? condition = null)
-        => new() { NowNodeCode = now, NextNodeCode = next, SkipType = WorkflowSkipType.PASS, SkipCondition = condition };
+        => new() { NowNodeCode = now, NextNodeCode = next, SkipType = WorkflowSkipType.Pass, SkipCondition = condition };
 
     private static SimulateFlowDefinitionQueryHandler Handler(List<FlowNode> nodes, List<FlowSkip> skips)
     {
@@ -47,11 +47,11 @@ public class WorkflowSimulationTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start", "开始"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "发起人", "${initiator}"),
-            Node(WorkflowNodeType.SERIAL, "gw", "金额分支"),
-            Node(WorkflowNodeType.BETWEEN, "high", "总监", "2"),
-            Node(WorkflowNodeType.END, "end", "结束")
+            Node(WorkflowNodeType.Start, "start", "开始"),
+            Node(WorkflowNodeType.Between, "apply", "发起人", "${initiator}"),
+            Node(WorkflowNodeType.Serial, "gw", "金额分支"),
+            Node(WorkflowNodeType.Between, "high", "总监", "2"),
+            Node(WorkflowNodeType.End, "end", "结束")
         };
         var skips = new List<FlowSkip>
         {
@@ -77,11 +77,11 @@ public class WorkflowSimulationTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start", "开始"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "发起人", "${initiator}"),
-            Node(WorkflowNodeType.BETWEEN, "cc1", "抄送财务", "2",
+            Node(WorkflowNodeType.Start, "start", "开始"),
+            Node(WorkflowNodeType.Between, "apply", "发起人", "${initiator}"),
+            Node(WorkflowNodeType.Between, "cc1", "抄送财务", "2",
                 "[{\"code\":\"NodeKindEnum\",\"value\":\"cc\"}]"),
-            Node(WorkflowNodeType.END, "end", "结束")
+            Node(WorkflowNodeType.End, "end", "结束")
         };
         var skips = new List<FlowSkip>
         {
@@ -104,10 +104,10 @@ public class WorkflowSimulationTests
     {
         var nodes = new List<FlowNode>
         {
-            Node(WorkflowNodeType.START, "start", "开始"),
-            Node(WorkflowNodeType.BETWEEN, "apply", "发起人", "${initiator}"),
-            Node(WorkflowNodeType.BETWEEN, "audit", "审批人"),
-            Node(WorkflowNodeType.END, "end", "结束")
+            Node(WorkflowNodeType.Start, "start", "开始"),
+            Node(WorkflowNodeType.Between, "apply", "发起人", "${initiator}"),
+            Node(WorkflowNodeType.Between, "audit", "审批人"),
+            Node(WorkflowNodeType.End, "end", "结束")
         };
         var skips = new List<FlowSkip>
         {

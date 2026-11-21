@@ -8,10 +8,10 @@ namespace RuoYi.Modules.Demo.Domain;
 public class TestDemo : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>值字段长度上限（领域不变量）</summary>
-    public const int MAX_VALUE_LENGTH = 500;
+    public const int MaxValueLength = 500;
 
     /// <summary>键字段长度上限</summary>
-    public const int MAX_TEST_KEY_LENGTH = 100;
+    public const int MaxTestKeyLength = 100;
 
     /// <summary>主键</summary>
     public long Id { get; set; }
@@ -44,13 +44,13 @@ public class TestDemo : LogicalDeleteEntity, IAggregateRoot
     public static TestDemo Create(long? deptId, long? userId, int? orderNum, string? testKey, string? value,
         string? remark, int? version)
     {
-        if (testKey is { Length: > MAX_TEST_KEY_LENGTH })
+        if (testKey is { Length: > MaxTestKeyLength })
         {
-            throw new DomainException($"键长度不能超过 {MAX_TEST_KEY_LENGTH}");
+            throw new DomainException($"键长度不能超过 {MaxTestKeyLength}");
         }
-        if (value is { Length: > MAX_VALUE_LENGTH })
+        if (value is { Length: > MaxValueLength })
         {
-            throw new DomainException($"值长度不能超过 {MAX_VALUE_LENGTH}");
+            throw new DomainException($"值长度不能超过 {MaxValueLength}");
         }
 
         return new TestDemo
@@ -72,13 +72,13 @@ public class TestDemo : LogicalDeleteEntity, IAggregateRoot
     /// </summary>
     public void UpdateDetails(long? deptId, long? userId, int? orderNum, string? testKey, string? value, string? remark)
     {
-        if (testKey is { Length: > MAX_TEST_KEY_LENGTH })
+        if (testKey is { Length: > MaxTestKeyLength })
         {
-            throw new DomainException($"键长度不能超过 {MAX_TEST_KEY_LENGTH}");
+            throw new DomainException($"键长度不能超过 {MaxTestKeyLength}");
         }
-        if (value is { Length: > MAX_VALUE_LENGTH })
+        if (value is { Length: > MaxValueLength })
         {
-            throw new DomainException($"值长度不能超过 {MAX_VALUE_LENGTH}");
+            throw new DomainException($"值长度不能超过 {MaxValueLength}");
         }
 
         DeptId = deptId;

@@ -69,7 +69,7 @@ public class CacheAdminTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.LoginUser.Returns(new LoginUser
         {
-            UserId = superAdmin ? SystemConstants.SUPER_ADMIN_USER_ID : 2L,
+            UserId = superAdmin ? SystemConstants.SuperAdminUserId : 2L,
             Username = "u"
         });
         return currentUser;
@@ -131,7 +131,7 @@ public class CacheAdminTests
     public async Task 非超管读取会话缓存应拒绝(bool anonymous)
     {
         var admin = new FakeCacheAdmin();
-        admin.Values[TokenConstants.LOGIN_TOKEN_PREFIX + "abc"] = "{\"RefreshToken\":\"r\"}";
+        admin.Values[TokenConstants.LoginTokenPrefix + "abc"] = "{\"RefreshToken\":\"r\"}";
         var currentUser = anonymous ? Anonymous() : User(superAdmin: false);
 
         await Assert.ThrowsAsync<DomainException>(async () =>
@@ -139,7 +139,7 @@ public class CacheAdminTests
                 .Handle(new GetCacheKeysQuery("login_tokens"), default));
         await Assert.ThrowsAsync<DomainException>(async () =>
             await new GetCacheValueQueryHandler(admin, currentUser)
-                .Handle(new GetCacheValueQuery("login_tokens", TokenConstants.LOGIN_TOKEN_PREFIX + "abc"), default));
+                .Handle(new GetCacheValueQuery("login_tokens", TokenConstants.LoginTokenPrefix + "abc"), default));
         Assert.Empty(admin.ScannedPatterns);
     }
 
@@ -147,11 +147,11 @@ public class CacheAdminTests
     public async Task 超管读取会话缓存应放行()
     {
         var admin = new FakeCacheAdmin();
-        admin.Values[TokenConstants.LOGIN_TOKEN_PREFIX + "abc"] = "session-json";
+        admin.Values[TokenConstants.LoginTokenPrefix + "abc"] = "session-json";
         var handler = new GetCacheValueQueryHandler(admin, User(superAdmin: true));
 
         var info = await handler.Handle(
-            new GetCacheValueQuery("login_tokens", TokenConstants.LOGIN_TOKEN_PREFIX + "abc"), default);
+            new GetCacheValueQuery("login_tokens", TokenConstants.LoginTokenPrefix + "abc"), default);
 
         Assert.Equal("session-json", info.CacheValue);
     }
@@ -160,11 +160,11 @@ public class CacheAdminTests
     public async Task 跨缓存的键读取应拒绝()
     {
         var admin = new FakeCacheAdmin();
-        admin.Values[TokenConstants.LOGIN_TOKEN_PREFIX + "abc"] = "secret";
+        admin.Values[TokenConstants.LoginTokenPrefix + "abc"] = "secret";
         var handler = new GetCacheValueQueryHandler(admin, User(superAdmin: false));
 
         var ex = await Assert.ThrowsAsync<DomainException>(async () =>
-            await handler.Handle(new GetCacheValueQuery("sys_dict", TokenConstants.LOGIN_TOKEN_PREFIX + "abc"), default));
+            await handler.Handle(new GetCacheValueQuery("sys_dict", TokenConstants.LoginTokenPrefix + "abc"), default));
         Assert.Contains("不属于缓存", ex.Message);
     }
 
@@ -232,7 +232,7 @@ public class CacheAdminTests
                 .Handle(new ClearCacheNameCommand("login_tokens"), default));
         await Assert.ThrowsAsync<DomainException>(async () =>
             await new ClearCacheKeyCommandHandler(admin, currentUser, sessions)
-                .Handle(new ClearCacheKeyCommand(TokenConstants.LOGIN_TOKEN_PREFIX + "abc"), default));
+                .Handle(new ClearCacheKeyCommand(TokenConstants.LoginTokenPrefix + "abc"), default));
         await sessions.DidNotReceive().RevokeByTokenAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
@@ -240,8 +240,8 @@ public class CacheAdminTests
     public async Task 超管按名称清理会话应走撤销链()
     {
         var admin = new FakeCacheAdmin();
-        admin.Values[TokenConstants.LOGIN_TOKEN_PREFIX + "t1"] = "s1";
-        admin.Values[TokenConstants.LOGIN_TOKEN_PREFIX + "t2"] = "s2";
+        admin.Values[TokenConstants.LoginTokenPrefix + "t1"] = "s1";
+        admin.Values[TokenConstants.LoginTokenPrefix + "t2"] = "s2";
         var sessions = Substitute.For<IUserSessionManager>();
 
         await new ClearCacheNameCommandHandler(admin, User(superAdmin: true), sessions)
@@ -260,7 +260,7 @@ public class CacheAdminTests
         var sessions = Substitute.For<IUserSessionManager>();
 
         await new ClearCacheKeyCommandHandler(admin, User(superAdmin: true), sessions)
-            .Handle(new ClearCacheKeyCommand(TokenConstants.LOGIN_TOKEN_PREFIX + "abc"), default);
+            .Handle(new ClearCacheKeyCommand(TokenConstants.LoginTokenPrefix + "abc"), default);
 
         await sessions.Received(1).RevokeByTokenAsync("abc", Arg.Any<CancellationToken>());
         Assert.Empty(admin.RemovedKeys);
@@ -280,7 +280,7 @@ public class CacheAdminTests
     public async Task 清空全部仅清目录内键且会话走撤销链()
     {
         var admin = new FakeCacheAdmin();
-        admin.Values[TokenConstants.LOGIN_TOKEN_PREFIX + "t1"] = "s1";
+        admin.Values[TokenConstants.LoginTokenPrefix + "t1"] = "s1";
         admin.Values["outbox:lock"] = "基础设施键不受影响";
         var sessions = Substitute.For<IUserSessionManager>();
 
@@ -289,7 +289,7 @@ public class CacheAdminTests
 
         // 目录内 7 类非会话缓存按前缀清理；会话走撤销链；不 FLUSHDB、不触目录外键
         Assert.Equal(7, admin.RemovedPatterns.Count);
-        Assert.DoesNotContain(TokenConstants.LOGIN_TOKEN_PREFIX + "*", admin.RemovedPatterns);
+        Assert.DoesNotContain(TokenConstants.LoginTokenPrefix + "*", admin.RemovedPatterns);
         await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
         Assert.Empty(admin.RemovedKeys);
     }

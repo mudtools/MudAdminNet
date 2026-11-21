@@ -383,7 +383,14 @@ dotnet_naming_style.camelcase.word_separator =
 dotnet_naming_style.camelcase.capitalization = camel_case
 
 dotnet_naming_style.s_camelcase.required_prefix = s_
-dotnet_naming_style.s_camelcase.required_suffix = 
-dotnet_naming_style.s_camelcase.word_separator = 
+dotnet_naming_style.s_camelcase.required_suffix =
+dotnet_naming_style.s_camelcase.word_separator =
 dotnet_naming_style.s_camelcase.capitalization = camel_case
+
+#### 诊断严重级别覆盖 ####
+
+# 测试方法名采用中文 BDD 命名（方法名即行为文档），下划线是刻意的语义分隔，不适用 CA1707。
+# 生产代码（src/ modules/ workers/ gateways/ hosts/）仍要求 PascalCase 标识符，由 ArchTests 源码守卫拦截。
+[tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
 

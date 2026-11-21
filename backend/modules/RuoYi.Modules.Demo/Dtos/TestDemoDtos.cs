@@ -36,15 +36,15 @@ public class TestDemoVo
     // —— 序列化管线演示（docs WP1.3）——
 
     /// <summary>key 字典标签（[Translation] + mapper=TestKey，源端 TestKeyTag 契约）</summary>
-    [Translation(TranslationType.DICT_LABEL, DictType = "test_key", Mapper = nameof(TestKey))]
+    [Translation(TranslationType.DictLabel, DictType = "test_key", Mapper = nameof(TestKey))]
     public string? TestKeyTag { get; set; }
 
     /// <summary>用户昵称（mapper=UserId）</summary>
-    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(UserId))]
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(UserId))]
     public string? UserIdTag { get; set; }
 
     /// <summary>部门名称（mapper=DeptId）</summary>
-    [Translation(TranslationType.DEPT_ID_TO_NAME, Mapper = nameof(DeptId))]
+    [Translation(TranslationType.DeptIdToName, Mapper = nameof(DeptId))]
     public string? DeptIdTag { get; set; }
 
     /// <summary>手机号（[Sensitive] 脱敏演示）</summary>

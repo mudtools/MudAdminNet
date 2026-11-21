@@ -104,7 +104,7 @@ public class SysUserImportCommandHandlerTests
         var (handler, users) = Build();
         users.GetByUserNameAsync("zhangsan", Arg.Any<CancellationToken>())
             .Returns(SysUser.Create("zhangsan", "张三", null, null, null, null, null, null, "hash",
-                SystemConstants.NORMAL, null));
+                SystemConstants.Normal, null));
         var file = await BuildFileAsync(("zhangsan", "张三", "研发部"));
 
         var result = await handler.Handle(new ImportSysUserCommand(file, false), CancellationToken.None);
@@ -119,7 +119,7 @@ public class SysUserImportCommandHandlerTests
     {
         var (handler, users) = Build();
         var existing = SysUser.Create("zhangsan", "旧昵称", null, null, null, null, null, null, "hash",
-            SystemConstants.NORMAL, null);
+            SystemConstants.Normal, null);
         existing.UserId = 9;
         users.GetByUserNameAsync("zhangsan", Arg.Any<CancellationToken>()).Returns(existing);
         users.UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>()).Returns(true);
@@ -136,8 +136,8 @@ public class SysUserImportCommandHandlerTests
     {
         var (handler, users) = Build();
         var admin = SysUser.Create("admin", "管理员", null, null, null, null, null, null, "hash",
-            SystemConstants.NORMAL, null);
-        admin.UserId = SystemConstants.SUPER_ADMIN_USER_ID;
+            SystemConstants.Normal, null);
+        admin.UserId = SystemConstants.SuperAdminUserId;
         users.GetByUserNameAsync("admin", Arg.Any<CancellationToken>()).Returns(admin);
         var file = await BuildFileAsync(("admin", "管理员", "研发部"));
 

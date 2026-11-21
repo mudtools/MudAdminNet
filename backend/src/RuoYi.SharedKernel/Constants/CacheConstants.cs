@@ -10,48 +10,48 @@ public static class CacheConstants
     public const string LoginTokenKey = "login:token:";
 
     /// <summary>登录账户 redis key（登录失败次数，锁定语义）</summary>
-    public const string PWD_ERR_CNT_KEY = "pwd_err_cnt:";
+    public const string PwdErrCntKey = "pwd_err_cnt:";
 
     /// <summary>密码错误锁定 redis key（达到最大错误次数后写入，TTL = 锁定时长）</summary>
-    public const string PWD_ERR_LOCK_KEY = "pwd_err_lock:";
+    public const string PwdErrLockKey = "pwd_err_lock:";
 
     /// <summary>防重提交 redis key</summary>
-    public const string REPEAT_SUBMIT_KEY = "repeat_submit:";
+    public const string RepeatSubmitKey = "repeat_submit:";
 
     /// <summary>限流 redis key</summary>
-    public const string RATE_LIMIT_KEY = "rate_limit:";
+    public const string RateLimitKey = "rate_limit:";
 
     /// <summary>第三方授权 state redis key</summary>
-    public const string SOCIAL_STATE_KEY = "social_state:";
+    public const string SocialStateKey = "social_state:";
 
     /// <summary>系统配置缓存</summary>
-    public const string SYS_CONFIG_KEY = "sys_config:";
+    public const string SysConfigKey = "sys_config:";
 
     /// <summary>字典数据缓存（key = sys_dict:{dictType}，对应源 CacheNames.SYS_DICT）</summary>
-    public const string SYS_DICT_KEY = "sys_dict:";
+    public const string SysDictKey = "sys_dict:";
 
     /// <summary>字典类型缓存（key = sys_dict_type:{dictType}，对应源 CacheNames.SYS_DICT_TYPE）</summary>
-    public const string SYS_DICT_TYPE_KEY = "sys_dict_type:";
+    public const string SysDictTypeKey = "sys_dict_type:";
 
     /// <summary>OSS 配置缓存</summary>
-    public const string SYS_OSS_KEY = "sys_oss:";
+    public const string SysOssKey = "sys_oss:";
 
     /// <summary>客户端策略缓存（sys_client 运行期校验：access_path/ip_whitelist/status）</summary>
-    public const string SYS_CLIENT_KEY = "sys_client:";
+    public const string SysClientKey = "sys_client:";
 
     /// <summary>部门子树缓存全局版本号（部门写命令成功后递增，版本变更即整体失效）</summary>
-    public const string DEPT_SCOPE_VERSION_KEY = "datascope:dept:ver";
+    public const string DeptScopeVersionKey = "datascope:dept:ver";
 
-    /// <summary>字段翻译缓存（key = trans:{typeKey}:{id}，正/负缓存均由 TTL 过期）</summary>
-    public const string TRANSLATION_KEY = "trans:";
+    /// <summary>字段翻译缓存键前缀（key = trans:{typeKey}:{id}，正/负缓存均由 TTL 过期）</summary>
+    public const string TranslationKeyPrefix = "trans:";
 
     /// <summary>拼装单条翻译缓存键（写命令精确失效与读取必须共用同一格式）</summary>
     public static string TranslationKey(string typeKey, long id)
-        => TRANSLATION_KEY + typeKey + ":" + id;
+        => TranslationKeyPrefix + typeKey + ":" + id;
 
     /// <summary>缓存有效期（默认，分钟）</summary>
-    public const int DEFAULT_EXPIRES = 30;
+    public const int DefaultExpires = 30;
 
     /// <summary>登录会话有效期（分钟，对应源 30 天 session 语义，可配置）</summary>
-    public const int LOGIN_SESSION_EXPIRES = 24 * 60 * 30;
+    public const int LoginSessionExpires = 24 * 60 * 30;
 }

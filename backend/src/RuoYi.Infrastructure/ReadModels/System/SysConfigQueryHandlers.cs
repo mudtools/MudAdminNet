@@ -90,7 +90,7 @@ public sealed class GetConfigByKeyQueryHandler(IFreeSql fsql, ICacheStore cache)
 {
     public async ValueTask<string?> Handle(GetConfigByKeyQuery query, CancellationToken ct)
     {
-        var cacheKey = CacheConstants.SYS_CONFIG_KEY + query.ConfigKey;
+        var cacheKey = CacheConstants.SysConfigKey + query.ConfigKey;
 
         // 缓存优先（对应源 @Cacheable(cacheNames=SYS_CONFIG, key=configKey)）
         var cached = await cache.GetAsync<string?>(cacheKey, ct);

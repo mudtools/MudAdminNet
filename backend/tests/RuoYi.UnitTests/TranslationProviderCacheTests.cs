@@ -230,15 +230,15 @@ public class TranslationProviderCacheTests
     {
         var cache = new CountingCache();
         var invalidator = new TranslationCacheInvalidator(cache);
-        var userNameKey = CacheConstants.TranslationKey(TranslationType.USER_ID_TO_NAME.ToKey(), 5);
-        var deptKey1 = CacheConstants.TranslationKey(TranslationType.DEPT_ID_TO_NAME.ToKey(), 1);
-        var deptKey2 = CacheConstants.TranslationKey(TranslationType.DEPT_ID_TO_NAME.ToKey(), 2);
+        var userNameKey = CacheConstants.TranslationKey(TranslationType.UserIdToName.ToKey(), 5);
+        var deptKey1 = CacheConstants.TranslationKey(TranslationType.DeptIdToName.ToKey(), 1);
+        var deptKey2 = CacheConstants.TranslationKey(TranslationType.DeptIdToName.ToKey(), 2);
         await cache.SetAsync(userNameKey, "旧账号", TimeSpan.FromMinutes(1));
         await cache.SetAsync(deptKey1, "旧部门", TimeSpan.FromMinutes(1));
         await cache.SetAsync(deptKey2, "旧部门2", TimeSpan.FromMinutes(1));
 
-        await invalidator.InvalidateAsync(TranslationType.USER_ID_TO_NAME.ToKey(), 5);
-        await invalidator.InvalidateAsync(TranslationType.DEPT_ID_TO_NAME.ToKey(), [1L, 2L]);
+        await invalidator.InvalidateAsync(TranslationType.UserIdToName.ToKey(), 5);
+        await invalidator.InvalidateAsync(TranslationType.DeptIdToName.ToKey(), [1L, 2L]);
 
         Assert.False(await cache.ExistsAsync(userNameKey));
         Assert.False(await cache.ExistsAsync(deptKey1));

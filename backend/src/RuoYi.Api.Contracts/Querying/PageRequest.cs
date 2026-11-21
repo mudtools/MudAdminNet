@@ -5,11 +5,11 @@ public sealed record PageRequest(int PageNum, int PageSize, IReadOnlyList<OrderB
 {
     public static PageRequest Of(PageQuery query)
     {
-        var pageNum = query.PageNum ?? PageQuery.DEFAULT_PAGE_NUM;
-        var pageSize = query.PageSize ?? PageQuery.DEFAULT_PAGE_SIZE;
+        var pageNum = query.PageNum ?? PageQuery.DefaultPageNum;
+        var pageSize = query.PageSize ?? PageQuery.DefaultPageSize;
         if (pageNum <= 0)
         {
-            pageNum = PageQuery.DEFAULT_PAGE_NUM;
+            pageNum = PageQuery.DefaultPageNum;
         }
         return new PageRequest(pageNum, pageSize, query.BuildOrderItems());
     }

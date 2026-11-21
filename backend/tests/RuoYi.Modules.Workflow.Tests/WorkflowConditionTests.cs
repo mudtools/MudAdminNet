@@ -150,19 +150,19 @@ public class WorkflowGatewayTests
 {
     private static List<FlowNode> Nodes() =>
     [
-        new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "apply", NodeName = "申请人" },
-        new() { NodeType = WorkflowNodeType.SERIAL, NodeCode = "gw", NodeName = "天数网关" },
-        new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "short", NodeName = "主管审批" },
-        new() { NodeType = WorkflowNodeType.BETWEEN, NodeCode = "long", NodeName = "总经理审批" },
-        new() { NodeType = WorkflowNodeType.END, NodeCode = "end", NodeName = "结束" }
+        new() { NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人" },
+        new() { NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "天数网关" },
+        new() { NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批" },
+        new() { NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批" },
+        new() { NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
     ];
 
     private static List<FlowSkip> Skips() =>
     [
-        new() { NowNodeCode = "gw", NextNodeCode = "short", SkipType = WorkflowSkipType.PASS, SkipCondition = "le@@leaveDays|2" },
-        new() { NowNodeCode = "gw", NextNodeCode = "long", SkipType = WorkflowSkipType.PASS, SkipCondition = "gt@@leaveDays|2" },
-        new() { NowNodeCode = "short", NextNodeCode = "end", SkipType = WorkflowSkipType.PASS },
-        new() { NowNodeCode = "long", NextNodeCode = "end", SkipType = WorkflowSkipType.PASS }
+        new() { NowNodeCode = "gw", NextNodeCode = "short", SkipType = WorkflowSkipType.Pass, SkipCondition = "le@@leaveDays|2" },
+        new() { NowNodeCode = "gw", NextNodeCode = "long", SkipType = WorkflowSkipType.Pass, SkipCondition = "gt@@leaveDays|2" },
+        new() { NowNodeCode = "short", NextNodeCode = "end", SkipType = WorkflowSkipType.Pass },
+        new() { NowNodeCode = "long", NextNodeCode = "end", SkipType = WorkflowSkipType.Pass }
     ];
 
     private static Dictionary<string, object?> Variables(int leaveDays)
@@ -202,7 +202,7 @@ public class WorkflowGatewayTests
     public void 互斥网关_无命中时使用空条件兜底()
     {
         var skips = Skips();
-        skips.Add(new() { NowNodeCode = "gw", NextNodeCode = "long", SkipType = WorkflowSkipType.PASS });
+        skips.Add(new() { NowNodeCode = "gw", NextNodeCode = "long", SkipType = WorkflowSkipType.Pass });
         var gateway = Nodes().First(node => node.NodeCode == "gw");
 
         var result = WorkflowPath.ExpandGateway(Nodes(), skips, gateway, new Dictionary<string, object?>());
@@ -224,7 +224,7 @@ public class WorkflowGatewayTests
     public void 并行网关应展开全部分支()
     {
         var nodes = Nodes();
-        nodes[1] = new FlowNode { NodeType = WorkflowNodeType.PARALLEL, NodeCode = "gw", NodeName = "并行网关" };
+        nodes[1] = new FlowNode { NodeType = WorkflowNodeType.Parallel, NodeCode = "gw", NodeName = "并行网关" };
 
         var result = WorkflowPath.ExpandGateway(nodes, Skips(), nodes[1], Variables(1));
 
@@ -235,7 +235,7 @@ public class WorkflowGatewayTests
     public void 包容网关应只展开命中分支()
     {
         var nodes = Nodes();
-        nodes[1] = new FlowNode { NodeType = WorkflowNodeType.INCLUSIVE, NodeCode = "gw", NodeName = "包容网关" };
+        nodes[1] = new FlowNode { NodeType = WorkflowNodeType.Inclusive, NodeCode = "gw", NodeName = "包容网关" };
 
         var result = WorkflowPath.ExpandGateway(nodes, Skips(), nodes[1], Variables(5));
 

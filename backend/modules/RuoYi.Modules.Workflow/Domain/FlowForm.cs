@@ -10,13 +10,13 @@ namespace RuoYi.Modules.Workflow.Domain;
 public class FlowForm : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>表单类型：内置表单（form_content）</summary>
-    public const int TYPE_INTERNAL = 0;
+    public const int TypeInternal = 0;
 
     /// <summary>表单类型：外挂表单（form_path）</summary>
-    public const int TYPE_EXTERNAL = 1;
+    public const int TypeExternal = 1;
 
     /// <summary>发布状态：已发布（源 PublishStatus.PUBLISHED）</summary>
-    public const int PUBLISHED = 1;
+    public const int Published = 1;
 
     /// <summary>主键id</summary>
     public long Id { get; set; }
@@ -48,7 +48,7 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
     /// <summary>保存表单内容（源 saveContent：已发布表单不可改，语义与源端异常文案一致）</summary>
     public void SaveContent(string? formContent)
     {
-        if (IsPublish == PUBLISHED)
+        if (IsPublish == Published)
         {
             throw new DomainException("表单已发布，不能修改表单内容");
         }
@@ -60,7 +60,7 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
 public static class WorkflowFormRules
 {
     /// <summary>自定义表单标记（Y 表示使用 form_path 指向的库内表单）</summary>
-    public const string FORM_CUSTOM_Y = "Y";
+    public const string FormCustomY = "Y";
 
     /// <summary>
     /// 解析某节点的实际表单 id（源 <c>TaskServiceImpl.load</c>）：
@@ -69,13 +69,13 @@ public static class WorkflowFormRules
     public static long? ResolveFormId(string? nodeFormCustom, string? nodeFormPath,
         string? definitionFormCustom, string? definitionFormPath)
     {
-        if (string.Equals(nodeFormCustom, FORM_CUSTOM_Y, StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(nodeFormCustom, FormCustomY, StringComparison.OrdinalIgnoreCase)
             && long.TryParse(nodeFormPath, out var nodeFormId) && nodeFormId > 0)
         {
             return nodeFormId;
         }
         if (string.IsNullOrEmpty(nodeFormCustom)
-            && string.Equals(definitionFormCustom, FORM_CUSTOM_Y, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(definitionFormCustom, FormCustomY, StringComparison.OrdinalIgnoreCase)
             && long.TryParse(definitionFormPath, out var definitionFormId) && definitionFormId > 0)
         {
             return definitionFormId;

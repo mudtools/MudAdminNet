@@ -70,7 +70,7 @@ fsql.Insert(new List<SysDept>
 
 fsql.Insert(new List<SysUser>
 {
-    new() { UserId = SystemConstants.SUPER_ADMIN_USER_ID, UserName = "admin", NickName = "超级管理员",
+    new() { UserId = SystemConstants.SuperAdminUserId, UserName = "admin", NickName = "超级管理员",
         Password = hash, DeptId = 100, Status = "0" },
     new() { UserId = 200, UserName = "smoke", NickName = "冒烟用户", Password = hash, DeptId = 101, Status = "0" },
     new() { UserId = 201, UserName = "smoke2", NickName = "冒烟用户二", Password = hash, DeptId = 102, Status = "0" }

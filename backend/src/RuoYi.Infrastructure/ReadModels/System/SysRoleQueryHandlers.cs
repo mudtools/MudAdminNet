@@ -107,7 +107,7 @@ public sealed class GetSysRoleOptionsQueryHandler(
 {
     public async ValueTask<IReadOnlyList<SysRoleVo>> Handle(GetSysRoleOptionsQuery query, CancellationToken ct)
     {
-        var select = fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.NORMAL);
+        var select = fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.Normal);
         if (query.RoleIds is { Length: > 0 } roleIds)
         {
             select = select.Where(a => roleIds.Contains(a.RoleId));
@@ -152,7 +152,7 @@ public sealed class GetSysRoleDeptTreeQueryHandler(
         var role = await repository.GetAsync(query.RoleId, ct);
 
         var checkedKeys = new List<long>();
-        if (role is { Status: SystemConstants.NORMAL })
+        if (role is { Status: SystemConstants.Normal })
         {
             var deptIds = await repository.GetDeptIdsAsync(query.RoleId, ct);
             if (deptIds.Count > 0)

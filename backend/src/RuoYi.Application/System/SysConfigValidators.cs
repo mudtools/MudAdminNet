@@ -18,15 +18,15 @@ public sealed class SysConfigBoValidator : AbstractValidator<SysConfigBo>
     {
         RuleFor(x => x.ConfigName)
             .NotEmpty().WithMessage("参数名称不能为空")
-            .MaximumLength(SysConfig.MAX_CONFIG_NAME_LENGTH).WithMessage($"参数名称不能超过{SysConfig.MAX_CONFIG_NAME_LENGTH}个字符");
+            .MaximumLength(SysConfig.MaxConfigNameLength).WithMessage($"参数名称不能超过{SysConfig.MaxConfigNameLength}个字符");
 
         RuleFor(x => x.ConfigKey)
             .NotEmpty().WithMessage("参数键名不能为空")
-            .MaximumLength(SysConfig.MAX_CONFIG_KEY_LENGTH).WithMessage($"参数键名长度不能超过{SysConfig.MAX_CONFIG_KEY_LENGTH}个字符");
+            .MaximumLength(SysConfig.MaxConfigKeyLength).WithMessage($"参数键名长度不能超过{SysConfig.MaxConfigKeyLength}个字符");
 
         RuleFor(x => x.ConfigValue)
             .NotEmpty().WithMessage("参数键值不能为空")
-            .MaximumLength(SysConfig.MAX_CONFIG_VALUE_LENGTH).WithMessage($"参数键值长度不能超过{SysConfig.MAX_CONFIG_VALUE_LENGTH}个字符");
+            .MaximumLength(SysConfig.MaxConfigValueLength).WithMessage($"参数键值长度不能超过{SysConfig.MaxConfigValueLength}个字符");
     }
 }
 

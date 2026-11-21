@@ -8,17 +8,17 @@ namespace RuoYi.Modules.Workflow.Application.Listeners;
 public static class WorkflowListenerTypes
 {
     /// <summary>开始监听器：任务开始办理时执行</summary>
-    public const string START = "start";
+    public const string Start = "start";
 
     /// <summary>分派监听器：动态修改待办任务办理人</summary>
-    public const string ASSIGNMENT = "assignment";
+    public const string Assignment = "assignment";
 
     /// <summary>完成监听器：当前任务完成后执行</summary>
-    public const string FINISH = "finish";
+    public const string Finish = "finish";
 
     /// <summary>创建监听器：下一节点任务创建后执行</summary>
-    public const string CREATE = "create";
+    public const string Create = "create";
 
     /// <summary>表单加载监听器（源端内置表单使用，引擎不调度）</summary>
-    public const string FORM_LOAD = "formLoad";
+    public const string FormLoad = "formLoad";
 }

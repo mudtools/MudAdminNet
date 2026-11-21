@@ -48,9 +48,9 @@ public sealed class RegisterCommandHandler(
         {
             throw new ServiceException("用户名不能为空");
         }
-        if (username.Length is < SysUser.MIN_USER_NAME_LENGTH or > SysUser.MAX_USER_NAME_LENGTH)
+        if (username.Length is < SysUser.MinUserNameLength or > SysUser.MaxUserNameLength)
         {
-            throw new ServiceException($"账号长度必须在 {SysUser.MIN_USER_NAME_LENGTH} 到 {SysUser.MAX_USER_NAME_LENGTH} 个字符之间");
+            throw new ServiceException($"账号长度必须在 {SysUser.MinUserNameLength} 到 {SysUser.MaxUserNameLength} 个字符之间");
         }
         if (string.IsNullOrWhiteSpace(password) || password.Length is < 5 or > 30)
         {
@@ -92,7 +92,7 @@ public sealed class RegisterCommandHandler(
                 gender: null,
                 avatar: null,
                 passwordHash: passwordVerifier.Hash(password!),
-                status: SystemConstants.NORMAL,
+                status: SystemConstants.Normal,
                 remark: null);
 
             await userRepository.AddAsync(user, cancellationToken);
@@ -110,13 +110,13 @@ public sealed class RegisterCommandHandler(
     /// <summary>解析用户类型（源 UserType.getUserType：包含匹配，未匹配抛错）</summary>
     private static string ResolveUserType(string? userType)
     {
-        if (userType is not null && userType.Contains(UserTypeConstants.SYS_USER, StringComparison.Ordinal))
+        if (userType is not null && userType.Contains(UserTypeConstants.SysUser, StringComparison.Ordinal))
         {
-            return UserTypeConstants.SYS_USER;
+            return UserTypeConstants.SysUser;
         }
-        if (userType is not null && userType.Contains(UserTypeConstants.APP_USER, StringComparison.Ordinal))
+        if (userType is not null && userType.Contains(UserTypeConstants.AppUser, StringComparison.Ordinal))
         {
-            return UserTypeConstants.APP_USER;
+            return UserTypeConstants.AppUser;
         }
         throw new ServiceException($"'UserType' not found By {userType}");
     }
@@ -166,8 +166,8 @@ public sealed class RegisterCommandHandler(
 public static class UserTypeConstants
 {
     /// <summary>后台系统用户</summary>
-    public const string SYS_USER = "sys_user";
+    public const string SysUser = "sys_user";
 
     /// <summary>移动客户端用户</summary>
-    public const string APP_USER = "app_user";
+    public const string AppUser = "app_user";
 }

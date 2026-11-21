@@ -118,8 +118,8 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
 
         var tasks = await fsql.Select<FlowTask>()
             .Where(t => runningIds.Contains(t.InstanceId)
-                        && t.NodeType == WorkflowNodeType.BETWEEN
-                        && t.FlowStatus == WorkflowTaskStatus.PENDING
+                        && t.NodeType == WorkflowNodeType.Between
+                        && t.FlowStatus == WorkflowTaskStatus.Pending
                         && (t.DelFlag == null || t.DelFlag != "1"))
             .OrderBy(t => t.Id)
             .ToListAsync(t => new { t.Id, t.InstanceId }, ct);
@@ -201,7 +201,7 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
         if (instance is null
             || (!string.IsNullOrWhiteSpace(query.BusinessId) && instance.BusinessId != query.BusinessId))
         {
-            throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+            throw new DomainException(WorkflowMessages.InstanceNotFound);
         }
 
         var timeline = new List<FlowHisTaskVo>();
@@ -244,7 +244,7 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
         // 历史任务：只取中间节点，按办结时间倒序
         var hisTasks = await fsql.Select<FlowHisTask>()
             .Where(a => a.InstanceId == instance.Id
-                        && a.NodeType == WorkflowNodeType.BETWEEN
+                        && a.NodeType == WorkflowNodeType.Between
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderByDescending(a => a.UpdateTime)
             .ToListAsync(ct);
@@ -289,7 +289,7 @@ public sealed class GetInstanceVariableQueryHandler(IFreeSql fsql)
         var instance = await fsql.Select<FlowInstance>()
                            .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
                            .FirstAsync(ct)
-                       ?? throw new DomainException(WorkflowMessages.INSTANCE_NOT_FOUND);
+                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
 
         var items = new List<InstanceVariableItemVo>();
         if (!string.IsNullOrWhiteSpace(instance.Variable))

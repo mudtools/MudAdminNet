@@ -36,12 +36,12 @@ public class WorkflowTimeoutTests
             9, 10, 11, baseline);
 
         Assert.NotNull(wait);
-        Assert.Equal(WorkflowEventType.TIMER_TASK, wait!.EventType);
+        Assert.Equal(WorkflowEventType.TimerTask, wait!.EventType);
         Assert.Equal(11L, wait.AttachedTaskId);
         Assert.Equal(10L, wait.InstanceId);
         Assert.Equal(9L, wait.DefinitionId);
-        Assert.Equal(WorkflowEventWaitStatus.WAITING, wait.Status);
-        Assert.Equal(WorkflowEventTriggerType.AFTER, wait.TriggerType);
+        Assert.Equal(WorkflowEventWaitStatus.Waiting, wait.Status);
+        Assert.Equal(WorkflowEventTriggerType.After, wait.TriggerType);
         Assert.Equal(baseline.AddHours(2), wait.NextTriggerAt);
     }
 

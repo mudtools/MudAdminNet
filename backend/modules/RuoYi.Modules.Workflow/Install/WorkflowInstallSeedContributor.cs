@@ -186,7 +186,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     public async Task<string?> SeedAsync(IFreeSql fsql, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var createBy = SystemConstants.SUPER_ADMIN_USER_ID;
+        var createBy = SystemConstants.SuperAdminUserId;
         var createDept = 1761000000000000103L;
 
         var categories = BuildCategories(now, createBy, createDept);
@@ -254,7 +254,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             MethodParams = "initiatorDeptId",
             ViewSpel = "#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}",
             Remark = "根据部门id获取部门负责人",
-            Status = FlowSpel.STATUS_NORMAL,
+            Status = FlowSpel.StatusNormal,
             DelFlag = "0",
             CreateDept = createDept,
             CreateBy = createBy,
@@ -268,7 +268,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             MethodParams = "initiator",
             ViewSpel = "${initiator}",
             Remark = "流程发起人",
-            Status = FlowSpel.STATUS_NORMAL,
+            Status = FlowSpel.StatusNormal,
             DelFlag = "0",
             CreateDept = createDept,
             CreateBy = createBy,
@@ -296,14 +296,14 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
                 Id = DemoDefinitionId,
                 FlowCode = DemoFlowCode,
                 FlowName = "请假流程",
-                ModelValue = WorkflowConstants.DESIGNER_MODEL_MIMIC,
+                ModelValue = WorkflowConstants.DesignerModelMimic,
                 Category = LeaveCategoryId,
-                Version = WorkflowConstants.INITIAL_VERSION,
-                IsPublish = WorkflowPublishStatus.PUBLISHED,
+                Version = WorkflowConstants.InitialVersion,
+                IsPublish = WorkflowPublishStatus.Published,
                 FormCustom = "N",
                 // 业务页面真实路由（菜单 工作流/请假申请 拼出），前端 register.ts 的 flowComponentsMap 用同一字符串作 key
                 FormPath = "/workflow/leave",
-                ActivityStatus = WorkflowActivityStatus.ACTIVE,
+                ActivityStatus = WorkflowActivityStatus.Active,
                 DelFlag = "0",
                 CreateDept = createDept,
                 CreateBy = createBy,
@@ -349,26 +349,26 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
 
     private static List<FlowNode> BuildDemoNodes(long definitionId, DateTime now, long createBy, long createDept) =>
     [
-        Node(900011L, WorkflowNodeType.START, definitionId, "start", "开始", "150,200|150,200|0,0|0,0", "0", now, createBy, createDept,
+        Node(900011L, WorkflowNodeType.Start, definitionId, "start", "开始", "150,200|150,200|0,0|0,0", "0", now, createBy, createDept,
             nodeRatio: "0"),
-        Node(900012L, WorkflowNodeType.BETWEEN, definitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", "0", now, createBy, createDept,
-            permissionFlag: "${" + WorkflowConstants.INITIATOR + "}", nodeRatio: "0", formPath: "/workflow/leave"),
-        Node(900013L, WorkflowNodeType.BETWEEN, definitionId, "manager", "部门主管审批", "450,200|450,200|0,0|0,0", "0", now, createBy, createDept,
-            permissionFlag: $"role:{SystemConstants.SUPER_ADMIN_ROLE_ID}", nodeRatio: "100", ext: ManagerExt),
-        Node(900014L, WorkflowNodeType.END, definitionId, "end", "结束", "600,200|600,200|0,0|0,0", "0", now, createBy, createDept,
+        Node(900012L, WorkflowNodeType.Between, definitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", "0", now, createBy, createDept,
+            permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0", formPath: "/workflow/leave"),
+        Node(900013L, WorkflowNodeType.Between, definitionId, "manager", "部门主管审批", "450,200|450,200|0,0|0,0", "0", now, createBy, createDept,
+            permissionFlag: $"role:{SystemConstants.SuperAdminRoleId}", nodeRatio: "100", ext: ManagerExt),
+        Node(900014L, WorkflowNodeType.End, definitionId, "end", "结束", "600,200|600,200|0,0|0,0", "0", now, createBy, createDept,
             nodeRatio: "0")
     ];
 
     private static List<FlowSkip> BuildDemoSkips(long definitionId, DateTime now, long createBy, long createDept) =>
     [
-        Skip(900021L, definitionId, "start", WorkflowNodeType.START, "apply", WorkflowNodeType.BETWEEN,
-            WorkflowSkipType.PASS, "开始→申请人", "220,200|220,200|0,0|0,0", now, createBy, createDept),
-        Skip(900022L, definitionId, "apply", WorkflowNodeType.BETWEEN, "manager", WorkflowNodeType.BETWEEN,
-            WorkflowSkipType.PASS, "提交审批", "370,200|370,200|0,0|0,0", now, createBy, createDept),
-        Skip(900023L, definitionId, "manager", WorkflowNodeType.BETWEEN, "apply", WorkflowNodeType.BETWEEN,
-            WorkflowSkipType.REJECT, "驳回申请人", "450,260|450,260|0,0|0,0", now, createBy, createDept),
-        Skip(900024L, definitionId, "manager", WorkflowNodeType.BETWEEN, "end", WorkflowNodeType.END,
-            WorkflowSkipType.PASS, "审批通过", "520,200|520,200|0,0|0,0", now, createBy, createDept)
+        Skip(900021L, definitionId, "start", WorkflowNodeType.Start, "apply", WorkflowNodeType.Between,
+            WorkflowSkipType.Pass, "开始→申请人", "220,200|220,200|0,0|0,0", now, createBy, createDept),
+        Skip(900022L, definitionId, "apply", WorkflowNodeType.Between, "manager", WorkflowNodeType.Between,
+            WorkflowSkipType.Pass, "提交审批", "370,200|370,200|0,0|0,0", now, createBy, createDept),
+        Skip(900023L, definitionId, "manager", WorkflowNodeType.Between, "apply", WorkflowNodeType.Between,
+            WorkflowSkipType.Reject, "驳回申请人", "450,260|450,260|0,0|0,0", now, createBy, createDept),
+        Skip(900024L, definitionId, "manager", WorkflowNodeType.Between, "end", WorkflowNodeType.End,
+            WorkflowSkipType.Pass, "审批通过", "520,200|520,200|0,0|0,0", now, createBy, createDept)
     ];
 
     private static FlowNode Node(long id, int nodeType, long definitionId, string code, string name,

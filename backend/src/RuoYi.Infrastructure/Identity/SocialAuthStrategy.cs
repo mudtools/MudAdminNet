@@ -83,7 +83,7 @@ public sealed partial class SocialAuthStrategy(
         {
             throw new UserException("登录用户不存在");
         }
-        if (user.Status == SystemConstants.DISABLE)
+        if (user.Status == SystemConstants.Disable)
         {
             throw new UserException("对不起，您的账号已停用");
         }

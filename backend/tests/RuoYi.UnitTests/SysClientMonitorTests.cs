@@ -31,7 +31,7 @@ public class SysClientDomainTests
     {
         Assert.Equal("/app/**", SysClient.NormalizeAccessPath("app/**"));
         Assert.Equal("/**", SysClient.NormalizeAccessPath("*"));
-        Assert.Equal(SysClient.ACCESS_PATH_ALL, SysClient.NormalizeAccessPath("/**"));
+        Assert.Equal(SysClient.AccessPathAll, SysClient.NormalizeAccessPath("/**"));
         Assert.Null(SysClient.NormalizeAccessPath("  "));
     }
 
@@ -44,7 +44,7 @@ public class SysClientDomainTests
         Assert.Equal("password,social", client.GrantType);
         Assert.Equal("/app/**", client.AccessPath);
         Assert.Equal("127.0.0.1", client.IpWhitelist);
-        Assert.Equal(SystemConstants.NORMAL, client.Status);
+        Assert.Equal(SystemConstants.Normal, client.Status);
         Assert.False(client.IsDisabled);
     }
 
@@ -94,7 +94,7 @@ public class SysClientCommandHandlerTests
         await handler.Handle(new ChangeSysClientStatusCommand(new SysClientBo
         {
             Id = 3,
-            Status = SystemConstants.DISABLE
+            Status = SystemConstants.Disable
         }), CancellationToken.None);
 
         Assert.True(client.IsDisabled);
@@ -119,11 +119,11 @@ public class MonitorQueryHandlerTests
     private static (ICacheAdmin Admin, ITokenService Tokens) FakeSessions()
     {
         var admin = Substitute.For<ICacheAdmin>();
-        admin.ScanKeysAsync(TokenConstants.LOGIN_TOKEN_PREFIX + "*", Arg.Any<int?>(), Arg.Any<CancellationToken>())
+        admin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", Arg.Any<int?>(), Arg.Any<CancellationToken>())
             .Returns([
-                TokenConstants.LOGIN_TOKEN_PREFIX + "t1",
-                TokenConstants.LOGIN_TOKEN_PREFIX + "t2",
-                TokenConstants.LOGIN_TOKEN_PREFIX + "t3"
+                TokenConstants.LoginTokenPrefix + "t1",
+                TokenConstants.LoginTokenPrefix + "t2",
+                TokenConstants.LoginTokenPrefix + "t3"
             ]);
 
         var tokens = Substitute.For<ITokenService>();

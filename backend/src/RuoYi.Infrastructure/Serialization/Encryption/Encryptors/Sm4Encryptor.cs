@@ -15,7 +15,7 @@ namespace RuoYi.Infrastructure.Serialization.Encryption.Encryptors;
 /// </summary>
 public sealed class Sm4Encryptor : IEncryptor
 {
-    private const int KEY_LENGTH = 16;
+    private const int KeyLength = 16;
 
     private readonly byte[] _key;
 
@@ -26,7 +26,7 @@ public sealed class Sm4Encryptor : IEncryptor
             throw new ArgumentException("SM4 需要传入秘钥信息");
         }
         _key = Encoding.UTF8.GetBytes(password);
-        if (_key.Length != KEY_LENGTH)
+        if (_key.Length != KeyLength)
         {
             throw new ArgumentException("SM4 秘钥长度要求为 16 位");
         }

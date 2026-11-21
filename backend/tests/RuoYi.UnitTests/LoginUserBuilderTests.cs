@@ -85,7 +85,7 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
         {
             new() { UserId = 100, UserName = "tester", NickName = "测试员", Password = "x", Status = "0", DeptId = 10 },
             new() { UserId = 101, UserName = "disabled-admin", NickName = "停用超管", Password = "x", Status = "0", DeptId = 10 },
-            new() { UserId = SystemConstants.SUPER_ADMIN_USER_ID, UserName = "admin", NickName = "内置超管", Password = "x", Status = "0", DeptId = 10 }
+            new() { UserId = SystemConstants.SuperAdminUserId, UserName = "admin", NickName = "内置超管", Password = "x", Status = "0", DeptId = 10 }
         }).ExecuteAffrows();
         _raw.Insert(new List<SysRole>
         {
@@ -149,17 +149,17 @@ public sealed class LoginUserBuilderTests : IAsyncLifetime
 
         Assert.NotNull(login);
         Assert.False(login.IsSuperAdmin);
-        Assert.DoesNotContain(PermissionConstants.ALL_PERMISSION, login.MenuPermission);
+        Assert.DoesNotContain(PermissionConstants.AllPermission, login.MenuPermission);
     }
 
     [Fact]
     public async Task 内置超管用户应获通配权限()
     {
-        var user = await _raw.Select<SysUser>().Where(a => a.UserId == SystemConstants.SUPER_ADMIN_USER_ID).FirstAsync();
+        var user = await _raw.Select<SysUser>().Where(a => a.UserId == SystemConstants.SuperAdminUserId).FirstAsync();
         var login = await _builder.BuildAsync(user!, "c1", "pc");
 
         Assert.NotNull(login);
         Assert.True(login.IsSuperAdmin);
-        Assert.Contains(PermissionConstants.ALL_PERMISSION, login.MenuPermission);
+        Assert.Contains(PermissionConstants.AllPermission, login.MenuPermission);
     }
 }

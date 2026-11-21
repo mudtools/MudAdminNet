@@ -7,13 +7,13 @@ namespace RuoYi.Modules.Workflow.Domain;
 public static class WorkflowChartStatus
 {
     /// <summary>未办理</summary>
-    public const int NOT_DONE = 0;
+    public const int NotDone = 0;
 
     /// <summary>待办理</summary>
-    public const int TO_DO = 1;
+    public const int Todo = 1;
 
     /// <summary>已办理</summary>
-    public const int DONE = 2;
+    public const int Done = 2;
 
     /// <summary>
     /// 三原色（RGB 字符串，顺序与源端 ChartService.getChartRgb 一致：已办理 / 待办理 / 未办理）
@@ -23,8 +23,8 @@ public static class WorkflowChartStatus
     /// <summary>状态名称</summary>
     public static string NameOf(int status) => status switch
     {
-        DONE => "已办理",
-        TO_DO => "待办理",
+        Done => "已办理",
+        Todo => "待办理",
         _ => "未办理"
     };
 }

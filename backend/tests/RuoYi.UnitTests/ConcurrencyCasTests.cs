@@ -29,7 +29,7 @@ public class ConcurrencyEntityTests
     [InlineData(-1)]
     public void 期望版本缺失或非法应抛领域异常(int? expectedVersion)
     {
-        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.NORMAL, null);
+        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.Normal, null);
 
         Assert.Throws<DomainException>(() => entity.MarkExpectedVersion(expectedVersion));
     }
@@ -37,7 +37,7 @@ public class ConcurrencyEntityTests
     [Fact]
     public void 合法期望版本应赋值()
     {
-        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.NORMAL, null);
+        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.Normal, null);
         entity.Version = 5;
 
         entity.MarkExpectedVersion(3);
@@ -105,7 +105,7 @@ public sealed class SysPostRepositoryCasTests : IAsyncLifetime
 
     private async Task<SysPost> InsertPostAsync()
     {
-        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.NORMAL, null);
+        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.Normal, null);
         entity.PostId = 9;
         entity.Version = 1;
         await _raw.Insert(entity).ExecuteAffrowsAsync();
@@ -136,7 +136,7 @@ public sealed class SysPostRepositoryCasTests : IAsyncLifetime
         var repository = Repository();
 
         // 伪造过期版本（他人已修改，库中已是更高版本）
-        var stale = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.NORMAL, null);
+        var stale = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.Normal, null);
         stale.PostId = 9;
         stale.Version = 99;
         Assert.False(await repository.UpdateAsync(stale));
@@ -159,7 +159,7 @@ public class ConcurrencyHandlerTests
 
     private static SysPost Post()
     {
-        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.NORMAL, null);
+        var entity = SysPost.Create(100, "ceo", "董事长", null, 1, SystemConstants.Normal, null);
         entity.PostId = 9;
         entity.Version = 5;
         return entity;
@@ -173,7 +173,7 @@ public class ConcurrencyHandlerTests
         repository.UpdateAsync(Arg.Any<SysPost>(), Arg.Any<CancellationToken>()).Returns(false);
         var deptRepository = Substitute.For<ISysDeptRepository>();
         deptRepository.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-            .Returns(new SysDept { DeptId = 100, Status = SystemConstants.NORMAL });
+            .Returns(new SysDept { DeptId = 100, Status = SystemConstants.Normal });
 
         var handler = new UpdateSysPostCommandHandler(repository, deptRepository,
             Substitute.For<ISysUserReader>(), AdminUser());
@@ -217,7 +217,7 @@ public class ConcurrencyHandlerTests
     public async Task 行内操作不传版本应正常走弱CAS()
     {
         // 修改角色状态（行内操作）：不调 MarkExpectedVersion，以加载版本为期望
-        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.NORMAL, null);
+        var role = SysRole.Create("普通角色", "common", 2, "1", true, true, SystemConstants.Normal, null);
         role.RoleId = 9;
         role.Version = 5;
         var repository = Substitute.For<ISysRoleRepository>();
@@ -228,7 +228,7 @@ public class ConcurrencyHandlerTests
         await handler.Handle(new ChangeSysRoleStatusCommand(new SysRoleBo
         {
             RoleId = 9,
-            Status = SystemConstants.NORMAL
+            Status = SystemConstants.Normal
         }), CancellationToken.None);
 
         // 未标记期望版本：实体版本保持加载值（弱 CAS）

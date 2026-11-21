@@ -9,26 +9,26 @@ namespace RuoYi.Modules.Workflow.Domain;
 public static class WorkflowNodeKind
 {
     /// <summary>节点种类在 node.ext 中的编码</summary>
-    public const string EXT_CODE = "NodeKindEnum";
+    public const string ExtCode = "NodeKindEnum";
 
     /// <summary>审批人（缺省）</summary>
-    public const string APPROVAL = "approval";
+    public const string Approval = "approval";
 
     /// <summary>抄送人（穿透节点，不产生待办）</summary>
-    public const string CC = "cc";
+    public const string Cc = "cc";
 
     /// <summary>办理人（只填单，产生待办但不可审批/退回）</summary>
-    public const string RECIPIENT = "recipient";
+    public const string Recipient = "recipient";
 
     /// <summary>自动化/连接器（穿透节点，执行动作后继续）</summary>
-    public const string AUTOMATION = "automation";
+    public const string Automation = "automation";
 
     /// <summary>解析节点种类；空值、非法 JSON 或未知值统一归一为审批人</summary>
     public static string Resolve(string? ext)
     {
         if (string.IsNullOrWhiteSpace(ext))
         {
-            return APPROVAL;
+            return Approval;
         }
 
         try
@@ -40,7 +40,7 @@ public static class WorkflowNodeKind
                 foreach (var item in root.EnumerateArray())
                 {
                     if (!item.TryGetProperty("code", out var code)
-                        || !string.Equals(code.GetString(), EXT_CODE, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(code.GetString(), ExtCode, StringComparison.OrdinalIgnoreCase)
                         || !item.TryGetProperty("value", out var value))
                     {
                         continue;
@@ -51,7 +51,7 @@ public static class WorkflowNodeKind
                 }
             }
             else if (root.ValueKind == JsonValueKind.Object
-                     && root.TryGetProperty(EXT_CODE, out var property))
+                     && root.TryGetProperty(ExtCode, out var property))
             {
                 return Normalize(property.ValueKind == JsonValueKind.String
                     ? property.GetString()
@@ -62,18 +62,18 @@ public static class WorkflowNodeKind
         {
             // ext 非法视为未配置节点种类（与事件配置的容错口径一致）
         }
-        return APPROVAL;
+        return Approval;
     }
 
     /// <summary>是否自动化节点</summary>
-    public static bool IsAutomation(string? ext) => Resolve(ext) == AUTOMATION;
+    public static bool IsAutomation(string? ext) => Resolve(ext) == Automation;
 
     private static string Normalize(string? value)
         => value?.Trim().ToLowerInvariant() switch
         {
-            CC => CC,
-            RECIPIENT => RECIPIENT,
-            AUTOMATION => AUTOMATION,
-            _ => APPROVAL
+            Cc => Cc,
+            Recipient => Recipient,
+            Automation => Automation,
+            _ => Approval
         };
 }

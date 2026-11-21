@@ -80,7 +80,7 @@ public sealed class DeliverEventMessageCommandHandler(IFlowEngineRepository repo
         {
             throw new DomainException(string.IsNullOrWhiteSpace(businessId)
                 ? "流程实例id与业务id不能同时为空"
-                : WorkflowMessages.INSTANCE_NOT_FOUND);
+                : WorkflowMessages.InstanceNotFound);
         }
         if (!string.IsNullOrWhiteSpace(businessId) && startWaits.Count > 1)
         {
@@ -155,8 +155,8 @@ public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository reposito
             logger.LogInformation(
                 "定时事件扫描：候选={Candidate} 触发={Fired} 失败={Failed} 回收租约={Released} 重试堆积={RetryPending} 已死={Dead}",
                 waits.Count, fired, failed, released,
-                await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.RETRY, ct),
-                await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.DEAD, ct));
+                await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Retry, ct),
+                await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Dead, ct));
         }
         return fired;
     }
@@ -177,7 +177,7 @@ public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository reposito
         var maxRetry = wait.MaxRetryCount ?? DefaultMaxRetryCount;
         if (wait.RetryCount >= maxRetry)
         {
-            wait.Status = WorkflowEventWaitStatus.DEAD;
+            wait.Status = WorkflowEventWaitStatus.Dead;
             wait.NextTriggerAt = null;
             wait.RetryAt = null;
             logger.LogError(exception,
@@ -186,7 +186,7 @@ public sealed class ScanEventTimersCommandHandler(IFlowEngineRepository reposito
         }
         else
         {
-            wait.Status = WorkflowEventWaitStatus.RETRY;
+            wait.Status = WorkflowEventWaitStatus.Retry;
             wait.RetryAt = timeProvider.GetUtcNow().UtcDateTime.AddMinutes(5);
             logger.LogWarning(exception,
                 "定时事件处理失败待重试：waitId={WaitId} eventType={EventType} retryCount={RetryCount}",
@@ -204,13 +204,13 @@ public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository,
     {
         var wait = await repository.GetEventWaitAsync(command.EventWaitId, ct)
                    ?? throw new DomainException("事件等待记录不存在!");
-        if (wait.Status != WorkflowEventWaitStatus.RUNNING || wait.LockOwner != command.LockOwner)
+        if (wait.Status != WorkflowEventWaitStatus.Running || wait.LockOwner != command.LockOwner)
         {
             // 租约已被回收或被其它节点接管：本次不再处理，等待下一轮
             return false;
         }
 
-        var triggered = wait.EventType == WorkflowEventType.TIMER_START
+        var triggered = wait.EventType == WorkflowEventType.TimerStart
             ? await engine.TryStartFromWaitAsync(wait.Id, null, null, advanceWait: true, ct: ct) is not null
             : await engine.FireEventAsync(wait.Id, null, ct);
 

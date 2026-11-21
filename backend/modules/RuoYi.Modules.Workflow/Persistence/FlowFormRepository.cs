@@ -16,7 +16,7 @@ public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider)
 
     public async Task<IReadOnlyList<FlowForm>> GetPublishedAsync(CancellationToken ct = default)
         => await fsql.Select<FlowForm>()
-            .Where(a => a.IsPublish == FlowForm.PUBLISHED && (a.DelFlag == null || a.DelFlag != "1"))
+            .Where(a => a.IsPublish == FlowForm.Published && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
 

@@ -31,16 +31,16 @@ public enum WorkflowAssigneeType
 public static class WorkflowAssigneeStorage
 {
     /// <summary>办理人分组默认名称（源 DEFAULT_GROUP_NAME）</summary>
-    public const string DEFAULT_GROUP_NAME = "默认分组";
+    public const string DefaultGroupName = "默认分组";
 
     /// <summary>角色前缀</summary>
-    public const string ROLE_PREFIX = "role:";
+    public const string RolePrefix = "role:";
 
     /// <summary>部门前缀</summary>
-    public const string DEPT_PREFIX = "dept:";
+    public const string DeptPrefix = "dept:";
 
     /// <summary>岗位前缀</summary>
-    public const string POST_PREFIX = "post:";
+    public const string PostPrefix = "post:";
 
     /// <summary>设计器办理人页签（源 TaskAssigneeEnum.getAssigneeTypeList）</summary>
     public static readonly string[] HandlerTypes = ["用户", "角色", "部门", "岗位", "SpEL表达式"];
@@ -60,17 +60,17 @@ public static class WorkflowAssigneeStorage
         {
             return (WorkflowAssigneeType.Spel, storageId);
         }
-        if (storageId.StartsWith(ROLE_PREFIX, StringComparison.Ordinal))
+        if (storageId.StartsWith(RolePrefix, StringComparison.Ordinal))
         {
-            return (WorkflowAssigneeType.Role, storageId[ROLE_PREFIX.Length..]);
+            return (WorkflowAssigneeType.Role, storageId[RolePrefix.Length..]);
         }
-        if (storageId.StartsWith(DEPT_PREFIX, StringComparison.Ordinal))
+        if (storageId.StartsWith(DeptPrefix, StringComparison.Ordinal))
         {
-            return (WorkflowAssigneeType.Dept, storageId[DEPT_PREFIX.Length..]);
+            return (WorkflowAssigneeType.Dept, storageId[DeptPrefix.Length..]);
         }
-        if (storageId.StartsWith(POST_PREFIX, StringComparison.Ordinal))
+        if (storageId.StartsWith(PostPrefix, StringComparison.Ordinal))
         {
-            return (WorkflowAssigneeType.Post, storageId[POST_PREFIX.Length..]);
+            return (WorkflowAssigneeType.Post, storageId[PostPrefix.Length..]);
         }
         return (WorkflowAssigneeType.User, storageId);
     }
@@ -78,9 +78,9 @@ public static class WorkflowAssigneeStorage
     /// <summary>拼装存储标识（源 HandlerFunDto.setStorageId：type.getCode() + storageId）</summary>
     public static string Build(WorkflowAssigneeType type, string key) => type switch
     {
-        WorkflowAssigneeType.Role => ROLE_PREFIX + key,
-        WorkflowAssigneeType.Dept => DEPT_PREFIX + key,
-        WorkflowAssigneeType.Post => POST_PREFIX + key,
+        WorkflowAssigneeType.Role => RolePrefix + key,
+        WorkflowAssigneeType.Dept => DeptPrefix + key,
+        WorkflowAssigneeType.Post => PostPrefix + key,
         _ => key
     };
 

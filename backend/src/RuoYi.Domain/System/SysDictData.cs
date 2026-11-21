@@ -9,16 +9,16 @@ namespace RuoYi.Domain.System;
 public class SysDictData : AuditableEntity, IAggregateRoot
 {
     /// <summary>字典标签长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_DICT_LABEL_LENGTH = 100;
+    public const int MaxDictLabelLength = 100;
 
     /// <summary>字典键值长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_DICT_VALUE_LENGTH = 100;
+    public const int MaxDictValueLength = 100;
 
     /// <summary>字典类型长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_DICT_TYPE_LENGTH = 100;
+    public const int MaxDictTypeLength = 100;
 
     /// <summary>样式属性长度上限（源 @Size(max=100)）</summary>
-    public const int MAX_CSS_CLASS_LENGTH = 100;
+    public const int MaxCssClassLength = 100;
 
     /// <summary>字典编码</summary>
     public long DictCode { get; set; }
@@ -42,7 +42,7 @@ public class SysDictData : AuditableEntity, IAggregateRoot
     public string? ListClass { get; set; }
 
     /// <summary>是否默认（Y是 N否）</summary>
-    public string? IsDefault { get; set; } = SystemConstants.NO;
+    public string? IsDefault { get; set; } = SystemConstants.No;
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }
@@ -75,9 +75,9 @@ public class SysDictData : AuditableEntity, IAggregateRoot
     /// </summary>
     public void ChangeType(string dictType)
     {
-        if (dictType is { Length: > MAX_DICT_TYPE_LENGTH })
+        if (dictType is { Length: > MaxDictTypeLength })
         {
-            throw new DomainException($"字典类型长度不能超过 {MAX_DICT_TYPE_LENGTH} 个字符");
+            throw new DomainException($"字典类型长度不能超过 {MaxDictTypeLength} 个字符");
         }
 
         DictType = dictType;
@@ -86,21 +86,21 @@ public class SysDictData : AuditableEntity, IAggregateRoot
     private void Apply(int? dictSort, string? dictLabel, string? dictValue,
         string? dictType, string? cssClass, string? listClass, string? isDefault, string? remark)
     {
-        if (dictLabel is { Length: > MAX_DICT_LABEL_LENGTH })
+        if (dictLabel is { Length: > MaxDictLabelLength })
         {
-            throw new DomainException($"字典标签长度不能超过 {MAX_DICT_LABEL_LENGTH} 个字符");
+            throw new DomainException($"字典标签长度不能超过 {MaxDictLabelLength} 个字符");
         }
-        if (dictValue is { Length: > MAX_DICT_VALUE_LENGTH })
+        if (dictValue is { Length: > MaxDictValueLength })
         {
-            throw new DomainException($"字典键值长度不能超过 {MAX_DICT_VALUE_LENGTH} 个字符");
+            throw new DomainException($"字典键值长度不能超过 {MaxDictValueLength} 个字符");
         }
-        if (dictType is { Length: > MAX_DICT_TYPE_LENGTH })
+        if (dictType is { Length: > MaxDictTypeLength })
         {
-            throw new DomainException($"字典类型长度不能超过 {MAX_DICT_TYPE_LENGTH} 个字符");
+            throw new DomainException($"字典类型长度不能超过 {MaxDictTypeLength} 个字符");
         }
-        if (cssClass is { Length: > MAX_CSS_CLASS_LENGTH })
+        if (cssClass is { Length: > MaxCssClassLength })
         {
-            throw new DomainException($"样式属性长度不能超过 {MAX_CSS_CLASS_LENGTH} 个字符");
+            throw new DomainException($"样式属性长度不能超过 {MaxCssClassLength} 个字符");
         }
 
         // 非空字段才更新（对应源 MP NOT_NULL 更新策略）

@@ -37,7 +37,7 @@ public sealed class AddSysDictTypeCommandHandler(ISysDictTypeRepository reposito
         await repository.AddAsync(entity, cancellationToken);
 
         // 新增 type 下暂无 data，回填空列表防止缓存穿透（对应源 @CachePut SYS_DICT → new ArrayList<>()）
-        await cache.SetAsync(CacheConstants.SYS_DICT_KEY + entity.DictType, new List<SysDictDataVo>(), null, cancellationToken);
+        await cache.SetAsync(CacheConstants.SysDictKey + entity.DictType, new List<SysDictDataVo>(), null, cancellationToken);
         return null;
     }
 }
@@ -93,10 +93,10 @@ public sealed class UpdateSysDictTypeCommandHandler(
         }
 
         // 缓存一致性：失效旧键（含类型缓存），按新 type 从读侧端口回填数据列表
-        await cache.RemoveAsync(CacheConstants.SYS_DICT_KEY + oldType, cancellationToken);
-        await cache.RemoveAsync(CacheConstants.SYS_DICT_TYPE_KEY + oldType, cancellationToken);
+        await cache.RemoveAsync(CacheConstants.SysDictKey + oldType, cancellationToken);
+        await cache.RemoveAsync(CacheConstants.SysDictTypeKey + oldType, cancellationToken);
         var list = await dictDataReader.GetByTypeAsync(entity.DictType!, cancellationToken);
-        await cache.SetAsync(CacheConstants.SYS_DICT_KEY + entity.DictType!, list.ToList(), null, cancellationToken);
+        await cache.SetAsync(CacheConstants.SysDictKey + entity.DictType!, list.ToList(), null, cancellationToken);
         return null;
     }
 }
@@ -127,8 +127,8 @@ public sealed class DeleteSysDictTypeCommandHandler(ISysDictTypeRepository repos
         await repository.DeleteAsync(command.Ids, cancellationToken);
         foreach (var entity in list)
         {
-            await cache.RemoveAsync(CacheConstants.SYS_DICT_KEY + entity.DictType, cancellationToken);
-            await cache.RemoveAsync(CacheConstants.SYS_DICT_TYPE_KEY + entity.DictType, cancellationToken);
+            await cache.RemoveAsync(CacheConstants.SysDictKey + entity.DictType, cancellationToken);
+            await cache.RemoveAsync(CacheConstants.SysDictTypeKey + entity.DictType, cancellationToken);
         }
         return null;
     }
@@ -140,8 +140,8 @@ public sealed class ResetDictCacheCommandHandler(ICacheStore cache)
 {
     public async ValueTask<object?> Handle(ResetDictCacheCommand command, CancellationToken cancellationToken)
     {
-        await cache.RemoveByPatternAsync(CacheConstants.SYS_DICT_KEY + "*", cancellationToken);
-        await cache.RemoveByPatternAsync(CacheConstants.SYS_DICT_TYPE_KEY + "*", cancellationToken);
+        await cache.RemoveByPatternAsync(CacheConstants.SysDictKey + "*", cancellationToken);
+        await cache.RemoveByPatternAsync(CacheConstants.SysDictTypeKey + "*", cancellationToken);
         return null;
     }
 }
