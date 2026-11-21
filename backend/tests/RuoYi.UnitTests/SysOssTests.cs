@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Translation;
 using RuoYi.Application.System;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
@@ -301,7 +302,8 @@ public class SysOssCommandHandlerTests
             var resolver = Substitute.For<IOssProviderResolver>();
             resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
 
-            var handler = new DeleteSysOssCommandHandler(resolver, repository);
+            var handler = new DeleteSysOssCommandHandler(resolver, repository,
+                Substitute.For<ITranslationCacheInvalidator>());
             await handler.Handle(new DeleteSysOssCommand([5]), CancellationToken.None);
 
             Assert.False(await provider.ExistsAsync("k/file.txt"));

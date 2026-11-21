@@ -3,8 +3,10 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Translation;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Application.System;
@@ -90,6 +92,7 @@ public sealed class UpdateSysDeptCommandHandler(
     ISysUserReader userReader,
     ICurrentUser currentUser,
     ICacheStore cache,
+    ITranslationCacheInvalidator translationCache,
     ILogger<UpdateSysDeptCommandHandler> logger)
     : ICommandHandler<UpdateSysDeptCommand, object?>
 {
@@ -205,6 +208,8 @@ public sealed class UpdateSysDeptCommandHandler(
 
         // 部门结构/状态变更：递增全局版本号，整体失效部门子树缓存
         await cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct: ct);
+        // 部门名称可能变更：精确失效翻译缓存（TTL 仍作兜底）
+        await translationCache.InvalidateAsync(TranslationTypes.DEPT_ID_TO_NAME, deptId, ct);
         return null;
     }
 }
@@ -221,7 +226,8 @@ public sealed class DeleteSysDeptCommandHandler(
     ISysUserReader userReader,
     ISysRoleRepository roleRepository,
     ICurrentUser currentUser,
-    ICacheStore cache)
+    ICacheStore cache,
+    ITranslationCacheInvalidator translationCache)
     : ICommandHandler<DeleteSysDeptCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysDeptCommand command, CancellationToken ct)
@@ -252,6 +258,7 @@ public sealed class DeleteSysDeptCommandHandler(
         await repository.DeleteAsync(deptId, ct);
         // 部门结构变更：递增全局版本号，整体失效部门子树缓存
         await cache.IncrementAsync(CacheConstants.DEPT_SCOPE_VERSION_KEY, ct: ct);
+        await translationCache.InvalidateAsync(TranslationTypes.DEPT_ID_TO_NAME, deptId, ct);
         return null;
     }
 }

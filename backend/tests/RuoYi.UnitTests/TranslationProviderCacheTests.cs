@@ -4,6 +4,8 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Infrastructure.Serialization.Translation;
 using RuoYi.Infrastructure.Serialization.Translation.Providers;
+using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.UnitTests;
 
@@ -221,5 +223,25 @@ public class TranslationProviderCacheTests
         Assert.Equal(3, provider.LoadCount);
         Assert.Equal("名称5", result["5"]);
         Assert.Equal(5, result.Count);
+    }
+
+    [Fact]
+    public async Task 精确失效应删除对应翻译键()
+    {
+        var cache = new CountingCache();
+        var invalidator = new TranslationCacheInvalidator(cache);
+        var userNameKey = CacheConstants.TranslationKey(TranslationType.USER_ID_TO_NAME.ToKey(), 5);
+        var deptKey1 = CacheConstants.TranslationKey(TranslationType.DEPT_ID_TO_NAME.ToKey(), 1);
+        var deptKey2 = CacheConstants.TranslationKey(TranslationType.DEPT_ID_TO_NAME.ToKey(), 2);
+        await cache.SetAsync(userNameKey, "旧账号", TimeSpan.FromMinutes(1));
+        await cache.SetAsync(deptKey1, "旧部门", TimeSpan.FromMinutes(1));
+        await cache.SetAsync(deptKey2, "旧部门2", TimeSpan.FromMinutes(1));
+
+        await invalidator.InvalidateAsync(TranslationType.USER_ID_TO_NAME.ToKey(), 5);
+        await invalidator.InvalidateAsync(TranslationType.DEPT_ID_TO_NAME.ToKey(), [1L, 2L]);
+
+        Assert.False(await cache.ExistsAsync(userNameKey));
+        Assert.False(await cache.ExistsAsync(deptKey1));
+        Assert.False(await cache.ExistsAsync(deptKey2));
     }
 }

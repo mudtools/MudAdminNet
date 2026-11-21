@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Infrastructure.Serialization.Translation;
 using RuoYi.Infrastructure.Serialization.Translation.Providers;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.UnitTests;
 
@@ -112,6 +113,15 @@ public class TranslationServiceTests
         await service.TranslateBatchAsync(typeKey, ["2"]);
 
         Assert.Single(logger.Entries);
+    }
+
+    [Fact]
+    public void 内置翻译类型枚举必须都有唯一类型键()
+    {
+        var keys = Enum.GetValues<TranslationType>().Select(type => type.ToKey()).ToList();
+
+        Assert.DoesNotContain(keys, string.IsNullOrWhiteSpace);
+        Assert.Equal(keys.Count, keys.Distinct(StringComparer.Ordinal).Count());
     }
 }
 

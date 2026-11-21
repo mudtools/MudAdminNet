@@ -3,6 +3,7 @@ using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Security;
+using RuoYi.Api.Contracts.Translation;
 using RuoYi.Application.System;
 using RuoYi.Application.System.Ports;
 using RuoYi.SharedKernel.Domain;
@@ -317,7 +318,7 @@ public class SysUserCommandHandlerTests
         var repository = Substitute.For<ISysUserRepository>();
         var handler = new UpdateSysUserCommandHandler(repository, Substitute.For<ISysDeptRepository>(),
             Substitute.For<ISysRoleRepository>(), Substitute.For<ISysPostReader>(), Admin(),
-            Substitute.For<IUserSessionManager>());
+            Substitute.For<IUserSessionManager>(), Substitute.For<ITranslationCacheInvalidator>());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysUserCommand(new SysUserBo
@@ -336,7 +337,7 @@ public class SysUserCommandHandlerTests
     {
         var repository = Substitute.For<ISysUserRepository>();
         var handler = new DeleteSysUserCommandHandler(repository, Admin(userId: 9),
-            Substitute.For<IUserSessionManager>());
+            Substitute.For<IUserSessionManager>(), Substitute.For<ITranslationCacheInvalidator>());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteSysUserCommand([9]), CancellationToken.None));
@@ -688,7 +689,8 @@ public class SysSessionHookTests
         repository.DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>()).Returns(1);
         var sessionManager = Substitute.For<IUserSessionManager>();
 
-        var handler = new DeleteSysUserCommandHandler(repository, Admin(userId: 9), sessionManager);
+        var handler = new DeleteSysUserCommandHandler(repository, Admin(userId: 9), sessionManager,
+            Substitute.For<ITranslationCacheInvalidator>());
         await handler.Handle(new DeleteSysUserCommand([5]), CancellationToken.None);
 
         await sessionManager.Received(1).RevokeByUserAsync(5, Arg.Any<CancellationToken>());

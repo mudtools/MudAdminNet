@@ -2,8 +2,10 @@ using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
+using RuoYi.Api.Contracts.Translation;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.Application.System;
 
@@ -112,7 +114,8 @@ internal static class SysOssUploader
 }
 
 /// <summary>删除 Handler：按记录的服务商删除存储对象（失败不阻断），再删记录</summary>
-public sealed class DeleteSysOssCommandHandler(IOssProviderResolver resolver, ISysOssRepository repository)
+public sealed class DeleteSysOssCommandHandler(IOssProviderResolver resolver, ISysOssRepository repository,
+    ITranslationCacheInvalidator translationCache)
     : ICommandHandler<DeleteSysOssCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysOssCommand command, CancellationToken cancellationToken)
@@ -137,6 +140,8 @@ public sealed class DeleteSysOssCommandHandler(IOssProviderResolver resolver, IS
         }
 
         await repository.DeleteAsync(command.Ids, cancellationToken);
+        // 记录已删：清掉 ID→URL 的翻译缓存，避免列表继续引用失效地址
+        await translationCache.InvalidateAsync(TranslationTypes.OSS_ID_TO_URL, command.Ids, cancellationToken);
         return null;
     }
 }

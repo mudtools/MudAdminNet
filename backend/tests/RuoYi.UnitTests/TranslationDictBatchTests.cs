@@ -45,12 +45,13 @@ public class TranslationDictBatchTests
         var dictService = new FakeDictService(Data("0", "正常"), Data("1", "停用"));
         var provider = new DictTranslationProvider(dictService);
 
-        var result = await provider.TranslateBatchAsync(["0", "1", "0,1", "0,9", "9"], "sys_status");
+        var result = await provider.TranslateBatchAsync(["0", "1", "0,1", "0,9", "8,9", "9"], "sys_status");
 
         Assert.Equal(1, dictService.Calls);
         Assert.Equal("正常", result["0"]);
         Assert.Equal("正常,停用", result["0,1"]);
-        Assert.Equal("正常,", result["0,9"]); // 未命中片段为空串（与 GetDictLabelAsync 一致）
+        Assert.Equal("正常", result["0,9"]); // 未命中片段跳过，不产生悬挂分隔符
+        Assert.False(result.ContainsKey("8,9")); // 全部未命中则整个字段保持为空
         Assert.False(result.ContainsKey("9"));
     }
 

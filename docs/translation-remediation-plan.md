@@ -209,10 +209,11 @@ public override async Task<IReadOnlyDictionary<string, string?>> TranslateBatchA
     var result = new Dictionary<string, string?>(sources.Count, StringComparer.Ordinal);
     foreach (var source in sources)
     {
-        // 与 GetDictLabelAsync 现有语义严格对齐：支持逗号多值，未命中片段为空串
+        // 与 ID 型多值语义一致：未命中片段跳过，避免 "正常," 这类悬挂分隔符
         var text = source.Contains(TranslationIds.Separator)
             ? string.Join(TranslationIds.Separator, source.Split(TranslationIds.Separator)
-                .Select(v => map.GetValueOrDefault(v, string.Empty)))
+                .Select(v => map.GetValueOrDefault(v, string.Empty))
+                .Where(label => label.Length > 0))
             : map.GetValueOrDefault(source, string.Empty);
         if (!string.IsNullOrEmpty(text)) result[source] = text;
     }
@@ -221,7 +222,7 @@ public override async Task<IReadOnlyDictionary<string, string?>> TranslateBatchA
 ```
 
 - `TranslateAsync` 改为委托批量：`(await TranslateBatchAsync([source], other, ct)).GetValueOrDefault(source)`，保证单值/多值语义只有一处实现（T13）。
-- 行为对齐检查：现有 `GetDictLabelAsync` 对未命中片段返回空串，批量实现与其保持一致，避免同一字典字段在“单值/多值”路径出现不同结果。
+- 多值未命中片段**跳过**（与 ID 型 `TranslationIds.Join` 一致）：`"0,9"` → `"正常"`，全部未命中则不产出字段。这是与 `IDictService.GetDictLabelAsync`（保留空片段，产出 `"正常,"`）的**有意差异**——字典接口维持源端语义，翻译回填不允许出现悬挂分隔符。
 
 验收：新增单测，Fake `IDictService` 计数，`["0","1","2"]` 仅 1 次取数，多值 `"0,1"` → `"正常,停用"`，重复 `DictValue` 不抛。
 
@@ -333,7 +334,7 @@ foreach (var part in source.Split(Separator, StringSplitOptions.RemoveEmptyEntri
 ### 5.7 T11 文档与测试筛选（P2）
 
 - `backend/AGENTS.md`：
-  - “全局 JSON”条目补充：字典一次取数、四类 ID 翻译按 60s TTL 缓存、负缓存 30s、`Translation:Cache` 配置节、`trans:` 键前缀；
+  - “全局 JSON”条目补充：字典一次取数、四类 ID 翻译按 60s TTL 缓存、负缓存 30s、写命令精确失效、`Translation:Cache` 配置节、`trans:` 键前缀；
   - 离线 IntegrationTests 筛选清单不变：缓存/字典用例在 UnitTests；新增遍历器用例并入既有 `TranslationWalkerTests`（已在该筛选清单内）；
   - 在技术栈表 HybridCache 行加括号说明“仅数据权限部门子树使用，翻译/字典走 ICacheStore”，消除误解来源。
 
@@ -349,11 +350,15 @@ foreach (var part in source.Split(Separator, StringSplitOptions.RemoveEmptyEntri
 | 修改 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/Providers/TranslationIds.cs` |
 | 修改 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/Providers/{UserName,Nickname,DeptName,OssUrl}TranslationProvider.cs`（构造注入 `ICacheStore`/`IOptions`） |
 | 修改 | `backend/modules/RuoYi.Modules.Workflow/Persistence/FlowCategoryNameTranslationProvider.cs`（同步基类签名） |
-| 修改 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/TranslationService.cs`（未知键告警） |
-| 修改 | `backend/src/RuoYi.Infrastructure/InfrastructureExtensions.cs`（`Configure<TranslationCacheOptions>`） |
-| 修改 | `backend/src/RuoYi.SharedKernel/Constants/CacheConstants.cs`（`trans:` 前缀） |
+| 修改 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/TranslationService.cs`（未知键/重复注册告警） |
+| 修改 | `backend/src/RuoYi.Infrastructure/InfrastructureExtensions.cs`（`Configure<TranslationCacheOptions>` + 失效端口注册） |
+| 修改 | `backend/src/RuoYi.SharedKernel/Constants/CacheConstants.cs`（`trans:` 前缀 + `TranslationKey`） |
 | 修改 | `backend/src/RuoYi.Api/Serialization/Translation/TranslationWalker.cs` |
-| 修改 | `backend/src/RuoYi.Api/RuoYi.Api.csproj`（`InternalsVisibleTo` 供元数据计数断言） |
+| 修改 | `backend/src/RuoYi.Api/RuoYi.Api.csproj`（`InternalsVisibleTo` 供元数据复用断言） |
+| 新增 | `backend/src/RuoYi.Api.Contracts/Translation/ITranslationCacheInvalidator.cs` |
+| 新增 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/TranslationCacheInvalidator.cs` |
+| 新增/迁移 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/Providers/TranslationProviderBase.cs`（从契约层迁入） |
+| 修改 | `backend/src/RuoYi.Application/System/SysUserCommands.cs`、`SysDeptCommands.cs`、`SysOssCommands.cs`（写后精确失效） |
 | 新增 | `backend/src/RuoYi.Api/Serialization/Translation/TranslationMetrics.cs`（P2） |
 | 修改 | `backend/src/RuoYi.Api.Contracts/Caching/CacheCatalog.cs`（P2） |
 | 新增 | `backend/tests/RuoYi.ArchTests/TranslationArchitectureTests.cs` |
@@ -445,4 +450,19 @@ DoD：
 | P2 | 完成 | `TranslationMetrics`（`translation.batch`/`duration`）；`CacheCatalog` 增加 `trans`；AGENTS 翻译段与技术栈说明更新 |
 | 测试 | 完成 | 新增 `TranslationProviderCacheTests`（6 例）、`TranslationDictBatchTests`（4 例）、遍历器 4 例（文化/getter×2/元数据复用）、派发告警 1 例；`TranslationSqliteTests` 关闭翻译缓存；既有 `CacheAdminTests` 目录数量随 `trans` 更新 |
 
-验收结果：`dotnet build RuoYi.Net.slnx` 0 error；ArchTests 43、ContractTests 36、UnitTests 581、Modules.Demo.Tests 22、Modules.Workflow.Tests 304、离线 IntegrationTests 161 + `TranslationSqliteTests` 5 全部通过。ContractTests 基线零 diff（无接口/DTO 变更）。
+验收结果：`dotnet build RuoYi.Net.slnx` 0 error；ArchTests 44、ContractTests 36、UnitTests 643、Modules.Demo.Tests 22、Modules.Workflow.Tests 306、离线 IntegrationTests 161 + `TranslationSqliteTests` 5 全部通过。ContractTests 基线零 diff（无接口/DTO 变更）。
+
+## 11. 架构评审后续修复（2026-11-21）
+
+| 编号 | 问题 | 处置 |
+| --- | --- | --- |
+| R1 | 批量默认实现是性能陷阱：新 Provider 只写单值方法会静默退化为 N+1 | `TranslationArchitectureTests.翻译实现必须重写批量方法`：反射检查 `TranslateBatchAsync` 的声明类型不得是基类 |
+| R2 | 重复注册告警位于 Scoped 构造函数，会每请求刷日志 | `TranslationService` 增加静态 `WarnedDuplicateTypes`，进程内只告警一次 |
+| R3 | 缓存降级告警在 Redis 故障期间每请求每分组刷屏 | `IdLookupTranslationProvider` 读/写失败各用 `Interlocked` 标记，进程内只告警一次 |
+| R4 | 改名最长 60s 不可见 | 新增 `ITranslationCacheInvalidator` 端口 + 实现；用户更新/删除/资料修改、部门更新/删除、OSS 删除后精确失效对应键；TTL 保留为旁路写入兜底 |
+| R5 | `TranslationProviderBase` 含行为却放在契约层 | 移到 `Infrastructure/Serialization/Translation/Providers`，契约层只保留 `ITranslationProvider` |
+| R6 | 字典多值未命中产生悬挂分隔符（`"0,9"` → `"正常,"`） | 翻译侧跳过空片段（`"0,9"` → `"正常"`）；`IDictService.GetDictLabelAsync` 维持源端语义，差异在 §5.1 注明 |
+| R7 | `TranslationType` 三处定义易漂移 | 门禁用例 `内置翻译类型枚举必须都有唯一类型键`；`ToKey` 的 `_ => throw` 保证新增成员未映射时快速失败 |
+| R8 | 缓存键无租户维度 | 当前无多租户基础设施，不预埋；如需多租户，须在 `CacheConstants.TranslationKey` 统一加租户前缀（单点改动） |
+
+验证：`dotnet build` 0 error；ArchTests 44、UnitTests 643、ContractTests 36、Modules.Demo.Tests 22、Modules.Workflow.Tests 306、离线 IntegrationTests 161、`TranslationSqliteTests` 5 全绿。

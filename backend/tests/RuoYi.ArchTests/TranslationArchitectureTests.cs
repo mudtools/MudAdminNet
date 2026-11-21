@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Api.Serialization;
+using RuoYi.Infrastructure.Serialization.Translation.Providers;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.ArchTests;
@@ -26,6 +27,11 @@ public sealed class TranslationArchitectureTests
 
     private static Assembly[] Deduplicate(params Assembly[] assemblies)
         => assemblies.DistinctBy(assembly => assembly.GetName().Name).ToArray();
+
+    /// <summary>所有翻译实现（模块经传递引用进入扫描范围）</summary>
+    private static IEnumerable<Type> ProviderTypes()
+        => ScannedAssemblies.SelectMany(assembly => assembly.GetTypes())
+            .Where(type => !type.IsAbstract && typeof(ITranslationProvider).IsAssignableFrom(type));
 
     /// <summary>所有带 [Translation] 的输出属性（与遍历器一致：只处理公共实例属性）</summary>
     private static IEnumerable<(Type Type, PropertyInfo Property, TranslationAttribute Attribute)> Translations()
@@ -100,13 +106,8 @@ public sealed class TranslationArchitectureTests
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var failures = new List<string>();
-        foreach (var type in ScannedAssemblies.SelectMany(assembly => assembly.GetTypes()))
+        foreach (var type in ProviderTypes())
         {
-            if (type.IsAbstract || !typeof(ITranslationProvider).IsAssignableFrom(type))
-            {
-                continue;
-            }
-
             try
             {
                 var provider = (ITranslationProvider)RuntimeHelpers.GetUninitializedObject(type);
@@ -134,6 +135,24 @@ public sealed class TranslationArchitectureTests
 
         Assert.True(violations.Count == 0,
             "以下 [Translation] 的类型键没有对应实现（字段将永远为空）：" + string.Join("、", violations));
+    }
+
+    /// <summary>
+    /// 批量默认实现是逐条回落（N+1），只适合“无法一次取数”的极少数实现。
+    /// 任何 Provider 只写单值方法都会静默退化为逐条查询，故在此强制显式重写批量。
+    /// </summary>
+    [Fact]
+    public void 翻译实现必须重写批量方法()
+    {
+        var violations = ProviderTypes()
+            .Where(type => type.GetMethod(nameof(ITranslationProvider.TranslateBatchAsync),
+                [typeof(IReadOnlyCollection<string>), typeof(string), typeof(CancellationToken)])?.DeclaringType
+                == typeof(TranslationProviderBase))
+            .Select(type => type.FullName!)
+            .ToList();
+
+        Assert.True(violations.Count == 0,
+            "以下翻译实现未重写 TranslateBatchAsync，会退化为逐条查询：" + string.Join("、", violations));
     }
 
     /// <summary>与 TranslationWalker 相同的缺省推导：显式 Mapper 或“属性名去 Tag 后缀”</summary>

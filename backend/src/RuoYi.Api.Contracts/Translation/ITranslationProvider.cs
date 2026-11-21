@@ -23,36 +23,3 @@ public interface ITranslationProvider
     Task<IReadOnlyDictionary<string, string?>> TranslateBatchAsync(IReadOnlyCollection<string> sources, string? other,
         CancellationToken ct = default);
 }
-
-/// <summary>
-/// 翻译实现基类：批量默认逐条调用（对应源 TranslationInterface.translationBatch 的兜底实现），
-/// 能一次取数的实现应重写 <see cref="TranslateBatchAsync"/>。
-/// </summary>
-public abstract class TranslationProviderBase : ITranslationProvider
-{
-    /// <inheritdoc />
-    public abstract string TypeKey { get; }
-
-    /// <inheritdoc />
-    public abstract Task<string?> TranslateAsync(string source, string? other, CancellationToken ct = default);
-
-    /// <inheritdoc />
-    public virtual async Task<IReadOnlyDictionary<string, string?>> TranslateBatchAsync(
-        IReadOnlyCollection<string> sources, string? other, CancellationToken ct = default)
-    {
-        var result = new Dictionary<string, string?>(sources.Count, StringComparer.Ordinal);
-        foreach (var source in sources)
-        {
-            if (result.ContainsKey(source))
-            {
-                continue;
-            }
-            var text = await TranslateAsync(source, other, ct);
-            if (!string.IsNullOrEmpty(text))
-            {
-                result[source] = text;
-            }
-        }
-        return result;
-    }
-}

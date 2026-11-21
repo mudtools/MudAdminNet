@@ -226,6 +226,7 @@ public static class InfrastructureExtensions
         //    ID 型翻译经 Translation:Cache 配置节启用批量缓存（短 TTL + 负缓存，故障自动降级直查）
         services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));
         services.Configure<TranslationCacheOptions>(configuration.GetSection(TranslationCacheOptions.SectionName));
+        services.AddSingleton<ITranslationCacheInvalidator, TranslationCacheInvalidator>();
         services.AddScoped<ITranslationService, TranslationService>();
         services.AddScoped<ITranslationProvider, DictTranslationProvider>();
         services.AddScoped<ITranslationProvider, UserNameTranslationProvider>();

@@ -9,7 +9,7 @@ namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
 /// 复用 <see cref="IDictService"/> 的 Redis 缓存与字典 CRUD 的失效语义（不再另建一份内存缓存），
 /// 批量翻译一次取整份字典后在内存建映射（消除逐值 Redis GET + 反序列化），
 /// 支持逗号分隔多值（"0,1" → "正常,停用"）。未命中返回 null，由回填器保持字段为空。
-/// 语义基准：与 <see cref="IDictService.GetDictLabelAsync"/> 完全对齐（未命中片段为空串）。
+/// 多值语义与 ID 型翻译一致：未命中片段直接跳过，不产生悬挂分隔符（"0,9" → "正常"）。
 /// </summary>
 public sealed class DictTranslationProvider(IDictService dictService) : TranslationProviderBase
 {
@@ -51,7 +51,8 @@ public sealed class DictTranslationProvider(IDictService dictService) : Translat
         {
             var text = source.Contains(TranslationIds.Separator)
                 ? string.Join(TranslationIds.Separator, source.Split(TranslationIds.Separator)
-                    .Select(value => map.GetValueOrDefault(value, string.Empty)))
+                    .Select(value => map.GetValueOrDefault(value, string.Empty))
+                    .Where(label => label.Length > 0))
                 : map.GetValueOrDefault(source, string.Empty);
             if (!string.IsNullOrEmpty(text))
             {

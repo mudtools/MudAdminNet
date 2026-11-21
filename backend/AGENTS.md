@@ -124,7 +124,8 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   `[Translation]` 由过滤器写响应前批量回填（按类型键分组一次调用，N+1 消除，失败仅记日志）；序列化回调内禁止访问数据库。
   字典翻译每响应每字典类型只取一次整份字典后在内存映射；ID 类翻译（用户账号/昵称/部门/OSS/模块扩展）按
   `trans:{typeKey}:{id}` 做批量缓存（正缓存 60s、负缓存 30s，配置节 `Translation:Cache`，故障自动降级直查），
-  因此改名/换部门名的最坏可见延迟为 TTL；清理入口在缓存管理页的 `trans` 目录。`TranslationCacheOptions.Enabled=false` 可整体关闭。
+  用户/部门/OSS 写命令通过 `ITranslationCacheInvalidator` 精确失效，旁路写入最长 TTL 后收敛；
+  清理入口在缓存管理页的 `trans` 目录。`TranslationCacheOptions.Enabled=false` 可整体关闭。
 - OpenAPI：全量 `v1` 文档 + 5 分组（`RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
   新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
 - 可观测：`AddRuoYiObservability`（Infrastructure，Api/JobWorker 双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与

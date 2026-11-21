@@ -45,6 +45,10 @@ public static class CacheConstants
     /// <summary>字段翻译缓存（key = trans:{typeKey}:{id}，正/负缓存均由 TTL 过期）</summary>
     public const string TRANSLATION_KEY = "trans:";
 
+    /// <summary>拼装单条翻译缓存键（写命令精确失效与读取必须共用同一格式）</summary>
+    public static string TranslationKey(string typeKey, long id)
+        => TRANSLATION_KEY + typeKey + ":" + id;
+
     /// <summary>缓存有效期（默认，分钟）</summary>
     public const int DEFAULT_EXPIRES = 30;
 

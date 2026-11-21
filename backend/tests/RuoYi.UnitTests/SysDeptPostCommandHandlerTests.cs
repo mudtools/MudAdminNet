@@ -3,6 +3,7 @@ using NSubstitute;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Translation;
 using RuoYi.Application.System;
 using RuoYi.Application.System.Ports;
 using RuoYi.SharedKernel.Domain;
@@ -318,7 +319,7 @@ public class SysDeptCommandHandlerTests
         ICurrentUser? currentUser = null, ISysDeptReader? deptReader = null)
         => new(repository, deptReader ?? Substitute.For<ISysDeptReader>(),
             Substitute.For<ISysUserReader>(), currentUser ?? AdminUser(), Substitute.For<ICacheStore>(),
-            NullLogger<UpdateSysDeptCommandHandler>.Instance);
+            Substitute.For<ITranslationCacheInvalidator>(), NullLogger<UpdateSysDeptCommandHandler>.Instance);
 
     [Fact]
     public async Task 新增父部门停用应报错()
@@ -560,6 +561,7 @@ public class SysDeptCommandHandlerTests
         var cache = Substitute.For<ICacheStore>();
         var handler = new UpdateSysDeptCommandHandler(repository, Substitute.For<ISysDeptReader>(),
             Substitute.For<ISysUserReader>(), AdminUser(), cache,
+            Substitute.For<ITranslationCacheInvalidator>(),
             NullLogger<UpdateSysDeptCommandHandler>.Instance);
         await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
         {
@@ -621,7 +623,7 @@ public class SysDeptCommandHandlerTests
         var repository = Substitute.For<ISysDeptRepository>();
         var handler = new DeleteSysDeptCommandHandler(repository, Substitute.For<ISysDeptReader>(),
             Substitute.For<ISysPostReader>(), Substitute.For<ISysUserReader>(), Substitute.For<ISysRoleRepository>(),
-            AdminUser(), Substitute.For<ICacheStore>());
+            AdminUser(), Substitute.For<ICacheStore>(), Substitute.For<ITranslationCacheInvalidator>());
 
         var ex = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
             await handler.Handle(new DeleteSysDeptCommand(SystemConstants.DEFAULT_DEPT_ID), CancellationToken.None));
@@ -638,7 +640,8 @@ public class SysDeptCommandHandlerTests
         deptReader.CountChildrenAsync(100L, Arg.Any<CancellationToken>()).Returns(1);
 
         var handler = new DeleteSysDeptCommandHandler(repository, deptReader, Substitute.For<ISysPostReader>(),
-            Substitute.For<ISysUserReader>(), Substitute.For<ISysRoleRepository>(), AdminUser(), Substitute.For<ICacheStore>());
+            Substitute.For<ISysUserReader>(), Substitute.For<ISysRoleRepository>(), AdminUser(),
+            Substitute.For<ICacheStore>(), Substitute.For<ITranslationCacheInvalidator>());
         var ex = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
             await handler.Handle(new DeleteSysDeptCommand(100), CancellationToken.None));
 
@@ -655,7 +658,8 @@ public class SysDeptCommandHandlerTests
         deptReader.CountChildrenAsync(100L, Arg.Any<CancellationToken>()).Returns(1);
 
         var handler = new DeleteSysDeptCommandHandler(repository, deptReader, Substitute.For<ISysPostReader>(),
-            Substitute.For<ISysUserReader>(), Substitute.For<ISysRoleRepository>(), NormalUser(), Substitute.For<ICacheStore>());
+            Substitute.For<ISysUserReader>(), Substitute.For<ISysRoleRepository>(), NormalUser(),
+            Substitute.For<ICacheStore>(), Substitute.For<ITranslationCacheInvalidator>());
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new DeleteSysDeptCommand(100), CancellationToken.None));
 
@@ -673,7 +677,8 @@ public class SysDeptCommandHandlerTests
         userReader.ExistsInDeptAsync(100L, Arg.Any<CancellationToken>()).Returns(true);
 
         var handler = new DeleteSysDeptCommandHandler(repository, deptReader, postReader, userReader,
-            Substitute.For<ISysRoleRepository>(), AdminUser(), Substitute.For<ICacheStore>());
+            Substitute.For<ISysRoleRepository>(), AdminUser(), Substitute.For<ICacheStore>(),
+            Substitute.For<ITranslationCacheInvalidator>());
         var userEx = await Assert.ThrowsAsync<ServiceWarnException>(async () =>
             await handler.Handle(new DeleteSysDeptCommand(100), CancellationToken.None));
         Assert.Equal("部门存在用户,不允许删除", userEx.Message);

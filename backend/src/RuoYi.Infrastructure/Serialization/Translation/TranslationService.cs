@@ -20,6 +20,9 @@ public sealed partial class TranslationService : ITranslationService
     /// <summary>已告警过的未知类型键（静态：跨请求只提示一次）</summary>
     private static readonly ConcurrentDictionary<string, byte> WarnedUnknownTypes = new(StringComparer.Ordinal);
 
+    /// <summary>已告警过的重复注册类型键（静态：构造按请求执行，不能每请求刷日志）</summary>
+    private static readonly ConcurrentDictionary<string, byte> WarnedDuplicateTypes = new(StringComparer.Ordinal);
+
     private readonly Dictionary<string, ITranslationProvider> _providers;
     private readonly ILogger _logger;
 
@@ -31,8 +34,12 @@ public sealed partial class TranslationService : ITranslationService
         {
             if (!_providers.TryAdd(provider.TypeKey, provider))
             {
-                LogDuplicateProvider(provider.TypeKey, provider.GetType().Name,
-                    _providers[provider.TypeKey].GetType().Name);
+                // Scoped 服务每请求构造：重复注册只在进程内首次告警，避免日志刷屏
+                if (WarnedDuplicateTypes.TryAdd(provider.TypeKey, 0))
+                {
+                    LogDuplicateProvider(provider.TypeKey, provider.GetType().Name,
+                        _providers[provider.TypeKey].GetType().Name);
+                }
             }
         }
     }

@@ -3,8 +3,10 @@ using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Security;
+using RuoYi.Api.Contracts.Translation;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Application.System;
@@ -190,7 +192,8 @@ public sealed class UpdateSysUserCommandHandler(
     ISysRoleRepository roleRepository,
     ISysPostReader postReader,
     ICurrentUser currentUser,
-    IUserSessionManager sessionManager)
+    IUserSessionManager sessionManager,
+    ITranslationCacheInvalidator translationCache)
     : ICommandHandler<UpdateSysUserCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysUserCommand command, CancellationToken cancellationToken)
@@ -244,13 +247,16 @@ public sealed class UpdateSysUserCommandHandler(
         }
         // 部门/角色关联可能变更：即时刷新在线会话权限快照
         await sessionManager.RefreshByUserAsync(userId, cancellationToken);
+        // 账号/昵称可能变更：精确失效翻译缓存（TTL 仍作兜底）
+        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NAME, userId, cancellationToken);
+        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NICKNAME, userId, cancellationToken);
         return null;
     }
 }
 
 /// <summary>删除用户 Handler（源 remove + deleteUserByIds：不能删除自己，逐项内置保护与数据范围校验）</summary>
 public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, ICurrentUser currentUser,
-    IUserSessionManager sessionManager)
+    IUserSessionManager sessionManager, ITranslationCacheInvalidator translationCache)
     : ICommandHandler<DeleteSysUserCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysUserCommand command, CancellationToken cancellationToken)
@@ -279,6 +285,9 @@ public sealed class DeleteSysUserCommandHandler(ISysUserRepository repository, I
         {
             await sessionManager.RevokeByUserAsync(userId, cancellationToken);
         }
+        // 已删除用户：清正缓存并让负缓存立即生效，列表不再反复查库
+        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NAME, command.Ids, cancellationToken);
+        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NICKNAME, command.Ids, cancellationToken);
         return null;
     }
 }
@@ -392,7 +401,7 @@ public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, I
 /// 仅当前登录用户；手机号/邮箱仍需唯一（源端控制器前置校验，提示语含登录账号）。
 /// </summary>
 public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository repository, ICurrentUser currentUser,
-    IUserSessionManager sessionManager)
+    IUserSessionManager sessionManager, ITranslationCacheInvalidator translationCache)
     : ICommandHandler<UpdateSysUserProfileCommand, object?>
 {
     public async ValueTask<object?> Handle(UpdateSysUserProfileCommand command, CancellationToken cancellationToken)
@@ -421,6 +430,8 @@ public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository reposi
         }
         // C2：昵称/头像变更即时刷新在线会话，与 Update 主链行为一致
         await sessionManager.RefreshByUserAsync(userId, cancellationToken);
+        // 昵称变更：精确失效翻译缓存
+        await translationCache.InvalidateAsync(TranslationTypes.USER_ID_TO_NICKNAME, userId, cancellationToken);
         return null;
     }
 }

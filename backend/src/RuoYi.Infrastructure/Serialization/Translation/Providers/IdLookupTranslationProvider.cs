@@ -21,6 +21,11 @@ public abstract partial class IdLookupTranslationProvider(
 {
     private readonly TranslationCacheOptions _options = options.Value;
 
+    /// <summary>缓存降级告警只提示一次（Redis 持续故障时避免每请求每分组刷屏）</summary>
+    private static int _readWarned;
+
+    private static int _writeWarned;
+
     /// <summary>按 ID 集合一次查询得到"ID → 文本"映射</summary>
     protected abstract Task<IReadOnlyDictionary<long, string?>> LoadAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct);
@@ -112,7 +117,10 @@ public abstract partial class IdLookupTranslationProvider(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            LogCacheReadFailed(ex);
+            if (Interlocked.Exchange(ref _readWarned, 1) == 0)
+            {
+                LogCacheReadFailed(ex);
+            }
             return ids;
         }
         return missed;
@@ -165,11 +173,14 @@ public abstract partial class IdLookupTranslationProvider(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            LogCacheWriteFailed(ex);
+            if (Interlocked.Exchange(ref _writeWarned, 1) == 0)
+            {
+                LogCacheWriteFailed(ex);
+            }
         }
     }
 
-    private string BuildKey(long id) => CacheConstants.TRANSLATION_KEY + TypeKey + ":" + id;
+    private string BuildKey(long id) => CacheConstants.TranslationKey(TypeKey, id);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "翻译缓存读取失败，降级为直查")]
     private partial void LogCacheReadFailed(Exception exception);
