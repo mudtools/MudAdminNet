@@ -117,10 +117,11 @@ public static class CaptchaImageGenerator
             // 固定白底：不随站点暗色主题变化，深色字形始终有足够对比度
             canvas.Clear(SKColors.White);
 
-            // 层次：浅色背景波纹 → 中灰干扰线/圆/点 → 深色字形
+            // 层次：浅色背景波纹 → 中灰干扰线/圆/折线/点 → 深色字形 → 浅色覆盖划痕
             DrawBackgroundWaves(canvas);
             DrawInterference(canvas);
             DrawText(canvas, text);
+            DrawOverlayNoise(canvas);
         }
 
         using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
@@ -235,16 +236,16 @@ public static class CaptchaImageGenerator
     }
 
     /// <summary>
-    /// 干扰图形：斜线 + 圆 + 密集散点（源 drawInterfere 语义）。
+    /// 干扰图形：斜线 + 圆 + 折线 + 散点 + 短划（源 drawInterfere 语义）。
     /// 线宽与颜色按"缩略到前端 40px 高度后仍可见"标定，全部内缩以免贴边被裁。
     /// </summary>
     private static void DrawInterference(SKCanvas canvas)
     {
         const int inset = 4;
-        const float strokeWidth = 1.8f;
+        const float strokeWidth = 2f;
 
         // 斜线
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 6; i++)
         {
             using var paint = new SKPaint
             {
@@ -261,7 +262,7 @@ public static class CaptchaImageGenerator
         }
 
         // 圆
-        for (var i = 0; i < 2; i++)
+        for (var i = 0; i < 3; i++)
         {
             using var paint = new SKPaint
             {
@@ -270,20 +271,66 @@ public static class CaptchaImageGenerator
                 StrokeWidth = strokeWidth,
                 IsAntialias = true
             };
-            var radius = RandomNumberGenerator.GetInt32(8, 21);
+            var radius = RandomNumberGenerator.GetInt32(7, 20);
             var cx = RandomNumberGenerator.GetInt32(radius + inset, Width - radius - inset);
             var cy = RandomNumberGenerator.GetInt32(radius + inset, Height - radius - inset);
             canvas.DrawCircle(cx, cy, radius, paint);
         }
 
-        // 散点
-        for (var i = 0; i < 60; i++)
+        // 折线：多段随机折返，破坏字符分割的连续性
+        for (var i = 0; i < 3; i++)
         {
             using var paint = new SKPaint
             {
                 Color = RandomNoiseColor(),
                 Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1.6f,
+                StrokeWidth = 1.8f,
+                StrokeJoin = SKStrokeJoin.Round,
+                IsAntialias = true
+            };
+
+            var x = (float)RandomNumberGenerator.GetInt32(inset, Width - inset);
+            var y = (float)RandomNumberGenerator.GetInt32(inset, Height - inset);
+            using var path = new SKPath();
+            path.MoveTo(x, y);
+
+            var segments = RandomNumberGenerator.GetInt32(6, 11);
+            for (var s = 0; s < segments; s++)
+            {
+                x = Math.Clamp(x + RandomNumberGenerator.GetInt32(-14, 15), inset, Width - inset);
+                y = Math.Clamp(y + RandomNumberGenerator.GetInt32(-14, 15), inset, Height - inset);
+                path.LineTo(x, y);
+            }
+
+            canvas.DrawPath(path, paint);
+        }
+
+        // 短划：零散短线，模拟噪点划痕
+        for (var i = 0; i < 12; i++)
+        {
+            using var paint = new SKPaint
+            {
+                Color = RandomNoiseColor(),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1.5f,
+                StrokeCap = SKStrokeCap.Round,
+                IsAntialias = true
+            };
+            var sx = RandomNumberGenerator.GetInt32(inset, Width - inset);
+            var sy = RandomNumberGenerator.GetInt32(inset, Height - inset);
+            var ex = Math.Clamp(sx + RandomNumberGenerator.GetInt32(-16, 17), inset, Width - inset);
+            var ey = Math.Clamp(sy + RandomNumberGenerator.GetInt32(-8, 9), inset, Height - inset);
+            canvas.DrawLine(sx, sy, ex, ey, paint);
+        }
+
+        // 散点
+        for (var i = 0; i < 110; i++)
+        {
+            using var paint = new SKPaint
+            {
+                Color = RandomNoiseColor(),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1.8f,
                 StrokeCap = SKStrokeCap.Round,
                 IsAntialias = true
             };
@@ -293,10 +340,10 @@ public static class CaptchaImageGenerator
         }
     }
 
-    /// <summary>背景纹理：浅灰正弦曲线，增加画面层次但不参与识字</summary>
+    /// <summary>背景纹理：浅灰正弦曲线 + 竖向淡线，增加画面层次但不参与识字</summary>
     private static void DrawBackgroundWaves(SKCanvas canvas)
     {
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 5; i++)
         {
             using var paint = new SKPaint
             {
@@ -320,6 +367,39 @@ public static class CaptchaImageGenerator
             }
 
             canvas.DrawPath(path, paint);
+        }
+
+        // 竖向淡线
+        for (var i = 0; i < 2; i++)
+        {
+            using var paint = new SKPaint
+            {
+                Color = RandomWaveColor(),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1.5f,
+                IsAntialias = true
+            };
+            var x = RandomNumberGenerator.GetInt32(2, Width - 2);
+            canvas.DrawLine(x, 0, x, Height, paint);
+        }
+    }
+
+    /// <summary>覆盖层：字符之上再压浅色细划痕，提升机器识别难度且不遮挡阅读</summary>
+    private static void DrawOverlayNoise(SKCanvas canvas)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            using var paint = new SKPaint
+            {
+                Color = RandomOverlayColor(),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1f,
+                IsAntialias = true
+            };
+            var x1 = RandomNumberGenerator.GetInt32(0, Width);
+            var y = RandomNumberGenerator.GetInt32(6, Height - 6);
+            var x2 = RandomNumberGenerator.GetInt32(0, Width);
+            canvas.DrawLine(x1, y, x2, Height - y, paint);
         }
     }
 
@@ -347,6 +427,15 @@ public static class CaptchaImageGenerator
         var r = (byte)RandomNumberGenerator.GetInt32(196, 226);
         var g = (byte)RandomNumberGenerator.GetInt32(196, 226);
         var b = (byte)RandomNumberGenerator.GetInt32(196, 226);
+        return new SKColor(r, g, b);
+    }
+
+    /// <summary>覆盖划痕颜色：接近白底，压在字形上只留淡淡痕迹</summary>
+    private static SKColor RandomOverlayColor()
+    {
+        var r = (byte)RandomNumberGenerator.GetInt32(208, 234);
+        var g = (byte)RandomNumberGenerator.GetInt32(208, 234);
+        var b = (byte)RandomNumberGenerator.GetInt32(208, 234);
         return new SKColor(r, g, b);
     }
 }
