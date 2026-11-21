@@ -8,7 +8,6 @@ export {
   type GrantType,
   type LoginAndRegisterParams,
   loginApi,
-  seeConnectionClose,
 } from './auth';
 export { getAllMenusApi, type Menu, type MenuMeta } from './menu';
 export {

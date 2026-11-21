@@ -175,8 +175,20 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 - 契约在 `Contracts/Push`：`IPushSessionManager`（SSE 会话与主题发布）、`IMessageService`（跨模块发消息唯一入口，**禁止直写 sys_message 表**）。
 - 实现分层：Infrastructure `RedisPubSub`（主题总线）→ `SysMessageService`（落库 + 回填 MessageId + 广播）→
-  Api `SseSessionManager`（宿主持有 SSE 会话，端点 `/resource/message`，token 走 Query）；`NullPushSessionManager` 兜底非 Web 宿主。
-- 会话语义：按 (userId, token) 登记；同 token 重连踢旧连接；主题 `global:message` 跨节点广播，UserIds 为空即全员。
+  Api `SseSessionManager`（宿主持有 SSE 会话，端点 `/resource/message`）；`NullPushSessionManager` 兜底非 Web 宿主。
+- 凭证：前端用 `fetch` 流式读取 SSE，访问令牌走 `Authorization` 请求头（**不进 URL**）；`clientid`/`connectionId` 走 Query。
+  `/resource/message/close` 已下线 —— 关闭由客户端 abort 触发 `RequestAborted` 收口，登出由 `session-revoked` 广播联动。
+- 会话语义：按 `(userId, connectionId)` 登记；**同 connectionId 重连幂等替换**（旧连接收 `kicked`），**不同 connectionId 并存**
+  （多标签互不踢线）；`connectionId` 缺省退化为按 token 登记（同令牌只保留一条）。移除一律实例比对，禁止按 key 盲删。
+- 关闭语义：每个 `SseClient` 自持关闭令牌，踢线/撤销/写失败/客户端断开/停机都只发信号，控制器在 `WaitForCloseAsync()` 收口；
+  写帧使用连接令牌（不随业务请求取消），写失败自动关闭连接。
+- 线协议：业务帧 `[id: messageId]event: message`，控制帧 `event: kicked` / `event: revoked`（data 为 `{"reason":"..."}`），
+  心跳/建连走注释帧 `: heartbeat` / `: connected`。
+- 配置节 `Message`：`Enabled`（false=不连 Redis、不跑心跳、端口回落空实现、端点返回业务错误）、`HeartbeatIntervalSeconds`、
+  `Topic`、`MaxConnectionsPerUser`（0=不限，超限淘汰最早连接）、`RevalidateOnHeartbeat`/`RevalidateIntervalSeconds`
+  （心跳期复验会话，覆盖广播丢失与令牌自然过期；复验异常不关连接）。
+- 发布降级：主题未就绪或发布失败 → 本节点投递并记 Warning，异常不外抛（消息已落库，推送是旁路能力）。
+- 撤销链路：登出必须走 `IUserSessionManager.RevokeByTokenAsync`（撤销 + refresh 清理 + `session-revoked` 广播一次完成）。
 
 ### 集成能力（IP 归属地 / MQTT）
 

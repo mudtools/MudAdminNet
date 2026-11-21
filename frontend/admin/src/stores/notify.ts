@@ -2,15 +2,17 @@ import type { NoticeList, SystemList, WorkflowList } from '@/api';
 import type { SSEMessage } from '@/api/common';
 import type { NotificationItem } from '@/layouts';
 
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 
 import { getNotificationList } from '@/api';
 import { SvgMessageUrl } from '@/icons';
 import { $t } from '@/locales';
-import { useSseMessage } from '@/utils/message';
+import { useNotifySse } from '@/utils/sse';
 import dayjs from 'dayjs';
 import { flattenDeep } from 'lodash-es';
 import { defineStore } from 'pinia';
+
+import { useAuthStore } from './auth';
 
 function backNotificationToVbenNotification(
   m: NoticeList | SystemList | WorkflowList,
@@ -71,6 +73,10 @@ export const useNotifyStore = defineStore(
      */
     const readIds = ref<(number | string)[]>([]);
 
+    /** SSE 连接句柄（页面生命周期内只建一次） */
+    let sseHandle: null | { close: () => void } = null;
+    let listening = false;
+
     function addReadId(messageId: number | string) {
       if (!readIds.value.includes(messageId)) {
         readIds.value.push(messageId);
@@ -82,56 +88,101 @@ export const useNotifyStore = defineStore(
     });
 
     /**
-     * 开始监听sse消息 & 从后端获取持久化消息
+     * 合并消息并按时间倒序：按 messageId 去重（断线补拉与实时推送可能重叠）。
+     * 后端 messageId 为 long，SSE 帧内是数字、消息盒子里是字符串，统一按字符串比较。
      */
-    async function startListeningMessage() {
-      // 默认sse 使用 websocket自行开启注释
-      // const websocketReturnData = useWebSocketMessage();
-      // if (!websocketReturnData) {
-      //   return;
-      // }
-      // const { data } = websocketReturnData;
-
-      const sseReturnData = useSseMessage();
-      if (!sseReturnData) {
+    function mergeNotifications(items: NotificationItem[]) {
+      if (items.length === 0) {
         return;
       }
-      // 获取后端持久化消息
-      const notificationResp = await getNotificationList();
-      flattenDeep(Object.values(notificationResp))
-        .toSorted(
-          (a, b) =>
-            dayjs(b.createTime).valueOf() - dayjs(a.createTime).valueOf(),
-        )
-        .forEach((m) => {
-          const item = backNotificationToVbenNotification(m, readIds.value);
-          notificationList.value.push(item);
-        });
 
-      const { data } = sseReturnData;
-
-      watch(data, (strMessage) => {
-        if (!strMessage) {
-          return;
+      const merged = [...notificationList.value];
+      const known = new Set(merged.map((item) => String(item.id)));
+      for (const item of items) {
+        const id = String(item.id);
+        if (known.has(id)) {
+          continue;
         }
-        console.log(`接收到消息: ${strMessage}`);
+        known.add(id);
+        merged.push(item);
+      }
 
-        const m = JSON.parse(strMessage) as SSEMessage;
+      notificationList.value = merged.toSorted(
+        (a, b) => dayjs(b.date).valueOf() - dayjs(a.date).valueOf(),
+      );
+    }
 
-        window.notification.success({
-          description: m.message,
-          duration: 3,
-          title: $t('component.notice.received'),
-        });
+    /** 拉取服务端持久化消息（失败不阻断实时监听，重连后自动补拉） */
+    async function refreshNotificationList() {
+      try {
+        const notificationResp = await getNotificationList();
+        mergeNotifications(
+          flattenDeep(Object.values(notificationResp ?? {})).map((m) =>
+            backNotificationToVbenNotification(m, readIds.value),
+          ),
+        );
+      } catch (error) {
+        console.warn('[通知] 获取持久化消息失败，将在重连后补拉', error);
+      }
+    }
 
-        notificationList.value = [
-          sseMessageToVbenNotification(m),
-          ...notificationList.value,
-        ];
+    function handleSseMessage(m: SSEMessage) {
+      if (
+        m?.messageId &&
+        notificationList.value.some((item) => String(item.id) === String(m.messageId))
+      ) {
+        return;
+      }
 
-        // 需要手动置空 vue3在值相同时不会触发watch
-        data.value = null;
+      window.notification.success({
+        description: m.message,
+        duration: 3,
+        title: $t('component.notice.received'),
       });
+
+      mergeNotifications([sseMessageToVbenNotification(m)]);
+    }
+
+    /** 服务端主动关闭连接（踢线/会话撤销）：提示并走既有登出流程 */
+    function handleSessionInvalid(description: string) {
+      stopListeningMessage();
+      window.notification.warning({
+        description,
+        duration: 5,
+        title: $t('component.notice.title'),
+      });
+      // 已被强制下线：登出接口可能返回 401，属预期，交由登出流程的 finally 跳登录页
+      void useAuthStore()
+        .logout(false)
+        .catch(() => {});
+    }
+
+    function stopListeningMessage() {
+      sseHandle?.close();
+      sseHandle = null;
+      listening = false;
+    }
+
+    /**
+     * 开始监听sse消息 & 从后端获取持久化消息
+     * 幂等：布局组件重复挂载不会建立第二条连接（多标签由 connectionId 区分）。
+     */
+    function startListeningMessage() {
+      if (listening) {
+        return;
+      }
+      listening = true;
+
+      // 先建监听、后拉历史：拉取失败或较慢都不会丢失期间推送的消息
+      sseHandle = useNotifySse({
+        onKicked: () => handleSessionInvalid('当前账号已在其他位置登录'),
+        onMessage: handleSseMessage,
+        onReconnected: () => {
+          void refreshNotificationList();
+        },
+        onRevoked: () => handleSessionInvalid('登录状态已失效，请重新登录'),
+      });
+      void refreshNotificationList();
     }
 
     /**
@@ -171,6 +222,7 @@ export const useNotifyStore = defineStore(
     }
 
     function $reset() {
+      stopListeningMessage();
       notificationList.value = [];
     }
     /**
@@ -187,6 +239,7 @@ export const useNotifyStore = defineStore(
       setRead,
       showDot,
       startListeningMessage,
+      stopListeningMessage,
       removeMessage,
       unreadNotifications,
     };

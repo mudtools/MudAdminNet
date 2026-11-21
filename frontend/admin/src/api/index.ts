@@ -18,7 +18,6 @@ export {
   type NoticeList,
   type NotificationResp,
   type Role,
-  seeConnectionClose,
   type SystemList,
   uploadApi,
   type UploadApi,

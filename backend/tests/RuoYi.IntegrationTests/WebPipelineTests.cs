@@ -166,6 +166,36 @@ public class WebPipelineTests
         Assert.EndsWith("abc", sanitized, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 路径豁免收窄（S4）：SSE 端点改由 [SkipXss] 端点声明豁免，
+    /// 不再用 <c>/resource/message</c> 前缀把消息盒子等普通端点一并豁免。
+    /// </summary>
+    [Theory]
+    [InlineData("/resource/message", true)]
+    [InlineData("/resource/message/box", true)]
+    [InlineData("/resource/oss/download", false)]
+    public async Task Xss路径豁免只覆盖显式列举的路径(string path, bool expectSanitized)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = "GET";
+        context.Request.Path = path;
+        context.Request.QueryString = new QueryString("?q=%3Cscript%3Ealert(1)%3C/script%3Eabc");
+        context.Response.Body = new MemoryStream();
+        var options = new XssOptions { ExcludePaths = ["/resource/oss/download"] };
+
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(options));
+
+        var sanitized = context.Request.Query["q"].ToString();
+        if (expectSanitized)
+        {
+            Assert.DoesNotContain("<", sanitized, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("<", sanitized, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData("<script>alert(1)</script>", "alert(1)")]
     [InlineData("<b>粗体</b>", "粗体")]

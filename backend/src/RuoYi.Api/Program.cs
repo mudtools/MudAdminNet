@@ -146,11 +146,16 @@ builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Context
     RuoYi.Api.Context.HttpClientInfoAccessor>());
 
 // —— 推送（SSE + Redis pub/sub）：/resource/message 长连接 + 跨节点广播（源 common-push，docs §5.9/1.10）——
+// Message:Enabled=false 时不订阅 Redis、不跑心跳，IPushSessionManager 保持 Infrastructure 注册的空实现
+// （消息落库不受影响，SSE 端点直接返回业务错误）；会话管理器本身仍注册，供控制器解析并读取开关。
 builder.Services.Configure<RuoYi.Api.Push.PushOptions>(builder.Configuration.GetSection("Message"));
 builder.Services.AddSingleton<RuoYi.Api.Push.SseSessionManager>();
-builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Push.IPushSessionManager>(
-    sp => sp.GetRequiredService<RuoYi.Api.Push.SseSessionManager>()));
-builder.Services.AddHostedService(sp => sp.GetRequiredService<RuoYi.Api.Push.SseSessionManager>());
+if (builder.Configuration.GetValue("Message:Enabled", true))
+{
+    builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Push.IPushSessionManager>(
+        sp => sp.GetRequiredService<RuoYi.Api.Push.SseSessionManager>()));
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<RuoYi.Api.Push.SseSessionManager>());
+}
 
 // —— 二级缓存（HybridCache L1 内存 + L2 Redis）：复用基础设施的单一 Redis 连接 ——
 builder.Services.AddHybridCache();

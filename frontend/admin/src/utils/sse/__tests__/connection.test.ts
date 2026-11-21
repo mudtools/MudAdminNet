@@ -1,0 +1,158 @@
+import type { SseEvent } from '../parse';
+
+import { describe, expect, it, vi } from 'vitest';
+
+import { createSseConnection } from '../connection';
+
+/** 构造流式响应替身：所有 chunk 依次进入同一个 ReadableStream */
+function streamResponse(chunks: string[], status = 200): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk));
+      }
+      controller.close();
+    },
+  });
+
+  return {
+    body,
+    ok: status >= 200 && status < 300,
+    status,
+  } as unknown as Response;
+}
+
+/** 永不 resolve 的退避：避免测试退出后仍有计时器 */
+const neverSleep = () => new Promise<void>(() => {});
+
+describe('createSseConnection', () => {
+  it('按帧回调事件（跨 chunk 切割也能拼装完整帧）', async () => {
+    const received: SseEvent[] = [];
+    const connection = createSseConnection({
+      fetchImpl: async () =>
+        streamResponse([
+          'event: mess',
+          'age\ndata: {"type":"message","message":"hi"}\n',
+          '\n',
+        ]),
+      onEvent: (event) => received.push(event),
+      sleepImpl: neverSleep,
+      url: '/resource/message',
+    });
+
+    await vi.waitFor(() => {
+      expect(received).toHaveLength(1);
+    });
+    expect(received[0]?.event).toBe('message');
+    expect(received[0]?.data).toContain('"hi"');
+
+    connection.close();
+    expect(connection.closed).toBe(true);
+  });
+
+  it('请求头携带 Authorization 且不在 URL 中', async () => {
+    const seen: RequestInit[] = [];
+    const connection = createSseConnection({
+      fetchImpl: async (_input, init) => {
+        seen.push(init ?? {});
+        return streamResponse([]);
+      },
+      headers: { Authorization: 'Bearer token-value' },
+      onEvent: () => {},
+      sleepImpl: neverSleep,
+      url: '/resource/message?clientid=cid',
+    });
+
+    await vi.waitFor(() => {
+      expect(seen).toHaveLength(1);
+    });
+    expect(seen[0]?.headers).toMatchObject({
+      Accept: 'text/event-stream',
+      Authorization: 'Bearer token-value',
+    });
+
+    connection.close();
+  });
+
+  it('断流后按 1s/2s/4s/8s 指数退避重连', async () => {
+    const delays: number[] = [];
+    let connection: null | { close: () => void } = null;
+
+    connection = createSseConnection({
+      fetchImpl: async () => streamResponse([]),
+      onEvent: () => {},
+      sleepImpl: async (ms) => {
+        delays.push(ms);
+        if (delays.length >= 4) {
+          connection?.close();
+        }
+      },
+      url: '/resource/message',
+    });
+
+    await vi.waitFor(() => {
+      expect(delays.length).toBeGreaterThanOrEqual(4);
+    });
+    expect(delays.slice(0, 4)).toEqual([1000, 2000, 4000, 8000]);
+  });
+
+  it('401 视为凭证失效不再重试', async () => {
+    let calls = 0;
+    createSseConnection({
+      fetchImpl: async () => {
+        calls += 1;
+        return streamResponse([], 401);
+      },
+      onEvent: () => {},
+      sleepImpl: neverSleep,
+      url: '/resource/message',
+    });
+
+    await vi.waitFor(() => {
+      expect(calls).toBe(1);
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(calls).toBe(1);
+  });
+
+  it('close 后停止发起连接', async () => {
+    let calls = 0;
+    const connection = createSseConnection({
+      fetchImpl: async () => {
+        calls += 1;
+        return streamResponse([]);
+      },
+      onEvent: () => {},
+      sleepImpl: neverSleep,
+      url: '/resource/message',
+    });
+
+    connection.close();
+    const afterClose = calls;
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(calls).toBe(afterClose);
+    expect(calls).toBeLessThanOrEqual(1);
+  });
+
+  it('连接成功时触发 onOpen（用于补拉断线消息）', async () => {
+    const onOpen = vi.fn();
+    const connection = createSseConnection({
+      fetchImpl: async () => streamResponse([]),
+      onEvent: () => {},
+      onOpen,
+      sleepImpl: neverSleep,
+      url: '/resource/message',
+    });
+
+    await vi.waitFor(() => {
+      expect(onOpen).toHaveBeenCalledTimes(1);
+    });
+    connection.close();
+  });
+});

@@ -30,9 +30,11 @@ public sealed class LoginCommandHandler(IEnumerable<IAuthStrategy> strategies) :
 }
 
 /// <summary>
-/// 登出 Handler：删除会话 + 对应 refresh 记录（源端 logout 语义，幂等）。
+/// 登出 Handler：删除会话 + 对应 refresh 记录 + 广播 session-revoked（源端 logout 语义，幂等）。
+/// 必须经 <see cref="IUserSessionManager.RevokeByTokenAsync"/>（撤销与广播一次完成）：
+/// 直接调 <see cref="ITokenService.RevokeAsync"/> 只影响当前节点，多副本部署下其他节点的 SSE 连接会继续收推送。
 /// </summary>
-public sealed class LogoutCommandHandler(ITokenService tokenService)
+public sealed class LogoutCommandHandler(IUserSessionManager sessionManager)
     : ICommandHandler<LogoutCommand, bool>
 {
     public async ValueTask<bool> Handle(LogoutCommand command, CancellationToken cancellationToken)
@@ -42,7 +44,7 @@ public sealed class LogoutCommandHandler(ITokenService tokenService)
             return true; // 无令牌视为已登出（源端幂等）
         }
 
-        await tokenService.RevokeAsync(command.Token, cancellationToken);
+        await sessionManager.RevokeByTokenAsync(command.Token, cancellationToken);
         return true;
     }
 }

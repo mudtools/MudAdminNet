@@ -45,17 +45,18 @@ public sealed class SnailAiController(
     [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
     public async Task ChatStream([FromBody] AiChatRequest body, CancellationToken ct)
     {
-        using var sse = await SseClient.BeginAsync(Response, ct);
+        // 请求内短流：不登记推送会话，仅复用 SSE 帧写出（写失败不抛异常，转为结束本次流）
+        var sse = await SseClient.BeginStreamAsync(Response, ct, ct);
         var serializerOptions = jsonOptions.Value.JsonSerializerOptions;
 
         try
         {
             await foreach (var chunk in streamClient.ChatStreamAsync(body, ct))
             {
-                await sse.SendEventAsync("message", JsonSerializer.Serialize(chunk, serializerOptions), ct);
+                await sse.SendEventAsync("message", JsonSerializer.Serialize(chunk, serializerOptions));
             }
 
-            await sse.SendEventAsync("done", "[DONE]", ct);
+            await sse.SendEventAsync("done", "[DONE]");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -64,7 +65,7 @@ public sealed class SnailAiController(
         catch (Exception ex)
         {
             await sse.SendEventAsync("error",
-                JsonSerializer.Serialize(new { message = ex.Message }, serializerOptions), ct);
+                JsonSerializer.Serialize(new { message = ex.Message }, serializerOptions));
         }
     }
 

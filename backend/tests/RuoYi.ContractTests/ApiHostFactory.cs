@@ -22,7 +22,7 @@ public sealed class ApiHostFactory : WebApplicationFactory<Program>
         builder.UseSetting("FreeSql:AutoSyncStructure", "false");
         builder.UseSetting("Outbox:RelayEnabled", "false");
         builder.UseSetting("Mqtt:Enabled", "false");
-        // 既不需要 SSE 订阅也不需要真实 Redis 连接
+        // 既不需要 SSE 订阅也不需要真实 Redis 连接（开关真实生效：不注册 HostedService，端口回落空实现）
         builder.UseSetting("Message:Enabled", "false");
         // MCP 端点契约测试免登录（生产默认要求 Bearer JWT）
         builder.UseSetting("Ai:McpAllowAnonymous", "true");
@@ -37,7 +37,6 @@ public sealed class ApiHostFactory : WebApplicationFactory<Program>
             {
                 "DomainEventOutboxRelay",
                 "MqttConnection",
-                "SseSessionManager",
                 "InstallStateInitializer",
                 "JobSchedulerBootstrap",
                 "BroadcastSubscriptionService",

@@ -381,9 +381,6 @@
     "SnailAiController.Config": [
       "<authenticated>"
     ],
-    "SseController.Close": [
-      "<authenticated>"
-    ],
     "SseController.Connect": [
       "<authenticated>"
     ],

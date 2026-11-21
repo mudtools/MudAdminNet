@@ -643,20 +643,15 @@
       ]
     },
     "GET /resource/message": {
-      "parameters": [],
+      "parameters": [
+        "query:connectionId"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
       ]
     },
     "GET /resource/message/box": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /resource/message/close": {
       "parameters": [],
       "requestBodies": [],
       "responses": [

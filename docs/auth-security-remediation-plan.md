@@ -150,6 +150,9 @@ YARP 网关转发时将真实客户端 IP **追加**到 XFF 尾部，取首段�
 
 **前端现状核对（2026-11-20）**：alova 实例已全局注入 `ClientID` header（`frontend/admin/src/utils/http/index.ts:107`，HTTP 头大小写不敏感），SSE URL 已追加 clientid query（`src/utils/message.ts:21`），`/resource/message/close`、`/resource/message/box` 走 alova 实例天然带头——**无需前端改动，无需豁免通道**（原方案的 `ClientCheck:SkipPaths` 属冗余设计，已删除；项目未发布，不存在需兼容的存量连接）。
 
+> **2026-11-21 更新**：SSE 前端已改为 `fetch` 流式读取（`src/utils/sse/`），令牌走 `Authorization` 头、`clientid` 走 Query；
+> `/resource/message/close` 已下线（客户端 abort + `RequestAborted` 收口）。详见 `sse-push-remediation-plan.md` v2。
+
 **MCP 端点说明**：`Ai:McpAllowAnonymous=false`（默认）时 `/mcp` 要求认证，MCP 客户端（Streamable HTTP）支持自定义请求头，接入时需配置 `clientid` header；`Ai:McpAllowAnonymous=true` 时端点匿名，不受本改动影响。
 
 ### 5.3 验证与风险

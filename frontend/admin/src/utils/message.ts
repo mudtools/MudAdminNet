@@ -1,37 +1,13 @@
 import { useAppConfig } from '@/hooks';
 import { useAccessStore } from '@/stores';
-import { useEventSource, useWebSocket } from '@vueuse/core';
+import { useWebSocket } from '@vueuse/core';
 
-const { apiURL, clientId, sseEnable, websocketEnable } = useAppConfig(
+// 说明：SSE 通道已迁至 `@/utils/sse`（fetch 流式读取 + Authorization 头 + 控制帧分派），
+// 本文件只保留源端遗留的 WebSocket 备选实现（默认关闭，未启用时直接返回）。
+const { apiURL, clientId, websocketEnable } = useAppConfig(
   import.meta.env,
   import.meta.env.PROD,
 );
-
-export function useSseMessage() {
-  /**
-   * 未开启 不监听
-   */
-  if (!sseEnable) {
-    console.warn('当前未开启sse.');
-    return;
-  }
-  const accessStore = useAccessStore();
-  const token = accessStore.accessToken;
-
-  const sseAddr = `${apiURL}/resource/message?clientid=${clientId}&Authorization=Bearer ${token}`;
-
-  const sseReturnData = useEventSource(sseAddr, [], {
-    autoReconnect: {
-      delay: 1000,
-      onFailed() {
-        console.error('sse重连失败.');
-      },
-      retries: 3,
-    },
-  });
-
-  return sseReturnData;
-}
 
 function isUrl(path?: string) {
   return /^https?:\/\//.test(path || '');
@@ -61,7 +37,6 @@ export function useWebSocketMessage() {
   websocketAddr = window.location.protocol.includes('https')
     ? websocketAddr.replace('https://', 'wss://')
     : websocketAddr.replace('http://', 'ws://');
-  // console.log('websocketUrl: ' + websocketAddr);
 
   const websocketResponse = useWebSocket(websocketAddr, {
     autoReconnect: {

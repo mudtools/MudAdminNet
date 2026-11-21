@@ -1,0 +1,151 @@
+import type { SseEvent } from './parse';
+
+import { parseSseFrames } from './parse';
+
+export interface SseConnectionOptions {
+  /** 连接地址（见 buildSseUrl） */
+  url: string;
+  /** 额外请求头（含 Authorization） */
+  headers?: Record<string, string>;
+  /** 每收到一条完整事件回调一次 */
+  onEvent: (event: SseEvent) => void;
+  /** 每次连接建立成功（含自动重连） */
+  onOpen?: () => void;
+  /** 连接/读取失败（会自动重试；调用方只需记录） */
+  onError?: (error: unknown) => void;
+  /** 首次重连间隔，默认 1s */
+  initialDelayMs?: number;
+  /** 退避上限，默认 30s */
+  maxDelayMs?: number;
+  /** 测试注入：替代全局 fetch */
+  fetchImpl?: typeof fetch;
+  /** 测试注入：替代 setTimeout 退避 */
+  sleepImpl?: (ms: number) => Promise<void>;
+}
+
+export interface SseConnection {
+  /** 主动关闭（abort 底层请求并停止重连），幂等 */
+  close: () => void;
+  /** 是否已关闭 */
+  readonly closed: boolean;
+}
+
+const defaultSleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/**
+ * 基于 `fetch` + `ReadableStream` 的 SSE 客户端。
+ *
+ * 为什么不用原生 `EventSource`：EventSource 无法设置请求头，访问令牌只能拼进 URL
+ * （落进 nginx access log / APM 采样）。改用流式 fetch 后令牌走 `Authorization` 头，
+ * 服务端零改动即可复用既有认证管道（`ExtractToken` 已支持 header）。
+ *
+ * 重连策略：指数退避 1s→2s→4s→…→30s 上限，无限重试（连接成功即重置）；
+ * 401/403 视为凭证失效，停止重试交由令牌联动重建连接（避免无意义刷接口）。
+ */
+export function createSseConnection(options: SseConnectionOptions): SseConnection {
+  const {
+    url,
+    headers = {},
+    onEvent,
+    onOpen,
+    onError,
+    initialDelayMs = 1000,
+    maxDelayMs = 30_000,
+  } = options;
+  const doFetch = options.fetchImpl ?? globalThis.fetch;
+  const sleep = options.sleepImpl ?? defaultSleep;
+  const controller = new AbortController();
+
+  let closed = false;
+  let delay = initialDelayMs;
+  /** 本次连接是否真的收到过事件：只有"拿到数据"才算连接成功，退避才重置 */
+  let receivedAny = false;
+
+  const consume = async (body: ReadableStream<Uint8Array>) => {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+          return;
+        }
+        if (!value) {
+          continue;
+        }
+
+        buffer += decoder.decode(value, { stream: true });
+        const { events, rest } = parseSseFrames(buffer);
+        buffer = rest;
+        for (const event of events) {
+          receivedAny = true;
+          onEvent(event);
+        }
+      }
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // 流已 cancel：忽略
+      }
+    }
+  };
+
+  const run = async () => {
+    while (!closed) {
+      receivedAny = false;
+      try {
+        const response = await doFetch(url, {
+          cache: 'no-store',
+          headers: { Accept: 'text/event-stream', ...headers },
+          signal: controller.signal,
+        });
+
+        if (response.status === 401 || response.status === 403) {
+          onError?.(new Error(`SSE 鉴权失败：HTTP ${response.status}`));
+          return;
+        }
+
+        if (!response.ok || !response.body) {
+          throw new Error(`SSE 连接失败：HTTP ${response.status}`);
+        }
+
+        onOpen?.();
+        await consume(response.body);
+      } catch (error) {
+        if (closed) {
+          return;
+        }
+        onError?.(error);
+      }
+
+      if (closed) {
+        return;
+      }
+
+      // 收到过数据说明连接确实可用：退避回到起点；否则持续放大，避免服务端秒断时刷请求
+      if (receivedAny) {
+        delay = initialDelayMs;
+      }
+      await sleep(delay);
+      delay = Math.min(delay * 2, maxDelayMs);
+    }
+  };
+
+  void run();
+
+  return {
+    close() {
+      closed = true;
+      controller.abort();
+    },
+    get closed() {
+      return closed;
+    },
+  };
+}

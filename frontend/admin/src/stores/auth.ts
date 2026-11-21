@@ -4,7 +4,7 @@ import type { UserInfo } from '@/types';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { doLogout, getUserInfoApi, loginApi, seeConnectionClose } from '@/api';
+import { doLogout, getUserInfoApi, loginApi } from '@/api';
 import {
   ImpossibleReturn401Exception,
   UnauthorizedException,
@@ -83,8 +83,9 @@ export const useAuthStore = defineStore('auth', () => {
   async function logout(redirect: boolean = true) {
     try {
       loadingStore.globalLoading = true;
-      // 这两个接口不依赖 不需要await sseClose
-      await Promise.all([seeConnectionClose(), doLogout()]);
+      // SSE 连接由 notify store 的 $reset（resetAllStores）本地 abort 关闭；
+      // 服务端登出经 IUserSessionManager 撤销并广播 session-revoked，其他标签页/节点一并关闭
+      await doLogout();
     } catch (error) {
       console.error(error);
       /**

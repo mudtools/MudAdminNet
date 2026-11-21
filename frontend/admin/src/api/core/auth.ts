@@ -1,10 +1,7 @@
 import { useAppConfig } from '@/hooks';
 import { alovaInstance } from '@/utils/http';
 
-const { clientId, sseEnable } = useAppConfig(
-  import.meta.env,
-  import.meta.env.PROD,
-);
+const { clientId } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
 /**
  * 登录类型
@@ -100,19 +97,8 @@ export function doLogout() {
   return alovaInstance.post<void>('/auth/logout');
 }
 
-/**
- * 关闭sse连接
- * @returns void
- */
-export function seeConnectionClose() {
-  /**
-   * 未开启sse 不需要处理
-   */
-  if (!sseEnable) {
-    return;
-  }
-  return alovaInstance.get<void>('/resource/message/close');
-}
+// 说明：/resource/message/close 已下线 —— SSE 由前端 abort 请求关闭，
+// 服务端在 RequestAborted 上收口；登出后其他标签页由 session-revoked 广播关闭。
 
 /**
  * vben的 先不删除
