@@ -117,7 +117,8 @@ public static class CaptchaImageGenerator
             // 固定白底：不随站点暗色主题变化，深色字形始终有足够对比度
             canvas.Clear(SKColors.White);
 
-            // 干扰图形先画，字符压在上层：干扰线不横穿笔画，保证可读性
+            // 层次：浅色背景波纹 → 中灰干扰线/圆/点 → 深色字形
+            DrawBackgroundWaves(canvas);
             DrawInterference(canvas);
             DrawText(canvas, text);
         }
@@ -235,11 +236,12 @@ public static class CaptchaImageGenerator
 
     /// <summary>
     /// 干扰图形：斜线 + 圆 + 密集散点（源 drawInterfere 语义）。
-    /// 用中灰细线绘制并全部内缩：亮度高于字形一个档位，既不遮蔽笔画又足以干扰字符分割。
+    /// 线宽与颜色按"缩略到前端 40px 高度后仍可见"标定，全部内缩以免贴边被裁。
     /// </summary>
     private static void DrawInterference(SKCanvas canvas)
     {
         const int inset = 4;
+        const float strokeWidth = 1.8f;
 
         // 斜线
         for (var i = 0; i < 3; i++)
@@ -248,7 +250,7 @@ public static class CaptchaImageGenerator
             {
                 Color = RandomNoiseColor(),
                 Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1f,
+                StrokeWidth = strokeWidth,
                 IsAntialias = true
             };
             var x1 = RandomNumberGenerator.GetInt32(inset, Width - inset);
@@ -265,7 +267,7 @@ public static class CaptchaImageGenerator
             {
                 Color = RandomNoiseColor(),
                 Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1f,
+                StrokeWidth = strokeWidth,
                 IsAntialias = true
             };
             var radius = RandomNumberGenerator.GetInt32(8, 21);
@@ -281,7 +283,7 @@ public static class CaptchaImageGenerator
             {
                 Color = RandomNoiseColor(),
                 Style = SKPaintStyle.Stroke,
-                StrokeWidth = 1f,
+                StrokeWidth = 1.6f,
                 StrokeCap = SKStrokeCap.Round,
                 IsAntialias = true
             };
@@ -291,21 +293,60 @@ public static class CaptchaImageGenerator
         }
     }
 
-    /// <summary>字形颜色：深色，与白底形成高对比</summary>
+    /// <summary>背景纹理：浅灰正弦曲线，增加画面层次但不参与识字</summary>
+    private static void DrawBackgroundWaves(SKCanvas canvas)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            using var paint = new SKPaint
+            {
+                Color = RandomWaveColor(),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2f,
+                IsAntialias = true
+            };
+
+            var baseY = RandomNumberGenerator.GetInt32(10, Height - 10);
+            var amplitude = RandomNumberGenerator.GetInt32(2, 7);
+            var period = RandomNumberGenerator.GetInt32(24, 64);
+            var phase = RandomNumberGenerator.GetInt32(0, 628) / 100f;
+
+            using var path = new SKPath();
+            path.MoveTo(0, baseY);
+            for (var x = 2; x <= Width; x += 2)
+            {
+                var y = baseY + amplitude * MathF.Sin(2 * MathF.PI * x / period + phase);
+                path.LineTo(x, y);
+            }
+
+            canvas.DrawPath(path, paint);
+        }
+    }
+
+    /// <summary>字形颜色：深色，与白底形成高对比（三通道 ≤100，与干扰色亮度区间不重叠）</summary>
     private static SKColor RandomTextColor()
     {
-        var r = (byte)RandomNumberGenerator.GetInt32(20, 120);
-        var g = (byte)RandomNumberGenerator.GetInt32(20, 120);
-        var b = (byte)RandomNumberGenerator.GetInt32(20, 120);
+        var r = (byte)RandomNumberGenerator.GetInt32(10, 101);
+        var g = (byte)RandomNumberGenerator.GetInt32(10, 101);
+        var b = (byte)RandomNumberGenerator.GetInt32(10, 101);
         return new SKColor(r, g, b);
     }
 
-    /// <summary>干扰颜色：中灰，亮度高于字形，避免与笔画混为一团（三通道均 ≥140，与字形亮度区间不重叠）</summary>
+    /// <summary>干扰颜色：中灰，缩略后仍清晰可见，且明显浅于字形（三通道 ≥110）</summary>
     private static SKColor RandomNoiseColor()
     {
-        var r = (byte)RandomNumberGenerator.GetInt32(140, 190);
-        var g = (byte)RandomNumberGenerator.GetInt32(140, 190);
-        var b = (byte)RandomNumberGenerator.GetInt32(140, 190);
+        var r = (byte)RandomNumberGenerator.GetInt32(110, 166);
+        var g = (byte)RandomNumberGenerator.GetInt32(110, 166);
+        var b = (byte)RandomNumberGenerator.GetInt32(110, 166);
+        return new SKColor(r, g, b);
+    }
+
+    /// <summary>背景波纹颜色：浅灰，弱于干扰图形</summary>
+    private static SKColor RandomWaveColor()
+    {
+        var r = (byte)RandomNumberGenerator.GetInt32(196, 226);
+        var g = (byte)RandomNumberGenerator.GetInt32(196, 226);
+        var b = (byte)RandomNumberGenerator.GetInt32(196, 226);
         return new SKColor(r, g, b);
     }
 }

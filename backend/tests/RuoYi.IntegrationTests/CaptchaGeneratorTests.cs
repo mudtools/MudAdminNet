@@ -141,8 +141,8 @@ public sealed class CaptchaGeneratorTests
             for (var x = 0; x < bitmap.Width; x++)
             {
                 var color = bitmap.GetPixel(x, y);
-                // 字形取 20~120 深色，白底 765、中灰干扰 ≥420，用 400 作为区分阈值
-                if (color.Red + color.Green + color.Blue >= 400)
+                // 字形取 10~100 深色（和 ≤300），白底 765、中灰干扰 ≥330、背景波纹更浅，用 315 作为区分阈值
+                if (color.Red + color.Green + color.Blue >= 315)
                 {
                     continue;
                 }
