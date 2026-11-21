@@ -123,6 +123,8 @@ echo   运行方式：进入对应目录，Windows 执行 RuoYi.Api.exe 等可�
 echo             其他平台执行 dotnet RuoYi.Api.dll（框架依赖需先安装 .NET 10 运行时）。
 echo   首次启动：进入安装向导（http://localhost:5000/install），
 echo             安装令牌见 logs\api-*.log 或控制台输出。
+echo   依赖配置：api 与 jobworker 目录必须各含 appsettings.Shared.json（发布已自动复制，缺失则宿主启动失败）；
+echo             若只用安装向导配置连接，请把 api 目录的 appsettings.Install.json 同步到 jobworker 目录。
 echo   生产配置：在各宿主目录放置 appsettings.Production.json，或使用环境变量：
 echo     ASPNETCORE_ENVIRONMENT=Production
 echo     ASPNETCORE_URLS=http://0.0.0.0:5000

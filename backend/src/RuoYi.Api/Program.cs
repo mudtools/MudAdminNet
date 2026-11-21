@@ -136,12 +136,16 @@ builder.Services.AddRuoYiCaptcha(builder.Configuration);
 
 // —— 上传体积上限：Kestrel/FormOptions 默认 30MB，超限会变成 413 异常页而非业务错误。
 //    这里按 Oss:MaxFileSize 显式配置宿主上限（留 1MB 余量给 multipart 头部），
-//    超限的具体中文提示由上传用例（SysOssUploader）负责。——
+//    超限的具体中文提示由上传用例（SysOssUploader）负责。
+//    MaxFileSize<=0 表示不限制（与上传用例判定一致），此时保留宿主默认上限，不能退化成 1MB。——
 var ossLimit = (builder.Configuration.GetSection("Oss").Get<OssOptions>() ?? new OssOptions()).MaxFileSize;
-var multipartLimit = Math.Max(ossLimit, 0) + 1024 * 1024;
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = multipartLimit);
-builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
-    options.MultipartBodyLengthLimit = multipartLimit);
+if (ossLimit > 0)
+{
+    var multipartLimit = ossLimit + 1024 * 1024;
+    builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = multipartLimit);
+    builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+        options.MultipartBodyLengthLimit = multipartLimit);
+}
 
 // —— 可观测（docs §7.1）：Activity/Meter + ASP.NET Core/HTTP/Runtime 埋点；默认不导出，接入导出器即生效 ——
 builder.Services.AddRuoYiObservability(builder.Configuration, "ruoyi-api",

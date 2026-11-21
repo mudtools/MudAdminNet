@@ -6,7 +6,8 @@ namespace RuoYi.ArchTests;
 /// <summary>
 /// 配置消费门禁（docs/config-governance-remediation-plan.md §8.2）：
 /// 1) 业务代码禁止用字符串索引器裸读配置节（<c>configuration["Section:Key"]</c>），必须走 IOptions 绑定
-///    或 <c>GetSection(...).Get&lt;T&gt;()</c>；白名单只保留启动期守卫与安装探测这三处"必须看原始字符串"的位置。
+///    或 <c>GetSection(...).Get&lt;T&gt;()</c>；扫描范围 = src + modules + workers（模块代码同样是业务代码）；
+///    白名单只保留启动期守卫与安装探测这三处"必须看原始字符串"的位置。
 /// 2) 跨宿主公共节必须只存在于 <c>backend/appsettings.Shared.json</c>，禁止在宿主 appsettings.json 里再抄一份。
 /// </summary>
 public sealed class ConfigConsumptionArchitectureTests
@@ -50,29 +51,38 @@ public sealed class ConfigConsumptionArchitectureTests
     public void 业务代码不得裸读配置节()
     {
         var root = FindRepositoryRoot();
-        var sourceDirectory = Path.Combine(root, "backend", "src");
+        // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/（Aspire 编排）不属于配置治理范围
+        string[] sourceDirectories =
+        [
+            Path.Combine(root, "backend", "src"),
+            Path.Combine(root, "backend", "modules"),
+            Path.Combine(root, "backend", "workers")
+        ];
         var offenders = new List<string>();
 
-        foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*.cs", SearchOption.AllDirectories))
+        foreach (var sourceDirectory in sourceDirectories.Where(Directory.Exists))
         {
-            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*.cs", SearchOption.AllDirectories))
             {
-                continue;
-            }
-
-            var normalized = file.Replace('\\', '/');
-            if (RawReadWhitelist.Any(allowed => normalized.EndsWith(allowed, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            var lines = File.ReadAllLines(file);
-            for (var index = 0; index < lines.Length; index++)
-            {
-                if (RawReadPattern.IsMatch(lines[index]))
+                if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
                 {
-                    offenders.Add($"{Path.GetRelativePath(root, file).Replace('\\', '/')}:{index + 1} {lines[index].Trim()}");
+                    continue;
+                }
+
+                var normalized = file.Replace('\\', '/');
+                if (RawReadWhitelist.Any(allowed => normalized.EndsWith(allowed, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                var lines = File.ReadAllLines(file);
+                for (var index = 0; index < lines.Length; index++)
+                {
+                    if (RawReadPattern.IsMatch(lines[index]))
+                    {
+                        offenders.Add($"{Path.GetRelativePath(root, file).Replace('\\', '/')}:{index + 1} {lines[index].Trim()}");
+                    }
                 }
             }
         }

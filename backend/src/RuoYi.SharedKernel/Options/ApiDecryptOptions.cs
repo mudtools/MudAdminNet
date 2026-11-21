@@ -11,8 +11,9 @@ namespace RuoYi.SharedKernel.Options;
 /// </summary>
 public sealed class ApiDecryptOptions
 {
-    /// <summary>是否启用全局接口加解密（源 api-decrypt.enabled；禁用即整链跳过）</summary>
-    public bool Enabled { get; set; } = true;
+    /// <summary>是否启用全局接口加解密（源 api-decrypt.enabled；禁用即整链跳过）。
+    /// 默认关闭：启用需要成对的公私钥，缺失时由启动自检拒绝启动，避免"默认开启但无密钥"的运行期故障。</summary>
+    public bool Enabled { get; set; }
 
     /// <summary>AES 密钥头标识（源 headerFlag，默认 encrypt-key）</summary>
     public string HeaderFlag { get; set; } = "encrypt-key";

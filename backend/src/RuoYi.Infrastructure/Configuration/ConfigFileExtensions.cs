@@ -7,13 +7,13 @@ namespace RuoYi.Infrastructure.Configuration;
 /// <summary>
 /// 配置文件加载的单一入口（Api 与 JobWorker 共用，杜绝双宿主分叉）：
 /// <list type="bullet">
-/// <item><c>appsettings.Shared.json</c>：跨宿主公共节（Outbox/Mqtt/Observability），插入到配置源最底部，
+/// <item><c>appsettings.Shared.json</c>：跨宿主公共节（Outbox/Mqtt/Observability/Display），插入到配置源最底部，
 /// 宿主自身的 <c>appsettings.json</c> 仍可覆盖；缺失即启动失败（不允许静默退化）；</item>
 /// <item><c>appsettings.Install.json</c>：安装向导写入的连接串，追加在宿主配置之后、环境变量之前，
 /// 保证容器/编排托管的配置始终优先。</item>
 /// </list>
 /// 文件定位优先 <see cref="AppContext.BaseDirectory"/>（dotnet run 与发布产物一致），
-/// 其次内容根（容器挂载场景），最大回溯 3 层以兼容从仓库根启动的调试方式。
+/// 其次内容根（容器挂载场景）与当前目录，最大回溯 6 层以兼容从仓库根启动的调试方式。
 /// </summary>
 public static class ConfigFileExtensions
 {

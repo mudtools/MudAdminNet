@@ -138,6 +138,8 @@ public static class InfrastructureExtensions
 
         // 3.4) 工作流跨栈回调（docs §5.6/R16）：出站默认关闭；
         //      命名客户端挂标准弹性管道（重试/超时），幂等由稳定事件键保证
+        //      同节的工作流运行期开关（TimerEnabled）绑定到 WorkflowOptions，供模块经 IOptions 读取
+        services.Configure<WorkflowOptions>(configuration.GetSection(WorkflowOptions.SectionName));
         services.Configure<WorkflowCallbackOptions>(
             configuration.GetSection(WorkflowCallbackOptions.SectionName));
         services.AddHttpClient(WorkflowSidecarPublisher.HttpClientName, (sp, client) =>

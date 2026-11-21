@@ -20,7 +20,7 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 | M5 | 遗漏缺陷：`JwtOptions` 默认值用 `TokenConstants.SECRET`（26 字节） | **新增 P0-7**：HS256 要求 ≥32 字节，缺配置时签名阶段必抛 `IDX10720`；且它构成第三份"示例密钥"。已删除常量、默认值置空，并在启动期做长度校验（任何环境都拒绝） |
 | M6 | §B4 落点写成 `SysOssController.Upload` + `UpdateAvatar` 挂在 OSS 控制器 | `UpdateAvatar` 实际在 `SysUserController`，且该路径**把整个文件读进内存**（无上限）。修正：上限校验下沉到唯一收口点 `SysOssUploader`（两个 Handler + 头像共用一个判断），头像改走流式命令 |
 | M7 | §B7"只覆盖 FreeSql、Redis 两节" | 整节覆盖仍会抹掉同节下的运维调优键（如 `Redis:MonitorScanMaxKeys`）。改为**递归合并**（同名键以安装值为准，兄弟键保留） |
-| M8 | 未覆盖前端 | 前端 4 个 `.env` 内置 1024 位 RSA 私钥且 `VITE_GLOB_ENABLE_ENCRYPT=true`，与"后端默认关闭"直接冲突。同批次关闭开关并清空内置密钥 |
+| M8 | 未覆盖前端 | 前端 4 个 `.env` 内置 1024 位 RSA 私钥且 `VITE_GLOB_ENABLE_ENCRYPT=true`，与"后端默认关闭"直接冲突。**处置**：生产/测试/分析环境关闭开关并清空密钥；**Development 保留可用密钥对**（前端 `.env.development` 两把 + 后端 `appsettings.Development.json` 的 `ApiDecrypt` 配对），否则本地无法联调加解密（密钥为空时前端 `RsaEncryption` 构造即抛错，所有请求连带失败） |
 | M9 | §7/§9 保留大量"过渡/兼容/双读"选项（D4 单键需迁移期双读、D5 兼容方言差异、§9.1 五步上线顺序） | 项目未发布：**全部过渡方案作废**，一步到位；Runbook 由"五步分批"收敛为"一批次发布 + 冷启动验证" |
 
 > **结论**：v1.0 的诊断可信，方案需按上表修正后才可执行。以下章节均为 v2.0 修订后的**实际落地状态**。
@@ -188,13 +188,13 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 | CGF-C2 MQTT 默认订阅清理 | 默认只保留 `/sys/+/+/thing/sub/register`，测试主题移出默认可执行文件 |
 | CGF-C3 绑定去重 | `JwtOptions`/`EncryptionOptions`/`RedisOptions` 各 1 处绑定；Redis 连接工厂从 `IOptions` 取值 |
 | CGF-C4 惰性键分级标注 | `Sms`/`Ai`/`Workflow:Callback`/`Encryption`/`ApiDecrypt`/`Mqtt`/`Scheduling:Broadcast` 均加节级"仅在 X:Enabled=true 时生效"注释 |
-| CGF-C5（新增）前后端加密对齐 | 4 个 `.env*`：`VITE_GLOB_ENABLE_ENCRYPT=false` + 清空 RSA 公私钥，并注明"启用需 2048 位密钥对 + 后端同批次打开" |
+| CGF-C5（新增）前后端加密对齐 | `.env.development` 保留 `ENABLE_ENCRYPT=true` 与开发密钥对（配合后端 `appsettings.Development.json` 的 `ApiDecrypt` 启用，本地可联调请求加密/响应解密）；`.env.production` / `.env.test` / `.env.analyze` 置 `false` 并清空密钥；基线 `appsettings.json` 不含密钥且 `Enabled=false` |
 
 ### 阶段 D：新增门禁
 
 `tests/RuoYi.ArchTests/ConfigConsumptionArchitectureTests.cs`
 
-1. **禁止裸读配置节**：扫描 `backend/src/**/*.cs` 的 `configuration["Section:Key"]`；白名单仅 3 处（`SecretGovernance.cs`、`ConfigConsistencyValidator.cs`、`InstallService.Probes.cs`——它们必须看部署原文）。
+1. **禁止裸读配置节**：扫描 `backend/src/**/*.cs`、`backend/modules/**/*.cs`、`backend/workers/**/*.cs` 的 `configuration["Section:Key"]`；白名单仅 3 处（`SecretGovernance.cs`、`ConfigConsistencyValidator.cs`、`InstallService.Probes.cs`——它们必须看部署原文）。
 2. **公共节不得回流宿主**：`Outbox`/`Display` 整节只允许出现在共享文件；`Observability` 在宿主只允许 `ServiceName`，`Mqtt` 只允许 `ClientId`/`Subscriptions`。
 3. **判据自证**（金丝雀）：判据必须命中 3 个正样本、放过 2 个负样本（`GetSection(...).Get<T>()` 与 `GetValue<T>(...)`）。
 
@@ -233,7 +233,7 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 | 编号 | 变更 | 裁决 | 理由 |
 | --- | --- | --- | --- |
 | D1 | refresh token 有效期 | **60 天**（`5184000`），显式写在 `Auth` | 保持原实际行为，仅消除"配置里写 30 天"的误导 |
-| D2 | `ApiDecrypt:Enabled` | **默认 false**，前后端同批次关闭并清空示例密钥 | 仓库不应携带可用 RSA 私钥；启用需 2048 位密钥对同批切换 |
+| D2 | `ApiDecrypt:Enabled` | **基线默认 false 且不含任何密钥**；`appsettings.Development.json` 启用并携带开发专用 1024 位密钥对，与 `frontend/admin/.env.development` 配对；生产由 `ApiDecrypt__PrivateKey/PublicKey` 注入 2048 位密钥对 | 开发必须能联调加解密（前后端密钥必须成对，缺一即整链失效）；生产不得携带仓库密钥（`SecretGovernance` 的 1024 位判定兜底） |
 | D3 | `sys.oss.previewListResource` | **实现**，默认 `true`（=返回全部，行为不变） | 消死键且不改变现网可见性；需要收紧时管理端直接关 |
 | D4 | 时区归一 | **单键** `Display:TimeZone`（不做回落链） | 未发布无需双读过渡；单一来源即最优 |
 | D5 | Development 免装库 | **不实现**，改为注释如实说明 | Redis 是登录硬依赖，纯 SQLite 无法"开箱可用"，实现即制造新的不一致 |
@@ -245,7 +245,7 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 
 ## 7. 关键实现约束（改这块代码前必读）
 
-1. **配置读取形态**：业务代码只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或 `GetSection(...).Get<T>()` 的一次性启动决策；`configuration["Section:Key"]` 仅限 §4 阶段 D 白名单 3 文件。
+1. **配置读取形态**：业务代码只允许 `services.Configure<T>(configuration.GetSection(...))` + 注入 `IOptions<T>`，或 `GetSection(...).Get<T>()` 的一次性启动决策；`configuration["Section:Key"]` 仅限 §4 阶段 D 白名单 3 文件（扫描范围 = `src` + `modules` + `workers`）。
 2. **新增配置节必须同时新增 Options 类**，否则门禁会把它算作裸读（`Web`/`Seeds` 已按此补齐）。
 3. **跨宿主公共键只能进 `appsettings.Shared.json`**；宿主文件只放差异键，新增差异键须登记到 `ConfigConsumptionArchitectureTests.HostSpecificKeys`。
 4. **共享文件必须随输出目录发布**：新增宿主时记得加 `Content Include="..\..\appsettings.Shared.json" Link=... CopyToOutputDirectory="PreserveNewest"`，缺失即启动失败（有意为之）。
@@ -259,7 +259,7 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 
 | 用例 | 项目 | 覆盖 | 结果 |
 | --- | --- | --- | --- |
-| `SecretGovernanceTests`（重写，12 例：Development 放行 / 示例密钥逐项拒绝 / 强密钥放行 / 缺密钥任何环境拒绝 / <32 字节拒绝 / 字段加密未启用不误伤 / 启用即拒绝 / ApiDecrypt 关闭不误伤 / 启用缺公钥拒绝 / 执行端不强制 Jwt / 开发密钥长度自证） | UnitTests | CGF-A1 | ✅ |
+| `SecretGovernanceTests`（重写，13 例：Development 放行 / 示例密钥逐项拒绝 / 强密钥放行 / 缺密钥任何环境拒绝 / <32 字节拒绝 / 字段加密未启用不误伤 / 启用即拒绝 / ApiDecrypt 关闭不误伤 / 启用缺公钥拒绝 / 启用缺私钥任何环境拒绝 / 执行端不强制 Jwt / 开发密钥长度自证） | UnitTests | CGF-A1 | ✅ |
 | `ConfigConsistencyValidatorTests`（12 例，含金丝雀"错误级配置必须拦住启动"） | UnitTests | CGF-A3 | ✅ |
 | `InstallConfigWriterTests`（5 例：全新生成 / 手工键保留（含同节内兄弟键）/ 大小写覆盖 / 非法 JSON 拒绝 / 空文件） | UnitTests | CGF-B7 | ✅ |
 | `ConfigFileExtensionsTests`（4 例：缺失返回 null / 存在返回绝对路径 / 必需文件抛带提示异常 / 约定文件名） | UnitTests | CGF-A4 | ✅ |
@@ -276,7 +276,7 @@ appsettings.Shared.json（最低） → appsettings.json → appsettings.{Env}.j
 | `dotnet build RuoYi.Net.slnx` | 0 错误（既有 warning 保留，未扩大 diff） |
 | `RuoYi.ArchTests` | **47/47** |
 | `RuoYi.ContractTests` | **39/39**（含 WebApplicationFactory 真实组合根启动 = 新配置加载链路可启动） |
-| `RuoYi.UnitTests` | **683/683** |
+| `RuoYi.UnitTests` | **684/684** |
 | `RuoYi.Modules.Demo.Tests` | **22/22** |
 | `RuoYi.Modules.Workflow.Tests` | **306/306** |
 | `RuoYi.IntegrationTests`（离线子集，含 `JobWorkerDiSmokeTests`/`CaptchaGeneratorTests`） | **199/199** |
@@ -349,20 +349,21 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 | `Jwt:Issuer` / `Jwt:Audience` | 否 | `ruoyi` | 恒生效 | 是 |
 | `Auth:AccessTokenExpiresSeconds` | 否 | `2592000`（30 天） | 恒生效（令牌时长唯一来源） | 是 |
 | `Auth:RefreshTokenExpiresSeconds` | 否 | `5184000`（60 天） | 必须 ≥ access，否则拒绝启动 | 是 |
-| `Auth:CaptchaEnabled` | 否 | `false` | 恒生效（验证码唯一开关） | 是 |
+| `Auth:CaptchaEnabled` | 否 | `true` | 恒生效（验证码唯一开关） | 是 |
 | `Auth:DefaultClientId` | 否 | 内置 GUID | 仅安装期种子 + 请求缺 clientid 兜底 | 是 |
 | `Captcha:Type/NumberLength/CharLength` | 否 | `math/2/4` | `Auth:CaptchaEnabled=true` | 是 |
 | `Cors:AllowAnyOrigin` / `AllowCredentials` / `AllowedOrigins` | 否 | `false/false/[]` | `Cors:Enabled=true`；`AllowAnyOrigin=true` 时 `AllowedOrigins` 失效 | 是 |
 | `Web:HttpsRedirection` / `Web:KnownProxies` | 否 | `false` / `[]` | 恒生效；`KnownProxies` 空则忽略 XFF | 是 |
 | `Security:AllowInsecureSecrets` | — | **已删除** | 不再存在 | — |
 | `Encryption:Enabled` + `Password`/`PrivateKey` | 条件必填 | `false` | 启用 AES/SM4 需 Password；RSA/SM2 需密钥对 | 是 |
-| `ApiDecrypt:Enabled` + `PrivateKey`/`PublicKey` | 条件必填 | `false` | 启用后须 2048 位密钥对且前端同批切换 | 是 |
+| `ApiDecrypt:Enabled` + `PrivateKey`/`PublicKey` | 条件必填 | 基线 `false`/无密钥；`Development.json` 为 `true` + 1024 位开发密钥对 | 启用即要求成对的公私钥（结构性校验任何环境生效）；非 Development 下 1024 位私钥被判违规，生产须注入 2048 位 | 是 |
 | `ApiDecrypt:HeaderFlag` | 否 | `encrypt-key` | 启用时生效；与前端硬契约，禁止修改 | 是 |
 | `Display:TimeZone` | 否 | `Asia/Shanghai` | 恒生效（Excel/导出文件名/Cron/工作流定时共用） | 是 |
 | `Scheduling:UseAdoStore` / `AdoProvider` / `ConnectionString` | 条件必填 | `false` / `mysql` / 空 | `UseAdoStore=true` 时连接串必填，否则拒绝启动 | 是 |
 | `Scheduling:ManageOnly` | 否 | Api `true` / Worker `false` | 恒生效（宿主差异项） | 是 |
 | `Scheduling:Broadcast:Transport` | 否 | `InProcess` | `RabbitMQ` 时其余 Broadcast 键生效，`HostName` 必填 | 是 |
 | `Scheduling:Broadcast:HostName/Port/…` | 条件必填 | `127.0.0.1/5672/…` | 仅 `Transport=RabbitMQ` | 是 |
+| `Workflow:TimerEnabled` | 否 | `true` | 恒生效（运维页"定时扫描已关闭"提示；实际扫描由 JobWorker 调度决定） | 是 |
 | `Message:Enabled` | 否 | `true` | false 时 SSE 端点返回"未启用"；true 需 `Redis:Configuration` | 是 |
 | `Message:HeartbeatIntervalSeconds/MaxConnectionsPerUser/…` | 否 | `60/10/…` | `Message:Enabled=true` | 是 |
 | `Outbox:*`（14 键） | 否 | 见共享文件 | 恒生效（`RelayEnabled=false` 关闭中继） | 是 |
@@ -408,11 +409,12 @@ dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~DiSmokeTes
 - [x] MQTT 默认不含测试主题
 - [x] `JwtOptions`/`EncryptionOptions`/`RedisOptions` 各 1 处绑定
 - [x] 惰性节全部有节级生效条件注释
-- [x] 前后端加密开关对齐（默认关闭 + 清空示例密钥）
+- [x] 前后端加密开关对齐：开发环境可用（前端 `ENABLE_ENCRYPT=true` + 1024 位密钥对 ↔ 后端 `Development.json` 的 `ApiDecrypt` 成对启用），生产/测试/分析环境关闭且不含密钥
 - [x] 配置速查表随文档交付（§11）
 
 门禁
 
-- [x] 后端六套门禁全绿（Arch/Domain 由 UnitTests 覆盖/Contract/Unit/Demo/Workflow/离线 Integration）
+- [x] 后端六套门禁全绿（Arch 47 / Contract 39 / Unit 684 / Demo 22 / Workflow 306 / 离线 Integration 199）
 - [x] 新增用例全部通过，`ArchTests` 新门禁为绿且带自证
-- [ ] 前端 `pnpm lint` / `pnpm typecheck` / `pnpm test:unit`（本次仅改 `.env*`，未改 TS 代码；提交前建议补跑一次）
+- [x] 前端 `pnpm typecheck` 通过、`pnpm test:unit` 通过（354/354）
+- [ ] 前端 `pnpm lint` 仍有 35 个存量错误（29 个文件的 Prettier 格式、25 处非空断言、若干导入排序与 stylelint 属性顺序），均属本次配置治理之外的既有代码，未在本次改动中扩大 diff；需单独安排一次格式化与规则修复批次

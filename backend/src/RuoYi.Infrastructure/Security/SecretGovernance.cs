@@ -37,25 +37,33 @@ public static class SecretGovernance
     public static IReadOnlyList<string> FindStructuralViolations(IConfiguration configuration, bool requireJwt)
     {
         var violations = new List<string>();
-        if (!requireJwt)
+
+        // 执行端（JobWorker）不签发令牌，只跳过 JWT 结构校验；接口加解密结构校验仍按开关生效
+        if (requireJwt)
         {
-            return violations;
+            var jwtKey = configuration["Jwt:IssuerSigningKey"];
+            if (string.IsNullOrWhiteSpace(jwtKey))
+            {
+                violations.Add("Jwt:IssuerSigningKey 未配置（必须由环境变量 Jwt__IssuerSigningKey 或 user-secrets 提供）");
+            }
+            else if (Encoding.UTF8.GetByteCount(jwtKey) < MinimumJwtKeyBytes)
+            {
+                violations.Add(
+                    $"Jwt:IssuerSigningKey 长度不足（HS256 至少需要 {MinimumJwtKeyBytes} 字节，当前 {Encoding.UTF8.GetByteCount(jwtKey)} 字节）");
+            }
         }
 
-        var jwtKey = configuration["Jwt:IssuerSigningKey"];
-        if (string.IsNullOrWhiteSpace(jwtKey))
+        if (configuration.GetValue("ApiDecrypt:Enabled", false))
         {
-            violations.Add("Jwt:IssuerSigningKey 未配置（必须由环境变量 Jwt__IssuerSigningKey 或 user-secrets 提供）");
-        }
-        else if (Encoding.UTF8.GetByteCount(jwtKey) < MinimumJwtKeyBytes)
-        {
-            violations.Add(
-                $"Jwt:IssuerSigningKey 长度不足（HS256 至少需要 {MinimumJwtKeyBytes} 字节，当前 {Encoding.UTF8.GetByteCount(jwtKey)} 字节）");
-        }
+            if (string.IsNullOrWhiteSpace(configuration["ApiDecrypt:PublicKey"]))
+            {
+                violations.Add("ApiDecrypt:PublicKey 未配置（已启用接口加解密，响应加密需要公钥）");
+            }
 
-        if (configuration.GetValue("ApiDecrypt:Enabled", false) && string.IsNullOrWhiteSpace(configuration["ApiDecrypt:PublicKey"]))
-        {
-            violations.Add("ApiDecrypt:PublicKey 未配置（已启用接口加解密，响应加密需要公钥）");
+            if (string.IsNullOrWhiteSpace(configuration["ApiDecrypt:PrivateKey"]))
+            {
+                violations.Add("ApiDecrypt:PrivateKey 未配置（已启用接口加解密，请求解密需要私钥）");
+            }
         }
 
         return violations;
@@ -102,12 +110,9 @@ public static class SecretGovernance
 
         if (configuration.GetValue("ApiDecrypt:Enabled", false))
         {
+            // 私钥缺失属结构性违规（已在 FindStructuralViolations 拦截），此处只判定"示例密钥上生产"
             var privateKey = configuration["ApiDecrypt:PrivateKey"];
-            if (string.IsNullOrWhiteSpace(privateKey))
-            {
-                violations.Add("ApiDecrypt:PrivateKey 未配置（已启用接口加解密）");
-            }
-            else if (privateKey.Length < MinimumRsaPrivateKeyLength)
+            if (!string.IsNullOrWhiteSpace(privateKey) && privateKey.Length < MinimumRsaPrivateKeyLength)
             {
                 violations.Add("ApiDecrypt:PrivateKey 疑似开发用 1024 位示例密钥（生产要求 2048 位及以上）");
             }

@@ -148,6 +148,21 @@ public sealed class SecretGovernanceTests
     }
 
     [Fact]
+    public void 接口加解密启用但私钥缺失应在任何环境拒绝()
+    {
+        // 私钥缺失属结构性违规：Development 也必须拒绝，否则请求解密会在首个加密请求时才炸
+        var configuration = Config(
+            ("Jwt:IssuerSigningKey", new string('k', 64)),
+            ("ApiDecrypt:Enabled", "true"),
+            ("ApiDecrypt:PublicKey", new string('B', 400)));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => SecretGovernance.ValidateOrThrow(
+            "Development", configuration, requireJwt: true));
+
+        Assert.Contains("ApiDecrypt:PrivateKey 未配置", exception.Message);
+    }
+
+    [Fact]
     public void 执行端不强制Jwt密钥()
     {
         var configuration = Config(
