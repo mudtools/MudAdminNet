@@ -16,7 +16,6 @@ import { createAlova } from 'alova';
 import VueHook from 'alova/vue';
 import axios from 'axios';
 import { isEmpty, isNull, merge } from 'lodash-es';
-import { stringify } from 'qs';
 
 import {
   AesEncryption,
@@ -29,6 +28,7 @@ import { checkStatus } from './checkStatus';
 import { BusinessException } from './exception';
 import { ContentTypeEnum, handleUnauthorizedLogout } from './helper';
 import { showAntdMessage } from './popup';
+import { serializeQueryParams } from './query';
 
 const { apiURL, clientId, enableEncrypt, rsaPublicKey, rsaPrivateKey } =
   useAppConfig(import.meta.env, import.meta.env.PROD);
@@ -118,8 +118,7 @@ const alovaInstance = createAlova({
        * 1. 格式化参数 微服务在传递区间时间选择(后端的params Map类型参数)需要格式化key 否则接收不到
        * 2. 数组参数需要格式化 后端才能正常接收 会变成arr=1&arr=2&arr=3的格式来接收
        */
-      config.paramsSerializer = (params) =>
-        stringify(params, { arrayFormat: 'repeat' });
+      config.paramsSerializer = serializeQueryParams;
     }
 
     const { encrypt } = config;

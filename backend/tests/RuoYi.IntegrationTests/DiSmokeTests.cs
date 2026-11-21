@@ -77,6 +77,10 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Persistence.IUnitOfWork>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Security.IPasswordVerifier>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Context.IClientInfo>());
+        // Excel 三段能力：导出（Scoped，依赖字典）/导入（Singleton）/文件名（展示时区）
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelExporter>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelImporter>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelExportNaming>());
     }
 
     /// <summary>

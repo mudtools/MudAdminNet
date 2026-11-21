@@ -20,7 +20,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("通知公告")]
 [Route("system/notice")]
 [Authorize]
-public sealed class SysNoticeController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysNoticeController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询公告列表（GET /system/notice/list）</summary>
     [HttpGet("list")]
@@ -38,7 +38,8 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
         var rows = await mediator.Send(new GetSysNoticeExportQuery(notice.NoticeTitle, notice.NoticeType,
             notice.Status, null), ct);
         var content = await excelExporter.ExportAsync(rows, "通知公告", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("通知公告"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("通知公告"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>公告详情（GET /system/notice/{noticeId}）</summary>

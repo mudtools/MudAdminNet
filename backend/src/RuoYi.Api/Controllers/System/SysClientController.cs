@@ -20,7 +20,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("客户端管理")]
 [Route("system/client")]
 [Authorize]
-public sealed class SysClientController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysClientController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询客户端列表（GET /system/client/list）</summary>
     [HttpGet("list")]
@@ -38,7 +38,8 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
         var rows = await mediator.Send(new GetSysClientExportQuery(client.ClientId, client.ClientKey,
             client.DeviceType, client.Status), ct);
         var content = await excelExporter.ExportAsync(rows, "客户端管理", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("客户端管理"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("客户端管理"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>客户端详情（GET /system/client/{id}）</summary>

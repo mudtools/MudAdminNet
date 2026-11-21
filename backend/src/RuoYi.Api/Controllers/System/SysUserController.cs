@@ -2,6 +2,7 @@ using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Dtos;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
@@ -13,6 +14,7 @@ using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
+using RuoYi.SharedKernel.Options;
 using RuoYi.SharedKernel.Utils;
 
 using RuoYi.Api.Helpers;
@@ -28,7 +30,11 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("用户管理")]
 [Route("system/user")]
 [Authorize]
-public sealed class SysUserController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysUserController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IExcelExportNaming exportNaming,
+    IOptions<ExcelOptions> excelOptions) : ControllerBase
 {
     /// <summary>分页查询用户列表（GET /system/user/list）</summary>
     [HttpGet("list")]
@@ -55,7 +61,8 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
             user.PhoneNumber, user.ExcludeUserIds, user.DeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime));
         var rows = await mediator.Send(new GetSysUserExportQuery(filter), ct);
         var content = await excelExporter.ExportAsync(rows, "用户数据", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("用户数据"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("用户数据"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>导入用户（POST /system/user/importData；updateSupport 决定同名账号是否更新）</summary>
@@ -69,6 +76,13 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
         if (file is null || file.Length == 0)
         {
             throw new ServiceException("请选择要导入的文件");
+        }
+
+        // 体积闸门第一层：必须在拷贝进内存之前判断，否则内存早已被撑开（importers 内还有第二层）
+        var limits = excelOptions.Value;
+        if (file.Length > limits.MaxImportBytes)
+        {
+            throw new ServiceException($"导入文件不能超过 {limits.MaxImportBytesText}");
         }
 
         using var buffer = new MemoryStream();
@@ -89,7 +103,8 @@ public sealed class SysUserController(IMediator mediator, IExcelExporter excelEx
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
     {
         var content = await excelExporter.ExportAsync(Array.Empty<SysUserImportVo>(), "用户数据", ct);
-        return Excel.ExcelFileResults.Xlsx(content, "用户数据模板");
+        var file = new ExcelFile(content, "用户数据模板");
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>当前登录用户信息 + 角色 + 权限（GET /system/user/getInfo）</summary>
