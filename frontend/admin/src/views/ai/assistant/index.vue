@@ -12,8 +12,9 @@ import {
 
 import { getAiConfig } from '@/api/ai/chat';
 import { Page } from '@/components';
-import { useAiChat } from '@/hooks';
 import { Alert, Button, Empty, Spin, Tag, TextArea } from 'antdv-next';
+
+import { useAiChat } from './hooks/use-ai-chat';
 
 import '@antdv-next/x-markdown/themes/index.css';
 import '@antdv-next/x-markdown/themes/light.css';
@@ -29,6 +30,8 @@ const configLoading = ref(true);
 const configError = ref('');
 const draft = ref('');
 const scrollRef = ref<HTMLElement>();
+/** 用户上滚后暂停自动跟随，回到底部附近再恢复（docs v2.0 §4.3） */
+const autoFollow = ref(true);
 
 const { messages, streaming, sessionId, error, send, stop, clear, regenerate } =
   useAiChat();
@@ -61,14 +64,32 @@ async function scrollToBottom() {
   }
 }
 
+/** 距底部 40px 内视为"跟随中"，用户上滚即暂停自动跟随 */
+function handleScroll() {
+  const el = scrollRef.value;
+  if (!el) {
+    return;
+  }
+  autoFollow.value = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+}
+
 async function handleSend() {
   const text = draft.value;
   if (!text.trim() || streaming.value) {
     return;
   }
   draft.value = '';
+  autoFollow.value = true;
   await scrollToBottom();
-  void send(text).then(scrollToBottom);
+  const delivered = await send(text);
+  if (!delivered) {
+    // 限流 / AI 未启用：首字都没产出，把输入还原，避免用户重打
+    draft.value = text;
+    return;
+  }
+  if (autoFollow.value) {
+    void scrollToBottom();
+  }
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -81,15 +102,16 @@ function handleKeydown(event: KeyboardEvent) {
 
 async function handleClear() {
   await clear();
+  autoFollow.value = true;
 }
 
 onMounted(loadConfig);
 
-// 流式输出期间跟随到底部（用户上滚后由浏览器自然保持位置，不做强制）
+// 流式输出期间跟随到底部（用户上滚后暂停，回到底部附近自动恢复）
 watch(
   () => [messages.value.length, messages.value.at(-1)?.content],
   () => {
-    if (streaming.value) {
+    if (streaming.value && autoFollow.value) {
       void scrollToBottom();
     }
   },
@@ -150,6 +172,7 @@ watch(
           <div
             ref="scrollRef"
             class="bg-card min-h-0 flex-1 overflow-y-auto rounded-lg p-4"
+            @scroll.passive="handleScroll"
           >
             <div v-if="messages.length === 0" class="py-16">
               <Empty description="开始一段对话吧">

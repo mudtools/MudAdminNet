@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 状态 | v2.0 已评审（四视角验证完成，按本文实施） |
+| 状态 | v2.1 已实施并复核（v2.0 四视角评审 → 一期交付 → §十 复核修订） |
 | 适用版本 | .NET 10 迁移后的 `RuoYi.Net.slnx` 主栈 |
 | 涉及端 | 后端 `RuoYi.Api` / `RuoYi.JobWorker` / `RuoYi.Infrastructure`，前端 `frontend/admin` |
 | 关联文档 | `dotnet10-migration-plan.md` §5.7/§5.8、`dotnet10-milestone-plan.md` M4/M6、`module-seed-refactor-plan.md`、`ai-maf-integration.md`、`config-manifest.md` |
@@ -134,7 +134,7 @@ AI 助手（一级）    ← 原生对话页（Ai:Enabled=false 时为引导态�
 
 - 「调度中心」：`Path=scheduler`、`Component=monitor/scheduler/index`、`Perms=monitor:job:list`，复用原 `SchedulerMenu=1761400000000018000`。
 - 「调度日志」菜单（`1761400000000018010`）下线，其按钮 `1761400000000018011/12` 改挂到「调度中心」下（权限码不变）。
-- 「AI 助手」：一级菜单，ID `1761400000000000004`，`Path=ai`、`Component=ai/assistant/index`、`Perms=ai:chat:use`、`Icon=lucide:bot`。
+- 「AI 助手」：一级菜单，ID `1761400000000000004`、`Path=assistant`（前端地址 `/assistant`，避免与后端 `/ai` API 前缀混淆）、`Component=ai/assistant/index`、`Perms=ai:chat:use`、`Icon=lucide:bot`。
 - 下线：`monitor/snailjob`、`monitor/snailai`、`ai/chat` 三处页面、`api/agent`、`SvgSnailJobIcon`，以及菜单 `1761400000000000120/121`。
 
 ### 4.2 调度中心 PRD
@@ -176,7 +176,7 @@ AI 助手（一级）    ← 原生对话页（Ai:Enabled=false 时为引导态�
 | 实例 ID | `Scheduling:InstanceId` |
 | 角色 | 管理端（Api）/ 执行端（Worker） |
 | 心跳时间 | 心跳键内记录的最后续约时刻 |
-| 状态 | 在线 / 已失联（心跳键过期但仍在集合中） |
+| 状态 | 在线 / 已失联（心跳时刻超出租约 `Scheduling:InstanceLeaseSeconds`，记录保留 7 天供排障） |
 | 本机 | 与当前宿主 `InstanceId` 相同则标记 |
 
 - 空态：`Scheduling:InstanceRegistry=Single` 时提示"当前未启用 Redis 实例注册表，仅显示本机"。
@@ -265,6 +265,9 @@ AI 助手（一级）    ← 原生对话页（Ai:Enabled=false 时为引导态�
 - `AddRuoYiScheduling`：`InstanceRegistry=Redis` 时**两宿主都**使用 Redis 注册表并启用心跳（角色：`ManageOnly` → `api`，否则 `worker`）。原因：只让 Worker 注册时，Api 的管理页永远看不到自己、也无法判断 Worker 存活。
 - `Single` 模式：返回本机一条，`Role` 取当前宿主。
 - 存储格式变更（心跳值由时间戳改为 JSON）无需兼容（项目未发布）。
+- **在线判定与记录保留分离**：在线 = `now - heartbeatAt <= InstanceLeaseSeconds`（不再用键 TTL 表达离线），
+  心跳键本身保留 7 天，因此"停服 90s"后仍能在实例页看到「已失联 + 角色 + 最后心跳」；
+  只有心跳键彻底消失的僵尸成员才在读取时惰性剔除（避免集合无限膨胀）。分片/概览只取在线成员。
 
 **D4｜AI 端点一次性迁移 + 会话按用户隔离（原 D3/D4 修订）**
 
@@ -415,7 +418,7 @@ public sealed record JobUpcomingVo(string JobName, string JobGroup, DateTimeOffs
 | API | `api/monitor/job/index.ts` 增 `jobOverview/jobInstances/pauseJob(name)/resumeJob(name)`；`joblog` 查询参数补 `jobGroup/executorName` |
 | AI API | 新增 `api/ai/chat/index.ts`（`getAiConfig/chatStream/deleteSession`），删除 `api/agent` |
 | 流式 | 新增 `utils/sse/post-stream.ts`：`fetch(POST, {Authorization, Content-Type, signal})` + `ReadableStream` + `parseSseFrames`；**不重连**、不重放 body；非 `text/event-stream` 时按 `R` 错误体解析 `msg`（覆盖限流/未启用） |
-| 状态 | `hooks/use-ai-chat.ts`：`messages/streaming/sessionId/error/send()/stop()/clear()/regenerate()`（页面级状态，不进 store） |
+| 状态 | `views/ai/assistant/hooks/use-ai-chat.ts`：`messages/streaming/sessionId/error/send()/stop()/clear()/regenerate()`（页面级状态，不进 store；**不进 `@/hooks` 桶**——桶导出会与 `utils/http` 形成循环依赖） |
 | 权限 | 按钮 `v-access:code`；页面由后端菜单驱动 |
 | 三态 | `Page` + 骨架/Empty + `message.error`；Tab 惰性渲染（`destroy-on-hidden`）避免四表格同时请求 |
 
@@ -478,12 +481,11 @@ public sealed record JobUpcomingVo(string JobName, string JobGroup, DateTimeOffs
 
 | 层级 | 用例 |
 | --- | --- |
-| UnitTests | 概览聚合（成功率/平均耗时/Top N，SQLite 临时库）；`ConfigConsistencyValidator` 的 AI 缺 Key Warning；`AiSessionKeys` 用户隔离键 |
-| UnitTests（既有扩展） | `JobLogQueryTests` 增加 `jobGroup/executorName` 过滤用例 |
-| IntegrationTests（离线子集） | `JobController` 新端点权限/结构（沿用 `ApiHostFactory`）；`AiChatController` 权限收紧（匿名取 401 业务码） |
-| ContractTests | `RUOYI_CONTRACT_UPDATE=1` 重生成 OpenAPI + 权限基线，断言 `/ai/*` 存在、`/snail-ai/*` 不存在 |
+| UnitTests | 概览聚合（成功率/平均耗时/Top N，SQLite 临时库）；`ConfigConsistencyValidator` 的 AI 缺 Key Warning；`AiSessionKeys` 用户隔离键（表驱动合法性、非法标识拒绝续聊、删除只命中本人命名空间） |
+| UnitTests（既有扩展） | `JobLogQueryTests` 增加 `jobGroup/executorName` 过滤用例；`InstanceRegistryTests` 覆盖"超出租约不参与分片但保留已失联明细""无心跳僵尸成员惰性剔除" |
+| ContractTests（离线，`ApiHostFactory`） | `SchedulerAiEndpointTests`：新端点存在于 OpenAPI、匿名访问返回 HTTP 200 + 业务码 401、旧 `/snail-ai/*` 已从路由面移除；`RUOYI_CONTRACT_UPDATE=1` 重生成 OpenAPI + 权限基线 |
 | ArchTests | 分层/配置清单/控制器返回 `R<T>`/匿名端点无权限特性 |
-| 前端 | `pnpm lint` + `typecheck` + `test:unit`；`post-stream` 单测（多帧/半帧/非事件流错误体/abort） |
+| 前端 | `pnpm lint` + `typecheck` + `test:unit`；`post-stream` 单测（多帧/半帧/非事件流错误体带业务码 401/abort） |
 
 > 备注：调度器写操作与 AdoStore 行为依赖真实 DB，放手工冒烟；不为它引入 Docker 依赖的离线用例。
 
@@ -524,12 +526,36 @@ public sealed record JobUpcomingVo(string JobName, string JobGroup, DateTimeOffs
 
 ---
 
+## 十、验收复核记录（2026-11-21）
+
+对 §六 已勾选条目做代码级复核，全部落地；复核同时发现并修复下列缺陷（均已补测试）：
+
+| # | 问题 | 影响 | 修复 |
+| --- | --- | --- | --- |
+| 1 | `RedisInstanceRegistry.GetActiveInstancesAsync` 在读取时把心跳过期的成员从集合删除 | 分片任务一旦跑过，实例页就看不到「已失联」记录，只剩"少了一台"（§7.2 冒烟 5 失效） | 在线判定改为"心跳时刻超出租约"，心跳键保留 7 天；只有心跳键彻底消失的僵尸成员才剔除 |
+| 2 | `job-log-panel` 的 `jobName` 带入用 `immediate` + 默认 `pre` | Tab 初次渲染时子组件未挂载，`setJobName`/`commitProxy` 静默失效 → 「任务/失败 Top5 → 执行历史」丢筛选 | watcher 改 `flush: 'post'` |
+| 3 | `hooks/index.ts` 导出 `useAiChat`，形成 `hooks → use-ai-chat → api/ai/chat → utils/http → hooks` 循环依赖 | `pnpm test:unit` 直接报 `useAppConfig is not a function`（潜在运行期 TDZ） | hook 下沉到 `views/ai/assistant/hooks/`，页面直接引入，不再进全局桶 |
+| 4 | 前端流式对话把全量历史 + `sessionId` 一起回传 | 服务端会话快照已含历史，模型会看到两份同样的对话 | 有 `sessionId` 时只发本轮用户消息 |
+| 5 | 流式通道未接入全局 401 | 登录过期时只在气泡里提示，不触发登出跳转（§4.3 错误表） | `postSseStream` 抛带业务码的 `SseStreamError`，hook 命中 401 交回 `handleUnauthorizedLogout` |
+| 6 | 单任务"暂停/恢复"共用一个 `monitor:job:pause` 权限码 | 只有 `monitor:job:resume` 的角色看不到入口 | 拆成两个按钮，各挂对应权限码 |
+| 7 | AI 会话标识写入侧不校验（删除侧才校验） | 可构造超长/带 `:` 的 `sessionId` | 抽出 `AiSessionKeys.IsValid`，读写两侧同口径 |
+| 8 | 发送时先清空输入框再请求 | 限流 / AI 未启用时输入内容丢失（§4.3 错误表与 §7.2 冒烟 7 要求保留） | `send()` 返回"是否已产出内容"，首字未产出即失败时把输入还原 |
+
+自动化门禁现状（本地全绿）：
+
+- `RuoYi.ArchTests` 58 / `RuoYi.ContractTests` 58（新增 `SchedulerAiEndpointTests` 19 条）/ `RuoYi.UnitTests` 726 /
+  `RuoYi.Modules.Demo.Tests` 22 / `RuoYi.Modules.Workflow.Tests` 306 / 离线 `RuoYi.IntegrationTests` 196。
+- 前端 `typecheck`、`test:unit`（52 文件 359 用例）通过；本次涉及的目录 `eslint` 无告警
+  （全仓 `pnpm lint` 仍有 35 个既存 error，全部位于本次未改动的文件）。
+
+---
+
 ## 附录 A｜证据索引
 
 | 主题 | 位置 |
 | --- | --- |
-| iframe 页面 | `frontend/admin/src/views/monitor/snailjob/index.vue:3`、`monitor/snailai/index.vue:3` |
-| 无效 AI 入口 | `frontend/admin/src/views/ai/chat/index.vue:14-26`、`src/api/agent/index.ts:5-7` |
+| iframe 页面（已删除） | 原 `frontend/admin/src/views/monitor/{snailjob,snailai}/index.vue`；现目录只剩 `monitor/scheduler/` |
+| 无效 AI 入口（已删除） | 原 `views/ai/chat/index.vue`、`src/api/agent/index.ts`；现为 `views/ai/assistant/` + `src/api/ai/chat/` |
 | 调度端点 | `backend/src/RuoYi.Api/Controllers/Monitor/JobController.cs`、`JobLogController.cs` |
 | 调度 DTO | `backend/src/RuoYi.Api.Contracts/Dtos/Monitor/JobManagementDtos.cs` |
 | 调度器实现（含 JobKey 缺陷） | `backend/src/RuoYi.Infrastructure/Scheduling/SchedulingExtensions.cs:150-189` |

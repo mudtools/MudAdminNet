@@ -443,6 +443,50 @@ public class AiTests
         Assert.Contains("未绑定登录用户", json.GetProperty("message").GetString());
     }
 
+    [Theory]
+    [InlineData("abc", true)]
+    [InlineData("2f8a1c4d9e0b4d6fa1c2d3e4f5a6b7c8", true)]
+    [InlineData("", false)]
+    [InlineData(" ", false)]
+    [InlineData("1:other", false)]
+    public void 会话标识合法性应与删除端点同口径(string sessionId, bool expected)
+        => Assert.Equal(expected, AiSessionKeys.IsValid(sessionId));
+
+    [Fact]
+    public async Task 非法会话标识应拒绝续聊()
+    {
+        var ex = await Assert.ThrowsAsync<DomainException>(async () =>
+            await Client(new RecordingChatClient(), new FakeCacheStore())
+                .ChatAsync(Request("7:someone-else", "你好")));
+        Assert.Contains("不合法", ex.Message);
+    }
+
+    [Fact]
+    public async Task 删除会话只能命中当前用户命名空间()
+    {
+        var cache = new FakeCacheStore();
+        cache.Values[AiSessionKeys.Key(TestUserId, "s1")] = "{}";
+        // 他人的同名会话（仅 userId 不同）
+        cache.Values[AiSessionKeys.Key(TestUserId + 1, "s1")] = "{}";
+
+        var store = new AiSessionStore(cache, new StubCurrentUser(new LoginUser { UserId = TestUserId }));
+
+        Assert.True(await store.DeleteAsync("s1"));
+        Assert.False(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, "s1")));
+        Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId + 1, "s1")));
+    }
+
+    [Fact]
+    public async Task 未登录或非法标识时删除会话应返回false()
+    {
+        var cache = new FakeCacheStore();
+        var anonymous = new AiSessionStore(cache, new StubCurrentUser(null));
+
+        Assert.False(await anonymous.DeleteAsync("s1"));
+        Assert.False(await anonymous.DeleteAsync("7:s1"));
+        Assert.False(await anonymous.DeleteAsync(new string('a', AiSessionKeys.MaxSessionIdLength + 1)));
+    }
+
     private sealed class StubCurrentUser(LoginUser? loginUser) : ICurrentUser
     {
         public LoginUser? LoginUser { get; } = loginUser;

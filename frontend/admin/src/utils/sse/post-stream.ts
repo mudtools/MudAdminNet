@@ -2,6 +2,17 @@ import type { SseEvent } from './parse';
 
 import { parseSseFrames } from './parse';
 
+/**
+ * 流式请求失败（含后端 `R` 错误体）：携带业务码，调用方据此区分
+ * 登录失效（401，交回全局登出）/ 限流 / 其他业务错误。
+ */
+export class SseStreamError extends Error {
+  constructor(message: string, readonly code?: number) {
+    super(message);
+    this.name = 'SseStreamError';
+  }
+}
+
 export interface PostSseStreamOptions {
   /** 完整地址（含 baseURL，由调用方拼接） */
   url: string;
@@ -17,18 +28,18 @@ export interface PostSseStreamOptions {
   fetchImpl?: typeof fetch;
 }
 
-/** 从 `R` 错误体（`{ code, msg }`）取提示语；非 JSON 返回 null */
-function readBusinessMessage(raw: string): null | string {
+/** 从 `R` 错误体（`{ code, msg }`）取业务码与提示语；非 JSON 返回空 */
+function readBusinessError(raw: string): { code?: number; message?: string } {
   const text = raw?.trim();
   if (!text || !text.startsWith('{')) {
-    return null;
+    return {};
   }
 
   try {
-    const value = JSON.parse(text) as { message?: string; msg?: string };
-    return value?.msg ?? value?.message ?? null;
+    const value = JSON.parse(text) as { code?: number; message?: string; msg?: string };
+    return { code: value?.code, message: value?.msg ?? value?.message };
   } catch {
-    return null;
+    return {};
   }
 }
 
@@ -36,8 +47,8 @@ function readBusinessMessage(raw: string): null | string {
  * POST 流式 SSE 客户端（AI 对话用）：
  * - 只负责"一次请求读到流结束"，**不重连、不重放 body**（对话请求非幂等，自动重连会重复扣费/重复回答）；
  * - 复用 `parseSseFrames` 的增量分帧，跨 chunk 半帧由内部缓冲；
- * - 后端业务异常（限流、AI 未启用）返回 HTTP 200 + `R` 错误体且 content-type 非 event-stream，
- *   这里统一抛错，调用方展示 `message` 即可；
+ * - 后端业务异常（限流、AI 未启用、登录失效）返回 HTTP 200 + `R` 错误体且 content-type 非 event-stream，
+ *   这里统一抛 <see cref="SseStreamError"/>（带业务码），调用方展示 `message` 或交回全局 401 处理；
  * - 中止由调用方的 AbortSignal 控制，`AbortError` 原样抛出。
  */
 export async function postSseStream(
@@ -60,19 +71,25 @@ export async function postSseStream(
 
   if (!response.ok) {
     const raw = await response.text().catch(() => '');
-    throw new Error(
-      readBusinessMessage(raw) ?? `请求失败：HTTP ${response.status}`,
+    const business = readBusinessError(raw);
+    throw new SseStreamError(
+      business.message ?? `请求失败：HTTP ${response.status}`,
+      business.code ?? response.status,
     );
   }
 
   if (!response.body) {
-    throw new Error('当前浏览器不支持流式响应');
+    throw new SseStreamError('当前浏览器不支持流式响应');
   }
 
   const contentType = response.headers?.get?.('content-type') ?? '';
   if (contentType && !contentType.includes('text/event-stream')) {
     const raw = await response.text().catch(() => '');
-    throw new Error(readBusinessMessage(raw) ?? '服务端未返回事件流');
+    const business = readBusinessError(raw);
+    throw new SseStreamError(
+      business.message ?? '服务端未返回事件流',
+      business.code,
+    );
   }
 
   const reader = response.body.getReader();

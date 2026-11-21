@@ -49,9 +49,21 @@ public interface IAiSessionStore
 /// <summary>AI 会话键约定（写入方 MafAiChatClient 与删除方 AiSessionStore 必须共用）</summary>
 public static class AiSessionKeys
 {
+    /// <summary>会话标识最大长度（防止构造超长键拖垮缓存）</summary>
+    public const int MaxSessionIdLength = 64;
+
     /// <summary>拼装用户内会话键：ai:session:{userId}:{sessionId}</summary>
     public static string Key(long userId, string sessionId)
         => CacheConstants.AiSessionKeyPrefix + userId.ToString(CultureInfo.InvariantCulture) + ":" + sessionId;
+
+    /// <summary>
+    /// 会话标识是否合法：非空、限长、不含 ':'（分隔符会破坏 userId 分区，
+    /// 例如传入 "1:x" 会被拼成别人的键）。写入与删除两侧必须同口径校验。
+    /// </summary>
+    public static bool IsValid(string? sessionId)
+        => !string.IsNullOrWhiteSpace(sessionId)
+           && sessionId.Length <= MaxSessionIdLength
+           && !sessionId.Contains(':', StringComparison.Ordinal);
 }
 
 /// <summary>

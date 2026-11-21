@@ -1,7 +1,8 @@
 # AI 能力：Microsoft Agent Framework（MAF）集成说明
 
-- 版本：v1.0（2026-11-19）
-- 对应：`docs/dotnet10-migration-plan.md` §5.8（AI）/ §7（工程规范）
+- 版本：v1.1（2026-11-21，随 `scheduling-and-ai-console-refactor-plan.md` v2.0 同步：路由 `/snail-ai/*` → `/ai/*`、
+  会话键按用户分区、权限收紧 `ai:chat:use`、新增 `/ai/config` 扩展字段与 `DELETE /ai/session/{id}`）
+- 对应：`docs/dotnet10-migration-plan.md` §5.8（AI）/ §7（工程规范）、`docs/scheduling-and-ai-console-refactor-plan.md` §D4
 - 前置：本地 MAF 源码仓库 `D:\Repos\agent-framework\dotnet`（1.22.0，net10.0 目标）
 
 ## 1. 依赖来源
@@ -21,17 +22,25 @@
 ## 2. 组件与调用链
 
 ```
-POST /snail-ai/chat          → IAiChatClient.ChatAsync      → Agent.RunAsync          → R<AiChatReply>
-POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.RunStreamingAsync → SSE
+POST /ai/chat                → IAiChatClient.ChatAsync      → Agent.RunAsync          → R<AiChatReply>
+POST /ai/chat/stream         → IAiChatStreamClient.ChatStreamAsync → Agent.RunStreamingAsync → SSE
+GET  /ai/config              → IAiRuntimeInfoProvider.GetAsync → R<AiRuntimeInfo>
+DELETE /ai/session/{id}      → DeleteAiSessionCommand → IAiSessionStore.DeleteAsync → R<bool>
        └─ MafAiChatClient（Scoped，同时实现两个端口）
             ├─ IAiChatClientProvider（OpenAiChatClientProvider, Singleton）
             │     └─ OpenAI SDK → IChatClient（按 BaseUrl/Model/Key/Timeout 指纹缓存）
             ├─ IEnumerable<AIFunction>（Api 注册，工具实现共用 IAiToolService）
             ├─ ChatClientAgent（指令 + ChatOptions.Tools + 函数自动调用）
-            └─ ICacheStore（会话快照：ai:session:{sessionId}，TTL = Ai:SessionTtlMinutes）
+            ├─ ICurrentUser（会话键按用户分区）
+            └─ ICacheStore（会话快照：ai:session:{userId}:{sessionId}，TTL = Ai:SessionTtlMinutes）
 ```
 
-流式端点（`POST /snail-ai/chat/stream`，`text/event-stream`）：
+> 路由统一为 `/ai/*`（原 Java 侧车标识 `/snail-ai/*` 已随调度/AI 控制台重构一次性移除，不做双轨过渡）；
+> 四个端点（含 `/ai/config`）统一权限码 `ai:chat:use`，控制器 `AiChatController` 类级标注。
+> 会话键按登录用户分区 + `sessionId` 只作用户内序号（写入与删除同口径校验：非空、≤64 字符、不含 `:`），
+> 杜绝凭 `sessionId` 续聊/清空他人会话；`ai:session:*` 已登记 `CacheCatalog`（运维可见/可清）。
+
+流式端点（`POST /ai/chat/stream`，`text/event-stream`）：
 
 | 帧 | 内容 |
 |---|---|
@@ -42,7 +51,8 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 关键点：
 
 1. **会话续接**：`AIAgent.SerializeSessionAsync` 把 `AgentSession` 序列化为 JSON 存 Redis，下次按
-   `SessionId` 反序列化恢复；缓存缺失/损坏时自动新建会话（不阻断对话）。
+   `ai:session:{userId}:{sessionId}` 反序列化恢复；缓存缺失/损坏时自动新建会话（不阻断对话）。
+   前端有 `sessionId` 时只回传本轮用户消息（服务端快照已含历史），避免同一段对话下发两份。
    `Ai:UseMultiAgent=true` 时 Agent 换成 MAF Workflows 的「规划 → 回答」顺序编排（`Workflow.AsAIAgent`），
    会话、流式、工具集完全复用；非流式回复只取最后一条助手消息，流式只下发回答 Agent 的增量（`AgentId` 过滤）。
 2. **工具**：Api 侧通过 `AIFunctionFactory.Create` 注册 `AIFunction`（Scoped，闭包解析 `IAiToolService`），
@@ -82,7 +92,7 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `Enabled` | false | 关闭时 `/snail-ai/chat` 返回明确错误，`/snail-ai/config` 告知前端隐藏入口 |
+| `Enabled` | false | 关闭时 `/ai/chat` 返回明确错误，`/ai/config` 的 `enabled=false` 让前端展示配置引导态 |
 | `BaseUrl` | `https://api.openai.com/v1` | OpenAI 兼容根地址（含 `/v1`） |
 | `ApiKey` | 空 | 生产用环境变量/密钥服务注入，不落 appsettings |
 | `Model` | `gpt-4o-mini` | 模型名 |
@@ -122,7 +132,7 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 | ChatClientAgent（单 Agent） | ✅ | `MafAiChatClient` |
 | 会话快照序列化/恢复 | ✅ | `SerializeSessionAsync`/`DeserializeSessionAsync` + Redis |
 | AIFunction 工具与自动调用 | ✅ | `AiToolRegistration` |
-| 流式输出（SSE） | ✅ | `RunStreamingAsync` + `SseClient`，`POST /snail-ai/chat/stream` |
+| 流式输出（SSE） | ✅ | `RunStreamingAsync` + `SseClient`，`POST /ai/chat/stream` |
 | 多智能体编排（Workflows，顺序） | ✅ | `MultiAgentAssistantWorkflow`：`SequentialWorkflowBuilder`（规划→回答）+ `Workflow.AsAIAgent`，`Ai:UseMultiAgent` 开关 |
 | 专家路由（确定性） | ✅ | `SpecialistRouter`：关键词选运维/通用，运维挂工具、通用不挂工具（省 token），`Ai:UseSpecialistRouting` |
 | 条件分支 / Handoff 编排 | ⏳ 未接 | 说明：`WorkflowHostAgent` 要求工作流入口支持 ChatProtocol（`List<ChatMessage>` + `TurnToken`），自定义 Executor 不能作为入口；条件路由需用 `HandoffWorkflowBuilder`（模型输出 `handoff_to_*` 工具调用）或前置 Agent 作为入口 |
@@ -133,8 +143,9 @@ POST /snail-ai/chat/stream   → IAiChatStreamClient.ChatStreamAsync → Agent.R
 
 | 层 | 用例 |
 |---|---|
-| 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、流式增量与 done 帧、未启用时首帧前报错、多智能体：规划→回答两次调用、只返回最终文本、流式只下发回答增量、**专家路由：运维挂工具/闲聊不挂/关闭时用全局配置、关键词判定表驱动** |
+| 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、流式增量与 done 帧、未启用时首帧前报错、多智能体：规划→回答两次调用、只返回最终文本、流式只下发回答增量、**专家路由：运维挂工具/闲聊不挂/关闭时用全局配置、关键词判定表驱动**、**会话键用户隔离（`AiSessionKeys.IsValid` 表驱动、非法标识拒绝续聊、删除只命中本人命名空间）** |
 | 契约（`tests/RuoYi.ContractTests/McpEndpointTests.cs`） | initialize 协议版本/serverInfo、tools/list 内置工具、tools/call 结果、未登录提示、通知 202、非 JSON 415、会话 id 分配与跨请求复用、未知会话 404、DELETE 后失效 |
 | 契约（`tests/RuoYi.ContractTests/McpClientToolSourceTests.cs`） | MCP 客户端回环：连接 → 列举 → 调用工具；未配置返回空；远端不可用降级为空工具集 |
+| 契约（`tests/RuoYi.ContractTests/SchedulerAiEndpointTests.cs`） | `/ai/*` 与 `/monitor/job/{overview,instances,trigger,pause,resume,{name}/pause,{name}/resume}` 存在性、"匿名 → HTTP 200 + 业务码 401"、旧 `/snail-ai/*` 前缀已从路由面移除 |
 
 离线全部可跑（用桩 `IChatClient`，不访问模型）。

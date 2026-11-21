@@ -41,22 +41,14 @@ public sealed class AiRuntimeInfoProvider(
 /// </summary>
 public sealed class AiSessionStore(ICacheStore cache, ICurrentUser currentUser) : IAiSessionStore
 {
-    /// <summary>会话标识最大长度（防止构造超长键）</summary>
-    private const int MaxSessionIdLength = 64;
-
     public Task<bool> DeleteAsync(string sessionId, CancellationToken ct = default)
     {
         var userId = currentUser.UserId;
-        if (userId is null || !IsValidSessionId(sessionId))
+        if (userId is null || !AiSessionKeys.IsValid(sessionId))
         {
             return Task.FromResult(false);
         }
 
         return cache.RemoveAsync(AiSessionKeys.Key(userId.Value, sessionId.Trim()), ct);
     }
-
-    private static bool IsValidSessionId(string? sessionId)
-        => !string.IsNullOrWhiteSpace(sessionId)
-           && sessionId.Length <= MaxSessionIdLength
-           && !sessionId.Contains(':', StringComparison.Ordinal);
 }

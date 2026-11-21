@@ -94,7 +94,9 @@ const [JobLogDetailDrawerComp, drawerApi] = useVbenDrawer({
   connectedComponent: JobLogDetailDrawer,
 });
 
-// 父级带入 jobName：写入搜索表单后重新查询（Tab 首次渲染时也生效）
+// 父级带入 jobName：写入搜索表单后重新查询（Tab 首次渲染时也生效）。
+// flush:'post' 必须保留：immediate + 默认 pre 时子组件（搜索表单/表格）尚未挂载，
+// setJobName 与 commitProxy 都会静默失效，随后的 autoLoad 会丢掉任务名筛选。
 watch(
   () => props.jobName,
   (value) => {
@@ -104,7 +106,7 @@ watch(
     searchFormRef.value?.setJobName?.(value);
     void reload({ jobName: value });
   },
-  { immediate: true },
+  { flush: 'post', immediate: true },
 );
 
 function handlePreview(record: JobLog) {

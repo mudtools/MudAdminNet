@@ -121,9 +121,16 @@ public sealed class MafAiChatClient(
         var (tools, instructions) = SelectProfile(settings, request.Messages, allTools);
 
         var (agent, answerAgentId) = CreateAgent(settings, tools, instructions);
+
+        // 前端传入的会话序号必须与删除端点同口径校验（限长、不含 ':'），否则可拼接出越权键
+        if (!string.IsNullOrWhiteSpace(request.SessionId) && !AiSessionKeys.IsValid(request.SessionId))
+        {
+            throw new DomainException("会话标识不合法");
+        }
+
         var sessionId = string.IsNullOrWhiteSpace(request.SessionId)
             ? Guid.NewGuid().ToString("N")
-            : request.SessionId!.Trim();
+            : request.SessionId.Trim();
 
         // 会话键按用户分区：sessionId 来自前端，不加用户维度即可被他人续聊/清空（IDOR）
         var sessionKey = AiSessionKeys.Key(currentUser.UserId ?? 0, sessionId);

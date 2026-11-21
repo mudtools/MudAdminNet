@@ -1,9 +1,9 @@
 # 197 权限点静态比对记录（M2 WP2.5）
 
-- 日期：2026-11-20
+- 日期：2026-11-20（2026-11-21 随调度中心/AI 助手重构复核：.NET 侧新增 `ai:chat:use` 等条目，Java 侧口径未变）
 - 源端：`RuoYi-Vue-Plus`（本地 `D:\Repos\RuoYi\RuoYi-Vue-Plus`，6.1.0 分支）
 - 目标端基线：`backend/tests/RuoYi.ContractTests/Baselines/permissions.baseline.json`（`PermissionCatalogTests` 自动生成）
-- 比对脚本：`backend/tools/permission-diff.ps1`（`-Strict` 用于 CI）
+- 比对脚本：`backend/tools/permission-diff.ps1`（`-Strict` 用于 CI；脚本为 UTF-8 无 BOM，需用 PowerShell 7 或 `pwsh` 执行）
 - 口径：源端仅统计 `src/main` 下 `@SaCheckPermission` 注解；`ruoyi-demo` 模块按 M4 WP4.6 验收样本裁剪剔除，单独对账
 
 ## 1. 汇总
@@ -14,13 +14,13 @@
 | Java 唯一权限码 | 142 个 |
 | 剔除 `ruoyi-demo`（裁剪） | 22 处 / 25 个码 |
 | **参与比对（Java）** | **175 处 / 120 个码** |
-| .NET 受保护动作（基线条目） | 196 个 |
-| .NET 唯一权限码 | 126 个 |
+| .NET 受保护动作（基线条目） | 219 个（另有 17 个 `<anonymous>` 动作） |
+| .NET 唯一权限码 | 134 个 |
 | **参与比对模块覆盖率** | **120/120（100%）** |
 | Java 有、.NET 缺（未豁免） | **0** |
-| .NET 有、Java 无（新增） | 6（见 §3） |
+| .NET 有、Java 无（新增） | 14（见 §3） |
 
-`-Strict` 结果：退出码 0。
+`-Strict` 结果：退出码 0（Java-only 为 0，`monitor:snailjob:list`/`monitor:snailai:list` 等仅存在于源端菜单种子的权限码不在 `@SaCheckPermission` 注解内，删除不影响本门禁）。
 
 ## 2. Java-only（22 个，全部随 demo 模块裁剪）
 
@@ -36,13 +36,17 @@
 
 结论：**生产模块（system/monitor/workflow/gen/ai/resource）无权限点漏迁**。
 
-## 3. .NET-only（6 个，新增端点带来的新增权限点）
+## 3. .NET-only（14 个，新增端点带来的新增权限点）
 
 | 权限码 | 来源 | 处置 |
 |---|---|---|
-| `monitor:job:list/trigger/pause/resume` | Quartz 管理 API（源端无原生 job 页面，方案 §5.7 明示为新增） | 核心安装种子 `InstallSeedData`（类实例） |
+| `monitor:job:list/trigger/pause/resume` | Quartz 管理 API（源端无原生 job 页面，方案 §5.7 明示为新增；v2.0 起并入「调度中心」单页四 Tab） | 核心安装种子 `InstallSeedData`（类实例） |
+| `monitor:jobLog:list/remove` | 调度执行历史（源端由 SnailJob Server 承担） | 核心安装种子 `InstallSeedData`（类实例） |
+| `ai:chat:use` | AI 助手对话端点（源端 `SnailAiController` 仅登录校验；v2.0 §D4 收紧为独立权限码） | 核心安装种子 `InstallSeedData`（一级菜单 + 页面权限） |
 | `system:notice:export` | 公告导出为 .NET 新增端点（源 `SysNoticeController` 无导出） | 核心安装种子 `InstallSeedData`（类实例） |
 | `monitor:cache:remove` | 缓存清理为 .NET 新增端点（源 `CacheController` 仅 `GET /monitor/cache`） | 核心安装种子 `InstallSeedData`（类实例） |
+| `system:moduleSeed:list/sync` | 模块种子对账页（.NET 新增能力） | 核心安装种子 `InstallSeedData`（类实例） |
+| `workflow:event:message/scan`、`workflow:task:all` | 工作流定时事件与全量任务（.NET 新增后端能力） | 模块种子 `WorkflowModuleSeedContributor` / 核心种子 |
 
 切流前置：由安装向导写入上述类实例种子，并按角色分配新按钮权限；超管直通无需分配。
 

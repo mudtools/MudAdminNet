@@ -40,7 +40,10 @@ public sealed class SchedulingOptions
     /// </summary>
     public string InstanceRegistry { get; set; } = "Single";
 
-    /// <summary>Redis 注册表心跳 TTL（秒）：超时未续约的实例不再参与分片</summary>
+    /// <summary>
+    /// Redis 注册表租约（秒）：心跳时刻距今超过该值的实例不再参与分片，并在运维页标记为"已失联"。
+    /// 心跳键本身保留更久（见 RedisInstanceRegistry.PresenceTtl），保证失联记录仍可展示。
+    /// </summary>
     public int InstanceLeaseSeconds { get; set; } = 90;
 
     /// <summary>Redis 注册表心跳间隔（秒）</summary>

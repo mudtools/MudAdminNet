@@ -89,6 +89,29 @@ describe('postSseStream', () => {
     ).rejects.toThrow('访问过于频繁，请稍候再试');
   });
 
+  it('登录失效应带业务码 401 抛出，供调用方交回全局登出', async () => {
+    const fetchImpl = vi.fn(async () =>
+      streamResponse(
+        [JSON.stringify({ code: 401, msg: '未登录或登录已过期' })],
+        200,
+        'application/json',
+      ),
+    );
+
+    await expect(
+      postSseStream({
+        url: '/ai/chat/stream',
+        body: {},
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        onEvent: () => {},
+      }),
+    ).rejects.toMatchObject({
+      code: 401,
+      message: '未登录或登录已过期',
+      name: 'SseStreamError',
+    });
+  });
+
   it('HTTP 非 2xx 应抛后端 msg，缺失时回落状态码提示', async () => {
     const withMessage = vi.fn(async () =>
       streamResponse(

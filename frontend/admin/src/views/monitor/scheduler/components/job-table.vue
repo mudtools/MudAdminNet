@@ -130,18 +130,28 @@ async function handlePauseGroup() {
   if (!selectedGroup.value) {
     return;
   }
-  await pauseJobs(selectedGroup.value);
-  window.message.success(`已暂停分组 ${selectedGroup.value} 的触发器`);
-  await reload();
+  busy.value = true;
+  try {
+    await pauseJobs(selectedGroup.value);
+    window.message.success(`已暂停分组 ${selectedGroup.value} 的触发器`);
+    await reload();
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function handleResumeGroup() {
   if (!selectedGroup.value) {
     return;
   }
-  await resumeJobs(selectedGroup.value);
-  window.message.success(`已恢复分组 ${selectedGroup.value} 的触发器`);
-  await reload();
+  busy.value = true;
+  try {
+    await resumeJobs(selectedGroup.value);
+    window.message.success(`已恢复分组 ${selectedGroup.value} 的触发器`);
+    await reload();
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function handleToggleJob(row: JobInfo) {
@@ -184,14 +194,14 @@ async function handleToggleJob(row: JobInfo) {
             />
             <Button
               v-access:code="['monitor:job:pause']"
-              :disabled="!selectedGroup || !manageable"
+              :disabled="!selectedGroup || !manageable || busy"
               @click="handlePauseGroup"
             >
               暂停该分组
             </Button>
             <Button
               v-access:code="['monitor:job:resume']"
-              :disabled="!selectedGroup || !manageable"
+              :disabled="!selectedGroup || !manageable || busy"
               @click="handleResumeGroup"
             >
               恢复该分组
@@ -231,12 +241,22 @@ async function handleToggleJob(row: JobInfo) {
                 触发
               </action-button>
             </Popconfirm>
+            <!-- 暂停/恢复是独立权限码：合并成一个按钮会让只有 resume 的角色看不到入口 -->
             <action-button
+              v-if="row.paused"
+              v-access:code="['monitor:job:resume']"
+              :disabled="!manageable || busy || !row.scheduled"
+              @click="handleToggleJob(row)"
+            >
+              恢复
+            </action-button>
+            <action-button
+              v-else
               v-access:code="['monitor:job:pause']"
               :disabled="!manageable || busy || !row.scheduled"
               @click="handleToggleJob(row)"
             >
-              {{ row.paused ? '恢复' : '暂停' }}
+              暂停
             </action-button>
             <action-button
               v-access:code="['monitor:jobLog:list']"

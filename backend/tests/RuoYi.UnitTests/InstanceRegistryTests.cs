@@ -7,7 +7,8 @@ using RuoYi.SharedKernel.Options;
 namespace RuoYi.UnitTests;
 
 /// <summary>
-/// Redis 实例注册表测试（docs §5.7 静态分片）：心跳注册/续约、过期成员惰性剔除、注销、排序稳定。
+/// Redis 实例注册表测试（docs §5.7 静态分片 / v2.0 §D3）：心跳注册/续约、超出租约不参与分片
+/// 但保留"已失联"明细、无心跳僵尸成员惰性剔除、注销、排序稳定。
 /// </summary>
 public class InstanceRegistryTests
 {
@@ -107,12 +108,12 @@ public class InstanceRegistryTests
                 Sets.TryGetValue(key, out var set) ? set.ToList() : []);
     }
 
-    private static RedisInstanceRegistry Registry(FakeCacheStore cache)
+    private static RedisInstanceRegistry Registry(FakeCacheStore cache, TimeProvider? timeProvider = null)
         => new(cache, Options.Create(new SchedulingOptions
         {
             InstanceId = "node-1",
             InstanceLeaseSeconds = 90,
-        }), TimeProvider.System);
+        }), timeProvider ?? TimeProvider.System);
 
     [Fact]
     public async Task 注册应写心跳与实例集合()
@@ -125,18 +126,44 @@ public class InstanceRegistryTests
     }
 
     [Fact]
-    public async Task 心跳过期的实例应被剔除()
+    public async Task 心跳超出租约的实例不应参与分片但保留失联明细()
+    {
+        var cache = new FakeCacheStore();
+        var now = DateTimeOffset.UtcNow;
+        var registry = Registry(cache, new FixedTimeProvider(now));
+        await cache.SetAsync(RedisInstanceRegistry.HeartbeatKeyPrefix + "node-dead",
+            new RedisInstanceRegistry.InstanceHeartbeat("worker", now.AddMinutes(-10).ToUnixTimeSeconds()));
+        await cache.SetAddAsync(RedisInstanceRegistry.InstancesKey, "node-dead");
+
+        var active = await registry.GetActiveInstancesAsync();
+        var instances = await registry.GetInstancesAsync();
+
+        // 分片集合剔除失联实例，但全集成员保留，运维页仍能看到"已失联 + 角色 + 最后心跳"
+        Assert.Empty(active);
+        Assert.Contains("node-dead", cache.Sets[RedisInstanceRegistry.InstancesKey]);
+        var dead = Assert.Single(instances);
+        Assert.False(dead.Online);
+        Assert.Equal("worker", dead.Role);
+        Assert.Equal(now.AddMinutes(-10).ToUnixTimeSeconds(), dead.LastHeartbeatAt!.Value.ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public async Task 无心跳记录的僵尸成员应在读取时剔除()
     {
         var cache = new FakeCacheStore();
         var registry = Registry(cache);
         await registry.RegisterAsync("node-1", "worker");
-        // 手工加入只有集合成员、没有心跳的"已下线"实例
-        await cache.SetAddAsync(RedisInstanceRegistry.InstancesKey, "node-dead");
+        // 只有集合成员、没有心跳键：无法展示也无法分片（心跳键超过保留期后才会出现）
+        await cache.SetAddAsync(RedisInstanceRegistry.InstancesKey, "node-ghost");
 
         var active = await registry.GetActiveInstancesAsync();
-
         Assert.Equal(["node-1"], active);
-        Assert.DoesNotContain("node-dead", cache.Sets[RedisInstanceRegistry.InstancesKey]);
+        Assert.DoesNotContain("node-ghost", cache.Sets[RedisInstanceRegistry.InstancesKey]);
+
+        await cache.SetAddAsync(RedisInstanceRegistry.InstancesKey, "node-ghost");
+        var instances = await registry.GetInstancesAsync();
+        Assert.Single(instances);
+        Assert.DoesNotContain("node-ghost", cache.Sets[RedisInstanceRegistry.InstancesKey]);
     }
 
     [Fact]
@@ -184,9 +211,13 @@ public class InstanceRegistryTests
     public async Task 实例明细应包含角色心跳与失联标记()
     {
         var cache = new FakeCacheStore();
-        var registry = Registry(cache);
+        var now = DateTimeOffset.UtcNow;
+        var registry = Registry(cache, new FixedTimeProvider(now));
         await registry.RegisterAsync("node-worker", "worker");
-        await cache.SetAddAsync(RedisInstanceRegistry.InstancesKey, "node-dead");
+        // 心跳超出租约（90s）但键仍在：展示为"已失联"，保留角色与最后心跳
+        await cache.SetAsync(RedisInstanceRegistry.HeartbeatKeyPrefix + "node-stale",
+            new RedisInstanceRegistry.InstanceHeartbeat("api", now.AddMinutes(-5).ToUnixTimeSeconds()));
+        await cache.SetAddAsync(RedisInstanceRegistry.InstancesKey, "node-stale");
 
         var instances = await registry.GetInstancesAsync();
 
@@ -195,11 +226,17 @@ public class InstanceRegistryTests
         Assert.True(worker.Online);
         Assert.NotNull(worker.LastHeartbeatAt);
 
-        var dead = instances.Single(item => item.InstanceId == "node-dead");
-        Assert.False(dead.Online);
-        Assert.Equal(RedisInstanceRegistry.UnknownRole, dead.Role);
-        Assert.Null(dead.LastHeartbeatAt);
-        // 明细路径不做惰性清理：失联成员保留以便排障
-        Assert.Contains("node-dead", cache.Sets[RedisInstanceRegistry.InstancesKey]);
+        var stale = instances.Single(item => item.InstanceId == "node-stale");
+        Assert.False(stale.Online);
+        Assert.Equal("api", stale.Role);
+        Assert.NotNull(stale.LastHeartbeatAt);
+        // 明细路径不做主体清理：失联成员保留以便排障
+        Assert.Contains("node-stale", cache.Sets[RedisInstanceRegistry.InstancesKey]);
+    }
+
+    /// <summary>固定时钟（在线判定基于注入时钟，便于构造"超出租约"）</summary>
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }
