@@ -21,7 +21,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("字典数据")]
 [Route("system/dict/data")]
 [Authorize]
-public sealed class SysDictDataController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysDictDataController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询字典数据列表（GET /system/dict/data/list）</summary>
     [HttpGet("list")]
@@ -42,7 +42,8 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     {
         var rows = await mediator.Send(new GetSysDictDataExportQuery(dictSort, dictLabel, dictType), ct);
         var content = await excelExporter.ExportAsync(rows, "字典数据", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("字典数据"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("字典数据"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>根据字典编码获取字典数据详细信息（GET /system/dict/data/{dictCode}）</summary>

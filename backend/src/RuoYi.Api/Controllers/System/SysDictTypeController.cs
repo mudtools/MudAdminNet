@@ -21,7 +21,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("字典类型")]
 [Route("system/dict/type")]
 [Authorize]
-public sealed class SysDictTypeController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysDictTypeController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询字典类型列表（GET /system/dict/type/list）</summary>
     [HttpGet("list")]
@@ -41,7 +41,8 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     {
         var rows = await mediator.Send(new GetSysDictTypeExportQuery(dictName, dictType), ct);
         var content = await excelExporter.ExportAsync(rows, "字典类型", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("字典类型"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("字典类型"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>根据字典ID获取字典类型详细信息（GET /system/dict/type/{dictId}）</summary>

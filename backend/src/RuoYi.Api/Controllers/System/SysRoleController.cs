@@ -24,7 +24,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("角色管理")]
 [Route("system/role")]
 [Authorize]
-public sealed class SysRoleController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysRoleController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询角色列表（GET /system/role/list）</summary>
     [HttpGet("list")]
@@ -49,7 +49,8 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
         var rows = await mediator.Send(new GetSysRoleExportQuery(role.RoleId, role.RoleName, role.RoleKey,
             role.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
         var content = await excelExporter.ExportAsync(rows, "角色数据", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("角色数据"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("角色数据"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>根据角色编号获取详细信息（GET /system/role/{roleId}；含数据范围校验）</summary>

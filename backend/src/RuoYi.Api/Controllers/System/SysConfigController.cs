@@ -24,7 +24,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("参数管理")]
 [Route("system/config")]
 [Authorize]
-public sealed class SysConfigController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysConfigController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询参数配置列表（GET /system/config/list）</summary>
     [HttpGet("list")]
@@ -54,7 +54,8 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
         var rows = await mediator.Send(new GetSysConfigExportQuery(configName, configType, configKey,
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
         var content = await excelExporter.ExportAsync(rows, "参数数据", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("参数数据"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("参数数据"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
     // （docs §5.5 / WP1.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
 

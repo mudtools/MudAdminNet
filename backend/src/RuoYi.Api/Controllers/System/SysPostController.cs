@@ -24,7 +24,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("岗位管理")]
 [Route("system/post")]
 [Authorize]
-public sealed class SysPostController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysPostController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询岗位列表（GET /system/post/list）</summary>
     [HttpGet("list")]
@@ -50,7 +50,8 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
             post.PostName, post.Status, post.DeptId, post.BelongDeptId,
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
         var content = await excelExporter.ExportAsync(rows, "岗位数据", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("岗位数据"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("岗位数据"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
     // （docs §5.5）落地后随 Excel 工作包补全，避免半成品返回错误契约。
 

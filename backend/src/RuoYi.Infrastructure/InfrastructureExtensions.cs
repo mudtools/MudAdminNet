@@ -50,6 +50,9 @@ public static class InfrastructureExtensions
         // 展示时区：仅服务端生成物（Excel 单元格）使用；接口 JSON 一律 ISO 8601
         services.Configure<DisplayOptions>(configuration.GetSection("Display"));
 
+        // Excel 资源闸门（行数/体积上限，缺省即启用；配置节缺失时保持默认值）
+        services.Configure<ExcelOptions>(configuration.GetSection(ExcelOptions.SectionName));
+
         // 0) 字段加密配置（对应源 mybatis-encryptor；默认关闭，开启时才挂载 AOP）
         var encryption = configuration.GetSection("Encryption").Get<EncryptionOptions>() ?? new EncryptionOptions();
         if (encryption.Enabled)
@@ -168,6 +171,8 @@ public static class InfrastructureExtensions
         // 导出依赖 IDictService（Scoped，需读租户/请求上下文），故同为 Scoped；导入无状态，Singleton 即可
         services.AddScoped<IExcelExporter, Excel.ExcelExporter>();
         services.AddSingleton<IExcelImporter, Excel.ExcelImporter>();
+        // 6.2) 导出文件名（展示时区时间戳）：模块控制器与宿主控制器共用
+        services.AddScoped<IExcelExportNaming, Excel.ExcelExportNaming>();
 
         // 7) 持久化端口：工作单元 + 按聚合仓储（事务引擎 UnitOfWorkManager 与 Scoped IFreeSql 代理由 AddRuoYiFreeSql 注册）
         services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();

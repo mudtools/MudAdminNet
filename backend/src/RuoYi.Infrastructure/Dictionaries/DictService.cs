@@ -74,7 +74,14 @@ public sealed class DictService(IFreeSql fsql, ISysDictDataReader dictDataReader
             return string.Empty;
         }
 
-        var map = datas.ToDictionary(a => a.DictValue ?? string.Empty, a => a.DictLabel ?? string.Empty);
+        // 字典键值无唯一索引（sys_dict_data 允许重复 dict_value）：indexer 覆盖写对齐源端 LinkedHashMap.put，
+        // 避免 ToDictionary 抛重复键异常把整次导出/翻译打成 500
+        var map = new Dictionary<string, string>();
+        foreach (var data in datas)
+        {
+            map[data.DictValue ?? string.Empty] = data.DictLabel ?? string.Empty;
+        }
+
         if (!string.IsNullOrEmpty(separator) && dictValue.Contains(separator, StringComparison.Ordinal))
         {
             return string.Join(separator, dictValue.Split(separator)
@@ -96,7 +103,13 @@ public sealed class DictService(IFreeSql fsql, ISysDictDataReader dictDataReader
             return string.Empty;
         }
 
-        var map = datas.ToDictionary(a => a.DictLabel ?? string.Empty, a => a.DictValue ?? string.Empty);
+        // 同上：标签重复时以最后一条为准，不做重复键抛出
+        var map = new Dictionary<string, string>();
+        foreach (var data in datas)
+        {
+            map[data.DictLabel ?? string.Empty] = data.DictValue ?? string.Empty;
+        }
+
         if (!string.IsNullOrEmpty(separator) && dictLabel.Contains(separator, StringComparison.Ordinal))
         {
             return string.Join(separator, dictLabel.Split(separator)

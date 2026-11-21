@@ -22,7 +22,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 [OperLog("操作日志")]
 [Route("monitor/operlog")]
 [Authorize]
-public sealed class SysOperlogController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysOperlogController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询操作日志（GET /monitor/operlog/list）</summary>
     [HttpGet("list")]
@@ -49,7 +49,8 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
             operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
         var content = await excelExporter.ExportAsync(rows, "操作日志", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("操作日志"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("操作日志"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>批量删除操作日志（DELETE /monitor/operlog/{operIds}，逗号分隔）</summary>

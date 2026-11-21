@@ -1,6 +1,7 @@
 import { $t } from '@/locales';
 import { useAuthStore } from '@/stores';
 import { alovaInstance } from '@/utils/http';
+import { serializeQueryParams } from '@/utils/http/query';
 
 /**
  * @description:  contentType
@@ -16,16 +17,28 @@ export const ContentTypeEnum = {
 
 /**
  * 通用下载接口 封装一层
+ *
+ * 参数必须走 query：导出端点在后端统一声明为 `[FromQuery]`（与列表页同一套筛选绑定），
+ * 放 body 会导致筛选条件被整体丢弃（等于全量导出）。
+ * 保留 POST 语义（便于操作日志按方法推导业务类型、网关按方法分流）。
+ *
  * @param url 请求地址
- * @param data  请求参数
+ * @param data  请求参数（与列表查询同形状：扁平字段 + `params[beginTime]` 嵌套）
  * @returns blob二进制
  */
 export function commonExport(url: string, data: Record<string, any>) {
-  return alovaInstance.post<Blob>(url, data, {
-    headers: { 'Content-Type': ContentTypeEnum.FORM_URLENCODED },
-    isTransformResponse: false,
-    responseType: 'blob',
-  });
+  return alovaInstance.post<Blob>(
+    url,
+    {},
+    {
+      params: data,
+      paramsSerializer: serializeQueryParams,
+      // 全局 10s 对大报表下载不够（万行级导出常见 20s+），单独放宽
+      timeout: 60_000,
+      isTransformResponse: false,
+      responseType: 'blob',
+    },
+  );
 }
 
 /**

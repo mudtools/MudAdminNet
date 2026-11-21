@@ -2,7 +2,6 @@ import type { ID, IDS, PageResult } from '@/api/common';
 
 import type { DemoForm, DemoQuery, DemoVO } from './model';
 
-import { commonExport } from '@/api/helper';
 import { alovaInstance } from '@/utils/http';
 
 /**
@@ -12,15 +11,6 @@ import { alovaInstance } from '@/utils/http';
  */
 export function demoList(params?: DemoQuery) {
   return alovaInstance.get<PageResult<DemoVO>>('/demo/demo/list', { params });
-}
-
-/**
- * 导出测试单表列表
- * @param params
- * @returns 测试单表列表
- */
-export function demoExport(params?: DemoQuery) {
-  return commonExport('/demo/demo/export', params ?? {});
 }
 
 /**

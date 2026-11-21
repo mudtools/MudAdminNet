@@ -35,13 +35,20 @@ public sealed class ImportSysUserCommandHandler(
         CancellationToken ct)
     {
         using var stream = new MemoryStream(command.Content);
-        var rows = importer.Import<SysUserImportVo>(stream);
+        var parsed = importer.Import<SysUserImportVo>(stream, ct);
 
         var initPassword = await SysUserPasswordDefaults.GetInitPasswordAsync(configRepository, ct);
         var passwordHash = passwordVerifier.Hash(initPassword);
 
-        var result = new ExcelImportResult<SysUserImportVo> { Total = rows.Count };
-        foreach (var row in rows)
+        // Excel 行级错误（必填为空/格式错误/类型不支持）与业务校验失败统一汇总，不再"首错中断"
+        var result = new ExcelImportResult<SysUserImportVo> { Total = parsed.Total };
+        foreach (var error in parsed.Errors)
+        {
+            result.FailureNum++;
+            result.FailureMessages.Add($"{result.FailureNum}、{error}");
+        }
+
+        foreach (var row in parsed.Rows)
         {
             try
             {

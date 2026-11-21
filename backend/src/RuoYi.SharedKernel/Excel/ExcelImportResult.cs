@@ -7,6 +7,9 @@ namespace RuoYi.SharedKernel.Excel;
 /// <typeparam name="T">导入行模型</typeparam>
 public sealed class ExcelImportResult<T>
 {
+    /// <summary>结论里最多列出的明细条数（上万条失败会把响应体撑爆）</summary>
+    public const int MaxAnalysisDetails = 50;
+
     /// <summary>总数据行数</summary>
     public int Total { get; set; }
 
@@ -27,7 +30,8 @@ public sealed class ExcelImportResult<T>
 
     /// <summary>
     /// 结果摘要（对应源 getAnalysis）：
-    /// 有失败 → 汇总失败原因；全部成功 → 汇总成功条数。
+    /// 有失败 → 汇总失败原因（明细限 <see cref="MaxAnalysisDetails"/> 条，其余折叠为计数）；
+    /// 全部成功 → 汇总成功条数。
     /// </summary>
     public string Analysis
     {
@@ -35,12 +39,22 @@ public sealed class ExcelImportResult<T>
         {
             if (FailureNum > 0)
             {
-                var detail = string.Join(Environment.NewLine, FailureMessages);
-                return $"很抱歉，导入失败！共 {FailureNum} 条数据格式不正确，错误如下：{Environment.NewLine}{detail}";
+                return $"很抱歉，导入失败！共 {FailureNum} 条数据格式不正确，错误如下："
+                       + Environment.NewLine + Summarize(FailureMessages, FailureNum);
             }
 
-            var success = string.Join(Environment.NewLine, SuccessMessages);
-            return $"恭喜您，数据已全部导入成功！共 {SuccessNum} 条，数据如下：{Environment.NewLine}{success}";
+            return $"恭喜您，数据已全部导入成功！共 {SuccessNum} 条，数据如下："
+                   + Environment.NewLine + Summarize(SuccessMessages, SuccessNum);
         }
+    }
+
+    private static string Summarize(List<string> messages, int total)
+    {
+        var detail = string.Join(Environment.NewLine, messages.Take(MaxAnalysisDetails));
+        var counted = Math.Max(messages.Count, total);
+        var hidden = counted - Math.Min(MaxAnalysisDetails, messages.Count);
+        return hidden > 0
+            ? detail + $"{Environment.NewLine}…（另有 {hidden} 条未列出，共 {counted} 条）"
+            : detail;
     }
 }

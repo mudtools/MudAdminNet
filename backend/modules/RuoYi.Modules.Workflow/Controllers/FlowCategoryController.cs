@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Excel;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
-using RuoYi.SharedKernel.Excel;
 
 namespace RuoYi.Modules.Workflow.Controllers;
 
@@ -17,7 +16,10 @@ namespace RuoYi.Modules.Workflow.Controllers;
 [OperLog("流程分类")]
 [Route("workflow/category")]
 [Authorize]
-public sealed class FlowCategoryController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class FlowCategoryController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>查询流程分类列表（GET /workflow/category/list；源端不分页，返回扁平列表）</summary>
     [HttpGet("list")]
@@ -35,10 +37,8 @@ public sealed class FlowCategoryController(IMediator mediator, IExcelExporter ex
         var rows = await mediator.Send(new GetFlowCategoryExportQuery(category.CategoryId, category.ParentId,
             category.CategoryName), ct);
         var content = await excelExporter.ExportAsync(rows, "流程分类", ct);
-        return new FileContentResult(content, ExcelFileNames.XlsxContentType)
-        {
-            FileDownloadName = ExcelFileNames.TimestampedName("流程分类") + ".xlsx"
-        };
+        var file = new ExcelFile(content, exportNaming.Timestamped("流程分类"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>获取单个流程分类详情（GET /workflow/category/{categoryId}；含 parentName）</summary>

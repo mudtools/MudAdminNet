@@ -5,7 +5,6 @@ using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
-using RuoYi.SharedKernel.Excel;
 
 namespace RuoYi.Modules.Workflow.Controllers;
 
@@ -17,7 +16,10 @@ namespace RuoYi.Modules.Workflow.Controllers;
 [OperLog("请假")]
 [Route("workflow/leave")]
 [Authorize]
-public sealed class TestLeaveController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class TestLeaveController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询请假列表（GET /workflow/leave/list）</summary>
     [HttpGet("list")]
@@ -33,10 +35,8 @@ public sealed class TestLeaveController(IMediator mediator, IExcelExporter excel
     {
         var rows = await mediator.Send(new GetTestLeaveListQuery(leave), ct);
         var content = await excelExporter.ExportAsync(rows, "请假", ct);
-        return new FileContentResult(content, ExcelFileNames.XlsxContentType)
-        {
-            FileDownloadName = ExcelFileNames.TimestampedName("请假") + ".xlsx"
-        };
+        var file = new ExcelFile(content, exportNaming.Timestamped("请假"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>获取请假单详情（GET /workflow/leave/{id}；已发起时回填流程编码）</summary>

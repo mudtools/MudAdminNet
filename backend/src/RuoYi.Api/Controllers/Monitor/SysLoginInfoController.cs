@@ -22,7 +22,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 [OperLog("登录日志")]
 [Route("monitor/loginInfo")]
 [Authorize]
-public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter excelExporter) : ControllerBase
+public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询登录日志（GET /monitor/loginInfo/list）</summary>
     [HttpGet("list")]
@@ -48,7 +48,8 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
             loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, QueryDateRange.Begin(beginTime),
             QueryDateRange.EndExclusive(endTime)), ct);
         var content = await excelExporter.ExportAsync(rows, "登录日志", ct);
-        return Excel.ExcelFileResults.Xlsx(content, Excel.ExcelFileResults.TimestampedName("登录日志"));
+        var file = new ExcelFile(content, exportNaming.Timestamped("登录日志"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>批量删除登录日志（DELETE /monitor/loginInfo/{infoIds}，逗号分隔）</summary>
