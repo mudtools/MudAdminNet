@@ -9,4 +9,6 @@ export interface Post {
   status: string;
   remark: string;
   createTime: string;
+  /** 乐观锁版本号（编辑提交回传做强 CAS） */
+  version?: number;
 }

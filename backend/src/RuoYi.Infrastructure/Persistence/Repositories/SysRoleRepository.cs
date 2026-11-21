@@ -84,6 +84,9 @@ public sealed class SysRoleRepository(
 
     public async Task<bool> UpdateAsync(SysRole entity, CancellationToken ct = default)
     {
+        // W8/B7：按 Version 乐观锁 CAS（0 行 = 版本冲突或行不存在，由调用方转 ConcurrencyConflictException）
+        var currentVersion = entity.Version ?? 1;
+        var nextVersion = currentVersion + 1;
         var affected = await Update()
             .Set(a => a.RoleName, entity.RoleName)
             .Set(a => a.RoleKey, entity.RoleKey)
@@ -93,7 +96,8 @@ public sealed class SysRoleRepository(
             .Set(a => a.DeptCheckStrictly, entity.DeptCheckStrictly)
             .Set(a => a.Status, entity.Status)
             .Set(a => a.Remark, entity.Remark)
-            .Where(a => a.RoleId == entity.RoleId)
+            .Set(a => a.Version, nextVersion)
+            .Where(a => a.RoleId == entity.RoleId && a.Version == currentVersion)
             .ExecuteAffrowsAsync(ct);
 
         if (affected == 0)
@@ -101,6 +105,7 @@ public sealed class SysRoleRepository(
             return false;
         }
 
+        entity.Version = nextVersion;
         AggregateEvents.MarkSaved(entity);
         return true;
     }

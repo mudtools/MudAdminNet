@@ -5,7 +5,7 @@ namespace RuoYi.Domain.System;
 /// 领域规则：名称/权限字符必填与限长、内置超级管理员角色不可操作（标识符不可新增/修改）、
 /// 状态流转与数据范围配置收敛在行为方法内；属性 setter 仅为 FreeSql 映射保留。
 /// </summary>
-public class SysRole : LogicalDeleteEntity, IAggregateRoot
+public class SysRole : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>角色名称长度上限（源 @Size(max=30)）</summary>
     public const int MAX_ROLE_NAME_LENGTH = 30;

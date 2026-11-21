@@ -77,6 +77,9 @@ public sealed class SysDeptRepository(
 
     public async Task<bool> UpdateAsync(SysDept entity, CancellationToken ct = default)
     {
+        // W8/B7：按 Version 乐观锁 CAS（0 行 = 版本冲突或行不存在，由调用方转 ConcurrencyConflictException）
+        var currentVersion = entity.Version ?? 1;
+        var nextVersion = currentVersion + 1;
         var affected = await Update()
             .Set(a => a.ParentId, entity.ParentId)
             .Set(a => a.Ancestors, entity.Ancestors)
@@ -87,7 +90,8 @@ public sealed class SysDeptRepository(
             .Set(a => a.Phone, entity.Phone)
             .Set(a => a.Email, entity.Email)
             .Set(a => a.Status, entity.Status)
-            .Where(a => a.DeptId == entity.DeptId)
+            .Set(a => a.Version, nextVersion)
+            .Where(a => a.DeptId == entity.DeptId && a.Version == currentVersion)
             .ExecuteAffrowsAsync(ct);
 
         if (affected == 0)
@@ -95,6 +99,7 @@ public sealed class SysDeptRepository(
             return false;
         }
 
+        entity.Version = nextVersion;
         AggregateEvents.MarkSaved(entity);
         return true;
     }

@@ -35,6 +35,7 @@ public static partial class EntityMappings
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
 
             a.Index("idx_sys_user_user_name", "user_name");
             a.Index("idx_sys_user_dept_id", "dept_id");
@@ -58,6 +59,7 @@ public static partial class EntityMappings
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(16);
 
             a.Index("idx_sys_role_role_key", "role_key");
         });
@@ -113,6 +115,7 @@ public static partial class EntityMappings
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(17);
 
             a.Index("idx_sys_dept_parent_id", "parent_id");
         });
@@ -134,6 +137,7 @@ public static partial class EntityMappings
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(12);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(14);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(15);
         });
 
         // ── 关联表（复合主键）───────────────────────────────

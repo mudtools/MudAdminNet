@@ -842,6 +842,7 @@
         "query:ParentId",
         "query:Phone",
         "query:Status",
+        "query:Version",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -1060,7 +1061,8 @@
         "query:OrderNum",
         "query:ParentId",
         "query:Phone",
-        "query:Status"
+        "query:Status",
+        "query:Version"
       ],
       "requestBodies": [],
       "responses": [
@@ -1082,6 +1084,7 @@
         "query:PostSort",
         "query:Remark",
         "query:Status",
+        "query:Version",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -1131,7 +1134,8 @@
         "query:UserId",
         "query:UserIds",
         "query:UserName",
-        "query:UserType"
+        "query:UserType",
+        "query:Version"
       ],
       "requestBodies": [],
       "responses": [
@@ -1160,7 +1164,8 @@
         "query:UserId",
         "query:UserIds",
         "query:UserName",
-        "query:UserType"
+        "query:UserType",
+        "query:Version"
       ],
       "requestBodies": [],
       "responses": [
@@ -1193,6 +1198,7 @@
         "query:RoleName",
         "query:RoleSort",
         "query:Status",
+        "query:Version",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -1246,7 +1252,8 @@
         "query:OrderNum",
         "query:ParentId",
         "query:Phone",
-        "query:Status"
+        "query:Status",
+        "query:Version"
       ],
       "requestBodies": [],
       "responses": [
@@ -1283,6 +1290,7 @@
         "query:UserIds",
         "query:UserName",
         "query:UserType",
+        "query:Version",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2411,6 +2419,7 @@
         "query:PostSort",
         "query:Remark",
         "query:Status",
+        "query:Version",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2443,6 +2452,7 @@
         "query:RoleName",
         "query:RoleSort",
         "query:Status",
+        "query:Version",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2481,6 +2491,7 @@
         "query:UserIds",
         "query:UserName",
         "query:UserType",
+        "query:Version",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -4641,7 +4652,8 @@
       "phone": "string?",
       "email": "string?",
       "status": "string?",
-      "belongDeptId": "any"
+      "belongDeptId": "any",
+      "version": "union(integer|string)?"
     },
     "SysDeptTreeVo": {
       "id": "any",
@@ -4665,6 +4677,7 @@
       "email": "string?",
       "status": "string?",
       "createTime": "any",
+      "version": "union(integer|string)?",
       "children": "array<$ref:SysDeptVo>"
     },
     "SysDictDataBo": {
@@ -4902,7 +4915,8 @@
       "postCategory": "string?",
       "postSort": "union(integer|string)?",
       "status": "string?",
-      "remark": "string?"
+      "remark": "string?",
+      "version": "union(integer|string)?"
     },
     "SysPostVo": {
       "postId": "any",
@@ -4914,7 +4928,8 @@
       "status": "string?",
       "remark": "string?",
       "createTime": "any",
-      "deptName": "string?"
+      "deptName": "string?",
+      "version": "union(integer|string)?"
     },
     "SysProfileUserVo": {
       "userId": "any",
@@ -4947,7 +4962,8 @@
       "status": "string?",
       "remark": "string?",
       "menuIds": "array<any>?",
-      "deptIds": "array<any>?"
+      "deptIds": "array<any>?",
+      "version": "union(integer|string)?"
     },
     "SysRoleDeptTreeVo": {
       "checkedKeys": "array<any>",
@@ -4968,6 +4984,7 @@
       "status": "string?",
       "remark": "string?",
       "createTime": "any",
+      "version": "union(integer|string)?",
       "flag": "boolean",
       "superAdmin": "boolean"
     },
@@ -5013,7 +5030,8 @@
       "postIds": "array<any>?",
       "roleId": "any",
       "userIds": "string?",
-      "excludeUserIds": "string?"
+      "excludeUserIds": "string?",
+      "version": "union(integer|string)?"
     },
     "SysUserInfoVo": {
       "user": "oneOf($ref:SysUserVo|null)",
@@ -5059,6 +5077,7 @@
       "remark": "string?",
       "createTime": "any",
       "updateTime": "any",
+      "version": "union(integer|string)?",
       "deptName": "string?",
       "roles": "array<$ref:SysRoleVo>?",
       "roleIds": "array<any>?",

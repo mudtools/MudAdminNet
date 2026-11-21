@@ -763,6 +763,7 @@ public class SysSessionHookTests
         var handler = new UpdateSysRolePermissionCommandHandler(repository, menuReader, Admin(), sessionManager);
         await handler.Handle(new UpdateSysRolePermissionCommand(new SysRoleBo
         {
+                Version = 1,
             RoleId = 9,
             RoleName = "普通角色",
             RoleKey = "common",
@@ -791,6 +792,7 @@ public class SysSessionHookTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysRolePermissionCommand(new SysRoleBo
             {
+                Version = 1,
                 RoleId = 9,
                 RoleName = "普通角色",
                 RoleKey = "common",

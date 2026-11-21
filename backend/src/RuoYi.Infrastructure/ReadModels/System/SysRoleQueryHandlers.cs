@@ -91,7 +91,9 @@ public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository) : IQue
             DeptCheckStrictly = entity.DeptCheckStrictly,
             Status = entity.Status,
             Remark = entity.Remark,
-            CreateTime = entity.CreateTime
+            CreateTime = entity.CreateTime,
+            // W8：编辑/权限表单回传做强 CAS 的期望版本
+            Version = entity.Version
         };
     }
 }

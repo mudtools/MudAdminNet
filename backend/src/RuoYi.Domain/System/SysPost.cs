@@ -5,7 +5,7 @@ namespace RuoYi.Domain.System;
 /// 不变量：岗位编码必填（≤64）、岗位名称必填（≤50）、类别编码 ≤100、所属部门必填；
 /// 状态流转（停用/启用）走领域行为，属性 setter 仅为 FreeSql 映射保留。
 /// </summary>
-public class SysPost : LogicalDeleteEntity, IAggregateRoot
+public class SysPost : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>岗位编码长度上限（源 @Size(max=64)）</summary>
     public const int MAX_POST_CODE_LENGTH = 64;

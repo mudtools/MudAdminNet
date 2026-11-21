@@ -38,6 +38,9 @@ public class SysRoleVo
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
     public DateTime? CreateTime { get; set; }
 
+    /// <summary>乐观锁版本号（W8：详情回显，编辑提交回传做强 CAS）</summary>
+    public int? Version { get; set; }
+
     /// <summary>用户是否存在此角色标识（源默认 false）</summary>
     public bool Flag { get; set; }
 
@@ -83,6 +86,9 @@ public class SysRoleBo
 
     /// <summary>部门组（自定义数据权限）</summary>
     public long[]? DeptIds { get; set; }
+
+    /// <summary>乐观锁版本号（W8：编辑/权限分配提交回传，强 CAS 期望版本）</summary>
+    public int? Version { get; set; }
 }
 
 /// <summary>角色部门树下拉（对应源 DeptTreeSelectVo：checkedKeys + depts）</summary>

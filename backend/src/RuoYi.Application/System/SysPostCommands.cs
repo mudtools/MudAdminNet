@@ -89,6 +89,8 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
         }
 
         var entity = await repository.GetAsync(postId, cancellationToken) ?? throw new ServiceException("岗位不存在，无法修改");
+        // W8：编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
+        entity.MarkExpectedVersion(body.Version);
         var targetDeptId = body.DeptId ?? entity.DeptId;
         if (body.DeptId is not null && body.DeptId != entity.DeptId)
         {
@@ -105,7 +107,7 @@ public sealed class UpdateSysPostCommandHandler(ISysPostRepository repository, I
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            throw new ServiceException("操作失败");
+            throw new ConcurrencyConflictException();
         }
         return null;
     }

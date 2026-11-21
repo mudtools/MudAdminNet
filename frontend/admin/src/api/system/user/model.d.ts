@@ -67,6 +67,8 @@ export interface User {
   postIds?: number[];
   roleId: string;
   deptName: string;
+  /** 乐观锁版本号（编辑提交回传做强 CAS） */
+  version?: number;
 }
 
 export interface Post {

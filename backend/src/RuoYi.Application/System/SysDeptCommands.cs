@@ -105,6 +105,9 @@ public sealed class UpdateSysDeptCommandHandler(
 
         var entity = await repository.GetAsync(deptId, ct) ?? throw new ServiceException("部门不存在，无法修改");
 
+        // W8：编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
+        entity.MarkExpectedVersion(body.Version);
+
         // B2 根修：缺省取库中现值，唯一性校验与迁移判定都在真实父级下执行
         var parentId = body.ParentId ?? entity.ParentId;
         if (parentId == deptId)
@@ -161,7 +164,11 @@ public sealed class UpdateSysDeptCommandHandler(
             foreach (var child in children)
             {
                 child.RebaseAncestors(oldAncestors, entity.Ancestors);
-                await repository.UpdateAsync(child, ct);
+                // W8：后代祖级链重算失败即并发冲突，整体回滚避免树不一致
+                if (!await repository.UpdateAsync(child, ct))
+                {
+                    throw new ConcurrencyConflictException();
+                }
             }
         }
 
@@ -170,7 +177,7 @@ public sealed class UpdateSysDeptCommandHandler(
 
         if (!await repository.UpdateAsync(entity, ct))
         {
-            throw new ServiceException("操作失败");
+            throw new ConcurrencyConflictException();
         }
 
         // 源端语义：部门启用时，其所有上级部门一并启用（祖级列表非根时）；
@@ -188,7 +195,11 @@ public sealed class UpdateSysDeptCommandHandler(
                     continue;
                 }
                 parent.Enable();
-                await repository.UpdateAsync(parent, ct);
+                // W8：级联启用失败即并发冲突，整体回滚
+                if (!await repository.UpdateAsync(parent, ct))
+                {
+                    throw new ConcurrencyConflictException();
+                }
             }
         }
 

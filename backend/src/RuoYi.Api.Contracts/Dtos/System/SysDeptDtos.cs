@@ -49,6 +49,9 @@ public class SysDeptVo
     /// <summary>创建时间（yyyy-MM-dd HH:mm:ss）</summary>
     public DateTime? CreateTime { get; set; }
 
+    /// <summary>乐观锁版本号（W8：详情回显，编辑提交回传做强 CAS）</summary>
+    public int? Version { get; set; }
+
     /// <summary>子部门（源默认空集合）</summary>
     public List<SysDeptVo> Children { get; set; } = [];
 }
@@ -88,6 +91,9 @@ public class SysDeptBo
 
     /// <summary>归属部门id（部门树搜索，取该部门及其下级）</summary>
     public long? BelongDeptId { get; set; }
+
+    /// <summary>乐观锁版本号（W8：编辑提交回传，强 CAS 期望版本）</summary>
+    public int? Version { get; set; }
 }
 
 /// <summary>

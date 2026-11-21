@@ -92,6 +92,7 @@ const [BasicModal, modalApi] = useVbenModal({
         roleName: record.roleName,
         roleSort: record.roleSort,
         status: record.status,
+        version: record.version,
       };
     }
     await markInitialized();

@@ -16,4 +16,6 @@ export interface Dept {
   delFlag: string;
   parentName?: string;
   children?: Dept[];
+  /** 乐观锁版本号（编辑提交回传做强 CAS） */
+  version?: number;
 }

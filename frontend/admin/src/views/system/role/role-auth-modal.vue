@@ -34,6 +34,8 @@ interface RolePermissionData {
   dataScope?: string;
   deptCheckStrictly: boolean;
   deptIds: (number | string)[];
+  // 乐观锁版本号（编辑提交回传做强 CAS）
+  version?: number;
 }
 
 function getDefaultValues(): RolePermissionData {
@@ -98,6 +100,7 @@ const [BasicModal, modalApi] = useVbenModal({
       dataScope: record.dataScope,
       deptCheckStrictly: record.deptCheckStrictly,
       deptIds: deptResp.checkedKeys,
+      version: record.version,
     };
 
     // 菜单树

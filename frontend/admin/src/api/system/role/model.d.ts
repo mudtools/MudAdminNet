@@ -12,6 +12,8 @@ export interface Role {
   // 用户是否存在此角色标识 默认不存在
   flag: boolean;
   superAdmin: boolean;
+  /** 乐观锁版本号（编辑/权限分配提交回传做强 CAS） */
+  version?: number;
 }
 
 export interface DeptOption {

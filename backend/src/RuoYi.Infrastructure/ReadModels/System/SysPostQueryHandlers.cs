@@ -89,7 +89,9 @@ public sealed class GetSysPostQueryHandler(IFreeSql fsql) : IQueryHandler<GetSys
                 PostSort = a.PostSort,
                 Status = a.Status,
                 Remark = a.Remark,
-                CreateTime = a.CreateTime
+                CreateTime = a.CreateTime,
+                // W8：编辑表单回传做强 CAS 的期望版本
+                Version = a.Version
             }, ct);
 }
 

@@ -182,11 +182,13 @@ public sealed class UpdateSysRoleCommandHandler(ISysRoleRepository repository, I
 
         var entity = await repository.GetAsync(roleId, cancellationToken)
                      ?? throw new ServiceException($"修改角色'{body.RoleName}'失败，请联系管理员");
+        // W8：编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
+        entity.MarkExpectedVersion(body.Version);
         entity.UpdateDetails(body.RoleName, body.RoleKey, body.RoleSort, body.Status, body.Remark);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            throw new ServiceException($"修改角色'{body.RoleName}'失败，请联系管理员");
+            throw new ConcurrencyConflictException();
         }
         // 权限字符变更影响会话 RolePermission：即时刷新该角色全部在线会话
         await sessionManager.RefreshByRoleAsync(roleId, cancellationToken);
@@ -216,11 +218,13 @@ public sealed class UpdateSysRolePermissionCommandHandler(ISysRoleRepository rep
 
         var entity = await repository.GetAsync(roleId, cancellationToken)
                      ?? throw new ServiceException($"修改角色'{body.RoleName}'权限失败，请联系管理员");
+        // W8：编辑主链强 CAS——期望版本来自客户端提交，检测权限表单停留期间他人修改
+        entity.MarkExpectedVersion(body.Version);
         entity.UpdatePermissionSettings(body.DataScope, body.MenuCheckStrictly, body.DeptCheckStrictly);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            throw new ServiceException($"修改角色'{body.RoleName}'权限失败，请联系管理员");
+            throw new ConcurrencyConflictException();
         }
 
         // W7/B5：菜单授权前校验 MenuIds 全部存在（含逻辑删除过滤；不做可见性校验——
@@ -264,9 +268,10 @@ public sealed class ChangeSysRoleStatusCommandHandler(ISysRoleRepository reposit
                      ?? throw new ServiceException($"修改角色'{body.RoleName}'状态失败，请联系管理员");
         entity.ChangeStatus(body.Status);
 
+        // W8：行内操作弱 CAS——以加载时版本为期望，仅防并发窗口丢更新
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            throw new ServiceException($"修改角色'{body.RoleName}'状态失败，请联系管理员");
+            throw new ConcurrencyConflictException();
         }
         return null;
     }

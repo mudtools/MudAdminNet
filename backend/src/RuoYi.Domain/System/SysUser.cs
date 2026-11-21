@@ -5,7 +5,7 @@ namespace RuoYi.Domain.System;
 /// 不变量与状态流转集中在工厂/行为内：账号长度 2–30、昵称 ≤30、邮箱 ≤50、手机号 ≤11；
 /// 属性 setter 仅为 FreeSql 映射保留，业务代码一律走 <see cref="Create"/> 与行为方法。
 /// </summary>
-public class SysUser : LogicalDeleteEntity, IAggregateRoot
+public class SysUser : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>用户账号最小长度（源 @Size(min=2)）</summary>
     public const int MIN_USER_NAME_LENGTH = 2;

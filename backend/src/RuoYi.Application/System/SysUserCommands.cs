@@ -233,12 +233,14 @@ public sealed class UpdateSysUserCommandHandler(
 
         var entity = await repository.GetAsync(userId, cancellationToken)
                      ?? throw new ServiceException($"修改用户{body.UserName}信息失败");
+        // W8：编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
+        entity.MarkExpectedVersion(body.Version);
         entity.UpdateDetails(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
             body.PhoneNumber, body.Gender, body.Avatar, body.Status, body.Remark);
 
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            throw new ServiceException($"修改用户{body.UserName}信息失败");
+            throw new ConcurrencyConflictException();
         }
         // 部门/角色关联可能变更：即时刷新在线会话权限快照
         await sessionManager.RefreshByUserAsync(userId, cancellationToken);
@@ -303,9 +305,10 @@ public sealed class ResetSysUserPwdCommandHandler(
         var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
         entity.ResetPassword(passwordVerifier.Hash(body.Password ?? string.Empty));
 
+        // W8：行内操作弱 CAS——以加载时版本为期望，仅防并发窗口丢更新
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            throw new ServiceException("操作失败");
+            throw new ConcurrencyConflictException();
         }
         // 重置密码即时踢下线（源端语义）
         await sessionManager.RevokeByUserAsync(userId, cancellationToken);
@@ -332,9 +335,10 @@ public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository reposit
         var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
         entity.ChangeStatus(body.Status);
 
+        // W8：行内操作弱 CAS——以加载时版本为期望，仅防并发窗口丢更新
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            throw new ServiceException("操作失败");
+            throw new ConcurrencyConflictException();
         }
         // 停用即时收权：撤销全部在线会话
         if (body.Status == SystemConstants.DISABLE)
@@ -410,9 +414,10 @@ public sealed class UpdateSysUserProfileCommandHandler(ISysUserRepository reposi
         var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
         entity.UpdateProfile(body.NickName, body.Avatar, body.PhoneNumber, body.Email, body.Gender);
 
+        // W8：行内操作弱 CAS——以加载时版本为期望，仅防并发窗口丢更新
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
-            throw new ServiceException("修改个人信息异常，请联系管理员");
+            throw new ConcurrencyConflictException();
         }
         // C2：昵称/头像变更即时刷新在线会话，与 Update 主链行为一致
         await sessionManager.RefreshByUserAsync(userId, cancellationToken);
@@ -443,9 +448,10 @@ public sealed class ChangeSysUserPwdCommandHandler(
         }
 
         entity.ResetPassword(passwordVerifier.Hash(command.NewPassword ?? string.Empty));
+        // W8：行内操作弱 CAS——以加载时版本为期望，仅防并发窗口丢更新
         if (!await repository.UpdateAsync(entity, ct))
         {
-            throw new ServiceException("修改密码异常，请联系管理员");
+            throw new ConcurrencyConflictException();
         }
         // 改密即时踢下线，要求重新登录
         await sessionManager.RevokeByUserAsync(userId, ct);

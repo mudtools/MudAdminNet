@@ -5,7 +5,7 @@ namespace RuoYi.Domain.System;
 /// 领域规则集中在工厂/行为里：名称必填与长度、祖级列表（ancestors）维护、启用/停用状态流转；
 /// 属性 setter 仅为 FreeSql 映射保留，业务代码一律走 <see cref="Create"/> 与行为方法。
 /// </summary>
-public class SysDept : LogicalDeleteEntity, IAggregateRoot
+public class SysDept : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>部门名称长度上限（源 @Size(max=30)）</summary>
     public const int MAX_DEPT_NAME_LENGTH = 30;

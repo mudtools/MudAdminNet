@@ -36,12 +36,15 @@ public sealed class AddSysPostCommandValidator : AbstractValidator<AddSysPostCom
     public AddSysPostCommandValidator() => RuleFor(x => x.Body).SetValidator(new SysPostBoValidator());
 }
 
-/// <summary>修改岗位命令校验（源 @Validated @RequestBody；主键必填）</summary>
+/// <summary>修改岗位命令校验（源 @Validated @RequestBody；主键必填；W8：编辑主链 version 必传）</summary>
 public sealed class UpdateSysPostCommandValidator : AbstractValidator<UpdateSysPostCommand>
 {
     public UpdateSysPostCommandValidator()
     {
         RuleFor(x => x.Body).SetValidator(new SysPostBoValidator());
         RuleFor(x => x.Body.PostId).NotNull().WithMessage("岗位主键不能为空");
+        RuleFor(x => x.Body.Version)
+            .NotNull().WithMessage("数据版本不能为空，请刷新后重试")
+            .GreaterThanOrEqualTo(1).WithMessage("数据版本非法，请刷新后重试");
     }
 }

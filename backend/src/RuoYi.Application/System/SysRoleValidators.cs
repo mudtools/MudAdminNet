@@ -31,12 +31,27 @@ public sealed class AddSysRoleCommandValidator : AbstractValidator<AddSysRoleCom
     public AddSysRoleCommandValidator() => RuleFor(x => x.Body).SetValidator(new SysRoleBoValidator());
 }
 
-/// <summary>修改角色基础信息命令校验</summary>
+/// <summary>修改角色基础信息命令校验（W8：编辑主链 version 必传，强 CAS 不做弱化通道）</summary>
 public sealed class UpdateSysRoleCommandValidator : AbstractValidator<UpdateSysRoleCommand>
 {
     public UpdateSysRoleCommandValidator()
     {
         RuleFor(x => x.Body).SetValidator(new SysRoleBoValidator());
         RuleFor(x => x.Body.RoleId).NotNull().WithMessage("角色主键不能为空");
+        RuleFor(x => x.Body.Version)
+            .NotNull().WithMessage("数据版本不能为空，请刷新后重试")
+            .GreaterThanOrEqualTo(1).WithMessage("数据版本非法，请刷新后重试");
+    }
+}
+
+/// <summary>修改角色权限命令校验（W8：编辑主链 version 必传，强 CAS 不做弱化通道）</summary>
+public sealed class UpdateSysRolePermissionCommandValidator : AbstractValidator<UpdateSysRolePermissionCommand>
+{
+    public UpdateSysRolePermissionCommandValidator()
+    {
+        RuleFor(x => x.Body.RoleId).NotNull().WithMessage("角色主键不能为空");
+        RuleFor(x => x.Body.Version)
+            .NotNull().WithMessage("数据版本不能为空，请刷新后重试")
+            .GreaterThanOrEqualTo(1).WithMessage("数据版本非法，请刷新后重试");
     }
 }

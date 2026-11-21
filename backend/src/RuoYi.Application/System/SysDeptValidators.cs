@@ -41,12 +41,15 @@ public sealed class AddSysDeptCommandValidator : AbstractValidator<AddSysDeptCom
     }
 }
 
-/// <summary>修改部门命令校验（主键必填；父部门源端未强制要求，缺省按 0 处理）</summary>
+/// <summary>修改部门命令校验（主键必填；W8：编辑主链 version 必传，强 CAS 不做弱化通道）</summary>
 public sealed class UpdateSysDeptCommandValidator : AbstractValidator<UpdateSysDeptCommand>
 {
     public UpdateSysDeptCommandValidator()
     {
         RuleFor(x => x.Body).SetValidator(new SysDeptBoValidator());
         RuleFor(x => x.Body.DeptId).NotNull().WithMessage("部门主键不能为空");
+        RuleFor(x => x.Body.Version)
+            .NotNull().WithMessage("数据版本不能为空，请刷新后重试")
+            .GreaterThanOrEqualTo(1).WithMessage("数据版本非法，请刷新后重试");
     }
 }

@@ -174,6 +174,7 @@ public class SysPostCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysPostCommand(new SysPostBo
             {
+                Version = 1,
                 PostId = 9,
                 DeptId = 100,
                 PostCode = "ceo",
@@ -202,6 +203,7 @@ public class SysPostCommandHandlerTests
             Substitute.For<ISysUserReader>(), AdminUser());
         await handler.Handle(new UpdateSysPostCommand(new SysPostBo
         {
+                Version = 1,
             PostId = 9,
             DeptId = 100,
             PostCode = "ceo",
@@ -233,6 +235,7 @@ public class SysPostCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysPostCommand(new SysPostBo
             {
+                Version = 1,
                 PostId = 9,
                 DeptId = 200,
                 PostCode = "ceo",
@@ -399,6 +402,7 @@ public class SysDeptCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
             {
+                Version = 1,
                 DeptId = 100,
                 ParentId = 100,
                 DeptName = "研发部",
@@ -423,6 +427,7 @@ public class SysDeptCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
             {
+                Version = 1,
                 DeptId = 100,
                 ParentId = 0,
                 DeptName = "研发部",
@@ -445,6 +450,7 @@ public class SysDeptCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
             {
+                Version = 1,
                 DeptId = 101,
                 DeptName = "研发一组",
                 OrderNum = 1
@@ -468,6 +474,7 @@ public class SysDeptCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
             {
+                Version = 1,
                 DeptId = 101,
                 ParentId = 999,
                 DeptName = "研发一组",
@@ -492,6 +499,7 @@ public class SysDeptCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
             {
+                Version = 1,
                 DeptId = 101,
                 ParentId = 300,
                 DeptName = "研发一组",
@@ -517,6 +525,7 @@ public class SysDeptCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
             {
+                Version = 1,
                 DeptId = 101,
                 ParentId = 102,
                 DeptName = "研发一组",
@@ -554,6 +563,7 @@ public class SysDeptCommandHandlerTests
             NullLogger<UpdateSysDeptCommandHandler>.Instance);
         await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
         {
+                Version = 1,
             DeptId = 101,
             ParentId = 100,
             DeptName = "研发一组",
@@ -593,6 +603,7 @@ public class SysDeptCommandHandlerTests
         var handler = UpdateHandler(repository, currentUser: NormalUser());
         await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
         {
+                Version = 1,
             DeptId = 101,
             ParentId = 100,
             DeptName = "研发一组",

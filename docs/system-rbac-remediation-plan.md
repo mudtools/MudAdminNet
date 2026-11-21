@@ -3,7 +3,7 @@
 > 文档性质：技术设计（TDD）｜优先级：高
 > 前置审查：基于对 `SysDeptController` / `SysPostController` / `SysRoleController` / `SysUserController` 及其 Application/Domain/Infrastructure 全链条代码审查（2026-11），问题编号沿用审查报告（A=高危安全、B=中危、C=功能缺陷）。
 > 复核修订（2026-11-20）：逐条比对当前代码后修正——**A2 降级为高危→中危**（`BcryptPasswordService.Verify` 对空口令返回 false，空密码账号是死账号、无法登录，原文"可直接登录"结论错误）；**B4 缺口收窄**（`SysPostRepository` 的 Get/Update/Delete 已在仓储层叠加数据权限，不存在 IDOR，真实缺口仅为 Add 无 DeptId 可见性校验 + Delete 静默跳过）；**W1 补目标用户数据范围校验**（原方案只堵角色侧，非超管仍可给不可见用户授可见角色）；**W2 对齐源端语义**（Password 为 null → 回退 initPassword 是主路径而非双保险）；**W5 实体特性方案因违反 Domain 禁 ORM 门禁改为 FluentApi + Ado DDL 兜底**；**W6 种子参数 ID 段修正为核心段内顺延**（1761700000000000007 起）。
-> 实施进度（2026-11-20）：**W1-W7、W9 已全部落地并五套门禁全绿**（ArchTests 39 / ContractTests 36 / UnitTests 562 / Demo 22 / Workflow 282 / 离线集成 157）；契约基线仅一处预期变更（W9-C9：importTemplate 权限码 `<authenticated>` → `system:user:import`，已重生成并审查 diff）。**W8（乐观锁 CAS）待单独迭代**——涉及四实体 Version 列、Bo/前端表单联动与契约基线重生成，按 §9 建议独立排期。实施中另有两处设计修正已回写：§5.2（岗位 Update 无需改动，仓储已拦）、§6.2（新父级校验收窄到迁移分支内，避免与级联启用冲突）、§7.2（FreeSql 全局过滤器同样作用于 Delete，物理删除须 DisableGlobalFilter）。
+> 实施进度（2026-11-20）：**W1-W9 全部工作包已落地，全量门禁全绿**（ArchTests 39 / ContractTests 36 / UnitTests 571 / Demo 22 / Workflow 282 / 离线集成 157；前端 typecheck + test:unit 305 通过，lint 既有错误与本次改动无关）。契约基线两处预期变更均已重生成并审查 diff：W9-C9（importTemplate 权限码）、W8（4 Bo + 4 Vo schema 新增 version 字段）。实施中的设计修正已回写：§5.2（岗位 Update 无需改动，仓储已拦）、§6.2（新父级校验收窄到迁移分支内，避免与级联启用冲突）、§7.2（FreeSql 全局过滤器同样作用于 Delete，物理删除须 DisableGlobalFilter）、§9-W8（仓储 CAS 对齐代码生成模板范式"0 行返回 false + Handler 抛 ConcurrencyConflictException"；分层 CAS 语义——编辑主链强 CAS / 行内操作弱 CAS）。**B7 修复后 AGENTS.md"更新必须乐观锁 CAS"约定在系统四实体上真实成立。**
 > 关联文档：`auth-security-remediation-plan.md`（认证/会话层整改，与本方案无重叠——本方案 B8 密码错误计数经核对未见于 `auth-hardening-plan.md`，属新增项）；`module-refactor-plan.md`（分层范式）；`cutover-runbook.md`（双跑期约束）。
 > 前提约束：项目未发布，无存量数据兼容负担，修复可一步到位，不设兼容层。
 
@@ -276,18 +276,37 @@ Handler 内校验顺序重排（无契约影响，纯 Application 层；**实施
 
 **现状**：四实体均无 Version 列，`UpdateAsync` 裸 `WHERE id` 全字段 SET，并发修改丢更新无检测，违背 AGENTS.md"更新必须乐观锁 CAS"约定。
 
-**设计**（跨契约与前端，独立排期）：
+**设计**（跨契约与前端，独立排期；2026-11-20 实施前调研后细化为落地方案）：
 
-1. `LogicalDeleteEntity`（或四个实体各自）增加 `Version` 列（映射 `version`，int，默认 1）；
-2. 仓储 `UpdateAsync` 改 CAS：`WHERE id AND version = entity.Version`，0 行 → `ConcurrencyConflictException`（既有异常类型）→ `GlobalExceptionFilter` 转 601"数据已被修改，请刷新后重试"；
-3. `SysUserBo`/`SysRoleBo`/`SysDeptBo`/`SysPostBo` 增加 `version` 字段，前端编辑页回传（Vben 表单需同步）；
-4. **契约影响**：OpenAPI schema 变更 → `RUOYI_CONTRACT_UPDATE=1` 重生成基线并审查 diff；黄金报文含新增字段需同步核对；
-5. DDL 由 CodeFirst 自动加列，默认值 1，存量行自动初始化；
-6. 同步修正 `SysPostRepository` 头部"sys_post 无 Version 列（不做 CAS）"的过时注释（复核补充：该注释表明无 CAS 是已知现状，W8 落地后须一并更新）。
+**架构对齐调研结论**：
+- `ConcurrencyConflictException` **已存在**（`SharedKernel/Exceptions/ConcurrencyConflictException.cs`，默认文案"数据已被他人修改，请刷新后重试"，映射 `HttpStatus.WARN`(601)，继承 `ServiceException`）——`GlobalExceptionFilter` 的 `ServiceException e => (e.Code, e.Message)` 分支自动覆盖，**过滤器零改动**；
+- 代码生成模板（`GenTemplates.cs`）已有 CAS 范式：仓储 `Set(Version, next).Where(PK && Version == current)` 0 行**返回 false**，Handler `if (!UpdateAsync) throw new ConcurrencyConflictException()`；模板 Bo **刻意排除** version 列（模块生成代码走"加载版本"弱 CAS）——系统模块仓储/Handler 写法与模板对齐，避免两套范式；
+- 前端四页编辑表单**全部走详情接口取数**（`findUserInfo`/`roleInfo`/`deptInfo`/`postInfo`）：user/dept/post 表单 `...record` 全量展开自动回传（详情返回 version 即零改动），role 两处表单为白名单式赋值需显式加 version。
 
-**风险**：前端漏传 version 时的策略——项目未发布无兼容负担，直接要求必传（Validator 校验），不做"缺省跳过 CAS"的弱化通道（否则 CAS 形同虚设）。
+**落地设计**：
 
-验证：并发更新单测（mock 仓储返回 0 行断言冲突异常）；五套门禁 + 契约基线更新。
+1. **并发实体基类**：新建 `ConcurrencyEntity : LogicalDeleteEntity`（SharedKernel/Domain）——`int? Version { get; set; } = 1` + 领域行为 `MarkExpectedVersion(int?)`（null/<1 抛 `DomainException("数据版本缺失或非法，请刷新后重试")`）。四实体改继承 `ConcurrencyEntity`（不动 `LogicalDeleteEntity` 本身，避免 SysClient/SysOssConfig 等无关表被加列）。
+2. **映射**：`EntityMappings.System.cs` 四实体各加 `version` 列（`IsNullable(false)`，Position 排业务列后）；DDL 由 CodeFirst 自动加列，默认值 1。
+3. **仓储 CAS**（四仓储 `UpdateAsync`，对齐模板范式）：`Set(Version, current+1).Where(PK && Version == current)`，0 行返回 false，成功后 `entity.Version = current+1`。岗位仓储保留 `IsVisibleAsync` 前置检查（false = 不可见，与冲突区分）。同步修正 `SysPostRepository` 头部"sys_post 无 Version 列（不做 CAS）"过时注释。
+4. **Handler 分层 CAS 语义**（关键设计，实施修正）：
+   - **编辑主链**（UpdateSysUser/UpdateSysRole/**UpdateSysRolePermission**/UpdateSysDept/UpdateSysPost）：加载聚合后 `entity.MarkExpectedVersion(body.Version)` → **强 CAS**（期望版本来自客户端提交，检测"表单停留期间他人已修改"）；对应 Validator 补 `Version` 必传（≥1）；
+   - **行内操作**（changeStatus/resetPwd/级联启用祖先/Rebase 后代/个人资料）：不调 `MarkExpectedVersion`，以加载时版本为期望 → **弱 CAS**（防并发窗口丢更新，与模板语义一致），前端零改动——原文"不做弱化通道"约束的是**编辑主链**不得缺省跳过；行内操作无表单概念，弱 CAS 是设计语义而非弱化通道；
+   - Handler 的 `if (!UpdateAsync)` 分支统一改抛 `ConcurrencyConflictException()`（对齐模板；原"操作失败"文案无法区分冲突与不可见）。
+5. **Bo/VO 与投影**：`SysUserBo`/`SysRoleBo`/`SysDeptBo`/`SysPostBo` 加 `int? Version`；`SysUserVo`/`SysRoleVo`/`SysDeptVo`/`SysPostVo` 加 `int? Version`；**仅四个详情 Handler 投影带出 Version**（编辑表单数据来源），列表投影不加（控制契约面；JSON 忽略 null，列表响应不含该字段）。
+6. **前端**（最小改动）：`role-modal.vue` 白名单赋值处加 `version: record.version`；`role-auth-modal.vue` formData 加 `version: record.version`；`user-modal.vue`/`dept-drawer.vue`/`post-drawer.vue` 零改动（`...record` 展开自动回传）；TS 模型接口（User/Role/Dept/Post）补 `version?: number`。
+7. **契约影响**：OpenAPI schema 变更（4 Bo + 4 Vo 加 version）→ `RUOYI_CONTRACT_UPDATE=1` 重生成基线并审查 diff；黄金报文含详情响应需同步核对。
+8. **AGENTS.md**：落地后"更新必须乐观锁 CAS（WHERE version = 期望值）"约定真实成立，无需修订表述。
+
+**风险与缓解**：
+- 前端漏传 version（编辑主链）→ Validator 必传拦截（601 明确文案），不做缺省跳过；
+- 既有单测的 Update 用例未传 version → 补 `Version = 1`（MarkExpectedVersion 兜底前移到 Validator，测试数据显式化）；
+- mock `UpdateAsync.Returns(false)` 的既有用例 → 断言从"操作失败"改为冲突异常文案。
+
+**验证**：
+- 领域测试：`MarkExpectedVersion` null/0/负数抛 `DomainException`、合法值赋值；
+- 仓储实库（Sqlite，参照 `SysUniqueIndexTombstoneTests` 模式）：版本匹配更新成功且 Version 递增；版本不匹配返回 false 且数据未变；
+- Handler 单测：编辑主链传过期 version → `ConcurrencyConflictException`；行内操作不传 version 正常更新；
+- 五套门禁 + 契约基线更新（diff 逐行审查：预期仅 version 字段）。
 
 ---
 

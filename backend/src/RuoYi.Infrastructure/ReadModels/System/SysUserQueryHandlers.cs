@@ -440,7 +440,9 @@ internal static class UserQueries
                 LoginDate = a.LoginDate,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime,
-                UpdateTime = a.UpdateTime
+                UpdateTime = a.UpdateTime,
+                // W8：编辑表单回传做强 CAS 的期望版本
+                Version = a.Version
             }, ct);
 
     public static async Task<IReadOnlyList<long>> LoadRoleIdsAsync(IFreeSql fsql, long userId, CancellationToken ct)
