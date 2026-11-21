@@ -8,12 +8,16 @@ namespace RuoYi.Api.Captcha;
 
 /// <summary>
 /// 验证码内容生成（对应源 hutool CaptchaGenerator：math=MathGenerator、其他=RandomGenerator）。
-/// math 类型：生成「[a][+|-][b]=?」算式，缓存值为计算结果（源端 SpEL 求值）；字符验证码遇 i/l/o/0/1 等易混字符剔除。
+/// math 类型：生成「[a][运算符][b]=?」算式，运算符取加、减、乘，缓存值为计算结果；
+/// 字符验证码遇 i/l/o/0/1 等易混字符剔除。
 /// </summary>
 public static class CaptchaCodeGenerator
 {
     /// <summary>字符池（源 hutool RandomGenerator 默认池，剔除易混字符）</summary>
     private const string CharPool = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    /// <summary>算式运算符：加、减、乘（减号保证被减数不小于减数，避免负数答案）</summary>
+    private static readonly char[] Operators = ['+', '-', '×'];
 
     /// <summary>操作数上限：numberLength 位以内随机数（钳制 1-3 位，避免 10^9 量级算式溢出可读性）</summary>
     internal static int MaxOperandFor(int numberLength)
@@ -30,17 +34,23 @@ public static class CaptchaCodeGenerator
         if (string.Equals(options.Type, "math", StringComparison.OrdinalIgnoreCase))
         {
             var maxOperand = MaxOperandFor(options.NumberLength);
-            var (a, b, op) = (RandomNumberGenerator.GetInt32(1, maxOperand + 1),
-                RandomNumberGenerator.GetInt32(1, maxOperand + 1),
-                RandomNumberGenerator.GetInt32(0, 2) == 0 ? '+' : '-');
+            var a = RandomNumberGenerator.GetInt32(1, maxOperand + 1);
+            var b = RandomNumberGenerator.GetInt32(1, maxOperand + 1);
+            var op = Operators[RandomNumberGenerator.GetInt32(0, Operators.Length)];
+
             // 减法保证非负结果（源端 SpEL 对算式求值同样要求非负可解）
-            var answer = op == '+'
-                ? a + b
-                : (a >= b ? a - b : b - a);
             if (op == '-' && a < b)
             {
                 (a, b) = (b, a);
             }
+
+            var answer = op switch
+            {
+                '+' => a + b,
+                '-' => a - b,
+                _ => a * b
+            };
+
             display = $"{a}{op}{b}=?";
             expectedAnswer = answer.ToString();
         }
@@ -62,10 +72,10 @@ public static class CaptchaCodeGenerator
 
 /// <summary>
 /// 验证码图片渲染（对应源 hutool WaveAndCircleCaptcha：160×60、白底、
-/// Arial Bold 45、正弦波浪 + 随机旋转 + 浅色干扰圆/线/点，输出 PNG）。
+/// Arial Bold 45、正弦波浪 + 随机旋转/缩放 + 中灰干扰圆、线、点，输出 PNG）。
 /// 使用 SkiaSharp（跨平台，生产 Linux 容器可用）。
 /// 内容按实际字形宽度排版并自适应字号，字符始终完整落在画布内；
-/// 干扰图形用浅色绘制在字符下层，避免与深色字形争夺注意力导致人眼无法辨认。
+/// 干扰图形绘制在字符下层且亮度高于字形，既增加机器识别难度又不遮蔽笔画。
 /// </summary>
 public static class CaptchaImageGenerator
 {
@@ -88,10 +98,10 @@ public static class CaptchaImageGenerator
     private const float PaddingY = 6f;
 
     /// <summary>单字符随机旋转幅度（度），过大时外接盒会顶出画布且字形易粘连</summary>
-    private const int RotationDegrees = 10;
+    private const int RotationDegrees = 18;
 
     /// <summary>正弦波浪垂直位移幅度（像素）</summary>
-    private const float WaveAmplitude = 4f;
+    private const float WaveAmplitude = 5f;
 
     private static readonly SKTypeface Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold);
 
@@ -134,6 +144,8 @@ public static class CaptchaImageGenerator
             // 正弦波浪：相邻字符上下错落，仍围绕中线对称
             var offsetY = (float)(WaveAmplitude * Math.Sin(2 * Math.PI * i / 4));
             var angle = RandomNumberGenerator.GetInt32(-RotationDegrees, RotationDegrees + 1);
+            // 随机横向伸缩 0.9~1.1：字宽不再规整，抗模板匹配
+            var stretch = 0.9f + RandomNumberGenerator.GetInt32(0, 21) / 100f;
 
             using var paint = new SKPaint
             {
@@ -145,6 +157,7 @@ public static class CaptchaImageGenerator
             canvas.Save();
             canvas.Translate(penX + advances[i] / 2f, baselineY + offsetY);
             canvas.RotateDegrees(angle);
+            canvas.Scale(stretch, 1f);
             canvas.DrawText(glyph, 0, 0, SKTextAlign.Center, font, paint);
             canvas.Restore();
 
@@ -172,9 +185,9 @@ public static class CaptchaImageGenerator
                 glyphMaxAdvance = MathF.Max(glyphMaxAdvance, advance);
             }
 
-            // 逐字旋转 ±RotationDegrees 会让外接盒变宽变高，按墨迹高度与字宽估算增量
+            // 逐字旋转/横向伸缩会让外接盒变宽变高，按墨迹高度与字宽估算增量
             font.MeasureText(text, out var inkBounds);
-            var needWidth = totalAdvance + inkBounds.Height * sin;
+            var needWidth = totalAdvance + inkBounds.Height * sin + glyphMaxAdvance * 0.1f;
             var needHeight = inkBounds.Height * cos + glyphMaxAdvance * sin + WaveAmplitude * 2f;
 
             if (needWidth <= limitWidth && needHeight <= limitHeight)
@@ -220,37 +233,23 @@ public static class CaptchaImageGenerator
     }
 
     /// <summary>
-    /// 干扰图形：圆 + 直线 + 散点（源 drawInterfere 语义）。
-    /// 用浅色细线绘制并全部内缩，既避免贴边被裁，也不与深色字形争夺注意力。
+    /// 干扰图形：斜线 + 圆 + 密集散点（源 drawInterfere 语义）。
+    /// 用中灰细线绘制并全部内缩：亮度高于字形一个档位，既不遮蔽笔画又足以干扰字符分割。
     /// </summary>
     private static void DrawInterference(SKCanvas canvas)
     {
-        const int inset = 6;
+        const int inset = 4;
 
-        // 圆
-        using (var paint = new SKPaint
+        // 斜线
+        for (var i = 0; i < 3; i++)
         {
-            Color = RandomNoiseColor(),
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = 1f,
-            IsAntialias = true
-        })
-        {
-            var radius = RandomNumberGenerator.GetInt32(7, 15);
-            var cx = RandomNumberGenerator.GetInt32(radius + inset, Width - radius - inset);
-            var cy = RandomNumberGenerator.GetInt32(radius + inset, Height - radius - inset);
-            canvas.DrawCircle(cx, cy, radius, paint);
-        }
-
-        // 直线
-        using (var paint = new SKPaint
-        {
-            Color = RandomNoiseColor(),
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = 1f,
-            IsAntialias = true
-        })
-        {
+            using var paint = new SKPaint
+            {
+                Color = RandomNoiseColor(),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1f,
+                IsAntialias = true
+            };
             var x1 = RandomNumberGenerator.GetInt32(inset, Width - inset);
             var y1 = RandomNumberGenerator.GetInt32(inset, Height - inset);
             var x2 = RandomNumberGenerator.GetInt32(inset, Width - inset);
@@ -258,8 +257,24 @@ public static class CaptchaImageGenerator
             canvas.DrawLine(x1, y1, x2, y2, paint);
         }
 
+        // 圆
+        for (var i = 0; i < 2; i++)
+        {
+            using var paint = new SKPaint
+            {
+                Color = RandomNoiseColor(),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1f,
+                IsAntialias = true
+            };
+            var radius = RandomNumberGenerator.GetInt32(8, 21);
+            var cx = RandomNumberGenerator.GetInt32(radius + inset, Width - radius - inset);
+            var cy = RandomNumberGenerator.GetInt32(radius + inset, Height - radius - inset);
+            canvas.DrawCircle(cx, cy, radius, paint);
+        }
+
         // 散点
-        for (var i = 0; i < 24; i++)
+        for (var i = 0; i < 60; i++)
         {
             using var paint = new SKPaint
             {
@@ -284,12 +299,12 @@ public static class CaptchaImageGenerator
         return new SKColor(r, g, b);
     }
 
-    /// <summary>干扰颜色：浅色，远离字形亮度区间，避免干扰线与笔画混为一团</summary>
+    /// <summary>干扰颜色：中灰，亮度高于字形，避免与笔画混为一团（三通道均 ≥140，与字形亮度区间不重叠）</summary>
     private static SKColor RandomNoiseColor()
     {
-        var r = (byte)RandomNumberGenerator.GetInt32(150, 200);
-        var g = (byte)RandomNumberGenerator.GetInt32(150, 200);
-        var b = (byte)RandomNumberGenerator.GetInt32(150, 200);
+        var r = (byte)RandomNumberGenerator.GetInt32(140, 190);
+        var g = (byte)RandomNumberGenerator.GetInt32(140, 190);
+        var b = (byte)RandomNumberGenerator.GetInt32(140, 190);
         return new SKColor(r, g, b);
     }
 }

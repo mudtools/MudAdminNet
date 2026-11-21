@@ -12,13 +12,21 @@ namespace RuoYi.IntegrationTests;
 /// </summary>
 public sealed class CaptchaGeneratorTests
 {
-    private static (int A, int B) ParseOperands(string display)
+    private static (int A, int B, char Op) ParseEquation(string display)
     {
         var body = display.TrimEnd('=', '?');
-        var index = body.IndexOfAny(['+', '-']);
+        var index = body.IndexOfAny(['+', '-', '×', '*']);
         Assert.True(index > 0, $"算式格式不符合预期：{display}");
-        return (int.Parse(body[..index]), int.Parse(body[(index + 1)..]));
+        var op = body[index] == '*' ? '×' : body[index];
+        return (int.Parse(body[..index]), int.Parse(body[(index + 1)..]), op);
     }
+
+    private static int ExpectedAnswer(int a, int b, char op) => op switch
+    {
+        '+' => a + b,
+        '-' => a - b,
+        _ => a * b
+    };
 
     [Theory]
     [InlineData(1, 9)]
@@ -32,13 +40,36 @@ public sealed class CaptchaGeneratorTests
         {
             CaptchaCodeGenerator.Generate(options, out var display, out var answer);
 
-            var (a, b) = ParseOperands(display);
+            var (a, b, op) = ParseEquation(display);
             Assert.InRange(a, 1, maxOperand);
             Assert.InRange(b, 1, maxOperand);
+            Assert.Contains(op, new[] { '+', '-', '×' });
             // 减法保证非负可解：答案必须等于算式结果
-            var expected = display.Contains('+', StringComparison.Ordinal) ? a + b : Math.Abs(a - b);
-            Assert.Equal(expected.ToString(), answer);
+            Assert.Equal(ExpectedAnswer(a, b, op).ToString(), answer);
         }
+    }
+
+    [Fact]
+    public void 默认配置应为1位数加减乘()
+    {
+        var options = new CaptchaOptions();
+        Assert.Equal("math", options.Type);
+        Assert.Equal(1, options.NumberLength);
+
+        var seen = new HashSet<char>();
+        for (var i = 0; i < 300; i++)
+        {
+            CaptchaCodeGenerator.Generate(options, out var display, out var answer);
+
+            var (a, b, op) = ParseEquation(display);
+            Assert.InRange(a, 1, 9);
+            Assert.InRange(b, 1, 9);
+            seen.Add(op);
+            Assert.Equal(ExpectedAnswer(a, b, op).ToString(), answer);
+        }
+
+        // 三种运算符都要能出现：1 位加、减、乘
+        Assert.Equal(new[] { '+', '×', '-' }.Order(), seen.Order());
     }
 
     [Theory]
@@ -64,10 +95,10 @@ public sealed class CaptchaGeneratorTests
     }
 
     [Theory]
-    [InlineData("3+1=?")]
+    [InlineData("8+6=?")]
+    [InlineData("9×9=?")]
+    [InlineData("7-3=?")]
     [InlineData("999-999=?")]
-    [InlineData("999+999=?")]
-    [InlineData("a+b=?")]
     [InlineData("Wxyz9")]
     public void 验证码图片应完整容纳文本且不贴边(string display)
     {
@@ -110,7 +141,7 @@ public sealed class CaptchaGeneratorTests
             for (var x = 0; x < bitmap.Width; x++)
             {
                 var color = bitmap.GetPixel(x, y);
-                // 字形取 20~120 深色，白底 765、浅色干扰 ≥450，用 400 作为区分阈值
+                // 字形取 20~120 深色，白底 765、中灰干扰 ≥420，用 400 作为区分阈值
                 if (color.Red + color.Green + color.Blue >= 400)
                 {
                     continue;
