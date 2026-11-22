@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Demo;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Modules.Demo.Tests;
 
@@ -69,6 +70,50 @@ public class SchedulingSqliteStoreTests
         finally
         {
             // Microsoft.Data.Sqlite 连接池在 StopAsync 后仍持有文件句柄，先清池再删临时库
+            SqliteConnection.ClearAllPools();
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+            {
+                var file = dbPath + suffix;
+                if (File.Exists(file))
+                {
+                    File.Delete(file);
+                }
+            }
+        }
+    }
+
+    /// <summary>新库未预建表时，启动自愈应按嵌入脚本补建 QRTZ 表（连通业务库连接串回落）</summary>
+    [Fact]
+    public async Task 启动自愈应在空库补建QRTZ表()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"ruoyi-quartz-heal-{Guid.NewGuid():N}.db");
+        try
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["FreeSql:Provider"] = "sqlite",
+                    ["FreeSql:ConnectionString"] = $"Data Source={dbPath}"
+                })
+                .Build();
+            var options = Microsoft.Extensions.Options.Options.Create(new SchedulingOptions
+            {
+                UseAdoStore = true,
+                AdoProvider = "sqlite"
+            });
+
+            var initializer = new QuartzSchemaInitializer(
+                options, configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger<QuartzSchemaInitializer>.Instance);
+            await initializer.StartAsync(CancellationToken.None);
+
+            using var verify = new SqliteConnection($"Data Source={dbPath}");
+            verify.Open();
+            using var cmd = verify.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(*) FROM QRTZ_JOB_DETAILS";
+            Assert.Equal(0, Convert.ToInt32(cmd.ExecuteScalar()));
+        }
+        finally
+        {
             SqliteConnection.ClearAllPools();
             foreach (var suffix in new[] { "", "-wal", "-shm" })
             {

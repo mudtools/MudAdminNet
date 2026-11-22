@@ -31,6 +31,16 @@ public static class SchedulingExtensions
         // 单次绑定：Broadcast 作为 SchedulingOptions 的嵌套属性，配置节与 Options 类完全同构
         services.Configure<SchedulingOptions>(configuration.GetSection("Scheduling"));
         var options = configuration.GetSection("Scheduling").Get<SchedulingOptions>() ?? new SchedulingOptions();
+        // 连接串优先 Scheduling:ConnectionString；未配置时回落业务库（FreeSql:ConnectionString），provider 同步回落
+        var (schedulerConnectionString, adoProvider) = SchedulingAdoStore.Resolve(options, configuration);
+        // 未完成安装/未注入连接串时回退 RAMJobStore：保证安装向导可启动，安装完成后重启即自动切换 AdoJobStore
+        var useAdoStore = options.UseAdoStore && !string.IsNullOrWhiteSpace(schedulerConnectionString);
+        options.UseAdoStore = useAdoStore;
+        services.PostConfigure<SchedulingOptions>(configured =>
+        {
+            configured.UseAdoStore = useAdoStore;
+            configured.ConnectionString = schedulerConnectionString ?? string.Empty;
+        });
 
         // 1) 执行器注册表（构造函数即扫描 + 校验名称冲突）
         var registry = new JobExecutorRegistry(
@@ -81,7 +91,7 @@ public static class SchedulingExtensions
         // 4) Quartz 调度器（4.x builder API）
         services.AddQuartz(q =>
         {
-            if (options.UseAdoStore)
+            if (useAdoStore)
             {
                 // AdoJobStore 五方言（QRTZ_* 表脚本见 db/quartz/，docs §5.7）：
                 //   mysql（默认，MySqlConnector）/ sqlserver（Microsoft.Data.SqlClient）/ postgres（Npgsql）/ oracle
@@ -89,23 +99,23 @@ public static class SchedulingExtensions
                 // 注：mysql/sqlserver/postgres/oracle 驱动由 FreeSql.Provider.* 传递引入；sqlite 驱动为显式包引用。
                 q.UsePersistentStore(store =>
                 {
-                    switch (options.AdoProvider.ToLowerInvariant())
+                    switch (adoProvider.ToLowerInvariant())
                     {
                         case "sqlserver":
-                            store.UseSqlServer(options.ConnectionString);
+                            store.UseSqlServer(schedulerConnectionString ?? string.Empty);
                             break;
                         case "postgres":
                         case "postgresql":
-                            store.UsePostgres(options.ConnectionString);
+                            store.UsePostgres(schedulerConnectionString ?? string.Empty);
                             break;
                         case "oracle":
-                            store.UseOracle(options.ConnectionString);
+                            store.UseOracle(schedulerConnectionString ?? string.Empty);
                             break;
                         case "sqlite":
-                            store.UseSqlite(options.ConnectionString);
+                            store.UseSqlite(schedulerConnectionString ?? string.Empty);
                             break;
                         default:
-                            store.UseMySqlConnector(options.ConnectionString);
+                            store.UseMySqlConnector(schedulerConnectionString ?? string.Empty);
                             break;
                     }
 
@@ -132,6 +142,12 @@ public static class SchedulingExtensions
         });
 
         // 5) HostedService：随宿主启动/停止调度器（WaitForJobsToComplete 避免停服打断任务）
+        //    表结构自愈必须注册在调度器之前：IHostedService 按注册顺序启动，缺表时先补建再初始化 Quartz
+        if (useAdoStore)
+        {
+            services.AddHostedService<QuartzSchemaInitializer>();
+        }
+
         services.AddQuartzHostedService(o => o.WaitForJobsToComplete = true);
 
         // 5.1) 启动引导：把 Scheduling:Jobs 与未配置的执行器注册进调度器

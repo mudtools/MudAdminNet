@@ -19,7 +19,7 @@ public sealed class SchedulingOptions
     /// </summary>
     public bool ManageOnly { get; set; }
 
-    /// <summary>是否启用 AdoJobStore 持久化（false = RAMJobStore，开发）</summary>
+    /// <summary>是否启用 AdoJobStore 持久化（false = RAMJobStore；未完成安装或无可解析连接串时自动回退 RAM）</summary>
     public bool UseAdoStore { get; set; }
 
     /// <summary>AdoJobStore 数据源提供者（mysql/sqlserver/postgres/oracle/sqlite；sqlite 仅本地开发/测试）</summary>

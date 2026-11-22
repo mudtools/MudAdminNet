@@ -87,12 +87,18 @@ public static class ConfigConsistencyValidator
                 "Message:Enabled=true 但 Redis:Configuration 为空：推送将降级为本节点投递，请先完成安装向导或注入缓存连接"));
         }
 
-        // 5) 调度：AdoJobStore 无连接串时，故障会推迟到调度器初始化（启动未完成即崩）
+        // 5) 调度：AdoJobStore 无连接串时，故障会推迟到调度器初始化（启动未完成即崩）；
+        //    Scheduling:ConnectionString 留空时调度与业务同库，回落 FreeSql:ConnectionString。
+        //    开发态未完成安装（两个连接串都为空）允许启动以进入安装向导，此时调度自动回退 RAMJobStore。
         if (configuration.GetValue("Scheduling:UseAdoStore", false)
-            && string.IsNullOrWhiteSpace(configuration["Scheduling:ConnectionString"]))
+            && string.IsNullOrWhiteSpace(configuration["Scheduling:ConnectionString"])
+            && string.IsNullOrWhiteSpace(configuration["FreeSql:ConnectionString"]))
         {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                "Scheduling:UseAdoStore=true 但 Scheduling:ConnectionString 为空（AdoJobStore 需要独立连接串）"));
+            var level = HostEnvironmentNames.IsDevelopmentLike(environmentName)
+                ? ConfigIssueLevel.Warning
+                : ConfigIssueLevel.Error;
+            issues.Add(new ConfigIssue(level,
+                "Scheduling:UseAdoStore=true 但 Scheduling:ConnectionString 与 FreeSql:ConnectionString 均为空（开发态将回退 RAMJobStore；生产必须配置调度/业务连接串）"));
         }
 
         if (configuration.GetValue("Scheduling:Broadcast:Transport", "InProcess") is var transport

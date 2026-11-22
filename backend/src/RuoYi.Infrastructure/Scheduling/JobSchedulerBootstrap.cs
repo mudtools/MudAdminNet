@@ -41,7 +41,8 @@ public sealed partial class JobSchedulerBootstrap(
         // 调度模式是运维判断"管理面是否可信"的前提（docs v2.0 §D2）：启动首行明确打印
         Log.LogInformation0(logger, options.Value.UseAdoStore ? "AdoJobStore" : "RAMJobStore",
             manageOnly ? "管理端（不建触发器）" : "执行端",
-            options.Value.InstanceRegistry);
+            options.Value.InstanceRegistry,
+            options.Value.UseAdoStore ? string.Empty : "（RAM 模式下管理端与执行端不共享 JobStore，调度中心将降级为只读）");
         // 时区唯一来源：Display:TimeZone（与 Excel 导出同源，避免两处各配一份导致解释偏移）
         var cronZone = displayOptions.Value.Resolve();
 
@@ -149,8 +150,8 @@ public sealed partial class JobSchedulerBootstrap(
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Information,
-            Message = "调度模式：{Store}｜{Role}｜实例注册表 {Registry}（RAM 模式下管理端与执行端不共享 JobStore，调度中心将降级为只读）")]
-        public static partial void LogInformation0(ILogger logger, string store, string role, string registry);
+            Message = "调度模式：{Store}｜{Role}｜实例注册表 {Registry}{Hint}")]
+        public static partial void LogInformation0(ILogger logger, string store, string role, string registry, string hint);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "配置的任务 {Name} 指向不存在的执行器 {Type}，已跳过")]
         public static partial void LogWarning1(ILogger logger, string name, string type);
