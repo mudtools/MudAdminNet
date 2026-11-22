@@ -90,7 +90,7 @@ const options = getDictOptions(DictEnum.SYS_USER_GENDER);
 </script>
 
 <template>
-  <div class="mt-[16px] md:w-full lg:w-1/2 2xl:w-2/5">
+  <div class="mt-4 w-full max-w-[560px] px-4">
     <Form
       ref="formInstance"
       :model="formData"

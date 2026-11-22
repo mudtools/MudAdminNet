@@ -8,7 +8,7 @@ import { uploadApi } from '@/api/core/upload';
 import { userProfileUpdate } from '@/api/system/profile';
 import { CropperAvatar } from '@/components/cropper';
 import { preferences, usePreferences } from '@/core/preferences';
-import { buildUUID } from '@/utils';
+import { buildUUID, formatDateTime } from '@/utils';
 import { Card, Descriptions, Tag, Tooltip } from 'antdv-next';
 
 const props = defineProps<{ profile?: UserProfile }>();
@@ -83,7 +83,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       label: '部门',
     },
     {
-      content: profile.user.loginDate,
+      content: formatDateTime(profile.user.loginDate) || '—',
       label: '上次登录',
     },
   ];
@@ -91,8 +91,14 @@ const items = computed<DescriptionsProps['items']>(() => {
 </script>
 
 <template>
-  <Card :loading="!profile" class="h-full lg:w-1/3">
-    <div v-if="profile" class="flex flex-col items-center gap-[24px]">
+  <Card
+    :loading="!profile"
+    class="w-full lg:h-full lg:w-[320px] lg:shrink-0 xl:w-[360px]"
+  >
+    <div
+      v-if="profile"
+      class="flex h-full flex-col items-center justify-center gap-[24px]"
+    >
       <div class="flex flex-col items-center gap-[20px]">
         <Tooltip title="点击上传头像">
           <CropperAvatar
@@ -111,9 +117,15 @@ const items = computed<DescriptionsProps['items']>(() => {
           <img :src="poetrySrc" />
         </div>
       </div>
-      <div class="w-full px-6">
+      <div class="border-border w-full border-t px-6 pt-4">
         <Descriptions :column="1" :items="items" />
       </div>
     </div>
   </Card>
 </template>
+
+<style lang="scss" scoped>
+:deep(.ant-card-body) {
+  height: 100%;
+}
+</style>

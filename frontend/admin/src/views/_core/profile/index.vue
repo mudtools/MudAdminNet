@@ -37,15 +37,15 @@ onUnmounted(() => emitter.off('updateProfile'));
 </script>
 
 <template>
-  <Page>
-    <div class="flex flex-col gap-[16px] lg:flex-row">
+  <Page :auto-content-height="true">
+    <div class="flex flex-col gap-[16px] lg:h-full lg:min-h-0 lg:flex-row">
       <!-- 左侧 -->
       <ProfilePanel :profile="profile" @upload-finish="handleUploadFinish" />
       <!-- 右侧 -->
       <SettingPanel
         v-if="profile"
         :profile="profile"
-        class="flex-1 overflow-hidden"
+        class="lg:min-h-0 lg:flex-1"
       />
     </div>
   </Page>
