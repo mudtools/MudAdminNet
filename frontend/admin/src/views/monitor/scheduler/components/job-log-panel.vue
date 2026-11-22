@@ -180,7 +180,9 @@ defineExpose({ reload });
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
         />
-        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
+        <div
+          class="border-border bg-card min-h-0 flex-1 overflow-hidden rounded-lg border"
+        >
           <VxeGrid
             ref="tableRef"
             class="p-2 pt-0"

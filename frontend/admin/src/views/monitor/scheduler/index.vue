@@ -21,27 +21,31 @@ function showJobLogs(jobName: string) {
 
 <template>
   <Page :auto-content-height="true">
-    <Tabs
-      v-model:active-key="activeTab"
-      class="h-full min-h-0"
-      :classes="{
-        body: 'h-full min-h-0',
-        content: 'h-full min-h-0',
-      }"
-      destroy-on-hidden
+    <div
+      class="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg p-4"
     >
-      <TabPane key="overview" tab="概览">
-        <OverviewPanel @filter-job="showJobLogs" />
-      </TabPane>
-      <TabPane key="jobs" tab="任务">
-        <JobTable @filter-job="showJobLogs" />
-      </TabPane>
-      <TabPane key="logs" tab="执行历史">
-        <JobLogPanel :job-name="logJobName" />
-      </TabPane>
-      <TabPane key="instances" tab="实例">
-        <InstanceTable />
-      </TabPane>
-    </Tabs>
+      <Tabs
+        v-model:active-key="activeTab"
+        class="h-full min-h-0"
+        :classes="{
+          body: 'h-full min-h-0',
+          content: 'h-full min-h-0',
+        }"
+        destroy-on-hidden
+      >
+        <TabPane key="overview" tab="概览">
+          <OverviewPanel @filter-job="showJobLogs" />
+        </TabPane>
+        <TabPane key="jobs" tab="任务">
+          <JobTable @filter-job="showJobLogs" />
+        </TabPane>
+        <TabPane key="logs" tab="执行历史">
+          <JobLogPanel :job-name="logJobName" />
+        </TabPane>
+        <TabPane key="instances" tab="实例">
+          <InstanceTable />
+        </TabPane>
+      </Tabs>
+    </div>
   </Page>
 </template>

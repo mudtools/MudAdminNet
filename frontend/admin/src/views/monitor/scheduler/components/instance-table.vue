@@ -67,7 +67,9 @@ defineExpose({ load });
 </script>
 
 <template>
-  <div class="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg">
+  <div
+    class="border-border bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg border"
+  >
     <Spin
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
       :spinning="loading"
