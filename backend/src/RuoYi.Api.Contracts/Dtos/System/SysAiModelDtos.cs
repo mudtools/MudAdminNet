@@ -75,7 +75,10 @@ public class SysAiModelBo
     /// <summary>OpenAI 兼容根地址（含 /v1）</summary>
     public string? BaseUrl { get; set; }
 
-    /// <summary>密钥（留空 = 不修改；仅新增时必填）</summary>
+    /// <summary>
+    /// 密钥（修改时留空 = 保持原值）。
+    /// 新增时允许留空（本地推理/Ollama 等无需密钥），此时对话与连通性测试都会明确提示"未配置密钥"。
+    /// </summary>
     public string? ApiKey { get; set; }
 
     /// <summary>上游模型名</summary>

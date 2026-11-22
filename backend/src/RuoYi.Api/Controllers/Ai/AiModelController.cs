@@ -59,7 +59,7 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
 
     /// <summary>启用/停用（PUT /ai/model/changeStatus；停用默认模型被拒绝）</summary>
     [HttpPut("changeStatus")]
-    [OperLog("AI 模型配置", BusinessType.Update)]
+    [OperLog("AI 模型配置", BusinessType.Update, ExcludeParamNames = "apiKey")]
     [RequirePermission("ai:model:edit")]
     public async Task<R<object?>> ChangeStatus([FromBody] SysAiModelBo body, CancellationToken ct)
     {
@@ -69,7 +69,7 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
 
     /// <summary>设为默认（PUT /ai/model/setDefault；要求已启用）</summary>
     [HttpPut("setDefault")]
-    [OperLog("AI 模型配置", BusinessType.Update)]
+    [OperLog("AI 模型配置", BusinessType.Update, ExcludeParamNames = "apiKey")]
     [RequirePermission("ai:model:edit")]
     public async Task<R<object?>> SetDefault([FromBody] SysAiModelBo body, CancellationToken ct)
     {

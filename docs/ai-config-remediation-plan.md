@@ -93,7 +93,8 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 ### 3.1 产品经理：必要性与完整性
 
 - **必要性**：成立。当前"换模型 = 改文件 + 重启"在运营上不可接受（厂商限流/涨价/下线是常态）。
-- **业务链完整性**：v1.0 缺一段——"管理员停用全部模型后，用户看到什么、怎么办"只在回滚场景里出现。本版补齐：`/ai/config` 返回 `models=[]` 且 `enabled=false`，前端引导"请联系管理员在《AI 模型配置》中启用模型"，与"总开关关闭"共用同一引导态（不同文案）。
+- **业务链完整性**：v1.0 缺一段——"管理员停用全部模型后，用户看到什么、怎么办"只在回滚场景里出现。本版补齐：`/ai/config` 返回 `models=[]` 且 `enabled=false`，前端引导"请联系管理员在《AI 模型配置》中启用模型"，并给有 `ai:model:list` 权限的人一个「前往 AI 模型配置」直达按钮（该菜单是隐藏入口，侧边栏没有路径）。
+  - 实现口径修正：`enabled = Ai:Enabled && 模型数 > 0`（§7.2）**不再区分**"总开关关闭"与"没有启用模型"——两者在契约上同形（`enabled=false` + `models=[]`），故共用同一段文案（文案同时覆盖"没有可用模型/需管理员启用"），而不是 v1.0 设想的"两种文案"。
 - **非最优设计**：文件兜底模型（已删）。它让"AI 能力是否可用"有三个判定源（`Ai:Enabled`、文件三元组、DB 启用行），排障成本高于收益。
 - **范围裁剪**：用户默认偏好、按模型配额、故障自动降级（fallback 链）留 P3；**P3 与 `scheduling-and-ai-console-refactor-plan.md` §6 P4（`sys_ai_session`/`sys_ai_message` 持久化、历史会话列表、多模型选择）范围重叠**——本方案承接"多模型选择"，§6 P4 只保留"会话持久化 + 历史列表"，须在该文档同步标注，避免两套实现。
 
@@ -218,7 +219,7 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 | Infrastructure | `src/RuoYi.Infrastructure/ReadModels/System/SysAiModelQueryHandlers.cs` | 分页 + 详情（`PageRequest.Of` + `PageResult.Build`） |
 | Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelRegistry.cs` | TTL 快照 + DB 异常回落 + 变更失效 + 实体→descriptor 映射 |
 | Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelInvalidationService.cs` | `IHostedService`：订阅 `ai:model:changed`（**失败不阻断启动**） |
-| Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelProbe.cs` | 连通性测试（复用 Provider 的 `IChatClient`，`MaxOutputTokens=1`） |
+| Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelProbe.cs` | 连通性测试（复用 Provider 的 `IChatClient`，`MaxOutputTokens=1`）；**实现合并进 `AiRuntimeSupport.cs`**（与 `AiRuntimeInfoProvider`/`AiSessionStore` 同文件，避免小文件碎片化） |
 | Api | `src/RuoYi.Api/Controllers/Ai/AiModelController.cs` | 管理端端点（`[OperLog("AI 模型配置")]`） |
 
 ### 6.2 后端修改
@@ -376,9 +377,15 @@ Redis 值改为包装结构（**唯一格式，不做旧格式兼容**）：
 
 | 规则 | 级别 | 说明 |
 | --- | --- | --- |
-| `Ai:Enabled=true` | Info→Warning（保留 Warning 级） | 文案改为"AI 已启用：需在「AI 模型配置」中至少启用一个模型，否则对话不可用" |
 | `Encryption:Enabled=false` 且 `Ai:Enabled=true` | Warning | AI 密钥将以明文落库，生产必须开启列加密 |
+| `Ai:UseMultiAgent` 与 `Ai:UseSpecialistRouting` 同时为 true | Warning | 专家路由被静默忽略（多智能体优先），既有规则 |
 | 模型级 `timeout_seconds` 超过 `Ai:TimeoutSeconds` | 运行时取 `min` + Debug 日志 | 不做启动校验（依赖库） |
+
+> B8 的落地修正：原规则"`Ai:Enabled=true` 但 `ApiKey/BaseUrl` 为空 → Warning"随三元组删键一并删除。
+> "缺模型"**无法在启动期静态校验**（模型清单在 `sys_ai_model`，`ConfigConsistencyValidator` 是纯配置函数、不查库），
+> 该场景由两处兜住：`/ai/config` 返回 `enabled=false`（前端引导态）与对话启动即抛
+> `AI 能力未启用：请在「AI 模型配置」中启用一个模型`。因此启动期只保留"加密未开启"这一条可判定的风险。
+
 
 ### 9.4 裸读约束
 
@@ -489,21 +496,41 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 | `AiRuntimeInfoProvider` 在模型清单读取失败时降级为 `enabled=false` + 空清单 | 让前端走引导态而非报错页；异常只进日志 |
 | `AiModelInvalidationService` 用 `Task.Run` 起订阅并全程 try-catch | `RedisPubSub` 懒连接，无 Redis 环境下订阅会抛；不得拖垮启动（N3） |
 | 前端字典选项在 `script setup` 内取好（`yesNoOptions`/`statusOptions`） | 模板内直接调用 `getDictOptions(DictEnum.X)` 会被 `vue-tsc` 误判为 ref 解包而报 `TS2339` |
+| `AiModelProbe` 并入 `AiRuntimeSupport.cs` | 与 `AiRuntimeInfoProvider`/`AiSessionStore` 同属"AI 运行时支撑件"，单文件三段比 3 个小文件更好读；端口契约仍在 `AiDtos.cs` |
+| 编辑抽屉不再提供"状态"单选（仅新增可选） | `PUT /ai/model` 按契约不改状态（启停只有 `changeStatus` 一条写路径，且要执行"停用默认模型→拒绝"保护）；若抽屉里改状态就会变成静默不生效 |
+| 引导态加「前往 AI 模型配置」按钮 | 「AI 模型配置」是隐藏菜单（同 oss-config），侧边栏无入口；无按钮时管理员只能手输 `/system/ai-model` |
+| `AiModelProbe` 把 `GetClient` 放进 try | 缺密钥/端点时 `GetClient` 抛业务异常；连通性测试的契约是返回 `success=false` + 摘要，不应把接口打成错误响应 |
 
-### 12.2 门禁结果（2026-11-22 本机）
+### 12.2 门禁结果（2026-11-22 本机，二次验证后）
 
 | 套件 | 结果 |
 | --- | --- |
 | `dotnet build RuoYi.Net.slnx` | 0 error |
 | `dotnet test tests/RuoYi.ArchTests` | 58 通过 |
 | `dotnet test tests/RuoYi.ContractTests`（含基线重生成） | 76 通过 |
-| `dotnet test tests/RuoYi.UnitTests` | 790 通过 |
+| `dotnet test tests/RuoYi.UnitTests` | 794 通过 |
 | `dotnet test tests/RuoYi.Modules.Demo.Tests` | 22 通过 |
 | `dotnet test tests/RuoYi.Modules.Workflow.Tests` | 331 通过 |
 | 离线 `RuoYi.IntegrationTests`（§AGENTS 过滤项，含 `DiSmokeTests`） | 196 通过 |
 | `pnpm typecheck` | 通过 |
-| 新增文件 `eslint` + `prettier` | 通过（仓库既有文件存在与本次无关的 lint 报错，未顺手修改以控制 diff） |
-| `vitest run` | 54 个测试文件全绿（含新增 `chat-request.test.ts` 4 例） |
+| 新增/改动文件 `eslint` + `prettier` | 通过（仓库既有文件存在与本次无关的 lint 报错，未顺手修改以控制 diff） |
+| `vitest run` | 55 个测试文件 / 378 例全绿（含新增 `chat-request.test.ts` 4 例） |
+
+### 12.3 二次验证记录（2026-11-22，逐条复核 P1/P2）
+
+复核范围：文档 §12 任务清单逐项对照代码、前后端链路闭环、单测/契约基线/文档同步。结论：**P1/P2 全部落地，门禁全绿**；发现并修复 5 处问题：
+
+| # | 问题 | 影响 | 修复 |
+| --- | --- | --- | --- |
+| V1 | 编辑抽屉提供"状态"单选，但 `PUT /ai/model` 按契约不改状态 | 管理员在抽屉里改状态会**静默不生效** | 编辑态隐藏状态单选，改为"请在列表中启停"提示（新增态仍可选） |
+| V2 | `AiModelProbe.GetClient` 在 `try` 之外 | 缺密钥/端点的模型点"测试"时接口返回错误体，而不是 `success=false` + 原因 | `GetClient` 移入 `try`；补单测 `连通性测试缺密钥应返回失败结果而非抛异常` |
+| V3 | 「AI 模型配置」是隐藏菜单且无任何入口 | 管理员无法从界面进入（只能手输 URL），引导态文案指向一个侧边栏里不存在的路径 | 对话页引导态增加「前往 AI 模型配置」按钮（`ai:model:list` 门控），文案改为不承诺菜单路径 |
+| V4 | 审计排除字段只加在新增/修改 | `changeStatus`/`setDefault` 的 `SysAiModelBo` 理论上可夹带 `apiKey` 进操作日志 | 两个端点补 `ExcludeParamNames = "apiKey"` |
+| V5 | 文档与实现不一致：§3.1 的"两种文案"、§9.3 的启动期"缺模型"告警、§6.1 的 Probe 文件路径 | 后续维护者会按文档找到不存在的行为/文件 | 见 §3.1 / §9.3 / §6.1 / §12.1 的修正说明；另补"写回不二次加密"sqlite 单测（§11.1 承诺项） |
+
+> 未改动但已评估为可接受：写命令的 `registry.Invalidate()`（含跨节点广播）发生在事务提交前——广播与提交存在毫秒级竞态，
+> 最坏情况被 60 秒 TTL 兜住（不影响 DoD 5 的"≤60 秒生效"）；如需严格"提交后广播"，应把失效挂到工作单元提交后回调，属后续优化。
+
 
 > 已知偶发（**非本次引入**）：`RuoYi.UnitTests.SnowflakeIdTests.单实例生成应单调递增` 在全量并行时会与其它集合里经 DI 构建 FreeSql 的用例
 > 竞争进程级 `SnowflakeId.Initialize()`，偶发不单调；复跑即过，属既有测试竞态，建议后续把 `SnowflakeId.Initialize` 的 DI 调用也纳入该集合或改为不重置。

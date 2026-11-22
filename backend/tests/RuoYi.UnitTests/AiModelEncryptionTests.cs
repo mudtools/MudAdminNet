@@ -91,6 +91,31 @@ public sealed class AiModelEncryptionTests : IDisposable
         Assert.Equal("改名", reloaded.DisplayName);
     }
 
+    [Fact]
+    public async Task 实体更新不改密钥不应二次加密()
+    {
+        var entity = SysAiModel.Create("deepseek-chat", null, "deepseek", "https://api.deepseek.com/v1",
+            "sk-plain-secret", "deepseek-chat", 60, 0, null, "Y", "0", "N", null);
+        await _fsql.Insert(entity).ExecuteAffrowsAsync();
+
+        // 只改备注、密钥留空（实体上的 ApiKey 仍是解密后的明文）
+        var loaded = await _fsql.Select<SysAiModel>().Where(a => a.Id == entity.Id).FirstAsync();
+        loaded!.UpdateDetails(null, null, null, null, null, null, null, null, null, "只改备注");
+        await _fsql.Update<SysAiModel>().SetSource(loaded).ExecuteAffrowsAsync();
+
+        // 幂等：库里只应有一个密文头（EncryptorManager 对已带密文头的值原样返回）
+        var raw = ReadRawApiKey(entity.Id);
+        Assert.StartsWith(EncryptFieldAttribute.EncryptHeader, raw);
+        Assert.Single(SplitHeaders(raw));
+
+        var reloaded = await _fsql.Select<SysAiModel>().Where(a => a.Id == entity.Id).FirstAsync();
+        Assert.Equal("sk-plain-secret", reloaded!.ApiKey);
+        Assert.Equal("只改备注", reloaded.Remark);
+    }
+
+    private static string[] SplitHeaders(string raw)
+        => raw.Split(EncryptFieldAttribute.EncryptHeader, StringSplitOptions.RemoveEmptyEntries);
+
     /// <summary>
     /// 用不挂加密 AOP 的独立连接读原始列值。
     /// 表名/列名取自 CodeFirst 元数据：FreeSql 的实体映射配置是进程级共享的，

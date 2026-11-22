@@ -21,7 +21,7 @@ export function aiModelInfo(id: ID) {
   return alovaInstance.get<AiModel>(`${Api.root}/${id}`);
 }
 
-/** 新增模型（apiKey 必填） */
+/** 新增模型（apiKey 可留空：本地推理无需密钥，留空则该模型对话报"未配置密钥"） */
 export function aiModelAdd(data: Partial<AiModel>) {
   return alovaInstance.postWithMsg<void>(Api.root, data);
 }

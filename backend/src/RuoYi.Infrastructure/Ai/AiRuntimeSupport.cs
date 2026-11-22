@@ -86,11 +86,14 @@ public sealed class AiModelProbe(
         var entity = await repository.GetAsync(id, ct) ?? throw new ServiceException("模型不存在");
 
         var descriptor = AiModelRegistry.ToDescriptor(entity);
-        var client = clientProvider.GetClient(descriptor);
         var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 
         try
         {
+            // GetClient 必须在 try 内：缺密钥/端点时它抛业务异常，
+            // 连通性测试的语义是"返回测试结果（success=false + 摘要）"而不是把接口打成错误响应
+            var client = clientProvider.GetClient(descriptor);
+
             await client.GetResponseAsync(
                 [new ChatMessage(ChatRole.User, "ping")],
                 new ChatOptions { MaxOutputTokens = 1 },

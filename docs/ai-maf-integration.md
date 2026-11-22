@@ -1,6 +1,9 @@
 # AI 能力：Microsoft Agent Framework（MAF）集成说明
 
-- 版本：v1.1（2026-11-21，随 `scheduling-and-ai-console-refactor-plan.md` v2.0 同步：路由 `/snail-ai/*` → `/ai/*`、
+- 版本：v1.2（2026-11-22，随 `ai-config-remediation-plan.md` v2.0 落地：模型清单迁至 `sys_ai_model`、
+  新增 `AiModelRegistry`（TTL 快照 + 广播失效）与 `/ai/model/*` 管理端点、Provider 按 `model_key` 缓存、
+  会话快照带模型绑定、`Ai:BaseUrl/ApiKey/Model` 三键删除）
+- 上一版：v1.1（2026-11-21，随 `scheduling-and-ai-console-refactor-plan.md` v2.0 同步：路由 `/snail-ai/*` → `/ai/*`、
   会话键按用户分区、权限收紧 `ai:chat:use`、新增 `/ai/config` 扩展字段与 `DELETE /ai/session/{id}`）
 - 对应：`docs/dotnet10-migration-plan.md` §5.8（AI）/ §7（工程规范）、`docs/scheduling-and-ai-console-refactor-plan.md` §D4
 - 前置：无（MAF 走 NuGet 发行版，随 `dotnet restore` 还原）
@@ -28,12 +31,13 @@ POST /ai/chat/stream         → IAiChatStreamClient.ChatStreamAsync → Agent.R
 GET  /ai/config              → IAiRuntimeInfoProvider.GetAsync → R<AiRuntimeInfo>
 DELETE /ai/session/{id}      → DeleteAiSessionCommand → IAiSessionStore.DeleteAsync → R<bool>
        └─ MafAiChatClient（Scoped，同时实现两个端口）
+            ├─ IAiModelRegistry（AiModelRegistry, Singleton：sys_ai_model 快照 TTL 60s + 广播失效）
             ├─ IAiChatClientProvider（OpenAiChatClientProvider, Singleton）
-            │     └─ OpenAI SDK → IChatClient（按 BaseUrl/Model/Key/Timeout 指纹缓存）
+            │     └─ OpenAI SDK → IChatClient（按 model_key 缓存，指纹 = BaseUrl|ModelName|ApiKey|Timeout）
             ├─ IEnumerable<AIFunction>（Api 注册，工具实现共用 IAiToolService）
             ├─ ChatClientAgent（指令 + ChatOptions.Tools + 函数自动调用）
             ├─ ICurrentUser（会话键按用户分区）
-            └─ ICacheStore（会话快照：ai:session:{userId}:{sessionId}，TTL = Ai:SessionTtlMinutes）
+            └─ ICacheStore（会话快照：ai:session:{userId}:{sessionId} = { modelKey, state }，TTL = Ai:SessionTtlMinutes）
 ```
 
 > 路由统一为 `/ai/*`（原 Java 侧车标识 `/snail-ai/*` 已随调度/AI 控制台重构一次性移除，不做双轨过渡）；
@@ -154,6 +158,6 @@ DELETE /ai/session/{id}      → DeleteAiSessionCommand → IAiSessionStore.Dele
 | 契约（`tests/RuoYi.ContractTests/McpClientToolSourceTests.cs`） | MCP 客户端回环：连接 → 列举 → 调用工具；未配置返回空；远端不可用降级为空工具集 |
 | 契约（`tests/RuoYi.ContractTests/SchedulerAiEndpointTests.cs`） | `/ai/*`、`/ai/model/*` 与 `/monitor/job/{overview,instances,trigger,pause,resume,{name}/pause,{name}/resume}` 存在性、"匿名 → HTTP 200 + 业务码 401"、旧 `/snail-ai/*` 前缀已从路由面移除 |
 | 契约（`tests/RuoYi.ContractTests/SeedPermissionCoverageTests.cs`） | 核心种子按钮权限码必须被控制器使用（孤儿权限点即失败）、`ai:model:*` 必须有按钮、AI 模型菜单挂在系统目录且隐藏 |
-| 单元（`tests/RuoYi.UnitTests/AiModelTests.cs`/`AiModelEncryptionTests.cs`） | 模型聚合不变量、命令 Handler（唯一性/默认项互斥/停用与删除保护）、Registry（默认解析/TTL/库异常回落/释放消失模型/广播）、Provider（指纹重建/Release/缺密钥）、**密钥列加密生效性（sqlite：库里 `ENC_`、读回明文、实体更新重新加密）** |
+| 单元（`tests/RuoYi.UnitTests/AiModelTests.cs`/`AiModelEncryptionTests.cs`） | 模型聚合不变量、命令 Handler（唯一性/默认项互斥/停用与删除保护）、Registry（默认解析/TTL/库异常回落/释放消失模型/广播）、Provider（指纹重建/Release/缺密钥）、连通性测试（缺密钥返回 `success=false` 而非抛异常）、**密钥列加密生效性（sqlite：库里 `ENC_`、读回明文、实体更新重新加密、写回不改密钥不二次加密）** |
 
 离线全部可跑（用桩 `IChatClient`，不访问模型）。

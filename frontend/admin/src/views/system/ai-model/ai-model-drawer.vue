@@ -203,7 +203,7 @@ async function handleClosed() {
           :placeholder="
             isUpdate
               ? `留空表示不修改${formData.apiKeyMasked ? `（当前 ${formData.apiKeyMasked}）` : ''}`
-              : 'sk-...（入库前自动加密）'
+              : 'sk-...（Ollama 等本地模型可留空）'
           "
         />
       </FormItem>
@@ -247,7 +247,9 @@ async function handleClosed() {
       </FormItem>
 
       <Divider>状态</Divider>
-      <FormItem label="状态" name="status">
+      <!-- 启停只有 changeStatus 一条写路径（停用默认模型必须被拒绝），编辑态不再暴露，
+           避免"改了抽屉里的状态但不生效"这种静默失效 -->
+      <FormItem v-if="!isUpdate" label="状态" name="status">
         <RadioGroup
           v-model:value="formData.status"
           button-style="solid"
@@ -255,6 +257,12 @@ async function handleClosed() {
           option-type="button"
         />
       </FormItem>
+      <div
+        v-else
+        class="text-muted-foreground mb-4 pl-[110px] text-xs leading-5"
+      >
+        启用/停用请在列表中切换（默认模型不可停用）
+      </div>
       <FormItem label="是否默认" name="isDefault">
         <RadioGroup
           v-model:value="formData.isDefault"

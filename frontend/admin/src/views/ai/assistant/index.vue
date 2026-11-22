@@ -9,9 +9,11 @@ import {
   ref,
   watch,
 } from 'vue';
+import { useRouter } from 'vue-router';
 
 import { getAiConfig } from '@/api/ai/chat';
 import { Page } from '@/components';
+import { useAccess } from '@/components/access';
 import { Alert, Button, Empty, Select, Spin, Tag, TextArea } from 'antdv-next';
 
 import { useAiChat } from './hooks/use-ai-chat';
@@ -78,6 +80,18 @@ const currentModelSupportsTools = computed(() => {
   );
   return current?.supportsTools !== false;
 });
+
+/**
+ * 「AI 模型配置」是隐藏菜单（与「文件配置管理」同款），侧边栏没有入口，
+ * 因此引导态给有权限的人一个直达按钮，否则只能靠手输 URL（docs §6.3）。
+ */
+const router = useRouter();
+const { hasAccessByCodes } = useAccess();
+const canManageModels = computed(() => hasAccessByCodes(['ai:model:list']));
+
+function goModelConfig() {
+  router.push('/system/ai-model');
+}
 
 async function loadConfig() {
   configLoading.value = true;
@@ -230,9 +244,18 @@ watch(
             <div
               class="text-muted-foreground mt-2 max-w-[560px] text-sm leading-6"
             >
-              请联系管理员在「系统管理 → AI 模型配置」中添加并启用一个模型；
-              启用后刷新本页即可使用。
+              <div>当前没有可用的 AI 模型。</div>
+              <div>请联系管理员在「AI 模型配置」中添加并启用模型，</div>
+              <div>启用后刷新本页即可使用。</div>
             </div>
+            <Button
+              v-if="canManageModels"
+              class="mt-3"
+              type="primary"
+              @click="goModelConfig"
+            >
+              前往 AI 模型配置
+            </Button>
           </Empty>
         </div>
 

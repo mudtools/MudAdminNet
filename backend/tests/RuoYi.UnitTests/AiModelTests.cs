@@ -486,4 +486,30 @@ public class AiModelTests
         var ex = Assert.Throws<ServiceException>(() => provider.GetClient(Descriptor(apiKey: "")));
         Assert.Contains("未配置密钥", ex.Message);
     }
+
+    // ── 连通性测试 ───────────────────────────────────────
+
+    [Fact]
+    public async Task 连通性测试缺密钥应返回失败结果而非抛异常()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("model-a", apiKey: null));
+        var probe = new AiModelProbe(repository, Provider(), NullLogger<AiModelProbe>.Instance);
+
+        var result = await probe.TestAsync(1);
+
+        // 契约：POST /ai/model/{id}/test 返回 AiModelTestResult（success=false + 摘要），
+        // 不能把"缺密钥"变成接口级错误（管理员需要看到的是测试失败原因）
+        Assert.False(result.Success);
+        Assert.Contains("未配置密钥", result.Message);
+    }
+
+    [Fact]
+    public async Task 连通性测试不存在的模型应报业务异常()
+    {
+        var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () => await probe.TestAsync(999));
+        Assert.Contains("不存在", ex.Message);
+    }
 }
