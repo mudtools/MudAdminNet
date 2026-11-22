@@ -4,10 +4,8 @@ using System.Text.Json.Serialization;
 
 using Microsoft.Extensions.Options;
 
-using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Push;
-using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Api.Push;
@@ -224,7 +222,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
 
     // —— IHostedService ——
 
-    public async Task StartAsync(CancellationToken ct)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
         // 首次安装前部署配置里没有缓存连接串：直接按"仅本节点推送"降级，不去触发 Redis 连接，
         // 避免用异常堆栈污染启动日志（安装向导写入配置并重启后自动恢复跨节点广播）。
@@ -254,7 +252,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         _started.TrySetResult();
     }
 
-    public async Task StopAsync(CancellationToken ct)
+    public async Task StopAsync(CancellationToken cancellationToken)
     {
         await _shutdown.CancelAsync();
 
@@ -271,10 +269,10 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         _sessions.Clear();
         try
         {
-            await Task.WhenAll(closes).WaitAsync(ct);
+            await Task.WhenAll(closes).WaitAsync(cancellationToken);
             if (_heartbeat is not null)
             {
-                await _heartbeat.WaitAsync(ct);
+                await _heartbeat.WaitAsync(cancellationToken);
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)

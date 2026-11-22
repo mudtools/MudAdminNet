@@ -40,6 +40,8 @@ public static class SchedulingExtensions
         {
             configured.UseAdoStore = useAdoStore;
             configured.ConnectionString = schedulerConnectionString ?? string.Empty;
+            // 回落业务库时必须同步 provider：否则后续解析会拿着 postgres 连接串按默认 mysql 建连
+            configured.AdoProvider = adoProvider;
         });
 
         // 1) 执行器注册表（构造函数即扫描 + 校验名称冲突）
