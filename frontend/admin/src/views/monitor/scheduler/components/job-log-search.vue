@@ -78,10 +78,11 @@ defineExpose({
       :label-col="{ style: { width: '80px' } }"
     >
       <div :class="tableSeachClass">
+        <!-- 折叠后保留最常用的「任务名称」，避免折叠态搜索区完全空白 -->
+        <FormItem label="任务名称" name="jobName">
+          <FormInput v-model:value="model.jobName" allow-clear />
+        </FormItem>
         <template v-if="!searchCollapsed">
-          <FormItem label="任务名称" name="jobName">
-            <FormInput v-model:value="model.jobName" allow-clear />
-          </FormItem>
           <FormItem label="任务分组" name="jobGroup">
             <FormInput
               v-model:value="model.jobGroup"
