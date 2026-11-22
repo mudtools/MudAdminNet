@@ -135,6 +135,27 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
+    public void 开发态持久化调度缺连接串只告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:UseAdoStore", "true")), "Development");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("FreeSql:ConnectionString", warning.Message);
+    }
+
+    [Fact]
+    public void 持久化调度连接串缺省时应回落业务库连接串()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:UseAdoStore", "true"),
+            ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=ruoyi")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
     public void 广播选RabbitMQ但主机为空应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(

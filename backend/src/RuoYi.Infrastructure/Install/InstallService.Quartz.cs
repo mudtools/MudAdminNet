@@ -11,8 +11,9 @@ using RuoYi.SharedKernel.Options;
 namespace RuoYi.Infrastructure.Install;
 
 /// <summary>
-/// 安装期 Quartz 持久化表初始化：<c>db/quartz</c> 下的方言脚本以嵌入资源随 Infrastructure 发布，
-/// 安装时按 <c>Scheduling</c> 配置选择对应脚本执行，避免"装完系统 QRTZ_* 表缺失、JobWorker 起不来"。
+/// Quartz 持久化表初始化：<c>db/quartz</c> 下的方言脚本以嵌入资源随 Infrastructure 发布，
+/// 安装时按 <c>Scheduling</c> 配置选择对应脚本执行；已安装库切换 AdoJobStore 时由
+/// <see cref="Scheduling.QuartzSchemaInitializer"/> 在启动期补建，避免"QRTZ_* 表缺失、调度器起不来"。
 /// </summary>
 public sealed partial class InstallService
 {
@@ -76,7 +77,7 @@ public sealed partial class InstallService
     }
 
     /// <summary>把文件后缀的方言名统一成 <c>db/quartz</c> 的脚本命名：mysql/sqlserver/postgres/oracle/sqlite。</summary>
-    private static string NormalizeQuartzProvider(string provider) => provider.Trim().ToLowerInvariant() switch
+    internal static string NormalizeQuartzProvider(string provider) => provider.Trim().ToLowerInvariant() switch
     {
         "mysql" => "mysql",
         "sqlserver" or "mssql" => "sqlserver",
