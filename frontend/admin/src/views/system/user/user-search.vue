@@ -1,110 +1,52 @@
 <script setup lang="ts">
-import type { FormInstance } from 'antdv-next';
-import type { Dayjs } from 'dayjs';
+import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { ref } from 'vue';
+import { useTemplateRef } from 'vue';
 
-import { FormInput, FormSelect } from '@/components/global/form';
-import { SearchButtonGroup } from '@/components/table';
-import { tableSeachClass } from '@/components/vxe-table';
+import { SearchForm } from '@/components/table';
 import { DictEnum } from '@/constants';
-import { toDayRangeParam } from '@/utils';
-import { getDictOptions } from '@/utils/dict';
-import { Card, DateRangePicker, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{
   reset: [];
   submit: [record: Record<string, any>];
 }>();
 
-interface UserSearchFormParams {
-  userName?: string;
-  nickName?: string;
-  phoneNumber?: string;
-  status?: string;
-  createTime?: [Dayjs, Dayjs];
+const fields: SearchField[] = [
+  { label: '用户账号', name: 'userName' },
+  { label: '用户昵称', name: 'nickName' },
+  { label: '手机号码', name: 'phoneNumber' },
+  {
+    label: '用户状态',
+    name: 'status',
+    type: 'select',
+    dict: DictEnum.SYS_NORMAL_DISABLE,
+  },
+  {
+    label: '创建时间',
+    name: 'createTime',
+    type: 'dateRange',
+    transform: 'dayRange',
+  },
+];
+
+const formRef = useTemplateRef<SearchFormInstance>('formRef');
+
+function getValues() {
+  return formRef.value?.getValues() ?? {};
 }
 
-const model = ref<UserSearchFormParams>({
-  userName: undefined,
-  nickName: undefined,
-  phoneNumber: undefined,
-  status: undefined,
-  createTime: undefined,
-});
-
-const formInstance = ref<FormInstance>();
-const searchCollapsed = ref(false);
-
-function buildSearchParams(values: UserSearchFormParams) {
-  const params: Record<string, any> = { ...values };
-  if (params.createTime) {
-    params.params = toDayRangeParam(params.createTime);
-    Reflect.deleteProperty(params, 'createTime');
-  }
-  return params;
+function resetFields() {
+  formRef.value?.resetFields();
 }
 
-async function getValues() {
-  return buildSearchParams(model.value);
-}
-
-async function handleSubmit() {
-  await formInstance.value?.validate();
-  emit('submit', await getValues());
-}
-
-async function handleReset() {
-  formInstance.value?.resetFields();
-  emit('reset');
-}
-
-defineExpose({
-  getValues,
-  resetFields: () => formInstance.value?.resetFields(),
-});
+defineExpose({ getValues, resetFields });
 </script>
 
 <template>
-  <Card size="small">
-    <Form
-      ref="formInstance"
-      :model="model"
-      :label-col="{ style: { width: '100px' } }"
-      @keydown.enter.prevent="handleSubmit"
-    >
-      <div :class="tableSeachClass">
-        <template v-if="!searchCollapsed">
-          <FormItem label="用户账号" name="userName">
-            <FormInput v-model:value="model.userName" allow-clear />
-          </FormItem>
-          <FormItem label="用户昵称" name="nickName">
-            <FormInput v-model:value="model.nickName" allow-clear />
-          </FormItem>
-          <FormItem label="手机号码" name="phoneNumber">
-            <FormInput v-model:value="model.phoneNumber" allow-clear />
-          </FormItem>
-          <FormItem label="用户状态" name="status">
-            <FormSelect
-              allow-clear
-              v-model:value="model.status"
-              :options="getDictOptions(DictEnum.SYS_NORMAL_DISABLE)"
-            />
-          </FormItem>
-          <FormItem label="创建时间" name="createTime">
-            <DateRangePicker v-model:value="model.createTime" allow-clear />
-          </FormItem>
-        </template>
-        <!-- [grid-column-end:-1] 始终定位到最后一列，justify-self-end 靠右对齐 -->
-        <div class="[grid-column-end:-1] flex items-baseline justify-end gap-4">
-          <SearchButtonGroup
-            collapsible
-            v-model:collapsed="searchCollapsed"
-            @reset="handleReset"
-            @submit="handleSubmit"
-          />
-        </div>
-      </div>
-    </Form>
-  </Card>
+  <SearchForm
+    ref="formRef"
+    :fields="fields"
+    @reset="emit('reset')"
+    @submit="emit('submit', $event)"
+  />
 </template>

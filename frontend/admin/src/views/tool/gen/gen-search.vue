@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import type { FormInstance } from 'antdv-next';
+import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { ref } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 
-import { FormInput, FormSelect } from '@/components/global/form';
-import { SearchButtonGroup } from '@/components/table';
-import { tableSeachClass } from '@/components/vxe-table';
-import { Card, Form, FormItem } from 'antdv-next';
+import { SearchForm } from '@/components/table';
 
 const props = defineProps<{
   dataSourceOptions?: SelectOption[];
@@ -17,85 +14,41 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-interface SearchParams {
-  dataName?: string;
-  tableName?: string;
-  tableComment?: string;
-}
-
-const model = ref<SearchParams>({
-  dataName: undefined,
-  tableName: undefined,
-  tableComment: undefined,
-});
-
-const formInstance = ref<FormInstance>();
-
 interface SelectOption {
   label: string;
   value: string;
 }
 
-const searchCollapsed = ref(false);
+const fields = computed<SearchField[]>(() => [
+  {
+    label: '数据源',
+    name: 'dataName',
+    type: 'select',
+    options: props.dataSourceOptions ?? [],
+    allowClear: false,
+  },
+  { label: '表名称', name: 'tableName' },
+  { label: '表描述', name: 'tableComment' },
+]);
 
-function buildSearchParams(values: SearchParams) {
-  const params: Record<string, any> = { ...values };
-  return params;
+const formRef = useTemplateRef<SearchFormInstance>('formRef');
+
+function getValues() {
+  return formRef.value?.getValues() ?? {};
 }
 
-async function getValues() {
-  return buildSearchParams(model.value);
+function resetFields() {
+  formRef.value?.resetFields();
 }
 
-async function handleSubmit() {
-  await formInstance.value?.validate();
-  emit('submit', await getValues());
-}
-
-async function handleReset() {
-  formInstance.value?.resetFields();
-  emit('reset');
-}
-
-defineExpose({
-  getValues,
-  resetFields: () => formInstance.value?.resetFields(),
-});
+defineExpose({ getValues, resetFields });
 </script>
 
 <template>
-  <Card size="small">
-    <Form
-      @keydown.enter.prevent="handleSubmit"
-      ref="formInstance"
-      :model="model"
-      :label-col="{ style: { width: '80px' } }"
-    >
-      <div :class="tableSeachClass">
-        <template v-if="!searchCollapsed">
-          <FormItem label="数据源" name="dataName">
-            <FormSelect
-              v-model:value="model.dataName"
-              :options="props.dataSourceOptions ?? []"
-              :allow-clear="false"
-            />
-          </FormItem>
-          <FormItem label="表名称" name="tableName">
-            <FormInput v-model:value="model.tableName" allow-clear />
-          </FormItem>
-          <FormItem label="表描述" name="tableComment">
-            <FormInput v-model:value="model.tableComment" allow-clear />
-          </FormItem>
-        </template>
-        <!-- [grid-column-end:-1] 始终定位到最后一列，justify-self-end 靠右对齐 -->
-        <div class="[grid-column-end:-1] flex items-baseline justify-end gap-4">
-          <SearchButtonGroup
-            v-model:collapsed="searchCollapsed"
-            @reset="handleReset"
-            @submit="handleSubmit"
-          />
-        </div>
-      </div>
-    </Form>
-  </Card>
+  <SearchForm
+    ref="formRef"
+    :fields="fields"
+    @reset="emit('reset')"
+    @submit="emit('submit', $event)"
+  />
 </template>

@@ -1,105 +1,51 @@
 <script setup lang="ts">
-import type { FormInstance } from 'antdv-next';
-import type { Dayjs } from 'dayjs';
+import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { ref } from 'vue';
+import { useTemplateRef } from 'vue';
 
-import { FormInput, FormSelect } from '@/components/global/form';
-import { SearchButtonGroup } from '@/components/table';
-import { tableSeachClass } from '@/components/vxe-table';
+import { SearchForm } from '@/components/table';
 import { DictEnum } from '@/constants';
-import { toDayRangeParam } from '@/utils';
-import { getDictOptions } from '@/utils/dict';
-import { Card, DateRangePicker, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{
   reset: [];
   submit: [record: Record<string, any>];
 }>();
 
-interface SearchParams {
-  ipaddr?: string;
-  userName?: string;
-  status?: string;
-  dateTime?: [Dayjs, Dayjs];
+const fields: SearchField[] = [
+  { label: 'IP地址', name: 'ipaddr' },
+  { label: '用户账号', name: 'userName' },
+  {
+    label: '登录状态',
+    name: 'status',
+    type: 'select',
+    dict: DictEnum.SYS_COMMON_STATUS,
+  },
+  {
+    label: '登录日期',
+    name: 'dateTime',
+    type: 'dateRange',
+    transform: 'dayRange',
+  },
+];
+
+const formRef = useTemplateRef<SearchFormInstance>('formRef');
+
+function getValues() {
+  return formRef.value?.getValues() ?? {};
 }
 
-const model = ref<SearchParams>({
-  ipaddr: undefined,
-  userName: undefined,
-  status: undefined,
-  dateTime: undefined,
-});
-
-const formInstance = ref<FormInstance>();
-const searchCollapsed = ref(false);
-
-function buildSearchParams(values: SearchParams) {
-  const params: Record<string, any> = { ...values };
-  if (params.dateTime) {
-    params.params = toDayRangeParam(params.dateTime);
-    Reflect.deleteProperty(params, 'dateTime');
-  }
-  return params;
+function resetFields() {
+  formRef.value?.resetFields();
 }
 
-async function getValues() {
-  return buildSearchParams(model.value);
-}
-
-async function handleSubmit() {
-  await formInstance.value?.validate();
-  emit('submit', await getValues());
-}
-
-async function handleReset() {
-  formInstance.value?.resetFields();
-  emit('reset');
-}
-
-defineExpose({
-  getValues,
-  resetFields: () => formInstance.value?.resetFields(),
-});
+defineExpose({ getValues, resetFields });
 </script>
 
 <template>
-  <Card size="small">
-    <Form
-      @keydown.enter.prevent="handleSubmit"
-      ref="formInstance"
-      :model="model"
-      :label-col="{ style: { width: '80px' } }"
-    >
-      <div :class="tableSeachClass">
-        <template v-if="!searchCollapsed">
-          <FormItem label="IP地址" name="ipaddr">
-            <FormInput v-model:value="model.ipaddr" allow-clear />
-          </FormItem>
-          <FormItem label="用户账号" name="userName">
-            <FormInput v-model:value="model.userName" allow-clear />
-          </FormItem>
-          <FormItem label="登录状态" name="status">
-            <FormSelect
-              allow-clear
-              v-model:value="model.status"
-              :options="getDictOptions(DictEnum.SYS_COMMON_STATUS)"
-            />
-          </FormItem>
-          <FormItem label="登录日期" name="dateTime">
-            <DateRangePicker v-model:value="model.dateTime" allow-clear />
-          </FormItem>
-        </template>
-        <!-- [grid-column-end:-1] 始终定位到最后一列，justify-self-end 靠右对齐 -->
-        <div class="[grid-column-end:-1] flex items-baseline justify-end gap-4">
-          <SearchButtonGroup
-            collapsible
-            v-model:collapsed="searchCollapsed"
-            @reset="handleReset"
-            @submit="handleSubmit"
-          />
-        </div>
-      </div>
-    </Form>
-  </Card>
+  <SearchForm
+    ref="formRef"
+    :fields="fields"
+    @reset="emit('reset')"
+    @submit="emit('submit', $event)"
+  />
 </template>
