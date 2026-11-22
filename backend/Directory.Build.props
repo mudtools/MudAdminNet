@@ -21,13 +21,4 @@
     <!-- 源生成器仅允许宿主项目安装（Mediator.SourceGenerator），此处默认关闭，宿主项目显式开启 -->
     <MediatorEnableSourceGenerator>false</MediatorEnableSourceGenerator>
   </PropertyGroup>
-
-  <PropertyGroup>
-    <!--
-      Microsoft Agent Framework（MAF）本地源码根目录（docs §5.8）。
-      默认指向与 RuoYiPlusNet 同级的 agent-framework 仓库，可用 -p:MafRepoRoot=<path> 覆盖；
-      仓库缺失时会因 ProjectReference 找不到文件而直接构建失败（不静默降级）。
-    -->
-    <MafRepoRoot Condition="'$(MafRepoRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..\agent-framework\dotnet\</MafRepoRoot>
-  </PropertyGroup>
 </Project>

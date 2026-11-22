@@ -12,33 +12,31 @@
       5) Modules.Demo.Tests 模块范式样板
       6) Modules.Workflow.Tests 工作流引擎
       7) IntegrationTests   离线子集（不需要 Docker/MySQL/RabbitMQ；S3/Redis 用例缺环境变量时自动跳过）
-
-.PARAMETER UseMafNuGet
-    无本地 agent-framework 源码时切到 NuGet 版 MAF（1.25.0）。
+      8) GenCompileSmoke    代码生成物真编译（-IncludeGenSmoke，默认关闭）
 
 .PARAMETER SkipIntegration
     跳过离线集成子集（仅排障时使用，交付前不得跳过）。
 
+.PARAMETER IncludeGenSmoke
+    额外执行代码生成物真编译冒烟（tools/GenCompileSmoke）。
+
 .EXAMPLE
-    ./tools/gate.ps1 -UseMafNuGet
+    ./tools/gate.ps1
+    ./tools/gate.ps1 -IncludeGenSmoke
 #>
 param(
-    [switch]$UseMafNuGet,
-    [switch]$SkipIntegration
+    [switch]$SkipIntegration,
+    [switch]$IncludeGenSmoke
 )
 
 $ErrorActionPreference = 'Stop'
 $backendRoot = Split-Path -Parent $PSScriptRoot
-$msbuildArgs = @()
-if ($UseMafNuGet) {
-    $msbuildArgs += '-p:UseMafNuGet=true'
-}
 $failed = [System.Collections.Generic.List[string]]::new()
 
 Push-Location $backendRoot
 try {
     Write-Host '== build ==' -ForegroundColor Cyan
-    dotnet build RuoYi.Net.slnx @msbuildArgs --nologo -v q
+    dotnet build RuoYi.Net.slnx --nologo -v q
     if ($LASTEXITCODE -ne 0) { $failed.Add('build') }
 
     $suites = @(
@@ -50,7 +48,7 @@ try {
     )
     foreach ($suite in $suites) {
         Write-Host "== $suite ==" -ForegroundColor Cyan
-        dotnet test $suite @msbuildArgs --nologo --no-build
+        dotnet test $suite --nologo --no-build
         if ($LASTEXITCODE -ne 0) { $failed.Add($suite) }
     }
 
@@ -70,6 +68,12 @@ try {
             -ForegroundColor Yellow
     }
 
+    if ($IncludeGenSmoke) {
+        Write-Host '== GenCompileSmoke ==' -ForegroundColor Cyan
+        dotnet run --project tools/GenCompileSmoke --nologo
+        if ($LASTEXITCODE -ne 0) { $failed.Add('GenCompileSmoke') }
+    }
+
     if (-not $SkipIntegration) {
         # 离线子集：只选不依赖 Docker/MySQL/RabbitMQ 的用例；S3/Redis 用例按环境变量自动跳过
         $offlineFilter = @(
@@ -81,7 +85,7 @@ try {
             'ForwardedHeadersTests', 'ClientIdCheckMiddlewareTests'
         ) | ForEach-Object { "FullyQualifiedName~$_" }
         Write-Host '== IntegrationTests(offline) ==' -ForegroundColor Cyan
-        dotnet test 'tests/RuoYi.IntegrationTests' @msbuildArgs --nologo --no-build `
+        dotnet test 'tests/RuoYi.IntegrationTests' --nologo --no-build `
             --filter ($offlineFilter -join '|')
         if ($LASTEXITCODE -ne 0) { $failed.Add('IntegrationTests(offline)') }
     }

@@ -46,7 +46,7 @@ public class {{Model.ClassName}} : {{Model.EntityBaseClass}}, IAggregateRoot
 {{#each Model.Columns}}
 {{#unless this.IsAudit}}
     /// <summary>{{this.Comment}}</summary>
-    public {{this.CsType}} {{this.FieldName}} { get; set; }
+    public {{this.CsType}} {{this.FieldName}} { get; set; }{{#if this.IsString}} = string.Empty;{{/if}}
 {{/unless}}
 {{/each}}
 
@@ -88,7 +88,7 @@ public class {{Model.ClassName}}Vo
 {
 {{#each Model.Columns}}
     /// <summary>{{this.Comment}}</summary>
-    public {{this.CsType}} {{this.FieldName}} { get; set; }
+    public {{this.CsType}} {{this.FieldName}} { get; set; }{{#if this.IsString}} = string.Empty;{{/if}}
 {{/each}}
 }
 
@@ -96,12 +96,12 @@ public class {{Model.ClassName}}Vo
 public class {{Model.ClassName}}Bo
 {
     /// <summary>{{Model.PkColumn.Comment}}（修改时必填）</summary>
-    public {{Model.PkColumn.CsType}} {{Model.PkColumn.FieldName}} { get; set; }
+    public {{Model.PkColumn.CsType}} {{Model.PkColumn.FieldName}} { get; set; }{{#if Model.PkColumn.IsString}} = string.Empty;{{/if}}
 {{#each Model.FormColumns}}
 {{#unless this.IsAudit}}
 {{#unless this.IsVersion}}
     /// <summary>{{this.Comment}}</summary>
-    public {{this.CsType}} {{this.FieldName}} { get; set; }
+    public {{this.CsType}} {{this.FieldName}} { get; set; }{{#if this.IsString}} = string.Empty;{{/if}}
 {{/unless}}
 {{/unless}}
 {{/each}}
@@ -119,16 +119,16 @@ namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
 public interface I{{Model.ClassName}}Repository
 {
     /// <summary>按主键加载聚合（不存在或不在数据权限内返回 null）</summary>
-    Task<{{Model.ClassName}}?> GetAsync(long id, CancellationToken ct = default);
+    Task<{{Model.ClassName}}?> GetAsync(long id, CancellationToken cancellationToken = default);
 
     /// <summary>新增聚合（主键/审计字段由持久化 AOP 填充）</summary>
-    Task AddAsync({{Model.ClassName}} entity, CancellationToken ct = default);
+    Task AddAsync({{Model.ClassName}} entity, CancellationToken cancellationToken = default);
 
     /// <summary>保存聚合变更（按 Version 做乐观锁 CAS；返回 false 表示并发冲突或不可见）</summary>
-    Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken ct = default);
+    Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken cancellationToken = default);
 
     /// <summary>批量{{#if Model.HasDelFlag}}逻辑{{/if}}{{#unless Model.HasDelFlag}}物理{{/unless}}删除（仅删除数据权限内可见的行），返回受影响行数</summary>
-    Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
+    Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default);
 }
 """;
 
@@ -177,11 +177,11 @@ public sealed record Delete{{Model.ClassName}}Command(long[] Ids) : ICommand<int
 public sealed class Add{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Repository repository)
     : ICommandHandler<Add{{Model.ClassName}}Command, long>
 {
-    public async ValueTask<long> Handle(Add{{Model.ClassName}}Command command, CancellationToken ct)
+    public async ValueTask<long> Handle(Add{{Model.ClassName}}Command command, CancellationToken cancellationToken)
     {
         var bo = command.Body;
         var entity = {{Model.ClassName}}.Create({{#each Model.FormFields}}bo.{{this.FieldName}}{{#unless @last}}, {{/unless}}{{/each}});
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
         return entity.{{Model.PkColumn.FieldName}}!.Value;
     }
 }
@@ -190,7 +190,7 @@ public sealed class Add{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Rep
 public sealed class Update{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Repository repository)
     : ICommandHandler<Update{{Model.ClassName}}Command, long?>
 {
-    public async ValueTask<long?> Handle(Update{{Model.ClassName}}Command command, CancellationToken ct)
+    public async ValueTask<long?> Handle(Update{{Model.ClassName}}Command command, CancellationToken cancellationToken)
     {
         var bo = command.Body;
         if (bo.{{Model.PkColumn.FieldName}} is not { } id)
@@ -198,7 +198,7 @@ public sealed class Update{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
             throw new ServiceException("主键不能为空");
         }
 
-        var entity = await repository.GetAsync(id, ct);
+        var entity = await repository.GetAsync(id, cancellationToken);
         if (entity is null)
         {
             return null;
@@ -206,7 +206,7 @@ public sealed class Update{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
 
         entity.UpdateDetails({{#each Model.FormFields}}bo.{{this.FieldName}}{{#unless @last}}, {{/unless}}{{/each}});
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
@@ -218,8 +218,8 @@ public sealed class Update{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
 public sealed class Delete{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Repository repository)
     : ICommandHandler<Delete{{Model.ClassName}}Command, int>
 {
-    public async ValueTask<int> Handle(Delete{{Model.ClassName}}Command command, CancellationToken ct)
-        => command.Ids.Length == 0 ? 0 : await repository.DeleteAsync(command.Ids, ct);
+    public async ValueTask<int> Handle(Delete{{Model.ClassName}}Command command, CancellationToken cancellationToken)
+        => command.Ids.Length == 0 ? 0 : await repository.DeleteAsync(command.Ids, cancellationToken);
 }
 """;
 
@@ -255,25 +255,25 @@ public sealed class {{Model.ClassName}}Repository(
     private const string PermissionKey = "{{Model.PermissionPrefix}}:list";
 
 {{/if}}
-    public async Task<{{Model.ClassName}}?> GetAsync(long id, CancellationToken ct = default)
+    public async Task<{{Model.ClassName}}?> GetAsync(long id, CancellationToken cancellationToken = default)
     {
         var select = ScopedSelect().Where(a => a.{{Model.PkColumn.FieldName}} == id);
 {{#if Model.HasDeptAndUser}}
-        select = await ApplyPermissionsAsync(select, ct);
+        select = await ApplyPermissionsAsync(select, cancellationToken);
 {{/if}}
-        return await select.FirstAsync(ct);
+        return await select.FirstAsync(cancellationToken);
     }
 
-    public async Task AddAsync({{Model.ClassName}} entity, CancellationToken ct = default)
+    public async Task AddAsync({{Model.ClassName}} entity, CancellationToken cancellationToken = default)
     {
-        await Insert(entity).ExecuteAffrowsAsync(ct);
+        await Insert(entity).ExecuteAffrowsAsync(cancellationToken);
         AggregateEvents.MarkSaved(entity);
     }
 
-    public async Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken ct = default)
+    public async Task<bool> UpdateAsync({{Model.ClassName}} entity, CancellationToken cancellationToken = default)
     {
 {{#if Model.HasDeptAndUser}}
-        if (!await IsVisibleAsync(entity.{{Model.PkColumn.FieldName}}!.Value, ct))
+        if (!await IsVisibleAsync(entity.{{Model.PkColumn.FieldName}}!.Value, cancellationToken))
         {
             return false;
         }
@@ -294,7 +294,7 @@ public sealed class {{Model.ClassName}}Repository(
         var nextVersion = currentVersion + 1;
         update.Set(a => a.Version, nextVersion)
             .Where(a => a.{{Model.PkColumn.FieldName}} == entity.{{Model.PkColumn.FieldName}} && a.Version == currentVersion);
-        var affected = await update.ExecuteAffrowsAsync(ct);
+        var affected = await update.ExecuteAffrowsAsync(cancellationToken);
         if (affected == 0)
         {
             return false;
@@ -304,7 +304,7 @@ public sealed class {{Model.ClassName}}Repository(
 {{/if}}
 {{#unless Model.HasVersion}}
         update.Where(a => a.{{Model.PkColumn.FieldName}} == entity.{{Model.PkColumn.FieldName}});
-        var affected = await update.ExecuteAffrowsAsync(ct);
+        var affected = await update.ExecuteAffrowsAsync(cancellationToken);
         if (affected == 0)
         {
             return false;
@@ -315,7 +315,7 @@ public sealed class {{Model.ClassName}}Repository(
         return true;
     }
 
-    public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default)
     {
         var idArray = ids as long[] ?? ids.ToArray();
         if (idArray.Length == 0)
@@ -326,8 +326,8 @@ public sealed class {{Model.ClassName}}Repository(
 {{#if Model.HasDeptAndUser}}
         // 只删除数据权限内可见的行（不可见行静默跳过，避免泄露存在性）
         var select = ScopedSelect().Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}!.Value));
-        select = await ApplyPermissionsAsync(select, ct);
-        var visibleIds = (await select.ToListAsync(a => a.{{Model.PkColumn.FieldName}}, ct)).ToArray();
+        select = await ApplyPermissionsAsync(select, cancellationToken);
+        var visibleIds = (await select.ToListAsync(a => a.{{Model.PkColumn.FieldName}}, cancellationToken)).ToArray();
         if (visibleIds.Length == 0)
         {
             return 0;
@@ -343,7 +343,7 @@ public sealed class {{Model.ClassName}}Repository(
 {{#unless Model.HasDeptAndUser}}
             .Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}!.Value))
 {{/unless}}
-            .ExecuteAffrowsAsync(ct);
+            .ExecuteAffrowsAsync(cancellationToken);
 {{/if}}
 {{#unless Model.HasDelFlag}}
         return await Delete()
@@ -353,21 +353,21 @@ public sealed class {{Model.ClassName}}Repository(
 {{#unless Model.HasDeptAndUser}}
             .Where(a => idArray.Contains(a.{{Model.PkColumn.FieldName}}!.Value))
 {{/unless}}
-            .ExecuteAffrowsAsync(ct);
+            .ExecuteAffrowsAsync(cancellationToken);
 {{/unless}}
     }
 
 {{#if Model.HasDeptAndUser}}
-    private async Task<bool> IsVisibleAsync(long id, CancellationToken ct)
+    private async Task<bool> IsVisibleAsync(long id, CancellationToken cancellationToken)
     {
         var select = ScopedSelect().Where(a => a.{{Model.PkColumn.FieldName}} == id);
-        select = await ApplyPermissionsAsync(select, ct);
-        return await select.AnyAsync(ct);
+        select = await ApplyPermissionsAsync(select, cancellationToken);
+        return await select.AnyAsync(cancellationToken);
     }
 
-    private Task<ISelect<{{Model.ClassName}}>> ApplyPermissionsAsync(ISelect<{{Model.ClassName}}> select, CancellationToken ct)
+    private Task<ISelect<{{Model.ClassName}}>> ApplyPermissionsAsync(ISelect<{{Model.ClassName}}> select, CancellationToken cancellationToken)
         => select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.UserId, PermissionKey, ct);
+            a => a.DeptId, a => a.UserId, PermissionKey, cancellationToken);
 
 {{/if}}
     private IInsert<{{Model.ClassName}}> Insert({{Model.ClassName}} entity)
@@ -432,7 +432,7 @@ namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.ReadModels;
 public sealed class Get{{Model.ClassName}}PageQueryHandler(IFreeSql fsql{{#if Model.HasDeptAndUser}}, ICurrentUser currentUser, IDataScopeService dataScope{{/if}})
     : IQueryHandler<Get{{Model.ClassName}}PageQuery, PageResult<{{Model.ClassName}}Vo>>
 {
-    public async ValueTask<PageResult<{{Model.ClassName}}Vo>> Handle(Get{{Model.ClassName}}PageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<{{Model.ClassName}}Vo>> Handle(Get{{Model.ClassName}}PageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<{{Model.ClassName}}>()
 {{#each Model.QueryColumns}}
@@ -442,11 +442,11 @@ public sealed class Get{{Model.ClassName}}PageQueryHandler(IFreeSql fsql{{#if Mo
 {{#if Model.HasDeptAndUser}}
         // 数据权限：按 dept_id/user_id 过滤（与源端 @DataPermission 一致）
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.UserId, "{{Model.PermissionPrefix}}:list", ct);
+            a => a.DeptId, a => a.UserId, "{{Model.PermissionPrefix}}:list", cancellationToken);
 
 {{/if}}
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         // 排序字段按实体元数据白名单校验（防非法列名/拼写错误）
         foreach (var order in OrderByMapper.Map<{{Model.ClassName}}>(pageRequest))
@@ -458,9 +458,9 @@ public sealed class Get{{Model.ClassName}}PageQueryHandler(IFreeSql fsql{{#if Mo
             .ToListAsync(a => new {{Model.ClassName}}Vo
             {
 {{#each Model.Columns}}
-                {{this.FieldName}} = a.{{this.FieldName}},
+                {{this.FieldName}} = a.{{this.FieldName}}{{#if this.IsAudit}}{{#if this.IsString}} ?? string.Empty{{/if}}{{/if}},
 {{/each}}
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -469,11 +469,11 @@ public sealed class Get{{Model.ClassName}}PageQueryHandler(IFreeSql fsql{{#if Mo
 /// <summary>单条详情 Handler（逻辑删除行由全局过滤器排除）</summary>
 public sealed class Get{{Model.ClassName}}QueryHandler(IFreeSql fsql) : IQueryHandler<Get{{Model.ClassName}}Query, {{Model.ClassName}}Vo?>
 {
-    public async ValueTask<{{Model.ClassName}}Vo?> Handle(Get{{Model.ClassName}}Query query, CancellationToken ct)
+    public async ValueTask<{{Model.ClassName}}Vo?> Handle(Get{{Model.ClassName}}Query query, CancellationToken cancellationToken)
     {
         var entity = await fsql.Select<{{Model.ClassName}}>()
             .Where(a => a.{{Model.PkColumn.FieldName}} == query.Id)
-            .FirstAsync(ct);
+            .FirstAsync(cancellationToken);
         if (entity is null)
         {
             return null;
@@ -482,7 +482,7 @@ public sealed class Get{{Model.ClassName}}QueryHandler(IFreeSql fsql) : IQueryHa
         return new {{Model.ClassName}}Vo
         {
 {{#each Model.Columns}}
-            {{this.FieldName}} = entity.{{this.FieldName}},
+            {{this.FieldName}} = entity.{{this.FieldName}}{{#if this.IsAudit}}{{#if this.IsString}} ?? string.Empty{{/if}}{{/if}},
 {{/each}}
         };
     }
@@ -514,37 +514,37 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
     [HttpGet("list")]
     [RequirePermission("{{Model.PermissionPrefix}}:list")]
     public async Task<R<PageResult<{{Model.ClassName}}Vo>>> List([FromQuery] PageQuery page{{#each Model.QueryColumns}}, [FromQuery] {{this.CsTypeNonNull}}? {{this.FieldNameLower}}{{/each}},
-        CancellationToken ct)
-        => R.Ok(await mediator.Send(new Get{{Model.ClassName}}PageQuery(page{{#each Model.QueryColumns}}, {{this.FieldNameLower}}{{/each}}), ct));
+        CancellationToken cancellationToken)
+        => R.Ok(await mediator.Send(new Get{{Model.ClassName}}PageQuery(page{{#each Model.QueryColumns}}, {{this.FieldNameLower}}{{/each}}), cancellationToken));
 
     /// <summary>详情（GET /{{Model.ModuleName}}/{{Model.BusinessName}}/{id}）</summary>
     [HttpGet("{id:long}")]
     [RequirePermission("{{Model.PermissionPrefix}}:query")]
-    public async Task<R<{{Model.ClassName}}Vo?>> Get(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new Get{{Model.ClassName}}Query(id), ct));
+    public async Task<R<{{Model.ClassName}}Vo?>> Get(long id, CancellationToken cancellationToken)
+        => R.Ok(await mediator.Send(new Get{{Model.ClassName}}Query(id), cancellationToken));
 
     /// <summary>新增（POST /{{Model.ModuleName}}/{{Model.BusinessName}}）</summary>
     [HttpPost]
     [RequirePermission("{{Model.PermissionPrefix}}:add")]
-    public async Task<R<long>> Add([FromBody] {{Model.ClassName}}Bo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new Add{{Model.ClassName}}Command(body), ct));
+    public async Task<R<long>> Add([FromBody] {{Model.ClassName}}Bo body, CancellationToken cancellationToken)
+        => R.Ok(await mediator.Send(new Add{{Model.ClassName}}Command(body), cancellationToken));
 
     /// <summary>修改（PUT /{{Model.ModuleName}}/{{Model.BusinessName}}）</summary>
     [HttpPut]
     [RequirePermission("{{Model.PermissionPrefix}}:edit")]
-    public async Task<R<long?>> Update([FromBody] {{Model.ClassName}}Bo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new Update{{Model.ClassName}}Command(body), ct));
+    public async Task<R<long?>> Update([FromBody] {{Model.ClassName}}Bo body, CancellationToken cancellationToken)
+        => R.Ok(await mediator.Send(new Update{{Model.ClassName}}Command(body), cancellationToken));
 
     /// <summary>删除（DELETE /{{Model.ModuleName}}/{{Model.BusinessName}}/{ids}）</summary>
     [HttpDelete("{ids}")]
     [RequirePermission("{{Model.PermissionPrefix}}:remove")]
-    public async Task<R<int>> Delete([FromRoute] string ids, CancellationToken ct)
+    public async Task<R<int>> Delete([FromRoute] string ids, CancellationToken cancellationToken)
     {
         var parsed = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(a => long.TryParse(a, out _))
             .Select(long.Parse)
             .ToArray();
-        return R.Ok(await mediator.Send(new Delete{{Model.ClassName}}Command(parsed), ct));
+        return R.Ok(await mediator.Send(new Delete{{Model.ClassName}}Command(parsed), cancellationToken));
     }
 }
 """;

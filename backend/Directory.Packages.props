@@ -80,7 +80,7 @@
 
   <!-- AI：Microsoft.Extensions.AI（MAF 的底层抽象）+ OpenAI 兼容客户端 + MCP -->
   <ItemGroup>
-    <!-- MAF：默认用本地源码（ProjectReference）；无源码环境用 -p:UseMafNuGet=true 切到 NuGet -->
+    <!-- MAF：NuGet 发行版（随项目还原，无需本地源码） -->
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.25.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.25.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />

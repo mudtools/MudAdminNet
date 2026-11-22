@@ -322,12 +322,14 @@ public class GenTemplateTests
         Assert.Contains("long? Version", queries);
 
         Assert.Contains("public long? Version { get; set; }", entity);
+        Assert.Contains("public string OrderNo { get; set; } = string.Empty;", entity);
+        Assert.DoesNotContain("CancellationToken ct", repository + commands + queries);
         Assert.Contains("Create(string orderNo, long? deptId, long? userId)", entity);
 
         Assert.DoesNotContain("update.Set(a => a.Version, entity.Version)", repository);
         Assert.DoesNotContain("(int?)", repository);
         Assert.Contains("update.Set(a => a.Version, nextVersion)", repository);
         Assert.Contains("idArray.Contains(a.OrderId!.Value)", repository);
-        Assert.Contains("IsVisibleAsync(entity.OrderId!.Value, ct)", repository);
+        Assert.Contains("IsVisibleAsync(entity.OrderId!.Value, cancellationToken)", repository);
     }
 }
