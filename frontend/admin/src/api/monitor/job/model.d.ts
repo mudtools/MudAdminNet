@@ -1,8 +1,8 @@
-/** 调度执行器信息（GET /monitor/job/list） */
+/** 调度任务信息（GET /monitor/job/list） */
 export interface JobInfo {
-  /** 执行器名（触发时使用） */
+  /** 任务名（Quartz JobKey.Name，等于执行器名；单任务暂停/恢复使用） */
   name: string;
-  /** 调度分组 */
+  /** 调度分组（Quartz JobKey.Group） */
   group: string;
   /** 执行器标识（与 name 一致） */
   executor: string;
@@ -14,6 +14,18 @@ export interface JobInfo {
   retryInterval: number;
   /** 是否已在调度器中登记触发器 */
   scheduled: boolean;
+  /** 触发方式：cron / interval / manual */
+  triggerType: 'cron' | 'interval' | 'manual';
+  /** cron 表达式（triggerType=cron） */
+  cron?: null | string;
+  /** 固定间隔秒数（triggerType=interval） */
+  intervalSeconds?: null | number;
+  /** 下次触发时间（ISO 8601；无触发器为 null） */
+  nextFireTime?: null | string;
+  /** 是否已暂停 */
+  paused: boolean;
+  /** 管理面是否可写（AdoJobStore 共享才为 true；false 时写操作置灰） */
+  manageable: boolean;
 }
 
 /** 触发任务请求 */
@@ -24,4 +36,55 @@ export interface TriggerJobRequest {
   jobParams?: null | string;
   /** 流程上下文（可选） */
   wfContext?: null | string;
+}
+
+/** 分组暂停/恢复请求 */
+export interface JobGroupRequest {
+  group: string;
+}
+
+/** 调度实例（GET /monitor/job/instances） */
+export interface JobInstance {
+  instanceId: string;
+  /** 角色：api / worker / unknown */
+  role: string;
+  /** 最后心跳时间（已失联为 null） */
+  lastHeartbeatAt?: null | string;
+  /** 心跳是否有效 */
+  online: boolean;
+  /** 是否为当前宿主 */
+  current: boolean;
+}
+
+/** 失败 Top N */
+export interface JobFailureTop {
+  jobName: string;
+  jobGroup: string;
+  failures: number;
+  lastFailureAt?: null | string;
+}
+
+/** 即将触发 Top N */
+export interface JobUpcoming {
+  jobName: string;
+  jobGroup: string;
+  nextFireTime: string;
+  cron?: null | string;
+  intervalSeconds?: null | number;
+}
+
+/** 调度概览（GET /monitor/job/overview） */
+export interface JobOverview {
+  /** 统计窗口（小时） */
+  hours: number;
+  executions: number;
+  success: number;
+  failed: number;
+  /** 成功率（百分比，保留一位小数） */
+  successRate: number;
+  /** 平均耗时（毫秒，成功任务） */
+  averageCostMs: number;
+  onlineInstances: number;
+  failureTop: JobFailureTop[];
+  upcoming: JobUpcoming[];
 }

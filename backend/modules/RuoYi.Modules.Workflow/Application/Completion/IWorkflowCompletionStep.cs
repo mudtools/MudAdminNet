@@ -17,7 +17,7 @@ public interface IWorkflowCompletionStep
 /// <summary>办理链执行器：按 Order 顺序串行执行，任一异常即中断（整体事务回滚）</summary>
 public sealed class WorkflowCompletionChain(IEnumerable<IWorkflowCompletionStep> steps)
 {
-    private readonly IReadOnlyList<IWorkflowCompletionStep> _steps =
+    private readonly List<IWorkflowCompletionStep> _steps =
         steps.OrderBy(step => step.Order).ToList();
 
     /// <summary>链上步骤数（诊断/自检用）</summary>

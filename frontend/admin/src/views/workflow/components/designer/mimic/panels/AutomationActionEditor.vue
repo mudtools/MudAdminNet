@@ -1,0 +1,222 @@
+<script setup lang="ts">
+import type { AutomationAction } from '../model/types';
+
+import { Button, Input, Select, TextArea } from 'antdv-next';
+
+type HttpAction = Extract<AutomationAction, { type: 'http' }>;
+type VariableAction = Extract<AutomationAction, { type: 'variable' }>;
+type MessageAction = Extract<AutomationAction, { type: 'message' }>;
+
+const props = defineProps<{
+  action: AutomationAction;
+  disabled: boolean;
+  index: number;
+  total: number;
+}>();
+
+const emit = defineEmits<{
+  move: [offset: number];
+  patch: [patch: Record<string, any>];
+  remove: [];
+}>();
+
+const asHttp = (action: AutomationAction) => action as HttpAction;
+const asVariable = (action: AutomationAction) => action as VariableAction;
+const asMessage = (action: AutomationAction) => action as MessageAction;
+const headerEntries = (action: AutomationAction): [string, string][] =>
+  Object.entries(asHttp(action).headers ?? {});
+
+function changeType(value: string) {
+  if (value === 'http') {
+    emit('patch', { body: '', method: 'POST', type: value, url: '' });
+  } else if (value === 'variable') {
+    emit('patch', { key: '', type: value, value: '' });
+  } else {
+    emit('patch', { content: '', type: value, userIds: '' });
+  }
+}
+
+function setHeader(headerIndex: number, key: string, value: string) {
+  if (props.action.type !== 'http') return;
+  const entries = Object.entries(props.action.headers ?? {});
+  entries[headerIndex] = [key, value];
+  emit('patch', {
+    headers: Object.fromEntries(entries.filter(([k]) => k.trim())),
+  });
+}
+
+function addHeader() {
+  if (props.action.type !== 'http') return;
+  emit('patch', {
+    headers: { ...(props.action.headers ?? {}), '': '' },
+  });
+}
+
+function removeHeader(headerIndex: number) {
+  if (props.action.type !== 'http') return;
+  const entries = Object.entries(props.action.headers ?? {}).filter(
+    (_item, i) => i !== headerIndex,
+  );
+  emit('patch', { headers: Object.fromEntries(entries) });
+}
+</script>
+
+<template>
+  <div class="border-border flex flex-col gap-2 rounded-md border p-2">
+    <div class="flex items-center gap-2">
+      <Select
+        :value="action.type"
+        size="small"
+        class="w-28"
+        :disabled="disabled"
+        :options="[
+          { label: 'HTTP 连接器', value: 'http' },
+          { label: '设置变量', value: 'variable' },
+          { label: '发送消息', value: 'message' },
+        ]"
+        @update:value="(value: any) => changeType(value)"
+      />
+      <div class="flex-1" />
+      <Button
+        size="small"
+        type="text"
+        :disabled="disabled || index === 0"
+        @click="emit('move', -1)"
+      >
+        上移
+      </Button>
+      <Button
+        size="small"
+        type="text"
+        :disabled="disabled || index === total - 1"
+        @click="emit('move', 1)"
+      >
+        下移
+      </Button>
+      <Button
+        size="small"
+        type="text"
+        danger
+        :disabled="disabled"
+        @click="emit('remove')"
+      >
+        删除
+      </Button>
+    </div>
+
+    <template v-if="action.type === 'http'">
+      <div class="flex gap-2">
+        <Select
+          :value="action.method"
+          size="small"
+          class="w-24"
+          :disabled="disabled"
+          :options="
+            ['GET', 'POST', 'PUT', 'DELETE'].map((value) => ({
+              label: value,
+              value,
+            }))
+          "
+          @update:value="(value: any) => emit('patch', { method: value })"
+        />
+        <Input
+          :value="asHttp(action).url"
+          size="small"
+          placeholder="https://example.com/hook"
+          :disabled="disabled"
+          @update:value="(value: string) => emit('patch', { url: value })"
+        />
+      </div>
+      <div class="flex flex-col gap-1">
+        <div class="flex items-center justify-between">
+          <span class="text-muted-foreground text-xs">请求头</span>
+          <Button v-if="!disabled" size="small" type="link" @click="addHeader">
+            添加请求头
+          </Button>
+        </div>
+        <div
+          v-for="(header, headerIndex) in headerEntries(action)"
+          :key="headerIndex"
+          class="flex gap-2"
+        >
+          <Input
+            :value="header[0]"
+            size="small"
+            placeholder="Header"
+            :disabled="disabled"
+            @update:value="
+              (next: string) => setHeader(headerIndex, next, header[1])
+            "
+          />
+          <Input
+            :value="header[1]"
+            size="small"
+            placeholder="值"
+            :disabled="disabled"
+            @update:value="
+              (next: string) => setHeader(headerIndex, header[0], next)
+            "
+          />
+          <Button
+            v-if="!disabled"
+            size="small"
+            type="text"
+            danger
+            @click="removeHeader(headerIndex)"
+          >
+            删除
+          </Button>
+        </div>
+      </div>
+      <TextArea
+        :value="asHttp(action).body"
+        :rows="2"
+        placeholder="请求体（支持 ${变量名}）"
+        :disabled="disabled"
+        @update:value="
+          (value?: string | number) =>
+            emit('patch', { body: String(value ?? '') })
+        "
+      />
+    </template>
+
+    <template v-else-if="action.type === 'variable'">
+      <div class="flex gap-2">
+        <Input
+          :value="asVariable(action).key"
+          size="small"
+          placeholder="变量名，如 auditResult"
+          :disabled="disabled"
+          @update:value="(value: string) => emit('patch', { key: value })"
+        />
+        <Input
+          :value="asVariable(action).value"
+          size="small"
+          placeholder="变量值"
+          :disabled="disabled"
+          @update:value="(value: string) => emit('patch', { value })"
+        />
+      </div>
+    </template>
+
+    <template v-else>
+      <Input
+        :value="asMessage(action).userIds"
+        size="small"
+        placeholder="接收人 id，逗号分隔"
+        :disabled="disabled"
+        @update:value="(value: string) => emit('patch', { userIds: value })"
+      />
+      <TextArea
+        :value="asMessage(action).content"
+        :rows="2"
+        placeholder="消息内容"
+        :disabled="disabled"
+        @update:value="
+          (value?: string | number) =>
+            emit('patch', { content: String(value ?? '') })
+        "
+      />
+    </template>
+  </div>
+</template>

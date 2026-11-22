@@ -43,6 +43,31 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
+    public void AI已启用但未开启列加密应告警()
+    {
+        // 模型密钥已迁入 sys_ai_model 且走 [EncryptField]：加密未开启时密钥会明文落库
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Enabled", "true")), "Production");
+
+        Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Warning && issue.Message.Contains("Encryption:Enabled"));
+        // 懒失败策略：只告警，不阻断启动
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error);
+    }
+
+    [Fact]
+    public void AI已启用且列加密开启不应告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Enabled", "true"),
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", "AES"),
+            ("Encryption:Password", "0123456789abcdef")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
     public void 刷新令牌短于访问令牌应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
@@ -107,6 +132,27 @@ public sealed class ConfigConsistencyValidatorTests
         var error = Assert.Single(issues);
         Assert.Equal(ConfigIssueLevel.Error, error.Level);
         Assert.Contains("Scheduling:ConnectionString", error.Message);
+    }
+
+    [Fact]
+    public void 开发态持久化调度缺连接串只告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:UseAdoStore", "true")), "Development");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+        Assert.Contains("FreeSql:ConnectionString", warning.Message);
+    }
+
+    [Fact]
+    public void 持久化调度连接串缺省时应回落业务库连接串()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:UseAdoStore", "true"),
+            ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=ruoyi")), "Production");
+
+        Assert.Empty(issues);
     }
 
     [Fact]
@@ -212,6 +258,9 @@ public sealed class ConfigConsistencyValidatorTests
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Ai:Enabled", "true"),
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", "AES"),
+            ("Encryption:Password", "0123456789abcdef"),
             ("Ai:UseMultiAgent", "true"),
             ("Ai:UseSpecialistRouting", "true")), "Production");
 

@@ -42,7 +42,7 @@ public sealed record ConfigSeed(long Id, string Name, string Key, string Value, 
 internal static class InstallSeedData
 {
     /// <summary>数据版本（写入报告与 sys_config）。</summary>
-    public const string SeedVersion = "1.6.0";
+    public const string SeedVersion = "1.6.1";
 
     /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
     public const string InstallTimeKey = "sys.install.time";
@@ -120,12 +120,17 @@ internal static class InstallSeedData
     private const long OssMenu = 1761400000000000118L;
     private const long ClientMenu = 1761400000000000123L;
     private const long OssConfigMenu = 1761400000000000133L;
+
+    /// <summary>AI 模型配置（隐藏入口，与「文件配置管理」同款；docs/ai-config-remediation-plan.md §11.2）</summary>
+    private const long AiModelMenu = 1761400000000000134L;
     private const long GenMenu = 1761400000000000115L;
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
     private const long SchedulerMenu = 1761400000000018000L;
-    private const long JobLogMenu = 1761400000000018010L;
     private const long ModuleSeedMenu = 1761400000000019010L;
+
+    /// <summary>AI 助手（一级菜单；权限码 ai:chat:use，页面在 Ai:Enabled=false 时展示引导态）</summary>
+    private const long AssistantMenu = 1761400000000000004L;
 
     /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
     public static IReadOnlyList<MenuSeed> Menus
@@ -135,43 +140,43 @@ internal static class InstallSeedData
             var list = new List<MenuSeed>
             {
                 // 一级菜单
-                new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "lucide:settings"),
-                new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "lucide:activity"),
-                new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "lucide:wrench"),
+                new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "eos-icons:system-group"),
+                new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "solar:monitor-camera-outline"),
+                new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined"),
+                new(AssistantMenu, 0, "AI 助手", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
 
                 // 系统管理
-                new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "lucide:users"),
-                new(1761400000000000101L, SystemDirId, "角色管理", 2, "C", "role", "system/role/index", "system:role:list", "lucide:shield"),
-                new(1761400000000000102L, SystemDirId, "菜单管理", 3, "C", "menu", "system/menu/index", "system:menu:list", "lucide:menu"),
-                new(1761400000000000103L, SystemDirId, "部门管理", 4, "C", "dept", "system/dept/index", "system:dept:list", "lucide:building-2"),
-                new(1761400000000000104L, SystemDirId, "岗位管理", 5, "C", "post", "system/post/index", "system:post:list", "lucide:briefcase"),
-                new(1761400000000000105L, SystemDirId, "字典管理", 6, "C", "dict", "system/dict/index", "system:dict:list", "lucide:book-open"),
-                new(1761400000000000106L, SystemDirId, "参数设置", 7, "C", "config", "system/config/index", "system:config:list", "lucide:sliders"),
-                new(NoticeMenu, SystemDirId, "通知公告", 8, "C", "notice", "system/notice/index", "system:notice:list", "lucide:bell"),
-                new(LogDir, SystemDirId, "日志管理", 9, "M", "log", null, null, "lucide:file-text"),
-                new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "lucide:folder-open"),
-                new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "lucide:plug"),
-                new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "lucide:cloud", Hidden: true),
-                new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "#", Hidden: true),
+                new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined"),
+                new(1761400000000000101L, SystemDirId, "角色管理", 2, "C", "role", "system/role/index", "system:role:list", "eos-icons:role-binding-outlined"),
+                new(1761400000000000102L, SystemDirId, "菜单管理", 3, "C", "menu", "system/menu/index", "system:menu:list", "ic:sharp-menu"),
+                new(1761400000000000103L, SystemDirId, "部门管理", 4, "C", "dept", "system/dept/index", "system:dept:list", "mingcute:department-line"),
+                new(1761400000000000104L, SystemDirId, "岗位管理", 5, "C", "post", "system/post/index", "system:post:list", "icon-park-outline:appointment"),
+                new(1761400000000000105L, SystemDirId, "字典管理", 6, "C", "dict", "system/dict/index", "system:dict:list", "fluent-mdl2:dictionary"),
+                new(1761400000000000106L, SystemDirId, "参数设置", 7, "C", "config", "system/config/index", "system:config:list", "ant-design:setting-outlined"),
+                new(NoticeMenu, SystemDirId, "通知公告", 8, "C", "notice", "system/notice/index", "system:notice:list", "fe:notice-push"),
+                new(LogDir, SystemDirId, "日志管理", 9, "M", "log", null, null, "material-symbols:logo-dev-outline"),
+                new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline"),
+                new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline"),
+                new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true),
+                new(AiModelMenu, SystemDirId, "AI 模型配置", 13, "C", "ai-model", "system/ai-model/index", "ai:model:list", "lucide:bot-message-square", Hidden: true),
+                new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
                 // 系统监控
-                new(OnlineMenu, MonitorDirId, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "lucide:radio"),
-                new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "lucide:cpu"),
-                new(1761400000000000117L, MonitorDirId, "Admin监控", 5, "C", "admin", "monitor/admin/index", "monitor:admin:list", "lucide:dashboard"),
-                new(1761400000000000120L, MonitorDirId, "任务调度中心", 6, "C", "snailjob", "monitor/snailjob/index", "monitor:snailjob:list", "lucide:clock"),
-                new(1761400000000000121L, MonitorDirId, "AI控制台", 7, "C", "snailai", "monitor/snailai/index", "monitor:snailai:list", "lucide:bot"),
-                // Quartz 执行器管理（/monitor/job/*）：与「任务调度中心」（SnailJob iframe）区分，页面需可见才能进入
-                new(SchedulerMenu, MonitorDirId, "任务调度", 8, "C", "job", "monitor/job/index", "monitor:job:list", "lucide:clock"),
-                new(JobLogMenu, MonitorDirId, "调度日志", 9, "C", "jobLog", "monitor/jobLog/index", "monitor:jobLog:list", "lucide:file-clock"),
+                new(OnlineMenu, MonitorDirId, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "material-symbols:generating-tokens-outline"),
+                new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "devicon:redis-wordmark"),
+                // 服务监控为 .NET 原生页，不用 Java 时代的 Spring Boot Admin 标识
+                new(1761400000000000117L, MonitorDirId, "服务监控", 4, "C", "server", "monitor/server/index", "monitor:admin:list", "icon-park-outline:monitor"),
+                // 调度中心（/monitor/job/*）：四 Tab（概览/任务/执行历史/实例），执行历史并入同一页面
+                new(SchedulerMenu, MonitorDirId, "调度中心", 6, "C", "scheduler", "monitor/scheduler/index", "monitor:job:list", "lucide:clock"),
 
                 // 日志管理
-                new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "lucide:activity"),
-                new(LoginLogMenu, LogDir, "登录日志", 2, "C", "logininfo", "monitor/logininfo/index", "monitor:logininfo:list", "lucide:log-in"),
+                new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "arcticons:one-hand-operation"),
+                new(LoginLogMenu, LogDir, "登录日志", 2, "C", "logininfo", "monitor/logininfo/index", "monitor:logininfo:list", "streamline:interface-login-dial-pad-finger-password-dial-pad-dot-finger"),
 
                 // 系统工具
-                new(GenMenu, ToolDirId, "代码生成", 2, "C", "gen", "tool/gen/index", "tool:gen:list", "lucide:code"),
-                new(GenEditMenu, ToolDirId, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "#", Hidden: true),
+                new(GenMenu, ToolDirId, "代码生成", 2, "C", "gen", "tool/gen/index", "tool:gen:list", "tabler:code"),
+                new(GenEditMenu, ToolDirId, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "tabler:code", Hidden: true),
                 new(ModuleSeedMenu, ToolDirId, "模块数据", 3, "C", "module-seed", "system/module-seed/index", "system:moduleSeed:list", "lucide:database")
             };
 
@@ -236,18 +241,14 @@ internal static class InstallSeedData
             Btn(1761400000000001038L, NoticeMenu, "公告修改", "system:notice:edit", 3),
             Btn(1761400000000001039L, NoticeMenu, "公告删除", "system:notice:remove", 4),
             Btn(1761400000000019000L, NoticeMenu, "公告导出", "system:notice:export", 5),
-            // 操作日志
-            Btn(1761400000000001040L, OperLogMenu, "操作查询", "monitor:operlog:query", 1),
+            // 操作日志（查询权限由菜单的 monitor:operlog:list 覆盖，不再单独建 query 孤儿按钮）
             Btn(1761400000000001041L, OperLogMenu, "操作删除", "monitor:operlog:remove", 2),
             Btn(1761400000000001042L, OperLogMenu, "日志导出", "monitor:operlog:export", 4),
-            // 登录日志
-            Btn(1761400000000001043L, LoginLogMenu, "登录查询", "monitor:logininfo:query", 1),
+            // 登录日志（同上：list 由菜单覆盖；query 孤儿按钮已删除）
             Btn(1761400000000001044L, LoginLogMenu, "登录删除", "monitor:logininfo:remove", 2),
             Btn(1761400000000001045L, LoginLogMenu, "日志导出", "monitor:logininfo:export", 3),
             Btn(1761400000000001050L, LoginLogMenu, "账户解锁", "monitor:logininfo:unlock", 4),
-            // 在线用户
-            Btn(1761400000000001046L, OnlineMenu, "在线查询", "monitor:online:query", 1),
-            Btn(1761400000000001047L, OnlineMenu, "批量强退", "monitor:online:batchLogout", 2),
+            // 在线用户（query/batchLogout 无对应端点，已删除）
             Btn(1761400000000001048L, OnlineMenu, "单条强退", "monitor:online:forceLogout", 3),
             // 缓存监控
             Btn(1761400000000019001L, CacheMenu, "缓存清除", "monitor:cache:remove", 1),
@@ -258,9 +259,9 @@ internal static class InstallSeedData
             Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),
             Btn(1761400000000018003L, SchedulerMenu, "任务暂停", "monitor:job:pause", 3),
             Btn(1761400000000018004L, SchedulerMenu, "任务恢复", "monitor:job:resume", 4),
-            // 调度日志
-            Btn(1761400000000018011L, JobLogMenu, "日志查询", "monitor:jobLog:list", 1),
-            Btn(1761400000000018012L, JobLogMenu, "日志删除", "monitor:jobLog:remove", 2),
+            // 调度中心 - 执行历史（原「调度日志」菜单已并入调度中心，权限码保持）
+            Btn(1761400000000018011L, SchedulerMenu, "日志查询", "monitor:jobLog:list", 5),
+            Btn(1761400000000018012L, SchedulerMenu, "日志删除", "monitor:jobLog:remove", 6),
             // 代码生成
             Btn(1761400000000001055L, GenMenu, "生成查询", "tool:gen:query", 1),
             Btn(1761400000000001056L, GenMenu, "生成修改", "tool:gen:edit", 2),
@@ -277,6 +278,11 @@ internal static class InstallSeedData
             Btn(1761400000000001621L, OssMenu, "配置添加", "system:ossConfig:add", 6),
             Btn(1761400000000001622L, OssMenu, "配置编辑", "system:ossConfig:edit", 7),
             Btn(1761400000000001623L, OssMenu, "配置删除", "system:ossConfig:remove", 8),
+            // AI 模型配置（setDefault/changeStatus/test 复用 ai:model:edit，不额外建孤儿权限点）
+            Btn(1761400000000001630L, AiModelMenu, "模型查询", "ai:model:list", 1),
+            Btn(1761400000000001631L, AiModelMenu, "模型新增", "ai:model:add", 2),
+            Btn(1761400000000001632L, AiModelMenu, "模型修改", "ai:model:edit", 3),
+            Btn(1761400000000001633L, AiModelMenu, "模型删除", "ai:model:remove", 4),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),

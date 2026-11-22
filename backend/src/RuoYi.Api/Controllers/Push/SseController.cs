@@ -2,10 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Api.Authentication;
-using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Push;
-using RuoYi.SharedKernel.Exceptions;
-using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.Push;
 
@@ -23,8 +20,8 @@ namespace RuoYi.Api.Controllers.Push;
 [ApiController]
 [Route("resource/message")]
 [Authorize]
-public sealed class SseController(SseSessionManager sessionManager, ICurrentUser currentUser,
-    TimeProvider timeProvider) : ControllerBase
+public sealed class SseController(SseSessionManager sessionManager, LoginWelcomeNotifier welcomeNotifier,
+    ICurrentUser currentUser, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>
     /// 建立当前登录用户的 SSE 连接（GET /resource/message，text/event-stream）。
@@ -60,18 +57,21 @@ public sealed class SseController(SseSessionManager sessionManager, ICurrentUser
 
         var identity = new SseConnectionIdentity(userId, token, NormalizeConnectionId(connectionId) ?? token,
             timeProvider.GetUtcNow());
-        var client = await SseClient.BeginAsync(Response, ct, identity, ct);
+        var client = await SseClient.BeginAsync(Response, identity, ct, ct);
 
         // 客户端断开（关页面/断网）与服务端关闭归一：都只取消连接令牌，由等待点收口
         await using var aborted = ct.Register(static state => ((SseClient)state!).Close(), client);
         try
         {
             await sessionManager.ConnectAsync(client, ct);
+            // 登录欢迎消息：票据一次性消费，命中后经主题跨节点投递（失败静默，不影响连接）。
+            // 顺序不可颠倒 —— 会话必须先登记，投递才可能命中本连接。
+            await welcomeNotifier.TryDeliverAsync(userId, ct);
             await client.WaitForCloseAsync();
         }
         finally
         {
-            await sessionManager.DisconnectAsync(client);
+            await sessionManager.DisconnectAsync(client, ct);
         }
     }
 

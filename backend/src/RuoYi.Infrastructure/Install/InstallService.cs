@@ -1,24 +1,15 @@
 using System.Diagnostics;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-using FreeSql;
-
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Dtos.Install;
 using RuoYi.Application.Install;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.SharedKernel.Constants;
-using RuoYi.SharedKernel.Exceptions;
-using RuoYi.SharedKernel.Options;
-
-using StackExchange.Redis;
 
 namespace RuoYi.Infrastructure.Install;
 
@@ -92,6 +83,23 @@ public sealed partial class InstallService : IInstallService
         {
             var state = await LoadOrDetectAsync(cancellationToken);
             return BuildStatus(state, token, localRequest);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// 启动期校正安装状态：已安装标记与部署连接配置不一致（如 appsettings.Install.json 丢失、
+    /// SQLite 文件未随发布带出）时重新开放安装入口，避免"安装入口已关闭但数据库不可用"的死锁。
+    /// </summary>
+    public async Task<InstallState> EnsureStateAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await LoadOrDetectAsync(cancellationToken);
         }
         finally
         {
@@ -555,6 +563,14 @@ public sealed partial class InstallService : IInstallService
         var state = await _store.ReadAsync(cancellationToken);
         if (state is not null)
         {
+            if (state.Status == InstallStatuses.Installed
+                && await IsInstalledConfigurationMissingAsync(cancellationToken))
+            {
+                ResetToNotInstalled(state);
+                await _store.WriteAsync(state, cancellationToken);
+                Log.LogWarning10(_logger, state.Token);
+            }
+
             return state;
         }
 
@@ -577,6 +593,47 @@ public sealed partial class InstallService : IInstallService
         }
 
         return await _store.EnsureAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 已安装标记是否已失去部署配置支撑：缺少连接配置、SQLite 指向的库文件已不存在，
+    /// 或配置指向的网络库已被删除（实例/数据卷重建后残留 install-state.json 的场景）。
+    /// 网络库只在探活**明确**回答"库不存在"时才判定缺失；连不上、认证失败、超时、方言不支持
+    /// 一律按"库仍在"处理，避免数据库短暂不可用时误把已安装系统打回安装向导。
+    /// </summary>
+    private async Task<bool> IsInstalledConfigurationMissingAsync(CancellationToken cancellationToken)
+    {
+        var configured = ReadConfiguredConnection();
+        if (configured is null)
+        {
+            return true;
+        }
+
+        var spec = configured.Database;
+        if (spec.IsSqlite)
+        {
+            return !File.Exists(spec.Database);
+        }
+
+        return !await NetworkDatabaseExistsAsync(spec, cancellationToken);
+    }
+
+    private static void ResetToNotInstalled(InstallState state)
+    {
+        state.Status = InstallStatuses.NotInstalled;
+        state.Steps = InstallSteps.Create();
+        state.CompletedAt = null;
+        state.RequiresRestart = false;
+        state.RestartHint = null;
+        state.ErrorStepKey = null;
+        state.ErrorCategory = null;
+        state.ErrorMessage = null;
+        state.ErrorAdvice = null;
+        state.SeedModules = [];
+        if (string.IsNullOrEmpty(state.Token))
+        {
+            state.Token = InstallStateStore.CreateToken();
+        }
     }
 
     private async Task<InstallState> RequireTokenAsync(InstallState state, string? token, bool localRequest,
@@ -721,30 +778,28 @@ public sealed partial class InstallService : IInstallService
     /// <summary>状态文件缺失时，通过当前配置的数据库识别是否已经完成安装。</summary>
     private async Task<bool> DetectInstalledDatabaseAsync(CancellationToken cancellationToken)
     {
-        var freeSqlSection = _configuration.GetSection("FreeSql");
-        var connectionString = freeSqlSection.Get<FreeSqlOptions>()?.ConnectionString;
-        if (string.IsNullOrWhiteSpace(connectionString))
+        var configured = ReadConfiguredConnection();
+        if (configured is null)
         {
             return false;
         }
 
-        var provider = freeSqlSection["Provider"];
-        provider = string.IsNullOrWhiteSpace(provider) ? "mysql" : provider.Trim().ToLowerInvariant();
+        var spec = configured.Database;
+        if (spec.IsSqlite && !File.Exists(spec.Database))
+        {
+            return false;
+        }
+
         try
         {
-            var spec = ParseDatabaseConnectionString(connectionString, provider);
-            if (spec.IsSqlite && !File.Exists(spec.Database))
-            {
-                return false;
-            }
-
-            using var fsql = BuildProbeSql(connectionString, ToDataType(provider));
-            var tables = await CountTablesAsync(fsql, provider, spec.Database, cancellationToken);
+            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(spec, includeDatabase: true), ToDataType(spec));
+            var tables = await CountTablesAsync(fsql, spec.Provider, spec.Database, cancellationToken);
             if (tables == 0)
             {
                 return false;
             }
-            return await HasInstallMarkerAsync(fsql, provider, cancellationToken);
+
+            return await HasInstallMarkerAsync(fsql, spec.Provider, cancellationToken);
         }
         catch
         {
@@ -814,8 +869,11 @@ public sealed partial class InstallService : IInstallService
         [LoggerMessage(Level = LogLevel.Warning, Message = "写入安装日志失败")]
         public static partial void LogWarning9(ILogger logger, Exception exception);
 
-            [LoggerMessage(Level = LogLevel.Warning, Message = "安装失败：{Message}")]
+        [LoggerMessage(Level = LogLevel.Warning, Message = "安装失败：{Message}")]
         public static partial void LogWarning1(ILogger logger, Exception exception, object? message);
 
-}
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检测到已安装标记但部署数据库不可用（连接配置缺失或库已不存在），已重新开放安装入口。安装令牌：{Token}")]
+        public static partial void LogWarning10(ILogger logger, string token);
+
+    }
 }

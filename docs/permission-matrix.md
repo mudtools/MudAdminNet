@@ -1,9 +1,9 @@
 # 197 权限点静态比对记录（M2 WP2.5）
 
-- 日期：2026-11-20
+- 日期：2026-11-20（2026-11-22 全量重跑：.NET 侧 239 个受保护动作 / 142 个权限码，Java-only 为 0）
 - 源端：`RuoYi-Vue-Plus`（本地 `D:\Repos\RuoYi\RuoYi-Vue-Plus`，6.1.0 分支）
 - 目标端基线：`backend/tests/RuoYi.ContractTests/Baselines/permissions.baseline.json`（`PermissionCatalogTests` 自动生成）
-- 比对脚本：`backend/tools/permission-diff.ps1`（`-Strict` 用于 CI）
+- 比对脚本：`backend/tools/permission-diff.ps1`（`-Strict` 用于 CI；脚本为 UTF-8 无 BOM，需用 PowerShell 7 或 `pwsh` 执行）
 - 口径：源端仅统计 `src/main` 下 `@SaCheckPermission` 注解；`ruoyi-demo` 模块按 M4 WP4.6 验收样本裁剪剔除，单独对账
 
 ## 1. 汇总
@@ -14,13 +14,13 @@
 | Java 唯一权限码 | 142 个 |
 | 剔除 `ruoyi-demo`（裁剪） | 22 处 / 25 个码 |
 | **参与比对（Java）** | **175 处 / 120 个码** |
-| .NET 受保护动作（基线条目） | 196 个 |
-| .NET 唯一权限码 | 126 个 |
+| .NET 受保护动作（基线条目） | 239 个（另有 17 个 `<anonymous>` 动作） |
+| .NET 唯一权限码 | 142 个 |
 | **参与比对模块覆盖率** | **120/120（100%）** |
 | Java 有、.NET 缺（未豁免） | **0** |
-| .NET 有、Java 无（新增） | 6（见 §3） |
+| .NET 有、Java 无（新增） | 22（见 §3） |
 
-`-Strict` 结果：退出码 0。
+`-Strict` 结果：退出码 0（Java-only 为 0，`monitor:snailjob:list`/`monitor:snailai:list` 等仅存在于源端菜单种子的权限码不在 `@SaCheckPermission` 注解内，删除不影响本门禁）。
 
 ## 2. Java-only（22 个，全部随 demo 模块裁剪）
 
@@ -36,13 +36,19 @@
 
 结论：**生产模块（system/monitor/workflow/gen/ai/resource）无权限点漏迁**。
 
-## 3. .NET-only（6 个，新增端点带来的新增权限点）
+## 3. .NET-only（22 个，新增端点带来的新增权限点）
 
 | 权限码 | 来源 | 处置 |
 |---|---|---|
-| `monitor:job:list/trigger/pause/resume` | Quartz 管理 API（源端无原生 job 页面，方案 §5.7 明示为新增） | 核心安装种子 `InstallSeedData`（类实例） |
+| `monitor:job:list/trigger/pause/resume` | Quartz 管理 API（源端无原生 job 页面，方案 §5.7 明示为新增；v2.0 起并入「调度中心」单页四 Tab） | 核心安装种子 `InstallSeedData`（类实例） |
+| `monitor:jobLog:list/remove` | 调度执行历史（源端由 SnailJob Server 承担） | 核心安装种子 `InstallSeedData`（类实例） |
+| `ai:chat:use` | AI 助手对话端点（源端 `SnailAiController` 仅登录校验；v2.0 §D4 收紧为独立权限码） | 核心安装种子 `InstallSeedData`（一级菜单 + 页面权限） |
 | `system:notice:export` | 公告导出为 .NET 新增端点（源 `SysNoticeController` 无导出） | 核心安装种子 `InstallSeedData`（类实例） |
 | `monitor:cache:remove` | 缓存清理为 .NET 新增端点（源 `CacheController` 仅 `GET /monitor/cache`） | 核心安装种子 `InstallSeedData`（类实例） |
+| `monitor:admin:list` | 原生服务监控页 `GET /monitor/server/info`（替代 Java 侧车 iframe；源端仅有 `monitor:snailjob:list`/`monitor:snailai:list`，.NET 收敛为单一监控码） | 核心安装种子 `InstallSeedData`（类实例） |
+| `system:moduleSeed:list/sync` | 模块种子对账页（.NET 新增能力） | 核心安装种子 `InstallSeedData`（类实例） |
+| `workflow:event:message/scan`、`workflow:task:all` | 工作流定时事件与全量任务（.NET 新增后端能力） | 模块种子 `WorkflowModuleSeedContributor` / 核心种子 |
+| `workflow:form:list/query/add/edit/copy/remove/publish` | 在线表单流程管理（源端无对应端点） | 模块种子 `WorkflowModuleSeedContributor` |
 
 切流前置：由安装向导写入上述类实例种子，并按角色分配新按钮权限；超管直通无需分配。
 
@@ -63,7 +69,7 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 
 ## 5. 增量记录：工作流链路修复（`workflow-bugfix-and-enhancement-plan.md` W-10/W-15）
 
-> §1~§4 是 2026-11-20 的静态快照。此后工作流链路修复改动了权限码，**上表的总数需重跑脚本刷新**（本机无 Java 源端仓库，未执行）。
+> §1~§4 已于 2026-11-22 用 `permission-diff.ps1 -Strict` 全量重跑（Java 源端 `D:\Repos\RuoYi\RuoYi-Vue-Plus`，6.1.0）：Java 197 处 / 142 码，剔除 demo 后 175 处 / 120 码；.NET 239 个受保护动作 / 142 码；Java-only 0，覆盖率 120/120；.NET-only 22 个，已在 §3 补全。此后工作流链路修复如再改动权限码，需重复本步骤刷新。
 
 **新增 .NET-only 权限码（2 个）**
 
@@ -96,3 +102,24 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 **基线 diff 审查口径**：见方案 §6.2（v3.0 起为六类）。
 
 **已修正的种子缺陷（W-17）**：`workflow:definition:active:active`、`workflow:instance:currentList:currentList`、`monitor:cache:remove:remove` 三处双后缀（旧种子辅助方法按 `"{module}:{action}"` 拼接，调用处把动作也写进了 module），等价于这三个权限码从未被真正种下；现分别修正为 `workflow:definition:active`、`workflow:instance:currentList`、`monitor:cache:remove`。当前种子改为 `MenuSeed.Perms` 显式写全串，结构上不再可能产生双后缀。
+
+## 6. 数据权限写命令核对（BF-14 附录，2026-11-22）
+
+口径：只有实体映射带数据权限列、且源端注解 `@DataPermission` 生效的聚合才需要“写前可见性校验”；全局管理资源按权限码控制，不存在部门维度的 IDOR 语义。
+
+| 聚合 | 数据权限列 | 写命令覆盖 | 例外（有意放行） |
+|---|---|---|---|
+| 用户 | `dept_id` + `create_by` | `Update` / `Delete` / `ResetPwd` / `ChangeStatus` / `InsertAuth` / `Unlock` 均先 `EnsureDataScopeAsync`；新增时校验目标部门 | `UpdateProfile`、`ChangePwd` 只操作当前登录用户，无越权面 |
+| 角色 | `create_dept` + `create_by` | `Update` / `UpdatePermission` / `ChangeStatus` / `SelectAllAuth` / `CancelAuth` / `CancelAllAuth` / `Delete` 均校验角色与目标用户可见性 | 无 |
+| 部门 | `dept_id` | `Add` 校验父部门；`Update` 校验本部门与新父部门，级联启用跳过不可见祖先；`Delete` 先校验可见性再判占用 | 无 |
+| 岗位 | `dept_id` + `create_by` | `Add` 校验所属部门；`Update` 经 `GetAsync`/`UpdateAsync` 仓储内可见性过滤；`Delete` 用 `GetByIdsAsync` 可见数量一致才继续 | 无 |
+| 公告/配置/字典/菜单/OSS/客户端/生成器/日志/在线会话/AI 会话 | 无部门列 | 由对应权限码控制；删除批量操作只按主键执行 | 源端同样无 `@DataPermission`，不属于越权缺陷 |
+
+复跑扫描：
+
+```bash
+rg -n "UpdateAsync\(|DeleteAsync\(" backend/src/RuoYi.Application -g "*Commands.cs"
+rg -n "ApplyDataPermission|IsVisibleAsync|CountVisibleAsync" backend/src/RuoYi.Infrastructure/Persistence/Repositories
+```
+
+结论：数据权限写侧已闭合，无需在仓储层给所有 `Update/Delete` 统一追加 `WHERE dept_id`（用户仓储的权限用户列是 `CreateBy`，且自助资料/改密走独立路径，统一 WHERE 会误伤）。

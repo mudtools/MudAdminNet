@@ -21,6 +21,9 @@ public
 *.sh
 LICENSE
 
+# 离线图标清单由 scripts/generate-offline-icons.js 生成：排版由脚本决定，不参与 prettier 格式化
+src/icons/iconify-offline/offline-icons.ts
+
 # 工作流设计器引擎层 vendored 上游源码：保留上游排版，不做 prettier 格式化
 src/views/workflow/components/designer/core/tool.ts
 src/views/workflow/components/designer/core/theme-config.ts

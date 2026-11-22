@@ -81,6 +81,14 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelExporter>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelImporter>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelExportNaming>());
+        // AI 模型注册表链路：运营层模型清单（sys_ai_model）+ 运行时解析 + 连通性测试
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Application.System.Ports.ISysAiModelRepository>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Application.Ai.Ports.IAiModelRegistry>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Ai.IAiModelProbe>());
+        // P3 治理链路：用量归因（sys_ai_usage）与用户默认偏好（sys_ai_user_pref）
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Application.Ai.Ports.IAiUsageStore>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Application.Ai.Ports.IAiUserPreferenceStore>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Ai.IAiRuntimeInfoProvider>());
     }
 
     /// <summary>

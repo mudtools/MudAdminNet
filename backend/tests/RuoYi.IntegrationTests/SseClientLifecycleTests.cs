@@ -18,7 +18,7 @@ public class SseClientLifecycleTests
         body = new MemoryStream();
         var context = new DefaultHttpContext { Response = { Body = body } };
         var identity = new SseConnectionIdentity(1L, "t1", "c1", DateTimeOffset.UnixEpoch);
-        return SseClient.BeginAsync(context.Response, requestAborted, identity).GetAwaiter().GetResult();
+        return SseClient.BeginAsync(context.Response, identity, requestAborted).GetAwaiter().GetResult();
     }
 
     private static string Read(MemoryStream body) => Encoding.UTF8.GetString(body.ToArray());
@@ -101,8 +101,8 @@ public class SseClientLifecycleTests
     public async Task 写失败应自动关闭连接且不再抛出()
     {
         var context = new DefaultHttpContext { Response = { Body = new ThrowingStream() } };
-        var client = await SseClient.BeginAsync(context.Response, CancellationToken.None,
-            new SseConnectionIdentity(1L, "t1", "c1", DateTimeOffset.UnixEpoch));
+        var client = await SseClient.BeginAsync(context.Response,
+            new SseConnectionIdentity(1L, "t1", "c1", DateTimeOffset.UnixEpoch), CancellationToken.None);
 
         Assert.False(await client.SendEventAsync("message", "{}"));
         Assert.True(client.IsClosed);

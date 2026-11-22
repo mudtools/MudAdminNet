@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
+using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
@@ -38,7 +39,12 @@ public class DiSmokeTests
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["FreeSql:Provider"] = "mysql",
-            ["FreeSql:ConnectionString"] = "Server=localhost;Database=ruoyi_workflow_smoke;Uid=root;Pwd=placeholder;"
+            ["FreeSql:ConnectionString"] = "Server=localhost;Database=ruoyi_workflow_smoke;Uid=root;Pwd=placeholder;",
+            // 与生产宿主一致：调度端口由 AddRuoYiScheduling 提供（调度中心读模型依赖）
+            ["Scheduling:InstanceId"] = "workflow-di",
+            ["Scheduling:UseAdoStore"] = "false",
+            ["Scheduling:ManageOnly"] = "false",
+            ["Scheduling:InstanceRegistry"] = "Single"
         });
 
         builder.Services.AddRuoYiApplication();
@@ -48,6 +54,7 @@ public class DiSmokeTests
             o.GenerateTypesAsInternal = false;
         });
         builder.Services.AddRuoYiInfrastructure(builder.Configuration, [WorkflowModule.Assembly]);
+        builder.Services.AddRuoYiScheduling(builder.Configuration, WorkflowModule.Assembly);
         builder.Services.AddRuoYiWorkflowModule();
         builder.Services.AddControllers().AddApplicationPart(WorkflowModule.Assembly);
 

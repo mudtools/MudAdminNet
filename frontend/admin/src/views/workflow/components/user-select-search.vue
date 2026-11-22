@@ -1,69 +1,38 @@
 <script setup lang="ts">
-import type { FormInstance } from 'antdv-next';
+import type { SearchField, SearchFormInstance } from '@/components/table';
 
-import { ref } from 'vue';
+import { useTemplateRef } from 'vue';
 
-import { FormInput } from '@/components/global/form';
-import { SearchButtonGroup } from '@/components/table';
-import { Form, FormItem } from 'antdv-next';
+import { SearchForm } from '@/components/table';
 
 const emit = defineEmits<{
   reset: [];
   submit: [record: Record<string, any>];
 }>();
 
-interface SearchParams {
-  userName?: string;
+const fields: SearchField[] = [
+  { label: '用户账号', name: 'userName', placeholder: '请输入账号' },
+];
+
+const formRef = useTemplateRef<SearchFormInstance>('formRef');
+
+function getValues() {
+  return formRef.value?.getValues() ?? {};
 }
 
-const model = ref<SearchParams>({
-  userName: undefined,
-});
-
-const formInstance = ref<FormInstance>();
-
-function buildSearchParams(values: SearchParams) {
-  return { ...values };
+function resetFields() {
+  formRef.value?.resetFields();
 }
 
-async function getValues() {
-  return buildSearchParams(model.value);
-}
-
-async function handleSubmit() {
-  await formInstance.value?.validate();
-  emit('submit', await getValues());
-}
-
-async function handleReset() {
-  formInstance.value?.resetFields();
-  emit('reset');
-}
-
-defineExpose({
-  getValues,
-  resetFields: () => formInstance.value?.resetFields(),
-});
+defineExpose({ getValues, resetFields });
 </script>
 
 <template>
-  <Form
-    @keydown.enter.prevent="handleSubmit"
-    ref="formInstance"
-    :model="model"
-    :label-col="{ style: { width: '80px' } }"
-  >
-    <div class="grid grid-cols-2">
-      <FormItem label="用户账号" name="userName">
-        <FormInput
-          v-model:value="model.userName"
-          allow-clear
-          placeholder="请输入账号"
-        />
-      </FormItem>
-    </div>
-    <div class="flex items-center justify-end">
-      <SearchButtonGroup @reset="handleReset" @submit="handleSubmit" />
-    </div>
-  </Form>
+  <SearchForm
+    ref="formRef"
+    variant="plain"
+    :fields="fields"
+    @reset="emit('reset')"
+    @submit="emit('submit', $event)"
+  />
 </template>

@@ -69,6 +69,8 @@ public static partial class InfrastructureExtensions
         }
 
         // 1) FreeSql 数据访问（延迟构建；加密开启时 postBuild 挂载加密字段 AOP；模块程序集透传给实体映射贡献点）
+        // IOptions 与构建快照必须来自同一配置节，否则启动期种子补种会误判为“未配置数据库连接”。
+        services.Configure<FreeSqlOptions>(configuration.GetSection("FreeSql"));
         services.AddRuoYiFreeSql(
             o => configuration.GetSection("FreeSql").Bind(o),
             encryption.Enabled
@@ -127,22 +129,37 @@ public static partial class InfrastructureExtensions
         services.AddSingleton<IIpRegionSearcher, Ip2RegionFileSearcher>();
         services.AddSingleton<IIpLocationService, IpLocationService>();
 
-        // 3.5) AI（docs §5.8：Microsoft Agent Framework）：
-        //      IChatClient（OpenAI 兼容端点）→ ChatClientAgent（指令 + AIFunction 工具 + 会话快照）。
+        // 3.5) AI（docs §5.8 + ai-config-remediation-plan）：
+        //      sys_ai_model（运营层模型清单）→ AiModelRegistry（TTL 快照 + 变更失效）
+        //      → IChatClient（OpenAI 兼容端点）→ ChatClientAgent（指令 + AIFunction 工具 + 会话快照）。
         //      MCP 服务端在宿主装配（ModelContextProtocol 的 Streamable HTTP），见 Api/Program.cs。
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddSingleton<RuoYi.Infrastructure.Ai.IAiChatClientProvider, OpenAiChatClientProvider>();
+        // 模型清单：Singleton（快照跨请求复用）+ 端口转发，便于失效服务/命令共用同一实例
+        services.AddSingleton<AiModelRegistry>();
+        services.AddSingleton<RuoYi.Application.Ai.Ports.IAiModelRegistry>(
+            provider => provider.GetRequiredService<AiModelRegistry>());
+        // 跨实例失效：订阅 ai:model:changed（Redis 不可用时只告警，退化为 TTL 收敛）
+        services.AddHostedService<AiModelInvalidationService>();
+        // 管理端连通性测试（复用同一 IChatClient 管道）
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiModelProbe, AiModelProbe>();
+        // P3 治理：用量归因（sys_ai_usage）+ 用户默认偏好（sys_ai_user_pref），均为 Scoped（依赖 Scoped IFreeSql）
+        services.AddScoped<RuoYi.Application.Ai.Ports.IAiUsageStore, AiUsageStore>();
+        services.AddScoped<RuoYi.Application.Ai.Ports.IAiUserPreferenceStore, AiUserPreferenceStore>();
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiToolService, AiToolService>();
         // 外部 MCP 工具（MCP 客户端）：未配置 Ai:McpServers 时零开销；连接失败只告警
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<RuoYi.Infrastructure.Ai.IMcpClientToolSource, McpClientToolSource>();
-        // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:* 快照）
+        // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:{userId}:{sessionId} 快照）
         services.AddScoped<MafAiChatClient>();
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiChatClient>(
             provider => provider.GetRequiredService<MafAiChatClient>());
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiChatStreamClient>(
             provider => provider.GetRequiredService<MafAiChatClient>());
+        // 运行时信息（/ai/config）与会话清理（DELETE /ai/session/{id}）
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiRuntimeInfoProvider, AiRuntimeInfoProvider>();
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiSessionStore, AiSessionStore>();
 
         // 3.4) 工作流跨栈回调（docs §5.6/R16）：出站默认关闭；
         //      命名客户端挂标准弹性管道（重试/超时），幂等由稳定事件键保证。
@@ -201,6 +218,7 @@ public static partial class InfrastructureExtensions
         services.AddScoped<ISysMenuRepository, SysMenuRepository>();
         services.AddScoped<ISysUserRepository, SysUserRepository>();
         services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
+        services.AddScoped<ISysAiModelRepository, SysAiModelRepository>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();
         // 推送会话端口兜底：未挂载 SSE 的宿主（JobWorker/测试组合）可解析；Api 组合根 Replace 为 SseSessionManager
         services.AddSingleton<IPushSessionManager, Push.NullPushSessionManager>();

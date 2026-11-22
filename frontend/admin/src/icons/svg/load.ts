@@ -1,6 +1,6 @@
-import type { IconifyIcon as IconifyIconStructure } from '@iconify/vue';
+import type { IconifyIcon as IconifyIconStructure } from '@iconify/vue/offline';
 
-import { addIcon } from '@iconify/vue';
+import { addIcon } from '@iconify/vue/offline';
 
 loadSvgIcons();
 

@@ -1,0 +1,314 @@
+<!-- 在线表单设计器：FcDesigner 拖拽 + JSON 高级模式；保存前走统一 rule 校验 -->
+<script setup lang="ts">
+import type { FlowFormVo } from '@/api/workflow/form/model';
+
+import type { FormRuleSchema } from './components/rule-schema';
+
+import {
+  computed,
+  defineAsyncComponent,
+  getCurrentInstance,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+
+import {
+  flowFormInfo,
+  flowFormPublish,
+  flowFormSaveContent,
+} from '@/api/workflow/form';
+import { useAccess } from '@/components/access';
+import { Button, message, Modal, Space, Spin, Tag } from 'antdv-next';
+import JsonEditorVue from 'json-editor-vue';
+
+import { loadFormRuntime } from '../components/form-runtime';
+import {
+  emptyFormRule,
+  normalizeFormRule,
+  parseFormRule,
+  stringifyFormRule,
+  toDesignerRule,
+  validateFormRule,
+} from './components/rule-schema';
+
+// 设计器自带样式写死浅色字面量，暗色模式由 fc-designer-dark.css 按宿主 --ant-* token 覆盖
+import 'form-create-antd-designer-next/src/style/index.css';
+import './components/fc-designer-dark.css';
+
+const jsonEditorMode: any = 'text';
+
+const currentApp = getCurrentInstance()?.appContext.app;
+
+/**
+ * 设计器模板与画布都通过 resolveComponent('a-layout' / 'aInput' ...) 解析 antdv 组件，
+ * 解析走宿主应用上下文；loadFormRuntime 会把 antdv-next 幂等注册到当前应用。
+ */
+const FcDesigner = defineAsyncComponent(async () => {
+  await loadFormRuntime(currentApp);
+  return import('form-create-antd-designer-next');
+});
+
+const route = useRoute();
+const router = useRouter();
+const { hasAccessByCodes } = useAccess();
+
+/** 表单 id 为雪花 id，超出 Number 安全整数范围，必须保持字符串 */
+const formId = String(route.query.id ?? '');
+const forceReadonly = route.query.readonly === '1';
+
+const loading = ref(true);
+const saving = ref(false);
+const form = ref<FlowFormVo>();
+const schema = ref<FormRuleSchema>(emptyFormRule());
+const designerRef = ref<any>();
+const dirty = ref(false);
+
+const readonly = computed(
+  () => forceReadonly || (form.value?.isPublish ?? 0) !== 0,
+);
+
+async function load() {
+  loading.value = true;
+  try {
+    const detail = await flowFormInfo(formId);
+    form.value = detail;
+    schema.value = parseFormRule(detail.formContent);
+    await nextTick();
+    applyToDesigner(schema.value);
+  } finally {
+    loading.value = false;
+  }
+}
+
+/**
+ * FcDesigner 是异步组件，load() 返回时它可能尚未挂载，此时 `designerRef` 为空，
+ * setRule 会被静默丢弃并保留设计器自带的演示组件。
+ * 监听实例就绪后再回填一次，确保打开既有表单时画布与 rule 一致。
+ */
+watch(
+  designerRef,
+  async (designer) => {
+    if (!designer) {
+      return;
+    }
+    await nextTick();
+    applyToDesigner(schema.value);
+  },
+  { immediate: true },
+);
+
+function applyToDesigner(value: FormRuleSchema) {
+  const designer = designerRef.value;
+  if (!designer) {
+    return;
+  }
+  // 存储契约 → 设计器：必填规则还原为设计器的 $required 开关
+  const rule = toDesignerRule(value).rule ?? [];
+  designer.setRule?.(rule);
+  designer.setOption?.(value.option ?? {});
+  designer.disabled?.(readonly.value);
+}
+
+/** 取设计器当前内容并包装（设计器未就绪时回退已有 schema） */
+function currentSchema(): FormRuleSchema {
+  const designer = designerRef.value;
+  // 设计器产物 → 存储契约：$required/effect 等引擎键归一化后再校验与落库
+  return normalizeFormRule({
+    ...schema.value,
+    rule: designer?.getRule?.() ?? schema.value.rule,
+    option: designer?.getOption?.() ?? schema.value.option,
+  });
+}
+
+async function save(silent = false): Promise<boolean> {
+  if (readonly.value) {
+    message.warning('已发布/已失效的表单不可修改，请复制新版本');
+    return false;
+  }
+  const next = currentSchema();
+  const errors = validateFormRule(next);
+  if (errors.length > 0) {
+    message.error(errors[0]);
+    return false;
+  }
+  saving.value = true;
+  try {
+    await flowFormSaveContent(formId, stringifyFormRule(next));
+    schema.value = next;
+    dirty.value = false;
+    if (!silent) {
+      message.success('保存成功');
+    }
+    return true;
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function publish() {
+  if (!(await save(true))) {
+    return;
+  }
+  await flowFormPublish(formId);
+  message.success('发布成功');
+  await load();
+}
+
+/* ---------------- JSON 高级模式 ---------------- */
+const jsonOpen = ref(false);
+const jsonText = ref('');
+
+function openJson() {
+  jsonText.value = JSON.stringify(currentSchema(), null, 2);
+  jsonOpen.value = true;
+}
+
+function applyJson() {
+  let parsed: FormRuleSchema;
+  try {
+    parsed = JSON.parse(jsonText.value);
+  } catch {
+    message.error('JSON 格式非法');
+    return;
+  }
+  // JSON 模式同样按存储契约归一化（允许粘贴 $required 等引擎键）
+  const normalized = normalizeFormRule(parsed);
+  const errors = validateFormRule(normalized);
+  if (errors.length > 0) {
+    message.error(errors[0]);
+    return;
+  }
+  schema.value = normalized;
+  applyToDesigner(normalized);
+  dirty.value = true;
+  jsonOpen.value = false;
+  message.success('已应用到设计器，保存后生效');
+}
+
+function back() {
+  router.push('/workflow/form');
+}
+
+function beforeUnload(event: BeforeUnloadEvent) {
+  if (dirty.value) {
+    event.preventDefault();
+  }
+}
+
+onBeforeRouteLeave(() => {
+  if (dirty.value) {
+    return window.confirm('存在未保存的表单改动，确认离开？');
+  }
+  return true;
+});
+
+onMounted(async () => {
+  window.addEventListener('beforeunload', beforeUnload);
+  await load();
+});
+onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
+</script>
+
+<template>
+  <div class="workflow-form-design">
+    <div class="design-header">
+      <Space>
+        <Button @click="back">返回</Button>
+        <span class="text-base font-medium">
+          {{ form?.formName || '表单设计' }}
+        </span>
+        <Tag>{{ form?.formCode }}</Tag>
+        <Tag>{{ form?.version }}</Tag>
+        <Tag
+          :color="
+            form?.isPublish === 1
+              ? 'success'
+              : form?.isPublish === 9
+                ? 'error'
+                : 'default'
+          "
+        >
+          {{
+            form?.isPublish === 1
+              ? '已发布'
+              : form?.isPublish === 9
+                ? '已失效'
+                : '未发布'
+          }}
+        </Tag>
+      </Space>
+      <Space>
+        <Button @click="openJson">JSON 模式</Button>
+        <template v-if="!readonly">
+          <Button :loading="saving" @click="save()">保存草稿</Button>
+          <Button
+            v-if="hasAccessByCodes(['workflow:form:publish'])"
+            type="primary"
+            :loading="saving"
+            @click="publish"
+          >
+            保存并发布
+          </Button>
+        </template>
+      </Space>
+    </div>
+
+    <div v-if="loading" class="flex h-[70vh] items-center justify-center">
+      <Spin />
+    </div>
+    <div v-else class="design-body">
+      <FcDesigner
+        ref="designerRef"
+        height="100%"
+        :disabled="readonly"
+        @change="dirty = true"
+      />
+    </div>
+
+    <Modal
+      v-model:open="jsonOpen"
+      title="表单规则 JSON"
+      width="820px"
+      ok-text="应用到设计器"
+      @ok="applyJson"
+    >
+      <div class="h-[520px] w-full">
+        <JsonEditorVue
+          v-model="jsonText"
+          class="h-full"
+          :mode="jsonEditorMode"
+          :main-menu-bar="false"
+          :status-bar="false"
+        />
+      </div>
+    </Modal>
+  </div>
+</template>
+
+<style scoped>
+.workflow-form-design {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 100px);
+  padding: 12px;
+}
+
+.design-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+}
+
+.design-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 8px;
+}
+</style>

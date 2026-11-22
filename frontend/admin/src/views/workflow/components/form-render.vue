@@ -1,0 +1,133 @@
+<!--
+  通用在线表单渲染器：唯一渲染入口（白名单由 rule-schema.ts 保证）。
+  - 只在挂载后动态加载 @form-create/antdv-next，避免进入首屏
+  - 不注册 html/raw/v-html 组件；不执行任何表达式或函数
+  - 字段权限：hidden → 不渲染，readonly → 禁用（服务端仍会二次兜底）
+-->
+<script setup lang="ts">
+import type { FieldPermission } from '../form/components/rule-schema';
+
+import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+
+import { Alert } from 'antdv-next';
+
+import {
+  applyFieldPermissions,
+  parseFormRule,
+} from '../form/components/rule-schema';
+import { loadFormRuntime } from './form-runtime';
+
+const props = withDefaults(
+  defineProps<{
+    /** 包装后的 rule JSON */
+    content?: null | string;
+    /** 整体只读 */
+    disabled?: boolean;
+    /** 字段权限 */
+    fieldPermissions?: null | Record<string, FieldPermission | string>;
+    /** 初始数据（实例变量 formData） */
+    modelValue?: Record<string, any>;
+  }>(),
+  {
+    content: null,
+    modelValue: undefined,
+    disabled: false,
+    fieldPermissions: null,
+  },
+);
+
+const container = useTemplateRef<HTMLDivElement>('container');
+const error = ref('');
+let fapi: any = null;
+let generation = 0;
+
+/** 创建/重建表单实例（内容或权限变化时销毁重来，避免引擎内部状态残留） */
+async function rebuild() {
+  const current = ++generation;
+  destroy();
+  error.value = '';
+  const element = container.value;
+  if (!element) {
+    return;
+  }
+  try {
+    const schema = applyFieldPermissions(
+      parseFormRule(props.content),
+      props.fieldPermissions,
+    );
+    const formCreate = await loadFormRuntime();
+    if (current !== generation) {
+      return;
+    }
+    fapi = formCreate.create(schema.rule, {
+      ...(schema.option ?? {}),
+      el: element,
+      formData: props.modelValue ?? {},
+      submitBtn: false,
+      resetBtn: false,
+    });
+    if (props.disabled && typeof fapi?.disabled === 'function') {
+      fapi.disabled(true);
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '表单内容解析失败';
+  }
+}
+
+function destroy() {
+  if (fapi && typeof fapi.destroy === 'function') {
+    fapi.destroy();
+  }
+  fapi = null;
+  if (container.value) {
+    container.value.innerHTML = '';
+  }
+}
+
+async function validate(): Promise<boolean> {
+  if (!fapi) {
+    return false;
+  }
+  try {
+    await fapi.validate();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getData(): Record<string, any> {
+  if (!fapi) {
+    return {};
+  }
+  return typeof fapi.formData === 'function' ? fapi.formData() : {};
+}
+
+function setData(data: Record<string, any>) {
+  if (fapi && typeof fapi.setValue === 'function') {
+    fapi.setValue(data);
+  }
+}
+
+function reset() {
+  if (fapi && typeof fapi.resetFields === 'function') {
+    fapi.resetFields();
+  }
+}
+
+onMounted(rebuild);
+onBeforeUnmount(destroy);
+watch(
+  () => [props.content, props.fieldPermissions, props.disabled],
+  () => rebuild(),
+);
+
+defineExpose({ validate, getData, setData, reset });
+</script>
+
+<template>
+  <div class="w-full">
+    <Alert v-if="error" type="error" show-icon :message="error" />
+    <div v-show="!error" ref="container" class="w-full" />
+  </div>
+</template>

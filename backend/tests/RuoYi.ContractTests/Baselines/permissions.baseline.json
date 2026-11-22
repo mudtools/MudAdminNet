@@ -1,5 +1,47 @@
 {
   "actions": {
+    "AiChatController.Chat": [
+      "ai:chat:use"
+    ],
+    "AiChatController.ChatStream": [
+      "ai:chat:use"
+    ],
+    "AiChatController.Config": [
+      "ai:chat:use"
+    ],
+    "AiChatController.DeleteSession": [
+      "ai:chat:use"
+    ],
+    "AiChatController.SavePreference": [
+      "ai:chat:use"
+    ],
+    "AiModelController.Add": [
+      "ai:model:add"
+    ],
+    "AiModelController.ChangeStatus": [
+      "ai:model:edit"
+    ],
+    "AiModelController.Edit": [
+      "ai:model:edit"
+    ],
+    "AiModelController.GetInfo": [
+      "ai:model:list"
+    ],
+    "AiModelController.List": [
+      "ai:model:list"
+    ],
+    "AiModelController.Remove": [
+      "ai:model:remove"
+    ],
+    "AiModelController.SetDefault": [
+      "ai:model:edit"
+    ],
+    "AiModelController.Test": [
+      "ai:model:edit"
+    ],
+    "AiUsageController.Overview": [
+      "ai:model:list"
+    ],
     "AuthController.Binding": [
       "<anonymous>"
     ],
@@ -171,6 +213,48 @@
     "FlowEventWaitController.Trigger": [
       "workflow:eventWait:trigger"
     ],
+    "FlowFormController.Add": [
+      "workflow:form:add"
+    ],
+    "FlowFormController.Copy": [
+      "workflow:form:copy"
+    ],
+    "FlowFormController.Edit": [
+      "workflow:form:edit"
+    ],
+    "FlowFormController.Fields": [
+      "workflow:form:query"
+    ],
+    "FlowFormController.GetContent": [
+      "workflow:form:query"
+    ],
+    "FlowFormController.GetInfo": [
+      "workflow:form:query"
+    ],
+    "FlowFormController.Invalid": [
+      "workflow:form:publish"
+    ],
+    "FlowFormController.List": [
+      "workflow:form:list"
+    ],
+    "FlowFormController.Publish": [
+      "workflow:form:publish"
+    ],
+    "FlowFormController.Published": [
+      "workflow:form:list"
+    ],
+    "FlowFormController.Remove": [
+      "workflow:form:remove"
+    ],
+    "FlowFormController.SaveContent": [
+      "workflow:form:edit"
+    ],
+    "FlowFormController.Start": [
+      "workflow:task:edit"
+    ],
+    "FlowFormController.Startable": [
+      "workflow:task:edit"
+    ],
     "FlowInstanceController.Active": [
       "workflow:instance:active"
     ],
@@ -339,13 +423,28 @@
     "InstallController.VerifyToken": [
       "<anonymous>"
     ],
+    "JobController.Export": [
+      "monitor:job:list"
+    ],
+    "JobController.Instances": [
+      "monitor:job:list"
+    ],
     "JobController.List": [
+      "monitor:job:list"
+    ],
+    "JobController.Overview": [
       "monitor:job:list"
     ],
     "JobController.Pause": [
       "monitor:job:pause"
     ],
+    "JobController.PauseJob": [
+      "monitor:job:pause"
+    ],
     "JobController.Resume": [
+      "monitor:job:resume"
+    ],
+    "JobController.ResumeJob": [
       "monitor:job:resume"
     ],
     "JobController.Trigger": [
@@ -372,14 +471,8 @@
     "ResourceCodeController.SmsCode": [
       "<anonymous>"
     ],
-    "SnailAiController.Chat": [
-      "<authenticated>"
-    ],
-    "SnailAiController.ChatStream": [
-      "<authenticated>"
-    ],
-    "SnailAiController.Config": [
-      "<authenticated>"
+    "ServerController.Info": [
+      "monitor:admin:list"
     ],
     "SseController.Connect": [
       "<authenticated>"
@@ -793,16 +886,16 @@
       "workflow:leave:add"
     ],
     "WarmFlowDesignerController.ExecuteHandle": [
-      "<authenticated>"
+      "workflow:task:edit"
     ],
     "WarmFlowDesignerController.ExecuteHisLoad": [
-      "<authenticated>"
+      "workflow:task:list"
+    ],
+    "WarmFlowDesignerController.ExecuteInstance": [
+      "workflow:task:list"
     ],
     "WarmFlowDesignerController.ExecuteLoad": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.FormContent": [
-      "<authenticated>"
+      "workflow:task:list"
     ],
     "WarmFlowDesignerController.HandlerDict": [
       "<authenticated>"
@@ -822,9 +915,6 @@
     "WarmFlowDesignerController.NodeExt": [
       "<authenticated>"
     ],
-    "WarmFlowDesignerController.PublishedForm": [
-      "<authenticated>"
-    ],
     "WarmFlowDesignerController.QueryDef": [
       "<authenticated>"
     ],
@@ -832,9 +922,6 @@
       "<authenticated>"
     ],
     "WarmFlowDesignerController.QueryFlowChart": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.SaveFormContent": [
       "<authenticated>"
     ],
     "WarmFlowDesignerController.SaveJson": [
@@ -848,6 +935,12 @@
     ]
   },
   "codes": [
+    "ai:chat:use",
+    "ai:model:add",
+    "ai:model:edit",
+    "ai:model:list",
+    "ai:model:remove",
+    "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",
     "monitor:job:list",
@@ -958,6 +1051,13 @@
     "workflow:eventWait:list",
     "workflow:eventWait:query",
     "workflow:eventWait:trigger",
+    "workflow:form:add",
+    "workflow:form:copy",
+    "workflow:form:edit",
+    "workflow:form:list",
+    "workflow:form:publish",
+    "workflow:form:query",
+    "workflow:form:remove",
     "workflow:instance:active",
     "workflow:instance:cancel",
     "workflow:instance:currentList",

@@ -66,7 +66,7 @@ public class DefJson
     /// <summary>流程分类树（仅设计器 query-def 返回）</summary>
     public List<TreeVo>? CategoryList { get; set; }
 
-    /// <summary>表单路径树（仅设计器 query-def 返回；本端暂无表单库，恒为空）</summary>
+    /// <summary>表单路径树（仅设计器 query-def 返回；来源为表单库已发布在线表单）</summary>
     public List<TreeVo>? FormPathList { get; set; }
 
     /// <summary>流程图顶部文字（仅流程图接口返回）</summary>

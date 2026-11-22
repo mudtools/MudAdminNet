@@ -143,6 +143,70 @@ describe('parseDefinition', () => {
     });
     expect(() => parseDefinition(def)).toThrow(/多路审批通过/);
   });
+
+  /**
+   * 列表「新增」先建定义主表再跳设计器，历史空壳定义也可能没有节点：
+   * 解析必须给出带定义元信息的空白草稿，否则设计器会退化为无 id 草稿，
+   * 保存时另建一条新定义，用户配好的表单绑定随刷新丢失。
+   */
+  describe('无节点定义', () => {
+    function emptyDef(overrides: Partial<DefJson> = {}): DefJson {
+      return {
+        id: 1002,
+        flowCode: 'demo_online',
+        flowName: '在线表单流程',
+        modelValue: 'MIMIC',
+        formCustom: 'Y',
+        formPath: '8801',
+        version: '1',
+        isPublish: 0,
+        nodeList: [],
+        ...overrides,
+      };
+    }
+
+    it('保留主键、基础信息与表单绑定，节点为空', () => {
+      const document = parseDefinition(emptyDef());
+
+      expect(document.id).toBe('1002');
+      expect(document.flowCode).toBe('demo_online');
+      expect(document.flowName).toBe('在线表单流程');
+      expect(document.formCustom).toBe('Y');
+      expect(document.formPath).toBe('8801');
+      expect(document.version).toBe('1');
+      expect(document.steps).toEqual([]);
+      expect(document.startCode).toBe('start');
+      expect(document.endCode).toBe('end');
+      expect(document.applicant.id).toBe('apply');
+    });
+
+    it('首次保存补齐骨架且沿用原主键与表单绑定', () => {
+      const output = serializeDocument(parseDefinition(emptyDef()));
+
+      expect(output.id).toBe('1002');
+      expect(output.formCustom).toBe('Y');
+      expect(output.formPath).toBe('8801');
+      expect(output.nodeList.map((node) => node.nodeCode)).toEqual([
+        'start',
+        'apply',
+        'end',
+      ]);
+
+      const apply = output.nodeList.find((node) => node.nodeCode === 'apply')!;
+      expect(apply.formCustom).toBe('Y');
+      expect(apply.formPath).toBe('8801');
+      expect(() => parseDefinition(output)).not.toThrow();
+    });
+
+    it('无 id 的空草稿不伪造主键', () => {
+      const document = parseDefinition({ modelValue: 'MIMIC', nodeList: [] });
+
+      expect(document.id).toBeNull();
+      expect(document.flowCode).toBe('');
+      expect(document.formCustom).toBe('N');
+      expect(document.formPath).toBeUndefined();
+    });
+  });
 });
 
 describe('serializeDocument', () => {
@@ -226,7 +290,11 @@ describe('演示种子定义（demo_leave）按 MIMIC 解析', () => {
           nodeRatio: '100',
           skipList: [
             { nowNodeCode: 'manager', nextNodeCode: 'end', skipType: 'PASS' },
-            { nowNodeCode: 'manager', nextNodeCode: 'apply', skipType: 'REJECT' },
+            {
+              nowNodeCode: 'manager',
+              nextNodeCode: 'apply',
+              skipType: 'REJECT',
+            },
           ],
         },
         {

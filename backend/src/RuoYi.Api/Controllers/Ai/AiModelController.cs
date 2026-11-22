@@ -1,0 +1,104 @@
+using Mediator;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+using RuoYi.Api.Contracts.Ai;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Application.System;
+using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Web;
+
+namespace RuoYi.Api.Controllers.Ai;
+
+/// <summary>
+/// AI 模型配置控制器（docs/ai-config-remediation-plan.md §7.1）：
+/// 运营层模型清单（端点/密钥/上游模型名/默认项），属系统级基础设施配置，因此与对话端点同前缀 <c>/ai</c>
+/// （OpenAPI 仍归属 resource 分组，管理端菜单挂在「系统管理」下——与 /resource/oss/config 同构）。
+/// <para>
+/// 密钥纪律：接口只回 <c>apiKeyMasked</c>/<c>hasApiKey</c>；操作日志排除 <c>apiKey</c> 参数。
+/// </para>
+/// </summary>
+[ApiController]
+[OperLog("AI 模型配置")]
+[Route("ai/model")]
+[Authorize]
+public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) : ControllerBase
+{
+    /// <summary>分页查询模型列表（GET /ai/model/list）</summary>
+    [HttpGet("list")]
+    [RequirePermission("ai:model:list")]
+    public async Task<R<PageResult<SysAiModelVo>>> List([FromQuery] SysAiModelQueryBo query, [FromQuery] PageQuery page,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysAiModelPageQuery(page, query), ct));
+
+    /// <summary>模型详情（GET /ai/model/{id}；密钥只回掩码）</summary>
+    [HttpGet("{id:long}")]
+    [RequirePermission("ai:model:list")]
+    public async Task<R<SysAiModelVo?>> GetInfo(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysAiModelQuery(id), ct));
+
+    /// <summary>新增模型（POST /ai/model；modelKey 唯一，新增即默认时同事务清零其它默认）</summary>
+    [HttpPost]
+    [OperLog("AI 模型配置", BusinessType.Insert, ExcludeParamNames = "apiKey")]
+    [RequirePermission("ai:model:add")]
+    public async Task<R<object?>> Add([FromBody] SysAiModelBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new AddSysAiModelCommand(body), ct));
+
+    /// <summary>修改模型（PUT /ai/model；apiKey 留空 = 保持原值）</summary>
+    [HttpPut]
+    [OperLog("AI 模型配置", BusinessType.Update, ExcludeParamNames = "apiKey")]
+    [RequirePermission("ai:model:edit")]
+    public async Task<R<object?>> Edit([FromBody] SysAiModelBo body, CancellationToken ct)
+    {
+        await mediator.Send(new UpdateSysAiModelCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>启用/停用（PUT /ai/model/changeStatus；停用默认模型被拒绝）</summary>
+    [HttpPut("changeStatus")]
+    [OperLog("AI 模型配置", BusinessType.Update, ExcludeParamNames = "apiKey")]
+    [RequirePermission("ai:model:edit")]
+    public async Task<R<object?>> ChangeStatus([FromBody] SysAiModelBo body, CancellationToken ct)
+    {
+        await mediator.Send(new ChangeSysAiModelStatusCommand(body), ct);
+        return R.Ok();
+    }
+
+    /// <summary>设为默认（PUT /ai/model/setDefault；要求已启用）</summary>
+    [HttpPut("setDefault")]
+    [OperLog("AI 模型配置", BusinessType.Update, ExcludeParamNames = "apiKey")]
+    [RequirePermission("ai:model:edit")]
+    public async Task<R<object?>> SetDefault([FromBody] SysAiModelBo body, CancellationToken ct)
+    {
+        if (body.Id is not { } id)
+        {
+            throw new ServiceException("模型主键不能为空");
+        }
+        await mediator.Send(new SetDefaultSysAiModelCommand(id), ct);
+        return R.Ok();
+    }
+
+    /// <summary>连通性测试（POST /ai/model/{id}/test；一次 MaxOutputTokens=1 的最小调用）</summary>
+    [HttpPost("{id:long}/test")]
+    [OperLog("AI 模型配置", BusinessType.Other)]
+    [RequirePermission("ai:model:edit")]
+    public async Task<R<AiModelTestResult>> Test(long id, CancellationToken ct)
+        => R.Ok(await probe.TestAsync(id, ct));
+
+    /// <summary>批量删除（DELETE /ai/model/{ids}，逗号分隔；默认模型不可删）</summary>
+    [HttpDelete("{ids}")]
+    [OperLog("AI 模型配置", BusinessType.Delete)]
+    [RequirePermission("ai:model:remove")]
+    public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
+    {
+        var idArray = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static value => long.TryParse(value, out _))
+            .Select(long.Parse)
+            .ToArray();
+        await mediator.Send(new DeleteSysAiModelCommand(idArray), ct);
+        return R.Ok();
+    }
+}

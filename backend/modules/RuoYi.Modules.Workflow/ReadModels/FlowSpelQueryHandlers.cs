@@ -13,7 +13,7 @@ namespace RuoYi.Modules.Workflow.ReadModels;
 public sealed class GetFlowSpelPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowSpelPageQuery, PageResult<FlowSpelVo>>
 {
-    public async ValueTask<PageResult<FlowSpelVo>> Handle(GetFlowSpelPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<FlowSpelVo>> Handle(GetFlowSpelPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<FlowSpel>()
             .WhereIf(!string.IsNullOrWhiteSpace(query.ComponentName),
@@ -26,7 +26,7 @@ public sealed class GetFlowSpelPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Remark), a => a.Remark!.Contains(query.Remark!));
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderBy(a => a.Id);
         foreach (var order in OrderByMapper.Map<FlowSpel>(pageRequest))
@@ -45,7 +45,7 @@ public sealed class GetFlowSpelPageQueryHandler(IFreeSql fsql)
                 Status = a.Status,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -54,7 +54,7 @@ public sealed class GetFlowSpelPageQueryHandler(IFreeSql fsql)
 /// <summary>流程 SpEL 表达式详情 Handler（源 queryById → selectVoById）</summary>
 public sealed class GetFlowSpelQueryHandler(IFreeSql fsql) : IQueryHandler<GetFlowSpelQuery, FlowSpelVo?>
 {
-    public async ValueTask<FlowSpelVo?> Handle(GetFlowSpelQuery query, CancellationToken ct)
+    public async ValueTask<FlowSpelVo?> Handle(GetFlowSpelQuery query, CancellationToken cancellationToken)
         => await fsql.Select<FlowSpel>()
             .Where(a => a.Id == query.Id)
             .FirstAsync(a => new FlowSpelVo
@@ -67,5 +67,5 @@ public sealed class GetFlowSpelQueryHandler(IFreeSql fsql) : IQueryHandler<GetFl
                 Status = a.Status,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 }

@@ -145,15 +145,12 @@
         },
         {
           "section": "Ai",
-          "consumer": "AiOptions → AI 对话/多智能体服务",
+          "consumer": "AiOptions → AI 部署层护栏与编排策略（模型清单在 sys_ai_model，由「AI 模型配置」页面维护）",
           "keys": [
-            "ApiKey",
-            "BaseUrl",
             "Enabled",
             "MaxMessages",
             "McpAllowAnonymous",
             "McpServers",
-            "Model",
             "PlannerPrompt",
             "SessionTtlMinutes",
             "SystemPrompt",
@@ -347,6 +344,13 @@
           ]
         },
         {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → QuartzSchemaInitializer / Quartz 装配",
+          "keys": [
+            "UseAdoStore"
+          ]
+        },
+        {
           "section": "Jwt",
           "consumer": "JwtOptions → JwtTokenService",
           "keys": [
@@ -382,6 +386,13 @@
           "keys": [
             "LogLevel:Default",
             "LogLevel:Microsoft.AspNetCore"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → QuartzSchemaInitializer / Quartz 装配",
+          "keys": [
+            "UseAdoStore"
           ]
         },
         {
@@ -469,6 +480,13 @@
           "keys": [
             "LogLevel:Default",
             "LogLevel:Microsoft.Hosting.Lifetime"
+          ]
+        },
+        {
+          "section": "Scheduling",
+          "consumer": "SchedulingOptions → QuartzSchemaInitializer / Quartz 装配",
+          "keys": [
+            "UseAdoStore"
           ]
         }
       ]

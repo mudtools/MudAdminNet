@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Infrastructure.Scheduling;
 using RuoYi.Modules.Demo.Application;
 using RuoYi.Modules.Demo.Application.Ports;
 using RuoYi.Modules.Demo.Domain;
@@ -42,7 +43,13 @@ public class DiSmokeTests
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["FreeSql:Provider"] = "mysql",
-            ["FreeSql:ConnectionString"] = "Server=localhost;Database=ruoyi_demo_smoke;Uid=root;Pwd=placeholder;"
+            ["FreeSql:ConnectionString"] = "Server=localhost;Database=ruoyi_demo_smoke;Uid=root;Pwd=placeholder;",
+            // 与生产宿主一致：调度端口（IJobScheduler/IInstanceRegistry）由 AddRuoYiScheduling 提供，
+            // 调度中心读模型依赖它们；缺装配会在容器校验期即失败。
+            ["Scheduling:InstanceId"] = "demo-di",
+            ["Scheduling:UseAdoStore"] = "false",
+            ["Scheduling:ManageOnly"] = "false",
+            ["Scheduling:InstanceRegistry"] = "Single"
         });
 
         builder.Services.AddRuoYiApplication();
@@ -52,6 +59,7 @@ public class DiSmokeTests
             o.GenerateTypesAsInternal = false;
         });
         builder.Services.AddRuoYiInfrastructure(builder.Configuration, [DemoModule.Assembly]);
+        builder.Services.AddRuoYiScheduling(builder.Configuration, DemoModule.Assembly);
         builder.Services.AddRuoYiDemoModule();
         builder.Services.AddControllers().AddApplicationPart(DemoModule.Assembly);
 

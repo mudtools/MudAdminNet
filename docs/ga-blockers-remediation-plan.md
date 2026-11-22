@@ -54,11 +54,11 @@
 
 | 项 | 内容 |
 |---|---|
-| 现状 | `frontend/admin/package.json` 仅 `test:unit`（vitest，37 个纯函数用例）；无 runner、无 `playwright.config.*`、无 e2e 目录；catalog 只有 `playwright: 1.62.1`（缺 `@playwright/test`）。好消息：`vite.config.ts:40` 代理已指向 `127.0.0.1:5082`，E2E 可直连 .NET |
+| 现状 | `frontend/admin/package.json` 仅 `test:unit`（vitest，当前 53 个测试文件 / 368 条用例）；无 runner、无 `playwright.config.*`、无 e2e 目录；catalog 只有 `playwright: 1.62.1`（缺 `@playwright/test`）。好消息：`vite.config.ts` 代理已指向 `127.0.0.1:5000`，E2E 可直连 .NET |
 | 目标 | 覆盖 `dotnet10-migration-plan.md` §6「前后端闭环走查清单」全部 9 行 |
 | 落点 | ① `frontend/admin/e2e/`（`playwright.config.ts` + `fixtures/` + 用例）；② `pnpm-workspace.yaml` catalog 增 `@playwright/test: 1.62.1`；③ `package.json` 增 `test:e2e`；④ 数据准备：`backend/tools/SmokeSeed` 当前只支持 SQLite（`Program.cs:11` 入参为 db 绝对路径），新增 `-Db mysql` 分支复用于 E2E |
 | 用例集 | 登录（含 `encrypt-key` 加密体）→ `getInfo`/`getRouters` → 用户/角色/菜单 CRUD → 字典回显 → 上传 → 导出 → 工作流（`WorkflowInstallSeedContributor` 的 demo_leave：发起→办理→拿回→完成→状态回写）→ SSE 收消息（Query token） |
-| 验收 | 本地 dev 栈（Api 5082 + MySQL + Redis）`pnpm test:e2e` 全绿；`tools/gate.ps1` 增 `-IncludeE2E` 可选段（默认跳过，避免无浏览器环境误红） |
+| 验收 | 本地 dev 栈（Api 5000 + MySQL + Redis）`pnpm test:e2e` 全绿；`tools/gate.ps1` 增 `-IncludeE2E` 可选段（默认跳过，避免无浏览器环境误红） |
 | 注意 | 不引入第二套 HTTP 层：E2E 走真实浏览器会话；断言以用户可见行为为准，不做接口级重复断言（接口层已由 ContractTests 覆盖） |
 
 ### WP-C 代码生成物真编译验证（G0，2 人天）
@@ -76,7 +76,7 @@
 | 项 | 内容 |
 |---|---|
 | 现状 | 仓库无任何 CI 配置（无 `.github/`、无 pipeline 文件）；AGENTS.md 明确"本地门禁是唯一把关"。M0 WP0.1 交付物要求「CI」，属未完成 |
-| 落点 | `.github/workflows/gate.yml`：后端 `tools/gate.ps1 -UseMafNuGet`（**必须加该开关**，CI 无 agent-framework 本地源码，否则构建直接失败）、前端 `pnpm lint` + `pnpm typecheck` + `pnpm test:unit`、`dotnet list package --vulnerable`、密钥扫描（grep 示例口令/RSA）；`permission-diff`/`hutool-inventory` 依赖 Java 源端，CI 缺失时 `gate.ps1` 已容错跳过 |
+| 落点 | `.github/workflows/gate.yml`：后端 `tools/gate.ps1`、前端 `pnpm lint` + `pnpm typecheck` + `pnpm test:unit`、`dotnet list package --vulnerable`、密钥扫描（grep 示例口令/RSA）；`permission-diff`/`hutool-inventory` 依赖 Java 源端，CI 缺失时 `gate.ps1` 已容错跳过 |
 | 决策点 | 远端是否 GitHub；若不自建 CI → 本项降 G2，并在 `dotnet10-migration-plan.md` §A.2 登记"CI 由本地 gate.ps1 承担" |
 
 ### WP-E 跨进程事件传输（G1，5 人天｜✅ 已落地 2026-11-20，方案 C）
@@ -103,9 +103,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 现状 | 仅 4 端点（`Api/Controllers/Monitor/JobController.cs`：list/trigger/pause/resume），源端 8 个 |
-| 补 | `GET /monitor/job/{id}`（getInfo）、`POST /monitor/job/export`（复用 `Infrastructure/Excel` 映射层）、`POST /monitor/job/run/{id}`（trigger 别名，对齐源端语义） |
-| wontfix | add/edit/remove/changeStatus：Quartz 作业由 `[JobExecutor]` 元数据驱动，运行期增删与"代码即定义"冲突 |
+| 现状 | 9 端点（`Api/Controllers/Monitor/JobController.cs`：list/export/overview/instances/trigger/pause/resume/`{name}/pause`/`{name}/resume`），已覆盖源端可管理语义 |
+| 补 | `POST /monitor/job/export` 已落地（复用 list 权限 + `IExcelExporter` 显式映射）；getInfo/run 与 list/trigger 能力重复，**不补**，避免冗余端点 |
+| wontfix | add/edit/remove/changeStatus/getInfo/run：Quartz 作业由 `[JobExecutor]` 元数据驱动，运行期增删与"代码即定义"冲突；详情由前端基于列表行渲染 |
 | 门禁 | 新增端点必须落 OpenAPI 分组（否则 `OpenApiGroupContractTests` 红）+ `contract-gate.ps1 -UpdateBaseline` 后审查 diff + 权限码补种子 |
 
 ### WP-H 第三方登录平台补齐（G2，2 人天）
@@ -177,7 +177,7 @@
 
 | 层 | 命令 | 通过标准 |
 |---|---|---|
-| 后端全套 | `./tools/gate.ps1 -UseMafNuGet` | build 0 error + ArchTests/ContractTests/UnitTests/Modules.Demo.Tests/Modules.Workflow.Tests + 离线集成全绿 |
+| 后端全套 | `./tools/gate.ps1` | build 0 error + ArchTests/ContractTests/UnitTests/Modules.Demo.Tests/Modules.Workflow.Tests + 离线集成全绿 |
 | 契约 | `./tools/contract-gate.ps1`（基线变更后 `-UpdateBaseline` 并人工审查 diff） | 结构 diff 仅允许新增；黄金报文快照通过 |
 | 前端 | `pnpm lint` / `pnpm typecheck` / `pnpm test:unit` /（B2 后）`pnpm test:e2e` | 0 error |
 | 权限点 | `./tools/permission-diff.ps1 -Strict` | 120/120 不退化 |
@@ -237,7 +237,7 @@
 | 13 | OAuth 内置 10/16 平台 | G2 | WP-H |
 | 14 | 生成物真编译验证缺失 | G0 | WP-C |
 | 15 | Demo 样本缺 加密/Excel/队列 | G1 | WP-J |
-| 16 | `/monitor/job` 仅 4 端点 | G2 | WP-G |
+| 16 | `/monitor/job` 端点缺口 | G2 | WP-G（已补 export；getInfo/run 判定为重复不补） |
 | 17 | 无 CI 流水线 | G1 | WP-D |
 | 18 | M0 PoC 纪要 / 大文件内存报告缺失 | G1 | WP-K（内存）+ WP-M（纪要引用） |
 | 19 | 工作流 8 项能力边界 | G2 | 不做清单 |

@@ -3,6 +3,23 @@ import type { VxeGridProps } from 'vxe-table';
 import { dateCell } from '@/utils';
 import { renderBrowserIcon, renderOsIcon } from '@/utils/render';
 
+/**
+ * 登录时间单元格
+ *
+ * 后端 long→string 契约会把毫秒时间戳序列化成字符串（如 "1795325906138"），
+ * 直接交给 dateCell 会被 dayjs 当作日期字符串解析，显示成 1769 年这类错误值。
+ * 数字字符串先转毫秒数字，非数字（ISO 时间）保持原样。
+ */
+function loginTimeCell({ cellValue }: { cellValue?: number | string }) {
+  if (cellValue === undefined || cellValue === null || cellValue === '') {
+    return '';
+  }
+  const millis = typeof cellValue === 'string' ? Number(cellValue) : cellValue;
+  return dateCell({
+    cellValue: Number.isFinite(millis) ? millis : cellValue,
+  });
+}
+
 export const columns: VxeGridProps['columns'] = [
   {
     title: '登录平台',
@@ -65,7 +82,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '登录时间',
     field: 'loginTime',
-    formatter: dateCell,
+    formatter: loginTimeCell,
   },
   {
     field: 'action',

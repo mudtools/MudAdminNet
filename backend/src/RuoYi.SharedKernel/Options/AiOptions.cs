@@ -1,31 +1,25 @@
 namespace RuoYi.SharedKernel.Options;
 
 /// <summary>
-/// AI 配置（对应源 snail-ai 的模型配置，docs §5.8）：
-/// 当前实现走 OpenAI 兼容的 /chat/completions，便于对接 OpenAI/DeepSeek/通义/本地推理；
-/// 未启用（默认）时接口返回明确错误，不影响启动。
+/// AI 配置（<b>仅部署层</b>，docs/ai-config-remediation-plan.md §9.1）：
+/// 模型清单（端点/密钥/上游模型名/模型级指令）保存在 <c>sys_ai_model</c> 表中由管理端维护，
+/// 本类只保留"改文件 + 重启"才该变的部署层开关与护栏——总熔断、超时上限、上下文上限、编排策略、MCP。
 /// </summary>
 public sealed class AiOptions
 {
     /// <summary>配置节名</summary>
     public const string SectionName = "Ai";
 
-    /// <summary>是否启用</summary>
+    /// <summary>单次请求超时的最小允许值（秒）：模型级超时不得低于它</summary>
+    public const int MinTimeoutSeconds = 5;
+
+    /// <summary>总开关/紧急熔断：与"存在启用模型"取 AND，关闭后对话直接拒绝</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>API 基地址（如 https://api.deepseek.com/v1）</summary>
-    public string BaseUrl { get; set; } = "https://api.openai.com/v1";
-
-    /// <summary>API Key（生产用环境变量/密钥服务注入，不落 appsettings）</summary>
-    public string? ApiKey { get; set; }
-
-    /// <summary>模型名（如 gpt-4o-mini / deepseek-chat）</summary>
-    public string Model { get; set; } = "gpt-4o-mini";
-
-    /// <summary>系统提示词（为空则不注入）</summary>
+    /// <summary>全局默认指令（模型级 <c>system_prompt</c> 为空时生效）</summary>
     public string? SystemPrompt { get; set; }
 
-    /// <summary>单次请求超时（秒）</summary>
+    /// <summary>全局超时上限（秒）：模型级 <c>timeout_seconds</c> 取 min</summary>
     public int TimeoutSeconds { get; set; } = 60;
 
     /// <summary>上下文最大消息数（含 system；超出时保留最近 N 条）</summary>

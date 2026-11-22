@@ -58,7 +58,13 @@ export interface ApprovalStep {
   vote?: VoteRule;
   /** 驳回目标（anyNodeSkip） */
   rejectTo?: string;
-  formCustom?: 'N' | 'Y';
+  /**
+   * 节点表单绑定三态：
+   * - ''（或未设置）：跟随流程定义级绑定
+   * - 'N'：业务表单（formPath 为业务路由）
+   * - 'Y'：在线表单（formPath 为表单库 id）
+   */
+  formCustom?: '' | 'N' | 'Y';
   formPath?: string;
   listenerType?: string;
   listenerPath?: string;
@@ -124,7 +130,8 @@ export type Selection =
   | { type: 'flow' };
 
 /** 插入类型 */
-export type InsertKind = 'approval' | 'automation' | 'cc' | 'recipient' | GatewayKind;
+export type InsertKind =
+  'approval' | 'automation' | 'cc' | 'recipient' | GatewayKind;
 
 /** 字段级表单权限 */
 export type FieldPermissionMode = 'editable' | 'hidden' | 'readonly';
@@ -163,7 +170,8 @@ export function createApprovalStep(name = '审批人'): ApprovalStep {
     name,
     permissionFlag: [],
     collaborativeWay: 'or',
-    formCustom: 'N',
+    // 新节点默认跟随流程定义级表单绑定
+    formCustom: '',
   };
 }
 

@@ -1,0 +1,271 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  applyFieldPermissions,
+  emptyFormRule,
+  extractFormFields,
+  normalizeFormRule,
+  parseFormRule,
+  stringifyFormRule,
+  stripHiddenFields,
+  toDesignerRule,
+  validateFormRule,
+} from '../rule-schema';
+
+const validRule = {
+  schemaVersion: 1,
+  engine: 'form-create',
+  engineVersion: '3.3.6',
+  rule: [
+    {
+      type: 'input',
+      field: 'reason',
+      title: '事由',
+      validate: [{ required: true }],
+    },
+    { type: 'inputNumber', field: 'days', title: '天数' },
+  ],
+  option: {},
+};
+
+describe('rule-schema 契约', () => {
+  it('解析空内容返回空包装', () => {
+    expect(parseFormRule(null)).toEqual(emptyFormRule());
+  });
+
+  it('序列化后可原样解析', () => {
+    expect(parseFormRule(stringifyFormRule(validRule as any))).toEqual(
+      validRule,
+    );
+  });
+
+  it('合法包装通过校验并提取字段', () => {
+    expect(validateFormRule(validRule as any)).toEqual([]);
+    expect(
+      extractFormFields(validRule as any).map((item) => item.field),
+    ).toEqual(['reason', 'days']);
+  });
+
+  it('拒绝脚本/未允许控件/未知键/非法字段名', () => {
+    const cases = [
+      { ...validRule, rule: [{ type: 'html', field: 'x' }] },
+      {
+        ...validRule,
+        rule: [{ type: 'input', field: 'x', props: { innerHTML: 'x' } }],
+      },
+      { ...validRule, rule: [{ type: 'input', field: 'x', onClick: 'x' }] },
+      { ...validRule, rule: [{ type: 'input', field: 'x', unknownKey: 1 }] },
+      { ...validRule, rule: [{ type: 'input', field: '1bad' }] },
+      { ...validRule, schemaVersion: 2 },
+      { ...validRule, engine: 'other' },
+    ];
+    for (const item of cases) {
+      expect(validateFormRule(item as any).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('同层字段重复被拒绝', () => {
+    const schema = {
+      ...validRule,
+      rule: [
+        { type: 'input', field: 'a' },
+        { type: 'input', field: 'a' },
+      ],
+    };
+    expect(validateFormRule(schema as any)).toContain('字段 a 在同一层级重复');
+  });
+
+  it('字段权限：hidden 移除、readonly 禁用且提交剥离', () => {
+    const schema = applyFieldPermissions(validRule as any, {
+      reason: 'readonly',
+      days: 'hidden',
+    });
+    expect(schema.rule[0].props.disabled).toBe(true);
+    expect(schema.rule[1].display).toBe(false);
+    // 原对象不被修改
+    expect((validRule.rule[0] as any).props).toBeUndefined();
+
+    expect(
+      stripHiddenFields({ reason: '事假', days: 1 }, { days: 'hidden' }),
+    ).toEqual({ reason: '事假' });
+  });
+
+  it('子表单字段路径为 parent.child', () => {
+    const schema = {
+      ...validRule,
+      rule: [
+        {
+          type: 'subForm',
+          field: 'items',
+          children: [{ type: 'input', field: 'name', title: '名称' }],
+        },
+      ],
+    };
+    expect(extractFormFields(schema as any)[1]).toMatchObject({
+      field: 'name',
+      path: 'items.name',
+    });
+  });
+});
+
+/**
+ * 设计器产物 → 存储契约的归一化：
+ * form-create 设计器把必填写在 $required、把远程数据源写在 effect，
+ * 两者都不是存储契约键，直接落库会被白名单拒绝。
+ */
+describe('设计器产物归一化', () => {
+  function designerRule(rule: any[]) {
+    return {
+      schemaVersion: 1,
+      engine: 'form-create',
+      engineVersion: '3.3.6',
+      rule,
+      option: {},
+    };
+  }
+
+  it('$required=false 被剔除且不产生必填规则', () => {
+    const schema = normalizeFormRule(
+      designerRule([
+        { type: 'input', field: 'reason', title: '事由', $required: false },
+      ]) as any,
+    );
+
+    expect(schema.rule[0]).not.toHaveProperty('$required');
+    expect(schema.rule[0]).not.toHaveProperty('validate');
+    expect(validateFormRule(schema)).toEqual([]);
+  });
+
+  it('$required=true 归一为 validate 必填规则并带默认文案', () => {
+    const schema = normalizeFormRule(
+      designerRule([
+        { type: 'input', field: 'reason', title: '事由', $required: true },
+      ]) as any,
+    );
+
+    expect(schema.rule[0]).not.toHaveProperty('$required');
+    expect(schema.rule[0].validate).toEqual([
+      { message: '请输入事由', required: true },
+    ]);
+    expect(validateFormRule(schema)).toEqual([]);
+  });
+
+  it('$required 为提示文案时沿用该文案', () => {
+    const schema = normalizeFormRule(
+      designerRule([
+        {
+          type: 'input',
+          field: 'reason',
+          title: '事由',
+          $required: '请填写事由',
+        },
+      ]) as any,
+    );
+
+    expect(schema.rule[0].validate).toEqual([
+      { message: '请填写事由', required: true },
+    ]);
+  });
+
+  it('已有 required 规则时不重复追加', () => {
+    const schema = normalizeFormRule(
+      designerRule([
+        {
+          type: 'input',
+          field: 'reason',
+          title: '事由',
+          $required: true,
+          validate: [{ message: '自定义文案', required: true }],
+        },
+      ]) as any,
+    );
+
+    expect(schema.rule[0].validate).toHaveLength(1);
+    expect(schema.rule[0].validate[0].message).toBe('自定义文案');
+  });
+
+  it('effect 只保留 required，其余远程数据源与联动被丢弃', () => {
+    const schema = normalizeFormRule(
+      designerRule([
+        {
+          type: 'select',
+          field: 'city',
+          title: '城市',
+          effect: { fetch: '/api/city', required: true },
+        },
+      ]) as any,
+    );
+
+    expect(schema.rule[0]).not.toHaveProperty('effect');
+    expect(schema.rule[0].validate).toEqual([
+      { message: '请输入城市', required: true },
+    ]);
+    expect(validateFormRule(schema)).toEqual([]);
+  });
+
+  it('设计器内部键被丢弃，class/id 按契约放行', () => {
+    const schema = normalizeFormRule(
+      designerRule([
+        {
+          type: 'input',
+          field: 'reason',
+          title: '事由',
+          class: 'my-input',
+          id: 'reason-input',
+          name: 'ref_Fxefmwrubhegabc',
+          _fc_drag_tag: 'input',
+          _fc_id: 'id_Fxefmwrubhegabc',
+          __fc__: { id: 1 },
+          key: 'k1',
+        },
+      ]) as any,
+    );
+
+    expect(schema.rule[0]).not.toHaveProperty('name');
+    expect(schema.rule[0]).not.toHaveProperty('_fc_drag_tag');
+    expect(schema.rule[0]).not.toHaveProperty('_fc_id');
+    expect(schema.rule[0]).not.toHaveProperty('__fc__');
+    expect(schema.rule[0]).not.toHaveProperty('key');
+    expect(schema.rule[0].class).toBe('my-input');
+    expect(schema.rule[0].id).toBe('reason-input');
+    expect(validateFormRule(schema)).toEqual([]);
+  });
+
+  it('设计器校验规则用 mode 描述必填时补齐 required 标记', () => {
+    const schema = normalizeFormRule(
+      designerRule([
+        {
+          type: 'input',
+          field: 'reason',
+          title: '事由',
+          validate: [{ mode: 'required', trigger: 'blur', adapter: true }],
+        },
+      ]) as any,
+    );
+
+    expect(schema.rule[0].validate[0].required).toBe(true);
+    expect(validateFormRule(schema)).toEqual([]);
+  });
+
+  it('危险键不被静默放行，仍由校验器报错', () => {
+    const schema = normalizeFormRule(
+      designerRule([
+        { type: 'input', field: 'reason', title: '事由', hook: 'alert(1)' },
+      ]) as any,
+    );
+
+    expect(validateFormRule(schema).length).toBeGreaterThan(0);
+  });
+
+  it('回填设计器时必填规则还原为 $required 开关', () => {
+    const schema = toDesignerRule(validRule as any);
+
+    expect(schema.rule[0].$required).toBe(true);
+    expect(schema.rule[0].validate).toBeUndefined();
+    // 往返后仍能归一回存储契约
+    const back = normalizeFormRule(schema as any);
+    expect(back.rule[0].validate).toEqual([
+      { message: '请输入事由', required: true },
+    ]);
+  });
+});

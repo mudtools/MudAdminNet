@@ -1,5 +1,3 @@
-using FreeSql;
-
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace RuoYi.Infrastructure.Health;
@@ -16,7 +14,7 @@ public sealed class DatabaseHealthCheck(IFreeSql fsql) : IHealthCheck
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(3));
-            await fsql.Ado.ExecuteScalarAsync("SELECT 1", timeout.Token);
+            await fsql.Ado.ExecuteScalarAsync("SELECT 1", cancellationToken: timeout.Token);
             return HealthCheckResult.Healthy("数据库连接正常");
         }
         catch (Exception ex)

@@ -107,6 +107,45 @@ public class SysRoleCommandHandlerTests
         await repository.DidNotReceive().DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task 非超管修改不可见角色应拒绝()
+    {
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.GetAsync(9L, Arg.Any<CancellationToken>()).Returns((SysRole?)null);
+        repository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(0);
+        var handler = new UpdateSysRoleCommandHandler(repository, Substitute.For<ISysUserReader>(),
+            NormalUser(), Substitute.For<IUserSessionManager>());
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysRoleCommand(new SysRoleBo
+            {
+                RoleId = 9,
+                RoleName = "普通角色",
+                RoleKey = "common"
+            }), CancellationToken.None));
+
+        Assert.Equal("没有权限访问部分角色数据！", ex.Message);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<SysRole>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非超管删除不可见角色应拒绝()
+    {
+        var repository = Substitute.For<ISysRoleRepository>();
+        repository.CountVisibleAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(0);
+        var handler = new DeleteSysRoleCommandHandler(repository, Substitute.For<ISysUserReader>(),
+            NormalUser());
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new DeleteSysRoleCommand([9]), CancellationToken.None));
+
+        Assert.Equal("没有权限访问部分角色数据！", ex.Message);
+        await repository.DidNotReceive().DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>());
+    }
+
     // ── authUser 系列越权收口（W1/A1）──────────────────────
 
     private static ICurrentUser NormalUser(long userId = 100)
@@ -247,6 +286,14 @@ public class SysUserCommandHandlerTests
         return user;
     }
 
+    private static ICurrentUser NormalUser(long userId = 100)
+    {
+        var user = Substitute.For<ICurrentUser>();
+        user.IsAdmin.Returns(false);
+        user.UserId.Returns(userId);
+        return user;
+    }
+
     private static IPasswordVerifier Hasher()
     {
         var verifier = Substitute.For<IPasswordVerifier>();
@@ -344,6 +391,44 @@ public class SysUserCommandHandlerTests
 
         Assert.Equal("当前用户不能删除", ex.Message);
         await repository.DidNotReceive().DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非超管修改不可见用户应拒绝()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.IsVisibleAsync(200L, Arg.Any<CancellationToken>()).Returns(false);
+        var handler = new UpdateSysUserCommandHandler(repository, Substitute.For<ISysDeptRepository>(),
+            Substitute.For<ISysRoleRepository>(), Substitute.For<ISysPostReader>(), NormalUser(),
+            Substitute.For<IUserSessionManager>(), Substitute.For<ITranslationCacheInvalidator>());
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysUserCommand(new SysUserBo
+            {
+                UserId = 200,
+                UserName = "other"
+            }), CancellationToken.None));
+
+        Assert.Equal("没有权限访问用户数据！", ex.Message);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非超管删除不可见用户应拒绝()
+    {
+        var repository = Substitute.For<ISysUserRepository>();
+        repository.IsVisibleAsync(200L, Arg.Any<CancellationToken>()).Returns(false);
+        var handler = new DeleteSysUserCommandHandler(repository, NormalUser(),
+            Substitute.For<IUserSessionManager>(), Substitute.For<ITranslationCacheInvalidator>());
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new DeleteSysUserCommand([200]), CancellationToken.None));
+
+        Assert.Equal("没有权限访问用户数据！", ex.Message);
+        await repository.DidNotReceive().DeleteLinksAsync(Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>());
+        await repository.DidNotReceive().DeleteAsync(Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

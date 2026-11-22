@@ -30,19 +30,15 @@ internal static partial class UniqueIndexInstaller
                 {
                     await fsql.Ado.ExecuteNonQueryAsync(
                         $"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})", ct);
+                    continue;
                 }
-                else
+
+                if (await IndexExistsAsync(fsql, table, name, ct))
                 {
-                    var exists = Convert.ToInt32(await fsql.Ado.ExecuteScalarAsync(@"
-SELECT COUNT(1) FROM information_schema.statistics
-WHERE table_schema = DATABASE() AND table_name = @table AND index_name = @name",
-                        new { table, name }, ct), CultureInfo.CurrentCulture);
-                    if (exists == 0)
-                    {
-                        await fsql.Ado.ExecuteNonQueryAsync(
-                            $"ALTER TABLE {table} ADD UNIQUE INDEX {name} ({columns})", ct);
-                    }
+                    continue;
                 }
+
+                await fsql.Ado.ExecuteNonQueryAsync(BuildCreateIndexSql(fsql.Ado.DataType, table, name, columns), ct);
             }
             catch (Exception ex)
             {
@@ -50,6 +46,60 @@ WHERE table_schema = DATABASE() AND table_name = @table AND index_name = @name",
                 Log.LogWarning1(logger, ex, name, table);
             }
         }
+    }
+
+    /// <summary>按数据库方言生成建索引 DDL（仅覆盖安装向导支持的 5 种数据库）。</summary>
+    private static string BuildCreateIndexSql(DataType dataType, string table, string name, string columns)
+    {
+        var quotedColumns = string.Join(", ", columns.Split(',').Select(column => $"\"{column.Trim()}\""));
+        return dataType switch
+        {
+            // PostgreSQL 支持 IF NOT EXISTS；SQL Server / Oracle 不支持该子句，已由 IndexExistsAsync 先行判断
+            DataType.PostgreSQL => $"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})",
+            DataType.SqlServer => $"CREATE UNIQUE INDEX {name} ON {table} ({columns})",
+            // Oracle 的表/列由 FreeSql 以小写引号创建，DDL 必须保持同样的大小写
+            DataType.Oracle => $"CREATE UNIQUE INDEX {name} ON \"{table}\" ({quotedColumns})",
+            _ => $"ALTER TABLE {table} ADD UNIQUE INDEX {name} ({columns})"
+        };
+    }
+
+    /// <summary>
+    /// 按数据库方言生成"索引是否已存在"查询；未识别的方言返回 null（交由调用方直接尝试创建）。
+    /// 表名/索引名直接内联为字面量，**不得**改用 <c>@table</c>/<c>@name</c> 占位符，原因见 <see cref="SqlLiteral"/>。
+    /// </summary>
+    internal static string? BuildExistsSql(DataType dataType, string table, string name)
+    {
+        var tableLiteral = SqlLiteral(table);
+        var nameLiteral = SqlLiteral(name);
+        return dataType switch
+        {
+            DataType.MySql => $"SELECT COUNT(1) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = {tableLiteral} AND index_name = {nameLiteral}",
+            DataType.PostgreSQL => $"SELECT COUNT(1) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = {tableLiteral} AND indexname = {nameLiteral}",
+            DataType.SqlServer => $"SELECT COUNT(1) FROM sys.indexes WHERE object_id = OBJECT_ID({tableLiteral}) AND name = {nameLiteral}",
+            DataType.Oracle => $"SELECT COUNT(1) FROM user_indexes WHERE UPPER(table_name) = UPPER({tableLiteral}) AND UPPER(index_name) = UPPER({nameLiteral})",
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// 把表名/索引名（均来自本类静态清单，非外部输入）安全写成 SQL 字面量。
+    /// 全局 FreeSql 配置启用了 <c>UseNoneCommandParameter(true)</c>：原始 <c>Ado.Sql</c> 的匿名对象参数
+    /// 不会被登记为 DbParameter，执行时报 "Parameter '@table' must be defined"（SQLite 则静默按 NULL 处理），
+    /// 表现为 4 个业务唯一索引全部安装失败。故此处只做单引号转义，不做参数化。
+    /// </summary>
+    private static string SqlLiteral(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+    /// <summary>按数据库方言查询索引是否已存在；未识别的方言交由调用方直接尝试创建。</summary>
+    private static async Task<bool> IndexExistsAsync(IFreeSql fsql, string table, string name, CancellationToken ct)
+    {
+        var sql = BuildExistsSql(fsql.Ado.DataType, table, name);
+        if (sql is null)
+        {
+            return false;
+        }
+
+        var count = await fsql.Ado.ExecuteScalarAsync(sql, ct);
+        return Convert.ToInt32(count ?? 0, CultureInfo.CurrentCulture) > 0;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

@@ -230,7 +230,7 @@ public sealed partial class XssMiddleware(RequestDelegate next, ILogger<XssMiddl
             return;
         }
 
-        Log.LogWarning2(logger, path, options.MaxBodyBytes, declaredLength?.ToString(CultureInfo.CurrentCulture) ?? "未知");
+        Log.LogWarning2(logger, path, options.MaxBodyBytes, declaredLength?.ToString(CultureInfo.InvariantCulture) ?? "未知");
     }
 
     /// <summary>递归清洗 JSON 字符串值（对象键不动，避免破坏载荷契约）</summary>

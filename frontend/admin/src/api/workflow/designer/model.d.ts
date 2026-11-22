@@ -4,6 +4,9 @@
  */
 
 /** 流程定义 JSON（源 warm-flow DefJson） */
+/** 流程表单（表单库契约见 api/workflow/form/model.d.ts） */
+import type { FlowFormVo } from '../form/model';
+
 export interface DefJson {
   /** 雪花 ID 在接口中以字符串返回（LongToStringConverter），避免 JS 精度丢失 */
   id?: null | number | string;
@@ -32,7 +35,7 @@ export interface DefJson {
   topTextShow?: boolean;
   /** 仅设计器 query-def 返回 */
   categoryList?: TreeVo[];
-  /** 仅设计器 query-def 返回；本端暂无表单库，恒为空 */
+  /** 仅设计器 query-def 返回；来自表单库已发布表单（在线表单绑定下拉） */
   formPathList?: TreeVo[];
   /** 仅流程图接口返回 */
   topText?: string;
@@ -178,36 +181,33 @@ export interface ListenerVo {
   description?: string;
 }
 
-/** 流程表单 */
-export interface FlowFormVo {
-  id: number;
-  formCode?: string;
-  formName?: string;
-  version?: string;
-  isPublish: number;
-  /** 0内置表单 1外挂表单 */
-  formType: number;
-  formPath?: string;
-  formContent?: string;
-  ext?: string;
-}
-
-/** 表单内容保存入参 */
-export interface FlowFormContentBo {
-  id?: null | number;
-  formContent?: string;
-}
+export type { FlowFormVo };
 
 /** 表单执行视图 */
 export interface FlowExecuteVo {
   form?: FlowFormVo | null;
   data?: unknown;
+  /** 节点类型（用于业务表单/在线表单外的只读提示） */
+  nodeKind?: string;
+  /** 字段级权限：{ 字段键: 'hidden' | 'readonly' | 'editable' } */
+  fieldPermissions?: Record<string, string>;
 }
 
 /** 办理执行入参（query 部分） */
 export interface ExecuteHandleQuery {
-  taskId: number;
+  /** 任务 id（雪花 id 超出 Number 安全整数范围，必须按字符串传递） */
+  taskId: string;
   skipType?: string;
   message?: string;
   nodeCode?: string;
+}
+
+/** 办理执行入参（body 部分）：在线表单数据 + 办理扩展 */
+export interface ExecuteHandleBody {
+  formData?: Record<string, any>;
+  fileId?: string;
+  flowCopyList?: { userId: string; userName?: string }[];
+  assigneeMap?: Record<string, string>;
+  messageType?: string[];
+  notice?: string;
 }

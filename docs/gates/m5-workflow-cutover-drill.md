@@ -47,7 +47,8 @@ Modules.Workflow.Tests 259 / ContractTests 20 / 离线 IntegrationTests 124。
 
 ## 4. 遗留风险
 
-1. **会话互认**：LoginUser 的 Redis 序列化格式尚未与 Java Redisson codec 做端到端比对，回切可能要求重新登录；
+0. **`flow_event_wait` 为 .NET 新增能力**：事件等待的消息投递 / 定时扫描（`workflow:event:message`、`workflow:event:scan`）在 Java 源端没有对应实现，切流前后都只由 .NET 侧处理；该表数据不参与跨栈回切比对，回切时需停止 .NET 扫描任务，避免双端重复触发。
+1. **会话策略**：已决策不做跨栈会话互认，切流/回切一律重新登录；不再安排 LoginUser 序列化格式的端到端比对。
 2. **跨栈事件顺序**：出站回调为"本地事务后旁路投递"，极端情况下 Java 侧可能先收到后发生的事件（乱序），需 Java 侧按 `flowStatus` 幂等收敛；
 3. **拿回并发**：拿回与下一节点办理并发时，可能存在"刚办理即被拿回"的窗口，依赖后续节点的写冲突/审计补偿；
 4. **CAP 表缺失**：当前 Outbox 为自研 `domain_event_outbox`，与方案 §5.10 的 CAP 方案不一致（已知偏差，未在本次范围）。

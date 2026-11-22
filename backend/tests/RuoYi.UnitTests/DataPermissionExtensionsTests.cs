@@ -179,6 +179,15 @@ public sealed class DataPermissionExtensionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 部门及以下应仅取子树不含本人()
+    {
+        var ids = await VisibleIdsAsync(User(Role(1, "4")));
+
+        // 子树 dept 10/11（Id=1,4）；本人行（Id=2，dept 20）不参与
+        Assert.Equal([1L, 4L], ids.OrderBy(v => v));
+    }
+
+    [Fact]
     public async Task 部门及以下或本人应取子树与本人并集()
     {
         var ids = await VisibleIdsAsync(User(Role(1, "6")));

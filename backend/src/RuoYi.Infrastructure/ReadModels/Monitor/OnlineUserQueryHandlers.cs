@@ -14,7 +14,7 @@ namespace RuoYi.Infrastructure.ReadModels.Monitor;
 
 /// <summary>
 /// 在线用户监控 Handler（对应源 /monitor/online/list）：
-/// SCAN 枚举会话键 → 读取会话快照（LoginUser）→ 过滤 → 倒序（源端 Collections.reverse）。
+/// SCAN 枚举会话键 → 读取会话快照（LoginUser）→ 过滤 → 按账号聚合（保留最近会话）→ 按登录时间倒序。
 /// 已登出/过期的键由 Redis TTL 自然消失，读取不到时跳过。
 /// </summary>
 public sealed class GetSysOnlineUserPageQueryHandler(ICacheAdmin cacheAdmin, ITokenService tokenService)
@@ -39,7 +39,16 @@ public sealed class GetSysOnlineUserPageQueryHandler(ICacheAdmin cacheAdmin, ITo
             sessions = sessions.Where(a => a.Session.Username == query.UserName).ToList();
         }
 
-        sessions.Reverse();
+        // 同一账号因重复登录/多标签/关闭浏览器未登出会在 Redis 中留下多条令牌会话；
+        // 在线用户页展示“人”而不是“会话”：每账号只保留最近一次会话（tokenId 取该会话令牌），
+        // 否则同一浏览器会贡献几十行重复数据，把真实在线的其他账号挤出首页，在线数也会虚高。
+        sessions = sessions
+            .Where(a => a.Session.UserId is not null)
+            .GroupBy(a => a.Session.UserId)
+            .Select(g => g.MaxBy(a => a.Session.LoginTime ?? 0))
+            .OrderByDescending(a => a.Session.LoginTime ?? 0)
+            .ToList();
+
         var rows = sessions.Select(OnlineUserReader.Map).ToList();
         return PageResult.Build(rows);
     }
@@ -60,8 +69,12 @@ public sealed class GetSysOnlineSelfQueryHandler(
 
         var sessions = (await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, ct))
             .Where(a => a.Session.UserId == userId)
+            // 同一设备重复登录/关闭浏览器未登出会在 Redis 中留下多条历史会话；
+            // 个人中心展示“设备”，每个设备只保留最近一次会话，避免几十条重复行。
+            .GroupBy(a => OnlineDeviceSignature.Of(a.Session))
+            .Select(g => g.MaxBy(a => a.Session.LoginTime ?? 0))
+            .OrderByDescending(a => a.Session.LoginTime ?? 0)
             .ToList();
-        sessions.Reverse();
 
         var rows = sessions.Select(OnlineUserReader.Map).ToList();
         return PageResult.Build(rows);

@@ -170,6 +170,8 @@ builder.Services.Replace(ServiceDescriptor.Singleton<RuoYi.Api.Contracts.Context
 // （消息落库不受影响，SSE 端点直接返回业务错误）；会话管理器本身仍注册，供控制器解析并读取开关。
 builder.Services.Configure<RuoYi.Api.Push.PushOptions>(builder.Configuration.GetSection("Message"));
 builder.Services.AddSingleton<RuoYi.Api.Push.SseSessionManager>();
+// 登录欢迎消息：依赖全是 Singleton（ICacheStore / IPushSessionManager / IOptions / TimeProvider），无 captive dependency
+builder.Services.AddSingleton<RuoYi.Api.Push.LoginWelcomeNotifier>();
 var pushOptions = builder.Configuration.GetSection("Message").Get<RuoYi.Api.Push.PushOptions>()
                   ?? new RuoYi.Api.Push.PushOptions();
 if (pushOptions.Enabled)

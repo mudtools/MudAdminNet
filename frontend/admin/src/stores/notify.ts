@@ -1,70 +1,23 @@
-import type { NoticeList, SystemList, WorkflowList } from '@/api';
 import type { SSEMessage } from '@/api/common';
 import type { NotificationItem } from '@/layouts';
 
 import { computed, ref } from 'vue';
 
 import { getNotificationList } from '@/api';
-import { SvgMessageUrl } from '@/icons';
 import { $t } from '@/locales';
 import {
-  createLocalNotificationId,
   mergeNotificationItems,
   registerSseStopHandler,
   useNotifySse,
 } from '@/utils/sse';
-import dayjs from 'dayjs';
 import { flattenDeep } from 'lodash-es';
 import { defineStore } from 'pinia';
 
 import { useAuthStore } from './auth';
-
-function backNotificationToVbenNotification(
-  m: NoticeList | SystemList | WorkflowList,
-  readIds: (number | string)[],
-) {
-  const item: NotificationItem = {
-    avatar: SvgMessageUrl,
-    date: m.createTime,
-    isRead: readIds.includes(m.messageId),
-    message: m.message,
-    title: $t('component.notice.title'),
-    type: m.category,
-    id: m.messageId,
-    link: m.path,
-    extra: m?.data,
-  };
-  return item;
-}
-
-function getSseNotificationCategory(m: SSEMessage) {
-  if (m.source === 'workflow') {
-    return 'workflow';
-  }
-
-  if (m.type === 'notice' || m.source === 'notice') {
-    return 'notice';
-  }
-
-  return 'system';
-}
-
-function sseMessageToVbenNotification(m: SSEMessage): NotificationItem {
-  const type = getSseNotificationCategory(m);
-
-  return {
-    avatar: SvgMessageUrl,
-    date: dayjs(m.timestamp).format('YYYY-MM-DD HH:mm:ss'),
-    extra: m.data,
-    // 未落库消息（LLM/在线消息）没有 messageId：复用 undefined 会被去重当成同一条，故生成本地唯一 ID
-    id: m.messageId || createLocalNotificationId(),
-    isRead: false,
-    link: type === 'notice' ? undefined : m.path,
-    message: m.message,
-    title: $t('component.notice.title'),
-    type,
-  };
-}
+import {
+  sseMessageToNotificationItem,
+  toNotificationItem,
+} from './notify-mappers';
 
 export const useNotifyStore = defineStore(
   'app-notify',
@@ -110,7 +63,7 @@ export const useNotifyStore = defineStore(
         const notificationResp = await getNotificationList();
         mergeNotifications(
           flattenDeep(Object.values(notificationResp ?? {})).map((m) =>
-            backNotificationToVbenNotification(m, readIds.value),
+            toNotificationItem(m, readIds.value, $t('component.notice.title')),
           ),
         );
       } catch (error) {
@@ -121,7 +74,9 @@ export const useNotifyStore = defineStore(
     function handleSseMessage(m: SSEMessage) {
       if (
         m?.messageId &&
-        notificationList.value.some((item) => String(item.id) === String(m.messageId))
+        notificationList.value.some(
+          (item) => String(item.id) === String(m.messageId),
+        )
       ) {
         return;
       }
@@ -132,7 +87,9 @@ export const useNotifyStore = defineStore(
         title: $t('component.notice.received'),
       });
 
-      mergeNotifications([sseMessageToVbenNotification(m)]);
+      mergeNotifications([
+        sseMessageToNotificationItem(m, $t('component.notice.title')),
+      ]);
     }
 
     /** 服务端撤销会话（强制下线/登出/停用/改密/令牌过期）：提示并走既有登出流程 */

@@ -15,14 +15,7 @@ import {
   listenerList,
   nodeExt,
 } from '@/api/workflow/designer';
-import {
-  Button,
-  Input,
-  Modal,
-  Select,
-  Tag,
-  TextArea,
-} from 'antdv-next';
+import { Button, Input, Modal, Tag } from 'antdv-next';
 
 import ListenerRows from '../../property/listener-rows.vue';
 import NodeExtList from '../../property/node-ext-list.vue';
@@ -44,6 +37,7 @@ import {
 } from '../model/field-permission';
 import { firstFieldError } from '../model/issues';
 import { nodeKindLabel, permissionFlagLabel } from '../model/summary';
+import AutomationActionEditor from './AutomationActionEditor.vue';
 import FieldPermissionEditor from './FieldPermissionEditor.vue';
 
 defineOptions({ name: 'NodeKindPanel' });
@@ -65,7 +59,10 @@ const isPersonNode = computed(
   () => kind.value === 'cc' || kind.value === 'recipient',
 );
 const flags = computed(() => step.value?.permissionFlag ?? []);
-const actions = computed<AutomationAction[]>(() => step.value?.automation ?? []);
+const actions = computed<AutomationAction[]>(
+  () => step.value?.automation ?? [],
+);
+
 const errors = computed(() =>
   editor.issues.value.filter(
     (issue) => issue.level === 'error' && issue.stepId === stepId.value,
@@ -148,31 +145,6 @@ function patchAction(index: number, patch: Record<string, any>) {
   const next = JSON.parse(JSON.stringify(actions.value)) as AutomationAction[];
   next[index] = { ...(next[index] ?? {}), ...patch } as AutomationAction;
   updateActions(next);
-}
-
-function setHeader(actionIndex: number, headerIndex: number, key: string, value: string) {
-  const action = actions.value[actionIndex];
-  if (!action || action.type !== 'http') return;
-  const entries = Object.entries(action.headers ?? {});
-  entries[headerIndex] = [key, value];
-  patchAction(actionIndex, {
-    headers: Object.fromEntries(entries.filter(([k]) => k.trim())),
-  });
-}
-
-function addHeader(actionIndex: number) {
-  const action = actions.value[actionIndex];
-  if (!action || action.type !== 'http') return;
-  patchAction(actionIndex, { headers: { ...(action.headers ?? {}), '': '' } });
-}
-
-function removeHeader(actionIndex: number, headerIndex: number) {
-  const action = actions.value[actionIndex];
-  if (!action || action.type !== 'http') return;
-  const entries = Object.entries(action.headers ?? {}).filter(
-    (_item, i) => i !== headerIndex,
-  );
-  patchAction(actionIndex, { headers: Object.fromEntries(entries) });
 }
 
 function handleCodeBlur() {
@@ -348,7 +320,10 @@ onMounted(async () => {
       <template v-if="isPersonNode">
         <div class="flex flex-col gap-2">
           <span class="text-muted-foreground text-xs">{{ title }}</span>
-          <span v-if="kind === 'recipient'" class="text-muted-foreground text-xs">
+          <span
+            v-if="kind === 'recipient'"
+            class="text-muted-foreground text-xs"
+          >
             办理人只填写表单，不能通过或退回；提交后流程继续。
           </span>
           <PersonRuleMenu
@@ -381,7 +356,7 @@ onMounted(async () => {
         </div>
       </template>
 
-      <template v-else-if="kind === 'automation'">
+      <template v-if="kind === 'automation'">
         <div class="flex items-center justify-between">
           <span class="text-muted-foreground text-xs">
             命中该节点时按顺序执行，成功后自动继续
@@ -393,167 +368,17 @@ onMounted(async () => {
         <span v-if="actions.length === 0" class="text-xs text-red-500">
           至少配置一个自动化动作
         </span>
-        <div
+        <AutomationActionEditor
           v-for="(action, index) in actions"
           :key="index"
-          class="border-border flex flex-col gap-2 rounded-md border p-2"
-        >
-          <div class="flex items-center gap-2">
-            <Select
-              :value="action.type"
-              size="small"
-              class="w-28"
-              :disabled="editor.disabled"
-              :options="[
-                { label: 'HTTP 连接器', value: 'http' },
-                { label: '设置变量', value: 'variable' },
-                { label: '发送消息', value: 'message' },
-              ]"
-              @update:value="
-                (value: any) =>
-                  patchAction(
-                    index,
-                    value === 'http'
-                      ? { body: '', method: 'POST', type: value, url: '' }
-                      : value === 'variable'
-                        ? { key: '', type: value, value: '' }
-                        : { content: '', type: value, userIds: '' },
-                  )
-              "
-            />
-            <div class="flex-1" />
-            <Button
-              size="small"
-              type="text"
-              :disabled="editor.disabled || index === 0"
-              @click="moveAction(index, -1)"
-            >
-              上移
-            </Button>
-            <Button
-              size="small"
-              type="text"
-              :disabled="editor.disabled || index === actions.length - 1"
-              @click="moveAction(index, 1)"
-            >
-              下移
-            </Button>
-            <Button
-              size="small"
-              type="text"
-              danger
-              :disabled="editor.disabled"
-              @click="removeAction(index)"
-            >
-              删除
-            </Button>
-          </div>
-
-          <template v-if="action.type === 'http'">
-            <div class="flex gap-2">
-              <Select
-                :value="action.method"
-                size="small"
-                class="w-24"
-                :disabled="editor.disabled"
-                :options="['GET', 'POST', 'PUT', 'DELETE'].map((value) => ({ label: value, value }))"
-                @update:value="(value: any) => patchAction(index, { method: value })"
-              />
-              <Input
-                :value="action.url"
-                size="small"
-                placeholder="https://example.com/hook"
-                :disabled="editor.disabled"
-                @update:value="(value: string) => patchAction(index, { url: value })"
-              />
-            </div>
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center justify-between">
-                <span class="text-muted-foreground text-xs">请求头</span>
-                <Button
-                  v-if="!editor.disabled"
-                  size="small"
-                  type="link"
-                  @click="addHeader(index)"
-                >
-                  添加请求头
-                </Button>
-              </div>
-              <div
-                v-for="(header, headerIndex) in Object.entries(action.headers ?? {})"
-                :key="headerIndex"
-                class="flex gap-2"
-              >
-                <Input
-                  :value="header[0]"
-                  size="small"
-                  placeholder="Header"
-                  :disabled="editor.disabled"
-                  @update:value="(next: string) => setHeader(index, headerIndex, next, header[1])"
-                />
-                <Input
-                  :value="header[1]"
-                  size="small"
-                  placeholder="值"
-                  :disabled="editor.disabled"
-                  @update:value="(next: string) => setHeader(index, headerIndex, header[0], next)"
-                />
-                <Button
-                  v-if="!editor.disabled"
-                  size="small"
-                  type="text"
-                  danger
-                  @click="removeHeader(index, headerIndex)"
-                >
-                  删除
-                </Button>
-              </div>
-            </div>
-            <TextArea
-              :value="action.body"
-              :rows="2"
-              placeholder="请求体（支持 ${变量名}）"
-              :disabled="editor.disabled"
-              @update:value="(value?: string | number) => patchAction(index, { body: String(value ?? '') })"
-            />
-          </template>
-
-          <template v-else-if="action.type === 'variable'">
-            <div class="flex gap-2">
-              <Input
-                :value="action.key"
-                size="small"
-                placeholder="变量名，如 auditResult"
-                :disabled="editor.disabled"
-                @update:value="(value: string) => patchAction(index, { key: value })"
-              />
-              <Input
-                :value="action.value"
-                size="small"
-                placeholder="变量值"
-                :disabled="editor.disabled"
-                @update:value="(value: string) => patchAction(index, { value })"
-              />
-            </div>
-          </template>
-
-          <template v-else>
-            <Input
-              :value="action.userIds"
-              size="small"
-              placeholder="接收人 id，逗号分隔"
-              :disabled="editor.disabled"
-              @update:value="(value: string) => patchAction(index, { userIds: value })"
-            />
-            <TextArea
-              :value="action.content"
-              :rows="2"
-              placeholder="消息内容"
-              :disabled="editor.disabled"
-              @update:value="(value?: string | number) => patchAction(index, { content: String(value ?? '') })"
-            />
-          </template>
-        </div>
+          :action="action"
+          :index="index"
+          :total="actions.length"
+          :disabled="editor.disabled"
+          @patch="(patch) => patchAction(index, patch)"
+          @move="(offset) => moveAction(index, offset)"
+          @remove="removeAction(index)"
+        />
       </template>
 
       <div class="border-border flex flex-col gap-2 border-t pt-3">
@@ -589,7 +414,9 @@ onMounted(async () => {
           <NodeExtList
             :model-value="ext"
             :disabled="editor.disabled"
-            :form-list="extList.filter((item) => item.code !== 'FormFieldPermissionEnum')"
+            :form-list="
+              extList.filter((item) => item.code !== 'FormFieldPermissionEnum')
+            "
           />
         </div>
         <div v-if="kind === 'recipient'" class="flex flex-col gap-1">
@@ -602,8 +429,15 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="border-border mt-3 flex shrink-0 items-center justify-between border-t pt-3">
-      <Button danger size="small" :disabled="editor.disabled" @click="handleRemove">
+    <div
+      class="border-border mt-3 flex shrink-0 items-center justify-between border-t pt-3"
+    >
+      <Button
+        danger
+        size="small"
+        :disabled="editor.disabled"
+        @click="handleRemove"
+      >
         删除节点
       </Button>
       <Button size="small" type="primary" @click="emit('done')">完成</Button>

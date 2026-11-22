@@ -74,8 +74,9 @@ public static class CaptchaCodeGenerator
 
 /// <summary>
 /// 验证码图片渲染（对应源 hutool WaveAndCircleCaptcha：160×60、白底、
-/// Arial Bold 大字号、正弦波浪 + 随机旋转/缩放 + 中灰干扰圆、线、点，输出 PNG）。
+/// Arial Bold 大字号、逐字波浪扭曲 + 随机旋转/缩放 + 中灰干扰圆、线、点，输出 PNG）。
 /// 使用 SkiaSharp（跨平台，生产 Linux 容器可用）。
+/// 字形轮廓经正弦函数双向位移后呈波浪状（每个字符独立相位），并按字符取不同饱和色；
 /// 内容按实际字形宽度排版并自适应字号，字符始终完整落在画布内；
 /// 干扰图形绘制在字符下层且亮度高于字形，既增加机器识别难度又不遮蔽笔画。
 /// </summary>
@@ -102,8 +103,33 @@ public static class CaptchaImageGenerator
     /// <summary>单字符随机旋转幅度（度），过大时外接盒会顶出画布且字形易粘连</summary>
     private const int RotationDegrees = 12;
 
-    /// <summary>正弦波浪垂直位移幅度（像素）</summary>
+    /// <summary>字符整体上下错落的垂直位移幅度（像素）</summary>
     private const float WaveAmplitude = 3f;
+
+    /// <summary>字形轮廓波浪的横向位移幅度（像素）</summary>
+    private const float WarpAmplitudeX = 2.2f;
+
+    /// <summary>字形轮廓波浪的纵向位移幅度（像素）</summary>
+    private const float WarpAmplitudeY = 1.2f;
+
+    /// <summary>字形轮廓波浪的周期（像素）：远大于笔画宽度，只产生起伏而不撕裂字形</summary>
+    private const float WarpPeriod = 16f;
+
+    /// <summary>
+    /// 单字符颜色池：白底上对比度均高于 4.5:1（大字可读），且相邻取色保证同图字符颜色互不相同。
+    /// 统一使用高饱和色，与中性灰的干扰线/底纹在线索上天然分离。
+    /// </summary>
+    private static readonly SKColor[] TextPalette =
+    [
+        new(0xBF, 0x3B, 0x2B), // 砖红
+        new(0xB8, 0x5C, 0x00), // 橙
+        new(0x2E, 0x7D, 0x32), // 绿
+        new(0x15, 0x65, 0xC0), // 蓝
+        new(0x6A, 0x1B, 0x9A), // 紫
+        new(0x00, 0x69, 0x5C), // 青
+        new(0xAD, 0x14, 0x57), // 品红
+        new(0x79, 0x55, 0x48)  // 棕
+    ];
 
     private static readonly SKTypeface Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold);
 
@@ -118,7 +144,7 @@ public static class CaptchaImageGenerator
             // 固定白底：不随站点暗色主题变化，深色字形始终有足够对比度
             canvas.Clear(SKColors.White);
 
-            // 层次：浅色背景波纹 → 中灰干扰线/圆/折线/点 → 深色字形 → 浅色覆盖划痕
+            // 层次：浅色背景波纹 → 中灰干扰线/圆/折线/点 → 彩色波浪字形 → 浅色覆盖划痕
             DrawBackgroundWaves(canvas);
             DrawInterference(canvas);
             DrawText(canvas, text);
@@ -129,23 +155,30 @@ public static class CaptchaImageGenerator
         return data.ToArray();
     }
 
-    /// <summary>按实际字形宽度排版并绘制文本</summary>
+    /// <summary>按实际字形宽度排版并绘制文本（字形轮廓先做正弦波浪位移，再叠加旋转/伸缩）</summary>
     private static void DrawText(SKCanvas canvas, string text)
     {
         using var font = CreateFittedFont(text);
         var advances = MeasureAdvances(font, text);
+        var glyphs = font.GetGlyphs(text);
         var spacing = CharSpacing(font.Size);
         var totalAdvance = Sum(advances) + spacing * (advances.Length - 1);
 
-        // DrawText 的 y 是基线而非行框中心：按字形墨迹上下沿把内容视觉居中到画布中线
+        // 基线而非行框中心：按字形墨迹上下沿把内容视觉居中到画布中线
         font.MeasureText(text, out var inkBounds);
         var baselineY = Height / 2f - (inkBounds.Top + inkBounds.Bottom) / 2f;
         var penX = (Width - totalAdvance) / 2f;
+        var colorStart = RandomNumberGenerator.GetInt32(0, TextPalette.Length);
 
         for (var i = 0; i < text.Length; i++)
         {
-            var glyph = text[i].ToString();
-            // 正弦波浪：相邻字符上下错落，仍围绕中线对称
+            // 波浪：每个字符独立相位，轮廓本身起伏成曲线，整图无统一模板可匹配
+            var phase = RandomNumberGenerator.GetInt32(0, 628) / 100f;
+            using var glyphPath = font.GetGlyphPath(glyphs[i]);
+            using var warpedPath = WarpPath(glyphPath, phase);
+            var ink = glyphPath.Bounds;
+
+            // 相邻字符上下错落，仍围绕中线对称
             var offsetY = (float)(WaveAmplitude * Math.Sin(2 * Math.PI * i / 4));
             var angle = RandomNumberGenerator.GetInt32(-RotationDegrees, RotationDegrees + 1);
             // 随机横向伸缩 0.9~1.1：字宽不再规整，抗模板匹配
@@ -153,20 +186,80 @@ public static class CaptchaImageGenerator
 
             using var paint = new SKPaint
             {
-                Color = RandomTextColor(),
+                Color = TextPalette[(colorStart + i) % TextPalette.Length],
                 IsAntialias = true,
                 Style = SKPaintStyle.Fill
             };
 
             canvas.Save();
-            canvas.Translate(penX + advances[i] / 2f, baselineY + offsetY);
-            canvas.RotateDegrees(angle);
-            canvas.Scale(stretch, 1f);
-            canvas.DrawText(glyph, 0, 0, SKTextAlign.Center, font, paint);
+            canvas.Translate(penX, baselineY + offsetY);
+            // 绕字形墨迹中心旋转/伸缩，避免位置随变换漂移
+            if (angle != 0)
+            {
+                canvas.RotateDegrees(angle, ink.MidX, ink.MidY);
+            }
+
+            if (MathF.Abs(stretch - 1f) > float.Epsilon)
+            {
+                canvas.Scale(stretch, 1f, ink.MidX, ink.MidY);
+            }
+
+            canvas.DrawPath(warpedPath, paint);
             canvas.Restore();
 
             penX += advances[i] + spacing;
         }
+    }
+
+    /// <summary>
+    /// 按正弦波位移字形轮廓的所有控制点：横向位移随 y 变化、纵向位移随 x 变化，
+    /// 笔画因此起伏成波浪线（对应参考图的"手写抖动"效果）。
+    /// </summary>
+    private static SKPath WarpPath(SKPath source, float phase)
+    {
+        var result = new SKPath();
+        var points = new SKPoint[4];
+        using var iterator = source.CreateRawIterator();
+
+        while (true)
+        {
+            var verb = iterator.Next(points);
+            switch (verb)
+            {
+                case SKPathVerb.Move:
+                    result.MoveTo(WarpPoint(points[0], phase));
+                    break;
+                case SKPathVerb.Line:
+                    result.LineTo(WarpPoint(points[1], phase));
+                    break;
+                case SKPathVerb.Quad:
+                    result.QuadTo(WarpPoint(points[1], phase), WarpPoint(points[2], phase));
+                    break;
+                case SKPathVerb.Conic:
+                    result.ConicTo(WarpPoint(points[1], phase), WarpPoint(points[2], phase), iterator.ConicWeight());
+                    break;
+                case SKPathVerb.Cubic:
+                    result.CubicTo(
+                        WarpPoint(points[1], phase),
+                        WarpPoint(points[2], phase),
+                        WarpPoint(points[3], phase));
+                    break;
+                case SKPathVerb.Close:
+                    result.Close();
+                    break;
+                default:
+                    return result;
+            }
+        }
+    }
+
+    /// <summary>单点波浪位移（字形本地坐标，基线为 y=0）</summary>
+    private static SKPoint WarpPoint(SKPoint point, float phase)
+    {
+        var k = 2 * MathF.PI / WarpPeriod;
+        var dx = WarpAmplitudeX * MathF.Sin(k * point.Y + phase);
+        var dy = WarpAmplitudeY * MathF.Sin(k * point.X * 1.3f + phase * 1.7f);
+        return new SKPoint(point.X + dx, point.Y + dy);
     }
 
     /// <summary>按画布可用宽高选出能把整段文本完整容纳的字号</summary>
@@ -189,10 +282,11 @@ public static class CaptchaImageGenerator
                 glyphMaxAdvance = MathF.Max(glyphMaxAdvance, advance);
             }
 
-            // 逐字旋转/横向伸缩会让外接盒变宽变高，按墨迹高度与字宽估算增量
+            // 逐字旋转/伸缩与轮廓波浪会让外接盒变宽变高，按墨迹高度、字宽与波浪幅度估算增量
             font.MeasureText(text, out var inkBounds);
-            var needWidth = totalAdvance + inkBounds.Height * sin + glyphMaxAdvance * 0.1f;
-            var needHeight = inkBounds.Height * cos + glyphMaxAdvance * sin + WaveAmplitude * 2f;
+            var needWidth = totalAdvance + inkBounds.Height * sin + glyphMaxAdvance * 0.1f + WarpAmplitudeX * 2f;
+            var needHeight = inkBounds.Height * cos + glyphMaxAdvance * sin
+                + WaveAmplitude * 2f + WarpAmplitudeY * 2f;
 
             if (needWidth <= limitWidth && needHeight <= limitHeight)
             {
@@ -402,15 +496,6 @@ public static class CaptchaImageGenerator
             var x2 = RandomNumberGenerator.GetInt32(0, Width);
             canvas.DrawLine(x1, y, x2, Height - y, paint);
         }
-    }
-
-    /// <summary>字形颜色：深色，与白底形成高对比（三通道 ≤100，与干扰色亮度区间不重叠）</summary>
-    private static SKColor RandomTextColor()
-    {
-        var r = (byte)RandomNumberGenerator.GetInt32(10, 101);
-        var g = (byte)RandomNumberGenerator.GetInt32(10, 101);
-        var b = (byte)RandomNumberGenerator.GetInt32(10, 101);
-        return new SKColor(r, g, b);
     }
 
     /// <summary>干扰颜色：中灰，缩略后仍清晰可见，且明显浅于字形（三通道 ≥110）</summary>

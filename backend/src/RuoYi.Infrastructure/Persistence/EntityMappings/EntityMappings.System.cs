@@ -221,6 +221,79 @@ public static partial class EntityMappings
             a.Index("idx_sys_config_config_key", "config_key");
         });
 
+        // ── AI 模型（运营层可热更清单；api_key 走 [EncryptField] 列加密）──
+        Map<SysAiModel>(fsql, "sys_ai_model",
+            ["IsEnabled", "IsDefaultModel", "SupportsToolCalls", "HasFallback", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(2);
+            a.Property(p => p.DisplayName).Name("display_name").IsNullable(false).StringLength(100).Position(3);
+            a.Property(p => p.Provider).Name("provider").IsNullable(true).StringLength(50).Position(4);
+            a.Property(p => p.BaseUrl).Name("base_url").IsNullable(false).StringLength(255).Position(5);
+            // 密文长度：AES + Base64 膨胀后仍要留余量（明文上限不在此列约束，业务侧限 500）
+            a.Property(p => p.ApiKey).Name("api_key").IsNullable(true).StringLength(1000).Position(6);
+            a.Property(p => p.ModelName).Name("model_name").IsNullable(false).StringLength(100).Position(7);
+            a.Property(p => p.TimeoutSeconds).Name("timeout_seconds").IsNullable(false).Position(8);
+            a.Property(p => p.MaxContextMessages).Name("max_context_messages").IsNullable(false).Position(9);
+            a.Property(p => p.SystemPrompt).Name("system_prompt").IsNullable(true).StringLength(2000).Position(10);
+            a.Property(p => p.SupportsTools).Name("supports_tools").IsNullable(false).StringLength(1).Position(11);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(12);
+            a.Property(p => p.IsDefault).Name("is_default").IsNullable(false).StringLength(1).Position(13);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(14);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
+            a.Property(p => p.FallbackModelKey).Name("fallback_model_key").IsNullable(true).StringLength(50)
+                .Position(21);
+            a.Property(p => p.DailyQuota).Name("daily_quota").IsNullable(false).Position(22);
+
+            // 唯一性由用例校验（逻辑删除后同一 key 仍需可重建，故不建唯一索引）
+            a.Index("idx_sys_ai_model_model_key", "model_key");
+            a.Index("idx_sys_ai_model_status", "status");
+        });
+
+        // ── AI 用量（追加型日志：一次请求一行；无 del_flag，统计与配额计数靠它）──
+        Map<SysAiUsage>(fsql, "sys_ai_usage", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(2);
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(3);
+            a.Property(p => p.ModelName).Name("model_name").IsNullable(true).StringLength(100).Position(4);
+            a.Property(p => p.SessionId).Name("session_id").IsNullable(true).StringLength(64).Position(5);
+            a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(50).Position(6);
+            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(7);
+            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(8);
+            a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(9);
+            a.Property(p => p.Success).Name("success").IsNullable(false).Position(10);
+            // 列名带 is_ 前缀：stream 在部分方言里是保留字/易与函数名混淆
+            a.Property(p => p.Stream).Name("is_stream").IsNullable(false).Position(11);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
+
+            // 配额判定：user_id + model_key + create_time（本地日界窗口内的次数）
+            a.Index("idx_sys_ai_usage_user_model_time", "user_id,model_key,create_time");
+            // 看板：按时间范围取数 + 按模型聚合
+            a.Index("idx_sys_ai_usage_create_time", "create_time");
+        });
+
+        // ── AI 用户偏好（一人一行：上次选择的模型）──
+        Map<SysAiUserPreference>(fsql, "sys_ai_user_pref", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DefaultModelKey).Name("default_model_key").IsNullable(true).StringLength(50).Position(2);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(3);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(4);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(5);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(6);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(7);
+        });
+
         // ── 公告 ─────────────────────────────────────────────
         Map<SysNotice>(fsql, "sys_notice", ["DomainEvents"], a =>
         {
@@ -324,6 +397,9 @@ public static partial class EntityMappings
 
             a.Index("idx_sys_job_log_job_name", "job_name");
             a.Index("idx_sys_job_log_start_time", "start_time");
+            // 调度中心执行历史的两个筛选维度（分组/执行器 + 时间）
+            a.Index("idx_sys_job_log_group_time", "job_group,start_time");
+            a.Index("idx_sys_job_log_executor_time", "executor_name,start_time");
         });
 
         // ── 客户端 ───────────────────────────────────────────

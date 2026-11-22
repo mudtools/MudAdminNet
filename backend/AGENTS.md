@@ -17,7 +17,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 | 集成        | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库）                                                                                                    |
 | 校验        | FluentValidation（用例级管道）                                                                                                                           |
 | 网关        | YARP 绞杀者分流（渐进迁移 Java 存量）                                                                                                                    |
-| AI          | Microsoft Agent Framework（本地源码 `MafRepoRoot`：Agent + Workflows）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2（服务端/客户端）+ OpenAI 兼容端点 |
+| AI          | Microsoft Agent Framework（NuGet 1.25.0：Agent + Workflows）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2（服务端/客户端）+ OpenAI 兼容端点 |
 | 日志        | Serilog                                                                                                                                                  |
 
 ## 解决方案结构
@@ -220,11 +220,14 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 模板在 `Application/Tool/Templates/GenTemplates.cs`，上下文由 `GenCodeRenderer.ToModel` 派生；渲染器 `PlaceholderTemplateRenderer`
 支持 `{{Path}}` 取值与 each/if/unless 嵌套（**不支持 {{else}}**）；产物即模块范式代码，拷入 modules/ + 宿主接线即可运行。
+模板改动后跑 `dotnet run --project tools/GenCompileSmoke`（或 `./tools/gate.ps1 -IncludeGenSmoke`）验证产物真编译。
 
 ## 常用命令
 
 ```powershell
-./tools/gate.ps1 -UseMafNuGet              # 一条命令：构建 + Arch/Contract/Unit/Demo/Workflow + 离线集成（CI 同款）
+./tools/gate.ps1                           # 一条命令：构建 + Arch/Contract/Unit/Demo/Workflow + 离线集成（CI 同款）
+./tools/gate.ps1 -IncludeGenSmoke          # 额外验证代码生成产物可编译
+dotnet run --project tools/GenCompileSmoke # 单独跑生成物编译冒烟（--keep 保留产物）
 dotnet build RuoYi.Net.slnx
 dotnet test tests/RuoYi.ArchTests          # 架构门禁，改动收尾必须全绿
 dotnet test tests/RuoYi.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文 + 权限目录（允许新增、禁止变更）
@@ -256,6 +259,7 @@ dotnet run --project workers/RuoYi.JobWorker
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
 切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
+推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
 
 ## 工程约定
 
@@ -284,8 +288,7 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
   - 启动自检：`SecretGovernance`（密钥，结构性校验任何环境生效）+ `ConfigConsistencyValidator`（跨键一致性，Error 拒绝启动 / Warning 打日志）。
   - 密钥只走部署注入：`Jwt__IssuerSigningKey`（≥32 字节）、`Encryption__Password`、`ApiDecrypt__PrivateKey/PublicKey`；
     仓库内不得出现可用密钥，也不存在"关掉校验"的开关。
-- AI 依赖 MAF 本地源码：`Directory.Build.props` 的 `MafRepoRoot` 默认指向 `..\..\..\agent-framework\dotnet\`，
-  可用 `-p:MafRepoRoot=<path>` 覆盖；无源码环境用 `-p:UseMafNuGet=true` 切 NuGet 1.25.0；
-  仓库缺失且未切 NuGet 会直接构建失败（不静默降级），细节见 `../docs/ai-maf-integration.md`。
+- AI 依赖 MAF NuGet 发行版（`Microsoft.Agents.AI` 1.25.0，版本统一写在 `Directory.Packages.props`），
+  随 `dotnet restore` 还原，无需本地源码；细节见 `../docs/ai-maf-integration.md`。
 - 交付门槛：改动收尾必须五套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），
   工作流改动另跑 `Modules.Workflow.Tests`。

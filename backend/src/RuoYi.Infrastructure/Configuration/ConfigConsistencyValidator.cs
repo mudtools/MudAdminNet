@@ -87,12 +87,18 @@ public static class ConfigConsistencyValidator
                 "Message:Enabled=true 但 Redis:Configuration 为空：推送将降级为本节点投递，请先完成安装向导或注入缓存连接"));
         }
 
-        // 5) 调度：AdoJobStore 无连接串时，故障会推迟到调度器初始化（启动未完成即崩）
+        // 5) 调度：AdoJobStore 无连接串时，故障会推迟到调度器初始化（启动未完成即崩）；
+        //    Scheduling:ConnectionString 留空时调度与业务同库，回落 FreeSql:ConnectionString。
+        //    开发态未完成安装（两个连接串都为空）允许启动以进入安装向导，此时调度自动回退 RAMJobStore。
         if (configuration.GetValue("Scheduling:UseAdoStore", false)
-            && string.IsNullOrWhiteSpace(configuration["Scheduling:ConnectionString"]))
+            && string.IsNullOrWhiteSpace(configuration["Scheduling:ConnectionString"])
+            && string.IsNullOrWhiteSpace(configuration["FreeSql:ConnectionString"]))
         {
-            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                "Scheduling:UseAdoStore=true 但 Scheduling:ConnectionString 为空（AdoJobStore 需要独立连接串）"));
+            var level = HostEnvironmentNames.IsDevelopmentLike(environmentName)
+                ? ConfigIssueLevel.Warning
+                : ConfigIssueLevel.Error;
+            issues.Add(new ConfigIssue(level,
+                "Scheduling:UseAdoStore=true 但 Scheduling:ConnectionString 与 FreeSql:ConnectionString 均为空（开发态将回退 RAMJobStore；生产必须配置调度/业务连接串）"));
         }
 
         if (configuration.GetValue("Scheduling:Broadcast:Transport", "InProcess") is var transport
@@ -148,6 +154,15 @@ public static class ConfigConsistencyValidator
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
                 "Ai:UseMultiAgent 与 Ai:UseSpecialistRouting 同时为 true：专家路由被静默忽略（多智能体优先）"));
+        }
+
+        // 10.1) AI：已启用但未开启列加密——模型密钥（sys_ai_model.api_key）会以明文落库
+        //       （docs/ai-config-remediation-plan.md §9.3；不阻断，保持"开发环境零依赖"体验）
+        if (configuration.GetValue("Ai:Enabled", false)
+            && !configuration.GetValue("Encryption:Enabled", false))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:Enabled=true 但 Encryption:Enabled=false：AI 模型密钥将以明文写入 sys_ai_model，生产环境必须开启列加密"));
         }
 
         // 11) 种子补种：关闭后菜单/字典变更不落库，容易被误判为"功能没上线"

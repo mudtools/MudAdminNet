@@ -66,7 +66,7 @@ public class SseSessionConcurrencyTests
         // 建连时刻默认严格递增：连接数上限按 CreatedAt 淘汰，随机时刻会让用例时快时慢
         var identity = new SseConnectionIdentity(userId, token, connectionId,
             createdAt ?? DateTimeOffset.UnixEpoch.AddTicks(Interlocked.Increment(ref _sequence)));
-        return SseClient.BeginAsync(context.Response, CancellationToken.None, identity)
+        return SseClient.BeginAsync(context.Response, identity, CancellationToken.None)
             .GetAwaiter().GetResult();
     }
 

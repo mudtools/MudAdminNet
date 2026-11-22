@@ -44,6 +44,9 @@ export function useImagePreview() {
 
   function handleOpenChange(isOpen: boolean) {
     previewVisible.value = isOpen;
+    if (!isOpen) {
+      previewImage.value = '';
+    }
   }
 
   async function handlePreview(file: UploadFile) {
@@ -60,19 +63,11 @@ export function useImagePreview() {
     previewVisible.value = true;
   }
 
-  function handleAfterOpenChange(open: boolean) {
-    if (!open) {
-      previewVisible.value = false;
-      previewImage.value = '';
-    }
-  }
-
   return {
     previewVisible,
     previewImage,
     handleOpenChange,
     handlePreview,
-    handleAfterOpenChange,
   };
 }
 

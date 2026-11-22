@@ -10,7 +10,6 @@ export {
   SvgMaxKeyIcon,
   SvgMessageUrl,
   SvgQQIcon,
-  SvgSnailJobIcon,
   SvgTopiamIcon,
   SvgWechatIcon,
 } from './svg';
@@ -61,10 +60,14 @@ export {
   DesktopOutlined as SunMoon,
   CloseOutlined as X,
 } from '@antdv-next/icons';
-export type { IconifyIcon as IconifyIconStructure } from '@iconify/vue';
+export type { IconifyIcon as IconifyIconStructure } from '@iconify/vue/offline';
+/**
+ * 统一使用 offline 版 Icon：图标全部来自本地 offline-icons.ts 与本地 SVG，
+ * 组件在图标缺失时只渲染空内容，不会向 api.iconify.design 发起请求（内网/离线部署必需）。
+ * 注意：offline 版与在线版各有独立图标存储，addIcon 也必须从同一入口导入。
+ */
 export {
   addCollection,
   addIcon,
   Icon as IconifyIcon,
-  listIcons,
-} from '@iconify/vue';
+} from '@iconify/vue/offline';

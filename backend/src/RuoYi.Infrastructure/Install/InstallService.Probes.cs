@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Dtos.Install;
@@ -72,6 +73,21 @@ public sealed partial class InstallService
     {
         var connectionString = _configuration["FreeSql:ConnectionString"];
         var redisConfiguration = _configuration["Redis:Configuration"];
+        var provider = _configuration["FreeSql:Provider"];
+
+        // 安装向导刚写入 appsettings.Install.json 时，当前进程的 IConfiguration 仍是启动期快照
+        //（启动时文件可能尚不存在，且该配置源不监听文件变更），需回读磁盘后再判定。
+        if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(redisConfiguration))
+        {
+            var fromFile = ReadInstallFileConfiguration();
+            if (fromFile is not null)
+            {
+                connectionString = NullIfWhiteSpace(connectionString) ?? fromFile["FreeSql:ConnectionString"];
+                redisConfiguration = NullIfWhiteSpace(redisConfiguration) ?? fromFile["Redis:Configuration"];
+                provider ??= fromFile["FreeSql:Provider"];
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(redisConfiguration))
         {
             return null;
@@ -80,7 +96,7 @@ public sealed partial class InstallService
         try
         {
             return new ConfiguredConnection(
-                ParseDatabaseConnectionString(connectionString, _configuration["FreeSql:Provider"]),
+                ParseDatabaseConnectionString(connectionString, provider),
                 ParseRedisConfiguration(redisConfiguration));
         }
         catch
@@ -88,6 +104,29 @@ public sealed partial class InstallService
             return null;
         }
     }
+
+    /// <summary>回读安装向导写入的配置文件；文件不存在或非法时返回 null。</summary>
+    private IConfiguration? ReadInstallFileConfiguration()
+    {
+        var path = _options.ConfigFile;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return new ConfigurationBuilder()
+                .AddJsonFile(path, optional: true, reloadOnChange: false)
+                .Build();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? NullIfWhiteSpace(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     /// <summary>
     /// 使用部署配置中的连接执行安装（托管部署，或运维已手工填写连接串的场景），管理员仍由用户填写。
@@ -572,6 +611,59 @@ public sealed partial class InstallService
 
         var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
         return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture);
+    }
+
+    /// <summary>已安装状态校正的"库是否存在"探活上限：网络不可达时不让启动流程与状态接口长时间挂住。</summary>
+    private static readonly TimeSpan DatabaseExistsProbeTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// 探活确认部署配置指向的网络库是否仍然存在（MySQL 实例/数据卷重建后库会被删掉，
+    /// 而部署目录里仍残留 <c>install-state.json</c> 的 installed 标记）。
+    /// 只在**明确**回答"库不存在"时返回 false；连不上、认证失败、超时、方言无法判定（Oracle 的库即用户）
+    /// 一律返回 true，避免数据库短暂不可用时把已安装系统误打回安装向导。
+    /// </summary>
+    private async Task<bool> NetworkDatabaseExistsAsync(DbSpec database, CancellationToken cancellationToken)
+    {
+        var sql = BuildDatabaseExistsSql(database.Provider, database.Database);
+        if (sql is null)
+        {
+            return true;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(DatabaseExistsProbeTimeout);
+        try
+        {
+            // 连接维护库（不带目标库）：MySQL 目标库不存在时也能连上并读 information_schema
+            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), ToDataType(database));
+            var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: timeout.Token);
+            return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture) > 0;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogProbeDatabaseExistsFailed(_logger, ex, database.Provider, database.Host, database.Port);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// 各数据库方言的"库是否存在"查询（库名内联为转义字面量，原因见 <see cref="SqlLiteral"/>）。
+    /// Oracle 的"库"是用户/schema，无法在连接维护库的前提下判定目标库缺失，返回 null（不做判定）。
+    /// </summary>
+    internal static string? BuildDatabaseExistsSql(string provider, string database)
+    {
+        var literal = SqlLiteral(database);
+        return (provider ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "mysql" => $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {literal}",
+            "sqlserver" => $"SELECT CASE WHEN DB_ID({literal}) IS NULL THEN 0 ELSE 1 END",
+            "postgresql" => $"SELECT COUNT(1) FROM pg_database WHERE datname = {literal}",
+            _ => null
+        };
     }
 
     /// <summary>列出目标库现有业务表名。</summary>
@@ -1085,5 +1177,9 @@ public sealed partial class InstallService
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "缓存探测异常：{Host}:{Port} 库={Database}")]
         public static partial void LogProbeRedisFailed(ILogger logger, Exception exception, string host, int port, int database);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "已安装状态校正探活失败（按库仍存在处理）：{Provider} {Host}:{Port}")]
+        public static partial void LogProbeDatabaseExistsFailed(ILogger logger, Exception exception, string provider, string host,
+            int port);
     }
 }

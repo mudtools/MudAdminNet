@@ -132,7 +132,7 @@ public sealed class CaptchaGeneratorTests
         }
     }
 
-    /// <summary>统计深色字形像素的包围盒（白底与浅色干扰不计入，避免掩盖裁切问题）</summary>
+    /// <summary>统计彩色字形像素的包围盒（白底、灰色干扰与底纹不计入，避免掩盖裁切问题）</summary>
     private static (int MinX, int MinY, int MaxX, int MaxY) TextBounds(SKBitmap bitmap)
     {
         var (minX, minY, maxX, maxY) = (bitmap.Width, bitmap.Height, -1, -1);
@@ -141,8 +141,10 @@ public sealed class CaptchaGeneratorTests
             for (var x = 0; x < bitmap.Width; x++)
             {
                 var color = bitmap.GetPixel(x, y);
-                // 字形取 10~100 深色（和 ≤300），白底 765、中灰干扰 ≥330、背景波纹更浅，用 315 作为区分阈值
-                if (color.Red + color.Green + color.Blue >= 315)
+                // 字形取高饱和彩色（通道极差大）；白底、中灰干扰与浅色底纹/划痕均为中性灰，据此区分
+                var maxChannel = Math.Max(color.Red, Math.Max(color.Green, color.Blue));
+                var minChannel = Math.Min(color.Red, Math.Min(color.Green, color.Blue));
+                if (maxChannel - minChannel < 35)
                 {
                     continue;
                 }

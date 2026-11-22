@@ -28,6 +28,21 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
       field: 'flowCode',
     });
   }
+  if (document.formCustom === 'Y') {
+    if (!document.formPath) {
+      issues.push({
+        level: 'error',
+        message: '在线表单必须选择已发布的表单',
+        field: 'formPath',
+      });
+    } else if (!/^\d+$/.test(document.formPath)) {
+      issues.push({
+        level: 'error',
+        message: '在线表单必须选择表单库中的表单，不能填写业务路由',
+        field: 'formPath',
+      });
+    }
+  }
   if (!document.applicant.name.trim()) {
     issues.push({
       level: 'error',
@@ -103,6 +118,22 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         message: `第 ${index + 1} 个审批节点名称不能为空`,
         stepId: step.id,
         field: 'name',
+      });
+    }
+    if (step.formCustom === 'Y' && !/^\d+$/.test(step.formPath ?? '')) {
+      issues.push({
+        level: 'error',
+        message: `节点「${step.name || step.id}」选择在线表单时必须指定表单库中的表单`,
+        stepId: step.id,
+        field: 'formPath',
+      });
+    }
+    if (step.formCustom === 'N' && !step.formPath?.trim()) {
+      issues.push({
+        level: 'warning',
+        message: `节点「${step.name || step.id}」未填写业务表单路径`,
+        stepId: step.id,
+        field: 'formPath',
       });
     }
     if (!(step.permissionFlag ?? []).some(Boolean)) {
@@ -257,7 +288,9 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
   }
 }
 
-function nodeKindOf(step: ApprovalStep): 'approval' | 'automation' | 'cc' | 'recipient' {
+function nodeKindOf(
+  step: ApprovalStep,
+): 'approval' | 'automation' | 'cc' | 'recipient' {
   return step.nodeKind ?? 'approval';
 }
 
@@ -278,10 +311,7 @@ function nodeKindLabel(step: ApprovalStep): string {
   }
 }
 
-function validateAutomation(
-  step: ApprovalStep,
-  issues: FlowIssue[],
-): void {
+function validateAutomation(step: ApprovalStep, issues: FlowIssue[]): void {
   const actions = step.automation ?? [];
   if (actions.length === 0) {
     issues.push({

@@ -334,11 +334,12 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         }).ExecuteAffrows();
 
         // 表单库（published=1 的 1/3 进下拉；2 为草稿用于内容保存用例）
+        const string formRule = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"input\",\"field\":\"reason\",\"title\":\"事由\"},{\"type\":\"inputNumber\",\"field\":\"days\",\"title\":\"天数\"}],\"option\":{}}";
         raw.Insert(new List<FlowForm>
         {
-            new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", Version = "1", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, FormContent = "{\"fields\":[]}", DelFlag = "0" },
-            new() { Id = 2, FormCode = "f_draft", FormName = "草稿表单", Version = "1", IsPublish = 0, FormType = FlowForm.TypeInternal, FormContent = "{\"fields\":[]}", DelFlag = "0" },
-            new() { Id = 3, FormCode = "f_def", FormName = "定义级表单", Version = "1", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, FormContent = "{\"fields\":[]}", DelFlag = "0" }
+            new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", Version = "1", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, FormContent = formRule, DelFlag = "0" },
+            new() { Id = 2, FormCode = "f_draft", FormName = "草稿表单", Version = "1", IsPublish = 0, FormType = FlowForm.TypeInternal, FormContent = formRule, DelFlag = "0" },
+            new() { Id = 3, FormCode = "f_def", FormName = "定义级表单", Version = "1", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, FormContent = formRule, DelFlag = "0" }
         }).ExecuteAffrows();
 
         // 表单流程：定义级表单 3；apply 节点自定义表单 1；approve 节点未设置 → 回落定义级表单 3
@@ -1510,26 +1511,27 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var published = scope.ServiceProvider.GetRequiredService<
-            Mediator.IQueryHandler<GetPublishedFormQuery, IReadOnlyList<FlowFormVo>>>();
-        var content = scope.ServiceProvider.GetRequiredService<
-            Mediator.IQueryHandler<GetFormContentQuery, string?>>();
+            Mediator.IQueryHandler<GetPublishedFlowFormQuery, IReadOnlyList<FlowFormVo>>>();
+        var detail = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetFlowFormQuery, FlowFormVo?>>();
         var save = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<SaveFormContentCommand, object?>>();
 
-        var forms = await published.Handle(new GetPublishedFormQuery(), default);
+        var forms = await published.Handle(new GetPublishedFlowFormQuery(), default);
         Assert.Equal([1L, 3L], forms.Select(form => form.Id));
-        Assert.Equal("{\"fields\":[]}", await content.Handle(new GetFormContentQuery(1), default));
+        Assert.Contains("\"field\":\"reason\"", (await detail.Handle(new GetFlowFormQuery(1), default))!.FormContent);
 
         // 草稿表单可保存内容
+        const string draftRule = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"textarea\",\"field\":\"remark\",\"title\":\"备注\"}],\"option\":{}}";
         await save.Handle(new SaveFormContentCommand(new FlowFormContentBo
         {
-            Id = 2, FormContent = "{\"fields\":[1]}"
+            Id = 2, FormContent = draftRule
         }), default);
-        Assert.Equal("{\"fields\":[1]}", await content.Handle(new GetFormContentQuery(2), default));
+        Assert.Equal(draftRule, (await detail.Handle(new GetFlowFormQuery(2), default))!.FormContent);
 
         // 已发布表单拒绝改内容（源 FORM_ALREADY_PUBLISH 语义）
         var ex = await Assert.ThrowsAsync<DomainException>(() => save.Handle(
-            new SaveFormContentCommand(new FlowFormContentBo { Id = 1, FormContent = "x" }), default).AsTask());
+            new SaveFormContentCommand(new FlowFormContentBo { Id = 1, FormContent = draftRule }), default).AsTask());
         Assert.Contains("已发布", ex.Message);
     }
 
@@ -1559,7 +1561,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 表单办理：formData 写入流程变量，流程流转到 approve
         await handle.Handle(new ExecuteFlowFormCommand(applyTask.Id, WorkflowSkipType.Pass, "提交", null,
-            new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 1 }), default);
+            new FlowExecuteHandleBo { FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 1 } }), default);
 
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
         var approveForm = await load.Handle(new GetTaskFormQuery(approveTask.Id), default);
@@ -1575,6 +1577,26 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(1L, hisForm.Form!.Id);
         var hisData = Assert.IsType<JsonElement>(hisForm.Data);
         Assert.Equal("事假", hisData.GetProperty("reason").GetString());
+
+        // 实例只读：发起人可查看，字段权限取当前节点
+        var instanceForm = scope.ServiceProvider.GetRequiredService<
+            Mediator.IQueryHandler<GetInstanceFormQuery, FlowExecuteVo>>();
+        var instanceView = await instanceForm.Handle(new GetInstanceFormQuery(instanceId), default);
+        Assert.Equal(1L, instanceView.Form!.Id);
+        Assert.NotNull(instanceView.Data);
+
+        // 非参与人拒绝查看
+        _currentUser.LoginUser = User(999999);
+        await Assert.ThrowsAsync<DomainException>(() =>
+            instanceForm.Handle(new GetInstanceFormQuery(instanceId), default).AsTask());
+
+        // 在线表单节点不允许走 completeTask（否则绕过字段权限服务端兜底）
+        _currentUser.LoginUser = User(Initiator);
+        var complete = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<CompleteFlowTaskCommand, bool>>();
+        var guard = await Assert.ThrowsAsync<DomainException>(() => complete.Handle(new CompleteFlowTaskCommand(
+            new FlowCompleteBo { TaskId = approveTask.Id, SkipType = WorkflowSkipType.Pass }), default).AsTask());
+        Assert.Contains("在线表单", guard.Message);
     }
 
     [Fact]

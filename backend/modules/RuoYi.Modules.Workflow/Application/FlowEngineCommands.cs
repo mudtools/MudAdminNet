@@ -2,6 +2,7 @@ using FluentValidation;
 
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Modules.Workflow.Application.Ports;
+using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
 
 namespace RuoYi.Modules.Workflow.Application;
@@ -76,12 +77,51 @@ public sealed class StartFlowCommandHandler(WarmFlowEngine engine, IFlowEngineRe
     }
 }
 
-/// <summary>办理任务 Handler</summary>
-public sealed class CompleteFlowTaskCommandHandler(WarmFlowEngine engine)
-    : ICommandHandler<CompleteFlowTaskCommand, bool>
+/// <summary>
+/// 办理任务 Handler：保留业务表单路径；在线表单节点必须走 <c>execute/handle</c>，
+/// 否则会绕过节点字段权限的服务端兜底（hidden 剥离 / readonly 覆盖）。
+/// </summary>
+public sealed class CompleteFlowTaskCommandHandler(
+    WarmFlowEngine engine,
+    IFlowEngineRepository runtime,
+    IFlowDefinitionRepository definitions) : ICommandHandler<CompleteFlowTaskCommand, bool>
 {
     public async ValueTask<bool> Handle(CompleteFlowTaskCommand command, CancellationToken cancellationToken)
-        => await engine.CompleteAsync(command.Body, cancellationToken);
+    {
+        await EnsureNotOnlineFormNode(command.Body.TaskId, cancellationToken);
+        return await engine.CompleteAsync(command.Body, cancellationToken);
+    }
+
+    private async Task EnsureNotOnlineFormNode(long? taskId, CancellationToken cancellationToken)
+    {
+        if (taskId is not { } id)
+        {
+            return;
+        }
+        var task = await runtime.GetTaskAsync(id, cancellationToken);
+        if (task is null)
+        {
+            return;
+        }
+        var instance = await runtime.GetInstanceAsync(task.InstanceId, cancellationToken);
+        if (instance is null)
+        {
+            return;
+        }
+        var definition = await definitions.GetAsync(instance.DefinitionId, cancellationToken);
+        if (definition is null)
+        {
+            return;
+        }
+        var node = (await definitions.GetNodesAsync(definition.Id, cancellationToken))
+            .FirstOrDefault(item => item.NodeCode == task.NodeCode);
+        var formId = WorkflowFormRules.ResolveFormId(node?.FormCustom, task.FormPath,
+            definition.FormCustom, definition.FormPath);
+        if (formId is not null)
+        {
+            throw new DomainException("在线表单节点必须通过办理接口提交表单数据");
+        }
+    }
 }
 
 /// <summary>终止流程 Handler</summary>
@@ -158,7 +198,7 @@ public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
     }
 
     /// <summary>加签/减签人：多值 userIds</summary>
-    private static IReadOnlyList<string> MultiUsers(FlowTaskOperationBo body)
+    private static List<string> MultiUsers(FlowTaskOperationBo body)
     {
         var users = (body.UserIds ?? [])
             .Select(id => id?.Trim())

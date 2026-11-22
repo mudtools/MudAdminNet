@@ -38,6 +38,11 @@ public sealed partial class JobSchedulerBootstrap(
 
         var configured = options.Value.Jobs;
         var manageOnly = options.Value.ManageOnly;
+        // 调度模式是运维判断"管理面是否可信"的前提（docs v2.0 §D2）：启动首行明确打印
+        Log.LogInformation0(logger, options.Value.UseAdoStore ? "AdoJobStore" : "RAMJobStore",
+            manageOnly ? "管理端（不建触发器）" : "执行端",
+            options.Value.InstanceRegistry,
+            options.Value.UseAdoStore ? string.Empty : "（RAM 模式下管理端与执行端不共享 JobStore，调度中心将降级为只读）");
         // 时区唯一来源：Display:TimeZone（与 Excel 导出同源，避免两处各配一份导致解释偏移）
         var cronZone = displayOptions.Value.Resolve();
 
@@ -93,12 +98,18 @@ public sealed partial class JobSchedulerBootstrap(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
+    /// <summary>
+    /// 任务身份 = 执行器名（docs v2.0 §D1）：管理端按执行器名触发/暂停/查日志，
+    /// 配置里的 <see cref="JobScheduleOptions.Name"/> 只作为显示别名写入 displayName，
+    /// 避免出现"注册用配置名、触发用执行器名"导致的手动触发失效。
+    /// </summary>
     private static IJobDetail CreateJobDetail(JobExecutorDescriptor descriptor, JobScheduleOptions job)
         => JobBuilder.Create().OfType(descriptor.JobType)
-            .WithIdentity(job.Name, job.Group)
+            .WithIdentity(descriptor.Name, job.Group)
             .WithDescription(descriptor.Description ?? job.Name)
             .StoreDurably()
             .UsingJobData("executorName", descriptor.Name)
+            .UsingJobData("displayName", job.Name)
             .UsingJobData("jobParams", job.Params ?? string.Empty)
             .UsingJobData("maxRetryTimes", descriptor.MaxRetryTimes.ToString(CultureInfo.InvariantCulture))
             .UsingJobData("retryInterval", descriptor.RetryInterval.ToString(CultureInfo.InvariantCulture))
@@ -138,6 +149,10 @@ public sealed partial class JobSchedulerBootstrap(
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "调度模式：{Store}｜{Role}｜实例注册表 {Registry}{Hint}")]
+        public static partial void LogInformation0(ILogger logger, string store, string role, string registry, string hint);
+
         [LoggerMessage(Level = LogLevel.Warning, Message = "配置的任务 {Name} 指向不存在的执行器 {Type}，已跳过")]
         public static partial void LogWarning1(ILogger logger, string name, string type);
 

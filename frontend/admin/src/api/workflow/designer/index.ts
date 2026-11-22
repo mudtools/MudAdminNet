@@ -3,10 +3,9 @@ import type { ID } from '@/api/common';
 import type {
   DefJson,
   DictVo,
+  ExecuteHandleBody,
   ExecuteHandleQuery,
   FlowExecuteVo,
-  FlowFormContentBo,
-  FlowFormVo,
   HandlerFeedBackVo,
   HandlerQueryBo,
   HandlerSelectVo,
@@ -99,39 +98,9 @@ export function listenerList() {
 }
 
 /**
- * 已发布的流程表单列表
- *
- * 在线表单专用（见 docs/workflow-bugfix-and-enhancement-plan.md §9）；当前无调用点属预期，
- * 不是死代码 —— 表单库管理页与流程设计器表单下拉都会复用它。
- */
-export function publishedForm() {
-  return alovaInstance.get<FlowFormVo[]>('/warm-flow/published-form');
-}
-
-/**
- * 查询表单内容
- *
- * 在线表单专用（§9）；当前无调用点属预期。
- * @param id 表单主键
- */
-export function formContent(id: ID) {
-  return alovaInstance.get<null | string>(`/warm-flow/form-content/${id}`);
-}
-
-/**
- * 保存表单内容
- *
- * 在线表单专用（§9）；当前无调用点属预期。
- * @param data id + formContent
- */
-export function saveFormContent(data: FlowFormContentBo) {
-  return alovaInstance.postWithMsg<void>('/warm-flow/form-content', data);
-}
-
-/**
  * 办理页加载表单与数据
  *
- * 在线表单专用（§9）；当前无调用点属预期。
+ * 在线表单专用：节点 formCustom=Y 时由审批面板调用；业务表单走 flowInfo。
  * @param taskId 任务 id
  */
 export function executeLoad(taskId: ID) {
@@ -140,8 +109,6 @@ export function executeLoad(taskId: ID) {
 
 /**
  * 历史办理页加载表单与数据
- *
- * 在线表单专用（§9）；当前无调用点属预期。
  * @param hisTaskId 历史任务 id
  */
 export function executeHisLoad(hisTaskId: ID) {
@@ -151,20 +118,26 @@ export function executeHisLoad(hisTaskId: ID) {
 }
 
 /**
- * 办理执行（query 传任务与跳转参数，body 传表单数据）
+ * 实例只读表单与数据（我发起的/实例详情；后端校验参与人归属）
+ * @param instanceId 流程实例 id
+ */
+export function executeInstance(instanceId: ID) {
+  return alovaInstance.get<FlowExecuteVo>(
+    `/warm-flow/execute/instance/${instanceId}`,
+  );
+}
+
+/**
+ * 办理执行（query 传任务与跳转参数，body 传表单数据与办理扩展）
  *
- * 在线表单专用（§9）；当前无调用点属预期。
  * 注意：在线表单必须走本端点（数据落 variables.formData），业务表单走 completeTask。
  * @param query taskId/skipType/message/nodeCode
- * @param formData 表单数据
+ * @param body 表单数据 + 附件/抄送/下一步办理人
  */
-export function executeHandle(
-  query: ExecuteHandleQuery,
-  formData?: Record<string, any>,
-) {
+export function executeHandle(query: ExecuteHandleQuery, body?: ExecuteHandleBody) {
   return alovaInstance.postWithMsg<void>(
     '/warm-flow/execute/handle',
-    formData ?? {},
+    body ?? {},
     { params: query },
   );
 }

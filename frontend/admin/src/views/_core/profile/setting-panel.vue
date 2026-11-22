@@ -32,7 +32,7 @@ const settingList = [
 
 <template>
   <Tabs
-    class="bg-card rounded-[var(--ant-border-radius)] lg:flex-1"
+    class="bg-card w-full rounded-[var(--ant-border-radius)] lg:h-full lg:flex-1"
     :classes="{ header: 'px-4' }"
   >
     <TabPane v-for="item in settingList" :key="item.key" :tab="item.name">
@@ -40,3 +40,25 @@ const settingList = [
     </TabPane>
   </Tabs>
 </template>
+
+<style lang="scss" scoped>
+:deep(.ant-tabs) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+:deep(.ant-tabs-content-holder) {
+  flex: 1;
+  min-height: 0;
+}
+
+:deep(.ant-tabs-content),
+:deep(.ant-tabs-tabpane) {
+  height: 100%;
+}
+
+:deep(.ant-tabs-tabpane) {
+  overflow-y: auto;
+}
+</style>

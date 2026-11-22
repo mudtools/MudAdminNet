@@ -1,6 +1,6 @@
 import { useAppConfig } from '@/hooks';
 import { useAccessStore } from '@/stores';
-import { useWebSocket } from '@vueuse/core';
+import { useIntervalFn, useWebSocket } from '@vueuse/core';
 
 // 说明：SSE 通道已迁至 `@/utils/sse`（fetch 流式读取 + Authorization 头 + 控制帧分派），
 // 本文件只保留源端遗留的 WebSocket 备选实现（默认关闭，未启用时直接返回）。
@@ -50,8 +50,8 @@ export function useWebSocketMessage() {
     },
     heartbeat: {
       message: JSON.stringify({ type: 'ping' }),
-      // 发送心跳的间隔
-      interval: 10_000,
+      // 发送心跳的间隔（vueuse 15 起用 scheduler 取代 interval）
+      scheduler: (cb) => useIntervalFn(cb, 10_000),
       // 接收到心跳response的超时时间
       pongTimeout: 2000,
     },

@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import type { FieldPermissionRow } from '../model/types';
 
-import { Button, Input, Select } from 'antdv-next';
+import { Button, Select } from 'antdv-next';
 
 defineOptions({ name: 'FieldPermissionEditor' });
 
 const props = withDefaults(
   defineProps<{
     disabled?: boolean;
+    /** 在线表单字段选项（来自 /workflow/form/{id}/fields） */
+    fields?: { label: string; value: string }[];
     /** 字段权限行 */
     modelValue: FieldPermissionRow[];
   }>(),
-  { disabled: false },
+  { disabled: false, fields: () => [] },
 );
 
 const emit = defineEmits<{
@@ -25,7 +27,10 @@ const modes = [
 ];
 
 function addRow() {
-  emit('update:modelValue', [...props.modelValue, { field: '', mode: 'readonly' }]);
+  emit('update:modelValue', [
+    ...props.modelValue,
+    { field: '', mode: 'readonly' },
+  ]);
 }
 
 function removeRow(index: number) {
@@ -38,7 +43,9 @@ function removeRow(index: number) {
 function updateRow(index: number, patch: Partial<FieldPermissionRow>) {
   emit(
     'update:modelValue',
-    props.modelValue.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    props.modelValue.map((row, i) =>
+      i === index ? { ...row, ...patch } : row,
+    ),
   );
 }
 </script>
@@ -47,7 +54,7 @@ function updateRow(index: number, patch: Partial<FieldPermissionRow>) {
   <div class="flex flex-col gap-2">
     <div class="flex items-center justify-between">
       <span class="text-muted-foreground text-xs">
-        字段级表单权限（键名需与表单数据字段一致）
+        字段级表单权限（键名需与表单数据字段一致，选择在线表单后可直接下拉选字段）
       </span>
       <Button v-if="!disabled" size="small" type="link" @click="addRow">
         添加字段
@@ -61,13 +68,17 @@ function updateRow(index: number, patch: Partial<FieldPermissionRow>) {
       :key="index"
       class="flex items-center gap-2"
     >
-      <Input
-        :value="row.field"
+      <Select
+        :value="row.field || undefined"
         size="small"
+        show-search
+        allow-clear
+        class="flex-1"
         placeholder="字段键，如 amount"
         :disabled="disabled"
+        :options="fields"
         @update:value="
-          (value?: string | number) => updateRow(index, { field: String(value ?? '') })
+          (value: any) => updateRow(index, { field: String(value ?? '') })
         "
       />
       <Select

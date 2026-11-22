@@ -1,0 +1,124 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using RuoYi.Api.Contracts.Caching;
+using RuoYi.Api.Contracts.Push;
+using RuoYi.Api.Push;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Options;
+
+namespace RuoYi.IntegrationTests;
+
+/// <summary>
+/// 登录欢迎消息投递组件（docs/login-welcome-push-plan.md §7.4 / ADR-1）：
+/// 票据一次性消费、文案按时区换算、失败静默（推送是旁路能力，绝不阻断长连接）。
+/// 组件位于宿主程序集 <c>RuoYi.Api</c>（SSE 只存在于宿主），故用例放在本程序集；全程离线、不连 Redis。
+/// </summary>
+public class LoginWelcomeNotifierTests
+{
+    /// <summary>固定时刻：UTC 15:00 = 东八区 23:00（用于验证时区换算而非服务器本地时区）</summary>
+    private static readonly DateTimeOffset FixedUtc = new(2026, 1, 2, 15, 0, 0, TimeSpan.Zero);
+
+    private static TimeProvider Clock()
+    {
+        var clock = Substitute.For<TimeProvider>();
+        clock.GetUtcNow().Returns(FixedUtc);
+        return clock;
+    }
+
+    /// <summary>有状态票据：首次 <c>TakeAsync</c> 返回票据并清空（GETDEL 语义），再次调用未命中。</summary>
+    private static ICacheStore TicketCache(string? ticket)
+    {
+        var cache = Substitute.For<ICacheStore>();
+        var remaining = ticket;
+        cache.TakeAsync<string>(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                var value = remaining;
+                remaining = null;
+                return Task.FromResult(value);
+            });
+        return cache;
+    }
+
+    private static (LoginWelcomeNotifier Notifier, IPushSessionManager Push) Build(ICacheStore cache)
+    {
+        var push = Substitute.For<IPushSessionManager>();
+        var notifier = new LoginWelcomeNotifier(cache, push,
+            Options.Create(new DisplayOptions { TimeZone = "Asia/Shanghai" }), Clock(),
+            NullLogger<LoginWelcomeNotifier>.Instance);
+        return (notifier, push);
+    }
+
+    private static bool IsWelcomeTo(PushDto dto, long userId)
+        => dto.UserIds is { Count: 1 } && dto.UserIds[0] == userId
+           && dto.Payload.Type == PushType.Message
+           && dto.Payload.Source == PushSource.Backend
+           && dto.Payload.MessageId is null;
+
+    [Fact]
+    public async Task 有票时应投递一条本人欢迎消息()
+    {
+        var cache = TicketCache("1");
+        var (notifier, push) = Build(cache);
+
+        await notifier.TryDeliverAsync(1);
+
+        await push.Received(1).PublishMessageAsync(
+            Arg.Is<PushDto>(dto => IsWelcomeTo(dto, 1)
+                                   && dto.Payload.Message == "晚上好，欢迎登录 RuoYi.Net 后台管理系统"),
+            Arg.Any<CancellationToken>());
+        await cache.Received(1).TakeAsync<string>(CacheConstants.WelcomeTicketKey + "1",
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 无票时不得投递()
+    {
+        var (notifier, push) = Build(TicketCache(null));
+
+        await notifier.TryDeliverAsync(1);
+
+        await push.DidNotReceive().PublishMessageAsync(Arg.Any<PushDto>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 同票连续两次只投递一次()
+    {
+        var (notifier, push) = Build(TicketCache("1"));
+
+        await notifier.TryDeliverAsync(1);
+        await notifier.TryDeliverAsync(1);
+
+        await push.Received(1).PublishMessageAsync(Arg.Any<PushDto>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 缓存异常不得抛出()
+    {
+        var cache = Substitute.For<ICacheStore>();
+        cache.TakeAsync<string>(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<Task<string?>>(_ => throw new InvalidOperationException("缓存不可用"));
+        var (notifier, push) = Build(cache);
+
+        await notifier.TryDeliverAsync(1);
+
+        await push.DidNotReceive().PublishMessageAsync(Arg.Any<PushDto>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 文案只含时段问候与品牌名()
+    {
+        var (notifier, push) = Build(TicketCache("1"));
+
+        await notifier.TryDeliverAsync(1);
+
+        // 不拼接用户名/昵称/IP（源端文案同样只有时段 + 系统名），避免昵称等个人信息进入推送帧
+        await push.Received(1).PublishMessageAsync(
+            Arg.Is<PushDto>(dto => dto.Payload.Message!.StartsWith("晚上好，欢迎登录 ", StringComparison.Ordinal)
+                                   && dto.Payload.Message.EndsWith("RuoYi.Net 后台管理系统", StringComparison.Ordinal)),
+            Arg.Any<CancellationToken>());
+    }
+}

@@ -1,0 +1,61 @@
+/** AI 模型（与后端 SysAiModelVo 对齐；密钥只回掩码，永不下发明文） */
+export interface AiModel {
+  id: number | string;
+  modelKey: string;
+  displayName: string;
+  provider?: string;
+  baseUrl: string;
+  /** 仅提交用：留空表示保持原值 */
+  apiKey?: string;
+  /** 掩码（如 sk-****abcd） */
+  apiKeyMasked?: string;
+  hasApiKey?: boolean;
+  modelName: string;
+  timeoutSeconds?: number;
+  maxContextMessages?: number;
+  systemPrompt?: string;
+  /** Y/N */
+  supportsTools?: string;
+  /** 0 启用 1 停用 */
+  status?: string;
+  /** Y/N */
+  isDefault?: string;
+  /** 降级模型标识（主模型首字节前失败时单层降级到该模型；空 = 不降级） */
+  fallbackModelKey?: null | string;
+  /** 每用户每日调用上限（0 = 不限） */
+  dailyQuota?: number;
+  remark?: string;
+  createTime?: string;
+  updateTime?: string;
+}
+
+/** 连通性测试结果（仅管理员可见） */
+export interface AiModelTestResult {
+  success: boolean;
+  latencyMs: number;
+  message?: string;
+}
+
+/** 单模型用量（运营看板一行） */
+export interface AiUsageItem {
+  modelKey: string;
+  modelName?: null | string;
+  calls: number;
+  failures: number;
+  inputTokens: number;
+  outputTokens: number;
+  avgDurationMs: number;
+}
+
+/** 用量总览（GET /ai/usage/overview；successRate 为 0~1 的比例） */
+export interface AiUsageOverview {
+  days: number;
+  totalCalls: number;
+  failures: number;
+  successRate: number;
+  degradedCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  avgDurationMs: number;
+  items: AiUsageItem[];
+}

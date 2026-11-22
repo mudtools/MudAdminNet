@@ -15,6 +15,9 @@ public static class CacheConstants
     /// <summary>密码错误锁定 redis key（达到最大错误次数后写入，TTL = 锁定时长）</summary>
     public const string PwdErrLockKey = "pwd_err_lock:";
 
+    /// <summary>登录欢迎票据（key = login:welcome:{userId}；登录写入、SSE 建连 GETDEL 消费，一次性）</summary>
+    public const string WelcomeTicketKey = "login:welcome:";
+
     /// <summary>防重提交 redis key</summary>
     public const string RepeatSubmitKey = "repeat_submit:";
 
@@ -41,6 +44,9 @@ public static class CacheConstants
 
     /// <summary>部门子树缓存全局版本号（部门写命令成功后递增，版本变更即整体失效）</summary>
     public const string DeptScopeVersionKey = "datascope:dept:ver";
+
+    /// <summary>AI 会话快照缓存键前缀（key = ai:session:{userId}:{sessionId}，按用户分区防跨用户读写）</summary>
+    public const string AiSessionKeyPrefix = "ai:session:";
 
     /// <summary>字段翻译缓存键前缀（key = trans:{typeKey}:{id}，正/负缓存均由 TTL 过期）</summary>
     public const string TranslationKeyPrefix = "trans:";

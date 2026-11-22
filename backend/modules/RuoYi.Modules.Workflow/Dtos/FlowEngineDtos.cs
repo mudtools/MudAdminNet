@@ -59,6 +59,31 @@ public class FlowCompleteBo
     public string? Notice { get; set; }
 }
 
+/// <summary>
+/// 在线表单办理入参（源 FlowDto 的表单数据 + 办理扩展）：
+/// 查询参数承载 taskId/skipType/message/nodeCode，请求体承载 formData 与办理扩展。
+/// </summary>
+public class FlowExecuteHandleBo
+{
+    /// <summary>表单数据（写入流程变量 formData）</summary>
+    public Dictionary<string, object?>? FormData { get; set; }
+
+    /// <summary>附件 id</summary>
+    public string? FileId { get; set; }
+
+    /// <summary>抄送人</summary>
+    public List<FlowCopyUserBo>? FlowCopyList { get; set; }
+
+    /// <summary>下一步办理人（key=节点编码，value=用户 id 逗号串）</summary>
+    public Dictionary<string, string>? AssigneeMap { get; set; }
+
+    /// <summary>通知方式</summary>
+    public List<string>? MessageType { get; set; }
+
+    /// <summary>通知内容</summary>
+    public string? Notice { get; set; }
+}
+
 /// <summary>终止任务入参（对应源 terminationTask）</summary>
 public class FlowTerminateBo
 {

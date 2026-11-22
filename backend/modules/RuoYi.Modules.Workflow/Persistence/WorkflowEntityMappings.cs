@@ -64,6 +64,9 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(14);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
+
+            a.Index("idx_flow_form_code", "form_code");
+            a.Index("idx_flow_form_publish", "is_publish");
         });
 
         // 流程定义：本切片只承载"分类占用校验"，读写端点在定义切片落地

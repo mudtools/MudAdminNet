@@ -1,47 +1,65 @@
+using Mediator;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+
 using RuoYi.Api.Contracts.Dtos.Monitor;
+using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Api.Filters;
+using RuoYi.Application.Monitor;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Api.Controllers.Monitor;
 
 /// <summary>
-/// Quartz 调度管理控制器（docs §5.7 新增端点，源端无对应 Controller，不破坏既有签名）：
-/// 提供执行器枚举 / 手动触发 / 暂停 / 恢复，供运维与测试使用。
+/// 调度中心控制器（docs v2.0 §5.3.1）：
+/// 提供执行器运行态枚举 / 手动触发 / 分组与单任务暂停恢复 / 概览 / 实例。
 /// 管理端宿主（Scheduling:ManageOnly）只操作共享 JobStore（生产 AdoJobStore 集群）中的任务，
 /// 不创建触发器；实际调度执行由 JobWorker 承担。
-/// 权限点：monitor:job:list / monitor:job:trigger / monitor:job:pause / monitor:job:resume（新增）。
+/// 内存 JobStore 下（Manageable=false）写操作一律拒绝并返回明确原因，避免"暂停成功但任务照跑"。
+/// 权限点：monitor:job:list / trigger / pause / resume。
 /// </summary>
 [ApiController]
 [Route("monitor/job")]
 [Authorize]
-public sealed class JobController(IJobScheduler jobScheduler, IJobExecutorRegistry registry) : ControllerBase
+public sealed class JobController(
+    IJobScheduler jobScheduler,
+    IJobExecutorRegistry registry,
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IExcelExportNaming exportNaming) : ControllerBase
 {
-    /// <summary>已注册执行器/任务列表（GET /monitor/job/list）</summary>
+    /// <summary>调度任务列表（GET /monitor/job/list）：执行器元数据 + 触发器运行态</summary>
     [HttpGet("list")]
     [RequirePermission("monitor:job:list")]
     public async Task<R<List<JobInfoVo>>> List(CancellationToken ct)
-    {
-        var registered = await jobScheduler.GetRegisteredJobsAsync(ct);
-        var byName = registered
-            .GroupBy(k => k.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().Group, StringComparer.OrdinalIgnoreCase);
+        => R.Ok(await BuildJobInfosAsync(ct));
 
-        var items = registry.All.Values
-            .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(d => new JobInfoVo(
-                d.Name,
-                byName.GetValueOrDefault(d.Name, d.Group),
-                d.Name,
-                d.Description,
-                d.MaxRetryTimes,
-                d.RetryInterval,
-                Scheduled: byName.ContainsKey(d.Name)))
-            .ToList();
-        return R.Ok(items);
+    /// <summary>导出调度任务（POST /monitor/job/export；只读，复用 list 权限）</summary>
+    [HttpPost("export")]
+    [RequirePermission("monitor:job:list")]
+    public async Task<FileContentResult> Export(CancellationToken ct)
+    {
+        var jobs = await BuildJobInfosAsync(ct);
+        var rows = jobs.Select(JobInfoExportVo.From).ToList();
+
+        var content = await excelExporter.ExportAsync(rows, "调度任务", ct);
+        var file = new ExcelFile(content, exportNaming.Timestamped("调度任务"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
+
+    /// <summary>调度概览（GET /monitor/job/overview?hours=1|24|168）</summary>
+    [HttpGet("overview")]
+    [RequirePermission("monitor:job:list")]
+    public async Task<R<JobOverviewVo>> Overview([FromQuery] int hours = 24, CancellationToken ct = default)
+        => R.Ok(await mediator.Send(new GetJobOverviewQuery(hours), ct));
+
+    /// <summary>在线实例列表（GET /monitor/job/instances）</summary>
+    [HttpGet("instances")]
+    [RequirePermission("monitor:job:list")]
+    public async Task<R<IReadOnlyList<JobInstanceVo>>> Instances(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetJobInstanceQuery(), ct));
 
     /// <summary>触发某个执行器（POST /monitor/job/trigger，body: { name, jobParams }）</summary>
     [HttpPost("trigger")]
@@ -51,6 +69,11 @@ public sealed class JobController(IJobScheduler jobScheduler, IJobExecutorRegist
         if (string.IsNullOrWhiteSpace(request.Name))
         {
             return R.Fail("执行器名（name）不能为空");
+        }
+
+        if (!jobScheduler.Manageable)
+        {
+            return R.Fail(NotManageableMessage);
         }
 
         try
@@ -69,6 +92,11 @@ public sealed class JobController(IJobScheduler jobScheduler, IJobExecutorRegist
     [RequirePermission("monitor:job:pause")]
     public async Task<R<object?>> Pause([FromBody] JobGroupRequest request, CancellationToken ct)
     {
+        if (!jobScheduler.Manageable)
+        {
+            return R.Fail(NotManageableMessage);
+        }
+
         await jobScheduler.PauseAsync(request.Group, ct);
         return R.Ok();
     }
@@ -78,7 +106,85 @@ public sealed class JobController(IJobScheduler jobScheduler, IJobExecutorRegist
     [RequirePermission("monitor:job:resume")]
     public async Task<R<object?>> Resume([FromBody] JobGroupRequest request, CancellationToken ct)
     {
+        if (!jobScheduler.Manageable)
+        {
+            return R.Fail(NotManageableMessage);
+        }
+
         await jobScheduler.ResumeAsync(request.Group, ct);
         return R.Ok();
     }
+
+    /// <summary>暂停单个任务（POST /monitor/job/{name}/pause?group=ruoyi）</summary>
+    [HttpPost("{name}/pause")]
+    [RequirePermission("monitor:job:pause")]
+    public async Task<R<object?>> PauseJob([FromRoute] string name, [FromQuery] string group = "ruoyi",
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return R.Fail("任务名（name）不能为空");
+        }
+
+        if (!jobScheduler.Manageable)
+        {
+            return R.Fail(NotManageableMessage);
+        }
+
+        await jobScheduler.PauseJobAsync(name, group, ct);
+        return R.Ok();
+    }
+
+    /// <summary>恢复单个任务（POST /monitor/job/{name}/resume?group=ruoyi）</summary>
+    [HttpPost("{name}/resume")]
+    [RequirePermission("monitor:job:resume")]
+    public async Task<R<object?>> ResumeJob([FromRoute] string name, [FromQuery] string group = "ruoyi",
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return R.Fail("任务名（name）不能为空");
+        }
+
+        if (!jobScheduler.Manageable)
+        {
+            return R.Fail(NotManageableMessage);
+        }
+
+        await jobScheduler.ResumeJobAsync(name, group, ct);
+        return R.Ok();
+    }
+
+    private async Task<List<JobInfoVo>> BuildJobInfosAsync(CancellationToken ct)
+    {
+        var manageable = jobScheduler.Manageable;
+        var jobs = await jobScheduler.GetJobsAsync(ct);
+
+        return jobs
+            .Select(job =>
+            {
+                var descriptor = registry.Resolve(job.ExecutorName);
+                return new JobInfoVo(
+                    job.Name,
+                    job.Group,
+                    job.ExecutorName,
+                    descriptor?.Description ?? job.Description,
+                    descriptor?.MaxRetryTimes ?? 3,
+                    descriptor?.RetryInterval ?? 5,
+                    job.Scheduled,
+                    job.TriggerType,
+                    job.Cron,
+                    job.IntervalSeconds,
+                    job.NextFireTimeUtc,
+                    job.Paused,
+                    manageable);
+            })
+            .OrderBy(job => job.Group, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(job => job.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>内存 JobStore 下的统一拒绝文案（前端据此提示"仅观察"）</summary>
+    private const string NotManageableMessage =
+        "当前为内存调度模式（Scheduling:UseAdoStore=false）：管理端与执行端不是同一个 JobStore，写操作不会生效";
 }
