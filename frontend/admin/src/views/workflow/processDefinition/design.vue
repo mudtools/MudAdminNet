@@ -242,9 +242,9 @@ onMounted(loadDefinition);
                   placeholder="如 /workflow/leave"
                 />
                 <span class="text-muted-foreground text-xs">
-                  表单库为空或在线表单未启用（S4），请直接填写业务页面路由路径；
-                  前端需在 views/workflow/register.ts 的 flowComponentsMap
-                  中登记同名 key。
+                  表单库暂无已发布表单；可先到「工作流 → 表单库」创建并发布在线表单，
+                  或直接填写业务页面路由路径；前端需在 views/workflow/register.ts 的
+                  flowComponentsMap 中登记同名 key。
                 </span>
               </div>
             </div>

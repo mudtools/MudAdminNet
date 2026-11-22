@@ -327,9 +327,6 @@ function formatTime(value: Date): string {
       >
         {{ tab.label }}
       </button>
-      <span class="text-muted-foreground ml-2 text-[11px]">
-        表单设计未启用
-      </span>
     </div>
   </header>
 </template>

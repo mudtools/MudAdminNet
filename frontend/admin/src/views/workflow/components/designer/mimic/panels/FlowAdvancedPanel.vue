@@ -4,6 +4,7 @@ import type { ListenerVo, TreeVo } from '@/api/workflow/designer/model';
 import type { ListenerRow } from '../../property/property-format';
 
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
 import { listenerList } from '@/api/workflow/designer';
 import { downloadByData } from '@/utils/file/download';
@@ -21,13 +22,38 @@ import { serializeDocument } from '../model/serialize';
 
 defineOptions({ name: 'FlowAdvancedPanel' });
 
-withDefaults(defineProps<{ categoryList?: TreeVo[] }>(), {
-  categoryList: () => [],
-});
+const props = withDefaults(
+  defineProps<{ categoryList?: TreeVo[]; formPathList?: TreeVo[] }>(),
+  {
+    categoryList: () => [],
+    formPathList: () => [],
+  },
+);
 
 const editor = useFlowEditor();
+const router = useRouter();
 const document = editor.document;
 const listeners = ref<ListenerVo[]>([]);
+
+const isOnlineForm = computed(() => document.value.formCustom === 'Y');
+const boundFormName = computed(() => {
+  const id = document.value.formPath;
+  if (!id) return '';
+  return props.formPathList.find((item) => item.id === id)?.name || id;
+});
+
+function openFormLibrary() {
+  router.push('/workflow/form');
+}
+
+function openFormDesigner() {
+  const id = document.value.formPath;
+  if (!id) return;
+  router.push({
+    path: '/workflow/formDesign/index',
+    query: { id, readonly: editor.disabled ? '1' : '0' },
+  });
+}
 
 const rows = ref<ListenerRow[]>(
   parseListenerRows(document.value.listenerType, document.value.listenerPath),
@@ -100,10 +126,36 @@ function downloadJson() {
       </div>
     </section>
 
-    <section class="flex flex-col gap-1">
-      <span class="text-xs font-medium">表单设计</span>
+    <section class="flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium">表单设计</span>
+        <Tag :color="isOnlineForm ? 'green' : 'default'">
+          {{ isOnlineForm ? '在线表单' : '业务表单' }}
+        </Tag>
+      </div>
       <div class="text-muted-foreground text-xs">
-        在线表单设计未启用（S4）；当前使用业务表单路径，表单字段级权限暂不可配置。
+        <template v-if="isOnlineForm">
+          当前绑定在线表单：{{
+            boundFormName || '未选择，请到「基础设置」选择'
+          }}
+        </template>
+        <template v-else>
+          当前业务表单路径：{{ document.formPath || '未填写' }}
+        </template>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          v-if="isOnlineForm"
+          size="small"
+          :disabled="!document.formPath"
+          @click="openFormDesigner"
+        >
+          打开表单设计器
+        </Button>
+        <Button size="small" @click="openFormLibrary">前往表单库</Button>
+      </div>
+      <div class="text-muted-foreground text-[11px]">
+        表单类型在「基础设置」切换；节点级字段权限在对应节点属性中配置。
       </div>
     </section>
 
