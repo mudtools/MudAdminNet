@@ -572,7 +572,8 @@ public sealed partial class InstallService : IInstallService
         var state = await _store.ReadAsync(cancellationToken);
         if (state is not null)
         {
-            if (state.Status == InstallStatuses.Installed && IsInstalledConfigurationMissing())
+            if (state.Status == InstallStatuses.Installed
+                && await IsInstalledConfigurationMissingAsync(cancellationToken))
             {
                 ResetToNotInstalled(state);
                 await _store.WriteAsync(state, cancellationToken);
@@ -604,10 +605,12 @@ public sealed partial class InstallService : IInstallService
     }
 
     /// <summary>
-    /// 已安装标记是否已失去部署配置支撑：缺少连接配置，或 SQLite 指向的库文件已不存在。
-    /// 只做确定性检查，不对网络数据库发起探活，避免数据库短暂不可用时误重置安装状态。
+    /// 已安装标记是否已失去部署配置支撑：缺少连接配置、SQLite 指向的库文件已不存在，
+    /// 或配置指向的网络库已被删除（实例/数据卷重建后残留 install-state.json 的场景）。
+    /// 网络库只在探活**明确**回答"库不存在"时才判定缺失；连不上、认证失败、超时、方言不支持
+    /// 一律按"库仍在"处理，避免数据库短暂不可用时误把已安装系统打回安装向导。
     /// </summary>
-    private bool IsInstalledConfigurationMissing()
+    private async Task<bool> IsInstalledConfigurationMissingAsync(CancellationToken cancellationToken)
     {
         var configured = ReadConfiguredConnection();
         if (configured is null)
@@ -615,7 +618,13 @@ public sealed partial class InstallService : IInstallService
             return true;
         }
 
-        return configured.Database.IsSqlite && !File.Exists(configured.Database.Database);
+        var spec = configured.Database;
+        if (spec.IsSqlite)
+        {
+            return !File.Exists(spec.Database);
+        }
+
+        return !await NetworkDatabaseExistsAsync(spec, cancellationToken);
     }
 
     private static void ResetToNotInstalled(InstallState state)
@@ -872,7 +881,7 @@ public sealed partial class InstallService : IInstallService
         [LoggerMessage(Level = LogLevel.Warning, Message = "安装失败：{Message}")]
         public static partial void LogWarning1(ILogger logger, Exception exception, object? message);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "检测到已安装标记但部署连接配置缺失，已重新开放安装入口。安装令牌：{Token}")]
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检测到已安装标记但部署数据库不可用（连接配置缺失或库已不存在），已重新开放安装入口。安装令牌：{Token}")]
         public static partial void LogWarning10(ILogger logger, string token);
 
 }

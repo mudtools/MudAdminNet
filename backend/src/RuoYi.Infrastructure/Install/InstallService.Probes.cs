@@ -613,6 +613,59 @@ public sealed partial class InstallService
         return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture);
     }
 
+    /// <summary>已安装状态校正的"库是否存在"探活上限：网络不可达时不让启动流程与状态接口长时间挂住。</summary>
+    private static readonly TimeSpan DatabaseExistsProbeTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// 探活确认部署配置指向的网络库是否仍然存在（MySQL 实例/数据卷重建后库会被删掉，
+    /// 而部署目录里仍残留 <c>install-state.json</c> 的 installed 标记）。
+    /// 只在**明确**回答"库不存在"时返回 false；连不上、认证失败、超时、方言无法判定（Oracle 的库即用户）
+    /// 一律返回 true，避免数据库短暂不可用时把已安装系统误打回安装向导。
+    /// </summary>
+    private async Task<bool> NetworkDatabaseExistsAsync(DbSpec database, CancellationToken cancellationToken)
+    {
+        var sql = BuildDatabaseExistsSql(database.Provider, database.Database);
+        if (sql is null)
+        {
+            return true;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(DatabaseExistsProbeTimeout);
+        try
+        {
+            // 连接维护库（不带目标库）：MySQL 目标库不存在时也能连上并读 information_schema
+            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), ToDataType(database));
+            var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: timeout.Token);
+            return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture) > 0;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogProbeDatabaseExistsFailed(_logger, ex, database.Provider, database.Host, database.Port);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// 各数据库方言的"库是否存在"查询（库名内联为转义字面量，原因见 <see cref="SqlLiteral"/>）。
+    /// Oracle 的"库"是用户/schema，无法在连接维护库的前提下判定目标库缺失，返回 null（不做判定）。
+    /// </summary>
+    internal static string? BuildDatabaseExistsSql(string provider, string database)
+    {
+        var literal = SqlLiteral(database);
+        return (provider ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "mysql" => $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {literal}",
+            "sqlserver" => $"SELECT CASE WHEN DB_ID({literal}) IS NULL THEN 0 ELSE 1 END",
+            "postgresql" => $"SELECT COUNT(1) FROM pg_database WHERE datname = {literal}",
+            _ => null
+        };
+    }
+
     /// <summary>列出目标库现有业务表名。</summary>
     private static async Task<List<string>> ListTablesAsync(IFreeSql fsql, string provider, string database,
         CancellationToken cancellationToken)
@@ -1124,5 +1177,9 @@ public sealed partial class InstallService
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "缓存探测异常：{Host}:{Port} 库={Database}")]
         public static partial void LogProbeRedisFailed(ILogger logger, Exception exception, string host, int port, int database);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "已安装状态校正探活失败（按库仍存在处理）：{Provider} {Host}:{Port}")]
+        public static partial void LogProbeDatabaseExistsFailed(ILogger logger, Exception exception, string provider, string host,
+            int port);
     }
 }
