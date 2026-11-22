@@ -35,7 +35,7 @@ export interface DefJson {
   topTextShow?: boolean;
   /** 仅设计器 query-def 返回 */
   categoryList?: TreeVo[];
-  /** 仅设计器 query-def 返回；本端暂无表单库，恒为空 */
+  /** 仅设计器 query-def 返回；来自表单库已发布表单（在线表单绑定下拉） */
   formPathList?: TreeVo[];
   /** 仅流程图接口返回 */
   topText?: string;

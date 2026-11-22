@@ -1061,7 +1061,10 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-else class="min-h-0 flex-1 overflow-y-auto">
-            <FlowAdvancedPanel :category-list="categoryList" />
+            <FlowAdvancedPanel
+              :category-list="categoryList"
+              :form-path-list="formPathList"
+            />
           </div>
         </div>
       </Spin>
