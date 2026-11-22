@@ -42,18 +42,7 @@ public sealed class JobController(
     public async Task<FileContentResult> Export(CancellationToken ct)
     {
         var jobs = await BuildJobInfosAsync(ct);
-        var rows = jobs.Select(job => new JobInfoExportVo
-        {
-            Name = job.Name,
-            Group = job.Group,
-            Description = job.Description,
-            TriggerType = job.TriggerType,
-            Plan = job.Cron ?? (job.IntervalSeconds is { } interval ? $"每 {interval}s" : "-"),
-            NextFireTime = job.NextFireTime?.UtcDateTime,
-            Status = job.Paused ? "已暂停" : "运行中",
-            Retry = $"{job.MaxRetryTimes} 次 / {job.RetryInterval}s",
-            Manageable = job.Manageable ? "是" : "否（仅观察）"
-        }).ToList();
+        var rows = jobs.Select(JobInfoExportVo.From).ToList();
 
         var content = await excelExporter.ExportAsync(rows, "调度任务", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("调度任务"));

@@ -252,6 +252,7 @@ async function handleToggleJob(row: JobInfo) {
         </template>
         <template #status="{ row }">
           <Tag v-if="!row.manageable">仅观察</Tag>
+          <Tag v-else-if="!row.scheduled">仅手动</Tag>
           <Tag v-else :color="row.paused ? 'orange' : 'green'">
             {{ row.paused ? '已暂停' : '运行中' }}
           </Tag>

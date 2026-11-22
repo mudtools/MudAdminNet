@@ -51,7 +51,10 @@ const items = computed<DescriptionsProps['items']>(() => {
         job.cron ?? (job.intervalSeconds ? `每 ${job.intervalSeconds}s` : '-'),
     },
     { label: '下次触发', content: formatTime(job.nextFireTime) },
-    { label: '状态', content: job.paused ? '已暂停' : '运行中' },
+    {
+      label: '状态',
+      content: !job.scheduled ? '仅手动' : job.paused ? '已暂停' : '运行中',
+    },
     { label: '已登记触发器', content: job.scheduled ? '是' : '否' },
     {
       label: '重试策略',

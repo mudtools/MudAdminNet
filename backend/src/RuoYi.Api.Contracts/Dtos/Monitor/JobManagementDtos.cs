@@ -62,6 +62,26 @@ public class JobInfoExportVo
     /// <summary>调度宿主管理能力（内存 JobStore 下为只读）</summary>
     [ExcelColumn("可管理", Order = 9)]
     public string? Manageable { get; set; }
+
+    /// <summary>列表行 → 导出行（状态区分“仅手动 / 已暂停 / 运行中”，与页面语义一致）</summary>
+    public static JobInfoExportVo From(JobInfoVo job) => new()
+    {
+        Name = job.Name,
+        Group = job.Group,
+        Description = job.Description,
+        TriggerType = job.TriggerType switch
+        {
+            "cron" => "Cron",
+            "interval" => "固定间隔",
+            "manual" => "仅手动",
+            _ => job.TriggerType
+        },
+        Plan = job.Cron ?? (job.IntervalSeconds is { } interval ? $"每 {interval}s" : "-"),
+        NextFireTime = job.NextFireTime?.UtcDateTime,
+        Status = !job.Scheduled ? "仅手动" : job.Paused ? "已暂停" : "运行中",
+        Retry = $"{job.MaxRetryTimes} 次 / {job.RetryInterval}s",
+        Manageable = job.Manageable ? "是" : "否（仅观察）"
+    };
 }
 
 /// <summary>触发任务请求体（对齐源端任务参数 jobParams/jobArgs.wfContext）</summary>

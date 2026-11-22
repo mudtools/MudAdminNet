@@ -134,11 +134,11 @@ Modules.Demo.Tests 22 / Modules.Workflow.Tests 263 / 离线 IntegrationTests 子
 | 项 | 最新状态 |
 |---|---|
 | LoginUser 跨栈序列化 | **不再验证**：项目未发布，已决策不做跨栈会话互认，切流/回切一律重新登录（`docs/cutover-runbook.md` §2/§7） |
-| 权限点基线 | 重跑 `permission-diff.ps1 -Strict`：Java 197 处 / 142 码（剔除 demo 后 175/120）；.NET **239 个受保护动作 / 142 码**；Java-only 0；.NET-only **22**（调度 6、AI 1、服务监控 1、公告导出 1、缓存清理 1、模块种子 2、工作流 4+7） |
+| 权限点基线 | 重跑 `permission-diff.ps1 -Strict`：Java 197 处 / 142 码（剔除 demo 后 175/120）；.NET **239 个受保护动作 / 142 码**；Java-only 0；.NET-only **22**（调度 6、AI 1、服务监控 1、公告导出 1、缓存清理 1、模块种子 2、工作流 3+7） |
 | 数据权限 | 已补纯 `DEPT_AND_CHILD` 子树正例；用户/角色 Update/Delete IDOR 用例；写命令全量核对见 `docs/permission-matrix.md` §6 |
 | AI 路由 | `/snail-ai/*` 已收敛为 `/ai/*`（`SchedulerAiEndpointTests` 守护旧前缀不再暴露）；MAF 固定 NuGet 1.25.0 |
 | 服务监控 | 原生 `GET /monitor/server/info` + 前端 `monitor/server` 页已替换 iframe（`ServerInfoQueryHandlerTests` 2 条） |
 | 调度中心 | `POST /monitor/job/export` 已补，9 端点；getInfo/run 按重复能力 wontfix |
 | 生成物编译 | `tools/GenCompileSmoke` 渲染完整模块并 `dotnet build`：0 error，生成模块 0 warning；`gate.ps1 -IncludeGenSmoke` 可纳入本地门禁 |
-| 最新门禁实数 | ArchTests 58 / ContractTests 58 / UnitTests 751 / Demo 22 / Workflow 331 / 离线 Integration 196；前端 53 文件 / 368 用例 |
+| 最新门禁实数 | ArchTests 58 / ContractTests 58 / UnitTests 754 / Demo 22 / Workflow 331 / 离线 Integration 196；前端 53 文件 / 368 用例 |
 | 仍阻塞 GA | E2E、Java 双跑性能对照、CI 平台决策、工作流设计器 UX、生成物前端页面编译/E2E |

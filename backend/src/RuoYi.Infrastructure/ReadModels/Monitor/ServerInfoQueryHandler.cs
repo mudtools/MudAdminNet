@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -26,10 +27,13 @@ public sealed class ServerInfoQueryHandler(
     {
         using var process = Process.GetCurrentProcess();
         var now = timeProvider.GetUtcNow();
-        var uptime = now - new DateTimeOffset(process.StartTime).ToUniversalTime();
+        var startTime = TryRead(() => process.StartTime);
+        var uptime = startTime is null
+            ? TimeSpan.Zero
+            : now - new DateTimeOffset(startTime.Value).ToUniversalTime();
 
         var processorCount = Environment.ProcessorCount;
-        var totalProcessorSeconds = process.TotalProcessorTime.TotalSeconds;
+        var totalProcessorSeconds = TryRead(() => process.TotalProcessorTime.TotalSeconds) ?? 0;
 
         return new ServerInfoVo
         {
@@ -45,11 +49,11 @@ public sealed class ServerInfoQueryHandler(
             },
             Process = new ServerProcessVo
             {
-                WorkingSetBytes = process.WorkingSet64,
-                PrivateMemoryBytes = process.PrivateMemorySize64,
+                WorkingSetBytes = TryRead(() => process.WorkingSet64) ?? 0,
+                PrivateMemoryBytes = TryRead(() => process.PrivateMemorySize64) ?? 0,
                 ManagedHeapBytes = GC.GetTotalMemory(forceFullCollection: false),
-                ThreadCount = process.Threads.Count,
-                HandleCount = process.HandleCount
+                ThreadCount = TryRead(() => process.Threads.Count) ?? 0,
+                HandleCount = TryRead(() => process.HandleCount) ?? 0
             },
             Cpu = new ServerCpuVo
             {
@@ -61,6 +65,20 @@ public sealed class ServerInfoQueryHandler(
             Dependencies = await ReadDependenciesAsync(cancellationToken),
             CollectedAt = now
         };
+    }
+
+    /// <summary>部分进程指标在 Unix 上不受支持；单项失败降级为缺失值，不能阻断整页</summary>
+    private static T? TryRead<T>(Func<T> read) where T : struct
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception ex) when (ex is PlatformNotSupportedException or NotSupportedException
+                                       or InvalidOperationException or Win32Exception)
+        {
+            return null;
+        }
     }
 
     private static double AverageCpuPercent(double processorSeconds, TimeSpan uptime, int processorCount)
@@ -76,7 +94,21 @@ public sealed class ServerInfoQueryHandler(
     private static List<ServerDiskVo> ReadDisks()
     {
         var disks = new List<ServerDiskVo>();
-        foreach (var drive in DriveInfo.GetDrives())
+        DriveInfo[] drives;
+        try
+        {
+            drives = DriveInfo.GetDrives();
+        }
+        catch (IOException)
+        {
+            return disks;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return disks;
+        }
+
+        foreach (var drive in drives)
         {
             try
             {

@@ -43,6 +43,8 @@
 | MAF 去本地源码 | 删除 `MafRepoRoot`、`-UseMafNuGet` 与相关陈旧注释；`AGENTS.md`、`ai-maf-integration.md`、门禁/迁移文档回填 |
 | 前端模板残留 | `views/演示使用自行删除/` 已移出仓库 |
 | 数据权限回归 | 新增纯 DEPT_AND_CHILD 正例；新增非超管修改/删除不可见用户/角色的 IDOR 用例；写命令全量核对登记 |
+| 监控跨平台降级 | 进程指标单项读取失败（Linux 不支持 HandleCount 等）降级为 0，磁盘枚举失败返回空列表，不再整页 500 |
+| 调度状态语义 | 仅手动任务在列表/详情/导出统一显示“仅手动”，不再误报“运行中”；导出投影抽为 `JobInfoExportVo.From` |
 | 文档口径 | 修正代码生成 12 端点、调度 9 端点、端口 5000、前端测试规模等；M0–M5 勾选、Vben 重写偏差、`flow_event_wait` 说明完成 |
 | 权限矩阵 | `permission-diff.ps1 -Strict` 全量重跑：.NET 239 个受保护动作 / 142 码，Java-only 0，.NET-only 22 |
 | 生成物编译 | 新增 `tools/GenCompileSmoke` 与 `gate.ps1 -IncludeGenSmoke`；同步修正模板 `ct` 命名与字符串初始化 |
@@ -85,7 +87,7 @@
 - 前端：`views/monitor/server/index.vue`，30s 轮询、页面隐藏暂停、失败保留旧数据并显示降级 Alert；无硬编码地址。
 - 种子：菜单名改“服务监控”，component 改 `monitor/server/index`，权限码不变。
 
-**测试**：`ServerInfoQueryHandlerTests` 2 条（字段映射、探针异常降级）；权限目录基线已重新生成并审查（`JobController.Export`、`ServerController.Info` 新增动作）。
+**测试**：`ServerInfoQueryHandlerTests` 2 条（字段映射、探针异常降级）；进程指标与磁盘枚举失败降级已加保护。权限目录基线已重新生成并审查（`JobController.Export`、`ServerController.Info` 新增动作）。
 
 **剩余验收**：在完整 dev 栈下做一次浏览器手工走查（本环境仅完成 typecheck/lint/unit，未启动浏览器）。
 
@@ -146,7 +148,7 @@
 - `JobController` 抽 `BuildJobInfosAsync`，列表与导出共用同一投影，避免重复查询逻辑。
 - **不补** getInfo：列表已返回完整行，详情抽屉可直接复用；**不补** run：与 trigger 同一语义，别名端点属于冗余。
 
-**测试**：ContractTests 权限基线仅新增 `JobController.Export` 动作，无新增权限码。
+**测试**：ContractTests 权限基线仅新增 `JobController.Export` 动作，无新增权限码；`JobInfoExportTests` 3 条覆盖仅手动/已暂停/运行中三种状态及计划、重试字段。
 
 ---
 
@@ -249,7 +251,7 @@ BF-03 取消后，R1 不再存在会话决策关键路径。
 |---|---|
 | `RuoYi.ArchTests` | 58 通过 |
 | `RuoYi.ContractTests` | 58 通过 |
-| `RuoYi.UnitTests` | 751 通过 |
+| `RuoYi.UnitTests` | 754 通过 |
 | `RuoYi.Modules.Demo.Tests` | 22 通过 |
 | `RuoYi.Modules.Workflow.Tests` | 331 通过 |
 | 离线 `RuoYi.IntegrationTests` 子集 | 196 通过 |
