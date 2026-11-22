@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -229,7 +230,7 @@ public sealed partial class XssMiddleware(RequestDelegate next, ILogger<XssMiddl
             return;
         }
 
-        Log.LogWarning2(logger, path, options.MaxBodyBytes, declaredLength?.ToString() ?? "未知");
+        Log.LogWarning2(logger, path, options.MaxBodyBytes, declaredLength?.ToString(CultureInfo.InvariantCulture) ?? "未知");
     }
 
     /// <summary>递归清洗 JSON 字符串值（对象键不动，避免破坏载荷契约）</summary>
@@ -238,60 +239,60 @@ public sealed partial class XssMiddleware(RequestDelegate next, ILogger<XssMiddl
         switch (node)
         {
             case JsonObject obj:
-            {
-                var changed = false;
-                foreach (var key in obj.Select(pair => pair.Key).ToList())
                 {
-                    var child = obj[key];
-                    if (child is null)
+                    var changed = false;
+                    foreach (var key in obj.Select(pair => pair.Key).ToList())
                     {
-                        continue;
-                    }
-
-                    if (child is JsonValue value && value.TryGetValue<string>(out var text))
-                    {
-                        var clean = HtmlSanitizer.Clean(text);
-                        if (!string.Equals(clean, text, StringComparison.Ordinal))
+                        var child = obj[key];
+                        if (child is null)
                         {
-                            obj[key] = JsonValue.Create(clean);
-                            changed = true;
+                            continue;
+                        }
+
+                        if (child is JsonValue value && value.TryGetValue<string>(out var text))
+                        {
+                            var clean = HtmlSanitizer.Clean(text);
+                            if (!string.Equals(clean, text, StringComparison.Ordinal))
+                            {
+                                obj[key] = JsonValue.Create(clean);
+                                changed = true;
+                            }
+                        }
+                        else
+                        {
+                            changed |= SanitizeNode(child);
                         }
                     }
-                    else
-                    {
-                        changed |= SanitizeNode(child);
-                    }
+                    return changed;
                 }
-                return changed;
-            }
 
             case JsonArray array:
-            {
-                var changed = false;
-                for (var i = 0; i < array.Count; i++)
                 {
-                    var child = array[i];
-                    if (child is null)
+                    var changed = false;
+                    for (var i = 0; i < array.Count; i++)
                     {
-                        continue;
-                    }
-
-                    if (child is JsonValue value && value.TryGetValue<string>(out var text))
-                    {
-                        var clean = HtmlSanitizer.Clean(text);
-                        if (!string.Equals(clean, text, StringComparison.Ordinal))
+                        var child = array[i];
+                        if (child is null)
                         {
-                            array[i] = JsonValue.Create(clean);
-                            changed = true;
+                            continue;
+                        }
+
+                        if (child is JsonValue value && value.TryGetValue<string>(out var text))
+                        {
+                            var clean = HtmlSanitizer.Clean(text);
+                            if (!string.Equals(clean, text, StringComparison.Ordinal))
+                            {
+                                array[i] = JsonValue.Create(clean);
+                                changed = true;
+                            }
+                        }
+                        else
+                        {
+                            changed |= SanitizeNode(child);
                         }
                     }
-                    else
-                    {
-                        changed |= SanitizeNode(child);
-                    }
+                    return changed;
                 }
-                return changed;
-            }
 
             default:
                 return false;

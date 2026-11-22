@@ -81,7 +81,7 @@ public class PushSseTests
         var context = new DefaultHttpContext { Response = { Body = body } };
         var identity = new SseConnectionIdentity(userId, token, connectionId,
             createdAt ?? DateTimeOffset.UnixEpoch.AddTicks(Interlocked.Increment(ref _sequence)));
-        return SseClient.BeginAsync(context.Response, CancellationToken.None, identity)
+        return SseClient.BeginAsync(context.Response, identity, CancellationToken.None)
             .GetAwaiter().GetResult();
     }
 

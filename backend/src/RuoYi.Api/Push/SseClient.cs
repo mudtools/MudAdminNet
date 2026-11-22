@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Http;
-
 namespace RuoYi.Api.Push;
 
 /// <summary>SSE 连接身份（建连时由控制器从请求上下文解析一次，之后只读）。</summary>
@@ -36,7 +34,7 @@ public sealed class SseClient
     /// <summary>关闭信号（RunContinuationsAsynchronously：避免在 Redis 订阅线程上同步续体）</summary>
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private SseClient(HttpResponse response, CancellationToken requestAborted, SseConnectionIdentity identity)
+    private SseClient(HttpResponse response, SseConnectionIdentity identity, CancellationToken requestAborted)
     {
         _response = response;
         _requestAborted = requestAborted;
@@ -68,14 +66,13 @@ public sealed class SseClient
     /// <param name="requestAborted">请求中止令牌（<c>HttpContext.RequestAborted</c>），与关闭令牌联动用于中断写入</param>
     /// <param name="identity">连接身份</param>
     /// <param name="ct">仅用于首帧刷新的建连令牌</param>
-    public static async Task<SseClient> BeginAsync(HttpResponse response, CancellationToken requestAborted,
-        SseConnectionIdentity identity, CancellationToken ct = default)
+    public static async Task<SseClient> BeginAsync(HttpResponse response, SseConnectionIdentity identity, CancellationToken requestAborted, CancellationToken ct = default)
     {
         response.ContentType = "text/event-stream; charset=utf-8";
         response.Headers.CacheControl = "no-cache";
         response.Headers["X-Accel-Buffering"] = "no";
         await response.Body.FlushAsync(ct);
-        return new SseClient(response, requestAborted, identity);
+        return new SseClient(response, identity, requestAborted);
     }
 
     /// <summary>
@@ -84,8 +81,7 @@ public sealed class SseClient
     /// </summary>
     public static Task<SseClient> BeginStreamAsync(HttpResponse response, CancellationToken requestAborted,
         CancellationToken ct = default)
-        => BeginAsync(response, requestAborted,
-            new SseConnectionIdentity(0, string.Empty, string.Empty, DateTimeOffset.MinValue), ct);
+        => BeginAsync(response, new SseConnectionIdentity(0, string.Empty, string.Empty, DateTimeOffset.MinValue), requestAborted, ct);
 
     /// <summary>等待本连接被关闭（踢线 / 撤销 / 写失败 / 客户端断开 / 宿主停机）——控制器唯一退出点</summary>
     public Task WaitForCloseAsync() => _closed.Task;

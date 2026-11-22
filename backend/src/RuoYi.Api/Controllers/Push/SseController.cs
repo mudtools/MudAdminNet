@@ -2,10 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Api.Authentication;
-using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Push;
-using RuoYi.SharedKernel.Exceptions;
-using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.Push;
 
@@ -60,7 +57,7 @@ public sealed class SseController(SseSessionManager sessionManager, ICurrentUser
 
         var identity = new SseConnectionIdentity(userId, token, NormalizeConnectionId(connectionId) ?? token,
             timeProvider.GetUtcNow());
-        var client = await SseClient.BeginAsync(Response, ct, identity, ct);
+        var client = await SseClient.BeginAsync(Response, identity, ct, ct);
 
         // 客户端断开（关页面/断网）与服务端关闭归一：都只取消连接令牌，由等待点收口
         await using var aborted = ct.Register(static state => ((SseClient)state!).Close(), client);
@@ -71,7 +68,7 @@ public sealed class SseController(SseSessionManager sessionManager, ICurrentUser
         }
         finally
         {
-            await sessionManager.DisconnectAsync(client);
+            await sessionManager.DisconnectAsync(client, ct);
         }
     }
 
