@@ -1,9 +1,26 @@
 # RuoYi.Net Admin
 
-[RuoYi.Net](../../README.md) 的管理端前端：基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为**单仓**，
-以 [antdv-next](https://www.antdv-next.cn/index-cn) 为基础组件库，配套 [Tailwind CSS v4](https://tailwindcss.com) 设计令牌体系。
+[RuoYi.Net](../../README.md) 的管理端前端。
+
+本项目**基于 [bell-plus](https://gitee.com/dapppp/bell-plus) 修改而来**（作者 [dap](https://gitee.com/dapppp)）。
+bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，并以
+[antdv-next](https://www.antdv-next.cn/index-cn) 为基础组件库、配套 [Tailwind CSS v4](https://tailwindcss.com) 设计令牌体系。
+本仓库在此基础上继续演进，接入 RuoYi.Net 的 .NET 10 后端（安装向导、调度中心、工作流设计器、AI 助手等）。
 
 后端位于 [../../backend](../../backend)，跨目录约定见 [../../AGENTS.md](../../AGENTS.md)。
+
+---
+
+## 上游与致谢
+
+| 层级       | 项目                                                                        | 许可证 |
+| ---------- | --------------------------------------------------------------------------- | ------ |
+| 直接上游   | [bell-plus](https://gitee.com/dapppp/bell-plus)（单仓版 vben5.7 + antdv-next） | MIT    |
+| 原始上游   | [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin)（Vben 5.7）        | MIT    |
+
+- 本目录保留上游的 `LICENSE`（MIT，`Copyright (c) 2024-present, Vben`）与 `changelog.md`（记录单仓化重构过程）。
+- `package.json` 中 `homepage` / `repository` 指向 bell-plus，`author` 为 `dap`，`license: MIT`。
+- 详细改动记录见 [changelog.md](changelog.md) 与 [`.docs/`](.docs/)（含 `packages迁移方案.md`、`首屏体积相关.md`）。
 
 ---
 
@@ -70,7 +87,9 @@ frontend/admin/
 │   ├── app.vue  bootstrap.ts  main.ts  preferences.ts
 ├── types/  index.html  vite.config.ts  vitest.config.ts
 ├── eslint.config.mjs  stylelint.config.mjs  .prettierrc.mjs  cspell.json
-└── pnpm-workspace.yaml         # workspace 定义 + catalog 版本目录
+├── pnpm-workspace.yaml         # workspace 定义 + catalog 版本目录
+├── .docs/                      # 上游改造方案文档（packages 迁移方案 / 首屏体积等）
+├── changelog.md  LICENSE       # 上游变更记录与 MIT 许可证（Copyright (c) 2024-present, Vben）
 ```
 
 ---

@@ -55,6 +55,10 @@ Java 存量接口可通过 **YARP 绞杀者网关**按路由前缀渐进分流�
 
 ### 前端
 
+管理端基于 [bell-plus](https://gitee.com/dapppp/bell-plus)（作者 [dap](https://gitee.com/dapppp)）修改而来，
+bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，许可证 MIT。
+详见 [frontend/admin/README.md](frontend/admin/README.md) 的「上游与致谢」。
+
 | 领域        | 选型                                                        |
 | ----------- | ----------------------------------------------------------- |
 | 框架        | Vue 3.5.46 + Vue Router 5.5.1 + Pinia 4.1.0              |
@@ -92,7 +96,7 @@ RuoYiPlusNet/
 │   ├── tools/                        # 6 个 .NET 工具 + 5 个 PowerShell 门禁脚本
 │   ├── appsettings.Shared.json       # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
 │   └── config.manifest.json          # 配置清单（新增/删除配置键必须同步登记）
-├── frontend/admin/                   # Vben 5.7 单仓管理端（pnpm workspace 根）
+├── frontend/admin/                   # 管理端：基于 bell-plus（gitee.com/dapppp/bell-plus）修改，MIT
 ├── db/quartz/                        # Quartz 多方言建表脚本（QRTZ_mysql/oracle/postgres/sqlite/sqlserver）
 └── docs/                             # 53 篇方案与实施文档
 ```
@@ -245,6 +249,22 @@ pnpm test:unit
 | [docs/config-manifest.md](docs/config-manifest.md)                      | 配置清单说明                                      |
 | [docs/install-wizard-prd.md](docs/install-wizard-prd.md)                | 首次安装向导 PRD                                  |
 | [frontend/admin/README.md](frontend/admin/README.md)                    | 前端说明                                          |
+
+---
+
+## 开源致谢
+
+本仓库是以下开源项目的重写 / 衍生实现，特此致谢：
+
+| 层级       | 项目                                                                                     | 说明                                       |
+| ---------- | ---------------------------------------------------------------------------------------- | ------------------------------------------ |
+| 后端源端   | [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus)（6.x）                        | 本项目后端的 Java 源端，功能与接口对齐对象  |
+| 前端上游   | [bell-plus](https://gitee.com/dapppp/bell-plus)（作者 [dap](https://gitee.com/dapppp)）   | 管理端直接上游，单仓版 vben5.7 + antdv-next，MIT |
+| 前端原始上游 | [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin)（Vben 5.7）                    | bell-plus 的上游，MIT                      |
+
+- `frontend/admin/` 保留上游的 `LICENSE`（MIT，`Copyright (c) 2024-present, Vben`）与 `changelog.md`，
+  详细改造记录见 [frontend/admin/changelog.md](frontend/admin/changelog.md) 与 [frontend/admin/.docs/](frontend/admin/.docs/)。
+- 各上游项目的许可条款请以其仓库中的 `LICENSE` 为准；本仓库在此基础上所作的修改版权归本项目维护者。
 
 ---
 
