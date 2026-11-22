@@ -1,6 +1,6 @@
 import { defineComponent, h } from 'vue';
 
-import { Icon } from '@iconify/vue';
+import { Icon } from '@iconify/vue/offline';
 
 export function createIconifyIcon(icon: string) {
   return defineComponent({
