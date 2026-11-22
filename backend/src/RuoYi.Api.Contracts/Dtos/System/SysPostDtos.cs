@@ -36,7 +36,7 @@ public class SysPostVo
     public DateTime? CreateTime { get; set; }
 
     /// <summary>部门名称（翻译回填）</summary>
-    [Translation(TranslationType.DeptIdToName, Mapper = nameof(DeptId))]
+    [Translation(TranslationType.DEPT_ID_TO_NAME, Mapper = nameof(DeptId))]
     public string? DeptName { get; set; }
 
     /// <summary>乐观锁版本号（W8：详情回显，编辑提交回传做强 CAS）</summary>
