@@ -259,6 +259,7 @@ dotnet run --project workers/RuoYi.JobWorker
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
 切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
+推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
 
 ## 工程约定
 

@@ -9,7 +9,6 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos;
 using RuoYi.Api.Contracts.Events;
-using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
@@ -30,7 +29,7 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
 {
     private readonly IFreeSql _fsql;
     private readonly ILoginUserBuilder _loginUserBuilder;
-    private readonly ITokenService _tokenService;
+    private readonly LoginTokenIssuer _tokenIssuer;
     private readonly ICacheStore _cache;
     private readonly IMediator _mediator;
     private readonly IClientInfo _clientInfo;
@@ -44,7 +43,7 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
     public PasswordAuthStrategy(
         IFreeSql fsql,
         ILoginUserBuilder loginUserBuilder,
-        ITokenService tokenService,
+        LoginTokenIssuer tokenIssuer,
         ICacheStore cache,
         IMediator mediator,
         IClientInfo clientInfo,
@@ -57,7 +56,7 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
     {
         _fsql = fsql;
         _loginUserBuilder = loginUserBuilder;
-        _tokenService = tokenService;
+        _tokenIssuer = tokenIssuer;
         _cache = cache;
         _mediator = mediator;
         _clientInfo = clientInfo;
@@ -122,36 +121,12 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
             throw new UserException("用户不存在/密码错误");
         }
 
-        // 4) 装配 LoginUser + 签发令牌（会话写入 Redis，CreateAccessTokenAsync 内部 await 写入）
+        // 5) 装配 LoginUser + 签发令牌（走统一漏斗：会话写入 + 登录欢迎票据在同一处完成）
         var loginUser = await _loginUserBuilder.BuildAsync(user, clientId, _options.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
         await LoginRecordWriter.RecordAsync(_fsql, user, _clientInfo.Ip, _logger, ct);
 
-        var accessToken = await _tokenService.CreateAccessTokenAsync(loginUser, clientId,
-            _options.AccessTokenExpiresSeconds, ct);
-        var refreshToken = _tokenService.CreateRefreshToken();
-        loginUser.Token = accessToken;
-        loginUser.RefreshToken = refreshToken;
-        loginUser.ExpireTime = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds()
-                               + _options.AccessTokenExpiresSeconds * 1000;
-
-        // 会话必须在 Token/RefreshToken/ExpireTime 补齐后写入，否则 Redis 里是空快照，登出无法清理 refresh
-        await _tokenService.SaveSessionAsync(accessToken, loginUser,
-            TimeSpan.FromSeconds(_options.AccessTokenExpiresSeconds), ct);
-        await _tokenService.StoreRefreshTokenAsync(refreshToken,
-            new RefreshTokenInfo(user.UserId, accessToken, clientId),
-            TimeSpan.FromSeconds(_options.RefreshTokenExpiresSeconds), ct);
-
-        // 5) 返回 LoginVo（snake_case 契约）
-        return new LoginVo
-        {
-            AccessToken = accessToken,
-            RefreshToken = refreshToken,
-            ExpireIn = _options.AccessTokenExpiresSeconds,
-            RefreshExpireIn = _options.RefreshTokenExpiresSeconds,
-            ClientId = clientId,
-            Scope = string.Join(",", loginUser.MenuPermission)
-        };
+        return await _tokenIssuer.IssueAsync(loginUser, clientId, ct);
     }
 
     /// <summary>读取锁定参数（sys_config，缺失/非法回退默认值：最大错误 5 次、锁定 10 分钟）</summary>

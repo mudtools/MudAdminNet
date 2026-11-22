@@ -72,7 +72,8 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
         // HS256 要求密钥 ≥256 位，默认占位密钥不足，测试用 64 字符哑密钥
         _tokens = new TokenService(Options.Create(new JwtOptions { IssuerSigningKey = new string('k', 64) }), _cache);
         _clock.GetUtcNow().Returns(FixedNow);
-        _issuer = new LoginTokenIssuer(_tokens, _authOptions, _clock);
+        _issuer = new LoginTokenIssuer(_tokens, _authOptions, _clock, _cache,
+            NullLogger<LoginTokenIssuer>.Instance);
         _builder.BuildAsync(Arg.Any<SysUser>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(new LoginUser { UserId = 100, UserType = "sys_user", Username = "tester", MenuPermission = new HashSet<string>() });
         _verifier.Verify(Arg.Any<string>(), Arg.Any<string>()).Returns(true);
@@ -92,7 +93,7 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
         try { File.Delete(_dbPath); } catch (IOException) { }
     }
 
-    private PasswordAuthStrategy Password() => new(_fsql, _builder, _tokens, _cache, _mediator, _clientInfo,
+    private PasswordAuthStrategy Password() => new(_fsql, _builder, _issuer, _cache, _mediator, _clientInfo,
         _verifier, NullLogger<PasswordAuthStrategy>.Instance, _authOptions, _clock,
         Substitute.For<ISysConfigRepository>(), new PasswordLockPolicy(_cache));
 
@@ -138,7 +139,7 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
     public async Task 验证码失败应只发布一条失败日志且标识用提交值()
     {
         var options = Options.Create(new AuthOptions { CaptchaEnabled = true });
-        var strategy = new PasswordAuthStrategy(_fsql, _builder, _tokens, _cache, _mediator, _clientInfo,
+        var strategy = new PasswordAuthStrategy(_fsql, _builder, _issuer, _cache, _mediator, _clientInfo,
             _verifier, NullLogger<PasswordAuthStrategy>.Instance, options, _clock,
             Substitute.For<ISysConfigRepository>(), new PasswordLockPolicy(_cache));
 
@@ -250,6 +251,89 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
         var vo = await Password().LoginAsync(new LoginBody { Username = "tester", Password = "p" });
 
         Assert.False(string.IsNullOrEmpty(vo.AccessToken));
+    }
+
+    // —— 登录欢迎票据（docs/login-welcome-push-plan.md ADR-3）：单漏斗覆盖五种登录方式 ——
+
+    [Theory]
+    [InlineData("password")]
+    [InlineData("email")]
+    [InlineData("sms")]
+    [InlineData("social")]
+    [InlineData("xcx")]
+    public async Task 各登录方式成功均应写入欢迎票据(string grantType)
+    {
+        await LoginAsync(grantType);
+
+        Assert.Equal("1", await _cache.GetAsync<string>(CacheConstants.WelcomeTicketKey + "100"));
+    }
+
+    [Theory]
+    [InlineData("password")]
+    [InlineData("email")]
+    [InlineData("sms")]
+    [InlineData("social")]
+    [InlineData("xcx")]
+    public async Task 登录失败不得写入欢迎票据(string grantType)
+    {
+        await Assert.ThrowsAnyAsync<Exception>(() => LoginAsync(grantType, success: false));
+
+        Assert.Null(await _cache.GetAsync<string>(CacheConstants.WelcomeTicketKey + "100"));
+    }
+
+    /// <summary>按授权类型驱动一次真实登录（success=false 时制造失败前置条件，验证"失败不写票"）。</summary>
+    private async Task LoginAsync(string grantType, bool success = true)
+    {
+        if (grantType == "email" && success)
+        {
+            await _cache.SetAsync(CacheConstants.CaptchaCodeKey + "t@example.com", "1234", TimeSpan.FromMinutes(5));
+        }
+        if (grantType == "sms" && success)
+        {
+            await _cache.SetAsync(CacheConstants.CaptchaCodeKey + "13800138000", "1234", TimeSpan.FromMinutes(5));
+        }
+
+        if (!success)
+        {
+            switch (grantType)
+            {
+                case "password":
+                    _verifier.Verify(Arg.Any<string>(), Arg.Any<string>()).Returns(false);
+                    break;
+                case "social":
+                    _socialProvider.AuthenticateAsync("gitee", Arg.Any<string>(), Arg.Any<string>(),
+                            Arg.Any<CancellationToken>())
+                        .Returns(new SocialAuthUser { Source = "gitee", Uuid = "unknown" });
+                    break;
+                case "xcx":
+                    _socialProvider.AuthenticateWechatMiniProgramAsync("wx123", Arg.Any<string>(),
+                            Arg.Any<CancellationToken>())
+                        .Returns(new SocialAuthUser { Source = "xcx", Uuid = "unknown", OpenId = "unknown" });
+                    break;
+                // email / sms：不预置验证码缓存即必然失败
+            }
+        }
+
+        switch (grantType)
+        {
+            case "password":
+                await Password().LoginAsync(new LoginBody { Username = "tester", Password = "p" });
+                break;
+            case "email":
+                await Email().LoginAsync(new LoginBody { Email = "t@example.com", EmailCode = "1234" });
+                break;
+            case "sms":
+                await Sms().LoginAsync(new LoginBody { PhoneNumber = "13800138000", SmsCode = "1234" });
+                break;
+            case "social":
+                await Social().LoginAsync(new LoginBody { Source = "gitee", SocialCode = "c", SocialState = "s" });
+                break;
+            case "xcx":
+                await Xcx().LoginAsync(new LoginBody { Appid = "wx123", XcxCode = "c" });
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(grantType), grantType, "未覆盖的授权类型");
+        }
     }
 }
 
