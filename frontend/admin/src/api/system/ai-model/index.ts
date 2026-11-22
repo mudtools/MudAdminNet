@@ -1,6 +1,6 @@
 import type { ID, IDS, PageQuery } from '@/api/common';
 
-import type { AiModel, AiModelTestResult } from './model';
+import type { AiModel, AiModelTestResult, AiUsageOverview } from './model';
 
 import { alovaInstance } from '@/utils/http';
 
@@ -9,11 +9,21 @@ enum Api {
   list = '/ai/model/list',
   root = '/ai/model',
   setDefault = '/ai/model/setDefault',
+  usageOverview = '/ai/usage/overview',
 }
 
 /** AI 模型分页（modelKey/displayName/status 筛选） */
 export function aiModelList(params?: PageQuery) {
   return alovaInstance.get<AiModel[]>(Api.list, { params });
+}
+
+/**
+ * 带分页体的模型分页（降级模型候选下拉用：需要 rows 而不是裸数组）
+ */
+export function aiModelPage(params?: PageQuery) {
+  return alovaInstance.get<{ rows: AiModel[]; total: number }>(Api.list, {
+    params,
+  });
 }
 
 /** AI 模型详情（密钥为掩码） */
@@ -49,4 +59,11 @@ export function aiModelTest(id: ID) {
 /** 批量删除（默认模型不可删） */
 export function aiModelRemove(ids: IDS) {
   return alovaInstance.deleteWithMsg<void>(`${Api.root}/${ids}`);
+}
+
+/** 用量总览（days 为统计窗口天数，后端夹在 [1, 90]） */
+export function aiUsageOverview(days = 7) {
+  return alovaInstance.get<AiUsageOverview>(Api.usageOverview, {
+    params: { days },
+  });
 }

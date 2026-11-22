@@ -143,6 +143,9 @@ public static partial class InfrastructureExtensions
         services.AddHostedService<AiModelInvalidationService>();
         // 管理端连通性测试（复用同一 IChatClient 管道）
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiModelProbe, AiModelProbe>();
+        // P3 治理：用量归因（sys_ai_usage）+ 用户默认偏好（sys_ai_user_pref），均为 Scoped（依赖 Scoped IFreeSql）
+        services.AddScoped<RuoYi.Application.Ai.Ports.IAiUsageStore, AiUsageStore>();
+        services.AddScoped<RuoYi.Application.Ai.Ports.IAiUserPreferenceStore, AiUserPreferenceStore>();
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiToolService, AiToolService>();
         // 外部 MCP 工具（MCP 客户端）：未配置 Ai:McpServers 时零开销；连接失败只告警
         services.AddHttpClient(McpClientToolSource.HttpClientName,

@@ -41,6 +41,8 @@ const {
   sessionId,
   modelKey,
   error,
+  degradedFrom,
+  activeModelKey,
   send,
   stop,
   clear,
@@ -64,14 +66,25 @@ const modelOptions = computed(() =>
   })),
 );
 
-/** 选中项：本地已选 > 服务端默认 > 列表首个（与后端"无默认时取首个启用项"一致） */
+/** 选中项：本地已选 > 用户上次选择 > 系统默认 > 列表首个（与后端"无默认时取首个启用项"一致） */
 const selectedModelKey = computed(
   () =>
     modelKey.value ||
+    config.value?.userDefaultModelKey ||
     config.value?.defaultModelKey ||
     config.value?.models[0]?.modelKey ||
     undefined,
 );
+
+/** 模型标识 → 展示名（降级提示用；找不到时回落标识本身） */
+function modelLabel(key?: null | string) {
+  if (!key) {
+    return '';
+  }
+  return (
+    config.value?.models.find((item) => item.modelKey === key)?.displayName ?? key
+  );
+}
 
 /** 当前模型是否挂工具（不支持时提示，避免用户困惑于"为什么不查数据"） */
 const currentModelSupportsTools = computed(() => {
@@ -99,8 +112,10 @@ async function loadConfig() {
   try {
     config.value = await getAiConfig();
     if (!modelKey.value) {
+      // 初始选中：用户上次选择 > 系统默认 > 首个启用项
       setModel(
-        config.value?.defaultModelKey ??
+        config.value?.userDefaultModelKey ??
+          config.value?.defaultModelKey ??
           config.value?.models[0]?.modelKey ??
           '',
       );
@@ -209,6 +224,11 @@ watch(
           <Tag v-if="config?.multiAgent" color="purple">多智能体</Tag>
           <Tag v-if="enabled && !currentModelSupportsTools" color="orange">
             该模型不支持工具调用
+          </Tag>
+          <!-- 降级必须显式可见：用户不能"以为在用 A 模型，其实用的是 B" -->
+          <Tag v-if="degradedFrom" color="red">
+            已降级至 {{ modelLabel(activeModelKey) }}（原
+            {{ modelLabel(degradedFrom) }} 不可用）
           </Tag>
         </div>
         <div class="flex items-center gap-2">

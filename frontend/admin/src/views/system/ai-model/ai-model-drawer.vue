@@ -5,7 +5,12 @@ import type { FormInstance } from 'antdv-next';
 
 import { computed, ref } from 'vue';
 
-import { aiModelAdd, aiModelInfo, aiModelUpdate } from '@/api/system/ai-model';
+import {
+  aiModelAdd,
+  aiModelInfo,
+  aiModelPage,
+  aiModelUpdate,
+} from '@/api/system/ai-model';
 import { useVbenDrawer } from '@/components';
 import { FormInput, FormTextArea as TextArea } from '@/components/global/form';
 import { DictEnum } from '@/constants';
@@ -13,7 +18,14 @@ import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { Divider, Form, FormItem, InputNumber, RadioGroup } from 'antdv-next';
+import {
+  Divider,
+  Form,
+  FormItem,
+  InputNumber,
+  RadioGroup,
+  Select,
+} from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -28,7 +40,9 @@ function getDefaultValues(): FormData {
   return {
     apiKey: '',
     baseUrl: '',
+    dailyQuota: 0,
     displayName: '',
+    fallbackModelKey: null,
     id: undefined,
     isDefault: 'N',
     maxContextMessages: 0,
@@ -49,6 +63,29 @@ const formInstance = ref<FormInstance>();
 /** 字典选项在 script 内取好，模板里只做绑定（避免模板内多次调用字典工具） */
 const yesNoOptions = getDictOptions(DictEnum.SYS_YES_NO);
 const statusOptions = getDictOptions(DictEnum.SYS_NORMAL_DISABLE);
+
+/** 降级模型候选：其它「已启用」模型（后端也会校验存在且启用，这里只做防呆） */
+const fallbackOptions = ref<{ label: string; value: string }[]>([]);
+
+async function loadFallbackOptions(selfKey?: string) {
+  try {
+    const page = await aiModelPage({ pageNum: 1, pageSize: 200 });
+    fallbackOptions.value = (page?.rows ?? [])
+      .filter(
+        (item) =>
+          item.status === '0' &&
+          item.modelKey !== selfKey &&
+          item.modelKey !== formData.value.modelKey,
+      )
+      .map((item) => ({
+        label: `${item.displayName}（${item.modelKey}）`,
+        value: item.modelKey,
+      }));
+  } catch {
+    // 候选拉取失败不阻断表单：手填由后端校验兜底
+    fallbackOptions.value = [];
+  }
+}
 
 const formRules = ref<AntdFormRules<FormData>>({
   baseUrl: [
@@ -108,12 +145,15 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
         ...detail,
         // 编辑时密钥留空 = 不修改（后端显式支持，避免误清空）
         apiKey: '',
+        dailyQuota: detail.dailyQuota ?? 0,
+        fallbackModelKey: detail.fallbackModelKey ?? null,
         systemPrompt: detail.systemPrompt ?? '',
         remark: detail.remark ?? '',
       };
     } else {
       formData.value = getDefaultValues();
     }
+    await loadFallbackOptions(formData.value.modelKey);
     await markInitialized();
 
     drawerApi.drawerLoading(false);
@@ -245,6 +285,33 @@ async function handleClosed() {
           option-type="button"
         />
       </FormItem>
+
+      <Divider>治理策略</Divider>
+      <FormItem label="每日配额" name="dailyQuota">
+        <InputNumber
+          v-model:value="formData.dailyQuota"
+          class="w-full"
+          :max="100000"
+          :min="0"
+        />
+      </FormItem>
+      <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
+        每用户每天调用上限，0 表示不限；超限直接拒绝（不会降级到其它模型）
+      </div>
+      <FormItem label="降级模型" name="fallbackModelKey">
+        <Select
+          v-model:value="formData.fallbackModelKey"
+          allow-clear
+          class="w-full"
+          :options="fallbackOptions"
+          placeholder="不降级（主模型不可用时直接报错）"
+          show-search
+          option-filter-prop="label"
+        />
+      </FormItem>
+      <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
+        仅当主模型在"首字节前"失败（连接/超时/上游错误）时单层降级；已产生内容不切换模型
+      </div>
 
       <Divider>状态</Divider>
       <!-- 启停只有 changeStatus 一条写路径（停用默认模型必须被拒绝），编辑态不再暴露，

@@ -20,6 +20,10 @@ export interface AiModel {
   status?: string;
   /** Y/N */
   isDefault?: string;
+  /** 降级模型标识（主模型首字节前失败时单层降级到该模型；空 = 不降级） */
+  fallbackModelKey?: null | string;
+  /** 每用户每日调用上限（0 = 不限） */
+  dailyQuota?: number;
   remark?: string;
   createTime?: string;
   updateTime?: string;
@@ -30,4 +34,28 @@ export interface AiModelTestResult {
   success: boolean;
   latencyMs: number;
   message?: string;
+}
+
+/** 单模型用量（运营看板一行） */
+export interface AiUsageItem {
+  modelKey: string;
+  modelName?: null | string;
+  calls: number;
+  failures: number;
+  inputTokens: number;
+  outputTokens: number;
+  avgDurationMs: number;
+}
+
+/** 用量总览（GET /ai/usage/overview；successRate 为 0~1 的比例） */
+export interface AiUsageOverview {
+  days: number;
+  totalCalls: number;
+  failures: number;
+  successRate: number;
+  degradedCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  avgDurationMs: number;
+  items: AiUsageItem[];
 }

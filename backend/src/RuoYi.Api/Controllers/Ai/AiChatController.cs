@@ -90,6 +90,17 @@ public sealed class AiChatController(
     public async Task<R<AiRuntimeInfo>> Config(CancellationToken ct)
         => R.Ok(await runtimeInfo.GetAsync(ct));
 
+    /// <summary>
+    /// 保存默认模型（POST /ai/preference；模型必须存在且启用，空值 = 清除偏好）。
+    /// 与 ai:chat:use 同权限：这是"个人使用偏好"，不是模型运营配置。
+    /// </summary>
+    [HttpPost("preference")]
+    public async Task<R<object?>> SavePreference([FromBody] AiPreferenceRequest body, CancellationToken ct)
+    {
+        await mediator.Send(new SetAiUserPreferenceCommand(body.ModelKey), ct);
+        return R.Ok();
+    }
+
     /// <summary>清空当前用户的会话（DELETE /ai/session/{sessionId}；仅清缓存，不涉及推送会话）</summary>
     [HttpDelete("session/{sessionId}")]
     public async Task<R<bool>> DeleteSession([FromRoute] string sessionId, CancellationToken ct)

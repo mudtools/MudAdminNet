@@ -48,6 +48,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>模型级上下文上限（0 表示继承 Ai:MaxMessages）</summary>
     public const int MaxContextMessagesLimit = 200;
 
+    /// <summary>每用户每日调用上限的上限值（防止误填天文数字）</summary>
+    public const int MaxDailyQuota = 100_000;
+
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
 
@@ -88,6 +91,15 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否默认模型（Y/N；同一时刻最多一项为 Y）</summary>
     public string IsDefault { get; set; } = SystemConstants.No;
 
+    /// <summary>
+    /// 降级模型标识（可空；主模型在"首字节前"失败时单层降级到该模型）。
+    /// 跨模型存在性与启用状态由用例校验（这里是纯配置值，不做导航）。
+    /// </summary>
+    public string? FallbackModelKey { get; set; }
+
+    /// <summary>每用户每日调用上限（0 = 不限；计数来自 sys_ai_usage 当日行数）</summary>
+    public int DailyQuota { get; set; }
+
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
@@ -100,17 +112,22 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否允许挂载工具</summary>
     public bool SupportsToolCalls => SupportsTools == SystemConstants.Yes;
 
+    /// <summary>是否配置了降级模型</summary>
+    public bool HasFallback => !string.IsNullOrWhiteSpace(FallbackModelKey);
+
     /// <summary>新增模型（对应源端 insertBo；唯一性与"默认项互斥"由用例在事务内保证）</summary>
     public static SysAiModel Create(string? modelKey, string? displayName, string? provider, string? baseUrl,
         string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
-        string? supportsTools, string? status, string? isDefault, string? remark)
+        string? supportsTools, string? status, string? isDefault, string? remark,
+        string? fallbackModelKey = null, int? dailyQuota = null)
     {
         ValidateModelKey(modelKey);
         ValidateEndpoint(baseUrl, modelName);
 
+        var key = modelKey!.Trim();
         return new SysAiModel
         {
-            ModelKey = modelKey!.Trim(),
+            ModelKey = key,
             DisplayName = ResolveDisplayName(displayName, modelName!),
             Provider = TrimToNull(provider),
             BaseUrl = baseUrl!.Trim(),
@@ -122,6 +139,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             SupportsTools = NormalizeFlag(supportsTools, SystemConstants.Yes),
             Status = NormalizeStatus(status),
             IsDefault = NormalizeFlag(isDefault, SystemConstants.No),
+            FallbackModelKey = NormalizeFallback(key, fallbackModelKey),
+            DailyQuota = ClampQuota(dailyQuota),
             Remark = TrimToNull(remark)
         };
     }
@@ -129,10 +148,11 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>
     /// 修改模型（对应源端 updateBo）：null 字段不参与变更；
     /// <c>apiKey</c> 为 null 或空串表示"保持原值"（显式实现，避免误清空密钥）。
+    /// <c>fallbackModelKey</c> 相反：空串表示"清除降级模型"，null 表示不变。
     /// </summary>
     public void UpdateDetails(string? displayName, string? provider, string? baseUrl, string? apiKey,
         string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
-        string? supportsTools, string? remark)
+        string? supportsTools, string? remark, string? fallbackModelKey = null, int? dailyQuota = null)
     {
         var nextBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? BaseUrl : baseUrl.Trim();
         var nextModelName = string.IsNullOrWhiteSpace(modelName) ? ModelName : modelName.Trim();
@@ -169,17 +189,33 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         {
             SupportsTools = NormalizeFlag(supportsTools, SystemConstants.Yes);
         }
+        if (fallbackModelKey is not null)
+        {
+            FallbackModelKey = NormalizeFallback(ModelKey, fallbackModelKey);
+        }
+        if (dailyQuota.HasValue)
+        {
+            DailyQuota = ClampQuota(dailyQuota);
+        }
         if (remark is not null)
         {
             Remark = TrimToNull(remark);
         }
     }
 
-    /// <summary>变更模型标识（仍走同一套格式校验；唯一性由用例在事务内保证）</summary>
+    /// <summary>
+    /// 变更模型标识（仍走同一套格式校验；唯一性由用例在事务内保证）。
+    /// 降级模型指向旧标识时不清除（最终仍解析到同一模型），指向新标识则清除（自环无意义）。
+    /// </summary>
     public void ChangeModelKey(string? modelKey)
     {
         ValidateModelKey(modelKey);
-        ModelKey = modelKey!.Trim();
+        var next = modelKey!.Trim();
+        if (string.Equals(FallbackModelKey, next, StringComparison.Ordinal))
+        {
+            FallbackModelKey = null;
+        }
+        ModelKey = next;
     }
 
     /// <summary>切换启停（停用默认模型由用例拒绝，不在此处放行）</summary>
@@ -262,6 +298,32 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
     private static int ClampContextMessages(int? maxContextMessages)
         => Math.Clamp(maxContextMessages ?? 0, 0, MaxContextMessagesLimit);
+
+    /// <summary>配额夹取：0 表示不限，负数归 0，上限防误填</summary>
+    private static int ClampQuota(int? dailyQuota)
+        => Math.Clamp(dailyQuota ?? 0, 0, MaxDailyQuota);
+
+    /// <summary>
+    /// 降级模型归一：空/空白 → 清除；等于自身 → 拒绝（自环无意义且会掩盖配置错误）。
+    /// 目标模型是否存在/启用由用例校验（跨聚合不变量）。
+    /// </summary>
+    private static string? NormalizeFallback(string selfKey, string? fallbackModelKey)
+    {
+        var trimmed = TrimToNull(fallbackModelKey);
+        if (trimmed is null)
+        {
+            return null;
+        }
+        if (!IsValidModelKey(trimmed))
+        {
+            throw new DomainException("降级模型标识格式不合法（只允许小写字母、数字、连字符与下划线）");
+        }
+        if (string.Equals(trimmed, selfKey, StringComparison.Ordinal))
+        {
+            throw new DomainException("降级模型不能是自身");
+        }
+        return trimmed;
+    }
 
     private static string NormalizeFlag(string? value, string fallback)
         => value is null ? fallback : (value.Trim() is "Y" or "y" ? SystemConstants.Yes : SystemConstants.No);

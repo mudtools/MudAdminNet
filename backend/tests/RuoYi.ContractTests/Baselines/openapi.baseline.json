@@ -377,6 +377,15 @@
         "200"
       ]
     },
+    "GET /ai/usage/overview": {
+      "parameters": [
+        "query:days"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /auth/binding/{source}": {
       "parameters": [
         "path:source"
@@ -2176,6 +2185,17 @@
         "200"
       ]
     },
+    "POST /ai/preference": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /auth/login": {
       "parameters": [],
       "requestBodies": [
@@ -3532,7 +3552,9 @@
     "AiChatReply": {
       "sessionId": "string",
       "content": "string",
-      "model": "string"
+      "model": "string",
+      "modelKey": "string?",
+      "degradedFrom": "string?"
     },
     "AiChatRequest": {
       "sessionId": "string?",
@@ -3551,6 +3573,9 @@
       "latencyMs": "any",
       "message": "string?"
     },
+    "AiPreferenceRequest": {
+      "modelKey": "string?"
+    },
     "AiRuntimeInfo": {
       "enabled": "boolean",
       "defaultModelKey": "string?",
@@ -3558,7 +3583,28 @@
       "sessionTtlMinutes": "union(integer|string)",
       "multiAgent": "boolean",
       "tools": "array<string>",
-      "models": "array<$ref:AiModelOption>"
+      "models": "array<$ref:AiModelOption>",
+      "userDefaultModelKey": "string?"
+    },
+    "AiUsageItem": {
+      "modelKey": "string",
+      "modelName": "string?",
+      "calls": "union(integer|string)",
+      "failures": "union(integer|string)",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "avgDurationMs": "union(integer|string)"
+    },
+    "AiUsageOverview": {
+      "days": "union(integer|string)",
+      "totalCalls": "union(integer|string)",
+      "failures": "union(integer|string)",
+      "successRate": "union(number|string)",
+      "degradedCalls": "union(integer|string)",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "avgDurationMs": "union(integer|string)",
+      "items": "array<$ref:AiUsageItem>"
     },
     "CacheCommandStatVo": {
       "name": "string?",
@@ -4425,6 +4471,11 @@
       "msg": "string?",
       "data": "oneOf($ref:AiRuntimeInfo|null)"
     },
+    "ROfAiUsageOverview": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiUsageOverview|null)"
+    },
     "ROfCacheInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -5087,6 +5138,8 @@
       "supportsTools": "string?",
       "status": "string?",
       "isDefault": "string?",
+      "fallbackModelKey": "string?",
+      "dailyQuota": "union(integer|string)?",
       "remark": "string?"
     },
     "SysAiModelVo": {
@@ -5104,6 +5157,8 @@
       "supportsTools": "string?",
       "status": "string?",
       "isDefault": "string?",
+      "fallbackModelKey": "string?",
+      "dailyQuota": "union(integer|string)",
       "remark": "string?",
       "createTime": "any",
       "updateTime": "any"

@@ -62,6 +62,8 @@ internal static class SysAiModelMapper
         SupportsTools = entity.SupportsTools,
         Status = entity.Status,
         IsDefault = entity.IsDefault,
+        FallbackModelKey = entity.FallbackModelKey,
+        DailyQuota = entity.DailyQuota,
         Remark = entity.Remark,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime

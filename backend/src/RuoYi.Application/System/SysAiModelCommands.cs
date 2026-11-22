@@ -42,7 +42,7 @@ public sealed class AddSysAiModelCommandHandler(
         var body = command.Body;
         var entity = SysAiModel.Create(body.ModelKey, body.DisplayName, body.Provider, body.BaseUrl, body.ApiKey,
             body.ModelName, body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools,
-            body.Status, body.IsDefault, body.Remark);
+            body.Status, body.IsDefault, body.Remark, body.FallbackModelKey, body.DailyQuota);
 
         if (await repository.ExistsByKeyAsync(entity.ModelKey, null, cancellationToken))
         {
@@ -52,6 +52,8 @@ public sealed class AddSysAiModelCommandHandler(
         {
             throw new ServiceException("只有启用的模型才能设为默认");
         }
+
+        await SysAiModelFallback.EnsureTargetAsync(repository, entity, cancellationToken);
 
         if (entity.IsDefaultModel)
         {
@@ -78,6 +80,7 @@ public sealed class UpdateSysAiModelCommandHandler(
         }
 
         var entity = await repository.GetAsync(id, cancellationToken) ?? throw new ServiceException("模型不存在，无法修改");
+        var previousKey = entity.ModelKey;
 
         if (!string.IsNullOrWhiteSpace(body.ModelKey)
             && !string.Equals(body.ModelKey.Trim(), entity.ModelKey, StringComparison.Ordinal))
@@ -90,7 +93,10 @@ public sealed class UpdateSysAiModelCommandHandler(
         }
 
         entity.UpdateDetails(body.DisplayName, body.Provider, body.BaseUrl, body.ApiKey, body.ModelName,
-            body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools, body.Remark);
+            body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools, body.Remark,
+            body.FallbackModelKey, body.DailyQuota);
+
+        await SysAiModelFallback.EnsureTargetAsync(repository, entity, cancellationToken);
 
         if (body.IsDefault is not null)
         {
@@ -113,6 +119,12 @@ public sealed class UpdateSysAiModelCommandHandler(
         if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ServiceException("操作失败");
+        }
+
+        // 改标识后，指向旧标识的降级链会永远解析不到：同事务内清掉，避免留下悬空配置
+        if (!string.Equals(previousKey, entity.ModelKey, StringComparison.Ordinal))
+        {
+            await repository.ClearFallbackReferencesAsync([previousKey], cancellationToken);
         }
 
         registry.Invalidate();
@@ -187,14 +199,51 @@ public sealed class DeleteSysAiModelCommandHandler(
             return null;
         }
 
+        var removedKeys = new List<string>();
         foreach (var id in command.Ids)
         {
             var entity = await repository.GetAsync(id, cancellationToken);
-            entity?.EnsureCanDelete();
+            if (entity is null)
+            {
+                continue;
+            }
+            entity.EnsureCanDelete();
+            removedKeys.Add(entity.ModelKey);
         }
 
         await repository.DeleteAsync(command.Ids, cancellationToken);
+
+        // 指向被删模型的降级链同时清掉（否则主模型故障时会去解析一个已删除的 key）
+        if (removedKeys.Count > 0)
+        {
+            await repository.ClearFallbackReferencesAsync(removedKeys, cancellationToken);
+        }
+
         registry.Invalidate();
         return null;
+    }
+}
+
+/// <summary>
+/// 降级模型（fallback_model_key）的跨聚合不变量：
+/// 域内只校验格式与自环，目标"存在且启用"必须查库，因此放在用例层。
+/// 单层降级不做递归，故 A→B→A 的环不会导致无限重试，允许存在。
+/// </summary>
+internal static class SysAiModelFallback
+{
+    public static async Task EnsureTargetAsync(ISysAiModelRepository repository, SysAiModel entity,
+        CancellationToken cancellationToken)
+    {
+        if (!entity.HasFallback)
+        {
+            return;
+        }
+
+        var target = await repository.GetByKeyAsync(entity.FallbackModelKey!, cancellationToken)
+                     ?? throw new ServiceException($"降级模型'{entity.FallbackModelKey}'不存在");
+        if (!target.IsEnabled)
+        {
+            throw new ServiceException($"降级模型'{entity.FallbackModelKey}'未启用，请先启用该模型");
+        }
     }
 }

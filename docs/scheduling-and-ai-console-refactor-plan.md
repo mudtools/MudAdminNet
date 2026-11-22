@@ -472,11 +472,12 @@ public sealed record JobUpcomingVo(string JobName, string JobGroup, DateTimeOffs
 - 任务定义表 `sys_job` + CRUD + 启动/变更同步 JobStore + 审计；DB 为唯一事实来源、JobStore 只做投影；前端任务表单。
 - 前置：P1 验收通过、表结构评审、`SchedulingConfigArchitectureTests` 扩展为"DB 行也校验执行器存在"。
 
-### P4 AI 二期（5 人天，未实施）
+### P4 AI 二期（3 人天，未实施）
 
 - `sys_ai_session`/`sys_ai_message` 持久化、历史会话列表；合规评审（留存/脱敏）。
-- 「多模型选择」已从本条目移出：由 `docs/ai-config-remediation-plan.md` 承接并落地（`sys_ai_model` + `/ai/model/*` + 请求级 `modelKey`），
-  避免与本方案重复实现；后续如需跨会话偏好/用量成本，参见该方案 P3（`sys_ai_usage`、`sys_ai_user_pref`）。
+- 「多模型选择」已从本条目移出：由 `docs/ai-config-remediation-plan.md` 承接并**已落地**（`sys_ai_model` + `/ai/model/*` + 请求级 `modelKey`）。
+- 「用量成本 / 用户偏好 / 配额 / 故障降级」亦已由该方案 P3 落地（`sys_ai_usage`、`sys_ai_user_pref`、`daily_quota`、`fallback_model_key`），
+  本方案不再重复；P4 只剩"会话与消息持久化 + 历史列表"。
 
 ---
 

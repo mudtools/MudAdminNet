@@ -21,6 +21,8 @@ namespace RuoYi.Infrastructure.Ai;
 /// </summary>
 public sealed class AiRuntimeInfoProvider(
     IAiModelRegistry modelRegistry,
+    IAiUserPreferenceStore preferenceStore,
+    ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
     IEnumerable<AIFunction> functions,
     IMcpClientToolSource mcpToolSource,
@@ -52,7 +54,35 @@ public sealed class AiRuntimeInfoProvider(
             settings.UseMultiAgent,
             tools,
             models.Select(model => new AiModelOption(model.ModelKey, model.DisplayName, model.Provider,
-                model.SupportsTools, model.IsDefault)).ToList());
+                model.SupportsTools, model.IsDefault)).ToList(),
+            await ResolveUserDefaultAsync(models, ct));
+    }
+
+    /// <summary>
+    /// 用户偏好只作"初始选中项"：悬空（模型已停用/删除）或读取失败时返回 null，
+    /// 前端自然回落到系统默认——偏好问题绝不能让对话页变成报错页。
+    /// </summary>
+    private async Task<string?> ResolveUserDefaultAsync(IReadOnlyList<AiModelDescriptor> models,
+        CancellationToken ct)
+    {
+        if (models.Count == 0 || currentUser.UserId is not { } userId)
+        {
+            return null;
+        }
+
+        try
+        {
+            var preferred = await preferenceStore.GetDefaultModelKeyAsync(userId, ct);
+            return string.IsNullOrWhiteSpace(preferred)
+                ? null
+                : models.FirstOrDefault(model =>
+                    string.Equals(model.ModelKey, preferred, StringComparison.Ordinal))?.ModelKey;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "读取用户 AI 偏好失败：/ai/config 回落系统默认模型");
+            return null;
+        }
     }
 
     private async Task<List<string>> CollectToolNamesAsync(CancellationToken ct)

@@ -53,6 +53,7 @@ public class AiTests
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
+            MaybeFail();
             var list = messages.ToList();
             Calls.Add(list);
             Instructions.Add(options?.Instructions);
@@ -65,6 +66,7 @@ public class AiTests
             IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            MaybeFail();
             Instructions.Add(options?.Instructions);
             ToolCounts.Add(options?.Tools?.Count ?? 0);
             StreamCalls.Add(messages.ToList());
@@ -83,6 +85,12 @@ public class AiTests
 
             yield return new ChatResponseUpdate(ChatRole.Assistant, "你好");
 
+            // 已产出内容后上游断开：此时不得降级（避免"半句话换模型"）
+            if (FailAfterFirstChunk)
+            {
+                throw new HttpRequestException("上游中途断开");
+            }
+
             // B12：模拟客户端 abort（上游读到一半被取消）
             if (AbortAfterFirstChunk)
             {
@@ -94,6 +102,22 @@ public class AiTests
 
         /// <summary>首个增量后抛取消：用于验证"流式中途断开仍保存会话快照"</summary>
         public bool AbortAfterFirstChunk { get; set; }
+
+        /// <summary>还有多少次调用要在"产出任何内容之前"失败（降级链测试用；每次失败自减）</summary>
+        public int FailuresRemaining { get; set; }
+
+        /// <summary>首个增量后抛上游错误：验证"已产出内容不降级"</summary>
+        public bool FailAfterFirstChunk { get; set; }
+
+        private void MaybeFail()
+        {
+            if (FailuresRemaining <= 0)
+            {
+                return;
+            }
+            FailuresRemaining--;
+            throw new HttpRequestException("上游 503 Service Unavailable");
+        }
 
         private static string Reply(ChatOptions? options, IReadOnlyList<ChatMessage> messages)
             => options?.Instructions switch
@@ -119,15 +143,28 @@ public class AiTests
         }
     }
 
-    /// <summary>模型注册表桩：记录请求的 modelKey，便于断言前端选择被正确传递</summary>
+    /// <summary>模型注册表桩：记录请求的 modelKey，便于断言前端选择被正确传递；可选降级模型</summary>
     private sealed class StubModelRegistry(AiModelDescriptor model) : IAiModelRegistry
     {
         public List<string?> RequestedKeys { get; } = [];
+
+        /// <summary>降级目标（FindAsync 命中它时返回；未设置表示"降级模型已停用/删除"）</summary>
+        public AiModelDescriptor? Fallback { get; set; }
 
         public Task<AiModelDescriptor> ResolveAsync(string? modelKey, CancellationToken ct = default)
         {
             RequestedKeys.Add(modelKey);
             return Task.FromResult(model);
+        }
+
+        public Task<AiModelDescriptor?> FindAsync(string? modelKey, CancellationToken ct = default)
+        {
+            var found = Fallback is not null && string.Equals(Fallback.ModelKey, modelKey, StringComparison.Ordinal)
+                ? Fallback
+                : string.Equals(model.ModelKey, modelKey, StringComparison.Ordinal)
+                    ? model
+                    : null;
+            return Task.FromResult(found);
         }
 
         public Task<IReadOnlyList<AiModelDescriptor>> ListEnabledAsync(CancellationToken ct = default)
@@ -136,6 +173,23 @@ public class AiTests
         public void Invalidate()
         {
         }
+    }
+
+    /// <summary>用量仓储桩：记录每轮写入的行；<see cref="UsedToday"/> 模拟"今天已用次数"</summary>
+    private sealed class FakeUsageStore : IAiUsageStore
+    {
+        public List<AiUsageEntry> Entries { get; } = [];
+
+        public int UsedToday { get; set; }
+
+        public Task RecordAsync(AiUsageEntry entry, CancellationToken ct = default)
+        {
+            Entries.Add(entry);
+            return Task.CompletedTask;
+        }
+
+        public Task<int> CountTodayAsync(long userId, string modelKey, CancellationToken ct = default)
+            => Task.FromResult(UsedToday);
     }
 
     private sealed class FakeCacheStore : ICacheStore
@@ -217,11 +271,12 @@ public class AiTests
             => ValueTask.FromResult<IReadOnlyList<AIFunction>>([]);
     }
 
-    /// <summary>测试用模型描述（默认支持工具、无模型级指令，超时 60 秒）</summary>
+    /// <summary>测试用模型描述（默认支持工具、无模型级指令、超时 60 秒、不限配额、无降级链）</summary>
     private static AiModelDescriptor Model(string? systemPrompt = null, bool supportsTools = true,
-        int maxContextMessages = 0)
-        => new(1, "test-model", "测试模型", "openai", "https://api.example.com/v1", "test-model", "sk-test",
-            60, maxContextMessages, systemPrompt, supportsTools, true);
+        int maxContextMessages = 0, string modelKey = "test-model", int dailyQuota = 0,
+        string? fallbackModelKey = null)
+        => new(1, modelKey, modelKey + "（测试）", "openai", "https://api.example.com/v1", modelKey, "sk-test",
+            60, maxContextMessages, systemPrompt, supportsTools, true, fallbackModelKey, dailyQuota);
 
     /// <summary>取出 JSON 里全部字符串值（MAF 会把非 ASCII 转义成 \uXXXX，直接断言原文会误判）</summary>
     private static List<string> JsonStrings(string json)
@@ -239,9 +294,10 @@ public class AiTests
         bool enabled = true, int maxMessages = 20, bool multiAgent = false,
         bool specialistRouting = false, string systemPrompt = "你是若依助手",
         AiModelDescriptor? model = null, StubModelRegistry? registry = null,
+        FakeUsageStore? usageStore = null,
         params AIFunction[] functions)
         => new(registry ?? new StubModelRegistry(model ?? Model()), new StubProvider(chat), functions,
-            new EmptyMcpToolSource(), cache,
+            new EmptyMcpToolSource(), cache, usageStore ?? new FakeUsageStore(),
             new StubCurrentUser(new LoginUser { UserId = TestUserId }),
             new FakeOptionsMonitor<AiOptions>(new AiOptions
             {
@@ -628,6 +684,165 @@ public class AiTests
 
         Assert.NotNull(sessionId);
         Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, sessionId!)));
+    }
+
+    // ── P3：用量归因 · 每日配额 · 单层降级 ──────────────────
+
+    [Fact]
+    public async Task 非流式成功应写入一条用量记录()
+    {
+        var usage = new FakeUsageStore();
+
+        await Client(new RecordingChatClient(), new FakeCacheStore(), usageStore: usage)
+            .ChatAsync(Request(null, "你好"));
+
+        var entry = Assert.Single(usage.Entries);
+        Assert.True(entry.Success);
+        Assert.False(entry.Stream);
+        Assert.Equal(TestUserId, entry.UserId);
+        Assert.Equal("test-model", entry.ModelKey);
+        Assert.Equal("test-model", entry.ModelName);
+        Assert.Null(entry.DegradedFrom);
+        Assert.False(string.IsNullOrWhiteSpace(entry.SessionId));
+    }
+
+    [Fact]
+    public async Task 流式成功应写入一条流式用量记录()
+    {
+        var usage = new FakeUsageStore();
+
+        await foreach (var _ in Client(new RecordingChatClient(), new FakeCacheStore(), usageStore: usage)
+                           .ChatStreamAsync(Request(null, "你好")))
+        {
+        }
+
+        var entry = Assert.Single(usage.Entries);
+        Assert.True(entry.Success);
+        Assert.True(entry.Stream);
+    }
+
+    [Fact]
+    public async Task 上游失败且无降级时应写入失败用量并原样抛出()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        var usage = new FakeUsageStore();
+
+        await Assert.ThrowsAsync<HttpRequestException>(async () =>
+            await Client(chat, new FakeCacheStore(), usageStore: usage).ChatAsync(Request(null, "你好")));
+
+        var entry = Assert.Single(usage.Entries);
+        Assert.False(entry.Success);
+        Assert.Equal(0, entry.InputTokens + entry.OutputTokens);
+    }
+
+    [Fact]
+    public async Task 配额超限应拒绝且不产生用量行()
+    {
+        var chat = new RecordingChatClient();
+        var usage = new FakeUsageStore { UsedToday = 3 };
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await Client(chat, new FakeCacheStore(), model: Model(dailyQuota: 3), usageStore: usage)
+                .ChatAsync(Request(null, "你好")));
+
+        Assert.Contains("上限", ex.Message);
+        Assert.Empty(chat.Calls);
+        // 配额拒绝不算一次"已触达模型"的调用：否则拒绝会持续累加，用户当天被永久锁死
+        Assert.Empty(usage.Entries);
+    }
+
+    [Fact]
+    public async Task 配额未超限应放行()
+    {
+        var chat = new RecordingChatClient();
+        var usage = new FakeUsageStore { UsedToday = 2 };
+
+        await Client(chat, new FakeCacheStore(), model: Model(dailyQuota: 3), usageStore: usage)
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Single(chat.Calls);
+    }
+
+    [Fact]
+    public async Task 非流式首字节前失败应单层降级并标记来源()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        var usage = new FakeUsageStore();
+        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup"))
+        {
+            Fallback = Model(modelKey: "backup")
+        };
+
+        var reply = await Client(chat, new FakeCacheStore(), registry: registry, usageStore: usage)
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Equal("test-model", reply.DegradedFrom);
+        Assert.Equal("backup", reply.ModelKey);
+        // 只有一次成功调用写用量：modelKey 为实际服务模型，degradedFrom 指向主模型
+        var entry = Assert.Single(usage.Entries);
+        Assert.True(entry.Success);
+        Assert.Equal("backup", entry.ModelKey);
+        Assert.Equal("test-model", entry.DegradedFrom);
+    }
+
+    [Fact]
+    public async Task 降级模型不可用时应直接抛出原异常()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        // 配置了降级链，但目标已停用/删除（FindAsync 返回 null）
+        var registry = new StubModelRegistry(Model(fallbackModelKey: "gone"));
+
+        await Assert.ThrowsAsync<HttpRequestException>(async () =>
+            await Client(chat, new FakeCacheStore(), registry: registry).ChatAsync(Request(null, "你好")));
+    }
+
+    [Fact]
+    public async Task 流式首帧前失败应降级并下发降级标记()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup"))
+        {
+            Fallback = Model(modelKey: "backup")
+        };
+
+        var chunks = new List<AiChatStreamChunk>();
+        await foreach (var chunk in Client(chat, new FakeCacheStore(), registry: registry).ChatStreamAsync(
+                           Request(null, "你好")))
+        {
+            chunks.Add(chunk);
+        }
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk =>
+        {
+            Assert.Equal("backup", chunk.ModelKey);
+            Assert.Equal("test-model", chunk.DegradedFrom);
+        });
+        Assert.Contains(chunks, chunk => chunk.Delta == "你好");
+        Assert.True(chunks[^1].Done);
+    }
+
+    [Fact]
+    public async Task 流式已产出内容后失败不得降级()
+    {
+        var chat = new RecordingChatClient { FailAfterFirstChunk = true };
+        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup"))
+        {
+            Fallback = Model(modelKey: "backup")
+        };
+
+        var received = new List<AiChatStreamChunk>();
+        await Assert.ThrowsAsync<HttpRequestException>(async () =>
+        {
+            await foreach (var chunk in Client(chat, new FakeCacheStore(), registry: registry).ChatStreamAsync(
+                               Request(null, "你好")))
+            {
+                received.Add(chunk);
+            }
+        });
+
+        Assert.Single(received);             // 已下发的增量保留
+        Assert.Single(chat.StreamCalls);     // 没有重投到降级模型
     }
 
     private sealed class StubCurrentUser(LoginUser? loginUser) : ICurrentUser

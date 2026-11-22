@@ -10,6 +10,12 @@ public interface IAiModelRegistry
     /// <summary>解析本次对话使用的模型（modelKey 为空取默认；不可用抛业务异常，不静默回落）</summary>
     Task<AiModelDescriptor> ResolveAsync(string? modelKey, CancellationToken ct = default);
 
+    /// <summary>
+    /// 按标识查找<b>启用中</b>的模型（找不到返回 null，不抛异常）：
+    /// 降级链与"用户偏好校验"需要"查不到也无所谓"的语义，不能复用会抛异常的 <see cref="ResolveAsync"/>。
+    /// </summary>
+    Task<AiModelDescriptor?> FindAsync(string? modelKey, CancellationToken ct = default);
+
     /// <summary>当前可选的启用模型（供 /ai/config）</summary>
     Task<IReadOnlyList<AiModelDescriptor>> ListEnabledAsync(CancellationToken ct = default);
 
@@ -32,4 +38,6 @@ public sealed record AiModelDescriptor(
     int MaxContextMessages,
     string? SystemPrompt,
     bool SupportsTools,
-    bool IsDefault);
+    bool IsDefault,
+    string? FallbackModelKey = null,
+    int DailyQuota = 0);

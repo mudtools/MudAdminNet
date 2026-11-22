@@ -2,7 +2,7 @@ import type { AiChatStreamChunk } from '@/api/ai/chat/model';
 
 import { computed, ref } from 'vue';
 
-import { deleteAiSession } from '@/api/ai/chat';
+import { deleteAiSession, saveAiPreference } from '@/api/ai/chat';
 import { handleUnauthorizedLogout } from '@/api/helper';
 import { UNAUTHORIZED_CODE } from '@/constants';
 import { useAppConfig } from '@/hooks/use-app-config';
@@ -51,6 +51,10 @@ export function useAiChat() {
   const sessionId = ref<string>('');
   const modelKey = ref<string>('');
   const error = ref<string>('');
+  /** 本轮实际发生降级时的原模型标识（空 = 未降级），用于顶部提示 */
+  const degradedFrom = ref<string>('');
+  /** 本轮实际服务的模型标识（流式首帧回传；未降级时与所选一致） */
+  const activeModelKey = ref<string>('');
   let controller: AbortController | null = null;
 
   const canSend = computed(() => !streaming.value);
@@ -86,6 +90,8 @@ export function useAiChat() {
     messages.value.push(assistant);
     streaming.value = true;
     error.value = '';
+    degradedFrom.value = '';
+    activeModelKey.value = modelKey.value;
     controller = new AbortController();
 
     try {
@@ -102,6 +108,12 @@ export function useAiChat() {
             const chunk = JSON.parse(event.data) as AiChatStreamChunk;
             if (chunk.sessionId) {
               sessionId.value = chunk.sessionId;
+            }
+            if (chunk.degradedFrom) {
+              degradedFrom.value = chunk.degradedFrom;
+            }
+            if (chunk.modelKey) {
+              activeModelKey.value = chunk.modelKey;
             }
             assistant.content += chunk.delta ?? '';
           } else if (event.event === 'error') {
@@ -207,13 +219,19 @@ export function useAiChat() {
     modelKey.value = key;
   }
 
-  /** 切换模型：先清空本地上下文与服务端快照，再换模型（避免跨模型复用历史） */
+  /** 切换模型：先清空本地上下文与服务端快照，再换模型（避免跨模型复用历史），并记住用户偏好 */
   async function switchModel(key: string) {
     if (!key || key === modelKey.value) {
       return;
     }
     await clear();
     modelKey.value = key;
+    try {
+      // 偏好只是"下次进入时的初始选中项"：保存失败不影响本次使用，也不打断对话
+      await saveAiPreference(key);
+    } catch {
+      // 静默：后端不可用/权限不足时由对话本身报错
+    }
   }
 
   return {
@@ -222,6 +240,8 @@ export function useAiChat() {
     sessionId,
     modelKey,
     error,
+    degradedFrom,
+    activeModelKey,
     canSend,
     send,
     stop,

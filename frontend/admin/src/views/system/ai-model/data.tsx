@@ -57,6 +57,33 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
+    title: '降级模型',
+    field: 'fallbackModelKey',
+    width: 150,
+    showOverflow: true,
+    slots: {
+      default: ({ row }) =>
+        row.fallbackModelKey ? (
+          <Tag color="orange">{row.fallbackModelKey}</Tag>
+        ) : (
+          '-'
+        ),
+    },
+  },
+  {
+    title: '每日配额',
+    field: 'dailyQuota',
+    width: 110,
+    slots: {
+      default: ({ row }) =>
+        row.dailyQuota && row.dailyQuota > 0 ? (
+          `${row.dailyQuota} 次/人/天`
+        ) : (
+          <Tag>不限</Tag>
+        ),
+    },
+  },
+  {
     title: '默认',
     field: 'isDefault',
     width: 90,
