@@ -36,6 +36,10 @@ const gridOptions = withDefaultVxeGridOptions<JobInstance>({
   columns,
   height: 'auto',
   keepSource: true,
+  // 实例注册表不分页，禁用全局分页条以免出现无意义的「共 0 条记录」
+  pagerConfig: { enabled: false },
+  // 数据由 load() 手动灌入，关闭全局 proxyConfig.autoLoad 的代理查询
+  proxyConfig: { autoLoad: false },
   rowConfig: { keyField: 'instanceId' },
   toolbarConfig: { slots: { buttons: 'toolbar-left', tools: 'toolbar-right' } },
   id: 'monitor-scheduler-instances',
@@ -63,7 +67,7 @@ defineExpose({ load });
 </script>
 
 <template>
-  <div class="bg-card flex h-full flex-col overflow-hidden rounded-lg">
+  <div class="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg">
     <Spin
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
       :spinning="loading"
@@ -94,8 +98,7 @@ defineExpose({ load });
         </template>
         <template #empty>
           <div class="text-muted-foreground py-10 text-sm">
-            当前未启用 Redis
-            实例注册表（Scheduling:InstanceRegistry=Single）时仅显示本机
+            暂无调度实例注册信息：当前为单机内存调度模式（Scheduling:InstanceRegistry=Single），仅注册本机实例
           </div>
         </template>
       </VxeGrid>
