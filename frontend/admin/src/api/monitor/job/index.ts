@@ -5,13 +5,22 @@ import type {
   TriggerJobRequest,
 } from './model';
 
+import { commonExport } from '@/api/helper';
 import { alovaInstance } from '@/utils/http';
 
 enum Api {
+  export = '/monitor/job/export',
   instances = '/monitor/job/instances',
   list = '/monitor/job/list',
   overview = '/monitor/job/overview',
   root = '/monitor/job',
+}
+
+/**
+ * 导出调度任务清单（xlsx）
+ */
+export function jobExport() {
+  return commonExport(Api.export, {});
 }
 
 /**

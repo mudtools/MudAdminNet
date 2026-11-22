@@ -9,6 +9,7 @@ import type {
 import { computed, ref, useTemplateRef } from 'vue';
 
 import {
+  jobExport,
   jobList,
   pauseJob,
   pauseJobs,
@@ -16,11 +17,15 @@ import {
   resumeJobs,
   triggerJob,
 } from '@/api/monitor/job';
+import { useVbenDrawer } from '@/components';
 import { FormSelect } from '@/components/global/form';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import { useBlobExport } from '@/utils/file/export';
 import { Alert, Button, Popconfirm, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
+
+import JobDetailDrawer from './job-detail-drawer.vue';
 
 const emit = defineEmits<{
   /** 查看某任务的执行历史 */
@@ -95,6 +100,11 @@ const gridOptions = withDefaultVxeGridOptions<JobInfo>({
 
 const gridEvents: VxeGridListeners = {};
 const tableRef = useTemplateRef<VxeGridInstance<JobInfo>>('tableRef');
+const [JobDetailDrawerComp, jobDrawerApi] = useVbenDrawer({
+  connectedComponent: JobDetailDrawer,
+});
+const { exportBlob, exportLoading, buildExportFileName } =
+  useBlobExport(jobExport);
 const groupOptions = ref<{ label: string; value: string }[]>([]);
 const selectedGroup = ref<string>();
 const manageable = ref(true);
@@ -119,6 +129,15 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
     return cron;
   }
   return intervalSeconds ? `每 ${intervalSeconds}s` : '-';
+}
+
+function openDetail(row: JobInfo) {
+  jobDrawerApi.setData({ record: row });
+  jobDrawerApi.open();
+}
+
+function handleExport() {
+  exportBlob({ fileName: buildExportFileName('调度任务') });
 }
 
 async function handleTrigger(row: JobInfo) {
@@ -173,6 +192,11 @@ async function handleToggleJob(row: JobInfo) {
 
 <template>
   <div class="flex h-full flex-col gap-3">
+    <Alert
+      type="info"
+      message="任务由代码定义（JobExecutor）；此页只管理触发器运行态，新增或修改作业需发布新版本。"
+      show-icon
+    />
     <Alert v-if="!manageable" type="warning" :message="manageHint" show-icon />
     <div class="bg-card flex-1 overflow-hidden rounded-lg">
       <VxeGrid
@@ -205,6 +229,14 @@ async function handleToggleJob(row: JobInfo) {
               @click="handleResumeGroup"
             >
               恢复该分组
+            </Button>
+            <Button
+              v-access:code="['monitor:job:list']"
+              :loading="exportLoading"
+              :disabled="exportLoading"
+              @click="handleExport"
+            >
+              导出
             </Button>
             <Button @click="reload">刷新</Button>
           </div>
@@ -258,6 +290,7 @@ async function handleToggleJob(row: JobInfo) {
             >
               暂停
             </action-button>
+            <action-button @click="openDetail(row)">详情</action-button>
             <action-button
               v-access:code="['monitor:jobLog:list']"
               @click="emit('filterJob', row.name)"
@@ -268,5 +301,6 @@ async function handleToggleJob(row: JobInfo) {
         </template>
       </VxeGrid>
     </div>
+    <JobDetailDrawerComp />
   </div>
 </template>

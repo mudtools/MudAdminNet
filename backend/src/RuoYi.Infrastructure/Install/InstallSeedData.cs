@@ -161,7 +161,7 @@ internal static class InstallSeedData
                 // 系统监控
                 new(OnlineMenu, MonitorDirId, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "lucide:radio"),
                 new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "lucide:cpu"),
-                new(1761400000000000117L, MonitorDirId, "Admin监控", 4, "C", "admin", "monitor/admin/index", "monitor:admin:list", "lucide:dashboard"),
+                new(1761400000000000117L, MonitorDirId, "服务监控", 4, "C", "server", "monitor/server/index", "monitor:admin:list", "lucide:activity"),
                 // 调度中心（/monitor/job/*）：四 Tab（概览/任务/执行历史/实例），执行历史并入同一页面
                 new(SchedulerMenu, MonitorDirId, "调度中心", 6, "C", "scheduler", "monitor/scheduler/index", "monitor:job:list", "lucide:clock"),
 

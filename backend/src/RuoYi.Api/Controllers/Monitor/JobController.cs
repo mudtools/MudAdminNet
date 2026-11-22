@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Api.Contracts.Dtos.Monitor;
+using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Monitor;
@@ -25,40 +26,38 @@ namespace RuoYi.Api.Controllers.Monitor;
 public sealed class JobController(
     IJobScheduler jobScheduler,
     IJobExecutorRegistry registry,
-    IMediator mediator) : ControllerBase
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>调度任务列表（GET /monitor/job/list）：执行器元数据 + 触发器运行态</summary>
     [HttpGet("list")]
     [RequirePermission("monitor:job:list")]
     public async Task<R<List<JobInfoVo>>> List(CancellationToken ct)
+        => R.Ok(await BuildJobInfosAsync(ct));
+
+    /// <summary>导出调度任务（POST /monitor/job/export；只读，复用 list 权限）</summary>
+    [HttpPost("export")]
+    [RequirePermission("monitor:job:list")]
+    public async Task<FileContentResult> Export(CancellationToken ct)
     {
-        var manageable = jobScheduler.Manageable;
-        var jobs = await jobScheduler.GetJobsAsync(ct);
+        var jobs = await BuildJobInfosAsync(ct);
+        var rows = jobs.Select(job => new JobInfoExportVo
+        {
+            Name = job.Name,
+            Group = job.Group,
+            Description = job.Description,
+            TriggerType = job.TriggerType,
+            Plan = job.Cron ?? (job.IntervalSeconds is { } interval ? $"每 {interval}s" : "-"),
+            NextFireTime = job.NextFireTime?.UtcDateTime,
+            Status = job.Paused ? "已暂停" : "运行中",
+            Retry = $"{job.MaxRetryTimes} 次 / {job.RetryInterval}s",
+            Manageable = job.Manageable ? "是" : "否（仅观察）"
+        }).ToList();
 
-        var items = jobs
-            .Select(job =>
-            {
-                var descriptor = registry.Resolve(job.ExecutorName);
-                return new JobInfoVo(
-                    job.Name,
-                    job.Group,
-                    job.ExecutorName,
-                    descriptor?.Description ?? job.Description,
-                    descriptor?.MaxRetryTimes ?? 3,
-                    descriptor?.RetryInterval ?? 5,
-                    job.Scheduled,
-                    job.TriggerType,
-                    job.Cron,
-                    job.IntervalSeconds,
-                    job.NextFireTimeUtc,
-                    job.Paused,
-                    manageable);
-            })
-            .OrderBy(job => job.Group, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(job => job.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        return R.Ok(items);
+        var content = await excelExporter.ExportAsync(rows, "调度任务", ct);
+        var file = new ExcelFile(content, exportNaming.Timestamped("调度任务"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
     }
 
     /// <summary>调度概览（GET /monitor/job/overview?hours=1|24|168）</summary>
@@ -165,6 +164,35 @@ public sealed class JobController(
 
         await jobScheduler.ResumeJobAsync(name, group, ct);
         return R.Ok();
+    }
+
+    private async Task<List<JobInfoVo>> BuildJobInfosAsync(CancellationToken ct)
+    {
+        var manageable = jobScheduler.Manageable;
+        var jobs = await jobScheduler.GetJobsAsync(ct);
+
+        return jobs
+            .Select(job =>
+            {
+                var descriptor = registry.Resolve(job.ExecutorName);
+                return new JobInfoVo(
+                    job.Name,
+                    job.Group,
+                    job.ExecutorName,
+                    descriptor?.Description ?? job.Description,
+                    descriptor?.MaxRetryTimes ?? 3,
+                    descriptor?.RetryInterval ?? 5,
+                    job.Scheduled,
+                    job.TriggerType,
+                    job.Cron,
+                    job.IntervalSeconds,
+                    job.NextFireTimeUtc,
+                    job.Paused,
+                    manageable);
+            })
+            .OrderBy(job => job.Group, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(job => job.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <summary>内存 JobStore 下的统一拒绝文案（前端据此提示"仅观察"）</summary>

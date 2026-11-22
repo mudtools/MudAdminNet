@@ -393,6 +393,9 @@
     "InstallController.VerifyToken": [
       "<anonymous>"
     ],
+    "JobController.Export": [
+      "monitor:job:list"
+    ],
     "JobController.Instances": [
       "monitor:job:list"
     ],
@@ -437,6 +440,9 @@
     ],
     "ResourceCodeController.SmsCode": [
       "<anonymous>"
+    ],
+    "ServerController.Info": [
+      "monitor:admin:list"
     ],
     "SseController.Connect": [
       "<authenticated>"
@@ -900,6 +906,7 @@
   },
   "codes": [
     "ai:chat:use",
+    "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",
     "monitor:job:list",

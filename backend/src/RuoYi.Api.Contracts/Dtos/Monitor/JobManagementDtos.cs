@@ -1,3 +1,5 @@
+using RuoYi.SharedKernel.Excel;
+
 namespace RuoYi.Api.Contracts.Dtos.Monitor;
 
 /// <summary>调度任务信息（Quartz 管理 API 响应体，/monitor/job/list）</summary>
@@ -20,6 +22,47 @@ public sealed record JobInfoVo(
     DateTimeOffset? NextFireTime,
     bool Paused,
     bool Manageable);
+
+/// <summary>调度任务导出模型（POST /monitor/job/export）</summary>
+public class JobInfoExportVo
+{
+    /// <summary>任务名称</summary>
+    [ExcelColumn("任务名称", Order = 1)]
+    public string? Name { get; set; }
+
+    /// <summary>分组</summary>
+    [ExcelColumn("分组", Order = 2)]
+    public string? Group { get; set; }
+
+    /// <summary>说明</summary>
+    [ExcelColumn("说明", Order = 3)]
+    public string? Description { get; set; }
+
+    /// <summary>触发方式</summary>
+    [ExcelColumn("触发方式", Order = 4,
+        ReadConverterExp = "cron=Cron,interval=固定间隔,manual=仅手动")]
+    public string? TriggerType { get; set; }
+
+    /// <summary>计划（Cron 表达式或固定间隔秒数）</summary>
+    [ExcelColumn("计划", Order = 5)]
+    public string? Plan { get; set; }
+
+    /// <summary>下次触发时间</summary>
+    [ExcelColumn("下次触发", Order = 6)]
+    public DateTime? NextFireTime { get; set; }
+
+    /// <summary>状态</summary>
+    [ExcelColumn("状态", Order = 7)]
+    public string? Status { get; set; }
+
+    /// <summary>重试策略</summary>
+    [ExcelColumn("重试", Order = 8)]
+    public string? Retry { get; set; }
+
+    /// <summary>调度宿主管理能力（内存 JobStore 下为只读）</summary>
+    [ExcelColumn("可管理", Order = 9)]
+    public string? Manageable { get; set; }
+}
 
 /// <summary>触发任务请求体（对齐源端任务参数 jobParams/jobArgs.wfContext）</summary>
 public sealed record TriggerJobRequest(string? Name, string? JobParams, string? WfContext);
