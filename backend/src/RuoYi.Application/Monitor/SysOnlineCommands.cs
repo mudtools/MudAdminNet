@@ -2,14 +2,16 @@ using RuoYi.Api.Contracts.Context;
 
 namespace RuoYi.Application.Monitor;
 
-/// <summary>强制指定会话下线（对应源 DELETE /monitor/online/{tokenId}；会话不存在时静默成功）</summary>
+/// <summary>强制指定账号下线（对应源 DELETE /monitor/online/{tokenId}；按令牌定位账号，会话不存在时静默成功）</summary>
 public sealed record ForceLogoutCommand(string TokenId) : ICommand<object?>;
 
 /// <summary>强退当前账号下指定设备（对应源 DELETE /monitor/online/myself/{tokenId}）</summary>
 public sealed record RemoveSelfOnlineCommand(string TokenId) : ICommand<object?>;
 
-/// <summary>强制下线 Handler（源 kickoutByTokenValue：撤销会话 + refresh 记录 + SSE 联动关闭）</summary>
-public sealed class ForceLogoutCommandHandler(IUserSessionManager sessionManager)
+/// <summary>强制下线 Handler（撤销该账号全部会话 + refresh 记录 + SSE 联动关闭）</summary>
+public sealed class ForceLogoutCommandHandler(
+    ITokenService tokenService,
+    IUserSessionManager sessionManager)
     : ICommandHandler<ForceLogoutCommand, object?>
 {
     public async ValueTask<object?> Handle(ForceLogoutCommand command, CancellationToken cancellationToken)
@@ -19,7 +21,16 @@ public sealed class ForceLogoutCommandHandler(IUserSessionManager sessionManager
             return null;
         }
 
-        // 源端捕获 NotLoginException 后仍返回成功：会话已失效时视为幂等成功
+        // 在线用户页按账号聚合展示，强退语义是“把这个人踢下线”：
+        // 只撤销当前令牌会留下同一账号的历史会话，刷新后该账号又以旧会话出现在列表里。
+        var session = await tokenService.LoadSessionAsync(command.TokenId, cancellationToken);
+        if (session?.UserId is { } userId)
+        {
+            await sessionManager.RevokeByUserAsync(userId, cancellationToken);
+            return null;
+        }
+
+        // 会话已失效（或无法定位账号）：按令牌幂等撤销
         await sessionManager.RevokeByTokenAsync(command.TokenId, cancellationToken);
         return null;
     }

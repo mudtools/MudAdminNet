@@ -105,7 +105,7 @@ public class SysClientCommandHandlerTests
 /// <summary>在线用户与缓存监控测试（端口替身，无 Redis 依赖）。</summary>
 public class MonitorQueryHandlerTests
 {
-    private static LoginUser Session(long userId, string userName, string ip) => new()
+    private static LoginUser Session(long userId, string userName, string ip, long loginTime = 1) => new()
     {
         UserId = userId,
         Username = userName,
@@ -113,7 +113,7 @@ public class MonitorQueryHandlerTests
         DeptName = "研发部",
         ClientKey = "pc",
         DeviceType = "pc",
-        LoginTime = 1
+        LoginTime = loginTime
     };
 
     private static (ICacheAdmin Admin, ITokenService Tokens) FakeSessions()
@@ -127,8 +127,8 @@ public class MonitorQueryHandlerTests
             ]);
 
         var tokens = Substitute.For<ITokenService>();
-        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1"));
-        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(Session(2, "zhangsan", "10.0.0.2"));
+        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 1));
+        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(Session(2, "zhangsan", "10.0.0.2", 2));
         tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns((LoginUser?)null);
         return (admin, tokens);
     }
@@ -144,6 +144,30 @@ public class MonitorQueryHandlerTests
         Assert.Equal(2, result.Total);
         Assert.Equal("t2", result.Rows.First().TokenId);
         Assert.Equal("研发部", result.Rows.First().DeptName);
+    }
+
+    [Fact]
+    public async Task 同一账号多次登录应聚合为最近一次会话()
+    {
+        var admin = Substitute.For<ICacheAdmin>();
+        admin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", Arg.Any<int?>(), Arg.Any<CancellationToken>())
+            .Returns([
+                TokenConstants.LoginTokenPrefix + "t1",
+                TokenConstants.LoginTokenPrefix + "t2",
+                TokenConstants.LoginTokenPrefix + "t3"
+            ]);
+
+        var tokens = Substitute.For<ITokenService>();
+        // t1/t2 为同一账号的两次登录（模拟关闭浏览器未登出留下的历史会话），t3 为另一账号
+        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 10));
+        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 20));
+        tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns(Session(2, "zhangsan", "10.0.0.2", 5));
+        var handler = new GetSysOnlineUserPageQueryHandler(admin, tokens);
+
+        var result = await handler.Handle(new GetSysOnlineUserPageQuery(null, null), CancellationToken.None);
+
+        Assert.Equal(2, result.Total);
+        Assert.Equal(["t2", "t3"], result.Rows.Select(row => row.TokenId));
     }
 
     [Fact]
@@ -229,16 +253,33 @@ public class MonitorQueryHandlerTests
     }
 
     [Fact]
-    public async Task 强制下线应经会话管理撤销且空令牌幂等()
+    public async Task 强制下线应按账号撤销全部会话并空令牌幂等()
     {
+        var tokens = Substitute.For<ITokenService>();
+        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>())
+            .Returns(Session(1, "admin", "10.0.0.1"));
         var sessions = Substitute.For<IUserSessionManager>();
-        var handler = new ForceLogoutCommandHandler(sessions);
+        var handler = new ForceLogoutCommandHandler(tokens, sessions);
 
         await handler.Handle(new ForceLogoutCommand("t1"), CancellationToken.None);
-        await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
+        await sessions.Received(1).RevokeByUserAsync(1, Arg.Any<CancellationToken>());
+        await sessions.DidNotReceive().RevokeByTokenAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
 
         await handler.Handle(new ForceLogoutCommand(""), CancellationToken.None);
-        await sessions.Received(1).RevokeByTokenAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await sessions.Received(1).RevokeByUserAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 强制下线会话已失效时按令牌撤销()
+    {
+        var tokens = Substitute.For<ITokenService>();
+        var sessions = Substitute.For<IUserSessionManager>();
+        var handler = new ForceLogoutCommandHandler(tokens, sessions);
+
+        await handler.Handle(new ForceLogoutCommand("t1"), CancellationToken.None);
+
+        await sessions.Received(1).RevokeByTokenAsync("t1", Arg.Any<CancellationToken>());
+        await sessions.DidNotReceive().RevokeByUserAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

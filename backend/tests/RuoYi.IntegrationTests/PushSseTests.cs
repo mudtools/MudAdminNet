@@ -498,14 +498,17 @@ public class PushSseTests
         var client = NewClient(out var body);
         await manager.ConnectAsync(client);
 
-        // 真实 UserSessionManager + 替身令牌服务：ForceLogout → RevokeByTokenAsync → session-revoked 广播
+        // 真实 UserSessionManager + 替身令牌服务：ForceLogout → 按账号撤销 → session-revoked 广播
         var tokens = Substitute.For<ITokenService>();
         tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>())
             .Returns(new LoginUser { UserId = 1, Username = "admin" });
-        var sessions = new UserSessionManager(Substitute.For<ICacheStore>(), tokens,
+        var cache = Substitute.For<ICacheStore>();
+        cache.SetMembersAsync(TokenService.UserIndexKey(1), Arg.Any<CancellationToken>())
+            .Returns(new List<string> { "t1" });
+        var sessions = new UserSessionManager(cache, tokens,
             Substitute.For<IFreeSql>(), Substitute.For<ILoginUserBuilder>(), bus);
 
-        await new ForceLogoutCommandHandler(sessions).Handle(new ForceLogoutCommand("t1"), CancellationToken.None);
+        await new ForceLogoutCommandHandler(tokens, sessions).Handle(new ForceLogoutCommand("t1"), CancellationToken.None);
 
         await tokens.Received(1).RevokeAsync("t1", Arg.Any<CancellationToken>());
         // FakeBus 只记录不投递（与既有用例一致）：断言广播主题与载荷后手动分发，等价 Redis 回环
