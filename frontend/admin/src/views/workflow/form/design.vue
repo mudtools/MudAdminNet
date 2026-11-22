@@ -28,8 +28,10 @@ import JsonEditorVue from 'json-editor-vue';
 import { loadFormRuntime } from '../components/form-runtime';
 import {
   emptyFormRule,
+  normalizeFormRule,
   parseFormRule,
   stringifyFormRule,
+  toDesignerRule,
   validateFormRule,
 } from './components/rule-schema';
 
@@ -104,7 +106,9 @@ function applyToDesigner(value: FormRuleSchema) {
   if (!designer) {
     return;
   }
-  designer.setRule?.(value.rule ?? []);
+  // 存储契约 → 设计器：必填规则还原为设计器的 $required 开关
+  const rule = toDesignerRule(value).rule ?? [];
+  designer.setRule?.(rule);
   designer.setOption?.(value.option ?? {});
   designer.disabled?.(readonly.value);
 }
@@ -112,11 +116,12 @@ function applyToDesigner(value: FormRuleSchema) {
 /** 取设计器当前内容并包装（设计器未就绪时回退已有 schema） */
 function currentSchema(): FormRuleSchema {
   const designer = designerRef.value;
-  return {
+  // 设计器产物 → 存储契约：$required/effect 等引擎键归一化后再校验与落库
+  return normalizeFormRule({
     ...schema.value,
     rule: designer?.getRule?.() ?? schema.value.rule,
     option: designer?.getOption?.() ?? schema.value.option,
-  };
+  });
 }
 
 async function save(silent = false): Promise<boolean> {
@@ -170,13 +175,15 @@ function applyJson() {
     message.error('JSON 格式非法');
     return;
   }
-  const errors = validateFormRule(parsed);
+  // JSON 模式同样按存储契约归一化（允许粘贴 $required 等引擎键）
+  const normalized = normalizeFormRule(parsed);
+  const errors = validateFormRule(normalized);
   if (errors.length > 0) {
     message.error(errors[0]);
     return;
   }
-  schema.value = parsed;
-  applyToDesigner(parsed);
+  schema.value = normalized;
+  applyToDesigner(normalized);
   dirty.value = true;
   jsonOpen.value = false;
   message.success('已应用到设计器，保存后生效');

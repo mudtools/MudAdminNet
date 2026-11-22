@@ -41,11 +41,16 @@ public static class WorkflowFormRuleValidator
         "upload", "switch", "subForm", "group", "div", "row", "col", "space", "title", "divider"
     };
 
-    /// <summary>允许的 rule 键（其余键一律拒绝，防止 future 引擎特性被动放行）</summary>
+    /// <summary>
+    /// 允许的 rule 键（其余键一律拒绝，防止 future 引擎特性被动放行）。
+    /// <c>class</c>/<c>id</c> 是 form-create 的原生键（会被渲染为 DOM class/id），
+    /// 设计器「样式」面板直接产出这两个键，故在契约内放行。
+    /// </summary>
     private static readonly HashSet<string> AllowedKeys = new(StringComparer.Ordinal)
     {
         "type", "field", "title", "value", "props", "validate", "options", "children",
-        "col", "className", "style", "display", "hidden", "control", "prefix", "suffix", "info"
+        "col", "class", "className", "id", "style", "display", "hidden", "control", "prefix",
+        "suffix", "info"
     };
 
     /// <summary>显式禁止的键（即使出现在允许键的子树内也不放行）</summary>

@@ -105,6 +105,24 @@ public sealed class WorkflowFormRuleValidatorTests
         Assert.Equal("改后", result["reason"]);
     }
 
+    [Fact]
+    public void 设计器原生键_class与id_放行()
+    {
+        // 设计器「样式」面板直接产出 class/id（form-create 会渲染为 DOM class/id）
+        WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"reason\",\"class\":\"my-input\",\"id\":\"reason-input\"}]"));
+    }
+
+    [Fact]
+    public void 引擎内部键_required与effect_仍被拒绝()
+    {
+        // $required/effect 必须在设计器边界归一化为 validate 规则，存储契约不直接放行引擎键
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"reason\",\"$required\":true}]")));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"input\",\"field\":\"reason\",\"effect\":{\"fetch\":\"\"}}]")));
+    }
+
     private static string Envelope(string rule) =>
         $"{{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":{rule},\"option\":{{}}}}";
 }

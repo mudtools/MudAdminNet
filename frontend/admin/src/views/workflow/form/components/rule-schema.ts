@@ -39,12 +39,14 @@ export const ALLOWED_TYPES = [
 
 const ALLOWED_KEYS = new Set([
   'children',
+  'class',
   'className',
   'col',
   'control',
   'display',
   'field',
   'hidden',
+  'id',
   'info',
   'options',
   'prefix',
@@ -136,7 +138,183 @@ export function stringifyFormRule(schema: FormRuleSchema): string {
   });
 }
 
-/** 校验包装结构，返回错误文案列表（空数组表示通过） */
+/** 设计器/引擎内部键：归一化时直接丢弃，不进存储契约 */
+const DESIGNER_INTERNAL_KEYS = new Set([
+  '__fc__',
+  '_fc_drag_tag',
+  '_fc_id',
+  '_fc_template',
+  'component',
+  'key',
+  'slot',
+]);
+
+/**
+ * 设计器产物 → 存储契约归一化（保存/发布前调用）。
+ *
+ * form-create 设计器把必填写在 `$required`（false / true / 提示文案），把远程数据源与联动写在
+ * `effect`，两者都不是本系统的存储契约键，直接落库会被白名单校验拒绝（如
+ * “字段 xxx 包含未允许的键 $required”）。归一化规则：
+ * - `$required` → `validate: [{ required: true, message }]`（后端必填校验与运行时渲染都按此判定）；
+ * - `effect` 只取 `required`，其余（fetch/linkage 等远程数据源与联动）本期不支持，直接丢弃；
+ * - 设计器内部键（`_fc_*`、`__fc__`、`key`、`component`、`slot`）丢弃；
+ * - 危险键（hook / computed / on 开头的事件键 / html / raw / script 等）原样保留，
+ *   交由校验器报错，不静默放行。
+ */
+export function normalizeFormRule(schema: FormRuleSchema): FormRuleSchema {
+  return {
+    ...schema,
+    rule: (schema.rule ?? []).map(normalizeRuleNode),
+  };
+}
+
+/**
+ * 存储契约 → 设计器规则（回填设计器时调用）。
+ *
+ * 把 `validate` 中的必填规则还原成设计器的 `$required` 开关，
+ * 避免设计器面板同时出现“必填开关”和“必填校验规则”两条重复配置。
+ */
+export function toDesignerRule(schema: FormRuleSchema): FormRuleSchema {
+  return {
+    ...schema,
+    rule: (schema.rule ?? []).map(toDesignerRuleNode),
+  };
+}
+
+function normalizeRuleNode(node: any): any {
+  if (!node || typeof node !== 'object' || Array.isArray(node)) {
+    return node;
+  }
+
+  // 只保留契约内的键：引擎键（$required/effect）与设计器内部键在这里就地归一化/剔除
+  const next: any = {};
+  let required: any;
+  let effect: any;
+  for (const [key, value] of Object.entries(node)) {
+    if (key === '$required') {
+      required = value;
+      continue;
+    }
+    if (key === 'effect') {
+      effect = value;
+      continue;
+    }
+    if (DESIGNER_INTERNAL_KEYS.has(key) || key.startsWith('_')) {
+      continue;
+    }
+    next[key] = value;
+  }
+
+  const validate = normalizeValidateEntries(next.validate);
+  if (validate.length > 0) {
+    next.validate = validate;
+  }
+
+  const requiredRule =
+    buildRequiredRule(required, next) ??
+    buildRequiredRule(effect?.required, next);
+  if (requiredRule) {
+    const index = validate.findIndex(
+      (item: any) => item && typeof item === 'object' && 'required' in item,
+    );
+    if (index >= 0) {
+      // 已有必填规则时保留原有文案，只补齐缺失项，不重复追加
+      const merged: any = {
+        ...requiredRule,
+        ...validate[index],
+        required: true,
+      };
+      if (!merged.message) {
+        merged.message = requiredRule.message;
+      }
+      validate[index] = merged;
+    } else {
+      validate.unshift(requiredRule);
+    }
+    next.validate = validate;
+  }
+
+  if (Array.isArray(next.children)) {
+    next.children = next.children.map(normalizeRuleNode);
+  }
+  return next;
+}
+
+function toDesignerRuleNode(node: any): any {
+  if (!node || typeof node !== 'object' || Array.isArray(node)) {
+    return node;
+  }
+  const next: any = { ...node };
+  const validate = Array.isArray(next.validate) ? [...next.validate] : [];
+  const index = validate.findIndex(
+    (item: any) => item && typeof item === 'object' && item.required === true,
+  );
+  if (index >= 0) {
+    const rule = validate[index];
+    validate.splice(index, 1);
+    next.$required =
+      typeof rule.message === 'string' && rule.message.trim()
+        ? rule.message.trim()
+        : true;
+    if (validate.length > 0) {
+      next.validate = validate;
+    } else {
+      delete next.validate;
+    }
+  }
+  if (Array.isArray(next.children)) {
+    next.children = next.children.map(toDesignerRuleNode);
+  }
+  return next;
+}
+
+/**
+ * 校验规则条目归一化：设计器「校验规则」面板用 `mode` 描述规则（如 `mode: 'required'`），
+ * 后端必填判定只认 `required: true`，这里补齐该标记，保证前后端与运行时口径一致。
+ */
+function normalizeValidateEntries(validate: any): any[] {
+  if (!Array.isArray(validate)) {
+    return [];
+  }
+  return validate.map((item: any) => {
+    if (
+      item &&
+      typeof item === 'object' &&
+      item.mode === 'required' &&
+      !('required' in item)
+    ) {
+      return { ...item, required: true };
+    }
+    return item;
+  });
+}
+
+/** 必填标记 → 校验规则（false/空视为非必填） */
+function buildRequiredRule(
+  required: any,
+  node: any,
+): null | { message: string; required: true } {
+  if (
+    required === undefined ||
+    required === null ||
+    required === false ||
+    required === ''
+  ) {
+    return null;
+  }
+  const message = typeof required === 'string' ? required.trim() : '';
+  const label =
+    typeof node.title === 'string' && node.title.trim()
+      ? node.title.trim()
+      : typeof node.field === 'string'
+        ? node.field
+        : '';
+  return { message: message || `请输入${label}`, required: true };
+}
+
+/**
+ * 校验包装结构，返回错误文案列表（空数组表示通过）
+ */
 export function validateFormRule(schema: FormRuleSchema): string[] {
   const errors: string[] = [];
   if (schema.schemaVersion !== SCHEMA_VERSION) {

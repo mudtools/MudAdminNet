@@ -305,6 +305,12 @@ catalog:
 
 - 后端只存字符串（`form_content`），不解析业务语义；但保存/发布时必须通过 `WorkflowFormRuleValidator`。
 - 前端 `rule-schema.ts` 负责解析/包装/白名单/字段提取/权限应用；设计器与渲染器共用。
+- **设计器边界归一化**（v2.2 补充）：设计器产物里的引擎键不进存储契约——
+  - `$required`（`false` / `true` / 提示文案）→ `validate: [{ required: true, message }]`，`false` 直接剔除；
+  - `effect` 只取 `required`，`fetch`/`linkage` 等远程数据源与联动本期不支持，丢弃；
+  - `_fc_*`、`__fc__`、`key`、`component`、`slot` 等内部键丢弃；
+  - 危险键（`hook`/`computed`/`on*`/`html`/`raw`/`script` 等）保留并由校验器报错，不静默放行；
+  - 回填设计器时把 `validate` 中的必填规则还原为 `$required` 开关，避免面板出现两条重复必填配置。
 - 禁止把 `form-create` 的原始 `{rule, options}` 直接落库。
 
 ### 4.6 字段权限契约
@@ -481,7 +487,7 @@ public static class WorkflowFormRuleValidator
 - 最大 256KB、最大深度 20、最大节点 500。
 - `schemaVersion == 1`、`engine == "form-create"`、`rule` 为数组。
 - 允许类型：`input/inputNumber/textarea/select/radio/checkbox/date/dateRange/upload/switch/subForm/group/div/row/col/space/title/divider`。
-- 允许 rule 键：`type/field/title/value/props/validate/options/children/col/className/style/display/hidden/control/prefix/suffix/info`。
+- 允许 rule 键：`type/field/title/value/props/validate/options/children/col/class/className/id/style/display/hidden/control/prefix/suffix/info`（`class`/`id` 为 form-create 原生键，会渲染为 DOM class/id）。
 - 禁止键/值：`html/raw/v-html/script/iframe/hook/computed/update/emit/on*`、`props.innerHTML`、`props.dangerouslySetInnerHTML`。
 - 字段名：`^[A-Za-z_][A-Za-z0-9_]{0,63}$`，同一层级唯一。
 - `ValidateData`：必填校验、未知字段拒绝、类型匹配、数组/数字边界、上传值为合法文件 id 字符串。
@@ -624,6 +630,10 @@ export interface FormRuleSchema {
 export function parseFormRule(content?: null | string): FormRuleSchema;
 export function stringifyFormRule(schema: FormRuleSchema): string;
 export function validateFormRule(schema: FormRuleSchema): string[];
+/** 设计器产物 → 存储契约：$required/effect/内部键归一化 */
+export function normalizeFormRule(schema: FormRuleSchema): FormRuleSchema;
+/** 存储契约 → 设计器：validate 中的必填规则还原为 $required 开关 */
+export function toDesignerRule(schema: FormRuleSchema): FormRuleSchema;
 export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[];
 export function applyFieldPermissions(
   schema: FormRuleSchema,
