@@ -1,9 +1,7 @@
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
-using RuoYi.Application.Behaviors;
 using RuoYi.Application.Tool.Ports;
 using RuoYi.Domain.Tool;
-using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Application.Tool;
 
@@ -21,7 +19,7 @@ public sealed class ImportGenTableCommandHandler(
     IGenTableRepository repository,
     ICurrentUser currentUser) : ICommandHandler<ImportGenTableCommand, string>
 {
-    public async ValueTask<string> Handle(ImportGenTableCommand command, CancellationToken ct)
+    public async ValueTask<string> Handle(ImportGenTableCommand command, CancellationToken cancellationToken)
     {
         var tables = command.Tables
             .Where(a => !string.IsNullOrWhiteSpace(a))
@@ -41,13 +39,13 @@ public sealed class ImportGenTableCommandHandler(
 
         foreach (var tableName in tables)
         {
-            if (await repository.ExistsByTableNameAsync(tableName, ct))
+            if (await repository.ExistsByTableNameAsync(tableName, cancellationToken))
             {
                 skipped.Add(tableName);
                 continue;
             }
 
-            var dbTable = await reader.GetTableAsync(tableName, ct)
+            var dbTable = await reader.GetTableAsync(tableName, cancellationToken)
                           ?? throw new ServiceException($"表'{tableName}'不存在");
 
             var entity = GenTable.FromDbTable(dbTable.Name, dbTable.Comment, author);
@@ -55,7 +53,7 @@ public sealed class ImportGenTableCommandHandler(
             entity.SetColumns(dbTable.Columns.Select(c => GenTableColumn.FromDbColumn(c.Name, c.Comment,
                 c.DbType, c.IsPrimaryKey, c.IsIncrement, c.IsRequired, c.Sort)));
 
-            await repository.AddAsync(entity, ct);
+            await repository.AddAsync(entity, cancellationToken);
             imported++;
         }
 
