@@ -15,6 +15,9 @@ public static class CacheConstants
     /// <summary>密码错误锁定 redis key（达到最大错误次数后写入，TTL = 锁定时长）</summary>
     public const string PwdErrLockKey = "pwd_err_lock:";
 
+    /// <summary>登录欢迎票据（key = login:welcome:{userId}；登录写入、SSE 建连 GETDEL 消费，一次性）</summary>
+    public const string WelcomeTicketKey = "login:welcome:";
+
     /// <summary>防重提交 redis key</summary>
     public const string RepeatSubmitKey = "repeat_submit:";
 
