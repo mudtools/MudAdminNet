@@ -173,8 +173,13 @@ const [HandlerPicker, handlerPickerApi] = useVbenModal({
   connectedComponent: HandlerSelectModal,
 });
 
+/**
+ * 定义解析失败时必须整体禁用编辑/保存：此时 document 不是后端定义的真实内容，
+ * 保存会把画布内容写成一条新定义（id 丢失），破坏原定义与表单绑定。
+ */
+const loadFailed = computed(() => Boolean(loadError.value));
 const disabled = computed(
-  () => props.disabled || document.value.isPublish === 1,
+  () => props.disabled || document.value.isPublish === 1 || loadFailed.value,
 );
 
 const issues = computed(() => validateDocument(document.value));
@@ -1012,7 +1017,7 @@ onBeforeUnmount(() => {
       <Spin :spinning="loading" class="designer-body-spin h-full w-full">
         <div class="flex h-full min-h-0 flex-col">
           <Alert
-            v-if="disabled"
+            v-if="disabled && !loadFailed"
             class="mx-3 mt-2"
             type="info"
             show-icon

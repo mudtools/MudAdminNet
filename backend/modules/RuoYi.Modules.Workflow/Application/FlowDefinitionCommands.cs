@@ -5,7 +5,10 @@ using RuoYi.Modules.Workflow.Dtos;
 
 namespace RuoYi.Modules.Workflow.Application;
 
-/// <summary>新增流程定义（对应源 POST /workflow/definition → defService.checkAndSave：只保存定义主表并按 flowCode 生成版本）</summary>
+/// <summary>
+/// 新增流程定义（对应源 POST /workflow/definition → defService.checkAndSave：保存定义主表并按 flowCode 生成版本）。
+/// 与源端差异：本端同时写入 MIMIC 骨架节点/跳转，保证定义创建后即可用设计器打开。
+/// </summary>
 public sealed record AddFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<long>, ITransactionalCommand;
 
 /// <summary>修改流程定义（对应源 PUT /workflow/definition → defService.updateById：非空字段更新）</summary>
@@ -32,7 +35,7 @@ public sealed record ActivateFlowDefinitionCommand(long Id, bool Active) : IComm
 /// <summary>导入流程定义 JSON（对应源 POST /workflow/definition/importDef：解析 → 结构校验 → 落定义/节点/跳转）</summary>
 public sealed record ImportFlowDefinitionCommand(string Json, string? Category) : ICommand<bool>, ITransactionalCommand;
 
-/// <summary>新增 Handler：flowCode 必填 → 按同编码历史版本生成新版本 → 落库</summary>
+/// <summary>新增 Handler：flowCode 必填 → 按同编码历史版本生成新版本 → 落定义与骨架节点</summary>
 public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
     : ICommandHandler<AddFlowDefinitionCommand, long>
 {
@@ -63,6 +66,13 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
         };
 
         await repository.AddAsync(definition, cancellationToken);
+
+        // 同步落 MIMIC 骨架（开始 → 发起人 → 结束）：设计器/预览只认节点数据，
+        // 仅有定义主表时 query-def 返回空 nodeList，前端会把该定义降级成空白草稿甚至保存成新版本。
+        var (nodes, skips) = FlowSkeleton.Build(definition.Id);
+        FlowDefinitionRules.Structure(definition, nodes, skips);
+        await repository.AddNodesAsync(nodes, cancellationToken);
+        await repository.AddSkipsAsync(skips, cancellationToken);
         return definition.Id;
     }
 }
