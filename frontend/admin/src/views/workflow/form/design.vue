@@ -33,7 +33,9 @@ import {
   validateFormRule,
 } from './components/rule-schema';
 
+// 设计器自带样式写死浅色字面量，暗色模式由 fc-designer-dark.css 按宿主 --ant-* token 覆盖
 import 'form-create-antd-designer-next/src/style/index.css';
+import './components/fc-designer-dark.css';
 
 const jsonEditorMode: any = 'text';
 
