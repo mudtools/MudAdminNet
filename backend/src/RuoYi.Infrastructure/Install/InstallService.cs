@@ -1,24 +1,15 @@
 using System.Diagnostics;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-using FreeSql;
-
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Dtos.Install;
 using RuoYi.Application.Install;
 using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.SharedKernel.Constants;
-using RuoYi.SharedKernel.Exceptions;
-using RuoYi.SharedKernel.Options;
-
-using StackExchange.Redis;
 
 namespace RuoYi.Infrastructure.Install;
 
@@ -884,5 +875,5 @@ public sealed partial class InstallService : IInstallService
         [LoggerMessage(Level = LogLevel.Warning, Message = "检测到已安装标记但部署数据库不可用（连接配置缺失或库已不存在），已重新开放安装入口。安装令牌：{Token}")]
         public static partial void LogWarning10(ILogger logger, string token);
 
-}
+    }
 }
