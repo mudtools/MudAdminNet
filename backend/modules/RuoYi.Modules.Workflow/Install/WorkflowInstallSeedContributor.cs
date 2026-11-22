@@ -28,7 +28,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     private const long WorkflowMonitorDirId = 1761400000000011630L;
     private const long TaskWaitingMenuId = 1761400000000011631L;
 
-    /// <summary>“仅本人”演示角色可用的自助入口（与核心授权策略配合）。</summary>
+    /// <summary>"仅本人"演示角色可用的自助入口（与核心授权策略配合）。</summary>
     private static readonly long[] SelfServiceMenuIds =
     [
         WorkflowDirId,
@@ -61,29 +61,29 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         var menus = new List<MenuSeed>
         {
             // 一级菜单
-            new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "lucide:workflow"),
-            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "lucide:list-checks"),
+            new(WorkflowDirId, 0, "工作流", 6, "M", "workflow", null, null, "mdi:workflow-outline"),
+            new(TaskDirId, 0, "我的任务", 7, "M", "task", null, null, "carbon:task-approved"),
 
             // 工作流
-            new(1761400000000011622L, WorkflowDirId, "流程分类", 1, "C", "category", "workflow/category/index", "workflow:category:list", "lucide:layers"),
-            new(1761400000000011801L, WorkflowDirId, "流程表达式", 2, "C", "spel", "workflow/spel/index", "workflow:spel:list", "lucide:variable"),
-            new(1761400000000011620L, WorkflowDirId, "流程定义", 3, "C", "processDefinition", "workflow/processDefinition/index", "workflow:definition:list", "lucide:git-branch"),
-            new(WorkflowMonitorDirId, WorkflowDirId, "流程监控", 4, "M", "processMonitor", null, null, "lucide:monitor"),
-            new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "processInstance", "workflow/processInstance/index", "workflow:instance:list", "lucide:git-commit"),
+            new(1761400000000011622L, WorkflowDirId, "流程分类", 1, "C", "category", "workflow/category/index", "workflow:category:list", "tabler:category-plus"),
+            new(1761400000000011801L, WorkflowDirId, "流程表达式", 2, "C", "spel", "workflow/spel/index", "workflow:spel:list", "material-symbols:regular-expression-rounded"),
+            new(1761400000000011620L, WorkflowDirId, "流程定义", 3, "C", "processDefinition", "workflow/processDefinition/index", "workflow:definition:list", "fluent-mdl2:build-definition"),
+            new(WorkflowMonitorDirId, WorkflowDirId, "流程监控", 4, "M", "processMonitor", null, null, "icon-park-outline:monitor"),
+            new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "processInstance", "workflow/processInstance/index", "workflow:instance:list", "ri:instance-line"),
             // 范围隔离码：与个人待办 workflow:task:list 分离，避免普通员工翻看全公司审批
-            new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部待办", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:all", "lucide:clipboard-list"),
-            new(1761400000000011700L, WorkflowDirId, "流程设计", 5, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "#", Hidden: true),
-            new(1761400000000011638L, WorkflowDirId, "请假申请", 6, "C", "leave", "workflow/leave/index", "workflow:leave:list", "lucide:calendar-off"),
+            new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部待办", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:all", "ri:todo-line"),
+            new(1761400000000011700L, WorkflowDirId, "流程设计", 5, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
+            new(1761400000000011638L, WorkflowDirId, "请假申请", 6, "C", "leave", "workflow/leave/index", "workflow:leave:list", "fluent-mdl2:leave-user"),
             // 事件等待运维页：补种子前控制器已声明 workflow:eventWait:*，普通角色无法被授予导致端点恒 403
             new(1761400000000011661L, WorkflowDirId, "事件等待", 7, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer"),
-            new(1761400000000011670L, WorkflowDirId, "表单库", 8, "C", "form", "workflow/form/index", "workflow:form:list", "lucide:file-text"),
+            new(1761400000000011670L, WorkflowDirId, "表单库", 8, "C", "form", "workflow/form/index", "workflow:form:list", "fluent:form-24-regular"),
             new(1761400000000011671L, WorkflowDirId, "表单设计", 9, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
 
             // 我的任务
-            new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "lucide:send"),
-            new(1761400000000011619L, TaskDirId, "我的待办", 2, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "lucide:inbox"),
-            new(1761400000000011632L, TaskDirId, "我的已办", 3, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "lucide:check-circle"),
-            new(1761400000000011633L, TaskDirId, "我的抄送", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "lucide:copy"),
+            new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
+            new(1761400000000011619L, TaskDirId, "我的待办", 2, "C", "taskWaiting", "workflow/task/taskWaiting", "workflow:task:list", "ri:todo-line"),
+            new(1761400000000011632L, TaskDirId, "我的已办", 3, "C", "taskFinish", "workflow/task/taskFinish", "workflow:task:list", "material-symbols:cloud-done-outline-rounded"),
+            new(1761400000000011633L, TaskDirId, "我的抄送", 4, "C", "taskCopyList", "workflow/task/taskCopyList", "workflow:task:list", "mdi:cc-outline"),
             new(1761400000000011678L, TaskDirId, "发起流程", 5, "C", "start", "workflow/start/index", "workflow:task:edit", "lucide:play-circle")
         };
 
