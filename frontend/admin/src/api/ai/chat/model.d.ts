@@ -7,11 +7,11 @@ export interface AiChatMessage {
   content: string;
 }
 
-/** 聊天请求（sessionId 为空表示新会话） */
+/** 聊天请求（sessionId 为空表示新会话；modelKey 为空表示使用默认模型） */
 export interface AiChatRequest {
   sessionId?: null | string;
   messages: AiChatMessage[];
-  agentCode?: null | string;
+  modelKey?: null | string;
 }
 
 /** 非流式回复 */
@@ -28,12 +28,23 @@ export interface AiChatStreamChunk {
   done: boolean;
 }
 
+/** 可选模型（对话页下拉；不含端点与密钥） */
+export interface AiModelOption {
+  modelKey: string;
+  displayName: string;
+  provider?: null | string;
+  supportsTools: boolean;
+  isDefault: boolean;
+}
+
 /** 运行时信息（GET /ai/config） */
 export interface AiRuntimeInfo {
+  /** 总开关开启且至少有一个启用模型 */
   enabled: boolean;
-  model: string;
+  defaultModelKey?: null | string;
   maxMessages: number;
   sessionTtlMinutes: number;
   multiAgent: boolean;
   tools: string[];
+  models: AiModelOption[];
 }

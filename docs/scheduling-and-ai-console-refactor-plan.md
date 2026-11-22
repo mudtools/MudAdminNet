@@ -210,6 +210,9 @@ AI 助手（一级）    ← 原生对话页（Ai:Enabled=false 时为引导态�
 
 **一期不做**：多模型切换、密钥管理、Agent 编排、历史会话列表。
 
+> **后续**：多模型切换与密钥管理已由 `docs/ai-config-remediation-plan.md`（v2.0）承接并落地——
+> 模型清单入 `sys_ai_model`、管理端 `/ai/model/*`、对话页模型下拉（`/ai/chat` 带 `modelKey`，切换即重置会话）。
+
 ### 4.4 验收标准（产品口径）
 
 1. 任一菜单点击不再出现 iframe 连接失败；控制台无 404 / ERR_CONNECTION_REFUSED。
@@ -471,7 +474,9 @@ public sealed record JobUpcomingVo(string JobName, string JobGroup, DateTimeOffs
 
 ### P4 AI 二期（5 人天，未实施）
 
-- `sys_ai_session`/`sys_ai_message` 持久化、历史会话列表、多模型选择；合规评审（留存/脱敏）。
+- `sys_ai_session`/`sys_ai_message` 持久化、历史会话列表；合规评审（留存/脱敏）。
+- 「多模型选择」已从本条目移出：由 `docs/ai-config-remediation-plan.md` 承接并落地（`sys_ai_model` + `/ai/model/*` + 请求级 `modelKey`），
+  避免与本方案重复实现；后续如需跨会话偏好/用量成本，参见该方案 P3（`sys_ai_usage`、`sys_ai_user_pref`）。
 
 ---
 

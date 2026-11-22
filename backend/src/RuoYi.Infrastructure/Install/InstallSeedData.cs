@@ -120,6 +120,9 @@ internal static class InstallSeedData
     private const long OssMenu = 1761400000000000118L;
     private const long ClientMenu = 1761400000000000123L;
     private const long OssConfigMenu = 1761400000000000133L;
+
+    /// <summary>AI 模型配置（隐藏入口，与「文件配置管理」同款；docs/ai-config-remediation-plan.md §11.2）</summary>
+    private const long AiModelMenu = 1761400000000000134L;
     private const long GenMenu = 1761400000000000115L;
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
@@ -155,6 +158,7 @@ internal static class InstallSeedData
                 new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline"),
                 new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline"),
                 new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true),
+                new(AiModelMenu, SystemDirId, "AI 模型配置", 13, "C", "ai-model", "system/ai-model/index", "ai:model:list", "lucide:bot-message-square", Hidden: true),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -237,18 +241,14 @@ internal static class InstallSeedData
             Btn(1761400000000001038L, NoticeMenu, "公告修改", "system:notice:edit", 3),
             Btn(1761400000000001039L, NoticeMenu, "公告删除", "system:notice:remove", 4),
             Btn(1761400000000019000L, NoticeMenu, "公告导出", "system:notice:export", 5),
-            // 操作日志
-            Btn(1761400000000001040L, OperLogMenu, "操作查询", "monitor:operlog:query", 1),
+            // 操作日志（查询权限由菜单的 monitor:operlog:list 覆盖，不再单独建 query 孤儿按钮）
             Btn(1761400000000001041L, OperLogMenu, "操作删除", "monitor:operlog:remove", 2),
             Btn(1761400000000001042L, OperLogMenu, "日志导出", "monitor:operlog:export", 4),
-            // 登录日志
-            Btn(1761400000000001043L, LoginLogMenu, "登录查询", "monitor:logininfo:query", 1),
+            // 登录日志（同上：list 由菜单覆盖；query 孤儿按钮已删除）
             Btn(1761400000000001044L, LoginLogMenu, "登录删除", "monitor:logininfo:remove", 2),
             Btn(1761400000000001045L, LoginLogMenu, "日志导出", "monitor:logininfo:export", 3),
             Btn(1761400000000001050L, LoginLogMenu, "账户解锁", "monitor:logininfo:unlock", 4),
-            // 在线用户
-            Btn(1761400000000001046L, OnlineMenu, "在线查询", "monitor:online:query", 1),
-            Btn(1761400000000001047L, OnlineMenu, "批量强退", "monitor:online:batchLogout", 2),
+            // 在线用户（query/batchLogout 无对应端点，已删除）
             Btn(1761400000000001048L, OnlineMenu, "单条强退", "monitor:online:forceLogout", 3),
             // 缓存监控
             Btn(1761400000000019001L, CacheMenu, "缓存清除", "monitor:cache:remove", 1),
@@ -278,6 +278,11 @@ internal static class InstallSeedData
             Btn(1761400000000001621L, OssMenu, "配置添加", "system:ossConfig:add", 6),
             Btn(1761400000000001622L, OssMenu, "配置编辑", "system:ossConfig:edit", 7),
             Btn(1761400000000001623L, OssMenu, "配置删除", "system:ossConfig:remove", 8),
+            // AI 模型配置（setDefault/changeStatus/test 复用 ai:model:edit，不额外建孤儿权限点）
+            Btn(1761400000000001630L, AiModelMenu, "模型查询", "ai:model:list", 1),
+            Btn(1761400000000001631L, AiModelMenu, "模型新增", "ai:model:add", 2),
+            Btn(1761400000000001632L, AiModelMenu, "模型修改", "ai:model:edit", 3),
+            Btn(1761400000000001633L, AiModelMenu, "模型删除", "ai:model:remove", 4),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),

@@ -150,20 +150,13 @@ public static class ConfigConsistencyValidator
                 "Ai:UseMultiAgent 与 Ai:UseSpecialistRouting 同时为 true：专家路由被静默忽略（多智能体优先）"));
         }
 
-        // 10.1) AI：已启用但未注入模型密钥/端点——首次对话才会失败，启动期先提示（不阻断，保持懒失败策略）
-        if (configuration.GetValue("Ai:Enabled", false))
+        // 10.1) AI：已启用但未开启列加密——模型密钥（sys_ai_model.api_key）会以明文落库
+        //       （docs/ai-config-remediation-plan.md §9.3；不阻断，保持"开发环境零依赖"体验）
+        if (configuration.GetValue("Ai:Enabled", false)
+            && !configuration.GetValue("Encryption:Enabled", false))
         {
-            if (string.IsNullOrWhiteSpace(configuration.GetValue<string>("Ai:ApiKey")))
-            {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
-                    "Ai:Enabled=true 但 Ai:ApiKey 为空：AI 助手首次对话会失败，请通过环境变量 Ai__ApiKey 注入密钥"));
-            }
-
-            if (string.IsNullOrWhiteSpace(configuration.GetValue<string>("Ai:BaseUrl")))
-            {
-                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
-                    "Ai:Enabled=true 但 Ai:BaseUrl 为空：无法确定模型端点，请配置 Ai:BaseUrl（如 https://api.deepseek.com/v1）"));
-            }
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                "Ai:Enabled=true 但 Encryption:Enabled=false：AI 模型密钥将以明文写入 sys_ai_model，生产环境必须开启列加密"));
         }
 
         // 11) 种子补种：关闭后菜单/字典变更不落库，容易被误判为"功能没上线"

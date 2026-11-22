@@ -1,0 +1,52 @@
+import type { ID, IDS, PageQuery } from '@/api/common';
+
+import type { AiModel, AiModelTestResult } from './model';
+
+import { alovaInstance } from '@/utils/http';
+
+enum Api {
+  changeStatus = '/ai/model/changeStatus',
+  list = '/ai/model/list',
+  root = '/ai/model',
+  setDefault = '/ai/model/setDefault',
+}
+
+/** AI 模型分页（modelKey/displayName/status 筛选） */
+export function aiModelList(params?: PageQuery) {
+  return alovaInstance.get<AiModel[]>(Api.list, { params });
+}
+
+/** AI 模型详情（密钥为掩码） */
+export function aiModelInfo(id: ID) {
+  return alovaInstance.get<AiModel>(`${Api.root}/${id}`);
+}
+
+/** 新增模型（apiKey 必填） */
+export function aiModelAdd(data: Partial<AiModel>) {
+  return alovaInstance.postWithMsg<void>(Api.root, data);
+}
+
+/** 修改模型（apiKey 留空 = 保持原值） */
+export function aiModelUpdate(data: Partial<AiModel>) {
+  return alovaInstance.putWithMsg<void>(Api.root, data);
+}
+
+/** 启用/停用（停用默认模型会被后端拒绝） */
+export function aiModelChangeStatus(data: Partial<AiModel>) {
+  return alovaInstance.putWithMsg(Api.changeStatus, data);
+}
+
+/** 设为默认（要求已启用） */
+export function aiModelSetDefault(id: ID) {
+  return alovaInstance.putWithMsg(Api.setDefault, { id });
+}
+
+/** 连通性测试（一次 MaxOutputTokens=1 的最小调用） */
+export function aiModelTest(id: ID) {
+  return alovaInstance.post<AiModelTestResult>(`${Api.root}/${id}/test`);
+}
+
+/** 批量删除（默认模型不可删） */
+export function aiModelRemove(ids: IDS) {
+  return alovaInstance.deleteWithMsg<void>(`${Api.root}/${ids}`);
+}

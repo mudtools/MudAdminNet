@@ -12,6 +12,30 @@
     "AiChatController.DeleteSession": [
       "ai:chat:use"
     ],
+    "AiModelController.Add": [
+      "ai:model:add"
+    ],
+    "AiModelController.ChangeStatus": [
+      "ai:model:edit"
+    ],
+    "AiModelController.Edit": [
+      "ai:model:edit"
+    ],
+    "AiModelController.GetInfo": [
+      "ai:model:list"
+    ],
+    "AiModelController.List": [
+      "ai:model:list"
+    ],
+    "AiModelController.Remove": [
+      "ai:model:remove"
+    ],
+    "AiModelController.SetDefault": [
+      "ai:model:edit"
+    ],
+    "AiModelController.Test": [
+      "ai:model:edit"
+    ],
     "AuthController.Binding": [
       "<anonymous>"
     ],
@@ -906,6 +930,10 @@
   },
   "codes": [
     "ai:chat:use",
+    "ai:model:add",
+    "ai:model:edit",
+    "ai:model:list",
+    "ai:model:remove",
     "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",

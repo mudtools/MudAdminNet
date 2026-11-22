@@ -43,24 +43,26 @@ public sealed class ConfigConsistencyValidatorTests
     }
 
     [Fact]
-    public void AI已启用但缺少密钥与端点应告警()
+    public void AI已启用但未开启列加密应告警()
     {
+        // 模型密钥已迁入 sys_ai_model 且走 [EncryptField]：加密未开启时密钥会明文落库
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Ai:Enabled", "true")), "Production");
 
-        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning && issue.Message.Contains("Ai:ApiKey"));
-        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Warning && issue.Message.Contains("Ai:BaseUrl"));
+        Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Warning && issue.Message.Contains("Encryption:Enabled"));
         // 懒失败策略：只告警，不阻断启动
         Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error);
     }
 
     [Fact]
-    public void AI已启用且密钥端点齐全不应告警()
+    public void AI已启用且列加密开启不应告警()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Ai:Enabled", "true"),
-            ("Ai:ApiKey", "sk-test"),
-            ("Ai:BaseUrl", "https://api.deepseek.com/v1")), "Production");
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", "AES"),
+            ("Encryption:Password", "0123456789abcdef")), "Production");
 
         Assert.Empty(issues);
     }
@@ -235,8 +237,9 @@ public sealed class ConfigConsistencyValidatorTests
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Ai:Enabled", "true"),
-            ("Ai:ApiKey", "sk-test"),
-            ("Ai:BaseUrl", "https://api.deepseek.com/v1"),
+            ("Encryption:Enabled", "true"),
+            ("Encryption:Algorithm", "AES"),
+            ("Encryption:Password", "0123456789abcdef"),
             ("Ai:UseMultiAgent", "true"),
             ("Ai:UseSpecialistRouting", "true")), "Production");
 

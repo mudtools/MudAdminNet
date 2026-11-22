@@ -9,6 +9,8 @@ import { useAppConfig } from '@/hooks/use-app-config';
 import { useAccessStore } from '@/stores';
 import { postSseStream, SseStreamError } from '@/utils/sse/post-stream';
 
+import { buildChatRequest } from '../model/chat-request';
+
 /** 页面级消息（不回写 store：会话随页面生命周期销毁） */
 export interface AiChatBubble {
   id: string;
@@ -30,10 +32,11 @@ function isAbort(error: unknown) {
 }
 
 /**
- * AI 对话组合式函数（docs v2.0 §5.9）：
+ * AI 对话组合式函数（docs v2.0 §5.9 + ai-config-remediation-plan §6.3）：
  * - 流式走 POST + fetch，不复用推送 SSE（推送会自动重连，对话不能重放请求）；
  * - `stop()` 中止底层请求并保留已生成内容；
  * - `clear()` 同时删除服务端会话快照，保证上下文真正丢失；
+ * - `switchModel()` 切换模型即清空本地上下文与服务端会话（跨模型复用历史会上下文超限/工具调用失败）；
  * - 登录失效交回全局 401 处理（不单独提示）。
  */
 export function useAiChat() {
@@ -46,6 +49,7 @@ export function useAiChat() {
   const messages = ref<AiChatBubble[]>([]);
   const streaming = ref(false);
   const sessionId = ref<string>('');
+  const modelKey = ref<string>('');
   const error = ref<string>('');
   let controller: AbortController | null = null;
 
@@ -57,18 +61,7 @@ export function useAiChat() {
   }
 
   function buildRequest() {
-    // 失败/空助手消息不下发（后端也会按 MaxMessages 截断）
-    const history = messages.value
-      .filter((item) => (item.role === 'user' || !item.error) && item.content)
-      .map((item) => ({ role: item.role, content: item.content }));
-
-    // 服务端已按 sessionId 保存会话快照（MafAiChatClient 会把快照与入站消息合并），
-    // 再回传全量历史会让模型看到两份同样的对话：有会话时只发送本轮的用户消息。
-    const lastUser = [...history].reverse().find((item) => item.role === 'user');
-    return {
-      sessionId: sessionId.value || null,
-      messages: sessionId.value && lastUser ? [lastUser] : history,
-    };
+    return buildChatRequest(messages.value, sessionId.value, modelKey.value);
   }
 
   /**
@@ -209,15 +202,32 @@ export function useAiChat() {
     }
   }
 
+  /** 设置当前模型（引导态初始化默认模型用，不清会话） */
+  function setModel(key: string) {
+    modelKey.value = key;
+  }
+
+  /** 切换模型：先清空本地上下文与服务端快照，再换模型（避免跨模型复用历史） */
+  async function switchModel(key: string) {
+    if (!key || key === modelKey.value) {
+      return;
+    }
+    await clear();
+    modelKey.value = key;
+  }
+
   return {
     messages,
     streaming,
     sessionId,
+    modelKey,
     error,
     canSend,
     send,
     stop,
     clear,
+    setModel,
+    switchModel,
     regenerate,
   };
 }
