@@ -44,7 +44,7 @@ RuoYi.Net.slnx
 │   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
 ├── modules/
 │   ├── RuoYi.Modules.Demo/     # 纵向切片模块样板（新增模块照此范式）
-│   └── RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 移植）
+│   └── RuoYi.Modules.Workflow/ # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
 ├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
 ├── gateways/RuoYi.Gateway/     # YARP 绞杀者分流网关（零 Infrastructure 引用）
 ├── hosts/RuoYi.AppHost/        # Aspire 开发编排
@@ -233,8 +233,27 @@ MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` 
 
 ## 工作流模块
 
-warm-flow 移植，覆盖：分类 / 表达式（SpEL）/ 流程定义 / 设计器 / 表单（版本化）/ 办理与待办 / 事件等待与定时·消息启动 /
+本模块自 .NET 侧**自研移植自 [warm-flow](https://gitee.com/dromara/warm-flow)**（对应源端 `ruoyi-workflow` + warm-flow 2.1.1），
+移植基准为 warm-flow 上游源码的 12 表模型与办理语义。详见 [../docs/dotnet10-migration-plan.md](../docs/dotnet10-migration-plan.md) §5.6。
+
+覆盖：分类 / 表达式（SpEL）/ 流程定义 / 设计器 / 表单（版本化）/ 办理与待办 / 事件等待与定时·消息启动 /
 边界事件 / 监听器 / SpEL 命名 Bean / 表单 execute / 超时自动审批 / 抄送 / 流程图着色 / 请假示例 / 模拟运行 / 字段权限 / 版本对比。
+
+关键映射：
+
+| warm-flow 上游            | 本仓库 .NET 实现                                                       |
+| ------------------------- | ---------------------------------------------------------------------- |
+| 12 张流程表               | `FlowDefinition` / `FlowInstance` / `FlowTask` 等聚合 + 办理状态机领域服务 |
+| `DefJson` / `NodeJson` / `SkipJson` / `PromptContent` | 字段名 1:1 对应的 DTO（`FlowDefinitionJsonDtos.cs`），保证设计器与既有导入文件互通 |
+| `InsService` / `TaskService` / `UserService` / `HisTaskService` | `FlowEngineRepository` + `WarmFlowEngine`（对应源 DAO 与办理语义） |
+| `WarmDao` / `FlowConfigUtil` | `FlowDefinitionRepository` + `FlowDefinitionRules`（结构校验 / `checkFlowLegal` 移植） |
+| `NodeService.getNextNode` | `WorkflowPath`（网关出线按条件求值展开）                                |
+| `Instance.getVariableMap` / `TaskServiceImpl.mergeVariable` | `WorkflowVariables`（旧变量保留，新变量覆盖同名键） |
+| LiteFlow 办理链（16 组件） | 显式责任链（`Application/Completion/` + `Listeners/`）                   |
+| warm-flow UI HTTP 契约    | `/warm-flow/**` 设计器端点（`WarmFlowDesignerController`）+ `/warm-flow-ui/config` |
+
+办理语义全覆盖：通过 / 退回 / 驳回 / 撤销 / 拿回 / 任意跳转 / 转办 / 终止 / 会签 / 票签 / 委派 / 加减签 /
+互斥并行网关 / 超时自动审批；SpEL 办理人规则保留 `FlowSpel` 契约。
 
 ---
 
@@ -324,11 +343,25 @@ Validators / Ports）、`Persistence/`、`ReadModels/`、`Notifications/`、`Job
 
 ---
 
+## 开源致谢
+
+本后端是以下开源项目的重写 / 移植实现，特此致谢：
+
+| 层级       | 项目                                                                              | 说明                                                          |
+| ---------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 后端源端   | [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus)（6.x）                 | 本后端的 Java 源端，路由 / 报文 / 错误码对齐对象               |
+| 工作流引擎 | [warm-flow](https://gitee.com/dromara/warm-flow)                                  | 工作流模块的移植基准：12 表模型、办理语义与设计器 HTTP 契约    |
+| 工具类     | hutool                                                                             | 引用功能全部以 .NET 自研实现替代（SharedKernel 工具集）        |
+
+各上游项目的许可条款请以其仓库中的 `LICENSE` 为准；本仓库在此基础上所作的修改版权归本项目维护者。
+
+---
+
 ## 文档
 
 本文档在仓库根 [../docs/](../docs)（共 53 篇）。按序阅读，冲突时取后者细则：
 
-1. [dotnet10-migration-plan.md](../docs/dotnet10-migration-plan.md) — 迁移总纲
+1. [dotnet10-migration-plan.md](../docs/dotnet10-migration-plan.md) — 迁移总纲（§5.6 为工作流移植方案）
 2. [layering-refactor-plan.md](../docs/layering-refactor-plan.md) — 分层
 3. [ddd-refactor-plan.md](../docs/ddd-refactor-plan.md) — DDD
 4. [module-refactor-plan.md](../docs/module-refactor-plan.md) — 模块范式 / 契约归位 / 代码生成（最高优先）
@@ -338,3 +371,4 @@ Validators / Ports）、`Persistence/`、`ReadModels/`、`Notifications/`、`Job
 8. [install-wizard-prd.md](../docs/install-wizard-prd.md) — 首次安装向导 PRD
 9. [cutover-runbook.md](../docs/cutover-runbook.md) — 切流与回滚手册
 10. [ai-maf-integration.md](../docs/ai-maf-integration.md) — AI 能力（MAF / MCP / 会话 / 工具扩展）
+11. [hutool-inventory.md](../docs/hutool-inventory.md) — hutool 逐文件销项清单

@@ -19,7 +19,7 @@ Java 存量接口可通过 **YARP 绞杀者网关**按路由前缀渐进分流�
 | 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                            | `Api/Controllers/Monitor`               |
 | 任务调度     | Quartz 双宿主（Api 管理端 + JobWorker 执行端）、AdoJobStore、跨实例广播、分片、MapReduce       | `Api/Controllers/Monitor/Job`           |
 | 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存与会话撤销联动               | `Api/Controllers/Push/Sse`              |
-| 工作流       | warm-flow 移植：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 超时自动审批      | `modules/RuoYi.Modules.Workflow`         |
+| 工作流       | [warm-flow](https://gitee.com/dromara/warm-flow) 12 表模型与办理语义移植：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 超时自动审批 | `modules/RuoYi.Modules.Workflow`         |
 | AI 助手      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型配置 + 用量统计       | `Api/Controllers/Ai`                    |
 | 代码生成     | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码              | `Api/Controllers/Tool/Gen`              |
 | 对象存储     | 本地磁盘兜底 + S3 兼容（AWS SDK），多配置源                                                  | `Api/Controllers/Resource/Oss`          |
@@ -88,7 +88,7 @@ RuoYiPlusNet/
 │   │   └── RuoYi.Api/                # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
 │   ├── modules/
 │   │   ├── RuoYi.Modules.Demo/       # 纵向切片模块样板（新增模块照此范式）
-│   │   └── RuoYi.Modules.Workflow/   # 工作流模块（warm-flow 移植）
+│   │   └── RuoYi.Modules.Workflow/   # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
 │   ├── workers/RuoYi.JobWorker/      # Quartz 执行宿主
 │   ├── gateways/RuoYi.Gateway/       # YARP 绞杀者分流网关
 │   ├── hosts/RuoYi.AppHost/          # Aspire 开发编排（MySQL/Redis/RabbitMQ + 三宿主）
@@ -256,12 +256,17 @@ pnpm test:unit
 
 本仓库是以下开源项目的重写 / 衍生实现，特此致谢：
 
-| 层级       | 项目                                                                                     | 说明                                       |
-| ---------- | ---------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 后端源端   | [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus)（6.x）                        | 本项目后端的 Java 源端，功能与接口对齐对象  |
-| 前端上游   | [bell-plus](https://gitee.com/dapppp/bell-plus)（作者 [dap](https://gitee.com/dapppp)）   | 管理端直接上游，单仓版 vben5.7 + antdv-next，MIT |
+| 层级         | 项目                                                                                     | 说明                                       |
+| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------ |
+| 后端源端     | [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus)（6.x）                        | 本项目后端的 Java 源端，功能与接口对齐对象  |
+| 工作流引擎   | [warm-flow](https://gitee.com/dromara/warm-flow)                                         | 工作流模块的移植基准：12 表模型、办理语义与设计器 HTTP 契约 |
+| 前端上游     | [bell-plus](https://gitee.com/dapppp/bell-plus)（作者 [dap](https://gitee.com/dapppp)）   | 管理端直接上游，单仓版 vben5.7 + antdv-next，MIT |
 | 前端原始上游 | [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin)（Vben 5.7）                    | bell-plus 的上游，MIT                      |
 
+- **工作流**：`modules/RuoYi.Modules.Workflow` 自 .NET 侧自研移植 warm-flow 的 12 表模型与办理语义
+  （对应源端 `ruoyi-workflow` + warm-flow 2.1.1），覆盖通过 / 退回 / 驳回 / 撤销 / 拿回 / 任意跳转 / 转办 / 终止 /
+  会签 / 票签 / 委派 / 加减签 / 互斥并行网关 / 超时自动审批；设计器按 warm-flow UI 的 HTTP 契约实现。
+  详见 [docs/dotnet10-migration-plan.md](docs/dotnet10-migration-plan.md) §5.6。
 - `frontend/admin/` 保留上游的 `LICENSE`（MIT，`Copyright (c) 2024-present, Vben`）与 `changelog.md`，
   详细改造记录见 [frontend/admin/changelog.md](frontend/admin/changelog.md) 与 [frontend/admin/.docs/](frontend/admin/.docs/)。
 - 各上游项目的许可条款请以其仓库中的 `LICENSE` 为准；本仓库在此基础上所作的修改版权归本项目维护者。
