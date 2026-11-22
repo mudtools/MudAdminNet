@@ -19,7 +19,10 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("GET", "/monitor/job/overview?hours=24")]
     [InlineData("GET", "/monitor/job/instances")]
     [InlineData("GET", "/ai/config")]
+    [InlineData("GET", "/ai/model/list")]
+    [InlineData("GET", "/ai/model/1")]
     [InlineData("DELETE", "/ai/session/demo")]
+    [InlineData("DELETE", "/ai/model/1")]
     public async Task 新增读端点匿名访问应返回业务码401(string method, string path)
     {
         using var client = factory.CreateClient();
@@ -38,6 +41,10 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("/monitor/job/resume", """{"group":"ruoyi"}""")]
     [InlineData("/ai/chat", """{"messages":[{"role":"user","content":"hi"}]}""")]
     [InlineData("/ai/chat/stream", """{"messages":[{"role":"user","content":"hi"}]}""")]
+    [InlineData("/ai/model", """{"modelKey":"demo"}""")]
+    [InlineData("/ai/model/changeStatus", """{"id":1,"status":"1"}""")]
+    [InlineData("/ai/model/setDefault", """{"id":1}""")]
+    [InlineData("/ai/model/1/test", """{}""")]
     public async Task 写端点匿名访问应返回业务码401(string path, string body)
     {
         using var client = factory.CreateClient();
@@ -58,6 +65,14 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("post", "/ai/chat")]
     [InlineData("post", "/ai/chat/stream")]
     [InlineData("delete", "/ai/session/{sessionId}")]
+    [InlineData("get", "/ai/model/list")]
+    [InlineData("get", "/ai/model/{id}")]
+    [InlineData("post", "/ai/model")]
+    [InlineData("put", "/ai/model")]
+    [InlineData("put", "/ai/model/changeStatus")]
+    [InlineData("put", "/ai/model/setDefault")]
+    [InlineData("post", "/ai/model/{id}/test")]
+    [InlineData("delete", "/ai/model/{ids}")]
     public async Task 调度中心与AI端点应存在于OpenAPI文档(string method, string path)
     {
         var document = await LoadDocumentAsync();

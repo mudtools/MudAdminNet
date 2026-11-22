@@ -187,8 +187,8 @@ AI 助手（一级）    ← 原生对话页（Ai:Enabled=false 时为引导态�
 
 - 一级菜单入口（顶栏快捷入口二期）。
 - 打开先请求 `GET /ai/config`：
-  - `enabled=false` → 居中空态"AI 能力未启用"，展示配置指引（`Ai:Enabled/Ai:BaseUrl/Ai:ApiKey`），不展示输入框。
-  - `enabled=true` → 展示模型名、会话 TTL、可用工具（本地 AIFunction + 外部 MCP）。
+  - `enabled=false` → 居中空态"AI 助手暂未就绪"，引导"请联系管理员在「AI 模型配置」中添加并启用一个模型"（**不暴露** `Ai:BaseUrl/Ai:ApiKey` 等运维术语；有 `ai:model:list` 权限时给「前往 AI 模型配置」直达按钮），不展示输入框。
+  - `enabled=true` → 展示模型下拉（默认项置首）、会话 TTL、可用工具（本地 AIFunction + 外部 MCP）。
 
 **对话区**
 
@@ -209,6 +209,9 @@ AI 助手（一级）    ← 原生对话页（Ai:Enabled=false 时为引导态�
 **权限**：页面与三个端点统一 `ai:chat:use`；超管由 `IsSuperAdmin` 放行。
 
 **一期不做**：多模型切换、密钥管理、Agent 编排、历史会话列表。
+
+> **后续**：多模型切换与密钥管理已由 `docs/ai-config-remediation-plan.md`（v2.0）承接并落地——
+> 模型清单入 `sys_ai_model`、管理端 `/ai/model/*`、对话页模型下拉（`/ai/chat` 带 `modelKey`，切换即重置会话）。
 
 ### 4.4 验收标准（产品口径）
 
@@ -381,8 +384,8 @@ public sealed record JobUpcomingVo(string JobName, string JobGroup, DateTimeOffs
 | `Scheduling:UseAdoStore` | 生产/集群置 `true` | 管理面可写前提（D2）；启动日志打印当前模式 |
 | `Scheduling:ConnectionString` | 部署时提供（与 Api 同库） | 留空且 `UseAdoStore=true` 时现有校验已 Error |
 | `Scheduling:InstanceRegistry` | 多实例置 `Redis` | 两宿主均注册（D3） |
-| `Ai:Enabled` | 部署决定 | 前端据此显示引导态 |
-| `Ai:ApiKey` 校验 | 新增 **Warning**：`Ai:Enabled=true` 且 `ApiKey` 为空 | 不阻断启动，与"懒失败"策略一致；同步 `ConfigConsistencyValidatorTests` |
+| `Ai:Enabled` | 部署决定 | 前端据此显示引导态（与"至少一个启用模型"取 AND） |
+| ~~`Ai:ApiKey` 校验~~ | **已废弃** | `Ai:BaseUrl/ApiKey/Model` 三键已删除（`docs/ai-config-remediation-plan.md` ADR-3）；"缺模型/缺密钥"改为运行时语义（`/ai/config` 引导态 + 对话报错），启动期只保留"`Ai:Enabled=true` 但 `Encryption:Enabled=false`"Warning |
 
 **不新增**任何配置键（窗口由前端参数给出），`config.manifest.json` 无需变更。
 
@@ -471,7 +474,9 @@ public sealed record JobUpcomingVo(string JobName, string JobGroup, DateTimeOffs
 
 ### P4 AI 二期（5 人天，未实施）
 
-- `sys_ai_session`/`sys_ai_message` 持久化、历史会话列表、多模型选择；合规评审（留存/脱敏）。
+- `sys_ai_session`/`sys_ai_message` 持久化、历史会话列表；合规评审（留存/脱敏）。
+- 「多模型选择」已从本条目移出：由 `docs/ai-config-remediation-plan.md` 承接并落地（`sys_ai_model` + `/ai/model/*` + 请求级 `modelKey`），
+  避免与本方案重复实现；后续如需跨会话偏好/用量成本，参见该方案 P3（`sys_ai_usage`、`sys_ai_user_pref`）。
 
 ---
 

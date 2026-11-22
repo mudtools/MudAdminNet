@@ -9,10 +9,12 @@ import {
   ref,
   watch,
 } from 'vue';
+import { useRouter } from 'vue-router';
 
 import { getAiConfig } from '@/api/ai/chat';
 import { Page } from '@/components';
-import { Alert, Button, Empty, Spin, Tag, TextArea } from 'antdv-next';
+import { useAccess } from '@/components/access';
+import { Alert, Button, Empty, Select, Spin, Tag, TextArea } from 'antdv-next';
 
 import { useAiChat } from './hooks/use-ai-chat';
 
@@ -33,8 +35,19 @@ const scrollRef = ref<HTMLElement>();
 /** 用户上滚后暂停自动跟随，回到底部附近再恢复（docs v2.0 §4.3） */
 const autoFollow = ref(true);
 
-const { messages, streaming, sessionId, error, send, stop, clear, regenerate } =
-  useAiChat();
+const {
+  messages,
+  streaming,
+  sessionId,
+  modelKey,
+  error,
+  send,
+  stop,
+  clear,
+  setModel,
+  switchModel,
+  regenerate,
+} = useAiChat();
 
 const enabled = computed(() => config.value?.enabled === true);
 const markdownClass = computed(() =>
@@ -43,17 +56,77 @@ const markdownClass = computed(() =>
     : 'x-markdown-light',
 );
 
+/** 模型下拉：后端按"默认项优先"返回，默认项带（默认）后缀便于识别 */
+const modelOptions = computed(() =>
+  (config.value?.models ?? []).map((item) => ({
+    label: item.isDefault ? `${item.displayName}（默认）` : item.displayName,
+    value: item.modelKey,
+  })),
+);
+
+/** 选中项：本地已选 > 服务端默认 > 列表首个（与后端"无默认时取首个启用项"一致） */
+const selectedModelKey = computed(
+  () =>
+    modelKey.value ||
+    config.value?.defaultModelKey ||
+    config.value?.models[0]?.modelKey ||
+    undefined,
+);
+
+/** 当前模型是否挂工具（不支持时提示，避免用户困惑于"为什么不查数据"） */
+const currentModelSupportsTools = computed(() => {
+  const current = config.value?.models.find(
+    (item) => item.modelKey === selectedModelKey.value,
+  );
+  return current?.supportsTools !== false;
+});
+
+/**
+ * 「AI 模型配置」是隐藏菜单（与「文件配置管理」同款），侧边栏没有入口，
+ * 因此引导态给有权限的人一个直达按钮，否则只能靠手输 URL（docs §6.3）。
+ */
+const router = useRouter();
+const { hasAccessByCodes } = useAccess();
+const canManageModels = computed(() => hasAccessByCodes(['ai:model:list']));
+
+function goModelConfig() {
+  router.push('/system/ai-model');
+}
+
 async function loadConfig() {
   configLoading.value = true;
   configError.value = '';
   try {
     config.value = await getAiConfig();
+    if (!modelKey.value) {
+      setModel(
+        config.value?.defaultModelKey ??
+          config.value?.models[0]?.modelKey ??
+          '',
+      );
+    }
   } catch (caught) {
     configError.value =
       caught instanceof Error ? caught.message : 'AI 能力信息加载失败';
   } finally {
     configLoading.value = false;
   }
+}
+
+/** 切换模型 = 开始新会话（服务端快照与本地消息一起清空） */
+function handleModelChange(value: string) {
+  if (!value || value === selectedModelKey.value) {
+    return;
+  }
+  window.modal.confirm({
+    title: '切换模型',
+    content: '切换模型后将开始新会话，当前对话上下文会清空，是否继续？',
+    okText: '切换',
+    cancelText: '取消',
+    onOk: async () => {
+      await switchModel(value);
+    },
+  });
 }
 
 async function scrollToBottom() {
@@ -124,8 +197,19 @@ watch(
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <span class="text-[16px] font-medium">AI 助手</span>
-          <Tag v-if="config?.model" color="blue">{{ config.model }}</Tag>
+          <Select
+            v-if="enabled && modelOptions.length"
+            :disabled="streaming"
+            :options="modelOptions"
+            :value="selectedModelKey"
+            class="min-w-[180px]"
+            size="small"
+            @change="handleModelChange"
+          />
           <Tag v-if="config?.multiAgent" color="purple">多智能体</Tag>
+          <Tag v-if="enabled && !currentModelSupportsTools" color="orange">
+            该模型不支持工具调用
+          </Tag>
         </div>
         <div class="flex items-center gap-2">
           <span
@@ -156,15 +240,22 @@ watch(
           v-else-if="!enabled"
           class="flex h-full items-center justify-center py-16"
         >
-          <Empty description="AI 能力未启用">
+          <Empty description="AI 助手暂未就绪">
             <div
               class="text-muted-foreground mt-2 max-w-[560px] text-sm leading-6"
             >
-              请联系管理员完成配置：<code>Ai:Enabled=true</code>、
-              <code>Ai:BaseUrl</code>（OpenAI 兼容端点）与
-              <code>Ai:ApiKey</code>（建议通过环境变量 <code>Ai__ApiKey</code>
-              注入）。配置完成后刷新本页即可使用。
+              <div>当前没有可用的 AI 模型。</div>
+              <div>请联系管理员在「AI 模型配置」中添加并启用模型，</div>
+              <div>启用后刷新本页即可使用。</div>
             </div>
+            <Button
+              v-if="canManageModels"
+              class="mt-3"
+              type="primary"
+              @click="goModelConfig"
+            >
+              前往 AI 模型配置
+            </Button>
           </Empty>
         </div>
 

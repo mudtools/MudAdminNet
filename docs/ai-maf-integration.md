@@ -1,6 +1,9 @@
 # AI 能力：Microsoft Agent Framework（MAF）集成说明
 
-- 版本：v1.1（2026-11-21，随 `scheduling-and-ai-console-refactor-plan.md` v2.0 同步：路由 `/snail-ai/*` → `/ai/*`、
+- 版本：v1.2（2026-11-22，随 `ai-config-remediation-plan.md` v2.0 落地：模型清单迁至 `sys_ai_model`、
+  新增 `AiModelRegistry`（TTL 快照 + 广播失效）与 `/ai/model/*` 管理端点、Provider 按 `model_key` 缓存、
+  会话快照带模型绑定、`Ai:BaseUrl/ApiKey/Model` 三键删除）
+- 上一版：v1.1（2026-11-21，随 `scheduling-and-ai-console-refactor-plan.md` v2.0 同步：路由 `/snail-ai/*` → `/ai/*`、
   会话键按用户分区、权限收紧 `ai:chat:use`、新增 `/ai/config` 扩展字段与 `DELETE /ai/session/{id}`）
 - 对应：`docs/dotnet10-migration-plan.md` §5.8（AI）/ §7（工程规范）、`docs/scheduling-and-ai-console-refactor-plan.md` §D4
 - 前置：无（MAF 走 NuGet 发行版，随 `dotnet restore` 还原）
@@ -28,12 +31,13 @@ POST /ai/chat/stream         → IAiChatStreamClient.ChatStreamAsync → Agent.R
 GET  /ai/config              → IAiRuntimeInfoProvider.GetAsync → R<AiRuntimeInfo>
 DELETE /ai/session/{id}      → DeleteAiSessionCommand → IAiSessionStore.DeleteAsync → R<bool>
        └─ MafAiChatClient（Scoped，同时实现两个端口）
+            ├─ IAiModelRegistry（AiModelRegistry, Singleton：sys_ai_model 快照 TTL 60s + 广播失效）
             ├─ IAiChatClientProvider（OpenAiChatClientProvider, Singleton）
-            │     └─ OpenAI SDK → IChatClient（按 BaseUrl/Model/Key/Timeout 指纹缓存）
+            │     └─ OpenAI SDK → IChatClient（按 model_key 缓存，指纹 = BaseUrl|ModelName|ApiKey|Timeout）
             ├─ IEnumerable<AIFunction>（Api 注册，工具实现共用 IAiToolService）
             ├─ ChatClientAgent（指令 + ChatOptions.Tools + 函数自动调用）
             ├─ ICurrentUser（会话键按用户分区）
-            └─ ICacheStore（会话快照：ai:session:{userId}:{sessionId}，TTL = Ai:SessionTtlMinutes）
+            └─ ICacheStore（会话快照：ai:session:{userId}:{sessionId} = { modelKey, state }，TTL = Ai:SessionTtlMinutes）
 ```
 
 > 路由统一为 `/ai/*`（原 Java 侧车标识 `/snail-ai/*` 已随调度/AI 控制台重构一次性移除，不做双轨过渡）；
@@ -91,23 +95,28 @@ DELETE /ai/session/{id}      → DeleteAiSessionCommand → IAiSessionStore.Dele
 
 ## 4. 配置项（`Ai` 节）
 
+> **模型清单已迁出配置文件**（`docs/ai-config-remediation-plan.md`）：端点/密钥/上游模型名/模型级指令保存在
+> `sys_ai_model` 表，由管理端「系统管理 → AI 模型配置」（`/ai/model/*`）维护，可热更；`Ai` 节只保留部署层开关与护栏。
+
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `Enabled` | false | 关闭时 `/ai/chat` 返回明确错误，`/ai/config` 的 `enabled=false` 让前端展示配置引导态 |
-| `BaseUrl` | `https://api.openai.com/v1` | OpenAI 兼容根地址（含 `/v1`） |
-| `ApiKey` | 空 | 生产用环境变量/密钥服务注入，不落 appsettings |
-| `Model` | `gpt-4o-mini` | 模型名 |
-| `SystemPrompt` | 中文助手提示词 | 作为 Agent 指令（Instructions） |
-| `TimeoutSeconds` | 60 | 单次 HTTP 超时 |
-| `MaxMessages` | 20 | 入站消息截断上限（保留最近 N 条） |
+| `Enabled` | false | 总开关/紧急熔断：与"至少一个启用模型"取 AND；关闭时 `/ai/chat` 返回明确错误，`/ai/config` 的 `enabled=false` 让前端展示引导态 |
+| `SystemPrompt` | 中文助手提示词 | 全局默认指令；模型级 `system_prompt` 优先 |
+| `TimeoutSeconds` | 60 | 全局超时上限：模型级 `timeout_seconds` 取 `min` |
+| `MaxMessages` | 20 | 入站消息截断上限（模型级 `max_context_messages` 只能更小） |
 | `SessionTtlMinutes` | 120 | 会话快照缓存 TTL |
-| `McpAllowAnonymous` | false | MCP 端点免鉴权（仅联调） |
+| `McpAllowAnonymous` | false | MCP 端点免鉴权（仅联调；**启动期读取一次，热更无效**） |
 | `McpServers` | `[]` | 外部 MCP 服务清单：`{ Name, Endpoint, Headers }`；为空时不连接任何远端 |
 | `UseMultiAgent` | false | 启用 MAF Workflows 顺序编排（规划 Agent → 回答 Agent，多一次模型调用） |
 | `PlannerPrompt` | 提炼任务描述 | 规划 Agent 的指令（只输出描述，不直接回答、不用工具） |
 | `UseSpecialistRouting` | false | 确定性专家路由：命中 `OpsKeywords` 走运维（挂工具），否则通用（不挂工具）；与 `UseMultiAgent` 互斥 |
 | `OpsKeywords` | 时间/服务器/系统/… | 运维意图关键词 |
 | `OpsPrompt` / `GeneralPrompt` | 内置 | 两个专家的指令 |
+
+> `OpsKeywords`/`OpsPrompt`/`GeneralPrompt` 只存在于代码默认值：`config.manifest.json` 的双向校验会拦住"文件里写了但未登记"的键，
+> 因此它们实际上是"代码默认、不可文件覆盖"，属预期行为（若要可运维，需同时改 `appsettings.json` 与 manifest）。
+
+已删除键：`BaseUrl`、`ApiKey`、`Model`（模型三元组入 `sys_ai_model`，不再保留文件兜底）。
 
 ## 5. 扩展指引
 
@@ -138,6 +147,7 @@ DELETE /ai/session/{id}      → DeleteAiSessionCommand → IAiSessionStore.Dele
 | 条件分支 / Handoff 编排 | ⏳ 未接 | 说明：`WorkflowHostAgent` 要求工作流入口支持 ChatProtocol（`List<ChatMessage>` + `TurnToken`），自定义 Executor 不能作为入口；条件路由需用 `HandoffWorkflowBuilder`（模型输出 `handoff_to_*` 工具调用）或前置 Agent 作为入口 |
 | 会话持久化到数据库 | ⏳ 未接 | 实现 `AgentSessionStore`，替换现有 `ICacheStore` 方案 |
 | MCP 客户端工具 | ✅ | `McpClientToolSource`：`McpClient` + `HttpClientTransport` + `ListToolsAsync`，并入 `ChatOptions.Tools` |
+| 多模型选择（运营层清单） | ✅ | `sys_ai_model` + `AiModelRegistry`（TTL 快照 + 广播失效）+ `IAiChatClientProvider`（按 `model_key` 缓存）；`/ai/model/*` 管理，`/ai/chat` 传 `modelKey`，切换模型即重置会话 |
 
 ## 6. 测试
 
@@ -146,6 +156,8 @@ DELETE /ai/session/{id}      → DeleteAiSessionCommand → IAiSessionStore.Dele
 | 单元（`tests/RuoYi.UnitTests/AiTests.cs`） | 未启用/空消息报错、Agent 回复与会话 id、会话快照写入与续接、损坏快照降级、消息截断、AIFunction 注册与调用、工具服务输出、流式增量与 done 帧、未启用时首帧前报错、多智能体：规划→回答两次调用、只返回最终文本、流式只下发回答增量、**专家路由：运维挂工具/闲聊不挂/关闭时用全局配置、关键词判定表驱动**、**会话键用户隔离（`AiSessionKeys.IsValid` 表驱动、非法标识拒绝续聊、删除只命中本人命名空间）** |
 | 契约（`tests/RuoYi.ContractTests/McpEndpointTests.cs`） | initialize 协议版本/serverInfo、tools/list 内置工具、tools/call 结果、未登录提示、通知 202、非 JSON 415、会话 id 分配与跨请求复用、未知会话 404、DELETE 后失效 |
 | 契约（`tests/RuoYi.ContractTests/McpClientToolSourceTests.cs`） | MCP 客户端回环：连接 → 列举 → 调用工具；未配置返回空；远端不可用降级为空工具集 |
-| 契约（`tests/RuoYi.ContractTests/SchedulerAiEndpointTests.cs`） | `/ai/*` 与 `/monitor/job/{overview,instances,trigger,pause,resume,{name}/pause,{name}/resume}` 存在性、"匿名 → HTTP 200 + 业务码 401"、旧 `/snail-ai/*` 前缀已从路由面移除 |
+| 契约（`tests/RuoYi.ContractTests/SchedulerAiEndpointTests.cs`） | `/ai/*`、`/ai/model/*` 与 `/monitor/job/{overview,instances,trigger,pause,resume,{name}/pause,{name}/resume}` 存在性、"匿名 → HTTP 200 + 业务码 401"、旧 `/snail-ai/*` 前缀已从路由面移除 |
+| 契约（`tests/RuoYi.ContractTests/SeedPermissionCoverageTests.cs`） | 核心种子按钮权限码必须被控制器使用（孤儿权限点即失败）、`ai:model:*` 必须有按钮、AI 模型菜单挂在系统目录且隐藏 |
+| 单元（`tests/RuoYi.UnitTests/AiModelTests.cs`/`AiModelEncryptionTests.cs`） | 模型聚合不变量、命令 Handler（唯一性/默认项互斥/停用与删除保护）、Registry（默认解析/TTL/库异常回落/释放消失模型/广播）、Provider（指纹重建/Release/缺密钥）、连通性测试（缺密钥返回 `success=false` 而非抛异常）、**密钥列加密生效性（sqlite：库里 `ENC_`、读回明文、实体更新重新加密、写回不改密钥不二次加密）** |
 
 离线全部可跑（用桩 `IChatClient`，不访问模型）。

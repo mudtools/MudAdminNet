@@ -22,6 +22,11 @@
     <InternalsVisibleTo Include="RuoYi.UnitTests" />
   </ItemGroup>
 
+  <!-- 种子权限一致性门禁（核心种子权限码 ↔ 权限目录基线）与 ContractTests 的基线同在 Baselines 目录 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RuoYi.ContractTests" />
+  </ItemGroup>
+
   <!-- 可观测门禁（ObservabilityTests）需要触发 internal 的 AggregateEventMetrics 验证 Meter 订阅 -->
   <ItemGroup>
     <InternalsVisibleTo Include="RuoYi.IntegrationTests" />

@@ -129,11 +129,20 @@ public static partial class InfrastructureExtensions
         services.AddSingleton<IIpRegionSearcher, Ip2RegionFileSearcher>();
         services.AddSingleton<IIpLocationService, IpLocationService>();
 
-        // 3.5) AI（docs §5.8：Microsoft Agent Framework）：
-        //      IChatClient（OpenAI 兼容端点）→ ChatClientAgent（指令 + AIFunction 工具 + 会话快照）。
+        // 3.5) AI（docs §5.8 + ai-config-remediation-plan）：
+        //      sys_ai_model（运营层模型清单）→ AiModelRegistry（TTL 快照 + 变更失效）
+        //      → IChatClient（OpenAI 兼容端点）→ ChatClientAgent（指令 + AIFunction 工具 + 会话快照）。
         //      MCP 服务端在宿主装配（ModelContextProtocol 的 Streamable HTTP），见 Api/Program.cs。
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.AddSingleton<RuoYi.Infrastructure.Ai.IAiChatClientProvider, OpenAiChatClientProvider>();
+        // 模型清单：Singleton（快照跨请求复用）+ 端口转发，便于失效服务/命令共用同一实例
+        services.AddSingleton<AiModelRegistry>();
+        services.AddSingleton<RuoYi.Application.Ai.Ports.IAiModelRegistry>(
+            provider => provider.GetRequiredService<AiModelRegistry>());
+        // 跨实例失效：订阅 ai:model:changed（Redis 不可用时只告警，退化为 TTL 收敛）
+        services.AddHostedService<AiModelInvalidationService>();
+        // 管理端连通性测试（复用同一 IChatClient 管道）
+        services.AddScoped<RuoYi.Api.Contracts.Ai.IAiModelProbe, AiModelProbe>();
         services.AddScoped<RuoYi.Api.Contracts.Ai.IAiToolService, AiToolService>();
         // 外部 MCP 工具（MCP 客户端）：未配置 Ai:McpServers 时零开销；连接失败只告警
         services.AddHttpClient(McpClientToolSource.HttpClientName,
@@ -206,6 +215,7 @@ public static partial class InfrastructureExtensions
         services.AddScoped<ISysMenuRepository, SysMenuRepository>();
         services.AddScoped<ISysUserRepository, SysUserRepository>();
         services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
+        services.AddScoped<ISysAiModelRepository, SysAiModelRepository>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();
         // 推送会话端口兜底：未挂载 SSE 的宿主（JobWorker/测试组合）可解析；Api 组合根 Replace 为 SseSessionManager
         services.AddSingleton<IPushSessionManager, Push.NullPushSessionManager>();

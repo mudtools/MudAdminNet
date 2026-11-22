@@ -221,6 +221,37 @@ public static partial class EntityMappings
             a.Index("idx_sys_config_config_key", "config_key");
         });
 
+        // ── AI 模型（运营层可热更清单；api_key 走 [EncryptField] 列加密）──
+        Map<SysAiModel>(fsql, "sys_ai_model",
+            ["IsEnabled", "IsDefaultModel", "SupportsToolCalls", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(2);
+            a.Property(p => p.DisplayName).Name("display_name").IsNullable(false).StringLength(100).Position(3);
+            a.Property(p => p.Provider).Name("provider").IsNullable(true).StringLength(50).Position(4);
+            a.Property(p => p.BaseUrl).Name("base_url").IsNullable(false).StringLength(255).Position(5);
+            // 密文长度：AES + Base64 膨胀后仍要留余量（明文上限不在此列约束，业务侧限 500）
+            a.Property(p => p.ApiKey).Name("api_key").IsNullable(true).StringLength(1000).Position(6);
+            a.Property(p => p.ModelName).Name("model_name").IsNullable(false).StringLength(100).Position(7);
+            a.Property(p => p.TimeoutSeconds).Name("timeout_seconds").IsNullable(false).Position(8);
+            a.Property(p => p.MaxContextMessages).Name("max_context_messages").IsNullable(false).Position(9);
+            a.Property(p => p.SystemPrompt).Name("system_prompt").IsNullable(true).StringLength(2000).Position(10);
+            a.Property(p => p.SupportsTools).Name("supports_tools").IsNullable(false).StringLength(1).Position(11);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(12);
+            a.Property(p => p.IsDefault).Name("is_default").IsNullable(false).StringLength(1).Position(13);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(14);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
+
+            // 唯一性由用例校验（逻辑删除后同一 key 仍需可重建，故不建唯一索引）
+            a.Index("idx_sys_ai_model_model_key", "model_key");
+            a.Index("idx_sys_ai_model_status", "status");
+        });
+
         // ── 公告 ─────────────────────────────────────────────
         Map<SysNotice>(fsql, "sys_notice", ["DomainEvents"], a =>
         {

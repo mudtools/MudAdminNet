@@ -10,24 +10,48 @@ public sealed record AiChatMessage(string Role, string Content);
 
 /// <summary>
 /// 聊天请求（/ai/chat 与 /ai/chat/stream 共用）：
-/// <paramref name="SessionId"/> 为空表示新会话，由服务端生成并回传。
+/// <paramref name="SessionId"/> 为空表示新会话，由服务端生成并回传；
+/// <paramref name="ModelKey"/> 为空表示使用默认模型（见 /ai/config 的 defaultModelKey）。
 /// </summary>
-public sealed record AiChatRequest(string? SessionId, IReadOnlyList<AiChatMessage> Messages, string? AgentCode);
+public sealed record AiChatRequest(string? SessionId, IReadOnlyList<AiChatMessage> Messages, string? ModelKey);
 
-/// <summary>聊天响应（会话 id + 助手回复 + 实际使用的模型）</summary>
+/// <summary>聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）</summary>
 public sealed record AiChatReply(string SessionId, string Content, string Model);
 
+/// <summary>可选模型（对话页下拉；只暴露展示所需字段，不含端点与密钥）</summary>
+public sealed record AiModelOption(
+    string ModelKey,
+    string DisplayName,
+    string? Provider,
+    bool SupportsTools,
+    bool IsDefault);
+
 /// <summary>
-/// AI 能力与运行时信息（前端据此决定展示对话区还是配置引导态）：
-/// <paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP），<paramref name="MultiAgent"/> 标识是否启用多智能体编排。
+/// AI 能力与运行时信息（前端据此决定展示对话区、模型下拉还是引导态）：
+/// <paramref name="Enabled"/> = 总开关 <c>Ai:Enabled</c> 且至少有一个启用模型；
+/// <paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP）；<paramref name="Models"/> 为启用模型清单。
 /// </summary>
 public sealed record AiRuntimeInfo(
     bool Enabled,
-    string Model,
+    string? DefaultModelKey,
     int MaxMessages,
     int SessionTtlMinutes,
     bool MultiAgent,
-    IReadOnlyList<string> Tools);
+    IReadOnlyList<string> Tools,
+    IReadOnlyList<AiModelOption> Models);
+
+/// <summary>连通性测试结果（仅管理端可见；<paramref name="Message"/> 为上游错误摘要，已截断）</summary>
+public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Message);
+
+/// <summary>
+/// 模型连通性测试端口（管理端 POST /ai/model/{id}/test）：
+/// 复用对话链路的 <c>IChatClient</c>（同一超时/端点/密钥口径），不另写 HttpClient。
+/// </summary>
+public interface IAiModelProbe
+{
+    /// <summary>对指定模型做一次最小调用（MaxOutputTokens=1），返回耗时与错误摘要</summary>
+    Task<AiModelTestResult> TestAsync(long id, CancellationToken ct = default);
+}
 
 /// <summary>AI 运行时信息端口（实现聚合 AiOptions + 已注册工具，避免控制器依赖 M.E.AI 类型）</summary>
 public interface IAiRuntimeInfoProvider

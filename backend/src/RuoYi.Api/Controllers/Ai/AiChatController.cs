@@ -30,8 +30,11 @@ public sealed class AiChatController(
     IAiChatStreamClient streamClient,
     IAiRuntimeInfoProvider runtimeInfo,
     IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> jsonOptions,
+    ILogger<AiChatController> logger,
     IMediator mediator) : ControllerBase
 {
+    /// <summary>上游失败的统一用户可见文案（原始异常只进日志，避免泄漏端点/账号/配额细节）</summary>
+    private const string UpstreamErrorMessage = "AI 服务调用失败，请稍后重试";
     /// <summary>发送对话（POST /ai/chat）</summary>
     [HttpPost("chat")]
     [RateLimit(Count = 30, Seconds = 60, Partition = RateLimitPartition.User)]
@@ -67,8 +70,18 @@ public sealed class AiChatController(
         }
         catch (Exception ex)
         {
+            // 业务异常（模型不可用/密钥缺失等）文案本身已脱敏，可直接回传；
+            // 其余异常（上游 HTTP 错误、SDK 内部异常）可能与端点/账号/配额相关，只写日志。
+            var known = ex is ServiceException or DomainException;
+            var message = known ? ex.Message : UpstreamErrorMessage;
+            if (!known)
+            {
+                logger.LogError(ex, "AI 流式对话失败（sessionId={SessionId}, modelKey={ModelKey}）",
+                    body.SessionId, body.ModelKey);
+            }
+
             await sse.SendEventAsync("error",
-                JsonSerializer.Serialize(new { message = ex.Message }, serializerOptions));
+                JsonSerializer.Serialize(new { message }, serializerOptions));
         }
     }
 

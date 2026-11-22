@@ -11,6 +11,7 @@ using RuoYi.Api.Contracts.Ai;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
+using RuoYi.Application.Ai.Ports;
 using RuoYi.Infrastructure.Ai;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
@@ -81,8 +82,18 @@ public class AiTests
             }
 
             yield return new ChatResponseUpdate(ChatRole.Assistant, "你好");
+
+            // B12：模拟客户端 abort（上游读到一半被取消）
+            if (AbortAfterFirstChunk)
+            {
+                throw new OperationCanceledException("客户端断开");
+            }
+
             yield return new ChatResponseUpdate(ChatRole.Assistant, "世界");
         }
+
+        /// <summary>首个增量后抛取消：用于验证"流式中途断开仍保存会话快照"</summary>
+        public bool AbortAfterFirstChunk { get; set; }
 
         private static string Reply(ChatOptions? options, IReadOnlyList<ChatMessage> messages)
             => options?.Instructions switch
@@ -101,7 +112,30 @@ public class AiTests
 
     private sealed class StubProvider(IChatClient client) : IAiChatClientProvider
     {
-        public IChatClient GetClient() => client;
+        public IChatClient GetClient(AiModelDescriptor model) => client;
+
+        public void Release(string modelKey)
+        {
+        }
+    }
+
+    /// <summary>模型注册表桩：记录请求的 modelKey，便于断言前端选择被正确传递</summary>
+    private sealed class StubModelRegistry(AiModelDescriptor model) : IAiModelRegistry
+    {
+        public List<string?> RequestedKeys { get; } = [];
+
+        public Task<AiModelDescriptor> ResolveAsync(string? modelKey, CancellationToken ct = default)
+        {
+            RequestedKeys.Add(modelKey);
+            return Task.FromResult(model);
+        }
+
+        public Task<IReadOnlyList<AiModelDescriptor>> ListEnabledAsync(CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<AiModelDescriptor>>([model]);
+
+        public void Invalidate()
+        {
+        }
     }
 
     private sealed class FakeCacheStore : ICacheStore
@@ -183,16 +217,35 @@ public class AiTests
             => ValueTask.FromResult<IReadOnlyList<AIFunction>>([]);
     }
 
+    /// <summary>测试用模型描述（默认支持工具、无模型级指令，超时 60 秒）</summary>
+    private static AiModelDescriptor Model(string? systemPrompt = null, bool supportsTools = true,
+        int maxContextMessages = 0)
+        => new(1, "test-model", "测试模型", "openai", "https://api.example.com/v1", "test-model", "sk-test",
+            60, maxContextMessages, systemPrompt, supportsTools, true);
+
+    /// <summary>取出 JSON 里全部字符串值（MAF 会把非 ASCII 转义成 \uXXXX，直接断言原文会误判）</summary>
+    private static List<string> JsonStrings(string json)
+        => Flatten(JsonDocument.Parse(json).RootElement).ToList();
+
+    private static IEnumerable<string> Flatten(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().SelectMany(property => Flatten(property.Value)),
+        JsonValueKind.Array => element.EnumerateArray().SelectMany(Flatten),
+        JsonValueKind.String => [element.GetString()!],
+        _ => []
+    };
+
     private static MafAiChatClient Client(RecordingChatClient chat, FakeCacheStore cache,
         bool enabled = true, int maxMessages = 20, bool multiAgent = false,
         bool specialistRouting = false, string systemPrompt = "你是若依助手",
+        AiModelDescriptor? model = null, StubModelRegistry? registry = null,
         params AIFunction[] functions)
-        => new(new StubProvider(chat), functions, new EmptyMcpToolSource(), cache,
+        => new(registry ?? new StubModelRegistry(model ?? Model()), new StubProvider(chat), functions,
+            new EmptyMcpToolSource(), cache,
             new StubCurrentUser(new LoginUser { UserId = TestUserId }),
             new FakeOptionsMonitor<AiOptions>(new AiOptions
             {
                 Enabled = enabled,
-                Model = "test-model",
                 SystemPrompt = systemPrompt,
                 MaxMessages = maxMessages,
                 UseMultiAgent = multiAgent,
@@ -247,7 +300,8 @@ public class AiTests
         Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, first.SessionId)));
 
         var cached = (string)cache.Values[AiSessionKeys.Key(TestUserId, first.SessionId)]!;
-        Assert.Contains("第一句", cached);
+        Assert.Equal("test-model", JsonDocument.Parse(cached).RootElement.GetProperty("modelKey").GetString());
+        Assert.Contains("第一句", JsonStrings(cached));
 
         await client.ChatAsync(Request(first.SessionId, "第二句"));
 
@@ -288,7 +342,7 @@ public class AiTests
         Assert.True(last.Done);
         Assert.Equal(32, last.SessionId.Length);
         Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, last.SessionId)));
-        Assert.Contains("你好", (string)cache.Values[AiSessionKeys.Key(TestUserId, last.SessionId)]!);
+        Assert.Contains("你好", JsonStrings((string)cache.Values[AiSessionKeys.Key(TestUserId, last.SessionId)]!));
     }
 
     [Fact]
@@ -485,6 +539,95 @@ public class AiTests
         Assert.False(await anonymous.DeleteAsync("s1"));
         Assert.False(await anonymous.DeleteAsync("7:s1"));
         Assert.False(await anonymous.DeleteAsync(new string('a', AiSessionKeys.MaxSessionIdLength + 1)));
+    }
+
+    [Fact]
+    public async Task 应把请求的模型标识传给注册表()
+    {
+        var registry = new StubModelRegistry(Model());
+        await Client(new RecordingChatClient(), new FakeCacheStore(), registry: registry)
+            .ChatAsync(new AiChatRequest(null, [new AiChatMessage("user", "你好")], "qwen-plus"));
+
+        Assert.Equal("qwen-plus", registry.RequestedKeys[^1]);
+    }
+
+    [Fact]
+    public async Task 模型不支持工具时不应挂载任何工具()
+    {
+        var chat = new RecordingChatClient();
+        var tool = AIFunctionFactory.Create((Func<string>)(() => "ok"), "get_server_time", "服务端时间");
+
+        await Client(chat, new FakeCacheStore(), model: Model(supportsTools: false), functions: tool)
+            .ChatAsync(Request(null, "服务器现在几点"));
+
+        Assert.Equal(0, chat.ToolCounts[0]);
+    }
+
+    [Fact]
+    public async Task 模型级指令应优先于全局指令()
+    {
+        var chat = new RecordingChatClient();
+
+        await Client(chat, new FakeCacheStore(), model: Model(systemPrompt: "模型级指令"))
+            .ChatAsync(Request(null, "你好"));
+
+        Assert.Equal("模型级指令", chat.Instructions[0]);
+    }
+
+    [Fact]
+    public async Task 模型级上下文上限应收敛全局上限()
+    {
+        var chat = new RecordingChatClient();
+
+        await Client(chat, new FakeCacheStore(), maxMessages: 20, model: Model(maxContextMessages: 2))
+            .ChatAsync(Request(null, "m1", "m2", "m3", "m4"));
+
+        var messages = chat.Calls[0];
+        Assert.Equal(2, messages.Count);
+        Assert.Equal("m3", messages[0].Text);
+        Assert.Equal("m4", messages[1].Text);
+    }
+
+    [Fact]
+    public async Task 会话快照应带模型绑定且模型不一致时重建会话()
+    {
+        var chatA = new RecordingChatClient();
+        var cache = new FakeCacheStore();
+        var clientA = Client(chatA, cache, model: Model() with { ModelKey = "model-a" });
+
+        var first = await clientA.ChatAsync(Request(null, "第一句"));
+        var cached = (string)cache.Values[AiSessionKeys.Key(TestUserId, first.SessionId)]!;
+        Assert.Contains("model-a", cached);
+        Assert.Contains("state", cached);
+
+        // 换模型续聊同一个 sessionId：不得复用旧上下文
+        var chatB = new RecordingChatClient();
+        var clientB = Client(chatB, cache, model: Model() with { ModelKey = "model-b" });
+        await clientB.ChatAsync(Request(first.SessionId, "第二句"));
+
+        var messages = chatB.Calls[0];
+        Assert.DoesNotContain(messages, message => message.Text == "第一句");
+        Assert.Equal("第二句", messages[^1].Text);
+    }
+
+    [Fact]
+    public async Task 流式中途断开也应保存会话快照()
+    {
+        var chat = new RecordingChatClient { AbortAfterFirstChunk = true };
+        var cache = new FakeCacheStore();
+        var client = Client(chat, cache);
+
+        string? sessionId = null;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var chunk in client.ChatStreamAsync(Request(null, "你好")))
+            {
+                sessionId = chunk.SessionId;
+            }
+        });
+
+        Assert.NotNull(sessionId);
+        Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, sessionId!)));
     }
 
     private sealed class StubCurrentUser(LoginUser? loginUser) : ICurrentUser

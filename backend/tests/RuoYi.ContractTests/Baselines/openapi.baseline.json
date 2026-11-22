@@ -1,5 +1,14 @@
 {
   "operations": {
+    "DELETE /ai/model/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/session/{sessionId}": {
       "parameters": [
         "path:sessionId"
@@ -344,6 +353,30 @@
         "200"
       ]
     },
+    "GET /ai/model/list": {
+      "parameters": [
+        "query:DisplayName",
+        "query:IsAsc",
+        "query:ModelKey",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/model/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /auth/binding/{source}": {
       "parameters": [
         "path:source"
@@ -671,6 +704,13 @@
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /monitor/server/info": {
+      "parameters": [],
       "requestBodies": [],
       "responses": [
         "200"
@@ -2116,6 +2156,26 @@
         "200"
       ]
     },
+    "POST /ai/model": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/model/{id}/test": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /auth/login": {
       "parameters": [],
       "requestBodies": [
@@ -2223,6 +2283,13 @@
       ]
     },
     "POST /mcp": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /monitor/job/export": {
       "parameters": [],
       "requestBodies": [],
       "responses": [
@@ -2978,6 +3045,39 @@
         "200"
       ]
     },
+    "PUT /ai/model": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/model/changeStatus": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/model/setDefault": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /demo/testDemo": {
       "parameters": [],
       "requestBodies": [
@@ -3437,15 +3537,28 @@
     "AiChatRequest": {
       "sessionId": "string?",
       "messages": "array<$ref:AiChatMessage>",
-      "agentCode": "string?"
+      "modelKey": "string?"
+    },
+    "AiModelOption": {
+      "modelKey": "string",
+      "displayName": "string",
+      "provider": "string?",
+      "supportsTools": "boolean",
+      "isDefault": "boolean"
+    },
+    "AiModelTestResult": {
+      "success": "boolean",
+      "latencyMs": "any",
+      "message": "string?"
     },
     "AiRuntimeInfo": {
       "enabled": "boolean",
-      "model": "string",
+      "defaultModelKey": "string?",
       "maxMessages": "union(integer|string)",
       "sessionTtlMinutes": "union(integer|string)",
       "multiAgent": "boolean",
-      "tools": "array<string>"
+      "tools": "array<string>",
+      "models": "array<$ref:AiModelOption>"
     },
     "CacheCommandStatVo": {
       "name": "string?",
@@ -4213,6 +4326,10 @@
       "total": "any",
       "rows": "array<$ref:GenTableVo>?"
     },
+    "PageResultOfSysAiModelVo": {
+      "total": "any",
+      "rows": "array<$ref:SysAiModelVo>?"
+    },
     "PageResultOfSysClientVo": {
       "total": "any",
       "rows": "array<$ref:SysClientVo>?"
@@ -4297,6 +4414,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiChatReply|null)"
+    },
+    "ROfAiModelTestResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiModelTestResult|null)"
     },
     "ROfAiRuntimeInfo": {
       "code": "union(integer|string)",
@@ -4628,6 +4750,11 @@
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfGenTableVo|null)"
     },
+    "ROfPageResultOfSysAiModelVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysAiModelVo|null)"
+    },
     "ROfPageResultOfSysClientVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -4712,6 +4839,16 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:SensitiveSample|null)"
+    },
+    "ROfServerInfoVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:ServerInfoVo|null)"
+    },
+    "ROfSysAiModelVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiModelVo|null)"
     },
     "ROfSysClientVo": {
       "code": "union(integer|string)",
@@ -4874,6 +5011,49 @@
       "email": "any",
       "bankCard": "any"
     },
+    "ServerCpuVo": {
+      "processorCount": "union(integer|string)",
+      "averageUsagePercent": "union(number|string)",
+      "totalProcessorTimeSeconds": "union(number|string)"
+    },
+    "ServerDependencyVo": {
+      "name": "string?",
+      "status": "string?",
+      "description": "string?",
+      "durationMs": "any"
+    },
+    "ServerDiskVo": {
+      "name": "string?",
+      "driveType": "string?",
+      "format": "string?",
+      "totalBytes": "any",
+      "freeBytes": "any",
+      "usedPercent": "union(number|string)"
+    },
+    "ServerInfoVo": {
+      "runtime": "$ref:ServerRuntimeVo",
+      "process": "$ref:ServerProcessVo",
+      "cpu": "$ref:ServerCpuVo",
+      "disks": "array<$ref:ServerDiskVo>",
+      "dependencies": "array<$ref:ServerDependencyVo>",
+      "collectedAt": "any"
+    },
+    "ServerProcessVo": {
+      "workingSetBytes": "any",
+      "privateMemoryBytes": "any",
+      "managedHeapBytes": "any",
+      "threadCount": "union(integer|string)",
+      "handleCount": "union(integer|string)"
+    },
+    "ServerRuntimeVo": {
+      "machineName": "string?",
+      "frameworkDescription": "string?",
+      "osDescription": "string?",
+      "osArchitecture": "string?",
+      "processArchitecture": "string?",
+      "timeZone": "string?",
+      "uptimeSeconds": "any"
+    },
     "SkipJson": {
       "nowNodeCode": "string?",
       "nextNodeCode": "string?",
@@ -4892,6 +5072,41 @@
       "version": "string?",
       "formId": "any",
       "formName": "string?"
+    },
+    "SysAiModelBo": {
+      "id": "any",
+      "modelKey": "string?",
+      "displayName": "string?",
+      "provider": "string?",
+      "baseUrl": "string?",
+      "apiKey": "string?",
+      "modelName": "string?",
+      "timeoutSeconds": "union(integer|string)?",
+      "maxContextMessages": "union(integer|string)?",
+      "systemPrompt": "string?",
+      "supportsTools": "string?",
+      "status": "string?",
+      "isDefault": "string?",
+      "remark": "string?"
+    },
+    "SysAiModelVo": {
+      "id": "any",
+      "modelKey": "string?",
+      "displayName": "string?",
+      "provider": "string?",
+      "baseUrl": "string?",
+      "apiKeyMasked": "string?",
+      "hasApiKey": "boolean",
+      "modelName": "string?",
+      "timeoutSeconds": "union(integer|string)",
+      "maxContextMessages": "union(integer|string)",
+      "systemPrompt": "string?",
+      "supportsTools": "string?",
+      "status": "string?",
+      "isDefault": "string?",
+      "remark": "string?",
+      "createTime": "any",
+      "updateTime": "any"
     },
     "SysClientBo": {
       "id": "any",
