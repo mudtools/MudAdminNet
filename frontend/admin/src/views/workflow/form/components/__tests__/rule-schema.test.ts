@@ -212,14 +212,18 @@ describe('设计器产物归一化', () => {
           title: '事由',
           class: 'my-input',
           id: 'reason-input',
+          name: 'ref_Fxefmwrubhegabc',
           _fc_drag_tag: 'input',
+          _fc_id: 'id_Fxefmwrubhegabc',
           __fc__: { id: 1 },
           key: 'k1',
         },
       ]) as any,
     );
 
+    expect(schema.rule[0]).not.toHaveProperty('name');
     expect(schema.rule[0]).not.toHaveProperty('_fc_drag_tag');
+    expect(schema.rule[0]).not.toHaveProperty('_fc_id');
     expect(schema.rule[0]).not.toHaveProperty('__fc__');
     expect(schema.rule[0]).not.toHaveProperty('key');
     expect(schema.rule[0].class).toBe('my-input');

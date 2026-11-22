@@ -146,6 +146,8 @@ const DESIGNER_INTERNAL_KEYS = new Set([
   '_fc_template',
   'component',
   'key',
+  // 设计器给每个节点自动注入 name: 'ref_xxx' 作为组件唯一标识，存储契约只认 field
+  'name',
   'slot',
 ]);
 
@@ -157,7 +159,7 @@ const DESIGNER_INTERNAL_KEYS = new Set([
  * “字段 xxx 包含未允许的键 $required”）。归一化规则：
  * - `$required` → `validate: [{ required: true, message }]`（后端必填校验与运行时渲染都按此判定）；
  * - `effect` 只取 `required`，其余（fetch/linkage 等远程数据源与联动）本期不支持，直接丢弃；
- * - 设计器内部键（`_fc_*`、`__fc__`、`key`、`component`、`slot`）丢弃；
+ * - 设计器内部键（`_fc_*`、`__fc__`、`key`、`name`、`component`、`slot`）丢弃；
  * - 危险键（hook / computed / on 开头的事件键 / html / raw / script 等）原样保留，
  *   交由校验器报错，不静默放行。
  */
