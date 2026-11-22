@@ -191,14 +191,23 @@ async function handleToggleJob(row: JobInfo) {
 </script>
 
 <template>
-  <div class="flex h-full flex-col gap-3">
+  <div class="flex h-full min-h-0 flex-col gap-3">
     <Alert
+      class="shrink-0"
       type="info"
       message="任务由代码定义（JobExecutor）；此页只管理触发器运行态，新增或修改作业需发布新版本。"
       show-icon
     />
-    <Alert v-if="!manageable" type="warning" :message="manageHint" show-icon />
-    <div class="bg-card flex-1 overflow-hidden rounded-lg">
+    <Alert
+      v-if="!manageable"
+      class="shrink-0"
+      type="warning"
+      :message="manageHint"
+      show-icon
+    />
+    <div
+      class="border-border bg-card min-h-0 flex-1 overflow-hidden rounded-lg border"
+    >
       <VxeGrid
         ref="tableRef"
         class="p-2 pt-0"

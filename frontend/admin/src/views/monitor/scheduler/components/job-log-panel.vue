@@ -166,20 +166,23 @@ defineExpose({ reload });
 </script>
 
 <template>
-  <div class="h-full">
+  <div class="h-full min-h-0">
     <Spin
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
       :spinning="tableLoading"
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-3">
+      <div class="flex h-full min-h-0 flex-col gap-3">
         <JobLogSearchForm
           ref="searchFormRef"
+          class="shrink-0"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
         />
-        <div class="bg-card flex-1 overflow-hidden rounded-lg">
+        <div
+          class="border-border bg-card min-h-0 flex-1 overflow-hidden rounded-lg border"
+        >
           <VxeGrid
             ref="tableRef"
             class="p-2 pt-0"

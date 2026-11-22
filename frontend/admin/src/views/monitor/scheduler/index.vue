@@ -21,10 +21,16 @@ function showJobLogs(jobName: string) {
 
 <template>
   <Page :auto-content-height="true">
-    <div class="flex h-full flex-col">
+    <div
+      class="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg p-4"
+    >
       <Tabs
         v-model:active-key="activeTab"
-        :classes="{ body: 'h-[calc(100%-52px)] overflow-y-auto pt-2' }"
+        class="h-full min-h-0"
+        :classes="{
+          body: 'h-full min-h-0',
+          content: 'h-full min-h-0',
+        }"
         destroy-on-hidden
       >
         <TabPane key="overview" tab="概览">

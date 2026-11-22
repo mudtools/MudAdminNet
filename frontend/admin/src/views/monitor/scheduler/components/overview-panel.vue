@@ -4,7 +4,7 @@ import type { JobOverview } from '@/api/monitor/job/model';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { jobOverview } from '@/api/monitor/job';
-import { Card, Empty, Segmented, Spin, Tag } from 'antdv-next';
+import { Alert, Card, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 
 const emit = defineEmits<{
@@ -91,62 +91,86 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
 </script>
 
 <template>
-  <Spin :spinning="loading" size="large">
-    <div class="flex flex-col gap-3">
-      <div class="flex items-center justify-between">
-        <div class="text-[16px] font-medium">运行概览</div>
+  <Spin
+    :spinning="loading"
+    size="large"
+    :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+  >
+    <div class="flex h-full min-h-0 flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-foreground text-base font-medium">运行概览</div>
+          <div class="text-muted-foreground mt-0.5 text-xs">
+            统计窗口内调度任务的执行情况
+          </div>
+        </div>
         <Segmented v-model:value="hours" :options="hoursOptions" />
       </div>
 
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div class="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-5">
         <Card v-for="metric of metrics" :key="metric.label" size="small">
           <div class="text-muted-foreground text-xs">{{ metric.label }}</div>
           <div
-            class="mt-1 text-2xl font-semibold tabular-nums"
-            :class="metric.danger ? 'text-red-500' : ''"
+            class="mt-1.5 text-2xl font-semibold tabular-nums"
+            :class="metric.danger ? 'text-red-500' : 'text-foreground'"
           >
             {{ metric.value }}
-            <span class="text-muted-foreground text-xs font-normal">
+            <span class="text-muted-foreground ml-0.5 text-xs font-normal">
               {{ metric.suffix }}
             </span>
           </div>
         </Card>
       </div>
 
-      <div v-if="failed" class="text-sm text-red-500">
-        概览加载失败，请稍后重试
+      <Alert
+        v-if="failed"
+        type="error"
+        show-icon
+        message="概览加载失败，请稍后重试"
+      />
+
+      <div
+        v-else-if="isEmpty"
+        class="border-border bg-card/40 flex min-h-0 flex-1 items-center justify-center rounded-lg border border-dashed"
+      >
+        <Empty
+          :image-size="100"
+          description="尚未产生执行记录，可在「任务」页手动触发验证"
+        />
       </div>
 
-      <div v-else-if="isEmpty" class="py-10">
-        <Empty description="尚未产生执行记录，可在「任务」页手动触发验证" />
-      </div>
-
-      <div v-else class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <Card size="small" title="失败 Top5">
+      <div v-else class="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card
+          size="small"
+          title="失败 Top5"
+          class="flex min-h-0 flex-col"
+          :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
+        >
           <template #extra>
-            <span class="text-muted-foreground text-xs">
-              窗口内失败次数最多的任务
-            </span>
+            <span class="text-muted-foreground text-xs">按失败次数排序</span>
           </template>
-          <Empty
+          <div
             v-if="!data?.failureTop.length"
-            :image-size="60"
-            description="窗口内无失败记录"
-          />
-          <ul v-else class="flex flex-col gap-2">
+            class="flex flex-1 items-center justify-center"
+          >
+            <Empty :image-size="60" description="窗口内无失败记录" />
+          </div>
+          <ul v-else class="flex flex-col">
             <li
               v-for="item of data.failureTop"
               :key="`${item.jobGroup}-${item.jobName}`"
-              class="hover:bg-accent flex cursor-pointer items-center justify-between rounded px-2 py-1"
+              class="hover:bg-accent/60 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2"
               @click="emit('filterJob', item.jobName)"
             >
-              <div class="flex items-center gap-2">
-                <span class="font-medium">{{ item.jobName }}</span>
-                <Tag>{{ item.jobGroup }}</Tag>
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="truncate font-medium">{{ item.jobName }}</span>
+                <Tag class="shrink-0">{{ item.jobGroup }}</Tag>
               </div>
-              <div class="flex items-center gap-3 text-sm">
-                <span class="text-red-500">{{ item.failures }} 次</span>
-                <span class="text-muted-foreground">
+              <div class="flex shrink-0 items-center gap-3 text-sm">
+                <span class="text-red-500 tabular-nums">
+                  {{ item.failures }} 次
+                </span>
+                <span class="text-muted-foreground tabular-nums">
                   {{ formatTime(item.lastFailureAt) }}
                 </span>
               </div>
@@ -154,32 +178,40 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
           </ul>
         </Card>
 
-        <Card size="small" title="即将触发 Top5">
+        <Card
+          size="small"
+          title="即将触发 Top5"
+          class="flex min-h-0 flex-col"
+          :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
+        >
           <template #extra>
-            <span class="text-muted-foreground text-xs">
-              来自调度器下次触发时间
-            </span>
+            <span class="text-muted-foreground text-xs"
+              >调度器下次触发时间</span
+            >
           </template>
-          <Empty
+          <div
             v-if="!data?.upcoming.length"
-            :image-size="60"
-            description="暂无已调度的触发器"
-          />
-          <ul v-else class="flex flex-col gap-2">
+            class="flex flex-1 items-center justify-center"
+          >
+            <Empty :image-size="60" description="暂无已调度的触发器" />
+          </div>
+          <ul v-else class="flex flex-col">
             <li
               v-for="item of data.upcoming"
               :key="`${item.jobGroup}-${item.jobName}`"
-              class="flex items-center justify-between px-2 py-1"
+              class="flex items-center justify-between gap-3 rounded-md px-2 py-2"
             >
-              <div class="flex items-center gap-2">
-                <span class="font-medium">{{ item.jobName }}</span>
-                <Tag>{{ item.jobGroup }}</Tag>
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="truncate font-medium">{{ item.jobName }}</span>
+                <Tag class="shrink-0">{{ item.jobGroup }}</Tag>
               </div>
-              <div class="flex items-center gap-3 text-sm">
+              <div class="flex shrink-0 items-center gap-3 text-sm">
                 <code class="text-muted-foreground">
                   {{ formatPlan(item.cron, item.intervalSeconds) }}
                 </code>
-                <span>{{ formatTime(item.nextFireTime) }}</span>
+                <span class="tabular-nums">
+                  {{ formatTime(item.nextFireTime) }}
+                </span>
               </div>
             </li>
           </ul>
