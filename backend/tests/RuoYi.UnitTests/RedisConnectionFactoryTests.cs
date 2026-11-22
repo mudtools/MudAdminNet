@@ -53,4 +53,17 @@ public sealed class RedisConnectionFactoryTests
 
         Assert.Equal(0, configuration.DefaultDatabase);
     }
+
+    [Fact]
+    public void 应始终允许admin命令以支撑缓存监控INFO()
+    {
+        // 缓存监控页依赖 INFO / commandstats；AllowAdmin=false 时 StackExchange.Redis 会在客户端直接拦截
+        var configuration = RedisConnectionFactory.Build(new RedisOptions { Configuration = "127.0.0.1:6379" });
+        Assert.True(configuration.AllowAdmin);
+
+        // 连接串里写 allowAdmin=false 也不生效：本系统把 admin 门禁作为内置常量而非可调项
+        var overridden = RedisConnectionFactory.Build(
+            new RedisOptions { Configuration = "127.0.0.1:6379,allowAdmin=false" });
+        Assert.True(overridden.AllowAdmin);
+    }
 }
