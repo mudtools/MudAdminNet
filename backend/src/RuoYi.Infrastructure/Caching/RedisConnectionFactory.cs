@@ -16,6 +16,10 @@ public static class RedisConnectionFactory
     {
         var configuration = ConfigurationOptions.Parse(options.Configuration);
         configuration.DefaultDatabase = options.Database;
+        // 缓存监控页要读 INFO / commandstats，StackExchange.Redis 默认把这些命令按 admin 命令拦截
+        // （AllowAdmin=false 时抛 "This operation is not available unless admin mode is enabled"）。
+        // 这里只解除客户端门禁，不改变服务端 ACL；本项目不主动发送 CONFIG/SHUTDOWN 等写型 admin 命令。
+        configuration.AllowAdmin = true;
         return configuration;
     }
 }
