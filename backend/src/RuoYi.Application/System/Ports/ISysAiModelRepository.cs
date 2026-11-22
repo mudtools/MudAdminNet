@@ -35,6 +35,11 @@ public interface ISysAiModelRepository
     /// <summary>把所有模型的默认标记置为指定值（设默认前先清零，保证唯一）</summary>
     Task<int> SetAllDefaultAsync(bool isDefault, CancellationToken ct = default);
 
+    /// <summary>
+    /// 清除指向这些模型标识的降级配置（模型被删除/改名时调用，避免留下永远解析不到的悬空降级链）
+    /// </summary>
+    Task<int> ClearFallbackReferencesAsync(IReadOnlyCollection<string> modelKeys, CancellationToken ct = default);
+
     /// <summary>批量逻辑删除</summary>
     Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
 }

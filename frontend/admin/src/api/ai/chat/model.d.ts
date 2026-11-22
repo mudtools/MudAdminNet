@@ -18,7 +18,12 @@ export interface AiChatRequest {
 export interface AiChatReply {
   sessionId: string;
   content: string;
+  /** 上游模型名 */
   model: string;
+  /** 实际服务的模型标识（降级后即被降级到的模型） */
+  modelKey?: null | string;
+  /** 非空表示主模型首字节前失败、已单层降级（值为原模型标识） */
+  degradedFrom?: null | string;
 }
 
 /** 流式增量（SSE data 负载） */
@@ -26,6 +31,10 @@ export interface AiChatStreamChunk {
   sessionId: string;
   delta: string;
   done: boolean;
+  /** 实际服务的模型标识 */
+  modelKey?: null | string;
+  /** 非空表示已降级（值为原模型标识） */
+  degradedFrom?: null | string;
 }
 
 /** 可选模型（对话页下拉；不含端点与密钥） */
@@ -41,7 +50,10 @@ export interface AiModelOption {
 export interface AiRuntimeInfo {
   /** 总开关开启且至少有一个启用模型 */
   enabled: boolean;
+  /** 系统默认模型 */
   defaultModelKey?: null | string;
+  /** 当前用户上次选择的模型（悬空时为 null） */
+  userDefaultModelKey?: null | string;
   maxMessages: number;
   sessionTtlMinutes: number;
   multiAgent: boolean;

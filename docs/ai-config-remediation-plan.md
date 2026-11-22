@@ -196,10 +196,20 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 6. 修改时 `api_key` 传空/null = 保持原值（显式实现，避免误清空）。
 7. `timeout_seconds` 夹在 `[5, 600]`；`max_context_messages` 夹在 `[0, 200]`。
 
-### 5.3 P3 预留表（本期不建）
+### 5.3 P3 治理表（已落地，2026-11-22）
 
-- `sys_ai_usage(id, user_id, model_key, session_id, input_tokens, output_tokens, duration_ms, success, model_name, create_time)`：用量与成本归因。
-- `sys_ai_user_pref(user_id, default_model_key)`：用户默认偏好（不落 `sys_config`，语义不匹配）。
+- `sys_ai_usage`：**追加型日志，一次用户请求一行**（不是逐 token 一行），用于成本归因/失败率/配额计数。
+  `id, user_id, model_key, model_name, session_id, degraded_from, input_tokens, output_tokens, duration_ms, success, is_stream, 审计列`。
+  - 索引 `(user_id, model_key, create_time)`（配额计数）与 `(create_time)`（看板区间）。
+  - `model_key` 是**实际服务**的模型：降级后即被降级到的模型，与配额/计费口径一致；`degraded_from` 记录主模型，主模型故障仍可追溯。
+  - `success=false` 时 token 记 0；上游不回传用量时也记 0（不估算）。
+  - **不继承 `LogicalDeleteEntity`**：日志无删除语义，也不允许 `del_flag` 全局过滤器把统计行过滤掉。
+- `sys_ai_user_pref`：`user_id`（主键）+ `default_model_key`，一人一行。
+  - 只作 `/ai/config` 的"初始选中项"；模型停用/删除后成为**悬空偏好**，由 `/ai/config` 自动忽略（回落系统默认），不报错。
+  - 不落 `sys_config`：那是全局键值配置，按用户分区语义不匹配。
+- `sys_ai_model` 新增两列：`fallback_model_key`（降级模型标识，可空）、`daily_quota`（每用户每日调用上限，0 = 不限）。
+  - 跨聚合不变量放用例层：降级目标必须**存在且启用**；改标识/删除模型时同事务清理指向它的降级链（避免悬空降级）。
+  - 域内校验：降级标识格式、禁止指向自身、配额夹在 `[0, 100000]`。
 
 ---
 
@@ -400,9 +410,9 @@ Redis 值改为包装结构（**唯一格式，不做旧格式兼容**）：
 | 密钥存储 | `[EncryptField(Aes)]`；依赖 `Encryption:Enabled=true`，未开启时启动 Warning；写入路径必须是实体更新（§8.5） |
 | 密钥读取 | 仅 Infrastructure 内部解密使用；DTO 只返回 `apiKeyMasked`/`hasApiKey` |
 | 密钥审计 | `[OperLog(..., ExcludeParamNames = "apiKey")]`；日志/异常不含密钥 |
-| 权限 | 管理端 `ai:model:*`（默认仅超管）；对话侧仍为 `ai:chat:use` |
+| 权限 | 管理端 `ai:model:*`（默认仅超管）；对话侧仍为 `ai:chat:use`（含偏好保存与用量查看复用 `ai:model:list`） |
 | 越权 | 模型只是"在用集合的选择"，不改变数据权限；`supports_tools` 只影响挂载，不放大工具权限 |
-| 成本 | 管理员准入 + 对话限流（30 次/60 秒/用户）；P3 增 `sys_ai_usage` 与按模型配额 |
+| 成本 | 管理员准入 + 对话限流（30 次/60 秒/用户）+ **按模型每用户每日配额** + `sys_ai_usage` 用量归因（P3） |
 | 上游错误 | 前端只看统一文案；服务端记录 `modelKey`、耗时、异常摘要（截断 200 字符） |
 
 ---
@@ -423,6 +433,10 @@ Redis 值改为包装结构（**唯一格式，不做旧格式兼容**）：
 | Integration `DiSmokeTests`（离线） | 新增端口/服务可解析（`ISysAiModelRepository`、`IAiModelRegistry`、`IAiModelProbe`） |
 | ArchTests | 配置清单双向一致；`InstallSeedValidator`（ID 段/父级/重复）；`ConfigConsumptionArchitectureTests`（无裸读）；`TransactionArchitectureTests`（无 DbTransaction/泛型仓储） |
 | 前端 | `pnpm typecheck`、`pnpm lint`、`pnpm test:unit`（模型下拉切换 → 请求体含 `modelKey`；切换后本地消息与 sessionId 清空） |
+| **P3** Unit `AiUsageStoreTests`（新增，sqlite） | 用量落库走真实映射（`is_stream`/`degraded_from`）、按用户+模型隔离计数、昨天及更早不计入今日配额 |
+| **P3** Unit `AiTests`（扩展） | 用量行（成功/失败/流式/不触达模型不落行）、配额超限拒绝且不落行、配额未超限放行、非流式与流式首帧前降级、已产出后失败不降级、降级目标不可用抛原异常 |
+| **P3** Unit `AiModelTests`（扩展） | 降级自环拒绝/空串清除/非法标识拒绝、配额夹取、降级目标必须存在且启用、改标识与删除清理降级链 |
+| **P3** Contract `SchedulerAiEndpointTests`（扩展） | `/ai/usage/overview`、`/ai/preference` 匿名 → 200+401 且出现在 OpenAPI |
 
 ### 11.2 种子与 ID 分配（已核对未被占用）
 
@@ -479,11 +493,13 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 - [x] `use-ai-chat` 携带 `modelKey`，切换即清空本地上下文
 - [x] `pnpm typecheck` / 新增文件 `eslint`+`prettier` 通过 / `vitest run` 全绿
 
-### P3 治理增强（另评审）
+### P3 治理增强（已落地，2026-11-22）
 
-- [ ] `sys_ai_usage` 用量与成本归因（token/耗时/失败率）
-- [ ] 按模型配额与用户默认偏好
-- [ ] 故障自动降级（fallback 链，需明确"降级会让用户拿到和所选不同的模型"是否可接受）
+- [x] `sys_ai_usage` 用量与成本归因：实体/映射/索引 + `IAiUsageStore`（追加写 + 当日计数）+ 对话链路收尾记录（流式/非流式、成功/失败、token/耗时/降级来源）+ `GET /ai/usage/overview` 聚合看板
+- [x] 按模型配额：`sys_ai_model.daily_quota`（每用户每日次数，0=不限）+ 调用前校验（超限拒绝、**不**降级）+ sqlite 计数口径单测
+- [x] 用户默认偏好：`sys_ai_user_pref` + `POST /ai/preference` + `/ai/config.userDefaultModelKey`（悬空偏好自动忽略）+ 对话页切换模型即记住
+- [x] 故障自动降级（fallback 链）：`sys_ai_model.fallback_model_key`，**仅调用阶段失败且首字节前**、**单层**、**显式可见**（`AiChatReply.degradedFrom` / SSE 帧 `modelKey`+`degradedFrom` / 页面红色 Tag）
+- [x] 前端：模型抽屉新增「每日配额 / 降级模型」+ 列表列 + 「用量统计」弹窗（近 7/30/90 天）
 
 ### 12.1 实施记录（与原方案的偏差，均已落地）
 
@@ -501,14 +517,14 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 | 引导态加「前往 AI 模型配置」按钮 | 「AI 模型配置」是隐藏菜单（同 oss-config），侧边栏无入口；无按钮时管理员只能手输 `/system/ai-model` |
 | `AiModelProbe` 把 `GetClient` 放进 try | 缺密钥/端点时 `GetClient` 抛业务异常；连通性测试的契约是返回 `success=false` + 摘要，不应把接口打成错误响应 |
 
-### 12.2 门禁结果（2026-11-22 本机，二次验证后）
+### 12.2 门禁结果（2026-11-22 本机，P3 落地后）
 
 | 套件 | 结果 |
 | --- | --- |
 | `dotnet build RuoYi.Net.slnx` | 0 error |
 | `dotnet test tests/RuoYi.ArchTests` | 58 通过 |
-| `dotnet test tests/RuoYi.ContractTests`（含基线重生成） | 76 通过 |
-| `dotnet test tests/RuoYi.UnitTests` | 794 通过 |
+| `dotnet test tests/RuoYi.ContractTests`（含基线重生成） | 80 通过 |
+| `dotnet test tests/RuoYi.UnitTests` | 814 通过 |
 | `dotnet test tests/RuoYi.Modules.Demo.Tests` | 22 通过 |
 | `dotnet test tests/RuoYi.Modules.Workflow.Tests` | 331 通过 |
 | 离线 `RuoYi.IntegrationTests`（§AGENTS 过滤项，含 `DiSmokeTests`） | 196 通过 |
@@ -531,9 +547,24 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 > 未改动但已评估为可接受：写命令的 `registry.Invalidate()`（含跨节点广播）发生在事务提交前——广播与提交存在毫秒级竞态，
 > 最坏情况被 60 秒 TTL 兜住（不影响 DoD 5 的"≤60 秒生效"）；如需严格"提交后广播"，应把失效挂到工作单元提交后回调，属后续优化。
 
+### 12.4 P3 落地记录（2026-11-22）
 
-> 已知偶发（**非本次引入**）：`RuoYi.UnitTests.SnowflakeIdTests.单实例生成应单调递增` 在全量并行时会与其它集合里经 DI 构建 FreeSql 的用例
-> 竞争进程级 `SnowflakeId.Initialize()`，偶发不单调；复跑即过，属既有测试竞态，建议后续把 `SnowflakeId.Initialize` 的 DI 调用也纳入该集合或改为不重置。
+| 项 | 落地口径 |
+| --- | --- |
+| 新增表 | `sys_ai_usage`（追加型日志，16 列 + 2 索引）、`sys_ai_user_pref`（一人一行，`user_id` 主键） |
+| `sys_ai_model` 新列 | `fallback_model_key`（varchar 50，可空）、`daily_quota`（int，默认 0 = 不限） |
+| 新增端口 | `IAiUsageStore`（`RecordAsync` / `CountTodayAsync`）、`IAiUserPreferenceStore`（读/写偏好）；`IAiModelRegistry` 增 `FindAsync`（找不到返回 null，供降级与偏好校验） |
+| 新增端点 | `GET /ai/usage/overview?days=7`（`ai:model:list`）、`POST /ai/preference`（`ai:chat:use`） |
+| 契约扩展 | `AiChatReply`+`modelKey`/`degradedFrom`、`AiChatStreamChunk`+`modelKey`/`degradedFrom`、`AiRuntimeInfo`+`userDefaultModelKey`、`SysAiModelVo/Bo`+`fallbackModelKey`/`dailyQuota` |
+| 前端 | 抽屉「治理策略」分组（配额/降级）、列表两列、工具栏「用量统计」弹窗、对话页降级 Tag + 偏好记忆 |
+| 单测 | `AiModelTests`（降级自环/清除/夹取/目标存在且启用/改标识与删除清理降级链）、`AiTests`（用量成功/失败/流式、配额拒绝与放行、非流式与流式首帧前降级、已产出不降级）、`AiUsageStoreTests`（sqlite：真实映射列名、隔离用户/模型、昨日不计入今日） |
+| 契约基线 | `permissions.baseline.json` 仅多 `AiChatController.SavePreference`、`AiUsageController.Overview`（复用既有权限码，**无新增权限码**）；`openapi.baseline.json` 多 2 个路径与相关 schema 字段 |
+| 未做（仍留 P4 待评审） | `sys_ai_session`/`sys_ai_message` 会话持久化与历史列表（属 `scheduling-and-ai-console-refactor-plan.md` §6 P4，与本方案无重叠） |
+
+
+> 已修（原"非本次引入"的偶发）：`RuoYi.UnitTests.SnowflakeIdTests.单实例生成应单调递增` 曾与并行集合里经 DI 构建 FreeSql 的用例竞争
+> 进程级 `SnowflakeId.Initialize()`，偶发不单调。已在 `SnowflakeIdCollection` 上标 `DisableParallelization = true`
+> （该集合不与任何其它集合并行），连跑 4 次全绿；代价是全量单测多 1~2 秒。
 > 已知遗留（**非本次引入**）：`pnpm lint` 在 `views/_core/oauth-common.tsx`、`views/system/dict/data/data.ts`、`views/system/user/data.tsx`、
 > `views/tool/gen/table-import-modal.vue`、`views/workflow/processDefinition/design.vue` 等既有文件报 36 处 error（imports 排序/non-null 断言）。
 
@@ -547,6 +578,14 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 6. 表为空时 `/ai/config` 返回 `enabled=false` + `models=[]`，页面引导"请联系管理员启用模型"（不再出现 `Ai:ApiKey` 等术语）。
 7. 全部后端测试套件与前端 `lint`/`typecheck`/`test:unit` 绿；`permissions.baseline.json` diff 仅含预期新增。
 
+P3 追加验收：
+
+8. 每轮对话在 `sys_ai_usage` 落**一行**（`model_key` 为实际服务模型）；失败/中断也落行且 `success=false`；配置错误与配额拒绝不落行。
+9. 把某模型 `daily_quota` 设为 1，同一用户第二次对话被拒绝并提示上限；`0` 时不限制。
+10. 给 A 配 `fallback_model_key=B` 后断开 A（或填错 A 的端点）：回复仍成功，前端显示"已降级至 B（原 A 不可用）"；A 已产出内容后中途失败**不**换模型。
+11. 用户在对话页切换模型后刷新页面，下拉仍停在刚选的模型；把该模型停用后刷新，自动回落系统默认且不报错。
+12. 「用量统计」弹窗能按 7/30/90 天看到调用数/成功率/降级次数与按模型明细。
+
 ---
 
 ## 13. 风险登记册
@@ -556,7 +595,7 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 | R1 | 密钥入库扩大泄露面（备份、只读账号） | 高 | 列加密 + 仅超管权限 + 永不回明文 + 审计排除字段；生产强制 `Encryption:Enabled=true` |
 | R2 | 多实例缓存漂移导致"切了没生效" | 高 | 60 秒 TTL + 广播失效（尽力而为）+ 页面显示默认模型便于自查 |
 | R3 | 模型能力差异（工具调用/上下文）导致行为突变 | 中 | `supports_tools` 降级 + `max_context_messages` 只能收敛 + 切换即新会话 |
-| R4 | 成本失控（用户选高价模型） | 中 | 管理员准入 + 限流；P3 配额 |
+| R4 | 成本失控（用户选高价模型） | 中 | 管理员准入 + 限流 + **每用户每日配额**（P3 已落地）+ 用量看板归因 |
 | R5 | **加密 AOP 静默失效**（`.Set()` 不触发 + Encryption 默认关闭） | **高** | 仓储强制实体更新 + sqlite 单测门禁 + 启动 Warning（N1，§8.5） |
 | R6 | 会话包装结构变更导致历史上下文丢失 | 低 | 未发布，直接换格式；不一致即新建会话，不报错 |
 | R7 | 契约基线重生成放过路由删除 | 中 | 审查 `permissions.baseline.json` / `openapi.baseline.json` diff；`OpenApiContractTests` 硬断言仍在 |
@@ -570,12 +609,64 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 1. **提交 1**：`SysAiModel` 聚合 + 映射 + 仓储 + 命令/查询 + DTO + Controller + 种子 + 基线（管理端可用，对话未接入）。
 2. **提交 2**：Registry + Provider + `MafAiChatClient` + `AiRuntimeInfoProvider` + Probe + 失效服务 + 删键（对话默认走 DB）。
 3. **提交 3**：前端管理页 + 对话页下拉 + 文案（P2）。
+4. **提交 4（P3）**：`sys_ai_usage` + `sys_ai_user_pref` + `daily_quota`/`fallback_model_key` + 用量看板 + 偏好端点 + 降级链路。
 
 每个提交独立通过：`dotnet build` → `RuoYi.ArchTests` → `RuoYi.ContractTests` → `RuoYi.UnitTests` → 前端 `lint`/`typecheck`/`test:unit`。
 
 ---
 
-## 15. 附录：关键接口签名
+## 15. P3 治理增强（实现口径，2026-11-22 落地）
+
+### 15.1 用量归因（`sys_ai_usage`）
+
+| 项 | 口径 |
+| --- | --- |
+| 粒度 | **一次用户请求一行**（不是逐 token/逐增量）。同一轮里 MAF 可能调用模型多次（多智能体规划+回答、工具回环），但对外是一次请求 |
+| 记为哪一行 | 只有"**触达模型**"的请求才写：配置错误（缺密钥/模型不可用）与配额拒绝**不写**（否则拒绝会持续累加，用户当天被自己越锁越死） |
+| `model_key` / `degraded_from` | 分别记**实际服务**模型与**降级来源**；未降级时 `degraded_from=NULL` |
+| token | 非流式汇总 `AgentResponse` 各消息的 `UsageContent`；流式汇总各增量。上游不回传则 0（不估算） |
+| 耗时 | 整轮（含工具调用与降级重投） |
+| 失败/取消 | 上游失败记 `success=false`；客户端 abort 也记 `success=false`（真实消耗过上游配额，不能漏计） |
+| 写失败 | 只告警，绝不影响已生成的回复 |
+
+看板：`GET /ai/usage/overview?days=7`（权限复用 `ai:model:list`），返回总调用/成功率/失败/降级次数/平均耗时 + 按模型分组；聚合在数据库侧完成，不用方言相关的条件聚合。
+
+### 15.2 配额（`daily_quota`）
+
+- 维度：**每用户 · 每模型 · 每日**次数（`0` = 不限）；计数来自 `sys_ai_usage` 当日行数（`(user_id, model_key, create_time)` 索引）。
+- 日界取 `Display:TimeZone`（与导出/调度同源），不是 UTC 日界——否则 UTC+8 用户的"今天"会错位 8 小时。
+- 超限返回 `ServiceException`（文案给出上限与替代动作），**不降级**：配额是确定性拒绝，静默换模型只会让人更困惑。
+- 降级到 fallback 时对 fallback **重新校验配额**（两个模型各自计数）。
+
+### 15.3 用户默认偏好（`sys_ai_user_pref`）
+
+- 保存：`POST /ai/preference { modelKey }`（`ai:chat:use`）；模型必须存在且启用；空值 = 清除偏好。
+- 读取：`/ai/config.userDefaultModelKey`；**悬空（已停用/删除）或读失败返回 null**，前端回落系统默认——偏好问题不能让对话页变报错页。
+- 前端：初始选中顺序 = 用户偏好 > 系统默认 > 首个启用项；切换模型成功后静默保存（失败不影响本轮对话）。
+
+### 15.4 降级链（`fallback_model_key`）
+
+**答 v1.0 遗留问题**："降级会让用户拿到和所选不同的模型是否可接受" → **可接受，但必须显式可见**：响应/每个 SSE 帧都带 `modelKey` + `degradedFrom`，页面显示"已降级至 X（原 Y 不可用）"。
+
+| 约束 | 说明 |
+| --- | --- |
+| 触发时机 | **只在"首字节前"**：非流式=整个调用失败；流式=`RunStreamingAsync` 的第一个增量之前失败。已下发增量后失败**不换模型**（避免"半句话换人"） |
+| 失败类型 | 只覆盖**调用阶段**（连接/超时/上游 5xx/鉴权）；配置阶段（缺密钥/端点非法）直报，不掩盖配置问题 |
+| 深度 | **单层**：A→B 失败即失败，不递归（因此 A→B→A 的环也不会无限重试） |
+| 目标可用性 | 目标必须存在且启用（运行时 `FindAsync` 返回 null 即视为"没有降级链"，只告警） |
+| 生命周期 | 改标识/删除模型时同事务清理指向它的降级链，避免悬空配置 |
+| 会话 | 降级后按 fallback 的 `model_key` 装载会话：与主模型快照不一致即新建上下文（不会串味），沿用同一 `sessionId` |
+
+### 15.5 前端
+
+- 模型抽屉：「治理策略」分组新增 **每日配额**（InputNumber）与 **降级模型**（Select，候选为其它已启用模型）。
+- 模型列表：新增「降级模型」「每日配额」两列。
+- 模型列表工具栏：「用量统计」→ 弹窗（近 7/30/90 天）：总量卡 + 按模型明细表。
+- 对话页：顶部降级 Tag；切换模型即保存偏好。
+
+---
+
+## 16. 附录：关键接口签名
 
 ```csharp
 // RuoYi.Application/Ai/Ports/IAiModelRegistry.cs
@@ -621,7 +712,7 @@ public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Mes
 
 ---
 
-## 16. 与既有文档的关系
+## 17. 与既有文档的关系
 
 - `docs/ai-maf-integration.md`：§4 配置表删除 `BaseUrl`/`ApiKey`/`Model` 并指向 `sys_ai_model`；§5.3 能力表补"多模型选择（`/ai/model`）"。
 - `docs/scheduling-and-ai-console-refactor-plan.md`：§4.3"一期不做多模型切换"标注"已由本方案承接并落地"；§6 P4 仅保留"会话持久化 + 历史列表"，删除其中"多模型选择"条目（避免重复实现）。

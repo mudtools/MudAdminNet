@@ -12,7 +12,7 @@ import {
   aiModelSetDefault,
   aiModelTest,
 } from '@/api/system/ai-model';
-import { Page, useVbenDrawer } from '@/components';
+import { Page, useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
 import {
@@ -26,6 +26,7 @@ import { VxeGrid } from 'vxe-table';
 
 import aiModelDrawer from './ai-model-drawer.vue';
 import AiModelSearchForm from './ai-model-search.vue';
+import aiUsageModal from './ai-usage-modal.vue';
 import { columns } from './data';
 
 const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
@@ -78,6 +79,14 @@ const gridEvents: VxeGridListeners = {
 const [AiModelDrawer, drawerApi] = useVbenDrawer({
   connectedComponent: aiModelDrawer,
 });
+
+const [AiUsageModal, usageModalApi] = useVbenModal({
+  connectedComponent: aiUsageModal,
+});
+
+function handleOpenUsage() {
+  usageModalApi.open();
+}
 
 function handleAdd() {
   drawerApi.setData({});
@@ -190,6 +199,12 @@ function syncCheckedRows() {
             <template #toolbar-right>
               <Space>
                 <a-button
+                  v-access:code="['ai:model:list']"
+                  @click="handleOpenUsage"
+                >
+                  用量统计
+                </a-button>
+                <a-button
                   v-access:code="['ai:model:remove']"
                   danger
                   :disabled="checkedRows.length === 0"
@@ -261,5 +276,6 @@ function syncCheckedRows() {
       </div>
     </Spin>
     <AiModelDrawer @reload="() => query()" />
+    <AiUsageModal />
   </Page>
 </template>

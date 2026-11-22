@@ -15,8 +15,20 @@ public sealed record AiChatMessage(string Role, string Content);
 /// </summary>
 public sealed record AiChatRequest(string? SessionId, IReadOnlyList<AiChatMessage> Messages, string? ModelKey);
 
-/// <summary>聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）</summary>
-public sealed record AiChatReply(string SessionId, string Content, string Model);
+/// <summary>
+/// 聊天响应（会话 id + 助手回复 + 实际使用的上游模型名）。
+/// <para>
+/// 降级可见性（P3）：<paramref name="ModelKey"/> 为实际服务的模型标识，
+/// <paramref name="DegradedFrom"/> 非空表示"主模型在首字节前失败、已单层降级"，
+/// 前端据此提示"已降级至 X"，绝不静默换模型。
+/// </para>
+/// </summary>
+public sealed record AiChatReply(
+    string SessionId,
+    string Content,
+    string Model,
+    string? ModelKey = null,
+    string? DegradedFrom = null);
 
 /// <summary>可选模型（对话页下拉；只暴露展示所需字段，不含端点与密钥）</summary>
 public sealed record AiModelOption(
@@ -29,7 +41,8 @@ public sealed record AiModelOption(
 /// <summary>
 /// AI 能力与运行时信息（前端据此决定展示对话区、模型下拉还是引导态）：
 /// <paramref name="Enabled"/> = 总开关 <c>Ai:Enabled</c> 且至少有一个启用模型；
-/// <paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP）；<paramref name="Models"/> 为启用模型清单。
+/// <paramref name="Tools"/> 为可用工具名（本地 AIFunction + 外部 MCP）；<paramref name="Models"/> 为启用模型清单；
+/// <paramref name="UserDefaultModelKey"/> 为当前用户上次选择的模型（悬空/已停用时为 null，前端回落系统默认）。
 /// </summary>
 public sealed record AiRuntimeInfo(
     bool Enabled,
@@ -38,7 +51,36 @@ public sealed record AiRuntimeInfo(
     int SessionTtlMinutes,
     bool MultiAgent,
     IReadOnlyList<string> Tools,
-    IReadOnlyList<AiModelOption> Models);
+    IReadOnlyList<AiModelOption> Models,
+    string? UserDefaultModelKey = null);
+
+/// <summary>保存用户默认模型（POST /ai/preference；模型必须存在且启用）</summary>
+public sealed record AiPreferenceRequest(string? ModelKey);
+
+/// <summary>单个模型的用量聚合（运营看板一行）</summary>
+public sealed record AiUsageItem(
+    string ModelKey,
+    string? ModelName,
+    int Calls,
+    int Failures,
+    int InputTokens,
+    int OutputTokens,
+    int AvgDurationMs);
+
+/// <summary>
+/// 用量总览（GET /ai/usage/overview）：
+/// <paramref name="Days"/> 为统计窗口（含今天），成功率按调用次数计，降级次数单列。
+/// </summary>
+public sealed record AiUsageOverview(
+    int Days,
+    int TotalCalls,
+    int Failures,
+    double SuccessRate,
+    int DegradedCalls,
+    int InputTokens,
+    int OutputTokens,
+    int AvgDurationMs,
+    IReadOnlyList<AiUsageItem> Items);
 
 /// <summary>连通性测试结果（仅管理端可见；<paramref name="Message"/> 为上游错误摘要，已截断）</summary>
 public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Message);
@@ -100,11 +142,17 @@ public interface IAiChatClient
     Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default);
 }
 
-/// <summary>流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）</summary>
+/// <summary>
+/// 流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。
+/// 每个帧都带 <paramref name="ModelKey"/>，首个帧即可让前端显示"当前模型"；
+/// <paramref name="DegradedFrom"/> 非空表示本轮流式在首字节前降级（前端提示一次即可）。
+/// </summary>
 public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("sessionId")] string SessionId,
     [property: JsonPropertyName("delta")] string Delta,
-    [property: JsonPropertyName("done")] bool Done);
+    [property: JsonPropertyName("done")] bool Done,
+    [property: JsonPropertyName("modelKey")] string? ModelKey = null,
+    [property: JsonPropertyName("degradedFrom")] string? DegradedFrom = null);
 
 /// <summary>
 /// 流式聊天端口（docs §3.2：SSE/AI 流式响应用 IAsyncEnumerable）：

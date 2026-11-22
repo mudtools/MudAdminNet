@@ -12,6 +12,9 @@
     "AiChatController.DeleteSession": [
       "ai:chat:use"
     ],
+    "AiChatController.SavePreference": [
+      "ai:chat:use"
+    ],
     "AiModelController.Add": [
       "ai:model:add"
     ],
@@ -35,6 +38,9 @@
     ],
     "AiModelController.Test": [
       "ai:model:edit"
+    ],
+    "AiUsageController.Overview": [
+      "ai:model:list"
     ],
     "AuthController.Binding": [
       "<anonymous>"

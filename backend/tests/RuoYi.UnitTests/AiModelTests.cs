@@ -110,6 +110,21 @@ public class AiModelTests
             Items.RemoveAll(item => ids.Contains(item.Id));
             return Task.FromResult(ids.Count);
         }
+
+        public Task<int> ClearFallbackReferencesAsync(IReadOnlyCollection<string> modelKeys,
+            CancellationToken ct = default)
+        {
+            Operations.Add("clear-fallback:" + string.Join(',', modelKeys));
+            var keys = modelKeys.ToHashSet(StringComparer.Ordinal);
+            var affected = 0;
+            foreach (var item in Items.Where(item => item.FallbackModelKey is not null
+                                                     && keys.Contains(item.FallbackModelKey)))
+            {
+                item.FallbackModelKey = null;
+                affected++;
+            }
+            return Task.FromResult(affected);
+        }
     }
 
     private sealed class FakeRegistry : IAiModelRegistry
@@ -118,6 +133,9 @@ public class AiModelTests
 
         public Task<AiModelDescriptor> ResolveAsync(string? modelKey, CancellationToken ct = default)
             => throw new NotSupportedException();
+
+        public Task<AiModelDescriptor?> FindAsync(string? modelKey, CancellationToken ct = default)
+            => Task.FromResult<AiModelDescriptor?>(null);
 
         public Task<IReadOnlyList<AiModelDescriptor>> ListEnabledAsync(CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<AiModelDescriptor>>([]);
@@ -320,6 +338,108 @@ public class AiModelTests
         repository.Seed(Entity("disabled", enabled: false));
         await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new SetDefaultSysAiModelCommand(3), CancellationToken.None));
+    }
+
+    // ── P3：降级链与每日配额 ────────────────────────────
+
+    [Fact]
+    public void 降级模型不能指向自身()
+    {
+        var ex = Assert.Throws<DomainException>(() =>
+            SysAiModel.Create("a", null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y", "0",
+                "N", null, fallbackModelKey: "a"));
+        Assert.Contains("自身", ex.Message);
+    }
+
+    [Fact]
+    public void 降级模型空串表示清除且非法标识被拒绝()
+    {
+        var entity = SysAiModel.Create("a", null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
+            "0", "N", null, fallbackModelKey: "b");
+        Assert.Equal("b", entity.FallbackModelKey);
+
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, fallbackModelKey: "");
+        Assert.Null(entity.FallbackModelKey);
+
+        Assert.Throws<DomainException>(() =>
+            entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, fallbackModelKey: "Bad Key"));
+    }
+
+    [Fact]
+    public void 每日配额应夹在合法区间()
+    {
+        var entity = SysAiModel.Create("a", null, null, "https://api.example.com/v1", "k", "m", 60, 0, null, "Y",
+            "0", "N", null, dailyQuota: -5);
+        Assert.Equal(0, entity.DailyQuota);
+
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null, dailyQuota: 999_999);
+        Assert.Equal(SysAiModel.MaxDailyQuota, entity.DailyQuota);
+    }
+
+    [Fact]
+    public async Task 新增时降级目标不存在应拒绝()
+    {
+        var repository = new FakeRepository();
+        var handler = new AddSysAiModelCommandHandler(repository, new FakeRegistry());
+        var bo = Bo("a");
+        bo.FallbackModelKey = "missing";
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysAiModelCommand(bo), CancellationToken.None));
+        Assert.Contains("不存在", ex.Message);
+        Assert.Empty(repository.Items);
+    }
+
+    [Fact]
+    public async Task 新增时降级目标必须已启用()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("backup", enabled: false));
+        var handler = new AddSysAiModelCommandHandler(repository, new FakeRegistry());
+        var bo = Bo("a");
+        bo.FallbackModelKey = "backup";
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysAiModelCommand(bo), CancellationToken.None));
+        Assert.Contains("未启用", ex.Message);
+    }
+
+    [Fact]
+    public async Task 改标识后应清理指向旧标识的降级链()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("old"));
+        var other = repository.Seed(Entity("other"));
+        other.FallbackModelKey = "old";
+        var handler = new UpdateSysAiModelCommandHandler(repository, new FakeRegistry());
+
+        var bo = Bo("renamed");
+        bo.Id = 1;
+        await handler.Handle(new UpdateSysAiModelCommand(bo), CancellationToken.None);
+
+        Assert.Equal("renamed", repository.Items.Single(item => item.Id == 1).ModelKey);
+        Assert.Null(repository.Items.Single(item => item.ModelKey == "other").FallbackModelKey);
+        Assert.Contains("clear-fallback:old", repository.Operations);
+    }
+
+    [Fact]
+    public async Task 删除模型后应清理指向它的降级链()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("victim", isDefault: true));
+        var keeper = repository.Seed(Entity("keeper"));
+        var dependent = repository.Seed(Entity("dependent"));
+        dependent.FallbackModelKey = "victim";
+
+        // 默认模型不可删 → 先把默认项挪到 keeper
+        repository.Items.Single(item => item.ModelKey == "victim").MarkDefault(false);
+        keeper.MarkDefault(true);
+
+        var handler = new DeleteSysAiModelCommandHandler(repository, new FakeRegistry());
+        await handler.Handle(new DeleteSysAiModelCommand([1]), CancellationToken.None);
+
+        Assert.DoesNotContain(repository.Items, item => item.ModelKey == "victim");
+        Assert.Null(repository.Items.Single(item => item.ModelKey == "dependent").FallbackModelKey);
     }
 
     // ── Registry ────────────────────────────────────────

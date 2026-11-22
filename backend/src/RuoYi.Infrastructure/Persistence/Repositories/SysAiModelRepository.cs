@@ -75,6 +75,21 @@ public sealed class SysAiModelRepository(IFreeSql fsql) : ISysAiModelRepository
             .ExecuteAffrowsAsync(ct);
     }
 
+    public async Task<int> ClearFallbackReferencesAsync(IReadOnlyCollection<string> modelKeys,
+        CancellationToken ct = default)
+    {
+        var keys = modelKeys as string[] ?? modelKeys.ToArray();
+        if (keys.Length == 0)
+        {
+            return 0;
+        }
+
+        return await fsql.Update<SysAiModel>()
+            .Set(a => a.FallbackModelKey, (string?)null)
+            .Where(a => a.FallbackModelKey != null && keys.Contains(a.FallbackModelKey!))
+            .ExecuteAffrowsAsync(ct);
+    }
+
     public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
     {
         var idArray = ids as long[] ?? ids.ToArray();

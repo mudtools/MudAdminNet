@@ -60,6 +60,18 @@ public sealed class AiModelRegistry(
                ?? throw new ServiceException("所选模型不可用，请刷新页面后重选");
     }
 
+    public async Task<AiModelDescriptor?> FindAsync(string? modelKey, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(modelKey))
+        {
+            return null;
+        }
+
+        var key = modelKey.Trim();
+        return (await GetSnapshotAsync(ct)).Enabled
+            .FirstOrDefault(model => string.Equals(model.ModelKey, key, StringComparison.Ordinal));
+    }
+
     public async Task<IReadOnlyList<AiModelDescriptor>> ListEnabledAsync(CancellationToken ct = default)
         => (await GetSnapshotAsync(ct)).Enabled;
 
@@ -171,5 +183,7 @@ public sealed class AiModelRegistry(
         entity.MaxContextMessages,
         entity.SystemPrompt,
         entity.SupportsToolCalls,
-        entity.IsDefaultModel);
+        entity.IsDefaultModel,
+        entity.FallbackModelKey,
+        entity.DailyQuota);
 }

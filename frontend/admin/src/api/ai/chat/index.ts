@@ -5,6 +5,7 @@ import { alovaInstance } from '@/utils/http';
 enum Api {
   chat = '/ai/chat',
   config = '/ai/config',
+  preference = '/ai/preference',
   session = '/ai/session',
 }
 
@@ -20,6 +21,13 @@ export function getAiConfig() {
  */
 export function aiChat(data: AiChatRequest) {
   return alovaInstance.post<AiChatReply>(Api.chat, data);
+}
+
+/**
+ * 保存当前用户的默认模型（下次进入对话页自动选中；空值 = 恢复跟随系统默认）
+ */
+export function saveAiPreference(modelKey?: null | string) {
+  return alovaInstance.post<void>(Api.preference, { modelKey });
 }
 
 /**

@@ -47,6 +47,12 @@ public class SysAiModelVo
     /// <summary>是否默认（Y/N）</summary>
     public string? IsDefault { get; set; }
 
+    /// <summary>降级模型标识（空 = 未配置降级链）</summary>
+    public string? FallbackModelKey { get; set; }
+
+    /// <summary>每用户每日调用上限（0 = 不限）</summary>
+    public int DailyQuota { get; set; }
+
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 
@@ -101,6 +107,15 @@ public class SysAiModelBo
 
     /// <summary>是否默认（Y/N）</summary>
     public string? IsDefault { get; set; }
+
+    /// <summary>
+    /// 降级模型标识（P3）：主模型在"首字节前"失败时单层降级到该模型；
+    /// 修改时 null = 不变，空串 = 清除。目标必须存在且启用。
+    /// </summary>
+    public string? FallbackModelKey { get; set; }
+
+    /// <summary>每用户每日调用上限（0/不传 = 不限）</summary>
+    public int? DailyQuota { get; set; }
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }

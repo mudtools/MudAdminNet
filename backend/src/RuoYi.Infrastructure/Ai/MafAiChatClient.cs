@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 
 using Microsoft.Agents.AI;
@@ -14,12 +16,21 @@ using RuoYi.Application.Ai.Ports;
 namespace RuoYi.Infrastructure.Ai;
 
 /// <summary>
-/// 基于 Microsoft Agent Framework 的聊天实现（docs §5.8 / ai-config-remediation-plan §8）：
+/// 基于 Microsoft Agent Framework 的聊天实现（docs §5.8 / ai-config-remediation-plan §8 + P3）：
 /// 每轮按 <c>modelKey</c> 从 <see cref="IAiModelRegistry"/> 解析模型，用 <see cref="ChatClientAgent"/> 承载
 /// 「指令 + AIFunction 工具 + 模型调用」，会话状态经 <see cref="AIAgent.SerializeSessionAsync"/> 序列化后存 Redis。
 /// <para>
 /// 会话快照带模型绑定（<c>{ modelKey, state }</c>）：模型与本次解析结果不一致即新建会话，避免跨模型串味。
 /// 快照写入放在 <c>finally</c> 且使用未取消的令牌——客户端 abort（B12）也要保住已生成的部分。
+/// </para>
+/// <para>
+/// P3 治理增强（三条都在本类收口，避免散落到控制器）：
+/// <list type="bullet">
+/// <item><b>配额</b>：调用前按"每用户每模型每日次数"校验（<c>daily_quota=0</c> 不限），超限直接报业务错误，<b>不</b>降级；</item>
+/// <item><b>降级</b>：仅在<b>调用阶段</b>失败（连接/超时/上游 5xx/鉴权）且<b>首字节前</b>发生时，单层降级到
+/// <c>fallback_model_key</c>；配置阶段失败（缺密钥/端点非法）直报，不掩盖配置问题；</item>
+/// <item><b>用量</b>：每轮一行写入 <c>sys_ai_usage</c>（token/耗时/成败/降级来源），写失败只告警。</item>
+/// </list>
 /// </para>
 /// </summary>
 public sealed class MafAiChatClient(
@@ -28,6 +39,7 @@ public sealed class MafAiChatClient(
     IEnumerable<AIFunction> functions,
     IMcpClientToolSource mcpToolSource,
     ICacheStore cache,
+    IAiUsageStore usageStore,
     ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
     ILoggerFactory loggerFactory) : IAiChatClient, IAiChatStreamClient
@@ -38,72 +50,191 @@ public sealed class MafAiChatClient(
 
     public async Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default)
     {
-        var conversation = await PrepareAsync(request, ct);
+        var startedAt = Stopwatch.GetTimestamp();
+        MafConversation? conversation = null;
+        string? degradedFrom = null;
+        var tokens = new TokenUsage(0, 0);
+        var success = false;
+        // "是否真的触达了模型"：配置错误/配额拒绝不写用量行（否则拒一次记一行，配额会被自己越锁越死）
+        var attempted = false;
+
         try
         {
-            var response = await conversation.Agent.RunAsync(conversation.Messages, conversation.Session,
-                cancellationToken: ct);
+            // 配置阶段失败（缺密钥/端点非法）不降级：那是在掩盖配置问题，必须让管理员看到
+            conversation = await PrepareAsync(request, null, ct);
+            await EnsureQuotaAsync(conversation.Model, ct);
+            attempted = true;
 
-            // 多智能体模式会产出「规划 + 回答」两条助手消息，正文只取最后一条（最终回答）
-            var text = response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text
-                       ?? response.Text;
-            return new AiChatReply(conversation.SessionId, text, conversation.Model.ModelName);
+            try
+            {
+                var response = await conversation.Agent.RunAsync(conversation.Messages, conversation.Session,
+                    cancellationToken: ct);
+                tokens = MessageUsage(response.Messages);
+                success = true;
+                return new AiChatReply(conversation.SessionId, PickAnswer(response), conversation.Model.ModelName,
+                    conversation.Model.ModelKey, degradedFrom);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                var fallback = await ResolveFallbackAsync(conversation.Model, ct);
+                if (fallback is null)
+                {
+                    throw;
+                }
+
+                _logger.LogWarning(ex, "AI 模型 {ModelKey} 调用失败，单层降级到 {FallbackKey}",
+                    conversation.Model.ModelKey, fallback.ModelKey);
+
+                degradedFrom = conversation.Model.ModelKey;
+                conversation = await PrepareAsync(request, fallback, ct);
+                await EnsureQuotaAsync(conversation.Model, ct);
+
+                var response = await conversation.Agent.RunAsync(conversation.Messages, conversation.Session,
+                    cancellationToken: ct);
+                tokens = MessageUsage(response.Messages);
+                success = true;
+                return new AiChatReply(conversation.SessionId, PickAnswer(response), conversation.Model.ModelName,
+                    conversation.Model.ModelKey, degradedFrom);
+            }
         }
         finally
         {
-            await SaveSessionAsync(conversation, CancellationToken.None);
+            if (conversation is not null && attempted)
+            {
+                await SaveSessionAsync(conversation, CancellationToken.None);
+                await RecordUsageAsync(conversation, success, stream: false, startedAt, tokens, degradedFrom);
+            }
         }
     }
 
     public async IAsyncEnumerable<AiChatStreamChunk> ChatStreamAsync(AiChatRequest request,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var conversation = await PrepareAsync(request, ct);
+        var startedAt = Stopwatch.GetTimestamp();
+        string? degradedFrom = null;
+        var tokens = new TokenUsage(0, 0);
+        var completed = false;
 
-        // MAF 的增量以 AgentResponseUpdate.Text 暴露；空增量（工具调用帧）不下发。
-        // 多智能体模式：优先只下发最终回答 Agent 的增量；若无法识别 AgentId 则退化为全量下发。
-        var pending = new List<AiChatStreamChunk>();
-        var matchedAnswerAgent = false;
+        var conversation = await PrepareAsync(request, null, ct);
+        await EnsureQuotaAsync(conversation.Model, ct);
 
+        // 首字节前的失败可以整体重投到降级模型；一旦下发过增量就不再换模型（避免"半句话换人"）。
+        // 这一段必须在第一个 yield 之前，才能用 try/catch（迭代器不允许在含 catch 的 try 里 yield）。
+        var updates = await OpenStreamAsync(conversation, ct).ConfigureAwait(false);
+        if (updates.Exception is not null)
+        {
+            var fallback = await ResolveFallbackAsync(conversation.Model, ct);
+            if (fallback is null)
+            {
+                // 已触达模型但首帧前失败：先落一条失败用量，再原样抛出（保留原始堆栈）
+                await RecordUsageAsync(conversation, false, stream: true, startedAt, tokens, null);
+                ExceptionDispatchInfo.Capture(updates.Exception).Throw();
+                yield break;
+            }
+
+            _logger.LogWarning(updates.Exception, "AI 模型 {ModelKey} 流式首帧前失败，单层降级到 {FallbackKey}",
+                conversation.Model.ModelKey, fallback.ModelKey);
+
+            degradedFrom = conversation.Model.ModelKey;
+            conversation = await PrepareAsync(request, fallback, ct);
+            await EnsureQuotaAsync(conversation.Model, ct);
+            updates = await OpenStreamAsync(conversation, ct).ConfigureAwait(false);
+            if (updates.Exception is not null)
+            {
+                await RecordUsageAsync(conversation, false, stream: true, startedAt, tokens, degradedFrom);
+                ExceptionDispatchInfo.Capture(updates.Exception).Throw();
+                yield break;
+            }
+        }
+
+        var enumerator = updates.Enumerator!;
         try
         {
-            await foreach (var update in conversation.Agent.RunStreamingAsync(conversation.Messages,
-                               conversation.Session, cancellationToken: ct))
+            if (updates.HasCurrent)
             {
-                if (string.IsNullOrEmpty(update.Text))
+                var pending = new List<AiChatStreamChunk>();
+                var matchedAnswerAgent = false;
+                do
                 {
-                    continue;
-                }
+                    var update = enumerator.Current;
+                    tokens = tokens.Add(update.Contents);
 
-                var chunk = new AiChatStreamChunk(conversation.SessionId, update.Text, false);
-                if (conversation.AnswerAgentId is null
-                    || string.Equals(update.AgentId, conversation.AnswerAgentId, StringComparison.Ordinal))
+                    if (!string.IsNullOrEmpty(update.Text))
+                    {
+                        var chunk = new AiChatStreamChunk(conversation.SessionId, update.Text, false,
+                            conversation.Model.ModelKey, degradedFrom);
+                        if (conversation.AnswerAgentId is null
+                            || string.Equals(update.AgentId, conversation.AnswerAgentId, StringComparison.Ordinal))
+                        {
+                            matchedAnswerAgent = true;
+                            yield return chunk;
+                        }
+                        else
+                        {
+                            pending.Add(chunk);
+                        }
+                    }
+                } while (await enumerator.MoveNextAsync());
+
+                if (!matchedAnswerAgent)
                 {
-                    matchedAnswerAgent = true;
-                    yield return chunk;
-                }
-                else
-                {
-                    pending.Add(chunk);
+                    foreach (var chunk in pending)
+                    {
+                        yield return chunk;
+                    }
                 }
             }
 
-            if (!matchedAnswerAgent)
-            {
-                foreach (var chunk in pending)
-                {
-                    yield return chunk;
-                }
-            }
+            completed = true;
         }
         finally
         {
+            await enumerator.DisposeAsync();
             // 客户端 abort（ct 已取消）时同样保存：用 None，否则缓存的 SetAsync 会立刻失败
             await SaveSessionAsync(conversation, CancellationToken.None);
+            await RecordUsageAsync(conversation, completed, stream: true, startedAt, tokens, degradedFrom);
         }
 
-        yield return new AiChatStreamChunk(conversation.SessionId, string.Empty, true);
+        yield return new AiChatStreamChunk(conversation.SessionId, string.Empty, true,
+            conversation.Model.ModelKey, degradedFrom);
     }
+
+    /// <summary>
+    /// 打开一次流式迭代并预先取到第一个增量：把"首字节前失败"抽成可判断的结果，
+    /// 使降级逻辑能在第一个 <c>yield</c> 之前完成（迭代器不允许 yield 到含 catch 的 try 里）。
+    /// </summary>
+    private static async Task<StreamOpenResult> OpenStreamAsync(MafConversation conversation, CancellationToken ct)
+    {
+        IAsyncEnumerator<AgentResponseUpdate>? enumerator = null;
+        try
+        {
+            enumerator = conversation.Agent
+                .RunStreamingAsync(conversation.Messages, conversation.Session, cancellationToken: ct)
+                .GetAsyncEnumerator(ct);
+
+            // 只有一个 update 的极端情况也要能下发：HasCurrent 标记而非"移动后就绪"
+            if (!await enumerator.MoveNextAsync())
+            {
+                return new StreamOpenResult(enumerator, false, null);
+            }
+
+            return new StreamOpenResult(enumerator, true, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (enumerator is not null)
+            {
+                await enumerator.DisposeAsync();
+            }
+            return new StreamOpenResult(null, false, ex);
+        }
+    }
+
+    /// <summary>流打开结果：<see cref="HasCurrent"/>=false 表示没有任何增量（空回复）</summary>
+    private sealed record StreamOpenResult(
+        IAsyncEnumerator<AgentResponseUpdate>? Enumerator,
+        bool HasCurrent,
+        Exception? Exception);
 
     /// <summary>
     /// 一次对话的运行时上下文（模型 + Agent + 会话 + 待发送消息 + 会话 id/缓存键）：
@@ -122,8 +253,28 @@ public sealed class MafAiChatClient(
     /// <summary>会话快照外层包装（模型绑定；旧格式/不一致一律视为新会话）</summary>
     private sealed record SessionEnvelope(string ModelKey, JsonElement State);
 
-    /// <summary>准备模型、Agent 与会话（模型解析失败直接抛业务异常，不静默回落）</summary>
-    private async Task<MafConversation> PrepareAsync(AiChatRequest request, CancellationToken ct)
+    /// <summary>token 用量（上游未返回时为 0）</summary>
+    private readonly record struct TokenUsage(int Input, int Output)
+    {
+        public TokenUsage Add(IEnumerable<AIContent> contents)
+        {
+            var input = Input;
+            var output = Output;
+            foreach (var content in contents.OfType<UsageContent>())
+            {
+                input += (int)(content.Details.InputTokenCount ?? 0);
+                output += (int)(content.Details.OutputTokenCount ?? 0);
+            }
+            return new TokenUsage(input, output);
+        }
+    }
+
+    /// <summary>
+    /// 准备模型、Agent 与会话（模型解析失败直接抛业务异常，不静默回落）。
+    /// <paramref name="model"/> 非空时直接使用（降级重投用），否则按请求的 modelKey 解析。
+    /// </summary>
+    private async Task<MafConversation> PrepareAsync(AiChatRequest request, AiModelDescriptor? model,
+        CancellationToken ct)
     {
         var settings = options.CurrentValue;
         if (!settings.Enabled)
@@ -135,7 +286,7 @@ public sealed class MafAiChatClient(
             throw new DomainException("对话消息不能为空");
         }
 
-        var model = await modelRegistry.ResolveAsync(request.ModelKey, ct);
+        model ??= await modelRegistry.ResolveAsync(request.ModelKey, ct);
 
         // 工具集：模型声明不支持工具时不挂任何工具（含外部 MCP），避免上游直接报错
         var allTools = new List<AITool>();
@@ -166,6 +317,72 @@ public sealed class MafAiChatClient(
             BuildMessages(settings, model, request.Messages), answerAgentId);
     }
 
+    /// <summary>
+    /// 每用户每日配额（<c>daily_quota</c>，0 = 不限）：计数取自 sys_ai_usage 当日行数。
+    /// 超限是确定性拒绝，<b>不</b>走降级——否则"配额用完"会静默换成另一个模型，用户无法理解。
+    /// </summary>
+    private async Task EnsureQuotaAsync(AiModelDescriptor model, CancellationToken ct)
+    {
+        if (model.DailyQuota <= 0)
+        {
+            return;
+        }
+
+        var userId = currentUser.UserId ?? 0;
+        var used = await usageStore.CountTodayAsync(userId, model.ModelKey, ct);
+        if (used >= model.DailyQuota)
+        {
+            throw new ServiceException(
+                $"模型「{model.DisplayName}」今日调用已达上限（{model.DailyQuota} 次），请明天再试或切换其他模型");
+        }
+    }
+
+    /// <summary>降级目标：已配置、仍存在且启用（停用/删除即视为没有降级链，绝不回落到不可用模型）</summary>
+    private async Task<AiModelDescriptor?> ResolveFallbackAsync(AiModelDescriptor model, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(model.FallbackModelKey))
+        {
+            return null;
+        }
+
+        var fallback = await modelRegistry.FindAsync(model.FallbackModelKey, ct);
+        if (fallback is null)
+        {
+            _logger.LogWarning("AI 模型 {ModelKey} 配置的降级模型 {FallbackKey} 不可用（已停用或删除），本次不降级",
+                model.ModelKey, model.FallbackModelKey);
+        }
+
+        return fallback;
+    }
+
+    /// <summary>
+    /// 用量落库：<b>尽力而为</b>——统计失败绝不影响已经生成的回复。
+    /// 一次请求一行，<c>modelKey</c> 为实际服务模型（降级后即被降级到的模型），与配额口径一致。
+    /// </summary>
+    private async Task RecordUsageAsync(MafConversation conversation, bool success, bool stream, long startedAt,
+        TokenUsage tokens, string? degradedFrom)
+    {
+        try
+        {
+            await usageStore.RecordAsync(new AiUsageEntry(
+                currentUser.UserId ?? 0,
+                conversation.Model.ModelKey,
+                conversation.Model.ModelName,
+                conversation.SessionId,
+                degradedFrom,
+                tokens.Input,
+                tokens.Output,
+                (int)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
+                success,
+                stream), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写入 AI 用量记录失败（sessionId={SessionId}, modelKey={ModelKey}）",
+                conversation.SessionId, conversation.Model.ModelKey);
+        }
+    }
+
     /// <summary>保存会话快照：失败只告警（不影响本轮回复，用户可继续对话）</summary>
     private async Task SaveSessionAsync(MafConversation conversation, CancellationToken ct)
     {
@@ -182,6 +399,22 @@ public sealed class MafAiChatClient(
             _logger.LogWarning(ex, "保存 AI 会话快照失败（sessionId={SessionId}, modelKey={ModelKey}）：下一轮将新建上下文",
                 conversation.SessionId, conversation.Model.ModelKey);
         }
+    }
+
+    /// <summary>多智能体模式会产出「规划 + 回答」两条助手消息，正文只取最后一条（最终回答）</summary>
+    private static string PickAnswer(AgentResponse response)
+        => response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text
+           ?? response.Text;
+
+    /// <summary>汇总响应用量（上游未回传 UsageContent 时为 0，不影响主流程）</summary>
+    private static TokenUsage MessageUsage(IEnumerable<ChatMessage> messages)
+    {
+        var usage = new TokenUsage(0, 0);
+        foreach (var message in messages)
+        {
+            usage = usage.Add(message.Contents);
+        }
+        return usage;
     }
 
     /// <summary>
