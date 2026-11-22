@@ -45,7 +45,7 @@ public class SysRoleVo
     public bool Flag { get; set; }
 
     /// <summary>是否超级管理员角色（源 isSuperAdmin()）</summary>
-    public bool SuperAdmin => RoleId == SystemConstants.SuperAdminRoleId;
+    public bool SuperAdmin => RoleId == SystemConstants.SUPER_ADMIN_ROLE_ID;
 }
 
 /// <summary>
