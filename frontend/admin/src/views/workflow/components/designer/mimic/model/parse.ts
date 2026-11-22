@@ -2,7 +2,8 @@
 /**
  * DefJson → FlowDocument 归一化。
  *
- * 归一化失败属于阻断错误：抛出 FlowParseError，由页面展示诊断并提示重新搭建。
+ * 结构损坏属于阻断错误：抛出 FlowParseError，由页面展示诊断并提示重新搭建；
+ * 无节点的空定义（新建流程/历史空壳）不算损坏，返回带定义元信息的空白草稿。
  */
 import type {
   DefJson,
@@ -30,6 +31,7 @@ import {
   parsePermissionFlag,
   pickNodeEvent,
 } from '../../property/property-format';
+import { createEmptyDocument } from './types';
 
 export interface ParseIssue {
   message: string;
@@ -55,7 +57,9 @@ interface ParseContext {
 export function parseDefinition(def: DefJson): FlowDocument {
   const nodeList = def.nodeList ?? [];
   if (nodeList.length === 0) {
-    throw new FlowParseError([{ message: '流程定义缺少节点数据' }]);
+    // 无节点定义（新建流程/历史空壳）不是损坏数据：返回带定义元信息的空白草稿。
+    // 若在此抛错，设计器会退化成无 id 草稿，随后「保存」会另建一条新定义、表单绑定随刷新丢失。
+    return emptyDocumentOf(def);
   }
 
   const nodes = new Map<string, NodeJson>();
@@ -163,6 +167,29 @@ export function parseDefinition(def: DefJson): FlowDocument {
       formPath: applicantNode.formPath,
     },
     steps,
+  };
+}
+
+/**
+ * 无节点定义的空白草稿：保留主键与基础信息（名称/编码/分类/表单绑定），
+ * 节点编码沿用 serializeDocument 的默认值（start / apply / end），首次保存即可补齐骨架。
+ * @param def 后端 query-def 返回的定义 JSON
+ */
+function emptyDocumentOf(def: DefJson): FlowDocument {
+  const draft = createEmptyDocument();
+  return {
+    ...draft,
+    id: def.id === null || def.id === undefined ? null : String(def.id),
+    flowCode: def.flowCode ?? '',
+    flowName: def.flowName ?? '',
+    category: def.category,
+    formCustom: def.formCustom === 'Y' ? 'Y' : 'N',
+    formPath: def.formPath,
+    listenerType: def.listenerType,
+    listenerPath: def.listenerPath,
+    ext: def.ext,
+    version: def.version,
+    isPublish: def.isPublish,
   };
 }
 
