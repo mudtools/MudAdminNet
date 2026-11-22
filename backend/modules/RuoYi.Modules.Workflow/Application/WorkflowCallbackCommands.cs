@@ -34,7 +34,7 @@ public sealed partial class WorkflowCallbackCommandHandler(
     /// <summary>幂等键前缀</summary>
     public const string IdempotencyKeyPrefix = "workflow:callback:";
 
-    public async ValueTask<bool> Handle(WorkflowCallbackCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(WorkflowCallbackCommand command, CancellationToken cancellationToken)
     {
         var settings = options.CurrentValue;
         var body = command.Body;
@@ -71,7 +71,7 @@ public sealed partial class WorkflowCallbackCommandHandler(
         var acquired = await cache.SetIfNotExistsAsync(
             idempotencyKey,
             "1",
-            TimeSpan.FromHours(Math.Max(1, settings.IdempotencyHours)), ct);
+            TimeSpan.FromHours(Math.Max(1, settings.IdempotencyHours)), cancellationToken);
         if (!acquired)
         {
             Log.LogInformation1(logger, eventKey, body.BusinessId);
@@ -80,7 +80,7 @@ public sealed partial class WorkflowCallbackCommandHandler(
 
         try
         {
-            await broadcaster.BroadcastAsync(body.BusinessId!, status, ct);
+            await broadcaster.BroadcastAsync(body.BusinessId!, status, cancellationToken);
         }
         catch
         {
@@ -124,8 +124,8 @@ public sealed partial class WorkflowCallbackCommandHandler(
         [LoggerMessage(Level = LogLevel.Information, Message = "流程回调已处理：businessId={BusinessId} status={Status} eventKey={EventKey}")]
         public static partial void LogInformation2(ILogger logger, string businessId, string status, string eventKey);
 
-            [LoggerMessage(Level = LogLevel.Warning, Message = "释放回调幂等键失败：eventKey={EventKey}")]
+        [LoggerMessage(Level = LogLevel.Warning, Message = "释放回调幂等键失败：eventKey={EventKey}")]
         public static partial void LogWarning1(ILogger logger, Exception exception, string eventKey);
 
-}
+    }
 }

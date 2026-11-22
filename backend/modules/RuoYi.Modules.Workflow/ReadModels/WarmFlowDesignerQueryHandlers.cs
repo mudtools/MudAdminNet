@@ -122,7 +122,7 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql, IFlowFormReposi
             .OrderBy(a => a.OrderNum)
             .ToListAsync(a => new { a.CategoryId, a.CategoryName, a.ParentId }, cancellationToken);
         defJson.CategoryList = DesignerDefaults.BuildTree(categories
-            .Select(item => (item.CategoryId.ToString(), (string?)item.CategoryName, item.ParentId.ToString()))
+            .Select(item => (item.CategoryId.ToString(), (string?)item.CategoryName, item.ParentId.ToString(CultureInfo.InvariantCulture)))
             .ToList());
         // 已发布表单供设计器"在线表单"下拉（源端由 warm-flow-ui 从 publishedForm 组装）
         defJson.FormPathList = (await forms.GetPublishedAsync(cancellationToken))
@@ -450,7 +450,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
         {
             var depts = await directory.GetDeptsAsync(cancellationToken);
             tree = DesignerDefaults.BuildTree(depts
-                .Select(item => (item.Id.ToString(), item.Name, item.ParentId.ToString()))
+                .Select(item => (item.Id.ToString(CultureInfo.InvariantCulture), item.Name, item.ParentId.ToString(CultureInfo.InvariantCulture)))
                 .ToList());
         }
 

@@ -39,7 +39,7 @@ public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineReposit
     IMediator mediator, TimeProvider timeProvider, ILogger<DeliverEventMessageCommandHandler> logger)
     : ICommandHandler<DeliverEventMessageCommand, int>
 {
-    public async ValueTask<int> Handle(DeliverEventMessageCommand command, CancellationToken ct)
+    public async ValueTask<int> Handle(DeliverEventMessageCommand command, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(command.EventName))
         {
@@ -50,24 +50,24 @@ public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineReposit
         long? instanceId = command.Body.InstanceId;
         if (instanceId is null && !string.IsNullOrWhiteSpace(businessId))
         {
-            var instance = await repository.GetInstanceByBusinessIdAsync(businessId!, ct);
+            var instance = await repository.GetInstanceByBusinessIdAsync(businessId!, cancellationToken);
             instanceId = instance?.Id;
         }
 
         if (instanceId is not null)
         {
-            var waits = await repository.GetMessageWaitsAsync(instanceId.Value, command.EventName, ct);
+            var waits = await repository.GetMessageWaitsAsync(instanceId.Value, command.EventName, cancellationToken);
             var fired = 0;
             foreach (var wait in waits)
             {
                 // 同一条等待行只允许一个投递方处理（多节点重复投递幂等）
                 if (!await repository.TryLockEventWaitAsync(wait.Id, EventWaitLock.Owner(),
-                        timeProvider.GetUtcNow().UtcDateTime.AddMinutes(EventWaitLock.LeaseMinutes), ct))
+                        timeProvider.GetUtcNow().UtcDateTime.AddMinutes(EventWaitLock.LeaseMinutes), cancellationToken))
                 {
                     continue;
                 }
 
-                if (await mediator.Send(new FireDueEventCommand(wait.Id, EventWaitLock.Owner()), ct))
+                if (await mediator.Send(new FireDueEventCommand(wait.Id, EventWaitLock.Owner()), cancellationToken))
                 {
                     fired++;
                 }
@@ -75,7 +75,7 @@ public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineReposit
             return fired;
         }
 
-        var startWaits = await repository.GetMessageStartWaitsAsync(command.EventName, ct);
+        var startWaits = await repository.GetMessageStartWaitsAsync(command.EventName, cancellationToken);
         if (startWaits.Count == 0)
         {
             throw new DomainException(string.IsNullOrWhiteSpace(businessId)
@@ -94,10 +94,10 @@ public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineReposit
             if (!string.IsNullOrWhiteSpace(command.Body.Payload))
             {
                 wait.Payload = command.Body.Payload;
-                await repository.UpdateEventWaitAsync(wait, ct);
+                await repository.UpdateEventWaitAsync(wait, cancellationToken);
             }
 
-            if (await engine.TryStartFromWaitAsync(wait.Id, businessId, null, advanceWait: true, ct: ct) is not null)
+            if (await engine.TryStartFromWaitAsync(wait.Id, businessId, null, advanceWait: true, ct: cancellationToken) is not null)
             {
                 started++;
             }
@@ -127,26 +127,26 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
     /// <summary>未显式配置 max_retry_count 时的默认重试上限</summary>
     private const int DefaultMaxRetryCount = 5;
 
-    public async ValueTask<int> Handle(ScanEventTimersCommand command, CancellationToken ct)
+    public async ValueTask<int> Handle(ScanEventTimersCommand command, CancellationToken cancellationToken)
     {
         var limit = command.Limit is > 0 and <= 500 ? command.Limit : 50;
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var released = await repository.ReleaseExpiredEventLocksAsync(now, ct);
-        var waits = await repository.GetDueEventWaitsAsync(now, limit, ct);
+        var released = await repository.ReleaseExpiredEventLocksAsync(now, cancellationToken);
+        var waits = await repository.GetDueEventWaitsAsync(now, limit, cancellationToken);
         var fired = 0;
         var failed = 0;
         foreach (var wait in waits)
         {
             // 抢占成功才处理：多实例并发扫描同一条到期行时只有一方继续
             if (!await repository.TryLockEventWaitAsync(wait.Id, EventWaitLock.Owner(),
-                    now.AddMinutes(EventWaitLock.LeaseMinutes), ct))
+                    now.AddMinutes(EventWaitLock.LeaseMinutes), cancellationToken))
             {
                 continue;
             }
 
             try
             {
-                if (await mediator.Send(new FireDueEventCommand(wait.Id, EventWaitLock.Owner()), ct))
+                if (await mediator.Send(new FireDueEventCommand(wait.Id, EventWaitLock.Owner()), cancellationToken))
                 {
                     fired++;
                 }
@@ -154,13 +154,13 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
             catch (Exception ex)
             {
                 failed++;
-                await MarkFailureAsync(wait.Id, ex, ct);
+                await MarkFailureAsync(wait.Id, ex, cancellationToken);
             }
         }
 
         if (waits.Count > 0 || released > 0 || failed > 0)
         {
-            Log.LogInformation2(logger, waits.Count, fired, failed, released, await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Retry, ct), await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Dead, ct));
+            Log.LogInformation2(logger, waits.Count, fired, failed, released, await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Retry, cancellationToken), await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Dead, cancellationToken));
         }
         return fired;
     }
@@ -214,9 +214,9 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
 public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine)
     : ICommandHandler<FireDueEventCommand, bool>
 {
-    public async ValueTask<bool> Handle(FireDueEventCommand command, CancellationToken ct)
+    public async ValueTask<bool> Handle(FireDueEventCommand command, CancellationToken cancellationToken)
     {
-        var wait = await repository.GetEventWaitAsync(command.EventWaitId, ct)
+        var wait = await repository.GetEventWaitAsync(command.EventWaitId, cancellationToken)
                    ?? throw new DomainException("事件等待记录不存在!");
         if (wait.Status != WorkflowEventWaitStatus.Running || wait.LockOwner != command.LockOwner)
         {
@@ -225,16 +225,16 @@ public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository,
         }
 
         var triggered = wait.EventType == WorkflowEventType.TimerStart
-            ? await engine.TryStartFromWaitAsync(wait.Id, null, null, advanceWait: true, ct: ct) is not null
-            : await engine.FireEventAsync(wait.Id, null, ct);
+            ? await engine.TryStartFromWaitAsync(wait.Id, null, null, advanceWait: true, ct: cancellationToken) is not null
+            : await engine.FireEventAsync(wait.Id, null, cancellationToken);
 
         if (triggered && wait.RetryCount is > 0)
         {
-            var fresh = await repository.GetEventWaitAsync(wait.Id, ct);
+            var fresh = await repository.GetEventWaitAsync(wait.Id, cancellationToken);
             if (fresh is not null)
             {
                 fresh.RetryCount = 0;
-                await repository.UpdateEventWaitAsync(fresh, ct);
+                await repository.UpdateEventWaitAsync(fresh, cancellationToken);
             }
         }
         return triggered;
@@ -245,7 +245,7 @@ public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository,
 public sealed class TriggerTimerStartCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<TriggerTimerStartCommand, long>
 {
-    public async ValueTask<long> Handle(TriggerTimerStartCommand command, CancellationToken ct)
+    public async ValueTask<long> Handle(TriggerTimerStartCommand command, CancellationToken cancellationToken)
     {
         if (command.Body.WaitId is not { } waitId)
         {
@@ -253,7 +253,7 @@ public sealed class TriggerTimerStartCommandHandler(WarmFlowEngine engine)
         }
 
         var instanceId = await engine.TryStartFromWaitAsync(waitId, command.Body.BusinessId,
-            command.Body.Variables, advanceWait: false, ct: ct);
+            command.Body.Variables, advanceWait: false, ct: cancellationToken);
         return instanceId ?? throw new DomainException("启动事件未产生实例，请检查等待记录");
     }
 }
@@ -262,8 +262,8 @@ public sealed class TriggerTimerStartCommandHandler(WarmFlowEngine engine)
 public sealed class ReviveEventWaitCommandHandler(WarmFlowEngine engine)
     : ICommandHandler<ReviveEventWaitCommand, bool>
 {
-    public async ValueTask<bool> Handle(ReviveEventWaitCommand command, CancellationToken ct)
-        => await engine.ReviveEventAsync(command.Id, ct);
+    public async ValueTask<bool> Handle(ReviveEventWaitCommand command, CancellationToken cancellationToken)
+        => await engine.ReviveEventAsync(command.Id, cancellationToken);
 }
 
 /// <summary>等待行抢占标识（机器名:进程号，长度受 lock_owner 列限制）</summary>

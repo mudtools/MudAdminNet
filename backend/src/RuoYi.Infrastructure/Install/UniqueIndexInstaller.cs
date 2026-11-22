@@ -63,26 +63,42 @@ internal static partial class UniqueIndexInstaller
         };
     }
 
+    /// <summary>
+    /// 按数据库方言生成"索引是否已存在"查询；未识别的方言返回 null（交由调用方直接尝试创建）。
+    /// 表名/索引名直接内联为字面量，**不得**改用 <c>@table</c>/<c>@name</c> 占位符，原因见 <see cref="SqlLiteral"/>。
+    /// </summary>
+    internal static string? BuildExistsSql(DataType dataType, string table, string name)
+    {
+        var tableLiteral = SqlLiteral(table);
+        var nameLiteral = SqlLiteral(name);
+        return dataType switch
+        {
+            DataType.MySql => $"SELECT COUNT(1) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = {tableLiteral} AND index_name = {nameLiteral}",
+            DataType.PostgreSQL => $"SELECT COUNT(1) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = {tableLiteral} AND indexname = {nameLiteral}",
+            DataType.SqlServer => $"SELECT COUNT(1) FROM sys.indexes WHERE object_id = OBJECT_ID({tableLiteral}) AND name = {nameLiteral}",
+            DataType.Oracle => $"SELECT COUNT(1) FROM user_indexes WHERE UPPER(table_name) = UPPER({tableLiteral}) AND UPPER(index_name) = UPPER({nameLiteral})",
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// 把表名/索引名（均来自本类静态清单，非外部输入）安全写成 SQL 字面量。
+    /// 全局 FreeSql 配置启用了 <c>UseNoneCommandParameter(true)</c>：原始 <c>Ado.Sql</c> 的匿名对象参数
+    /// 不会被登记为 DbParameter，执行时报 "Parameter '@table' must be defined"（SQLite 则静默按 NULL 处理），
+    /// 表现为 4 个业务唯一索引全部安装失败。故此处只做单引号转义，不做参数化。
+    /// </summary>
+    private static string SqlLiteral(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
     /// <summary>按数据库方言查询索引是否已存在；未识别的方言交由调用方直接尝试创建。</summary>
     private static async Task<bool> IndexExistsAsync(IFreeSql fsql, string table, string name, CancellationToken ct)
     {
-        var sql = fsql.Ado.DataType switch
-        {
-            DataType.MySql => @"SELECT COUNT(1) FROM information_schema.statistics
-WHERE table_schema = DATABASE() AND table_name = @table AND index_name = @name",
-            DataType.PostgreSQL => @"SELECT COUNT(1) FROM pg_indexes
-WHERE schemaname = current_schema() AND tablename = @table AND indexname = @name",
-            DataType.SqlServer => "SELECT COUNT(1) FROM sys.indexes WHERE object_id = OBJECT_ID(@table) AND name = @name",
-            DataType.Oracle => "SELECT COUNT(1) FROM user_indexes WHERE UPPER(table_name) = UPPER(@table) AND UPPER(index_name) = UPPER(@name)",
-            _ => null
-        };
-
+        var sql = BuildExistsSql(fsql.Ado.DataType, table, name);
         if (sql is null)
         {
             return false;
         }
 
-        var count = await fsql.Ado.ExecuteScalarAsync(sql, new { table, name }, ct);
+        var count = await fsql.Ado.ExecuteScalarAsync(sql, ct);
         return Convert.ToInt32(count ?? 0, CultureInfo.CurrentCulture) > 0;
     }
 

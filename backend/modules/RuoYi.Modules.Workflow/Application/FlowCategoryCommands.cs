@@ -21,7 +21,7 @@ public sealed record DeleteFlowCategoryCommand(long CategoryId) : ICommand<objec
 public sealed class AddFlowCategoryCommandHandler(IFlowCategoryRepository repository)
     : ICommandHandler<AddFlowCategoryCommand, object?>
 {
-    public async ValueTask<object?> Handle(AddFlowCategoryCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(AddFlowCategoryCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.ParentId is not { } parentId)
@@ -33,14 +33,14 @@ public sealed class AddFlowCategoryCommandHandler(IFlowCategoryRepository reposi
             throw new ServiceException("流程分类名称不能为空");
         }
 
-        if (await repository.ExistsByNameAsync(body.CategoryName!, parentId, null, ct))
+        if (await repository.ExistsByNameAsync(body.CategoryName!, parentId, null, cancellationToken))
         {
             throw new ServiceException($"新增流程分类'{body.CategoryName}'失败，流程分类名称已存在");
         }
 
-        var parent = await repository.GetAsync(parentId, ct) ?? throw new ServiceException("父级流程分类不存在!");
+        var parent = await repository.GetAsync(parentId, cancellationToken) ?? throw new ServiceException("父级流程分类不存在!");
         var entity = FlowCategory.Create(parentId, parent.Ancestors, body.CategoryName, body.OrderNum ?? 0);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
         return null;
     }
 }
@@ -52,7 +52,7 @@ public sealed class AddFlowCategoryCommandHandler(IFlowCategoryRepository reposi
 public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository repository)
     : ICommandHandler<UpdateFlowCategoryCommand, object?>
 {
-    public async ValueTask<object?> Handle(UpdateFlowCategoryCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(UpdateFlowCategoryCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.CategoryId is not { } categoryId)
@@ -68,9 +68,9 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
             throw new ServiceException("流程分类名称不能为空");
         }
 
-        var entity = await repository.GetAsync(categoryId, ct) ?? throw new ServiceException("流程分类不存在，无法修改");
+        var entity = await repository.GetAsync(categoryId, cancellationToken) ?? throw new ServiceException("流程分类不存在，无法修改");
 
-        if (await repository.ExistsByNameAsync(body.CategoryName!, parentId, categoryId, ct))
+        if (await repository.ExistsByNameAsync(body.CategoryName!, parentId, categoryId, cancellationToken))
         {
             throw new ServiceException($"修改流程分类'{body.CategoryName}'失败，流程分类名称已存在");
         }
@@ -90,14 +90,14 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
 
         if (parentChanged)
         {
-            var newParent = await repository.GetAsync(parentId, ct) ?? throw new ServiceException("父级流程分类不存在!");
+            var newParent = await repository.GetAsync(parentId, cancellationToken) ?? throw new ServiceException("父级流程分类不存在!");
             entity.MoveTo(newParent);
         }
 
         var newAncestors = entity.Ancestors;
         entity.UpdateDetails(body.CategoryName, body.OrderNum ?? entity.OrderNum);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
@@ -108,10 +108,10 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
         }
 
         // 后代祖级链级联（源 updateCategoryChildren：只替换首次出现的旧前缀，后续层级保持不变）
-        foreach (var child in await repository.GetDescendantsAsync(categoryId, ct))
+        foreach (var child in await repository.GetDescendantsAsync(categoryId, cancellationToken))
         {
             child.RebaseAncestors(oldAncestors, newAncestors);
-            await repository.UpdateAsync(child, ct);
+            await repository.UpdateAsync(child, cancellationToken);
         }
         return null;
     }
@@ -121,7 +121,7 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
 public sealed class DeleteFlowCategoryCommandHandler(IFlowCategoryRepository repository)
     : ICommandHandler<DeleteFlowCategoryCommand, object?>
 {
-    public async ValueTask<object?> Handle(DeleteFlowCategoryCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(DeleteFlowCategoryCommand command, CancellationToken cancellationToken)
     {
         var categoryId = command.CategoryId;
 
@@ -129,16 +129,16 @@ public sealed class DeleteFlowCategoryCommandHandler(IFlowCategoryRepository rep
         {
             throw new ServiceWarnException("默认流程分类,不允许删除");
         }
-        if (await repository.ExistsChildAsync(categoryId, ct))
+        if (await repository.ExistsChildAsync(categoryId, cancellationToken))
         {
             throw new ServiceWarnException("存在下级流程分类,不允许删除");
         }
-        if (await repository.ExistsDefinitionAsync(categoryId, ct))
+        if (await repository.ExistsDefinitionAsync(categoryId, cancellationToken))
         {
             throw new ServiceWarnException("流程分类存在流程定义,不允许删除");
         }
 
-        if (await repository.DeleteAsync(categoryId, ct) == 0)
+        if (await repository.DeleteAsync(categoryId, cancellationToken) == 0)
         {
             throw new ServiceException("流程分类不存在，无法删除");
         }

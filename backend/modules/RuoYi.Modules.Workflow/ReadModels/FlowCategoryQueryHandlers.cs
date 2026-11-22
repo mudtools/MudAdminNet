@@ -60,25 +60,25 @@ internal static class FlowCategoryProjection
 public sealed class GetFlowCategoryListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowCategoryListQuery, IReadOnlyList<FlowCategoryVo>>
 {
-    public async ValueTask<IReadOnlyList<FlowCategoryVo>> Handle(GetFlowCategoryListQuery query, CancellationToken ct)
-        => await FlowCategoryProjection.LoadAsync(fsql, query.CategoryId, query.ParentId, query.CategoryName, ct);
+    public async ValueTask<IReadOnlyList<FlowCategoryVo>> Handle(GetFlowCategoryListQuery query, CancellationToken cancellationToken)
+        => await FlowCategoryProjection.LoadAsync(fsql, query.CategoryId, query.ParentId, query.CategoryName, cancellationToken);
 }
 
 /// <summary>流程分类详情 Handler（源 queryById → selectVoById）</summary>
 public sealed class GetFlowCategoryQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowCategoryQuery, FlowCategoryVo?>
 {
-    public async ValueTask<FlowCategoryVo?> Handle(GetFlowCategoryQuery query, CancellationToken ct)
+    public async ValueTask<FlowCategoryVo?> Handle(GetFlowCategoryQuery query, CancellationToken cancellationToken)
     {
         var row = await fsql.Select<FlowCategory>()
             .Where(a => a.CategoryId == query.CategoryId)
-            .FirstAsync(ct);
+            .FirstAsync(cancellationToken);
         if (row is null)
         {
             return null;
         }
 
-        var names = await FlowCategoryProjection.LoadNameMapAsync(fsql, ct);
+        var names = await FlowCategoryProjection.LoadNameMapAsync(fsql, cancellationToken);
         return FlowCategoryProjection.Map(row, names);
     }
 }
@@ -91,11 +91,11 @@ public sealed class GetFlowCategoryTreeQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowCategoryTreeQuery, IReadOnlyList<FlowCategoryTreeVo>>
 {
     public async ValueTask<IReadOnlyList<FlowCategoryTreeVo>> Handle(GetFlowCategoryTreeQuery query,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         var rows = await FlowCategoryProjection
             .Build(fsql, query.CategoryId, query.ParentId, query.CategoryName)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         if (rows.Count == 0)
         {
             return [];
@@ -130,6 +130,6 @@ public sealed class GetFlowCategoryTreeQueryHandler(IFreeSql fsql)
 public sealed class GetFlowCategoryExportQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowCategoryExportQuery, IReadOnlyList<FlowCategoryVo>>
 {
-    public async ValueTask<IReadOnlyList<FlowCategoryVo>> Handle(GetFlowCategoryExportQuery query, CancellationToken ct)
-        => await FlowCategoryProjection.LoadAsync(fsql, query.CategoryId, query.ParentId, query.CategoryName, ct);
+    public async ValueTask<IReadOnlyList<FlowCategoryVo>> Handle(GetFlowCategoryExportQuery query, CancellationToken cancellationToken)
+        => await FlowCategoryProjection.LoadAsync(fsql, query.CategoryId, query.ParentId, query.CategoryName, cancellationToken);
 }

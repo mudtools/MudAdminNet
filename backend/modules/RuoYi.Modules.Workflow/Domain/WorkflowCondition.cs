@@ -224,7 +224,7 @@ public static class WorkflowCondition
         _ => element.GetRawText()
     };
 
-    private static object EvaluateMixedTemplate(string text, IReadOnlyDictionary<string, object?>? variables,
+    private static string EvaluateMixedTemplate(string text, IReadOnlyDictionary<string, object?>? variables,
         IWorkflowSpelBeanResolver? beans)
     {
         var builder = new StringBuilder(text.Length);

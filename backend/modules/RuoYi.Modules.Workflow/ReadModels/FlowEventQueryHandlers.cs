@@ -1,5 +1,3 @@
-using FreeSql;
-
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Infrastructure.ReadModels;
 using RuoYi.Modules.Workflow.Application;
@@ -135,16 +133,16 @@ internal static class FlowEventWaitReader
 public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitListQuery, PageResult<FlowEventWaitVo>>
 {
-    public async ValueTask<PageResult<FlowEventWaitVo>> Handle(GetFlowEventWaitListQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<FlowEventWaitVo>> Handle(GetFlowEventWaitListQuery query, CancellationToken cancellationToken)
     {
-        var select = await FlowEventWaitReader.BuildSelectAsync(fsql, query.Filter, ct);
+        var select = await FlowEventWaitReader.BuildSelectAsync(fsql, query.Filter, cancellationToken);
         if (select is null)
         {
             return PageResult.Build(Array.Empty<FlowEventWaitVo>(), 0);
         }
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         var orders = OrderByMapper.Map<FlowEventWait>(pageRequest);
         if (orders.Count == 0)
@@ -183,9 +181,9 @@ public sealed class GetFlowEventWaitListQueryHandler(IFreeSql fsql)
                 LastError = a.LastError,
                 CreateTime = a.CreateTime,
                 UpdateTime = a.UpdateTime
-            }, ct);
+            }, cancellationToken);
 
-        var filled = await FlowEventWaitReader.FillAsync(fsql, rows, ct);
+        var filled = await FlowEventWaitReader.FillAsync(fsql, rows, cancellationToken);
         return PageResult.Build(filled.ToList(), total);
     }
 }
@@ -195,12 +193,12 @@ public sealed class GetFlowEventWaitSummaryQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitSummaryQuery, IReadOnlyDictionary<string, long>>
 {
     public async ValueTask<IReadOnlyDictionary<string, long>> Handle(GetFlowEventWaitSummaryQuery query,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         var summary = WorkflowEventNames.SummaryStatuses
             .ToDictionary(status => status.ToLowerInvariant(), _ => 0L, StringComparer.OrdinalIgnoreCase);
 
-        var select = await FlowEventWaitReader.BuildSelectAsync(fsql, query.Filter, ct, ignoreStatusFilter: true);
+        var select = await FlowEventWaitReader.BuildSelectAsync(fsql, query.Filter, cancellationToken, ignoreStatusFilter: true);
         if (select is null)
         {
             return summary;
@@ -209,7 +207,7 @@ public sealed class GetFlowEventWaitSummaryQueryHandler(IFreeSql fsql)
         // 一次分组查询取全部状态计数，避免逐状态重复解析定义/实例过滤条件
         var counts = await select
             .GroupBy(a => a.Status)
-            .ToListAsync(g => new { g.Key, Count = g.Count() }, ct);
+            .ToListAsync(g => new { g.Key, Count = g.Count() }, cancellationToken);
         foreach (var item in counts)
         {
             summary[item.Key.ToLowerInvariant()] = item.Count;
@@ -222,11 +220,11 @@ public sealed class GetFlowEventWaitSummaryQueryHandler(IFreeSql fsql)
 public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitDetailQuery, FlowEventWaitVo?>
 {
-    public async ValueTask<FlowEventWaitVo?> Handle(GetFlowEventWaitDetailQuery query, CancellationToken ct)
+    public async ValueTask<FlowEventWaitVo?> Handle(GetFlowEventWaitDetailQuery query, CancellationToken cancellationToken)
     {
         var wait = await fsql.Select<FlowEventWait>()
             .Where(a => a.Id == query.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .FirstAsync(ct);
+            .FirstAsync(cancellationToken);
         if (wait is null)
         {
             return null;
@@ -256,7 +254,7 @@ public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql)
             CreateTime = wait.CreateTime,
             UpdateTime = wait.UpdateTime
         };
-        var filled = await FlowEventWaitReader.FillAsync(fsql, [vo], ct);
+        var filled = await FlowEventWaitReader.FillAsync(fsql, [vo], cancellationToken);
         return filled[0];
     }
 }
@@ -265,7 +263,7 @@ public sealed class GetFlowEventWaitDetailQueryHandler(IFreeSql fsql)
 public sealed class GetFlowEventWaitPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowEventWaitPageQuery, PageResult<FlowEventWaitVo>>
 {
-    public async ValueTask<PageResult<FlowEventWaitVo>> Handle(GetFlowEventWaitPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<FlowEventWaitVo>> Handle(GetFlowEventWaitPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<FlowEventWait>()
             .Where(a => a.DelFlag == null || a.DelFlag != "1")
@@ -274,7 +272,7 @@ public sealed class GetFlowEventWaitPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.Id);
         foreach (var order in OrderByMapper.Map<FlowEventWait>(pageRequest))
@@ -306,7 +304,7 @@ public sealed class GetFlowEventWaitPageQueryHandler(IFreeSql fsql)
                 LastError = a.LastError,
                 CreateTime = a.CreateTime,
                 UpdateTime = a.UpdateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }

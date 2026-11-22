@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Infrastructure.ReadModels;
 using RuoYi.Modules.Workflow.Application.Ports;
@@ -109,7 +111,7 @@ public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider)
         var alive = new[] { WorkflowPublishStatus.Published, WorkflowPublishStatus.Expired };
         var referencedByDefinition = await fsql.Select<FlowDefinition>()
             .Where(a => a.FormCustom == WorkflowFormRules.FormCustomY
-                        && a.FormPath == formId.ToString()
+                        && a.FormPath == formId.ToString(CultureInfo.InvariantCulture)
                         && alive.Contains(a.IsPublish)
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .AnyAsync(ct);
@@ -124,7 +126,7 @@ public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider)
         return definitionIds.Count > 0
                && await fsql.Select<FlowNode>()
                    .Where(a => a.FormCustom == WorkflowFormRules.FormCustomY
-                               && a.FormPath == formId.ToString()
+                               && a.FormPath == formId.ToString(CultureInfo.InvariantCulture)
                                && definitionIds.Contains(a.DefinitionId)
                                && (a.DelFlag == null || a.DelFlag != "1"))
                    .AnyAsync(ct);
@@ -134,7 +136,7 @@ public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider)
     {
         var definitionIds = await fsql.Select<FlowDefinition>()
             .Where(a => a.FormCustom == WorkflowFormRules.FormCustomY
-                        && a.FormPath == formId.ToString()
+                        && a.FormPath == formId.ToString(CultureInfo.InvariantCulture)
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync(a => a.Id, ct);
         if (definitionIds.Count == 0)

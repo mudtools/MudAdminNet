@@ -15,7 +15,7 @@ namespace RuoYi.Modules.Workflow.ReadModels;
 public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetFlowInstancePageQuery, PageResult<FlowInstanceVo>>
 {
-    public async ValueTask<PageResult<FlowInstanceVo>> Handle(GetFlowInstancePageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<FlowInstanceVo>> Handle(GetFlowInstancePageQuery query, CancellationToken cancellationToken)
     {
         var filter = query.Filter;
         var select = fsql.Select<FlowInstance, FlowDefinition, FlowInstanceBizExt>()
@@ -61,12 +61,12 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
         }
         if (!string.IsNullOrWhiteSpace(filter.Category) && long.TryParse(filter.Category, out var categoryId))
         {
-            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
+            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, cancellationToken);
             select = select.Where((fi, fd, biz) => fd.Category != null && categoryIds.Contains(fd.Category));
         }
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
         var rows = await select
             .OrderByDescending((fi, fd, biz) => fi.CreateTime)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
@@ -94,9 +94,9 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
                 Category = fd.Category,
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
-            }, ct);
+            }, cancellationToken);
 
-        await FillCurrentTaskIdsAsync(fsql, rows, ct);
+        await FillCurrentTaskIdsAsync(fsql, rows, cancellationToken);
         return PageResult.Build(rows, total);
     }
 
@@ -142,7 +142,7 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
 public sealed class GetFlowInstanceByBusinessIdQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowInstanceByBusinessIdQuery, FlowInstanceVo?>
 {
-    public async ValueTask<FlowInstanceVo?> Handle(GetFlowInstanceByBusinessIdQuery query, CancellationToken ct)
+    public async ValueTask<FlowInstanceVo?> Handle(GetFlowInstanceByBusinessIdQuery query, CancellationToken cancellationToken)
     {
         return await fsql.Select<FlowInstance, FlowDefinition, FlowInstanceBizExt>()
                       .LeftJoin((fi, fd, biz) => fd.Id == fi.DefinitionId)
@@ -172,7 +172,7 @@ public sealed class GetFlowInstanceByBusinessIdQueryHandler(IFreeSql fsql)
                           Category = fd.Category,
                           BusinessCode = biz.BusinessCode,
                           BusinessTitle = biz.BusinessTitle
-                      }, ct);
+                      }, cancellationToken);
     }
 }
 
@@ -183,7 +183,7 @@ public sealed class GetFlowInstanceByBusinessIdQueryHandler(IFreeSql fsql)
 public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetFlowHisTaskTimelineQuery, FlowHisTaskTimelineVo>
 {
-    public async ValueTask<FlowHisTaskTimelineVo> Handle(GetFlowHisTaskTimelineQuery query, CancellationToken ct)
+    public async ValueTask<FlowHisTaskTimelineVo> Handle(GetFlowHisTaskTimelineQuery query, CancellationToken cancellationToken)
     {
         if (query.InstanceId is null && string.IsNullOrWhiteSpace(query.BusinessId))
         {
@@ -193,10 +193,10 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
         var instance = query.InstanceId is { } instanceId
             ? await fsql.Select<FlowInstance>()
                 .Where(a => a.Id == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                .FirstAsync(ct)
+                .FirstAsync(cancellationToken)
             : await fsql.Select<FlowInstance>()
                 .Where(a => a.BusinessId == query.BusinessId! && (a.DelFlag == null || a.DelFlag != "1"))
-                .FirstAsync(ct);
+                .FirstAsync(cancellationToken);
 
         if (instance is null
             || (!string.IsNullOrWhiteSpace(query.BusinessId) && instance.BusinessId != query.BusinessId))
@@ -210,13 +210,13 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
         var runningTasks = await fsql.Select<FlowTask>()
             .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderBy(a => a.Id)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         if (runningTasks.Count > 0)
         {
             var taskIds = runningTasks.Select(a => a.Id).ToArray();
             var users = await fsql.Select<FlowUser>()
                 .Where(a => taskIds.Contains(a.Associated) && (a.DelFlag == null || a.DelFlag != "1"))
-                .ToListAsync(ct);
+                .ToListAsync(cancellationToken);
             var usersByTask = users.Where(a => a.Associated > 0)
                 .GroupBy(a => a.Associated)
                 .ToDictionary(group => group.Key, group => string.Join(",",
@@ -247,7 +247,7 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
                         && a.NodeType == WorkflowNodeType.Between
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderByDescending(a => a.UpdateTime)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         foreach (var his in hisTasks)
         {
             timeline.Add(new FlowHisTaskVo
@@ -284,11 +284,11 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
 public sealed class GetInstanceVariableQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetInstanceVariableQuery, InstanceVariableVo>
 {
-    public async ValueTask<InstanceVariableVo> Handle(GetInstanceVariableQuery query, CancellationToken ct)
+    public async ValueTask<InstanceVariableVo> Handle(GetInstanceVariableQuery query, CancellationToken cancellationToken)
     {
         var instance = await fsql.Select<FlowInstance>()
                            .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                           .FirstAsync(ct)
+                           .FirstAsync(cancellationToken)
                        ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
 
         var items = new List<InstanceVariableItemVo>();

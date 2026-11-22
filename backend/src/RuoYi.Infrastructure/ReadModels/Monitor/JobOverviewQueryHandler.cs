@@ -54,7 +54,7 @@ public sealed class GetJobOverviewQueryHandler(
                            WHERE start_time >= @since
                            """;
 
-        var table = await db.Orm.Ado.ExecuteDataTableAsync(sql, new { since }, ct);
+        var table = await QueryLogAsync(sql, since, ct);
         if (table.Rows.Count == 0)
         {
             return (0, 0, 0, 0);
@@ -80,7 +80,7 @@ public sealed class GetJobOverviewQueryHandler(
                            ORDER BY COUNT(*) DESC
                            """;
 
-        var table = await db.Orm.Ado.ExecuteDataTableAsync(sql, new { since }, ct);
+        var table = await QueryLogAsync(sql, since, ct);
         var items = new List<JobFailureTopVo>(Math.Min(5, table.Rows.Count));
         foreach (DataRow row in table.Rows)
         {
@@ -110,6 +110,15 @@ public sealed class GetJobOverviewQueryHandler(
             .Select(job => new JobUpcomingVo(job.Name, job.Group, job.NextFireTimeUtc!.Value, job.Cron, job.IntervalSeconds))
             .ToList();
     }
+
+    /// <summary>
+    /// 执行带 <c>@since</c> 的 sys_job_log 聚合 SQL。
+    /// 全局 FreeSql 配置启用了 <c>UseNoneCommandParameter(true)</c>，MySQL Provider 不会为原始 Ado.Sql 的
+    /// 匿名对象参数登记 DbParameter（执行时报 "Parameter '@since' must be defined"），
+    /// 因此统一走 <c>CommandFluent</c> 显式登记参数。
+    /// </summary>
+    private Task<DataTable> QueryLogAsync(string sql, DateTime since, CancellationToken ct)
+        => db.Orm.Ado.CommandFluent(sql).WithParameter("since", since).ExecuteDataTableAsync(ct);
 
     private static int ToInt(object? value)
         => value is null or DBNull ? 0 : Convert.ToInt32(value, CultureInfo.InvariantCulture);

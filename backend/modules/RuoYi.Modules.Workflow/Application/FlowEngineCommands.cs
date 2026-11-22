@@ -198,7 +198,7 @@ public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
     }
 
     /// <summary>加签/减签人：多值 userIds</summary>
-    private static IReadOnlyList<string> MultiUsers(FlowTaskOperationBo body)
+    private static List<string> MultiUsers(FlowTaskOperationBo body)
     {
         var users = (body.UserIds ?? [])
             .Select(id => id?.Trim())
