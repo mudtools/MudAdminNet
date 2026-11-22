@@ -22,7 +22,7 @@
 2. `config gate` 全绿：`backend/tools/contract-gate.ps1`（OpenAPI 基线 diff + 黄金报文 + 架构守护）；
 3. 基础设施表就绪：`Scheduling:UseAdoStore=true` 时安装向导会按 `AdoProvider` 自动执行 `db/quartz/QRTZ_*.sql`（连接串优先 `Scheduling:ConnectionString`，未配置则用安装库）；仅当跳过了安装向导时才需手工执行脚本；菜单/字典/参数与模块种子由安装向导按类实例自动写入（不再执行 `db/seeds` SQL）；
 4. 双跑环境：前端 `dev-api` 指向 5014；plus-ui 冒烟账号可用；
-5. 会话互认预案：若 .NET 与 Java 的 LoginUser 序列化格式不一致，切流后需重新登录（提前公告）；
+5. 会话策略：**不做跨栈会话互认**。切流与回切一律要求用户重新登录，提前公告并预留登录高峰容量；
 6. 可信代理链：经网关访问 .NET 端时必须配置 `Web:KnownProxies` 为网关内网 IP/网段（auth-security-remediation-plan P0），
    否则登录日志/限流分区/IP 白名单按网关地址聚合（安全不退化，可用性退化）；
 7. 会话治理边界：.NET 侧 user 维度 refresh 反向索引（`refresh_tokens:*`）为私有键，Java 端（Redisson）不识别、不互操作；
@@ -80,7 +80,7 @@
 | 场景            | 动作                                             | 恢复时间        |
 | --------------- | ------------------------------------------------ | --------------- |
 | 目标端 5xx/超时 | `cutover-drill.ps1 -Rollback`（KillSwitch=true） | 秒级（热更新）  |
-| 数据/会话异常   | 回切 + 公告重新登录（若 LoginUser 序列化不兼容） | 秒级 + 用户重登 |
+| 数据/会话异常   | 回切 + 公告重新登录（跨栈会话不互认）            | 秒级 + 用户重登 |
 | 单模块异常      | 仅把该模块改回 `Java`，其余保持 .NET             | 秒级            |
 
 回滚后必须：确认 Java 侧恢复写流量 → 保留 .NET 侧日志与现场 → 记录事件到 `docs/gates/`。

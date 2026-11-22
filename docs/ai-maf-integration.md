@@ -3,13 +3,14 @@
 - 版本：v1.1（2026-11-21，随 `scheduling-and-ai-console-refactor-plan.md` v2.0 同步：路由 `/snail-ai/*` → `/ai/*`、
   会话键按用户分区、权限收紧 `ai:chat:use`、新增 `/ai/config` 扩展字段与 `DELETE /ai/session/{id}`）
 - 对应：`docs/dotnet10-migration-plan.md` §5.8（AI）/ §7（工程规范）、`docs/scheduling-and-ai-console-refactor-plan.md` §D4
-- 前置：本地 MAF 源码仓库 `D:\Repos\agent-framework\dotnet`（1.22.0，net10.0 目标）
+- 前置：无（MAF 走 NuGet 发行版，随 `dotnet restore` 还原）
+- 依赖版本统一由 `backend/Directory.Packages.props` 管理；不再需要本地 `agent-framework` 源码仓库
 
 ## 1. 依赖来源
 
 | 依赖 | 来源 | 版本 | 说明 |
 |---|---|---|---|
-| `Microsoft.Agents.AI` | **本地源码 ProjectReference**（默认）/ NuGet（`-p:UseMafNuGet=true`） | 1.22.0（仓库）/ 1.25.0（NuGet） | `Directory.Build.props` 的 `MafRepoRoot` 指向本地仓库；`-p:MafRepoRoot=<path>` 覆盖路径，`-p:UseMafNuGet=true` 切发行版（CI/容器无源码时用） |
+| `Microsoft.Agents.AI` / `.Workflows` | NuGet | 1.25.0 | MAF Agent 与 Workflows 编排；版本写在 `Directory.Packages.props` |
 | `Microsoft.Extensions.AI` / `.OpenAI` | NuGet（本机缓存） | 10.11.0 | MAF 的底层抽象（`IChatClient`/`AIFunction`/`ChatOptions`） |
 | `OpenAI` | NuGet（本机缓存） | 2.14.0 | OpenAI 兼容端点（OpenAI/DeepSeek/通义兼容层/本地推理） |
 | `ModelContextProtocol` / `.Core` | NuGet（本机缓存） | 2.2.0 | MCP 服务端（`McpServer` + `StreamableHttpServerTransport`）与**客户端**（`McpClient` + `HttpClientTransport`，把外部 MCP 工具并入 Agent） |
@@ -117,11 +118,10 @@ DELETE /ai/session/{id}      → DeleteAiSessionCommand → IAiSessionStore.Dele
 3. 完成 —— MCP 侧 `McpToolsetFactory` 会自动把该 AIFunction 暴露为 `McpServerTool`，无需再写一份。
    若某工具只给 Agent 用、不想暴露 MCP，则在 `McpToolsetFactory` 里按名称过滤。
 
-### 5.2 升级/切换 MAF 来源
+### 5.2 升级 MAF
 
-- 本地源码（默认）：`dotnet build`；路径不同则 `-p:MafRepoRoot=D:\Repos\agent-framework\dotnet`
-- 无源码环境（CI/容器）：`dotnet build -p:UseMafNuGet=true`（走 NuGet 发行版 1.25.0，
-  `Directory.Packages.props` 已钉版本）；两种模式都已验证可离线构建
+- 直接修改 `backend/Directory.Packages.props` 中的 `Microsoft.Agents.AI` / `Microsoft.Agents.AI.Workflows` 版本后执行 `dotnet restore`；
+  无需本地源码或额外开关。
 - 换成 `Microsoft.Agents.AI.OpenAI`（官方 `AsAIAgent` 扩展）：替换 `OpenAiChatClientProvider.Create`
   内部实现即可，`IAiChatClient` 契约与前端无感。
 
