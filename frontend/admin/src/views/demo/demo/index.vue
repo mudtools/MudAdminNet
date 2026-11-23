@@ -124,7 +124,7 @@ async function query(params: Record<string, any> = {}) {
   <Page :auto-content-height="true">
     <VxeGrid
       ref="tableRef"
-      class="p-2 pt-0"
+      class="pt-0 pb-2"
       v-bind="gridOptions"
       v-on="gridEvents"
     >

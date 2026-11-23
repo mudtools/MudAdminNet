@@ -151,7 +151,7 @@ function handleSearchReset() {
           </template>
         </CategorySearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
-          <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
+          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
               <div class="text-[16px] font-medium">流程分类列表</div>
             </template>

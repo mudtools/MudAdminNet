@@ -226,7 +226,7 @@ function syncCheckedRows() {
             ref="tableRef"
             v-bind="gridOptions"
             v-on="gridEvents"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">AI 模型列表</div>

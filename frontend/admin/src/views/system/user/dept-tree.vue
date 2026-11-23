@@ -108,18 +108,25 @@ function handleSelect(keys: Key[]) {
       <div
         class="bg-card flex h-full flex-col overflow-y-auto rounded-[var(--ant-border-radius-lg)]"
       >
-        <div class="bg-card sticky top-0 left-0 z-100 p-[8px]">
-          <div class="mb-2 text-[16px] font-medium">部门列表</div>
-          <SpaceCompact v-if="showSearch" class="w-full">
-            <Input
-              v-model:value="searchValue"
-              :placeholder="$t('pages.common.search')"
-              allow-clear
-            />
-            <a-button @click="handleReload">
-              <SyncOutlined class="text-primary" />
-            </a-button>
-          </SpaceCompact>
+        <div class="bg-card sticky top-0 left-0 z-100">
+          <div
+            class="border-b border-solid px-[8px] py-[8px] text-[16px] font-medium"
+            style="border-color: var(--ant-color-border)"
+          >
+            部门列表
+          </div>
+          <div v-if="showSearch" class="p-[8px]">
+            <SpaceCompact class="w-full">
+              <Input
+                v-model:value="searchValue"
+                :placeholder="$t('pages.common.search')"
+                allow-clear
+              />
+              <a-button @click="handleReload">
+                <SyncOutlined class="text-primary" />
+              </a-button>
+            </SpaceCompact>
+          </div>
         </div>
         <div class="h-full overflow-x-hidden px-[8px]">
           <Tree
