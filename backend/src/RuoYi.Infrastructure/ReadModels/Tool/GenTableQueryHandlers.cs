@@ -30,6 +30,9 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
             .Where(a => !importedNames.Contains(a.Name))
             .Select(a => new GenTableDbVo { TableName = a.Name, TableComment = a.Comment })
             .Where(a => Contains(a.TableName, query.TableName) && Contains(a.TableComment, query.TableComment))
+            .Where(a => string.IsNullOrWhiteSpace(query.Keyword) ||
+                        Contains(a.TableName, query.Keyword) ||
+                        Contains(a.TableComment, query.Keyword))
             .OrderBy(a => a.TableName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 

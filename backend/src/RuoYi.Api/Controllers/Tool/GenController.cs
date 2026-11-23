@@ -30,8 +30,9 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         [FromQuery] string? tableName,
         [FromQuery] string? tableComment,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetGenDbTableListQuery(tableName, tableComment, page), ct));
+        => R.Ok(await mediator.Send(new GetGenDbTableListQuery(tableName, tableComment, page, keyword), ct));
 
     /// <summary>已导入表分页（GET /tool/gen/list；默认 update_time 倒序）</summary>
     [HttpGet("list")]

@@ -1059,7 +1059,8 @@
         "query:QueryParam",
         "query:Remark",
         "query:Status",
-        "query:Visible"
+        "query:Visible",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -1466,6 +1467,7 @@
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
+        "query:keyword",
         "query:tableComment",
         "query:tableName"
       ],
