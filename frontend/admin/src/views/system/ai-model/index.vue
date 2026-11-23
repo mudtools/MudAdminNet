@@ -3,7 +3,7 @@ import type { AiModel } from '@/api/system/ai-model/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   aiModelChangeStatus,
@@ -21,6 +21,11 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { YesNo } from '@/constants';
+import {
+  BarChartOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -190,12 +195,14 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['ai:model:list']"
+                :icon="h(BarChartOutlined)"
                 @click="handleOpenUsage"
               >
                 用量统计
               </a-button>
               <a-button
                 v-access:code="['ai:model:remove']"
+                :icon="h(DeleteOutlined)"
                 danger
                 :disabled="checkedRows.length === 0"
                 type="primary"
@@ -205,6 +212,7 @@ function syncCheckedRows() {
               </a-button>
               <a-button
                 v-access:code="['ai:model:add']"
+                :icon="h(PlusOutlined)"
                 type="primary"
                 @click="handleAdd"
               >

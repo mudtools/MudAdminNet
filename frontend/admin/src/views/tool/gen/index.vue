@@ -2,7 +2,7 @@
 import type { Recordable } from '@/types';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { h, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -19,6 +19,12 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { downloadByData } from '@/utils/file/download';
+import {
+  CodeOutlined,
+  DeleteOutlined,
+  QuestionCircleOutlined,
+  UploadOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
@@ -239,7 +245,11 @@ function syncCheckedRows() {
         >
           <template #toolbar>
             <Space>
-              <a-button type="link" @click="howToUseModalApi.open()">
+              <a-button
+                :icon="h(QuestionCircleOutlined)"
+                type="link"
+                @click="howToUseModalApi.open()"
+              >
                 如何使用
               </a-button>
               <a-button
@@ -247,6 +257,7 @@ function syncCheckedRows() {
                 danger
                 type="primary"
                 v-access:code="['tool:gen:remove']"
+                :icon="h(DeleteOutlined)"
                 @click="handleMultiDelete"
               >
                 {{ $t('pages.common.delete') }}
@@ -254,6 +265,7 @@ function syncCheckedRows() {
               <a-button
                 :disabled="checkedRows.length === 0"
                 v-access:code="['tool:gen:code']"
+                :icon="h(CodeOutlined)"
                 @click="handleBatchGen"
               >
                 {{ $t('pages.common.generate') }}
@@ -261,6 +273,7 @@ function syncCheckedRows() {
               <a-button
                 type="primary"
                 v-access:code="['tool:gen:import']"
+                :icon="h(UploadOutlined)"
                 @click="handleImport"
               >
                 {{ $t('pages.common.import') }}

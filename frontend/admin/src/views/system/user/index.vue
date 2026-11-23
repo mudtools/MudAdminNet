@@ -3,7 +3,7 @@ import type { User } from '@/api/system/user/model';
 import type { MenuProps, SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   userExport,
@@ -23,6 +23,12 @@ import { EnableStatus, SUPERADMIN_USER_ID } from '@/constants';
 import { $t } from '@/locales';
 import { useUserStore } from '@/stores';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+  UploadOutlined,
+} from '@antdv-next/icons';
 import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -288,6 +294,7 @@ function syncCheckedRows() {
               <Space>
                 <a-button
                   v-access:code="['system:user:export']"
+                  :icon="h(DownloadOutlined)"
                   :loading="exportLoading"
                   :disabled="exportLoading"
                   @click="handleExport"
@@ -296,12 +303,14 @@ function syncCheckedRows() {
                 </a-button>
                 <a-button
                   v-access:code="['system:user:import']"
+                  :icon="h(UploadOutlined)"
                   @click="handleImport"
                 >
                   {{ $t('pages.common.import') }}
                 </a-button>
                 <a-button
                   v-access:code="['system:user:remove']"
+                  :icon="h(DeleteOutlined)"
                   :disabled="checkedRows.length === 0"
                   danger
                   type="primary"
@@ -311,6 +320,7 @@ function syncCheckedRows() {
                 </a-button>
                 <a-button
                   v-access:code="['system:user:add']"
+                  :icon="h(PlusOutlined)"
                   type="primary"
                   @click="handleAdd"
                 >

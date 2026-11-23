@@ -19,7 +19,11 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { YesNo } from '@/constants';
-import { SettingOutlined } from '@antdv-next/icons';
+import {
+  DeleteOutlined,
+  PlusOutlined,
+  SettingOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -191,6 +195,7 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
+                :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"
                 danger
                 type="primary"
@@ -209,6 +214,7 @@ function syncCheckedRows() {
                 导入配置
               </a-button>
               <a-button
+                :icon="h(PlusOutlined)"
                 type="primary"
                 v-access:code="['system:ossConfig:add']"
                 @click="handleAdd"

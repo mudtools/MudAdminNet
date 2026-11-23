@@ -2,7 +2,7 @@
 import type { Recordable } from '@/types';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { nextTick, ref, useTemplateRef } from 'vue';
+import { h, nextTick, ref, useTemplateRef } from 'vue';
 
 import { categoryList, categoryRemove } from '@/api/workflow/category';
 import { Page, useVbenModal } from '@/components';
@@ -12,6 +12,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -139,8 +140,9 @@ function handleSearchReset() {
           <template #toolbar>
             <Space>
               <a-button
-                type="primary"
                 v-access:code="['workflow:category:add']"
+                :icon="h(PlusOutlined)"
+                type="primary"
                 @click="handleAdd"
               >
                 {{ $t('pages.common.add') }}

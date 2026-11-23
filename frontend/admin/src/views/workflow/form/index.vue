@@ -3,7 +3,7 @@
 import type { FlowFormBo, FlowFormVo } from '@/api/workflow/form/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { reactive, ref, useTemplateRef } from 'vue';
+import { h, reactive, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -22,6 +22,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { PlusOutlined } from '@antdv-next/icons';
 import {
   Form,
   FormItem,
@@ -192,8 +193,9 @@ async function handleDelete(row: FlowFormVo) {
           <template #toolbar>
             <Space>
               <a-button
-                type="primary"
                 v-access:code="['workflow:form:add']"
+                :icon="h(PlusOutlined)"
+                type="primary"
                 @click="openCreate"
               >
                 新建表单

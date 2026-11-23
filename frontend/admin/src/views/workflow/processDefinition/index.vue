@@ -4,7 +4,7 @@ import type { Recordable } from '@/types';
 import type { RadioChangeEvent } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -27,6 +27,11 @@ import {
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
 import { downloadByData } from '@/utils/file/download';
+import {
+  DeleteOutlined,
+  PlusOutlined,
+  RocketOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -360,6 +365,7 @@ function syncCheckedRows() {
               <Space>
                 <a-button
                   :disabled="checkedRows.length === 0"
+                  :icon="h(DeleteOutlined)"
                   danger
                   type="primary"
                   v-access:code="['workflow:definition:remove']"
@@ -369,11 +375,13 @@ function syncCheckedRows() {
                 </a-button>
                 <a-button
                   v-access:code="['workflow:definition:import']"
+                  :icon="h(RocketOutlined)"
                   @click="handleDeploy"
                 >
                   部署
                 </a-button>
                 <a-button
+                  :icon="h(PlusOutlined)"
                   type="primary"
                   v-access:code="['workflow:definition:add']"
                   @click="handleAdd"

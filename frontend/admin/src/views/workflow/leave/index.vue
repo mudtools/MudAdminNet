@@ -3,7 +3,7 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import type { LeaveForm } from './api/model';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import { cancelProcessApply } from '@/api/workflow/instance';
 import { Page, useVbenDrawer, useVbenModal } from '@/components';
@@ -14,6 +14,11 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -226,6 +231,7 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['workflow:leave:export']"
+                :icon="h(DownloadOutlined)"
                 :loading="exportLoading"
                 :disabled="exportLoading"
                 @click="handleExport"
@@ -234,6 +240,7 @@ function syncCheckedRows() {
               </a-button>
               <a-button
                 :disabled="checkedRows.length === 0"
+                :icon="h(DeleteOutlined)"
                 danger
                 type="primary"
                 v-access:code="['workflow:leave:remove']"
@@ -242,6 +249,7 @@ function syncCheckedRows() {
                 {{ $t('pages.common.delete') }}
               </a-button>
               <a-button
+                :icon="h(PlusOutlined)"
                 type="primary"
                 v-access:code="['workflow:leave:add']"
                 @click="handleAdd"

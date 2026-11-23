@@ -3,7 +3,7 @@ import type { Client } from '@/api/system/client/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   clientChangeStatus,
@@ -21,6 +21,11 @@ import {
 } from '@/components/vxe-table';
 import { DEFAULT_CLIENT_ID, EnableStatus } from '@/constants';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -190,6 +195,7 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['system:client:export']"
+                :icon="h(DownloadOutlined)"
                 :loading="exportLoading"
                 :disabled="exportLoading"
                 @click="handleExport"
@@ -197,6 +203,7 @@ function syncCheckedRows() {
                 {{ $t('pages.common.export') }}
               </a-button>
               <a-button
+                :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"
                 danger
                 type="primary"
@@ -206,6 +213,7 @@ function syncCheckedRows() {
                 {{ $t('pages.common.delete') }}
               </a-button>
               <a-button
+                :icon="h(PlusOutlined)"
                 type="primary"
                 v-access:code="['system:client:add']"
                 @click="handleAdd"

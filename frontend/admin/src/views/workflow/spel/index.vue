@@ -2,7 +2,7 @@
 import type { Spel } from '@/api/workflow/spel/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import { spelDelete, spelList } from '@/api/workflow/spel';
 import { Page, useVbenModal } from '@/components';
@@ -12,6 +12,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -160,6 +161,7 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 :disabled="checkedRows.length === 0"
+                :icon="h(DeleteOutlined)"
                 danger
                 type="primary"
                 v-access:code="['workflow:spel:remove']"
@@ -168,6 +170,7 @@ function syncCheckedRows() {
                 {{ $t('pages.common.delete') }}
               </a-button>
               <a-button
+                :icon="h(PlusOutlined)"
                 type="primary"
                 v-access:code="['workflow:spel:add']"
                 @click="handleAdd"

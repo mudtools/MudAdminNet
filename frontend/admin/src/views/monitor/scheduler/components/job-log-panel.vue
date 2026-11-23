@@ -3,7 +3,7 @@ import type { PageQuery } from '@/api/common';
 import type { JobLog } from '@/api/monitor/joblog/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef, watch } from 'vue';
+import { h, ref, useTemplateRef, watch } from 'vue';
 
 import { jobLogClean, jobLogDelete, jobLogList } from '@/api/monitor/joblog';
 import { useVbenDrawer } from '@/components';
@@ -15,6 +15,7 @@ import {
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
 import { confirmDeleteModal } from '@/utils/modal';
+import { ClearOutlined, DeleteOutlined } from '@antdv-next/icons';
 import { Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -183,6 +184,7 @@ defineExpose({ reload });
             <Space>
               <a-button
                 v-access:code="['monitor:jobLog:remove']"
+                :icon="h(ClearOutlined)"
                 @click="handleClear"
               >
                 {{ $t('pages.common.clear') }}
@@ -192,6 +194,7 @@ defineExpose({ reload });
                 danger
                 type="primary"
                 v-access:code="['monitor:jobLog:remove']"
+                :icon="h(DeleteOutlined)"
                 @click="handleDelete"
               >
                 {{ $t('pages.common.delete') }}

@@ -14,7 +14,7 @@ import {
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
 import { eachTree, listToTree, treeToList } from '@/utils';
-import { SettingOutlined } from '@antdv-next/icons';
+import { PlusOutlined, SettingOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin, Switch, Tooltip } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -244,6 +244,7 @@ function handleSearchReset() {
                 导入配置
               </a-button>
               <a-button
+                :icon="h(PlusOutlined)"
                 type="primary"
                 v-access:code="['system:menu:add']"
                 v-access:role="['superadmin']"

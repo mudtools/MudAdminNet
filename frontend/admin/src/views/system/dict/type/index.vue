@@ -2,7 +2,7 @@
 import type { DictType } from '@/api/system/dict/dict-type-model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   dictTypeExport,
@@ -17,6 +17,12 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+  SyncOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -194,12 +200,16 @@ function syncCheckedRows() {
               title="确认刷新字典缓存？"
               @confirm="handleRefreshCache"
             >
-              <a-button v-access:code="['system:dict:edit']">
+              <a-button
+                v-access:code="['system:dict:edit']"
+                :icon="h(SyncOutlined)"
+              >
                 刷新缓存
               </a-button>
             </Popconfirm>
             <a-button
               v-access:code="['system:dict:export']"
+              :icon="h(DownloadOutlined)"
               :loading="exportLoading"
               :disabled="exportLoading"
               @click="handleExport"
@@ -207,6 +217,7 @@ function syncCheckedRows() {
               {{ $t('pages.common.export') }}
             </a-button>
             <a-button
+              :icon="h(DeleteOutlined)"
               :disabled="checkedRows.length === 0"
               danger
               type="primary"
@@ -216,6 +227,7 @@ function syncCheckedRows() {
               {{ $t('pages.common.delete') }}
             </a-button>
             <a-button
+              :icon="h(PlusOutlined)"
               type="primary"
               v-access:code="['system:dict:add']"
               @click="handleAdd"

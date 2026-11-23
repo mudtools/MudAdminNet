@@ -2,7 +2,7 @@
 import type { User } from '@/api/system/user/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { h, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   roleAllocatedList,
@@ -15,6 +15,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { UserAddOutlined, UserDeleteOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -179,6 +180,7 @@ onBeforeUnmount(() => {
         <template #toolbar>
           <Space>
             <a-button
+              :icon="h(UserDeleteOutlined)"
               :disabled="checkedRows.length === 0"
               danger
               type="primary"
@@ -188,6 +190,7 @@ onBeforeUnmount(() => {
               取消授权
             </a-button>
             <a-button
+              :icon="h(UserAddOutlined)"
               type="primary"
               :disabled="roleId === ''"
               v-access:code="['system:role:add']"

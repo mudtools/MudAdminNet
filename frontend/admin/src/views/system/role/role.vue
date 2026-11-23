@@ -3,7 +3,7 @@ import type { Role } from '@/api/system/role/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   roleChangeStatus,
@@ -26,6 +26,11 @@ import {
   SUPERADMIN_ROLE_KEY,
 } from '@/constants';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -217,6 +222,7 @@ function syncCheckedRows() {
           <Space>
             <a-button
               v-access:code="['system:role:export']"
+              :icon="h(DownloadOutlined)"
               :loading="exportLoading"
               :disabled="exportLoading"
               @click="handleExport"
@@ -224,6 +230,7 @@ function syncCheckedRows() {
               {{ $t('pages.common.export') }}
             </a-button>
             <a-button
+              :icon="h(DeleteOutlined)"
               :disabled="checkedRows.length === 0"
               danger
               type="primary"
@@ -233,6 +240,7 @@ function syncCheckedRows() {
               {{ $t('pages.common.delete') }}
             </a-button>
             <a-button
+              :icon="h(PlusOutlined)"
               type="primary"
               v-access:code="['system:role:add']"
               @click="handleAdd"

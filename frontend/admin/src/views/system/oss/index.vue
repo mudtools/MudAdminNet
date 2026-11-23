@@ -3,7 +3,7 @@ import type { PageQuery } from '@/api/common';
 import type { OssFile } from '@/api/system/oss/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { h, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { configInfoByKey } from '@/api/system/config';
@@ -19,6 +19,11 @@ import { useAppConfig } from '@/hooks';
 import { $t } from '@/locales';
 import { useAccessStore } from '@/stores';
 import { downloadByUrl } from '@/utils/file/download';
+import {
+  DeleteOutlined,
+  SettingOutlined,
+  UploadOutlined,
+} from '@antdv-next/icons';
 import { Image, Popconfirm, Space, Spin, Switch, Tooltip } from 'antdv-next';
 import { stringify } from 'qs';
 import { VxeGrid } from 'vxe-table';
@@ -264,11 +269,13 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['system:ossConfig:list']"
+                :icon="h(SettingOutlined)"
                 @click="handleToSettings"
               >
                 配置管理
               </a-button>
               <a-button
+                :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"
                 danger
                 type="primary"
@@ -279,12 +286,14 @@ function syncCheckedRows() {
               </a-button>
               <a-button
                 v-access:code="['system:oss:upload']"
+                :icon="h(UploadOutlined)"
                 @click="fileUploadApi.open"
               >
                 文件上传
               </a-button>
               <a-button
                 v-access:code="['system:oss:upload']"
+                :icon="h(UploadOutlined)"
                 @click="imageUploadApi.open"
               >
                 图片上传

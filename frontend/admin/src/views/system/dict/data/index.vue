@@ -3,7 +3,7 @@ import type { PageQuery } from '@/api/common';
 import type { DictData } from '@/api/system/dict/dict-data-model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { h, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 import {
   dictDataExport,
@@ -17,6 +17,11 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -201,6 +206,7 @@ function syncCheckedRows() {
           <Space>
             <a-button
               v-access:code="['system:dict:export']"
+              :icon="h(DownloadOutlined)"
               :loading="exportLoading"
               :disabled="exportLoading"
               @click="handleExport"
@@ -208,6 +214,7 @@ function syncCheckedRows() {
               {{ $t('pages.common.export') }}
             </a-button>
             <a-button
+              :icon="h(DeleteOutlined)"
               :disabled="checkedRows.length === 0"
               danger
               type="primary"
@@ -217,6 +224,7 @@ function syncCheckedRows() {
               {{ $t('pages.common.delete') }}
             </a-button>
             <a-button
+              :icon="h(PlusOutlined)"
               :disabled="dictType === ''"
               type="primary"
               v-access:code="['system:dict:add']"

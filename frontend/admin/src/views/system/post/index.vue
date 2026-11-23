@@ -2,7 +2,7 @@
 import type { Post } from '@/api/system/post/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   postDeptTreeSelect,
@@ -18,6 +18,11 @@ import {
 } from '@/components/vxe-table';
 import { useBlobExport } from '@/utils/file/export';
 import DeptTree from '@/views/system/user/dept-tree.vue';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -201,6 +206,7 @@ function syncCheckedRows() {
               <Space>
                 <a-button
                   v-access:code="['system:post:export']"
+                  :icon="h(DownloadOutlined)"
                   :loading="exportLoading"
                   :disabled="exportLoading"
                   @click="handleExport"
@@ -208,6 +214,7 @@ function syncCheckedRows() {
                   {{ $t('pages.common.export') }}
                 </a-button>
                 <a-button
+                  :icon="h(DeleteOutlined)"
                   :disabled="checkedRows.length === 0"
                   danger
                   type="primary"
@@ -217,6 +224,7 @@ function syncCheckedRows() {
                   {{ $t('pages.common.delete') }}
                 </a-button>
                 <a-button
+                  :icon="h(PlusOutlined)"
                   type="primary"
                   v-access:code="['system:post:add']"
                   @click="handleAdd"

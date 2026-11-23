@@ -2,7 +2,7 @@
 import type { Notice } from '@/api/system/notice/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import { noticeList, noticeRemove } from '@/api/system/notice';
 import { Page, useVbenModal } from '@/components';
@@ -12,6 +12,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { notificationMitt } from '@/utils/mitt/notification';
+import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -161,6 +162,7 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
+                :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"
                 danger
                 type="primary"
@@ -170,6 +172,7 @@ function syncCheckedRows() {
                 {{ $t('pages.common.delete') }}
               </a-button>
               <a-button
+                :icon="h(PlusOutlined)"
                 type="primary"
                 v-access:code="['system:notice:add']"
                 @click="handleAdd"

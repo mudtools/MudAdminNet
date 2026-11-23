@@ -2,7 +2,7 @@
 import type { LoginLog } from '@/api/monitor/logininfo/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   loginInfoClean,
@@ -19,6 +19,12 @@ import {
 } from '@/components/vxe-table';
 import { useBlobExport } from '@/utils/file/export';
 import { confirmDeleteModal } from '@/utils/modal';
+import {
+  ClearOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  UnlockOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -199,12 +205,14 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['monitor:logininfor:remove']"
+                :icon="h(ClearOutlined)"
                 @click="handleClear"
               >
                 {{ $t('pages.common.clear') }}
               </a-button>
               <a-button
                 v-access:code="['monitor:logininfor:export']"
+                :icon="h(DownloadOutlined)"
                 :loading="exportLoading"
                 :disabled="exportLoading"
                 @click="handleExport"
@@ -216,6 +224,7 @@ function syncCheckedRows() {
                 danger
                 type="primary"
                 v-access:code="['monitor:logininfor:remove']"
+                :icon="h(DeleteOutlined)"
                 @click="handleMultiDelete"
               >
                 {{ $t('pages.common.delete') }}
@@ -226,6 +235,7 @@ function syncCheckedRows() {
                 variant="solid"
                 type="primary"
                 v-access:code="['monitor:logininfor:unlock']"
+                :icon="h(UnlockOutlined)"
                 @click="handleUnlock"
               >
                 {{ $t('pages.common.unlock') }}

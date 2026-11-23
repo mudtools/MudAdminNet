@@ -2,7 +2,7 @@
 import type { SysConfig } from '@/api/system/config/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   configExport,
@@ -18,6 +18,12 @@ import {
 } from '@/components/vxe-table';
 import { YesNo } from '@/constants';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+  SyncOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -176,6 +182,7 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['system:config:export']"
+                :icon="h(DownloadOutlined)"
                 :loading="exportLoading"
                 :disabled="exportLoading"
                 @click="handleExport"
@@ -186,10 +193,11 @@ function syncCheckedRows() {
                 title="确认刷新参数缓存？"
                 @confirm="handleRefreshCache"
               >
-                <a-button> 刷新缓存 </a-button>
+                <a-button :icon="h(SyncOutlined)"> 刷新缓存 </a-button>
               </Popconfirm>
               <a-button
                 v-access:code="['system:config:remove']"
+                :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"
                 danger
                 type="primary"
@@ -199,6 +207,7 @@ function syncCheckedRows() {
               </a-button>
               <a-button
                 v-access:code="['system:config:add']"
+                :icon="h(PlusOutlined)"
                 type="primary"
                 @click="handleAdd"
               >
