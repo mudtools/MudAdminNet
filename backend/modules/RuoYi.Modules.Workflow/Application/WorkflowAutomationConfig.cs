@@ -48,7 +48,7 @@ public static class WorkflowAutomationConfig
         }
         catch (JsonException)
         {
-            throw new DomainException($"节点【{NodeLabel(node)}】自动化配置不是合法 JSON");
+            throw new DomainException($"节点【{node.DisplayName}】自动化配置不是合法 JSON");
         }
 
         if (actions is null || actions.Count == 0)
@@ -65,7 +65,7 @@ public static class WorkflowAutomationConfig
 
     private static void Validate(FlowNode node, WorkflowAutomationAction action)
     {
-        var label = NodeLabel(node);
+        var label = node.DisplayName;
         switch (action.Type?.Trim().ToLowerInvariant())
         {
             case ActionTypes.Http:
@@ -91,6 +91,4 @@ public static class WorkflowAutomationConfig
         }
     }
 
-    private static string NodeLabel(FlowNode node)
-        => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!;
 }

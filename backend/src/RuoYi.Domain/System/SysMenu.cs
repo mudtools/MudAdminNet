@@ -1,3 +1,5 @@
+using RuoYi.SharedKernel.Utils;
+
 namespace RuoYi.Domain.System;
 
 /// <summary>
@@ -93,7 +95,7 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     public bool IsParentView => ParentId != SystemConstants.TopParentId && MenuType == SystemConstants.TypeDir;
 
     /// <summary>路由名称（源 getRouteName：path 首字母大写，菜单内部跳转时为空）</summary>
-    public string RouteName => IsMenuFrame ? string.Empty : Capitalize(Path);
+    public string RouteName => IsMenuFrame ? string.Empty : StringUtils.UpperFirst(Path);
 
     /// <summary>路由地址（源 getRouterPath：内链替换、一级目录补斜杠、内部跳转为 "/"）</summary>
     public string? RouterPath
@@ -300,6 +302,4 @@ public class SysMenu : AuditableEntity, IAggregateRoot
         }
     }
 
-    private static string Capitalize(string? text)
-        => string.IsNullOrEmpty(text) ? string.Empty : char.ToUpperInvariant(text[0]) + text[1..];
 }

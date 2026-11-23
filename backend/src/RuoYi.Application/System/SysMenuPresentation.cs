@@ -2,6 +2,8 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
+using RuoYi.SharedKernel.Utils;
+
 namespace RuoYi.Application.System;
 
 /// <summary>
@@ -16,7 +18,7 @@ public static class SysMenuPresentation
         var isMenuFrame = parentId == SystemConstants.TopParentId
                           && menuType == SystemConstants.TypeMenu
                           && isFrame == SystemConstants.No;
-        return isMenuFrame ? string.Empty : Capitalize(path);
+        return isMenuFrame ? string.Empty : StringUtils.UpperFirst(path);
     }
 
     /// <summary>构建前端路由（源 buildMenus：目录递归、一级菜单内部跳转、一级内链三种形态）</summary>
@@ -58,7 +60,7 @@ public static class SysMenuPresentation
                     {
                         Path = menu.Path,
                         Component = menu.Component,
-                        Name = Capitalize(menu.Path) + menu.MenuId,
+                        Name = StringUtils.UpperFirst(menu.Path) + menu.MenuId,
                         Query = menu.QueryParam,
                         Ext = menu.Ext,
                         Meta = BuildMeta(menu.MenuName, menu.Icon, menu.IsCache == SystemConstants.No,
@@ -78,7 +80,7 @@ public static class SysMenuPresentation
                     {
                         Path = routerPath,
                         Component = SystemConstants.InnerLink,
-                        Name = Capitalize(routerPath) + menu.MenuId,
+                        Name = StringUtils.UpperFirst(routerPath) + menu.MenuId,
                         Ext = menu.Ext,
                         Meta = new RouterMetaVo { Title = menu.MenuName, Icon = menu.Icon, Link = menu.Path }
                     }
@@ -154,6 +156,4 @@ public static class SysMenuPresentation
             ActiveMenu = !string.IsNullOrEmpty(activeMenu) && activeMenu.StartsWith('/') ? activeMenu : null
         };
 
-    private static string Capitalize(string? text)
-        => string.IsNullOrEmpty(text) ? string.Empty : char.ToUpperInvariant(text[0]) + text[1..];
 }

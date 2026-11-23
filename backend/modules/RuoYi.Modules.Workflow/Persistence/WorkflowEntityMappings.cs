@@ -119,7 +119,7 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_definition_code", "flow_code");
         });
 
-        EntityMappings.Map<FlowNode>(fsql, "flow_node", ["DomainEvents"], a =>
+        EntityMappings.Map<FlowNode>(fsql, "flow_node", ["DomainEvents", "DisplayName"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.NodeType).Name("node_type").IsNullable(false).Position(2);

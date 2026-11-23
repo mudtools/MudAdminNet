@@ -49,7 +49,7 @@ public sealed partial class WorkflowAutomationExecutor(
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            throw new DomainException($"节点【{NodeLabel(node)}】自动化 HTTP 地址不合法：{action.Url}");
+            throw new DomainException($"节点【{node.DisplayName}】自动化 HTTP 地址不合法：{action.Url}");
         }
 
         await EnsurePublicAddressAsync(uri);
@@ -74,7 +74,7 @@ public sealed partial class WorkflowAutomationExecutor(
         if (!response.IsSuccessStatusCode)
         {
             throw new DomainException(
-                $"节点【{NodeLabel(node)}】自动化 HTTP 调用失败：{(int)response.StatusCode}");
+                $"节点【{node.DisplayName}】自动化 HTTP 调用失败：{(int)response.StatusCode}");
         }
     }
 
@@ -89,7 +89,7 @@ public sealed partial class WorkflowAutomationExecutor(
         if (receivers.Length == 0)
         {
             // 接收人配置错误不应阻断流程（与抄送一致：消息是通知性能力）
-            Log.LogWarning1(logger, NodeLabel(node));
+            Log.LogWarning1(logger, node.DisplayName);
             return;
         }
 
@@ -180,9 +180,6 @@ public sealed partial class WorkflowAutomationExecutor(
             _ => false
         };
     }
-
-    private static string NodeLabel(FlowNode node)
-        => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!;
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log

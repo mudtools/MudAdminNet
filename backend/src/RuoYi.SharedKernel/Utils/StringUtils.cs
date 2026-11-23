@@ -39,12 +39,12 @@ public static class StringUtils
         return str.Contains(searchStr, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
-    /// <summary>首字母大写</summary>
-    public static string UpperFirst(string str)
+    /// <summary>首字母大写；null/空返回空字符串</summary>
+    public static string UpperFirst(string? str)
     {
         if (string.IsNullOrEmpty(str))
         {
-            return str;
+            return Empty;
         }
         return char.ToUpperInvariant(str[0]) + str[1..];
     }

@@ -88,10 +88,7 @@ public sealed class PdfExporter(
     public Task<byte[]> ExportDynamicAsync(IReadOnlyList<string> headers,
         IReadOnlyList<IReadOnlyList<object?>> rows, string title, CancellationToken ct = default)
     {
-        if (headers.Count == 0)
-        {
-            throw new InvalidOperationException("动态导出未声明任何列");
-        }
+        ExportValueResolver.EnsureHeaders(headers);
 
         EnsureRowLimit(rows.Count);
 
@@ -103,13 +100,7 @@ public sealed class PdfExporter(
             for (var i = 0; i < headers.Count; i++)
             {
                 var raw = i < row.Count ? row[i] : null;
-                values[i] = raw switch
-                {
-                    null => null,
-                    DateTime date when date.Kind != DateTimeKind.Unspecified
-                        => ExportValueResolver.DescribeDate(date, _displayZone),
-                    _ => Convert.ToString(raw, CultureInfo.InvariantCulture)
-                };
+                values[i] = ExportValueResolver.ToDynamicText(raw, _displayZone);
             }
 
             data.Add(values);

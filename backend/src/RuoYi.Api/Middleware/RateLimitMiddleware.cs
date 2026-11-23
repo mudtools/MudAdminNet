@@ -8,6 +8,8 @@ using RuoYi.Api.Contracts.RateLimiting;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Options;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Middleware;
 
 /// <summary>
@@ -60,27 +62,7 @@ public sealed partial class RateLimitMiddleware(RequestDelegate next, ILogger<Ra
 
     /// <summary>取 Action 级标注，缺省回退 Controller 级（源端方法优先于类）</summary>
     private static RateLimitAttribute? ResolveAttribute(HttpContext context)
-    {
-        var metadata = context.GetEndpoint()?.Metadata;
-        if (metadata is null)
-        {
-            return null;
-        }
-
-        var actionLevel = metadata.GetMetadata<RateLimitAttribute>();
-        if (actionLevel is not null)
-        {
-            return actionLevel;
-        }
-
-        var descriptor = metadata.GetMetadata<ControllerActionDescriptor>();
-        return descriptor?.MethodInfo.GetCustomAttributes(typeof(RateLimitAttribute), false)
-            .OfType<RateLimitAttribute>()
-            .FirstOrDefault()
-               ?? descriptor?.ControllerTypeInfo.GetCustomAttributes(typeof(RateLimitAttribute), true)
-                   .OfType<RateLimitAttribute>()
-                   .FirstOrDefault();
-    }
+        => EndpointMetadata.Resolve<RateLimitAttribute>(context);
 
     private static string ResolvePartition(RateLimitPartition partition, HttpContext context, ICurrentUser currentUser,
         IClientInfo clientInfo)

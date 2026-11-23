@@ -4,6 +4,8 @@ using System.Text.Json;
 using RuoYi.Application.Tool.Templates;
 using RuoYi.Domain.Tool;
 
+using RuoYi.SharedKernel.Utils;
+
 namespace RuoYi.Application.Tool;
 
 /// <summary>代码生成视图模型（模板上下文；字段名与模板占位符一一对应，模板统一以 {{Model.*}} 访问）</summary>
@@ -131,9 +133,9 @@ public sealed class GenCodeRenderer
             ClassNameLower: LowerFirst(className),
             FunctionName: table.FunctionName ?? table.TableComment ?? table.TableName,
             BusinessName: table.BusinessName ?? table.TableName,
-            BusinessNameCap: Capitalize(table.BusinessName ?? table.TableName),
+            BusinessNameCap: StringUtils.UpperFirst(table.BusinessName ?? table.TableName),
             ModuleName: moduleName,
-            ModuleNamePascal: Capitalize(moduleName),
+            ModuleNamePascal: StringUtils.UpperFirst(moduleName),
             PackageName: table.PackageName ?? "RuoYi.Application.System",
             TableName: table.TableName,
             BasePackage: GetPackagePrefix(table.PackageName),
@@ -233,9 +235,6 @@ public sealed class GenCodeRenderer
         => string.IsNullOrEmpty(value) ? string.Empty : char.ToLowerInvariant(value[0]) + value[1..];
 
     /// <summary>首字母大写（源 StringUtils.capitalize）</summary>
-    private static string Capitalize(string? value)
-        => string.IsNullOrEmpty(value) ? string.Empty : char.ToUpperInvariant(value[0]) + value[1..];
-
     /// <summary>字符串列长度（varchar(64) → 64；无法解析缺省 255）</summary>
     private static int ParseStringLength(string? columnType)
     {
