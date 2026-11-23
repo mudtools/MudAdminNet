@@ -40,7 +40,7 @@ public class SysUserVo
     public long? Avatar { get; set; }
 
     /// <summary>头像地址（翻译回填）</summary>
-    [Translation(TranslationType.OssIdToUrl, Mapper = nameof(Avatar))]
+    [Translation(TranslationType.OSS_ID_TO_URL, Mapper = nameof(Avatar))]
     public string? AvatarUrl { get; set; }
 
     /// <summary>账号状态（0正常 1停用）</summary>
@@ -65,7 +65,7 @@ public class SysUserVo
     public int? Version { get; set; }
 
     /// <summary>部门名（翻译回填）</summary>
-    [Translation(TranslationType.DeptIdToName, Mapper = nameof(DeptId))]
+    [Translation(TranslationType.DEPT_ID_TO_NAME, Mapper = nameof(DeptId))]
     public string? DeptName { get; set; }
 
     /// <summary>角色对象（详情接口回填）</summary>
@@ -176,7 +176,7 @@ public class SysProfileUserVo
     public long? Avatar { get; set; }
 
     /// <summary>头像地址（翻译回填）</summary>
-    [Translation(TranslationType.OssIdToUrl, Mapper = nameof(Avatar))]
+    [Translation(TranslationType.OSS_ID_TO_URL, Mapper = nameof(Avatar))]
     public string? AvatarUrl { get; set; }
 
     /// <summary>最后登录IP</summary>
@@ -186,7 +186,7 @@ public class SysProfileUserVo
     public DateTime? LoginDate { get; set; }
 
     /// <summary>部门名（翻译回填）</summary>
-    [Translation(TranslationType.DeptIdToName, Mapper = nameof(DeptId))]
+    [Translation(TranslationType.DEPT_ID_TO_NAME, Mapper = nameof(DeptId))]
     public string? DeptName { get; set; }
 }
 
