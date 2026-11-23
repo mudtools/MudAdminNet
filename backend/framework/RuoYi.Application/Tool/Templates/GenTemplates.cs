@@ -565,9 +565,9 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/RuoYi.SharedKernel/RuoYi.SharedKernel.csproj" />
-    <ProjectReference Include="../../src/RuoYi.Api.Contracts/RuoYi.Api.Contracts.csproj" />
-    <ProjectReference Include="../../src/RuoYi.Infrastructure.Abstractions/RuoYi.Infrastructure.Abstractions.csproj" />
+    <ProjectReference Include="../../framework/RuoYi.SharedKernel/RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="../../framework/RuoYi.Api.Contracts/RuoYi.Api.Contracts.csproj" />
+    <ProjectReference Include="../../framework/RuoYi.Infrastructure.Abstractions/RuoYi.Infrastructure.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

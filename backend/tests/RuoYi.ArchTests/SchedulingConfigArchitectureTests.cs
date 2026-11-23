@@ -114,7 +114,7 @@ public sealed class SchedulingConfigArchitectureTests
     }
 
     private static string ReadCsproj(string root, string project)
-        => File.ReadAllText(Path.Combine(root, "backend", "src", project, $"{project}.csproj"));
+        => File.ReadAllText(Path.Combine(root, "backend", "framework", project, $"{project}.csproj"));
 
     /// <summary>Quartz 在构造时校验表达式；非法直接抛 FormatException</summary>
     private static bool IsValidCron(string expression)

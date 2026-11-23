@@ -241,7 +241,7 @@ public sealed class InfrastructureBoundaryTests
     private static IEnumerable<string> ProductionProjectFiles()
     {
         var backend = Path.Combine(RepositoryRoot(), "backend");
-        return new[] { "src", "modules", "workers", "hosts" }
+        return new[] { "framework", "modules", "workers", "hosts" }
             .SelectMany(dir => Directory.GetFiles(Path.Combine(backend, dir), "*.csproj", SearchOption.AllDirectories));
     }
 

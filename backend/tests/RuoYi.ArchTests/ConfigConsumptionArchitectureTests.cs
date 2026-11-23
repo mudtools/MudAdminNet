@@ -63,7 +63,7 @@ public sealed class ConfigConsumptionArchitectureTests
         // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/ 只扫 Web 宿主（AppHost 是 Aspire 编排，不属于配置治理范围）
         string[] sourceDirectories =
         [
-            Path.Combine(root, "backend", "src"),
+            Path.Combine(root, "backend", "framework"),
             Path.Combine(root, "backend", "modules"),
             Path.Combine(root, "backend", "workers"),
             Path.Combine(root, "backend", "hosts", "RuoYi.Api")

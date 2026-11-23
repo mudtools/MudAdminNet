@@ -23,7 +23,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 
 ```
 RuoYi.Net.slnx
-├── src/
+├── framework/
 │   ├── RuoYi.SharedKernel/     # 领域原语 + R<T>/PageResult + 纯标记特性 + 横切纯件（零 Web 框架依赖）
 │   ├── RuoYi.Api.Contracts/    # 跨模块契约：DTO/端口/集成事件/分页/调度抽象（零基础设施包）
 │   ├── RuoYi.Domain/           # 系统域聚合（System/Tool/Shared）
@@ -275,6 +275,7 @@ dotnet run --project workers/RuoYi.JobWorker
 里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
+目录布局：`framework-directory-rename-plan.md`（`backend/framework` 命名依据与防回退守卫）。
 
 ## 工程约定
 

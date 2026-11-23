@@ -34,7 +34,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 **DDD + CQRS（Mediato
 
 ```
 RuoYi.Net.slnx
-├── src/
+├── framework/
 │   ├── RuoYi.SharedKernel/     # 领域原语 + R<T>/PageResult + 纯标记特性 + Options（零 Web/ORM 依赖）
 │   ├── RuoYi.Api.Contracts/    # 跨模块契约：DTO / 端口 / 集成事件 / 分页 / 调度抽象
 │   ├── RuoYi.Domain/           # 系统域聚合（System / Tool / Shared）
@@ -75,7 +75,7 @@ RuoYi.Net.slnx
 - 核心程序集（除宿主）禁止引用任何 `RuoYi.Modules.*`；宿主是唯一组合根。
 - 模块间通信只允许经 Contracts 集成事件（`INotification`），禁止跨模块直接引用或直写他模块表。
 
-### `src/RuoYi.Infrastructure` 目录导航
+### `framework/RuoYi.Infrastructure` 目录导航
 
 | 目录                            | 职责                                                     |
 | ------------------------------- | -------------------------------------------------------- |

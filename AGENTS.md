@@ -6,7 +6,7 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 
 | 路径              | 说明                                                                                                                                                                                                  |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backend/`        | .NET 10 解决方案 `RuoYi.Net.slnx`：`src/` 核心分层、`modules/` 扩展模块、`workers/` 调度执行端、`hosts/` Aspire 编排                                                     |
+| `backend/`        | .NET 10 解决方案 `RuoYi.Net.slnx`：`framework/` 框架与适配器层、`modules/` 扩展模块、`workers/` 调度执行端、`hosts/` Aspire 编排                                                     |
 | `frontend/admin/` | Vben 5.7 单仓版管理端（antdv-next + alova），pnpm workspace 根                                                                                                                                        |
 | `frontend/home/`  | 空占位（仅一个空 readme），没有可改代码                                                                                                                                                               |
 | `db/`             | Quartz 多方言建表脚本（`db/quartz/`）。安装种子数据统一以 C# 类实例定义在 `RuoYi.Infrastructure/Install` 与各模块的 `IInstallSeedContributor` 中，不再维护种子 SQL；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |

@@ -24,9 +24,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\modules\RuoYi.Modules.Demo\RuoYi.Modules.Demo.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
   </ItemGroup>
 
   <ItemGroup>
