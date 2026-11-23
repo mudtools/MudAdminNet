@@ -2,7 +2,7 @@ using FreeSql;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 用户读侧实现（当前只服务部门/岗位模块的前置校验）：

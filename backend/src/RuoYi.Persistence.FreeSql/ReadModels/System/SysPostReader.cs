@@ -3,9 +3,9 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 岗位读侧实现：

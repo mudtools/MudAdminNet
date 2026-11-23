@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 登录成功回写 <c>sys_user.login_ip/login_date</c>（对应源 updateLoginInfo）。

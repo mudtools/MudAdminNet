@@ -15,7 +15,7 @@ using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 using RuoYi.SharedKernel.Utils;
 
-namespace RuoYi.Infrastructure.Excel;
+namespace RuoYi.Documents.Excel;
 
 /// <summary>
 /// NPOI 导出实现（对应源 ExcelBuilder 的写出链路）：

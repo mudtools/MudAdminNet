@@ -2,7 +2,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Serialization.Translation;
+namespace RuoYi.Platform.Serialization.Translation;
 
 /// <summary>
 /// 翻译缓存精确失效实现：按 <see cref="CacheConstants.TranslationKey"/> 删除单键。

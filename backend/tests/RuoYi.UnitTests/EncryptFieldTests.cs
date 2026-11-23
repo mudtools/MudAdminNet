@@ -9,7 +9,7 @@ using Org.BouncyCastle.Pkcs;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.X509;
 
-using RuoYi.Infrastructure.Serialization.Encryption;
+using RuoYi.Platform.Serialization.Encryption;
 using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Options;
 

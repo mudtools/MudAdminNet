@@ -1,6 +1,6 @@
 using FreeSql;
 
-namespace RuoYi.Infrastructure.Install;
+namespace RuoYi.Infrastructure.Abstractions.Install;
 
 /// <summary>
 /// 模块安装种子贡献者：核心安装包不感知具体模块，模块自行声明需要在安装时初始化的种子数据
@@ -18,7 +18,7 @@ public interface IInstallSeedContributor
     /// <summary>
     /// 种子版本（写入 <c>sys_module_seed</c> 供报告与升级比较）。默认沿用核心安装数据版本，模块可覆盖。
     /// </summary>
-    string SeedVersion => InstallSeedData.SeedVersion;
+    string SeedVersion => InstallSeedMetadata.SeedVersion;
 
     /// <summary>
     /// 模块占用的主键段；默认 <c>null</c> 表示使用新模块段（<see cref="InstallSeedIdRanges.ModuleMenuStart"/> 起）。

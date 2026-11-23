@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Persistence.Outbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
 /// 发件箱消息环境值（AsyncLocal）：派发器在 <c>IPublisher.Publish</c> 前安装当前 outbox 行 ID，

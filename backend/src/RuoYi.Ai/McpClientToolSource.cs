@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// 外部 MCP 工具来源（docs §5.8：MCP 客户端能力）：

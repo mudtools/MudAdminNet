@@ -10,9 +10,9 @@ using RuoYi.Application;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.Inbox;
-using RuoYi.Infrastructure.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.Inbox;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
 using Testcontainers.MySql;
 

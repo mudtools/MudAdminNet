@@ -2,7 +2,7 @@ using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
+namespace RuoYi.Platform.Serialization.Translation.Providers;
 
 /// <summary>
 /// 字典值 → 字典标签（other = 字典类型）：

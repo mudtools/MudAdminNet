@@ -1,9 +1,10 @@
+using RuoYi.Infrastructure.Abstractions.Translation;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Infrastructure.Serialization.Translation;
-using RuoYi.Infrastructure.Serialization.Translation.Providers;
+using RuoYi.Platform.Serialization.Translation;
+using RuoYi.Platform.Serialization.Translation.Providers;
 using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Constants;
 

@@ -4,10 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Persistence;
-using RuoYi.Infrastructure.Persistence.Outbox;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 
-namespace RuoYi.Infrastructure.Persistence.Inbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Inbox;
 
 /// <summary>
 /// 幂等通知发布器（Inbox 阶段 2，Mediator <see cref="INotificationPublisher"/> 扩展点）：
@@ -71,7 +71,7 @@ public sealed partial class IdempotentNotificationPublisher(
         // 事务外快速路径：崩溃重放/租约接管等重复投递直接跳过，避免无谓事务
         if (await Inbox.IsProcessedAsync(handlerName, cancellationToken))
         {
-            AggregateEventMetrics.OnOutboxConsumerSkipped();
+            RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxConsumerSkipped();
             Log.LogDebug1(logger, handlerName, OutboxMessageContext.CurrentMessageId);
             return;
         }
@@ -82,7 +82,7 @@ public sealed partial class IdempotentNotificationPublisher(
         {
             if (!await Inbox.TryBeginAsync(handlerName, cancellationToken))
             {
-                AggregateEventMetrics.OnOutboxConsumerSkipped();
+                RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxConsumerSkipped();
                 Log.LogDebug2(logger, handlerName, OutboxMessageContext.CurrentMessageId);
 
                 // 只关闭本层作用域，不得回滚外层事务；根作用域下回滚空事务

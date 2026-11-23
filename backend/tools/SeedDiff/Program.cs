@@ -5,7 +5,7 @@ using FreeSql;
 
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Install;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 
 // 只读对账工具：对比“代码声明的种子”与目标库现状，不写库、不建表。
 // 用法：

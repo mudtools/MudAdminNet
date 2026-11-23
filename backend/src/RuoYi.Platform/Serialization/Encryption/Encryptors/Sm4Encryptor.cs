@@ -7,7 +7,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption.Encryptors;
+namespace RuoYi.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>
 /// SM4 加密器（对应源 Sm4Encryptor + EncryptUtils.encryptBySm4）：

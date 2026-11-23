@@ -16,6 +16,7 @@
     <PackageReference Include="Testcontainers.Redis" />
     <PackageReference Include="Testcontainers.RabbitMq" />
     <PackageReference Include="Respawn" />
+    <PackageReference Include="MySqlConnector" />
     <!-- 翻译回填在线验证：Sqlite 临时库免装数据库（TranslationSqliteTests） -->
     <PackageReference Include="FreeSql.Provider.Sqlite" />
     <!-- 工作流端到端：真实组合根 + SQLite + 本机 Redis（WorkflowEndToEndTests） -->

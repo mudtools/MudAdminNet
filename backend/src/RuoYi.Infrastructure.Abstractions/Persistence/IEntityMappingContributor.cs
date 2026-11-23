@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Persistence.EntityMappings;
+namespace RuoYi.Infrastructure.Abstractions.Persistence;
 
 /// <summary>
 /// 模块实体映射贡献点（docs §3 D6）：业务模块程序集实现本接口声明自己的实体映射，

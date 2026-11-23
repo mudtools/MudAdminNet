@@ -4,7 +4,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Scheduling.Semantics;
+namespace RuoYi.Platform.Scheduling.Semantics;
 
 /// <summary>
 /// Redis 心跳实例注册表（生产多实例，docs §5.7 静态分片 / v2.0 §D3）：

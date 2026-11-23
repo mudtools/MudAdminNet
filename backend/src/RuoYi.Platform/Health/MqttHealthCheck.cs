@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-using RuoYi.Infrastructure.Integration.Mqtt;
+using RuoYi.Platform.Integration.Mqtt;
 
-namespace RuoYi.Infrastructure.Health;
+namespace RuoYi.Platform.Health;
 
 /// <summary>
 /// MQTT 就绪检查（observability-remediation-plan M4）：读取客户端宿主既有连接的 IsConnected，

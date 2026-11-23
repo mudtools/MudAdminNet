@@ -6,10 +6,10 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Application.Monitor;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.ReadModels.Monitor;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
 /// 调度概览读模型（docs v2.0 §5.3.1）：

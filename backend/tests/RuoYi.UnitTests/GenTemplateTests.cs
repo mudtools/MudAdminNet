@@ -1,7 +1,7 @@
 using RuoYi.Application.Tool;
 using RuoYi.Application.Tool.Templates;
 using RuoYi.Domain.Tool;
-using RuoYi.Infrastructure.ReadModels.Tool;
+using RuoYi.Persistence.FreeSql.ReadModels.Tool;
 
 namespace RuoYi.UnitTests;
 

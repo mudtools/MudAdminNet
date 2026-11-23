@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Application.Monitor;
 
-namespace RuoYi.Infrastructure.ReadModels.Monitor;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
 /// 服务节点运行信息 Handler（GET /monitor/server/info）：

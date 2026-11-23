@@ -4,7 +4,7 @@ using RuoYi.Api.Contracts.Excel;
 using RuoYi.SharedKernel.Excel;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Excel;
+namespace RuoYi.Documents.Excel;
 
 /// <summary>
 /// 导出文件名实现：把 <see cref="TimeProvider"/> 的 UTC 时刻换算到展示时区（<c>Display:TimeZone</c>）后交给纯函数。

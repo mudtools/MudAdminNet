@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Scheduling;
 
-namespace RuoYi.Infrastructure.Scheduling.Semantics;
+namespace RuoYi.Platform.Scheduling.Semantics;
 
 /// <summary>
 /// 进程内 MapReduce 实现：Task 并行 map（上限 mapParallelism）+ reduce 汇总。

@@ -2,7 +2,7 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.System;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 // 导出实现：复用各模块分页 Handler（PageQuery 默认 PageSize=int.MaxValue 即查全部），
 // 因此数据权限、默认排序、筛选语义与列表完全一致；此处仅做 VO → 导出模型投影。

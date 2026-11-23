@@ -9,7 +9,7 @@ using RuoYi.Api.Contracts.Events;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 邮箱验证码登录策略（对应源 EmailAuthStrategy，grantType=email）：

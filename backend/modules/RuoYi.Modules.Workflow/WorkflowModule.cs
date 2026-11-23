@@ -4,7 +4,7 @@ using FluentValidation;
 
 using Microsoft.Extensions.DependencyInjection;
 
-using RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Abstractions.Install;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Completion;
 using RuoYi.Modules.Workflow.Application.Listeners;

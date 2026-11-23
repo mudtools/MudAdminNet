@@ -1,5 +1,7 @@
 # 聚合事件环境注册表（Repository 零 IUnitOfWork 注入）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"模块引用 RuoYi.Infrastructure / 类型位于 Infrastructure 目录"等表述为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准。
+
 - 版本：v1.3（2026-11-20，追加 §10 跨进程集成事件传输）
 - 状态：已落地
 - 适用范围：`backend/` 全部工程（核心 10 个系统仓储 + 模块仓储 + 代码生成模板 + 架构门禁）

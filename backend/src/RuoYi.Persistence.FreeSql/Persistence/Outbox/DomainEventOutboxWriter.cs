@@ -1,7 +1,7 @@
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.Persistence.Outbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
 /// 发件箱写入器（aggregate-event-registry-plan Outbox 章）：
@@ -40,7 +40,7 @@ public sealed class DomainEventOutboxWriter(IFreeSql fsql)
         }
 
         fsql.Insert(entries).ExecuteAffrows();
-        AggregateEventMetrics.OnOutboxEnqueued(entries.Count);
+        RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxEnqueued(entries.Count);
         return entries.Select(entry => entry.Id).ToArray();
     }
 }

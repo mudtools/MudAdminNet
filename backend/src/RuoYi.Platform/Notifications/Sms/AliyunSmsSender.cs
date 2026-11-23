@@ -3,7 +3,7 @@ using System.Text.Json;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Notifications.Sms;
+namespace RuoYi.Platform.Notifications.Sms;
 
 /// <summary>
 /// 阿里云短信发送实现（对应源 sms4j 的 aliyun blend）：

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Dtos.Install;
 using RuoYi.Application.Install;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 
 namespace RuoYi.Infrastructure.Install;
 

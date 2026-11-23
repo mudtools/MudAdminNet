@@ -3,8 +3,8 @@ using FreeSql;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Serialization.Encryption;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Platform.Serialization.Encryption;
 using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Options;
 

@@ -1,9 +1,9 @@
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Integration.IpLocation;
+using RuoYi.Api.Contracts.Integration;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 登录用户构建服务（对应源 SysLoginService + LoginHelper 权限装配）：

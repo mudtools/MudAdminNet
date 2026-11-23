@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Scheduling;
 
-namespace RuoYi.Infrastructure.Scheduling.Semantics;
+namespace RuoYi.Platform.Scheduling.Semantics;
 
 /// <summary>
 /// 进程内广播实现（开发/单机）：直接将消息派发给所有已注册的本地处理者。

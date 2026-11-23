@@ -1,7 +1,7 @@
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 社会化关系仓储实现（对应源 SysSocialMapper / ISysSocialService；sys_social）。

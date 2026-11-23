@@ -3,7 +3,7 @@ using FreeSql;
 using RuoYi.Application.Tool.Ports;
 using RuoYi.Domain.Tool;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 代码生成表仓储（gen_table + gen_table_column 随聚合维护）。

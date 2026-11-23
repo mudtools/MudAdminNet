@@ -1,7 +1,7 @@
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 客户端仓储实现（对应源 SysClientMapper；sys_client 有 del_flag，逻辑删除）。

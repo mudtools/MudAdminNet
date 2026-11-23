@@ -22,7 +22,7 @@ using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Configuration;
 using RuoYi.Infrastructure.Install;
 using RuoYi.Infrastructure.Observability;
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Platform.Scheduling;
 using RuoYi.Modules.Demo;
 using RuoYi.Modules.Workflow;
 using RuoYi.SharedKernel.Options;
@@ -44,7 +44,7 @@ builder.Configuration.AddRuoYiInstallConfiguration(builder.Environment.ContentRo
 
 // —— 密钥治理（docs §7.3）：签名密钥缺失/过短在任何环境都拒绝启动；
 //    非 Development 环境额外拒绝仓库示例密钥/口令。---
-RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
+RuoYi.Identity.Security.SecretGovernance.ValidateOrThrow(
     builder.Environment.EnvironmentName,
     builder.Configuration,
     requireJwt: true);
@@ -109,7 +109,7 @@ builder.Services.AddMediator(options =>
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
     // Inbox 幂等：所有通知 Handler 自动经 message_id + handler 去重（无 Outbox 环境值时保持原顺序调用）
-    options.NotificationPublisherType = typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher);
+    options.NotificationPublisherType = typeof(RuoYi.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher);
 });
 
 // —— 业务模块（可裁剪）：清单供实体映射/调度扫描共用；新增模块 = 清单加一项 + 一行装配 ——
@@ -192,7 +192,7 @@ builder.Services.AddOptions<RedisCacheOptions>()
 // 启动自检：Outbox 幂等依赖自定义通知发布器，防止宿主漏配 NotificationPublisherType 导致静默失去去重。
 // 只检查注册描述符，不实例化（避免拖起懒加载的数据库连接，DiSmoke 无连接串也能启动）。
 if (!builder.Services.Any(d =>
-        d.ServiceType == typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher)))
+        d.ServiceType == typeof(RuoYi.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher)))
 {
     throw new InvalidOperationException(
         "Outbox 幂等未启用：AddMediator 必须设置 NotificationPublisherType = typeof(IdempotentNotificationPublisher)。");

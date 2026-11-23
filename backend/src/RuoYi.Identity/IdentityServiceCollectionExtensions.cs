@@ -1,0 +1,52 @@
+using Microsoft.Extensions.Options;
+
+using RuoYi.Api.Contracts.Auth;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Security;
+using RuoYi.Identity.Security;
+using RuoYi.Identity.Social;
+using RuoYi.SharedKernel.Options;
+
+namespace RuoYi.Identity;
+
+/// <summary>
+/// 身份适配器装配：密码校验、JWT 令牌与会话、登录策略、第三方登录。
+/// </summary>
+public static class IdentityServiceCollectionExtensions
+{
+    public static IServiceCollection AddRuoYiIdentity(this IServiceCollection services, IConfiguration configuration)
+    {
+        // 当前用户上下文（写入入口由宿主认证管道调用）
+        services.AddSingleton<ICurrentUser, CurrentUserAccessor>();
+
+        // 密码哈希端口（BCrypt，兼容 hutool 存量哈希；不引入 ASP.NET Core Identity 管线）
+        services.AddSingleton<IPasswordVerifier, BcryptPasswordService>();
+
+        // JWT 令牌 + 会话
+        services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
+        services.AddScoped<ITokenService, TokenService>();
+        services.AddScoped<IUserSessionManager, UserSessionManager>();
+
+        // 登录策略与用户装配
+        services.Configure<AuthOptions>(configuration.GetSection("Auth"));
+        services.AddScoped<ILoginUserBuilder, LoginUserBuilder>();
+        services.AddScoped<LoginTokenIssuer>();
+        services.AddScoped<PasswordLockPolicy>();
+        services.AddScoped<IAuthStrategy, PasswordAuthStrategy>();
+        services.AddScoped<IAuthStrategy, SmsAuthStrategy>();
+        services.AddScoped<IAuthStrategy, EmailAuthStrategy>();
+        services.AddScoped<IAuthStrategy, SocialAuthStrategy>();
+        services.AddScoped<IAuthStrategy, XcxAuthStrategy>();
+
+        // 第三方登录（对应源 justauth 配置；内置 gitee/github/wechat/qq/weibo 等平台目录；
+        // OAuth2 握手已落地，未收录平台配置 token-url/user-info-url 后走通用标准流程）
+        services.Configure<SocialOptions>(configuration.GetSection("JustAuth"));
+        // 出站 OAuth 调用命名客户端：15s 超时 + Polly 标准弹性（重试/超时）
+        services.AddHttpClient(SocialAuthProvider.HttpClientName, client =>
+            client.Timeout = TimeSpan.FromSeconds(15))
+            .AddStandardResilienceHandler();
+        services.AddScoped<ISocialAuthProvider, SocialAuthProvider>();
+
+        return services;
+    }
+}

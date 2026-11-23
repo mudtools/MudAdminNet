@@ -3,10 +3,10 @@ using FreeSql;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos;
 using RuoYi.Application.Auth;
-using RuoYi.Infrastructure.ReadModels.System;
+using RuoYi.Persistence.FreeSql.ReadModels.System;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.ReadModels.Auth;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Auth;
 
 /// <summary>
 /// 用户信息 Handler（读侧，对应源 GET /system/user/getInfo）：

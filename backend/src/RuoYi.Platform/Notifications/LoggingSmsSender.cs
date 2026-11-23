@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Notifications;
 
-namespace RuoYi.Infrastructure.Notifications;
+namespace RuoYi.Platform.Notifications;
 
 /// <summary>
 /// 短信发送默认实现：仅记录日志并视为成功（开发/未接入厂商时可用）。

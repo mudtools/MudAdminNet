@@ -1,9 +1,10 @@
+using RuoYi.Infrastructure.Abstractions.Translation;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.Api.Serialization;
-using RuoYi.Infrastructure.Serialization.Translation.Providers;
+using RuoYi.Platform.Serialization.Translation.Providers;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.ArchTests;
@@ -21,6 +22,7 @@ public sealed class TranslationArchitectureTests
         typeof(TranslationResultFilter).Assembly,
         typeof(RuoYi.Api.Contracts.Dtos.LoginVo).Assembly,
         typeof(RuoYi.Domain.System.SysUser).Assembly,
+        typeof(RuoYi.Platform.Serialization.Translation.TranslationService).Assembly,
         typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly,
         RuoYi.Modules.Demo.DemoModule.Assembly,
         RuoYi.Modules.Workflow.WorkflowModule.Assembly);

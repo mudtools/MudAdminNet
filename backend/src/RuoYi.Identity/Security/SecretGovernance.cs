@@ -2,9 +2,9 @@ using System.Text;
 
 using Microsoft.Extensions.Configuration;
 
-using RuoYi.Infrastructure.Configuration;
+using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Security;
+namespace RuoYi.Identity.Security;
 
 /// <summary>
 /// 密钥治理启动守卫（docs §7.3）：非 Development/Local 环境若仍使用仓库里的示例密钥/口令，直接拒绝启动，

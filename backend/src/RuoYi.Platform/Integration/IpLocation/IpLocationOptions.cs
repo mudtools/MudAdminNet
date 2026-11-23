@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Integration.IpLocation;
+namespace RuoYi.Platform.Integration.IpLocation;
 
 /// <summary>
 /// IP 地理解析配置（对应源 RegionUtils 的 xdb 地址库与缓存策略）。

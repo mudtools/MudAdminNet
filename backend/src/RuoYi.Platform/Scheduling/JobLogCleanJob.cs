@@ -9,7 +9,7 @@ using RuoYi.Domain.System;
 
 using SchedulingOptions = RuoYi.SharedKernel.Options.SchedulingOptions;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
 /// 调度日志清理任务（observability-remediation-plan J1）：删除超过保留期的 sys_job_log。
@@ -20,8 +20,9 @@ namespace RuoYi.Infrastructure.Scheduling;
 public sealed partial class JobLogCleanJob(
     ILogger<JobLogCleanJob> logger,
     IJobRetryPolicy retryPolicy,
+    IJobLogWriter jobLogWriter,
     IFreeSql fsql,
-    IOptions<SchedulingOptions> options) : RuoYiJob(logger, retryPolicy, fsql)
+    IOptions<SchedulingOptions> options) : RuoYiJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {

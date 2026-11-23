@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Application.System.Ports;
 
-namespace RuoYi.Infrastructure.Storage;
+namespace RuoYi.Platform.Storage;
 
 /// <summary>
 /// 本地磁盘存储实现（默认 provider）：key 直接映射为 {RootPath}/{key}，

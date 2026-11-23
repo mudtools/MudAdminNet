@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Events;
-using RuoYi.Infrastructure.Integration.Workflow;
+using RuoYi.Platform.Integration.Workflow;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.UnitTests;

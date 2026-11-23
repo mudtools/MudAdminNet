@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Events;
-using RuoYi.Infrastructure.Persistence.Inbox;
+using RuoYi.Persistence.FreeSql.Persistence.Inbox;
 
-namespace RuoYi.Infrastructure.Notifications;
+namespace RuoYi.Platform.Notifications;
 
 /// <summary>
 /// 工作流事件占位消费者（warm-flow 尚未迁移，docs §5.6 最后实施）。

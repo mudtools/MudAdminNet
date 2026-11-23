@@ -3,7 +3,7 @@ using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 站内消息仓储实现（对应源 SysMessageMapper；sys_message 无 del_flag，物理插入）。

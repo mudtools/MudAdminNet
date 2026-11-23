@@ -4,10 +4,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using RuoYi.Infrastructure.Install;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Api.Contracts.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 
-namespace RuoYi.Infrastructure.Persistence.Outbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
 /// 发件箱中继（aggregate-event-registry-plan Outbox 章）：
@@ -27,7 +27,7 @@ public sealed partial class DomainEventOutboxRelay(
         if (!settings.RelayEnabled)
         {
             // 中继关闭时无轮询者刷新积压指标，显式归零避免监控看到陈旧值
-            AggregateEventMetrics.OnOutboxPending(0);
+            RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxPending(0);
             Log.LogInformation1(logger);
             return;
         }
@@ -100,14 +100,13 @@ public sealed partial class DomainEventOutboxRelay(
             return false;
         }
 
-        var store = services.GetService<InstallStateStore>();
-        if (store is null)
+        var reader = services.GetService<IInstallStateReader>();
+        if (reader is null)
         {
             return true;
         }
 
-        var state = await store.ReadAsync(cancellationToken);
-        return state?.Status == InstallStatuses.Installed;
+        return await reader.IsInstalledAsync(cancellationToken);
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

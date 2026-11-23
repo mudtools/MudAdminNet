@@ -17,7 +17,7 @@ using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 短信验证码登录策略（对应源 SmsAuthStrategy，grantType=sms）：

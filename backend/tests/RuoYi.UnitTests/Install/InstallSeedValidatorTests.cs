@@ -1,3 +1,4 @@
+using RuoYi.Infrastructure.Abstractions.Install;
 using RuoYi.Infrastructure.Install;
 
 namespace RuoYi.UnitTests.Install;

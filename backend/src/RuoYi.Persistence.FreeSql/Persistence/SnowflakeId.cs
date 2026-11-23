@@ -1,6 +1,6 @@
 using IdGen;
 
-namespace RuoYi.Infrastructure.Persistence;
+namespace RuoYi.Persistence.FreeSql.Persistence;
 
 /// <summary>
 /// 雪花 ID 生成（IdGen 封装；对应 MP 雪花 ASSIGN_ID）。

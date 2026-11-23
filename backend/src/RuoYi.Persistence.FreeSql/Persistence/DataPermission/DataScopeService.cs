@@ -7,7 +7,7 @@ using RuoYi.Api.Contracts.Security;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Persistence.DataPermission;
+namespace RuoYi.Persistence.FreeSql.Persistence.DataPermission;
 
 /// <summary>
 /// 数据权限服务实现（对应源 @sdss）：

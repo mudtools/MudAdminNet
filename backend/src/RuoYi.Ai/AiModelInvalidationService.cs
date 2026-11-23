@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// 模型清单广播订阅（docs/ai-config-remediation-plan.md §8.1 / N3）：

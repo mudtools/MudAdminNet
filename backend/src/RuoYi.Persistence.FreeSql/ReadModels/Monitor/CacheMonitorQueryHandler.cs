@@ -2,7 +2,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Application.Monitor;
 
-namespace RuoYi.Infrastructure.ReadModels.Monitor;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
 /// 缓存监控 Handler（对应源 CacheController.getInfo）：

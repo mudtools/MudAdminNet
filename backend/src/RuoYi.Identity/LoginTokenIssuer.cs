@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 登录令牌签发辅助（各登录策略共用：签发 access/refresh → 写 Redis 会话与 refresh 记录 → 组装 LoginVo）。

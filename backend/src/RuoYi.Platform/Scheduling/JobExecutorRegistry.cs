@@ -3,10 +3,10 @@ using System.Reflection;
 
 using Quartz;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
-/// 执行器注册表：扫描程序集内所有带 <see cref="RuoYi.Infrastructure.Scheduling.JobExecutorAttribute"/> 的 IJob 类型。
+/// 执行器注册表：扫描程序集内所有带 <see cref="RuoYi.SharedKernel.Attributes.JobExecutorAttribute"/> 的 IJob 类型。
 /// 启动期构建，运行期只读（对应 docs §7.3 FrozenDictionary 场景，此处以并发字典承载）。
 /// 端口定义于 Api.Contracts（JobExecutorRegistryPort），本类为基础设施实现。
 /// </summary>

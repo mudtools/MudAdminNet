@@ -1,4 +1,6 @@
-namespace RuoYi.Domain.Shared;
+using RuoYi.SharedKernel.Utils;
+
+namespace RuoYi.SharedKernel.Domain;
 
 public static class DataScopeTypeExtensions
 {

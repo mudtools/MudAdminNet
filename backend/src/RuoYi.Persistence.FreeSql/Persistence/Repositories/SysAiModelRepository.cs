@@ -2,10 +2,10 @@ using FreeSql;
 
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// AI 模型仓储实现（sys_ai_model；逻辑删除由 del_flag 全局过滤器承载）。

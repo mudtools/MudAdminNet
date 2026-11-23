@@ -1,10 +1,8 @@
 using RuoYi.Api.Contracts.Scheduling;
-using FreeSql;
 
 using Microsoft.Extensions.Logging;
 using Quartz;
-using RuoYi.Infrastructure.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 
 namespace RuoYi.Modules.Demo.Jobs;
 
@@ -19,8 +17,8 @@ namespace RuoYi.Modules.Demo.Jobs;
 public sealed partial class TestBroadcastJob(
     ILogger<TestBroadcastJob> logger,
     IJobRetryPolicy retryPolicy,
-    IFreeSql fsql,
-    IBroadcastRouter broadcastRouter) : RuoYiJob(logger, retryPolicy, fsql)
+    IJobLogWriter jobLogWriter,
+    IBroadcastRouter broadcastRouter) : RuoYiJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {

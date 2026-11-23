@@ -3,7 +3,7 @@ using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 菜单读侧实现：写用例的存在性/冲突判定 + 角色菜单勾选集合。

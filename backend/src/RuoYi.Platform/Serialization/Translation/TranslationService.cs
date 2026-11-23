@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Translation;
 
-namespace RuoYi.Infrastructure.Serialization.Translation;
+namespace RuoYi.Platform.Serialization.Translation;
 
 /// <summary>
 /// 翻译服务：把请求按类型键派发给已注册的 <see cref="ITranslationProvider"/>

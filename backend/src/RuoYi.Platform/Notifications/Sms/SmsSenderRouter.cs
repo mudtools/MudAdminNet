@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Notifications.Sms;
+namespace RuoYi.Platform.Notifications.Sms;
 
 /// <summary>
 /// 短信聚合层（对应源 SmsFactory / SmsBlend 多配置选择）：

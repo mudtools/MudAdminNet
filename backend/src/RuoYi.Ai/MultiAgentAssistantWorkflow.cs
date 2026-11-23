@@ -3,7 +3,7 @@ using Microsoft.Agents.AI.Workflows;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// 多智能体助手（MAF Workflows，docs §5.8）：

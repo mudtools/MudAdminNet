@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 
 using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Infrastructure.Configuration;

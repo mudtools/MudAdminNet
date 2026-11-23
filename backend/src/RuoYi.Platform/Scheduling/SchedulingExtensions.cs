@@ -6,11 +6,12 @@ using Microsoft.Extensions.Options;
 using Quartz;
 
 using RuoYi.Api.Contracts.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.Platform.Health;
+using RuoYi.Platform.Scheduling.Semantics;
 
 using SchedulingOptions = RuoYi.SharedKernel.Options.SchedulingOptions;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
 /// 调度装配入口（宿主 Program.cs 调用；docs §5.7）：
@@ -83,7 +84,7 @@ public static class SchedulingExtensions
             services.AddSingleton<IBroadcastRouter>(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
             services.AddHostedService(sp => sp.GetRequiredService<RabbitMqBroadcastRouter>());
             // 就绪检查与 Router 注册同处（M4）：复用既有连接，不另建探测连接
-            services.AddHealthChecks().AddCheck<RuoYi.Infrastructure.Health.RabbitMqHealthCheck>("rabbitmq", tags: ["ready"]);
+            services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: ["ready"]);
         }
         else
         {

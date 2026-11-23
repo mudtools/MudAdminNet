@@ -2,7 +2,7 @@ using RuoYi.Application.Tool;
 using RuoYi.Application.Tool.Ports;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.ReadModels.Tool;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Tool;
 
 /// <summary>
 /// 生成预览 Handler（对应源 preview）：加载聚合 → 渲染全部模板。

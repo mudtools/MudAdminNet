@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Integration.IpLocation;
+namespace RuoYi.Platform.Integration.IpLocation;
 
 /// <summary>
 /// ip2region 查询接缝（对应源 Ip2Region.search）：隔离第三方库，便于单测注入假实现。

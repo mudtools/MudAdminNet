@@ -6,7 +6,7 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 消息盒子 Handler（对应源 queryMessageBox + selectMessageList）：

@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Storage;
+namespace RuoYi.Platform.Storage;
 
 /// <summary>
 /// 存储提供程序解析（对应源 OssFactory.instance(configKey)）：

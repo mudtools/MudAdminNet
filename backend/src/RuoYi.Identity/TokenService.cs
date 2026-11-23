@@ -10,7 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 令牌服务（对应 sa-token + JWT 会话层 §5.1）：

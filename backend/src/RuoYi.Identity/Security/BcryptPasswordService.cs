@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Security;
 
-namespace RuoYi.Infrastructure.Security;
+namespace RuoYi.Identity.Security;
 
 /// <summary>
 /// BCrypt 密码服务（jBCrypt 同源，$2a$ 兼容 hutool 存量哈希）。

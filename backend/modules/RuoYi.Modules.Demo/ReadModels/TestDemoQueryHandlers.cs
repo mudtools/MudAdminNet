@@ -6,8 +6,8 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Modules.Demo.Application;
 using RuoYi.Modules.Demo.Domain;
-using RuoYi.Infrastructure.Persistence.DataPermission;
-using RuoYi.Infrastructure.ReadModels;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
+using RuoYi.Infrastructure.Abstractions.ReadModels;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.Modules.Demo.ReadModels;

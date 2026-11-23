@@ -6,7 +6,7 @@ using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 // 读侧（方案 B）：查询实现位于基础设施层；路由/树构建等纯逻辑复用 Application.SysMenuPresentation。
 

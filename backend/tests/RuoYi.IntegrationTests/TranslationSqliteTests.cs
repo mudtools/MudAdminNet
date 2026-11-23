@@ -11,7 +11,7 @@ using RuoYi.Api.Contracts.Translation;
 using RuoYi.Api.Serialization.Translation;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Constants;
 

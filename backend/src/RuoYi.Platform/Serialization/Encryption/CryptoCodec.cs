@@ -1,6 +1,6 @@
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption;
+namespace RuoYi.Platform.Serialization.Encryption;
 
 /// <summary>
 /// 密文编码/解码（对应源 HexUtil/Base64 + SecureUtil.decode）。

@@ -11,8 +11,8 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Identity;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Identity;
+using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Options;
 

@@ -5,7 +5,7 @@ using RuoYi.Application.Ai.Ports;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// AI 模型运行时注册表（docs/ai-config-remediation-plan.md §8.1）：

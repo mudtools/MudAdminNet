@@ -3,7 +3,7 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Utils;
 
-namespace RuoYi.Infrastructure.ReadModels;
+namespace RuoYi.Infrastructure.Abstractions.ReadModels;
 
 /// <summary>
 /// 排序字段白名单映射：把前端传入的列名映射为实体属性名。

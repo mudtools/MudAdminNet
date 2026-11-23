@@ -1,6 +1,6 @@
 using RuoYi.SharedKernel.Excel;
 
-namespace RuoYi.Infrastructure.Excel;
+namespace RuoYi.Documents.Excel;
 
 /// <summary>
 /// 单元格值转换（对应源 ExcelDictConvert / readConverterExp 语义）：

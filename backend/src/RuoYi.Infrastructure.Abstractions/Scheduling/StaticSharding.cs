@@ -1,5 +1,5 @@
 using RuoYi.Api.Contracts.Scheduling;
-namespace RuoYi.Infrastructure.Scheduling.Semantics;
+namespace RuoYi.Infrastructure.Abstractions.Scheduling;
 
 /// <summary>
 /// 静态分片计算器（对应源端 testStaticShardingJob：按实例数把 [fromId,toId] 均匀切分）。

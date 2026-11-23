@@ -4,14 +4,13 @@ using FreeSql.Aop;
 
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Messaging;
-using RuoYi.Infrastructure.Messaging;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.Persistence.Outbox;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Utils;
 
-namespace RuoYi.Infrastructure.Persistence;
+namespace RuoYi.Persistence.FreeSql.Persistence;
 
 /// <summary>
 /// FreeSql 基础设施装配（docs §5.2 + transaction-refactor-plan §3.2，适配 FreeSql 3.5.311）：
@@ -78,7 +77,6 @@ public static class FreeSqlConfigurator
 
         // 跨进程集成事件传输（WP-E 方案 C：自研发件箱/收件箱不变，只补"出进程"这一维）：
         // 默认空实现即零行为变化；接入真实 RabbitMQ/HTTP 投递时先于本方法注册，或不注册后 services.Replace(...)。
-        services.TryAddSingleton<IIntegrationEventTransport, NullIntegrationEventTransport>();
 
         // 消费者收件箱（Inbox）：幂等通知发布器依赖（与消费副作用同事务登记）
         services.AddScoped<Inbox.EventInbox>();
@@ -113,7 +111,7 @@ public static class FreeSqlConfigurator
             .Build();
 
         // 1) 显式实体映射（核心 + 模块贡献者），配置后立即自检并预热元数据（不连库）
-        fsql.ConfigureEntityMappings(moduleAssemblies ?? []);
+        fsql.ConfigureEntityMappings(typeof(RuoYi.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, moduleAssemblies ?? []);
 
         // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
         fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");

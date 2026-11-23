@@ -1,14 +1,16 @@
-using RuoYi.Infrastructure.Persistence.Inbox;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 
-namespace RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Persistence.FreeSql.Persistence.Inbox;
+
+namespace RuoYi.Persistence.FreeSql.Persistence.EntityMappings;
 
 /// <summary>
 /// 消费者收件箱映射（Inbox）：复合主键 (message_id, handler_name)，
 /// processed_at 仅展示与清理用；表结构由本映射经 CodeFirst 自动同步创建。
 /// </summary>
-public static partial class EntityMappings
+public sealed class InboxEntityMappings : EntityMappingsContributor
 {
-    private static void ConfigureInbox(IFreeSql fsql)
+    public override void Configure(IFreeSql fsql)
     {
         Map<EventInboxEntry>(fsql, "sys_event_inbox", [], a =>
         {

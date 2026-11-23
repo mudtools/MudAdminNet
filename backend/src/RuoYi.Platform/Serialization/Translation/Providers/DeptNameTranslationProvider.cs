@@ -7,7 +7,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
+namespace RuoYi.Platform.Serialization.Translation.Providers;
 
 /// <summary>部门ID → 部门名称（对应源 DeptNameTranslationImpl，TransConstant.DEPT_ID_TO_NAME）</summary>
 public sealed class DeptNameTranslationProvider(

@@ -2,7 +2,7 @@ using System.Net.Http;
 
 using RuoYi.Api.Contracts.Auth;
 
-namespace RuoYi.Infrastructure.Social.OAuth2;
+namespace RuoYi.Identity.Social.OAuth2;
 
 /// <summary>
 /// 内置平台 OAuth2 目录（对应源 JustAuth AuthRequest 工厂"标准授权码"子集的声明式收敛）。

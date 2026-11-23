@@ -1,6 +1,6 @@
-using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Diagnostics;
 
-namespace RuoYi.Infrastructure.Persistence.UnitOfWork;
+namespace RuoYi.SharedKernel.Domain;
 
 /// <summary>
 /// 聚合事件环境注册表（aggregate-event-registry-plan §3）：
@@ -19,7 +19,7 @@ public sealed class AggregateEventRegistry
     public static AggregateEventRegistry? Current => Ambient.Value;
 
     /// <summary>安装环境值并返回外层值（只允许事务适配器调用）</summary>
-    internal static AggregateEventRegistry? Install(AggregateEventRegistry registry)
+    public static AggregateEventRegistry? Install(AggregateEventRegistry registry)
     {
         var previous = Ambient.Value;
         Ambient.Value = registry;
@@ -27,10 +27,10 @@ public sealed class AggregateEventRegistry
     }
 
     /// <summary>恢复外层环境值（只允许事务适配器调用）</summary>
-    internal static void Restore(AggregateEventRegistry? previous) => Ambient.Value = previous;
+    public static void Restore(AggregateEventRegistry? previous) => Ambient.Value = previous;
 
     /// <summary>登记聚合（同一实例去重）；仅供适配器与 AggregateEvents 门面调用</summary>
-    internal void Track(IAggregateRoot aggregate)
+    public void Track(IAggregateRoot aggregate)
     {
         lock (_gate)
         {
@@ -43,7 +43,7 @@ public sealed class AggregateEventRegistry
     }
 
     /// <summary>取走全部登记聚合的领域事件并清空登记表（根提交后调用）</summary>
-    internal IReadOnlyList<IDomainEvent> TakeDomainEvents()
+    public IReadOnlyList<IDomainEvent> TakeDomainEvents()
     {
         lock (_gate)
         {
@@ -58,7 +58,7 @@ public sealed class AggregateEventRegistry
     }
 
     /// <summary>丢弃全部登记事件（回滚/析构兜底调用）</summary>
-    internal void Discard()
+    public void Discard()
     {
         lock (_gate)
         {

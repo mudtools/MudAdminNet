@@ -5,10 +5,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using RuoYi.Infrastructure.Install;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
 /// AdoJobStore 表结构自愈（启动期，先于 Quartz 调度器启动）：
@@ -39,7 +38,7 @@ public sealed partial class QuartzSchemaInitializer(
             return;
         }
 
-        var provider = InstallService.NormalizeQuartzProvider(adoProvider);
+        var provider = QuartzScripts.NormalizeProvider(adoProvider);
         if (provider == "mysql"
             && !connectionString.Replace(" ", string.Empty).Contains("AllowUserVariables", StringComparison.OrdinalIgnoreCase))
         {
@@ -57,7 +56,7 @@ public sealed partial class QuartzSchemaInitializer(
             return;
         }
 
-        var statements = InstallService.SplitQuartzScript(InstallService.LoadQuartzScript(provider), provider);
+        var statements = QuartzScripts.Split(QuartzScripts.Load(provider), provider);
         Exception? lastError = null;
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {

@@ -1,6 +1,6 @@
-using RuoYi.Infrastructure.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
-namespace RuoYi.Infrastructure.Persistence.Inbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Inbox;
 
 /// <summary>
 /// 收件箱服务：判断/登记"当前发件箱消息 + 当前 Handler"是否已处理。

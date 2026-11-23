@@ -43,9 +43,9 @@
   <!-- 消息队列 / Outbox -->
   <ItemGroup>
     <PackageVersion Include="RabbitMQ.Client" Version="7.2.2" />
-    <PackageVersion Include="DotNetCore.CAP" Version="10.0.2" />
-    <PackageVersion Include="DotNetCore.CAP.RabbitMQ" Version="10.0.2" />
-    <PackageVersion Include="DotNetCore.CAP.MySql" Version="10.0.2" />
+    
+    
+    
   </ItemGroup>
 
   <!-- 计划任务（Quartz.NET） -->
@@ -60,7 +60,7 @@
     <PackageVersion Include="AWSSDK.S3" Version="4.1.0.1" />
     <PackageVersion Include="NPOI" Version="2.8.1" />
     <PackageVersion Include="MiniExcel" Version="1.47.1" />
-    <PackageVersion Include="Microsoft.IO.RecyclableMemoryStream" Version="4.0.1" />
+    
   </ItemGroup>
 
   <!-- 认证 / 加密 / 国密 -->
@@ -98,6 +98,10 @@
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
+    <PackageVersion Include="MySqlConnector" Version="2.6.0" />
     <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
   </ItemGroup>
@@ -128,7 +132,7 @@
   <!-- 集成：MQTT / ES / IP 定位 -->
   <ItemGroup>
     <PackageVersion Include="MQTTnet" Version="5.2.0.1603" />
-    <PackageVersion Include="Elastic.Clients.Elasticsearch" Version="9.5.3" />
+    
     <PackageVersion Include="IP2Region.Net" Version="3.0.2" />
   </ItemGroup>
 

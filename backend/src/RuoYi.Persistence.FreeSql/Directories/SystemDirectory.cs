@@ -3,7 +3,7 @@ using System.Globalization;
 using RuoYi.Api.Contracts.Directory;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Directories;
+namespace RuoYi.Persistence.FreeSql.Directories;
 
 /// <summary>
 /// 系统目录只读实现（对应源 system-api 的 UserService/DeptService/RoleService/PostService 读侧）：

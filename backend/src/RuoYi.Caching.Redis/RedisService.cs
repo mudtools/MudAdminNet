@@ -7,7 +7,7 @@ using RuoYi.Api.Contracts.Caching;
 
 using StackExchange.Redis;
 
-namespace RuoYi.Infrastructure.Caching;
+namespace RuoYi.Caching.Redis;
 
 /// <summary>
 /// 缓存/锁/原子脚本端口的 Redis 实现（对应源 RedisUtils/Redisson）。

@@ -5,9 +5,9 @@ using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 角色仓储实现（对应源 SysRoleMapper；数据权限列 create_dept + create_by）。

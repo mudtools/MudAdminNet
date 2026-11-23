@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Excel;
+namespace RuoYi.Documents.Excel;
 
 /// <summary>
 /// .NET 日期格式串 → Excel 单元格格式串的受支持子集映射。

@@ -4,7 +4,7 @@ using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 菜单仓储实现（对应源 SysMenuMapper）：sys_menu 无 del_flag（物理删除）。

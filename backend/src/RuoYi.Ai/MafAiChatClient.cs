@@ -13,7 +13,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Application.Ai.Ports;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// 基于 Microsoft Agent Framework 的聊天实现（docs §5.8 / ai-config-remediation-plan §8 + P3）：

@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Persistence.Inbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Inbox;
 
 /// <summary>
 /// 消费者收件箱（Inbox）：记录"某条发件箱消息已被某个 Handler 处理"，

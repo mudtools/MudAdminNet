@@ -1,10 +1,10 @@
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Integration.IpLocation;
-using RuoYi.Infrastructure.Persistence.Inbox;
+using RuoYi.Platform.Integration.IpLocation;
+using RuoYi.Persistence.FreeSql.Persistence.Inbox;
 using RuoYi.SharedKernel.Log;
 
-namespace RuoYi.Infrastructure.Notifications;
+namespace RuoYi.Platform.Notifications;
 
 /// <summary>
 /// 登录日志事件消费者（对应源登录成功/失败写入 sys_login_info）。

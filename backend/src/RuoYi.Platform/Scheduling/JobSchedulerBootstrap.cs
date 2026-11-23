@@ -11,7 +11,7 @@ using RuoYi.Api.Contracts.Scheduling;
 
 using SchedulingOptions = RuoYi.SharedKernel.Options.SchedulingOptions;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
 /// 调度器启动引导（IHostedService）：启动时把配置的 <c>Scheduling:Jobs</c> 注册为 Quartz JobDetail + Trigger，

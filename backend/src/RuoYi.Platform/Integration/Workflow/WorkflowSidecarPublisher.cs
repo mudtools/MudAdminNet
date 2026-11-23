@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Events;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Integration.Workflow;
+namespace RuoYi.Platform.Integration.Workflow;
 
 /// <summary>
 /// 跨栈回调出站适配器（docs §5.6/R16）：.NET 流程状态变化 → HTTP POST 给 Java 侧车。

@@ -2,7 +2,7 @@ using System.Text.Json;
 
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.Persistence.Outbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
 /// 领域事件序列化：以运行时具体类型写入 JSON，并把类型名一并落库；

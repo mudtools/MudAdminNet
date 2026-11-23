@@ -1,14 +1,16 @@
-using RuoYi.Infrastructure.Persistence.Outbox;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 
-namespace RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
+
+namespace RuoYi.Persistence.FreeSql.Persistence.EntityMappings;
 
 /// <summary>
 /// 领域事件发件箱映射（Outbox）：表/列/索引由本映射经 CodeFirst 自动同步创建。
 /// 主键为应用侧雪花 ID；状态/重试计数为整型，便于条件更新与索引过滤。
 /// </summary>
-public static partial class EntityMappings
+public sealed class OutboxEntityMappings : EntityMappingsContributor
 {
-    private static void ConfigureOutbox(IFreeSql fsql)
+    public override void Configure(IFreeSql fsql)
     {
         Map<DomainEventOutboxEntry>(fsql, "domain_event_outbox", [], a =>
         {

@@ -10,7 +10,7 @@ using OpenAI;
 using RuoYi.Application.Ai.Ports;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// MAF 的底层模型客户端提供者（Microsoft.Extensions.AI <see cref="IChatClient"/>）：

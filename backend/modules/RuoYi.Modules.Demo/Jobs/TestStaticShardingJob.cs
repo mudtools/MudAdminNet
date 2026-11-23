@@ -1,12 +1,11 @@
-using FreeSql;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Quartz;
 
-using RuoYi.Infrastructure.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.Api.Contracts.Scheduling;
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 
 using SchedulingOptions = RuoYi.SharedKernel.Options.SchedulingOptions;
 
@@ -21,9 +20,9 @@ namespace RuoYi.Modules.Demo.Jobs;
 public sealed partial class TestStaticShardingJob(
     ILogger<TestStaticShardingJob> logger,
     IJobRetryPolicy retryPolicy,
-    IFreeSql fsql,
+    IJobLogWriter jobLogWriter,
     IInstanceRegistry instanceRegistry,
-    IOptions<SchedulingOptions> options) : RuoYiJob(logger, retryPolicy, fsql)
+    IOptions<SchedulingOptions> options) : RuoYiJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {

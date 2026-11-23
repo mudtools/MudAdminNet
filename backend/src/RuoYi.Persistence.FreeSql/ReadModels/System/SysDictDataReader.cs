@@ -3,7 +3,7 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 字典数据读侧实现（对应源 selectDictDataByType 的查询投影）：

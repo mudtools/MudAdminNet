@@ -2,7 +2,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using StackExchange.Redis;
 
-namespace RuoYi.Infrastructure.Health;
+namespace RuoYi.Caching.Redis;
 
 /// <summary>
 /// Redis 就绪检查（observability-remediation-plan M4）：PING 探活，3s 超时。

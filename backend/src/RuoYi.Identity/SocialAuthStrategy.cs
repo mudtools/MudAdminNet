@@ -14,7 +14,7 @@ using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 第三方授权登录策略（对应源 SocialAuthStrategy，grantType=social）：

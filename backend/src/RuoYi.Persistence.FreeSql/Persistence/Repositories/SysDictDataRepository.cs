@@ -1,7 +1,7 @@
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 字典数据仓储实现（对应源 SysDictDataMapper + 字典类型服务的子表联动）。

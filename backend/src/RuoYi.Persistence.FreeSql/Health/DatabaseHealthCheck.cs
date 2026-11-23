@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace RuoYi.Infrastructure.Health;
+namespace RuoYi.Persistence.FreeSql.Health;
 
 /// <summary>
 /// 数据库就绪检查（observability-remediation-plan M4）：SELECT 1 探活，3s 超时。

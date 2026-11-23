@@ -1,3 +1,4 @@
+using RuoYi.Persistence.FreeSql.Persistence;
 using System.Data.SQLite;
 
 using FreeSql;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Domain;

@@ -4,7 +4,7 @@ using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 字典类型仓储实现（对应源 SysDictTypeMapper）。

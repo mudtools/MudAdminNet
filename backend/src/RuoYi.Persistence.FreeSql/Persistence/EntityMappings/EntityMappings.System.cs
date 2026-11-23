@@ -1,6 +1,7 @@
+using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.EntityMappings;
+namespace RuoYi.Persistence.FreeSql.Persistence.EntityMappings;
 
 /// <summary>
 /// 系统模块（sys_*）实体映射。
@@ -8,9 +9,9 @@ namespace RuoYi.Infrastructure.Persistence.EntityMappings;
 /// 审计列 create_dept/create_by/create_time/update_by/update_time 与逻辑删除列 del_flag
 /// 在继承自 AuditableEntity/LogicalDeleteEntity 的实体上统一声明，位置排在业务列之后。
 /// </summary>
-public static partial class EntityMappings
+public sealed class SystemEntityMappings : EntityMappingsContributor
 {
-    private static void ConfigureSystem(IFreeSql fsql)
+    public override void Configure(IFreeSql fsql)
     {
         // ── 用户 ─────────────────────────────────────────────
         Map<SysUser>(fsql, "sys_user", ["IsSuperAdmin", "IsDisabled", "DomainEvents"], a =>

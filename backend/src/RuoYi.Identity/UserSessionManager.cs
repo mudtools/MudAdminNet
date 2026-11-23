@@ -7,7 +7,7 @@ using RuoYi.Api.Contracts.Push;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 用户会话管理实现（auth-hardening-plan §3.3）：

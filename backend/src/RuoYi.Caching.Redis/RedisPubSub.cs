@@ -4,7 +4,7 @@ using RuoYi.Api.Contracts.Caching;
 
 using StackExchange.Redis;
 
-namespace RuoYi.Infrastructure.Caching;
+namespace RuoYi.Caching.Redis;
 
 /// <summary>
 /// <see cref="IPubSubBus"/> 的 Redis 实现（对应源 RedisUtils.publish/subscribe）。

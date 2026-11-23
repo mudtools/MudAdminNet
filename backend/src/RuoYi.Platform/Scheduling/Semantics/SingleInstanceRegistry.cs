@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Scheduling;
 
-namespace RuoYi.Infrastructure.Scheduling.Semantics;
+namespace RuoYi.Platform.Scheduling.Semantics;
 
 /// <summary>
 /// 单实例注册表（开发/单机）：固定返回自身；生产替换为 Redis 心跳实现。

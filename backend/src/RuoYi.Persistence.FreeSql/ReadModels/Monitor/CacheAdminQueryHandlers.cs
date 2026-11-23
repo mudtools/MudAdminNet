@@ -4,7 +4,7 @@ using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Application.Monitor;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.ReadModels.Monitor;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 
 // 缓存运维读侧（对应源 CacheController 的 getNames/getKeys/getValue）：
 // 名称→键前缀的映射集中在 CacheCatalog，Handler 只做校验与投影；会话缓存整体仅超管可见。

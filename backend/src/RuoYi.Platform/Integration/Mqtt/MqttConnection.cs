@@ -9,7 +9,7 @@ using MQTTnet.Protocol;
 
 using RuoYi.Api.Contracts.Mqtt;
 
-namespace RuoYi.Infrastructure.Integration.Mqtt;
+namespace RuoYi.Platform.Integration.Mqtt;
 
 /// <summary>
 /// MQTT 客户端宿主服务（对应源 mica-mqtt 客户端 + @MqttClientSubscribe 订阅）：

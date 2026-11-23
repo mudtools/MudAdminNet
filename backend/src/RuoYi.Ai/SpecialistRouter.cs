@@ -1,6 +1,6 @@
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// 专家路由（docs §5.8）：确定性关键词分类，把请求分派到「运维专家」或「通用助手」。

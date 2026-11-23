@@ -6,7 +6,7 @@ using RuoYi.Application.System;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 客户端分页 Handler（对应源 queryPageList）：

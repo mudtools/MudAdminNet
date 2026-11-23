@@ -5,7 +5,7 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.System;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>AI 模型分页 Handler（docs/ai-config-remediation-plan.md §7.1；默认项优先、主键升序）。</summary>
 public sealed class GetSysAiModelPageQueryHandler(IFreeSql fsql)

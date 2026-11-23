@@ -1,6 +1,6 @@
 using System.Net.Http;
 
-namespace RuoYi.Infrastructure.Social.OAuth2;
+namespace RuoYi.Identity.Social.OAuth2;
 
 /// <summary>用户信息端点访问令牌的携带方式</summary>
 internal enum UserInfoAuthStyle

@@ -1,7 +1,7 @@
 using FreeSql;
 using FreeSql.DataAnnotations;
 
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 
 namespace RuoYi.UnitTests;
 

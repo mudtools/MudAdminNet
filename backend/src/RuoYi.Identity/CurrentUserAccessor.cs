@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Context;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 当前用户访问端口的实现：读取契约层的环境值（<see cref="CurrentUserAmbient"/>）。

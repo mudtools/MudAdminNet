@@ -1,7 +1,7 @@
 # 基础设施解耦与适配器拆分方案（infrastructure-decomposition-plan）
 
-- 版本：v1.2（2026-11-23，文档能力归并版；在 v1.1 的 **1 抽象 + 6 实现** 基础上，把 `Excel.Npoi` 重定位为 `RuoYi.Documents`，承载 Excel/Word/PDF 等全部文档能力）
-- 状态：**未落地**（目标架构与执行步骤已确定，代码按 §10 实施）
+- 版本：v1.3（2026-11-23 评审版；在 v1.2 文档能力归并基础上，补齐跨适配器环路的消解、包矩阵勘误与四维评审结论）
+- 状态：**未落地**（目标架构与执行步骤已确定，代码按 §10 实施；模块当前仍整包引用 `RuoYi.Infrastructure`）
 - 适用范围：`backend/src/RuoYi.Infrastructure`、`backend/src/RuoYi.Api`、`backend/workers/RuoYi.JobWorker`、`backend/modules/*`、`backend/tests/*`
 - 上位约定：`backend/AGENTS.md`（分层 / CQRS / 门禁硬约束）；冲突时以本文对"程序集边界"的细则为准
 - 关联文档：`module-refactor-plan.md`（**废止**其 §2.2 "模块允许引用 Infrastructure"）、`layering-refactor-plan.md` §11（拆分就绪）、`aggregate-event-registry-plan.md`（`AggregateEvents` 上移）、`excel-import-export-remediation-plan.md`（Excel 替换边界）
@@ -131,6 +131,20 @@ v1.0 的"4 薄程序集 + 13 适配器"按**依赖闭包**拆，虽然边界纯�
 4. **`Identity` 不并入 `Platform`**：认证/会话是高审计面，独立项目便于审查 diff 与权限边界。
 5. **`Ai` 不并入 `Platform`**：依赖树最大、使用率最低，独立才能"删一个 ProjectReference 即裁剪"。
 
+### 3.5 跨适配器环路的消解（评审补充）
+
+按 §4.2 切线后会出现 5 条反向边，必须先用端口/上移消解，否则组合根与适配器成环：
+
+| 反向边（现值） | 成因 | 消解 |
+|---|---|---|
+| `Persistence → Infrastructure` | `DomainEventOutboxRelay` 直接读组合根的 `InstallStateStore` | `Contracts/Persistence/IInstallStateReader`（`Task<bool> IsInstalledAsync(ct)`）；组合根实现并转发给 `InstallStateStore`，中继按可选端口降级 |
+| `Persistence → Platform` | `FreeSqlConfigurator` 注册 `NullIntegrationEventTransport` | 空传输注册移入 `AddRuoYiPlatform`；持久化只依赖 Contracts 端口 |
+| `Persistence → Ai` | `ReadModels/Ai` 的用量看板复用 Ai 内的 `AiUsageWindows` | 将 `ReadModels/Ai` 整体归入 `RuoYi.Ai`（与模型注册表同程序集，内聚）；持久化不再出现 Ai 类型 |
+| `Identity → Platform` | `LoginUserBuilder` 注入 `IIpLocationService` | 端口上移 `Contracts/Integration/IIpLocationService`，实现留 `Platform`；Identity/Platform 均只依赖端口 |
+| `Identity → Infrastructure` | `SecretGovernance` 使用 `HostEnvironmentNames` | 纯常量与判定函数上移 `SharedKernel.Constants`；组合根与适配器共用 |
+
+组合根对适配器只保留单向引用；`InstallService.Quartz` 依赖 `Platform.QuartzSchemaInitializer` 属组合根 → 适配器的合法方向。
+
 ---
 
 ## 4. 目标架构
@@ -168,7 +182,7 @@ v1.0 的"4 薄程序集 + 13 适配器"按**依赖闭包**拆，虽然边界纯�
 | `RuoYi.Api.Contracts` | `src/` | 新增 `IJobLogWriter` 端口；其余不变 | 不变（零基础设施包） |
 | `RuoYi.Domain` | `src/` | 系统域聚合 | 不变 |
 | `RuoYi.Application` | `src/` | 系统用例 + 管道 | 不变 |
-| `RuoYi.Infrastructure.Abstractions` | `src/`（新） | **模块 SPI 合集**：`IEntityMappingContributor`、`EntityMappings`（Map/Register/Validate/ConfiguredTypes）、`OrderByMapper`、`ApplyDataPermissionAsync`、`RuoYiJob`、JobDataMap 键常量、`IInstallSeedContributor` + 种子 record、`TranslationProviderBase`/`IdLookupTranslationProvider`/`TranslationCacheOptions` | SharedKernel、Api.Contracts；包仅 FreeSql 核心、Quartz、Logging.Abstractions |
+| `RuoYi.Infrastructure.Abstractions` | `src/`（新） | **模块 SPI 合集**：`IEntityMappingContributor`、`EntityMappings`（Map/Register/Validate/ConfiguredTypes）、`OrderByMapper`、`ApplyDataPermissionAsync`/`ApplyDeptDataPermissionAsync`、`RuoYiJob`、JobDataMap 键常量、`StaticSharding`、`IInstallSeedContributor` + 种子 record + `InstallSeedMetadata`/`InstallSeedIdRanges`、`TranslationProviderBase`/`IdLookupTranslationProvider`/`TranslationCacheOptions` | SharedKernel、Api.Contracts；包仅 FreeSql 核心、Quartz、Logging.Abstractions |
 | `RuoYi.Persistence.FreeSql` | `src/`（新） | FreeSqlConfigurator、UnitOfWork、Outbox/Inbox、Snowflake、ReadOnlyDatabase、系统仓储、系统实体映射、ReadModels、Directories、Dictionaries、DataScopeService、DatabaseHealthCheck | Abstractions、Domain、Application |
 | `RuoYi.Caching.Redis` | `src/`（新） | RedisService/Connection/PubSub/RateLimiter/CacheAdmin、HybridCache、DistributedLock、RedisHealthCheck | SharedKernel、Api.Contracts |
 | `RuoYi.Documents` | `src/`（新） | **文档能力统一入口**：`Excel/`（NPOI 导出/导入/命名/格式化）、`Word/` 与 `Pdf/`（预留，后续按引擎接入） | SharedKernel、Api.Contracts |
@@ -218,8 +232,11 @@ RuoYi.Documents/
 
 规则：
 
-1. **新增文档格式不新建程序集**：在 `RuoYi.Api.Contracts/Documents/` 增加端口（如 `IWordExporter`、`IPdfRenderer`、`IDocumentConverter`），在 `RuoYi.Documents/{Format}/` 增加 Provider，DI 仍在 `AddRuoYiDocuments` 内注册。
-2. **契约层同步扩展**：`Api.Contracts/Excel` 扩为 `Api.Contracts/Documents`，现有 `IExcelExporter`/`IExcelImporter`/`IExcelExportNaming` 保留原名迁入；下载载荷由 `ExcelFile` 泛化为 `DocumentFile(byte[] Content, string FileNameWithoutExtension, string ContentType)`，使 xlsx/docx/pdf 共用同一出口。外部 HTTP 行为不变。
+1. **新增文档格式不新建程序集**：在 `RuoYi.Api.Contracts/Excel/`（或届时新建的 `Documents/`）增加端口（如 `IWordExporter`、`IPdfRenderer`、`IDocumentConverter`），在 `RuoYi.Documents/{Format}/` 增加 Provider，DI 仍在 `AddRuoYiDocuments` 内注册。
+2. **契约层保持现状（评审修正）**：`Api.Contracts/Excel` 与 `ExcelFile`/`IExcelExporter`/`IExcelImporter`/`IExcelExportNaming`
+   本次**不改名、不泛化**。程序集叫 `RuoYi.Documents` 是能力边界命名；契约只在出现第二种文档格式时才扩展
+   （新增 `IWordExporter`/`IPdfRenderer` 与对应载荷，届时再统一考虑 `DocumentFile`）。当前只有 xlsx，
+   提前引入"内容类型 → 扩展名"映射属推测性抽象，且会把 12 个导出动作的稳定调用点全部搅动一遍。外部 HTTP 行为不变。
 3. **引擎隔离**：NPOI、OpenXml、PDF 引擎等第三方类型只允许出现在 `RuoYi.Documents` 内部，禁止泄漏到 Contracts、SharedKernel 或模块；替换 Excel 引擎只改 `Excel/` 子目录，替换 PDF 引擎只改 `Pdf/` 子目录。
 4. **何时才拆**：仅当某文档引擎引入原生依赖（需独立容器镜像）、许可证冲突、或需要独立部署/独立版本节奏时，才把该格式拆为 `RuoYi.Documents.{Format}`；否则一律留在同一程序集。
 5. **配置**：现有 `ExcelOptions`（行数/体积闸门）保留；Word/PDF 需要独立闸门时新增对应 Options，仍由 `AddRuoYiDocuments` 绑定。
@@ -258,14 +275,16 @@ public abstract partial class RuoYiJob(
 ```
 
 `SysJobLogWriter : IJobLogWriter` 留在 `RuoYi.Platform`（依赖 `IFreeSql` + `SysJobLog`），保留"落库失败只记错误、不影响任务结果"的语义。
+迁移面：Demo 的 12 个 Job 与 Workflow 的 `WorkflowEventTimerJob` 构造参数由 `IFreeSql` 改为 `IJobLogWriter`
+（不再为写调度日志而注入 ORM），模块 Job 自身需要 ORM 时仍可显式注入 `IFreeSql`。
 
 ### 5.3 `RuoYi.Infrastructure.Abstractions` 的合并内容
 
 命名空间统一为 `RuoYi.Infrastructure.Abstractions`（目录按 `Persistence/`、`Scheduling/`、`Install/`、`Translation/` 分区），内容：
 
 - **Persistence SPI**：`IEntityMappingContributor`、`EntityMappings`（`Map<T>`/`Register`/`Validate`/`ConfiguredTypes`/`IgnoredProperties`/`ConfigureEntityMappings`）、`OrderByMapper`、`DataPermissionExtensions`
-- **Scheduling SPI**：`RuoYiJob`、`ExecutorNameKey`/`JobParamsKey`/`WfContextKey`/`MaxRetryTimesKey`/`RetryIntervalKey`/`BroadcastDeliveredKey`、`ParseWfContext`/`UpdatePersistedWfContextAsync`
-- **Install SPI**：`IInstallSeedContributor`、`ModuleSeedData`、`SeedIdRange`、`SeedBundle`、各 `*Seed` record、`InstallSeedData.SeedVersion`/`InstallSeedIdRanges`
+- **Scheduling SPI**：`RuoYiJob`、`StaticSharding`、`ExecutorNameKey`/`JobParamsKey`/`WfContextKey`/`MaxRetryTimesKey`/`RetryIntervalKey`/`BroadcastDeliveredKey`、`ParseWfContext`/`UpdatePersistedWfContextAsync`
+- **Install SPI**：`IInstallSeedContributor`、`ModuleSeedData`、`SeedIdRange`、`SeedBundle`、各 `*Seed` record、`InstallSeedMetadata.SeedVersion`、`InstallSeedIdRanges`
 - **Translation SPI**：`TranslationProviderBase`、`IdLookupTranslationProvider`、`TranslationCacheOptions`
 
 **映射状态跨程序集的关键改造**：`EntityMappings` 现为 `static partial`，partial 不能跨程序集。拆分后 Abstractions 只保留"状态 + API"，`ConfigureSystem/ConfigureOutbox/ConfigureInbox` 改为 `RuoYi.Persistence.FreeSql` 内的 `IEntityMappingContributor` 实现；`ConfigureEntityMappings` 入参由"仅模块程序集"改为"核心映射程序集 + 模块程序集"（核心在前），由组合根传入，保持"配置完成即 Validate、漏配即启动失败"的语义不变。
@@ -301,20 +320,25 @@ public abstract partial class RuoYiJob(
 |---|---|---|
 | `Persistence/EntityMappings/IEntityMappingContributor.cs` | `Infrastructure.Abstractions` | SPI |
 | `Persistence/EntityMappings/EntityMappings.cs`（公共状态/Map/Validate） | `Infrastructure.Abstractions` | 系统映射改为贡献者实现（partial 不能跨程序集） |
-| `ReadModels/OrderByMapper.cs` | `Infrastructure.Abstractions` | 纯工具 |
 | `Persistence/DataPermission/DataPermissionExtensions.cs` | `Infrastructure.Abstractions` | 依赖上移后的 `DataScopeType` |
+| `ReadModels/OrderByMapper.cs` | `Infrastructure.Abstractions` | 纯工具 |
+| `Scheduling/Semantics/StaticSharding.cs` | `Infrastructure.Abstractions` | 模块静态分片 Job 使用的纯函数 |
 | `Scheduling/RuoYiJob.cs` | `Infrastructure.Abstractions` | 构造改 `IJobLogWriter` |
-| `Install/IInstallSeedContributor.cs` + 种子 record / ID 段 | `Infrastructure.Abstractions` | 声明与落库分离 |
+| `Install/IInstallSeedContributor.cs` + 种子 record / ID 段 | `Infrastructure.Abstractions` | 声明与落库分离；核心 `InstallSeedData` 继续持有种子清单 |
 | `Serialization/Translation/Providers/{TranslationProviderBase,IdLookupTranslationProvider}.cs`、`TranslationCacheOptions.cs` | `Infrastructure.Abstractions` | 模块继承用 |
+| `Configuration/HostEnvironmentNames.cs` | `SharedKernel.Constants` | 纯常量与判定，Identity 与组合根共用 |
 | `Persistence`（其余：FreeSqlConfigurator、UoW、Outbox、Inbox、Snowflake、ReadOnlyDatabase、Repositories、DataPermission 实现、系统映射） | `Persistence.FreeSql` | |
-| `ReadModels/*` | `Persistence.FreeSql` | 含 System/Monitor/Tool/Auth/Ai 读模型 |
+| `ReadModels/*`（除 `ReadModels/Ai`） | `Persistence.FreeSql` | System/Monitor/Tool/Auth 读模型 |
+| `ReadModels/Ai` | `Ai` | 与模型注册表同程序集；避免 Persistence 反向依赖 Ai |
 | `Directories`、`Dictionaries` | `Persistence.FreeSql` | |
 | `Caching`、`Health/RedisHealthCheck.cs` | `Caching.Redis` | |
 | `Identity`、`Security`、`Social` | `Identity` | |
 | `Excel` | `Documents/Excel` | NPOI 导出/导入/命名 |
 | `Word`（未来） | `Documents/Word` | 预留：Docx 渲染/模板/转换 |
 | `Pdf`（未来） | `Documents/Pdf` | 预留：PDF 渲染/合并/转换 |
-| `Ai`、`ReadModels/Ai` | `Ai` | |
+| `Ai`、`ReadModels/Ai` | `Ai` | 内聚的 AI 能力与读模型 |
+| `Integration/IpLocation/IIpLocationService.cs` | `Api.Contracts/Integration` | 端口；Identity 与 Platform 只依赖契约 |
+| `Integration/IpLocation`（其余） | `Platform` | 实现 |
 | `Scheduling`（其余：注册表、Bootstrap、监听器、心跳、AdoStore、`QuartzSchemaInitializer`、重试实现、Rabbit 广播） | `Platform` | 运行时平台；`db/quartz/*.sql` 的 `EmbeddedResource` 随 `QuartzSchemaInitializer` 一并迁入 |
 | `Scheduling/JobLogCleanJob.cs`、`JobAuditTriggerListener.cs` | `Platform` | 依赖 Domain 的 JobLog 聚合 |
 | `Messaging` | `Platform` | 空传输实现 |
@@ -338,29 +362,35 @@ public abstract partial class RuoYiJob(
 | 程序集 | 允许引用的 RuoYi 程序集 |
 |---|---|
 | `RuoYi.Infrastructure.Abstractions` | SharedKernel、Api.Contracts |
-| `RuoYi.Persistence.FreeSql` | Abstractions、Domain、Application |
+| `RuoYi.Persistence.FreeSql` | SharedKernel、Api.Contracts、Domain、Application、Abstractions |
 | `RuoYi.Caching.Redis` | SharedKernel、Api.Contracts |
 | `RuoYi.Documents` | SharedKernel、Api.Contracts |
-| `RuoYi.Identity` | SharedKernel、Api.Contracts、Domain |
-| `RuoYi.Ai` | SharedKernel、Api.Contracts、Domain、Persistence.FreeSql |
-| `RuoYi.Platform` | SharedKernel、Api.Contracts、Domain、Abstractions、Persistence.FreeSql |
-| `RuoYi.Infrastructure`（组合根） | 全部适配器 + Application |
+| `RuoYi.Identity` | SharedKernel、Api.Contracts、Domain、Application |
+| `RuoYi.Ai` | SharedKernel、Api.Contracts、Domain、Application、Persistence.FreeSql |
+| `RuoYi.Platform` | SharedKernel、Api.Contracts、Domain、Application、Abstractions、Persistence.FreeSql |
+| `RuoYi.Infrastructure`（组合根） | 全部适配器 + SharedKernel、Api.Contracts、Domain、Application、Abstractions |
 | `RuoYi.Modules.*` | 见 §4.3 白名单 |
 
-约束：除 `Persistence.FreeSql` 作为数据基座外，适配器之间不得互相引用（`Platform` 对 `Persistence.FreeSql` 的依赖是调度/通知落库的必要依赖，需在门禁中显式登记）。
+约束：除 `Persistence.FreeSql` 作为数据基座外，适配器之间不得互相引用（`Ai`/`Platform` 对 `Persistence.FreeSql` 的依赖是读模型、调度/通知落库的必要依赖，已在门禁 `InfrastructureBoundaryTests.AdapterReferences` 显式登记）。
 
 ### 7.2 第三方包唯一宿主
 
 | 包族 | 唯一允许的程序集 |
 |---|---|
-| FreeSql、FreeSql.* Provider | `Persistence.FreeSql`；`FreeSql` 核心另允许 `Infrastructure.Abstractions`（SPI 签名需要） |
-| StackExchange.Redis、DistributedLock.Redis、HybridCache | `Caching.Redis` |
+| FreeSql、FreeSql.* Provider | `Persistence.FreeSql`；`FreeSql` 核心另允许 `Infrastructure.Abstractions`（SPI 签名）、`Identity`/`Ai`/`Platform`（各自读模型与仓储）与组合根（事务/注册装配） |
+| StackExchange.Redis、DistributedLock.Redis | `Caching.Redis`；`StackExchange.Redis` 另允许组合根（安装向导探测 Redis 可用性） |
+| Microsoft.Extensions.Caching.Hybrid | `Caching.Redis`、`Persistence.FreeSql`（数据权限部门子树二级缓存）、`RuoYi.Api`（宿主缓存装配） |
 | NPOI、DocumentFormat.OpenXml、PDF 引擎（QuestPDF/PdfSharp 等） | `Documents`（仅此程序集；引擎类型不得外泄） |
-| JWT、BCrypt、IdGen | `Identity` |
-| MAF、Microsoft.Extensions.AI、OpenAI、MCP | `Ai` |
-| Quartz、Microsoft.Data.Sqlite、RabbitMQ.Client、MQTTnet、IP2Region.Net、AWSSDK.S3、BouncyCastle、Microsoft.Extensions.Http.Resilience | `Platform`；`Quartz` 另允许 `Infrastructure.Abstractions`（`IJob` 基类需要） |
-| OpenTelemetry、Serilog、Microsoft.Extensions.Configuration.Json | `Infrastructure`（组合根） |
+| JWT、BCrypt | `Identity` |
+| IdGen | `Persistence.FreeSql`（雪花主键） |
+| MAF、Microsoft.Extensions.AI、OpenAI、MCP | `Ai`；`Microsoft.Extensions.AI` 与 `ModelContextProtocol` 另允许 `RuoYi.Api`（宿主内 MCP 服务端） |
+| Quartz | `Platform`；另允许 `Infrastructure.Abstractions`（`IJob` 基类）与 `RuoYi.JobWorker`（宿主调度接线/序列化） |
+| Microsoft.Data.Sqlite、RabbitMQ.Client、MQTTnet、IP2Region.Net、AWSSDK.S3、BouncyCastle | `Platform`；`Microsoft.Data.Sqlite` 另允许组合根 |
+| Microsoft.Extensions.Http、Microsoft.Extensions.Http.Resilience | `Identity`（社交登录出站）、`Platform`（工作流回调/短信出站）、`Ai`（模型端点） |
+| OpenTelemetry、Serilog、Microsoft.Extensions.Configuration.Json | 组合根；`OpenTelemetry`/`Serilog` 另允许 `RuoYi.Api`、`RuoYi.JobWorker`、`RuoYi.Gateway`（宿主与网关自持管线） |
 | Microsoft.Extensions.Diagnostics.HealthChecks | `Persistence.FreeSql`、`Caching.Redis`、`Platform` |
+| Mediator.Abstractions | `SharedKernel`、`Api.Contracts`、`Application`、`Domain`、`Infrastructure.Abstractions`、`Persistence.FreeSql`（Inbox/Outbox）、`Identity`、`Ai`、`Platform`（通知消费者）、`Modules.*` |
+| Microsoft.Extensions.Logging.Abstractions、Options、DI.Abstractions | 全部项目（框架抽象，不作为厂商包门禁对象） |
 | Elastic.Clients.Elasticsearch、RecyclableMemoryStream、DotNetCore.CAP* | **删除** |
 
 ---
@@ -381,12 +411,18 @@ public abstract partial class RuoYiJob(
    - 规则：引用的程序集名不得命中适配器集合（`RuoYi.Persistence.FreeSql`、`RuoYi.Caching.Redis`、`RuoYi.Documents`、`RuoYi.Identity`、`RuoYi.Ai`、`RuoYi.Platform`）；`RuoYi.Infrastructure.Abstractions` 不受此限。
 4. **`死包与包族唯一宿主`**
    - 读取各 csproj 的 `PackageReference`，与 §7.2 对照；6 个死包出现在任何 csproj 即失败。
+5. **`模块命名空间回归`**
+   - 模块源码出现 `RuoYi.Infrastructure.`（含 `using`、别名、全名引用）即失败；只允许 `RuoYi.Infrastructure.Abstractions.`。
+6. **`门禁实现方式`**
+   - 程序集级：`Assembly.GetReferencedAssemblies()` 判 `RuoYi.*` 与适配器集合；
+   - 包级：由测试项目定位 `backend/` 根并解析 csproj（与 `SeedDataArchitectureTests` 同一取证方式），
+     按 §7.2 的"包前缀 → 允许程序集"字典断言；框架抽象包（Logging/Options/DI.Abstractions）跳过。
 
 ### 8.2 改造既有门禁
 
 | 现有门禁 | 改造 |
 |---|---|
-| `DependencyTests.应用层读侧实现必须在 Infrastructure.ReadModels` | 目标改为 `RuoYi.Persistence.FreeSql.ReadModels` |
+| `DependencyTests.应用层读侧实现必须在 Infrastructure.ReadModels` | 目标改为 `RuoYi.Persistence.FreeSql.ReadModels`；AI 读模型归 `RuoYi.Ai.ReadModels`（模型注册表内聚） |
 | `DependencyTests.所有领域实体必须显式配置映射` / `实体映射必须声明表名主键与列名` / `映射忽略属性必须有效` | `BuildMappedFreeSql()` 的 `ConfigureEntityMappings` 调用改为传入"核心映射程序集（Persistence.FreeSql）+ 模块程序集"；`EntityMappings` 类型 using 改为 `RuoYi.Infrastructure.Abstractions` |
 | `DependencyTests.持久化层不得依赖身份通知与序列化` | 该规则并入 §8.1-2 的适配器矩阵（项目级已保证） |
 | `DependencyTests.集成事件传输实现必须位于基础设施层` | 命名空间改为 `RuoYi.Platform.Messaging`，程序集改为 `RuoYi.Platform` |
@@ -440,15 +476,18 @@ public static IServiceCollection AddRuoYiInfrastructure(
 
 > 全程单分支、无过渡层；每步结束必须 `dotnet build` + `ArchTests` 通过后再进入下一步。
 
-| 步 | 内容 | 验证 |
-|---|---|---|
-| S1 | **骨架**：新建 1 个抽象程序集 + 6 个适配器 csproj，加入 `RuoYi.Net.slnx`；`Directory.Packages.props` 同步删除 6 个死包的版本条目 | `dotnet restore` + `build`（空项目） |
-| S2 | **上移公共原语**：`DataScopeType`/Extensions → SharedKernel；`AggregateEvents`/Registry/Metrics → SharedKernel；新增 `IJobLogWriter` 与 `JobLogEntry`；改造 `RuoYiJob` | `build` + `ArchTests`（层间门禁先行） |
-| S3 | **抽抽象程序集**：按 §6 搬 4 类 SPI 文件、namespace 统一为 `RuoYi.Infrastructure.Abstractions`；`EntityMappings` 拆"状态/API + 系统映射贡献者"；同步模块 `using` | `build` + `ArchTests` + `Modules.Demo.Tests` + `Modules.Workflow.Tests` |
-| S4 | **模块切换 + 白名单门禁**：Workflow/Demo 及模块测试移除 `RuoYi.Infrastructure`，改为 §4.3 白名单；新增 §8.1-1 门禁 | 全量测试；`dotnet list package --include-transitive` 记录包面收缩 |
-| S5 | **抽适配器**（先叶子后基础）：Documents → Caching.Redis → Ai → Identity → Persistence.FreeSql → Platform；每步拆 `AddRuoYiXxx` 并从组合根移除注册 | 每步 `build` + `ArchTests`；S5 结束全量测试 |
-| S6 | **组合根收口**：`InfrastructureExtensions` 只保留 §9 编排；`Install`/`Observability` 迁入组合根；4 个健康检查归位；空实现归位 | 全量测试 + `/health/ready` 手工冒烟 |
-| S7 | **门禁与文档**：落地 §8 全部新门禁；`config.manifest.json` 同步；更新 `backend/AGENTS.md`、`module-refactor-plan.md` 修订记录；其余历史计划文档追加修订指针 | 门禁全绿 + 文档逐项核对 |
+| 步 | 内容 | 验证 | 状态 |
+|---|---|---|---|
+| S1 | **骨架**：新建 1 个抽象程序集 + 6 个适配器 csproj，加入 `RuoYi.Net.slnx`；`Directory.Packages.props` 同步删除 6 个死包的版本条目 | `dotnet restore` + `build`（空项目） | 已完成（2026-11-23） |
+| S2 | **上移公共原语**：`DataScopeType`/Extensions → SharedKernel；`AggregateEvents`/Registry/Metrics → SharedKernel；`HostEnvironmentNames` → SharedKernel；新增 `IIpLocationService`/`IInstallStateReader`/`IJobLogWriter`/`JobLogEntry`；改造 `RuoYiJob` | `build` + `ArchTests`（层间门禁先行） | 已完成（2026-11-23） |
+| S3 | **抽抽象程序集**：按 §6 搬 4 类 SPI 文件、namespace 统一为 `RuoYi.Infrastructure.Abstractions`；`EntityMappings` 拆"状态/API + 系统映射贡献者"；同步模块 `using` | `build` + `ArchTests` + `Modules.Demo.Tests` + `Modules.Workflow.Tests` | 已完成（2026-11-23） |
+| S4 | **模块切换 + 白名单门禁**：Workflow/Demo 及模块测试移除 `RuoYi.Infrastructure`，改为 §4.3 白名单；新增 §8.1-1/5 门禁 | 全量测试；`dotnet list package --include-transitive` 记录包面收缩 | 已完成（2026-11-23） |
+| S5 | **抽适配器**（先叶子后基础）：Documents → Caching.Redis → Ai → Identity → Persistence.FreeSql → Platform；每步拆 `AddRuoYiXxx` 并从组合根移除注册 | 每步 `build` + `ArchTests`；S5 结束全量测试 | 已完成（2026-11-23） |
+| S6 | **组合根收口**：`InfrastructureExtensions` 只保留 §9 编排；`Install`/`Observability` 迁入组合根；4 个健康检查归位；空实现归位 | 全量测试 + `/health/ready` 手工冒烟 | 已完成（2026-11-23） |
+| S7 | **门禁与文档**：落地 §8 全部新门禁；`config.manifest.json` 同步；更新 `backend/AGENTS.md`、`module-refactor-plan.md` 修订记录；其余历史计划文档追加修订指针 | 门禁全绿 + 文档逐项核对 | 已完成（2026-11-23） |
+
+交付价值分两段：S1–S4 解决模块"整包引用 44 个包"的实证问题（模块包面收缩、编译隔离、包面门禁）；
+S5–S6 是宿主侧可替换性与组合根收口。两段都按"每步可构建、门禁全绿"推进，不做跨步半成品。
 
 ---
 
@@ -479,6 +518,8 @@ public static IServiceCollection AddRuoYiInfrastructure(
 5. `RuoYi.Infrastructure` 只包含组合根、配置校验、Install、Observability 与两个空实现；不承载 Redis/NPOI/AWS/MQTT/AI 等适配包。
 6. OpenAPI schema diff 与黄金报文零变更（纯结构重构，无行为变化）。
 7. 每个适配器都有独立 `AddRuoYiXxx`，替换实现只需替换该项目引用与一行装配调用。
+8. 模块可传递包面（`dotnet list package --include-transitive`）只保留 FreeSql 与 Quartz 及其传递依赖；
+   StackExchange.Redis / NPOI / AWSSDK / MQTTnet / MAF / OpenAI / MCP / RabbitMQ / OpenTelemetry 全部消失。
 
 ---
 
@@ -488,11 +529,11 @@ public static IServiceCollection AddRuoYiInfrastructure(
 |---|---|
 | `backend/src/RuoYi.Infrastructure` | 207 个文件迁出，仅留组合根/配置/Install/Observability/空实现；44 个包下放，删除 6 个死包 |
 | `backend/src/RuoYi.SharedKernel` | 新增 `DataScopeType`、`AggregateEvents`/Registry、`RuoYiMetrics` |
-| `backend/src/RuoYi.Api.Contracts` | 新增 `IJobLogWriter`/`JobLogEntry`；`Excel` 契约目录扩为 `Documents`（新增 `DocumentFile`，为 Word/PDF 预留端口） |
+| `backend/src/RuoYi.Api.Contracts` | 新增 `IJobLogWriter`/`JobLogEntry`、`IIpLocationService`、`IInstallStateReader`；`Excel` 契约保持原名（见 §4.5） |
 | `backend/modules/RuoYi.Modules.Demo` | 移除 Infrastructure 引用；映射/排序/数据权限/Job 基类改用 `Infrastructure.Abstractions` |
 | `backend/modules/RuoYi.Modules.Workflow` | 同上（6 处类型引用） |
 | `backend/src/RuoYi.Api` / `backend/workers/RuoYi.JobWorker` | 保持 `AddRuoYiInfrastructure` 与 `AddRuoYiScheduling` 调用；如直接使用某适配器类型则改用对应程序集 |
-| `backend/tests/RuoYi.ArchTests` | 新增 4 条门禁，改造 9 处既有断言 |
+| `backend/tests/RuoYi.ArchTests` | 新增 5 条门禁（`InfrastructureBoundaryTests`），改造 9 处既有断言 |
 | `backend/tests/RuoYi.Modules.*.Tests` | 直接引用所需适配器（Sqlite Provider 等） |
 | `backend/appsettings*.json` / `config.manifest.json` | 无配置键变化；manifest 的 consumer 名称更新 |
 | `docs/module-refactor-plan.md` | 废止 §2.2"模块允许引用 Infrastructure"，§D3/§D6/§5 引用面同步 |
@@ -507,7 +548,8 @@ public static IServiceCollection AddRuoYiInfrastructure(
    `RuoYi.Infrastructure.Abstractions`（含 Persistence SPI）+ `RuoYi.Persistence.FreeSql` 两级。
 3. **保持** `DependencyTests.持久化层不得依赖身份通知与序列化` 的意图，守护手段从"命名空间断言"升级为"程序集-包矩阵"。
 4. **不改** `aggregate-event-registry-plan.md` 的干涉语义（仓储零 `IUnitOfWork`、根提交后派发），只把 `AggregateEvents` 门面搬到 SharedKernel。
-5. **不改** Excel 的行为与线协议；实现收敛到 `RuoYi.Documents/Excel`，契约目录扩为 `Api.Contracts/Documents`（Excel 端口保留原名），后续 Word/PDF 在同一程序集内扩展。
+5. **不改** Excel 的行为与线协议；实现收敛到 `RuoYi.Documents/Excel`，契约目录保持 `Api.Contracts/Excel`；
+   Word/PDF 真正落地时再在同一契约目录新增端口，不为单格式提前造 `DocumentFile`。
 6. **其余历史计划文档**：`aggregate-event-registry-plan.md`、`dotnet10-migration-plan.md`、`module-seed-refactor-plan.md`、
    `transaction-refactor-plan.md`、`translation-remediation-plan.md` 中"模块已引用 Infrastructure"的表述属于历史快照；
    S7 统一追加修订指针（指向本文），不重写历史结论。
@@ -519,6 +561,22 @@ public static IServiceCollection AddRuoYiInfrastructure(
 1. **`RuoYi.Infrastructure` 是否保留名称**：保留可复用现有 ArchTests 锚点与文档引用；若后续希望更中性，可改名 `RuoYi.Composition`，本次不做。
 2. **安装种子契约是否彻底去 FreeSql**：`IInstallSeedContributor.SeedAsync(IFreeSql, ...)` 可改为 `ISeedDataWriter` 端口，让抽象程序集去掉 FreeSql 依赖；本次按"模块本就需要 FreeSql"保留现状。
 3. **Elasticsearch 能力**：当前包无消费点，已列为删除；若后续引入检索能力，应新建 `RuoYi.Search.Elasticsearch` 适配器，而不是回填到 Platform。
+
+## 16. 评审结论（2026-11-23）
+
+| 视角 | 结论 | 处置 |
+|---|---|---|
+| 产品 | 问题真实：模块为 6 个 SPI 类型拖入 44 个包；方案必要：不拆分则模块化只完成"程序集化"，没有"依赖隔离"；本次是纯结构重构，无用户可见行为变化 | S1–S4 优先交付模块包面收缩；S5–S6 为宿主可替换性收益 |
+| 架构 | 目标依赖图可闭环；5 条反向边已逐条消解（§3.5）；`Platform` 是显式取舍，保留拆分阈值；契约层不提前泛化 `DocumentFile` | §3.5/§4.5/§7.2 已修订 |
+| 资深 | 无隐藏重复实现；三处纠正：`IdGen` 随雪花主键归 `Persistence.FreeSql`（不是 Identity）、`HybridCache` 需同时允许 `Persistence.FreeSql`、`JobExecutorAttribute` 留在 SharedKernel | §7.2 已勘误 |
+| 质量 | 可落地：程序集引用门禁 + csproj 包矩阵 + 映射贡献者门禁 + ContractTests 黄金报文 + 离线集成 + `/health/ready` 冒烟；裁剪演练在拆分后重跑一次 | 验收见 §12；门禁见 §8 |
+
+### 修订记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| v1.3 | 2026-11-23 | 四维评审：新增 §3.5 五条反向边消解；修正 `ReadModels/Ai` 归属矛盾、`IdGen`/`HybridCache`/`Http.Resilience` 包宿主、`JobExecutorAttribute` 位置；撤回契约层 `DocumentFile` 提前泛化；新增 §16 评审结论与执行状态列。 |
+| v1.4 | 2026-11-23 | S1–S7 全部落地：1 抽象 + 6 适配器 + 组合根拆分完成，模块引用面收敛为 `RuoYi.Infrastructure.Abstractions`；§7.1/§7.2 按实际引用与包宿主（`Platform`→Application、FreeSql/Quartz/Serilog 多宿主）校正；新增 `InfrastructureBoundaryTests` 5 条门禁（矩阵、反向引用、包唯一宿主、死包、命名空间回归）；§10 状态全部置为完成。 |
 
 ---
 

@@ -1,3 +1,4 @@
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 using FreeSql;
 
 using Microsoft.Extensions.Logging;
@@ -8,10 +9,10 @@ using Quartz;
 
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Platform.Scheduling;
+using RuoYi.Platform.Scheduling.Semantics;
 
 namespace RuoYi.UnitTests;
 
@@ -32,7 +33,7 @@ public sealed class RuoYiJobTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure<SysJobLog>();
         SnowflakeId.Initialize();
         AuditAop.Register(_fsql, TimeProvider.System);
@@ -45,6 +46,15 @@ public sealed class RuoYiJobTests : IDisposable
         {
             File.Delete(_dbPath);
         }
+    }
+
+    private sealed class WriterLogger(ILogger inner) : ILogger<SysJobLogWriter>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
+        public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(logLevel);
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            => inner.Log(logLevel, eventId, state, exception, formatter);
     }
 
     private sealed class RecordingLogger : ILogger
@@ -63,8 +73,8 @@ public sealed class RuoYiJobTests : IDisposable
     private sealed class TestJob(
         ILogger logger,
         IJobRetryPolicy retryPolicy,
-        IFreeSql fsql,
-        Func<IJobExecutionContext, CancellationToken, Task<JobExecutionResult>> core) : RuoYiJob(logger, retryPolicy, fsql)
+        IJobLogWriter jobLogWriter,
+        Func<IJobExecutionContext, CancellationToken, Task<JobExecutionResult>> core) : RuoYiJob(logger, retryPolicy, jobLogWriter)
     {
         protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
             => core(context, ct);
@@ -81,7 +91,11 @@ public sealed class RuoYiJobTests : IDisposable
 
     private TestJob Job(Func<IJobExecutionContext, CancellationToken, Task<JobExecutionResult>> core,
         ILogger? logger = null, IFreeSql? fsql = null)
-        => new(logger ?? new RecordingLogger(), new ExponentialBackoffJobRetryPolicy(), fsql ?? _fsql, core);
+    {
+        var recording = logger ?? new RecordingLogger();
+        return new(recording, new ExponentialBackoffJobRetryPolicy(),
+            new SysJobLogWriter(fsql ?? _fsql, new WriterLogger(recording)), core);
+    }
 
     [Fact]
     public async Task 成功应记开始与完成日志()
@@ -146,7 +160,7 @@ public sealed class RuoYiJobTests : IDisposable
         policy.ExecuteAsync(Arg.Any<Func<CancellationToken, Task<JobExecutionResult>>>(),
                 Arg.Any<int>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
             .Returns(JobExecutionResult.Success());
-        var job = new TestJob(new RecordingLogger(), policy, _fsql,
+        var job = new TestJob(new RecordingLogger(), policy, new SysJobLogWriter(_fsql, Microsoft.Extensions.Logging.Abstractions.NullLogger<SysJobLogWriter>.Instance),
             (_, _) => Task.FromResult(JobExecutionResult.Success()));
 
         await job.Execute(Context(data));
@@ -244,7 +258,7 @@ public sealed class RuoYiJobTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={brokenPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        broken.ConfigureEntityMappings();
+        broken.ConfigureCoreEntityMappings();
         var logger = new RecordingLogger();
         var job = Job((_, _) => Task.FromResult(JobExecutionResult.Success("照常完成")), logger, broken);
 

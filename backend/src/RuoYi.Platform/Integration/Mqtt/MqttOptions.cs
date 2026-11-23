@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Integration.Mqtt;
+namespace RuoYi.Platform.Integration.Mqtt;
 
 /// <summary>
 /// MQTT 客户端配置（对应源 mica-mqtt 客户端配置 + @MqttClientSubscribe 订阅声明）：

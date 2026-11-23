@@ -1,4 +1,5 @@
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Platform.Scheduling;
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 
 namespace RuoYi.Modules.Demo.Tests;
 

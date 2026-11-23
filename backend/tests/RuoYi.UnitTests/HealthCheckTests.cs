@@ -1,3 +1,5 @@
+using RuoYi.Caching.Redis;
+using RuoYi.Platform.Health;
 using FreeSql;
 
 using Microsoft.Extensions.Configuration;
@@ -9,9 +11,9 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Health;
-using RuoYi.Infrastructure.Integration.Mqtt;
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Persistence.FreeSql.Health;
+using RuoYi.Platform.Integration.Mqtt;
+using RuoYi.Platform.Scheduling;
 using RuoYi.SharedKernel.Options;
 
 using StackExchange.Redis;

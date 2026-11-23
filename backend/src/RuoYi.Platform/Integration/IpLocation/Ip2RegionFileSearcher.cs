@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace RuoYi.Infrastructure.Integration.IpLocation;
+namespace RuoYi.Platform.Integration.IpLocation;
 
 /// <summary>
 /// 基于 ip2region xdb 离线库的查询实现（对应源 RegionUtils 的 BufferCache 策略）：

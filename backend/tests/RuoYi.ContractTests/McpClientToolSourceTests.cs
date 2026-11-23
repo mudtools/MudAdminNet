@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using RuoYi.Infrastructure.Ai;
+using RuoYi.Ai;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.ContractTests;

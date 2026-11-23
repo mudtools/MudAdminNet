@@ -2,7 +2,7 @@ using System.Text;
 
 using Microsoft.Extensions.Configuration;
 
-using RuoYi.Infrastructure.Security;
+using RuoYi.Identity.Security;
 
 namespace RuoYi.UnitTests;
 

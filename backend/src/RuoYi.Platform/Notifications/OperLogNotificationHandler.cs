@@ -1,10 +1,10 @@
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Integration.IpLocation;
-using RuoYi.Infrastructure.Persistence.Inbox;
+using RuoYi.Platform.Integration.IpLocation;
+using RuoYi.Persistence.FreeSql.Persistence.Inbox;
 using RuoYi.SharedKernel.Log;
 
-namespace RuoYi.Infrastructure.Notifications;
+namespace RuoYi.Platform.Notifications;
 
 /// <summary>
 /// 操作日志事件消费者（对应源 @Log → LogAspect 异步落库 sys_oper_log）。

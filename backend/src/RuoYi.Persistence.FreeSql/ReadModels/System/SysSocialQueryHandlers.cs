@@ -5,7 +5,7 @@ using RuoYi.Application.System;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>社会化绑定列表 Handler（对应源 queryListByUserId：仅当前登录用户）</summary>
 public sealed class GetSysSocialListQueryHandler(IFreeSql fsql, ICurrentUser currentUser)

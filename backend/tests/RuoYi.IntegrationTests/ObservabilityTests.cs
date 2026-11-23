@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
 
 using RuoYi.Infrastructure.Observability;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.IntegrationTests;
@@ -88,7 +88,7 @@ public sealed class ObservabilityTests
         {
             InstrumentPublished = (instrument, _) =>
             {
-                if (instrument.Meter.Name == AggregateEventMetrics.MeterName
+                if (instrument.Meter.Name == RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.MeterName
                     && instrument.Name == "ruoyi.aggregate_events.tracked")
                 {
                     tracked = instrument;
@@ -96,7 +96,7 @@ public sealed class ObservabilityTests
             }
         };
         listener.Start();
-        AggregateEventMetrics.OnTracked();
+        RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnTracked();
         Assert.NotNull(tracked);
 
         // MeterProvider 构建即完成 AddMeter 订阅；订阅后计数器测量被启用

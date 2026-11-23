@@ -2,7 +2,7 @@ using FreeSql;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>OSS 对象仓储实现（对应源 SysOssMapper；sys_oss 物理删除，主键由雪花 AOP 填充）</summary>
 public sealed class SysOssRepository(IFreeSql fsql) : ISysOssRepository

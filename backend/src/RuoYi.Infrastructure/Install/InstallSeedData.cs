@@ -1,17 +1,6 @@
-namespace RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Abstractions.Install;
 
-/// <summary>菜单种子行（安装向导初始化基础数据时使用）。</summary>
-public sealed record MenuSeed(
-    long Id,
-    long ParentId,
-    string Name,
-    int Order,
-    string Type,
-    string? Path,
-    string? Component,
-    string? Perms,
-    string? Icon,
-    bool Hidden = false);
+namespace RuoYi.Infrastructure.Install;
 
 /// <summary>部门种子。</summary>
 public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order);
@@ -25,15 +14,6 @@ public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string
 /// <summary>演示用户种子。</summary>
 public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
 
-/// <summary>字典类型种子。</summary>
-public sealed record DictTypeSeed(long Id, string Name, string Type);
-
-/// <summary>字典数据种子。</summary>
-public sealed record DictDataSeed(long Id, string Type, string Label, string Value, int Sort, string? ListClass = null, string? CssClass = null, bool Default = false);
-
-/// <summary>系统参数种子。</summary>
-public sealed record ConfigSeed(long Id, string Name, string Key, string Value, string Type = "Y", string? Remark = null);
-
 /// <summary>
 /// 安装向导核心种子定义（单一数据源）。
 /// 主键、层级与权限字符均对照源端 Java 项目 script/sql/ry_vue.sql、ry_workflow.sql；
@@ -42,7 +22,7 @@ public sealed record ConfigSeed(long Id, string Name, string Key, string Value, 
 internal static class InstallSeedData
 {
     /// <summary>数据版本（写入报告与 sys_config）。</summary>
-    public const string SeedVersion = "1.6.1";
+    public const string SeedVersion = InstallSeedMetadata.SeedVersion;
 
     /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
     public const string InstallTimeKey = "sys.install.time";

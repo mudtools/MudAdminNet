@@ -7,7 +7,7 @@ using Quartz;
 
 using RuoYi.Api.Contracts.Scheduling;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
 /// 广播任务投递服务（JobWorker 宿主使用；对应源端 SnailJob 服务端把广播任务分发给全部客户端）：

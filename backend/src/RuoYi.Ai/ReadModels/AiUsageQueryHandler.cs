@@ -5,10 +5,10 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Ai;
 using RuoYi.Application.Ai;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Ai;
+using RuoYi.Ai;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.ReadModels.Ai;
+namespace RuoYi.Ai.ReadModels;
 
 /// <summary>
 /// 用量总览读模型（docs/ai-config-remediation-plan.md §5.3 / P3）：

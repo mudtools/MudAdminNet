@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Configuration;
+namespace RuoYi.SharedKernel.Constants;
 
 /// <summary>
 /// 宿主环境名约定：<c>Local</c> 为本地调试环境，必须显式 opt-in

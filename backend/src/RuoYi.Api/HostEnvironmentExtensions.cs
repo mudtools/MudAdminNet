@@ -1,4 +1,4 @@
-using RuoYi.Infrastructure.Configuration;
+using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Api;
 

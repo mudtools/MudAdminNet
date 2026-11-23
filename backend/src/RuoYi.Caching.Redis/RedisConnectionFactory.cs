@@ -2,7 +2,7 @@ using RuoYi.SharedKernel.Options;
 
 using StackExchange.Redis;
 
-namespace RuoYi.Infrastructure.Caching;
+namespace RuoYi.Caching.Redis;
 
 /// <summary>
 /// Redis 连接参数构造的唯一入口（docs/config-audit-remediation-plan.md T-10）：

@@ -2,7 +2,7 @@ using RuoYi.Application.Tool;
 using RuoYi.Application.Tool.Ports;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.ReadModels.Tool;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Tool;
 
 /// <summary>
 /// 生成下载 Handler（对应源 download(tableId)）：按主键取聚合 → 渲染全部产物 → zip 打包。

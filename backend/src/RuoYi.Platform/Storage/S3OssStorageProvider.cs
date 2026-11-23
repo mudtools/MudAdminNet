@@ -6,7 +6,7 @@ using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Storage;
+namespace RuoYi.Platform.Storage;
 
 /// <summary>
 /// S3 兼容对象存储实现（对应源 OssClient 的 S3 分支：MinIO/阿里云/腾讯云/七牛均走 S3 协议）。

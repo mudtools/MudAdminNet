@@ -1,8 +1,8 @@
-namespace RuoYi.Domain.Shared;
+namespace RuoYi.SharedKernel.Domain;
 
 /// <summary>
 /// 数据权限类型枚举（与源端 DataScopeType 1:1：1全部 2自定义 3本部门 4本部门及以下 5仅本人 6部门及以下或本人）。
-/// 置于领域共享层：Application（查询表达式）与 Infrastructure（JD 实现）共用。
+/// 置于共享内核：Application（查询表达式）与 Infrastructure（JD 实现）共用。
 /// </summary>
 public enum DataScopeType
 {

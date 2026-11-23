@@ -1,7 +1,7 @@
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Notifications;
 
-namespace RuoYi.Infrastructure.Caching;
+namespace RuoYi.Caching.Redis;
 
 /// <summary>
 /// 限流实现（对应源 @RateLimiter）：Redis Lua 固定窗口。

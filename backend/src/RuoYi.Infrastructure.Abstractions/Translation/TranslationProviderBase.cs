@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Translation;
 
-namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
+namespace RuoYi.Infrastructure.Abstractions.Translation;
 
 /// <summary>
 /// 翻译实现基类（对应源 TranslationInterface.translationBatch 的兜底实现）。

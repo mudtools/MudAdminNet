@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Persistence.Inbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Inbox;
 
 /// <summary>
 /// 标记 Handler 跳过 Inbox 去重：适用于纯日志、只读或自带幂等键的外部 I/O 处理器。

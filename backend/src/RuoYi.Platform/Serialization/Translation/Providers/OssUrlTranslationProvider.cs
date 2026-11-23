@@ -7,7 +7,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
+namespace RuoYi.Platform.Serialization.Translation.Providers;
 
 /// <summary>OSS ID → 访问 URL（对应源 OssUrlTranslationImpl，TransConstant.OSS_ID_TO_URL）</summary>
 public sealed class OssUrlTranslationProvider(

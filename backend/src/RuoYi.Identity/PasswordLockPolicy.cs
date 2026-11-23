@@ -2,7 +2,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 密码错误计数与账号锁定策略（W6/B8，对齐源端 SysPasswordService）：

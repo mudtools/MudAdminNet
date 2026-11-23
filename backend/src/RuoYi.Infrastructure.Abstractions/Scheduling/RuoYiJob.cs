@@ -1,28 +1,25 @@
 using System.Text.Json;
 
-using FreeSql;
-
 using Microsoft.Extensions.Logging;
 
 using Quartz;
 
 using RuoYi.Api.Contracts.Scheduling;
-using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Log;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Infrastructure.Abstractions.Scheduling;
 
 /// <summary>
 /// 调度执行器抽象基类（对齐源端 SnailJob AbstractJobExecutor）：
 /// - 统一日志（开始/结束/耗时/结果）
 /// - 失败重试委托给 <see cref="IJobRetryPolicy"/>（指数退避，语义对齐源端 max_retry_times/retry_interval）
 /// - 结果统一为 <see cref="JobExecutionResult"/>（Success/Failure）
-/// - 执行终态（成功/失败/取消）落 sys_job_log，落库失败仅记错误、绝不影响任务结果
+/// - 执行终态（成功/失败/取消）经 <see cref="IJobLogWriter"/> 落库，落库失败仅记错误、绝不影响任务结果
 /// - DAG 上下文透传：JobDataMap["wfContext"] 承载 JSON 上下文（对应源 jobArgs.wfContext），
 ///   支持跨任务上下文读写（账单流任务 alipay→wechat→summary）
 /// 子类实现 <see cref="ExecuteCoreAsync"/> 即可；需要分布式语义（广播/分片/MapReduce）时注入对应组件。
 /// </summary>
-public abstract partial class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IFreeSql fsql) : IJob
+public abstract partial class RuoYiJob(ILogger logger, IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter) : IJob
 {
     protected ILogger Logger { get; } = logger;
 
@@ -103,26 +100,24 @@ public abstract partial class RuoYiJob(ILogger logger, IJobRetryPolicy retryPoli
         }
     }
 
-    /// <summary>执行终态落 sys_job_log（字符串按列宽截断）；落库失败仅记 Error，绝不影响任务结果与异常传播</summary>
+    /// <summary>执行终态交由日志端口落库；写入失败仅记 Error，绝不影响任务结果与异常传播</summary>
     private async Task WriteJobLogAsync(IJobExecutionContext context, JobKey key, string executorName,
         DateTimeOffset startedAt, string status, string? message, string? exceptionInfo)
     {
         try
         {
             var stoppedAt = DateTimeOffset.UtcNow;
-            await fsql.Insert(new SysJobLog
-            {
-                JobName = LogFieldTruncator.Truncate(key.Name, 64),
-                JobGroup = LogFieldTruncator.Truncate(key.Group, 64),
-                ExecutorName = LogFieldTruncator.Truncate(executorName, 128),
-                JobParams = LogFieldTruncator.Truncate(context.MergedJobDataMap.GetString(JobParamsKey), 2000),
-                Status = status,
-                JobMessage = LogFieldTruncator.Truncate(message, 500),
-                ExceptionInfo = LogFieldTruncator.Truncate(exceptionInfo, 2000),
-                StartTime = startedAt.UtcDateTime,
-                StopTime = stoppedAt.UtcDateTime,
-                CostTime = (long)(stoppedAt - startedAt).TotalMilliseconds
-            }).ExecuteAffrowsAsync();
+            await jobLogWriter.WriteAsync(new JobLogEntry(
+                key.Name,
+                key.Group,
+                executorName,
+                context.MergedJobDataMap.GetString(JobParamsKey),
+                status,
+                message,
+                exceptionInfo,
+                startedAt.UtcDateTime,
+                stoppedAt.UtcDateTime,
+                (long)(stoppedAt - startedAt).TotalMilliseconds));
         }
         catch (Exception ex)
         {

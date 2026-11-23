@@ -2,7 +2,7 @@ using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
 
-namespace RuoYi.Infrastructure.Persistence;
+namespace RuoYi.Persistence.FreeSql.Persistence;
 
 /// <summary>
 /// 只读数据库入口（读写分离，docs §3.3）：

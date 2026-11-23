@@ -7,7 +7,7 @@ using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Dictionaries;
+namespace RuoYi.Persistence.FreeSql.Dictionaries;
 
 /// <summary>
 /// 通用字典服务实现（对应源 SysDictTypeServiceImpl 的 DictService 方法族）。

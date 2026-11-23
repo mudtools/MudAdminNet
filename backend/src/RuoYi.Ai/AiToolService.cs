@@ -5,7 +5,7 @@ using System.Text.Json;
 using RuoYi.Api.Contracts.Ai;
 using RuoYi.Api.Contracts.Context;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// 内置工具实现（Agent 的 AIFunction 与 MCP 的 McpServerTool 共用）：

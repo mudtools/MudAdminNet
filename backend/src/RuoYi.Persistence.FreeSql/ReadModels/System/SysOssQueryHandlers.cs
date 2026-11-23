@@ -8,7 +8,7 @@ using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// OSS 文件分页 Handler（对应源 queryPageList：默认 oss_id 降序）。

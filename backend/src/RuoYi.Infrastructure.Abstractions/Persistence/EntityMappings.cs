@@ -2,7 +2,7 @@ using System.Reflection;
 
 using FreeSql.DataAnnotations;
 
-namespace RuoYi.Infrastructure.Persistence.EntityMappings;
+namespace RuoYi.Infrastructure.Abstractions.Persistence;
 
 /// <summary>
 /// FreeSql 实体映射（显式声明，替代原先"全局蛇形命名 + 首个 *Id 推导主键"的宽泛约定）。
@@ -64,7 +64,8 @@ public static partial class EntityMappings
     /// 注册全部实体映射并执行一致性校验：核心映射（System，含代码生成）先配置，
     /// 再扫描模块程序集中的 <see cref="IEntityMappingContributor"/> 逐一执行，最后统一自检。
     /// </summary>
-    public static IFreeSql ConfigureEntityMappings(this IFreeSql fsql, params Assembly[] moduleAssemblies)
+    public static IFreeSql ConfigureEntityMappings(this IFreeSql fsql, Assembly coreMappingAssembly,
+        params Assembly[] moduleAssemblies)
     {
         lock (Gate)
         {
@@ -72,11 +73,8 @@ public static partial class EntityMappings
             Tables.Clear();
             Ignored.Clear();
 
-            ConfigureSystem(fsql);
-            ConfigureOutbox(fsql);
-            ConfigureInbox(fsql);
-
             foreach (var contributor in moduleAssemblies
+                .Prepend(coreMappingAssembly)
                 .SelectMany(a => a.GetTypes())
                 .Where(t => t is { IsAbstract: false, IsInterface: false }
                     && typeof(IEntityMappingContributor).IsAssignableFrom(t)

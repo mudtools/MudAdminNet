@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using RuoYi.Infrastructure.Integration.IpLocation;
-using RuoYi.Infrastructure.Integration.Mqtt;
+using RuoYi.Platform.Integration.IpLocation;
+using RuoYi.Platform.Integration.Mqtt;
 
 namespace RuoYi.UnitTests;
 

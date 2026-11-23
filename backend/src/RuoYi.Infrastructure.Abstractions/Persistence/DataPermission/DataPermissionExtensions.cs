@@ -3,9 +3,9 @@ using System.Linq.Expressions;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Security;
-using RuoYi.Domain.Shared;
+using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.Persistence.DataPermission;
+namespace RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 
 /// <summary>
 /// 数据权限拦截（对应源 @DataPermission 拦截器 → ISelect 表达式树，docs §3.3）。

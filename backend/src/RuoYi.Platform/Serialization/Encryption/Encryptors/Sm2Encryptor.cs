@@ -9,7 +9,7 @@ using Org.BouncyCastle.Security;
 
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption.Encryptors;
+namespace RuoYi.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>
 /// SM2 加密器（对应源 Sm2Encryptor + EncryptUtils.encryptBySm2）：

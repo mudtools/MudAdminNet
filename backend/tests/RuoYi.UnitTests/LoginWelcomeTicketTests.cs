@@ -6,7 +6,7 @@ using NSubstitute;
 using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Models;
-using RuoYi.Infrastructure.Identity;
+using RuoYi.Identity;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Options;
 

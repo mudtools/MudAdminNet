@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Notifications;
 
-namespace RuoYi.Infrastructure.Notifications;
+namespace RuoYi.Platform.Notifications;
 
 /// <summary>
 /// SMTP 邮件实现（System.Net.Mail；对应源 MailBuilder）。

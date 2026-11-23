@@ -5,7 +5,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Application.Monitor;
-using RuoYi.Infrastructure.ReadModels.Monitor;
+using RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
 

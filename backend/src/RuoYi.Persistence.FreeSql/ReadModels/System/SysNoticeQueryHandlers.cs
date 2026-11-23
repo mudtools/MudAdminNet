@@ -5,7 +5,7 @@ using RuoYi.Application.System;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 公告分页 Handler（对应源 selectPageNoticeList）：

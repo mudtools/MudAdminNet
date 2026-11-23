@@ -2,7 +2,7 @@ using System.Reflection;
 
 using StackExchange.Redis;
 
-namespace RuoYi.Infrastructure.Caching;
+namespace RuoYi.Caching.Redis;
 
 /// <summary>
 /// Redis 懒连接代理工厂：用 <see cref="DispatchProxy"/> 动态代理 <see cref="IConnectionMultiplexer"/>，

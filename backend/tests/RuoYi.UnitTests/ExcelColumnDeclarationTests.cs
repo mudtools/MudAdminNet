@@ -47,7 +47,7 @@ public class ExcelColumnDeclarationTests
     [Fact]
     public void 未声明Order的列应排在最后()
     {
-        var names = RuoYi.Infrastructure.Excel.ExcelColumnMap.Of<MixedOrderRow>()
+        var names = RuoYi.Documents.Excel.ExcelColumnMap.Of<MixedOrderRow>()
             .Select(a => a.Attribute.Name)
             .ToArray();
 

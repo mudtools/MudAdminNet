@@ -1,10 +1,11 @@
+using RuoYi.Infrastructure.Abstractions.Translation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Translation;
-using RuoYi.Infrastructure.Serialization.Translation;
-using RuoYi.Infrastructure.Serialization.Translation.Providers;
+using RuoYi.Platform.Serialization.Translation;
+using RuoYi.Platform.Serialization.Translation.Providers;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.UnitTests;

@@ -5,7 +5,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Translation;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
+namespace RuoYi.Infrastructure.Abstractions.Translation;
 
 /// <summary>
 /// "ID → 文本"翻译实现基类：一次批量取数（消除逐行查询），

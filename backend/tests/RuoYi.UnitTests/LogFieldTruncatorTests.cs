@@ -1,13 +1,15 @@
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Api.Contracts.Integration;
 using FreeSql;
 
 using NSubstitute;
 
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Integration.IpLocation;
-using RuoYi.Infrastructure.Notifications;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.Persistence.Inbox;
+using RuoYi.Platform.Integration.IpLocation;
+using RuoYi.Platform.Notifications;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.Inbox;
 using RuoYi.SharedKernel.Log;
 
 namespace RuoYi.UnitTests;
@@ -59,7 +61,7 @@ public sealed class LogConsumerTruncationTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure<SysOperLog>();
         _fsql.CodeFirst.SyncStructure<SysLoginInfo>();
     }

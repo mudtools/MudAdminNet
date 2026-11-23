@@ -7,10 +7,10 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.Persistence.Inbox;
-using RuoYi.Infrastructure.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.Inbox;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.UnitTests;
@@ -33,7 +33,7 @@ public sealed class DomainEventOutboxTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
         _fsql.CodeFirst.SyncStructure<EventInboxEntry>();
     }

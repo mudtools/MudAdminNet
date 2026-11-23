@@ -4,7 +4,7 @@ using RuoYi.Api.Contracts.Caching;
 
 using StackExchange.Redis;
 
-namespace RuoYi.Infrastructure.Caching;
+namespace RuoYi.Caching.Redis;
 
 /// <summary>
 /// 缓存运维实现（对应源 CacheController / RedisUtils.keys 的监控面）：

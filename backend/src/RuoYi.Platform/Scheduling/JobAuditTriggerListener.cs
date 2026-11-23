@@ -7,7 +7,7 @@ using Quartz;
 
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
 /// 触发审计监听器（observability-remediation-plan J4）：misfire 发生时记 Warning 并落一条

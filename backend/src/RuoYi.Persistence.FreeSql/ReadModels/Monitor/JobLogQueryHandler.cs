@@ -4,10 +4,10 @@ using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.Monitor;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.ReadModels.Monitor;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
 /// 调度执行日志分页 Handler（默认 job_log_id 降序）。

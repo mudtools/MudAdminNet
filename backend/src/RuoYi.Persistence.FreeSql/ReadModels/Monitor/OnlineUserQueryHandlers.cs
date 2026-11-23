@@ -8,7 +8,7 @@ using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.ReadModels.Monitor;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 
 // 读侧（方案 B）：在线会话以 Redis 会话快照为唯一事实源（源端 online_tokens + StpUtil 索引的等价实现）。
 

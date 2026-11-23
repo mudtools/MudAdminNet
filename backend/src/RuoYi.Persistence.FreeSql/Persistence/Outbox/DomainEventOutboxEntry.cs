@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Persistence.Outbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
 /// 领域事件发件箱（aggregate-event-registry-plan Outbox 章）：

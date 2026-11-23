@@ -14,7 +14,7 @@ using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
 
-namespace RuoYi.Infrastructure.Identity;
+namespace RuoYi.Identity;
 
 /// <summary>
 /// 微信小程序认证策略（对应源 XcxAuthStrategy，grantType=xcx）：

@@ -1,8 +1,9 @@
+using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Application.Auth;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.ReadModels.Auth;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Auth;
 
 /// <summary>
 /// 第三方绑定跳转地址 Handler（读侧，对应源 GET /auth/binding/{source}，匿名入口）：

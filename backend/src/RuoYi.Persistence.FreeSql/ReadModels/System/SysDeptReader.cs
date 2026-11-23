@@ -3,7 +3,7 @@ using System.Globalization;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 部门读侧实现（只有计数类校验收口在这里）：

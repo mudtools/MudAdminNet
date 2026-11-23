@@ -2,7 +2,7 @@ using FreeSql;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 日志仓储实现（sys_oper_log / sys_login_info 的删除与清空）。

@@ -2,7 +2,7 @@ using System.Text;
 
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption.Encryptors;
+namespace RuoYi.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>Base64 编码器（对应源 Base64Encryptor：非加密，仅混淆；编码方式固定 Base64）</summary>
 public sealed class Base64Encryptor : IEncryptor

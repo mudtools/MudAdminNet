@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
+namespace RuoYi.Infrastructure.Abstractions.Translation;
 
 /// <summary>
 /// 逗号分隔 ID 串的解析与拼接（对应源 TranslationInterface.parseLongIds / joinMappedValues）：

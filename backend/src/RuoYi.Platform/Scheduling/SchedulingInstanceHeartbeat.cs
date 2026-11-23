@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
 /// 调度实例心跳（docs §5.7 静态分片）：启动即注册，之后按间隔续约，退出时注销。

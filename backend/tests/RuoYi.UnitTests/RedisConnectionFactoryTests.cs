@@ -1,4 +1,4 @@
-using RuoYi.Infrastructure.Caching;
+using RuoYi.Caching.Redis;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.UnitTests;

@@ -7,7 +7,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Translation.Providers;
+namespace RuoYi.Platform.Serialization.Translation.Providers;
 
 /// <summary>用户ID → 昵称（对应源 NicknameTranslationImpl，TransConstant.USER_ID_TO_NICKNAME）</summary>
 public sealed class NicknameTranslationProvider(

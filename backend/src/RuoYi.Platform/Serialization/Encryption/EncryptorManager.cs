@@ -3,10 +3,10 @@ using System.Reflection;
 
 using Microsoft.Extensions.Options;
 
-using RuoYi.Infrastructure.Serialization.Encryption.Encryptors;
+using RuoYi.Platform.Serialization.Encryption.Encryptors;
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption;
+namespace RuoYi.Platform.Serialization.Encryption;
 
 /// <summary>
 /// 加解密管理器（对应源 EncryptorManager + EncryptContextFactory）：

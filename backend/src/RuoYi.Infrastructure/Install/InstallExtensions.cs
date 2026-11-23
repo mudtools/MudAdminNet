@@ -51,6 +51,7 @@ public static class InstallExtensions
         // InstallStateStore 直接注入 InstallOptions（非 IOptions），需显式提供解析后的实例
         services.AddSingleton<InstallOptions>(sp => sp.GetRequiredService<IOptions<InstallOptions>>().Value);
         services.AddSingleton<InstallStateStore>();
+        services.AddSingleton<RuoYi.Api.Contracts.Persistence.IInstallStateReader>(sp => sp.GetRequiredService<InstallStateStore>());
         // 种子同步：安装向导、“同步模块数据”接口与启动自动补种共用
         services.AddSingleton<ModuleSeedSynchronizer>();
         services.AddScoped<IModuleSeedService, ModuleSeedService>();

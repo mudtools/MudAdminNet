@@ -1,10 +1,10 @@
-using FreeSql;
 
 using Microsoft.Extensions.Logging;
 
 using Quartz;
 
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Api.Contracts.Scheduling;
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 
 namespace RuoYi.Modules.Demo.Jobs;
 
@@ -17,8 +17,8 @@ namespace RuoYi.Modules.Demo.Jobs;
 public sealed partial class TestMapJobAnnotation(
     ILogger<TestMapJobAnnotation> logger,
     IJobRetryPolicy retryPolicy,
-    IFreeSql fsql,
-    IMapReduceExecutor mapReduceExecutor) : RuoYiJob(logger, retryPolicy, fsql)
+    IJobLogWriter jobLogWriter,
+    IMapReduceExecutor mapReduceExecutor) : RuoYiJob(logger, retryPolicy, jobLogWriter)
 {
     private const int PartitionSize = 50;
 

@@ -5,10 +5,10 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Infrastructure.Social.OAuth2;
+using RuoYi.Identity.Social.OAuth2;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Social;
+namespace RuoYi.Identity.Social;
 
 /// <summary>
 /// 第三方登录提供方（对应源 ruoyi-common-social SocialUtils，ISocialAuthProvider 默认实现）。

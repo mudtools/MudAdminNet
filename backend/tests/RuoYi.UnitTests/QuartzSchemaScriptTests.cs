@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 
 using RuoYi.Infrastructure.Install;
 
+using RuoYi.Platform.Scheduling;
+
 namespace RuoYi.UnitTests;
 
 /// <summary>
@@ -17,8 +19,8 @@ public sealed class QuartzSchemaScriptTests
     [InlineData("sqlite")]
     public void 嵌入脚本应存在且可切分为可执行语句(string provider)
     {
-        var script = InstallService.LoadQuartzScript(provider);
-        var statements = InstallService.SplitQuartzScript(script, provider);
+        var script = QuartzScripts.Load(provider);
+        var statements = QuartzScripts.Split(script, provider);
 
         Assert.NotEmpty(script);
         Assert.NotEmpty(statements);
@@ -28,7 +30,7 @@ public sealed class QuartzSchemaScriptTests
     [Fact]
     public void SqlServer批处理应移除GO与占位库名()
     {
-        var statements = InstallService.SplitQuartzScript(InstallService.LoadQuartzScript("sqlserver"), "sqlserver");
+        var statements = QuartzScripts.Split(QuartzScripts.Load("sqlserver"), "sqlserver");
 
         Assert.DoesNotContain(statements, statement => Regex.IsMatch(statement, @"(?im)^\s*GO\s*$"));
         Assert.DoesNotContain(statements, statement => Regex.IsMatch(statement, @"(?im)^\s*USE\s+\[enter_db_name_here\]"));
@@ -38,7 +40,7 @@ public sealed class QuartzSchemaScriptTests
     [Fact]
     public void Oracle的PLSQL清理块应保持整体执行()
     {
-        var statements = InstallService.SplitQuartzScript(InstallService.LoadQuartzScript("oracle"), "oracle");
+        var statements = QuartzScripts.Split(QuartzScripts.Load("oracle"), "oracle");
 
         Assert.Contains(statements, statement =>
             statement.Contains("DropQuartzTable", StringComparison.Ordinal)

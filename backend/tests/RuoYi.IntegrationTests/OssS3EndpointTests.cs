@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Storage;
+using RuoYi.Platform.Storage;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.IntegrationTests;

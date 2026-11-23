@@ -5,9 +5,9 @@ using NSubstitute;
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Application.Monitor;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.ReadModels.Monitor;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.UnitTests;
@@ -30,7 +30,7 @@ public sealed class JobOverviewQueryTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure<SysJobLog>();
         SnowflakeId.Initialize();
 

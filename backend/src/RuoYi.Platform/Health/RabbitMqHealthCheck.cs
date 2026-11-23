@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Platform.Scheduling;
 
-namespace RuoYi.Infrastructure.Health;
+namespace RuoYi.Platform.Health;
 
 /// <summary>
 /// RabbitMQ 就绪检查（observability-remediation-plan M4）：读取广播路由既有连接的 IsConnected，

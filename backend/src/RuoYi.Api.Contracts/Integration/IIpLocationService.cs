@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Integration.IpLocation;
+namespace RuoYi.Api.Contracts.Integration;
 
 /// <summary>
 /// IP 归属地解析端口（对应源 AddressUtils.getRealAddressByIP）：

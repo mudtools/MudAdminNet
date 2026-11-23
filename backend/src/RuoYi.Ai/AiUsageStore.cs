@@ -6,7 +6,7 @@ using RuoYi.Application.Ai.Ports;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// AI 用量存储（sys_ai_usage；docs/ai-config-remediation-plan.md §5.3 / P3）：

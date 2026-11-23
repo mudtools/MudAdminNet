@@ -5,8 +5,8 @@ using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Modules.Demo.Application.Ports;
 using RuoYi.Modules.Demo.Domain;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.SharedKernel.Domain;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 
 namespace RuoYi.Modules.Demo.Persistence;
 

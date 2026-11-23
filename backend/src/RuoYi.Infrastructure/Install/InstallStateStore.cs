@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using RuoYi.Api.Contracts.Persistence;
+
 namespace RuoYi.Infrastructure.Install;
 
 /// <summary>安装状态取值（与前端约定一致）。</summary>
@@ -125,7 +127,7 @@ public sealed class InstallState
 /// <summary>
 /// 安装状态文件存储：原子替换写入，避免安装过程中断电导致文件损坏。
 /// </summary>
-public sealed class InstallStateStore
+public sealed class InstallStateStore : IInstallStateReader
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -145,6 +147,10 @@ public sealed class InstallStateStore
 
     /// <summary>状态文件路径</summary>
     public string StateFile => _options.StateFile;
+
+    /// <summary>是否已完成安装（端口实现：供基础设施服务判断目标库就绪）。</summary>
+    public async Task<bool> IsInstalledAsync(CancellationToken ct = default)
+        => (await ReadAsync(ct))?.Status == InstallStatuses.Installed;
 
     /// <summary>读取状态；文件不存在时返回 null；文件损坏时备份后按未安装处理。</summary>
     public async Task<InstallState?> ReadAsync(CancellationToken cancellationToken = default)

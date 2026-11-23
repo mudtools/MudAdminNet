@@ -6,7 +6,7 @@ using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Application.Auth;
-using RuoYi.Infrastructure.Identity;
+using RuoYi.Identity;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 

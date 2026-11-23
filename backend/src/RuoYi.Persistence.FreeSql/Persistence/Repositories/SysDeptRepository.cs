@@ -2,9 +2,9 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 
-namespace RuoYi.Infrastructure.Persistence.Repositories;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 部门仓储实现（对应源 SysDeptMapper）。

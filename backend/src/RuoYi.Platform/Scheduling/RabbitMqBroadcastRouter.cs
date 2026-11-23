@@ -9,9 +9,9 @@ using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
 using RuoYi.Api.Contracts.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.Platform.Scheduling.Semantics;
 
-namespace RuoYi.Infrastructure.Scheduling;
+namespace RuoYi.Platform.Scheduling;
 
 /// <summary>
 /// RabbitMQ fanout 广播路由（生产实现，对应 docs §5.7）：替换 <see cref="InProcessBroadcastRouter"/>。

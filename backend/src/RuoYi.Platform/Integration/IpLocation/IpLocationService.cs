@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace RuoYi.Infrastructure.Integration.IpLocation;
+namespace RuoYi.Platform.Integration.IpLocation;
 
 /// <summary>
 /// IP 归属地解析（对应源 AddressUtils.getRealAddressByIP + RegionUtils.getRegion）：

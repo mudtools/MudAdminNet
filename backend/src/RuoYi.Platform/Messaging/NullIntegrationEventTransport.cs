@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Messaging;
 
-namespace RuoYi.Infrastructure.Messaging;
+namespace RuoYi.Platform.Messaging;
 
 /// <summary>
 /// 集成事件传输的空实现（默认注册）：不投递任何消息，领域事件仅进程内分发，零行为变化。

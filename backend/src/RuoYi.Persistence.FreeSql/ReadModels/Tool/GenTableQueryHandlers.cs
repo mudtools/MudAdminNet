@@ -5,7 +5,7 @@ using RuoYi.Application.Tool;
 using RuoYi.Domain.Tool;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.ReadModels.Tool;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Tool;
 
 /// <summary>
 /// 数据库表清单 Handler（对应源 GenTableServiceImpl.selectPageDbTableList）：

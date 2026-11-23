@@ -10,6 +10,7 @@ global using RuoYi.Api.Contracts.Auth;
 global using RuoYi.Api.Contracts.Dtos;
 global using RuoYi.Api.Contracts.Models;
 global using RuoYi.Api.Contracts.Scheduling;
+global using RuoYi.Infrastructure.Abstractions.Install;
 global using RuoYi.SharedKernel.Attributes;
 global using RuoYi.SharedKernel.Domain;
 global using RuoYi.SharedKernel.Exceptions;

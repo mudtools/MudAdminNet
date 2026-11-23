@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Serialization.Translation;
+namespace RuoYi.Infrastructure.Abstractions.Translation;
 
 /// <summary>
 /// 字段翻译缓存配置（配置节 <c>Translation:Cache</c>）。

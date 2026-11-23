@@ -8,7 +8,7 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Application.Ai.Ports;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Ai;
+namespace RuoYi.Ai;
 
 /// <summary>
 /// AI 运行时信息（docs/ai-config-remediation-plan.md §7.2）：

@@ -3,10 +3,10 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.System;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.ReadModels.System;
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>
 /// 操作日志分页 Handler（对应源 selectPageOperLogList；默认 oper_id 降序）。

@@ -1,4 +1,4 @@
-namespace RuoYi.Infrastructure.Persistence.Outbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
 /// 发件箱选项（配置节 Outbox）：控制中继轮询、批量、租约与重试退避。

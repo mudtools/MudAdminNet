@@ -3,8 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Security;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Identity.Security;
 using RuoYi.SharedKernel.Constants;
 
 // 冒烟播种工具：SQLite 建表（与 Api 同一套 FreeSql 映射）+ 最小登录/授权数据。

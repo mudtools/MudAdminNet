@@ -1,6 +1,6 @@
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption;
+namespace RuoYi.Platform.Serialization.Encryption;
 
 /// <summary>字段加密执行器（对应源 IEncryptor；算法实现见 Encryptors 目录）</summary>
 public interface IEncryptor

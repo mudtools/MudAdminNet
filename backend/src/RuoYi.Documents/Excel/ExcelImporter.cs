@@ -10,7 +10,7 @@ using RuoYi.SharedKernel.Excel;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Excel;
+namespace RuoYi.Documents.Excel;
 
 /// <summary>
 /// NPOI 导入实现（对应源 ExcelBuilder.read(stream, clazz).doRead()）：

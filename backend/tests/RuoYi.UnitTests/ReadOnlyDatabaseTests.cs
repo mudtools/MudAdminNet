@@ -2,7 +2,7 @@ using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
 
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 
 namespace RuoYi.UnitTests;
 

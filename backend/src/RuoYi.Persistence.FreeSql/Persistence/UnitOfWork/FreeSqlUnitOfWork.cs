@@ -1,11 +1,11 @@
 using Microsoft.Extensions.Logging;
 
-using RuoYi.Infrastructure.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
 using RuoYi.SharedKernel.Exceptions;
 
 using FreeSqlUow = FreeSql.IUnitOfWork;
 
-namespace RuoYi.Infrastructure.Persistence.UnitOfWork;
+namespace RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 
 /// <summary>
 /// 工作单元实现（transaction-refactor-plan §3.4 + aggregate-event-registry-plan §3）：

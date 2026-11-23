@@ -1,6 +1,6 @@
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption;
+namespace RuoYi.Platform.Serialization.Encryption;
 
 /// <summary>
 /// 加密上下文（对应源 EncryptContext）：字段注解与默认配置合并后的算法/编码/密钥快照。

@@ -3,7 +3,7 @@ using FreeSql.DataAnnotations;
 
 using Microsoft.Extensions.Time.Testing;
 
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.SharedKernel.Attributes;
 
 namespace RuoYi.UnitTests;

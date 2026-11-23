@@ -1,7 +1,4 @@
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
-using RuoYi.SharedKernel.Domain;
-
-namespace RuoYi.Infrastructure.Persistence;
+namespace RuoYi.SharedKernel.Domain;
 
 /// <summary>
 /// 聚合事件登记门面（aggregate-event-registry-plan §3.1）：

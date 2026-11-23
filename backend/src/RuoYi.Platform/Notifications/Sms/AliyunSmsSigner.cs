@@ -5,7 +5,7 @@ using System.Text.Json;
 
 using RuoYi.SharedKernel.Options;
 
-namespace RuoYi.Infrastructure.Notifications.Sms;
+namespace RuoYi.Platform.Notifications.Sms;
 
 /// <summary>
 /// 阿里云短信 OpenAPI（Dysmsapi 2017-05-25，RPC 风格）签名器。

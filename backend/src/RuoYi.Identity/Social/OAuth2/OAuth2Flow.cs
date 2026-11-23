@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 
-namespace RuoYi.Infrastructure.Social.OAuth2;
+namespace RuoYi.Identity.Social.OAuth2;
 
 /// <summary>
 /// 授权码（authorization_code）OAuth2 握手执行器：

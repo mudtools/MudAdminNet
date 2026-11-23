@@ -1,10 +1,10 @@
-using FreeSql;
 
 using Microsoft.Extensions.Logging;
 
 using Quartz;
 
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Api.Contracts.Scheduling;
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 
 namespace RuoYi.Modules.Demo.Jobs;
 
@@ -13,8 +13,8 @@ namespace RuoYi.Modules.Demo.Jobs;
 /// 源端未显式标注 @JobExecutor，SnailJob 按类名驼峰注册为 testClassJobExecutor；此处按该名对齐。
 /// </summary>
 [JobExecutor("testClassJobExecutor", Group = "ruoyi", Description = "正常任务-类继承示例（源 TestClassJobExecutor）")]
-public sealed partial class TestClassJobExecutor(ILogger<TestClassJobExecutor> logger, IJobRetryPolicy retryPolicy, IFreeSql fsql)
-    : RuoYiJob(logger, retryPolicy, fsql)
+public sealed partial class TestClassJobExecutor(ILogger<TestClassJobExecutor> logger, IJobRetryPolicy retryPolicy, IJobLogWriter jobLogWriter)
+    : RuoYiJob(logger, retryPolicy, jobLogWriter)
 {
     protected override Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {

@@ -4,10 +4,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Messaging;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
-namespace RuoYi.Infrastructure.Persistence.Outbox;
+namespace RuoYi.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
 /// 发件箱派发器（aggregate-event-registry-plan Outbox 章）：
@@ -72,7 +72,7 @@ public sealed partial class DomainEventOutboxDispatcher(
         var pending = await fsql.Select<DomainEventOutboxEntry>()
             .Where(a => a.Status == DomainEventOutboxEntry.Pending)
             .CountAsync(ct);
-        AggregateEventMetrics.OnOutboxPending(pending);
+        RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxPending(pending);
 
         var rows = await fsql.Select<DomainEventOutboxEntry>()
             .Where(a => a.Status == DomainEventOutboxEntry.Pending
@@ -250,7 +250,7 @@ public sealed partial class DomainEventOutboxDispatcher(
         }
         catch (Exception ex)
         {
-            AggregateEventMetrics.OnOutboxFailed();
+            RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxFailed();
             Log.LogError6(logger, ex, row.EventName, id);
             try
             {
@@ -293,7 +293,7 @@ public sealed partial class DomainEventOutboxDispatcher(
 
         if (affected == 1)
         {
-            AggregateEventMetrics.OnOutboxPublished();
+            RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxPublished();
             return;
         }
 
@@ -314,7 +314,7 @@ public sealed partial class DomainEventOutboxDispatcher(
 
         if (affected == 1)
         {
-            AggregateEventMetrics.OnOutboxDead();
+            RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxDead();
             return;
         }
         Log.LogWarning8(logger, row.EventName, row.Id);
@@ -349,7 +349,7 @@ public sealed partial class DomainEventOutboxDispatcher(
         }
         if (isDead)
         {
-            AggregateEventMetrics.OnOutboxDead();
+            RuoYi.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxDead();
         }
     }
 

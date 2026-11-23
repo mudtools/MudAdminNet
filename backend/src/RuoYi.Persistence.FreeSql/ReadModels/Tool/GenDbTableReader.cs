@@ -1,7 +1,7 @@
 using FreeSql;
 using RuoYi.Application.Tool.Ports;
 
-namespace RuoYi.Infrastructure.ReadModels.Tool;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Tool;
 
 /// <summary>
 /// 数据库表结构读取（FreeSql DbFirst）：跨 MySQL/SQLServer/PostgreSQL/Oracle 统一列元数据。

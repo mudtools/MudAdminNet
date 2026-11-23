@@ -3,7 +3,7 @@ using System.Text;
 
 using RuoYi.SharedKernel.Attributes;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption.Encryptors;
+namespace RuoYi.Platform.Serialization.Encryption.Encryptors;
 
 /// <summary>
 /// RSA 加密器（对应源 RsaEncryptor + EncryptUtils.encryptByRsa）：

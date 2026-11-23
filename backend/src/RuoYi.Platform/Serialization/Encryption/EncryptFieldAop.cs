@@ -1,6 +1,6 @@
 using FreeSql.Aop;
 
-namespace RuoYi.Infrastructure.Serialization.Encryption;
+namespace RuoYi.Platform.Serialization.Encryption;
 
 /// <summary>
 /// 加密字段 AOP（对应源 MybatisEncryptInterceptor / MybatisDecryptInterceptor；适配 FreeSql Aop）：

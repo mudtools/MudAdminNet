@@ -7,7 +7,7 @@ using NSubstitute;
 
 using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Infrastructure.Social;
+using RuoYi.Identity.Social;
 using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.UnitTests;

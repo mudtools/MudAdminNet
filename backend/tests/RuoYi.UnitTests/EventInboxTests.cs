@@ -8,11 +8,11 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.Persistence.Inbox;
-using RuoYi.Infrastructure.Persistence.Outbox;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.Inbox;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
 using IUnitOfWork = RuoYi.Api.Contracts.Persistence.IUnitOfWork;
@@ -40,7 +40,7 @@ public sealed class EventInboxTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure<EventInboxEntry>();
 
         var uowm = new UnitOfWorkManager(_fsql);

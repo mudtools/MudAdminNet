@@ -29,7 +29,14 @@ RuoYi.Net.slnx
 │   ├── RuoYi.Api.Contracts/    # 跨模块契约：DTO/端口/集成事件/分页/调度抽象（零基础设施包）
 │   ├── RuoYi.Domain/           # 系统域聚合（System/Tool/Shared）
 │   ├── RuoYi.Application/      # 系统模块用例：Command/Query + Handler + 管道 Behaviors
-│   ├── RuoYi.Infrastructure/   # 端口实现：FreeSql/Redis/Quartz/Identity/Excel/OSS/通知/读模型
+│   ├── RuoYi.Infrastructure.Abstractions/ # 模块唯一可引用抽象：映射 SPI/排序/数据权限/RuoYiJob/安装种子/翻译基类
+│   ├── RuoYi.Persistence.FreeSql/ # 适配器：FreeSql 配置/仓储/读模型/发件箱收件箱/安装状态
+│   ├── RuoYi.Caching.Redis/    # 适配器：Redis + HybridCache + ICacheStore
+│   ├── RuoYi.Documents/        # 适配器：文档统一入口（Excel/Word/PDF，NPOI 只在 Excel/ 子目录）
+│   ├── RuoYi.Identity/         # 适配器：JWT/BCrypt/社交登录/安全治理/登录用户构建
+│   ├── RuoYi.Ai/               # 适配器：Agent Framework / M.E.AI / MCP
+│   ├── RuoYi.Platform/         # 适配器：Quartz 调度/通知/MQTT/IP 定位/OSS/邮件短信/加密/翻译/推送/健康检查
+│   ├── RuoYi.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排各适配器
 │   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
 ├── modules/RuoYi.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
 ├── modules/RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）
@@ -39,7 +46,7 @@ RuoYi.Net.slnx
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
-**基础设施拆分（目标态，见 `../docs/infrastructure-decomposition-plan.md`）**：当前 `RuoYi.Infrastructure` 是 207 文件 / 44 包的单一适配层，模块整包引用会带入 Redis、NPOI、AWS、MQTT、AI、RabbitMQ 等无关技术栈。目标收敛为 **1 个模块可引用抽象程序集**（`RuoYi.Infrastructure.Abstractions`：映射/排序/数据权限、`RuoYiJob`、安装种子契约、翻译基类）+ **6 个宿主独占适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `RuoYi.Infrastructure`（吸收 Install 与 Observability）。其中 `RuoYi.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，当前 NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。落地前模块仍引用 `RuoYi.Infrastructure`；落地后模块**禁止**引用任何适配器与组合根，只允许上述抽象程序集。
+**基础设施拆分（已落地，见 `../docs/infrastructure-decomposition-plan.md`）**：原 207 文件 / 44 包的单一 `RuoYi.Infrastructure` 已拆为 **1 个抽象程序集** `RuoYi.Infrastructure.Abstractions`（映射/排序/数据权限、`RuoYiJob`、安装种子契约、翻译基类）+ **6 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `RuoYi.Infrastructure`（Install/Observability/Configuration/Context/Push 编排）。`RuoYi.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `RuoYi.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。
 
 两个宿主（`RuoYi.Api`、`RuoYi.JobWorker`）是组合根：注册 Mediator，调用 `AddRuoYiApplication / AddRuoYiInfrastructure / AddRuoYiScheduling`，并**直接引用**各扩展模块完成装配。
 
@@ -52,7 +59,11 @@ RuoYi.Net.slnx
             \                  /
           RuoYi.Application                ← 用例层（Command/Query/Handler/Behaviors）
                     |
-          RuoYi.Infrastructure             ← 适配层：实现 Contracts/Application 端口
+          RuoYi.Infrastructure.Abstractions  ← 模块可引用抽象（无适配器依赖）
+                    |
+   6 个适配器（Persistence.FreeSql/Caching.Redis/Documents/Identity/Ai/Platform）
+                    |
+          RuoYi.Infrastructure（组合根：Install/Observability/Context/Push）
                     |
    RuoYi.Api / JobWorker（宿主）  +  RuoYi.Modules.*（纵向切片，宿主直接引用）
 ```
@@ -63,8 +74,10 @@ RuoYi.Net.slnx
 | Api.Contracts    | 端口与 DTO 的契约层                                 | ORM/Redis/ASP.NET Core、RuoYi.Domain             |
 | Domain           | 系统聚合，持有业务不变量                            | 上层、Contracts、端口、ORM、`System.Data`        |
 | Application      | 用例（Command/Query/Handler/Validators）+ Behaviors | ORM、Redis、ASP.NET Core、Infrastructure         |
-| Infrastructure   | Contracts/Application 端口的适配实现                | MVC/Builder、RuoYi.Api                           |
-| RuoYi.Modules.\* | 完整纵向切片模块                                    | RuoYi.Domain/Application、宿主命名空间、其他模块 |
+| Infrastructure.Abstractions | 模块/适配器共用的抽象（映射 SPI、`RuoYiJob`、翻译基类、安装契约） | 任何具体适配器、组合根、厂商包       |
+| 适配器（6 个）   | Contracts/Application 端口的适配实现                | 其它适配器、组合根、MVC/Builder、`RuoYi.Api`     |
+| Infrastructure   | 组合根：编排适配器 + Install/Observability/Context/Push | MVC/Builder、`RuoYi.Api`                     |
+| RuoYi.Modules.\* | 完整纵向切片模块                                    | RuoYi.Domain/Application、宿主命名空间、其他模块、适配器 |
 
 要点：
 
@@ -79,7 +92,7 @@ RuoYi.Net.slnx
 
 - 写：`Application/{模块}/XxxCommands.cs` 定义 `sealed record` Command + Handler，Handler **只依赖端口**；
   需要事务的写命令必须标 `ITransactionalCommand`（Contracts/Commands），否则事务管道忽略。
-- 读：Query 定义在 Application，**`IQueryHandler` 实现必须在 Infrastructure/ReadModels 或模块 ReadModels**（FreeSql ISelect → DTO 直出）；
+- 读：Query 定义在 Application，**`IQueryHandler` 实现必须在 Persistence.FreeSql/ReadModels 或模块 ReadModels**（FreeSql ISelect → DTO 直出）；
   Application 内禁止出现查询实现与 FreeSql/ISelect 签名。
 - 管道顺序（`ApplicationExtensions` 注册，先注册者为外层）：Validation → Transaction → Handler。
 - 展示/缓存回填类只读路径用 `ISysXxxReader`（Application 定义端口、ReadModels 实现）；写仓储只做聚合加载/保存。
@@ -88,11 +101,11 @@ RuoYi.Net.slnx
 
 - 聚合 `: LogicalDeleteEntity/AuditableEntity, IAggregateRoot`；不变量写在工厂/领域行为（抛 `DomainException` → 601），
   Handler 禁止逐字段装配实体；属性 setter 仅为 ORM 映射存在。
-- 领域事件 `record XxxEvent : DomainEvent`，**必须存在消费者**（系统事件在 Infrastructure/Notifications，模块事件在模块内）；宿主通过 `NotificationPublisherType = IdempotentNotificationPublisher` 统一做 Inbox 幂等。消费者内部直接 `IPublisher.Publish` 复用外层事务与去重，不再单独包装；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并自行保证幂等。
+- 领域事件 `record XxxEvent : DomainEvent`，**必须存在消费者**（系统事件在 Platform/Notifications，模块事件在模块内）；宿主通过 `NotificationPublisherType = IdempotentNotificationPublisher` 统一做 Inbox 幂等。消费者内部直接 `IPublisher.Publish` 复用外层事务与去重，不再单独包装；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并自行保证幂等。
 - 派发时序：仓储保存后 `AggregateEvents.MarkSaved(aggregate)` → 根提交前写 `domain_event_outbox`（同事务）→ 提交后立即 `IPublisher.Publish`，失败保留待中继重试；回滚丢弃、不写发件箱。
 - 跨进程：实现 `IIntegrationEvent`（SharedKernel）的领域事件在进程内分发**之后**另经 `IIntegrationEventTransport`（Contracts/Messaging）投递；
-  默认注册空实现（零行为变化），实现只允许放 `Infrastructure/Messaging`（ArchTests 门禁）。见 `docs/aggregate-event-registry-plan.md` §10。
-- 仓储端口：系统在 `Application/System/Ports`（实现于 Infrastructure/Persistence/Repositories），模块在 `Application/Ports`；
+  默认注册空实现（零行为变化），实现只允许放 `Platform/Messaging`（ArchTests 门禁）。见 `docs/aggregate-event-registry-plan.md` §10。
+- 仓储端口：系统在 `Application/System/Ports`（实现于 Persistence.FreeSql/Persistence/Repositories），模块在 `Application/Ports`；
   更新必须乐观锁 CAS（WHERE version = 期望值，0 行 → `ConcurrencyConflictException`）。
 - 值对象仅在存在真实不变量时引入，禁止为演示造 VO。
 
@@ -101,11 +114,11 @@ RuoYi.Net.slnx
 - 跨多模块/层消费的端口放 Contracts：Caching、Context（ICurrentUser/IClientInfo）、Auth、Security（密码/数据权限）、
   Persistence（IUnitOfWork）、Documents（Excel/Word/PDF 文档端口）、Notifications、Push、Translation、Scheduling 编写抽象。
 - 仅内部使用的接缝留 Infrastructure（如 EncryptorManager、ILoginUserBuilder）。
-- 跨模块只读目录：`ISystemDirectory`（`Contracts/Directory`，实现于 `Infrastructure/Directories`）是模块读取
+- 跨模块只读目录：`ISystemDirectory`（`Contracts/Directory`，实现于 `Persistence.FreeSql/Directories`）是模块读取
   用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `RuoYi.Domain` 的系统聚合。
-- 模块可引用面（拆分目标）：`AggregateEvents`/`DataScopeType` 在 SharedKernel；实体映射 SPI、`OrderByMapper`、
+- 模块可引用面：`AggregateEvents`/`DataScopeType` 在 SharedKernel；实体映射 SPI、`OrderByMapper`、
   `ApplyDataPermissionAsync`、`RuoYiJob`、安装种子契约、翻译 Provider 基类统一在 `RuoYi.Infrastructure.Abstractions`。
-  适配器（Redis/Documents/AWS/MQ/Quartz/AI…）只由宿主引用。
+  适配器（Redis/Documents/AWS/MQ/Quartz/AI…）只由宿主与组合根引用。
 
 ### 事务
 
@@ -143,7 +156,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   （DB/Redis/MQTT/RabbitMQ，Infrastructure 注册），依赖故障返回 503 + 明细 JSON。Gateway `/health` 保持静态、不探上游。
 - 调度日志落库：`RuoYiJob.Execute` 在 finally 写 `sys_job_log`（成功/失败/取消三路），`JobAuditTriggerListener` 补 misfire 痕迹，
   `JobLogCleanJob` 按保留期清理；查询/清理经 `/monitor/jobLog/*`（权限 `monitor:jobLog:list`/`remove`，菜单“调度日志”）。
-- 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`ProcessNotificationHandler`、`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Infrastructure/Notifications）。
+- 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`ProcessNotificationHandler`、`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Platform/Notifications）。
 
 ## 横切关注点
 
@@ -153,7 +166,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   `CurrentUserScopeMiddleware` 请求结束清理；业务代码注入 `ICurrentUser`。
 - `ITokenService` 只签发；refresh 单次使用 + 兑换轮换；`RevokeAsync` 同时清会话与 refresh（登出唯一入口）。
 - 密码 `IPasswordVerifier`（BCrypt，兼容 hutool 存量）；不使用 ASP.NET Core Identity 管线。
-- 第三方登录 `ISocialAuthProvider`（Infrastructure/Social）：OAuth2 声明式平台目录 + 通用标准流程兜底，配置节 `JustAuth`。
+- 第三方登录 `ISocialAuthProvider`（Identity/Social）：OAuth2 声明式平台目录 + 通用标准流程兜底，配置节 `JustAuth`。
 
 ### 数据权限、审计与操作日志
 
@@ -201,7 +214,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 ### 集成能力（IP 归属地 / MQTT）
 
-- IP 归属地：`IIpLocationService`（Infrastructure/Integration/IpLocation）移植源 `AddressUtils` + `RegionUtils`（内网/非法分类、
+- IP 归属地：`IIpLocationService`（Platform/Integration/IpLocation）移植源 `AddressUtils` + `RegionUtils`（内网/非法分类、
   xdb 查询、`0` 占位替换）；xdb 与源端同源（`RuoYi.Api/ip2region_v4.xdb`，随输出目录发布），缺失/损坏只降级"未知"。
   配置节 `Ip2Region`；`LoginUserBuilder` 回填 `Ipaddr/LoginLocation/Browser/Os`，登录/操作日志消费者在 location 为空时按 IP 兜底。
 - MQTT：跨模块只能注入 `IMqttPublisher`（Contracts/Mqtt）；连接/订阅由 Infrastructure `MqttConnection`（MQTTnet 5，`IHostedService`）

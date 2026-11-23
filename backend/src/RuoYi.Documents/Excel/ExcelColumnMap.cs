@@ -3,7 +3,7 @@ using System.Reflection;
 
 using RuoYi.SharedKernel.Excel;
 
-namespace RuoYi.Infrastructure.Excel;
+namespace RuoYi.Documents.Excel;
 
 /// <summary>列映射（属性 + 标注 + 导出顺序）</summary>
 internal sealed record ExcelColumn(PropertyInfo Property, ExcelColumnAttribute Attribute);

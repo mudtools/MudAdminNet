@@ -5,7 +5,7 @@ using RuoYi.Api.Contracts.Directory;
 using RuoYi.Domain.System;
 using RuoYi.SharedKernel.Constants;
 
-namespace RuoYi.Infrastructure.Directories;
+namespace RuoYi.Persistence.FreeSql.Directories;
 
 /// <summary>
 /// 客户端策略只读实现（sys_client）：与 <see cref="SystemDirectory"/> 同源读侧，

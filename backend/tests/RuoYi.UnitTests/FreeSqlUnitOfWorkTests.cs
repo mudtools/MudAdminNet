@@ -7,10 +7,10 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.Persistence.Outbox;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.UnitTests;
@@ -38,7 +38,7 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
             .UseAutoSyncStructure(false)
             .Build();
         // FreeSql 实体元数据按类型进程级缓存：显式映射一次，保证各测试实例表名一致
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         // 探针表先于任何事务建好（生产 DbFirst 语义：表已存在；事务内 DDL 会锁库）
         _fsql.CodeFirst.SyncStructure<TxRow>();
         _fsql.CodeFirst.SyncStructure<DomainEventOutboxEntry>();
