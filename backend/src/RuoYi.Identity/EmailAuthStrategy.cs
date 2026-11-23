@@ -99,33 +99,8 @@ public sealed partial class EmailAuthStrategy(
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果</summary>
-    private async Task TryPublishLoginEventAsync(string? email, string clientId, string status, string message)
-    {
-        try
-        {
-            await mediator.Publish(new LoginInfoEvent(
-                email,
-                clientId,
-                options.Value.DefaultDeviceType,
-                clientInfo.Ip,
-                null,
-                clientInfo.Browser,
-                clientInfo.Os,
-                status,
-                message,
-                timeProvider.GetUtcNow().UtcDateTime), CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            Log.LogWarning1(logger, ex, email, status);
-        }
-    }
+    private Task TryPublishLoginEventAsync(string? email, string clientId, string status, string message)
+        => LoginEventPublisher.TryPublishAsync(mediator, clientInfo, options.Value, timeProvider, logger,
+            email, clientId, status, message);
 
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
-    private static partial class Log
-    {
-        [LoggerMessage(Level = LogLevel.Warning, Message = "登录日志写入失败（不影响登录结果）：user={Email} status={Status}")]
-        public static partial void LogWarning1(ILogger logger, Exception exception, string email, string status);
-
-    }
 }

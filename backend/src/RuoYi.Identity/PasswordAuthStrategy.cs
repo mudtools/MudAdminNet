@@ -144,27 +144,9 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
     }
 
     /// <summary>发布登录日志事件：日志失败不得影响登录结果，故整体兜底</summary>
-    private async Task TryPublishLoginEventAsync(string? userName, string clientId, string status, string message)
-    {
-        try
-        {
-            await _mediator.Publish(new LoginInfoEvent(
-                userName,
-                clientId,
-                _options.DefaultDeviceType,
-                _clientInfo.Ip,
-                null,
-                _clientInfo.Browser,
-                _clientInfo.Os,
-                status,
-                message,
-                _timeProvider.GetUtcNow().UtcDateTime), CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            Log.LogWarning1(_logger, ex, userName, status);
-        }
-    }
+    private Task TryPublishLoginEventAsync(string? userName, string clientId, string status, string message)
+        => LoginEventPublisher.TryPublishAsync(_mediator, _clientInfo, _options, _timeProvider, _logger,
+            userName, clientId, status, message);
 
     private async Task ValidateCaptchaAsync(string? code, string? uuid, CancellationToken ct)
     {
@@ -179,13 +161,5 @@ public sealed partial class PasswordAuthStrategy : IAuthStrategy
         {
             throw new CaptchaException("验证码错误或已失效");
         }
-    }
-
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
-    private static partial class Log
-    {
-        [LoggerMessage(Level = LogLevel.Warning, Message = "登录日志写入失败（不影响登录结果）：user={UserName} status={Status}")]
-        public static partial void LogWarning1(ILogger logger, Exception exception, string userName, string status);
-
     }
 }
