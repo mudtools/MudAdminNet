@@ -39,6 +39,8 @@ RuoYi.Net.slnx
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
+**基础设施拆分（目标态，见 `../docs/infrastructure-decomposition-plan.md`）**：当前 `RuoYi.Infrastructure` 是 207 文件 / 44 包的单一适配层，模块整包引用会带入 Redis、NPOI、AWS、MQTT、AI、MQ/CAP 等无关技术栈。目标收敛为 **4 个模块可引用薄程序集**（`RuoYi.Persistence.Abstractions` / `RuoYi.Scheduling.Abstractions` / `RuoYi.Install.Abstractions` / `RuoYi.Translation`）+ **13 个宿主独占适配器**（Persistence.FreeSql / Caching.Redis / Identity / Excel.Npoi / Storage / Notifications / Messaging / Scheduling.Quartz / Integration / Ai / Observability / Serialization / Install）+ **纯组合根** `RuoYi.Infrastructure`。落地前模块仍引用 `RuoYi.Infrastructure`；落地后模块**禁止**引用任何适配器与组合根，只允许上述薄程序集。
+
 两个宿主（`RuoYi.Api`、`RuoYi.JobWorker`）是组合根：注册 Mediator，调用 `AddRuoYiApplication / AddRuoYiInfrastructure / AddRuoYiScheduling`，并**直接引用**各扩展模块完成装配。
 
 ## 分层与依赖方向（ArchTests 强制，违规即测试红）
@@ -69,6 +71,7 @@ RuoYi.Net.slnx
 - 核心程序集（除宿主）禁止引用任何 `RuoYi.Modules.*`；宿主是唯一组合根，必须直接引用模块（Mediator 源生成器不扫描传递引用）。
 - 模块间通信只允许经 Contracts 集成事件（Mediator INotification）：**禁止跨模块直接引用、禁止直写他模块表**。
 - 宿主边界判定用专属命名空间（`Api.Controllers/Filters/Middleware`），避免 `RuoYi.Api` 前缀误命中 Contracts。
+- **模块引用面（拆分后由 ArchTests 白名单门禁强制）**：`RuoYi.Modules.*` 只允许引用 SharedKernel、Api.Contracts 与 4 个薄程序集（见上），禁止引用任何适配器或 `RuoYi.Infrastructure`；模块的映射、排序、数据权限、Job 基类、安装种子、翻译基类分别走 `Persistence.Abstractions` / `Scheduling.Abstractions` / `Install.Abstractions` / `Translation`。
 
 ## 核心架构模式
 
@@ -100,6 +103,9 @@ RuoYi.Net.slnx
 - 仅内部使用的接缝留 Infrastructure（如 EncryptorManager、ILoginUserBuilder）。
 - 跨模块只读目录：`ISystemDirectory`（`Contracts/Directory`，实现于 `Infrastructure/Directories`）是模块读取
   用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `RuoYi.Domain` 的系统聚合。
+- 模块可引用面（拆分目标）：`AggregateEvents`/`DataScopeType` 在 SharedKernel；实体映射 SPI、`OrderByMapper`、
+  `ApplyDataPermissionAsync` 在 `RuoYi.Persistence.Abstractions`；`RuoYiJob` 在 `RuoYi.Scheduling.Abstractions`；
+  安装种子契约在 `RuoYi.Install.Abstractions`；翻译 Provider 基类在 `RuoYi.Translation`。适配器（Redis/Excel/AWS/MQ/AI…）只由宿主引用。
 
 ### 事务
 
@@ -215,6 +221,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 宿主接线三处：csproj ProjectReference、模块清单 `moduleAssemblies`（映射/调度/ApplicationPart 共用）、
 调用模块装配扩展（Api 另有 `AddApplicationPart`）；裁剪 = 反向删除。约束：模块名不得与模块内实体类名同名；模块测试项目随模块走。
+模块的 ProjectReference 只允许 SharedKernel / Api.Contracts + 薄程序集白名单（拆分目标见 `../docs/infrastructure-decomposition-plan.md`）；**不得引用适配器与 `RuoYi.Infrastructure`**，也不得在模块内自行 new Redis/Excel/MQTT 客户端。
 
 ## 代码生成（/tool/gen）
 
@@ -256,6 +263,7 @@ dotnet run --project workers/RuoYi.JobWorker
 
 按序阅读，冲突时取后者细则：`dotnet10-migration-plan.md`（迁移总纲）→ `layering-refactor-plan.md`（分层）→
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
+**`infrastructure-decomposition-plan.md`（基础设施拆分：模块可引用面 + 适配器边界，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
 切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
