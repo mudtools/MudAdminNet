@@ -185,7 +185,7 @@ v1.0 的"4 薄程序集 + 13 适配器"按**依赖闭包**拆，虽然边界纯�
 | `RuoYi.Infrastructure.Abstractions` | `src/`（新） | **模块 SPI 合集**：`IEntityMappingContributor`、`EntityMappings`（Map/Register/Validate/ConfiguredTypes）、`OrderByMapper`、`ApplyDataPermissionAsync`/`ApplyDeptDataPermissionAsync`、`RuoYiJob`、JobDataMap 键常量、`StaticSharding`、`IInstallSeedContributor` + 种子 record + `InstallSeedMetadata`/`InstallSeedIdRanges`、`TranslationProviderBase`/`IdLookupTranslationProvider`/`TranslationCacheOptions` | SharedKernel、Api.Contracts；包仅 FreeSql 核心、Quartz、Mediator.Abstractions、Logging/Options 抽象 |
 | `RuoYi.Persistence.FreeSql` | `src/`（新） | FreeSqlConfigurator、UnitOfWork、Outbox/Inbox、Snowflake、ReadOnlyDatabase、系统仓储、系统实体映射、ReadModels、Directories、Dictionaries、DataScopeService、DatabaseHealthCheck | SharedKernel、Api.Contracts、Abstractions、Domain、Application |
 | `RuoYi.Caching.Redis` | `src/`（新） | RedisService/Connection/PubSub/RateLimiter/CacheAdmin、HybridCache、DistributedLock、RedisHealthCheck | SharedKernel、Api.Contracts |
-| `RuoYi.Documents` | `src/`（新） | **文档能力统一入口**：`Excel/`（NPOI 导出/导入/命名/格式化）、`Word/` 与 `Pdf/`（预留，后续按引擎接入） | SharedKernel、Api.Contracts |
+| `RuoYi.Documents` | `src/`（新） | **文档能力统一入口**：`Excel/`（NPOI 导出/导入/命名/格式化）、`Pdf/`（PDFsharp-MigraDoc 表格导出/字体解析）、`Common/`（取值/列宽共享）、`Word/`（预留） | SharedKernel、Api.Contracts |
 | `RuoYi.Identity` | `src/`（新） | Token/JWT、UserSession、LoginUserBuilder、密码、登录策略、Social/OAuth2 | SharedKernel、Api.Contracts、Domain、Application |
 | `RuoYi.Ai` | `src/`（新） | MAF/OpenAI/MCP、模型注册表、用量与偏好存储、AI 读模型 | SharedKernel、Api.Contracts、Domain、Application、Persistence.FreeSql |
 | `RuoYi.Platform` | `src/`（新） | **运行时平台**：Quartz 执行器/监听器/AdoStore/`SysJobLogWriter`、RabbitMq 广播与集成事件传输、MQTT、IP 归属地、Workflow 回调、对象存储、邮件/短信与通知消费者、字段加密与翻译服务；Mqtt/RabbitMq 健康检查 | SharedKernel、Api.Contracts、Domain、Application、Abstractions、Persistence.FreeSql |
@@ -224,22 +224,22 @@ Workflow 的可传递依赖将从"44 个包"收缩为 **FreeSql 核心 + Quartz*
 
 ```
 RuoYi.Documents/
-├── Excel/      # 现有 NPOI 实现：Exporter/Importer/Naming/ColumnMap/日期与格式化
-├── Word/       # 预留：Docx 渲染/模板/变量替换（引擎按需选择 OpenXml 等）
-├── Pdf/        # 预留：PDF 渲染/合并/水印/转换（引擎按需选择）
-└── Shared/     # 文档通用件：内容类型、文件名、通用格式化
+├── Excel/      # NPOI 实现：Exporter/Importer/Naming/ColumnMap/日期与格式化
+├── Pdf/        # PDFsharp-MigraDoc：Exporter/FontResolver（A4 表格、表头重复、页码；Fonts/ 内置 Noto Sans SC）
+├── Common/     # Excel/PDF 共享：取值、字典、展示时区、列宽估算
+└── Word/       # 预留：Docx 渲染/模板/变量替换（引擎按需选择 OpenXml 等）
 ```
 
 规则：
 
-1. **新增文档格式不新建程序集**：在 `RuoYi.Api.Contracts/Excel/`（或届时新建的 `Documents/`）增加端口（如 `IWordExporter`、`IPdfRenderer`、`IDocumentConverter`），在 `RuoYi.Documents/{Format}/` 增加 Provider，DI 仍在 `AddRuoYiDocuments` 内注册。
-2. **契约层保持现状（评审修正）**：`Api.Contracts/Excel` 与 `ExcelFile`/`IExcelExporter`/`IExcelImporter`/`IExcelExportNaming`
-   本次**不改名、不泛化**。程序集叫 `RuoYi.Documents` 是能力边界命名；契约只在出现第二种文档格式时才扩展
-   （新增 `IWordExporter`/`IPdfRenderer` 与对应载荷，届时再统一考虑 `DocumentFile`）。当前只有 xlsx，
-   提前引入"内容类型 → 扩展名"映射属推测性抽象，且会把 12 个导出动作的稳定调用点全部搅动一遍。外部 HTTP 行为不变。
+1. **新增文档格式不新建程序集**：Excel 契约仍在 `RuoYi.Api.Contracts/Excel/`；PDF 已在 `Api.Contracts/Documents/` 增加 `IPdfExporter`。新增 Word 等格式时按同一规则增加端口（如 `IWordExporter`、`IDocumentConverter`），在 `RuoYi.Documents/{Format}/` 增加 Provider，DI 仍在 `AddRuoYiDocuments` 内注册。
+2. **契约按格式增补（PDF 已落地）**：`Api.Contracts/Excel` 与 `ExcelFile`/`IExcelExporter`/`IExcelImporter`/`IExcelExportNaming`
+   保持原名；PDF 在 `Api.Contracts/Documents/` 新增 `IPdfExporter`/`PdfFile`，控制器用 `PdfFile.ContentType`/`FileName` 统一下载出口。
+   未引入 `DocumentFile`：两种格式的 MIME 与扩展名都是编译期常量，泛化后仍需按格式分支，且会失去类型约束；
+   等出现第三种格式或动态格式列表时再评估。
 3. **引擎隔离**：NPOI、OpenXml、PDF 引擎等第三方类型只允许出现在 `RuoYi.Documents` 内部，禁止泄漏到 Contracts、SharedKernel 或模块；替换 Excel 引擎只改 `Excel/` 子目录，替换 PDF 引擎只改 `Pdf/` 子目录。
 4. **何时才拆**：仅当某文档引擎引入原生依赖（需独立容器镜像）、许可证冲突、或需要独立部署/独立版本节奏时，才把该格式拆为 `RuoYi.Documents.{Format}`；否则一律留在同一程序集。
-5. **配置**：现有 `ExcelOptions`（行数/体积闸门）保留；Word/PDF 需要独立闸门时新增对应 Options，仍由 `AddRuoYiDocuments` 绑定。
+5. **配置**：`ExcelOptions`（行数/体积闸门）保留；PDF 已新增 `PdfOptions`（行数/字体/版式）；Word 需要独立闸门时按同一方式新增 Options，均由 `AddRuoYiDocuments` 绑定。
 
 ---
 
@@ -335,7 +335,7 @@ public abstract partial class RuoYiJob(
 | `Identity`、`Security`、`Social` | `Identity` | |
 | `Excel` | `Documents/Excel` | NPOI 导出/导入/命名 |
 | `Word`（未来） | `Documents/Word` | 预留：Docx 渲染/模板/转换 |
-| `Pdf`（未来） | `Documents/Pdf` | 预留：PDF 渲染/合并/转换 |
+| `Pdf`（已落地） | `Documents/Pdf` | PDFsharp-MigraDoc 表格导出、字体解析；`Common/` 共享取值 |
 | `Ai`、`ReadModels/Ai` | `Ai` | 内聚的 AI 能力与读模型 |
 | `Integration/IpLocation/IIpLocationService.cs` | `Api.Contracts/Integration` | 端口；Identity 与 Platform 只依赖契约 |
 | `Integration/IpLocation`（其余） | `Platform` | 实现 |
@@ -380,7 +380,7 @@ public abstract partial class RuoYiJob(
 | FreeSql、FreeSql.* Provider | `Persistence.FreeSql`；`FreeSql` 核心另允许 `Infrastructure.Abstractions`（SPI 签名）、`Identity`/`Ai`/`Platform`（各自读模型与仓储）与组合根（事务/注册装配） |
 | StackExchange.Redis、DistributedLock.Redis | `Caching.Redis`；`StackExchange.Redis` 另允许组合根（安装向导探测 Redis 可用性） |
 | Microsoft.Extensions.Caching.Hybrid | `Caching.Redis`、`Persistence.FreeSql`（数据权限部门子树二级缓存）、`RuoYi.Api`（宿主缓存装配） |
-| NPOI、DocumentFormat.OpenXml、PDF 引擎（QuestPDF/PdfSharp 等） | `Documents`（仅此程序集；引擎类型不得外泄） |
+| NPOI、DocumentFormat.OpenXml、`PDFsharp-MigraDoc 6.2.4`（MIT；6.5.0 起 AGPL-3.0，禁止升级） | `Documents`（仅此程序集；引擎类型不得外泄） |
 | JWT、BCrypt | `Identity` |
 | IdGen | `Persistence.FreeSql`（雪花主键） |
 | MAF、Microsoft.Extensions.AI、OpenAI、MCP | `Ai`；`Microsoft.Extensions.AI` 与 `ModelContextProtocol` 另允许 `RuoYi.Api`（宿主内 MCP 服务端） |
@@ -558,7 +558,7 @@ S5–S6 是宿主侧可替换性与组合根收口。两段都按"每步可构�
 3. **保持** `DependencyTests.持久化层不得依赖身份通知与序列化` 的意图，守护手段从"命名空间断言"升级为"程序集-包矩阵"。
 4. **不改** `aggregate-event-registry-plan.md` 的干涉语义（仓储零 `IUnitOfWork`、根提交后派发），只把 `AggregateEvents` 门面搬到 SharedKernel。
 5. **不改** Excel 的行为与线协议；实现收敛到 `RuoYi.Documents/Excel`，契约目录保持 `Api.Contracts/Excel`；
-   Word/PDF 真正落地时再在同一契约目录新增端口，不为单格式提前造 `DocumentFile`。
+   PDF 已按格式在 `Api.Contracts/Documents/` 新增 `IPdfExporter`/`PdfFile`，未提前泛化 `DocumentFile`；Word 落地时同规则。
 6. **其余历史计划文档**：`aggregate-event-registry-plan.md`、`dotnet10-migration-plan.md`、`module-seed-refactor-plan.md`、
    `transaction-refactor-plan.md`、`translation-remediation-plan.md` 中"模块已引用 Infrastructure"的表述属于历史快照；
    S7 统一追加修订指针（指向本文），不重写历史结论。

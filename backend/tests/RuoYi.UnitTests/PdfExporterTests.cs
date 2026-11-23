@@ -62,7 +62,7 @@ public sealed class PdfExporterTests
 
         var error = await Assert.ThrowsAsync<ServiceException>(
             () => exporter.ExportAsync(rows, "用户数据"));
-        Assert.Contains("PDF 单次上限 2 行", error.Message);
+        Assert.Contains("单次导出上限 2 行", error.Message);
     }
 
     [Fact]

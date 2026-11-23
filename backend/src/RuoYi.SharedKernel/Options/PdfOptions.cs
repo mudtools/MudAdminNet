@@ -25,6 +25,9 @@ public sealed class PdfOptions
     /// <summary>粗体字体文件路径；为空时复用正文字体（PDFsharp 6.2 不支持模拟加粗）</summary>
     public string? BoldFontFile { get; set; }
 
+    /// <summary>是否配置了独立粗体字体；未配置时不要设置 Bold，避免"设置了但无效"</summary>
+    public bool HasBoldFont => !string.IsNullOrWhiteSpace(BoldFontFile);
+
     /// <summary>正文字号（磅）</summary>
     public int FontSize { get; set; } = 9;
 }

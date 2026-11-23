@@ -8,6 +8,7 @@
     "reset": "Reset",
     "import": "Import",
     "export": "Export",
+    "exportPdf": "Export PDF",
     "expand": "Expand",
     "collapse": "Collapse",
     "keyword": "Keyword",

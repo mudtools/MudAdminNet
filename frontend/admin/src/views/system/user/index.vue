@@ -7,6 +7,7 @@ import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   userExport,
+  userExportPdf,
   userList,
   userRemove,
   userStatusChange,
@@ -170,18 +171,35 @@ function handleMultiDelete() {
   });
 }
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(userExport);
-async function handleExport() {
+const {
+  exportBlob: exportExcelBlob,
+  exportLoading: exportExcelLoading,
+  buildExportFileName: buildExcelExportFileName,
+} = useBlobExport(userExport);
+const {
+  exportBlob: exportPdfBlob,
+  exportLoading: exportPdfLoading,
+  buildExportFileName: buildPdfExportFileName,
+} = useBlobExport(userExportPdf);
+
+async function buildExportParams() {
   // 构建表单请求参数
   const formValues = (await searchFormRef.value?.getValues()) ?? {};
   // 部门树选择
   if (selectDeptId.value.length === 1) {
     formValues.deptId = selectDeptId.value[0];
   }
-  // 文件名
-  const fileName = buildExportFileName('用户信息');
-  exportBlob({ data: formValues, fileName });
+  return formValues;
+}
+
+async function handleExport() {
+  const fileName = buildExcelExportFileName('用户信息');
+  exportExcelBlob({ data: await buildExportParams(), fileName });
+}
+
+async function handleExportPdf() {
+  const fileName = buildPdfExportFileName('用户信息', 'pdf');
+  exportPdfBlob({ data: await buildExportParams(), fileName });
 }
 
 const [UserInfoModal, userInfoModalApi] = useVbenModal({
@@ -303,11 +321,20 @@ function syncCheckedRows() {
                 <a-button
                   v-access:code="['system:user:export']"
                   :icon="h(DownloadOutlined)"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
+                  :loading="exportExcelLoading"
+                  :disabled="exportExcelLoading"
                   @click="handleExport"
                 >
                   {{ $t('pages.common.export') }}
+                </a-button>
+                <a-button
+                  v-access:code="['system:user:export']"
+                  :icon="h(DownloadOutlined)"
+                  :loading="exportPdfLoading"
+                  :disabled="exportPdfLoading"
+                  @click="handleExportPdf"
+                >
+                  {{ $t('pages.common.exportPdf') }}
                 </a-button>
                 <a-button
                   v-access:code="['system:user:import']"

@@ -23,7 +23,8 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 | AI 助手      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型配置 + 用量统计       | `Api/Controllers/Ai`                    |
 | 代码生成     | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码              | `Api/Controllers/Tool/Gen`              |
 | 对象存储     | 本地磁盘兜底 + S3 兼容（AWS SDK），多配置源                                                  | `Api/Controllers/Resource/Oss`          |
-| Excel        | NPOI（模板/大文件）+ MiniExcel（导入导出）双路径，行数与字节闸门                              | `Infrastructure/Excel`                  |
+| Excel        | NPOI（模板/大文件）+ MiniExcel（导入导出）双路径，行数与字节闸门                              | `Documents/Excel`                       |
+| PDF          | PDFsharp-MigraDoc 表格导出（A4/表头重复/页码），内置 Noto Sans SC，行数闸门                   | `Documents/Pdf`                         |
 | 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）+ CAP/RabbitMQ 投递              | `Infrastructure/Persistence/Outbox`     |
 | 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 混合加解密                                       | `Infrastructure/Serialization`         |
 | 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）                                    | `Infrastructure/Integration`            |
@@ -48,6 +49,7 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 | 推送        | SSE + Redis Pub/Sub                                             |
 | 校验        | FluentValidation 12.2.0（用例级管道）                          |
 | 存储/Excel  | AWSSDK.S3 4.1 / NPOI 2.8.1 / MiniExcel 1.47.1                 |
+| 文档/PDF    | PDFsharp-MigraDoc 6.2.4（MIT；6.5.0 起 AGPL）                  |
 | AI / MCP    | Microsoft.Agents.AI 1.25.0 + MCP C# SDK 2.2.0 + OpenAI SDK 2.14 |
 | 日志/可观测 | Serilog 4.3 + OpenTelemetry 1.18                               |
 
@@ -82,7 +84,8 @@ RuoYiPlusNet/
 │   │   ├── RuoYi.Api.Contracts/      # 跨模块契约：DTO / 端口 / 集成事件 / 调度抽象
 │   │   ├── RuoYi.Domain/             # 系统域聚合（System / Tool / Shared）
 │   │   ├── RuoYi.Application/        # 用例：Command / Query / Handler / 管道 Behaviors
-│   │   ├── RuoYi.Infrastructure/     # 端口实现：FreeSql / Redis / Quartz / Identity / Excel / OSS / 通知 / 读模型
+│   │   ├── RuoYi.Documents/          # 文档能力：Excel 导入导出 / PDF 导出（NPOI / PDFsharp-MigraDoc）
+│   │   ├── RuoYi.Infrastructure/     # 端口实现：FreeSql / Redis / Quartz / Identity / OSS / 通知 / 读模型
 │   │   └── RuoYi.Api/                # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
 │   ├── modules/
 │   │   ├── RuoYi.Modules.Demo/       # 纵向切片模块样板（新增模块照此范式）

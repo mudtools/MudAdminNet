@@ -23,9 +23,9 @@ internal sealed class PdfFontResolver : IFontResolver
     public PdfFontResolver(PdfOptions options)
     {
         _regular = Load(options.FontFile);
-        _bold = string.IsNullOrWhiteSpace(options.BoldFontFile) ? _regular : Load(options.BoldFontFile);
+        _bold = options.HasBoldFont ? Load(options.BoldFontFile) : _regular;
         // 没有独立粗体文件时复用同一 face，避免 PDFsharp 重复嵌入同一份字体
-        _boldFace = ReferenceEquals(_regular, _bold) ? RegularFace : BoldFace;
+        _boldFace = options.HasBoldFont ? BoldFace : RegularFace;
     }
 
     public byte[]? GetFont(string faceName) => faceName == BoldFace ? _bold : _regular;

@@ -118,6 +118,9 @@ public sealed class PdfExporter(
         return Task.FromResult(Render(title, headers, data, ct));
     }
 
+    /// <summary>正文字号（配置异常时夹取到可读范围）</summary>
+    private int EffectiveFontSize => Math.Clamp(_limits.FontSize, 6, 24);
+
     /// <summary>行数闸门：PDF 专属上限与 Excel 全局上限取较小者</summary>
     private void EnsureRowLimit(int rowCount)
     {
@@ -125,7 +128,7 @@ public sealed class PdfExporter(
         if (rowCount > maxRows)
         {
             throw new ServiceException(
-                $"本次导出 {rowCount} 行，超过 PDF 单次上限 {maxRows} 行，请缩小筛选范围后重试");
+                $"本次导出 {rowCount} 行，超过单次导出上限 {maxRows} 行，请缩小筛选范围后重试");
         }
     }
 
@@ -136,10 +139,14 @@ public sealed class PdfExporter(
         ct.ThrowIfCancellationRequested();
         PdfFontRegistration.EnsureInitialized(_limits);
 
+        var cleanTitle = CleanTitle(title);
+        var fontSize = EffectiveFontSize;
+        var hasBoldFont = _limits.HasBoldFont;
+
         var document = new Document();
         var normal = document.Styles["Normal"]!;
         normal.Font.Name = _limits.FontFamily;
-        normal.Font.Size = Unit.FromPoint(_limits.FontSize);
+        normal.Font.Size = Unit.FromPoint(fontSize);
 
         var section = document.AddSection();
         section.PageSetup.PageFormat = PageFormat.A4;
@@ -149,31 +156,33 @@ public sealed class PdfExporter(
         section.PageSetup.LeftMargin = Unit.FromCentimeter(MarginCm);
         section.PageSetup.RightMargin = Unit.FromCentimeter(MarginCm);
 
-        var titleParagraph = section.AddParagraph(CleanTitle(title));
-        titleParagraph.Format.Font.Size = Unit.FromPoint(_limits.FontSize + 6);
-        titleParagraph.Format.Font.Bold = true;
+        var titleParagraph = section.AddParagraph(cleanTitle);
+        titleParagraph.Format.Font.Size = Unit.FromPoint(fontSize + 6);
+        // PDFsharp 6.2 不支持模拟加粗：只有配置了真实粗体文件才启用 Bold，避免“设置了但无效”
+        titleParagraph.Format.Font.Bold = hasBoldFont;
         titleParagraph.Format.Alignment = ParagraphAlignment.Center;
         titleParagraph.Format.SpaceAfter = Unit.FromMillimeter(5);
 
-        AddFooter(section);
-        AddTable(section, headers, rows, ct);
+        AddFooter(section, fontSize);
+        AddTable(section, headers, rows, fontSize, hasBoldFont, ct);
 
         var renderer = new PdfDocumentRenderer { Document = document };
         renderer.RenderDocument();
-        renderer.PdfDocument.Info.Title = CleanTitle(title);
+        renderer.PdfDocument.Info.Title = cleanTitle;
 
+        using var pdfDocument = renderer.PdfDocument;
         using var buffer = new MemoryStream();
-        renderer.PdfDocument.Save(buffer, false);
+        pdfDocument.Save(buffer, false);
         ct.ThrowIfCancellationRequested();
         return buffer.ToArray();
     }
 
     /// <summary>页脚：第 X 页 / 共 Y 页</summary>
-    private void AddFooter(Section section)
+    private static void AddFooter(Section section, int fontSize)
     {
         var footer = section.Footers.Primary.AddParagraph();
         footer.Format.Alignment = ParagraphAlignment.Center;
-        footer.Format.Font.Size = Unit.FromPoint(Math.Max(7, _limits.FontSize - 2));
+        footer.Format.Font.Size = Unit.FromPoint(Math.Max(7, fontSize - 2));
         footer.AddText("第 ");
         footer.AddPageField();
         footer.AddText(" 页 / 共 ");
@@ -183,7 +192,7 @@ public sealed class PdfExporter(
 
     /// <summary>表格：表头灰色填充、跨页重复，列宽按内容宽度权重分配</summary>
     private void AddTable(Section section, IReadOnlyList<string> headers, IReadOnlyList<string?[]> rows,
-        CancellationToken ct)
+        int fontSize, bool hasBoldFont, CancellationToken ct)
     {
         var table = section.AddTable();
         table.Borders.Width = 0.5;
@@ -196,8 +205,8 @@ public sealed class PdfExporter(
 
         var headerRow = table.AddRow();
         headerRow.HeadingFormat = true;
-        headerRow.Format.Font.Bold = true;
-        headerRow.Format.Font.Size = Unit.FromPoint(_limits.FontSize + 1);
+        headerRow.Format.Font.Bold = hasBoldFont;
+        headerRow.Format.Font.Size = Unit.FromPoint(fontSize + 1);
         headerRow.Shading.Color = Colors.LightGray;
         for (var i = 0; i < headers.Count; i++)
         {
@@ -211,7 +220,7 @@ public sealed class PdfExporter(
         {
             ct.ThrowIfCancellationRequested();
             var row = table.AddRow();
-            row.Format.Font.Size = Unit.FromPoint(_limits.FontSize);
+            row.Format.Font.Size = Unit.FromPoint(fontSize);
             for (var i = 0; i < headers.Count; i++)
             {
                 var cell = row.Cells[i];
@@ -234,7 +243,7 @@ public sealed class PdfExporter(
             {
                 var text = i < values.Length ? values[i] : null;
                 weights[i] = Math.Max(weights[i],
-                    Math.Min(MaxColumnWeight, ExportValueResolver.DisplayWidth(text)));
+                    Math.Min(MaxColumnWeight, ExportValueResolver.DisplayWidth(Truncate(text))));
             }
         }
 

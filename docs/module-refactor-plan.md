@@ -92,7 +92,7 @@
 | 端口 | 现位置 | 去向 | 理由 |
 | --- | --- | --- | --- |
 | IUnitOfWork | Application/Common/Ports | Contracts/Persistence/ | 模块仓储保存后同样调用 `AggregateEvents.MarkSaved`（不注入 IUnitOfWork） |
-| IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/ | 模块导出导入同权使用；后续 Word/PDF 端口同目录 |
+| IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/ | 模块导出导入同权使用；PDF 端口在 Contracts/Documents/ |
 | IEmailSender / ISmsSender / IRateLimiter | Application/Common/Ports | Contracts/Notifications/ | 同上 |
 | ITransactionalCommand | Application/Behaviors | Contracts/Commands/ | 模块写命令必须标记，纯 marker |
 | EncryptorManager / IEncryptor | Infrastructure/Serialization | Platform/Serialization/Encryption | 仅 EncryptFieldAop 内部消费 |
@@ -223,10 +223,10 @@ xlsx 载荷 `ExcelFile(Content, FileNameWithoutExtension)` 落在 `Api.Contracts
 12 个导出动作统一写 `File(file.Content, ExcelFile.ContentType, file.FileName)`，签名仍为 `Task<FileContentResult>`
 （单分支返回，配合 R 包装门禁的 FileResult 豁免，见 §7.1）。
 
-> **契约命名评审结论（2026-11-23）**：程序集按能力命名为 `RuoYi.Documents`，但**契约层保留 `Excel` 命名**
-> （`Api.Contracts/Excel`、`ExcelFile`、`IExcelExporter`/`IExcelImporter`/`IExcelExportNaming`）。
-> 当前只有 xlsx 一种格式，提前泛化为 `DocumentFile` 需要虚构"内容类型 → 扩展名"映射，属于无收益的推测性抽象；
-> 待 Word/PDF 端口真正落地时再在同一契约目录增加 `IWordExporter`/`IPdfRenderer` 与对应载荷，届时一次性改名。
+> **契约命名评审结论（2026-11-23，PDF 落地后修订）**：程序集按能力命名为 `RuoYi.Documents`；
+> Excel 契约保留 `Api.Contracts/Excel`、`ExcelFile`、`IExcelExporter`/`IExcelImporter`/`IExcelExportNaming`；
+> PDF 在 `Api.Contracts/Documents/` 新增 `IPdfExporter`/`PdfFile`，不提前泛化为 `DocumentFile`
+> （MIME/扩展名仍是格式常量，泛化后仍需分支且失去类型约束）。Word 落地时按同一规则新增端口与载荷。
 
 ### 4.4 迁移——Demo 全量（六程序集 → RuoYi.Modules.Demo，新建）
 
@@ -460,3 +460,4 @@ S1–S4 为纯核心改动，S5 起模块范式生效；全程单分支顺序提
 | v1.2 | 2026-11-23 | `Excel.Npoi` 重定位为 `RuoYi.Documents`：承载 Excel/Word/PDF 等全部文档能力（NPOI 仅占 `Excel/` 子目录）；契约目录 `Api.Contracts/Excel` 扩为 `Api.Contracts/Documents`，下载载荷泛化为 `DocumentFile`。 |
 | v1.3 | 2026-11-23 | 四维评审落稿：记录 S1–S7 已完成状态；`JobExecutorAttribute` 归 `SharedKernel/Attributes`（撤销 v1.2 契约迁移表述）；撤回 `DocumentFile` 提前泛化，契约层保留 `Excel` 命名，待第二种格式落地再改名；新增 §11 评审结论。 |
 | v1.4 | 2026-11-23 | 基础设施拆分落地：模块引用面由整包 `RuoYi.Infrastructure` 切至 `RuoYi.Infrastructure.Abstractions`，白名单门禁 `InfrastructureBoundaryTests` 生效；同步执行状态与 §11 评审结论。 |
+| v1.5 | 2026-11-23 | PDF 导出落地：`RuoYi.Documents/Pdf`（PDFsharp-MigraDoc 6.2.4 + 内置 Noto Sans SC）、`Api.Contracts/Documents/IPdfExporter` + `PdfFile`、`PdfOptions` 与 `POST /system/user/exportPdf`；Excel 契约保持原名，不引入 `DocumentFile`。 |
