@@ -75,7 +75,8 @@ const gridOptions = withDefaultVxeGridOptions<JobInfo>({
   proxyConfig: {
     showLoading: false,
     ajax: {
-      query: async () => {
+      // 后端返回全量执行器清单（不分页），翻页由前端切片实现
+      query: async ({ page }) => {
         const rows = await jobList();
         const groups = [...new Set(rows.map((row) => row.group))].sort();
         groupOptions.value = groups.map((group) => ({
@@ -87,7 +88,11 @@ const gridOptions = withDefaultVxeGridOptions<JobInfo>({
         }
         manageable.value =
           rows.length === 0 ? true : (rows[0]?.manageable ?? true);
-        return { rows, total: rows.length };
+        const start = (page.currentPage - 1) * page.pageSize;
+        return {
+          rows: rows.slice(start, start + page.pageSize),
+          total: rows.length,
+        };
       },
     },
   },
