@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Authentication;
 using RuoYi.Application.Auth;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers;
 
@@ -65,6 +67,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
 
     /// <summary>取消社交账号授权（DELETE /auth/unlock/{socialId}；需登录，源 unlockSocial）</summary>
     [HttpDelete("unlock/{socialId:long}")]
+    [OperLog("账号授权", BusinessType.Force, Action = "取消社交授权", Target = "社交账号", TargetRouteKey = "socialId")]
     [Authorize]
     public async Task<R<object?>> Unlock(long socialId, CancellationToken ct)
     {

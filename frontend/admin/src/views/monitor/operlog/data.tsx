@@ -4,14 +4,23 @@ import type { VxeGridProps } from 'vxe-table';
 import { DictEnum } from '@/constants';
 import { dateCell } from '@/utils';
 import { renderDict } from '@/utils/render';
+import { useClipboard } from '@vueuse/core';
+
+const { copy } = useClipboard({ legacy: true });
+
+/** 复制追踪 ID：与 logs/api-*.log 的 TraceId 直接对查 */
+async function copyTraceId(traceId: string) {
+  await copy(traceId);
+  window.message.success('追踪 ID 已复制');
+}
 
 /** 「模块 · 动作」：动作缺失时只显示模块，保证列不空 */
-function renderOperation(row: OperationLog) {
-  return row.action ? `${row.title} · ${row.action}` : (row.title ?? '-');
+export function renderOperation(row: OperationLog) {
+  return row.action ? `${row.title} · ${row.action}` : row.title || '-';
 }
 
 /** 「对象类型:标识」：批量操作可能只有类型没有单个标识 */
-function renderTarget(row: OperationLog) {
+export function renderTarget(row: OperationLog) {
   if (row.targetType) {
     return row.targetId ? `${row.targetType}:${row.targetId}` : row.targetType;
   }
@@ -50,7 +59,12 @@ export const columns: VxeGridProps['columns'] = [
   },
   { field: 'operName', title: '操作人员', width: 110 },
   { field: 'operIp', title: 'IP地址', width: 130 },
-  { field: 'operLocation', title: 'IP信息', width: 180, showOverflow: 'tooltip' },
+  {
+    field: 'operLocation',
+    title: 'IP信息',
+    width: 180,
+    showOverflow: 'tooltip',
+  },
   {
     field: 'status',
     title: '操作状态',
@@ -80,10 +94,18 @@ export const columns: VxeGridProps['columns'] = [
   {
     field: 'traceId',
     title: '追踪 ID',
-    width: 130,
+    width: 110,
     showOverflow: 'tooltip',
-    formatter({ cellValue }) {
-      return cellValue || '-';
+    slots: {
+      default: ({ row }) => {
+        return row.traceId ? (
+          <a class="font-mono text-xs" onClick={() => copyTraceId(row.traceId)}>
+            {row.traceId}
+          </a>
+        ) : (
+          '-'
+        );
+      },
     },
   },
   {

@@ -25,15 +25,24 @@ public sealed partial class OperLogNotificationHandler(
 {
     public async ValueTask Handle(OperLogEvent notification, CancellationToken cancellationToken)
     {
-        // 源 SysOperLogServiceImpl：落库前按操作 IP 补全归属地
-        var operLocation = notification.OperLocation;
-        if (string.IsNullOrEmpty(operLocation) && !string.IsNullOrEmpty(notification.OperIp))
-        {
-            operLocation = ipLocation.Resolve(notification.OperIp);
-        }
-
         try
         {
+            // 源 SysOperLogServiceImpl：落库前按操作 IP 补全归属地。
+            // 归属地只是旁路增强：解析失败（xdb 损坏/实现违约抛异常）降级为空值，日志本身必须照常落库。
+            var operLocation = notification.OperLocation;
+            if (string.IsNullOrEmpty(operLocation) && !string.IsNullOrEmpty(notification.OperIp))
+            {
+                try
+                {
+                    operLocation = ipLocation.Resolve(notification.OperIp);
+                }
+                catch (Exception ex)
+                {
+                    operLocation = null;
+                    Log.LogWarning1(logger, ex, notification.OperIp);
+                }
+            }
+
             await fsql.Insert(new SysOperLog
             {
                 Title = LogFieldTruncator.Truncate(notification.Title, 50),
@@ -76,8 +85,10 @@ public sealed partial class OperLogNotificationHandler(
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "操作日志归属地解析失败（IP {Ip}），已按空值落库")]
+        public static partial void LogWarning1(ILogger logger, Exception exception, string? ip);
+
         [LoggerMessage(Level = LogLevel.Error, Message = "操作日志落库失败（模块 {Title}），该条记录已丢失")]
         public static partial void LogError1(ILogger logger, Exception exception, string? title);
-
     }
 }

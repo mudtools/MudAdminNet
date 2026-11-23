@@ -31,11 +31,14 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
     /// <summary>列宽兜底上限（字符）：sys_oper_log.oper_param / json_result / error_msg 均为 2000</summary>
     private const int MaxColumnChars = 2000;
 
-    /// <summary>响应体缓冲上限（字节），超出部分直通不记录</summary>
+    /// <summary>响应体旁路缓冲上限（字节）：超出后整体放弃采集（不落半截正文）</summary>
     private const int MaxResponseBufferBytes = 8192;
 
-    /// <summary>采集请求体上限（字节）</summary>
-    private const int MaxRequestBufferBytes = 8192;
+    /// <summary>
+    /// 采集请求体上限（字节）：MaxParamChars 最大 2000 字符，UTF-8 单字符最多 4 字节，
+    /// 16 KB 保证 2000 个四字节字符（含 JSON 包装）不被中途截断而撕裂多字节序列。
+    /// </summary>
+    private const int MaxRequestBufferBytes = 16 * 1024;
 
     private static readonly ConcurrentDictionary<MethodInfo, OperLogAttribute?> ActionAttributeCache = new();
     private static readonly ConcurrentDictionary<Type, OperLogAttribute?> ControllerAttributeCache = new();
@@ -172,6 +175,14 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         if (!IsTextContent(context.Response.ContentType))
         {
             OperLogMetrics.OnSkipped("non-text-response");
+            return null;
+        }
+
+        // 超过缓冲上限的响应只保留半截，按 UTF-8 解码还可能撕裂多字节字符，
+        // 写库得到的不是有效 JSON，反而污染排查线索；直接放弃采集并计入指标。
+        if (capture.Overflowed)
+        {
+            OperLogMetrics.OnSkipped("response-too-large");
             return null;
         }
 
@@ -433,6 +444,9 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         public override bool CanWrite => true;
         public override long Length => _capture.Length;
         public override long Position { get => _capture.Position; set => throw new NotSupportedException(); }
+
+        /// <summary>是否已超出采集缓冲上限（超出后正文不完整，不应落库）</summary>
+        public bool Overflowed => _overflow;
 
         public override void Write(byte[] buffer, int offset, int count)
         {

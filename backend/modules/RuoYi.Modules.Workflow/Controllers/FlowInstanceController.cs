@@ -49,6 +49,7 @@ public sealed class FlowInstanceController(
     /// type=process_completed 导出已完成，其余按运行中，与页面切换同口径。
     /// </summary>
     [HttpPost("export")]
+    [OperLog("流程实例", BusinessType.Export, Action = "导出流程实例", Target = "流程实例", IsSaveResponseData = false)]
     [RequirePermission("workflow:instance:export")]
     public async Task<FileContentResult> Export([FromQuery] FlowInstanceBo instance, [FromQuery] string? type,
         CancellationToken ct)

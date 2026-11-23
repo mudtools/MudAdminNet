@@ -63,8 +63,8 @@
 | A8 | 索引不足 | 新增类型/状态/操作人/追踪 ID 四个索引 | P1 | 映射断言 + 查询冒烟 |
 | A9 | 无保留期 | `OperLogCleanJob` + `Scheduling:OperLogRetentionDays`（默认 180，≤0 不清理），分批删除 | P2 | `OperLogCleanJobTests` |
 | A10 | 写入失败不可观测 | `OperLogMetrics` 计数写入/失败；消费者失败记 Error 不反抛 | P2 | 指标用例 + 失败路径用例 |
-| A11 | 清空留痕无守护 | 清空后必须残留一条「清空数据」记录 | P1 | `OperLogPipelineTests` 清空留痕用例 |
-| A12 | 无漏标门禁 | ArchTest：带类级标注的控制器，其写操作 Action 必须显式声明 | P2 | `OperLogDeclarationArchitectureTests` |
+| A11 | 清空留痕无守护 | 清空后必须残留一条「清空日志」记录 | P1 | `OperLogPipelineTests` 清空留痕用例 |
+| A12 | 无漏标门禁 | ArchTest：**所有**写操作 Action 必须显式声明（含完全未标注的控制器）；豁免清单显式维护并校验不失效 | P2 | `OperLogDeclarationArchitectureTests` |
 
 ## 4. 详细设计
 
@@ -202,9 +202,16 @@ public async Task<R<object?>> ResetPwd(...)
 | 菜单、部门、岗位、字典类型、字典数据、参数、公告、客户端 | 新增 / 修改 / 删除 / 状态变更（对象名即 Target） |
 | OSS 对象存储、对象存储配置 | 上传 / 删除 / 状态变更 / 设为默认 |
 | 模块数据 | 同步模块数据 |
-| 操作日志、登录日志、调度日志 | 删除 / 清空 / 导出 / 解锁账户 |
+| 调度任务 | 导出调度任务 / 手动触发任务 / 暂停（恢复）任务 / 暂停（恢复）任务分组 |
+| 缓存监控 | 清理缓存名称 / 清理缓存键 / 清空缓存 |
+| 在线用户 | 强制下线 / 退出设备 |
+| 在线表单附件 | 上传附件 |
+| 账号授权 | 取消社交授权 |
+| 操作日志、登录日志、调度日志 | 删除 / 清空 / 导出 |
 | 代码生成 | 导入表 / 修改配置 / 删除 / 预览代码 / 生成代码 / 批量生成 |
 | AI 模型配置 | 新增模型 / 修改模型 / 状态变更 / 设为默认 / 连通性测试 / 删除模型 |
+| 工作流表单库 | 新增（修改 / 删除）表单分类 / 导出单据数据 / 预览（应用）表单升级 / 表单增删改 / 发布 / 作废 / 复制 / 保存内容 / 发起 |
+| 工作流流程实例 | 导出 / 取消申请 / 作废 / 启停 / 修改变量 / 删除实例与历史 |
 
 改造完成后，`title` 保持模块名（与源端 `@Log(title)` 一致），列表用 `title · action` 组合展示，导出同步拆列。
 
@@ -290,7 +297,7 @@ public async Task<R<object?>> ResetPwd(...)
 - **删除留痕**：`DELETE /monitor/operlog/{ids}` 记录被删 ID 列表（`TargetId`），可追溯"谁删了哪些日志"。
 - **权限边界**：`monitor:operlog:remove` 仍是高风险权限点，保持现有种子归属（admin），在部署文档中提示按最小权限授予；不新增"禁删"开关（会与源端行为冲突）。
 - **防篡改**：应用内不做哈希链/WORM。审计证据的外部留存（数据库审计日志、只写账号、对象存储 Object Lock）属部署侧职责，本文档不展开实现。
-- **漏标门禁**（`backend/tests/RuoYi.ArchTests`，该工程已引用 `RuoYi.Api`，用反射而非源码扫描）：扫描 `RuoYi.Api` 全部 `ControllerBase` 派生类型，凡带类级 `[OperLog]` 且 Action 声明了 `HttpPost/HttpPut/HttpPatch/HttpDelete` 的，必须同时具备动作级 `[OperLog]` 且 `BusinessType` 显式、`Action` 非空；豁免清单（显式常量 + 理由注释）集中维护。
+- **漏标门禁**（`backend/tests/RuoYi.ArchTests`，该工程已引用 `RuoYi.Api`，用反射而非源码扫描）：扫描 `RuoYi.Api` **全部** `ControllerBase` 派生类型，凡 Action 声明了 `HttpPost/HttpPut/HttpPatch/HttpDelete` 的，必须同时具备动作级 `[OperLog]` 且 `BusinessType` 显式、`Action` 非空。不要求控制器带类级标注——只标类级会让细粒度语义回落到「新增/修改/删除」，完全未标注则连日志都不产生，两种情况都拦。豁免清单（显式常量 + 理由注释）集中维护，并由 `豁免清单不得引用不存在的写操作` 用例防止过期豁免残留。
 
 ## 5. 数据与契约变更清单
 
@@ -306,7 +313,7 @@ public async Task<R<object?>> ResetPwd(...)
 | 查询 | `backend/src/RuoYi.Application/System/SysLogQueries.cs`、`backend/src/RuoYi.Infrastructure/ReadModels/System/SysLogQueryHandlers.cs` | `Action` / `TraceId` 过滤 |
 | DTO | `backend/src/RuoYi.Api.Contracts/Dtos/System/SysNoticeDtos.cs`（`SysOperLogVo` / `SysOperLogBo`） | 新字段与查询参数 |
 | 导出 | `backend/src/RuoYi.Api.Contracts/Dtos/System/SysExportDtos.cs` | 3 列 |
-| 控制器 | `backend/src/RuoYi.Api/Controllers/**`（21 个控制器 + `GenController` / `AiModelController` 动作级） | 动作级声明 |
+| 控制器 | `backend/src/RuoYi.Api/Controllers/**`（含调度任务、缓存监控、在线用户、在线表单附件、社交授权解锁等补充声明） | 动作级声明 |
 | 配置 | `backend/appsettings.Shared.json`、`backend/config.manifest.json`、`backend/workers/RuoYi.JobWorker/appsettings.json` | `Logs:OperLog`、`Scheduling:OperLogRetentionDays`、清理 Cron |
 | 调度 | 新增 `backend/src/RuoYi.Infrastructure/Scheduling/OperLogCleanJob.cs` | 清理任务 |
 | 前端 | `frontend/admin/src/views/monitor/operlog/{data.tsx,operlog-search.vue,operation-preview-drawer.vue}`、`frontend/admin/src/api/monitor/operlog/model.d.ts` | 列 / 筛选 / 详情 / 类型 |
@@ -331,15 +338,16 @@ public async Task<R<object?>> ResetPwd(...)
 
 - `OperLogPipelineTests`（真实 MVC 管道，必须新增，手工 `EndpointMetadataCollection` 测不出现场缺陷）：
   - 类级标注控制器 + GET → 零事件；
-  - 类级标注控制器 + POST（无动作级）→ 1 事件且 `businessType` 为推导值、`inferred` 计数 +1；
+  - 类级标注控制器 + POST（无动作级）→ 1 事件且 `businessType` 为推导值、`inferred` 计数 +1（`MeterListener` 断言）；
   - 动作级标注 + POST → 动作级类型/动作/对象/追踪 ID 全部落字段；
   - 导出端点（返回 xlsx 字节）→ `jsonResult` 为 null；
-  - 清空端点 → 发布 1 条 `business_type=9`、`action="清空数据"` 的事件（落库后残留 1 条由带库的集成/单元用例断言）。
-- `OperLogMiddlewareTests`：内容类型矩阵（json/text/xml/octet-stream）、敏感字段矩阵、超长截断边界、`MaxResultChars` 生效。
+  - 清空端点 → 发布 1 条 `business_type=9`、`action` 非空的事件；真实 `/monitor/operlog/clean` 的 `action="清空日志"` + `BusinessType.Clean` 由声明门禁保证，落库后残留 1 条由带库环境验证。
+- `OperLogMiddlewareTests`：内容类型矩阵（json/+json/text/xml/octet-stream/png）、敏感字段矩阵、超过旁路缓冲不写半截正文、`CaptureResponse` 总开关、超长截断边界、`MaxResultChars` 生效。
+- `OperLogNotificationHandlerTests`（Sqlite）：归属地解析异常降级为空值且日志照常落库；正常解析补全归属地。
 
 **单元（`backend/tests/RuoYi.UnitTests`）**
 
-- `OperLogCleanJobTests`：保留期 ≤0 跳过；超期数据分批删净；不误删 `sys_job_log`；重复执行幂等。
+- `OperLogCleanJobTests`：保留期 ≤0 跳过；超期数据分批删净（含单批 1200 条，覆盖方言 IN 参数上限场景）；不误删 `sys_job_log`；重复执行幂等。
 - `SensitiveFieldMaskerTests`：嵌套 JSON、数组、大小写、非 JSON 兜底。
 - 目标对象解析：由 `OperLogMiddlewareTests` 的「动作与目标对象应写入事件」与 `OperLogPipelineTests` 的「动作级声明优先并带回动作与目标对象」覆盖（`id` / query / 显式 `TargetRouteKey`）。
 
@@ -383,12 +391,13 @@ public async Task<R<object?>> ResetPwd(...)
 
 - [x] 打开任意查询页面，`sys_oper_log` 零新增（I1）——`OperLogPipelineTests.类级标注的查询请求不应产生操作日志`。
 - [x] 每条写操作日志具备模块 / 动作 / 类型 / 对象 / 追踪 ID（I2、I3）。
-- [x] 导出端点不再写入二进制 `json_result`（I4）——`二进制导出端点应记录动作但不采集响应体`。
+- [x] 导出端点不再写入二进制 `json_result`（I4）——`二进制导出端点应记录动作但不采集响应体`；超过旁路缓冲的响应整体放弃采集（不写半截 JSON）。
 - [x] `token` / `secret` / `apiKey` / `Authorization` 等字段落库为 `******`（I4）。
 - [x] 按类型、状态、操作人、追踪 ID 查询均可命中索引（I5）——映射新增 4 个索引。
-- [x] 保留期配置生效，清理分批、幂等、可审计；清空后残留一条「清空数据」（I6）——`OperLogCleanJobTests` 全绿。
-- [x] `ruoyi.operlog.*` 指标可在 OTLP/控制台导出中观察到（I7）——复用已订阅的 `RuoYi.Net` Meter。
-- [x] 声明门禁拦截「新增写接口未声明动作/类型」（I7、A12）——`OperLogDeclarationArchitectureTests` 通过。
+- [x] 保留期配置生效，清理分批、幂等、可审计；清空后残留一条「清空日志」（I6）——`OperLogCleanJobTests` 全绿。
+- [x] `ruoyi.operlog.*` 指标可在 OTLP/控制台导出中观察到（I7）——复用已订阅的 `RuoYi.Net` Meter；`inferred` 由 `MeterListener` 用例断言。
+- [x] 声明门禁拦截「新增写接口未声明动作/类型」（I7、A12）——`OperLogDeclarationArchitectureTests` 覆盖全部 Api 写操作并校验豁免清单不失效。
+- [x] 消费者旁路增强失败不丢日志——归属地解析异常降级为空值（`OperLogNotificationHandlerTests`）。
 - [x] 后端六套门禁通过；前端 `typecheck` 通过（`lint` 仅存仓库既有 35 条历史问题，本次改动未新增）；OpenAPI 契约测试全绿。
 - [ ] 手工冒烟（需数据库环境）：页面零噪音、各写操作类型/动作/对象正确、追踪 ID 可与 `logs/api-*.log` 对查、Excel 导出新列、保留期清理实跑。
 
@@ -401,15 +410,24 @@ public async Task<R<object?>> ResetPwd(...)
 | 语义 | `OperLogAttribute` 新增 `Action` / `Target` / `TargetRouteKey`；`OperLogEvent` 末尾追加 `Action`/`TargetType`/`TargetId`/`TraceId`（默认值兼容既有构造点） |
 | 数据 | `sys_oper_log` 新增 `oper_action`(50) / `target_type`(50) / `target_id`(128) / `trace_id`(32) 四列；新增 `type_time`、`status_time`、`name_time`、`trace` 四个索引 |
 | 脱敏 | 新增 `SensitiveFieldMasker`（JSON 字符串值/对象值/表单/查询串，大小写不敏感，可配置追加字段）；`ExcludeParamNames` 保留为"完全不入库"语义 |
-| 声明 | Api 层 18 个控制器 81 处 + 工作流模块 9 个控制器 50 处动作级声明；`InferBusinessType` 降级为兜底并计入 `ruoyi.operlog.inferred`，路径判断改为段匹配、移除 `/unlock` 特判 |
-| 查询/展示 | `SysOperLogVo`/`SysOperLogBo`/导出 DTO 增加新字段；支持 `action` 模糊与 `traceId` 精确筛选；`keyword` 少于 2 字符忽略；前端列表新增「操作」「操作对象」「追踪 ID」列，搜索与详情抽屉同步 |
-| 生命周期 | 新增 `OperLogCleanJob`（`[JobExecutor("operLogClean")]`，180 天默认保留期，5000/批，`TimeProvider` 注入）；JobWorker `Scheduling:Jobs` 挂 `0 40 3 * * ?` |
-| 可观测 | 新增 `OperLogMetrics`（written / write_failed / published_failed / inferred / skipped / cleaned）；消费者失败记 Error + 计数且不反抛 |
+| 声明 | Api 层 20 个控制器（含调度任务、缓存监控、在线用户、在线表单附件、社交授权解锁）94 处 + 工作流模块 9 个控制器 57 处动作级声明；`InferBusinessType` 降级为兜底并计入 `ruoyi.operlog.inferred`，路径判断改为段匹配、移除 `/unlock` 特判 |
+| 查询/展示 | `SysOperLogVo`/`SysOperLogBo`/导出 DTO 增加新字段；支持 `action` 模糊与 `traceId` 精确筛选；`keyword` 少于 2 字符忽略；前端列表新增「操作」「操作对象」「追踪 ID」列（列宽 180/160/110，追踪 ID 点击复制），搜索与详情抽屉同步 |
+| 生命周期 | 新增 `OperLogCleanJob`（`[JobExecutor("operLogClean")]`，180 天默认保留期，5000/批且按主键区间删除，`TimeProvider` 注入）；JobWorker `Scheduling:Jobs` 挂 `0 40 3 * * ?` |
+| 可观测 | 新增 `OperLogMetrics`（written / write_failed / published_failed / inferred / skipped / cleaned）；消费者失败记 Error + 计数且不反抛；归属地解析失败只降级为空值 |
 | 配置 | `Logs:OperLog`（CaptureResponse / MaxParamChars / MaxResultChars / MaxFailureResultChars / SensitiveFields）+ `Scheduling:OperLogRetentionDays`，已登记 `config.manifest.json`，`ConfigConsistencyValidator` 增加列宽与上限校验 |
-| 验证 | `RuoYi.ArchTests` 59 通过；`RuoYi.UnitTests` 856 通过；`RuoYi.ContractTests` 80 通过；`RuoYi.Modules.Workflow.Tests` 336 通过；`RuoYi.Modules.Demo.Tests` 23 通过（执行器数 11→12）；离线 `RuoYi.IntegrationTests` 210 通过；前端 `pnpm typecheck` 通过 |
+| 验证 | `RuoYi.ArchTests` 62 通过；`RuoYi.UnitTests` 847 通过；`RuoYi.ContractTests` 80 通过；`RuoYi.Modules.Workflow.Tests` 417 通过；`RuoYi.Modules.Demo.Tests` 23 通过（执行器数 11→12）；离线 `RuoYi.IntegrationTests` 220 通过；前端 `typecheck` / `test:unit`（59 文件）通过，`lint` 仍为仓库既有 35 个 error / 9 个 warning（本次改动未新增） |
+
+**复核修复记录（第二次验收）**
+
+- **采集容量**：响应体超过 8192 字节旁路缓冲时整体放弃采集（不再按 UTF-8 解码半截正文写库），并计入 `skipped=response-too-large`。
+- **消费者健壮性**：`IIpLocationService.Resolve` 失败降级为空归属地，日志照常落库（新增 `OperLogNotificationHandlerTests` 两条用例守护）。
+- **清理任务**：批量删除由 `ids.Contains`（5000 个 IN 参数在 SQLite 等方言超上限）改为主键区间 + 原始时间条件，并在本批删除 0 行时退出，避免并发下死循环；新增单批 1200 条用例。
+- **声明门禁**：由「仅检查带 `[OperLog]` 的控制器」升级为「检查全部 Api 写操作」，新增豁免清单（认证、AI 助手、安装向导，逐条写理由）与「豁免不得失效」用例；补充 `JobController`、`CacheController`、`SysUserOnlineController`、`WorkflowFormUploadController`、`AuthController.Unlock`、`FlowFormController`（6 处）、`FlowInstanceController.Export` 的动作级声明。
+- **前端**：追踪 ID 列改为可点击复制（宽 110）；详情抽屉追踪 ID 支持复制；`renderOperation` 在模块名为空时回退 `-`（原实现返回空串）并补列渲染单测。
+- **测试稳定性**：`EntityMappings.Map` 的进程级登记表加锁——模块贡献者绕过 `ConfigureEntityMappings` 外层锁直接 `Configure` 时，并行初始化会破坏 `Dictionary/HashSet` 内部结构（Workflow 全量并行的偶发 `IndexOutOfRangeException` / 集合损坏即由此产生，修复前基线同样必现）。
 
 **实施偏差与说明**
 
 - 调度冒烟测试中的执行器总数由 11 调整为 12（新增 `operLogClean`），已在测试注释中同步原因。
 - `trace_id` 在未启用 OTel 埋点的测试宿主中可能为空（中间件不生成替代 ID），因此测试断言"为空或 32 位"，生产开启 `Observability` 后有值。
-- 工作流模块控制器同样完成动作级声明，但声明门禁只扫描 `RuoYi.Api` 程序集（模块扩展的声明约束由模块测试自行保证），避免把模块新增接口纳入宿主门禁。
+- 工作流模块控制器同样完成动作级声明，但声明门禁只扫描 `RuoYi.Api` 程序集（模块扩展的声明约束由模块测试自行保证），避免把模块新增接口纳入宿主门禁。工作流侧本次已补齐 `FlowFormController` 与 `FlowInstanceController.Export` 的漏标声明。

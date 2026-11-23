@@ -452,5 +452,68 @@ public class OperLogMiddlewareTests
         Assert.True(evt.JsonResult!.Length <= 12, $"响应体未按配置截断：{evt.JsonResult.Length}");
     }
 
+    [Theory]
+    [InlineData("application/json", true)]
+    [InlineData("application/json; charset=utf-8", true)]
+    [InlineData("application/vnd.api+json", true)]
+    [InlineData("text/plain", true)]
+    [InlineData("application/xml", true)]
+    [InlineData("application/octet-stream", false)]
+    [InlineData("image/png", false)]
+    public async Task 响应体采集应受内容类型约束(string contentType, bool shouldCapture)
+    {
+        var context = BuildContext("POST", "/system/config", null,
+            new OperLogAttribute("参数管理", BusinessType.Insert));
+
+        var (_, publisher) = await RunAsync(context, async c =>
+        {
+            c.Response.ContentType = contentType;
+            await c.Response.WriteAsync("{\"code\":200,\"msg\":\"操作成功\"}");
+        });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        if (shouldCapture)
+        {
+            Assert.Contains("操作成功", evt.JsonResult);
+        }
+        else
+        {
+            Assert.Null(evt.JsonResult);
+        }
+    }
+
+    [Fact]
+    public async Task 超过缓冲上限的响应体不应落库半截正文()
+    {
+        var context = BuildContext("POST", "/system/config", null,
+            new OperLogAttribute("参数管理", BusinessType.Insert));
+
+        var (_, publisher) = await RunAsync(context, async c =>
+        {
+            c.Response.ContentType = "application/json";
+            // 超过 8192 字节旁路缓冲：半截 JSON 无排障价值，应整体放弃采集
+            await c.Response.WriteAsync("{\"data\":\"" + new string('x', 9000) + "\"}");
+        });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Null(evt.JsonResult);
+    }
+
+    [Fact]
+    public async Task 关闭响应体总开关后一律不采集()
+    {
+        var context = BuildContext("POST", "/system/config", null,
+            new OperLogAttribute("参数管理", BusinessType.Insert));
+
+        var (_, publisher) = await RunAsync(context, async c =>
+        {
+            c.Response.ContentType = "application/json";
+            await c.Response.WriteAsync("{\"code\":200}");
+        }, new OperLogOptions { CaptureResponse = false });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Null(evt.JsonResult);
+    }
+
     #endregion
 }

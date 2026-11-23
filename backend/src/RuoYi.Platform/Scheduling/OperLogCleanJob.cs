@@ -51,11 +51,17 @@ public sealed partial class OperLogCleanJob(
                 break;
             }
 
-            total += await fsql.Delete<SysOperLog>()
-                .Where(a => ids.Contains(a.OperId))
+            // 按主键区间删除而不是 ids.Contains(...)：5000 个 IN 参数在部分方言（如 SQLite
+            // 默认 999 个变量上限）会直接报错；区间 + 原始时间条件等价且不会多删未超期记录。
+            var minId = ids[0];
+            var maxId = ids[ids.Count - 1];
+            var deleted = await fsql.Delete<SysOperLog>()
+                .Where(a => a.OperId >= minId && a.OperId <= maxId && a.OperTime < cutoff)
                 .ExecuteAffrowsAsync(ct);
+            total += deleted;
 
-            if (ids.Count < BatchSize)
+            // 并发删除等导致本批实际删除 0 行时退出，避免同一批 ID 反复查询形成死循环
+            if (ids.Count < BatchSize || deleted == 0)
             {
                 break;
             }

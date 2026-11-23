@@ -113,6 +113,24 @@ public sealed class OperLogCleanJobTests : IDisposable
     }
 
     [Fact]
+    public async Task 单批超过方言参数上限时应分批删净()
+    {
+        // 一次 1200 条超期日志：若按 ids.Contains 删除会拼出超过 SQLite 999 变量上限的 IN 子句
+        var rows = Enumerable.Range(1000, 1200)
+            .Select(id => NewRow(id, DateTime.UtcNow.AddDays(-400)))
+            .ToList();
+        foreach (var chunk in rows.Chunk(100))
+        {
+            await _fsql.Insert(chunk.ToList()).ExecuteAffrowsAsync();
+        }
+
+        await CreateJob(180).Execute(CreateContext());
+
+        var remaining = await _fsql.Select<SysOperLog>().ToListAsync(a => a.OperId);
+        Assert.Equal([3L, 4L, 5L], remaining.OrderBy(a => a).ToArray());
+    }
+
+    [Fact]
     public async Task 不应误删调度执行日志()
     {
         await _fsql.Insert(new SysJobLog
