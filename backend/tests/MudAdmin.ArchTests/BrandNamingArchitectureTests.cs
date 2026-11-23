@@ -1,0 +1,155 @@
+using System.Text.RegularExpressions;
+
+namespace MudAdmin.ArchTests;
+
+/// <summary>
+/// 品牌命名门禁（docs/rename-to-mudadmin-plan.md）：
+/// 自有生产代码与前端源码不得再出现旧品牌 <c>RuoYi</c> / <c>ruoyi</c> / <c>若依</c>。
+/// 例外仅限上游专名（<c>RuoYi-Vue-Plus</c> 等）与指向上游仓库的 URL；版权与许可声明统一登记在
+/// 仓库根 <c>THIRD-PARTY-NOTICES</c> 与各 README 的致谢章节。
+/// </summary>
+public class BrandNamingArchitectureTests
+{
+    private static readonly Regex LegacyBrand = new(@"RuoYi|ruoyi|若依", RegexOptions.Compiled);
+
+    private static readonly Regex UpstreamProperName = new(
+        @"RuoYi-Vue-Plus|RuoYi-Cloud-Plus|RuoYi-Vue", RegexOptions.Compiled);
+
+    [Fact]
+    public void 生产代码不得残留旧品牌()
+    {
+        var root = LocateBackendRoot();
+        var offenders = new List<string>();
+
+        foreach (var projectRoot in new[] { "framework", "modules", "hosts", "workers" })
+        {
+            var directory = Path.Combine(root, projectRoot);
+            if (!Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                if (!IsScannedExtension(file) || IsBuildOutput(file))
+                {
+                    continue;
+                }
+
+                ScanFile(file, root, offenders);
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "生产代码不得保留旧品牌 RuoYi/ruoyi/若依（上游专名与上游 URL 除外），违规清单：" + Environment.NewLine
+            + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void 前端源码不得残留旧品牌()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(LocateBackendRoot(), ".."));
+        var frontendRoot = Path.Combine(repoRoot, "frontend", "admin");
+        var offenders = new List<string>();
+        var skippedDirs = new[] { "node_modules", "dist", ".git", ".turbo", ".vite", ".stylelintcache" };
+
+        if (!Directory.Exists(frontendRoot))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(frontendRoot, "*", SearchOption.AllDirectories))
+        {
+            var normalized = file.Replace('\\', '/');
+            if (skippedDirs.Any(dir => normalized.Contains("/" + dir + "/", StringComparison.OrdinalIgnoreCase))
+                || IsBuildOutput(file)
+                || !IsScannedExtension(file))
+            {
+                continue;
+            }
+
+            ScanFile(file, repoRoot, offenders);
+        }
+
+        Assert.True(offenders.Count == 0,
+            "前端源码不得保留旧品牌 RuoYi/ruoyi/若依（上游专名与上游 URL 除外），违规清单：" + Environment.NewLine
+            + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void 解决方案与工程文件名应为MudAdmin前缀()
+    {
+        var root = LocateBackendRoot();
+
+        Assert.True(File.Exists(Path.Combine(root, "MudAdmin.slnx")),
+            "解决方案文件应命名为 MudAdmin.slnx。");
+        Assert.False(File.Exists(Path.Combine(root, "RuoYi.Net.slnx")),
+            "旧解决方案文件 RuoYi.Net.slnx 不应存在。");
+
+        var legacyProjects = Directory
+            .EnumerateFiles(Path.Combine(root, "framework"), "RuoYi.*.csproj", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "modules"), "RuoYi.*.csproj", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "hosts"), "RuoYi.*.csproj", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "workers"), "RuoYi.*.csproj", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests"), "RuoYi.*.csproj", SearchOption.AllDirectories))
+            .ToList();
+
+        Assert.True(legacyProjects.Count == 0,
+            "工程文件应统一 MudAdmin.* 前缀，违规：" + Environment.NewLine
+            + string.Join(Environment.NewLine, legacyProjects));
+    }
+
+    private static void ScanFile(string file, string root, List<string> offenders)
+    {
+        var lineNumber = 0;
+        foreach (var line in File.ReadLines(file))
+        {
+            lineNumber++;
+            if (!LegacyBrand.IsMatch(line) || IsUpstreamReference(line))
+            {
+                continue;
+            }
+
+            offenders.Add($"{Path.GetRelativePath(root, file)}:{lineNumber} → {line.Trim()}");
+        }
+    }
+
+    /// <summary>上游专名与指向上游仓库的链接属于署名义务，不视为违规。</summary>
+    private static bool IsUpstreamReference(string line)
+    {
+        if (UpstreamProperName.IsMatch(line))
+        {
+            return true;
+        }
+
+        return line.Contains("gitee.com/", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("github.com/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsScannedExtension(string path)
+    {
+        var fileName = Path.GetFileName(path);
+        if (fileName.StartsWith(".env", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var extension = Path.GetExtension(path);
+        return extension is ".cs" or ".csproj" or ".slnx" or ".json" or ".props" or ".bat"
+            or ".http" or ".xml" or ".yml" or ".yaml" or ".ts" or ".vue" or ".js" or ".mjs"
+            or ".css" or ".scss" or ".html" or ".conf" or ".env" or ".md";
+    }
+
+    private static bool IsBuildOutput(string path)
+    {
+        var normalized = path.Replace('\\', '/');
+        return normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/artifacts/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/publish/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>bin/Debug/net10.0/ 向上 5 级 = backend/（与 DependencyTests 保持一致）</summary>
+    private static string LocateBackendRoot()
+        => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+}
