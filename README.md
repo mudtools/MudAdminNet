@@ -3,7 +3,7 @@
 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10 + Vue 3** 重写版本。
 
 后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端为 **Vben 5.7 单仓版**（antdv-next + Tailwind CSS v4 + alova）。
-Java 存量接口可通过 **YARP 绞杀者网关**按路由前缀渐进分流，实现「一部分切 .NET、一部分仍走 Java」。
+迁移期可用 **YARP 绞杀者网关**按路由前缀把尚未迁完的接口临时留在 Java 源端；**迁移目标是全量切到 .NET、Java 端整体退役**，网关只是切流与回切手段，不作为长期双栈架构。
 
 > 详细架构约束见 [backend/AGENTS.md](backend/AGENTS.md)（改动后端前必读）与 [AGENTS.md](AGENTS.md)（跨目录导航约定）。
 
@@ -27,7 +27,7 @@ Java 存量接口可通过 **YARP 绞杀者网关**按路由前缀渐进分流�
 | 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）+ CAP/RabbitMQ 投递              | `Infrastructure/Persistence/Outbox`     |
 | 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 混合加解密                                       | `Infrastructure/Serialization`         |
 | 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）                                    | `Infrastructure/Integration`            |
-| 绞杀者网关   | 按路由前缀分流 Java / .NET，`KillSwitch` 一键全量回切，覆盖文件热更新                          | `gateways/RuoYi.Gateway`                |
+| 绞杀者网关   | 仅迁移期使用：按路由前缀分流 Java / .NET，`KillSwitch` 一键回切，覆盖文件热更新；迁移完成后停用，全量走 .NET | `gateways/RuoYi.Gateway`                |
 | 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针            | `/health`、`/health/ready`              |
 | 部署形态     | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行）             | 配置节 `Deployment:Profile`             |
 
@@ -179,9 +179,11 @@ pnpm dev        # http://localhost:5666
 开发代理 `/dev-api` 指向 `http://127.0.0.1:5000`（.NET Api 直连）。
 联调 Java 源端时改为 `http://127.0.0.1:8080`，经网关联调改为 `http://127.0.0.1:5014`。
 
-### 5. 网关分流
+### 5. 网关分流（仅迁移期）
 
 `backend/gateways/RuoYi.Gateway` 默认监听 `5014`，`DotNetCluster` 指向 `5000`，`JavaCluster` 指向 `8080`。
+该网关只在迁移期用于灰度切流：`Strangler:Modules` 里尚未迁完的前缀临时指向 Java，迁完后逐个改为 `DotNet`；
+**最终态是全量 `.NET`，Java 集群与网关分流一并退役**，不保留长期双栈。
 仓库只带样例 `strangler.override.sample.json`（**不参与启动**），需要覆盖时复制为 `strangler.override.json` 放入部署目录，
 `KillSwitch=true` 一键全量回切 Java，文件改动热更新、无需重启网关。
 `GET /gateway/strangler` 返回当前生效快照与 `killSwitchSource`。
