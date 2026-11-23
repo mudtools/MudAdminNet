@@ -27,7 +27,7 @@
     <PackageReference Include="FreeSql.Provider.SqlServer" />
     <PackageReference Include="FreeSql.Provider.PostgreSQL" />
     <PackageReference Include="FreeSql.Provider.Oracle" />
-    <PackageReference Include="FreeSql.Provider.Sqlite" />
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />

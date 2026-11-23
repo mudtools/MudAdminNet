@@ -195,7 +195,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
-        System.Data.SQLite.SQLiteConnection.ClearAllPools();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try
         {
             File.Delete(_dbPath);

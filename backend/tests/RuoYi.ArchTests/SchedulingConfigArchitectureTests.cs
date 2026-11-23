@@ -77,28 +77,44 @@ public sealed class SchedulingConfigArchitectureTests
     }
 
     [Fact]
-    public void MySql方言驱动必须在FreeSql与Quartz之间统一()
+    public void 数据库方言驱动必须在FreeSql与Quartz之间统一()
     {
-        // Quartz UseMySqlConnector 通过反射加载 "MySqlConnector.MySqlConnection, MySqlConnector"；
-        // FreeSql.Provider.MySql 携带的是 MySql.Data（另一个程序集），二者不可互相替代。
-        // 现状：安装前走 RAMJobStore 一切正常，安装后首次重启切 AdoJobStore 即启动失败
-        // （"Provider 'MySqlConnector' needs the MySqlConnector package"）。
-        // 因此 FreeSql 必须改用 FreeSql.Provider.MySqlConnector，与 Quartz 共用同一驱动；
-        // 两个 MySql provider 同时存在会争用 DataType.MySql 注册，必须替换而不是追加。
+        // Quartz 4.x 的内置方言通过反射加载驱动类型（UseXxx → 固定程序集）：
+        //   UseMySqlConnector → MySqlConnector；UseSqlite → Microsoft.Data.Sqlite；
+        //   UseSqlServer → Microsoft.Data.SqlClient；UsePostgres → Npgsql；UseOracle → Oracle.ManagedDataAccess。
+        // FreeSql 侧必须引用同一驱动，否则会出现“安装后切 AdoJobStore 缺包启动失败”或两套驱动并存
+        // （连接串语义/连接池/TLS/原生库分裂）。
+        // 已知故障：FreeSql.Provider.MySql 带的是 MySql.Data，Quartz 需要 MySqlConnector。
+        // 必须替换而不是追加：两个 provider 同时注册同一 DataType 会冲突。
         var root = FindRepositoryRoot();
 
         Assert.Contains("Include=\"MySqlConnector\"", ReadCsproj(root, "RuoYi.Platform"), StringComparison.Ordinal);
+        Assert.Contains("Include=\"Microsoft.Data.Sqlite\"", ReadCsproj(root, "RuoYi.Platform"), StringComparison.Ordinal);
+        Assert.Contains("Include=\"Microsoft.Data.Sqlite\"", ReadCsproj(root, "RuoYi.Infrastructure"), StringComparison.Ordinal);
 
         foreach (var project in new[] { "RuoYi.Persistence.FreeSql", "RuoYi.Infrastructure" })
         {
             var csproj = ReadCsproj(root, project);
             Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", csproj, StringComparison.Ordinal);
-            Assert.DoesNotContain("Include=\"FreeSql.Provider.MySql\"", csproj, StringComparison.Ordinal);
+            Assert.Contains("Include=\"FreeSql.Provider.SqliteCore\"", csproj, StringComparison.Ordinal);
         }
 
         var packages = File.ReadAllText(Path.Combine(root, "backend", "Directory.Packages.props"));
         Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", packages, StringComparison.Ordinal);
-        Assert.DoesNotContain("Include=\"FreeSql.Provider.MySql\"", packages, StringComparison.Ordinal);
+        Assert.Contains("Include=\"FreeSql.Provider.SqliteCore\"", packages, StringComparison.Ordinal);
+
+        // 全仓扫描：旧 provider 不得出现在任何工程的直接引用中（闭引号避免匹配到 *Connector/*Core）
+        var backendRoot = Path.Combine(root, "backend");
+        foreach (var csprojPath in Directory.EnumerateFiles(backendRoot, "*.csproj", SearchOption.AllDirectories)
+                     .Where(static path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                                           && !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+        {
+            var csproj = File.ReadAllText(csprojPath);
+            var relative = Path.GetRelativePath(root, csprojPath);
+            Assert.DoesNotContain("Include=\"FreeSql.Provider.MySql\"", csproj, StringComparison.Ordinal);
+            Assert.DoesNotContain("Include=\"FreeSql.Provider.Sqlite\"", csproj, StringComparison.Ordinal);
+            Assert.DoesNotContain("Include=\"System.Data.SQLite\"", csproj, StringComparison.Ordinal);
+        }
     }
 
     private static string ReadCsproj(string root, string project)

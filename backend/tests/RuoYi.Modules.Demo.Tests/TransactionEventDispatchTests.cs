@@ -81,7 +81,7 @@ public sealed class TransactionEventDispatchTests : IDisposable
     public void Dispose()
     {
         _provider.Dispose();
-        System.Data.SQLite.SQLiteConnection.ClearAllPools();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { File.Delete(_dbPath); } catch (IOException) { }
     }
 

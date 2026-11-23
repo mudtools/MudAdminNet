@@ -1,4 +1,4 @@
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 
 using FreeSql.DataAnnotations;
 
@@ -80,7 +80,7 @@ public sealed class DataPermissionExtensionsTests : IAsyncLifetime
             await _provider.DisposeAsync();
         }
 
-        SQLiteConnection.ClearAllPools();
+        SqliteConnection.ClearAllPools();
         try
         {
             File.Delete(_dbPath);

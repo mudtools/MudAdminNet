@@ -19,7 +19,9 @@
     <PackageReference Include="FreeSql.Provider.SqlServer" />
     <PackageReference Include="FreeSql.Provider.PostgreSQL" />
     <PackageReference Include="FreeSql.Provider.Oracle" />
-    <PackageReference Include="FreeSql.Provider.Sqlite" />
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
+    <!-- SqliteCore 只带 Microsoft.Data.Sqlite.Core；e_sqlite3 原生 bundle 由宿主
+         （RuoYi.Platform / RuoYi.Infrastructure）提供，持久化层不重复引入 -->
     <PackageReference Include="IdGen" />
     <PackageReference Include="Mediator.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />

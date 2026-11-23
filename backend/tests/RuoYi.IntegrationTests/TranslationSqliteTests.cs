@@ -1,4 +1,4 @@
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 
 using FreeSql;
 
@@ -95,7 +95,7 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
             await _provider.DisposeAsync();
         }
 
-        SQLiteConnection.ClearAllPools();
+        SqliteConnection.ClearAllPools();
         try
         {
             File.Delete(_dbPath);

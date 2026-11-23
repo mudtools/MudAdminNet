@@ -1,5 +1,5 @@
 using RuoYi.Persistence.FreeSql.Persistence.DataPermission;
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
@@ -72,7 +72,7 @@ public sealed class DataScopeServiceTests : IAsyncLifetime
             await _provider.DisposeAsync();
         }
 
-        SQLiteConnection.ClearAllPools();
+        SqliteConnection.ClearAllPools();
         try
         {
             File.Delete(_dbPath);

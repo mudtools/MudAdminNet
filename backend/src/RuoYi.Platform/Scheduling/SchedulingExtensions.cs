@@ -98,7 +98,7 @@ public static class SchedulingExtensions
             {
                 // AdoJobStore 五方言（QRTZ_* 表脚本见 db/quartz/，docs §5.7）：
                 //   mysql（默认，MySqlConnector）/ sqlserver（Microsoft.Data.SqlClient）/ postgres（Npgsql）/ oracle
-                //   sqlite（Microsoft.Data.Sqlite，本地开发/测试免装数据库；生产集群不推荐——SQLite 全局写锁 + 强制 serializable）
+                //   sqlite（Microsoft.Data.Sqlite，FreeSql.Provider.SqliteCore 与 Quartz UseSqlite 共用；本地开发/测试免装数据库；生产集群不推荐——SQLite 全局写锁 + 强制 serializable）
                 // 注：sqlserver/postgres/oracle 驱动由 FreeSql.Provider.* 传递引入；
                 //     mysql 由 FreeSql.Provider.MySqlConnector 与 Quartz 共用同一 MySqlConnector 驱动
                 //     （不要再引入 FreeSql.Provider.MySql：它携带 MySql.Data，会与 Quartz 形成两套驱动）；

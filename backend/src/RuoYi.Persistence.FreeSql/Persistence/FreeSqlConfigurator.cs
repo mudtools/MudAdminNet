@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 
 using FreeSql.Aop;
@@ -213,15 +214,42 @@ public static class UtcAop
 
         fsql.Aop.AuditDataReader += (_, e) =>
         {
-            if (e.Value is not DateTime dt
-                || dt.Kind != DateTimeKind.Unspecified
-                || IsCalendarDate(e.Property))
+            if (IsCalendarDate(e.Property) || !IsDateTimeProperty(e.Property))
             {
                 return;
             }
 
-            e.Value = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+            switch (e.Value)
+            {
+                // MySQL/PostgreSQL/SQL Server 的 reader 直接给 DateTime（Kind=Unspecified）
+                case DateTime dt when dt.Kind == DateTimeKind.Unspecified:
+                    e.Value = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+                    break;
+
+                // Microsoft.Data.Sqlite（SQLite 方言）按 TEXT 返回 string，FreeSql 会在本 AOP 之后
+                // 才把它转成 DateTime；先解析成 Utc 再交给 FreeSql，否则读出的 Kind 永远是 Unspecified
+                case string text when DateTime.TryParse(
+                    text,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind | DateTimeStyles.AllowWhiteSpaces,
+                    out var parsed):
+                    e.Value = parsed.Kind == DateTimeKind.Local
+                        ? parsed.ToUniversalTime()
+                        : DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+                    break;
+            }
         };
+    }
+
+    private static bool IsDateTimeProperty(PropertyInfo? property)
+    {
+        var type = property?.PropertyType;
+        if (type is not null && Nullable.GetUnderlyingType(type) is { } underlying)
+        {
+            type = underlying;
+        }
+
+        return type == typeof(DateTime);
     }
 
     private static bool IsCalendarDate(PropertyInfo? property)

@@ -1,5 +1,5 @@
 using RuoYi.Persistence.FreeSql.Persistence;
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
 using FreeSql;
@@ -101,7 +101,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             await _provider.DisposeAsync();
         }
 
-        SQLiteConnection.ClearAllPools();
+        SqliteConnection.ClearAllPools();
         try
         {
             File.Delete(_dbPath);
