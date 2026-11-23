@@ -2,6 +2,8 @@
 export interface AboutComponent {
   name?: string;
   version?: string;
+  /** 组件职责说明（如「认证与授权：JWT + BCrypt」） */
+  description?: string;
 }
 
 /** 后端服务信息（GET /system/about） */

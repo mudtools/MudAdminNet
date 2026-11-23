@@ -16,15 +16,27 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class AboutInfoQueryHandler(TimeProvider timeProvider)
     : IQueryHandler<GetAboutInfoQuery, AboutInfoVo>
 {
-    /// <summary>关于页展示的后端关键组件（程序集名 → 显示名）</summary>
-    private static readonly (string AssemblyName, string DisplayName)[] TrackedComponents =
+    /// <summary>
+    /// 关于页展示的后端关键组件（程序集名 → 显示名 → 职责说明）。
+    /// 先列平台能力模块（认证授权/文档处理/对象存储等），再列第三方基础框架，顺序即前端展示顺序。
+    /// </summary>
+    private static readonly (string AssemblyName, string DisplayName, string Description)[] TrackedComponents =
     [
-        ("FreeSql", "FreeSql"),
-        ("Mediator", "Mediator"),
-        ("Quartz", "Quartz.NET"),
-        ("Serilog", "Serilog"),
-        ("StackExchange.Redis", "StackExchange.Redis"),
-        ("Microsoft.Agents.AI", "Microsoft Agent Framework")
+        ("MudAdmin.Identity", "MudAdmin.Identity", "认证与授权：JWT 会话 + BCrypt 密码 + 社交登录 + 安全治理"),
+        ("MudAdmin.Documents", "MudAdmin.Documents", "文档处理：Excel(NPOI) + Word + PDF(MigraDoc/PdfSharp)"),
+        ("MudAdmin.Platform", "MudAdmin.Platform", "平台适配：对象存储(本地/S3/MinIO) + 邮件短信 + MQTT + IP 归属地 + 推送"),
+        ("MudAdmin.Caching.Redis", "MudAdmin.Caching.Redis", "缓存与消息：Redis + HybridCache + Pub/Sub 广播"),
+        ("MudAdmin.Ai", "MudAdmin.Ai", "AI 能力：Agent Framework + Microsoft.Extensions.AI + MCP 客户端"),
+        ("MudAdmin.Persistence.FreeSql", "MudAdmin.Persistence.FreeSql", "持久化：仓储 + 读模型 + 发件箱/收件箱"),
+        ("FreeSql", "FreeSql", "ORM：多方言持久化 + CodeFirst 结构同步"),
+        ("Mediator", "Mediator", "CQRS：命令/查询/事件中介者"),
+        ("Quartz", "Quartz.NET", "定时调度：作业调度 + AdoStore/跨实例广播"),
+        ("Serilog", "Serilog", "日志：结构化日志 + 请求日志"),
+        ("StackExchange.Redis", "StackExchange.Redis", "Redis 客户端：单一连接复用"),
+        ("MQTTnet", "MQTTnet", "MQTT 客户端：设备消息接入"),
+        ("NPOI.Core", "NPOI", "Excel 读写：Excel 导入导出"),
+        ("PdfSharp", "PdfSharp", "PDF 生成：PDF 文档渲染"),
+        ("Microsoft.Agents.AI", "Microsoft Agent Framework", "AI Agent 与工作流编排")
     ];
 
     /// <summary>组件版本与进程无关，进程内只采集一次（Assembly.Load 也有加载开销）</summary>
@@ -88,12 +100,17 @@ public sealed class AboutInfoQueryHandler(TimeProvider timeProvider)
     private static IReadOnlyList<AboutComponentVo> ReadComponents()
     {
         var components = new List<AboutComponentVo>();
-        foreach (var (assemblyName, displayName) in TrackedComponents)
+        foreach (var (assemblyName, displayName, description) in TrackedComponents)
         {
             var version = TryReadAssemblyVersion(assemblyName);
             if (version is not null)
             {
-                components.Add(new AboutComponentVo { Name = displayName, Version = version });
+                components.Add(new AboutComponentVo
+                {
+                    Name = displayName,
+                    Version = version,
+                    Description = description
+                });
             }
         }
 

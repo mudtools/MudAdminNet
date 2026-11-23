@@ -3775,7 +3775,8 @@
   "schemas": {
     "AboutComponentVo": {
       "name": "string?",
-      "version": "string?"
+      "version": "string?",
+      "description": "string?"
     },
     "AboutInfoVo": {
       "product": "string?",

@@ -1,12 +1,12 @@
 <script lang="ts" setup>
 import type { AboutInfo } from '@/api/system/about/model';
-import type { DescriptionsProps } from 'antdv-next';
+import type { DescriptionsProps, TableProps } from 'antdv-next';
 
 import { computed, h, onMounted, ref } from 'vue';
 
 import { aboutInfo } from '@/api/system/about';
 import { Page } from '@/components';
-import { Alert, Button, Card, Descriptions, Tag } from 'antdv-next';
+import { Alert, Button, Card, Descriptions, Table, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 
 defineOptions({ name: 'About' });
@@ -30,8 +30,8 @@ declare global {
 type AboutDescriptionItem = NonNullable<DescriptionsProps['items']>;
 
 const description =
-  '基于vben5.7版本(被一万行提交改坏前的最后一个提交)重构 更新为单仓项目 组件库为antdv-next';
-const name = 'Vben Admin';
+  'RuoYi-Vue-Plus 的 .NET 10 重写版：后端采用 DDD + CQRS + FreeSql，管理端基于 Vben 5.7 单仓重构、组件库为 antdv-next，本页汇总前后端版本与运行信息。';
+const name = 'MudAdmin.Net';
 const title = '关于项目';
 
 const renderLink = (href: string, text: string) =>
@@ -76,7 +76,7 @@ const baseInfoItems = computed<AboutDescriptionItem>(() => [
     label: '最后构建时间',
   },
   {
-    content: renderLink('https://gitee.com/dapppp/bell-plus', '点击查看'),
+    content: renderLink('https://gitee.com/mudtools/RuoYiPlusNet/', '点击查看'),
     label: '文档地址',
   },
   {
@@ -89,19 +89,38 @@ const baseInfoItems = computed<AboutDescriptionItem>(() => [
   },
 ]);
 
-const dependenciesItems = computed<AboutDescriptionItem>(() =>
-  Object.entries(dependencies).map(([label, content]) => ({
-    content,
-    label,
+/** 前端关键技术栈：只挑代表项，全量依赖见 package.json */
+const keyFrontendPackages = [
+  { category: '框架', pkg: 'vue' },
+  { category: '路由', pkg: 'vue-router' },
+  { category: '状态管理', pkg: 'pinia' },
+  { category: 'UI 组件库', pkg: 'antdv-next' },
+  { category: '图标', pkg: '@iconify/vue' },
+  { category: '请求库', pkg: 'alova' },
+  { category: '构建工具', pkg: 'vite' },
+  { category: '语言', pkg: 'typescript' },
+  { category: '样式方案', pkg: 'tailwindcss' },
+  { category: '国际化', pkg: 'vue-i18n' },
+  { category: '表格', pkg: 'vxe-table' },
+  { category: '表单设计器', pkg: 'form-create-antd-designer-next' },
+  { category: '图表', pkg: 'echarts' },
+  { category: '富文本', pkg: '@tiptap/vue-3' },
+  { category: '组合式工具', pkg: '@vueuse/core' },
+];
+
+const frontendStackRows = computed(() =>
+  keyFrontendPackages.map(({ category, pkg }) => ({
+    category,
+    pkg,
+    version: dependencies[pkg] ?? devDependencies[pkg] ?? '-',
   })),
 );
 
-const devDependenciesItems = computed<AboutDescriptionItem>(() =>
-  Object.entries(devDependencies).map(([label, content]) => ({
-    content,
-    label,
-  })),
-);
+const frontendColumns: TableProps['columns'] = [
+  { dataIndex: 'category', title: '能力', width: 140 },
+  { dataIndex: 'pkg', title: '依赖包', width: 260 },
+  { dataIndex: 'version', title: '版本' },
+];
 
 /* ---------------------------------- 后端 ---------------------------------- */
 
@@ -187,12 +206,11 @@ const backendInfoItems = computed<AboutDescriptionItem>(() => {
   ];
 });
 
-const componentItems = computed<AboutDescriptionItem>(() =>
-  (backendInfo.value?.components ?? []).map((item) => ({
-    label: item.name ?? '-',
-    content: item.version ?? '-',
-  })),
-);
+const componentColumns: TableProps['columns'] = [
+  { dataIndex: 'name', title: '组件', width: 240 },
+  { dataIndex: 'version', title: '版本', width: 110 },
+  { dataIndex: 'description', title: '说明', ellipsis: true },
+];
 
 onMounted(loadBackendInfo);
 </script>
@@ -220,6 +238,16 @@ onMounted(loadBackendInfo);
         :column="descriptionColumn"
         :items="baseInfoItems"
         bordered
+        size="small"
+      />
+    </Card>
+
+    <Card size="small" title="前端关键技术栈">
+      <Table
+        :columns="frontendColumns"
+        :data-source="frontendStackRows"
+        :pagination="false"
+        row-key="pkg"
         size="small"
       />
     </Card>
@@ -252,29 +280,12 @@ onMounted(loadBackendInfo);
     </Card>
 
     <Card size="small" title="后端关键组件">
-      <Descriptions
-        v-if="componentItems.length > 0"
-        :column="descriptionColumn"
-        :items="componentItems"
-        bordered
-        size="small"
-      />
-      <div v-else class="text-sm text-gray-500">暂无组件版本信息</div>
-    </Card>
-
-    <Card size="small" title="生产环境依赖">
-      <Descriptions
-        :column="descriptionColumn"
-        :items="dependenciesItems"
-        bordered
-        size="small"
-      />
-    </Card>
-    <Card size="small" title="开发环境依赖">
-      <Descriptions
-        :column="descriptionColumn"
-        :items="devDependenciesItems"
-        bordered
+      <Table
+        :columns="componentColumns"
+        :data-source="backendInfo?.components ?? []"
+        :loading="backendLoading"
+        :pagination="false"
+        row-key="name"
         size="small"
       />
     </Card>

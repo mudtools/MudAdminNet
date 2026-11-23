@@ -31,11 +31,14 @@ public sealed class AboutInfoQueryHandlerTests
         var info = await Handler().Handle(new GetAboutInfoQuery("Development"), CancellationToken.None);
 
         Assert.Equal("Development", info.Environment);
+        Assert.Contains(info.Components, item => item.Name == "MudAdmin.Identity");
+        Assert.Contains(info.Components, item => item.Name == "MudAdmin.Documents");
         Assert.Contains(info.Components, item => item.Name == "FreeSql");
         Assert.All(info.Components, item =>
         {
             Assert.False(string.IsNullOrWhiteSpace(item.Name));
             Assert.False(string.IsNullOrWhiteSpace(item.Version));
+            Assert.False(string.IsNullOrWhiteSpace(item.Description));
             Assert.DoesNotContain('+', item.Version);
         });
     }

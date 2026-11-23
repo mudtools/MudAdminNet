@@ -47,12 +47,15 @@ public sealed class AboutInfoVo
     public IReadOnlyList<AboutComponentVo> Components { get; set; } = [];
 }
 
-/// <summary>后端关键组件（名称 + 版本）</summary>
+/// <summary>后端关键组件（名称 + 版本 + 职责说明）</summary>
 public sealed class AboutComponentVo
 {
-    /// <summary>组件显示名</summary>
+    /// <summary>组件显示名（平台模块或第三方包名）</summary>
     public string? Name { get; set; }
 
     /// <summary>组件版本（程序集版本，去掉末尾的 .0 修订号）</summary>
     public string? Version { get; set; }
+
+    /// <summary>组件职责说明（如「认证与授权：JWT + BCrypt」），用于区分同类能力模块</summary>
+    public string? Description { get; set; }
 }
