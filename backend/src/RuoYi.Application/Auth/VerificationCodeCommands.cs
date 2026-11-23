@@ -6,6 +6,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.RateLimiting;
 using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Application.Auth;
 
@@ -35,13 +36,10 @@ internal static partial class VerificationCodeRules
     public static string NewCode() => RandomNumberGenerator.GetInt32(1000, 10000).ToString(CultureInfo.CurrentCulture);
 
     /// <summary>手机号格式（源 RegexValidator.isMobile）</summary>
-    public static bool IsMobile(string? value) => !string.IsNullOrWhiteSpace(value) && MobileRegex().IsMatch(value);
+    public static bool IsMobile(string? value) => !string.IsNullOrWhiteSpace(value) && ValidationPatterns.Mobile().IsMatch(value);
 
     /// <summary>邮箱格式（源 RegexValidator.isEmail）</summary>
     public static bool IsEmail(string? value) => !string.IsNullOrWhiteSpace(value) && EmailRegex().IsMatch(value);
-
-    [GeneratedRegex(@"^1[3-9]\d{9}$")]
-    private static partial Regex MobileRegex();
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex EmailRegex();

@@ -67,6 +67,24 @@ internal static class ExportValueResolver
         return local.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture);
     }
 
+    /// <summary>动态导出必须声明列，否则配置错误</summary>
+    public static void EnsureHeaders(IReadOnlyList<string> headers)
+    {
+        if (headers.Count == 0)
+        {
+            throw new InvalidOperationException("动态导出未声明任何列");
+        }
+    }
+
+    /// <summary>动态导出单元格文本：UTC 时刻按展示时区输出，其余按 InvariantCulture</summary>
+    public static string? ToDynamicText(object? raw, TimeZoneInfo displayZone)
+        => raw switch
+        {
+            null => null,
+            DateTime date when date.Kind != DateTimeKind.Unspecified => DescribeDate(date, displayZone),
+            _ => Convert.ToString(raw, CultureInfo.InvariantCulture)
+        };
+
     /// <summary>按日期格式串输出；格式非法时回退默认格式，不让单个坏配置打断整次导出</summary>
     public static string FormatDate(DateTime date, string? format)
     {

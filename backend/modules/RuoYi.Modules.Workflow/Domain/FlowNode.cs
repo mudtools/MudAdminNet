@@ -23,6 +23,9 @@ public class FlowNode : LogicalDeleteEntity
     /// <summary>流程节点名称</summary>
     public string? NodeName { get; set; }
 
+    /// <summary>展示名：节点名称缺省回退节点编码</summary>
+    public string DisplayName => string.IsNullOrWhiteSpace(NodeName) ? NodeCode : NodeName!;
+
     /// <summary>权限标识（权限类型:权限标识，多个用 @@ 隔开；办理人表达式）</summary>
     public string? PermissionFlag { get; set; }
 

@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 using FreeSql;
 
 using Mediator;
@@ -8,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Auth;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos;
@@ -59,7 +58,7 @@ public sealed partial class SmsAuthStrategy(
     private async Task<LoginVo> AuthenticateAsync(string clientId, string? phoneNumber, string? smsCode, CancellationToken ct)
     {
         // 1) 参数校验（源 @NotBlank + 手机号格式）
-        if (string.IsNullOrWhiteSpace(phoneNumber) || !MobileRegex().IsMatch(phoneNumber))
+        if (string.IsNullOrWhiteSpace(phoneNumber) || !ValidationPatterns.Mobile().IsMatch(phoneNumber))
         {
             throw new ServiceException("请输入正确的手机号！");
         }
@@ -129,9 +128,6 @@ public sealed partial class SmsAuthStrategy(
             Log.LogWarning1(logger, ex, userName, status);
         }
     }
-
-    [GeneratedRegex(@"^1[3-9]\d{9}$")]
-    private static partial Regex MobileRegex();
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log

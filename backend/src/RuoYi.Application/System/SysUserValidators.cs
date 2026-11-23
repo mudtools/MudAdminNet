@@ -1,7 +1,7 @@
-using System.Text.RegularExpressions;
 using FluentValidation;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Application.System;
 
@@ -10,12 +10,8 @@ namespace RuoYi.Application.System;
 /// userName 非空且 2–30、nickName 非空且 ≤30、email 格式与 ≤50、phoneNumber 手机号格式、roleIds 至少 1 个。
 /// 源端另有 @Xss 注解（禁止脚本字符），由全局 XSS 中间件统一处理（随中间件管道迁移）。
 /// </summary>
-public sealed partial class SysUserBoValidator : AbstractValidator<SysUserBo>
+public sealed class SysUserBoValidator : AbstractValidator<SysUserBo>
 {
-    /// <summary>手机号格式（源 RegexConstants.MOBILE）</summary>
-    [GeneratedRegex(@"^1[3-9]\d{9}$")]
-    private static partial Regex MobileRegex();
-
     public SysUserBoValidator()
     {
         RuleFor(x => x.UserName)
@@ -35,7 +31,7 @@ public sealed partial class SysUserBoValidator : AbstractValidator<SysUserBo>
             .When(x => !string.IsNullOrEmpty(x.Email));
 
         RuleFor(x => x.PhoneNumber)
-            .Must(phone => phone is null || MobileRegex().IsMatch(phone))
+            .Must(phone => phone is null || ValidationPatterns.Mobile().IsMatch(phone))
             .WithMessage("手机号格式不正确")
             .When(x => !string.IsNullOrEmpty(x.PhoneNumber));
 

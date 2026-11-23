@@ -87,10 +87,7 @@ public sealed class ExcelExporter(
     public Task<byte[]> ExportDynamicAsync(IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<object?>> rows,
         string sheetName, CancellationToken ct = default)
     {
-        if (headers.Count == 0)
-        {
-            throw new InvalidOperationException("动态导出未声明任何列");
-        }
+        ExportValueResolver.EnsureHeaders(headers);
 
         if (rows.Count > _limits.MaxExportRows)
         {
@@ -109,8 +106,7 @@ public sealed class ExcelExporter(
                 var raw = i < row.Count ? row[i] : null;
                 values[i] = raw is DateTime date && date.Kind != DateTimeKind.Unspecified
                     ? DescribeDate(date)
-                    : new CellValue(raw, raw is null ? null : Convert.ToString(raw, CultureInfo.InvariantCulture),
-                        null, false);
+                    : new CellValue(raw, ExportValueResolver.ToDynamicText(raw, _displayZone), null, false);
             }
 
             cells.Add(values);

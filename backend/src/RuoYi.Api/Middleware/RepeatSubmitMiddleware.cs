@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.SharedKernel.Domain;
 
+using RuoYi.Api.Helpers;
+
 namespace RuoYi.Api.Middleware;
 
 /// <summary>
@@ -46,27 +48,7 @@ public sealed class RepeatSubmitMiddleware(RequestDelegate next)
 
     /// <summary>取 Action 级标注，缺省回退 Controller 级</summary>
     private static RepeatSubmitAttribute? ResolveAttribute(HttpContext context)
-    {
-        var metadata = context.GetEndpoint()?.Metadata;
-        if (metadata is null)
-        {
-            return null;
-        }
-
-        var actionLevel = metadata.GetMetadata<RepeatSubmitAttribute>();
-        if (actionLevel is not null)
-        {
-            return actionLevel;
-        }
-
-        var descriptor = metadata.GetMetadata<ControllerActionDescriptor>();
-        return descriptor?.MethodInfo.GetCustomAttributes(typeof(RepeatSubmitAttribute), false)
-            .OfType<RepeatSubmitAttribute>()
-            .FirstOrDefault()
-               ?? descriptor?.ControllerTypeInfo.GetCustomAttributes(typeof(RepeatSubmitAttribute), true)
-                   .OfType<RepeatSubmitAttribute>()
-                   .FirstOrDefault();
-    }
+        => EndpointMetadata.Resolve<RepeatSubmitAttribute>(context);
 
     /// <summary>读取请求体用于哈希（容量受限，读后复位以不影响后续绑定）</summary>
     private static async Task<string> ReadBodyAsync(HttpContext context)
