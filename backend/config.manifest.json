@@ -83,7 +83,7 @@
       ]
     },
     {
-      "path": "src/RuoYi.Api/appsettings.json",
+      "path": "hosts/RuoYi.Api/appsettings.json",
       "role": "base",
       "entries": [
         {
@@ -351,7 +351,7 @@
       ]
     },
     {
-      "path": "src/RuoYi.Api/appsettings.Development.json",
+      "path": "hosts/RuoYi.Api/appsettings.Development.json",
       "role": "override",
       "entries": [
         {
@@ -396,7 +396,7 @@
       ]
     },
     {
-      "path": "src/RuoYi.Api/appsettings.Local.json",
+      "path": "hosts/RuoYi.Api/appsettings.Local.json",
       "role": "override",
       "entries": [
         {

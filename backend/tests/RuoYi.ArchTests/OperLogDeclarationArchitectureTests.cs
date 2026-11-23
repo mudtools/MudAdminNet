@@ -13,11 +13,13 @@ namespace RuoYi.ArchTests;
 /// 禁止依赖按 HTTP 方法/路由推断的兜底路径。
 /// 不要求控制器带类级 [OperLog]——只标类级而不标动作会让细粒度语义回落到「新增/修改/删除」；
 /// 完全未标注的控制器则连日志都不会产生，两种情况都必须被本门禁拦下。
-/// GET 写操作（如账户解锁）不在本门禁范围，但仍可显式标注。
+/// 业务查询 GET 同样必须动作级声明（类级标注只覆盖写操作，不会让查询落库）。
+/// GET 写操作（如账户解锁）按查询门禁校验，业务类型仍由动作级显式给出。
 /// </summary>
 public class OperLogDeclarationArchitectureTests
 {
     private static readonly string[] WriteMethods = ["POST", "PUT", "PATCH", "DELETE"];
+    private static readonly string[] QueryMethods = ["GET", "HEAD"];
 
     /// <summary>
     /// 显式豁免清单（键 = 控制器.动作，理由必须写清楚）。
@@ -45,6 +47,26 @@ public class OperLogDeclarationArchitectureTests
             ["InstallController.TestDatabase"] = "安装期连通性探测，无业务副作用",
             ["InstallController.TestRedis"] = "安装期连通性探测，无业务副作用",
             ["InstallController.Execute"] = "安装期无数据库/用户上下文，证据由安装报告留存",
+        };
+
+    /// <summary>
+    /// 查询豁免清单（键 = 控制器.动作，理由必须写清楚）：
+    /// 仅用于基础设施/匿名高频端点，业务查询必须显式声明并落库。
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> QueryExemptions =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // 安装向导：安装期数据库/用户上下文尚未建立，状态/预检/报告/日志均为本机运维轮询。
+            ["InstallController.Status"] = "安装期轮询，无业务审计价值",
+            ["InstallController.Precheck"] = "安装期环境预检，无业务审计价值",
+            ["InstallController.Report"] = "安装报告证据单独留存，且安装期无用户上下文",
+            ["InstallController.Logs"] = "安装日志证据单独留存，且安装期无用户上下文",
+            // 登录页高频/匿名端点：逐个记录会淹没业务审计，且无操作人上下文。
+            ["CaptchaController.GetCode"] = "登录页图形验证码，高频匿名请求",
+            ["ResourceCodeController.SmsCode"] = "短信验证码，高频匿名请求",
+            ["ResourceCodeController.EmailCode"] = "邮件验证码，高频匿名请求",
+            // SSE 长连接：建连/断开不是查询语义，且连接期间可能持续数分钟到数小时。
+            ["SseController.Connect"] = "SSE 长连接建连，非查询语义",
         };
 
     [Fact]
@@ -86,6 +108,57 @@ public class OperLogDeclarationArchitectureTests
     }
 
     [Fact]
+    public void 查询接口必须动作级声明业务类型与动作()
+    {
+        var assembly = typeof(RuoYi.Api.Controllers.System.SysUserController).Assembly;
+        var violations = new List<string>();
+
+        foreach (var controller in EnumerateControllers(assembly))
+        {
+            foreach (var method in EnumerateQueryActions(controller))
+            {
+                if (QueryExemptions.ContainsKey(KeyOf(controller, method)))
+                {
+                    continue;
+                }
+
+                var attribute = method.GetCustomAttributes<OperLogAttribute>(true).FirstOrDefault();
+                if (attribute is null)
+                {
+                    violations.Add($"{controller.Name}.{method.Name}: 缺少动作级 [OperLog]（查询请求不会落库）");
+                    continue;
+                }
+
+                if (attribute.BusinessType is null)
+                {
+                    violations.Add($"{controller.Name}.{method.Name}: 未显式声明 BusinessType");
+                }
+
+                if (string.IsNullOrWhiteSpace(attribute.Action))
+                {
+                    violations.Add($"{controller.Name}.{method.Name}: 未声明 Action（列表无法展示「做了什么」）");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0,
+            "查询操作日志声明不完整：\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void 查询豁免清单不得引用不存在的查询操作()
+    {
+        var assembly = typeof(RuoYi.Api.Controllers.System.SysUserController).Assembly;
+        var actual = EnumerateControllers(assembly)
+            .SelectMany(controller => EnumerateQueryActions(controller).Select(method => KeyOf(controller, method)))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var stale = QueryExemptions.Keys.Where(key => !actual.Contains(key)).ToArray();
+        Assert.True(stale.Length == 0,
+            "查询日志豁免清单已失效（对应端点不存在或已不是查询操作），请清理：\n" + string.Join("\n", stale));
+    }
+
+    [Fact]
     public void 豁免清单不得引用不存在的写操作()
     {
         var assembly = typeof(RuoYi.Api.Controllers.System.SysUserController).Assembly;
@@ -103,12 +176,16 @@ public class OperLogDeclarationArchitectureTests
 
     private static IEnumerable<MethodInfo> EnumerateWriteActions(Type controller)
         => controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(static method => IsWriteAction(method));
+            .Where(static method => HasHttpMethod(method, WriteMethods));
 
-    private static bool IsWriteAction(MethodInfo method)
+    private static IEnumerable<MethodInfo> EnumerateQueryActions(Type controller)
+        => controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(static method => HasHttpMethod(method, QueryMethods));
+
+    private static bool HasHttpMethod(MethodInfo method, string[] httpMethods)
         => method.GetCustomAttributes<HttpMethodAttribute>(true)
             .SelectMany(static attribute => attribute.HttpMethods)
-            .Any(static httpMethod => WriteMethods.Contains(httpMethod, StringComparer.OrdinalIgnoreCase));
+            .Any(httpMethod => httpMethods.Contains(httpMethod, StringComparer.OrdinalIgnoreCase));
 
     private static string KeyOf(Type controller, MethodInfo method) => $"{controller.Name}.{method.Name}";
 }

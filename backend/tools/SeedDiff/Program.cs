@@ -5,7 +5,9 @@ using FreeSql;
 
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Abstractions.Install;
 using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.EntityMappings;
 
 // 只读对账工具：对比“代码声明的种子”与目标库现状，不写库、不建表。
 // 用法：
@@ -26,7 +28,7 @@ try
         .UseConnectionString(options.DataType, options.ConnectionString)
         .UseAutoSyncStructure(false)
         .Build();
-    fsql.ConfigureEntityMappings(options.Assemblies.ToArray());
+    fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, options.Assemblies.ToArray());
 
     var contributors = InstallSeedCatalog.LoadContributors(options.Assemblies);
     var bundles = InstallSeedCatalog.BuildBundles(contributors, options.Assemblies);

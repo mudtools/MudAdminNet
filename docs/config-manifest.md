@@ -19,7 +19,7 @@
   "version": 1,
   "files": [
     {
-      "path": "src/RuoYi.Api/appsettings.json", // 相对 backend/ 的路径
+      "path": "hosts/RuoYi.Api/appsettings.json", // 相对 backend/ 的路径
       "role": "base",                            // base=业务基线 / override=环境覆盖 / shared=跨宿主公共
       "entries": [
         {

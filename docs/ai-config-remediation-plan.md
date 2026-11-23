@@ -73,7 +73,7 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 | B3 | 配置分散在各实例 `appsettings.json`，多实例可能落到不同模型 | `InfrastructureExtensions.cs:135` | P1 | 确认（单实例部署下影响有限，价值在"可热更"） |
 | B4 | `/ai/config` 只返回单个 `Model` 字符串，前端无法渲染模型选择 | `backend/src/RuoYi.Api.Contracts/Ai/AiDtos.cs:24-30` | P1 | 确认 |
 | B5 | 契约字段 `AiChatRequest.AgentCode` 从未被后端消费 | `AiDtos.cs:15`、`frontend/admin/src/api/ai/chat/model.d.ts:14` | P2 | 确认 → 直接删除（ADR-7） |
-| B6 | `McpAllowAnonymous` 启动期一次性读取，热更无效 | `backend/src/RuoYi.Api/Program.cs:322-329` | P2 | 确认，仅文档化（安全开关不应热更） |
+| B6 | `McpAllowAnonymous` 启动期一次性读取，热更无效 | `backend/hosts/RuoYi.Api/Program.cs:322-329` | P2 | 确认，仅文档化（安全开关不应热更） |
 | B7 | `OpsKeywords/OpsPrompt/GeneralPrompt` 有代码默认值但未登记配置清单 | `AiOptions.cs:63-73` vs `backend/config.manifest.json:146-164` | P2 | **误报**。manifest 门禁是双向的（文件有键必须登记、登记的键必须存在）；这三项一旦写进 appsettings 就会被门禁拦下，属"代码默认值不可文件覆盖"，是**预期行为**，只需文档说明 |
 | B8 | AI 启用但缺密钥/端点只有启动 Warning | `ConfigConsistencyValidator.cs:153-167` | P2 | 确认 → 改写为"缺模型"语义（键已删除） |
 | B9 | 流式异常直接把上游 `ex.Message` 回传前端 | `AiChatController.cs:68-72` | P1 | 确认 |
@@ -232,7 +232,7 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 | Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelRegistry.cs` | TTL 快照 + DB 异常回落 + 变更失效 + 实体→descriptor 映射 |
 | Infrastructure | `src/RuoYi.Ai/AiModelInvalidationService.cs` | `IHostedService`：订阅 `ai:model:changed`（**失败不阻断启动**；仅 Web 宿主注册，见 `AddRuoYiAiModelInvalidation`） |
 | Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelProbe.cs` | 连通性测试（复用 Provider 的 `IChatClient`，`MaxOutputTokens=1`）；**实现合并进 `AiRuntimeSupport.cs`**（与 `AiRuntimeInfoProvider`/`AiSessionStore` 同文件，避免小文件碎片化） |
-| Api | `src/RuoYi.Api/Controllers/Ai/AiModelController.cs` | 管理端端点（`[OperLog("AI 模型配置")]`） |
+| Api | `hosts/RuoYi.Api/Controllers/Ai/AiModelController.cs` | 管理端端点（`[OperLog("AI 模型配置")]`） |
 
 ### 6.2 后端修改
 
@@ -243,12 +243,12 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 | `src/RuoYi.Infrastructure/Ai/MafAiChatClient.cs` | Registry 解析 → Provider 取 client；工具按 `SupportsTools` 裁剪；`MaxMessages`/`SystemPrompt` 模型值回退全局；会话包装 `{modelKey, state}`；`SaveSessionAsync` 移入 `finally`（用 `CancellationToken.None`） |
 | `src/RuoYi.Infrastructure/Ai/AiRuntimeSupport.cs` | `AiRuntimeInfoProvider` 改为 Registry 消费者：返回 `Models[]` + 默认 key；`enabled = Ai:Enabled && models.Any()` |
 | `src/RuoYi.Api.Contracts/Ai/AiDtos.cs` | `AiChatRequest` 增 `ModelKey`、**删** `AgentCode`；`AiRuntimeInfo` 改为 `Enabled/DefaultModelKey/Models/MaxMessages/SessionTtlMinutes/MultiAgent/Tools` |
-| `src/RuoYi.Api/Controllers/Ai/AiChatController.cs` | 错误帧脱敏（业务异常透传、未知异常统一文案 + 日志） |
+| `hosts/RuoYi.Api/Controllers/Ai/AiChatController.cs` | 错误帧脱敏（业务异常透传、未知异常统一文案 + 日志） |
 | `src/RuoYi.Infrastructure/InfrastructureExtensions.cs` | 注册仓储/Registry/失效服务/Probe；Provider 仍 Singleton |
 | `src/RuoYi.Infrastructure/Persistence/EntityMappings/EntityMappings.System.cs` | `Map<SysAiModel>(fsql, "sys_ai_model", ["DomainEvents"], …)` |
 | `src/RuoYi.Infrastructure/Install/InstallSeedData.cs` | 新增隐藏菜单 + 4 个按钮（ID 见 §11.2） |
 | `src/RuoYi.Infrastructure/Configuration/ConfigConsistencyValidator.cs` | 删除 `Ai:ApiKey/BaseUrl` 规则；新增"AI 已启用但未开启列加密"Warning |
-| `src/RuoYi.Api/appsettings.json` | `Ai` 段删除 `BaseUrl`/`ApiKey`/`Model` 三键 |
+| `hosts/RuoYi.Api/appsettings.json` | `Ai` 段删除 `BaseUrl`/`ApiKey`/`Model` 三键 |
 | `backend/config.manifest.json` | `Ai` 段删除三键 |
 | `tests/RuoYi.UnitTests/ConfigConsistencyValidatorTests.cs` | 同步删除/改写相关断言 |
 

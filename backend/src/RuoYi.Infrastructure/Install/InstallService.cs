@@ -784,7 +784,7 @@ public sealed partial class InstallService : IInstallService
 
         try
         {
-            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(spec, includeDatabase: true), ToDataType(spec));
+            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(spec, includeDatabase: true), spec.Provider);
             var tables = await CountTablesAsync(fsql, spec.Provider, spec.Database, cancellationToken);
             if (tables == 0)
             {

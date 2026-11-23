@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Install;
 using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.EntityMappings;
 using RuoYi.SharedKernel.Constants;
 
 // 跨方言种子冒烟：在指定空库中建表 -> 执行两遍种子同步 -> 校验幂等（第二遍零新增）。
@@ -30,7 +31,7 @@ try
         .UseConnectionString(options.DataType, options.ConnectionString)
         .UseAutoSyncStructure(false)
         .Build();
-    fsql.ConfigureEntityMappings(options.Assemblies.ToArray());
+    fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, options.Assemblies.ToArray());
     fsql.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
 
     EnsureRoles(fsql);

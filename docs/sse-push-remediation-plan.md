@@ -134,7 +134,7 @@
 
 **原则：每个连接拥有自己的生命周期令牌；关闭动作只发信号，管理器绝不跨线程 Dispose 别人的响应流。**
 
-`backend/src/RuoYi.Api/Push/SseClient.cs`
+`backend/hosts/RuoYi.Api/Push/SseClient.cs`
 
 - 新增 `_lifetime`（关闭令牌）+ `_closed`（`TaskCompletionSource`）：
   - `WaitForCloseAsync()`：控制器唯一退出点；
@@ -147,7 +147,7 @@
   `BeginStreamAsync`（无身份的请求内短流，复用同一套帧写出与串行化，但不参与推送登记）。
 - `IDisposable` 移除（`Dispose` 只是 `Close()` 的劣化版，且 `SemaphoreSlim` 无原生句柄，交给 GC 即可）。
 
-`backend/src/RuoYi.Api/Controllers/Push/SseController.cs`
+`backend/hosts/RuoYi.Api/Controllers/Push/SseController.cs`
 
 ```csharp
 var client = await SseClient.BeginAsync(Response, ct, identity, ct);
@@ -164,7 +164,7 @@ finally { await sessionManager.DisconnectAsync(client); }
 
 ### 4.2 P2 — 会话表并发正确性（D2 / D8 / S3）
 
-`backend/src/RuoYi.Api/Push/SseSessionManager.cs`
+`backend/hosts/RuoYi.Api/Push/SseSessionManager.cs`
 
 - 结构 `ConcurrentDictionary<long, ConcurrentDictionary<string, SseClient>>`（`userId → connectionId → client`，键比较器 `Ordinal`）。
 - **唯一的移除通道** `TryRemove(userId, connectionId, expected)`：`perUser.TryRemove(new KeyValuePair<..>(key, expected))`

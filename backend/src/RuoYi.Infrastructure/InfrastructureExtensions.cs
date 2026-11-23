@@ -1,12 +1,16 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+using RuoYi.Api.Contracts.Ai;
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Push;
-using RuoYi.Ai;
+using RuoYi.Application.Ai.Ports;
 using RuoYi.Application.System;
 using RuoYi.Caching.Redis;
-using RuoYi.Documents;
 using RuoYi.Identity;
 using RuoYi.Infrastructure.Context;
+using RuoYi.Infrastructure.Hosting;
 using RuoYi.Persistence.FreeSql;
 using RuoYi.Platform;
 using RuoYi.Platform.Serialization.Encryption;
@@ -19,7 +23,8 @@ namespace RuoYi.Infrastructure;
 /// <summary>
 /// 基础设施装配入口（宿主 Program.cs 调用）。
 /// 本层是组合根：绑定跨适配器共享的全局选项、决定加密 AOP 挂载点，
-/// 然后把各能力委派给 6 个适配器的独立装配方法；自身不再持有具体实现。
+/// 然后把 Persistence/Caching/Identity/Platform 委派给各自适配器的独立装配方法；
+/// Documents/Ai 由 Web 宿主显式装配（执行端不加载）。自身不再持有具体实现。
 /// 注意：认证管道（JwtBearer 事件）、MVC 过滤器、中间件与 JSON 管线属于表示层，由 Api 装配。
 /// </summary>
 public static partial class InfrastructureExtensions
@@ -29,6 +34,13 @@ public static partial class InfrastructureExtensions
     {
         // 统一时钟端口：业务代码禁止 DateTime.Now/Today，统一注入 TimeProvider（测试用 FakeTimeProvider）
         services.TryAddSingleton(TimeProvider.System);
+
+        // 非 Web 宿主兜底：Application 的 Mediator Handler 注册在宿主程序集，
+        // 执行端不装配真实 AI/文档适配器时保留空实现，避免容器构建期校验失败；
+        // 真正调用这些命令会抛“当前宿主未启用”，不静默降级。Web 宿主随后用真实实现覆盖。
+        services.TryAddSingleton<IAiModelRegistry, NullAiModelRegistry>();
+        services.TryAddScoped<IAiSessionStore, NullAiSessionStore>();
+        services.TryAddSingleton<IExcelImporter, NullExcelImporter>();
 
         // 系统时区（唯一来源）：Excel 单元格/导出文件名与 Cron 解释共用；接口 JSON 一律 ISO 8601
         services.Configure<DisplayOptions>(configuration.GetSection(DisplayOptions.SectionName));
@@ -51,9 +63,7 @@ public static partial class InfrastructureExtensions
                 ? (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<EncryptorManager>())
                 : null);
         services.AddRuoYiRedis(configuration);
-        services.AddRuoYiDocuments(configuration);
         services.AddRuoYiIdentity(configuration);
-        services.AddRuoYiAi(configuration);
         services.AddRuoYiPlatform(configuration);
 
         // 请求来源信息（IP/浏览器/OS）：默认空实现，Web 宿主用 HttpClientInfoAccessor 覆盖

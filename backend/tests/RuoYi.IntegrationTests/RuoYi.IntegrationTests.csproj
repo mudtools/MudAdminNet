@@ -24,7 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\RuoYi.Api\RuoYi.Api.csproj" />
+    <ProjectReference Include="..\..\hosts\RuoYi.Api\RuoYi.Api.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
     <!-- 端到端用例（WorkflowEndToEndTests）：需要工作流实体/种子定义直接落 SQLite -->

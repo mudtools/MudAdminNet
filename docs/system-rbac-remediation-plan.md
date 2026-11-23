@@ -234,7 +234,7 @@ Handler 内校验顺序重排（无契约影响，纯 Application 层；**实施
 - UnitTests：墓碑清理后同名重建成功（Sqlite 实库，参照 `DataPermissionExtensionsTests` 的实库测试模式）；
 - 并发插入唯一键冲突 → 友好错误（集成测试可选，Sqlite 串行模式下难模拟，允许以异常转换单测代替）；
 - 既有唯一性用例全部回归；
-- 手工冒烟：`dotnet run --project src/RuoYi.Api` 启动时 CodeFirst 自动建索引，`SHOW INDEX` 核对四表。
+- 手工冒烟：`dotnet run --project hosts/RuoYi.Api` 启动时 CodeFirst 自动建索引，`SHOW INDEX` 核对四表。
 
 ---
 

@@ -6,7 +6,7 @@ using RuoYi.SharedKernel.Options;
 namespace RuoYi.Ai;
 
 /// <summary>
-/// AI 适配器装配：模型清单/运行时、用量与偏好、MCP 工具、Agent 会话与两个聊天端口。
+/// AI 适配器装配：模型清单/运行时、MCP 工具、Agent 会话与两个聊天端口。
 /// </summary>
 public static class AiServiceCollectionExtensions
 {
@@ -21,9 +21,7 @@ public static class AiServiceCollectionExtensions
         // 执行端不处理 AI 会话，不必为 ai:model:changed 维持无谓的 Redis 订阅
         // 管理端连通性测试（复用同一 IChatClient 管道）
         services.AddScoped<IAiModelProbe, AiModelProbe>();
-        // P3 治理：用量归因（sys_ai_usage）+ 用户默认偏好（sys_ai_user_pref），均为 Scoped（依赖 Scoped IFreeSql）
-        services.AddScoped<IAiUsageStore, AiUsageStore>();
-        services.AddScoped<IAiUserPreferenceStore, AiUserPreferenceStore>();
+        // 用量/偏好（sys_ai_usage / sys_ai_user_pref）的实现随 Persistence.FreeSql，由组合根统一注册
         services.AddScoped<IAiToolService, AiToolService>();
         // 外部 MCP 工具（MCP 客户端）：未配置 Ai:McpServers 时零开销；连接失败只告警
         services.AddHttpClient(McpClientToolSource.HttpClientName,

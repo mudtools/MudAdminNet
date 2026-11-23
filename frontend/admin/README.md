@@ -155,7 +155,7 @@ pnpm vitest run --dom src/utils/__tests__/util.test.ts
 | `.env.test` / `.env.analyze` | 各自的 API 前缀与 clientid                                                                                            |
 
 > `VITE_GLOB_ENABLE_ENCRYPT` 必须与后端 `ApiDecrypt:Enabled` 一致。开发环境使用内置的 1024 位 RSA 密钥对，
-> 与 `backend/src/RuoYi.Api/appsettings.Development.json` 成对；生产需按「2048 位 RSA 密钥对 + 后端同步开启」同批次注入。
+> 与 `backend/hosts/RuoYi.Api/appsettings.Development.json` 成对；生产需按「2048 位 RSA 密钥对 + 后端同步开启」同批次注入。
 
 ---
 

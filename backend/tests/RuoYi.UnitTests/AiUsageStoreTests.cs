@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Application.Ai.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Ai;
+using RuoYi.Persistence.FreeSql.Persistence.Repositories;
 using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.SharedKernel.Options;

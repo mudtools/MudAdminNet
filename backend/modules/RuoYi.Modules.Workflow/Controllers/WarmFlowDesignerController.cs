@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Modules.Workflow.Controllers;
 
@@ -26,47 +28,56 @@ public sealed class WarmFlowDesignerController(IMediator mediator) : ControllerB
     }
 
     /// <summary>读取流程定义（GET /warm-flow/query-def；无 id 时返回新建草稿）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询流程定义草稿", Target = "流程定义")]
     [HttpGet("query-def")]
     public async Task<R<DefJson>> QueryDef(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetWarmFlowDesignQuery(null), ct));
 
     /// <summary>读取流程定义（GET /warm-flow/query-def/{id}）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询流程定义", Target = "流程定义", TargetRouteKey = "id")]
     [HttpGet("query-def/{id:long}")]
     public async Task<R<DefJson>> QueryDefById(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetWarmFlowDesignQuery(id), ct));
 
     /// <summary>流程图（GET /warm-flow/query-flow-chart/{instanceId}；按实例 def_json 快照渲染）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询流程图", Target = "流程实例", TargetRouteKey = "id")]
     [HttpGet("query-flow-chart/{id:long}")]
     public async Task<R<DefJson>> QueryFlowChart(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetWarmFlowChartQuery(id), ct));
 
     /// <summary>办理人页签（GET /warm-flow/handler-type）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询办理人页签", Target = "流程设计器")]
     [HttpGet("handler-type")]
     public async Task<R<IReadOnlyList<string>>> HandlerType(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHandlerTypeQuery(), ct));
 
     /// <summary>办理人列表（GET /warm-flow/handler-result）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询办理人列表", Target = "流程设计器")]
     [HttpGet("handler-result")]
     public async Task<R<HandlerSelectVo>> HandlerResult([FromQuery] HandlerQueryBo query, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHandlerResultQuery(query), ct));
 
     /// <summary>办理人名称回显（GET /warm-flow/handler-feedback?storageIds=...）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询办理人名称", Target = "流程设计器")]
     [HttpGet("handler-feedback")]
     public async Task<R<IReadOnlyList<HandlerFeedBackVo>>> HandlerFeedback([FromQuery] string[]? storageIds,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHandlerFeedbackQuery(storageIds ?? []), ct));
 
     /// <summary>表达式下拉（GET /warm-flow/handler-dict）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询表达式下拉", Target = "流程设计器")]
     [HttpGet("handler-dict")]
     public async Task<R<IReadOnlyList<DictVo>>> HandlerDict(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHandlerDictQuery(), ct));
 
     /// <summary>节点扩展属性（GET /warm-flow/node-ext）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询节点扩展", Target = "流程设计器")]
     [HttpGet("node-ext")]
     public async Task<R<IReadOnlyList<NodeExtVo>>> NodeExt(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetNodeExtQuery(), ct));
 
     /// <summary>监听器下拉（GET /warm-flow/listener-list）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询监听器下拉", Target = "流程设计器")]
     [HttpGet("listener-list")]
     public async Task<R<IReadOnlyList<ListenerVo>>> ListenerList(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetListenerListQuery(), ct));
@@ -75,18 +86,21 @@ public sealed class WarmFlowDesignerController(IMediator mediator) : ControllerB
     /// 待办任务表单与数据（GET /warm-flow/execute/load/{taskId}）。
     /// 表单库的 CRUD/发布/字段接口在 /workflow/form，此处只保留审批运行时入口。
     /// </summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询待办表单", Target = "流程任务", TargetRouteKey = "taskId")]
     [HttpGet("execute/load/{taskId:long}")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<FlowExecuteVo>> ExecuteLoad(long taskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetTaskFormQuery(taskId), ct));
 
     /// <summary>已办任务表单与数据（GET /warm-flow/execute/hisLoad/{hisTaskId}）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询已办表单", Target = "流程任务", TargetRouteKey = "hisTaskId")]
     [HttpGet("execute/hisLoad/{hisTaskId:long}")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<FlowExecuteVo>> ExecuteHisLoad(long hisTaskId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetHisTaskFormQuery(hisTaskId), ct));
 
     /// <summary>实例只读表单与数据（GET /warm-flow/execute/instance/{instanceId}；含参与人归属校验）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询实例表单", Target = "流程实例", TargetRouteKey = "instanceId")]
     [HttpGet("execute/instance/{instanceId:long}")]
     [RequirePermission("workflow:task:list")]
     public async Task<R<FlowExecuteVo>> ExecuteInstance(long instanceId, CancellationToken ct)
@@ -113,6 +127,7 @@ public sealed class WarmFlowDesignerController(IMediator mediator) : ControllerB
 public sealed class WarmFlowUiConfigController(IMediator mediator) : ControllerBase
 {
     /// <summary>设计器配置（GET /warm-flow-ui/config）</summary>
+    [OperLog("流程设计器", BusinessType.Other, Action = "查询设计器配置", Target = "流程设计器")]
     [HttpGet("config")]
     public async Task<R<WarmFlowConfigVo>> Config(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetWarmFlowConfigQuery(), ct));

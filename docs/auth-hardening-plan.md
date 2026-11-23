@@ -37,7 +37,7 @@
 
 ### 3.1 A1 令牌提取单一事实来源
 
-`AuthenticationExtensions`（`src/RuoYi.Api/Authentication/AuthenticationExtensions.cs`）：
+`AuthenticationExtensions`（`hosts/RuoYi.Api/Authentication/AuthenticationExtensions.cs`）：
 
 - `OnMessageReceived`：`ExtractToken`（Query → Header → Cookie，去 Bearer 前缀）结果写入 `HttpContext.Items[TokenConstants.AUTHENTICATION]`，再赋 `context.Token`。
 - `OnTokenValidated`：**只从 Items 读取** rawToken，删除现有 Header→Query 重提取逻辑。JWT 签名/有效期校验与 Redis 会话校验、clientid 校验从此作用于同一凭证；Cookie 通道恢复可用。
@@ -297,7 +297,7 @@ public interface IUserSessionManager
 手工冒烟（需本机 MySQL/Redis 或 Aspire，亦可用 SQLite + 本地 Redis，命令与判据）：
 
 ```powershell
-dotnet run --project src/RuoYi.Api   # 或 dotnet run --project hosts/RuoYi.AppHost
+dotnet run --project hosts/RuoYi.Api   # 或 dotnet run --project hosts/RuoYi.AppHost
 ```
 
 1. 登录拿 access/refresh → 带 access 请求受权限接口 → 200 且数据符合数据范围。
@@ -319,7 +319,7 @@ dotnet run --project src/RuoYi.Api   # 或 dotnet run --project hosts/RuoYi.AppH
   ```bash
   FreeSql__Provider=sqlite FreeSql__ConnectionString="Data Source=.../tools/SmokeSeed/smoke.db" \
   Outbox__RelayEnabled=false ApiDecrypt__Enabled=false ASPNETCORE_URLS=http://127.0.0.1:5000 \
-  dotnet run --project src/RuoYi.Api
+  dotnet run --project hosts/RuoYi.Api
   ```
 
 - 脚本：`tools/SmokeSeed/out/smoke.mjs`（判据 1/2/3/5/6，19 项断言）；`smoke4.mjs`（判据 4，10 项断言，Api 追加 `Auth__AccessTokenExpiresSeconds=5 Jwt__AccessTokenExpiresSeconds=5` 重启）。

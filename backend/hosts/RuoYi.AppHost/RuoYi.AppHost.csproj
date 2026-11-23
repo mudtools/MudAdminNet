@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\RuoYi.Api\RuoYi.Api.csproj" />
+    <ProjectReference Include="..\RuoYi.Api\RuoYi.Api.csproj" />
     <ProjectReference Include="..\..\workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj" />
   </ItemGroup>
 

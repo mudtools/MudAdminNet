@@ -6,6 +6,7 @@ using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Directory;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Api.Contracts.Security;
+using RuoYi.Application.Ai.Ports;
 using RuoYi.Application.System.Ports;
 using RuoYi.Application.Tool.Ports;
 using RuoYi.Persistence.FreeSql.Dictionaries;
@@ -57,6 +58,9 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysUserRepository, SysUserRepository>();
         services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
         services.AddScoped<ISysAiModelRepository, SysAiModelRepository>();
+        // AI 数据面（用量/偏好）随持久化：Ai 适配器不再依赖 FreeSql
+        services.AddScoped<IAiUsageStore, AiUsageStore>();
+        services.AddScoped<IAiUserPreferenceStore, AiUserPreferenceStore>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();
         services.AddScoped<ISysLogRepository, SysLogRepository>();
         services.AddScoped<ISysClientRepository, SysClientRepository>();
