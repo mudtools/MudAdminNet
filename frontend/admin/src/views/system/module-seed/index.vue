@@ -1,6 +1,13 @@
 <script lang="ts" setup>
-import type { ModuleSeed, ModuleSeedSyncResult } from '@/api/system/module-seed/model';
-import type { VxeGridInstance, VxeGridListeners, VxeGridProps } from 'vxe-table';
+import type {
+  ModuleSeed,
+  ModuleSeedSyncResult,
+} from '@/api/system/module-seed/model';
+import type {
+  VxeGridInstance,
+  VxeGridListeners,
+  VxeGridProps,
+} from 'vxe-table';
 
 import { computed, ref, useTemplateRef } from 'vue';
 
@@ -56,7 +63,9 @@ const alertType = computed(() => {
   if (result.value.errors.length > 0) {
     return 'error' as const;
   }
-  return result.value.warnings.length > 0 ? ('warning' as const) : ('success' as const);
+  return result.value.warnings.length > 0
+    ? ('warning' as const)
+    : ('success' as const);
 });
 
 function moduleDetail(item: ModuleSeedSyncResult['modules'][number]) {
@@ -78,7 +87,7 @@ async function handleSync() {
 
 <template>
   <Page :auto-content-height="true">
-    <div class="flex h-full flex-col gap-4">
+    <div class="flex h-full flex-col gap-3">
       <Alert
         show-icon
         type="info"
@@ -93,7 +102,8 @@ async function handleSync() {
           <div>
             新增：菜单 {{ result.menuInserted }}、字典类型
             {{ result.dictTypeInserted }}、字典数据
-            {{ result.dictDataInserted }}、参数 {{ result.configInserted }}、授权
+            {{ result.dictDataInserted }}、参数
+            {{ result.configInserted }}、授权
             {{ result.roleMenuInserted }}
           </div>
           <div v-for="item in result.modules" :key="item.moduleName">
@@ -123,7 +133,10 @@ async function handleSync() {
           </template>
           <template #toolbar-right>
             <div class="flex items-center gap-2">
-              <Button :loading="syncing" @click="tableRef?.commitProxy('query')">
+              <Button
+                :loading="syncing"
+                @click="tableRef?.commitProxy('query')"
+              >
                 刷新
               </Button>
               <Button

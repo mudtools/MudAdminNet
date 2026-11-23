@@ -196,7 +196,7 @@ function syncCheckedRows() {
           @reload="() => reload()"
           @select="handleDeptSelect"
         />
-        <div class="flex flex-1 flex-col gap-4 overflow-hidden">
+        <div class="flex flex-1 flex-col gap-3 overflow-hidden">
           <PostSearchForm
             ref="searchFormRef"
             @submit="handleSearchSubmit"

@@ -185,7 +185,7 @@ function syncCheckedRows() {
       size="large"
       :spinning="tableLoading"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <AiModelSearchForm
           ref="searchFormRef"
           @reset="handleSearchReset"

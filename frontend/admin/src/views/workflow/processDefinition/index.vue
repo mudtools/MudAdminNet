@@ -355,7 +355,7 @@ function syncCheckedRows() {
           @reload="() => reload()"
           @select="handleCategorySelect"
         />
-        <div class="flex flex-1 flex-col gap-4 overflow-hidden">
+        <div class="flex flex-1 flex-col gap-3 overflow-hidden">
           <ProcessDefinitionSearchForm
             ref="searchFormRef"
             @submit="handleSearchSubmit"

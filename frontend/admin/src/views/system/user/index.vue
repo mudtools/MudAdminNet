@@ -277,14 +277,14 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full gap-2">
+      <div class="flex h-full gap-3">
         <DeptTree
           v-model:select-dept-id="selectDeptId"
           class="w-[260px]"
           @reload="handleDeptReload"
           @select="handleDeptSelect"
         />
-        <div class="flex flex-1 flex-col gap-2 overflow-hidden">
+        <div class="flex flex-1 flex-col gap-3 overflow-hidden">
           <UserSearchForm
             ref="searchFormRef"
             @submit="handleSearchSubmit"

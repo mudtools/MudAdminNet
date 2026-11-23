@@ -156,7 +156,7 @@ function handleSearchReset() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <DeptSearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
