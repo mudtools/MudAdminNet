@@ -1,4 +1,4 @@
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -80,7 +80,7 @@ public sealed class UserSessionManagerTests : IAsyncLifetime
             await _provider.DisposeAsync();
         }
 
-        SQLiteConnection.ClearAllPools();
+        SqliteConnection.ClearAllPools();
         try
         {
             File.Delete(_dbPath);

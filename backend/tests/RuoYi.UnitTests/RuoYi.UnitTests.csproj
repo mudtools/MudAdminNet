@@ -13,7 +13,7 @@
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <!-- 事务单元测试（FreeSqlUnitOfWorkTests/AmbientTransactionTests）：Sqlite 本地库免装数据库 -->
-    <PackageReference Include="FreeSql.Provider.Sqlite" />
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
     <!-- AI：IChatClient/AIFunction 的测试桩（MAF 的底层抽象） -->
     <PackageReference Include="Microsoft.Extensions.AI" />
   </ItemGroup>

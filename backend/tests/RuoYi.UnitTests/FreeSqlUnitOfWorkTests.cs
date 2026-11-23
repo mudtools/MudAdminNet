@@ -55,7 +55,7 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
         _uow.Dispose();
         _uowm.Dispose();
         _fsql.Dispose();
-        System.Data.SQLite.SQLiteConnection.ClearAllPools();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { File.Delete(_dbPath); } catch (IOException) { }
     }
 

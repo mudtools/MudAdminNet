@@ -60,7 +60,7 @@ public sealed class AggregateEventRegistryTests : IDisposable
         _uow.Dispose();
         _uowm.Dispose();
         _fsql.Dispose();
-        System.Data.SQLite.SQLiteConnection.ClearAllPools();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { File.Delete(_dbPath); } catch (IOException) { }
     }
 
@@ -193,7 +193,7 @@ public sealed class AggregateEventRegistryTests : IDisposable
         {
             innerUowm?.Dispose();
             innerFsql?.Dispose();
-            System.Data.SQLite.SQLiteConnection.ClearAllPools();
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             try { File.Delete(innerPath); } catch (IOException) { }
         }
     }
