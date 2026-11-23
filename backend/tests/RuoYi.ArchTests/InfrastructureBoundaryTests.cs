@@ -6,7 +6,7 @@ namespace RuoYi.ArchTests;
 
 /// <summary>
 /// 基础设施拆分后的程序集/包边界门禁（docs/infrastructure-decomposition-plan.md §8.1）：
-/// 1) 模块只引用白名单程序集；2) 适配器按矩阵互相隔离（仅 Ai/Platform 允许依赖 Persistence.FreeSql）；
+/// 1) 模块只引用白名单程序集；2) 适配器按矩阵互相隔离（仅 Platform 允许依赖 Persistence.FreeSql）；
 /// 3) 核心程序集与模块不得反向引用适配器；4) 厂商包只出现在唯一宿主；5) 模块源码不得引用组合根命名空间。
 /// 程序集级用 GetReferencedAssemblies，包级读取 csproj，两者互补：前者防编译依赖，后者防"加了包没用上"的漂移。
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class InfrastructureBoundaryTests
         [Caching] = ["RuoYi.SharedKernel", "RuoYi.Api.Contracts"],
         [Documents] = ["RuoYi.SharedKernel", "RuoYi.Api.Contracts"],
         [Identity] = ["RuoYi.SharedKernel", "RuoYi.Api.Contracts", "RuoYi.Domain", "RuoYi.Application"],
-        [Ai] = ["RuoYi.SharedKernel", "RuoYi.Api.Contracts", "RuoYi.Domain", "RuoYi.Application", Persistence],
+        [Ai] = ["RuoYi.SharedKernel", "RuoYi.Api.Contracts", "RuoYi.Domain", "RuoYi.Application"],
         [Platform] = ["RuoYi.SharedKernel", "RuoYi.Api.Contracts", "RuoYi.Domain", "RuoYi.Application", Abstractions, Persistence],
     };
 

@@ -230,7 +230,7 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 | Infrastructure | `src/RuoYi.Infrastructure/Persistence/Repositories/SysAiModelRepository.cs` | FreeSql 实现（`ScopedSelect()` 统一入口，`del_flag` 全局过滤器生效） |
 | Infrastructure | `src/RuoYi.Infrastructure/ReadModels/System/SysAiModelQueryHandlers.cs` | 分页 + 详情（`PageRequest.Of` + `PageResult.Build`） |
 | Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelRegistry.cs` | TTL 快照 + DB 异常回落 + 变更失效 + 实体→descriptor 映射 |
-| Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelInvalidationService.cs` | `IHostedService`：订阅 `ai:model:changed`（**失败不阻断启动**） |
+| Infrastructure | `src/RuoYi.Ai/AiModelInvalidationService.cs` | `IHostedService`：订阅 `ai:model:changed`（**失败不阻断启动**；仅 Web 宿主注册，见 `AddRuoYiAiModelInvalidation`） |
 | Infrastructure | `src/RuoYi.Infrastructure/Ai/AiModelProbe.cs` | 连通性测试（复用 Provider 的 `IChatClient`，`MaxOutputTokens=1`）；**实现合并进 `AiRuntimeSupport.cs`**（与 `AiRuntimeInfoProvider`/`AiSessionStore` 同文件，避免小文件碎片化） |
 | Api | `src/RuoYi.Api/Controllers/Ai/AiModelController.cs` | 管理端端点（`[OperLog("AI 模型配置")]`） |
 

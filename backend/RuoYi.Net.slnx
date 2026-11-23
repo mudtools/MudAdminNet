@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/hosts/">
     <Project Path="hosts/RuoYi.AppHost/RuoYi.AppHost.csproj" />
+    <Project Path="src/RuoYi.Api/RuoYi.Api.csproj" />
   </Folder>
   <Folder Name="/modules/">
     <Project Path="modules/RuoYi.Modules.Demo/RuoYi.Modules.Demo.csproj" />
@@ -8,7 +9,6 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/RuoYi.Api.Contracts/RuoYi.Api.Contracts.csproj" />
-    <Project Path="src/RuoYi.Api/RuoYi.Api.csproj" />
     <Project Path="src/RuoYi.Application/RuoYi.Application.csproj" />
     <Project Path="src/RuoYi.Domain/RuoYi.Domain.csproj" />
     <Project Path="src/RuoYi.Infrastructure/RuoYi.Infrastructure.csproj" />

@@ -40,7 +40,7 @@ RuoYi.Net.slnx
 │   ├── RuoYi.Domain/           # 系统域聚合（System / Tool / Shared）
 │   ├── RuoYi.Application/      # 用例：Command/Query + Handler + 管道 Behaviors
 │   ├── RuoYi.Infrastructure/   # 端口实现：FreeSql / Redis / Quartz / Identity / Excel / OSS / 通知 / 读模型
-│   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
+│   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根（slnx 视图归 /hosts/）
 ├── modules/
 │   ├── RuoYi.Modules.Demo/     # 纵向切片模块样板（新增模块照此范式）
 │   └── RuoYi.Modules.Workflow/ # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）

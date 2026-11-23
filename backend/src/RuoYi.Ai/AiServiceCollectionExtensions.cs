@@ -17,8 +17,8 @@ public static class AiServiceCollectionExtensions
         // 模型清单：Singleton（快照跨请求复用）+ 端口转发，便于失效服务/命令共用同一实例
         services.AddSingleton<AiModelRegistry>();
         services.AddSingleton<IAiModelRegistry>(provider => provider.GetRequiredService<AiModelRegistry>());
-        // 跨实例失效：订阅 ai:model:changed（Redis 不可用时只告警，退化为 TTL 收敛）
-        services.AddHostedService<AiModelInvalidationService>();
+        // 跨实例失效订阅只由 Web 宿主挂载（AddRuoYiAiModelInvalidation）：
+        // 执行端不处理 AI 会话，不必为 ai:model:changed 维持无谓的 Redis 订阅
         // 管理端连通性测试（复用同一 IChatClient 管道）
         services.AddScoped<IAiModelProbe, AiModelProbe>();
         // P3 治理：用量归因（sys_ai_usage）+ 用户默认偏好（sys_ai_user_pref），均为 Scoped（依赖 Scoped IFreeSql）
@@ -39,4 +39,11 @@ public static class AiServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// 模型清单跨实例失效订阅（订阅 <c>ai:model:changed</c>，Redis 不可用时只告警并退化为快照 TTL 收敛）。
+    /// 仅 Web 宿主需要：执行端不处理 AI 会话，注册后只会多一个无用的订阅。
+    /// </summary>
+    public static IServiceCollection AddRuoYiAiModelInvalidation(this IServiceCollection services)
+        => services.AddHostedService<AiModelInvalidationService>();
 }

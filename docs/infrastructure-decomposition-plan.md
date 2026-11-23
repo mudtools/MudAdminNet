@@ -139,7 +139,7 @@ v1.0 的"4 薄程序集 + 13 适配器"按**依赖闭包**拆，虽然边界纯�
 |---|---|---|
 | `Persistence → Infrastructure` | `DomainEventOutboxRelay` 直接读组合根的 `InstallStateStore` | `Contracts/Persistence/IInstallStateReader`（`Task<bool> IsInstalledAsync(ct)`）；组合根实现并转发给 `InstallStateStore`，中继按可选端口降级 |
 | `Persistence → Platform` | `FreeSqlConfigurator` 注册 `NullIntegrationEventTransport` | 空传输注册移入 `AddRuoYiPlatform`；持久化只依赖 Contracts 端口 |
-| `Persistence → Ai` | `ReadModels/Ai` 的用量看板复用 Ai 内的 `AiUsageWindows` | 将 `ReadModels/Ai` 整体归入 `RuoYi.Ai`（与模型注册表同程序集，内聚）；持久化不再出现 Ai 类型 |
+| `Persistence → Ai` | `ReadModels/Ai` 的用量看板复用 Ai 内的 `AiUsageWindows` | 将 `ReadModels/Ai` 整体归入 `RuoYi.Ai`（与模型注册表同程序集，内聚）；持久化不再出现 Ai 类型。Ai 侧只使用 FreeSql 核心包，不引用 `Persistence.FreeSql` 程序集 |
 | `Identity → Platform` | `LoginUserBuilder` 注入 `IIpLocationService` | 端口上移 `Contracts/Integration/IIpLocationService`，实现留 `Platform`；Identity/Platform 均只依赖端口 |
 | `Identity → Infrastructure` | `SecretGovernance` 使用 `HostEnvironmentNames` | 纯常量与判定函数上移 `SharedKernel.Constants`；组合根与适配器共用 |
 
@@ -187,7 +187,7 @@ v1.0 的"4 薄程序集 + 13 适配器"按**依赖闭包**拆，虽然边界纯�
 | `RuoYi.Caching.Redis` | `src/`（新） | RedisService/Connection/PubSub/RateLimiter/CacheAdmin、HybridCache、DistributedLock、RedisHealthCheck | SharedKernel、Api.Contracts |
 | `RuoYi.Documents` | `src/`（新） | **文档能力统一入口**：`Excel/`（NPOI 导出/导入/格式化）、`Pdf/`（PDFsharp-MigraDoc 表格导出/字体解析）、`Common/`（取值/列宽/文件名时区共享）、`Word/`（预留） | SharedKernel、Api.Contracts |
 | `RuoYi.Identity` | `src/`（新） | Token/JWT、UserSession、LoginUserBuilder、密码、登录策略、Social/OAuth2 | SharedKernel、Api.Contracts、Domain、Application |
-| `RuoYi.Ai` | `src/`（新） | MAF/OpenAI/MCP、模型注册表、用量与偏好存储、AI 读模型 | SharedKernel、Api.Contracts、Domain、Application、Persistence.FreeSql |
+| `RuoYi.Ai` | `src/`（新） | MAF/OpenAI/MCP、模型注册表、用量与偏好存储、AI 读模型 | SharedKernel、Api.Contracts、Domain、Application、FreeSql 核心包 |
 | `RuoYi.Platform` | `src/`（新） | **运行时平台**：Quartz 执行器/监听器/AdoStore/`SysJobLogWriter`、RabbitMq 广播与集成事件传输、MQTT、IP 归属地、Workflow 回调、对象存储、邮件/短信与通知消费者、字段加密与翻译服务；Mqtt/RabbitMq 健康检查 | SharedKernel、Api.Contracts、Domain、Application、Abstractions、Persistence.FreeSql |
 | `RuoYi.Infrastructure` | `src/`（原位瘦身） | **组合根**：`AddRuoYiInfrastructure` 编排、`Configuration/*`、`Context.NullClientInfo`、`Push.NullPushSessionManager`、`Install/*`、`Observability/*` | 全部适配器 + SharedKernel、Api.Contracts、Domain、Application、Abstractions |
 
@@ -367,18 +367,18 @@ public abstract partial class RuoYiJob(
 | `RuoYi.Caching.Redis` | SharedKernel、Api.Contracts |
 | `RuoYi.Documents` | SharedKernel、Api.Contracts |
 | `RuoYi.Identity` | SharedKernel、Api.Contracts、Domain、Application |
-| `RuoYi.Ai` | SharedKernel、Api.Contracts、Domain、Application、Persistence.FreeSql |
+| `RuoYi.Ai` | SharedKernel、Api.Contracts、Domain、Application（另使用 FreeSql 核心包，不引用 Persistence 程序集） |
 | `RuoYi.Platform` | SharedKernel、Api.Contracts、Domain、Application、Abstractions、Persistence.FreeSql |
 | `RuoYi.Infrastructure`（组合根） | 全部适配器 + SharedKernel、Api.Contracts、Domain、Application、Abstractions |
 | `RuoYi.Modules.*` | 见 §4.3 白名单 |
 
-约束：除 `Persistence.FreeSql` 作为数据基座外，适配器之间不得互相引用（`Ai`/`Platform` 对 `Persistence.FreeSql` 的依赖是读模型、调度/通知落库的必要依赖，已在门禁 `InfrastructureBoundaryTests.AdapterReferences` 显式登记）。
+约束：除 `Persistence.FreeSql` 作为数据基座外，适配器之间不得互相引用（`Platform` 对 `Persistence.FreeSql` 的依赖是调度/通知落库的必要依赖，已在门禁 `InfrastructureBoundaryTests.AdapterReferences` 显式登记；`Ai` 的用量/偏好/看板只使用 FreeSql 核心包，不引用 `Persistence.FreeSql` 程序集）。
 
 ### 7.2 第三方包唯一宿主
 
 | 包族 | 唯一允许的程序集 |
 |---|---|
-| FreeSql、FreeSql.* Provider | `Persistence.FreeSql`；`FreeSql` 核心另允许 `Infrastructure.Abstractions`（SPI 签名）、`Identity`/`Ai`/`Platform`（各自读模型与仓储）与组合根（事务/注册装配） |
+| FreeSql、FreeSql.* Provider | `Persistence.FreeSql`；`FreeSql` 核心另允许 `Infrastructure.Abstractions`（SPI 签名）、`Identity`/`Ai`/`Platform`（各自读模型与仓储；`Ai` 仅核心包）与组合根（事务/注册装配） |
 | StackExchange.Redis、DistributedLock.Redis | `Caching.Redis`；`StackExchange.Redis` 另允许组合根（安装向导探测 Redis 可用性） |
 | Microsoft.Extensions.Caching.Hybrid | `Caching.Redis`、`Persistence.FreeSql`（数据权限部门子树二级缓存）、`RuoYi.Api`（宿主缓存装配） |
 | NPOI、DocumentFormat.OpenXml、`PDFsharp-MigraDoc 6.2.4`（MIT；6.5.0 起 AGPL-3.0，禁止升级） | `Documents`（仅此程序集；引擎类型不得外泄） |
