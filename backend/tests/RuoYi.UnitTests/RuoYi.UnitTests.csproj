@@ -23,10 +23,9 @@
     <ProjectReference Include="..\..\src\RuoYi.Domain\RuoYi.Domain.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
     <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\gateways\RuoYi.Gateway\RuoYi.Gateway.csproj" />
   </ItemGroup>
 
-  <!-- 配置构建器（StranglerRouter 单元测试用）；AddInMemoryCollection 已包含在 Microsoft.Extensions.Configuration 中 -->
+  <!-- 配置构建器（Options / 配置一致性单元测试用）；AddInMemoryCollection 已包含在 Microsoft.Extensions.Configuration 中 -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />

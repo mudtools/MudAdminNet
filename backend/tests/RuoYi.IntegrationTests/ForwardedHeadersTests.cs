@@ -86,7 +86,7 @@ public class ForwardedHeadersTests
     [Fact]
     public async Task 配置可信代理时XFF首段伪造应取尾段真实值()
     {
-        // 直连 127.0.0.1 为可信代理（模拟 YARP 网关）：XFF 尾段是网关追加的真实客户端 IP，
+        // 直连 127.0.0.1 为可信代理（模拟入口反向代理）：XFF 尾段是代理追加的真实客户端 IP，
         // 首段为攻击者可控值，ForwardedHeaders 从右向左剥离后只取尾段
         var http = DirectContext();
         http.Request.Headers["X-Forwarded-For"] = "9.9.9.9, 5.6.7.8";

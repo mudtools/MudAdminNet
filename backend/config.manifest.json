@@ -503,57 +503,6 @@
           ]
         }
       ]
-    },
-    {
-      "path": "gateways/RuoYi.Gateway/appsettings.json",
-      "role": "base",
-      "entries": [
-        {
-          "section": "Logging",
-          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
-          "keys": [
-            "LogLevel:Default",
-            "LogLevel:Microsoft.AspNetCore"
-          ]
-        },
-        {
-          "section": "AllowedHosts",
-          "consumer": "(框架) HostFiltering 中间件",
-          "keys": [
-            ""
-          ]
-        },
-        {
-          "section": "Strangler",
-          "consumer": "StranglerOptions → StranglerRouter（网关切流）",
-          "keys": [
-            "DotNetCluster",
-            "DotNetEnabled",
-            "JavaCluster",
-            "KillSwitch",
-            "OverrideFile"
-          ]
-        },
-        {
-          "section": "Strangler",
-          "consumer": "StranglerOptions → StranglerRouter（网关切流）",
-          "dynamic": "Strangler:Modules"
-        }
-      ]
-    },
-    {
-      "path": "gateways/RuoYi.Gateway/appsettings.Development.json",
-      "role": "override",
-      "entries": [
-        {
-          "section": "Logging",
-          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
-          "keys": [
-            "LogLevel:Default",
-            "LogLevel:Microsoft.AspNetCore"
-          ]
-        }
-      ]
     }
   ]
 }

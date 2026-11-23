@@ -24,7 +24,6 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 **DDD + CQRS（Mediato
 | 校验          | FluentValidation 12.2.0（用例级管道）                                                      |
 | 集成          | MQTTnet 5（MQTT 客户端）+ IP2Region.Net 3（xdb 离线库）                                    |
 | AI / MCP      | Microsoft.Agents.AI 1.25.0（Agent + Workflows）+ MCP C# SDK 2.2.0（服务端/客户端）+ OpenAI SDK 2.14 |
-| 网关          | YARP 2.3.0（绞杀者分流）                                                                    |
 | 日志 / 可观测 | Serilog 4.3 + OpenTelemetry 1.18（ActivitySource/Meter `RuoYi.Net`）                       |
 
 ---
@@ -46,7 +45,6 @@ RuoYi.Net.slnx
 │   ├── RuoYi.Modules.Demo/     # 纵向切片模块样板（新增模块照此范式）
 │   └── RuoYi.Modules.Workflow/ # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
 ├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
-├── gateways/RuoYi.Gateway/     # YARP 绞杀者分流网关（零 Infrastructure 引用）
 ├── hosts/RuoYi.AppHost/        # Aspire 开发编排
 └── tests/
     ├── RuoYi.ArchTests/              # 架构门禁
@@ -153,7 +151,7 @@ appsettings.Shared.json → appsettings.json → appsettings.{Environment}.json
 dotnet run --project hosts/RuoYi.AppHost
 ```
 
-拉起 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 `api`（就绪探针 `/health/ready`）、`worker`、`gateway`（探针 `/health`）。
+拉起 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 `api`（就绪探针 `/health/ready`）与 `worker`。
 
 ### 健康检查
 
@@ -257,26 +255,6 @@ MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` 
 
 ---
 
-## 网关
-
-`gateways/RuoYi.Gateway` 默认监听 `5014`，**零 Infrastructure 引用**（OpenTelemetry 等能力在 `Program.cs` 内联装配）：
-
-| 配置项                                          | 默认值                     |
-| ----------------------------------------------- | -------------------------- |
-| `Strangler:JavaCluster`                        | `http://127.0.0.1:8080/`  |
-| `Strangler:DotNetCluster`                   | `http://127.0.0.1:5000/`  |
-| `Strangler:DotNetEnabled`                     | `true`                     |
-| `Strangler:KillSwitch`                         | `false`                    |
-| `Strangler:OverrideFile`                      | `strangler.override.json`  |
-| `Strangler:Modules`                            | 按路由前缀 → `Java`/`DotNet` |
-
-- 仓库**只带** `strangler.override.sample.json`（`KillSwitch: false`，**不参与启动**）；
-  需要覆盖时复制为 `strangler.override.json` 放入部署目录，`reloadOnChange` 热更新。
-- 端点：`GET /health`（静态，不探上游）、`GET /gateway/strangler`（生效快照 + `killSwitchSource`）。
-- 启动首行日志打印 `KillSwitch` 生效值与来源。`ArchTests.StranglerConfigArchitectureTests` 阻止把 `KillSwitch=true` 的覆盖文件提交进仓库。
-
----
-
 ## 测试与门禁
 
 ```powershell
@@ -303,7 +281,7 @@ dotnet test tests/RuoYi.Modules.Workflow.Tests
 
 ## 工具集
 
-`tools/` 下 6 个 .NET 工具与 5 个 PowerShell 脚本：
+`tools/` 下 6 个 .NET 工具与 4 个 PowerShell 脚本：
 
 | 路径                              | 用途                                                     |
 | --------------------------------- | -------------------------------------------------------- |
@@ -311,7 +289,6 @@ dotnet test tests/RuoYi.Modules.Workflow.Tests
 | `tools/contract-gate.ps1`         | 契约门禁 + 架构守护（`-UpdateBaseline` 重写基线）        |
 | `tools/permission-diff.ps1`       | 197 权限点 Java vs .NET 静态比对（`-Strict`）            |
 | `tools/hutool-inventory.ps1`      | hutool 逐文件销项清单（`-Check` / `-Update`）            |
-| `tools/cutover-drill.ps1`         | 切流/回切演练（`-Modules` / `-Target` / `-DryRun`）      |
 | `tools/GenCompileSmoke`          | 代码生成产物编译冒烟                                     |
 | `tools/LoadSmoke`                | 负载基线（RPS/P95 对比 Java vs .NET）                    |
 | `tools/SeedSmoke` / `tools/SeedDiff` | 种子幂等冒烟 / 只读差异报告                           |
@@ -369,6 +346,5 @@ Validators / Ports）、`Persistence/`、`ReadModels/`、`Notifications/`、`Job
 6. [aggregate-event-registry-plan.md](../docs/aggregate-event-registry-plan.md) — 聚合事件登记（仓储零 `IUnitOfWork` 注入）
 7. [config-manifest.md](../docs/config-manifest.md) — 配置清单说明
 8. [install-wizard-prd.md](../docs/install-wizard-prd.md) — 首次安装向导 PRD
-9. [cutover-runbook.md](../docs/cutover-runbook.md) — 切流与回滚手册
-10. [ai-maf-integration.md](../docs/ai-maf-integration.md) — AI 能力（MAF / MCP / 会话 / 工具扩展）
-11. [hutool-inventory.md](../docs/hutool-inventory.md) — hutool 逐文件销项清单
+9. [ai-maf-integration.md](../docs/ai-maf-integration.md) — AI 能力（MAF / MCP / 会话 / 工具扩展）
+10. [hutool-inventory.md](../docs/hutool-inventory.md) — hutool 逐文件销项清单

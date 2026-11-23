@@ -241,7 +241,7 @@ if (app.Environment.IsLocalOrDevelopment())
 
 app.UseExceptionHandler(); // 1. 最外层：授权/中间件阶段异常 → 统一 R 错误体
 
-// 2. HTTPS 跳转：生产由 YARP/入口网关终止 TLS，默认关闭，避免反代后重定向环路
+// 2. HTTPS 跳转：生产由入口反向代理终止 TLS，默认关闭，避免反代后重定向环路
 if (webOptions.HttpsRedirection)
 {
     app.UseHttpsRedirection();

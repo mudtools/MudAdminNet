@@ -16,7 +16,6 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 | 推送        | SSE + Redis Pub/Sub（跨节点广播）                                                                                                                        |
 | 集成        | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库）                                                                                                    |
 | 校验        | FluentValidation（用例级管道）                                                                                                                           |
-| 网关        | YARP 绞杀者分流（渐进迁移 Java 存量）                                                                                                                    |
 | AI          | Microsoft Agent Framework（NuGet 1.25.0：Agent + Workflows）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2（服务端/客户端）+ OpenAI 兼容端点 |
 | 日志        | Serilog                                                                                                                                                  |
 
@@ -41,7 +40,6 @@ RuoYi.Net.slnx
 ├── modules/RuoYi.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
 ├── modules/RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）
 ├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
-├── gateways/RuoYi.Gateway/     # YARP 分流网关
 ├── hosts/RuoYi.AppHost/        # Aspire 开发编排
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
@@ -149,11 +147,11 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
 - 可观测：`AddRuoYiObservability`（Infrastructure，Api/JobWorker 双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与
   ASP.NET Core/HTTP/Runtime 埋点；配置节 `Observability`（Enabled/ServiceName/ConsoleExporter/OtlpEndpoint）控制开关与服务名，
-  默认只采集不导出，`OtlpEndpoint` 留空时回退环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT`。Gateway 零 Infrastructure 引用，在 `Program.cs` 内联同等语义（M5）。
+  默认只采集不导出，`OtlpEndpoint` 留空时回退环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT`。
   Serilog 经 `TraceIdEnricher` 给全部日志事件附加 `TraceId`（同 `Activity.Current`，trace/日志互查），请求日志再补 `UserName`；
-  三宿主各挂独立 error 文件 sink（`logs/{api,worker,gateway}-error-.log`）。
+  两宿主各挂独立 error 文件 sink（`logs/{api,worker}-error-.log`）。
 - 健康检查：`/health` 静态存活探针（不触库，供负载均衡摘流）；`/health/ready` 就绪探针按 tag `ready` 过滤
-  （DB 由 Persistence.FreeSql、Redis 由 Caching.Redis、MQTT/RabbitMQ 由 Platform 注册），依赖故障返回 503 + 明细 JSON。Gateway `/health` 保持静态、不探上游。
+  （DB 由 Persistence.FreeSql、Redis 由 Caching.Redis、MQTT/RabbitMQ 由 Platform 注册），依赖故障返回 503 + 明细 JSON。
 - 调度日志落库：`RuoYiJob.Execute` 在 finally 写 `sys_job_log`（成功/失败/取消三路），`JobAuditTriggerListener` 补 misfire 痕迹，
   `JobLogCleanJob` 按保留期清理；查询/清理经 `/monitor/jobLog/*`（权限 `monitor:jobLog:list`/`remove`，菜单“调度日志”）。
 - 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`ProcessNotificationHandler`、`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Platform/Notifications）。
@@ -257,7 +255,6 @@ dotnet test tests/RuoYi.Modules.Workflow.Tests
 ./tools/contract-gate.ps1                 # 契约门禁 + 架构守护（-UpdateBaseline 重写基线，审查后提交）
 ./tools/permission-diff.ps1 -Strict       # 197 权限点：Java @SaCheckPermission vs .NET 基线（demo 模块独立对账）
 ./tools/hutool-inventory.ps1 -Check       # hutool 逐文件清单：与 Java 源端同步（-Update 重写并审查 diff）
-./tools/cutover-drill.ps1 -Modules /system -Target DotNet -DryRun   # 切流演练（docs/cutover-runbook.md）
 # 离线集成测试：直接跑 gate.ps1 的离线子集（S3/Redis 用例按环境变量自动跳过）
 
 # S3 实端点回归（M0 WP0.6）：MinIO/对象存储可达时用环境变量提供，密钥不得写入仓库
@@ -278,7 +275,7 @@ dotnet run --project workers/RuoYi.JobWorker
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
 **`infrastructure-decomposition-plan.md`（基础设施拆分：模块可引用面 + 适配器边界，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
-切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
+里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
 

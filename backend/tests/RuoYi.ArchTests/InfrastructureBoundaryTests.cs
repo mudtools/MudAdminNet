@@ -73,8 +73,8 @@ public sealed class InfrastructureBoundaryTests
         ("BouncyCastle", [Platform]),
         ("Microsoft.Extensions.Http", [Identity, Platform, Ai]),
         ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform]),
-        ("OpenTelemetry", [CompositionRoot, "RuoYi.Api", "RuoYi.JobWorker", "RuoYi.Gateway"]),
-        ("Serilog", [CompositionRoot, "RuoYi.Api", "RuoYi.JobWorker", "RuoYi.Gateway"]),
+        ("OpenTelemetry", [CompositionRoot, "RuoYi.Api", "RuoYi.JobWorker"]),
+        ("Serilog", [CompositionRoot, "RuoYi.Api", "RuoYi.JobWorker"]),
         ("Elastic.Clients.Elasticsearch", []),
         ("Microsoft.IO.RecyclableMemoryStream", []),
         ("DotNetCore.CAP", []),
@@ -240,7 +240,7 @@ public sealed class InfrastructureBoundaryTests
     private static IEnumerable<string> ProductionProjectFiles()
     {
         var backend = Path.Combine(RepositoryRoot(), "backend");
-        return new[] { "src", "modules", "workers", "gateways", "hosts" }
+        return new[] { "src", "modules", "workers", "hosts" }
             .SelectMany(dir => Directory.GetFiles(Path.Combine(backend, dir), "*.csproj", SearchOption.AllDirectories));
     }
 

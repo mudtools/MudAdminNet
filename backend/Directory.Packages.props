@@ -101,11 +101,10 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
   </ItemGroup>
 
-  <!-- Web / 网关 / API 文档 -->
+  <!-- Web / API 文档 -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageVersion Include="Scalar.AspNetCore" Version="3.0.0" />
-    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
 
   <!-- 日志 / 可观测 / 弹性 -->

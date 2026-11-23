@@ -18,7 +18,7 @@ rem    publish.bat Release /clean               先清空输出目录再发布
 rem    publish.bat Release /frontend            同时构建后台前端到 publish\<配置>\web
 rem    publish.bat /help                        查看帮助
 rem
-rem  发布内容：api（RuoYi.Api）、jobworker（RuoYi.JobWorker）、gateway（RuoYi.Gateway）
+rem  发布内容：api（RuoYi.Api）、jobworker（RuoYi.JobWorker）
 rem  不发布 hosts\RuoYi.AppHost：它是 Aspire 本地编排宿主，仅供开发/联调使用。
 rem
 rem  输出目录按增量覆盖写入，默认不删除旧文件，避免误删运维放置的
@@ -102,9 +102,6 @@ if errorlevel 1 goto :failed
 call :publish_host jobworker "workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj"
 if errorlevel 1 goto :failed
 
-call :publish_host gateway "gateways\RuoYi.Gateway\RuoYi.Gateway.csproj"
-if errorlevel 1 goto :failed
-
 if defined WITH_FRONTEND (
     call :build_frontend
     if errorlevel 1 goto :failed
@@ -116,7 +113,6 @@ echo  发布完成
 echo ============================================================
 echo   接口服务 : %OUT_ROOT%\api\RuoYi.Api.dll
 echo   调度执行 : %OUT_ROOT%\jobworker\RuoYi.JobWorker.dll
-echo   分流网关 : %OUT_ROOT%\gateway\RuoYi.Gateway.dll
 if defined WITH_FRONTEND echo   后台前端 : %OUT_ROOT%\web ^(交给 Nginx 等静态服务器发布^)
 echo.
 echo   运行方式：进入对应目录，Windows 执行 RuoYi.Api.exe 等可执行文件，

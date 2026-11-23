@@ -3,7 +3,7 @@
 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10 + Vue 3** 重写版本。
 
 后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端为 **Vben 5.7 单仓版**（antdv-next + Tailwind CSS v4 + alova）。
-迁移期可用 **YARP 绞杀者网关**按路由前缀把尚未迁完的接口临时留在 Java 源端；**迁移目标是全量切到 .NET、Java 端整体退役**，网关只是切流与回切手段，不作为长期双栈架构。
+项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
 
 > 详细架构约束见 [backend/AGENTS.md](backend/AGENTS.md)（改动后端前必读）与 [AGENTS.md](AGENTS.md)（跨目录导航约定）。
 
@@ -27,7 +27,6 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 | 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）+ CAP/RabbitMQ 投递              | `Infrastructure/Persistence/Outbox`     |
 | 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 混合加解密                                       | `Infrastructure/Serialization`         |
 | 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）                                    | `Infrastructure/Integration`            |
-| 绞杀者网关   | 仅迁移期使用：按路由前缀分流 Java / .NET，`KillSwitch` 一键回切，覆盖文件热更新；迁移完成后停用，全量走 .NET | `gateways/RuoYi.Gateway`                |
 | 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针            | `/health`、`/health/ready`              |
 | 部署形态     | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行）             | 配置节 `Deployment:Profile`             |
 
@@ -50,7 +49,6 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 | 校验        | FluentValidation 12.2.0（用例级管道）                          |
 | 存储/Excel  | AWSSDK.S3 4.1 / NPOI 2.8.1 / MiniExcel 1.47.1                 |
 | AI / MCP    | Microsoft.Agents.AI 1.25.0 + MCP C# SDK 2.2.0 + OpenAI SDK 2.14 |
-| 网关        | YARP 2.3.0（绞杀者分流）                                       |
 | 日志/可观测 | Serilog 4.3 + OpenTelemetry 1.18                               |
 
 ### 前端
@@ -90,8 +88,7 @@ RuoYiPlusNet/
 │   │   ├── RuoYi.Modules.Demo/       # 纵向切片模块样板（新增模块照此范式）
 │   │   └── RuoYi.Modules.Workflow/   # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
 │   ├── workers/RuoYi.JobWorker/      # Quartz 执行宿主
-│   ├── gateways/RuoYi.Gateway/       # YARP 绞杀者分流网关
-│   ├── hosts/RuoYi.AppHost/          # Aspire 开发编排（MySQL/Redis/RabbitMQ + 三宿主）
+│   ├── hosts/RuoYi.AppHost/          # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
 │   ├── tests/                        # 6 个测试项目：Arch / Contract / Unit / Integration / Demo / Workflow
 │   ├── tools/                        # 6 个 .NET 工具 + 5 个 PowerShell 门禁脚本
 │   ├── appsettings.Shared.json       # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
@@ -139,7 +136,7 @@ RuoYiPlusNet/
 
 ### 1. 一键拉起依赖（推荐，需 Docker）
 
-在 `backend/` 下执行，Aspire 会启动 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 Api、JobWorker 与 Gateway：
+在 `backend/` 下执行，Aspire 会启动 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 Api 与 JobWorker：
 
 ```powershell
 dotnet run --project hosts/RuoYi.AppHost
@@ -177,16 +174,6 @@ pnpm dev        # http://localhost:5666
 ```
 
 开发代理 `/dev-api` 指向 `http://127.0.0.1:5000`（.NET Api 直连）。
-联调 Java 源端时改为 `http://127.0.0.1:8080`，经网关联调改为 `http://127.0.0.1:5014`。
-
-### 5. 网关分流（仅迁移期）
-
-`backend/gateways/RuoYi.Gateway` 默认监听 `5014`，`DotNetCluster` 指向 `5000`，`JavaCluster` 指向 `8080`。
-该网关只在迁移期用于灰度切流：`Strangler:Modules` 里尚未迁完的前缀临时指向 Java，迁完后逐个改为 `DotNet`；
-**最终态是全量 `.NET`，Java 集群与网关分流一并退役**，不保留长期双栈。
-仓库只带样例 `strangler.override.sample.json`（**不参与启动**），需要覆盖时复制为 `strangler.override.json` 放入部署目录，
-`KillSwitch=true` 一键全量回切 Java，文件改动热更新、无需重启网关。
-`GET /gateway/strangler` 返回当前生效快照与 `killSwitchSource`。
 
 ---
 
@@ -246,7 +233,6 @@ pnpm test:unit
 | [docs/module-refactor-plan.md](docs/module-refactor-plan.md)            | 模块范式 / 契约归位 / 代码生成（最高优先）        |
 | [docs/transaction-refactor-plan.md](docs/transaction-refactor-plan.md)  | 事务与生命周期                                    |
 | [docs/aggregate-event-registry-plan.md](docs/aggregate-event-registry-plan.md) | 聚合事件登记（仓储零 `IUnitOfWork` 注入）   |
-| [docs/cutover-runbook.md](docs/cutover-runbook.md)                      | 切流与回滚手册（绞杀者网关）                      |
 | [docs/ai-maf-integration.md](docs/ai-maf-integration.md)                | AI 能力：Microsoft Agent Framework 集成说明       |
 | [docs/config-manifest.md](docs/config-manifest.md)                      | 配置清单说明                                      |
 | [docs/install-wizard-prd.md](docs/install-wizard-prd.md)                | 首次安装向导 PRD                                  |

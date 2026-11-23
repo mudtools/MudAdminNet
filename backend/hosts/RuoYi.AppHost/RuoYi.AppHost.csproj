@@ -9,7 +9,7 @@
     <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
   </PropertyGroup>
 
-  <!-- Aspire 开发态编排（docs §7.2）：一键拉起 MySQL/Redis/RabbitMQ + API + Worker + Gateway -->
+  <!-- Aspire 开发态编排（docs §7.2）：一键拉起 MySQL/Redis/RabbitMQ + API + Worker -->
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.MySql" />
@@ -20,7 +20,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\RuoYi.Api\RuoYi.Api.csproj" />
     <ProjectReference Include="..\..\workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj" />
-    <ProjectReference Include="..\..\gateways\RuoYi.Gateway\RuoYi.Gateway.csproj" />
   </ItemGroup>
 
 </Project>
