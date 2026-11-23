@@ -33,10 +33,10 @@ RuoYi.Net.slnx
 │   ├── RuoYi.Caching.Redis/    # 适配器：Redis + HybridCache + ICacheStore
 │   ├── RuoYi.Documents/        # 适配器：文档统一入口（Excel/Word/PDF，NPOI 只在 Excel/ 子目录）
 │   ├── RuoYi.Identity/         # 适配器：JWT/BCrypt/社交登录/安全治理/登录用户构建
-│   ├── RuoYi.Ai/               # 适配器：Agent Framework / M.E.AI / MCP
+│   ├── RuoYi.Ai/               # 适配器：Agent Framework / M.E.AI / MCP（用量/偏好/看板用 FreeSql 核心包，不引 Persistence 程序集）
 │   ├── RuoYi.Platform/         # 适配器：Quartz 调度/通知/MQTT/IP 定位/OSS/邮件短信/加密/翻译/推送/健康检查
 │   ├── RuoYi.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排各适配器
-│   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
+│   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根（slnx 视图归 /hosts/）
 ├── modules/RuoYi.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
 ├── modules/RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）
 ├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
@@ -44,7 +44,7 @@ RuoYi.Net.slnx
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
-**基础设施拆分（已落地，见 `../docs/infrastructure-decomposition-plan.md`）**：原 207 文件 / 44 包的单一 `RuoYi.Infrastructure` 已拆为 **1 个抽象程序集** `RuoYi.Infrastructure.Abstractions`（映射/排序/数据权限、`RuoYiJob`、安装种子契约、翻译基类）+ **6 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `RuoYi.Infrastructure`（Install/Observability/Configuration/Context/Push 编排）。`RuoYi.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `RuoYi.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。
+**基础设施拆分（已落地，见 `../docs/infrastructure-decomposition-plan.md`）**：原 207 文件 / 44 包的单一 `RuoYi.Infrastructure` 已拆为 **1 个抽象程序集** `RuoYi.Infrastructure.Abstractions`（映射/排序/数据权限、`RuoYiJob`、安装种子契约、翻译基类）+ **6 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `RuoYi.Infrastructure`（Install/Observability/Configuration/Context/Push 编排）。`RuoYi.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `RuoYi.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`RuoYi.Ai` 只依赖 FreeSql 核心包（用量/偏好/AI 读模型），不引用 `RuoYi.Persistence.FreeSql` 程序集；其仓储与实体映射仍归持久化适配器。
 
 两个宿主（`RuoYi.Api`、`RuoYi.JobWorker`）是组合根：注册 Mediator，调用 `AddRuoYiApplication / AddRuoYiInfrastructure / AddRuoYiScheduling`，并**直接引用**各扩展模块完成装配。
 

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using RuoYi.Ai;
 using RuoYi.Api;
 using RuoYi.Api.Ai;
 using RuoYi.Api.Authentication;
@@ -154,6 +155,8 @@ builder.Services.AddRuoYiObservability(builder.Configuration, "ruoyi-api",
     metrics => metrics.AddAspNetCoreInstrumentation());
 
 // —— AI（docs §5.8：Microsoft Agent Framework + MCP SDK）——
+// 模型清单跨实例失效订阅只属于 Web 宿主（执行端不处理 AI 会话）
+builder.Services.AddRuoYiAiModelInvalidation();
 // 工具两处共用 IAiToolService：AIFunction（Agent 的 ChatOptions.Tools）与 McpServerTool（POST /mcp）
 builder.Services.AddRuoYiAiTools();
 // MCP：工具集按请求从 AIFunction 转换（McpToolsetFactory），会话表跨请求复用 transport/server

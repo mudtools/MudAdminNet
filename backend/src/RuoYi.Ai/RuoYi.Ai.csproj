@@ -9,7 +9,6 @@
     <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
     <ProjectReference Include="..\RuoYi.Domain\RuoYi.Domain.csproj" />
     <ProjectReference Include="..\RuoYi.Application\RuoYi.Application.csproj" />
-    <ProjectReference Include="..\RuoYi.Persistence.FreeSql\RuoYi.Persistence.FreeSql.csproj" />
   </ItemGroup>
 
   <ItemGroup>
