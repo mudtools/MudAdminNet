@@ -34,7 +34,7 @@ public class SysDeptVo
     public long? Leader { get; set; }
 
     /// <summary>负责人昵称（翻译回填）</summary>
-    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(Leader))]
+    [Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = nameof(Leader))]
     public string? LeaderName { get; set; }
 
     /// <summary>联系电话</summary>
