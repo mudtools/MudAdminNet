@@ -44,10 +44,11 @@ public sealed class SysUserController(
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserPageQuery(page, user.UserId, user.UserIds, user.UserName,
             user.NickName, user.Status, user.PhoneNumber, user.ExcludeUserIds, user.DeptId,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>导出用户（POST /system/user/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
@@ -55,10 +56,11 @@ public sealed class SysUserController(
     public async Task<FileContentResult> Export([FromQuery] SysUserBo user,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
         CancellationToken ct)
     {
         var filter = new SysUserFilter(user.UserId, user.UserIds, user.UserName, user.NickName, user.Status,
-            user.PhoneNumber, user.ExcludeUserIds, user.DeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime));
+            user.PhoneNumber, user.ExcludeUserIds, user.DeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword);
         var rows = await mediator.Send(new GetSysUserExportQuery(filter), ct);
         var content = await excelExporter.ExportAsync(rows, "用户数据", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("用户数据"));

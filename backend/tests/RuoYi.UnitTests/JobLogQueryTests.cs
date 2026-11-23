@@ -80,7 +80,7 @@ public sealed class JobLogQueryTests : IDisposable
         string? jobGroup = null, string? executorName = null)
         => _handler.Handle(new GetSysJobLogPageQuery(
             new PageQuery { PageNum = pageNum, PageSize = pageSize, OrderByColumn = orderBy, IsAsc = isAsc },
-            jobName, jobGroup, executorName, status, begin, end), CancellationToken.None);
+            jobName, jobGroup, executorName, status, begin, end, null), CancellationToken.None);
 
     [Fact]
     public async Task 分页应默认按主键降序()

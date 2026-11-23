@@ -55,6 +55,16 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
         {
             select = select.Where((fi, fd, biz) => fi.BusinessId == filter.BusinessId);
         }
+        if (!string.IsNullOrWhiteSpace(filter.Keyword))
+        {
+            var keyword = filter.Keyword.Trim();
+            select = select.Where((fi, fd, biz) =>
+                fi.BusinessId.Contains(keyword) ||
+                (biz.BusinessTitle != null && biz.BusinessTitle.Contains(keyword)) ||
+                (biz.BusinessCode != null && biz.BusinessCode.Contains(keyword)) ||
+                fd.FlowName.Contains(keyword) ||
+                fd.FlowCode.Contains(keyword));
+        }
         if (filter.CreateByIds is { Length: > 0 } createByIds)
         {
             select = select.Where((fi, fd, biz) => fi.CreateBy != null && createByIds.Contains(fi.CreateBy.Value));

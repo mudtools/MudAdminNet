@@ -79,7 +79,6 @@ const gridOptions = withDefaultVxeGridOptions<Role>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-role-index',
@@ -213,7 +212,36 @@ function syncCheckedRows() {
         ref="searchFormRef"
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
-      />
+      >
+        <template #toolbar>
+          <Space>
+            <a-button
+              v-access:code="['system:role:export']"
+              :loading="exportLoading"
+              :disabled="exportLoading"
+              @click="handleExport"
+            >
+              {{ $t('pages.common.export') }}
+            </a-button>
+            <a-button
+              :disabled="checkedRows.length === 0"
+              danger
+              type="primary"
+              v-access:code="['system:role:remove']"
+              @click="handleMultiDelete"
+            >
+              {{ $t('pages.common.delete') }}
+            </a-button>
+            <a-button
+              type="primary"
+              v-access:code="['system:role:add']"
+              @click="handleAdd"
+            >
+              {{ $t('pages.common.add') }}
+            </a-button>
+          </Space>
+        </template>
+      </RoleSearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"
@@ -224,34 +252,6 @@ function syncCheckedRows() {
           <template #toolbar-left>
             <div class="text-[16px] font-medium">角色列表</div>
             <div class="ml-2 text-[13px] text-[#999]">选择角色授权用户</div>
-          </template>
-          <template #toolbar-right>
-            <Space>
-              <a-button
-                v-access:code="['system:role:export']"
-                :loading="exportLoading"
-                :disabled="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['system:role:remove']"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                type="primary"
-                v-access:code="['system:role:add']"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
-              </a-button>
-            </Space>
           </template>
           <template #status="{ row }">
             <ApiSwitch

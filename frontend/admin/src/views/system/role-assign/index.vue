@@ -70,7 +70,6 @@ const gridOptions = withDefaultVxeGridOptions<User>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-role-assign-index',
@@ -176,7 +175,29 @@ onBeforeUnmount(() => {
         ref="searchFormRef"
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
-      />
+      >
+        <template #toolbar>
+          <Space>
+            <a-button
+              :disabled="checkedRows.length === 0"
+              danger
+              type="primary"
+              v-access:code="['system:role:remove']"
+              @click="handleMultipleAuthCancel"
+            >
+              取消授权
+            </a-button>
+            <a-button
+              type="primary"
+              :disabled="roleId === ''"
+              v-access:code="['system:role:add']"
+              @click="handleAdd"
+            >
+              授权用户
+            </a-button>
+          </Space>
+        </template>
+      </RoleAssignSearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"
@@ -186,27 +207,6 @@ onBeforeUnmount(() => {
         >
           <template #toolbar-left>
             <div class="text-[16px] font-medium">[{{ title }}]授权用户</div>
-          </template>
-          <template #toolbar-right>
-            <Space>
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['system:role:remove']"
-                @click="handleMultipleAuthCancel"
-              >
-                取消授权
-              </a-button>
-              <a-button
-                type="primary"
-                :disabled="roleId === ''"
-                v-access:code="['system:role:add']"
-                @click="handleAdd"
-              >
-                授权用户
-              </a-button>
-            </Space>
           </template>
           <template #action="{ row }">
             <Popconfirm

@@ -12,7 +12,7 @@ namespace RuoYi.Application.System;
 // ── 字典类型 ──────────────────────────────────────────────
 
 /// <summary>分页查询字典类型（对应源 GET /system/dict/type/list；dictName/dictType 模糊）</summary>
-public sealed record GetSysDictTypePageQuery(PageQuery Page, string? DictName, string? DictType)
+public sealed record GetSysDictTypePageQuery(PageQuery Page, string? DictName, string? DictType, string? Keyword)
     : IQuery<PageResult<SysDictTypeVo>>;
 
 /// <summary>字典类型详情（对应源 GET /system/dict/type/{dictId}）</summary>
@@ -24,8 +24,8 @@ public sealed record GetDictTypeOptionsQuery : IQuery<IReadOnlyList<SysDictTypeV
 // ── 字典数据 ──────────────────────────────────────────────
 
 /// <summary>分页查询字典数据（对应源 GET /system/dict/data/list；dictSort 等值/dictLabel 模糊/dictType 等值）</summary>
-public sealed record GetSysDictDataPageQuery(PageQuery Page, int? DictSort, string? DictLabel, string? DictType)
-    : IQuery<PageResult<SysDictDataVo>>;
+public sealed record GetSysDictDataPageQuery(PageQuery Page, int? DictSort, string? DictLabel, string? DictType,
+    string? Keyword) : IQuery<PageResult<SysDictDataVo>>;
 
 /// <summary>字典数据详情（对应源 GET /system/dict/data/{dictCode}）</summary>
 public sealed record GetSysDictDataQuery(long DictCode) : IQuery<SysDictDataVo?>;

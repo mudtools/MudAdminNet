@@ -24,7 +24,7 @@ public sealed record SetDefaultSysAiModelCommand(long Id) : ICommand<object?>, I
 public sealed record DeleteSysAiModelCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>AI 模型分页（GET /ai/model/list）</summary>
-public sealed record GetSysAiModelPageQuery(PageQuery Page, SysAiModelQueryBo Query)
+public sealed record GetSysAiModelPageQuery(PageQuery Page, SysAiModelQueryBo Query, string? Keyword)
     : IQuery<PageResult<SysAiModelVo>>;
 
 /// <summary>AI 模型详情（GET /ai/model/{id}）</summary>

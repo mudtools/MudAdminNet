@@ -107,6 +107,9 @@ public class FlowInstanceBo
 
     /// <summary>申请人id集合</summary>
     public long[]? CreateByIds { get; set; }
+
+    /// <summary>关键词（实例标题/业务号/流程名称/流程编码模糊匹配）</summary>
+    public string? Keyword { get; set; }
 }
 
 /// <summary>流程办理轨迹（对应源 flowHisTaskList 的 Map：list + instanceId）</summary>

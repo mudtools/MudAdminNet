@@ -70,7 +70,6 @@ const gridOptions = withDefaultVxeGridOptions<JobLog>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'monitor-scheduler-joblog',
@@ -179,7 +178,27 @@ defineExpose({ reload });
           class="shrink-0"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['monitor:jobLog:remove']"
+                @click="handleClear"
+              >
+                {{ $t('pages.common.clear') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['monitor:jobLog:remove']"
+                @click="handleDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+            </Space>
+          </template>
+        </JobLogSearchForm>
         <div
           class="border-border bg-card min-h-0 flex-1 overflow-hidden rounded-lg border"
         >
@@ -191,25 +210,6 @@ defineExpose({ reload });
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">执行历史</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['monitor:jobLog:remove']"
-                  @click="handleClear"
-                >
-                  {{ $t('pages.common.clear') }}
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['monitor:jobLog:remove']"
-                  @click="handleDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <action-button

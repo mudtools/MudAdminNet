@@ -12,7 +12,8 @@ public sealed record GetFlowDefinitionPageQuery(
     string? FlowCode,
     string? FlowName,
     string? Category,
-    bool UnpublishedOnly) : IQuery<PageResult<FlowDefinitionVo>>;
+    bool UnpublishedOnly,
+    string? Keyword) : IQuery<PageResult<FlowDefinitionVo>>;
 
 /// <summary>流程定义详情（对应源 GET /workflow/definition/{id}）</summary>
 public sealed record GetFlowDefinitionQuery(long Id) : IQuery<FlowDefinitionVo?>;

@@ -29,10 +29,11 @@ public sealed class JobLogController(IMediator mediator) : ControllerBase
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysJobLogPageQuery(page, jobLog.JobName, jobLog.JobGroup,
             jobLog.ExecutorName, jobLog.Status,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>清空调度执行日志（DELETE /monitor/jobLog/clean）</summary>
     [HttpDelete("clean")]

@@ -11,7 +11,8 @@ public sealed record GetFlowSpelPageQuery(
     string? MethodParams,
     string? ViewSpel,
     string? Status,
-    string? Remark) : IQuery<PageResult<FlowSpelVo>>;
+    string? Remark,
+    string? Keyword) : IQuery<PageResult<FlowSpelVo>>;
 
 /// <summary>流程 SpEL 表达式详情（对应源 GET /workflow/spel/{id}）</summary>
 public sealed record GetFlowSpelQuery(long Id) : IQuery<FlowSpelVo?>;

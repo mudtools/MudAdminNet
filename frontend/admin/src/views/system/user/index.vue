@@ -107,7 +107,6 @@ const gridOptions = withDefaultVxeGridOptions<User>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-user-index',
@@ -284,7 +283,42 @@ function syncCheckedRows() {
             ref="searchFormRef"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
-          />
+          >
+            <template #toolbar>
+              <Space>
+                <a-button
+                  v-access:code="['system:user:export']"
+                  :loading="exportLoading"
+                  :disabled="exportLoading"
+                  @click="handleExport"
+                >
+                  {{ $t('pages.common.export') }}
+                </a-button>
+                <a-button
+                  v-access:code="['system:user:import']"
+                  @click="handleImport"
+                >
+                  {{ $t('pages.common.import') }}
+                </a-button>
+                <a-button
+                  v-access:code="['system:user:remove']"
+                  :disabled="checkedRows.length === 0"
+                  danger
+                  type="primary"
+                  @click="handleMultiDelete"
+                >
+                  {{ $t('pages.common.delete') }}
+                </a-button>
+                <a-button
+                  v-access:code="['system:user:add']"
+                  type="primary"
+                  @click="handleAdd"
+                >
+                  {{ $t('pages.common.add') }}
+                </a-button>
+              </Space>
+            </template>
+          </UserSearchForm>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid
               ref="tableRef"
@@ -294,40 +328,6 @@ function syncCheckedRows() {
             >
               <template #toolbar-left>
                 <div class="text-[16px] font-medium">用户列表</div>
-              </template>
-              <template #toolbar-right>
-                <Space>
-                  <a-button
-                    v-access:code="['system:user:export']"
-                    :loading="exportLoading"
-                    :disabled="exportLoading"
-                    @click="handleExport"
-                  >
-                    {{ $t('pages.common.export') }}
-                  </a-button>
-                  <a-button
-                    v-access:code="['system:user:import']"
-                    @click="handleImport"
-                  >
-                    {{ $t('pages.common.import') }}
-                  </a-button>
-                  <a-button
-                    v-access:code="['system:user:remove']"
-                    :disabled="checkedRows.length === 0"
-                    danger
-                    type="primary"
-                    @click="handleMultiDelete"
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </a-button>
-                  <a-button
-                    v-access:code="['system:user:add']"
-                    type="primary"
-                    @click="handleAdd"
-                  >
-                    {{ $t('pages.common.add') }}
-                  </a-button>
-                </Space>
               </template>
               <template #status="{ row }">
                 <!-- value只能接收boolean值 -->

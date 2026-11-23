@@ -135,7 +135,19 @@ function handleSearchReset() {
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                type="primary"
+                v-access:code="['workflow:category:add']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+            </Space>
+          </template>
+        </CategorySearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
             <template #toolbar-left>
@@ -148,13 +160,6 @@ function handleSearchReset() {
                 </a-button>
                 <a-button @click="expandAll">
                   {{ $t('pages.common.expand') }}
-                </a-button>
-                <a-button
-                  type="primary"
-                  v-access:code="['workflow:category:add']"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
                 </a-button>
               </Space>
             </template>

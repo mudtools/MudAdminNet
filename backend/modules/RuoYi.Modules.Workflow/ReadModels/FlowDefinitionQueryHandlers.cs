@@ -81,6 +81,12 @@ public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
         {
             select = select.Where(a => a.FlowName.Contains(query.FlowName!));
         }
+        if (!string.IsNullOrWhiteSpace(query.Keyword))
+        {
+            select = select.Where(a =>
+                a.FlowCode.Contains(query.Keyword!) ||
+                a.FlowName.Contains(query.Keyword!));
+        }
         if (!string.IsNullOrWhiteSpace(query.Category) && long.TryParse(query.Category, out var categoryId))
         {
             var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, cancellationToken);

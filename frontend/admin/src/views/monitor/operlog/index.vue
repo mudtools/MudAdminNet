@@ -78,7 +78,6 @@ const gridOptions = withDefaultVxeGridOptions<OperationLog>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'monitor-operlog-index',
@@ -190,7 +189,35 @@ function syncCheckedRows() {
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['monitor:operlog:remove']"
+                @click="handleClear"
+              >
+                {{ $t('pages.common.clear') }}
+              </a-button>
+              <a-button
+                v-access:code="['monitor:operlog:export']"
+                :loading="exportLoading"
+                :disabled="exportLoading"
+                @click="handleExport"
+              >
+                {{ $t('pages.common.export') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['monitor:operlog:remove']"
+                @click="handleDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+            </Space>
+          </template>
+        </OperlogSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -200,33 +227,6 @@ function syncCheckedRows() {
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">操作日志列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['monitor:operlog:remove']"
-                  @click="handleClear"
-                >
-                  {{ $t('pages.common.clear') }}
-                </a-button>
-                <a-button
-                  v-access:code="['monitor:operlog:export']"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['monitor:operlog:remove']"
-                  @click="handleDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <action-button

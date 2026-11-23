@@ -19,7 +19,8 @@ public sealed record GetSysRolePageQuery(
     string? RoleKey,
     string? Status,
     DateTime? BeginTime,
-    DateTime? EndTime) : IQuery<PageResult<SysRoleVo>>;
+    DateTime? EndTime,
+    string? Keyword) : IQuery<PageResult<SysRoleVo>>;
 
 /// <summary>角色详情（对应源 GET /system/role/{roleId}；含数据范围校验）</summary>
 public sealed record GetSysRoleQuery(long RoleId) : IQuery<SysRoleVo?>;

@@ -70,7 +70,6 @@ const gridOptions = withDefaultVxeGridOptions<Client>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-client-index',
@@ -186,7 +185,36 @@ function syncCheckedRows() {
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['system:client:export']"
+                :loading="exportLoading"
+                :disabled="exportLoading"
+                @click="handleExport"
+              >
+                {{ $t('pages.common.export') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['system:client:remove']"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+              <a-button
+                type="primary"
+                v-access:code="['system:client:add']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+            </Space>
+          </template>
+        </ClientSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -196,34 +224,6 @@ function syncCheckedRows() {
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">客户端列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['system:client:export']"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['system:client:remove']"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  type="primary"
-                  v-access:code="['system:client:add']"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
-                </a-button>
-              </Space>
             </template>
             <template #status="{ row }">
               <!-- pc不允许禁用 禁用了直接登录不了 应该设置disabled -->

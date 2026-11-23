@@ -68,7 +68,6 @@ const gridOptions = withDefaultVxeGridOptions<DictType>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-dict-type-index',
@@ -188,7 +187,44 @@ function syncCheckedRows() {
         ref="searchFormRef"
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
-      />
+      >
+        <template #toolbar>
+          <Space>
+            <Popconfirm
+              title="确认刷新字典缓存？"
+              @confirm="handleRefreshCache"
+            >
+              <a-button v-access:code="['system:dict:edit']">
+                刷新缓存
+              </a-button>
+            </Popconfirm>
+            <a-button
+              v-access:code="['system:dict:export']"
+              :loading="exportLoading"
+              :disabled="exportLoading"
+              @click="handleExport"
+            >
+              {{ $t('pages.common.export') }}
+            </a-button>
+            <a-button
+              :disabled="checkedRows.length === 0"
+              danger
+              type="primary"
+              v-access:code="['system:dict:remove']"
+              @click="handleMultiDelete"
+            >
+              {{ $t('pages.common.delete') }}
+            </a-button>
+            <a-button
+              type="primary"
+              v-access:code="['system:dict:add']"
+              @click="handleAdd"
+            >
+              {{ $t('pages.common.add') }}
+            </a-button>
+          </Space>
+        </template>
+      </DictTypeSearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"
@@ -198,42 +234,6 @@ function syncCheckedRows() {
         >
           <template #toolbar-left>
             <div class="text-[16px] font-medium">字典类型列表</div>
-          </template>
-          <template #toolbar-right>
-            <Space>
-              <Popconfirm
-                title="确认刷新字典缓存？"
-                @confirm="handleRefreshCache"
-              >
-                <a-button v-access:code="['system:dict:edit']">
-                  刷新缓存
-                </a-button>
-              </Popconfirm>
-              <a-button
-                v-access:code="['system:dict:export']"
-                :loading="exportLoading"
-                :disabled="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['system:dict:remove']"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                type="primary"
-                v-access:code="['system:dict:add']"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
-              </a-button>
-            </Space>
           </template>
           <template #action="{ row }">
             <Space>

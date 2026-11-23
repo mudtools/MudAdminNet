@@ -115,7 +115,6 @@ const gridOptions = withDefaultVxeGridOptions<Recordable<any>>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
 });
@@ -236,7 +235,21 @@ function syncCheckedRows() {
             ref="searchFormRef"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
-          />
+          >
+            <template #toolbar>
+              <Space>
+                <a-button
+                  :disabled="checkedRows.length === 0"
+                  danger
+                  type="primary"
+                  v-access:code="['workflow:instance:remove']"
+                  @click="handleMultiDelete"
+                >
+                  {{ $t('pages.common.delete') }}
+                </a-button>
+              </Space>
+            </template>
+          </ProcessInstanceSearchForm>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid
               ref="tableRef"
@@ -252,19 +265,6 @@ function syncCheckedRows() {
                   option-type="button"
                   @change="handleTypeChange"
                 />
-              </template>
-              <template #toolbar-right>
-                <Space>
-                  <a-button
-                    :disabled="checkedRows.length === 0"
-                    danger
-                    type="primary"
-                    v-access:code="['workflow:instance:remove']"
-                    @click="handleMultiDelete"
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </a-button>
-                </Space>
               </template>
               <template #action="{ row }">
                 <div class="flex flex-col">

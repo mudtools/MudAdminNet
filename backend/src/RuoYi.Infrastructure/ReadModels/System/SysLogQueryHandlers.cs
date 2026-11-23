@@ -24,6 +24,11 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(!string.IsNullOrEmpty(query.OperName), a => a.OperName!.Contains(query.OperName!))
             .WhereIf(!string.IsNullOrEmpty(query.OperIp), a => a.OperIp!.Contains(query.OperIp!))
             .WhereIf(query.Status.HasValue, a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.Title!.Contains(query.Keyword!) ||
+                a.OperName!.Contains(query.Keyword!) ||
+                a.OperIp!.Contains(query.Keyword!) ||
+                a.OperUrl!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.OperTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.OperTime < query.EndTime);
 
@@ -83,6 +88,10 @@ public sealed class GetSysLoginInfoPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(!string.IsNullOrEmpty(query.DeviceType), a => a.DeviceType == query.DeviceType)
             .WhereIf(!string.IsNullOrEmpty(query.Ipaddr), a => a.Ipaddr!.Contains(query.Ipaddr!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.UserName!.Contains(query.Keyword!) ||
+                a.Ipaddr!.Contains(query.Keyword!) ||
+                a.LoginLocation!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.LoginTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.LoginTime < query.EndTime);
 

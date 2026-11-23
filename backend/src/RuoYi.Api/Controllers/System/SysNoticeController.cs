@@ -26,17 +26,18 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
     [HttpGet("list")]
     [RequirePermission("system:notice:list")]
     public async Task<R<PageResult<SysNoticeVo>>> List([FromQuery] SysNoticeBo notice, [FromQuery] PageQuery page,
-        CancellationToken ct)
+        [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysNoticePageQuery(page, notice.NoticeTitle, notice.NoticeType,
-            notice.Status, null), ct));
+            notice.Status, null, keyword), ct));
 
     /// <summary>导出公告（POST /system/notice/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:notice:export")]
-    public async Task<FileContentResult> Export([FromQuery] SysNoticeBo notice, CancellationToken ct)
+    public async Task<FileContentResult> Export([FromQuery] SysNoticeBo notice, [FromQuery] string? keyword,
+        CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysNoticeExportQuery(notice.NoticeTitle, notice.NoticeType,
-            notice.Status, null), ct);
+            notice.Status, null, keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "通知公告", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("通知公告"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

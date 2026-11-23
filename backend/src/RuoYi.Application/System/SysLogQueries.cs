@@ -20,7 +20,8 @@ public sealed record GetSysOperLogPageQuery(
     string? OperIp,
     int? Status,
     DateTime? BeginTime,
-    DateTime? EndTime) : IQuery<PageResult<SysOperLogVo>>;
+    DateTime? EndTime,
+    string? Keyword) : IQuery<PageResult<SysOperLogVo>>;
 
 /// <summary>
 /// 登录日志分页（对应源 GET /monitor/loginInfo/list）：
@@ -34,4 +35,5 @@ public sealed record GetSysLoginInfoPageQuery(
     string? Ipaddr,
     string? Status,
     DateTime? BeginTime,
-    DateTime? EndTime) : IQuery<PageResult<SysLoginInfoVo>>;
+    DateTime? EndTime,
+    string? Keyword) : IQuery<PageResult<SysLoginInfoVo>>;

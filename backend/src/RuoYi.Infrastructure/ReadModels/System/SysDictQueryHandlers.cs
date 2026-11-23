@@ -23,7 +23,11 @@ public sealed class GetSysDictTypePageQueryHandler(IFreeSql fsql)
     {
         var select = fsql.Select<SysDictType>()
             .WhereIf(!string.IsNullOrEmpty(query.DictName), a => a.DictName!.Contains(query.DictName!))
-            .WhereIf(!string.IsNullOrEmpty(query.DictType), a => a.DictType!.Contains(query.DictType!));
+            .WhereIf(!string.IsNullOrEmpty(query.DictType), a => a.DictType!.Contains(query.DictType!))
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.DictName!.Contains(query.Keyword!) ||
+                a.DictType!.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);
@@ -99,7 +103,12 @@ public sealed class GetSysDictDataPageQueryHandler(IFreeSql fsql)
         var select = fsql.Select<SysDictData>()
             .WhereIf(query.DictSort.HasValue, a => a.DictSort == query.DictSort)
             .WhereIf(!string.IsNullOrEmpty(query.DictLabel), a => a.DictLabel!.Contains(query.DictLabel!))
-            .WhereIf(!string.IsNullOrEmpty(query.DictType), a => a.DictType == query.DictType);
+            .WhereIf(!string.IsNullOrEmpty(query.DictType), a => a.DictType == query.DictType)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.DictLabel!.Contains(query.Keyword!) ||
+                a.DictValue!.Contains(query.Keyword!) ||
+                a.DictType!.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

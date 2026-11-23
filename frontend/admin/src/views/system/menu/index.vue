@@ -230,7 +230,30 @@ function handleSearchReset() {
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                color="green"
+                variant="solid"
+                :icon="h(SettingOutlined)"
+                v-access:code="['system:menu:add']"
+                v-access:role="['superadmin']"
+                @click="handleImport"
+              >
+                导入配置
+              </a-button>
+              <a-button
+                type="primary"
+                v-access:code="['system:menu:add']"
+                v-access:role="['superadmin']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+            </Space>
+          </template>
+        </MenuSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -260,26 +283,6 @@ function handleSearchReset() {
 
                 <a-button @click="setExpandOrCollapse(false)">
                   {{ $t('pages.common.collapse') }}
-                </a-button>
-
-                <a-button
-                  color="green"
-                  variant="solid"
-                  :icon="h(SettingOutlined)"
-                  v-access:code="['system:menu:add']"
-                  v-access:role="['superadmin']"
-                  @click="handleImport"
-                >
-                  导入配置
-                </a-button>
-
-                <a-button
-                  type="primary"
-                  v-access:code="['system:menu:add']"
-                  v-access:role="['superadmin']"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
                 </a-button>
               </Space>
             </template>

@@ -61,7 +61,6 @@ const gridOptions = withDefaultVxeGridOptions<SysConfig>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-config-index',
@@ -172,7 +171,42 @@ function syncCheckedRows() {
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['system:config:export']"
+                :loading="exportLoading"
+                :disabled="exportLoading"
+                @click="handleExport"
+              >
+                {{ $t('pages.common.export') }}
+              </a-button>
+              <Popconfirm
+                title="确认刷新参数缓存？"
+                @confirm="handleRefreshCache"
+              >
+                <a-button> 刷新缓存 </a-button>
+              </Popconfirm>
+              <a-button
+                v-access:code="['system:config:remove']"
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+              <a-button
+                v-access:code="['system:config:add']"
+                type="primary"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+            </Space>
+          </template>
+        </ConfigSearchForm>
 
         <!-- 这里占满剩余高度 overflow-hidden保证搜索/展开导致高度变化 这里能正常 -->
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
@@ -184,40 +218,6 @@ function syncCheckedRows() {
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">参数列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['system:config:export']"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
-                <Popconfirm
-                  title="确认刷新参数缓存？"
-                  @confirm="handleRefreshCache"
-                >
-                  <a-button> 刷新缓存 </a-button>
-                </Popconfirm>
-                <a-button
-                  v-access:code="['system:config:remove']"
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  v-access:code="['system:config:add']"
-                  type="primary"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
-                </a-button>
-              </Space>
             </template>
 
             <template #action="{ row }">

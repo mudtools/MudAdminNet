@@ -18,7 +18,7 @@ public sealed record GetGenDbTableListQuery(string? TableName, string? TableComm
 /// tableName / tableComment 模糊、创建时间区间；默认 update_time 降序（源端 order by update_time desc）。
 /// </summary>
 public sealed record GetGenTablePageQuery(PageQuery Page, string? TableName, string? TableComment,
-    DateTime? BeginTime, DateTime? EndTime) : IQuery<PageResult<GenTableVo>>;
+    DateTime? BeginTime, DateTime? EndTime, string? Keyword) : IQuery<PageResult<GenTableVo>>;
 
 /// <summary>
 /// 表与字段详情（对应源 GET /tool/gen/{tableId}，返回 {info, rows} 包装）：

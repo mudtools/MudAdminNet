@@ -32,6 +32,10 @@ public sealed class GetSysRolePageQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(query.RoleName), a => a.RoleName.Contains(query.RoleName!))
             .WhereIf(!string.IsNullOrEmpty(query.RoleKey), a => a.RoleKey.Contains(query.RoleKey!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.RoleName.Contains(query.Keyword!) ||
+                a.RoleKey.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
@@ -175,7 +179,7 @@ public sealed class GetSysRoleDeptTreeQueryHandler(
         }
 
         var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, null, null, null, null, null, null,
-            null, null, ct);
+            null, null, null, ct);
 
         return new SysRoleDeptTreeVo
         {

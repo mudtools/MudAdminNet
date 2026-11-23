@@ -22,9 +22,9 @@ public sealed class FlowSpelController(IMediator mediator) : ControllerBase
     [HttpGet("list")]
     [RequirePermission("workflow:spel:list")]
     public async Task<R<PageResult<FlowSpelVo>>> List([FromQuery] FlowSpelBo spel, [FromQuery] PageQuery page,
-        CancellationToken ct)
+        [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowSpelPageQuery(page, spel.ComponentName, spel.MethodName,
-            spel.MethodParams, spel.ViewSpel, spel.Status, spel.Remark), ct));
+            spel.MethodParams, spel.ViewSpel, spel.Status, spel.Remark, keyword), ct));
 
     /// <summary>获取表达式详情（GET /workflow/spel/{id}）</summary>
     [HttpGet("{id:long}")]

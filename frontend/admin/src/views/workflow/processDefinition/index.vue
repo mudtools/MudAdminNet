@@ -113,7 +113,6 @@ const gridOptions = withDefaultVxeGridOptions<Recordable<any>>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
 });
@@ -356,7 +355,34 @@ function syncCheckedRows() {
             ref="searchFormRef"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
-          />
+          >
+            <template #toolbar>
+              <Space>
+                <a-button
+                  :disabled="checkedRows.length === 0"
+                  danger
+                  type="primary"
+                  v-access:code="['workflow:definition:remove']"
+                  @click="handleMultiDelete"
+                >
+                  {{ $t('pages.common.delete') }}
+                </a-button>
+                <a-button
+                  v-access:code="['workflow:definition:import']"
+                  @click="handleDeploy"
+                >
+                  部署
+                </a-button>
+                <a-button
+                  type="primary"
+                  v-access:code="['workflow:definition:add']"
+                  @click="handleAdd"
+                >
+                  {{ $t('pages.common.add') }}
+                </a-button>
+              </Space>
+            </template>
+          </ProcessDefinitionSearchForm>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid
               ref="tableRef"
@@ -372,32 +398,6 @@ function syncCheckedRows() {
                   option-type="button"
                   @change="handleStatusChange"
                 />
-              </template>
-              <template #toolbar-right>
-                <Space>
-                  <a-button
-                    :disabled="checkedRows.length === 0"
-                    danger
-                    type="primary"
-                    v-access:code="['workflow:definition:remove']"
-                    @click="handleMultiDelete"
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </a-button>
-                  <a-button
-                    v-access:code="['workflow:definition:import']"
-                    @click="handleDeploy"
-                  >
-                    部署
-                  </a-button>
-                  <a-button
-                    type="primary"
-                    v-access:code="['workflow:definition:add']"
-                    @click="handleAdd"
-                  >
-                    {{ $t('pages.common.add') }}
-                  </a-button>
-                </Space>
               </template>
               <template #activityStatus="{ row }">
                 <ApiSwitch

@@ -36,7 +36,7 @@ public sealed record DeleteSysOssCommand(long[] Ids) : ICommand<object?>, ITrans
 /// fileName 模糊、originalName 模糊、service 等值、创建时间区间；默认 oss_id 降序。
 /// </summary>
 public sealed record GetSysOssPageQuery(PageQuery Page, string? FileName, string? OriginalName, string? Service,
-    DateTime? BeginTime, DateTime? EndTime) : IQuery<PageResult<SysOssVo>>;
+    DateTime? BeginTime, DateTime? EndTime, string? Keyword) : IQuery<PageResult<SysOssVo>>;
 
 /// <summary>按 ID 批量查询（对应源 GET /resource/oss/listByIds/{ossIds}）</summary>
 public sealed record GetSysOssByIdsQuery(long[] OssIds) : IQuery<IReadOnlyList<SysOssVo>>;

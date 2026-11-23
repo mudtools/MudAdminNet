@@ -20,7 +20,8 @@ public sealed record GetSysPostPageQuery(
     long? DeptId,
     long? BelongDeptId,
     DateTime? BeginTime,
-    DateTime? EndTime) : IQuery<PageResult<SysPostVo>>;
+    DateTime? EndTime,
+    string? Keyword) : IQuery<PageResult<SysPostVo>>;
 
 /// <summary>岗位详情（对应源 GET /system/post/{postId}）</summary>
 public sealed record GetSysPostQuery(long PostId) : IQuery<SysPostVo?>;

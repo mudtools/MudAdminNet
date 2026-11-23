@@ -34,9 +34,10 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysRolePageQuery(page, role.RoleId, role.RoleName, role.RoleKey,
-            role.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            role.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>导出角色（POST /system/role/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
@@ -44,10 +45,11 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     public async Task<FileContentResult> Export([FromQuery] SysRoleBo role,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
         CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysRoleExportQuery(role.RoleId, role.RoleName, role.RoleKey,
-            role.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
+            role.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "角色数据", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("角色数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

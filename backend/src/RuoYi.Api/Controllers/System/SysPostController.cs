@@ -34,9 +34,10 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysPostPageQuery(page, post.PostCode, post.PostCategory, post.PostName,
-            post.Status, post.DeptId, post.BelongDeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            post.Status, post.DeptId, post.BelongDeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>导出岗位（POST /system/post/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
@@ -44,11 +45,12 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     public async Task<FileContentResult> Export([FromQuery] SysPostBo post,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
         CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysPostExportQuery(post.PostCode, post.PostCategory,
             post.PostName, post.Status, post.DeptId, post.BelongDeptId,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "岗位数据", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("岗位数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

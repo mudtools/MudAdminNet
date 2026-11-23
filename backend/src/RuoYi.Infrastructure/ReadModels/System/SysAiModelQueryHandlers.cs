@@ -17,7 +17,12 @@ public sealed class GetSysAiModelPageQueryHandler(IFreeSql fsql)
         var select = fsql.Select<SysAiModel>()
             .WhereIf(!string.IsNullOrEmpty(filter.ModelKey), a => a.ModelKey.Contains(filter.ModelKey!))
             .WhereIf(!string.IsNullOrEmpty(filter.DisplayName), a => a.DisplayName.Contains(filter.DisplayName!))
-            .WhereIf(!string.IsNullOrEmpty(filter.Status), a => a.Status == filter.Status);
+            .WhereIf(!string.IsNullOrEmpty(filter.Status), a => a.Status == filter.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.ModelKey.Contains(query.Keyword!) ||
+                a.DisplayName.Contains(query.Keyword!) ||
+                a.ModelName!.Contains(query.Keyword!) ||
+                a.Provider!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

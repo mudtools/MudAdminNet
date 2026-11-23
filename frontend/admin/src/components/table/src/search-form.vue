@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import type { FormInstance } from 'antdv-next';
 
-import type { SearchField, SearchFormInstance } from './search-form.types';
+import type {
+  SearchField,
+  SearchFormInstance,
+  SearchKeywordConfig,
+} from './search-form.types';
 
 import { computed, reactive, ref, watch } from 'vue';
 
@@ -11,6 +15,7 @@ import {
   FormSelect,
 } from '@/components/global/form';
 import { tableSeachClass } from '@/components/vxe-table';
+import { $t } from '@/locales';
 import { getDictOptions } from '@/utils/dict';
 import { Card, DateRangePicker, Form, FormItem } from 'antdv-next';
 
@@ -28,19 +33,24 @@ defineOptions({
 
 const props = withDefaults(
   defineProps<{
-    /** 折叠时保留的字段数量（从第一个字段开始） */
-    collapsedCount?: number;
-    /** 字段声明 */
+    /** 高级筛选默认是否展开，默认收起 */
+    defaultExpanded?: boolean;
+    /** 高级筛选字段声明（默认收起，点击“展开”后显示） */
     fields: SearchField[];
+    /** 通用关键词查询配置；false 关闭关键词输入 */
+    keyword?: false | SearchKeywordConfig;
     /** 标签宽度（px） */
     labelWidth?: number;
     /** card 渲染 Card 外壳；plain 用于 Modal 或已在白卡片内的场景 */
     variant?: 'card' | 'plain';
   }>(),
   {
-    collapsedCount: 1,
     labelWidth: 80,
     variant: 'card',
+    // union 含 false 时规则会误判默认值类型，这里显式声明对象默认值
+    // eslint-disable-next-line vue/require-valid-default-prop
+    keyword: () => ({}),
+    defaultExpanded: false,
   },
 );
 
@@ -50,40 +60,45 @@ const emit = defineEmits<{
 }>();
 
 const formRef = ref<FormInstance>();
-const collapsed = ref(false);
-const model = reactive<Record<string, any>>(createSearchModel(props.fields));
+const collapsed = ref(!props.defaultExpanded);
+
+/** 关键词字段：始终展示在首行右侧，单独于高级筛选项 */
+const keywordField = computed<null | SearchField>(() => {
+  const keyword = props.keyword;
+  if (keyword === false) {
+    return null;
+  }
+  return {
+    allowClear: true,
+    defaultValue: keyword.defaultValue,
+    label: keyword.label ?? $t('pages.common.keyword'),
+    name: keyword.name ?? 'keyword',
+    placeholder: keyword.placeholder ?? $t('pages.common.keywordPlaceholder'),
+    type: 'input',
+  };
+});
+
+/** 参与取值/重置的全部字段 = 关键词 + 高级筛选 */
+const allFields = computed<SearchField[]>(() =>
+  keywordField.value ? [keywordField.value, ...props.fields] : props.fields,
+);
+
+const model = reactive<Record<string, any>>(createSearchModel(allFields.value));
 
 watch(
-  () => props.fields,
+  () => allFields.value,
   (fields) => syncSearchModel(model, fields),
   { immediate: true },
 );
 
-/** 折叠时可隐藏的字段数量 */
-const hiddenCount = computed(
-  () =>
-    props.fields.filter(
-      (field, index) => !field.alwaysVisible && index >= props.collapsedCount,
-    ).length,
+/** 高级筛选字段全部收起，alwaysVisible 字段除外 */
+const visibleFields = computed(() =>
+  collapsed.value
+    ? props.fields.filter((field) => field.alwaysVisible)
+    : props.fields,
 );
 
-/** 至少有两个可隐藏字段时才提供折叠按钮，避免无意义的收起 */
-const canCollapse = computed(() => hiddenCount.value >= 2);
-
-watch(canCollapse, (value) => {
-  if (!value) {
-    collapsed.value = false;
-  }
-});
-
-const visibleFields = computed(() => {
-  if (!collapsed.value) {
-    return props.fields;
-  }
-  return props.fields.filter(
-    (field, index) => field.alwaysVisible || index < props.collapsedCount,
-  );
-});
+const canCollapse = computed(() => props.fields.length > 0);
 
 const cardProps = computed(() =>
   props.variant === 'card' ? { size: 'small' } : {},
@@ -97,11 +112,11 @@ function selectOptions(field: SearchField) {
 }
 
 function getValues() {
-  return buildSearchValues(props.fields, model);
+  return buildSearchValues(allFields.value, model);
 }
 
 function setValues(values: Record<string, any>) {
-  for (const field of props.fields) {
+  for (const field of allFields.value) {
     if (field.name in values) {
       model[field.name] = values[field.name];
     }
@@ -110,7 +125,7 @@ function setValues(values: Record<string, any>) {
 
 function resetFields() {
   formRef.value?.resetFields();
-  resetSearchModel(model, props.fields);
+  resetSearchModel(model, allFields.value);
 }
 
 async function validate() {
@@ -147,7 +162,31 @@ defineExpose<SearchFormInstance>({
       :model="model"
       @keydown.enter.prevent="handleSubmit"
     >
-      <div :class="tableSeachClass">
+      <!-- 首行：左侧常用工具，右侧关键词 + 查询/重置/展开 -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <slot name="toolbar"></slot>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <template v-if="keywordField">
+            <span class="shrink-0 text-sm">{{ keywordField.label }}</span>
+            <FormInput
+              v-model:value="model[keywordField.name]"
+              :allow-clear="keywordField.allowClear"
+              class="w-60"
+              :placeholder="keywordField.placeholder"
+            />
+          </template>
+          <SearchButtonGroup
+            v-model:collapsed="collapsed"
+            :collapsible="canCollapse"
+            @reset="handleReset"
+            @submit="handleSubmit"
+          />
+        </div>
+      </div>
+      <!-- 高级筛选：默认收起 -->
+      <div v-show="!collapsed" :class="tableSeachClass" class="mt-4">
         <FormItem
           v-for="field in visibleFields"
           :key="field.name"
@@ -185,15 +224,6 @@ defineExpose<SearchFormInstance>({
             :name="field.slot ?? `field-${field.name}`"
           />
         </FormItem>
-        <!-- [grid-column-end:-1] 始终定位到最后一列，justify-self-end 靠右对齐 -->
-        <div class="[grid-column-end:-1] flex items-baseline justify-end gap-4">
-          <SearchButtonGroup
-            v-model:collapsed="collapsed"
-            :collapsible="canCollapse"
-            @reset="handleReset"
-            @submit="handleSubmit"
-          />
-        </div>
       </div>
     </Form>
   </component>

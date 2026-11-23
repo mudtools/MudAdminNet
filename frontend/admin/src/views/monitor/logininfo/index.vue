@@ -67,7 +67,6 @@ const gridOptions = withDefaultVxeGridOptions<LoginLog>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'monitor-logininfo-index',
@@ -195,7 +194,45 @@ function syncCheckedRows() {
           ref="searchFormRef"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['monitor:logininfor:remove']"
+                @click="handleClear"
+              >
+                {{ $t('pages.common.clear') }}
+              </a-button>
+              <a-button
+                v-access:code="['monitor:logininfor:export']"
+                :loading="exportLoading"
+                :disabled="exportLoading"
+                @click="handleExport"
+              >
+                {{ $t('pages.common.export') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['monitor:logininfor:remove']"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+              <a-button
+                :disabled="!canUnlock"
+                color="green"
+                variant="solid"
+                type="primary"
+                v-access:code="['monitor:logininfor:unlock']"
+                @click="handleUnlock"
+              >
+                {{ $t('pages.common.unlock') }}
+              </a-button>
+            </Space>
+          </template>
+        </LogininfoSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -205,43 +242,6 @@ function syncCheckedRows() {
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">登录日志列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['monitor:logininfor:remove']"
-                  @click="handleClear"
-                >
-                  {{ $t('pages.common.clear') }}
-                </a-button>
-                <a-button
-                  v-access:code="['monitor:logininfor:export']"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['monitor:logininfor:remove']"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  :disabled="!canUnlock"
-                  color="green"
-                  variant="solid"
-                  type="primary"
-                  v-access:code="['monitor:logininfor:unlock']"
-                  @click="handleUnlock"
-                >
-                  {{ $t('pages.common.unlock') }}
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <Space>

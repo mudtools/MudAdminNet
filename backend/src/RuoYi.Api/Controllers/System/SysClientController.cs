@@ -26,17 +26,18 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     [HttpGet("list")]
     [RequirePermission("system:client:list")]
     public async Task<R<PageResult<SysClientVo>>> List([FromQuery] SysClientBo client, [FromQuery] PageQuery page,
-        CancellationToken ct)
+        [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysClientPageQuery(page, client.ClientId, client.ClientKey,
-            client.DeviceType, client.Status), ct));
+            client.DeviceType, client.Status, keyword), ct));
 
     /// <summary>导出客户端（POST /system/client/export；筛选条件走 query）</summary>
     [HttpPost("export")]
     [RequirePermission("system:client:export")]
-    public async Task<FileContentResult> Export([FromQuery] SysClientBo client, CancellationToken ct)
+    public async Task<FileContentResult> Export([FromQuery] SysClientBo client, [FromQuery] string? keyword,
+        CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysClientExportQuery(client.ClientId, client.ClientKey,
-            client.DeviceType, client.Status), ct);
+            client.DeviceType, client.Status, keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "客户端管理", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("客户端管理"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

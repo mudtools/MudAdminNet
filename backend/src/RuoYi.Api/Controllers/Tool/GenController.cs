@@ -42,9 +42,10 @@ public sealed class GenController(IMediator mediator) : ControllerBase
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetGenTablePageQuery(page, tableName, tableComment,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>表与字段详情（GET /tool/gen/{tableId}；返回 {info, rows} 包装）</summary>
     [HttpGet("{tableId:long}")]

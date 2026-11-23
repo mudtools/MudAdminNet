@@ -79,6 +79,9 @@ public class FlowFormQueryBo
 
     /// <summary>发布状态（0未发布 1已发布 9失效）</summary>
     public int? IsPublish { get; set; }
+
+    /// <summary>关键词（表单名称/编码模糊匹配）</summary>
+    public string? Keyword { get; set; }
 }
 
 /// <summary>表单内容保存入参（对应源 FlowDto 的 id + formContent）</summary>

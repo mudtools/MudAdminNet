@@ -58,7 +58,7 @@ const gridOptions = withDefaultVxeGridOptions<AiModel>({
   },
   rowConfig: { keyField: 'id' },
   toolbarConfig: {
-    slots: { buttons: 'toolbar-left', tools: 'toolbar-right' },
+    slots: { buttons: 'toolbar-left' },
   },
   id: 'system-ai-model-index',
 });
@@ -185,7 +185,34 @@ function syncCheckedRows() {
           ref="searchFormRef"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['ai:model:list']"
+                @click="handleOpenUsage"
+              >
+                用量统计
+              </a-button>
+              <a-button
+                v-access:code="['ai:model:remove']"
+                danger
+                :disabled="checkedRows.length === 0"
+                type="primary"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+              <a-button
+                v-access:code="['ai:model:add']"
+                type="primary"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+            </Space>
+          </template>
+        </AiModelSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -195,32 +222,6 @@ function syncCheckedRows() {
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">AI 模型列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['ai:model:list']"
-                  @click="handleOpenUsage"
-                >
-                  用量统计
-                </a-button>
-                <a-button
-                  v-access:code="['ai:model:remove']"
-                  danger
-                  :disabled="checkedRows.length === 0"
-                  type="primary"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  v-access:code="['ai:model:add']"
-                  type="primary"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
-                </a-button>
-              </Space>
             </template>
             <template #status="{ row }">
               <ApiSwitch

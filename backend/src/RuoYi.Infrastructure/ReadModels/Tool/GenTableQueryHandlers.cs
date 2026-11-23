@@ -61,6 +61,11 @@ public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
         var select = fsql.Select<GenTable>()
             .WhereIf(!string.IsNullOrEmpty(query.TableName), a => a.TableName!.Contains(query.TableName!))
             .WhereIf(!string.IsNullOrEmpty(query.TableComment), a => a.TableComment!.Contains(query.TableComment!))
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.TableName!.Contains(query.Keyword!) ||
+                a.TableComment!.Contains(query.Keyword!) ||
+                a.ClassName!.Contains(query.Keyword!) ||
+                a.FunctionName!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 

@@ -10,6 +10,8 @@
     "export": "Export",
     "expand": "Expand",
     "collapse": "Collapse",
+    "keyword": "Keyword",
+    "keywordPlaceholder": "Enter a keyword to search",
     "info": "Info",
     "clear": "Clear",
     "unlock": "Unlock",

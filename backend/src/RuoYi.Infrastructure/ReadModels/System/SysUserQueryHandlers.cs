@@ -30,6 +30,11 @@ public sealed class GetSysUserPageQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(query.NickName), a => a.NickName.Contains(query.NickName!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
             .WhereIf(!string.IsNullOrEmpty(query.PhoneNumber), a => a.PhoneNumber!.Contains(query.PhoneNumber!))
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.UserName.Contains(query.Keyword!) ||
+                a.NickName.Contains(query.Keyword!) ||
+                a.Email!.Contains(query.Keyword!) ||
+                a.PhoneNumber!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
@@ -334,6 +339,11 @@ public sealed class GetSysUserExportQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(filter.NickName), a => a.NickName.Contains(filter.NickName!))
             .WhereIf(!string.IsNullOrEmpty(filter.Status), a => a.Status == filter.Status)
             .WhereIf(!string.IsNullOrEmpty(filter.PhoneNumber), a => a.PhoneNumber!.Contains(filter.PhoneNumber!))
+            .WhereIf(!string.IsNullOrWhiteSpace(filter.Keyword), a =>
+                a.UserName.Contains(filter.Keyword!) ||
+                a.NickName.Contains(filter.Keyword!) ||
+                a.Email!.Contains(filter.Keyword!) ||
+                a.PhoneNumber!.Contains(filter.Keyword!))
             .WhereIf(filter.BeginTime.HasValue, a => a.CreateTime >= filter.BeginTime)
             .WhereIf(filter.EndTime.HasValue, a => a.CreateTime < filter.EndTime);
 

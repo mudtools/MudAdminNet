@@ -78,7 +78,6 @@ const gridOptions = withDefaultVxeGridOptions<GenRow>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'tool-gen-index',
@@ -237,7 +236,38 @@ function syncCheckedRows() {
           :data-source-options="dataSourceOptions"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button type="link" @click="howToUseModalApi.open()">
+                如何使用
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['tool:gen:remove']"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                v-access:code="['tool:gen:code']"
+                @click="handleBatchGen"
+              >
+                {{ $t('pages.common.generate') }}
+              </a-button>
+              <a-button
+                type="primary"
+                v-access:code="['tool:gen:import']"
+                @click="handleImport"
+              >
+                {{ $t('pages.common.import') }}
+              </a-button>
+            </Space>
+          </template>
+        </GenSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -247,36 +277,6 @@ function syncCheckedRows() {
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">代码生成</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button type="link" @click="howToUseModalApi.open()">
-                  如何使用
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['tool:gen:remove']"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  v-access:code="['tool:gen:code']"
-                  @click="handleBatchGen"
-                >
-                  {{ $t('pages.common.generate') }}
-                </a-button>
-                <a-button
-                  type="primary"
-                  v-access:code="['tool:gen:import']"
-                  @click="handleImport"
-                >
-                  {{ $t('pages.common.import') }}
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <Space>

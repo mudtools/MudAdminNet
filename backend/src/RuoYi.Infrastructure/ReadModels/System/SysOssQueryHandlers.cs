@@ -33,6 +33,9 @@ public sealed class GetSysOssPageQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(query.FileName), a => a.FileName.Contains(query.FileName!))
             .WhereIf(!string.IsNullOrEmpty(query.OriginalName), a => a.OriginalName.Contains(query.OriginalName!))
             .WhereIf(!string.IsNullOrEmpty(query.Service), a => a.Service == query.Service)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.FileName.Contains(query.Keyword!) ||
+                a.OriginalName.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
@@ -109,7 +112,11 @@ public sealed class GetSysOssConfigPageQueryHandler(IFreeSql fsql)
         var select = fsql.Select<SysOssConfig>()
             .WhereIf(!string.IsNullOrEmpty(query.ConfigKey), a => a.ConfigKey == query.ConfigKey)
             .WhereIf(!string.IsNullOrEmpty(query.BucketName), a => a.BucketName!.Contains(query.BucketName!))
-            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status);
+            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.ConfigKey.Contains(query.Keyword!) ||
+                a.BucketName!.Contains(query.Keyword!) ||
+                a.Domain!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

@@ -36,9 +36,10 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysConfigPageQuery(page, configName, configType, configKey,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>导出参数配置（POST /system/config/export）</summary>
     [HttpPost("export")]
@@ -49,10 +50,11 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
         [FromQuery] string? configKey,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
         CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysConfigExportQuery(configName, configType, configKey,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "参数数据", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("参数数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

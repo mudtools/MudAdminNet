@@ -259,7 +259,39 @@ function syncCheckedRows() {
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['system:ossConfig:list']"
+                @click="handleToSettings"
+              >
+                配置管理
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['system:oss:remove']"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+              <a-button
+                v-access:code="['system:oss:upload']"
+                @click="fileUploadApi.open"
+              >
+                文件上传
+              </a-button>
+              <a-button
+                v-access:code="['system:oss:upload']"
+                @click="imageUploadApi.open"
+              >
+                图片上传
+              </a-button>
+            </Space>
+          </template>
+        </OssSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -275,33 +307,6 @@ function syncCheckedRows() {
                 <Tooltip title="预览图片">
                   <Switch v-model:checked="preview" />
                 </Tooltip>
-                <a-button
-                  v-access:code="['system:ossConfig:list']"
-                  @click="handleToSettings"
-                >
-                  配置管理
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['system:oss:remove']"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  v-access:code="['system:oss:upload']"
-                  @click="fileUploadApi.open"
-                >
-                  文件上传
-                </a-button>
-                <a-button
-                  v-access:code="['system:oss:upload']"
-                  @click="imageUploadApi.open"
-                >
-                  图片上传
-                </a-button>
               </Space>
             </template>
             <template #url="{ row }">

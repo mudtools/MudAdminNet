@@ -74,7 +74,6 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormVo>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'workflow-form-index',
@@ -189,22 +188,23 @@ async function handleDelete(row: FlowFormVo) {
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                type="primary"
+                v-access:code="['workflow:form:add']"
+                @click="openCreate"
+              >
+                新建表单
+              </a-button>
+            </Space>
+          </template>
+        </FormSearch>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
             <template #toolbar-left>
               <div class="text-[16px] font-medium">表单列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  type="primary"
-                  v-access:code="['workflow:form:add']"
-                  @click="openCreate"
-                >
-                  新建表单
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <Space>

@@ -10,7 +10,7 @@ namespace RuoYi.Application.Monitor;
 /// 在线用户监控列表（对应源 GET /monitor/online/list）：
 /// ipaddr/userName 精确匹配；同一账号的多次登录聚合为一行（保留最近会话），结果按登录时间倒序。
 /// </summary>
-public sealed record GetSysOnlineUserPageQuery(string? Ipaddr, string? UserName)
+public sealed record GetSysOnlineUserPageQuery(string? Ipaddr, string? UserName, string? Keyword)
     : IQuery<PageResult<SysUserOnlineVo>>;
 
 /// <summary>

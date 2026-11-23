@@ -23,8 +23,9 @@ public sealed class SysOssConfigController(IMediator mediator) : ControllerBase
     [HttpGet("list")]
     [RequirePermission("system:ossConfig:list")]
     public async Task<R<PageResult<SysOssConfigVo>>> List([FromQuery] SysOssConfigBo bo, [FromQuery] PageQuery page,
-        CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetSysOssConfigPageQuery(page, bo.ConfigKey, bo.BucketName, bo.Status), ct));
+        [FromQuery] string? keyword, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysOssConfigPageQuery(page, bo.ConfigKey, bo.BucketName, bo.Status,
+            keyword), ct));
 
     /// <summary>配置详情（GET /resource/oss/config/{ossConfigId}）</summary>
     [HttpGet("{ossConfigId:long}")]

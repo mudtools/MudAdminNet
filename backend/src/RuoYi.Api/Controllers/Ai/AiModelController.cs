@@ -31,8 +31,8 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
     [HttpGet("list")]
     [RequirePermission("ai:model:list")]
     public async Task<R<PageResult<SysAiModelVo>>> List([FromQuery] SysAiModelQueryBo query, [FromQuery] PageQuery page,
-        CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetSysAiModelPageQuery(page, query), ct));
+        [FromQuery] string? keyword, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysAiModelPageQuery(page, query, keyword), ct));
 
     /// <summary>模型详情（GET /ai/model/{id}；密钥只回掩码）</summary>
     [HttpGet("{id:long}")]

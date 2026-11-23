@@ -160,7 +160,19 @@ function handleSearchReset() {
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                type="primary"
+                v-access:code="['system:dept:add']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+            </Space>
+          </template>
+        </DeptSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
@@ -180,13 +192,6 @@ function handleSearchReset() {
                       ? $t('pages.common.expand')
                       : $t('pages.common.collapse')
                   }}
-                </a-button>
-                <a-button
-                  type="primary"
-                  v-access:code="['system:dept:add']"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
                 </a-button>
               </Space>
             </template>

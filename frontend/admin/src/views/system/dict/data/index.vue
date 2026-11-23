@@ -73,7 +73,6 @@ const gridOptions = withDefaultVxeGridOptions<DictData>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-dict-data-index',
@@ -197,7 +196,37 @@ function syncCheckedRows() {
         ref="searchFormRef"
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
-      />
+      >
+        <template #toolbar>
+          <Space>
+            <a-button
+              v-access:code="['system:dict:export']"
+              :loading="exportLoading"
+              :disabled="exportLoading"
+              @click="handleExport"
+            >
+              {{ $t('pages.common.export') }}
+            </a-button>
+            <a-button
+              :disabled="checkedRows.length === 0"
+              danger
+              type="primary"
+              v-access:code="['system:dict:remove']"
+              @click="handleMultiDelete"
+            >
+              {{ $t('pages.common.delete') }}
+            </a-button>
+            <a-button
+              :disabled="dictType === ''"
+              type="primary"
+              v-access:code="['system:dict:add']"
+              @click="handleAdd"
+            >
+              {{ $t('pages.common.add') }}
+            </a-button>
+          </Space>
+        </template>
+      </DictDataSearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"
@@ -207,35 +236,6 @@ function syncCheckedRows() {
         >
           <template #toolbar-left>
             <div class="text-[16px] font-medium">字典数据列表</div>
-          </template>
-          <template #toolbar-right>
-            <Space>
-              <a-button
-                v-access:code="['system:dict:export']"
-                :loading="exportLoading"
-                :disabled="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['system:dict:remove']"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                :disabled="dictType === ''"
-                type="primary"
-                v-access:code="['system:dict:add']"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
-              </a-button>
-            </Space>
           </template>
           <template #action="{ row }">
             <Space>

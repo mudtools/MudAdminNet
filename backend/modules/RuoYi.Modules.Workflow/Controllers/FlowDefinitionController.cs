@@ -25,17 +25,17 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [HttpGet("list")]
     [RequirePermission("workflow:definition:list")]
     public async Task<R<PageResult<FlowDefinitionVo>>> List([FromQuery] FlowDefinitionBo definition,
-        [FromQuery] PageQuery page, CancellationToken ct)
+        [FromQuery] PageQuery page, [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowDefinitionPageQuery(page, definition.FlowCode, definition.FlowName,
-            definition.Category, false), ct));
+            definition.Category, false, keyword), ct));
 
     /// <summary>分页查询未发布/已失效的流程定义（GET /workflow/definition/unPublishList）</summary>
     [HttpGet("unPublishList")]
     [RequirePermission("workflow:definition:list")]
     public async Task<R<PageResult<FlowDefinitionVo>>> UnPublishList([FromQuery] FlowDefinitionBo definition,
-        [FromQuery] PageQuery page, CancellationToken ct)
+        [FromQuery] PageQuery page, [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowDefinitionPageQuery(page, definition.FlowCode, definition.FlowName,
-            definition.Category, true), ct));
+            definition.Category, true, keyword), ct));
 
     /// <summary>同一流程编码的历史版本（GET /workflow/definition/getHisListByKey/{flowCode}）</summary>
     [HttpGet("getHisListByKey/{flowCode}")]
