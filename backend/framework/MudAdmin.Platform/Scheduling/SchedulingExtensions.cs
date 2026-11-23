@@ -36,6 +36,8 @@ public static class SchedulingExtensions
         var (schedulerConnectionString, adoProvider) = SchedulingAdoStore.Resolve(options, configuration);
         // 未完成安装/未注入连接串时回退 RAMJobStore：保证安装向导可启动，安装完成后重启即自动切换 AdoJobStore
         var useAdoStore = options.UseAdoStore && !string.IsNullOrWhiteSpace(schedulerConnectionString);
+        // SQLite 全局写锁不支持 Quartz clustered 模式（Initialize 直接抛 InvalidConfigurationException），强制单机
+        var sqliteAdoStore = useAdoStore && string.Equals(adoProvider, "sqlite", StringComparison.OrdinalIgnoreCase);
         options.UseAdoStore = useAdoStore;
         services.PostConfigure<SchedulingOptions>(configured =>
         {
@@ -130,7 +132,7 @@ public static class SchedulingExtensions
                         storeOptions.TablePrefix = options.TablePrefix;
                         storeOptions.StoreJobDataAsStrings = true;
                     });
-                    if (options.EnableClustering)
+                    if (options.EnableClustering && !sqliteAdoStore)
                     {
                         store.UseClustering(_ =>
                         {

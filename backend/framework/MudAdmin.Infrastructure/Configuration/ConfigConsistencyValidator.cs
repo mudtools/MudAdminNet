@@ -102,6 +102,20 @@ public static class ConfigConsistencyValidator
                 "Scheduling:UseAdoStore=true 但 Scheduling:ConnectionString 与 FreeSql:ConnectionString 均为空（开发态将回退 RAMJobStore；生产必须配置调度/业务连接串）"));
         }
 
+        if (configuration.GetValue("Scheduling:UseAdoStore", false)
+            && configuration.GetValue("Scheduling:EnableClustering", true))
+        {
+            // provider 解析与 SchedulingAdoStore.Resolve 一致：调度库连接串存在时用 AdoProvider，否则回落业务库 provider
+            var adoProvider = !string.IsNullOrWhiteSpace(configuration["Scheduling:ConnectionString"])
+                ? configuration["Scheduling:AdoProvider"]
+                : configuration["FreeSql:Provider"];
+            if (string.Equals(adoProvider, "sqlite", StringComparison.OrdinalIgnoreCase))
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                    "Scheduling:EnableClustering=true 但 AdoJobStore 使用 SQLite（Quartz 禁止 SQLite 集群模式）：已按单机调度启动，多实例请改用 MySQL/PostgreSQL"));
+            }
+        }
+
         if (configuration.GetValue("Scheduling:Broadcast:Transport", "InProcess") is var transport
             && string.Equals(transport, "RabbitMQ", StringComparison.OrdinalIgnoreCase)
             && string.IsNullOrWhiteSpace(configuration["Scheduling:Broadcast:HostName"]))
