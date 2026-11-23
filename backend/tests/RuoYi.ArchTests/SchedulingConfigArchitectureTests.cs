@@ -76,6 +76,19 @@ public sealed class SchedulingConfigArchitectureTests
             "演示能力经 durable job + POST /monitor/job/trigger 保留：\n  " + string.Join("\n  ", offenders));
     }
 
+    [Fact]
+    public void 平台工程必须显式引用MySqlConnector驱动()
+    {
+        // Quartz UseMySqlConnector 通过反射加载 "MySqlConnector.MySqlConnection, MySqlConnector"；
+        // FreeSql.Provider.MySql 传递的是 MySql.Data（另一个程序集），二者不可互相替代。
+        // 漏引用时安装前走 RAMJobStore 一切正常，安装后首次重启切换到 AdoJobStore 即启动失败：
+        // "Provider 'MySqlConnector' needs the MySqlConnector package"。
+        var csproj = File.ReadAllText(
+            Path.Combine(FindRepositoryRoot(), "backend", "src", "RuoYi.Platform", "RuoYi.Platform.csproj"));
+
+        Assert.Contains("Include=\"MySqlConnector\"", csproj, StringComparison.Ordinal);
+    }
+
     /// <summary>Quartz 在构造时校验表达式；非法直接抛 FormatException</summary>
     private static bool IsValidCron(string expression)
     {

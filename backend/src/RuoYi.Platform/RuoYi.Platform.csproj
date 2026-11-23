@@ -18,6 +18,10 @@
     <PackageReference Include="Quartz.Extensions.Hosting" />
     <PackageReference Include="Quartz.Serialization.Json" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <!-- Quartz UseMySqlConnector 的 ADO.NET 驱动：FreeSql.Provider.MySql 传递的是 MySql.Data，
+         与 Quartz 期望的 MySqlConnector 不是同一程序集，必须显式引用，否则安装后切换到
+         AdoJobStore 时启动即报 "needs the MySqlConnector package"。 -->
+    <PackageReference Include="MySqlConnector" />
     <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="MQTTnet" />
     <PackageReference Include="IP2Region.Net" />
