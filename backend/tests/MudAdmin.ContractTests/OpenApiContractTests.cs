@@ -53,6 +53,7 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [InlineData("get", "/auth/code")]
     [InlineData("get", "/system/user/getInfo")]
     [InlineData("get", "/system/menu/getRouters")]
+    [InlineData("get", "/system/about")]
     [InlineData("get", "/monitor/online/list")]
     [InlineData("get", "/monitor/operlog/list")]
     [InlineData("get", "/monitor/loginInfo/list")]
