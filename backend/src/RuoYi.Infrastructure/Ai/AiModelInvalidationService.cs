@@ -13,7 +13,7 @@ namespace RuoYi.Infrastructure.Ai;
 /// 此时仅打日志并退回"TTL 60 秒自然收敛"，绝不能让宿主启动失败。
 /// </para>
 /// </summary>
-public sealed class AiModelInvalidationService(
+public sealed partial class AiModelInvalidationService(
     AiModelRegistry registry,
     IPubSubBus bus,
     ILogger<AiModelInvalidationService> logger) : IHostedService
@@ -33,7 +33,7 @@ public sealed class AiModelInvalidationService(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "AI 模型变更订阅失败：跨实例失效退化为快照 TTL 收敛（功能不受影响）");
+                Log.LogSubscriptionFailed(logger, ex);
             }
         }, CancellationToken.None);
 
@@ -41,4 +41,12 @@ public sealed class AiModelInvalidationService(
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型变更订阅失败：跨实例失效退化为快照 TTL 收敛（功能不受影响）")]
+        public static partial void LogSubscriptionFailed(ILogger logger, Exception exception);
+    }
 }

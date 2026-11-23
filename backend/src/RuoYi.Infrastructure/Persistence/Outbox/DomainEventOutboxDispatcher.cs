@@ -392,8 +392,8 @@ public sealed partial class DomainEventOutboxDispatcher(
         [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱失败状态更新未命中（租约过期或已被接管）：{EventName} #{Id}")]
         public static partial void LogWarning9(ILogger logger, string eventName, long id);
 
-            [LoggerMessage(Level = LogLevel.Error, Message = "更新发件箱失败状态时出错：{EventName} #{Id}")]
-        public static partial void LogError2(ILogger logger, Exception exception, object? eventName, long id);
+        [LoggerMessage(Level = LogLevel.Error, Message = "更新发件箱失败状态时出错：{EventName} #{Id}")]
+        public static partial void LogError2(ILogger logger, Exception exception, string? eventName, long id);
 
 }
 }

@@ -272,6 +272,11 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
   - 查询区间统一半开 `[beginTime, endTime)`，用 `QueryDateRange` 解析，纯日期上界自动 +1 天。
 
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
+- 日志：一律走 `[LoggerMessage]` 源生成，禁止直接调用 `logger.LogXxx(...)`（CA1848/LOGGEN 门禁）。范式：宿主类型声明 `partial`，
+  内部放 `private static partial class Log`，每条日志一个 `public static partial void`。硬约束：模板占位符名必须与形参名一致
+  （不区分大小写，否则 LOGGEN010）、`Exception` 参数固定紧跟 `ILogger` 且模板不写异常占位符、参数用精确类型（禁 `object?`，
+  否则 LOGGEN036）、EventId 不指定（保持 0）。顶层语句宿主（`Program.cs`）用独立 `internal static partial class StartupLog`。
+  合并外来分支后跑一次 `dotnet build`，CA1848 归零才算合并完成。
 - 标识符命名：常量（`const` / `static readonly`）与枚举成员一律 PascalCase（`MaxUserNameLength`、`TranslationType.DictLabel`、
   `WorkflowConstants.ExtButtonPermission`），禁止 Java 源端的 SCREAMING_SNAKE（`MAX_USER_NAME_LENGTH`）；`docs/` 下历史计划文档里
   出现的 SCREAMING 写法按此规则换算即可，不再回改。编译期 CA1707 只覆盖"含下划线"的名字，全大写的单词型标识符由
