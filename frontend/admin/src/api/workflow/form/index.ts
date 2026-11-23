@@ -18,6 +18,31 @@ import type {
 } from './model';
 
 import { alovaInstance } from '@/utils/http';
+import { ContentTypeEnum } from '@/utils/http/helper';
+
+/** 在线表单附件上传结果（与 sys_oss 上传响应一致） */
+export interface FlowFormUploadResult {
+  fileName?: string;
+  ossId?: string;
+  url?: string;
+}
+
+/**
+ * 在线表单附件上传（仅要求登录，附件落 sys_oss，提交时后端校验归属）
+ * @param file 附件文件
+ */
+export function flowFormUpload(file: Blob | File) {
+  return alovaInstance.post<FlowFormUploadResult>(
+    '/workflow/form/upload',
+    { file },
+    {
+      timeout: 60_000,
+      headers: {
+        'Content-Type': ContentTypeEnum.FORM_DATA,
+      },
+    },
+  );
+}
 
 /**
  * 表单库分页

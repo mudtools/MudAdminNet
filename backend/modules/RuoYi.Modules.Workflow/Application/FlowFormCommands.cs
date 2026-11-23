@@ -239,7 +239,8 @@ public sealed class ExecuteFlowFormCommandHandler(
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
-    IFlowFormDataRepository formDataRepository)
+    IFlowFormDataRepository formDataRepository,
+    WorkflowFormAttachmentGuard attachmentGuard)
     : ICommandHandler<ExecuteFlowFormCommand, object?>
 {
     public async ValueTask<object?> Handle(ExecuteFlowFormCommand command, CancellationToken cancellationToken)
@@ -264,16 +265,21 @@ public sealed class ExecuteFlowFormCommandHandler(
             if (form.FormType == FlowForm.TypeInternal)
             {
                 onlineForm = form;
+                var previous = WorkflowFormRuleValidator.ToDataDictionary(
+                    WorkflowVariables.ReadFormData(instance.Variable));
                 var permissions = WorkflowFormFieldPermissionConfig.Parse(node);
                 if (permissions.Count > 0)
                 {
-                    var previous = WorkflowFormRuleValidator.ToDataDictionary(
-                        WorkflowVariables.ReadFormData(instance.Variable));
                     formData = WorkflowFormRuleValidator.ApplyFieldPermissions(formData, permissions, previous);
                 }
+                // 声明式联动先于数据校验：隐藏字段剥离、required 追加、disabled 回填历史值
+                var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(form.FormContent, formData, previous);
                 WorkflowFormRuleValidator.ValidateData(form.FormContent, formData,
-                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden),
-                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Required));
+                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden)
+                        .Concat(controls.Hidden).ToArray(),
+                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Required)
+                        .Concat(controls.Required).ToArray());
+                await attachmentGuard.ValidateAsync(form.FormContent, formData, previous, cancellationToken);
             }
         }
 
@@ -325,7 +331,8 @@ public sealed class StartOnlineFormFlowCommandHandler(
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
     IFlowFormDataRepository formDataRepository,
-    IWorkflowIdGenerator idGenerator)
+    IWorkflowIdGenerator idGenerator,
+    WorkflowFormAttachmentGuard attachmentGuard)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
 {
     public async ValueTask<FlowStartVo> Handle(StartOnlineFormFlowCommand command,
@@ -369,9 +376,13 @@ public sealed class StartOnlineFormFlowCommandHandler(
         var formData = applyPermissions.Count > 0
             ? WorkflowFormRuleValidator.ApplyFieldPermissions(body.FormData, applyPermissions, null)
             : body.FormData;
+        var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(form.FormContent, formData, null);
         WorkflowFormRuleValidator.ValidateData(form.FormContent, formData,
-            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden),
-            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Required));
+            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden)
+                .Concat(controls.Hidden).ToArray(),
+            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Required)
+                .Concat(controls.Required).ToArray());
+        await attachmentGuard.ValidateAsync(form.FormContent, formData, null, cancellationToken);
 
         // 可读业务单号：{form_code}-{雪花}，同时作为实例 business_id 与单据投影主键关联字段
         var businessId = $"{form.FormCode}-{idGenerator.NextId().ToString(CultureInfo.InvariantCulture)}";

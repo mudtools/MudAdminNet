@@ -1,7 +1,7 @@
 {
   "version": 1,
   "engine": "form-create",
-  "description": "在线表单控件清单（双端共享契约）。menu 为设计器面板项名，types 为该面板实际产出的 rule.type；open=false 的项 R0 面板隐藏且保存被拒。",
+  "description": "在线表单控件清单（双端共享契约）。menu 为设计器面板项名，types 为该面板实际产出的 rule.type；open=false 的项面板隐藏且保存被拒，designerHidden=true 的项保存放行但设计器内置面板项隐藏（由受控替代控件提供）。",
   "menus": ["main", "subform", "aide", "layout"],
   "controls": [
     { "menu": "input", "label": "输入框", "types": ["input"], "value": "string", "open": true },
@@ -20,13 +20,17 @@
     { "menu": "dateRange", "label": "日期区间", "types": ["datePicker"], "value": "stringOrArray", "valueFormat": "YYYY-MM-DD", "open": true },
     { "menu": "cascader", "label": "级联选择器", "types": ["cascader"], "value": "scalarOrArray", "open": true },
     { "menu": "treeSelect", "label": "树形选择", "types": ["aTreeSelect"], "value": "scalarOrArray", "open": true },
-    { "menu": "upload", "label": "上传", "types": ["upload"], "value": "array", "open": false },
+    { "menu": "userSelect", "label": "人员选择", "types": ["userSelect"], "value": "scalarOrArray", "open": true },
+    { "menu": "deptSelect", "label": "部门选择", "types": ["deptSelect"], "value": "scalarOrArray", "open": true },
+    { "menu": "dictSelect", "label": "字典选择", "types": ["dictSelect"], "value": "scalarOrArray", "open": true },
+    { "menu": "amount", "label": "金额", "types": ["inputNumber"], "value": "number", "open": true },
+    { "menu": "upload", "label": "附件上传", "types": ["upload"], "value": "array", "designerHidden": true, "open": true },
     { "menu": "transfer", "label": "穿梭框", "types": ["aTransfer"], "value": "array", "open": false },
     { "menu": "tree", "label": "树形控件", "types": ["tree"], "value": "scalarOrArray", "open": false },
     { "menu": "editor", "label": "富文本框", "types": ["fcEditor"], "value": "string", "open": false },
     { "menu": "signaturePad", "label": "手写签名", "types": ["signaturePad"], "value": "string", "open": false },
-    { "menu": "group", "label": "子表单", "types": ["group"], "value": "array", "open": false },
-    { "menu": "subForm", "label": "分组", "types": ["subForm"], "value": "object", "open": false },
+    { "menu": "group", "label": "子表单", "types": ["group"], "value": "array", "container": true, "open": true },
+    { "menu": "subForm", "label": "分组", "types": ["subForm"], "value": "object", "container": true, "open": true },
     { "menu": "tableForm", "label": "表格表单", "types": ["tableForm"], "value": "array", "open": false },
     { "menu": "alert", "label": "提示", "types": ["aAlert"], "value": "any", "open": true },
     { "menu": "text", "label": "文字", "types": ["div"], "value": "any", "open": true },
@@ -52,5 +56,11 @@
   "forbiddenKeys": [
     "html", "raw", "v-html", "script", "iframe", "hook", "computed", "update",
     "emit", "innerHTML", "dangerouslySetInnerHTML"
-  ]
+  ],
+  "control": {
+    "description": "声明式联动（rule.control）白名单：条目仅允许 value/rule/method/condition；method 缺省表示显隐切换（条件不满足即隐藏），服务端按同语义兜底。",
+    "keys": ["condition", "method", "rule", "value"],
+    "methods": ["disabled", "display", "required"],
+    "conditions": ["==", "!=", ">", ">=", "<", "<=", "in", "notIn", "empty", "notEmpty"]
+  }
 }

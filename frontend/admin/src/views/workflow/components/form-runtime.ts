@@ -2,11 +2,14 @@ import type { App, Plugin } from 'vue';
 
 import { defineComponent, h } from 'vue';
 
+import { registerFormControls } from './form-controls';
+
 type UseApp = (fn: (factory: any, app: App) => void) => void;
 
 const antdvApplied = new WeakSet<App>();
 let formCreateReady = false;
 let layoutReady = false;
+let controlsReady = false;
 
 /**
  * 设计器专有布局/标题组件（fcRow/col/fcTitle）不在运行时包里，
@@ -139,6 +142,10 @@ export async function loadFormRuntime(hostApp?: App) {
     formCreateReady = true;
   }
   registerLayoutComponents(formCreate);
+  if (!controlsReady) {
+    controlsReady = true;
+    registerFormControls(formCreate);
+  }
   if (hostApp) {
     applyAntdv(hostApp, antdv.default);
   }

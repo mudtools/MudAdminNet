@@ -72,13 +72,37 @@ const searchFields = computed<SearchField[]>(() => [
 ]);
 
 /* ---------------- 表格 ---------------- */
+/** 子表单数组按行收集路径值（与后端导出同口径），多值用顿号连接 */
 function readPath(source: unknown, path: string): unknown {
-  return path.split('.').reduce<any>((value, key) => {
-    if (value === null || value === undefined) {
-      return undefined;
-    }
-    return (value as Record<string, any>)[key];
-  }, source);
+  const values: unknown[] = [];
+  collectPath(source, path.split('.'), 0, values);
+  if (values.length === 0) {
+    return undefined;
+  }
+  if (values.length === 1) {
+    return values[0];
+  }
+  return values.map((value) => formatCell(value)).join('、');
+}
+
+function collectPath(
+  value: unknown,
+  segments: string[],
+  index: number,
+  out: unknown[],
+): void {
+  if (index >= segments.length) {
+    out.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item) => collectPath(item, segments, index, out));
+    return;
+  }
+  const key = segments[index];
+  if (key !== undefined && value && typeof value === 'object') {
+    collectPath((value as Record<string, any>)[key], segments, index + 1, out);
+  }
 }
 
 function formatCell(value: unknown): string {
@@ -86,13 +110,15 @@ function formatCell(value: unknown): string {
     return '-';
   }
   if (Array.isArray(value)) {
-    return value.length === 0 ? '-' : value.join('、');
+    return value.length === 0 ? '-' : value.map(formatCell).join('、');
   }
   if (typeof value === 'boolean') {
     return value ? '是' : '否';
   }
   if (typeof value === 'object') {
-    return JSON.stringify(value);
+    // 附件引用（{ossId,name,url}）按文件名展示，与后端导出同口径
+    const name = (value as Record<string, unknown>).name;
+    return typeof name === 'string' && name ? name : JSON.stringify(value);
   }
   return String(value);
 }

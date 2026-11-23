@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -42,11 +43,47 @@ public static class WorkflowFormRuleValidator
     {
         "input", "inputNumber", "radio", "checkbox", "select", "switch", "slider", "rate",
         "datePicker", "timePicker", "cascader", "aTreeSelect",
+        "userSelect", "deptSelect", "dictSelect",
+        "upload",
+        "group", "subForm",
         "fcRow", "col", "div", "fcTitle", "aDivider", "aAlert"
+    };
+
+    /// <summary>子表单/分组类型：子规则存放在 props.rule（form-create 运行时组件契约）</summary>
+    private static readonly HashSet<string> SubFormTypes = new(StringComparer.Ordinal) { "group", "subForm" };
+
+    /// <summary>附件上传允许的属性（受控上传：action/onSuccess 等脚本属性一律拒绝）</summary>
+    private static readonly HashSet<string> UploadPropKeys = new(StringComparer.Ordinal)
+    {
+        "multiple", "maxCount", "accept", "disabled", "placeholder"
+    };
+
+    /// <summary>声明式联动条目允许的键（词表见 docs/contracts/workflow-form-controls.json 的 control 段）</summary>
+    private static readonly HashSet<string> ControlKeys = new(StringComparer.Ordinal)
+    {
+        "value", "rule", "method", "condition"
+    };
+
+    /// <summary>声明式联动 method 白名单：缺省表示显隐切换，其余为显式效果</summary>
+    private static readonly HashSet<string> ControlMethods = new(StringComparer.Ordinal)
+    {
+        "disabled", "display", "required"
+    };
+
+    /// <summary>声明式联动 condition 白名单（只支持可静态求值的比较）</summary>
+    private static readonly HashSet<string> ControlConditions = new(StringComparer.Ordinal)
+    {
+        "==", "!=", ">", ">=", "<", "<=", "in", "notIn", "empty", "notEmpty"
     };
 
     /// <summary>清单中的开放类型（供契约测试比对）</summary>
     public static IReadOnlySet<string> AllowedControlTypes => AllowedTypes;
+
+    /// <summary>联动 method 词表（供契约测试比对共享清单）</summary>
+    public static IReadOnlySet<string> DeclarativeControlMethods => ControlMethods;
+
+    /// <summary>联动 condition 词表（供契约测试比对共享清单）</summary>
+    public static IReadOnlySet<string> DeclarativeControlConditions => ControlConditions;
 
     /// <summary>
     /// 允许的 rule 键（其余键一律拒绝，防止 future 引擎特性被动放行）。
@@ -125,31 +162,12 @@ public static class WorkflowFormRuleValidator
             throw new DomainException("表单内容格式非法，无法校验表单数据");
         }
 
-        var fields = new Dictionary<string, FieldRule>(StringComparer.Ordinal);
-        CollectFieldRules(rule, null, fields);
+        var level = new List<FieldNode>();
+        CollectFieldNodes(rule, level);
 
         var submitted = data ?? new Dictionary<string, object?>();
-        foreach (var key in submitted.Keys)
-        {
-            if (!fields.ContainsKey(key))
-            {
-                throw new DomainException($"字段 {key} 未在表单中声明，拒绝提交");
-            }
-        }
-
         var hidden = new HashSet<string>(hiddenFields ?? [], StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, field) in fields)
-        {
-            var exists = submitted.TryGetValue(name, out var value) && !IsEmpty(value);
-            if (field.Required && !exists && !hidden.Contains(name))
-            {
-                throw new DomainException($"字段 {name} 为必填项");
-            }
-            if (exists && !TypeMatches(field.Type, value))
-            {
-                throw new DomainException($"字段 {name} 的值类型与控件 {field.Type} 不匹配");
-            }
-        }
+        ValidateLevel(level, submitted, null, hidden);
 
         foreach (var path in requiredFields ?? [])
         {
@@ -157,9 +175,71 @@ public static class WorkflowFormRuleValidator
             {
                 continue; // 同一节点既隐藏又必填时隐藏优先
             }
-            if (!TryGetValueByPath(submitted, path, out var value) || IsEmpty(value))
+            // 子表单按行展开：任一行缺值即视为必填未满足；空数组没有行，交给子表单自身的必填校验
+            if (!IsPathPresent(submitted, path.Split('.', StringSplitOptions.RemoveEmptyEntries), 0))
             {
                 throw new DomainException($"字段 {path} 为必填项");
+            }
+        }
+    }
+
+    /// <summary>按声明层级校验一层数据（根层与子表单行共用；子表嵌套由节点 Children 递进）</summary>
+    private static void ValidateLevel(IReadOnlyList<FieldNode> nodes, object? data, string? parentPath,
+        IReadOnlySet<string> hidden)
+    {
+        if (ToObjectValues(data) is not { } values)
+        {
+            throw new DomainException($"字段 {parentPath ?? "表单"} 的值必须是对象");
+        }
+
+        foreach (var key in values.Keys)
+        {
+            if (!nodes.Any(node => string.Equals(node.Name, key, StringComparison.Ordinal)))
+            {
+                throw new DomainException($"字段 {JoinPath(parentPath, key)} 未在表单中声明，拒绝提交");
+            }
+        }
+
+        foreach (var node in nodes)
+        {
+            var path = JoinPath(parentPath, node.Name);
+            var exists = values.TryGetValue(node.Name, out var value) && !IsEmpty(value);
+            if (node.Required && !exists && !hidden.Contains(path))
+            {
+                throw new DomainException($"字段 {path} 为必填项");
+            }
+            if (!exists)
+            {
+                continue;
+            }
+            if (!TypeMatches(node.Type, value))
+            {
+                throw new DomainException($"字段 {path} 的值类型与控件 {node.Type} 不匹配");
+            }
+            if (string.Equals(node.Type, "upload", StringComparison.Ordinal))
+            {
+                ValidateAttachmentRows(path, value);
+                continue;
+            }
+            if (node.Children.Count == 0)
+            {
+                continue;
+            }
+            if (string.Equals(node.Type, "group", StringComparison.Ordinal))
+            {
+                var rows = ToArrayValues(value) ?? throw new DomainException($"字段 {path} 的值必须是数组");
+                foreach (var row in rows)
+                {
+                    if (ToObjectValues(row) is not { } rowValues)
+                    {
+                        throw new DomainException($"字段 {path} 的每一行必须是对象");
+                    }
+                    ValidateLevel(node.Children, rowValues, path, hidden);
+                }
+            }
+            else
+            {
+                ValidateLevel(node.Children, value, path, hidden);
             }
         }
     }
@@ -215,14 +295,226 @@ public static class WorkflowFormRuleValidator
                 RemoveByPath(result, field);
                 continue;
             }
-            if (string.Equals(mode, WorkflowFormFieldPermissionConfig.Readonly, StringComparison.OrdinalIgnoreCase)
-                && TryGetValueByPath(previous, field, out var oldValue))
+            if (string.Equals(mode, WorkflowFormFieldPermissionConfig.Readonly, StringComparison.OrdinalIgnoreCase))
             {
-                SetByPath(result, field, oldValue);
+                SetByPath(result, previous, field);
             }
         }
         return result;
     }
+
+    /// <summary>
+    /// 声明式联动服务端兜底（只认声明式条目，不执行任何函数）：
+    /// 按控制字段当前值求值——缺省/display 条目条件不满足即剥离目标字段（hidden 优先于 required），
+    /// required 匹配时返回追加必填，disabled 匹配时用历史值覆盖目标字段。
+    /// 仅处理根层字段（布局容器 children 同层展开）；子表单行内联动差异过大，由前端运行期生效。
+    /// </summary>
+    public static ControlApplication ApplyDeclarativeControls(string? json,
+        Dictionary<string, object?>? data, IReadOnlyDictionary<string, object?>? previous)
+    {
+        if (data is null || string.IsNullOrWhiteSpace(json))
+        {
+            return new ControlApplication([], []);
+        }
+
+        using var document = ParseDocument(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty("rule", out var rule)
+            || rule.ValueKind != JsonValueKind.Array)
+        {
+            return new ControlApplication([], []);
+        }
+
+        var nodes = new List<(string Name, JsonElement Control)>();
+        CollectControlNodes(rule, nodes);
+        if (nodes.Count == 0)
+        {
+            return new ControlApplication([], []);
+        }
+
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
+        var visible = new HashSet<string>(StringComparer.Ordinal);
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        var readOnly = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, control) in nodes)
+        {
+            var value = data.TryGetValue(name, out var current) ? current : null;
+            foreach (var entry in control.EnumerateArray())
+            {
+                if (!entry.TryGetProperty("rule", out var targets) || targets.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+                var matches = EvaluateControlEntry(entry, value);
+                var method = entry.TryGetProperty("method", out var methodElement)
+                             && methodElement.ValueKind == JsonValueKind.String
+                    ? methodElement.GetString()
+                    : null;
+                foreach (var target in targets.EnumerateArray())
+                {
+                    if (target.ValueKind != JsonValueKind.String)
+                    {
+                        continue;
+                    }
+                    var field = target.GetString()!;
+                    if (method is null or "display")
+                    {
+                        if (matches)
+                        {
+                            visible.Add(field);
+                        }
+                        else
+                        {
+                            hidden.Add(field);
+                        }
+                    }
+                    else if (matches && method == "required")
+                    {
+                        required.Add(field);
+                    }
+                    else if (matches && method == "disabled")
+                    {
+                        readOnly.Add(field);
+                    }
+                }
+            }
+        }
+
+        var hiddenFields = hidden.Where(field => !visible.Contains(field)).ToArray();
+        foreach (var field in hiddenFields)
+        {
+            RemoveByPath(data, field);
+        }
+        var hiddenSet = new HashSet<string>(hiddenFields, StringComparer.Ordinal);
+        foreach (var field in readOnly.Where(field => !hiddenSet.Contains(field)))
+        {
+            SetByPath(data, previous, field);
+        }
+        var requiredFields = required.Where(field => !hiddenSet.Contains(field)).ToArray();
+        return new ControlApplication(hiddenFields, requiredFields);
+    }
+
+    /// <summary>声明式联动兜底结果：被隐藏（已从数据剥离）与需追加必填的字段名</summary>
+    public sealed record ControlApplication(IReadOnlyList<string> Hidden, IReadOnlyList<string> Required);
+
+    /// <summary>收集根层带 control 的字段节点（布局容器 children 同层展开；子表单 props.rule 属下一层）</summary>
+    private static void CollectControlNodes(JsonElement nodes, List<(string Name, JsonElement Control)> target)
+    {
+        foreach (var node in nodes.EnumerateArray())
+        {
+            if (node.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+            if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+            {
+                CollectControlNodes(children, target);
+            }
+            if (node.TryGetProperty("field", out var fieldElement) && fieldElement.ValueKind == JsonValueKind.String
+                && node.TryGetProperty("control", out var control) && control.ValueKind == JsonValueKind.Array)
+            {
+                target.Add((fieldElement.GetString()!, control));
+            }
+        }
+    }
+
+    private static bool EvaluateControlEntry(JsonElement entry, object? value)
+    {
+        var condition = entry.TryGetProperty("condition", out var conditionElement)
+                        && conditionElement.ValueKind == JsonValueKind.String
+            ? conditionElement.GetString()!
+            : "==";
+        var expected = entry.TryGetProperty("value", out var expectedElement)
+            ? (object?)expectedElement
+            : null;
+        return condition switch
+        {
+            "==" => ControlEquals(value, expected),
+            "!=" => !ControlEquals(value, expected),
+            ">" => ControlCompare(value, expected) is { } gt && gt > 0,
+            ">=" => ControlCompare(value, expected) is { } ge && ge >= 0,
+            "<" => ControlCompare(value, expected) is { } lt && lt < 0,
+            "<=" => ControlCompare(value, expected) is { } le && le <= 0,
+            "in" => ControlContains(expected, value),
+            "notIn" => !ControlContains(expected, value),
+            "empty" => IsEmpty(value),
+            "notEmpty" => !IsEmpty(value),
+            _ => false
+        };
+    }
+
+    private static bool ControlEquals(object? left, object? right)
+    {
+        var leftValue = NormalizeControlValue(left);
+        var rightValue = NormalizeControlValue(right);
+        if (leftValue is null || rightValue is null)
+        {
+            return leftValue is null && rightValue is null;
+        }
+        if (leftValue is decimal leftNumber && rightValue is decimal rightNumber)
+        {
+            return leftNumber == rightNumber;
+        }
+        if (leftValue is bool leftFlag && rightValue is bool rightFlag)
+        {
+            return leftFlag == rightFlag;
+        }
+        return string.Equals(leftValue as string, rightValue as string, StringComparison.Ordinal);
+    }
+
+    private static int? ControlCompare(object? left, object? right)
+    {
+        var leftValue = NormalizeControlValue(left);
+        var rightValue = NormalizeControlValue(right);
+        if (leftValue is decimal leftNumber && rightValue is decimal rightNumber)
+        {
+            return leftNumber.CompareTo(rightNumber);
+        }
+        if (leftValue is string leftText && rightValue is string rightText)
+        {
+            return string.CompareOrdinal(leftText, rightText);
+        }
+        return null;
+    }
+
+    private static bool ControlContains(object? expected, object? value)
+    {
+        if (expected is not JsonElement array || array.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+        foreach (var item in array.EnumerateArray())
+        {
+            if (ControlEquals(value, item))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>联动比较用的标量归一化：JsonElement/数字/布尔/字符串互认，数组对象按原始文本比较</summary>
+    private static object? NormalizeControlValue(object? value) => value switch
+    {
+        null => null,
+        JsonElement element => element.ValueKind switch
+        {
+            JsonValueKind.Null or JsonValueKind.Undefined => null,
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Number when element.TryGetDecimal(out var number) => number,
+            JsonValueKind.String => element.GetString(),
+            _ => element.GetRawText()
+        },
+        int number => (decimal)number,
+        long number => (decimal)number,
+        decimal number => number,
+        double number => (decimal)number,
+        float number => (decimal)number,
+        bool flag => flag,
+        string text => text,
+        _ => value.ToString()
+    };
 
     /// <summary>按 parent.child 路径从数据字典取值（数据值可能是 JSON 元素或嵌套字典）</summary>
     public static bool TryGetValueByPath(IReadOnlyDictionary<string, object?>? data, string path, out object? value)
@@ -253,49 +545,137 @@ public static class WorkflowFormRuleValidator
         return true;
     }
 
+    /// <summary>按路径剥离字段；数组（子表单行）不消耗路径段，逐行处理</summary>
     private static void RemoveByPath(Dictionary<string, object?> data, string path)
+        => RemoveByPath(data, path.Split('.', StringSplitOptions.RemoveEmptyEntries), 0);
+
+    private static bool RemoveByPath(object? container, string[] segments, int index)
     {
-        var segments = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        var current = data;
-        for (var index = 0; index < segments.Length - 1; index++)
+        if (index >= segments.Length)
         {
-            if (!current.TryGetValue(segments[index], out var child)
-                || ToMutableObject(child) is not { } nested)
-            {
-                return;
-            }
-            current[segments[index]] = nested;
-            current = nested;
+            return false;
         }
-        current.Remove(segments[^1]);
+        switch (container)
+        {
+            case Dictionary<string, object?> map:
+                if (index == segments.Length - 1)
+                {
+                    return map.Remove(segments[index]);
+                }
+                if (!map.TryGetValue(segments[index], out var child)
+                    || ToMutableContainer(child) is not { } nested)
+                {
+                    return false;
+                }
+                map[segments[index]] = nested;
+                return RemoveByPath(nested, segments, index + 1);
+            case List<object?> rows:
+                var removed = false;
+                for (var row = 0; row < rows.Count; row++)
+                {
+                    if (ToMutableContainer(rows[row]) is not { } item)
+                    {
+                        continue;
+                    }
+                    rows[row] = item;
+                    removed |= RemoveByPath(item, segments, index);
+                }
+                return removed;
+            default:
+                return false;
+        }
     }
 
-    private static void SetByPath(Dictionary<string, object?> data, string path, object? value)
+    /// <summary>按路径从历史值覆盖；数组按行号与历史数组对齐（行级只读）</summary>
+    private static void SetByPath(Dictionary<string, object?> data, IReadOnlyDictionary<string, object?>? previous,
+        string path)
+        => SetByPath(data, previous, path.Split('.', StringSplitOptions.RemoveEmptyEntries), 0);
+
+    private static void SetByPath(object? container, object? previous, string[] segments, int index)
     {
-        var segments = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        var current = data;
-        for (var index = 0; index < segments.Length - 1; index++)
+        if (index >= segments.Length)
         {
-            if (!current.TryGetValue(segments[index], out var child)
-                || ToMutableObject(child) is not { } nested)
-            {
-                return;
-            }
-            current[segments[index]] = nested;
-            current = nested;
+            return;
         }
-        current[segments[^1]] = value;
+        var segment = segments[index];
+        if (container is List<object?> rows)
+        {
+            var previousRows = ToArrayValues(previous);
+            for (var row = 0; row < rows.Count; row++)
+            {
+                if (ToMutableContainer(rows[row]) is not { } item)
+                {
+                    continue;
+                }
+                rows[row] = item;
+                var previousRow = previousRows is not null && row < previousRows.Count ? previousRows[row] : null;
+                if (index == segments.Length - 1)
+                {
+                    if (item is Dictionary<string, object?> itemMap
+                        && TryReadProperty(previousRow, segment, out var previousValue))
+                    {
+                        itemMap[segment] = previousValue;
+                    }
+                }
+                else
+                {
+                    SetByPath(item, previousRow, segments, index);
+                }
+            }
+            return;
+        }
+        if (container is not Dictionary<string, object?> map)
+        {
+            return;
+        }
+        if (index == segments.Length - 1)
+        {
+            if (TryReadProperty(previous, segment, out var value))
+            {
+                map[segment] = value;
+            }
+            return;
+        }
+        if (!map.TryGetValue(segment, out var child) || ToMutableContainer(child) is not { } nested)
+        {
+            return;
+        }
+        map[segment] = nested;
+        TryReadProperty(previous, segment, out var previousChild);
+        SetByPath(nested, previousChild, segments, index + 1);
     }
 
-    private static Dictionary<string, object?>? ToMutableObject(object? value)
+    /// <summary>把 JsonElement/字典/集合转换为可写容器（字典与列表，复制一层避免修改调用方数据），其余返回 null</summary>
+    private static object? ToMutableContainer(object? value)
         => value switch
         {
-            Dictionary<string, object?> map => map,
+            IReadOnlyDictionary<string, object?> map => new Dictionary<string, object?>(map, StringComparer.Ordinal),
+            IDictionary<string, object?> dictionary => new Dictionary<string, object?>(dictionary, StringComparer.Ordinal),
             JsonElement element when element.ValueKind == JsonValueKind.Object => element.EnumerateObject()
                 .ToDictionary(property => property.Name, property => (object?)property.Value.Clone(),
                     StringComparer.Ordinal),
+            JsonElement element when element.ValueKind == JsonValueKind.Array =>
+                element.EnumerateArray().Select(item => (object?)item.Clone()).ToList(),
+            System.Collections.ICollection collection when value is not string => collection.Cast<object?>().ToList(),
             _ => null
         };
+
+    private static bool TryReadProperty(object? source, string name, out object? value)
+    {
+        switch (source)
+        {
+            case IReadOnlyDictionary<string, object?> map when map.TryGetValue(name, out var next):
+                value = next;
+                return true;
+            case JsonElement element when element.ValueKind == JsonValueKind.Object
+                                          && element.TryGetProperty(name, out var property):
+                value = property;
+                return true;
+            default:
+                value = null;
+                return false;
+        }
+    }
 
     /// <summary>把流程变量中的 formData（JsonElement）转为可变字典，供权限处理后回写</summary>
     public static Dictionary<string, object?>? ToDataDictionary(object? formData)
@@ -332,7 +712,8 @@ public static class WorkflowFormRuleValidator
         }
     }
 
-    private static void ValidateNodes(JsonElement nodes, int depth, ref int count, HashSet<string> fields)
+    private static void ValidateNodes(JsonElement nodes, int depth, ref int count, HashSet<string> fields,
+        bool allowPrimitives = true)
     {
         if (depth > MaxDepth)
         {
@@ -340,10 +721,14 @@ public static class WorkflowFormRuleValidator
         }
         foreach (var node in nodes.EnumerateArray())
         {
-            // 展示型控件（aDivider 等）的 children 允许纯文本
+            // 展示型控件（aDivider 等）的 children 允许纯文本；子表单子规则只能是控件节点
             if (node.ValueKind is JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True
                 or JsonValueKind.False)
             {
+                if (!allowPrimitives)
+                {
+                    throw new DomainException("子表单子规则必须是 JSON 对象");
+                }
                 continue;
             }
             if (++count > MaxNodes)
@@ -367,6 +752,44 @@ public static class WorkflowFormRuleValidator
                 throw new DomainException($"字段 {FieldOf(node)} 不允许使用 {type} 类型");
             }
 
+            var isSubForm = SubFormTypes.Contains(type);
+            if (isSubForm && node.TryGetProperty("children", out _))
+            {
+                throw new DomainException($"字段 {FieldOf(node)} 的子规则必须放在 props.rule");
+            }
+            if (string.Equals(type, "upload", StringComparison.Ordinal))
+            {
+                if (node.TryGetProperty("children", out _))
+                {
+                    throw new DomainException($"字段 {FieldOf(node)} 是附件控件，不能包含子节点");
+                }
+                if (node.TryGetProperty("props", out var uploadProps) && uploadProps.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in uploadProps.EnumerateObject())
+                    {
+                        if (!UploadPropKeys.Contains(property.Name))
+                        {
+                            throw new DomainException($"字段 {FieldOf(node)} 的附件属性 {property.Name} 不允许");
+                        }
+                    }
+                }
+            }
+
+            JsonElement? subRules = null;
+            if (node.TryGetProperty("props", out var propsElement) && propsElement.ValueKind == JsonValueKind.Object
+                && propsElement.TryGetProperty("rule", out var ruleElement))
+            {
+                if (!isSubForm)
+                {
+                    throw new DomainException($"字段 {FieldOf(node)} 不允许在 props 中定义 rule");
+                }
+                if (ruleElement.ValueKind != JsonValueKind.Array)
+                {
+                    throw new DomainException($"字段 {FieldOf(node)} 的 props.rule 必须是数组");
+                }
+                subRules = ruleElement;
+            }
+
             if (node.TryGetProperty("field", out var fieldElement))
             {
                 if (fieldElement.ValueKind != JsonValueKind.String)
@@ -384,6 +807,11 @@ public static class WorkflowFormRuleValidator
                 }
             }
 
+            if (node.TryGetProperty("control", out var controlElement))
+            {
+                ValidateControl(controlElement, FieldOf(node));
+            }
+
             if (node.TryGetProperty("children", out var children))
             {
                 if (children.ValueKind == JsonValueKind.String)
@@ -395,6 +823,12 @@ public static class WorkflowFormRuleValidator
                     throw new DomainException($"字段 {FieldOf(node)} 的 children 必须是数组");
                 }
                 ValidateNodes(children, depth + 1, ref count, new HashSet<string>(StringComparer.Ordinal));
+            }
+
+            if (subRules is { } rules)
+            {
+                ValidateNodes(rules, depth + 1, ref count, new HashSet<string>(StringComparer.Ordinal),
+                    allowPrimitives: false);
             }
         }
     }
@@ -420,6 +854,55 @@ public static class WorkflowFormRuleValidator
             if (!AllowedKeys.Contains(property.Name))
             {
                 throw new DomainException($"字段 {FieldOf(node)} 包含未允许的键 {property.Name}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 声明式联动形状校验：条目键、目标字段、method/condition 词表；
+    /// handle/prepend/child 等运行期回调与未登记词表一律拒绝（只认可静态求值的声明）。
+    /// </summary>
+    private static void ValidateControl(JsonElement control, string label)
+    {
+        if (control.ValueKind != JsonValueKind.Array)
+        {
+            throw new DomainException($"字段 {label} 的 control 必须是数组");
+        }
+        foreach (var entry in control.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                throw new DomainException($"字段 {label} 的 control 条目必须是对象");
+            }
+            foreach (var property in entry.EnumerateObject())
+            {
+                if (!ControlKeys.Contains(property.Name))
+                {
+                    throw new DomainException($"字段 {label} 的 control 条目包含未允许的键 {property.Name}");
+                }
+            }
+            if (!entry.TryGetProperty("rule", out var targets) || targets.ValueKind != JsonValueKind.Array
+                || targets.GetArrayLength() == 0)
+            {
+                throw new DomainException($"字段 {label} 的 control 条目 rule 必须是非空字段数组");
+            }
+            foreach (var target in targets.EnumerateArray())
+            {
+                if (target.ValueKind != JsonValueKind.String || !FieldPattern.IsMatch(target.GetString()!))
+                {
+                    throw new DomainException($"字段 {label} 的 control 目标字段名非法");
+                }
+            }
+            if (entry.TryGetProperty("method", out var method)
+                && (method.ValueKind != JsonValueKind.String || !ControlMethods.Contains(method.GetString()!)))
+            {
+                throw new DomainException($"字段 {label} 的 control method 不支持：{method}");
+            }
+            if (entry.TryGetProperty("condition", out var condition)
+                && (condition.ValueKind != JsonValueKind.String
+                    || !ControlConditions.Contains(condition.GetString()!)))
+            {
+                throw new DomainException($"字段 {label} 的 control condition 不支持：{condition}");
             }
         }
     }
@@ -466,15 +949,16 @@ public static class WorkflowFormRuleValidator
                 continue;
             }
             var type = node.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : null;
+            string? currentPath = parent;
             if (node.TryGetProperty("field", out var fieldElement)
                 && fieldElement.ValueKind == JsonValueKind.String)
             {
                 var field = fieldElement.GetString()!;
-                var path = parent is null ? field : $"{parent}.{field}";
+                currentPath = parent is null ? field : $"{parent}.{field}";
                 result.Add(new FlowFormFieldVo
                 {
                     Field = field,
-                    Path = path,
+                    Path = currentPath,
                     Title = node.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String
                         ? title.GetString()
                         : field,
@@ -483,41 +967,193 @@ public static class WorkflowFormRuleValidator
             }
             if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
             {
-                WalkFields(children, node.TryGetProperty("field", out var parentField)
-                    && parentField.ValueKind == JsonValueKind.String
-                    ? parentField.GetString()
-                    : parent, result);
+                WalkFields(children, currentPath, result);
+            }
+            if (node.TryGetProperty("props", out var props) && props.ValueKind == JsonValueKind.Object
+                && props.TryGetProperty("rule", out var subRules) && subRules.ValueKind == JsonValueKind.Array)
+            {
+                WalkFields(subRules, currentPath, result);
             }
         }
     }
 
-    private static void CollectFieldRules(JsonElement nodes, string? parent, Dictionary<string, FieldRule> fields)
+    /// <summary>
+    /// 收集同一数据层级的字段：布局容器的 children 不产生数据层级，展开到当前层级；
+    /// 子表单/分组的 props.rule 归属父字段，形成嵌套层级。
+    /// </summary>
+    private static void CollectFieldNodes(JsonElement nodes, List<FieldNode> target)
     {
         foreach (var node in nodes.EnumerateArray())
         {
-            if (node.ValueKind != JsonValueKind.Object
-                || !node.TryGetProperty("field", out var fieldElement)
+            if (node.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+            if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+            {
+                CollectFieldNodes(children, target);
+            }
+            if (!node.TryGetProperty("field", out var fieldElement)
                 || fieldElement.ValueKind != JsonValueKind.String)
             {
                 continue;
             }
             var type = node.TryGetProperty("type", out var typeElement) ? typeElement.GetString() ?? "input" : "input";
-            var required = false;
-            if (node.TryGetProperty("validate", out var validate) && validate.ValueKind == JsonValueKind.Array)
+            var nested = new List<FieldNode>();
+            if (node.TryGetProperty("props", out var props) && props.ValueKind == JsonValueKind.Object
+                && props.TryGetProperty("rule", out var subRules) && subRules.ValueKind == JsonValueKind.Array)
             {
-                foreach (var item in validate.EnumerateArray())
+                CollectFieldNodes(subRules, nested);
+            }
+            target.Add(new FieldNode(fieldElement.GetString()!, type, NodeRequired(node), nested));
+        }
+    }
+
+    private static bool NodeRequired(JsonElement node)
+    {
+        if (!node.TryGetProperty("validate", out var validate) || validate.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+        var required = false;
+        foreach (var item in validate.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object
+                && item.TryGetProperty("required", out var requiredElement)
+                && requiredElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                required = requiredElement.GetBoolean();
+            }
+        }
+        return required;
+    }
+
+    private static string JoinPath(string? parent, string name)
+        => parent is null ? name : $"{parent}.{name}";
+
+    /// <summary>路径在数据中存在且非空；数组（子表单行）逐行检查，空数组视为无行可用</summary>
+    private static bool IsPathPresent(object? value, string[] segments, int index)
+    {
+        if (index >= segments.Length)
+        {
+            return !IsEmpty(value);
+        }
+        switch (value)
+        {
+            case JsonElement element when element.ValueKind == JsonValueKind.Object:
+                return element.TryGetProperty(segments[index], out var property)
+                       && IsPathPresent(property, segments, index + 1);
+            case JsonElement element when element.ValueKind == JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
                 {
-                    if (item.ValueKind == JsonValueKind.Object
-                        && item.TryGetProperty("required", out var requiredElement)
-                        && requiredElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    if (!IsPathPresent(item, segments, index))
                     {
-                        required = requiredElement.GetBoolean();
+                        return false;
                     }
                 }
-            }
-            var field = fieldElement.GetString()!;
-            fields[field] = new FieldRule(type, required);
+                return true;
+            case IReadOnlyDictionary<string, object?> map:
+                return map.TryGetValue(segments[index], out var next)
+                       && IsPathPresent(next, segments, index + 1);
+            case IDictionary<string, object?> dictionary:
+                return dictionary.TryGetValue(segments[index], out var nextValue)
+                       && IsPathPresent(nextValue, segments, index + 1);
+            case System.Collections.IEnumerable items when value is not string:
+                foreach (var item in items)
+                {
+                    if (!IsPathPresent(item, segments, index))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            default:
+                return false;
         }
+    }
+
+    private static IReadOnlyDictionary<string, object?>? ToObjectValues(object? value)
+        => value switch
+        {
+            IReadOnlyDictionary<string, object?> map => map,
+            IDictionary<string, object?> dictionary
+                => new Dictionary<string, object?>(dictionary, StringComparer.Ordinal),
+            JsonElement element when element.ValueKind == JsonValueKind.Object => element.EnumerateObject()
+                .ToDictionary(property => property.Name, property => (object?)property.Value, StringComparer.Ordinal),
+            _ => null
+        };
+
+    private static IReadOnlyList<object?>? ToArrayValues(object? value)
+        => value switch
+        {
+            JsonElement element when element.ValueKind == JsonValueKind.Array =>
+                element.EnumerateArray().Select(item => (object?)item).ToList(),
+            IReadOnlyList<object?> list => list,
+            System.Collections.ICollection collection when value is not string
+                => collection.Cast<object?>().ToList(),
+            _ => null
+        };
+
+    /// <summary>附件字段：数组，每项为 {ossId,name,url} 对象；ossId 必填，拒绝未允许的键</summary>
+    private static void ValidateAttachmentRows(string path, object? value)
+    {
+        if (ToArrayValues(value) is not { } rows)
+        {
+            return;
+        }
+        foreach (var row in rows)
+        {
+            if (ToObjectValues(row) is not { } item)
+            {
+                throw new DomainException($"字段 {path} 的附件数据格式非法");
+            }
+            foreach (var key in item.Keys)
+            {
+                if (key is not ("ossId" or "name" or "url"))
+                {
+                    throw new DomainException($"字段 {path} 的附件数据包含未允许的键 {key}");
+                }
+            }
+            if (!item.TryGetValue("ossId", out var rawId) || !TryReadOssId(rawId, out var ossId) || ossId <= 0)
+            {
+                throw new DomainException($"字段 {path} 的附件缺少有效的 ossId");
+            }
+            if (item.TryGetValue("name", out var name) && !IsAttachmentText(name))
+            {
+                throw new DomainException($"字段 {path} 的附件名称必须是字符串");
+            }
+            if (item.TryGetValue("url", out var url) && !IsAttachmentText(url))
+            {
+                throw new DomainException($"字段 {path} 的附件地址必须是字符串");
+            }
+        }
+    }
+
+    private static bool IsAttachmentText(object? value)
+        => value switch
+        {
+            null => true,
+            string => true,
+            JsonElement element => element.ValueKind is JsonValueKind.String or JsonValueKind.Null,
+            _ => false
+        };
+
+    /// <summary>ossId 兼容数字与数字字符串（历史值回填可能是字符串）</summary>
+    internal static bool TryReadOssId(object? value, out long ossId)
+    {
+        ossId = 0;
+        return value switch
+        {
+            JsonElement element when element.ValueKind == JsonValueKind.Number => element.TryGetInt64(out ossId),
+            JsonElement element when element.ValueKind == JsonValueKind.String
+                => long.TryParse(element.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out ossId),
+            string text => long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out ossId),
+            int number => (ossId = number) == number,
+            long number => (ossId = number) == number,
+            decimal number when number == decimal.Truncate(number) && number is >= long.MinValue and <= long.MaxValue
+                => (ossId = (long)number) == (long)number,
+            _ => false
+        };
     }
 
     private static bool TryGetInt(JsonElement element, string name, out int value)
@@ -553,6 +1189,7 @@ public static class WorkflowFormRuleValidator
         return type switch
         {
             "input" or "select" or "radio" or "cascader" or "aTreeSelect"
+                or "userSelect" or "deptSelect" or "dictSelect"
                 => kind is null or JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False
                    or JsonValueKind.Array
                    || value is string or int or long or decimal or double or bool or System.Collections.ICollection,
@@ -564,9 +1201,15 @@ public static class WorkflowFormRuleValidator
             // 日期/时间归一化时补了 valueFormat，提交必须是字符串（区间为字符串数组）
             "datePicker" or "timePicker"
                 => kind is JsonValueKind.String or JsonValueKind.Array || value is string or System.Collections.ICollection,
+            // 附件为文件引用数组（逐项结构由 ValidateAttachmentRows 校验）
+            "upload" => kind is JsonValueKind.Array || value is System.Collections.ICollection,
+            // 子表单为行数组，分组为对象
+            "group" => kind is JsonValueKind.Array || value is System.Collections.ICollection,
+            "subForm" => kind is JsonValueKind.Object
+                         || value is IReadOnlyDictionary<string, object?> or IDictionary<string, object?>,
             _ => true
         };
     }
 
-    private readonly record struct FieldRule(string Type, bool Required);
+    private sealed record FieldNode(string Name, string Type, bool Required, IReadOnlyList<FieldNode> Children);
 }

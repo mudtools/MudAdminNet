@@ -26,10 +26,50 @@ export const ALLOWED_TYPES: readonly string[] = [
   ),
 ];
 
-/** 设计器面板裁剪：闭合项在 R0 隐藏（上传默认规则含 onSuccess 脚本串，R3 换受控组件） */
+/**
+ * 设计器面板裁剪：闭合项隐藏；designerHidden 项保存放行但内置面板项隐藏
+ * （附件上传由受控拖拽项提供，内置 upload 项默认规则含脚本串，不能暴露）。
+ */
 export const HIDDEN_DESIGNER_ITEMS: string[] = controlsManifest.controls
-  .filter((control) => !control.open)
+  .filter(
+    (control) =>
+      !control.open || (control as { designerHidden?: boolean }).designerHidden,
+  )
   .map((control) => control.menu);
+
+/** 声明式联动词表（与后端 WorkflowFormRuleValidator 及共享清单 control 段一致） */
+interface ControlManifest {
+  conditions?: string[];
+  keys?: string[];
+  methods?: string[];
+}
+const controlManifest = (controlsManifest as { control?: ControlManifest })
+  .control;
+
+export const CONTROL_KEYS: readonly string[] = controlManifest?.keys ?? [
+  'condition',
+  'method',
+  'rule',
+  'value',
+];
+export const CONTROL_METHODS: readonly string[] = controlManifest?.methods ?? [
+  'disabled',
+  'display',
+  'required',
+];
+export const CONTROL_CONDITIONS: readonly string[] =
+  controlManifest?.conditions ?? [
+    '==',
+    '!=',
+    '>',
+    '>=',
+    '<',
+    '<=',
+    'in',
+    'notIn',
+    'empty',
+    'notEmpty',
+  ];
 
 const ALLOWED_KEYS = new Set([
   'children',
@@ -70,6 +110,15 @@ const FORBIDDEN_KEYS = new Set([
 ]);
 
 const FIELD_PATTERN = /^[A-Za-z_]\w{0,63}$/;
+
+/** 子表单/分组：子规则存放在 props.rule（form-create 运行时组件契约） */
+const SUBFORM_TYPES = new Set(['group', 'subForm']);
+
+/** 取子表单子规则（props.rule），非数组返回 undefined */
+function subRulesOf(node: any): any[] | undefined {
+  const rules = node?.props?.rule;
+  return Array.isArray(rules) ? rules : undefined;
+}
 
 export interface FormRuleSchema {
   schemaVersion: number;
@@ -156,6 +205,8 @@ const DESIGNER_INTERNAL_KEYS = new Set([
  * - `$required` → `validate: [{ required: true, message }]`（后端必填校验与运行时渲染都按此判定）；
  * - `effect` 只取 `required`，其余（fetch/linkage 等远程数据源与联动）本期不支持，直接丢弃；
  * - 设计器内部键（`_fc_*`、`__fc__`、`key`、`name`、`component`、`slot`）丢弃；
+ * - 子表单/分组的 `props.rule` 子规则递归归一化（存储与运行时契约均为 props.rule）；
+ * - 函数值（设计器 FnInput 面板产物）无法序列化，直接丢弃；
  * - 危险键（hook / computed / on 开头的事件键 / html / raw / script 等）原样保留，
  *   交由校验器报错，不静默放行。
  */
@@ -184,11 +235,15 @@ function normalizeRuleNode(node: any): any {
     return node;
   }
 
-  // 只保留契约内的键：引擎键（$required/effect）与设计器内部键在这里就地归一化/剔除
+  // 只保留契约内的键：引擎键（$required/effect）与设计器内部键在这里就地归一化/剔除；
+  // 函数值（设计器 FnInput 面板产物）无法序列化，直接丢弃
   const next: any = {};
   let required: any;
   let effect: any;
   for (const [key, value] of Object.entries(node)) {
+    if (typeof value === 'function') {
+      continue;
+    }
     if (key === '$required') {
       required = value;
       continue;
@@ -200,7 +255,12 @@ function normalizeRuleNode(node: any): any {
     if (DESIGNER_INTERNAL_KEYS.has(key) || key.startsWith('_')) {
       continue;
     }
-    next[key] = value;
+    next[key] =
+      key === 'props'
+        ? normalizeProps(value)
+        : key === 'control'
+          ? normalizeControl(value)
+          : value;
   }
 
   const validate = normalizeValidateEntries(next.validate);
@@ -242,8 +302,82 @@ function normalizeRuleNode(node: any): any {
     next.props = props;
   }
 
+  // 附件上传只保留受控属性：action/onSuccess 等脚本与远程地址无论来源一律不入库
+  if (next.type === 'upload') {
+    next.props = normalizeUploadProps(next.props);
+  }
+
   if (Array.isArray(next.children)) {
     next.children = next.children.map(normalizeRuleNode);
+  }
+  return next;
+}
+
+/**
+ * 声明式联动条目归一化：只丢弃函数值（设计器 handle 回调无法序列化），
+ * 未知键原样保留交由校验器报错；只认可 value/rule/method/condition。
+ */
+function normalizeControl(value: any): any {
+  if (!Array.isArray(value)) {
+    return value;
+  }
+  return value.map((entry: any) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return entry;
+    }
+    const next: any = {};
+    for (const [key, item] of Object.entries(entry)) {
+      if (typeof item === 'function') {
+        continue;
+      }
+      next[key] = item;
+    }
+    return next;
+  });
+}
+
+/** 附件上传属性白名单（与运行期 UploadField 及后端校验一致） */
+const UPLOAD_PROP_KEYS = new Set([
+  'accept',
+  'disabled',
+  'maxCount',
+  'multiple',
+  'placeholder',
+]);
+
+function normalizeUploadProps(props: any): Record<string, any> {
+  const source =
+    props && typeof props === 'object' && !Array.isArray(props) ? props : {};
+  const maxCount = Number(source.maxCount);
+  const next: Record<string, any> = {
+    multiple: source.multiple !== false,
+    maxCount: Number.isInteger(maxCount)
+      ? Math.min(Math.max(maxCount, 1), 20)
+      : 5,
+    accept:
+      typeof source.accept === 'string' ? source.accept.slice(0, 200) : '',
+    disabled: source.disabled === true,
+  };
+  if (typeof source.placeholder === 'string' && source.placeholder.trim()) {
+    next.placeholder = source.placeholder.slice(0, 100);
+  }
+  return next;
+}
+
+/** 控件属性归一化：丢弃函数值，子表单 props.rule 递归归一化 */
+function normalizeProps(props: any): any {
+  if (!props || typeof props !== 'object' || Array.isArray(props)) {
+    return props;
+  }
+  const next: any = {};
+  for (const [key, value] of Object.entries(props)) {
+    if (typeof value === 'function') {
+      continue;
+    }
+    next[key] = value;
+  }
+  if (Array.isArray(next.rule)) {
+    next.rule = next.rule.map(normalizeRuleNode);
   }
   return next;
 }
@@ -272,6 +406,12 @@ function toDesignerRuleNode(node: any): any {
   }
   if (Array.isArray(next.children)) {
     next.children = next.children.map(toDesignerRuleNode);
+  }
+  if (Array.isArray(next.props?.rule)) {
+    next.props = {
+      ...next.props,
+      rule: next.props.rule.map(toDesignerRuleNode),
+    };
   }
   return next;
 }
@@ -349,7 +489,7 @@ export function validateFormRule(schema: FormRuleSchema): string[] {
   return errors;
 }
 
-/** 提取字段元数据（递归 children，路径用 parent.child） */
+/** 提取字段元数据（递归 children 与子表单 props.rule，路径用 parent.child） */
 export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
   const result: FormFieldMeta[] = [];
   const walk = (nodes: any[], parent?: string) => {
@@ -360,6 +500,12 @@ export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
       if (!node || typeof node !== 'object') {
         continue;
       }
+      const path =
+        typeof node.field === 'string'
+          ? parent
+            ? `${parent}.${node.field}`
+            : node.field
+          : parent;
       if (typeof node.field === 'string') {
         result.push({
           field: node.field,
@@ -368,11 +514,13 @@ export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
           path: parent ? `${parent}.${node.field}` : node.field,
         });
       }
+      // 布局容器的 children 与子表单的 props.rule 都继承当前累积路径
       if (Array.isArray(node.children)) {
-        walk(
-          node.children,
-          typeof node.field === 'string' ? node.field : parent,
-        );
+        walk(node.children, path);
+      }
+      const subRules = subRulesOf(node);
+      if (subRules) {
+        walk(subRules, path);
       }
     }
   };
@@ -417,12 +565,19 @@ export function applyFieldPermissions(
         ];
       }
     }
+    const childParent =
+      typeof node.field === 'string' ? (path ?? node.field) : parent;
     if (Array.isArray(node.children)) {
-      const childParent =
-        typeof node.field === 'string' ? (path ?? node.field) : parent;
       next.children = node.children.map((child: any) =>
         cloneNode(child, childParent),
       );
+    }
+    const subRules = subRulesOf(node);
+    if (subRules) {
+      next.props = {
+        ...(node.props ?? {}),
+        rule: subRules.map((child: any) => cloneNode(child, childParent)),
+      };
     }
     return next;
   };
@@ -432,7 +587,10 @@ export function applyFieldPermissions(
   };
 }
 
-/** 从提交数据中剥离 hidden 字段（前端第一道，后端仍会再剥离） */
+/**
+ * 从提交数据中剥离 hidden 字段（前端第一道，后端仍会再剥离）。
+ * 键为 parent.child 路径；子表单数组按行剥离，不消耗路径段。
+ */
 export function stripHiddenFields(
   data: Record<string, any>,
   permissions?: null | Record<string, FieldPermission | string>,
@@ -440,13 +598,47 @@ export function stripHiddenFields(
   if (!permissions) {
     return data;
   }
-  const result: Record<string, any> = {};
-  for (const [key, value] of Object.entries(data ?? {})) {
-    if (permissions[key] !== 'hidden') {
-      result[key] = value;
+  const result = cloneJson(data ?? {});
+  for (const [path, mode] of Object.entries(permissions)) {
+    if (mode === 'hidden') {
+      removeByPath(result, path.split('.'), 0);
     }
   }
   return result;
+}
+
+/** 仅深拷贝数组/普通对象，保留标量（含 undefined）原值 */
+function cloneJson(value: any): any {
+  if (Array.isArray(value)) {
+    return value.map(cloneJson);
+  }
+  if (value && typeof value === 'object') {
+    const result: Record<string, any> = {};
+    for (const [key, child] of Object.entries(value)) {
+      result[key] = cloneJson(child);
+    }
+    return result;
+  }
+  return value;
+}
+
+function removeByPath(container: any, segments: string[], index: number): void {
+  if (index >= segments.length || !container || typeof container !== 'object') {
+    return;
+  }
+  if (Array.isArray(container)) {
+    container.forEach((item) => removeByPath(item, segments, index));
+    return;
+  }
+  const key = segments[index];
+  if (key === undefined) {
+    return;
+  }
+  if (index === segments.length - 1) {
+    Reflect.deleteProperty(container, key);
+    return;
+  }
+  removeByPath(container[key], segments, index + 1);
 }
 
 function validateNodes(
@@ -455,6 +647,7 @@ function validateNodes(
   errors: string[],
   _getCount: () => number,
   increment: () => void,
+  allowPrimitives = true,
 ) {
   if (depth > MAX_DEPTH) {
     errors.push(`表单嵌套层级超过 ${MAX_DEPTH} 层限制`);
@@ -467,12 +660,15 @@ function validateNodes(
       errors.push(`表单控件数量超过 ${MAX_NODES} 个限制`);
       return;
     }
-    // 展示型控件（aDivider 等）的 children 允许纯文本
+    // 展示型控件（aDivider 等）的 children 允许纯文本；子表单子规则只能是控件节点
     if (
       typeof node === 'string' ||
       typeof node === 'number' ||
       typeof node === 'boolean'
     ) {
+      if (!allowPrimitives) {
+        errors.push('子表单子规则必须是 JSON 对象');
+      }
       continue;
     }
     if (!node || typeof node !== 'object' || Array.isArray(node)) {
@@ -487,6 +683,38 @@ function validateNodes(
       errors.push(
         `字段 ${node.field ?? node.type} 不允许使用 ${node.type} 类型`,
       );
+    }
+    const label = node.field ?? node.type;
+    const isSubForm = SUBFORM_TYPES.has(node.type);
+    const subRules = subRulesOf(node);
+    if (isSubForm) {
+      if (node.children !== undefined) {
+        errors.push(`字段 ${label} 的子规则必须放在 props.rule`);
+      }
+      if (typeof node.field !== 'string') {
+        errors.push(`字段 ${label} 缺少 field`);
+      }
+      if (node.props?.rule !== undefined && !subRules) {
+        errors.push(`字段 ${label} 的 props.rule 必须是数组`);
+      }
+    } else if (node.props?.rule !== undefined) {
+      errors.push(`字段 ${label} 不允许在 props 中定义 rule`);
+    }
+    if (node.type === 'upload') {
+      if (node.children !== undefined) {
+        errors.push(`字段 ${label} 是附件控件，不能包含子节点`);
+      }
+      if (
+        node.props &&
+        typeof node.props === 'object' &&
+        !Array.isArray(node.props)
+      ) {
+        for (const key of Object.keys(node.props)) {
+          if (!UPLOAD_PROP_KEYS.has(key)) {
+            errors.push(`字段 ${label} 的附件属性 ${key} 不允许`);
+          }
+        }
+      }
     }
     for (const key of Object.keys(node)) {
       if (isForbidden(key)) {
@@ -511,8 +739,58 @@ function validateNodes(
         fields.add(node.field);
       }
     }
+    if (node.control !== undefined) {
+      validateControl(node.control, label, errors);
+    }
     if (Array.isArray(node.children)) {
       validateNodes(node.children, depth + 1, errors, _getCount, increment);
+    }
+    if (isSubForm && subRules) {
+      validateNodes(subRules, depth + 1, errors, _getCount, increment, false);
+    }
+  }
+}
+
+/**
+ * 声明式联动形状校验：条目仅允许共享词表内的 value/rule/method/condition，
+ * 目标字段为非空字段名数组；handle/prepend/child 等运行期回调一律报错。
+ */
+function validateControl(control: any, label: string, errors: string[]) {
+  if (!Array.isArray(control)) {
+    errors.push(`字段 ${label} 的 control 必须是数组`);
+    return;
+  }
+  for (const entry of control) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      errors.push(`字段 ${label} 的 control 条目必须是对象`);
+      continue;
+    }
+    for (const key of Object.keys(entry)) {
+      if (!CONTROL_KEYS.includes(key)) {
+        errors.push(`字段 ${label} 的 control 条目包含未允许的键 ${key}`);
+      }
+    }
+    if (!Array.isArray(entry.rule) || entry.rule.length === 0) {
+      errors.push(`字段 ${label} 的 control 条目 rule 必须是非空字段数组`);
+    } else {
+      for (const target of entry.rule) {
+        if (typeof target !== 'string' || !FIELD_PATTERN.test(target)) {
+          errors.push(`字段 ${label} 的 control 目标字段名非法`);
+        }
+      }
+    }
+    if (entry.method !== undefined && !CONTROL_METHODS.includes(entry.method)) {
+      errors.push(
+        `字段 ${label} 的 control method 不支持：${String(entry.method)}`,
+      );
+    }
+    if (
+      entry.condition !== undefined &&
+      !CONTROL_CONDITIONS.includes(entry.condition)
+    ) {
+      errors.push(
+        `字段 ${label} 的 control condition 不支持：${String(entry.condition)}`,
+      );
     }
   }
 }

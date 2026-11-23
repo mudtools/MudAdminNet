@@ -145,6 +145,60 @@ public sealed class WorkflowFormRuleValidatorTests
     }
 
     [Fact]
+    public void 字段权限_子表单按行剥离与只读覆盖()
+    {
+        var submitted = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["amount"] = 9, ["note"] = "a" },
+                new Dictionary<string, object?> { ["amount"] = 8, ["note"] = "b" }
+            }
+        };
+        var permissions = new Dictionary<string, string>
+        {
+            ["items.amount"] = WorkflowFormFieldPermissionConfig.Readonly,
+            ["items.note"] = WorkflowFormFieldPermissionConfig.Hidden
+        };
+        var previous = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["amount"] = 1 },
+                new Dictionary<string, object?> { ["amount"] = 2 }
+            }
+        };
+
+        var result = WorkflowFormRuleValidator.ApplyFieldPermissions(submitted, permissions, previous);
+
+        var rows = Assert.IsType<List<object?>>(result["items"]);
+        var first = Assert.IsType<Dictionary<string, object?>>(rows[0]);
+        var second = Assert.IsType<Dictionary<string, object?>>(rows[1]);
+        Assert.Equal(1, first["amount"]);
+        Assert.Equal(2, second["amount"]);
+        Assert.False(first.ContainsKey("note"));
+        Assert.False(second.ContainsKey("note"));
+    }
+
+    [Fact]
+    public void 节点必填_子表单路径按行检查()
+    {
+        const string form =
+            "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+            "{\"type\":\"group\",\"field\":\"items\",\"props\":{\"rule\":[" +
+            "{\"type\":\"input\",\"field\":\"note\"}]}}]}";
+
+        Dictionary<string, object?> Rows(params object?[] notes) => new()
+        {
+            ["items"] = notes.Select(note => (object?)new Dictionary<string, object?> { ["note"] = note }).ToList()
+        };
+
+        WorkflowFormRuleValidator.ValidateData(form, Rows("a", "b"), null, ["items.note"]);
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(form,
+            Rows("a", null), null, ["items.note"]));
+    }
+
+    [Fact]
     public void 设计器原生键_class与id_放行()
     {
         // 设计器「样式」面板直接产出 class/id（form-create 会渲染为 DOM class/id）

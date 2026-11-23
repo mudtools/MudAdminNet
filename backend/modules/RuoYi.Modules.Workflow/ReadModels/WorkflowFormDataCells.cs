@@ -26,22 +26,48 @@ internal static class WorkflowFormDataCells
         }
     }
 
-    /// <summary>按字段路径（子表单为 parent.child）取值；缺失返回 null</summary>
+    /// <summary>
+    /// 按字段路径（子表单为 parent.child）取值；缺失返回 null。
+    /// 子表单字段按行收集后用顿号连接（与数组单元格口径一致）。
+    /// </summary>
     public static object? Read(JsonElement? root, string path)
     {
         if (root is null)
         {
             return null;
         }
-        var current = root.Value;
-        foreach (var key in path.Split('.'))
+        var values = new List<JsonElement>();
+        CollectPath(root.Value, path.Split('.'), 0, values);
+        return values.Count switch
         {
-            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(key, out current))
+            0 => null,
+            1 => ToCell(values[0]),
+            _ => string.Join("、", values.Select(ToCell))
+        };
+    }
+
+    private static void CollectPath(JsonElement current, string[] segments, int index, List<JsonElement> values)
+    {
+        if (index >= segments.Length)
+        {
+            values.Add(current);
+            return;
+        }
+        if (current.ValueKind == JsonValueKind.Object)
+        {
+            if (current.TryGetProperty(segments[index], out var child))
             {
-                return null;
+                CollectPath(child, segments, index + 1, values);
+            }
+            return;
+        }
+        if (current.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in current.EnumerateArray())
+            {
+                CollectPath(item, segments, index, values);
             }
         }
-        return ToCell(current);
     }
 
     /// <summary>json 值 → 单元格值：标量保留原生类型，数组用顿号连接，对象取原始 json</summary>
@@ -53,6 +79,9 @@ internal static class WorkflowFormDataCells
         JsonValueKind.True => "是",
         JsonValueKind.False => "否",
         JsonValueKind.Array => string.Join("、", element.EnumerateArray().Select(ToCell)),
+        // 附件引用对象（{ossId,name,url}）按文件名展示，避免报表/导出出现整段 JSON
+        JsonValueKind.Object when element.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+            => name.GetString(),
         JsonValueKind.Null or JsonValueKind.Undefined => null,
         _ => element.GetRawText()
     };

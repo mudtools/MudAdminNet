@@ -976,6 +976,9 @@
     ],
     "WorkflowCallbackController.ProcessEvent": [
       "<anonymous>"
+    ],
+    "WorkflowFormUploadController.Upload": [
+      "<authenticated>"
     ]
   },
   "codes": [
