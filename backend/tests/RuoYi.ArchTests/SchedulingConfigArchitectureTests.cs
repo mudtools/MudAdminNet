@@ -77,17 +77,32 @@ public sealed class SchedulingConfigArchitectureTests
     }
 
     [Fact]
-    public void 平台工程必须显式引用MySqlConnector驱动()
+    public void MySql方言驱动必须在FreeSql与Quartz之间统一()
     {
         // Quartz UseMySqlConnector 通过反射加载 "MySqlConnector.MySqlConnection, MySqlConnector"；
-        // FreeSql.Provider.MySql 传递的是 MySql.Data（另一个程序集），二者不可互相替代。
-        // 漏引用时安装前走 RAMJobStore 一切正常，安装后首次重启切换到 AdoJobStore 即启动失败：
-        // "Provider 'MySqlConnector' needs the MySqlConnector package"。
-        var csproj = File.ReadAllText(
-            Path.Combine(FindRepositoryRoot(), "backend", "src", "RuoYi.Platform", "RuoYi.Platform.csproj"));
+        // FreeSql.Provider.MySql 携带的是 MySql.Data（另一个程序集），二者不可互相替代。
+        // 现状：安装前走 RAMJobStore 一切正常，安装后首次重启切 AdoJobStore 即启动失败
+        // （"Provider 'MySqlConnector' needs the MySqlConnector package"）。
+        // 因此 FreeSql 必须改用 FreeSql.Provider.MySqlConnector，与 Quartz 共用同一驱动；
+        // 两个 MySql provider 同时存在会争用 DataType.MySql 注册，必须替换而不是追加。
+        var root = FindRepositoryRoot();
 
-        Assert.Contains("Include=\"MySqlConnector\"", csproj, StringComparison.Ordinal);
+        Assert.Contains("Include=\"MySqlConnector\"", ReadCsproj(root, "RuoYi.Platform"), StringComparison.Ordinal);
+
+        foreach (var project in new[] { "RuoYi.Persistence.FreeSql", "RuoYi.Infrastructure" })
+        {
+            var csproj = ReadCsproj(root, project);
+            Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", csproj, StringComparison.Ordinal);
+            Assert.DoesNotContain("Include=\"FreeSql.Provider.MySql\"", csproj, StringComparison.Ordinal);
+        }
+
+        var packages = File.ReadAllText(Path.Combine(root, "backend", "Directory.Packages.props"));
+        Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", packages, StringComparison.Ordinal);
+        Assert.DoesNotContain("Include=\"FreeSql.Provider.MySql\"", packages, StringComparison.Ordinal);
     }
+
+    private static string ReadCsproj(string root, string project)
+        => File.ReadAllText(Path.Combine(root, "backend", "src", project, $"{project}.csproj"));
 
     /// <summary>Quartz 在构造时校验表达式；非法直接抛 FormatException</summary>
     private static bool IsValidCron(string expression)

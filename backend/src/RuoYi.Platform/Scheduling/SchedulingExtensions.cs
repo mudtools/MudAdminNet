@@ -100,8 +100,9 @@ public static class SchedulingExtensions
                 //   mysql（默认，MySqlConnector）/ sqlserver（Microsoft.Data.SqlClient）/ postgres（Npgsql）/ oracle
                 //   sqlite（Microsoft.Data.Sqlite，本地开发/测试免装数据库；生产集群不推荐——SQLite 全局写锁 + 强制 serializable）
                 // 注：sqlserver/postgres/oracle 驱动由 FreeSql.Provider.* 传递引入；
-                //     mysql 例外——FreeSql.Provider.MySql 携带的是 MySql.Data，Quartz 需要 MySqlConnector，
-                //     因此 RuoYi.Platform.csproj 显式引用 MySqlConnector；sqlite 驱动同为显式包引用。
+                //     mysql 由 FreeSql.Provider.MySqlConnector 与 Quartz 共用同一 MySqlConnector 驱动
+                //     （不要再引入 FreeSql.Provider.MySql：它携带 MySql.Data，会与 Quartz 形成两套驱动）；
+                //     sqlite 驱动为显式包引用。
                 q.UsePersistentStore(store =>
                 {
                     switch (adoProvider.ToLowerInvariant())
