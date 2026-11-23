@@ -2877,17 +2877,6 @@
         "200"
       ]
     },
-    "POST /workflow/callback/processEvent": {
-      "parameters": [],
-      "requestBodies": [
-        "application/*+json",
-        "application/json",
-        "text/json"
-      ],
-      "responses": [
-        "200"
-      ]
-    },
     "POST /workflow/category": {
       "parameters": [],
       "requestBodies": [
@@ -4767,15 +4756,6 @@
     "PageResultOfTestLeaveVo": {
       "total": "any",
       "rows": "array<$ref:TestLeaveVo>?"
-    },
-    "ProcessCallbackBo": {
-      "instanceId": "any",
-      "businessId": "string?",
-      "flowCode": "string?",
-      "nodeCode": "string?",
-      "flowStatus": "string?",
-      "message": "string?",
-      "eventKey": "string?"
     },
     "PromptContentVo": {
       "info": "array<$ref:PromptInfoItemVo>"

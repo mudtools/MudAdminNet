@@ -5,7 +5,6 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Directory;
-using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Push;
 using RuoYi.Modules.Workflow.Application.Completion;
 using RuoYi.Modules.Workflow.Application.Listeners;
@@ -31,7 +30,6 @@ public sealed partial class WarmFlowEngine(
     IEnumerable<IFlowProcessListener> processListeners,
     WorkflowListenerDispatcher listeners,
     IMessageService messages,
-    IProcessEventPublisher processEventPublisher,
     WorkflowCompletionChain completionChain,
     WorkflowAutomationExecutor automation,
     ISystemDirectory directory,
@@ -178,10 +176,7 @@ public sealed partial class WarmFlowEngine(
     }
 
     /// <summary>
-    /// 广播流程状态变化（对应源 ProcessEvent 发布）：
-    /// ① 进程内业务回写（IFlowProcessListener，如请假单状态）；
-    /// ② 跨栈回调（IProcessEventPublisher，过渡期通知仍在 Java 侧的业务/流程；默认关闭）。
-    /// 跨栈投递失败只记日志，不影响本地事务（最终一致）。
+    /// 广播流程状态变化（对应源 ProcessEvent 发布）：进程内业务回写（IFlowProcessListener，如请假单状态）。
     /// </summary>
     private async Task NotifyListenersAsync(FlowInstance instance, CancellationToken ct)
     {
@@ -189,16 +184,6 @@ public sealed partial class WarmFlowEngine(
         {
             await listener.OnStatusChangedAsync(instance.BusinessId, instance.FlowStatus, ct);
         }
-
-        var definition = await definitions.GetAsync(instance.DefinitionId, ct);
-        await processEventPublisher.PublishAsync(new ProcessEventSnapshot(
-            instance.Id,
-            definition?.FlowCode ?? string.Empty,
-            instance.NodeCode,
-            instance.FlowStatus,
-            null,
-            instance.CreateBy,
-            timeProvider.GetUtcNow().UtcDateTime), ct);
     }
 
     /// <summary>办理任务（源 TaskService.skip）：关闭当前待办 → 写历史 → 生成下一节点待办/结束流程</summary>

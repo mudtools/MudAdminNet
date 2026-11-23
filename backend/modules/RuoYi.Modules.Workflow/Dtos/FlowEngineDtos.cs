@@ -150,34 +150,6 @@ public class FlowBackProcessBo
 }
 
 /// <summary>
-/// 跨栈流程事件回调入参（POST /workflow/callback/processEvent，Java 侧车 → .NET）：
-/// 字段与源 ProcessEvent 对齐；eventKey 由调用方提供时按其去重，缺省时按实例+状态+节点推导。
-/// </summary>
-public class ProcessCallbackBo
-{
-    /// <summary>流程实例 id（Java 侧实例，本端只做业务回写，不校验收敛）</summary>
-    public long? InstanceId { get; set; }
-
-    /// <summary>业务 id（回写目标）</summary>
-    public string? BusinessId { get; set; }
-
-    /// <summary>流程定义编码</summary>
-    public string? FlowCode { get; set; }
-
-    /// <summary>节点编码</summary>
-    public string? NodeCode { get; set; }
-
-    /// <summary>流程状态（waiting/back/finish/cancel/termination/invalid…）</summary>
-    public string? FlowStatus { get; set; }
-
-    /// <summary>附加说明</summary>
-    public string? Message { get; set; }
-
-    /// <summary>幂等事件键（同一事件重复投递只处理一次）</summary>
-    public string? EventKey { get; set; }
-}
-
-/// <summary>
 /// 拿回入参（本端新增端点 POST /workflow/task/takeBack）：
 /// hisTaskId 取"已办"列表的历史任务 id（待办已关闭，只能凭历史记录定位）。
 /// </summary>

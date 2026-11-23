@@ -89,7 +89,7 @@ RuoYi.Net.slnx
 | `Storage/`                      | OSS 抽象实现（本地磁盘 / S3）                             |
 | `Notifications/`                | 领域事件消费者（含站内消息、短信）                        |
 | `Ai/`                            | AI 模型配置、用量统计、Agent 装配                          |
-| `Integration/`                  | MQTT、IP 归属地、工作流跨栈回调                           |
+| `Integration/`                  | MQTT、IP 归属地                                           |
 | `Social/`                       | OAuth2 / 社交登录                                          |
 | `Caching` `Configuration` `Health` `Observability` `Security` | 缓存、配置自检、健康检查、可观测、密码与数据权限 |
 

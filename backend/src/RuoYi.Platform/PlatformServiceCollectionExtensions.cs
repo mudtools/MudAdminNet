@@ -1,7 +1,6 @@
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Application.System.Ports;
 using RuoYi.Api.Contracts.Directory;
-using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Messaging;
 using RuoYi.Api.Contracts.Mqtt;
 using RuoYi.Api.Contracts.Notifications;
@@ -10,7 +9,6 @@ using RuoYi.Api.Contracts.Translation;
 using RuoYi.Platform.Health;
 using RuoYi.Platform.Integration.IpLocation;
 using RuoYi.Platform.Integration.Mqtt;
-using RuoYi.Platform.Integration.Workflow;
 using RuoYi.Platform.Messaging;
 using RuoYi.Platform.Notifications;
 using RuoYi.Platform.Notifications.Sms;
@@ -36,15 +34,6 @@ public static class PlatformServiceCollectionExtensions
         services.Configure<IpLocationOptions>(configuration.GetSection("Ip2Region"));
         services.AddSingleton<IIpRegionSearcher, Ip2RegionFileSearcher>();
         services.AddSingleton<IIpLocationService, IpLocationService>();
-
-        // 工作流跨栈回调：出站默认关闭；命名客户端挂标准弹性管道（重试/超时），幂等由稳定事件键保证
-        services.Configure<WorkflowCallbackOptions>(configuration.GetSection(WorkflowCallbackOptions.SectionName));
-        services.AddHttpClient(WorkflowSidecarPublisher.HttpClientName, (sp, client) =>
-            client.Timeout = TimeSpan.FromSeconds(Math.Max(1,
-                sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<WorkflowCallbackOptions>>()
-                    .CurrentValue.TimeoutSeconds)))
-            .AddStandardResilienceHandler();
-        services.AddSingleton<IProcessEventPublisher, WorkflowSidecarPublisher>();
 
         // MQTT 客户端（源 mica-mqtt）：默认关闭；发布端口供模块使用，宿主托管连接与订阅
         services.Configure<MqttOptions>(configuration.GetSection("Mqtt"));

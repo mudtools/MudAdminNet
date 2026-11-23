@@ -974,9 +974,6 @@
     "WarmFlowUiConfigController.Config": [
       "<authenticated>"
     ],
-    "WorkflowCallbackController.ProcessEvent": [
-      "<anonymous>"
-    ],
     "WorkflowFormUploadController.Upload": [
       "<authenticated>"
     ]
