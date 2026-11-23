@@ -4,6 +4,7 @@
 - 动态列来自 /workflow/form/{id}/fields，按 formId 缓存，切换表单重建列
 -->
 <script setup lang="ts">
+import type { User } from '@/api/system/user/model';
 import type {
   FlowFormDataQueryBo,
   FlowFormDataVo,
@@ -26,9 +27,10 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { DictEnum } from '@/constants';
-import { dateCell } from '@/utils';
+import { dateCell, toDayRangeParam } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBlobExport } from '@/utils/file/export';
+import { CopyComponent } from '@/views/workflow/components';
 import { Space } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -69,9 +71,29 @@ const searchFields = computed<SearchField[]>(() => [
     options: statusOptions,
     type: 'select',
   },
+  { label: '提交人', name: 'createByIds', type: 'slot' },
+  { label: '提交时间', name: 'createTimeRange', type: 'dateRange' },
 ]);
 
 /* ---------------- 表格 ---------------- */
+/** 提交人选择（CopyComponent 需要 User[] 回显，查询只取 userId） */
+const submitterUsers = ref<User[]>([]);
+
+/** 列表与导出共用查询参数：时间区间取当日范围，提交人取选中 userId */
+function buildQuery(values: Record<string, any>): FlowFormDataQueryBo {
+  const { beginTime, endTime } = toDayRangeParam(values.createTimeRange);
+  const createByIds = submitterUsers.value.map((user) => user.userId);
+  return {
+    beginTime,
+    businessId: values.businessId || undefined,
+    businessTitle: values.businessTitle || undefined,
+    createByIds: createByIds.length > 0 ? createByIds : undefined,
+    endTime,
+    keyword: values.keyword || undefined,
+    status: values.status || undefined,
+  };
+}
+
 /** 子表单数组按行收集路径值（与后端导出同口径），多值用顿号连接 */
 function readPath(source: unknown, path: string): unknown {
   const values: unknown[] = [];
@@ -178,11 +200,9 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormDataVo>({
           pageNum: number;
           pageSize: number;
         } = {
-          businessId: values.businessId || undefined,
-          businessTitle: values.businessTitle || undefined,
+          ...buildQuery(values),
           pageNum: page.currentPage,
           pageSize: page.pageSize,
-          status: values.status || undefined,
         };
         return await flowFormDataList(formId, params);
       },
@@ -190,6 +210,11 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormDataVo>({
   },
   rowConfig: {
     keyField: 'id',
+  },
+  toolbarConfig: {
+    slots: {
+      buttons: 'toolbar-left',
+    },
   },
 });
 
@@ -207,10 +232,16 @@ async function handleExport() {
     return;
   }
   exportBlob({
-    data: { ...values, formId },
+    data: { ...buildQuery(values), formId },
     fileName: buildExportFileName('单据数据'),
   });
 }
+
+const emptyText = computed(() =>
+  publishedForms.value.length === 0
+    ? '暂无已发布表单，请先在「表单库」发布表单后查看单据'
+    : '暂无单据数据',
+);
 
 /* 字段元数据按表单缓存；切换表单时重建动态列（令牌防并发覆盖） */
 const fieldCache = new Map<number, FlowFormFieldVo[]>();
@@ -239,6 +270,7 @@ function handleSubmit(values: Record<string, any>) {
 }
 
 function handleReset() {
+  submitterUsers.value = [];
   reload();
 }
 
@@ -266,23 +298,32 @@ onMounted(async () => {
         :fields="searchFields"
         @reset="handleReset"
         @submit="handleSubmit"
-      />
+      >
+        <template #toolbar>
+          <Space>
+            <a-button
+              v-access:code="['workflow:form:data:export']"
+              :loading="exportLoading"
+              @click="handleExport"
+            >
+              导出
+            </a-button>
+            <a-button @click="query">刷新</a-button>
+          </Space>
+        </template>
+        <template #field-createByIds>
+          <CopyComponent v-model:user-list="submitterUsers" />
+        </template>
+      </SearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
           <template #toolbar-left>
             <div class="text-[16px] font-medium">单据列表</div>
           </template>
-          <template #toolbar-right>
-            <Space>
-              <a-button
-                v-access:code="['workflow:form:data:export']"
-                :loading="exportLoading"
-                @click="handleExport"
-              >
-                导出
-              </a-button>
-              <a-button @click="query">刷新</a-button>
-            </Space>
+          <template #emptyText>
+            <div class="py-8 text-center text-sm text-gray-400">
+              {{ emptyText }}
+            </div>
           </template>
           <template #status="{ row }">
             <DictTag :dicts="statusOptions" :value="row.status" />

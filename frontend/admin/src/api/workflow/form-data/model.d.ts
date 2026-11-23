@@ -27,9 +27,13 @@ export interface FlowFormDataVo {
 
 /** 单据分页查询条件 */
 export interface FlowFormDataQueryBo {
+  /** 关键词：业务单号/单据标题模糊匹配 */
+  keyword?: string;
   businessId?: string;
   businessTitle?: string;
   status?: string;
+  /** 提交人 id 集合 */
+  createByIds?: string[];
   beginTime?: string;
   endTime?: string;
 }

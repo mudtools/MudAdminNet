@@ -10,7 +10,7 @@
 
 | 能力 | 实现 | 落点 |
 |---|---|---|
-| Attribute 映射层 | `[ExcelColumn]`/字典/日期/枚举/必填等特性 → 列模型 | `Infrastructure/Excel/ExcelExporter.cs`、`Contracts/Excel` |
+| Attribute 映射层 | `[ExcelColumn]`/字典/日期/枚举/必填等特性 → 列模型 | `RuoYi.Documents/Excel/ExcelExporter.cs`、`Api.Contracts/Documents/Excel` |
 | 导出 | NPOI `XSSFWorkbook`，表头样式 + 类型格式化 | 同上 |
 | 导入 | NPOI 行遍历 + 表头定位 + 单元格类型归一 | 同上 |
 | 流式（HTTP） | 导出结果以 `byte[]`/`FileContentResult` 返回 | `Api` 控制器 |

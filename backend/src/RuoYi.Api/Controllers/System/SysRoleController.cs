@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
@@ -28,7 +29,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("角色管理")]
 [Route("system/role")]
 [Authorize]
-public sealed class SysRoleController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
+public sealed class SysRoleController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询角色列表（GET /system/role/list）</summary>
     [HttpGet("list")]

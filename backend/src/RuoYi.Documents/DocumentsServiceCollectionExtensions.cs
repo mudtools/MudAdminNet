@@ -1,5 +1,7 @@
 using RuoYi.Api.Contracts.Documents;
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents.Excel;
+using RuoYi.Api.Contracts.Documents.Pdf;
+using RuoYi.Documents.Common;
 using RuoYi.Documents.Excel;
 using RuoYi.Documents.Pdf;
 using RuoYi.SharedKernel.Options;
@@ -24,7 +26,7 @@ public static class DocumentsServiceCollectionExtensions
         services.AddSingleton<IExcelImporter, ExcelImporter>();
         services.AddScoped<IPdfExporter, PdfExporter>();
         // 导出文件名（展示时区时间戳）：模块控制器与宿主控制器共用
-        services.AddScoped<IExcelExportNaming, ExcelExportNaming>();
+        services.AddScoped<IExportNaming, ExportNaming>();
 
         return services;
     }

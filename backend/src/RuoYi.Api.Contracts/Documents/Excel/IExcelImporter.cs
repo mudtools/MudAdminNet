@@ -1,6 +1,6 @@
 using RuoYi.SharedKernel.Excel;
 
-namespace RuoYi.Api.Contracts.Excel;
+namespace RuoYi.Api.Contracts.Documents.Excel;
 
 /// <summary>
 /// Excel 导入端口（对应源 ExcelBuilder.read(stream, clazz).doRead()）。

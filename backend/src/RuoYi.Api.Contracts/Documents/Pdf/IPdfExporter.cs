@@ -1,4 +1,4 @@
-namespace RuoYi.Api.Contracts.Documents;
+namespace RuoYi.Api.Contracts.Documents.Pdf;
 
 /// <summary>
 /// PDF 导出端口：与 <c>IExcelExporter</c> 保持相同的调用形态，

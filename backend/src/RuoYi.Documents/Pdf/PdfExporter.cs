@@ -7,7 +7,7 @@ using MigraDoc.DocumentObjectModel.Tables;
 using MigraDoc.Rendering;
 
 using RuoYi.Api.Contracts.Dictionaries;
-using RuoYi.Api.Contracts.Documents;
+using RuoYi.Api.Contracts.Documents.Pdf;
 using RuoYi.Documents.Common;
 using RuoYi.Documents.Excel;
 using RuoYi.SharedKernel.Exceptions;

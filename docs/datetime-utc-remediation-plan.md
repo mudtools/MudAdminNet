@@ -176,7 +176,7 @@ fsql.Aop.AuditDataReader += (_, e) =>
 - `DateTimeOffset` → 保留偏移输出 `zzz`（修复安装向导）。
 - `RuoYiJsonOptions.Create` 去掉 `dateTimeFormat` 参数（不再需要格式可配）。
 - Excel：`ExcelExporter` 写 `DateTime` 前按 `Display:TimeZone` 转换（`Kind=Unspecified` 与 `[CalendarDate]` 原样输出）；`ExcelColumn.DateFormat` **决定单元格样式**（受支持子集内写原生日期单元格 + 该格式，子集外退化为文本输出），默认 `yyyy-MM-dd HH:mm:ss`，详见 `docs/excel-import-export-remediation-plan.md` WP-4。
-- **导出文件名使用展示时区时间戳**：用户下载后要能和页面上的时间对上，故经 `IExcelExportNaming` 注入 `TimeProvider` + `Display:TimeZone`（方案 I7）；**OSS 对象路径仍用 UTC**——那是存储侧标识，不依赖服务器时区，也不承诺用户可读的本地时间。
+- **导出文件名使用展示时区时间戳**：用户下载后要能和页面上的时间对上，故经 `IExportNaming` 注入 `TimeProvider` + `Display:TimeZone`（方案 I7）；**OSS 对象路径仍用 UTC**——那是存储侧标识，不依赖服务器时区，也不承诺用户可读的本地时间。
 - `InstallDtos.ServerTime` 保持 `DateTimeOffset`，格式化后自然带偏移。
 
 ### 3.5 日期（calendar）与时刻（instant）的区分【v2 新增】
@@ -253,7 +253,7 @@ export function dateColumn(field: string, title: string, width = 180) { ... } //
 | D-08 | `SysOssController` + `oss-search.vue` | 参数名统一 `beginTime/endTime` |
 | D-09 | `OperLogMiddleware`、5 个登录策略、`RegisterCommands` | `DateTime.Now` → `TimeProvider` |
 | D-10 | 登录策略 | 成功登录回写 `sys_user.login_ip/login_date`（UTC） |
-| D-11 | `SysOssCommands`、`GenCodeRenderer`、`ExcelFileNames`、`InstallController`/`InstallService`/`InstallStateStore` | 时间来源改 UTC；OSS 对象路径用 UTC，Excel 单元格与**导出文件名**按 `Display:TimeZone`（`ExcelFileNames` 已改为纯函数，时钟由 `IExcelExportNaming` 注入） |
+| D-11 | `SysOssCommands`、`GenCodeRenderer`、`ExcelFileNames`、`InstallController`/`InstallService`/`InstallStateStore` | 时间来源改 UTC；OSS 对象路径用 UTC，Excel 单元格与**导出文件名**按 `Display:TimeZone`（`ExcelFileNames` 已改为纯函数，时钟由 `IExportNaming` 注入） |
 | D-12 | 工作流模块 14+ 处 | 仓储/引擎/命令/服务注入 `TimeProvider`，`DateTime.Now` 全部替换；`FlowForm` 领域方法不再赋 `UpdateTime` |
 | D-13 | `FlowEventWait.Timezone` | 保存校验 + `POINT_IN_TIME` 换算 |
 | D-14 | `JobSchedulerBootstrap` + `SchedulingOptions` | cron 时区化（低优先） |

@@ -49,6 +49,9 @@ public class FlowFormDataVo
 /// <summary>单据分页查询条件</summary>
 public class FlowFormDataQueryBo
 {
+    /// <summary>关键词（业务单号/单据标题模糊匹配）</summary>
+    public string? Keyword { get; set; }
+
     /// <summary>业务单号（模糊）</summary>
     public string? BusinessId { get; set; }
 
@@ -57,6 +60,9 @@ public class FlowFormDataQueryBo
 
     /// <summary>流程状态（按实例状态精确匹配）</summary>
     public string? Status { get; set; }
+
+    /// <summary>提交人id集合</summary>
+    public long[]? CreateByIds { get; set; }
 
     /// <summary>创建时间起（含）</summary>
     public DateTime? BeginTime { get; set; }

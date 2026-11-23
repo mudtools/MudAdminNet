@@ -284,7 +284,7 @@
 | POST | `/workflow/form/{id}/data/export` | `workflow:form:data:export` | R2 | Excel 导出（动态列） |
 | GET | `/workflow/form/data/statistics` | `workflow:form:data:list` | R2 | 概览卡片（数量/状态分布，按实例状态分组） |
 
-约定：静态段（`list/published/startable/data/category`）必须声明在 `{id:long}` 之前；全部走 `R<T>` 包装；导出复用 `IExcelExporter` + `IExcelExportNaming`；分页排序走 `OrderByMapper`。
+约定：静态段（`list/published/startable/data/category`）必须声明在 `{id:long}` 之前；全部走 `R<T>` 包装；导出复用 `IExcelExporter` + `IExportNaming`；分页排序走 `OrderByMapper`。
 
 ### 4.5 校验器职责边界（不扩张成“业务规则引擎”）
 

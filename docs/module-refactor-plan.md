@@ -36,7 +36,7 @@
 | RuoYi.Domain | src/ | 系统域聚合（System/Tool/Shared） | Common 原语迁出；Demo 迁出；只剩系统标准模块 |
 | RuoYi.Application | src/ | 系统模块用例 + 管道 Behaviors | Common/Ports 与 ITransactionalCommand 迁出；Demo 迁出 |
 | RuoYi.Infrastructure | src/ | 组合根（Install/Observability/Configuration/Context/Push）；实现已分散至 6 个适配器 | Demo 适配器与演示 Job 迁出；映射注册改贡献点扫描；边界见 `infrastructure-decomposition-plan.md` |
-| RuoYi.Api | src/ | 薄宿主：标准模块控制器 + 认证/过滤/中间件/JSON 管线 + 组合根 | Demo 控制器迁出；WeatherForecast.cs 删除；Excel 下载出口统一走 `Api.Contracts/Excel/ExcelFile` + `IExcelExportNaming`（`Api/Excel/ExcelFileResults.cs` 已删除） |
+| RuoYi.Api | src/ | 薄宿主：标准模块控制器 + 认证/过滤/中间件/JSON 管线 + 组合根 | Demo 控制器迁出；WeatherForecast.cs 删除；Excel 下载出口统一走 `Api.Contracts/Documents/Excel/ExcelFile` + `IExportNaming`（`Api/Excel/ExcelFileResults.cs` 已删除） |
 | RuoYi.Modules.Demo | modules/（新建） | 纵向切片演示模块（全部 Demo + 9 个演示执行器 + 账单 DAG 示例） | 未来 `RuoYi.Modules.Project`/`RuoYi.Modules.Expense` 照此范式 |
 
 ### 2.2 目标依赖图
@@ -92,7 +92,7 @@
 | 端口 | 现位置 | 去向 | 理由 |
 | --- | --- | --- | --- |
 | IUnitOfWork | Application/Common/Ports | Contracts/Persistence/ | 模块仓储保存后同样调用 `AggregateEvents.MarkSaved`（不注入 IUnitOfWork） |
-| IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/ | 模块导出导入同权使用；PDF 端口在 Contracts/Documents/ |
+| IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Documents/Excel/ | 模块导出导入同权使用；PDF 端口在 Contracts/Documents/Pdf/ |
 | IEmailSender / ISmsSender / IRateLimiter | Application/Common/Ports | Contracts/Notifications/ | 同上 |
 | ITransactionalCommand | Application/Behaviors | Contracts/Commands/ | 模块写命令必须标记，纯 marker |
 | EncryptorManager / IEncryptor | Infrastructure/Serialization | Platform/Serialization/Encryption | 仅 EncryptFieldAop 内部消费 |
@@ -132,8 +132,8 @@
     自动覆盖模块控制器，无需随模块分发。
 -   **Excel 下载出口已统一，`ExcelFileResults` 不再存在**（`docs/excel-import-export-remediation-plan.md` WP-8 落地）：  
     纯件（`XlsxContentType`、纯函数 `Timestamped`）在 `SharedKernel/Excel/ExcelFileNames.cs`；  
-    跨宿主/模块的载荷 `ExcelFile(Content, FileNameWithoutExtension)` 在 `Api.Contracts/Excel`；  
-    展示时区时间戳由 `Api.Contracts/Excel/IExcelExportNaming`（实现于 `RuoYi.Documents/Excel`，拆分前为 Infrastructure，注入 `TimeProvider`）提供。  
+    跨宿主/模块的载荷 `ExcelFile(Content, FileNameWithoutExtension)` 在 `Api.Contracts/Documents/Excel`；  
+    展示时区时间戳由 `Api.Contracts/Documents/IExportNaming`（实现于 `RuoYi.Documents/Common/ExportNaming.cs`，Excel/PDF 共用，注入 `TimeProvider`）提供。  
     12 个导出动作统一写 `return File(file.Content, ExcelFile.ContentType, file.FileName)`——  
     模块控制器与宿主控制器同形，无需各自手写 `FileContentResult`，也不再需要宿主私有件。
 -   **SharedKernel 零 [ASP.NET](http://ASP.NET) 依赖由门禁守住**（§7.2），防止 MVC 件渗入共享内核。
@@ -218,14 +218,15 @@
 | Api/Excel/ExcelFileResults.cs 中的 XlsxContentType / TimestampedName | SharedKernel/Excel/ExcelFileNames.cs（新建纯件） | RuoYi.SharedKernel.Excel |
 
 `Api/Excel/ExcelFileResults.cs` 已**整体删除**（后续 Excel 整改：它剩下的只是纯转发）：
-xlsx 载荷 `ExcelFile(Content, FileNameWithoutExtension)` 落在 `Api.Contracts/Excel/ExcelFile.cs`，
-文件名时间戳端口 `IExcelExportNaming` 落在 `Api.Contracts/Excel/`、实现于 `RuoYi.Documents/Excel/ExcelExportNaming.cs`；
+xlsx 载荷 `ExcelFile(Content, FileNameWithoutExtension)` 落在 `Api.Contracts/Documents/Excel/ExcelFile.cs`，
+文件名时间戳端口 `IExportNaming` 落在 `Api.Contracts/Documents/`、实现于 `RuoYi.Documents/Common/ExportNaming.cs`；
 12 个导出动作统一写 `File(file.Content, ExcelFile.ContentType, file.FileName)`，签名仍为 `Task<FileContentResult>`
 （单分支返回，配合 R 包装门禁的 FileResult 豁免，见 §7.1）。
 
 > **契约命名评审结论（2026-11-23，PDF 落地后修订）**：程序集按能力命名为 `RuoYi.Documents`；
-> Excel 契约保留 `Api.Contracts/Excel`、`ExcelFile`、`IExcelExporter`/`IExcelImporter`/`IExcelExportNaming`；
-> PDF 在 `Api.Contracts/Documents/` 新增 `IPdfExporter`/`PdfFile`，不提前泛化为 `DocumentFile`
+> 文档契约根目录为 `Api.Contracts/Documents`，共用 `IExportNaming` 在根部；
+> Excel 专属 `ExcelFile`/`IExcelExporter`/`IExcelImporter` 在 `Documents/Excel/`；
+> PDF 专属 `IPdfExporter`/`PdfFile` 在 `Documents/Pdf/`，不提前泛化为 `DocumentFile`
 > （MIME/扩展名仍是格式常量，泛化后仍需分支且失去类型约束）。Word 落地时按同一规则新增端口与载荷。
 
 ### 4.4 迁移——Demo 全量（六程序集 → RuoYi.Modules.Demo，新建）
@@ -461,3 +462,4 @@ S1–S4 为纯核心改动，S5 起模块范式生效；全程单分支顺序提
 | v1.3 | 2026-11-23 | 四维评审落稿：记录 S1–S7 已完成状态；`JobExecutorAttribute` 归 `SharedKernel/Attributes`（撤销 v1.2 契约迁移表述）；撤回 `DocumentFile` 提前泛化，契约层保留 `Excel` 命名，待第二种格式落地再改名；新增 §11 评审结论。 |
 | v1.4 | 2026-11-23 | 基础设施拆分落地：模块引用面由整包 `RuoYi.Infrastructure` 切至 `RuoYi.Infrastructure.Abstractions`，白名单门禁 `InfrastructureBoundaryTests` 生效；同步执行状态与 §11 评审结论。 |
 | v1.5 | 2026-11-23 | PDF 导出落地：`RuoYi.Documents/Pdf`（PDFsharp-MigraDoc 6.2.4 + 内置 Noto Sans SC）、`Api.Contracts/Documents/IPdfExporter` + `PdfFile`、`PdfOptions` 与 `POST /system/user/exportPdf`；Excel 契约保持原名，不引入 `DocumentFile`。 |
+| v1.6 | 2026-11-23 | 文档契约目录收敛：`Api.Contracts/Excel` 迁入 `Api.Contracts/Documents/Excel`，PDF 契约迁入 `Documents/Pdf`，共用文件名端口 `IExcelExportNaming` 重命名为 `IExportNaming` 并落在 `Documents/` 根部；实现随迁移至 `RuoYi.Documents/Common/ExportNaming.cs`。 |

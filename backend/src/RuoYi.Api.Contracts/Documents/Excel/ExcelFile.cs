@@ -1,6 +1,6 @@
 using RuoYi.SharedKernel.Excel;
 
-namespace RuoYi.Api.Contracts.Excel;
+namespace RuoYi.Api.Contracts.Documents.Excel;
 
 /// <summary>
 /// 导出文件载荷（对应源 ExcelBuilder.toResponse 的 MIME + 文件名约定）：

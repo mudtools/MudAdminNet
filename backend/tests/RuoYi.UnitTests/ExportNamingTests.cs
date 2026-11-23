@@ -1,14 +1,14 @@
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
-using RuoYi.Documents.Excel;
+using RuoYi.Documents.Common;
 using RuoYi.SharedKernel.Excel;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.UnitTests;
 
 /// <summary>导出文件名：展示时区时间戳与非法时区回退。</summary>
-public class ExcelExportNamingTests
+public class ExportNamingTests
 {
     private static readonly DateTimeOffset UtcNow = new(2026, 11, 21, 16, 30, 45, TimeSpan.Zero);
 
@@ -17,7 +17,7 @@ public class ExcelExportNamingTests
     [InlineData("Asia/Shanghai", "20261122003045")]
     public void 时间戳应取展示时区(string timeZone, string expected)
     {
-        var naming = new ExcelExportNaming(new FakeTimeProvider(UtcNow),
+        var naming = new ExportNaming(new FakeTimeProvider(UtcNow),
             Options.Create(new DisplayOptions { TimeZone = timeZone }));
 
         Assert.Equal("操作日志_" + expected, naming.Timestamped("操作日志"));
@@ -26,7 +26,7 @@ public class ExcelExportNamingTests
     [Fact]
     public void 非法时区应回退UTC()
     {
-        var naming = new ExcelExportNaming(new FakeTimeProvider(UtcNow),
+        var naming = new ExportNaming(new FakeTimeProvider(UtcNow),
             Options.Create(new DisplayOptions { TimeZone = "Not/AZone" }));
 
         Assert.Equal("请假_20261121163045", naming.Timestamped("请假"));

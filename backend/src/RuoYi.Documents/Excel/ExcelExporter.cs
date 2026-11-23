@@ -7,7 +7,7 @@ using NPOI.SS.Util;
 using NPOI.XSSF.UserModel;
 
 using RuoYi.Api.Contracts.Dictionaries;
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Documents.Common;
 using RuoYi.SharedKernel.Excel;
 using RuoYi.SharedKernel.Exceptions;

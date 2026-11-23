@@ -1,4 +1,4 @@
-namespace RuoYi.Api.Contracts.Documents;
+namespace RuoYi.Api.Contracts.Documents.Pdf;
 
 /// <summary>
 /// PDF 导出文件载荷：与 <c>ExcelFile</c> 对称，只承载控制器安全使用的纯数据。

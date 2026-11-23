@@ -5,7 +5,7 @@ using NSubstitute;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Dtos.System;
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.System;

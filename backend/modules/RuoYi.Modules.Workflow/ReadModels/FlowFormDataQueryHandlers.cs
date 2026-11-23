@@ -25,11 +25,19 @@ internal static class FlowFormDataFilters
         FlowFormDataQueryBo filter)
     {
         select = select
+            .WhereIf(!string.IsNullOrWhiteSpace(filter.Keyword),
+                a => a.BusinessId.Contains(filter.Keyword!)
+                     || (a.BusinessTitle != null && a.BusinessTitle.Contains(filter.Keyword!)))
             .WhereIf(!string.IsNullOrWhiteSpace(filter.BusinessId), a => a.BusinessId.Contains(filter.BusinessId!))
             .WhereIf(!string.IsNullOrWhiteSpace(filter.BusinessTitle),
                 a => a.BusinessTitle != null && a.BusinessTitle.Contains(filter.BusinessTitle!))
             .WhereIf(filter.BeginTime is not null, a => a.CreateTime >= filter.BeginTime)
             .WhereIf(filter.EndTime is not null, a => a.CreateTime <= filter.EndTime);
+
+        if (filter.CreateByIds is { Length: > 0 } creatorIds)
+        {
+            select = select.Where(a => a.CreateBy != null && creatorIds.Contains(a.CreateBy.Value));
+        }
 
         if (!string.IsNullOrWhiteSpace(filter.Status))
         {

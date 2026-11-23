@@ -1,8 +1,8 @@
-namespace RuoYi.Api.Contracts.Excel;
+namespace RuoYi.Api.Contracts.Documents.Excel;
 
 /// <summary>
 /// Excel 导出端口（对应源 ExcelBuilder.of(list, clazz).sheetName(...).toResponse(...)）。
-/// 只暴露字节流，不泄漏 NPOI 类型；实现见 Infrastructure.Excel.ExcelExporter。
+/// 只暴露字节流，不泄漏 NPOI 类型；实现见 <c>RuoYi.Documents.Excel.ExcelExporter</c>。
 /// </summary>
 public interface IExcelExporter
 {

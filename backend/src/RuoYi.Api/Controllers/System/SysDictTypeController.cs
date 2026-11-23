@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
@@ -25,7 +26,7 @@ namespace RuoYi.Api.Controllers.System;
 [OperLog("字典类型")]
 [Route("system/dict/type")]
 [Authorize]
-public sealed class SysDictTypeController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
+public sealed class SysDictTypeController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询字典类型列表（GET /system/dict/type/list）</summary>
     [HttpGet("list")]

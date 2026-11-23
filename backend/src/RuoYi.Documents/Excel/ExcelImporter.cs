@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 using NPOI.SS.UserModel;
 
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.SharedKernel.Excel;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;

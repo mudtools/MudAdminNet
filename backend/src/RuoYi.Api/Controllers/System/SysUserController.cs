@@ -8,8 +8,9 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Auth;
-using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Documents;
+using RuoYi.Api.Contracts.Documents.Excel;
+using RuoYi.Api.Contracts.Documents.Pdf;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
@@ -39,7 +40,7 @@ public sealed class SysUserController(
     IMediator mediator,
     IExcelExporter excelExporter,
     IPdfExporter pdfExporter,
-    IExcelExportNaming exportNaming,
+    IExportNaming exportNaming,
     IOptions<ExcelOptions> excelOptions) : ControllerBase
 {
     /// <summary>分页查询用户列表（GET /system/user/list）</summary>

@@ -1,7 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
@@ -21,7 +22,7 @@ namespace RuoYi.Modules.Workflow.Controllers;
 public sealed class FlowCategoryController(
     IMediator mediator,
     IExcelExporter excelExporter,
-    IExcelExportNaming exportNaming) : ControllerBase
+    IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>查询流程分类列表（GET /workflow/category/list；源端不分页，返回扁平列表）</summary>
     [HttpGet("list")]

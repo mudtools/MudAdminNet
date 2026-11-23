@@ -78,9 +78,9 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Security.IPasswordVerifier>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Context.IClientInfo>());
         // Excel 三段能力：导出（Scoped，依赖字典）/导入（Singleton）/文件名（展示时区）
-        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelExporter>());
-        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelImporter>());
-        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Excel.IExcelExportNaming>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Documents.Excel.IExcelExporter>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Documents.Excel.IExcelImporter>());
+        Assert.NotNull(sp.GetRequiredService<RuoYi.Api.Contracts.Documents.IExportNaming>());
         // AI 模型注册表链路：运营层模型清单（sys_ai_model）+ 运行时解析 + 连通性测试
         Assert.NotNull(sp.GetRequiredService<RuoYi.Application.System.Ports.ISysAiModelRepository>());
         Assert.NotNull(sp.GetRequiredService<RuoYi.Application.Ai.Ports.IAiModelRegistry>());

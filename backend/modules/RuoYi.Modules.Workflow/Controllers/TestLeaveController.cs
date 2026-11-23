@@ -1,7 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
@@ -21,7 +22,7 @@ namespace RuoYi.Modules.Workflow.Controllers;
 public sealed class TestLeaveController(
     IMediator mediator,
     IExcelExporter excelExporter,
-    IExcelExportNaming exportNaming) : ControllerBase
+    IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询请假列表（GET /workflow/leave/list）</summary>
     [HttpGet("list")]

@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using RuoYi.Api.Contracts.Dtos.Monitor;
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Monitor;
@@ -31,7 +32,7 @@ public sealed class JobController(
     IJobExecutorRegistry registry,
     IMediator mediator,
     IExcelExporter excelExporter,
-    IExcelExportNaming exportNaming) : ControllerBase
+    IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>调度任务列表（GET /monitor/job/list）：执行器元数据 + 触发器运行态</summary>
     [HttpGet("list")]

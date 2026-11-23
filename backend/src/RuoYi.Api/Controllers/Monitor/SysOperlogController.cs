@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents;
+using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
@@ -24,7 +25,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 [OperLog("操作日志")]
 [Route("monitor/operlog")]
 [Authorize]
-public sealed class SysOperlogController(IMediator mediator, IExcelExporter excelExporter, IExcelExportNaming exportNaming) : ControllerBase
+public sealed class SysOperlogController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询操作日志（GET /monitor/operlog/list）</summary>
     [HttpGet("list")]

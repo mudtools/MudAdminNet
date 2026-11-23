@@ -185,7 +185,7 @@ v1.0 的"4 薄程序集 + 13 适配器"按**依赖闭包**拆，虽然边界纯�
 | `RuoYi.Infrastructure.Abstractions` | `src/`（新） | **模块 SPI 合集**：`IEntityMappingContributor`、`EntityMappings`（Map/Register/Validate/ConfiguredTypes）、`OrderByMapper`、`ApplyDataPermissionAsync`/`ApplyDeptDataPermissionAsync`、`RuoYiJob`、JobDataMap 键常量、`StaticSharding`、`IInstallSeedContributor` + 种子 record + `InstallSeedMetadata`/`InstallSeedIdRanges`、`TranslationProviderBase`/`IdLookupTranslationProvider`/`TranslationCacheOptions` | SharedKernel、Api.Contracts；包仅 FreeSql 核心、Quartz、Mediator.Abstractions、Logging/Options 抽象 |
 | `RuoYi.Persistence.FreeSql` | `src/`（新） | FreeSqlConfigurator、UnitOfWork、Outbox/Inbox、Snowflake、ReadOnlyDatabase、系统仓储、系统实体映射、ReadModels、Directories、Dictionaries、DataScopeService、DatabaseHealthCheck | SharedKernel、Api.Contracts、Abstractions、Domain、Application |
 | `RuoYi.Caching.Redis` | `src/`（新） | RedisService/Connection/PubSub/RateLimiter/CacheAdmin、HybridCache、DistributedLock、RedisHealthCheck | SharedKernel、Api.Contracts |
-| `RuoYi.Documents` | `src/`（新） | **文档能力统一入口**：`Excel/`（NPOI 导出/导入/命名/格式化）、`Pdf/`（PDFsharp-MigraDoc 表格导出/字体解析）、`Common/`（取值/列宽共享）、`Word/`（预留） | SharedKernel、Api.Contracts |
+| `RuoYi.Documents` | `src/`（新） | **文档能力统一入口**：`Excel/`（NPOI 导出/导入/格式化）、`Pdf/`（PDFsharp-MigraDoc 表格导出/字体解析）、`Common/`（取值/列宽/文件名时区共享）、`Word/`（预留） | SharedKernel、Api.Contracts |
 | `RuoYi.Identity` | `src/`（新） | Token/JWT、UserSession、LoginUserBuilder、密码、登录策略、Social/OAuth2 | SharedKernel、Api.Contracts、Domain、Application |
 | `RuoYi.Ai` | `src/`（新） | MAF/OpenAI/MCP、模型注册表、用量与偏好存储、AI 读模型 | SharedKernel、Api.Contracts、Domain、Application、Persistence.FreeSql |
 | `RuoYi.Platform` | `src/`（新） | **运行时平台**：Quartz 执行器/监听器/AdoStore/`SysJobLogWriter`、RabbitMq 广播与集成事件传输、MQTT、IP 归属地、Workflow 回调、对象存储、邮件/短信与通知消费者、字段加密与翻译服务；Mqtt/RabbitMq 健康检查 | SharedKernel、Api.Contracts、Domain、Application、Abstractions、Persistence.FreeSql |
@@ -224,17 +224,18 @@ Workflow 的可传递依赖将从"44 个包"收缩为 **FreeSql 核心 + Quartz*
 
 ```
 RuoYi.Documents/
-├── Excel/      # NPOI 实现：Exporter/Importer/Naming/ColumnMap/日期与格式化
+├── Excel/      # NPOI 实现：Exporter/Importer/ColumnMap/日期与格式化
 ├── Pdf/        # PDFsharp-MigraDoc：Exporter/FontResolver（A4 表格、表头重复、页码；Fonts/ 内置 Noto Sans SC）
-├── Common/     # Excel/PDF 共享：取值、字典、展示时区、列宽估算
+├── Common/     # Excel/PDF 共享：取值、字典、展示时区、列宽估算、导出文件名时间戳
 └── Word/       # 预留：Docx 渲染/模板/变量替换（引擎按需选择 OpenXml 等）
 ```
 
 规则：
 
-1. **新增文档格式不新建程序集**：Excel 契约仍在 `RuoYi.Api.Contracts/Excel/`；PDF 已在 `Api.Contracts/Documents/` 增加 `IPdfExporter`。新增 Word 等格式时按同一规则增加端口（如 `IWordExporter`、`IDocumentConverter`），在 `RuoYi.Documents/{Format}/` 增加 Provider，DI 仍在 `AddRuoYiDocuments` 内注册。
-2. **契约按格式增补（PDF 已落地）**：`Api.Contracts/Excel` 与 `ExcelFile`/`IExcelExporter`/`IExcelImporter`/`IExcelExportNaming`
-   保持原名；PDF 在 `Api.Contracts/Documents/` 新增 `IPdfExporter`/`PdfFile`，控制器用 `PdfFile.ContentType`/`FileName` 统一下载出口。
+1. **新增文档格式不新建程序集**：Excel 契约在 `RuoYi.Api.Contracts/Documents/Excel/`；PDF 在 `Api.Contracts/Documents/Pdf/` 增加 `IPdfExporter`。新增 Word 等格式时按同一规则增加端口（如 `IWordExporter`、`IDocumentConverter`），在 `RuoYi.Documents/{Format}/` 增加 Provider，DI 仍在 `AddRuoYiDocuments` 内注册。
+2. **契约按格式分层（PDF 已落地）**：`Api.Contracts/Documents/` 是文档契约根目录，共用端口 `IExportNaming` 在根部；
+   Excel 专属 `ExcelFile`/`IExcelExporter`/`IExcelImporter` 在 `Documents/Excel/`；PDF 专属 `IPdfExporter`/`PdfFile` 在 `Documents/Pdf/`，
+   控制器用 `PdfFile.ContentType`/`FileName` 统一下载出口。
    未引入 `DocumentFile`：两种格式的 MIME 与扩展名都是编译期常量，泛化后仍需按格式分支，且会失去类型约束；
    等出现第三种格式或动态格式列表时再评估。
 3. **引擎隔离**：NPOI、OpenXml、PDF 引擎等第三方类型只允许出现在 `RuoYi.Documents` 内部，禁止泄漏到 Contracts、SharedKernel 或模块；替换 Excel 引擎只改 `Excel/` 子目录，替换 PDF 引擎只改 `Pdf/` 子目录。
@@ -538,7 +539,7 @@ S5–S6 是宿主侧可替换性与组合根收口。两段都按"每步可构�
 |---|---|
 | `backend/src/RuoYi.Infrastructure` | 207 个文件迁出，仅留组合根/配置/Install/Observability/空实现；44 个包下放，删除 6 个死包 |
 | `backend/src/RuoYi.SharedKernel` | 新增 `DataScopeType`、`AggregateEvents`/Registry、`RuoYiMetrics` |
-| `backend/src/RuoYi.Api.Contracts` | 新增 `IJobLogWriter`/`JobLogEntry`、`IIpLocationService`、`IInstallStateReader`；`Excel` 契约保持原名（见 §4.5） |
+| `backend/src/RuoYi.Api.Contracts` | 新增 `IJobLogWriter`/`JobLogEntry`、`IIpLocationService`、`IInstallStateReader`；文档契约收敛到 `Documents/Excel`、`Documents/Pdf` 与根部 `IExportNaming`（见 §4.5） |
 | `backend/modules/RuoYi.Modules.Demo` | 移除 Infrastructure 引用；映射/排序/数据权限/Job 基类改用 `Infrastructure.Abstractions` |
 | `backend/modules/RuoYi.Modules.Workflow` | 同上（6 处类型引用） |
 | `backend/src/RuoYi.Api` / `backend/workers/RuoYi.JobWorker` | 保持 `AddRuoYiInfrastructure` 与 `AddRuoYiScheduling` 调用；如直接使用某适配器类型则改用对应程序集 |
@@ -557,8 +558,8 @@ S5–S6 是宿主侧可替换性与组合根收口。两段都按"每步可构�
    `RuoYi.Infrastructure.Abstractions`（含 Persistence SPI）+ `RuoYi.Persistence.FreeSql` 两级。
 3. **保持** `DependencyTests.持久化层不得依赖身份通知与序列化` 的意图，守护手段从"命名空间断言"升级为"程序集-包矩阵"。
 4. **不改** `aggregate-event-registry-plan.md` 的干涉语义（仓储零 `IUnitOfWork`、根提交后派发），只把 `AggregateEvents` 门面搬到 SharedKernel。
-5. **不改** Excel 的行为与线协议；实现收敛到 `RuoYi.Documents/Excel`，契约目录保持 `Api.Contracts/Excel`；
-   PDF 已按格式在 `Api.Contracts/Documents/` 新增 `IPdfExporter`/`PdfFile`，未提前泛化 `DocumentFile`；Word 落地时同规则。
+5. **不改** Excel 的行为与线协议；实现收敛到 `RuoYi.Documents/Excel`，契约在 `Api.Contracts/Documents/Excel`；
+   PDF 按格式在 `Api.Contracts/Documents/Pdf` 提供 `IPdfExporter`/`PdfFile`，共用 `Api.Contracts/Documents/IExportNaming`，未提前泛化 `DocumentFile`；Word 落地时同规则。
 6. **其余历史计划文档**：`aggregate-event-registry-plan.md`、`dotnet10-migration-plan.md`、`module-seed-refactor-plan.md`、
    `transaction-refactor-plan.md`、`translation-remediation-plan.md` 中"模块已引用 Infrastructure"的表述属于历史快照；
    S7 统一追加修订指针（指向本文），不重写历史结论。
@@ -586,6 +587,7 @@ S5–S6 是宿主侧可替换性与组合根收口。两段都按"每步可构�
 |---|---|---|
 | v1.3 | 2026-11-23 | 四维评审：新增 §3.5 五条反向边消解；修正 `ReadModels/Ai` 归属矛盾、`IdGen`/`HybridCache`/`Http.Resilience` 包宿主、`JobExecutorAttribute` 位置；撤回契约层 `DocumentFile` 提前泛化；新增 §16 评审结论与执行状态列。 |
 | v1.4 | 2026-11-23 | S1–S7 全部落地：1 抽象 + 6 适配器 + 组合根拆分完成，模块引用面收敛为 `RuoYi.Infrastructure.Abstractions`；§7.1/§7.2 按实际引用与包宿主（`Platform`→Application、FreeSql/Quartz/Serilog 多宿主）校正；新增 `InfrastructureBoundaryTests` 5 条门禁（矩阵、反向引用、包唯一宿主、死包、命名空间回归）；§10 状态全部置为完成。 |
+| v1.5 | 2026-11-23 | 文档契约目录收敛：`Api.Contracts/Excel` 迁入 `Api.Contracts/Documents/Excel`，PDF 契约迁入 `Documents/Pdf`，共用文件名端口重命名为 `IExportNaming` 并落在 `Documents/` 根部；§4.5 规则与 §14 关系同步修正。 |
 
 ---
 
