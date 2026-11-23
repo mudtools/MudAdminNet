@@ -1,11 +1,7 @@
-using FreeSql;
-
-using Microsoft.Extensions.Logging;
-
 using RuoYi.Application.Ai.Ports;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Ai;
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
 /// 用户 AI 偏好存储（sys_ai_user_pref；一人一行，主键即 user_id）。

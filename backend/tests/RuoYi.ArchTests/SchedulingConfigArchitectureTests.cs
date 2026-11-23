@@ -90,14 +90,10 @@ public sealed class SchedulingConfigArchitectureTests
 
         Assert.Contains("Include=\"MySqlConnector\"", ReadCsproj(root, "RuoYi.Platform"), StringComparison.Ordinal);
         Assert.Contains("Include=\"Microsoft.Data.Sqlite\"", ReadCsproj(root, "RuoYi.Platform"), StringComparison.Ordinal);
-        Assert.Contains("Include=\"Microsoft.Data.Sqlite\"", ReadCsproj(root, "RuoYi.Infrastructure"), StringComparison.Ordinal);
 
-        foreach (var project in new[] { "RuoYi.Persistence.FreeSql", "RuoYi.Infrastructure" })
-        {
-            var csproj = ReadCsproj(root, project);
-            Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", csproj, StringComparison.Ordinal);
-            Assert.Contains("Include=\"FreeSql.Provider.SqliteCore\"", csproj, StringComparison.Ordinal);
-        }
+        var persistenceCsproj = ReadCsproj(root, "RuoYi.Persistence.FreeSql");
+        Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", persistenceCsproj, StringComparison.Ordinal);
+        Assert.Contains("Include=\"FreeSql.Provider.SqliteCore\"", persistenceCsproj, StringComparison.Ordinal);
 
         var packages = File.ReadAllText(Path.Combine(root, "backend", "Directory.Packages.props"));
         Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", packages, StringComparison.Ordinal);
@@ -151,7 +147,7 @@ public sealed class SchedulingConfigArchitectureTests
     private static IEnumerable<(string Host, string File)> HostConfigFiles()
     {
         var root = FindRepositoryRoot();
-        yield return ("RuoYi.Api", Path.Combine(root, "backend", "src", "RuoYi.Api", "appsettings.json"));
+        yield return ("RuoYi.Api", Path.Combine(root, "backend", "hosts", "RuoYi.Api", "appsettings.json"));
         yield return ("RuoYi.JobWorker", Path.Combine(root, "backend", "workers", "RuoYi.JobWorker", "appsettings.json"));
     }
 

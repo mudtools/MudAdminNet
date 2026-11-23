@@ -25,7 +25,7 @@
 | `TakeDomainEvents()` 会清空聚合事件 | `.../UnitOfWork/AggregateEventRegistry.cs` |
 | 实体必须显式映射（表名/列名/主键/可空/长度），映射自检要求"可写属性数 == 列数" | `.../Persistence/EntityMappings/EntityMappings.cs` |
 | DI：`AddRuoYiFreeSql` 注册 keyed 原始实例、`UnitOfWorkManager`、Scoped `IFreeSql` 代理、注册表 | `.../Persistence/FreeSqlConfigurator.cs` |
-| `IUnitOfWork` 与仓储在 `AddRuoYiInfrastructure` 注册；Api 与 JobWorker 共用该装配 | `.../InfrastructureExtensions.cs`、`backend/src/RuoYi.Api/Program.cs`、`backend/workers/RuoYi.JobWorker/Program.cs` |
+| `IUnitOfWork` 与仓储在 `AddRuoYiInfrastructure` 注册；Api 与 JobWorker 共用该装配 | `.../InfrastructureExtensions.cs`、`backend/hosts/RuoYi.Api/Program.cs`、`backend/workers/RuoYi.JobWorker/Program.cs` |
 | 架构门禁：Persistence 命名空间禁依赖 Identity/Notifications/Serialization/ReadModels/Microsoft.AspNetCore；仓储禁注入 `IUnitOfWork`；签名禁 `IDbTransaction`/DbContext | `backend/tests/RuoYi.ArchTests/TransactionArchitectureTests.cs`、`DependencyTests.cs` |
 | 测试栈：xUnit + NSubstitute + Sqlite（`System.Data.SQLite`，事务前 `SyncStructure`） | `backend/tests/RuoYi.UnitTests/*` |
 | Outbox/Inbox 表结构由显式映射经 CodeFirst 自动同步创建 | `backend/src/RuoYi.Infrastructure/Persistence/EntityMappings/EntityMappings.Outbox.cs`、`EntityMappings.Inbox.cs` |
@@ -159,7 +159,7 @@ TransactionPipelineBehavior.CommitAsync
 | `backend/src/RuoYi.Infrastructure/Persistence/FreeSqlConfigurator.cs` | 注册 `DomainEventOutboxWriter`/`DomainEventOutboxDispatcher`/`EventInbox`（Scoped）与 Options 默认值；`ConfigureEntityMappings` 调用 `ConfigureOutbox`/`ConfigureInbox` |
 | `backend/src/RuoYi.Infrastructure/InfrastructureExtensions.cs` | `services.Configure<DomainEventOutboxOptions>(configuration.GetSection("Outbox"))`；`AddHostedService<DomainEventOutboxRelay>()` |
 | `backend/src/RuoYi.Api.Contracts/Persistence/IUnitOfWork.cs`、`.../FreeSqlUnitOfWork.cs` | 新增 `Depth`，供发布器判断是否拥有根事务 |
-| `backend/src/RuoYi.Api/Program.cs`、`backend/workers/RuoYi.JobWorker/Program.cs` | `NotificationPublisherType = IdempotentNotificationPublisher` + 启动注册自检 |
+| `backend/hosts/RuoYi.Api/Program.cs`、`backend/workers/RuoYi.JobWorker/Program.cs` | `NotificationPublisherType = IdempotentNotificationPublisher` + 启动注册自检 |
 | `backend/src/RuoYi.Infrastructure/Notifications/OperLogNotificationHandler.cs`、`LoginInfoNotificationHandler.cs` | 保持普通 Handler，幂等由发布器统一接管 |
 | `backend/src/RuoYi.Infrastructure/Notifications/ProcessNotificationHandler.cs` | 标记 `[SkipInbox]`（纯日志） |
 | `backend/src/RuoYi.SharedKernel/Domain/DomainEvent.cs` | `OccurredOn { get; init; }`（可往返序列化） |

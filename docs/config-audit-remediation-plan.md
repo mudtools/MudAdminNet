@@ -311,7 +311,7 @@
          "path": "Oss:MaxFileSize",          // 完整键路径
          "section": "Oss",
          "owner": "api|shared|install|host-差异",  // 归属
-         "consumer": ["src/RuoYi.Application/System/SysOssCommands.cs", "src/RuoYi.Api/Program.cs"],
+         "consumer": ["src/RuoYi.Application/System/SysOssCommands.cs", "hosts/RuoYi.Api/Program.cs"],
          "effect": "always|conditional",     // 条件生效须写 condition
          "condition": "仅上传用例与宿主请求体上限；<=0 时退化为宿主默认",
          "opsEditable": true,

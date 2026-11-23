@@ -7,10 +7,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\RuoYi.Application\RuoYi.Application.csproj" />
-    <ProjectReference Include="..\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
-    <ProjectReference Include="..\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
-    <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Ai\RuoYi.Ai.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Documents\RuoYi.Documents.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\src\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
     <ProjectReference Include="..\..\modules\RuoYi.Modules.Demo\RuoYi.Modules.Demo.csproj" />
     <ProjectReference Include="..\..\modules\RuoYi.Modules.Workflow\RuoYi.Modules.Workflow.csproj" />
   </ItemGroup>

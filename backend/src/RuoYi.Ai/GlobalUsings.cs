@@ -1,5 +1,3 @@
-global using FreeSql;
-
 global using Mediator;
 
 global using Microsoft.Extensions.Configuration;

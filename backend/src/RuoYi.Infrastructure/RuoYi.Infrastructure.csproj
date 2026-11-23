@@ -14,22 +14,13 @@
     <ProjectReference Include="..\RuoYi.Infrastructure.Abstractions\RuoYi.Infrastructure.Abstractions.csproj" />
     <ProjectReference Include="..\RuoYi.Persistence.FreeSql\RuoYi.Persistence.FreeSql.csproj" />
     <ProjectReference Include="..\RuoYi.Caching.Redis\RuoYi.Caching.Redis.csproj" />
-    <ProjectReference Include="..\RuoYi.Documents\RuoYi.Documents.csproj" />
     <ProjectReference Include="..\RuoYi.Identity\RuoYi.Identity.csproj" />
-    <ProjectReference Include="..\RuoYi.Ai\RuoYi.Ai.csproj" />
     <ProjectReference Include="..\RuoYi.Platform\RuoYi.Platform.csproj" />
   </ItemGroup>
 
-  <!-- 安装向导与配置治理：探测器需要按目标方言建连（FreeSql 多 Provider） -->
+  <!-- 安装向导建连已下沉到 Persistence.FreeSql / Caching.Redis；组合根只保留 FreeSql 核心抽象 -->
   <ItemGroup>
     <PackageReference Include="FreeSql" />
-    <PackageReference Include="FreeSql.Provider.MySqlConnector" />
-    <PackageReference Include="FreeSql.Provider.SqlServer" />
-    <PackageReference Include="FreeSql.Provider.PostgreSQL" />
-    <PackageReference Include="FreeSql.Provider.Oracle" />
-    <PackageReference Include="FreeSql.Provider.SqliteCore" />
-    <PackageReference Include="Microsoft.Data.Sqlite" />
-    <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />

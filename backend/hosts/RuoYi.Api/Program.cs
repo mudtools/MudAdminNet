@@ -19,6 +19,7 @@ using RuoYi.Api.OpenApi;
 using RuoYi.Api.Pipeline;
 using RuoYi.Api.Serialization;
 using RuoYi.Application;
+using RuoYi.Documents;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Configuration;
 using RuoYi.Infrastructure.Install;
@@ -120,6 +121,10 @@ builder.Services.AddRuoYiWorkflowModule();
 
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
 builder.Services.AddRuoYiInfrastructure(builder.Configuration, moduleAssemblies);
+
+// 组合根按宿主能力拆分：Web 宿主显式装配文档与 AI（JobWorker 不加载这两者）
+builder.Services.AddRuoYiDocuments(builder.Configuration);
+builder.Services.AddRuoYiAi(builder.Configuration);
 
 // —— 首次安装向导：状态文件与令牌不依赖数据库；安装过程按用户填写参数动态建库建表 ——
 builder.Services.AddRuoYiInstall(builder.Configuration, builder.Environment.ContentRootPath, moduleAssemblies);

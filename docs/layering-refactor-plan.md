@@ -119,7 +119,7 @@ Api/Controllers/XxxController.cs
 
 ```powershell
 cd backend
-dotnet build src\RuoYi.Api\RuoYi.Api.csproj
+dotnet build hosts\RuoYi.Api\RuoYi.Api.csproj
 dotnet build workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj
 dotnet build gateways\RuoYi.Gateway\RuoYi.Gateway.csproj
 

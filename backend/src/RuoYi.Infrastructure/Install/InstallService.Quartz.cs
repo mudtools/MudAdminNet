@@ -1,9 +1,9 @@
 using System.Text;
-using FreeSql;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
+using RuoYi.Persistence.FreeSql.Install;
 using RuoYi.Platform.Scheduling;
 using RuoYi.SharedKernel.Options;
 
@@ -42,14 +42,9 @@ public sealed partial class InstallService
         }
 
         var statements = QuartzScripts.Split(QuartzScripts.Load(provider), provider);
-        var dataType = provider == "postgres" ? DataType.PostgreSQL : ToDataType(provider);
-
         try
         {
-            using var fsql = new FreeSqlBuilder()
-                .UseConnectionString(dataType, connectionString)
-                .UseAutoSyncStructure(false)
-                .Build();
+            using var fsql = InstallDatabaseFactory.CreateProbe(provider, connectionString);
 
             foreach (var statement in statements)
             {

@@ -2,7 +2,7 @@ using RuoYi.Api.Contracts.Ai;
 using RuoYi.Application.Ai;
 using RuoYi.Domain.System;
 
-namespace RuoYi.Ai.ReadModels;
+namespace RuoYi.Persistence.FreeSql.ReadModels.Ai;
 
 /// <summary>
 /// 用量总览读模型（docs/ai-config-remediation-plan.md §5.3 / P3）：
@@ -58,7 +58,7 @@ public sealed class GetAiUsageOverviewQueryHandler(
         var failureMap = failures.ToDictionary(item => item.ModelKey, item => item.Count, StringComparer.Ordinal);
         var nameMap = names
             .Where(item => !string.IsNullOrWhiteSpace(item.ModelName))
-            .ToDictionary(item => item.ModelKey, item => item.ModelName, StringComparer.Ordinal);
+            .ToDictionary(item => item.ModelKey, item => item.ModelName!, StringComparer.Ordinal);
 
         var items = stats
             .Select(item => new AiUsageItem(

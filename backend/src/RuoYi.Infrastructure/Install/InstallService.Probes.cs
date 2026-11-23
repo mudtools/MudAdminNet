@@ -7,10 +7,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Dtos.Install;
+using RuoYi.Caching.Redis;
 using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Install;
 using RuoYi.SharedKernel.Utils;
-
-using StackExchange.Redis;
 
 namespace RuoYi.Infrastructure.Install;
 
@@ -42,7 +42,7 @@ public sealed partial class InstallService
     private sealed record DatabaseProbeResult(bool Success, string Message, string? Detail, string? Advice,
         string? Category = null, string? Version = null, bool Installed = false, int TableCount = 0);
 
-    private sealed record RedisProbeResult(bool Success, string Message, string? Detail, string? Advice, string? Category = null);
+    // Redis 探测结果由 RuoYi.Caching.Redis.RedisProbeResult 提供
 
     /// <summary>安装步骤失败（携带面向客户的原因与建议）。</summary>
     private sealed class InstallStepException : Exception
@@ -491,39 +491,18 @@ public sealed partial class InstallService
 
     // ———————————————————— 连接与探测 ————————————————————
 
-    private static DataType ToDataType(DbSpec database) => ToDataType(database.Provider);
-
-    private static DataType ToDataType(string provider) => provider.ToLowerInvariant() switch
-    {
-        "mysql" => DataType.MySql,
-        "sqlserver" => DataType.SqlServer,
-        "postgresql" => DataType.PostgreSQL,
-        "oracle" => DataType.Oracle,
-        "sqlite" => DataType.Sqlite,
-        _ => throw new ServiceException("暂不支持该数据库类型")
-    };
-
     /// <summary>
     /// 安装期探测实例：**必须保留参数化**。探测语句使用 <c>@name</c>/<c>@schema</c> 占位符，
     /// 若开启 <c>UseNoneCommandParameter(true)</c>（"不使用参数化、直接拼接"），FreeSql 不会为原始
     /// Ado.Sql 注册 DbParameter，MySQL 驱动会抛 "Parameter '@name' must be defined"，导致账号密码
     /// 正确也报"数据库连接失败"；SQLite 更会静默按 NULL 处理把 COUNT 查成 0。
     /// </summary>
-    private static IFreeSql BuildProbeSql(string connectionString, DataType dataType)
-        => new FreeSqlBuilder()
-            .UseConnectionString(dataType, connectionString)
-            .UseAutoSyncStructure(false)
-            .Build();
+    private static IFreeSql BuildProbeSql(string connectionString, string provider)
+        => InstallDatabaseFactory.CreateProbe(provider, connectionString);
 
     private IFreeSql BuildInstallSql(DbSpec database)
-    {
-        var fsql = new FreeSqlBuilder()
-            .UseConnectionString(ToDataType(database), BuildDatabaseConnectionString(database, includeDatabase: true))
-            .UseAutoSyncStructure(true)
-            .Build();
-        fsql.ConfigureEntityMappings(typeof(RuoYi.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, _options.ModuleAssemblies);
-        return fsql;
-    }
+        => InstallDatabaseFactory.CreateInstall(database.Provider,
+            BuildDatabaseConnectionString(database, includeDatabase: true), _options.ModuleAssemblies);
 
     private static string BuildDatabaseConnectionString(DbSpec database, bool includeDatabase)
     {
@@ -636,7 +615,7 @@ public sealed partial class InstallService
         try
         {
             // 连接维护库（不带目标库）：MySQL 目标库不存在时也能连上并读 information_schema
-            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), ToDataType(database));
+            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), database.Provider);
             var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: timeout.Token);
             return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture) > 0;
         }
@@ -691,7 +670,7 @@ public sealed partial class InstallService
         if (names.Count == 0)
         {
             // 映射尚未在当前进程配置（极端情形）：用内存库构建一次元数据
-            using var meta = BuildProbeSql("Data Source=:memory:", DataType.Sqlite);
+            using var meta = BuildProbeSql("Data Source=:memory:", "sqlite");
             meta.ConfigureEntityMappings(typeof(RuoYi.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, _options.ModuleAssemblies);
             names = EntityMappings.TableNames.Values.ToList();
         }
@@ -707,7 +686,7 @@ public sealed partial class InstallService
     {
         try
         {
-            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), ToDataType(database));
+            using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), database.Provider);
             var tables = await ListTablesAsync(fsql, database.Provider, database.Database, cancellationToken);
             if (tables.Count == 0)
             {
@@ -780,7 +759,7 @@ public sealed partial class InstallService
             return new DatabaseProbeResult(true, "连接成功", "SQLite 文件不存在，安装时将自动创建", null, "ok");
         }
 
-        using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.Sqlite);
+        using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "sqlite");
         var version = Convert.ToString(await fsql.Ado.ExecuteScalarAsync("SELECT sqlite_version()", cancellationToken))
                       ?? string.Empty;
         var tableCount = await CountTablesAsync(fsql, "sqlite", database.Database, cancellationToken);
@@ -792,7 +771,7 @@ public sealed partial class InstallService
 
     private static async Task<DatabaseProbeResult> ProbeMySqlAsync(DbSpec database, CancellationToken cancellationToken)
     {
-        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.MySql);
+        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "mysql");
         var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SELECT VERSION()")) ?? string.Empty;
         if (!version.StartsWith("8.", StringComparison.Ordinal))
         {
@@ -822,7 +801,7 @@ public sealed partial class InstallService
                     $"当前字符集：{charset}", "请让运维将数据库字符集调整为 utf8mb4，或使用新的数据库。", "charset", version);
             }
 
-            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.MySql);
+            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "mysql");
             tableCount = await CountTablesAsync(target, "mysql", database.Database, cancellationToken);
             installed = tableCount > 0 && await HasInstallMarkerAsync(target, "mysql", cancellationToken);
         }
@@ -833,7 +812,7 @@ public sealed partial class InstallService
 
     private static async Task<DatabaseProbeResult> ProbeSqlServerAsync(DbSpec database, CancellationToken cancellationToken)
     {
-        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.SqlServer);
+        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "sqlserver");
         var version = Convert.ToString(await server.Ado.ExecuteScalarAsync(
             "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))"), CultureInfo.CurrentCulture) ?? string.Empty;
 
@@ -850,7 +829,7 @@ public sealed partial class InstallService
         var installed = false;
         if (exists)
         {
-            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.SqlServer);
+            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "sqlserver");
             tableCount = await CountTablesAsync(target, "sqlserver", database.Database, cancellationToken);
             installed = tableCount > 0 && await HasInstallMarkerAsync(target, "sqlserver", cancellationToken);
         }
@@ -861,7 +840,7 @@ public sealed partial class InstallService
 
     private static async Task<DatabaseProbeResult> ProbePostgreSqlAsync(DbSpec database, CancellationToken cancellationToken)
     {
-        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.PostgreSQL);
+        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "postgresql");
         var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SHOW server_version")) ?? string.Empty;
 
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
@@ -877,7 +856,7 @@ public sealed partial class InstallService
         var installed = false;
         if (exists)
         {
-            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.PostgreSQL);
+            using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "postgresql");
             tableCount = await CountTablesAsync(target, "postgresql", database.Database, cancellationToken);
             installed = tableCount > 0 && await HasInstallMarkerAsync(target, "postgresql", cancellationToken);
         }
@@ -889,7 +868,7 @@ public sealed partial class InstallService
     /// <summary>Oracle 探测：连接成功即表示服务/Schema 可用，不支持自动建库。</summary>
     private static async Task<DatabaseProbeResult> ProbeOracleAsync(DbSpec database, CancellationToken cancellationToken)
     {
-        using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.Oracle);
+        using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "oracle");
         var version = Convert.ToString(await target.Ado.ExecuteScalarAsync(
             "SELECT version FROM product_component_version WHERE product LIKE 'Oracle Database%'")) ?? string.Empty;
 
@@ -904,31 +883,12 @@ public sealed partial class InstallService
     {
         try
         {
-            var options = new ConfigurationOptions
-            {
-                AbortOnConnectFail = false,
-                ConnectTimeout = (int)ProbeTimeout.TotalMilliseconds,
-                SyncTimeout = (int)ProbeTimeout.TotalMilliseconds,
-                ConnectRetry = 1,
-                DefaultDatabase = redis.Database
-            };
-            options.EndPoints.Add(redis.Host, redis.Port);
-            if (!string.IsNullOrEmpty(redis.Password))
-            {
-                options.Password = redis.Password;
-            }
-
-            await using var multiplexer = await ConnectionMultiplexer.ConnectAsync(options);
-            var stopwatch = Stopwatch.StartNew();
-            await multiplexer.GetDatabase(redis.Database).PingAsync();
-            stopwatch.Stop();
-            return new RedisProbeResult(true, "连接成功", $"响应耗时 {stopwatch.ElapsedMilliseconds} ms", null, "ok");
+            return await RedisProbe.ProbeAsync(BuildRedisConfiguration(redis), ProbeTimeout, cancellationToken);
         }
         catch (Exception ex)
         {
             Log.LogProbeRedisFailed(_logger, ex, redis.Host, redis.Port, redis.Database);
-            var (category, message, advice) = ClassifyRedisError(ex);
-            return new RedisProbeResult(false, message, null, advice, category);
+            return RedisProbe.Classify(ex);
         }
     }
 
@@ -982,21 +942,7 @@ public sealed partial class InstallService
         return ("internal", "数据库连接失败", "请检查连接信息后重试；若仍失败，请下载日志并联系技术支持。");
     }
 
-    private static (string Category, string Message, string Advice) ClassifyRedisError(Exception exception)
-    {
-        var text = (exception.Message + " " + exception.InnerException?.Message).ToLowerInvariant();
-
-        if (text.Contains("password") || text.Contains("authentication") || text.Contains("wrongpass") || text.Contains("auth"))
-        {
-            return ("auth", "缓存密码不正确", "请核对缓存密码；没有密码时请留空。");
-        }
-        if (text.Contains("timeout") || text.Contains("timed out") || text.Contains("unable to connect")
-            || text.Contains("connection refused") || text.Contains("no such host") || text.Contains("socket"))
-        {
-            return ("network", "无法连接缓存服务", "请检查主机、端口、防火墙，并确认缓存服务已启动。");
-        }
-        return ("internal", "缓存连接失败", "请检查连接信息后重试；缓存不可用时系统无法登录。");
-    }
+    // Redis 错误分类随实现下沉到 RuoYi.Caching.Redis.RedisProbe.Classify
 
     private static async Task EnsureDatabaseAsync(DbSpec database, CancellationToken cancellationToken)
     {
@@ -1015,7 +961,7 @@ public sealed partial class InstallService
                     Directory.CreateDirectory(directory);
                 }
                 // 打开一次连接即完成文件创建（Microsoft.Data.Sqlite 默认 ReadWriteCreate）
-                using var probe = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.Sqlite);
+                using var probe = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "sqlite");
                 await probe.Ado.ExecuteScalarAsync("SELECT 1", cancellationToken);
             }
             catch (Exception ex) when (ex is not InstallStepException)
@@ -1031,7 +977,7 @@ public sealed partial class InstallService
             // Oracle 的 Schema/服务需由 DBA 预先创建，这里只验证连接可用
             try
             {
-                using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), DataType.Oracle);
+                using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "oracle");
                 await target.Ado.ExecuteScalarAsync("SELECT 1 FROM DUAL", cancellationToken);
             }
             catch (Exception ex)
@@ -1044,7 +990,7 @@ public sealed partial class InstallService
 
         if (database.Provider == "sqlserver")
         {
-            using var sqlServer = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.SqlServer);
+            using var sqlServer = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "sqlserver");
             var sqlServerExists = Convert.ToInt32(await sqlServer.Ado.ExecuteScalarAsync(
                 $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END")) > 0;
             if (sqlServerExists)
@@ -1072,7 +1018,7 @@ public sealed partial class InstallService
 
         if (database.Provider == "postgresql")
         {
-            using var postgres = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.PostgreSQL);
+            using var postgres = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "postgresql");
             var postgresExists = Convert.ToInt32(await postgres.Ado.ExecuteScalarAsync(
                 $"SELECT COUNT(1) FROM pg_database WHERE datname = {SqlLiteral(database.Database)}")) > 0;
             if (postgresExists)
@@ -1097,7 +1043,7 @@ public sealed partial class InstallService
             return;
         }
 
-        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), DataType.MySql);
+        using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "mysql");
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
             $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {SqlLiteral(database.Database)}")) > 0;
 

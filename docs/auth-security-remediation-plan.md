@@ -43,9 +43,9 @@
 
 全项目共 **三处** 手动解析 X-Forwarded-For 首段，客户端可直接伪造该头：
 
-- `backend/src/RuoYi.Api/Context/HttpClientInfoAccessor.cs:18-28` — 污染 `LoginUser.Ipaddr`、登录日志、操作日志；
-- `backend/src/RuoYi.Api/Middleware/ClientIdCheckMiddleware.cs:97-110` — **伪造头即命中 sys_client IP 白名单**；
-- `backend/src/RuoYi.Api/Middleware/RateLimitMiddleware.cs:87-95` — 伪造不同 IP 即打散限流分区，绕过限流。
+- `backend/hosts/RuoYi.Api/Context/HttpClientInfoAccessor.cs:18-28` — 污染 `LoginUser.Ipaddr`、登录日志、操作日志；
+- `backend/hosts/RuoYi.Api/Middleware/ClientIdCheckMiddleware.cs:97-110` — **伪造头即命中 sys_client IP 白名单**；
+- `backend/hosts/RuoYi.Api/Middleware/RateLimitMiddleware.cs:87-95` — 伪造不同 IP 即打散限流分区，绕过限流。
 
 YARP 网关转发时将真实客户端 IP **追加**到 XFF 尾部，取首段仍为攻击者可控值；`Program.cs` 无 `UseForwardedHeaders`，全站无可信代理链概念。
 
