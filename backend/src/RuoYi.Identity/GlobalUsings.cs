@@ -10,6 +10,7 @@ global using Microsoft.Extensions.Options;
 
 global using RuoYi.Api.Contracts.Auth;
 global using RuoYi.Api.Contracts.Dtos;
+global using RuoYi.Api.Contracts.Dtos.Auth;
 global using RuoYi.Api.Contracts.Models;
 global using RuoYi.Application.Auth;
 global using RuoYi.SharedKernel.Attributes;

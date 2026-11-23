@@ -12,7 +12,6 @@ using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
 
-using RuoYi.Api.Helpers;
 
 using RuoYi.SharedKernel.Log;
 
@@ -66,10 +65,7 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
     [OperLog("登录日志", BusinessType.Delete, Action = "删除登录日志", Target = "登录日志", TargetRouteKey = "infoIds")]
     public async Task<R<object?>> Remove([FromRoute] string infoIds, CancellationToken ct)
     {
-        var ids = infoIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var ids = IdListUtils.ParseLongIds(infoIds);
         await mediator.Send(new DeleteSysLoginInfoCommand(ids), ct);
         return R.Ok();
     }

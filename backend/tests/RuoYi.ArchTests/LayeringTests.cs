@@ -18,7 +18,7 @@ public class LayeringTests
     private static readonly Assembly Domain = typeof(RuoYi.Domain.System.SysUser).Assembly;
     private static readonly Assembly Application = typeof(RuoYi.Application.ApplicationExtensions).Assembly;
     private static readonly Assembly Infrastructure = typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly;
-    private static readonly Assembly Contracts = typeof(RuoYi.Api.Contracts.Dtos.LoginVo).Assembly;
+    private static readonly Assembly Contracts = typeof(RuoYi.Api.Contracts.Dtos.Auth.LoginVo).Assembly;
     private static readonly Assembly SharedKernel = typeof(RuoYi.SharedKernel.Domain.R<>).Assembly;
 
     [Fact]

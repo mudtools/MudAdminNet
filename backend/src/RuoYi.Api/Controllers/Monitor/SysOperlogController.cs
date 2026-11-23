@@ -14,7 +14,6 @@ using RuoYi.SharedKernel.Log;
 using RuoYi.SharedKernel.Utils;
 using RuoYi.SharedKernel.Web;
 
-using RuoYi.Api.Helpers;
 
 namespace RuoYi.Api.Controllers.Monitor;
 
@@ -67,7 +66,7 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
     [RequirePermission("monitor:operlog:remove")]
     public async Task<R<object?>> Remove([FromRoute] string operIds, CancellationToken ct)
     {
-        await mediator.Send(new DeleteSysOperLogCommand(ParseIds(operIds)), ct);
+        await mediator.Send(new DeleteSysOperLogCommand(IdListUtils.ParseLongIds(operIds)), ct);
         return R.Ok();
     }
 
@@ -81,9 +80,4 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
         return R.Ok();
     }
 
-    private static long[] ParseIds(string ids)
-        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
 }

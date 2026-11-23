@@ -7,6 +7,7 @@ using RuoYi.Api.Filters;
 using RuoYi.Api.Contracts.Documents;
 using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Notifications;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
@@ -84,10 +85,7 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     [OperLog("字典类型", BusinessType.Delete, Action = "删除字典类型", Target = "字典类型", TargetRouteKey = "dictIds")]
     public async Task<R<object?>> Remove([FromRoute] string dictIds, CancellationToken ct)
     {
-        var ids = dictIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var ids = IdListUtils.ParseLongIds(dictIds);
         await mediator.Send(new DeleteSysDictTypeCommand(ids), ct);
         return R.Ok();
     }

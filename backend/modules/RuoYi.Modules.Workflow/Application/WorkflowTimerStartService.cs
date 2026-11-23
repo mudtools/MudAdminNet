@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.SharedKernel.Options;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Modules.Workflow.Application;
 
@@ -38,7 +39,7 @@ public sealed partial class WorkflowTimerStartService(IFlowEngineRepository engi
                 displayOptions.Value.Resolve());
             await engine.AddEventWaitAsync(wait, ct);
 
-            Log.LogInformation1(logger, definition.FlowName, wait.EventType, wait.EventName ?? "-", wait.NextTriggerAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-");
+            Log.LogInformation1(logger, definition.FlowName, wait.EventType, wait.EventName ?? "-", wait.NextTriggerAt?.ToString(DateUtils.DateTimePattern) ?? "-");
         }
     }
 

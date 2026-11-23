@@ -1,4 +1,4 @@
-using RuoYi.Api.Contracts.Dtos;
+using RuoYi.Api.Contracts.Dtos.Auth;
 using RuoYi.Api.Contracts.Models;
 
 namespace RuoYi.Api.Contracts.Auth;

@@ -1,6 +1,4 @@
-using RuoYi.SharedKernel.Utils;
-
-namespace RuoYi.Api.Helpers;
+namespace RuoYi.SharedKernel.Utils;
 
 /// <summary>
 /// 查询区间统一解析（源端 params[beginTime]/params[endTime] 语义）：

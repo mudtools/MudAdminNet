@@ -12,7 +12,6 @@ using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
 
-using RuoYi.Api.Helpers;
 
 using RuoYi.SharedKernel.Log;
 
@@ -117,7 +116,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     [OperLog("角色管理", BusinessType.Delete, Action = "删除角色", Target = "角色", TargetRouteKey = "roleIds")]
     public async Task<R<object?>> Remove([FromRoute] string roleIds, CancellationToken ct)
     {
-        await mediator.Send(new DeleteSysRoleCommand(ParseIds(roleIds)), ct);
+        await mediator.Send(new DeleteSysRoleCommand(IdListUtils.ParseLongIds(roleIds)), ct);
         return R.Ok();
     }
 
@@ -187,10 +186,4 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
         return R.Ok();
     }
 
-    /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
-    private static long[] ParseIds(string ids)
-        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
 }

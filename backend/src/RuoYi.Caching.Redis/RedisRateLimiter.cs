@@ -1,5 +1,5 @@
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.RateLimiting;
 
 namespace RuoYi.Caching.Redis;
 

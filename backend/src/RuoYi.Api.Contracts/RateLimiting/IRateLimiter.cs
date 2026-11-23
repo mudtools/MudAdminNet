@@ -1,4 +1,4 @@
-namespace RuoYi.Api.Contracts.Notifications;
+namespace RuoYi.Api.Contracts.RateLimiting;
 
 /// <summary>
 /// 限流端口（对应源 @RateLimiter(key, time, count)）：

@@ -1,4 +1,4 @@
-namespace RuoYi.Api.Contracts.Dtos;
+namespace RuoYi.Api.Contracts.Dtos.Auth;
 
 /// <summary>
 /// 图片验证码响应对象（对应源 CaptchaVo：captchaEnabled/uuid/img）。

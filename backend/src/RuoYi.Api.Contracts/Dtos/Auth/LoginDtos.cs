@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace RuoYi.Api.Contracts.Dtos;
+namespace RuoYi.Api.Contracts.Dtos.Auth;
 
 /// <summary>
 /// 登录成功后的令牌信息返回对象（对应源 LoginVo，snake_case 契约）。

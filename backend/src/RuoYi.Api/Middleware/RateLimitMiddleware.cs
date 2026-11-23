@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.RateLimiting;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Options;
 

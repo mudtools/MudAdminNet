@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
-using RuoYi.Api.Helpers;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.Application.Monitor;
 using RuoYi.SharedKernel.Domain;
 
@@ -55,10 +55,7 @@ public sealed class JobLogController(IMediator mediator) : ControllerBase
     [OperLog("调度日志", BusinessType.Delete, Action = "删除调度日志", Target = "调度日志", TargetRouteKey = "jobLogIds")]
     public async Task<R<object?>> Remove([FromRoute] string jobLogIds, CancellationToken ct)
     {
-        var ids = jobLogIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var ids = IdListUtils.ParseLongIds(jobLogIds);
         await mediator.Send(new DeleteSysJobLogCommand(ids), ct);
         return R.Ok();
     }

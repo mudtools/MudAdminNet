@@ -7,6 +7,7 @@ using RuoYi.Api.Filters;
 using RuoYi.Api.Contracts.Documents;
 using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Notifications;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
@@ -82,10 +83,7 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
     [OperLog("通知公告", BusinessType.Delete, Action = "删除公告", Target = "通知公告", TargetRouteKey = "noticeIds")]
     public async Task<R<object?>> Remove([FromRoute] string noticeIds, CancellationToken ct)
     {
-        var ids = noticeIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var ids = IdListUtils.ParseLongIds(noticeIds);
         await mediator.Send(new DeleteSysNoticeCommand(ids), ct);
         return R.Ok();
     }

@@ -10,6 +10,7 @@ using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Documents.Common;
 using RuoYi.SharedKernel.Excel;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 
@@ -123,7 +124,7 @@ public sealed class ExcelExporter(
     {
         var local = ExportValueResolver.ToDisplayDate(date, _displayZone);
         return new CellValue(local,
-            local.ToString(ExportValueResolver.DefaultDateFormat, CultureInfo.InvariantCulture), null, false);
+            local.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture), null, false);
     }
 
     /// <summary>

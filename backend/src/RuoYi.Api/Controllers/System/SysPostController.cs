@@ -12,7 +12,6 @@ using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
 
-using RuoYi.Api.Helpers;
 
 using RuoYi.SharedKernel.Log;
 
@@ -94,7 +93,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     [OperLog("岗位管理", BusinessType.Delete, Action = "删除岗位", Target = "岗位", TargetRouteKey = "postIds")]
     public async Task<R<object?>> Remove([FromRoute] string postIds, CancellationToken ct)
     {
-        await mediator.Send(new DeleteSysPostCommand(ParseIds(postIds)), ct);
+        await mediator.Send(new DeleteSysPostCommand(IdListUtils.ParseLongIds(postIds)), ct);
         return R.Ok();
     }
 
@@ -117,10 +116,4 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
         => R.Ok(await mediator.Send(new GetSysDeptTreeQuery(dept.DeptId, dept.ParentId, dept.DeptName,
             dept.DeptCategory, dept.Status, dept.BelongDeptId), ct));
 
-    /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
-    private static long[] ParseIds(string ids)
-        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
 }

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Utils;
 
 using RuoYi.SharedKernel.Log;
 
@@ -88,7 +89,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [RequirePermission("workflow:definition:remove")]
     [OperLog("流程定义", BusinessType.Delete, Action = "删除流程定义", Target = "流程定义", TargetRouteKey = "ids")]
     public async Task<R<bool>> Remove([FromRoute] string ids, CancellationToken ct)
-        => R.Ok(await mediator.Send(new DeleteFlowDefinitionCommand(ParseIds(ids)), ct));
+        => R.Ok(await mediator.Send(new DeleteFlowDefinitionCommand(IdListUtils.ParseLongIds(ids)), ct));
 
     /// <summary>复制流程定义（POST /workflow/definition/copy/{id}；定义 + 节点 + 跳转整体复制并升版本）</summary>
     [HttpPost("copy/{id:long}")]
@@ -147,10 +148,4 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
         CancellationToken ct)
         => R.Ok(await mediator.Send(new SimulateFlowDefinitionQuery(id, body?.Variables), ct));
 
-    /// <summary>逗号分隔 id 串解析（源 @PathVariable List&lt;Long&gt; 的等价绑定）</summary>
-    private static long[] ParseIds(string ids)
-        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
 }

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.RateLimiting;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.Application.Auth;

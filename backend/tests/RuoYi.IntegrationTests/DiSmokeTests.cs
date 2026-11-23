@@ -137,7 +137,7 @@ public class DiSmokeTests
 
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<
             RuoYi.Application.Auth.GetUserInfoQuery,
-            RuoYi.Api.Contracts.Dtos.UserInfoVo>>());
+            RuoYi.Api.Contracts.Dtos.Auth.UserInfoVo>>());
     }
 
     [Fact]

@@ -9,7 +9,6 @@ using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Log;
 using RuoYi.SharedKernel.Utils;
 
-using RuoYi.Api.Helpers;
 
 namespace RuoYi.Api.Controllers.Tool;
 
@@ -90,10 +89,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     [RequirePermission("tool:gen:remove")]
     public async Task<R<object?>> Remove([FromRoute] string tableIds, CancellationToken ct)
     {
-        var ids = tableIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var ids = IdListUtils.ParseLongIds(tableIds);
         await mediator.Send(new DeleteGenTableCommand(ids), ct);
         return R.Ok();
     }

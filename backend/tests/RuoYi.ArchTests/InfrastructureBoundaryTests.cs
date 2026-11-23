@@ -25,7 +25,7 @@ public sealed class InfrastructureBoundaryTests
         [Persistence, Caching, Documents, Identity, Ai, Platform];
 
     private static readonly Assembly SharedKernel = typeof(RuoYi.SharedKernel.Domain.R<>).Assembly;
-    private static readonly Assembly Contracts = typeof(RuoYi.Api.Contracts.Dtos.LoginVo).Assembly;
+    private static readonly Assembly Contracts = typeof(RuoYi.Api.Contracts.Dtos.Auth.LoginVo).Assembly;
     private static readonly Assembly Domain = typeof(RuoYi.Domain.System.SysUser).Assembly;
     private static readonly Assembly Application = typeof(RuoYi.Application.ApplicationExtensions).Assembly;
 

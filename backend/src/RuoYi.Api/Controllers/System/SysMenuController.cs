@@ -5,6 +5,7 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Filters;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Utils;
 
 using RuoYi.SharedKernel.Log;
 
@@ -91,10 +92,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     [OperLog("菜单管理", BusinessType.Delete, Action = "级联删除菜单", Target = "菜单", TargetRouteKey = "menuIds")]
     public async Task<R<object?>> CascadeRemove([FromRoute] string menuIds, CancellationToken ct)
     {
-        var ids = menuIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var ids = IdListUtils.ParseLongIds(menuIds);
         await mediator.Send(new DeleteSysMenuCascadeCommand(ids), ct);
         return R.Ok();
     }

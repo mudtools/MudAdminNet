@@ -6,6 +6,7 @@ using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Utils;
 
 using RuoYi.SharedKernel.Log;
 
@@ -133,7 +134,7 @@ public sealed class FlowInstanceController(
     [RequirePermission("workflow:instance:remove")]
     [OperLog("流程实例", BusinessType.Delete, Action = "删除流程实例", Target = "流程实例", TargetRouteKey = "ids")]
     public async Task<R<bool>> DeleteByInstanceIds([FromRoute] string ids, CancellationToken ct)
-        => R.Ok(await mediator.Send(new DeleteFlowInstancesCommand(ParseIds(ids)), ct));
+        => R.Ok(await mediator.Send(new DeleteFlowInstancesCommand(IdListUtils.ParseLongIds(ids)), ct));
 
     /// <summary>按业务 id 批量删除（DELETE /workflow/instance/deleteByBusinessIds/{businessIds}；级联清理）</summary>
     [HttpDelete("deleteByBusinessIds/{businessIds}")]
@@ -148,13 +149,7 @@ public sealed class FlowInstanceController(
     [RequirePermission("workflow:instance:remove")]
     [OperLog("流程实例", BusinessType.Delete, Action = "删除历史实例", Target = "流程实例", TargetRouteKey = "ids")]
     public async Task<R<bool>> DeleteHisByInstanceIds([FromRoute] string ids, CancellationToken ct)
-        => R.Ok(await mediator.Send(new DeleteHistoryFlowInstancesCommand(ParseIds(ids)), ct));
+        => R.Ok(await mediator.Send(new DeleteHistoryFlowInstancesCommand(IdListUtils.ParseLongIds(ids)), ct));
 
-    /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
-    private static long[] ParseIds(string ids)
-        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
 }
 

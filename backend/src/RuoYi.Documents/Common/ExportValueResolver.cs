@@ -14,9 +14,6 @@ namespace RuoYi.Documents.Common;
 /// </summary>
 internal static class ExportValueResolver
 {
-    /// <summary>日期默认格式（与 <c>ExcelColumnAttribute.DateFormat</c> 默认值一致）</summary>
-    public const string DefaultDateFormat = "yyyy-MM-dd HH:mm:ss";
-
     /// <summary>
     /// 存储为 UTC 的时刻按展示时区还原；浮空值与 [CalendarDate] 日历字段保持原样。
     /// </summary>
@@ -67,7 +64,7 @@ internal static class ExportValueResolver
     public static string DescribeDate(DateTime date, TimeZoneInfo displayZone)
     {
         var local = ToDisplayDate(date, displayZone);
-        return local.ToString(DefaultDateFormat, CultureInfo.InvariantCulture);
+        return local.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture);
     }
 
     /// <summary>按日期格式串输出；格式非法时回退默认格式，不让单个坏配置打断整次导出</summary>
@@ -76,12 +73,12 @@ internal static class ExportValueResolver
         try
         {
             return date.ToString(
-                string.IsNullOrWhiteSpace(format) ? DefaultDateFormat : format,
+                string.IsNullOrWhiteSpace(format) ? DateUtils.DateTimePattern : format,
                 CultureInfo.InvariantCulture);
         }
         catch (FormatException)
         {
-            return date.ToString(DefaultDateFormat, CultureInfo.InvariantCulture);
+            return date.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture);
         }
     }
 

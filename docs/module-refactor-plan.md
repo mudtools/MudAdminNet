@@ -93,7 +93,8 @@
 | --- | --- | --- | --- |
 | IUnitOfWork | Application/Common/Ports | Contracts/Persistence/ | 模块仓储保存后同样调用 `AggregateEvents.MarkSaved`（不注入 IUnitOfWork） |
 | IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Documents/Excel/ | 模块导出导入同权使用；PDF 端口在 Contracts/Documents/Pdf/ |
-| IEmailSender / ISmsSender / IRateLimiter | Application/Common/Ports | Contracts/Notifications/ | 同上 |
+| IEmailSender / ISmsSender | Application/Common/Ports | Contracts/Notifications/ | 同上 |
+| IRateLimiter | Application/Common/Ports | Contracts/RateLimiting/ | 限流不是通知能力，独立成节 |
 | ITransactionalCommand | Application/Behaviors | Contracts/Commands/ | 模块写命令必须标记，纯 marker |
 | EncryptorManager / IEncryptor | Infrastructure/Serialization | Platform/Serialization/Encryption | 仅 EncryptFieldAop 内部消费 |
 | ILoginUserBuilder | Infrastructure/Identity | Identity/ | 仅 Identity 内部消费 |

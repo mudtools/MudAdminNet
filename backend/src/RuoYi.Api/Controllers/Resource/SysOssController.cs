@@ -9,7 +9,6 @@ using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Utils;
 
-using RuoYi.Api.Helpers;
 
 using RuoYi.SharedKernel.Log;
 
@@ -44,7 +43,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
     [HttpGet("listByIds/{ossIds}")]
     [RequirePermission("system:oss:query")]
     public async Task<R<IReadOnlyList<SysOssVo>>> ListByIds([FromRoute] string ossIds, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetSysOssByIdsQuery(ParseIds(ossIds)), ct));
+        => R.Ok(await mediator.Send(new GetSysOssByIdsQuery(IdListUtils.ParseLongIds(ossIds)), ct));
 
     /// <summary>
     /// 上传文件（POST /resource/oss/upload；multipart，字段名 file）。
@@ -89,13 +88,8 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
     [OperLog("OSS对象存储", BusinessType.Delete, Action = "删除文件", Target = "文件", TargetRouteKey = "ossIds")]
     public async Task<R<object?>> Remove([FromRoute] string ossIds, CancellationToken ct)
     {
-        await mediator.Send(new DeleteSysOssCommand(ParseIds(ossIds)), ct);
+        await mediator.Send(new DeleteSysOssCommand(IdListUtils.ParseLongIds(ossIds)), ct);
         return R.Ok();
     }
 
-    private static long[] ParseIds(string ids)
-        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
 }

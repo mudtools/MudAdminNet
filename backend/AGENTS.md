@@ -282,7 +282,7 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
   - 持久化基准为 UTC：`UtcAop` 写前归一、读后标 `Kind=Utc`（含 DTO 投影）。
   - 日历日期（如请假起止日）必须给实体 **和读模型 DTO** 属性标注 `[CalendarDate]`，保持浮空、不参与时区换算。
   - 接口时间统一 ISO 8601：时刻带 `Z`/偏移，日历日期无偏移；Excel 单元格按 `Display:TimeZone` 展示。
-  - 查询区间统一半开 `[beginTime, endTime)`，用 `QueryDateRange` 解析，纯日期上界自动 +1 天。
+  - 查询区间统一半开 `[beginTime, endTime)`，用 `SharedKernel/Utils/QueryDateRange` 解析，纯日期上界自动 +1 天。
 
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
 - 日志：一律走 `[LoggerMessage]` 源生成，禁止直接调用 `logger.LogXxx(...)`（CA1848/LOGGEN 门禁）。范式：宿主类型声明 `partial`，

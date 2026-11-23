@@ -7,6 +7,7 @@ using RuoYi.Api.Filters;
 using RuoYi.Api.Contracts.Documents;
 using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Notifications;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
@@ -91,10 +92,7 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     [OperLog("客户端管理", BusinessType.Delete, Action = "删除客户端", Target = "客户端", TargetRouteKey = "ids")]
     public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
     {
-        var parsed = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var parsed = IdListUtils.ParseLongIds(ids);
         await mediator.Send(new DeleteSysClientCommand(parsed), ct);
         return R.Ok();
     }

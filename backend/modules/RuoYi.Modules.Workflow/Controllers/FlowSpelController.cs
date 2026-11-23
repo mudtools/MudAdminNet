@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Utils;
 
 using RuoYi.SharedKernel.Log;
 
@@ -62,14 +63,8 @@ public sealed class FlowSpelController(IMediator mediator) : ControllerBase
     [OperLog("流程spel表达式定义", BusinessType.Delete, Action = "删除表达式", Target = "Spel表达式", TargetRouteKey = "ids")]
     public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
     {
-        await mediator.Send(new DeleteFlowSpelCommand(ParseIds(ids)), ct);
+        await mediator.Send(new DeleteFlowSpelCommand(IdListUtils.ParseLongIds(ids)), ct);
         return R.Ok();
     }
 
-    /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
-    private static long[] ParseIds(string ids)
-        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
 }

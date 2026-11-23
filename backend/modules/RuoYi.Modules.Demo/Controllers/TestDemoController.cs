@@ -42,10 +42,7 @@ public sealed class TestDemoController(IMediator mediator) : ControllerBase
     [HttpDelete("{ids}")]
     public async Task<R<int>> Delete([FromRoute] string ids, CancellationToken ct)
     {
-        var parsed = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var parsed = IdListUtils.ParseLongIds(ids);
         return R.Ok(await mediator.Send(new DeleteTestDemoCommand(parsed), ct));
     }
 }

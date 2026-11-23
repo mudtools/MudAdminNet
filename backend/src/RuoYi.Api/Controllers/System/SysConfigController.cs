@@ -12,7 +12,6 @@ using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Utils;
 
-using RuoYi.Api.Helpers;
 
 using RuoYi.SharedKernel.Log;
 
@@ -113,10 +112,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     [OperLog("参数管理", BusinessType.Delete, Action = "删除参数", Target = "参数", TargetRouteKey = "configIds")]
     public async Task<R<object?>> Remove([FromRoute] string configIds, CancellationToken ct)
     {
-        var ids = configIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var ids = IdListUtils.ParseLongIds(configIds);
         await mediator.Send(new DeleteSysConfigCommand(ids), ct);
         return R.Ok();
     }

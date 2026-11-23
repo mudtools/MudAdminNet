@@ -248,7 +248,7 @@ export function dateColumn(field: string, title: string, width = 180) { ... } //
 | D-03 | `DateTimeFormatConverter.cs` | 入站归一；出站按 `Kind` 输出 ISO / 浮空；`DateTimeOffset` 保留偏移 |
 | D-04 | `RuoYiJsonOptions.cs` | 去掉格式参数，固定 ISO 契约 |
 | D-05 | `DateUtils.cs` | 新增 `EnsureUtc`；删除无消费方的 `GetTodayHour` 两个重载 |
-| D-06 | `RuoYi.Api/Helpers/QueryDateRange.cs`（新增） | 统一 query 解析 + 半开区间 |
+| D-06 | `RuoYi.SharedKernel/Utils/QueryDateRange.cs`（新增；原位于 `RuoYi.Api/Helpers`，后上移供 Workflow 复用） | 统一 query 解析 + 半开区间 |
 | D-07 | 9 个列表 Controller + 对应 Query DTO/ReadModels | 删除私有 `ParseDate`；`<=` 改 `<` |
 | D-08 | `SysOssController` + `oss-search.vue` | 参数名统一 `beginTime/endTime` |
 | D-09 | `OperLogMiddleware`、5 个登录策略、`RegisterCommands` | `DateTime.Now` → `TimeProvider` |
@@ -386,7 +386,7 @@ export function dateColumn(field: string, title: string, width = 180) { ... } //
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class CalendarDateAttribute : Attribute;
 
-// Api/Helpers/QueryDateRange.cs
+// SharedKernel/Utils/QueryDateRange.cs
 public readonly record struct QueryDateRange(DateTime? BeginUtc, DateTime? EndExclusiveUtc)
 {
     public static QueryDateRange Parse(string? begin, string? end)

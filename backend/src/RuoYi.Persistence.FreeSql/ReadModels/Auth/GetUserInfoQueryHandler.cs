@@ -2,6 +2,7 @@ using FreeSql;
 
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Dtos;
+using RuoYi.Api.Contracts.Dtos.Auth;
 using RuoYi.Application.Auth;
 using RuoYi.Persistence.FreeSql.ReadModels.System;
 using RuoYi.SharedKernel.Exceptions;

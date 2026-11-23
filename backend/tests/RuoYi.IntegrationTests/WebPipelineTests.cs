@@ -17,7 +17,7 @@ using RuoYi.Api.Pipeline;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Directory;
 using RuoYi.Api.Contracts.Models;
-using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.RateLimiting;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Options;
 using RuoYi.SharedKernel.Security;

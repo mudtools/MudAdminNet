@@ -2,6 +2,7 @@ using NSubstitute;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Application.Auth;
 using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.RateLimiting;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;

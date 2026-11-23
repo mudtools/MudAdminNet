@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-using RuoYi.Api.Helpers;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.Api.Serialization.Json;
 
 namespace RuoYi.IntegrationTests;

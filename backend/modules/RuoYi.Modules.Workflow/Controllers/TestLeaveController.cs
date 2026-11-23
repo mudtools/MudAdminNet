@@ -6,6 +6,7 @@ using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Utils;
 
 using RuoYi.SharedKernel.Log;
 
@@ -78,12 +79,6 @@ public sealed class TestLeaveController(
     [RequirePermission("workflow:leave:remove")]
     [OperLog("请假", BusinessType.Delete, Action = "删除请假", Target = "请假单", TargetRouteKey = "ids")]
     public async Task<R<bool>> Remove([FromRoute] string ids, CancellationToken ct)
-        => R.Ok(await mediator.Send(new DeleteTestLeaveCommand(ParseIds(ids)), ct));
+        => R.Ok(await mediator.Send(new DeleteTestLeaveCommand(IdListUtils.ParseLongIds(ids)), ct));
 
-    /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
-    private static long[] ParseIds(string ids)
-        => ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
 }

@@ -6,6 +6,7 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Utils;
 
 using RuoYi.SharedKernel.Log;
 
@@ -73,10 +74,7 @@ public sealed class SysOssConfigController(IMediator mediator) : ControllerBase
     [OperLog("对象存储配置", BusinessType.Delete, Action = "删除存储配置", Target = "存储配置", TargetRouteKey = "ossConfigIds")]
     public async Task<R<object?>> Remove([FromRoute] string ossConfigIds, CancellationToken ct)
     {
-        var ids = ossConfigIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static a => long.TryParse(a, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var ids = IdListUtils.ParseLongIds(ossConfigIds);
         await mediator.Send(new DeleteSysOssConfigCommand(ids), ct);
         return R.Ok();
     }

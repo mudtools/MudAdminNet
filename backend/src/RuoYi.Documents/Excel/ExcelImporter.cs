@@ -7,6 +7,7 @@ using NPOI.SS.UserModel;
 
 using RuoYi.Api.Contracts.Documents.Excel;
 using RuoYi.SharedKernel.Excel;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 
@@ -169,7 +170,7 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
             {
                 CellType.String => cell.StringCellValue?.Trim(),
                 CellType.Numeric => DateUtil.IsCellDateFormatted(cell)
-                    ? cell.DateCellValue?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                    ? cell.DateCellValue?.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture)
                     : cell.NumericCellValue.ToString(CultureInfo.InvariantCulture),
                 CellType.Boolean => cell.BooleanCellValue ? "true" : "false",
                 CellType.Blank => null,
@@ -182,7 +183,7 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
             CellType.Blank => null,
             CellType.String => cell.StringCellValue?.Trim(),
             CellType.Numeric => DateUtil.IsCellDateFormatted(cell)
-                ? cell.DateCellValue?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                ? cell.DateCellValue?.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture)
                 : cell.NumericCellValue.ToString(CultureInfo.InvariantCulture),
             CellType.Boolean => cell.BooleanCellValue ? "true" : "false",
             _ => null

@@ -1,3 +1,5 @@
+using RuoYi.SharedKernel.Utils;
+
 namespace RuoYi.Documents.Excel;
 
 /// <summary>
@@ -13,9 +15,6 @@ internal static class ExcelDateFormat
     // 注意：不含 'T'（ISO 的 "yyyy-MM-ddTHH:mm:ss" 在 Excel 里 T 会被当字面量误显），该类格式退化为文本
     private static readonly char[] SupportedSeparators = ['-', '/', ':', '.', ' ', '年', '月', '日', '时', '分', '秒'];
 
-    /// <summary>默认格式（源端习惯）</summary>
-    public const string DefaultFormat = "yyyy-MM-dd HH:mm:ss";
-
     /// <summary>
     /// 映射为 Excel 格式串；子集外返回 <c>null</c>。
     /// <c>HH</c> → <c>hh</c>（Excel 24 小时制），<c>MM</c>/<c>mm</c> 原样保留（Excel 按上下文区分月/分）。
@@ -24,7 +23,7 @@ internal static class ExcelDateFormat
     {
         if (string.IsNullOrWhiteSpace(netFormat))
         {
-            return DefaultFormat;
+            return DateUtils.DateTimePattern;
         }
 
         var format = netFormat.Trim();

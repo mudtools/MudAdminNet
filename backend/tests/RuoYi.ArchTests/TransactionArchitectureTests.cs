@@ -25,7 +25,7 @@ public class TransactionArchitectureTests
 
     private static readonly Assembly[] AllAssemblies =
     [
-        typeof(RuoYi.Api.Contracts.Dtos.LoginVo).Assembly,
+        typeof(RuoYi.Api.Contracts.Dtos.Auth.LoginVo).Assembly,
         typeof(RuoYi.Application.ApplicationExtensions).Assembly,
         typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly,
         typeof(RuoYi.Domain.System.SysUser).Assembly,

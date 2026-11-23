@@ -20,7 +20,7 @@ public sealed class TranslationArchitectureTests
     /// <summary>参与扫描的程序集（模块经 RuoYi.Api 的传递引用进入）</summary>
     private static readonly Assembly[] ScannedAssemblies = Deduplicate(
         typeof(TranslationResultFilter).Assembly,
-        typeof(RuoYi.Api.Contracts.Dtos.LoginVo).Assembly,
+        typeof(RuoYi.Api.Contracts.Dtos.Auth.LoginVo).Assembly,
         typeof(RuoYi.Domain.System.SysUser).Assembly,
         typeof(RuoYi.Platform.Serialization.Translation.TranslationService).Assembly,
         typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly,

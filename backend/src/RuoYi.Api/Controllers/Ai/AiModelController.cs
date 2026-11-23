@@ -8,6 +8,7 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Utils;
 using RuoYi.SharedKernel.Log;
 using RuoYi.SharedKernel.Web;
 
@@ -94,10 +95,7 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
     [RequirePermission("ai:model:remove")]
     public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
     {
-        var idArray = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static value => long.TryParse(value, out _))
-            .Select(long.Parse)
-            .ToArray();
+        var idArray = IdListUtils.ParseLongIds(ids);
         await mediator.Send(new DeleteSysAiModelCommand(idArray), ct);
         return R.Ok();
     }

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Api.Contracts.Notifications;
+using RuoYi.Api.Contracts.RateLimiting;
 using RuoYi.Caching.Redis;
 using RuoYi.SharedKernel.Options;
 

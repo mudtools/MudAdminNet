@@ -85,12 +85,8 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     /// </summary>
     private static void ApplyDateRange(FlowTaskBo task, string? begin, string? end)
     {
-        task.BeginTime = DateUtils.TryParseDateTime(begin) is { } beginValue
-            ? DateUtils.EnsureUtc(beginValue.Value)
-            : null;
-        task.EndTime = DateUtils.TryParseDateTime(end) is { } endValue
-            ? DateUtils.EnsureUtc(endValue.IsDateOnly ? endValue.Value.AddDays(1) : endValue.Value)
-            : null;
+        task.BeginTime = QueryDateRange.Begin(begin);
+        task.EndTime = QueryDateRange.EndExclusive(end);
     }
 
     /// <summary>任务详情（GET /workflow/task/getTask/{taskId}）</summary>

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Dtos;
+using RuoYi.Api.Contracts.Dtos.Auth;
 using RuoYi.SharedKernel.Domain;
 
 namespace RuoYi.ContractTests;

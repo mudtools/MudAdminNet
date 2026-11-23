@@ -9,6 +9,7 @@ using RuoYi.Modules.Workflow.Application.Listeners;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Modules.Workflow.ReadModels;
 
@@ -25,7 +26,7 @@ internal static class DesignerDefaults
     public static readonly string[] TokenNames = ["Authorization", "clientid"];
 
     public static string? FormatTime(DateTime? time)
-        => time?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        => time?.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture);
 
     /// <summary>表单实体 → 设计器视图（源端直接把 Form 实体序列化返回）</summary>
     public static FlowFormVo MapForm(FlowForm form) => new()
