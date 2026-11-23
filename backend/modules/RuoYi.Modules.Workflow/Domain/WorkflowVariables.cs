@@ -167,20 +167,5 @@ public static class WorkflowVariables
     }
 
     /// <summary>读取投影 data 列（反序列化为可直接出参的 JsonElement；空或非法 json 返回 null）</summary>
-    public static object? DeserializeFormData(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<JsonElement>(json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    public static object? DeserializeFormData(string? json) => WorkflowJson.Parse(json);
 }

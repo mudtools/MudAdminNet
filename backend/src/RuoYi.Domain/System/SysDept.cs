@@ -1,3 +1,5 @@
+using RuoYi.SharedKernel.Utils;
+
 namespace RuoYi.Domain.System;
 
 /// <summary>
@@ -115,22 +117,7 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
     /// 只替换祖级列表中首次出现的旧前缀，保持后续层级不变。
     /// </summary>
     public void RebaseAncestors(string? oldAncestors, string? newAncestors)
-    {
-        if (string.IsNullOrEmpty(oldAncestors) || string.IsNullOrEmpty(newAncestors))
-        {
-            return;
-        }
-
-        var current = Ancestors ?? string.Empty;
-        var index = current.IndexOf(oldAncestors, StringComparison.Ordinal);
-        if (index < 0)
-        {
-            Ancestors = newAncestors;
-            return;
-        }
-
-        Ancestors = string.Concat(current.AsSpan(0, index), newAncestors, current.AsSpan(index + oldAncestors.Length));
-    }
+        => Ancestors = AncestorPath.Rebase(Ancestors, oldAncestors, newAncestors);
 
     /// <summary>停用部门（幂等；父部门状态级联由用例决定）</summary>
     public void Disable()
@@ -154,30 +141,11 @@ public class SysDept : ConcurrencyEntity, IAggregateRoot
 
     /// <summary>拼接祖级列表：父级 ancestors + 父级 id（父级为空时以根 0 起算）</summary>
     public static string BuildAncestors(string? parentAncestors, long parentId)
-    {
-        var prefix = string.IsNullOrWhiteSpace(parentAncestors) ? SystemConstants.RootDeptAncestors : parentAncestors;
-        return $"{prefix},{parentId}";
-    }
+        => AncestorPath.Build(parentAncestors, parentId, SystemConstants.RootDeptAncestors);
 
     /// <summary>拆分祖级列表为部门 id（忽略非法项，用于父级状态级联）</summary>
     public static IReadOnlyList<long> ParseAncestors(string? ancestors)
-    {
-        if (string.IsNullOrWhiteSpace(ancestors))
-        {
-            return [];
-        }
-
-        // 刻意不用 LINQ：Domain 程序集内的 lambda 会生成编译器闭包类型，干扰"领域实体必须显式映射"门禁
-        var result = new List<long>();
-        foreach (var text in ancestors.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (long.TryParse(text, out var id) && id > 0)
-            {
-                result.Add(id);
-            }
-        }
-        return result;
-    }
+        => AncestorPath.Parse(ancestors);
 
     private static void Validate(string? deptName, string? deptCategory, string? phone, string? email)
     {

@@ -36,6 +36,17 @@ public sealed class LongToStringConverter : JsonConverterFactory
             ? ulong.Parse(reader.GetString()!, CultureInfo.InvariantCulture)
             : reader.GetUInt64();
 
+    private static void WriteNullable<T>(Utf8JsonWriter writer, T? value) where T : struct, IFormattable
+    {
+        if (value is null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+
+        writer.WriteStringValue(value.Value.ToString(null, CultureInfo.InvariantCulture));
+    }
+
     private sealed class LongConverter : JsonConverter<long>
     {
         public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -51,14 +62,7 @@ public sealed class LongToStringConverter : JsonConverterFactory
             => reader.TokenType == JsonTokenType.Null ? null : ReadLong(ref reader);
 
         public override void Write(Utf8JsonWriter writer, long? value, JsonSerializerOptions options)
-        {
-            if (value is null)
-            {
-                writer.WriteNullValue();
-                return;
-            }
-            writer.WriteStringValue(value.Value.ToString(CultureInfo.InvariantCulture));
-        }
+            => WriteNullable(writer, value);
     }
 
     private sealed class ULongConverter : JsonConverter<ulong>
@@ -76,13 +80,6 @@ public sealed class LongToStringConverter : JsonConverterFactory
             => reader.TokenType == JsonTokenType.Null ? null : ReadULong(ref reader);
 
         public override void Write(Utf8JsonWriter writer, ulong? value, JsonSerializerOptions options)
-        {
-            if (value is null)
-            {
-                writer.WriteNullValue();
-                return;
-            }
-            writer.WriteStringValue(value.Value.ToString(CultureInfo.InvariantCulture));
-        }
+            => WriteNullable(writer, value);
     }
 }

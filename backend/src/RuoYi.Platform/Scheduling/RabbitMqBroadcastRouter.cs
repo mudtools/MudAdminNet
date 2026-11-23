@@ -23,17 +23,13 @@ namespace RuoYi.Platform.Scheduling;
 /// </summary>
 public sealed partial class RabbitMqBroadcastRouter(
     IOptions<SchedulingOptions> scheduling,
-    ILogger<RabbitMqBroadcastRouter> logger) : IBroadcastRouter, IHostedService
+    ILogger<RabbitMqBroadcastRouter> logger) : BroadcastRouterBase, IHostedService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>广播连接参数：单一绑定点在 SchedulingOptions.Broadcast（配置节 Scheduling:Broadcast）</summary>
     private BroadcastRabbitMqOptions options => scheduling.Value.Broadcast;
 
-    private readonly object _gate = new();
-    private readonly List<Func<BroadcastMessage, CancellationToken, Task>> _handlers = [];
-
-    /// <summary>重连唤醒信号：连接意外关闭时释放，让重连循环立即重试（而非等满轮询间隔）</summary>
     private readonly SemaphoreSlim _reconnectSignal = new(0);
 
     private IConnection? _connection;
@@ -49,7 +45,7 @@ public sealed partial class RabbitMqBroadcastRouter(
     {
         get
         {
-            lock (_gate)
+            lock (Gate)
             {
                 return _connection is { IsOpen: true } && _publishChannel is { IsClosed: false };
             }
@@ -79,9 +75,9 @@ public sealed partial class RabbitMqBroadcastRouter(
             Log.LogDebug1(logger, ex);
         }
 
-        lock (_gate)
+        lock (Gate)
         {
-            _handlers.Clear();
+            Handlers.Clear();
         }
 
         _reconnectSignal.Dispose();
@@ -90,10 +86,10 @@ public sealed partial class RabbitMqBroadcastRouter(
 
     #region IBroadcastRouter
 
-    public async Task PublishAsync(BroadcastMessage message, CancellationToken ct = default)
+    public override async Task PublishAsync(BroadcastMessage message, CancellationToken ct = default)
     {
         IChannel channel;
-        lock (_gate)
+        lock (Gate)
         {
             channel = _publishChannel ?? throw new InvalidOperationException("广播路由尚未就绪（连接未建立）");
         }
@@ -106,22 +102,6 @@ public sealed partial class RabbitMqBroadcastRouter(
             new BasicProperties { ContentType = "application/json", DeliveryMode = DeliveryModes.Persistent },
             body,
             ct);
-    }
-
-    public IDisposable Subscribe(Func<BroadcastMessage, CancellationToken, Task> handler)
-    {
-        lock (_gate)
-        {
-            _handlers.Add(handler);
-        }
-
-        return new Subscription(() =>
-        {
-            lock (_gate)
-            {
-                _handlers.Remove(handler);
-            }
-        });
     }
 
     #endregion
@@ -144,7 +124,7 @@ public sealed partial class RabbitMqBroadcastRouter(
         connection.ConnectionShutdownAsync += OnConnectionShutdownAsync;
         var publishChannel = await connection.CreateChannelAsync(cancellationToken: ct);
         var consumeChannel = await connection.CreateChannelAsync(cancellationToken: ct);
-        lock (_gate)
+        lock (Gate)
         {
             _connection = connection;
             _publishChannel = publishChannel;
@@ -192,9 +172,9 @@ public sealed partial class RabbitMqBroadcastRouter(
         }
 
         Func<BroadcastMessage, CancellationToken, Task>[] snapshot;
-        lock (_gate)
+        lock (Gate)
         {
-            snapshot = [.. _handlers];
+            snapshot = [.. Handlers];
         }
 
         // 到点即发：同队列顺序消费，串行派发避免无序
@@ -230,7 +210,7 @@ public sealed partial class RabbitMqBroadcastRouter(
     {
         IChannel? publish;
         AsyncEventingBasicConsumer? consumerTag;
-        lock (_gate)
+        lock (Gate)
         {
             publish = _publishChannel;
             consumerTag = _consumer;
@@ -284,7 +264,7 @@ public sealed partial class RabbitMqBroadcastRouter(
         IChannel? publish;
         IChannel? consume;
         IConnection? connection;
-        lock (_gate)
+        lock (Gate)
         {
             publish = _publishChannel;
             consume = _consumeChannel;
@@ -313,11 +293,6 @@ public sealed partial class RabbitMqBroadcastRouter(
     }
 
     #endregion
-
-    private sealed class Subscription(Action unsubscribe) : IDisposable
-    {
-        public void Dispose() => unsubscribe();
-    }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
