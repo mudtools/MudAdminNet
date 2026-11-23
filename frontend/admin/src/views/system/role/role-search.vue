@@ -37,6 +37,7 @@ defineExpose({ getValues, resetFields });
 <template>
   <SearchForm
     ref="formRef"
+    compact
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"

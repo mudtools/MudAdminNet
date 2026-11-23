@@ -10,10 +10,8 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [
-  { label: '用户账号', name: 'userName' },
-  { label: '手机号码', name: 'phoneNumber' },
-];
+// 账号/昵称/手机号/邮箱已由关键词覆盖
+const fields: SearchField[] = [];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 
@@ -31,6 +29,7 @@ defineExpose({ getValues, resetFields });
 <template>
   <SearchForm
     ref="formRef"
+    compact
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"

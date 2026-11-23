@@ -361,7 +361,8 @@
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
-        "query:Status"
+        "query:Status",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -518,6 +519,7 @@
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
+        "query:keyword",
         "query:testKey",
         "query:value"
       ],
@@ -643,6 +645,7 @@
         "query:PageNum",
         "query:PageSize",
         "query:Status",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -663,6 +666,7 @@
         "query:PageSize",
         "query:Status",
         "query:UserName",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -690,6 +694,7 @@
     "GET /monitor/online/list": {
       "parameters": [
         "query:ipaddr",
+        "query:keyword",
         "query:userName"
       ],
       "requestBodies": [],
@@ -710,6 +715,7 @@
         "query:PageSize",
         "query:Status",
         "query:Title",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -770,7 +776,8 @@
         "query:Region",
         "query:Remark",
         "query:SecretKey",
-        "query:Status"
+        "query:Status",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -804,6 +811,7 @@
         "query:PageNum",
         "query:PageSize",
         "query:Service",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -859,7 +867,8 @@
         "query:PageNum",
         "query:PageSize",
         "query:Status",
-        "query:Timeout"
+        "query:Timeout",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -893,6 +902,7 @@
         "query:configKey",
         "query:configName",
         "query:configType",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -923,6 +933,7 @@
         "query:Phone",
         "query:Status",
         "query:Version",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -966,7 +977,8 @@
         "query:PageSize",
         "query:dictLabel",
         "query:dictSort",
-        "query:dictType"
+        "query:dictType",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -998,7 +1010,8 @@
         "query:PageNum",
         "query:PageSize",
         "query:dictName",
-        "query:dictType"
+        "query:dictType",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -1114,7 +1127,8 @@
         "query:PageNum",
         "query:PageSize",
         "query:Remark",
-        "query:Status"
+        "query:Status",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -1165,6 +1179,7 @@
         "query:Remark",
         "query:Status",
         "query:Version",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -1215,7 +1230,8 @@
         "query:UserIds",
         "query:UserName",
         "query:UserType",
-        "query:Version"
+        "query:Version",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -1245,7 +1261,8 @@
         "query:UserIds",
         "query:UserName",
         "query:UserType",
-        "query:Version"
+        "query:Version",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -1279,6 +1296,7 @@
         "query:RoleSort",
         "query:Status",
         "query:Version",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -1371,6 +1389,7 @@
         "query:UserName",
         "query:UserType",
         "query:Version",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -1477,6 +1496,7 @@
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]",
         "query:tableComment",
@@ -1641,7 +1661,8 @@
         "query:CategoryId",
         "query:CategoryName",
         "query:OrderNum",
-        "query:ParentId"
+        "query:ParentId",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -1682,7 +1703,8 @@
         "query:ModelValue",
         "query:OrderByColumn",
         "query:PageNum",
-        "query:PageSize"
+        "query:PageSize",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -1705,7 +1727,8 @@
         "query:ModelValue",
         "query:OrderByColumn",
         "query:PageNum",
-        "query:PageSize"
+        "query:PageSize",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -1738,6 +1761,7 @@
         "query:PageSize",
         "query:eventType",
         "query:instanceId",
+        "query:keyword",
         "query:status"
       ],
       "requestBodies": [],
@@ -1799,6 +1823,7 @@
         "query:FormType",
         "query:IsAsc",
         "query:IsPublish",
+        "query:Keyword",
         "query:OrderByColumn",
         "query:PageNum",
         "query:PageSize"
@@ -1894,6 +1919,7 @@
         "query:FlowCode",
         "query:FlowName",
         "query:IsAsc",
+        "query:Keyword",
         "query:NodeName",
         "query:OrderByColumn",
         "query:PageNum",
@@ -1912,6 +1938,7 @@
         "query:FlowCode",
         "query:FlowName",
         "query:IsAsc",
+        "query:Keyword",
         "query:NodeName",
         "query:OrderByColumn",
         "query:PageNum",
@@ -1930,6 +1957,7 @@
         "query:FlowCode",
         "query:FlowName",
         "query:IsAsc",
+        "query:Keyword",
         "query:NodeName",
         "query:OrderByColumn",
         "query:PageNum",
@@ -1948,6 +1976,7 @@
         "query:FlowCode",
         "query:Id",
         "query:IsAsc",
+        "query:Keyword",
         "query:LeaveDays",
         "query:LeaveType",
         "query:OrderByColumn",
@@ -1984,7 +2013,8 @@
         "query:PageSize",
         "query:Remark",
         "query:Status",
-        "query:ViewSpel"
+        "query:ViewSpel",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -2377,6 +2407,7 @@
         "query:Ipaddr",
         "query:Status",
         "query:UserName",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2394,6 +2425,7 @@
         "query:OperName",
         "query:Status",
         "query:Title",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2457,7 +2489,8 @@
         "query:IpWhitelist",
         "query:IpWhitelistList",
         "query:Status",
-        "query:Timeout"
+        "query:Timeout",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -2480,6 +2513,7 @@
         "query:configKey",
         "query:configName",
         "query:configType",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2514,7 +2548,8 @@
       "parameters": [
         "query:dictLabel",
         "query:dictSort",
-        "query:dictType"
+        "query:dictType",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -2535,7 +2570,8 @@
     "POST /system/dict/type/export": {
       "parameters": [
         "query:dictName",
-        "query:dictType"
+        "query:dictType",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -2578,7 +2614,8 @@
         "query:NoticeTitle",
         "query:NoticeType",
         "query:Remark",
-        "query:Status"
+        "query:Status",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -2608,6 +2645,7 @@
         "query:Remark",
         "query:Status",
         "query:Version",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2641,6 +2679,7 @@
         "query:RoleSort",
         "query:Status",
         "query:Version",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2680,6 +2719,7 @@
         "query:UserName",
         "query:UserType",
         "query:Version",
+        "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
       ],
@@ -2781,7 +2821,8 @@
         "query:CategoryId",
         "query:CategoryName",
         "query:OrderNum",
-        "query:ParentId"
+        "query:ParentId",
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -2941,6 +2982,7 @@
         "query:EndLeaveDays",
         "query:FlowCode",
         "query:Id",
+        "query:Keyword",
         "query:LeaveDays",
         "query:LeaveType",
         "query:Remark",
@@ -5690,7 +5732,8 @@
       "status": "string?",
       "flowCode": "string?",
       "startLeaveDays": "union(integer|string)?",
-      "endLeaveDays": "union(integer|string)?"
+      "endLeaveDays": "union(integer|string)?",
+      "keyword": "string?"
     },
     "TestLeaveVo": {
       "id": "any",

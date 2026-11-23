@@ -128,9 +128,10 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     public async Task<R<PageResult<SysUserVo>>> AllocatedList(
         [FromQuery] SysUserBo user,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserAllocatedPageQuery(page, user.UserName, user.Status,
-            user.PhoneNumber, user.RoleId), ct));
+            user.PhoneNumber, user.RoleId, keyword), ct));
 
     /// <summary>查询未分配用户角色列表（GET /system/role/authUser/unallocatedList）</summary>
     [HttpGet("authUser/unallocatedList")]
@@ -138,9 +139,10 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     public async Task<R<PageResult<SysUserVo>>> UnallocatedList(
         [FromQuery] SysUserBo user,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserUnallocatedPageQuery(page, user.UserName, user.Status,
-            user.PhoneNumber, user.RoleId), ct));
+            user.PhoneNumber, user.RoleId, keyword), ct));
 
     /// <summary>取消授权用户（PUT /system/role/authUser/cancel）</summary>
     [HttpPut("authUser/cancel")]
