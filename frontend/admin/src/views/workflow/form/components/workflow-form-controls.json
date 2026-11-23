@@ -62,5 +62,12 @@
     "keys": ["condition", "method", "rule", "value"],
     "methods": ["disabled", "display", "required"],
     "conditions": ["==", "!=", ">", ">=", "<", "<=", "in", "notIn", "empty", "notEmpty"]
+  },
+  "validate": {
+    "description": "字段校验（rule.validate）白名单：required/pattern/min/max 由服务端兜底求值（数字按数值、文本按长度、数组按元素数），adapter/message/trigger/type 只影响运行时提示、触发时机与校验器适配；设计器 mode 写法在保存前归一化为对应键。",
+    "keys": ["adapter", "max", "message", "min", "mode", "pattern", "required", "trigger", "type"],
+    "modes": ["max", "min", "notRequired", "pattern", "required"],
+    "types": ["array", "boolean", "float", "integer", "number", "string"],
+    "triggers": ["blur", "change", "submit"]
   }
 }

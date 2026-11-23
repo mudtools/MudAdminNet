@@ -76,6 +76,36 @@ public static class WorkflowFormRuleValidator
         "==", "!=", ">", ">=", "<", "<=", "in", "notIn", "empty", "notEmpty"
     };
 
+    /// <summary>字段校验条目允许的键（词表见共享清单 validate 段：required/pattern/min/max 参与服务端兜底）</summary>
+    private static readonly HashSet<string> ValidationKeys = new(StringComparer.Ordinal)
+    {
+        "required", "pattern", "min", "max", "message", "trigger", "type", "mode", "adapter"
+    };
+
+    /// <summary>字段校验 mode 白名单：设计器写法在保存前归一化，服务端同样识别，保证 JSON 直填可用</summary>
+    private static readonly HashSet<string> ValidateModes = new(StringComparer.Ordinal)
+    {
+        "required", "notRequired", "pattern", "min", "max"
+    };
+
+    /// <summary>字段校验 type 提示白名单（async-validator 类型名，仅影响运行时提示）</summary>
+    private static readonly HashSet<string> ValidateTypes = new(StringComparer.Ordinal)
+    {
+        "string", "number", "integer", "float", "boolean", "array"
+    };
+
+    /// <summary>字段校验触发时机白名单</summary>
+    private static readonly HashSet<string> ValidateTriggers = new(StringComparer.Ordinal)
+    {
+        "blur", "change", "submit"
+    };
+
+    /// <summary>正则长度上限（防止超长模式进入存储与求值）</summary>
+    private const int MaxPatternLength = 512;
+
+    /// <summary>正则求值超时：用户填写的是正则，必须限制回溯时间</summary>
+    private const int PatternTimeoutMs = 200;
+
     /// <summary>清单中的开放类型（供契约测试比对）</summary>
     public static IReadOnlySet<string> AllowedControlTypes => AllowedTypes;
 
@@ -84,6 +114,18 @@ public static class WorkflowFormRuleValidator
 
     /// <summary>联动 condition 词表（供契约测试比对共享清单）</summary>
     public static IReadOnlySet<string> DeclarativeControlConditions => ControlConditions;
+
+    /// <summary>字段校验词表（供契约测试比对共享清单）</summary>
+    public static IReadOnlySet<string> AllowedValidationKeys => ValidationKeys;
+
+    /// <summary>字段校验 mode 词表（供契约测试比对共享清单）</summary>
+    public static IReadOnlySet<string> AllowedValidationModes => ValidateModes;
+
+    /// <summary>字段校验 type 词表（供契约测试比对共享清单）</summary>
+    public static IReadOnlySet<string> AllowedValidationTypes => ValidateTypes;
+
+    /// <summary>字段校验 trigger 词表（供契约测试比对共享清单）</summary>
+    public static IReadOnlySet<string> AllowedValidationTriggers => ValidateTriggers;
 
     /// <summary>
     /// 允许的 rule 键（其余键一律拒绝，防止 future 引擎特性被动放行）。
@@ -216,6 +258,7 @@ public static class WorkflowFormRuleValidator
             {
                 throw new DomainException($"字段 {path} 的值类型与控件 {node.Type} 不匹配");
             }
+            ApplyValidationRules(path, value, node.Rules);
             if (string.Equals(node.Type, "upload", StringComparison.Ordinal))
             {
                 ValidateAttachmentRows(path, value);
@@ -812,6 +855,11 @@ public static class WorkflowFormRuleValidator
                 ValidateControl(controlElement, FieldOf(node));
             }
 
+            if (node.TryGetProperty("validate", out var validateElement))
+            {
+                ValidateValidation(validateElement, FieldOf(node));
+            }
+
             if (node.TryGetProperty("children", out var children))
             {
                 if (children.ValueKind == JsonValueKind.String)
@@ -905,6 +953,117 @@ public static class WorkflowFormRuleValidator
                 throw new DomainException($"字段 {label} 的 control condition 不支持：{condition}");
             }
         }
+    }
+
+    /// <summary>
+    /// 字段校验规则形状白名单：条目键、required/pattern/min/max 的类型与范围。
+    /// 设计器 mode 写法同样接受（前端保存前归一化为对应键，JSON 直填不强制）；
+    /// email/validator 等未登记 mode 一律拒绝，避免运行期与服务端口径分叉。
+    /// </summary>
+    private static void ValidateValidation(JsonElement validate, string label)
+    {
+        if (validate.ValueKind != JsonValueKind.Array)
+        {
+            throw new DomainException($"字段 {label} 的 validate 必须是数组");
+        }
+
+        foreach (var entry in validate.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                throw new DomainException($"字段 {label} 的校验规则条目必须是对象");
+            }
+            foreach (var property in entry.EnumerateObject())
+            {
+                if (!ValidationKeys.Contains(property.Name))
+                {
+                    throw new DomainException($"字段 {label} 的校验规则条目包含未允许的键 {property.Name}");
+                }
+            }
+            if (!entry.TryGetProperty("required", out _) && !entry.TryGetProperty("pattern", out _)
+                && !entry.TryGetProperty("min", out _) && !entry.TryGetProperty("max", out _)
+                && !entry.TryGetProperty("mode", out _))
+            {
+                throw new DomainException($"字段 {label} 的校验规则条目不能为空");
+            }
+            if (entry.TryGetProperty("mode", out var mode)
+                && (mode.ValueKind != JsonValueKind.String || !ValidateModes.Contains(mode.GetString()!)))
+            {
+                throw new DomainException($"字段 {label} 的校验方式不支持：{mode}");
+            }
+            if (entry.TryGetProperty("required", out var required)
+                && required.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new DomainException($"字段 {label} 的 required 必须是布尔值");
+            }
+            if (entry.TryGetProperty("message", out var message)
+                && (message.ValueKind != JsonValueKind.String || message.GetString()!.Length > 256))
+            {
+                throw new DomainException($"字段 {label} 的校验提示必须是 256 字以内的字符串");
+            }
+            if (entry.TryGetProperty("type", out var type)
+                && (type.ValueKind != JsonValueKind.String || !ValidateTypes.Contains(type.GetString()!)))
+            {
+                throw new DomainException($"字段 {label} 的校验类型不支持：{type}");
+            }
+            if (entry.TryGetProperty("trigger", out var trigger) && !IsValidTrigger(trigger))
+            {
+                throw new DomainException($"字段 {label} 的校验触发方式不支持：{trigger}");
+            }
+            if (entry.TryGetProperty("adapter", out var adapter)
+                && adapter.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new DomainException($"字段 {label} 的校验器适配标记必须是布尔值");
+            }
+            if (entry.TryGetProperty("pattern", out var pattern))
+            {
+                if (pattern.ValueKind != JsonValueKind.String)
+                {
+                    throw new DomainException($"字段 {label} 的正则必须是字符串");
+                }
+                var text = pattern.GetString()!;
+                if (text.Length == 0 || text.Length > MaxPatternLength)
+                {
+                    throw new DomainException($"字段 {label} 的正则长度必须在 1~{MaxPatternLength} 之间");
+                }
+                try
+                {
+                    _ = new Regex(text, RegexOptions.None, TimeSpan.FromMilliseconds(PatternTimeoutMs));
+                }
+                catch (ArgumentException)
+                {
+                    throw new DomainException($"字段 {label} 的正则表达式非法");
+                }
+            }
+
+            var min = ReadNumber(entry, "min", label);
+            var max = ReadNumber(entry, "max", label);
+            if (min is { } low && max is { } high && low > high)
+            {
+                throw new DomainException($"字段 {label} 的校验最小值不能大于最大值");
+            }
+        }
+    }
+
+    private static bool IsValidTrigger(JsonElement trigger) => trigger.ValueKind switch
+    {
+        JsonValueKind.String => ValidateTriggers.Contains(trigger.GetString()!),
+        JsonValueKind.Array => trigger.GetArrayLength() > 0 && trigger.EnumerateArray().All(item =>
+            item.ValueKind == JsonValueKind.String && ValidateTriggers.Contains(item.GetString()!)),
+        _ => false
+    };
+
+    private static decimal? ReadNumber(JsonElement entry, string name, string label)
+    {
+        if (!entry.TryGetProperty(name, out var element))
+        {
+            return null;
+        }
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDecimal(out var value))
+        {
+            throw new DomainException($"字段 {label} 的校验 {name} 必须是数字");
+        }
+        return value;
     }
 
     private static bool IsForbidden(string key)
@@ -1005,7 +1164,8 @@ public static class WorkflowFormRuleValidator
             {
                 CollectFieldNodes(subRules, nested);
             }
-            target.Add(new FieldNode(fieldElement.GetString()!, type, NodeRequired(node), nested));
+            target.Add(new FieldNode(fieldElement.GetString()!, type, NodeRequired(node), ValidationRulesOf(node),
+                nested));
         }
     }
 
@@ -1015,17 +1175,66 @@ public static class WorkflowFormRuleValidator
         {
             return false;
         }
-        var required = false;
         foreach (var item in validate.EnumerateArray())
         {
-            if (item.ValueKind == JsonValueKind.Object
-                && item.TryGetProperty("required", out var requiredElement)
-                && requiredElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            if (item.ValueKind != JsonValueKind.Object)
             {
-                required = requiredElement.GetBoolean();
+                continue;
+            }
+            if (item.TryGetProperty("required", out var requiredElement)
+                && requiredElement.ValueKind == JsonValueKind.True)
+            {
+                return true;
+            }
+            if (item.TryGetProperty("mode", out var mode) && mode.ValueKind == JsonValueKind.String
+                && string.Equals(mode.GetString(), "required", StringComparison.Ordinal))
+            {
+                return true;
             }
         }
-        return required;
+        return false;
+    }
+
+    /// <summary>解析可服务端兜底的校验规则（required 由 NodeRequired 单独处理，模式写法同样识别）</summary>
+    private static IReadOnlyList<ValidationRule> ValidationRulesOf(JsonElement node)
+    {
+        if (!node.TryGetProperty("validate", out var validate) || validate.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        var rules = new List<ValidationRule>();
+        foreach (var item in validate.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+            var pattern = item.TryGetProperty("pattern", out var patternElement)
+                          && patternElement.ValueKind == JsonValueKind.String
+                ? patternElement.GetString()
+                : null;
+            var min = item.TryGetProperty("min", out var minElement)
+                      && minElement.ValueKind == JsonValueKind.Number
+                      && minElement.TryGetDecimal(out var low)
+                ? low
+                : (decimal?)null;
+            var max = item.TryGetProperty("max", out var maxElement)
+                      && maxElement.ValueKind == JsonValueKind.Number
+                      && maxElement.TryGetDecimal(out var high)
+                ? high
+                : (decimal?)null;
+            var message = item.TryGetProperty("message", out var messageElement)
+                          && messageElement.ValueKind == JsonValueKind.String
+                          && !string.IsNullOrWhiteSpace(messageElement.GetString())
+                ? messageElement.GetString()
+                : null;
+            if (pattern is null && min is null && max is null)
+            {
+                continue;
+            }
+            rules.Add(new ValidationRule(pattern, min, max, message));
+        }
+        return rules;
     }
 
     private static string JoinPath(string? parent, string name)
@@ -1164,6 +1373,78 @@ public static class WorkflowFormRuleValidator
                && property.TryGetInt32(out value);
     }
 
+    /// <summary>
+    /// 应用字段校验规则：pattern 只作用于文本值；min/max 对数字按数值、文本按长度、数组按元素数比较。
+    /// 值缺失或为空由必填规则处理，这里只校验已填值；规则自带 message 时优先使用。
+    /// </summary>
+    private static void ApplyValidationRules(string path, object? value, IReadOnlyList<ValidationRule> rules)
+    {
+        foreach (var rule in rules)
+        {
+            if (rule.Pattern is { } pattern && TextValueOf(value) is { } text)
+            {
+                bool matched;
+                try
+                {
+                    matched = Regex.IsMatch(text, pattern, RegexOptions.None,
+                        TimeSpan.FromMilliseconds(PatternTimeoutMs));
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    throw new DomainException($"字段 {path} 的校验规则执行超时");
+                }
+                if (!matched)
+                {
+                    throw new DomainException(rule.Message ?? $"字段 {path} 格式不正确");
+                }
+            }
+            if ((rule.Min is null && rule.Max is null) || MeasureValue(value) is not { } measure)
+            {
+                continue;
+            }
+            if (rule.Min is { } min && measure < min)
+            {
+                throw new DomainException(rule.Message
+                                          ?? $"字段 {path} 不能小于 {min.ToString(CultureInfo.InvariantCulture)}");
+            }
+            if (rule.Max is { } max && measure > max)
+            {
+                throw new DomainException(rule.Message
+                                          ?? $"字段 {path} 不能大于 {max.ToString(CultureInfo.InvariantCulture)}");
+            }
+        }
+    }
+
+    private static string? TextValueOf(object? value) => value switch
+    {
+        string text => text,
+        JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
+        _ => null
+    };
+
+    /// <summary>规则可比较的度量：数字取值、文本取长度、数组取元素数；其余类型不参与 min/max</summary>
+    private static decimal? MeasureValue(object? value) => value switch
+    {
+        null => null,
+        JsonElement element => element.ValueKind switch
+        {
+            JsonValueKind.Number => element.TryGetDecimal(out var number) ? number : null,
+            JsonValueKind.String => element.GetString()!.Length,
+            JsonValueKind.Array => element.GetArrayLength(),
+            _ => null
+        },
+        string text => text.Length,
+        decimal number => number,
+        int number => number,
+        long number => number,
+        short number => number,
+        byte number => number,
+        double number when double.IsFinite(number) => Convert.ToDecimal(number, CultureInfo.InvariantCulture),
+        float number when float.IsFinite(number) => Convert.ToDecimal(number, CultureInfo.InvariantCulture),
+        System.Collections.ICollection collection => collection.Count,
+        _ => null
+    };
+
     private static bool IsEmpty(object? value)
     {
         return value switch
@@ -1211,5 +1492,8 @@ public static class WorkflowFormRuleValidator
         };
     }
 
-    private sealed record FieldNode(string Name, string Type, bool Required, IReadOnlyList<FieldNode> Children);
+    private sealed record ValidationRule(string? Pattern, decimal? Min, decimal? Max, string? Message);
+
+    private sealed record FieldNode(string Name, string Type, bool Required, IReadOnlyList<ValidationRule> Rules,
+        IReadOnlyList<FieldNode> Children);
 }

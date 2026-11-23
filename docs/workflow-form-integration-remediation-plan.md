@@ -295,11 +295,14 @@
 | `ExtractFields` | 字段元数据 | 递归 `children` 与子表单 `props.rule`，输出累积 `parent.child` 路径（字段权限/导出/数据校验共用） | 推断业务含义 |
 | `ApplyFieldPermissions` | 四态应用 | hidden 剥离、readonly 覆盖、required 交给 ValidateData | 依赖前端传“哪些字段隐藏” |
 | `ValidatePermissions`（新） | 权限键有效性 | 校验权限键必须是表单中存在的 path，返回悬空键清单 | 保存期阻断而非运行期静默 |
+| `ValidateValidation`（新） | 字段校验形状 | `validate` 条目键、required/pattern/min/max 类型与范围、正则可编译（≤512 字） | 自定义 validator / 脚本 |
 
 `control`（联动）在 R0 原样保留（设计器一等功能）；R3-04 落实声明式联动契约：
 
 - **形状白名单**（双端同口径，词表登记在 `docs/contracts/workflow-form-controls.json` 的 `control` 段）：条目只允许 `value / rule / method / condition`；`rule` 为同层字段名数组（字段名遵循 FIELD_PATTERN）；`method` 缺省或 `required / disabled / display`；`condition` 缺省按 `==`，允许 `== != > >= < <= in notIn empty notEmpty`。`handle / prepend / append / child`、函数值与 `on*` 一律拒绝。
 - **服务端兜底语义**（只认声明式规则，不执行函数）：条件按控制字段的当前值求值；缺省/`display` 条目条件不满足即隐藏目标字段（`hidden` 优先于 `required`），匹配任一显隐条目则放行；`required` 条目匹配时追加必填；`disabled` 条目匹配时用历史值覆盖目标字段（与节点 readonly 同路径语义）。子表单行内的联动由前端运行期生效，服务端仅做形状校验（行级求值差异过大，不进入本期契约）。
+
+字段校验（R3-05）统一为 `required / pattern / min / max` 四项：词表登记在共享清单 `validate` 段，设计器 `mode` 写法在保存前归一化为对应键（`notRequired` 丢弃）；服务端只对已填值求值（pattern 仅作用于文本，min/max 对数字按数值、文本按长度、数组按元素数，空值交给 required），正则求值带 200ms 超时，规则自带 `message` 时优先作为错误文案。`email/validator` 等未登记 mode 保存即拒绝，避免运行期与服务端口径分叉；双端用例集 `docs/contracts/workflow-form-validation-cases.json` 由 C# 与 vitest 共同消费。
 
 ### 4.6 事务与一致性
 
@@ -391,7 +394,7 @@ docs/contracts/workflow-form-controls.json  # 新增：双端共享控件清单
 | R3-02 | 子表单/布局递归：字段 path 收集、子表内必填服务端校验、嵌套同名字段隔离、行级只读 | 1.5 | R3-01/R0-03 |
 | R3-03 | 附件字段：受控上传组件（清洗 `onSuccess/action`，落 `sys_oss`）、多文件数组 `{ossId,name,url}`、新增引用归属校验（管理员豁免） | 1.0 | R3-01 |
 | R3-04 | 声明式联动：`control` 形状白名单（双端 + 共享词表）；服务端落实显隐/required/disabled（只认声明式规则，子表单行内仅形状校验） | 1.2 | R3-01 |
-| R3-05 | 校验规则统一：共享定义（required/pattern/min/max）+ 双端用例集 | 1.0 | R3-01 |
+| R3-05 | 校验规则统一：共享词表（required/pattern/min/max）+ 双端用例集；设计器 mode 写法归一化；服务端求值与正则超时 | 1.0 | R3-01 |
 | R3-06 | 打印模板与 PDF（可选，视验收需要） | 1.0 | R1-06 |
 
 **关键路径**：R0-01 → R0-02/R0-03 → R1-03 → R2-01/R2-02 → R2-03/R2-04；R3 与 R2 可并行（不同文件域）。
@@ -457,6 +460,7 @@ docs/contracts/workflow-form-controls.json  # 新增：双端共享控件清单
 | `FormControlManifestTests` | 读 `docs/contracts/workflow-form-controls.json`：C# 白名单一致；每个开放类型样例通过 `ValidateSchema`；`upload` 属性白名单与 `{ossId,name,url}` 数据形状（I-05/I-20） |
 | `WorkflowFormAttachmentGuardTests` | 新增引用必须存在且本人上传；历史引用不重复校验；子表单行内附件同样校验；管理员跳过上传人校验（R3-03） |
 | `WorkflowFormDeclarativeControlTests` | `control` 形状白名单与共享词表一致；条件不满足隐藏目标、匹配放行；required/disabled/display 服务端语义；hidden 优先于 required（R3-04） |
+| `WorkflowFormValidationTests` | `validate` 词表与共享清单一致；形状白名单（mode/required/pattern/min/max/trigger/adapter）；设计器 mode 必填识别；子表行内规则；双端共享用例集（R3-05） |
 | `FlowFormReferenceTests` | 引用清单与失效/删除保护一致（I-10） |
 | `FormCodeUniqueTests` | 并发唯一索引冲突转中文文案；草稿物理删除后可重建（I-08） |
 | `FormDataProjectionTests` | 发起/办理写投影与变量一致；失败回滚；状态 join 派生（I-09） |
@@ -466,7 +470,7 @@ docs/contracts/workflow-form-controls.json  # 新增：双端共享控件清单
 
 | 用例 | 覆盖 |
 |---|---|
-| `rule-schema.test.ts` | D2 类型体系、四态权限、path 匹配、`control` 形状白名单（声明式键/词表）、`effect` 丢弃、`valueFormat` 注入、附件属性清洗与引用数组校验 |
+| `rule-schema.test.ts` | D2 类型体系、四态权限、path 匹配、`control` 形状白名单（声明式键/词表）、`effect` 丢弃、`valueFormat` 注入、附件属性清洗与引用数组校验、`validate` 形状白名单与双端共享用例集（R3-05） |
 | `form-controls.test.ts` | 清单与 `ALLOWED_TYPES`/`hiddenItem` 派生一致；每个开放类型归一化后通过校验 |
 | `approval-submit.test.ts` | PASS/REJECT 都走 `executeHandle` 且带 `formData`；REJECT 带目标节点 |
 | `start-draft.test.ts` | localStorage 按流程隔离、提交/清空后删除、恢复含标题 |
@@ -479,6 +483,7 @@ docs/contracts/workflow-form-controls.json  # 新增：双端共享控件清单
 - 审批：驳回并改 3 个字段、选择中间节点 → 申请人再次提交 → 变更记录三条且节点正确。
 - 附件：上传 2 个文件 → 保存发布 → 发起/办理回显可下载；历史附件在其他办理人提交时不报错；粘贴他人的 ossId 被拒。
 - 联动：单选切到“其他”显示说明字段并置必填，切回隐藏；只读联动字段在办理时保留发起值；直接调接口提交被隐藏的字段值不影响落库。
+- 校验：编号字段 pattern 填错被前后端同时拦截；数字 min/max 越界给出中文提示；设计器「校验规则」选 email 等未登记方式保存时报“校验方式不支持”。
 - 数据页：三种数据权限账号各看一次；导出 1 万行边界。
 - 升级向导：一个被 3 个定义引用的表单升级，确认旧实例渲染不变。
 - 打印：A4 下长表单分页、附件缩略图不溢出。

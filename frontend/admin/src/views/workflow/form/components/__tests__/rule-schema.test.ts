@@ -11,6 +11,7 @@ import {
   CONTROL_CONDITIONS,
   CONTROL_METHODS,
   emptyFormRule,
+  evaluateValidation,
   extractFormFields,
   HIDDEN_DESIGNER_ITEMS,
   normalizeFormRule,
@@ -18,6 +19,10 @@ import {
   stringifyFormRule,
   stripHiddenFields,
   toDesignerRule,
+  VALIDATE_KEYS,
+  VALIDATE_MODES,
+  VALIDATE_TRIGGERS,
+  VALIDATE_TYPES,
   validateFormRule,
 } from '../rule-schema';
 import controlsManifest from '../workflow-form-controls.json';
@@ -683,6 +688,117 @@ describe('声明式联动', () => {
     ];
     for (const item of cases) {
       expect(validateFormRule(item).length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('字段校验', () => {
+  const validateRule = (validate: any, type = 'input') =>
+    ({
+      schemaVersion: 1,
+      engine: 'form-create',
+      engineVersion: '3.3.6',
+      rule: [{ type, field: 'sample', title: '示例', validate }],
+      option: {},
+    }) as any;
+
+  it('词表与共享清单 validate 段一致', () => {
+    const shared = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          '../../docs/contracts/workflow-form-controls.json',
+        ),
+        'utf8',
+      ),
+    );
+    expect([...VALIDATE_KEYS].sort()).toEqual([...shared.validate.keys].sort());
+    expect([...VALIDATE_MODES].sort()).toEqual(
+      [...shared.validate.modes].sort(),
+    );
+    expect([...VALIDATE_TYPES].sort()).toEqual(
+      [...shared.validate.types].sort(),
+    );
+    expect([...VALIDATE_TRIGGERS].sort()).toEqual(
+      [...shared.validate.triggers].sort(),
+    );
+  });
+
+  it('规则形状白名单与后端同口径', () => {
+    expect(
+      validateFormRule(
+        validateRule([
+          { required: true },
+          {
+            pattern: '^\\d+$',
+            min: 1,
+            max: 10,
+            message: '提示',
+            trigger: ['blur', 'change'],
+            type: 'string',
+          },
+          { mode: 'notRequired' },
+        ]),
+      ),
+    ).toEqual([]);
+
+    const rejects: [any, string][] = [
+      [{}, 'validate 必须是数组'],
+      [['required'], '校验规则条目必须是对象'],
+      [[{ enum: ['a'] }], '包含未允许的键 enum'],
+      [[{ mode: 'email' }], '校验方式不支持'],
+      [[{ required: 'yes' }], 'required 必须是布尔值'],
+      [[{ pattern: 123 }], '正则必须是字符串'],
+      [[{ pattern: '(' }], '正则表达式非法'],
+      [[{ pattern: '' }], '正则长度必须在'],
+      [[{ min: 5, max: 1 }], '最小值不能大于最大值'],
+      [[{ min: '1' }], '校验 min 必须是数字'],
+      [[{ trigger: 'focus' }], '校验触发方式不支持'],
+      [[{ type: 'date' }], '校验类型不支持'],
+      [[{ message: 'x'.repeat(300) }], '校验提示必须是 256 字以内'],
+    ];
+    for (const [validate, message] of rejects) {
+      const errors = validateFormRule(validateRule(validate));
+      expect(
+        errors.some((error) => error.includes(message)),
+        JSON.stringify(validate),
+      ).toBe(true);
+    }
+  });
+
+  it('归一化把设计器 mode 写法转成存储键', () => {
+    const schema = normalizeFormRule(
+      validateRule([
+        { mode: 'pattern', pattern: '^\\d+$', message: '只能填数字' },
+        { mode: 'min', min: 1 },
+        { mode: 'notRequired' },
+        { mode: 'required', message: '必填' },
+      ]),
+    );
+    expect(schema.rule[0].validate).toEqual([
+      { pattern: '^\\d+$', message: '只能填数字' },
+      { min: 1 },
+      { required: true, message: '必填' },
+    ]);
+  });
+
+  it('双端共享用例集（docs/contracts/workflow-form-validation-cases.json）', () => {
+    const shared = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          '../../docs/contracts/workflow-form-validation-cases.json',
+        ),
+        'utf8',
+      ),
+    );
+    expect(shared.cases.length).toBeGreaterThan(0);
+    for (const item of shared.cases) {
+      const result = evaluateValidation(item.validate, item.value);
+      expect(result.valid, item.name).toBe(item.valid);
+      if (!item.valid && item.message) {
+        expect(result.message, item.name).toContain(item.message);
+      }
     }
   });
 });

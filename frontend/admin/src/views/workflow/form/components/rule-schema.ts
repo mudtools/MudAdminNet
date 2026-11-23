@@ -71,6 +71,48 @@ export const CONTROL_CONDITIONS: readonly string[] =
     'notEmpty',
   ];
 
+/** 字段校验词表（与后端 WorkflowFormRuleValidator 及共享清单 validate 段一致） */
+interface ValidateManifest {
+  keys?: string[];
+  modes?: string[];
+  triggers?: string[];
+  types?: string[];
+}
+const validateManifest = (controlsManifest as { validate?: ValidateManifest })
+  .validate;
+
+export const VALIDATE_KEYS: readonly string[] = validateManifest?.keys ?? [
+  'required',
+  'pattern',
+  'min',
+  'max',
+  'message',
+  'trigger',
+  'type',
+  'mode',
+  'adapter',
+];
+export const VALIDATE_MODES: readonly string[] = validateManifest?.modes ?? [
+  'required',
+  'notRequired',
+  'pattern',
+  'min',
+  'max',
+];
+export const VALIDATE_TYPES: readonly string[] = validateManifest?.types ?? [
+  'string',
+  'number',
+  'integer',
+  'float',
+  'boolean',
+  'array',
+];
+export const VALIDATE_TRIGGERS: readonly string[] =
+  validateManifest?.triggers ?? ['blur', 'change', 'submit'];
+
+/** 正则长度上限与后端一致 */
+const MAX_PATTERN_LENGTH = 512;
+
 const ALLOWED_KEYS = new Set([
   'children',
   'class',
@@ -417,24 +459,35 @@ function toDesignerRuleNode(node: any): any {
 }
 
 /**
- * 校验规则条目归一化：设计器「校验规则」面板用 `mode` 描述规则（如 `mode: 'required'`），
- * 后端必填判定只认 `required: true`，这里补齐该标记，保证前后端与运行时口径一致。
+ * 校验规则条目归一化：设计器「校验规则」面板用 `mode` 描述规则（required/pattern/min/max），
+ * 存储契约统一为对应键（`required: true` 等），保证前后端与运行时口径一致；
+ * 非必填是设计器的无操作项，直接丢弃；未登记 mode 原样保留交给校验器报错。
  */
 function normalizeValidateEntries(validate: any): any[] {
   if (!Array.isArray(validate)) {
     return [];
   }
-  return validate.map((item: any) => {
-    if (
-      item &&
-      typeof item === 'object' &&
-      item.mode === 'required' &&
-      !('required' in item)
-    ) {
-      return { ...item, required: true };
+  const result: any[] = [];
+  for (const item of validate) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      result.push(item);
+      continue;
     }
-    return item;
-  });
+    const { mode, ...rest } = item;
+    if (mode === 'notRequired') {
+      continue;
+    }
+    if (mode === 'required') {
+      result.push({ ...rest, required: true });
+      continue;
+    }
+    if (mode === 'pattern' || mode === 'min' || mode === 'max') {
+      result.push(rest);
+      continue;
+    }
+    result.push(item);
+  }
+  return result;
 }
 
 /** 必填标记 → 校验规则（false/空视为非必填） */
@@ -487,6 +540,74 @@ export function validateFormRule(schema: FormRuleSchema): string[] {
     () => count++,
   );
   return errors;
+}
+
+/**
+ * 字段校验规则求值（pattern/min/max，口径与后端 ApplyValidationRules 一致）：
+ * pattern 只作用于文本；min/max 对数字按数值、文本按长度、数组按元素数；
+ * 空值跳过（必填由 required 处理）。用于双端共享用例集对照，运行期仍由 form-create 校验。
+ */
+export function evaluateValidation(
+  validate: any,
+  value: unknown,
+): { message?: string; valid: boolean } {
+  if (!Array.isArray(validate) || isEmptyValidationValue(value)) {
+    return { valid: true };
+  }
+  for (const entry of validate) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      continue;
+    }
+    const message =
+      typeof entry.message === 'string' && entry.message.trim()
+        ? entry.message
+        : undefined;
+    if (typeof entry.pattern === 'string' && typeof value === 'string') {
+      let matched = true;
+      try {
+        matched = new RegExp(entry.pattern).test(value);
+      } catch {
+        // 非法正则在保存期已被拒绝，运行期不做二次拦截
+      }
+      if (!matched) {
+        return { valid: false, message: message ?? '格式不正确' };
+      }
+    }
+    const measure = measureValidationValue(value);
+    if (measure === undefined) {
+      continue;
+    }
+    if (typeof entry.min === 'number' && measure < entry.min) {
+      return { valid: false, message: message ?? `不能小于 ${entry.min}` };
+    }
+    if (typeof entry.max === 'number' && measure > entry.max) {
+      return { valid: false, message: message ?? `不能大于 ${entry.max}` };
+    }
+  }
+  return { valid: true };
+}
+
+function isEmptyValidationValue(value: unknown): boolean {
+  if (value === null || value === undefined) {
+    return true;
+  }
+  if (typeof value === 'string') {
+    return value.trim().length === 0;
+  }
+  return Array.isArray(value) && value.length === 0;
+}
+
+function measureValidationValue(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (typeof value === 'string') {
+    return value.length > 0 ? value.length : undefined;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.length : undefined;
+  }
+  return undefined;
 }
 
 /** 提取字段元数据（递归 children 与子表单 props.rule，路径用 parent.child） */
@@ -742,6 +863,9 @@ function validateNodes(
     if (node.control !== undefined) {
       validateControl(node.control, label, errors);
     }
+    if (node.validate !== undefined) {
+      validateValidate(node.validate, label, errors);
+    }
     if (Array.isArray(node.children)) {
       validateNodes(node.children, depth + 1, errors, _getCount, increment);
     }
@@ -793,6 +917,108 @@ function validateControl(control: any, label: string, errors: string[]) {
       );
     }
   }
+}
+
+/**
+ * 字段校验规则形状校验：条目键与 required/pattern/min/max 的类型、范围，
+ * 与后端 ValidateValidation 同口径；未登记 mode（email/validator 等）直接拒绝。
+ */
+function validateValidate(validate: any, label: string, errors: string[]) {
+  if (!Array.isArray(validate)) {
+    errors.push(`字段 ${label} 的 validate 必须是数组`);
+    return;
+  }
+  for (const entry of validate) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      errors.push(`字段 ${label} 的校验规则条目必须是对象`);
+      continue;
+    }
+    for (const key of Object.keys(entry)) {
+      if (!VALIDATE_KEYS.includes(key)) {
+        errors.push(`字段 ${label} 的校验规则条目包含未允许的键 ${key}`);
+      }
+    }
+    if (
+      !['required', 'pattern', 'min', 'max', 'mode'].some((key) => key in entry)
+    ) {
+      errors.push(`字段 ${label} 的校验规则条目不能为空`);
+    }
+    if (entry.mode !== undefined && !VALIDATE_MODES.includes(entry.mode)) {
+      errors.push(`字段 ${label} 的校验方式不支持：${String(entry.mode)}`);
+    }
+    if (entry.required !== undefined && typeof entry.required !== 'boolean') {
+      errors.push(`字段 ${label} 的 required 必须是布尔值`);
+    }
+    if (
+      entry.message !== undefined &&
+      (typeof entry.message !== 'string' || entry.message.length > 256)
+    ) {
+      errors.push(`字段 ${label} 的校验提示必须是 256 字以内的字符串`);
+    }
+    if (entry.type !== undefined && !VALIDATE_TYPES.includes(entry.type)) {
+      errors.push(`字段 ${label} 的校验类型不支持：${String(entry.type)}`);
+    }
+    if (entry.trigger !== undefined && !isValidTrigger(entry.trigger)) {
+      errors.push(
+        `字段 ${label} 的校验触发方式不支持：${String(entry.trigger)}`,
+      );
+    }
+    if (entry.adapter !== undefined && typeof entry.adapter !== 'boolean') {
+      errors.push(`字段 ${label} 的校验器适配标记必须是布尔值`);
+    }
+    if (entry.pattern !== undefined) {
+      if (typeof entry.pattern !== 'string') {
+        errors.push(`字段 ${label} 的正则必须是字符串`);
+      } else if (
+        entry.pattern.length === 0 ||
+        entry.pattern.length > MAX_PATTERN_LENGTH
+      ) {
+        errors.push(
+          `字段 ${label} 的正则长度必须在 1~${MAX_PATTERN_LENGTH} 之间`,
+        );
+      } else {
+        try {
+          new RegExp(entry.pattern);
+        } catch {
+          errors.push(`字段 ${label} 的正则表达式非法`);
+        }
+      }
+    }
+    const min = readNumber(entry, 'min', label, errors);
+    const max = readNumber(entry, 'max', label, errors);
+    if (min !== undefined && max !== undefined && min > max) {
+      errors.push(`字段 ${label} 的校验最小值不能大于最大值`);
+    }
+  }
+}
+
+function readNumber(
+  entry: any,
+  name: string,
+  label: string,
+  errors: string[],
+): number | undefined {
+  if (entry[name] === undefined) {
+    return undefined;
+  }
+  if (typeof entry[name] !== 'number' || !Number.isFinite(entry[name])) {
+    errors.push(`字段 ${label} 的校验 ${name} 必须是数字`);
+    return undefined;
+  }
+  return entry[name];
+}
+
+function isValidTrigger(trigger: any): boolean {
+  if (typeof trigger === 'string') {
+    return VALIDATE_TRIGGERS.includes(trigger);
+  }
+  return (
+    Array.isArray(trigger) &&
+    trigger.length > 0 &&
+    trigger.every(
+      (item) => typeof item === 'string' && VALIDATE_TRIGGERS.includes(item),
+    )
+  );
 }
 
 function validateForbiddenDeep(value: any, field: string, errors: string[]) {

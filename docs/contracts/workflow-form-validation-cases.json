@@ -1,0 +1,19 @@
+{
+  "description": "字段校验双端用例集：后端 WorkflowFormValidationTests 与前端 rule-schema.test.ts 共用。control 为控件类型，validate 为规则条目，value 为提交值，valid 为期望结果，message 为期望错误文案片段（可选）。pattern 只作用于文本值；min/max 对数字按数值、文本按长度、数组按元素数比较；空值跳过格式规则（必填由 required 单独处理）。",
+  "cases": [
+    { "name": "pattern 命中", "control": "input", "validate": [{ "pattern": "^[A-Z]{2}\\d{4}$" }], "value": "AB1234", "valid": true },
+    { "name": "pattern 未命中", "control": "input", "validate": [{ "pattern": "^[A-Z]{2}\\d{4}$" }], "value": "ab1234", "valid": false, "message": "格式不正确" },
+    { "name": "pattern 自定义提示", "control": "input", "validate": [{ "pattern": "^\\d{6}$", "message": "请输入 6 位数字编号" }], "value": "12ab56", "valid": false, "message": "请输入 6 位数字编号" },
+    { "name": "pattern 只作用于文本值", "control": "inputNumber", "validate": [{ "pattern": "^\\d+$" }], "value": 123, "valid": true },
+    { "name": "空值跳过格式规则", "control": "input", "validate": [{ "pattern": "^\\d+$" }], "value": "", "valid": true },
+    { "name": "min/max 数值区间内", "control": "inputNumber", "validate": [{ "min": 1 }, { "max": 10 }], "value": 5, "valid": true },
+    { "name": "min 下限未达", "control": "inputNumber", "validate": [{ "min": 1 }, { "max": 10 }], "value": 0.5, "valid": false, "message": "不能小于 1" },
+    { "name": "max 上限超出", "control": "inputNumber", "validate": [{ "min": 1 }, { "max": 10 }], "value": 11, "valid": false, "message": "不能大于 10" },
+    { "name": "min/max 文本长度内", "control": "input", "validate": [{ "min": 2 }, { "max": 4 }], "value": "abc", "valid": true },
+    { "name": "文本过短", "control": "input", "validate": [{ "min": 2 }, { "max": 4 }], "value": "a", "valid": false, "message": "不能小于 2" },
+    { "name": "文本过长", "control": "input", "validate": [{ "min": 2 }, { "max": 4 }], "value": "abcde", "valid": false, "message": "不能大于 4" },
+    { "name": "数组元素数满足", "control": "checkbox", "validate": [{ "min": 2, "max": 3 }], "value": ["a", "b"], "valid": true },
+    { "name": "数组元素数不足", "control": "checkbox", "validate": [{ "min": 2, "max": 3 }], "value": ["a"], "valid": false, "message": "不能小于 2" },
+    { "name": "设计器 mode 写法同样生效", "control": "input", "validate": [{ "mode": "pattern", "pattern": "^\\d+$", "message": "只能填数字" }], "value": "12a", "valid": false, "message": "只能填数字" }
+  ]
+}
