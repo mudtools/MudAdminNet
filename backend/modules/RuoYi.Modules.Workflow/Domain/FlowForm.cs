@@ -48,6 +48,9 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
     /// <summary>表单类型（0内置表单 1外挂表单）</summary>
     public int FormType { get; set; }
 
+    /// <summary>表单分类id（flow_form_category.category_id；空表示未分类）</summary>
+    public long? CategoryId { get; set; }
+
     /// <summary>外挂表单路径（form_type=1 时有效）</summary>
     public string? FormPath { get; set; }
 
@@ -62,7 +65,7 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
 
     /// <summary>创建草稿表单（表单编码/名称/类型不变量统一在此校验）</summary>
     public static FlowForm Create(string formCode, string formName, int formType,
-        string? formPath, string? ext, string version = "v1")
+        string? formPath, string? ext, string version = "v1", long? categoryId = null)
     {
         var form = new FlowForm
         {
@@ -71,6 +74,7 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
             Version = string.IsNullOrWhiteSpace(version) ? "v1" : version.Trim(),
             IsPublish = Draft,
             FormType = formType,
+            CategoryId = categoryId,
             Ext = ext
         };
         form.ApplyBasicInfo(form.FormName, formType, formPath, ext);
@@ -78,10 +82,11 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
     }
 
     /// <summary>修改基础信息（仅草稿；已发布/已失效需复制新版本）</summary>
-    public void UpdateBasicInfo(string? formName, int formType, string? formPath, string? ext)
+    public void UpdateBasicInfo(string? formName, int formType, string? formPath, string? ext, long? categoryId = null)
     {
         EnsureDraft("表单已发布，不能修改表单内容");
         ApplyBasicInfo(formName, formType, formPath, ext);
+        CategoryId = categoryId;
     }
 
     /// <summary>保存表单内容（源 saveContent：非草稿不可改，语义与源端异常文案一致）</summary>
@@ -133,6 +138,7 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
             Version = version.Trim(),
             IsPublish = Draft,
             FormType = FormType,
+            CategoryId = CategoryId,
             FormPath = FormPath,
             FormContent = FormContent,
             Ext = Ext
@@ -195,24 +201,6 @@ public static class WorkflowFormRules
     /// <summary>自定义表单标记（Y 表示使用 form_path 指向的库内表单）</summary>
     public const string FormCustomY = "Y";
 
-    /// <summary>
-    /// 解析某节点的实际表单 id（源 <c>TaskServiceImpl.load</c>）：
-    /// 节点自定义表单优先，节点未设置时回落到定义级自定义表单；未启用返回 null。
-    /// </summary>
-    public static long? ResolveFormId(string? nodeFormCustom, string? nodeFormPath,
-        string? definitionFormCustom, string? definitionFormPath)
-    {
-        if (string.Equals(nodeFormCustom, FormCustomY, StringComparison.OrdinalIgnoreCase)
-            && long.TryParse(nodeFormPath, out var nodeFormId) && nodeFormId > 0)
-        {
-            return nodeFormId;
-        }
-        if (string.IsNullOrEmpty(nodeFormCustom)
-            && string.Equals(definitionFormCustom, FormCustomY, StringComparison.OrdinalIgnoreCase)
-            && long.TryParse(definitionFormPath, out var definitionFormId) && definitionFormId > 0)
-        {
-            return definitionFormId;
-        }
-        return null;
-    }
+    /// <summary>非自定义表单标记（N 表示 form_path 为业务组件路由，且阻断向定义级回落）</summary>
+    public const string FormCustomN = "N";
 }

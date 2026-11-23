@@ -153,4 +153,31 @@ public class WorkflowFormFieldPermissionConfigTests
 
         Assert.Equal("editable", WorkflowFormFieldPermissionConfig.Parse(node)["amount"]);
     }
+
+    [Fact]
+    public void 四态解析与按模式取字段()
+    {
+        var node = Node(
+            "[{\"code\":\"FormFieldPermissionEnum\",\"value\":\"{\\\"amount\\\":\\\"required\\\",\\\"reason\\\":\\\"hidden\\\"}\"}]");
+
+        Assert.Equal("required", WorkflowFormFieldPermissionConfig.Parse(node)["amount"]);
+        Assert.Equal(["amount"],
+            WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Required));
+        Assert.Equal(["reason"],
+            WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden));
+    }
+
+    [Fact]
+    public void 保存校验_悬空键与非法取值被拒()
+    {
+        var errors = WorkflowFormFieldPermissionConfig.Validate(
+            "{\"amount\":\"required\",\"missing\":\"hidden\",\"bad\":\"locked\"}", ["amount"]);
+
+        Assert.Contains(errors, error => error.Contains("missing"));
+        Assert.Contains(errors, error => error.Contains("bad"));
+        Assert.DoesNotContain(errors, error => error.Contains("amount"));
+
+        Assert.Empty(WorkflowFormFieldPermissionConfig.Validate("{\"amount\":\"readonly\"}", ["amount"]));
+        Assert.NotEmpty(WorkflowFormFieldPermissionConfig.Validate("not-json", ["amount"]));
+    }
 }

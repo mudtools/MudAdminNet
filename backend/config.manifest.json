@@ -173,14 +173,15 @@
         },
         {
           "section": "Workflow",
-          "consumer": "WorkflowCallbackOptions → 工作流跨栈回调发送器",
+          "consumer": "WorkflowCallbackOptions → 工作流跨栈回调发送器；FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）",
           "keys": [
             "Callback:AllowAnonymous",
             "Callback:Enabled",
             "Callback:IdempotencyHours",
             "Callback:Secret",
             "Callback:SidecarUrl",
-            "Callback:TimeoutSeconds"
+            "Callback:TimeoutSeconds",
+            "FormData:ExportMaxRows"
           ]
         },
         {

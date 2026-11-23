@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
@@ -11,13 +12,16 @@ namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
 /// 流程实例控制器（对应源 FlwInstanceController 的查询端点；写侧随办理引擎切片补齐）。
-/// 契约：显式返回 R&lt;T&gt;；权限码与源 @SaCheckPermission 一致。
+/// 契约：显式返回 R&lt;T&gt;（文件下载豁免）；权限码与源 @SaCheckPermission 一致。
 /// </summary>
 [ApiController]
 [OperLog("流程实例")]
 [Route("workflow/instance")]
 [Authorize]
-public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
+public sealed class FlowInstanceController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>运行中的流程实例（GET /workflow/instance/pageByRunning）</summary>
     [HttpGet("pageByRunning")]
@@ -39,6 +43,30 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     public async Task<R<PageResult<FlowInstanceVo>>> PageByCurrent([FromQuery] FlowInstanceBo instance,
         [FromQuery] PageQuery page, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowInstancePageQuery(page, instance, FlowInstanceScope.Current), ct));
+
+    /// <summary>
+    /// 导出流程实例（POST /workflow/instance/export?type=；筛选条件走 query）：
+    /// type=process_completed 导出已完成，其余按运行中，与页面切换同口径。
+    /// </summary>
+    [HttpPost("export")]
+    [RequirePermission("workflow:instance:export")]
+    public async Task<FileContentResult> Export([FromQuery] FlowInstanceBo instance, [FromQuery] string? type,
+        CancellationToken ct)
+    {
+        var scope = string.Equals(type, "process_completed", StringComparison.OrdinalIgnoreCase)
+            ? FlowInstanceScope.Finished
+            : FlowInstanceScope.Running;
+        var rows = await mediator.Send(new GetFlowInstanceExportQuery(instance, scope), ct);
+        var content = await excelExporter.ExportAsync(rows, "流程实例", ct);
+        var file = new ExcelFile(content, exportNaming.Timestamped("流程实例"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
+    }
+
+    /// <summary>实例列表表单筛选选项（GET /workflow/instance/formOptions；定义级在线表单去重）</summary>
+    [HttpGet("formOptions")]
+    [RequirePermission("workflow:instance:list")]
+    public async Task<R<IReadOnlyList<FlowFormOptionVo>>> FormOptions(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowInstanceFormOptionsQuery(), ct));
 
     /// <summary>按业务 id 获取实例详情（GET /workflow/instance/getInfo/{businessId}）</summary>
     [HttpGet("getInfo/{businessId}")]

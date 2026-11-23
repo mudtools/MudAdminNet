@@ -9,33 +9,109 @@
  * 设计器保存、JSON 模式、运行时渲染共用本模块；任何一方不得绕过校验直接落库。
  */
 
+import controlsManifest from './workflow-form-controls.json';
+
 export const SCHEMA_VERSION = 1;
 export const ENGINE = 'form-create';
 export const MAX_BYTES = 256 * 1024;
 export const MAX_DEPTH = 20;
 export const MAX_NODES = 500;
 
-/** 允许的控件/布局类型（与后端 AllowedTypes 一致） */
-export const ALLOWED_TYPES = [
-  'input',
-  'inputNumber',
-  'textarea',
-  'select',
-  'radio',
-  'checkbox',
-  'date',
-  'dateRange',
-  'upload',
-  'switch',
-  'subForm',
-  'group',
-  'div',
-  'row',
-  'col',
-  'space',
-  'title',
-  'divider',
-] as const;
+/** 允许的控件/布局类型：取自共享清单（与后端 AllowedTypes 一致） */
+export const ALLOWED_TYPES: readonly string[] = [
+  ...new Set(
+    controlsManifest.controls
+      .filter((control) => control.open)
+      .flatMap((control) => control.types),
+  ),
+];
+
+/**
+ * 设计器面板裁剪：闭合项隐藏；designerHidden 项保存放行但内置面板项隐藏
+ * （附件上传由受控拖拽项提供，内置 upload 项默认规则含脚本串，不能暴露）。
+ */
+export const HIDDEN_DESIGNER_ITEMS: string[] = controlsManifest.controls
+  .filter(
+    (control) =>
+      !control.open || (control as { designerHidden?: boolean }).designerHidden,
+  )
+  .map((control) => control.menu);
+
+/** 声明式联动词表（与后端 WorkflowFormRuleValidator 及共享清单 control 段一致） */
+interface ControlManifest {
+  conditions?: string[];
+  keys?: string[];
+  methods?: string[];
+}
+const controlManifest = (controlsManifest as { control?: ControlManifest })
+  .control;
+
+export const CONTROL_KEYS: readonly string[] = controlManifest?.keys ?? [
+  'condition',
+  'method',
+  'rule',
+  'value',
+];
+export const CONTROL_METHODS: readonly string[] = controlManifest?.methods ?? [
+  'disabled',
+  'display',
+  'required',
+];
+export const CONTROL_CONDITIONS: readonly string[] =
+  controlManifest?.conditions ?? [
+    '==',
+    '!=',
+    '>',
+    '>=',
+    '<',
+    '<=',
+    'in',
+    'notIn',
+    'empty',
+    'notEmpty',
+  ];
+
+/** 字段校验词表（与后端 WorkflowFormRuleValidator 及共享清单 validate 段一致） */
+interface ValidateManifest {
+  keys?: string[];
+  modes?: string[];
+  triggers?: string[];
+  types?: string[];
+}
+const validateManifest = (controlsManifest as { validate?: ValidateManifest })
+  .validate;
+
+export const VALIDATE_KEYS: readonly string[] = validateManifest?.keys ?? [
+  'required',
+  'pattern',
+  'min',
+  'max',
+  'message',
+  'trigger',
+  'type',
+  'mode',
+  'adapter',
+];
+export const VALIDATE_MODES: readonly string[] = validateManifest?.modes ?? [
+  'required',
+  'notRequired',
+  'pattern',
+  'min',
+  'max',
+];
+export const VALIDATE_TYPES: readonly string[] = validateManifest?.types ?? [
+  'string',
+  'number',
+  'integer',
+  'float',
+  'boolean',
+  'array',
+];
+export const VALIDATE_TRIGGERS: readonly string[] =
+  validateManifest?.triggers ?? ['blur', 'change', 'submit'];
+
+/** 正则长度上限与后端一致 */
+const MAX_PATTERN_LENGTH = 512;
 
 const ALLOWED_KEYS = new Set([
   'children',
@@ -48,6 +124,7 @@ const ALLOWED_KEYS = new Set([
   'hidden',
   'id',
   'info',
+  'native',
   'options',
   'prefix',
   'props',
@@ -57,6 +134,7 @@ const ALLOWED_KEYS = new Set([
   'type',
   'validate',
   'value',
+  'wrap',
 ]);
 
 const FORBIDDEN_KEYS = new Set([
@@ -75,6 +153,15 @@ const FORBIDDEN_KEYS = new Set([
 
 const FIELD_PATTERN = /^[A-Za-z_]\w{0,63}$/;
 
+/** 子表单/分组：子规则存放在 props.rule（form-create 运行时组件契约） */
+const SUBFORM_TYPES = new Set(['group', 'subForm']);
+
+/** 取子表单子规则（props.rule），非数组返回 undefined */
+function subRulesOf(node: any): any[] | undefined {
+  const rules = node?.props?.rule;
+  return Array.isArray(rules) ? rules : undefined;
+}
+
 export interface FormRuleSchema {
   schemaVersion: number;
   engine: string;
@@ -90,7 +177,7 @@ export interface FormFieldMeta {
   path: string;
 }
 
-export type FieldPermission = 'editable' | 'hidden' | 'readonly';
+export type FieldPermission = 'editable' | 'hidden' | 'readonly' | 'required';
 
 /** 空表单包装（新建表单时使用） */
 export function emptyFormRule(engineVersion = '3.3.6'): FormRuleSchema {
@@ -160,6 +247,8 @@ const DESIGNER_INTERNAL_KEYS = new Set([
  * - `$required` → `validate: [{ required: true, message }]`（后端必填校验与运行时渲染都按此判定）；
  * - `effect` 只取 `required`，其余（fetch/linkage 等远程数据源与联动）本期不支持，直接丢弃；
  * - 设计器内部键（`_fc_*`、`__fc__`、`key`、`name`、`component`、`slot`）丢弃；
+ * - 子表单/分组的 `props.rule` 子规则递归归一化（存储与运行时契约均为 props.rule）；
+ * - 函数值（设计器 FnInput 面板产物）无法序列化，直接丢弃；
  * - 危险键（hook / computed / on 开头的事件键 / html / raw / script 等）原样保留，
  *   交由校验器报错，不静默放行。
  */
@@ -188,11 +277,15 @@ function normalizeRuleNode(node: any): any {
     return node;
   }
 
-  // 只保留契约内的键：引擎键（$required/effect）与设计器内部键在这里就地归一化/剔除
+  // 只保留契约内的键：引擎键（$required/effect）与设计器内部键在这里就地归一化/剔除；
+  // 函数值（设计器 FnInput 面板产物）无法序列化，直接丢弃
   const next: any = {};
   let required: any;
   let effect: any;
   for (const [key, value] of Object.entries(node)) {
+    if (typeof value === 'function') {
+      continue;
+    }
     if (key === '$required') {
       required = value;
       continue;
@@ -204,7 +297,12 @@ function normalizeRuleNode(node: any): any {
     if (DESIGNER_INTERNAL_KEYS.has(key) || key.startsWith('_')) {
       continue;
     }
-    next[key] = value;
+    next[key] =
+      key === 'props'
+        ? normalizeProps(value)
+        : key === 'control'
+          ? normalizeControl(value)
+          : value;
   }
 
   const validate = normalizeValidateEntries(next.validate);
@@ -236,8 +334,92 @@ function normalizeRuleNode(node: any): any {
     next.validate = validate;
   }
 
+  // 日期/时间统一以字符串提交：设计器面板默认不带 valueFormat，运行时会产出 dayjs 对象
+  if (next.type === 'datePicker' || next.type === 'timePicker') {
+    const props = { ...(next.props ?? {}) };
+    if (!props.valueFormat) {
+      props.valueFormat =
+        next.type === 'datePicker' ? 'YYYY-MM-DD' : 'HH:mm:ss';
+    }
+    next.props = props;
+  }
+
+  // 附件上传只保留受控属性：action/onSuccess 等脚本与远程地址无论来源一律不入库
+  if (next.type === 'upload') {
+    next.props = normalizeUploadProps(next.props);
+  }
+
   if (Array.isArray(next.children)) {
     next.children = next.children.map(normalizeRuleNode);
+  }
+  return next;
+}
+
+/**
+ * 声明式联动条目归一化：只丢弃函数值（设计器 handle 回调无法序列化），
+ * 未知键原样保留交由校验器报错；只认可 value/rule/method/condition。
+ */
+function normalizeControl(value: any): any {
+  if (!Array.isArray(value)) {
+    return value;
+  }
+  return value.map((entry: any) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return entry;
+    }
+    const next: any = {};
+    for (const [key, item] of Object.entries(entry)) {
+      if (typeof item === 'function') {
+        continue;
+      }
+      next[key] = item;
+    }
+    return next;
+  });
+}
+
+/** 附件上传属性白名单（与运行期 UploadField 及后端校验一致） */
+const UPLOAD_PROP_KEYS = new Set([
+  'accept',
+  'disabled',
+  'maxCount',
+  'multiple',
+  'placeholder',
+]);
+
+function normalizeUploadProps(props: any): Record<string, any> {
+  const source =
+    props && typeof props === 'object' && !Array.isArray(props) ? props : {};
+  const maxCount = Number(source.maxCount);
+  const next: Record<string, any> = {
+    multiple: source.multiple !== false,
+    maxCount: Number.isInteger(maxCount)
+      ? Math.min(Math.max(maxCount, 1), 20)
+      : 5,
+    accept:
+      typeof source.accept === 'string' ? source.accept.slice(0, 200) : '',
+    disabled: source.disabled === true,
+  };
+  if (typeof source.placeholder === 'string' && source.placeholder.trim()) {
+    next.placeholder = source.placeholder.slice(0, 100);
+  }
+  return next;
+}
+
+/** 控件属性归一化：丢弃函数值，子表单 props.rule 递归归一化 */
+function normalizeProps(props: any): any {
+  if (!props || typeof props !== 'object' || Array.isArray(props)) {
+    return props;
+  }
+  const next: any = {};
+  for (const [key, value] of Object.entries(props)) {
+    if (typeof value === 'function') {
+      continue;
+    }
+    next[key] = value;
+  }
+  if (Array.isArray(next.rule)) {
+    next.rule = next.rule.map(normalizeRuleNode);
   }
   return next;
 }
@@ -267,28 +449,45 @@ function toDesignerRuleNode(node: any): any {
   if (Array.isArray(next.children)) {
     next.children = next.children.map(toDesignerRuleNode);
   }
+  if (Array.isArray(next.props?.rule)) {
+    next.props = {
+      ...next.props,
+      rule: next.props.rule.map(toDesignerRuleNode),
+    };
+  }
   return next;
 }
 
 /**
- * 校验规则条目归一化：设计器「校验规则」面板用 `mode` 描述规则（如 `mode: 'required'`），
- * 后端必填判定只认 `required: true`，这里补齐该标记，保证前后端与运行时口径一致。
+ * 校验规则条目归一化：设计器「校验规则」面板用 `mode` 描述规则（required/pattern/min/max），
+ * 存储契约统一为对应键（`required: true` 等），保证前后端与运行时口径一致；
+ * 非必填是设计器的无操作项，直接丢弃；未登记 mode 原样保留交给校验器报错。
  */
 function normalizeValidateEntries(validate: any): any[] {
   if (!Array.isArray(validate)) {
     return [];
   }
-  return validate.map((item: any) => {
-    if (
-      item &&
-      typeof item === 'object' &&
-      item.mode === 'required' &&
-      !('required' in item)
-    ) {
-      return { ...item, required: true };
+  const result: any[] = [];
+  for (const item of validate) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      result.push(item);
+      continue;
     }
-    return item;
-  });
+    const { mode, ...rest } = item;
+    if (mode === 'notRequired') {
+      continue;
+    }
+    if (mode === 'required') {
+      result.push({ ...rest, required: true });
+      continue;
+    }
+    if (mode === 'pattern' || mode === 'min' || mode === 'max') {
+      result.push(rest);
+      continue;
+    }
+    result.push(item);
+  }
+  return result;
 }
 
 /** 必填标记 → 校验规则（false/空视为非必填） */
@@ -343,7 +542,75 @@ export function validateFormRule(schema: FormRuleSchema): string[] {
   return errors;
 }
 
-/** 提取字段元数据（递归 children，路径用 parent.child） */
+/**
+ * 字段校验规则求值（pattern/min/max，口径与后端 ApplyValidationRules 一致）：
+ * pattern 只作用于文本；min/max 对数字按数值、文本按长度、数组按元素数；
+ * 空值跳过（必填由 required 处理）。用于双端共享用例集对照，运行期仍由 form-create 校验。
+ */
+export function evaluateValidation(
+  validate: any,
+  value: unknown,
+): { message?: string; valid: boolean } {
+  if (!Array.isArray(validate) || isEmptyValidationValue(value)) {
+    return { valid: true };
+  }
+  for (const entry of validate) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      continue;
+    }
+    const message =
+      typeof entry.message === 'string' && entry.message.trim()
+        ? entry.message
+        : undefined;
+    if (typeof entry.pattern === 'string' && typeof value === 'string') {
+      let matched = true;
+      try {
+        matched = new RegExp(entry.pattern).test(value);
+      } catch {
+        // 非法正则在保存期已被拒绝，运行期不做二次拦截
+      }
+      if (!matched) {
+        return { valid: false, message: message ?? '格式不正确' };
+      }
+    }
+    const measure = measureValidationValue(value);
+    if (measure === undefined) {
+      continue;
+    }
+    if (typeof entry.min === 'number' && measure < entry.min) {
+      return { valid: false, message: message ?? `不能小于 ${entry.min}` };
+    }
+    if (typeof entry.max === 'number' && measure > entry.max) {
+      return { valid: false, message: message ?? `不能大于 ${entry.max}` };
+    }
+  }
+  return { valid: true };
+}
+
+function isEmptyValidationValue(value: unknown): boolean {
+  if (value === null || value === undefined) {
+    return true;
+  }
+  if (typeof value === 'string') {
+    return value.trim().length === 0;
+  }
+  return Array.isArray(value) && value.length === 0;
+}
+
+function measureValidationValue(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (typeof value === 'string') {
+    return value.length > 0 ? value.length : undefined;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.length : undefined;
+  }
+  return undefined;
+}
+
+/** 提取字段元数据（递归 children 与子表单 props.rule，路径用 parent.child） */
 export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
   const result: FormFieldMeta[] = [];
   const walk = (nodes: any[], parent?: string) => {
@@ -354,6 +621,12 @@ export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
       if (!node || typeof node !== 'object') {
         continue;
       }
+      const path =
+        typeof node.field === 'string'
+          ? parent
+            ? `${parent}.${node.field}`
+            : node.field
+          : parent;
       if (typeof node.field === 'string') {
         result.push({
           field: node.field,
@@ -362,11 +635,13 @@ export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
           path: parent ? `${parent}.${node.field}` : node.field,
         });
       }
+      // 布局容器的 children 与子表单的 props.rule 都继承当前累积路径
       if (Array.isArray(node.children)) {
-        walk(
-          node.children,
-          typeof node.field === 'string' ? node.field : parent,
-        );
+        walk(node.children, path);
+      }
+      const subRules = subRulesOf(node);
+      if (subRules) {
+        walk(subRules, path);
       }
     }
   };
@@ -375,7 +650,8 @@ export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
 }
 
 /**
- * 应用字段权限：hidden → display=false；readonly → props.disabled=true。
+ * 应用字段权限（键为 parent.child 路径，与 extractFormFields 一致）：
+ * hidden → display=false；readonly → props.disabled=true；required → 追加必填校验。
  * 返回新对象，不修改原始 rule。
  */
 export function applyFieldPermissions(
@@ -385,31 +661,57 @@ export function applyFieldPermissions(
   if (!permissions || Object.keys(permissions).length === 0) {
     return schema;
   }
-  const cloneNode = (node: any): any => {
+  const cloneNode = (node: any, parent?: string): any => {
     if (!node || typeof node !== 'object') {
       return node;
     }
     const next = { ...node };
-    if (typeof node.field === 'string') {
-      const mode = permissions[node.field];
+    const path =
+      typeof node.field === 'string'
+        ? parent
+          ? `${parent}.${node.field}`
+          : node.field
+        : undefined;
+    if (path) {
+      const mode = permissions[path];
       if (mode === 'hidden') {
         next.display = false;
       } else if (mode === 'readonly') {
         next.props = { ...(node.props ?? {}), disabled: true };
+      } else if (mode === 'required') {
+        const validate = Array.isArray(node.validate) ? node.validate : [];
+        next.validate = [
+          ...validate,
+          { required: true, message: `请填写${node.title ?? node.field}` },
+        ];
       }
     }
+    const childParent =
+      typeof node.field === 'string' ? (path ?? node.field) : parent;
     if (Array.isArray(node.children)) {
-      next.children = node.children.map(cloneNode);
+      next.children = node.children.map((child: any) =>
+        cloneNode(child, childParent),
+      );
+    }
+    const subRules = subRulesOf(node);
+    if (subRules) {
+      next.props = {
+        ...(node.props ?? {}),
+        rule: subRules.map((child: any) => cloneNode(child, childParent)),
+      };
     }
     return next;
   };
   return {
     ...schema,
-    rule: (schema.rule ?? []).map(cloneNode),
+    rule: (schema.rule ?? []).map((node: any) => cloneNode(node)),
   };
 }
 
-/** 从提交数据中剥离 hidden 字段（前端第一道，后端仍会再剥离） */
+/**
+ * 从提交数据中剥离 hidden 字段（前端第一道，后端仍会再剥离）。
+ * 键为 parent.child 路径；子表单数组按行剥离，不消耗路径段。
+ */
 export function stripHiddenFields(
   data: Record<string, any>,
   permissions?: null | Record<string, FieldPermission | string>,
@@ -417,13 +719,47 @@ export function stripHiddenFields(
   if (!permissions) {
     return data;
   }
-  const result: Record<string, any> = {};
-  for (const [key, value] of Object.entries(data ?? {})) {
-    if (permissions[key] !== 'hidden') {
-      result[key] = value;
+  const result = cloneJson(data ?? {});
+  for (const [path, mode] of Object.entries(permissions)) {
+    if (mode === 'hidden') {
+      removeByPath(result, path.split('.'), 0);
     }
   }
   return result;
+}
+
+/** 仅深拷贝数组/普通对象，保留标量（含 undefined）原值 */
+function cloneJson(value: any): any {
+  if (Array.isArray(value)) {
+    return value.map(cloneJson);
+  }
+  if (value && typeof value === 'object') {
+    const result: Record<string, any> = {};
+    for (const [key, child] of Object.entries(value)) {
+      result[key] = cloneJson(child);
+    }
+    return result;
+  }
+  return value;
+}
+
+function removeByPath(container: any, segments: string[], index: number): void {
+  if (index >= segments.length || !container || typeof container !== 'object') {
+    return;
+  }
+  if (Array.isArray(container)) {
+    container.forEach((item) => removeByPath(item, segments, index));
+    return;
+  }
+  const key = segments[index];
+  if (key === undefined) {
+    return;
+  }
+  if (index === segments.length - 1) {
+    Reflect.deleteProperty(container, key);
+    return;
+  }
+  removeByPath(container[key], segments, index + 1);
 }
 
 function validateNodes(
@@ -432,6 +768,7 @@ function validateNodes(
   errors: string[],
   _getCount: () => number,
   increment: () => void,
+  allowPrimitives = true,
 ) {
   if (depth > MAX_DEPTH) {
     errors.push(`表单嵌套层级超过 ${MAX_DEPTH} 层限制`);
@@ -443,6 +780,17 @@ function validateNodes(
     if (_getCount() > MAX_NODES) {
       errors.push(`表单控件数量超过 ${MAX_NODES} 个限制`);
       return;
+    }
+    // 展示型控件（aDivider 等）的 children 允许纯文本；子表单子规则只能是控件节点
+    if (
+      typeof node === 'string' ||
+      typeof node === 'number' ||
+      typeof node === 'boolean'
+    ) {
+      if (!allowPrimitives) {
+        errors.push('子表单子规则必须是 JSON 对象');
+      }
+      continue;
     }
     if (!node || typeof node !== 'object' || Array.isArray(node)) {
       errors.push('表单控件节点必须是 JSON 对象');
@@ -456,6 +804,38 @@ function validateNodes(
       errors.push(
         `字段 ${node.field ?? node.type} 不允许使用 ${node.type} 类型`,
       );
+    }
+    const label = node.field ?? node.type;
+    const isSubForm = SUBFORM_TYPES.has(node.type);
+    const subRules = subRulesOf(node);
+    if (isSubForm) {
+      if (node.children !== undefined) {
+        errors.push(`字段 ${label} 的子规则必须放在 props.rule`);
+      }
+      if (typeof node.field !== 'string') {
+        errors.push(`字段 ${label} 缺少 field`);
+      }
+      if (node.props?.rule !== undefined && !subRules) {
+        errors.push(`字段 ${label} 的 props.rule 必须是数组`);
+      }
+    } else if (node.props?.rule !== undefined) {
+      errors.push(`字段 ${label} 不允许在 props 中定义 rule`);
+    }
+    if (node.type === 'upload') {
+      if (node.children !== undefined) {
+        errors.push(`字段 ${label} 是附件控件，不能包含子节点`);
+      }
+      if (
+        node.props &&
+        typeof node.props === 'object' &&
+        !Array.isArray(node.props)
+      ) {
+        for (const key of Object.keys(node.props)) {
+          if (!UPLOAD_PROP_KEYS.has(key)) {
+            errors.push(`字段 ${label} 的附件属性 ${key} 不允许`);
+          }
+        }
+      }
     }
     for (const key of Object.keys(node)) {
       if (isForbidden(key)) {
@@ -480,10 +860,165 @@ function validateNodes(
         fields.add(node.field);
       }
     }
+    if (node.control !== undefined) {
+      validateControl(node.control, label, errors);
+    }
+    if (node.validate !== undefined) {
+      validateValidate(node.validate, label, errors);
+    }
     if (Array.isArray(node.children)) {
       validateNodes(node.children, depth + 1, errors, _getCount, increment);
     }
+    if (isSubForm && subRules) {
+      validateNodes(subRules, depth + 1, errors, _getCount, increment, false);
+    }
   }
+}
+
+/**
+ * 声明式联动形状校验：条目仅允许共享词表内的 value/rule/method/condition，
+ * 目标字段为非空字段名数组；handle/prepend/child 等运行期回调一律报错。
+ */
+function validateControl(control: any, label: string, errors: string[]) {
+  if (!Array.isArray(control)) {
+    errors.push(`字段 ${label} 的 control 必须是数组`);
+    return;
+  }
+  for (const entry of control) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      errors.push(`字段 ${label} 的 control 条目必须是对象`);
+      continue;
+    }
+    for (const key of Object.keys(entry)) {
+      if (!CONTROL_KEYS.includes(key)) {
+        errors.push(`字段 ${label} 的 control 条目包含未允许的键 ${key}`);
+      }
+    }
+    if (!Array.isArray(entry.rule) || entry.rule.length === 0) {
+      errors.push(`字段 ${label} 的 control 条目 rule 必须是非空字段数组`);
+    } else {
+      for (const target of entry.rule) {
+        if (typeof target !== 'string' || !FIELD_PATTERN.test(target)) {
+          errors.push(`字段 ${label} 的 control 目标字段名非法`);
+        }
+      }
+    }
+    if (entry.method !== undefined && !CONTROL_METHODS.includes(entry.method)) {
+      errors.push(
+        `字段 ${label} 的 control method 不支持：${String(entry.method)}`,
+      );
+    }
+    if (
+      entry.condition !== undefined &&
+      !CONTROL_CONDITIONS.includes(entry.condition)
+    ) {
+      errors.push(
+        `字段 ${label} 的 control condition 不支持：${String(entry.condition)}`,
+      );
+    }
+  }
+}
+
+/**
+ * 字段校验规则形状校验：条目键与 required/pattern/min/max 的类型、范围，
+ * 与后端 ValidateValidation 同口径；未登记 mode（email/validator 等）直接拒绝。
+ */
+function validateValidate(validate: any, label: string, errors: string[]) {
+  if (!Array.isArray(validate)) {
+    errors.push(`字段 ${label} 的 validate 必须是数组`);
+    return;
+  }
+  for (const entry of validate) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      errors.push(`字段 ${label} 的校验规则条目必须是对象`);
+      continue;
+    }
+    for (const key of Object.keys(entry)) {
+      if (!VALIDATE_KEYS.includes(key)) {
+        errors.push(`字段 ${label} 的校验规则条目包含未允许的键 ${key}`);
+      }
+    }
+    if (
+      !['required', 'pattern', 'min', 'max', 'mode'].some((key) => key in entry)
+    ) {
+      errors.push(`字段 ${label} 的校验规则条目不能为空`);
+    }
+    if (entry.mode !== undefined && !VALIDATE_MODES.includes(entry.mode)) {
+      errors.push(`字段 ${label} 的校验方式不支持：${String(entry.mode)}`);
+    }
+    if (entry.required !== undefined && typeof entry.required !== 'boolean') {
+      errors.push(`字段 ${label} 的 required 必须是布尔值`);
+    }
+    if (
+      entry.message !== undefined &&
+      (typeof entry.message !== 'string' || entry.message.length > 256)
+    ) {
+      errors.push(`字段 ${label} 的校验提示必须是 256 字以内的字符串`);
+    }
+    if (entry.type !== undefined && !VALIDATE_TYPES.includes(entry.type)) {
+      errors.push(`字段 ${label} 的校验类型不支持：${String(entry.type)}`);
+    }
+    if (entry.trigger !== undefined && !isValidTrigger(entry.trigger)) {
+      errors.push(
+        `字段 ${label} 的校验触发方式不支持：${String(entry.trigger)}`,
+      );
+    }
+    if (entry.adapter !== undefined && typeof entry.adapter !== 'boolean') {
+      errors.push(`字段 ${label} 的校验器适配标记必须是布尔值`);
+    }
+    if (entry.pattern !== undefined) {
+      if (typeof entry.pattern !== 'string') {
+        errors.push(`字段 ${label} 的正则必须是字符串`);
+      } else if (
+        entry.pattern.length === 0 ||
+        entry.pattern.length > MAX_PATTERN_LENGTH
+      ) {
+        errors.push(
+          `字段 ${label} 的正则长度必须在 1~${MAX_PATTERN_LENGTH} 之间`,
+        );
+      } else {
+        try {
+          new RegExp(entry.pattern);
+        } catch {
+          errors.push(`字段 ${label} 的正则表达式非法`);
+        }
+      }
+    }
+    const min = readNumber(entry, 'min', label, errors);
+    const max = readNumber(entry, 'max', label, errors);
+    if (min !== undefined && max !== undefined && min > max) {
+      errors.push(`字段 ${label} 的校验最小值不能大于最大值`);
+    }
+  }
+}
+
+function readNumber(
+  entry: any,
+  name: string,
+  label: string,
+  errors: string[],
+): number | undefined {
+  if (entry[name] === undefined) {
+    return undefined;
+  }
+  if (typeof entry[name] !== 'number' || !Number.isFinite(entry[name])) {
+    errors.push(`字段 ${label} 的校验 ${name} 必须是数字`);
+    return undefined;
+  }
+  return entry[name];
+}
+
+function isValidTrigger(trigger: any): boolean {
+  if (typeof trigger === 'string') {
+    return VALIDATE_TRIGGERS.includes(trigger);
+  }
+  return (
+    Array.isArray(trigger) &&
+    trigger.length > 0 &&
+    trigger.every(
+      (item) => typeof item === 'string' && VALIDATE_TRIGGERS.includes(item),
+    )
+  );
 }
 
 function validateForbiddenDeep(value: any, field: string, errors: string[]) {

@@ -34,11 +34,27 @@ export interface Flow {
   version?: any;
   runDuration: string;
   nickName?: any;
+  /** 字段变更明细（与上一条带快照的留痕对比；首次留痕为空） */
+  fieldChanges?: FlowFieldChange[];
+}
+
+/** 办理留痕字段变更（值已由后端格式化为展示文本，null 表示该侧为空） */
+export interface FlowFieldChange {
+  field: string;
+  label: string;
+  oldValue: null | string;
+  newValue: null | string;
 }
 
 export interface FlowInfoResponse {
   instanceId: string;
   list: Flow[];
+}
+
+/** 实例列表「表单」筛选选项（值为 flow_form.id 字符串） */
+export interface FlowFormOption {
+  formPath: string;
+  formName?: string;
 }
 
 export interface FlowInstanceVariableResp {

@@ -1,8 +1,13 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type { TaskInfo } from '../task/model';
-import type { FlowInfoResponse, FlowInstanceVariableResp } from './model';
+import type {
+  FlowFormOption,
+  FlowInfoResponse,
+  FlowInstanceVariableResp,
+} from './model';
 
+import { commonExport } from '@/api/helper';
 import { alovaInstance } from '@/utils/http';
 
 /**
@@ -41,6 +46,21 @@ export function deleteByBusinessIds(businessIds: IDS) {
   return alovaInstance.deleteWithMsg<void>(
     `/workflow/instance/deleteByBusinessIds/${businessIds}`,
   );
+}
+
+/**
+ * 实例列表表单筛选选项（定义级在线表单去重，值与 formPath 查询参数同域）
+ */
+export function instanceFormOptions() {
+  return alovaInstance.get<FlowFormOption[]>('/workflow/instance/formOptions');
+}
+
+/**
+ * 导出流程实例（筛选条件走 query；type 与页面运行中/已完成切换一致）
+ * @param params 与列表查询同形状
+ */
+export function instanceExport(params?: Record<string, any>) {
+  return commonExport('/workflow/instance/export', params ?? {});
 }
 
 /**

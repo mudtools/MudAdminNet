@@ -1,0 +1,36 @@
+using Mediator;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Application.System;
+using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Exceptions;
+
+namespace RuoYi.Api.Controllers.Workflow;
+
+/// <summary>
+/// 在线表单附件上传（POST /workflow/form/upload）。
+/// 只要求登录：业务表单使用者通常没有系统文件管理权限（system:oss:upload），
+/// 但附件必须落 sys_oss 以便提交时做归属校验；上传人由 sys_oss.create_by 记录。
+/// </summary>
+[ApiController]
+[Route("workflow/form")]
+[Authorize]
+public sealed class WorkflowFormUploadController(IMediator mediator) : ControllerBase
+{
+    /// <summary>上传附件（multipart，字段名 file；流式直通存储）</summary>
+    [HttpPost("upload")]
+    public async Task<R<SysOssUploadVo>> Upload([FromForm] IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new ServiceException("上传文件不能为空");
+        }
+
+        await using var stream = file.OpenReadStream();
+        return R.Ok(await mediator.Send(
+            new UploadSysOssStreamCommand(file.FileName, file.ContentType, file.Length, stream), ct));
+    }
+}

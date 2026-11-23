@@ -7,6 +7,7 @@ import { h, ref, useTemplateRef } from 'vue';
 
 import {
   deleteByInstanceIds,
+  instanceExport,
   pageByFinish,
   pageByRunning,
   workflowInstanceActive,
@@ -19,6 +20,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
+import { useBlobExport } from '@/utils/file/export';
 import CategoryTree from '@/views/workflow/processDefinition/category-tree.vue';
 import { DeleteOutlined } from '@antdv-next/icons';
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
@@ -26,6 +28,7 @@ import { VxeGrid } from 'vxe-table';
 
 import { flowInfoModal } from '../components';
 import { columns } from './data';
+import instanceDetailModal from './instance-detail-modal.vue';
 import instanceInvalidModal from './instance-invalid-modal.vue';
 import instanceVariableModal from './instance-variable-modal.vue';
 import ProcessInstanceSearchForm from './process-instance-search.vue';
@@ -61,6 +64,23 @@ async function handleTypeChange(e: RadioChangeEvent) {
   }
 
   await reload();
+}
+
+const { exportBlob, exportLoading, buildExportFileName } =
+  useBlobExport(instanceExport);
+/** 导出当前筛选结果：分类/表单/文本条件与页面一致，type 决定运行中或已完成 */
+async function handleExport() {
+  const values: Record<string, any> = {
+    ...(searchFormRef.value?.getValues() ?? {}),
+    type: currentType.value,
+  };
+  if (selectedCode.value.length === 1) {
+    values.category = selectedCode.value[0];
+  }
+  exportBlob({
+    data: values,
+    fileName: buildExportFileName('流程实例'),
+  });
 }
 
 const tableLoading = ref(false);
@@ -184,6 +204,17 @@ function handleInfo(row: any) {
   flowInfoModalApi.open();
 }
 
+const [InstanceDetailModal, instanceDetailModalApi] = useVbenModal({
+  connectedComponent: instanceDetailModal,
+});
+function handleDetail(row: Recordable<any>) {
+  instanceDetailModalApi.setData({
+    businessId: row.businessId,
+    title: row.businessTitle || row.flowName,
+  });
+  instanceDetailModalApi.open();
+}
+
 function handleSearchSubmit(data: Record<string, any>) {
   currentSearchParams.value = data;
   reload(data);
@@ -239,6 +270,14 @@ function syncCheckedRows() {
           >
             <template #toolbar>
               <Space>
+                <a-button
+                  v-access:code="['workflow:instance:export']"
+                  :disabled="exportLoading"
+                  :loading="exportLoading"
+                  @click="handleExport"
+                >
+                  {{ $t('pages.common.export') }}
+                </a-button>
                 <a-button
                   :disabled="checkedRows.length === 0"
                   :icon="h(DeleteOutlined)"
@@ -310,6 +349,14 @@ function syncCheckedRows() {
                       v-if="hasAccessByCodes(['workflow:instance:query'])"
                       size="small"
                       type="link"
+                      @click.stop="handleDetail(row)"
+                    >
+                      单据详情
+                    </a-button>
+                    <a-button
+                      v-if="hasAccessByCodes(['workflow:instance:query'])"
+                      size="small"
+                      type="link"
                       @click.stop="handleInfo(row)"
                     >
                       流程预览
@@ -337,6 +384,7 @@ function syncCheckedRows() {
     </Spin>
     <InstanceInvalidModal @reload="() => reload()" />
     <InstanceVariableModal />
+    <InstanceDetailModal />
     <FlowInfoModal />
   </Page>
 </template>

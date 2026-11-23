@@ -5,7 +5,8 @@ import type {
 
 /**
  * 字段级表单权限（node.ext.FormFieldPermissionEnum）。
- * 契约：JSON 对象 { "字段键": "hidden|readonly|editable" }；非法值按可编辑处理。
+ * 契约：JSON 对象 { "字段路径": "hidden|readonly|required|editable" }；
+ * 键与 /workflow/form/{id}/fields 的 path 一致，非法值按可编辑处理。
  */
 export const FIELD_PERMISSION_EXT_CODE = 'FormFieldPermissionEnum';
 
@@ -40,5 +41,6 @@ function normalizeMode(value: unknown): FieldPermissionMode {
     .toLowerCase();
   if (text === 'hidden') return 'hidden';
   if (text === 'readonly') return 'readonly';
+  if (text === 'required') return 'required';
   return 'editable';
 }

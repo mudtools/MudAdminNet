@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Directory;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Domain;
@@ -9,21 +12,20 @@ using RuoYi.Modules.Workflow.Dtos;
 namespace RuoYi.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 流程实例分页 Handler（对应源 FlwInstanceServiceImpl.buildQueryWrapper + pageBy*）：
-/// 定义信息与业务扩展经 left join 输出；运行中/已结束按状态集合过滤；"我发起的"按 create_by 过滤。
+/// 流程实例读侧公共构件（源 FlwInstanceServiceImpl.buildQueryWrapper）：
+/// 分页与导出共用同一 join/筛选口径，保证导出结果与列表所见一致。
 /// </summary>
-public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
-    : IQueryHandler<GetFlowInstancePageQuery, PageResult<FlowInstanceVo>>
+internal static class FlowInstanceProjection
 {
-    public async ValueTask<PageResult<FlowInstanceVo>> Handle(GetFlowInstancePageQuery query, CancellationToken cancellationToken)
+    public static async Task<ISelect<FlowInstance, FlowDefinition, FlowInstanceBizExt>> BuildAsync(
+        IFreeSql fsql, FlowInstanceBo filter, FlowInstanceScope scope, long? currentUserId, CancellationToken ct)
     {
-        var filter = query.Filter;
         var select = fsql.Select<FlowInstance, FlowDefinition, FlowInstanceBizExt>()
             .LeftJoin((fi, fd, biz) => fd.Id == fi.DefinitionId)
             .LeftJoin((fi, fd, biz) => biz.InstanceId == fi.Id)
             .Where((fi, fd, biz) => fi.DelFlag == null || fi.DelFlag != "1");
 
-        switch (query.Scope)
+        switch (scope)
         {
             case FlowInstanceScope.Running:
                 var running = WorkflowStatus.Running;
@@ -34,8 +36,7 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
                 select = select.Where((fi, fd, biz) => finished.Contains(fi.FlowStatus));
                 break;
             case FlowInstanceScope.Current:
-                var userId = currentUser.UserId;
-                select = select.Where((fi, fd, biz) => fi.CreateBy == userId);
+                select = select.Where((fi, fd, biz) => fi.CreateBy == currentUserId);
                 break;
         }
 
@@ -71,9 +72,58 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
         }
         if (!string.IsNullOrWhiteSpace(filter.Category) && long.TryParse(filter.Category, out var categoryId))
         {
-            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, cancellationToken);
+            var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
             select = select.Where((fi, fd, biz) => fd.Category != null && categoryIds.Contains(fd.Category));
         }
+        // 在线表单筛选：仅定义级绑定（节点级表单无法经单列表达，与列表「表单」列同口径）
+        if (!string.IsNullOrWhiteSpace(filter.FormPath))
+        {
+            var formPath = filter.FormPath.Trim();
+            select = select.Where((fi, fd, biz) =>
+                fd.FormCustom == WorkflowFormRules.FormCustomY && fd.FormPath == formPath);
+        }
+
+        return select;
+    }
+
+    /// <summary>
+    /// 批量回填定义级在线表单名称：只解析 FormCustom=Y 且 FormPath 可转为 flow_form.id 的绑定，
+    /// 一次 IN 查询 flow_form，避免逐行 N+1。
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<long, string>> LoadOnlineFormNameMapAsync(IFreeSql fsql,
+        IEnumerable<(string? FormCustom, string? FormPath)> bindings, CancellationToken ct)
+    {
+        var formIds = bindings
+            .Select(binding => WorkflowFormBinding.Resolve(null, null, null, null, binding.FormCustom, binding.FormPath))
+            .Where(binding => binding.IsOnline)
+            .Select(binding => binding.FormId!.Value)
+            .Distinct()
+            .ToArray();
+        if (formIds.Length == 0)
+        {
+            return new Dictionary<long, string>();
+        }
+
+        var forms = await fsql.Select<FlowForm>()
+            .Where(form => formIds.Contains(form.Id))
+            .ToListAsync(form => new { form.Id, form.FormName }, ct);
+        return forms
+            .Where(form => form.FormName is not null)
+            .ToDictionary(form => form.Id, form => form.FormName!);
+    }
+}
+
+/// <summary>
+/// 流程实例分页 Handler（对应源 FlwInstanceServiceImpl.buildQueryWrapper + pageBy*）：
+/// 定义信息与业务扩展经 left join 输出；运行中/已结束按状态集合过滤；"我发起的"按 create_by 过滤。
+/// </summary>
+public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
+    : IQueryHandler<GetFlowInstancePageQuery, PageResult<FlowInstanceVo>>
+{
+    public async ValueTask<PageResult<FlowInstanceVo>> Handle(GetFlowInstancePageQuery query, CancellationToken cancellationToken)
+    {
+        var select = await FlowInstanceProjection.BuildAsync(fsql, query.Filter, query.Scope,
+            currentUser.UserId, cancellationToken);
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
@@ -107,6 +157,18 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
             }, cancellationToken);
 
         await FillCurrentTaskIdsAsync(fsql, rows, cancellationToken);
+
+        var formNames = await FlowInstanceProjection.LoadOnlineFormNameMapAsync(fsql,
+            rows.Select(row => (row.FormCustom, row.FormPath)), cancellationToken);
+        foreach (var row in rows)
+        {
+            var binding = WorkflowFormBinding.Resolve(null, null, null, null, row.FormCustom, row.FormPath);
+            if (binding.IsOnline)
+            {
+                row.FormName = formNames.GetValueOrDefault(binding.FormId!.Value);
+            }
+        }
+
         return PageResult.Build(rows, total);
     }
 
@@ -145,6 +207,106 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
         {
             row.CurrentTaskIds = byInstance.GetValueOrDefault(row.Id);
         }
+    }
+}
+
+/// <summary>
+/// 流程实例导出 Handler（源 export：与分页同筛选口径，不分页）：
+/// 复用 <see cref="FlowInstanceProjection"/> 构建查询，导出列见 <see cref="FlowInstanceExportVo"/>；
+/// 表单名按定义级绑定回填，申请人昵称经系统目录批量取数（导出不经 JSON 翻译管线）。
+/// </summary>
+public sealed class GetFlowInstanceExportQueryHandler(
+    IFreeSql fsql, ICurrentUser currentUser, ISystemDirectory directory)
+    : IQueryHandler<GetFlowInstanceExportQuery, IReadOnlyList<FlowInstanceExportVo>>
+{
+    public async ValueTask<IReadOnlyList<FlowInstanceExportVo>> Handle(GetFlowInstanceExportQuery query,
+        CancellationToken cancellationToken)
+    {
+        var select = await FlowInstanceProjection.BuildAsync(fsql, query.Filter, query.Scope,
+            currentUser.UserId, cancellationToken);
+        var rows = await select
+            .OrderByDescending((fi, fd, biz) => fi.CreateTime)
+            .ToListAsync((fi, fd, biz) => new
+            {
+                fi.CreateTime,
+                fi.NodeName,
+                fi.FlowStatus,
+                fi.CreateBy,
+                fd.FlowName,
+                fd.FlowCode,
+                fd.Version,
+                fd.FormCustom,
+                fd.FormPath,
+                biz.BusinessTitle
+            }, cancellationToken);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var formNames = await FlowInstanceProjection.LoadOnlineFormNameMapAsync(fsql,
+            rows.Select(row => (row.FormCustom, row.FormPath)), cancellationToken);
+        var userIds = rows
+            .Where(row => row.CreateBy.HasValue)
+            .Select(row => row.CreateBy!.Value)
+            .Distinct()
+            .ToArray();
+        var userNames = userIds.Length == 0
+            ? new Dictionary<long, string>()
+            : await directory.GetUserNamesAsync(userIds, cancellationToken);
+
+        return rows.Select(row =>
+        {
+            var binding = WorkflowFormBinding.Resolve(null, null, null, null, row.FormCustom, row.FormPath);
+            return new FlowInstanceExportVo
+            {
+                FlowName = row.FlowName,
+                NodeName = row.NodeName,
+                FlowCode = row.FlowCode,
+                FormName = binding.IsOnline ? formNames.GetValueOrDefault(binding.FormId!.Value) : null,
+                CreateByName = row.CreateBy is { } createBy ? userNames.GetValueOrDefault(createBy) : null,
+                Version = row.Version,
+                FlowStatus = row.FlowStatus,
+                BusinessTitle = row.BusinessTitle,
+                CreateTime = row.CreateTime
+            };
+        }).ToList();
+    }
+}
+
+/// <summary>
+/// 实例列表「表单」筛选选项 Handler：扫描定义级在线表单绑定（FormCustom=Y 且 FormPath 可解析为 flow_form.id），
+/// 去重后按表单名称排序；选项值与分页 FormPath 筛选同口径。
+/// </summary>
+public sealed class GetFlowInstanceFormOptionsQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetFlowInstanceFormOptionsQuery, IReadOnlyList<FlowFormOptionVo>>
+{
+    public async ValueTask<IReadOnlyList<FlowFormOptionVo>> Handle(GetFlowInstanceFormOptionsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var formIds = (await fsql.Select<FlowDefinition>()
+                .Where(fd => fd.FormCustom == WorkflowFormRules.FormCustomY && fd.FormPath != null)
+                .ToListAsync(fd => new { fd.FormPath }, cancellationToken))
+            .Select(binding => long.TryParse(binding.FormPath, out var id) ? id : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToArray();
+        if (formIds.Length == 0)
+        {
+            return [];
+        }
+
+        return (await fsql.Select<FlowForm>()
+                .Where(form => formIds.Contains(form.Id))
+                .ToListAsync(form => new { form.Id, form.FormName }, cancellationToken))
+            .Where(form => !string.IsNullOrEmpty(form.FormName))
+            .OrderBy(form => form.FormName, StringComparer.Ordinal)
+            .Select(form => new FlowFormOptionVo
+            {
+                FormPath = form.Id.ToString(CultureInfo.InvariantCulture),
+                FormName = form.FormName
+            })
+            .ToList();
     }
 }
 
@@ -258,6 +420,7 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderByDescending(a => a.UpdateTime)
             .ToListAsync(cancellationToken);
+        var fieldChanges = await BuildFieldChangesAsync(instance.Id, hisTasks, cancellationToken);
         foreach (var his in hisTasks)
         {
             timeline.Add(new FlowHisTaskVo
@@ -282,12 +445,148 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
                 Ext = his.Ext,
                 FormCustom = his.FormCustom,
                 FormPath = his.FormPath,
-                RunDuration = WorkflowDuration.Format(his.CreateTime, his.UpdateTime)
+                RunDuration = WorkflowDuration.Format(his.CreateTime, his.UpdateTime),
+                FieldChanges = fieldChanges.GetValueOrDefault(his.Id) ?? []
             });
         }
 
         return new FlowHisTaskTimelineVo { List = timeline, InstanceId = instance.Id };
     }
+
+    /// <summary>
+    /// 字段变更：按办理时间升序遍历变量快照，逐步 diff 其中的 formData。
+    /// 首条带快照的留痕作为基线不出变更；无快照的留痕（自动通过等）跳过且不打断基线。
+    /// </summary>
+    private async Task<Dictionary<long, IReadOnlyList<FlowHisTaskFieldChangeVo>>> BuildFieldChangesAsync(
+        long instanceId, IReadOnlyList<FlowHisTask> hisTasks, CancellationToken ct)
+    {
+        var result = new Dictionary<long, IReadOnlyList<FlowHisTaskFieldChangeVo>>();
+        var snapshots = hisTasks
+            .OrderBy(a => a.UpdateTime)
+            .ThenBy(a => a.Id)
+            .Select(his => (his.Id, Data: FlattenFormData(his.Variable)))
+            .Where(item => item.Data is not null)
+            .ToList();
+        if (snapshots.Count == 0)
+        {
+            return result;
+        }
+
+        var fields = await LoadFormFieldsAsync(instanceId, ct);
+        result[snapshots[0].Id] = [];
+        for (var index = 1; index < snapshots.Count; index++)
+        {
+            result[snapshots[index].Id] = DiffFormData(snapshots[index - 1].Data!, snapshots[index].Data!, fields);
+        }
+        return result;
+    }
+
+    /// <summary>单据对应的表单字段元数据（路径 → 标题）；无单据或无表单时为空，标签回退字段路径</summary>
+    private async Task<IReadOnlyList<FlowFormFieldVo>> LoadFormFieldsAsync(long instanceId, CancellationToken ct)
+    {
+        var formData = await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderByDescending(a => a.Id)
+            .FirstAsync(ct);
+        if (formData is null)
+        {
+            return [];
+        }
+
+        var form = await fsql.Select<FlowForm>()
+            .Where(a => a.Id == formData.FormId && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
+        return form is null ? [] : WorkflowFormRuleValidator.ExtractFields(form.FormContent);
+    }
+
+    /// <summary>取变量快照中的 formData 并拍平为路径 → 值（子表单用 parent.child）；无快照或无非对象 formData 返回 null</summary>
+    private static Dictionary<string, JsonNode?>? FlattenFormData(string? variableJson)
+    {
+        if (string.IsNullOrWhiteSpace(variableJson))
+        {
+            return null;
+        }
+
+        var root = WorkflowVariables.Parse(variableJson);
+        if (root[WorkflowVariables.FormData] is not JsonObject formData)
+        {
+            return null;
+        }
+
+        var result = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+        FlattenObject(formData, null, result);
+        return result;
+    }
+
+    private static void FlattenObject(JsonObject node, string? parent, Dictionary<string, JsonNode?> result)
+    {
+        foreach (var (key, child) in node)
+        {
+            var path = parent is null ? key : $"{parent}.{key}";
+            if (child is JsonObject nested)
+            {
+                FlattenObject(nested, path, result);
+                continue;
+            }
+            result[path] = child;
+        }
+    }
+
+    /// <summary>对比两份 formData 快照：字段按表单顺序，表单外的键按路径排序追加；值相同不产生变更</summary>
+    private static List<FlowHisTaskFieldChangeVo> DiffFormData(
+        IReadOnlyDictionary<string, JsonNode?> previous,
+        IReadOnlyDictionary<string, JsonNode?> current,
+        IReadOnlyList<FlowFormFieldVo> fields)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        var order = new List<string>();
+        foreach (var field in fields)
+        {
+            var path = field.Path ?? field.Field;
+            if (string.IsNullOrWhiteSpace(path) || !labels.TryAdd(path, field.Title ?? field.Field ?? path))
+            {
+                continue;
+            }
+            order.Add(path);
+        }
+
+        foreach (var path in previous.Keys.Concat(current.Keys)
+                     .Distinct(StringComparer.Ordinal).OrderBy(key => key, StringComparer.Ordinal))
+        {
+            if (labels.ContainsKey(path))
+            {
+                continue;
+            }
+            labels[path] = path;
+            order.Add(path);
+        }
+
+        var changes = new List<FlowHisTaskFieldChangeVo>();
+        foreach (var path in order)
+        {
+            var hasOld = previous.TryGetValue(path, out var oldValue);
+            var hasNew = current.TryGetValue(path, out var newValue);
+            if (hasOld && hasNew && JsonNode.DeepEquals(oldValue, newValue))
+            {
+                continue;
+            }
+            if (!hasOld && !hasNew)
+            {
+                continue;
+            }
+            changes.Add(new FlowHisTaskFieldChangeVo
+            {
+                Field = path,
+                Label = labels[path],
+                OldValue = hasOld ? FormatNode(oldValue) : null,
+                NewValue = hasNew ? FormatNode(newValue) : null
+            });
+        }
+        return changes;
+    }
+
+    private static string? FormatNode(JsonNode? node)
+        => node is null ? null : WorkflowFormDataCells.Format(JsonSerializer.Deserialize<JsonElement>(node.ToJsonString()));
 }
 
 /// <summary>流程变量 Handler（源 instanceVariable：variableList + variable 原文）</summary>

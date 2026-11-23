@@ -85,18 +85,6 @@ public sealed class FlowFormDomainTests
         Assert.Equal(expected, FlowFormVersion.Next([existing]));
     }
 
-    [Theory]
-    [InlineData(null, null, "Y", "12", 12L)]
-    [InlineData("", null, "Y", "12", 12L)]
-    [InlineData("Y", "8", "Y", "12", 8L)]
-    [InlineData("N", "/workflow/leave", "Y", "12", null)]
-    [InlineData(null, null, "N", "/workflow/leave", null)]
-    public void 表单解析_节点优先且空值回退定义级(string? nodeCustom, string? nodePath,
-        string? definitionCustom, string? definitionPath, long? expected)
-    {
-        Assert.Equal(expected, WorkflowFormRules.ResolveFormId(nodeCustom, nodePath, definitionCustom, definitionPath));
-    }
-
     private const string ValidRule =
         "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"input\",\"field\":\"reason\",\"title\":\"事由\"}],\"option\":{}}";
 }

@@ -197,6 +197,7 @@ function handleRejection() {
     taskId: props.task?.id,
     definitionId: props.task?.definitionId,
     nodeCode: props.task?.nodeCode,
+    onlineForm: props.onlineForm,
   });
   rejectionModalApi.open();
 }

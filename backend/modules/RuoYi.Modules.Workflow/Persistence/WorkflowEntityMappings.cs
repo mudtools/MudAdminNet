@@ -29,6 +29,24 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_category_parent_id", "parent_id");
         });
 
+        // 表单分类：与流程分类同构的表单库分组，表单经 flow_form.category_id 归属
+        EntityMappings.Map<FlowFormCategory>(fsql, "flow_form_category", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.CategoryId).Name("category_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(2);
+            a.Property(p => p.Ancestors).Name("ancestors").IsNullable(true).StringLength(500).Position(3);
+            a.Property(p => p.CategoryName).Name("category_name").IsNullable(false).StringLength(30).Position(4);
+            a.Property(p => p.OrderNum).Name("order_num").IsNullable(false).Position(5);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(6);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
+
+            a.Index("idx_flow_form_category_parent_id", "parent_id");
+        });
+
         EntityMappings.Map<FlowSpel>(fsql, "flow_spel", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
@@ -64,9 +82,13 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(14);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
+            a.Property(p => p.CategoryId).Name("category_id").IsNullable(true).Position(16);
 
             a.Index("idx_flow_form_code", "form_code");
             a.Index("idx_flow_form_publish", "is_publish");
+            a.Index("idx_flow_form_category", "category_id");
+            // (form_code, version) 唯一索引由 Infrastructure/Install/UniqueIndexInstaller 启动时安装，
+            // FreeSql FluentApi 不支持唯一索引声明
         });
 
         // 流程定义：本切片只承载"分类占用校验"，读写端点在定义切片落地
@@ -188,7 +210,7 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
-            a.Property(p => p.BusinessId).Name("business_id").IsNullable(false).StringLength(40).Position(3);
+            a.Property(p => p.BusinessId).Name("business_id").IsNullable(false).StringLength(64).Position(3);
             a.Property(p => p.NodeType).Name("node_type").IsNullable(false).Position(4);
             a.Property(p => p.NodeCode).Name("node_code").IsNullable(false).StringLength(100).Position(5);
             a.Property(p => p.NodeName).Name("node_name").IsNullable(true).StringLength(100).Position(6);
@@ -294,6 +316,31 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(11);
 
             a.Index("idx_flow_instance_biz_ext_instance", "instance_id");
+        });
+
+        // 单据投影：只服务按表单查询/导出（状态 join 实例派生；历史复用 flow_his_task.variable）
+        EntityMappings.Map<FlowFormData>(fsql, "flow_form_data", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.FormId).Name("form_id").IsNullable(false).Position(2);
+            a.Property(p => p.FormCode).Name("form_code").IsNullable(false).StringLength(40).Position(3);
+            a.Property(p => p.FormVersion).Name("form_version").IsNullable(false).StringLength(20).Position(4);
+            a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(5);
+            a.Property(p => p.InstanceId).Name("instance_id").IsNullable(false).Position(6);
+            a.Property(p => p.BusinessId).Name("business_id").IsNullable(false).StringLength(64).Position(7);
+            a.Property(p => p.BusinessTitle).Name("business_title").IsNullable(true).StringLength(200).Position(8);
+            a.Property(p => p.Data).Name("data").IsNullable(true).StringLength(-1).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
+
+            a.Index("idx_flow_form_data_form_time", "form_code,create_time");
+            a.Index("idx_flow_form_data_creator", "create_by,create_time");
+            // 一个实例至多一张单据：唯一索引由 Infrastructure/Install/UniqueIndexInstaller 安装
+            // （FreeSql FluentApi 不支持唯一索引声明）
         });
 
         EntityMappings.Map<TestLeave>(fsql, "test_leave", ["DomainEvents"], a =>
