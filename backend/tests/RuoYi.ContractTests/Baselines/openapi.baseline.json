@@ -1808,6 +1808,24 @@
         "200"
       ]
     },
+    "GET /workflow/form/data/statistics": {
+      "parameters": [
+        "query:formId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/data/{dataId}": {
+      "parameters": [
+        "path:dataId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/form/list": {
       "parameters": [
         "query:CategoryId",
@@ -1851,6 +1869,24 @@
     "GET /workflow/form/{id}/content": {
       "parameters": [
         "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/{id}/data/list": {
+      "parameters": [
+        "path:id",
+        "query:BeginTime",
+        "query:BusinessId",
+        "query:BusinessTitle",
+        "query:EndTime",
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status"
       ],
       "requestBodies": [],
       "responses": [
@@ -2968,6 +3004,20 @@
         "200"
       ]
     },
+    "POST /workflow/form/{id}/data/export": {
+      "parameters": [
+        "path:id",
+        "query:BeginTime",
+        "query:BusinessId",
+        "query:BusinessTitle",
+        "query:EndTime",
+        "query:Status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /workflow/form/{id}/upgrade/apply": {
       "parameters": [
         "path:id"
@@ -3926,6 +3976,47 @@
       "id": "any",
       "formContent": "string?"
     },
+    "FlowFormDataDetailVo": {
+      "id": "any",
+      "formId": "any",
+      "formCode": "string?",
+      "formVersion": "string?",
+      "definitionId": "any",
+      "instanceId": "any",
+      "businessId": "string",
+      "businessTitle": "string?",
+      "status": "string?",
+      "nodeName": "string?",
+      "createBy": "any",
+      "createByName": "string?",
+      "createTime": "any",
+      "data": "any",
+      "form": "oneOf($ref:FlowFormVo|null)"
+    },
+    "FlowFormDataStatisticsVo": {
+      "total": "any",
+      "statuses": "array<$ref:FlowFormDataStatusCountVo>"
+    },
+    "FlowFormDataStatusCountVo": {
+      "status": "string",
+      "count": "any"
+    },
+    "FlowFormDataVo": {
+      "id": "any",
+      "formId": "any",
+      "formCode": "string?",
+      "formVersion": "string?",
+      "definitionId": "any",
+      "instanceId": "any",
+      "businessId": "string",
+      "businessTitle": "string?",
+      "data": "any",
+      "status": "string?",
+      "nodeName": "string?",
+      "createBy": "any",
+      "createByName": "string?",
+      "createTime": "any"
+    },
     "FlowFormFieldVo": {
       "field": "string?",
       "title": "string?",
@@ -4014,6 +4105,12 @@
       "updateTime": "any",
       "referenceCount": "union(integer|string)"
     },
+    "FlowHisTaskFieldChangeVo": {
+      "field": "string",
+      "label": "string",
+      "oldValue": "string?",
+      "newValue": "string?"
+    },
     "FlowHisTaskTimelineVo": {
       "list": "array<$ref:FlowHisTaskVo>",
       "instanceId": "any"
@@ -4053,7 +4150,8 @@
       "version": "string?",
       "runDuration": "string?",
       "businessCode": "string?",
-      "businessTitle": "string?"
+      "businessTitle": "string?",
+      "fieldChanges": "array<$ref:FlowHisTaskFieldChangeVo>"
     },
     "FlowInstanceBizExtBo": {
       "businessCode": "string?",
@@ -4522,6 +4620,10 @@
       "total": "any",
       "rows": "array<$ref:FlowEventWaitVo>?"
     },
+    "PageResultOfFlowFormDataVo": {
+      "total": "any",
+      "rows": "array<$ref:FlowFormDataVo>?"
+    },
     "PageResultOfFlowFormVo": {
       "total": "any",
       "rows": "array<$ref:FlowFormVo>?"
@@ -4697,6 +4799,16 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:FlowExecuteVo|null)"
+    },
+    "ROfFlowFormDataDetailVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowFormDataDetailVo|null)"
+    },
+    "ROfFlowFormDataStatisticsVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowFormDataStatisticsVo|null)"
     },
     "ROfFlowFormReferencesVo": {
       "code": "union(integer|string)",
@@ -4967,6 +5079,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfFlowEventWaitVo|null)"
+    },
+    "ROfPageResultOfFlowFormDataVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfFlowFormDataVo|null)"
     },
     "ROfPageResultOfFlowFormVo": {
       "code": "union(integer|string)",

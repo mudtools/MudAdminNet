@@ -238,7 +238,8 @@ public sealed class ExecuteFlowFormCommandHandler(
     WarmFlowEngine engine,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
-    IFlowFormRepository forms)
+    IFlowFormRepository forms,
+    IFlowFormDataRepository formDataRepository)
     : ICommandHandler<ExecuteFlowFormCommand, object?>
 {
     public async ValueTask<object?> Handle(ExecuteFlowFormCommand command, CancellationToken cancellationToken)
@@ -254,6 +255,7 @@ public sealed class ExecuteFlowFormCommandHandler(
 
         var body = command.Body ?? new FlowExecuteHandleBo();
         var formData = body.FormData;
+        FlowForm? onlineForm = null;
         var binding = WorkflowFormBinding.Resolve(task.FormCustom, task.FormPath,
             node?.FormCustom, node?.FormPath, definition.FormCustom, definition.FormPath);
         if (binding.IsOnline && binding.FormId is { } id)
@@ -261,6 +263,7 @@ public sealed class ExecuteFlowFormCommandHandler(
             var form = await forms.GetAsync(id, cancellationToken) ?? throw new ServiceException("表单不存在");
             if (form.FormType == FlowForm.TypeInternal)
             {
+                onlineForm = form;
                 var permissions = WorkflowFormFieldPermissionConfig.Parse(node);
                 if (permissions.Count > 0)
                 {
@@ -292,7 +295,23 @@ public sealed class ExecuteFlowFormCommandHandler(
             Notice = body.Notice
         }, cancellationToken);
 
-        return await runtime.GetInstanceAsync(task.InstanceId, cancellationToken);
+        var updated = await runtime.GetInstanceAsync(task.InstanceId, cancellationToken);
+        // 单据投影与实例变量同事务落库（PASS/REJECT 都写；终止/撤销不经本链路，无需同步）
+        if (onlineForm is not null && updated is not null)
+        {
+            await formDataRepository.UpsertAsync(new FlowFormData
+            {
+                FormId = onlineForm.Id,
+                FormCode = onlineForm.FormCode ?? string.Empty,
+                FormVersion = onlineForm.Version ?? string.Empty,
+                DefinitionId = definition.Id,
+                InstanceId = task.InstanceId,
+                BusinessId = updated.BusinessId,
+                BusinessTitle = null,
+                Data = WorkflowVariables.SerializeFormData(updated.Variable)
+            }, cancellationToken);
+        }
+        return updated;
     }
 }
 
@@ -304,7 +323,9 @@ public sealed class StartOnlineFormFlowCommandHandler(
     WarmFlowEngine engine,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
-    IFlowFormRepository forms)
+    IFlowFormRepository forms,
+    IFlowFormDataRepository formDataRepository,
+    IWorkflowIdGenerator idGenerator)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
 {
     public async ValueTask<FlowStartVo> Handle(StartOnlineFormFlowCommand command,
@@ -352,7 +373,8 @@ public sealed class StartOnlineFormFlowCommandHandler(
             WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden),
             WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Required));
 
-        var businessId = $"ONLINE-{Guid.NewGuid():N}";
+        // 可读业务单号：{form_code}-{雪花}，同时作为实例 business_id 与单据投影主键关联字段
+        var businessId = $"{form.FormCode}-{idGenerator.NextId().ToString(CultureInfo.InvariantCulture)}";
         var variables = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             [WorkflowVariables.FormData] = formData ?? new Dictionary<string, object?>()
@@ -375,6 +397,23 @@ public sealed class StartOnlineFormFlowCommandHandler(
                 SkipType = WorkflowSkipType.Pass,
                 FileId = body.FileId,
                 FlowCopyList = body.FlowCopyList
+            }, cancellationToken);
+        }
+
+        // 单据投影与实例同事务落库：data 直接取实例变量 formData，保证与变量一致
+        var instance = await runtime.GetInstanceAsync(instanceId, cancellationToken);
+        if (instance is not null)
+        {
+            await formDataRepository.UpsertAsync(new FlowFormData
+            {
+                FormId = form.Id,
+                FormCode = form.FormCode ?? string.Empty,
+                FormVersion = form.Version ?? string.Empty,
+                DefinitionId = definition.Id,
+                InstanceId = instanceId,
+                BusinessId = businessId,
+                BusinessTitle = body.BusinessTitle,
+                Data = WorkflowVariables.SerializeFormData(instance.Variable)
             }, cancellationToken);
         }
 

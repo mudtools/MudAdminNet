@@ -154,4 +154,33 @@ public static class WorkflowVariables
         }
         return JsonSerializer.Deserialize<JsonElement>(node.ToJsonString());
     }
+
+    /// <summary>实例变量中的 formData 序列化为单据投影 data 列（与变量同一写入口径；缺失/null 返回 null）</summary>
+    public static string? SerializeFormData(string? json)
+    {
+        var node = Parse(json)[FormData];
+        if (node is null || node.GetValueKind() == JsonValueKind.Null)
+        {
+            return null;
+        }
+        return node.ToJsonString(WriteOptions);
+    }
+
+    /// <summary>读取投影 data 列（反序列化为可直接出参的 JsonElement；空或非法 json 返回 null）</summary>
+    public static object? DeserializeFormData(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<JsonElement>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

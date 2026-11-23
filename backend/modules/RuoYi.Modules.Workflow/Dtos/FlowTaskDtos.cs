@@ -252,6 +252,25 @@ public class FlowHisTaskVo
 
     /// <summary>业务标题</summary>
     public string? BusinessTitle { get; set; }
+
+    /// <summary>字段变更明细（本次留痕与上一条带快照的留痕对比；首次留痕为空）</summary>
+    public IReadOnlyList<FlowHisTaskFieldChangeVo> FieldChanges { get; set; } = [];
+}
+
+/// <summary>办理留痕字段变更（按表单字段路径展示旧值/新值，值已格式化为展示文本）</summary>
+public class FlowHisTaskFieldChangeVo
+{
+    /// <summary>字段路径（子表单为 parent.child）</summary>
+    public string Field { get; set; } = string.Empty;
+
+    /// <summary>字段标题（表单元数据缺失时回退字段路径）</summary>
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>变更前展示值（字段为本次新增时为 null）</summary>
+    public string? OldValue { get; set; }
+
+    /// <summary>变更后展示值（字段为本次删除时为 null）</summary>
+    public string? NewValue { get; set; }
 }
 
 /// <summary>抄送人（对应源 FlowCopyVo）</summary>

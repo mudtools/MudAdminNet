@@ -79,6 +79,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011670L, WorkflowDirId, "表单库", 8, "C", "form", "workflow/form/index", "workflow:form:list", "fluent:form-24-regular"),
             new(1761400000000011671L, WorkflowDirId, "表单设计", 9, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
             new(1761400000000011684L, WorkflowDirId, "表单详情", 10, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
+            new(1761400000000011685L, WorkflowDirId, "表单数据", 11, "C", "formData", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular"),
 
             // 我的任务
             new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
@@ -141,6 +142,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011681L, 1761400000000011670L, "表单分类新增", "workflow:form:category:add", 7),
             Button(1761400000000011682L, 1761400000000011670L, "表单分类修改", "workflow:form:category:edit", 8),
             Button(1761400000000011683L, 1761400000000011670L, "表单分类删除", "workflow:form:category:remove", 9),
+            // 表单数据（单据）
+            Button(1761400000000011686L, 1761400000000011685L, "单据查询", "workflow:form:data:query", 1),
+            Button(1761400000000011687L, 1761400000000011685L, "单据导出", "workflow:form:data:export", 2),
             // 请假申请
             Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1),
             Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),

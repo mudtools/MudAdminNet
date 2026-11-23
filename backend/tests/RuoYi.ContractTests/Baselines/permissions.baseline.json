@@ -225,6 +225,18 @@
     "FlowFormController.Copy": [
       "workflow:form:copy"
     ],
+    "FlowFormController.DataDetail": [
+      "workflow:form:data:query"
+    ],
+    "FlowFormController.DataExport": [
+      "workflow:form:data:export"
+    ],
+    "FlowFormController.DataList": [
+      "workflow:form:data:list"
+    ],
+    "FlowFormController.DataStatistics": [
+      "workflow:form:data:list"
+    ],
     "FlowFormController.Edit": [
       "workflow:form:edit"
     ],
@@ -232,6 +244,7 @@
       "workflow:form:category:edit"
     ],
     "FlowFormController.Fields": [
+      "workflow:form:data:list",
       "workflow:form:query"
     ],
     "FlowFormController.GetContent": [
@@ -250,6 +263,7 @@
       "workflow:form:publish"
     ],
     "FlowFormController.Published": [
+      "workflow:form:data:list",
       "workflow:form:list"
     ],
     "FlowFormController.References": [
@@ -1086,6 +1100,9 @@
     "workflow:form:category:edit",
     "workflow:form:category:remove",
     "workflow:form:copy",
+    "workflow:form:data:export",
+    "workflow:form:data:list",
+    "workflow:form:data:query",
     "workflow:form:edit",
     "workflow:form:list",
     "workflow:form:publish",

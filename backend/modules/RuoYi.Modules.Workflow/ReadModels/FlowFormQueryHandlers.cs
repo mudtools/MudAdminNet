@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
@@ -310,7 +308,8 @@ public sealed class GetInstanceFormQueryHandler(
                            .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
                            .FirstAsync(cancellationToken)
                        ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        await EnsureParticipantAsync(instance, cancellationToken);
+        await WorkflowParticipantGuard.EnsureAsync(fsql, currentUser, instance, "无权查看该流程表单",
+            cancellationToken);
 
         var definition = await definitions.GetAsync(instance.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
@@ -349,40 +348,5 @@ public sealed class GetInstanceFormQueryHandler(
             NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind,
             FieldPermissions = permissions
         };
-    }
-
-    private async Task EnsureParticipantAsync(FlowInstance instance, CancellationToken cancellationToken)
-    {
-        var userId = currentUser.UserId?.ToString(CultureInfo.InvariantCulture);
-        if (string.IsNullOrEmpty(userId))
-        {
-            throw new DomainException("未登录，不能查看流程表单");
-        }
-        if (instance.CreateBy == currentUser.UserId)
-        {
-            return;
-        }
-
-        var taskIds = await fsql.Select<FlowTask>()
-            .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .ToListAsync(a => a.Id, cancellationToken);
-        var hisTaskIds = await fsql.Select<FlowHisTask>()
-            .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .ToListAsync(a => a.Id, cancellationToken);
-        var associated = taskIds.Concat(hisTaskIds).ToArray();
-        if (associated.Length == 0)
-        {
-            throw new DomainException("无权查看该流程表单");
-        }
-
-        var participant = await fsql.Select<FlowUser>()
-            .Where(a => associated.Contains(a.Associated)
-                        && a.ProcessedBy == userId
-                        && (a.DelFlag == null || a.DelFlag != "1"))
-            .AnyAsync(cancellationToken);
-        if (!participant)
-        {
-            throw new DomainException("无权查看该流程表单");
-        }
     }
 }

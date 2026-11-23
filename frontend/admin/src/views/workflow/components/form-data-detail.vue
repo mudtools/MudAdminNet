@@ -2,7 +2,7 @@
 单据详情（只读）：基础信息 + 在线/业务表单 + 附件 + 流程时间线 + 变更记录入口 + A4 打印。
 - 表单只读：FormRender 整体 disabled，不渲染提交按钮
 - 附件：按办理节点聚合 flow_his_task.ext（oss id 列表）后批量取文件信息
-- 变更记录：R1 先按节点展示办理留痕（字段级 diff 由数据中心 R2-05 提供）
+- 变更记录：节点级办理留痕 + 字段级 diff（后端按变量快照对比提供）
 - 打印：克隆详情 DOM 到 iframe 并复制页面样式，@page A4 纵向、表格行不跨页
 -->
 <script setup lang="ts">
@@ -195,11 +195,18 @@ async function load() {
 watch(() => props.businessId, load);
 onMounted(load);
 
-/** 变更记录抽屉：字段级 diff 由数据中心提供，这里先给节点级办理留痕 */
+/** 变更记录抽屉：节点级办理留痕 + 字段级 diff（对比实例上一条带数据的留痕） */
 const recordVisible = ref(false);
 const records = computed(() =>
   (info.value?.list ?? []).filter((item) => item.nodeName),
 );
+
+/** 变更值展示：null/空串统一显示为「（空）」 */
+function formatChangeValue(value?: null | string) {
+  return value === null || value === undefined || value === ''
+    ? '（空）'
+    : value;
+}
 
 const detailTitle = computed(
   () =>
@@ -417,7 +424,7 @@ function handlePrint() {
         type="info"
         show-icon
         class="mb-3"
-        message="字段级变更差异由数据中心统一提供；此处按节点展示办理留痕。"
+        message="按节点展示办理留痕与字段变更；变更对比同一实例上一条带数据的办理记录。"
       />
       <div v-if="records.length === 0" class="py-8">
         <Empty description="暂无办理记录" />
@@ -442,6 +449,25 @@ function handlePrint() {
           </div>
           <div v-if="record.message" class="mt-2 text-sm break-all">
             {{ record.message }}
+          </div>
+          <div
+            v-if="record.fieldChanges?.length"
+            class="mt-2 flex flex-col gap-1 border-t border-dashed pt-2 text-sm"
+          >
+            <div
+              v-for="change in record.fieldChanges"
+              :key="change.field"
+              class="flex gap-1 break-all"
+            >
+              <span class="text-foreground/60 shrink-0">
+                {{ change.label }}：
+              </span>
+              <span class="text-foreground/45 line-through">
+                {{ formatChangeValue(change.oldValue) }}
+              </span>
+              <span class="text-foreground/45">→</span>
+              <span>{{ formatChangeValue(change.newValue) }}</span>
+            </div>
           </div>
         </div>
       </div>

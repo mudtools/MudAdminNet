@@ -85,6 +85,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<RuoYi.Domain.System.SysUser>();
         raw.CodeFirst.SyncStructure<SysDept>();
         raw.CodeFirst.SyncStructure<FlowForm>();
+        raw.CodeFirst.SyncStructure<FlowFormData>();
         // 待办/抄送通知经 SysMessageService 落消息盒子
         raw.CodeFirst.SyncStructure<SysMessage>();
 
@@ -1637,6 +1638,76 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var guard = await Assert.ThrowsAsync<DomainException>(() => complete.Handle(new CompleteFlowTaskCommand(
             new FlowCompleteBo { TaskId = approveTask.Id, SkipType = WorkflowSkipType.Pass }), default).AsTask());
         Assert.Contains("在线表单", guard.Message);
+
+        // 办理后单据投影与实例变量 formData 同源（PASS/REJECT 同链路都写）
+        var projection = Assert.Single(await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == instanceId).ToListAsync());
+        Assert.Equal(1L, projection.FormId);
+        Assert.Equal("f_demo", projection.FormCode);
+        Assert.Equal("9501", projection.BusinessId);
+        using var projected = JsonDocument.Parse(projection.Data!);
+        Assert.Equal("事假", projected.RootElement.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task 在线表单发起_业务单号为表单编码加雪花并落单据投影()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var start = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+        {
+            DefinitionId = 7,
+            BusinessTitle = "请假申请",
+            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+        }), default);
+
+        var instance = await InstanceAsync(fsql, result.ProcessInstanceId);
+        Assert.Matches("^f_demo-\\d+$", instance!.BusinessId);
+
+        var projection = Assert.Single(await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
+        Assert.Equal(1L, projection.FormId);
+        Assert.Equal("f_demo", projection.FormCode);
+        Assert.Equal("1", projection.FormVersion);
+        Assert.Equal(7L, projection.DefinitionId);
+        Assert.Equal("请假申请", projection.BusinessTitle);
+        Assert.Equal(instance.BusinessId, projection.BusinessId);
+        using var projected = JsonDocument.Parse(projection.Data!);
+        Assert.Equal("事假", projected.RootElement.GetProperty("reason").GetString());
+        Assert.Equal(2, projected.RootElement.GetProperty("days").GetDecimal());
+    }
+
+    [Fact]
+    public async Task 在线表单办理失败_单据投影保持原值()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var start = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
+        var handle = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+        {
+            DefinitionId = 7,
+            BusinessTitle = "请假申请",
+            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+        }), default);
+
+        // 跳转到白名单外节点：引擎在办理链内抛错，事务回滚（投影不被覆盖）
+        await Assert.ThrowsAsync<DomainException>(() => handle.Handle(new ExecuteFlowFormCommand(
+            result.TaskId!.Value, WorkflowSkipType.Pass, "提交", "ghost",
+            new FlowExecuteHandleBo { FormData = new Dictionary<string, object?> { ["reason"] = "篡改" } }), default).AsTask());
+
+        var projection = Assert.Single(await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
+        using var projected = JsonDocument.Parse(projection.Data!);
+        Assert.Equal("事假", projected.RootElement.GetProperty("reason").GetString());
     }
 
     [Fact]
