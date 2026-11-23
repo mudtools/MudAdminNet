@@ -31,16 +31,17 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
         [FromQuery] string? dictLabel,
         [FromQuery] string? dictType,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetSysDictDataPageQuery(page, dictSort, dictLabel, dictType), ct));
+        => R.Ok(await mediator.Send(new GetSysDictDataPageQuery(page, dictSort, dictLabel, dictType, keyword), ct));
 
     /// <summary>导出字典数据（POST /system/dict/data/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:dict:export")]
     public async Task<FileContentResult> Export([FromQuery] int? dictSort, [FromQuery] string? dictLabel,
-        [FromQuery] string? dictType, CancellationToken ct)
+        [FromQuery] string? dictType, [FromQuery] string? keyword, CancellationToken ct)
     {
-        var rows = await mediator.Send(new GetSysDictDataExportQuery(dictSort, dictLabel, dictType), ct);
+        var rows = await mediator.Send(new GetSysDictDataExportQuery(dictSort, dictLabel, dictType, keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "字典数据", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("字典数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

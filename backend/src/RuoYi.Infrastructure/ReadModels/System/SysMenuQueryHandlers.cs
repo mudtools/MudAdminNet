@@ -20,7 +20,7 @@ public sealed class GetSysMenuListQueryHandler(IFreeSql fsql, ICurrentUser curre
     public async ValueTask<IReadOnlyList<SysMenuVo>> Handle(GetSysMenuListQuery query, CancellationToken ct)
     {
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, false,
-            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, ct);
+            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, ct, query.Keyword);
         return menus.Select(MenuQueries.Map).ToList();
     }
 }
@@ -96,7 +96,8 @@ public sealed class GetRoutersQueryHandler(IFreeSql fsql, ICurrentUser currentUs
 internal static class MenuQueries
 {
     public static async Task<List<SysMenu>> LoadAsync(IFreeSql fsql, ICurrentUser currentUser, bool onlyDirAndMenu,
-        string? menuName, string? visible, string? status, string? menuType, long? parentId, CancellationToken ct)
+        string? menuName, string? visible, string? status, string? menuType, long? parentId, CancellationToken ct,
+        string? keyword = null)
     {
         var select = fsql.Select<SysMenu>();
 
@@ -145,6 +146,11 @@ internal static class MenuQueries
             .WhereIf(!string.IsNullOrEmpty(status), a => a.Status == status)
             .WhereIf(!string.IsNullOrEmpty(menuType), a => a.MenuType == menuType)
             .WhereIf(parentId.HasValue, a => a.ParentId == parentId)
+            .WhereIf(!string.IsNullOrWhiteSpace(keyword), a =>
+                a.MenuName.Contains(keyword!) ||
+                a.Path!.Contains(keyword!) ||
+                a.Perms!.Contains(keyword!) ||
+                a.Component!.Contains(keyword!))
             .OrderBy(a => a.ParentId)
             .OrderBy(a => a.OrderNum)
             .ToListAsync(ct);

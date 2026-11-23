@@ -32,9 +32,10 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysLoginInfoPageQuery(page, loginInfo.UserName, loginInfo.ClientKey,
-            loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>导出登录日志（POST /monitor/loginInfo/export）</summary>
     [HttpPost("export")]
@@ -42,11 +43,12 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
     public async Task<FileContentResult> Export([FromQuery] SysLoginInfoBo loginInfo,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
         CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysLoginInfoExportQuery(loginInfo.UserName, loginInfo.ClientKey,
             loginInfo.DeviceType, loginInfo.Ipaddr, loginInfo.Status, QueryDateRange.Begin(beginTime),
-            QueryDateRange.EndExclusive(endTime)), ct);
+            QueryDateRange.EndExclusive(endTime), keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "登录日志", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("登录日志"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

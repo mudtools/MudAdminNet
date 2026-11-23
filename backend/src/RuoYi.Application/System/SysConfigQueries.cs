@@ -11,7 +11,8 @@ public sealed record GetSysConfigPageQuery(
     string? ConfigType,
     string? ConfigKey,
     DateTime? BeginTime,
-    DateTime? EndTime) : IQuery<PageResult<SysConfigVo>>;
+    DateTime? EndTime,
+    string? Keyword) : IQuery<PageResult<SysConfigVo>>;
 
 /// <summary>单条详情（对应源 GET /system/config/{configId}）</summary>
 public sealed record GetSysConfigQuery(long ConfigId) : IQuery<SysConfigVo?>;

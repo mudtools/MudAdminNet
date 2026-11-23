@@ -4,7 +4,7 @@ import type { Recordable } from '@/types';
 import type { RadioChangeEvent } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -27,6 +27,11 @@ import {
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
 import { downloadByData } from '@/utils/file/download';
+import {
+  DeleteOutlined,
+  PlusOutlined,
+  RocketOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -113,7 +118,6 @@ const gridOptions = withDefaultVxeGridOptions<Recordable<any>>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
 });
@@ -344,23 +348,53 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full gap-[8px]">
+      <div class="flex h-full gap-3">
         <CategoryTree
           v-model:select-code="selectedCode"
           class="w-[260px]"
           @reload="() => reload()"
           @select="handleCategorySelect"
         />
-        <div class="flex flex-1 flex-col gap-4 overflow-hidden">
+        <div class="flex flex-1 flex-col gap-3 overflow-hidden">
           <ProcessDefinitionSearchForm
             ref="searchFormRef"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
-          />
+          >
+            <template #toolbar>
+              <Space>
+                <a-button
+                  :icon="h(PlusOutlined)"
+                  type="primary"
+                  v-access:code="['workflow:definition:add']"
+                  @click="handleAdd"
+                >
+                  {{ $t('pages.common.add') }}
+                </a-button>
+                <a-button
+                  v-access:code="['workflow:definition:import']"
+                  :icon="h(RocketOutlined)"
+                  @click="handleDeploy"
+                >
+                  部署
+                </a-button>
+                <a-button
+                  :disabled="checkedRows.length === 0"
+                  :icon="h(DeleteOutlined)"
+                  danger
+                  type="primary"
+                  v-access:code="['workflow:definition:remove']"
+                  @click="handleMultiDelete"
+                >
+                  {{ $t('pages.common.delete') }}
+                </a-button>
+              </Space>
+            </template>
+          </ProcessDefinitionSearchForm>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid
               ref="tableRef"
-              class="p-2 pt-0"
+              class="pt-0 pb-2"
               v-bind="gridOptions"
               v-on="gridEvents"
             >
@@ -372,32 +406,6 @@ function syncCheckedRows() {
                   option-type="button"
                   @change="handleStatusChange"
                 />
-              </template>
-              <template #toolbar-right>
-                <Space>
-                  <a-button
-                    :disabled="checkedRows.length === 0"
-                    danger
-                    type="primary"
-                    v-access:code="['workflow:definition:remove']"
-                    @click="handleMultiDelete"
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </a-button>
-                  <a-button
-                    v-access:code="['workflow:definition:import']"
-                    @click="handleDeploy"
-                  >
-                    部署
-                  </a-button>
-                  <a-button
-                    type="primary"
-                    v-access:code="['workflow:definition:add']"
-                    @click="handleAdd"
-                  >
-                    {{ $t('pages.common.add') }}
-                  </a-button>
-                </Space>
               </template>
               <template #activityStatus="{ row }">
                 <ApiSwitch

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { DictType } from '@/api/system/dict/dict-type-model';
+import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   dictTypeExport,
@@ -11,13 +12,22 @@ import {
   refreshDictTypeCache,
 } from '@/api/system/dict/dict-type';
 import { useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { $t } from '@/locales';
 import { useBlobExport } from '@/utils/file/export';
-import { Popconfirm, Space, Spin } from 'antdv-next';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  MoreOutlined,
+  PlusOutlined,
+  SyncOutlined,
+} from '@antdv-next/icons';
+import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { emitter } from '../mitt';
@@ -26,6 +36,8 @@ import dictTypeModal from './dict-type-modal.vue';
 import DictTypeSearchForm from './dict-type-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof DictTypeSearchForm>>();
+
+const { hasAccessByCodes } = useAccess();
 
 const tableLoading = ref(false);
 
@@ -68,7 +80,6 @@ const gridOptions = withDefaultVxeGridOptions<DictType>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-dict-type-index',
@@ -150,6 +161,27 @@ async function handleRefreshCache() {
   await query();
 }
 
+/** “更多”下拉菜单动作 */
+function handleMoreAction(key: string) {
+  switch (key) {
+    case 'delete': {
+      handleMultiDelete();
+      break;
+    }
+    case 'export': {
+      handleExport();
+      break;
+    }
+    case 'refresh': {
+      window.modal.confirm({
+        title: '确认刷新字典缓存？',
+        onOk: handleRefreshCache,
+      });
+      break;
+    }
+  }
+}
+
 const { exportBlob, exportLoading, buildExportFileName } =
   useBlobExport(dictTypeExport);
 async function handleExport() {
@@ -159,6 +191,32 @@ async function handleExport() {
   const fileName = buildExportFileName('字典类型数据');
   exportBlob({ data: formValues, fileName });
 }
+
+/** 窄分栏下的次级操作，统一收进“更多”下拉 */
+const moreMenuItems = computed<MenuProps['items']>(() => {
+  const items: MenuProps['items'] = [];
+  if (hasAccessByCodes(['system:dict:edit'])) {
+    items.push({ icon: h(SyncOutlined), key: 'refresh', label: '刷新缓存' });
+  }
+  if (hasAccessByCodes(['system:dict:export'])) {
+    items.push({
+      disabled: exportLoading.value,
+      icon: h(DownloadOutlined),
+      key: 'export',
+      label: $t('pages.common.export'),
+    });
+  }
+  if (hasAccessByCodes(['system:dict:remove'])) {
+    items.push({
+      danger: true,
+      disabled: checkedRows.value.length === 0,
+      icon: h(DeleteOutlined),
+      key: 'delete',
+      label: $t('pages.common.delete'),
+    });
+  }
+  return items;
+});
 
 function getCheckedRows() {
   const table = tableRef.value;
@@ -183,57 +241,42 @@ function syncCheckedRows() {
     size="large"
     :delay="300"
   >
-    <div class="flex h-full flex-col gap-4">
+    <div class="flex h-full flex-col gap-3">
       <DictTypeSearchForm
         ref="searchFormRef"
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
-      />
+      >
+        <template #toolbar>
+          <a-button
+            :icon="h(PlusOutlined)"
+            type="primary"
+            v-access:code="['system:dict:add']"
+            @click="handleAdd"
+          >
+            {{ $t('pages.common.add') }}
+          </a-button>
+          <Dropdown
+            v-if="moreMenuItems?.length"
+            :menu="{
+              items: moreMenuItems,
+              onClick: (info) => handleMoreAction(info.key),
+            }"
+            :trigger="['click']"
+          >
+            <a-button :icon="h(MoreOutlined)">更多</a-button>
+          </Dropdown>
+        </template>
+      </DictTypeSearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"
-          class="p-2 pt-0"
+          class="pt-0 pb-2"
           v-bind="gridOptions"
           v-on="gridEvents"
         >
           <template #toolbar-left>
             <div class="text-[16px] font-medium">字典类型列表</div>
-          </template>
-          <template #toolbar-right>
-            <Space>
-              <Popconfirm
-                title="确认刷新字典缓存？"
-                @confirm="handleRefreshCache"
-              >
-                <a-button v-access:code="['system:dict:edit']">
-                  刷新缓存
-                </a-button>
-              </Popconfirm>
-              <a-button
-                v-access:code="['system:dict:export']"
-                :loading="exportLoading"
-                :disabled="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['system:dict:remove']"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                type="primary"
-                v-access:code="['system:dict:add']"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
-              </a-button>
-            </Space>
           </template>
           <template #action="{ row }">
             <Space>

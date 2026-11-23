@@ -23,7 +23,8 @@ public sealed record GetSysUserPageQuery(
     string? ExcludeUserIds,
     long? DeptId,
     DateTime? BeginTime,
-    DateTime? EndTime) : IQuery<PageResult<SysUserVo>>;
+    DateTime? EndTime,
+    string? Keyword) : IQuery<PageResult<SysUserVo>>;
 
 /// <summary>
 /// 用户详情（对应源 GET /system/user/{userId}）：用户 + 角色ID + 正常角色列表 + 岗位（按用户部门）+ 岗位ID。
@@ -46,7 +47,8 @@ public sealed record GetSysUserAllocatedPageQuery(
     string? UserName,
     string? Status,
     string? PhoneNumber,
-    long? RoleId) : IQuery<PageResult<SysUserVo>>;
+    long? RoleId,
+    string? Keyword) : IQuery<PageResult<SysUserVo>>;
 
 /// <summary>角色未分配用户列表（对应源 GET /system/role/authUser/unallocatedList）</summary>
 public sealed record GetSysUserUnallocatedPageQuery(
@@ -54,7 +56,8 @@ public sealed record GetSysUserUnallocatedPageQuery(
     string? UserName,
     string? Status,
     string? PhoneNumber,
-    long? RoleId) : IQuery<PageResult<SysUserVo>>;
+    long? RoleId,
+    string? Keyword) : IQuery<PageResult<SysUserVo>>;
 
 /// <summary>个人中心信息（对应源 GET /system/user/profile：user + roleGroup + postGroup）</summary>
 public sealed record GetSysUserProfileQuery : IQuery<SysProfileVo>;
@@ -70,7 +73,8 @@ public sealed record SysUserFilter(
     string? ExcludeUserIds,
     long? DeptId,
     DateTime? BeginTime,
-    DateTime? EndTime);
+    DateTime? EndTime,
+    string? Keyword);
 
 /// <summary>用户导出（对应源 selectUserExportList：忽略分页，联表补部门名与部门负责人）</summary>
 public sealed record GetSysUserExportQuery(SysUserFilter Filter) : IQuery<IReadOnlyList<SysUserExportVo>>;

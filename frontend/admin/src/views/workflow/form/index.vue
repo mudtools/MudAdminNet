@@ -7,7 +7,7 @@ import type {
 } from '@/api/workflow/form/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { reactive, ref, useTemplateRef } from 'vue';
+import { h, reactive, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -28,6 +28,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { PlusOutlined } from '@antdv-next/icons';
 import {
   Form,
   FormItem,
@@ -87,7 +88,6 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormVo>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'workflow-form-index',
@@ -256,27 +256,29 @@ async function handleDelete(row: FlowFormVo) {
           @changed="query()"
           @select="handleCategorySelect"
         />
-        <div class="flex min-w-0 flex-1 flex-col gap-4">
+        <div class="flex min-w-0 flex-1 flex-col gap-3">
           <FormSearch
             ref="searchFormRef"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
-          />
+          >
+            <template #toolbar>
+              <Space>
+                <a-button
+                  v-access:code="['workflow:form:add']"
+                  :icon="h(PlusOutlined)"
+                  type="primary"
+                  @click="openCreate"
+                >
+                  新建表单
+                </a-button>
+              </Space>
+            </template>
+          </FormSearch>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
-            <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
+            <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
               <template #toolbar-left>
                 <div class="text-[16px] font-medium">表单列表</div>
-              </template>
-              <template #toolbar-right>
-                <Space>
-                  <a-button
-                    type="primary"
-                    v-access:code="['workflow:form:add']"
-                    @click="openCreate"
-                  >
-                    新建表单
-                  </a-button>
-                </Space>
               </template>
               <template #action="{ row }">
                 <Space>

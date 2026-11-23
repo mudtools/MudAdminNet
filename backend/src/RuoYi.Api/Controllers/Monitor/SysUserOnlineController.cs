@@ -21,8 +21,8 @@ public sealed class SysUserOnlineController(IMediator mediator) : ControllerBase
     [HttpGet("list")]
     [RequirePermission("monitor:online:list")]
     public async Task<R<PageResult<SysUserOnlineVo>>> List([FromQuery] string? ipaddr,
-        [FromQuery] string? userName, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetSysOnlineUserPageQuery(ipaddr, userName), ct));
+        [FromQuery] string? userName, [FromQuery] string? keyword, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetSysOnlineUserPageQuery(ipaddr, userName, keyword), ct));
 
     /// <summary>当前登录用户的在线设备（GET /monitor/online）</summary>
     [HttpGet]

@@ -117,7 +117,7 @@ async function reload(params: Record<string, any> = {}) {
 
 <template>
   <BasicDrawer :size="600" title="选择用户">
-    <div class="flex h-full flex-col gap-4">
+    <div class="flex h-full flex-col gap-3">
       <RoleAssignSearchForm
         ref="searchFormRef"
         @submit="handleSearch"
@@ -126,7 +126,7 @@ async function reload(params: Record<string, any> = {}) {
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"
-          class="p-2 pt-0"
+          class="pt-0 pb-2"
           v-bind="gridOptions"
           v-on="gridEvents"
         >

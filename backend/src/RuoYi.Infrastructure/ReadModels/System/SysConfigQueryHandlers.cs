@@ -28,6 +28,10 @@ public sealed class GetSysConfigPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.ConfigName), a => a.ConfigName!.Contains(query.ConfigName!))
             .WhereIf(!string.IsNullOrEmpty(query.ConfigType), a => a.ConfigType == query.ConfigType)
             .WhereIf(!string.IsNullOrEmpty(query.ConfigKey), a => a.ConfigKey!.Contains(query.ConfigKey!))
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.ConfigName!.Contains(query.Keyword!) ||
+                a.ConfigKey!.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 

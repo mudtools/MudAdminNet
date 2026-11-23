@@ -23,6 +23,10 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(!string.IsNullOrEmpty(query.JobGroup), a => a.JobGroup == query.JobGroup)
             .WhereIf(!string.IsNullOrEmpty(query.ExecutorName), a => a.ExecutorName == query.ExecutorName)
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.JobName!.Contains(query.Keyword!) ||
+                a.ExecutorName!.Contains(query.Keyword!) ||
+                a.JobMessage!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.StartTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.StartTime < query.EndTime);
 

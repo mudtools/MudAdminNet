@@ -83,4 +83,7 @@ public class TestLeaveBo
 
     /// <summary>请假天数上限（筛选）</summary>
     public int? EndLeaveDays { get; set; }
+
+    /// <summary>关键词（申请编号/请假类型/请假原因模糊匹配）</summary>
+    public string? Keyword { get; set; }
 }

@@ -2,7 +2,7 @@
 import type { Recordable } from '@/types';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { h, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -19,6 +19,12 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { downloadByData } from '@/utils/file/download';
+import {
+  CodeOutlined,
+  DeleteOutlined,
+  QuestionCircleOutlined,
+  UploadOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
@@ -78,7 +84,6 @@ const gridOptions = withDefaultVxeGridOptions<GenRow>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'tool-gen-index',
@@ -231,52 +236,60 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <GenSearchForm
           ref="searchFormRef"
           :data-source-options="dataSourceOptions"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                :icon="h(QuestionCircleOutlined)"
+                type="link"
+                @click="howToUseModalApi.open()"
+              >
+                如何使用
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                v-access:code="['tool:gen:code']"
+                :icon="h(CodeOutlined)"
+                @click="handleBatchGen"
+              >
+                {{ $t('pages.common.generate') }}
+              </a-button>
+              <a-button
+                type="primary"
+                v-access:code="['tool:gen:import']"
+                :icon="h(UploadOutlined)"
+                @click="handleImport"
+              >
+                {{ $t('pages.common.import') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['tool:gen:remove']"
+                :icon="h(DeleteOutlined)"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+            </Space>
+          </template>
+        </GenSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">代码生成</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button type="link" @click="howToUseModalApi.open()">
-                  如何使用
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['tool:gen:remove']"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  v-access:code="['tool:gen:code']"
-                  @click="handleBatchGen"
-                >
-                  {{ $t('pages.common.generate') }}
-                </a-button>
-                <a-button
-                  type="primary"
-                  v-access:code="['tool:gen:import']"
-                  @click="handleImport"
-                >
-                  {{ $t('pages.common.import') }}
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <Space>

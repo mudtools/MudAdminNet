@@ -3,7 +3,7 @@ import type { Recordable } from '@/types';
 import type { RadioChangeEvent } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   deleteByInstanceIds,
@@ -22,6 +22,7 @@ import {
 import { $t } from '@/locales';
 import { useBlobExport } from '@/utils/file/export';
 import CategoryTree from '@/views/workflow/processDefinition/category-tree.vue';
+import { DeleteOutlined } from '@antdv-next/icons';
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -135,7 +136,6 @@ const gridOptions = withDefaultVxeGridOptions<Recordable<any>>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
 });
@@ -255,23 +255,46 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full gap-[8px]">
+      <div class="flex h-full gap-3">
         <CategoryTree
           v-model:select-code="selectedCode"
           class="w-[260px]"
           @reload="() => reload()"
           @select="handleCategorySelect"
         />
-        <div class="flex flex-1 flex-col gap-4 overflow-hidden">
+        <div class="flex flex-1 flex-col gap-3 overflow-hidden">
           <ProcessInstanceSearchForm
             ref="searchFormRef"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
-          />
+          >
+            <template #toolbar>
+              <Space>
+                <a-button
+                  v-access:code="['workflow:instance:export']"
+                  :disabled="exportLoading"
+                  :loading="exportLoading"
+                  @click="handleExport"
+                >
+                  {{ $t('pages.common.export') }}
+                </a-button>
+                <a-button
+                  :disabled="checkedRows.length === 0"
+                  :icon="h(DeleteOutlined)"
+                  danger
+                  type="primary"
+                  v-access:code="['workflow:instance:remove']"
+                  @click="handleMultiDelete"
+                >
+                  {{ $t('pages.common.delete') }}
+                </a-button>
+              </Space>
+            </template>
+          </ProcessInstanceSearchForm>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid
               ref="tableRef"
-              class="p-2 pt-0"
+              class="pt-0 pb-2"
               v-bind="gridOptions"
               v-on="gridEvents"
             >
@@ -283,27 +306,6 @@ function syncCheckedRows() {
                   option-type="button"
                   @change="handleTypeChange"
                 />
-              </template>
-              <template #toolbar-right>
-                <Space>
-                  <a-button
-                    v-access:code="['workflow:instance:export']"
-                    :disabled="exportLoading"
-                    :loading="exportLoading"
-                    @click="handleExport"
-                  >
-                    {{ $t('pages.common.export') }}
-                  </a-button>
-                  <a-button
-                    :disabled="checkedRows.length === 0"
-                    danger
-                    type="primary"
-                    v-access:code="['workflow:instance:remove']"
-                    @click="handleMultiDelete"
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </a-button>
-                </Space>
               </template>
               <template #action="{ row }">
                 <div class="flex flex-col">

@@ -58,6 +58,9 @@ public sealed class FlowFormRepository(IFreeSql fsql, TimeProvider timeProvider)
             .WhereIf(categoryIds is not null, a => categoryIds!.Contains(a.CategoryId ?? 0))
             .WhereIf(!string.IsNullOrWhiteSpace(query.FormCode), a => a.FormCode!.Contains(query.FormCode!))
             .WhereIf(!string.IsNullOrWhiteSpace(query.FormName), a => a.FormName!.Contains(query.FormName!))
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.FormCode!.Contains(query.Keyword!) ||
+                a.FormName!.Contains(query.Keyword!))
             .WhereIf(query.FormType.HasValue, a => a.FormType == query.FormType!.Value)
             .WhereIf(query.IsPublish.HasValue, a => a.IsPublish == query.IsPublish!.Value);
 

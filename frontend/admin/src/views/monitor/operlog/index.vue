@@ -3,7 +3,7 @@ import type { PageQuery } from '@/api/common';
 import type { OperationLog } from '@/api/monitor/operlog/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   operLogClean,
@@ -21,6 +21,11 @@ import {
 import { $t } from '@/locales';
 import { useBlobExport } from '@/utils/file/export';
 import { confirmDeleteModal } from '@/utils/modal';
+import {
+  ClearOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+} from '@antdv-next/icons';
 import { Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -78,7 +83,6 @@ const gridOptions = withDefaultVxeGridOptions<OperationLog>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'monitor-operlog-index',
@@ -185,48 +189,52 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <OperlogSearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['monitor:operlog:remove']"
+                :icon="h(ClearOutlined)"
+                @click="handleClear"
+              >
+                {{ $t('pages.common.clear') }}
+              </a-button>
+              <a-button
+                v-access:code="['monitor:operlog:export']"
+                :icon="h(DownloadOutlined)"
+                :loading="exportLoading"
+                :disabled="exportLoading"
+                @click="handleExport"
+              >
+                {{ $t('pages.common.export') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['monitor:operlog:remove']"
+                :icon="h(DeleteOutlined)"
+                @click="handleDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+            </Space>
+          </template>
+        </OperlogSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">操作日志列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['monitor:operlog:remove']"
-                  @click="handleClear"
-                >
-                  {{ $t('pages.common.clear') }}
-                </a-button>
-                <a-button
-                  v-access:code="['monitor:operlog:export']"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['monitor:operlog:remove']"
-                  @click="handleDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <action-button

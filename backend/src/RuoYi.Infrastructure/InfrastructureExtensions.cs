@@ -89,7 +89,7 @@ public static partial class InfrastructureExtensions
             var redisOptions = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<RedisOptions>>().Value;
             // 首次安装时缓存连接还没填：只在使用缓存能力时才给出可读提示，
             // 允许宿主正常启动，安装向导才能通过 /install/* 完成配置。
-            if (string.IsNullOrWhiteSpace(redisOptions.Configuration))
+            if (!redisOptions.IsConfigured)
             {
                 throw new InvalidOperationException(
                     "尚未配置缓存连接（Redis:Configuration）：请完成首次安装向导，或由运维在部署配置中填写");

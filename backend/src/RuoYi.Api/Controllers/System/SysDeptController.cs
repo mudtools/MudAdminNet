@@ -29,9 +29,10 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
         [FromQuery] SysDeptBo dept,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysDeptListQuery(dept.DeptId, dept.ParentId, dept.DeptName,
-            dept.DeptCategory, dept.Status, dept.BelongDeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            dept.DeptCategory, dept.Status, dept.BelongDeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     // 说明：源端 SysDeptController 无 /export 端点（部门为树形结构，前端不提供导出），故此处不实现。
 

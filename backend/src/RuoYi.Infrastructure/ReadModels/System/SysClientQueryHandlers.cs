@@ -21,7 +21,11 @@ public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.ClientId), a => a.ClientId!.Contains(query.ClientId!))
             .WhereIf(!string.IsNullOrEmpty(query.ClientKey), a => a.ClientKey!.Contains(query.ClientKey!))
             .WhereIf(!string.IsNullOrEmpty(query.DeviceType), a => a.DeviceType == query.DeviceType)
-            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status);
+            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.ClientId!.Contains(query.Keyword!) ||
+                a.ClientKey!.Contains(query.Keyword!) ||
+                a.AccessPath!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

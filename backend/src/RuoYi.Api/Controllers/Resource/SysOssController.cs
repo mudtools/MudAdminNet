@@ -31,9 +31,10 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysOssPageQuery(page, bo.FileName, bo.OriginalName, bo.Service,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>按 ID 批量查询（GET /resource/oss/listByIds/{ossIds}）</summary>
     [HttpGet("listByIds/{ossIds}")]

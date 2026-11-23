@@ -28,7 +28,11 @@ public sealed class GetTestDemoPageQueryHandler(
     {
         var select = fsql.Select<TestDemo>()
             .WhereIf(!string.IsNullOrEmpty(query.TestKey), a => a.TestKey == query.TestKey)
-            .WhereIf(!string.IsNullOrEmpty(query.Value), a => a.Value == query.Value);
+            .WhereIf(!string.IsNullOrEmpty(query.Value), a => a.Value == query.Value)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.TestKey.Contains(query.Keyword!) ||
+                a.Value.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!));
 
         // 数据权限：按 dept_id/user_id 过滤（权限码 demo:testDemo:list；与源端 @DataPermission 一致）
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,

@@ -39,6 +39,16 @@ public sealed class GetSysOnlineUserPageQueryHandler(ICacheAdmin cacheAdmin, ITo
             sessions = sessions.Where(a => a.Session.Username == query.UserName).ToList();
         }
 
+        // 关键词：账号/IP/登录地 OR 模糊匹配（会话来自 Redis 快照，过滤在内存完成）
+        if (!string.IsNullOrWhiteSpace(query.Keyword))
+        {
+            var keyword = query.Keyword!;
+            sessions = sessions.Where(a =>
+                (a.Session.Username?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (a.Session.Ipaddr?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (a.Session.LoginLocation?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+        }
+
         // 同一账号因重复登录/多标签/关闭浏览器未登出会在 Redis 中留下多条令牌会话；
         // 在线用户页展示“人”而不是“会话”：每账号只保留最近一次会话（tokenId 取该会话令牌），
         // 否则同一浏览器会贡献几十行重复数据，把真实在线的其他账号挤出首页，在线数也会虚高。

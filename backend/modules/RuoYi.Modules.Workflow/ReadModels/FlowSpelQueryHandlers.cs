@@ -23,7 +23,12 @@ public sealed class GetFlowSpelPageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrWhiteSpace(query.MethodParams), a => a.MethodParams == query.MethodParams)
             .WhereIf(!string.IsNullOrWhiteSpace(query.ViewSpel), a => a.ViewSpel == query.ViewSpel)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Status), a => a.Status == query.Status)
-            .WhereIf(!string.IsNullOrWhiteSpace(query.Remark), a => a.Remark!.Contains(query.Remark!));
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Remark), a => a.Remark!.Contains(query.Remark!))
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.ComponentName!.Contains(query.Keyword!) ||
+                a.MethodName!.Contains(query.Keyword!) ||
+                a.ViewSpel.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);

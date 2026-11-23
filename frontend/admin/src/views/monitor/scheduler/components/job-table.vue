@@ -210,7 +210,7 @@ async function handleToggleJob(row: JobInfo) {
     >
       <VxeGrid
         ref="tableRef"
-        class="p-2 pt-0"
+        class="pt-0 pb-2"
         v-bind="gridOptions"
         v-on="gridEvents"
       >

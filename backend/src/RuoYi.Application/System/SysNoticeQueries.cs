@@ -16,7 +16,8 @@ public sealed record GetSysNoticePageQuery(
     string? NoticeTitle,
     string? NoticeType,
     string? Status,
-    long? CreateBy) : IQuery<PageResult<SysNoticeVo>>;
+    long? CreateBy,
+    string? Keyword) : IQuery<PageResult<SysNoticeVo>>;
 
 /// <summary>公告详情（对应源 GET /system/notice/{noticeId}）</summary>
 public sealed record GetSysNoticeQuery(long NoticeId) : IQuery<SysNoticeVo?>;

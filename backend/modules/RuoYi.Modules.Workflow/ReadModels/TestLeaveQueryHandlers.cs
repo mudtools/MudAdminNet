@@ -18,7 +18,11 @@ internal static class TestLeaveProjection
         => fsql.Select<TestLeave>()
             .WhereIf(!string.IsNullOrWhiteSpace(filter.LeaveType), a => a.LeaveType == filter.LeaveType)
             .WhereIf(filter.StartLeaveDays.HasValue, a => a.LeaveDays >= filter.StartLeaveDays!.Value)
-            .WhereIf(filter.EndLeaveDays.HasValue, a => a.LeaveDays <= filter.EndLeaveDays!.Value);
+            .WhereIf(filter.EndLeaveDays.HasValue, a => a.LeaveDays <= filter.EndLeaveDays!.Value)
+            .WhereIf(!string.IsNullOrWhiteSpace(filter.Keyword), a =>
+                a.ApplyCode.Contains(filter.Keyword!) ||
+                a.LeaveType.Contains(filter.Keyword!) ||
+                a.Remark!.Contains(filter.Keyword!));
 
     public static TestLeaveVo Map(TestLeave leave, string? flowCode = null) => new()
     {

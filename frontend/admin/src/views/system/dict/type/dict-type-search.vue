@@ -10,10 +10,8 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [
-  { label: '字典名称', name: 'dictName' },
-  { label: '字典类型', name: 'dictType' },
-];
+// 关键词已按字典名称/类型/备注做多字段模糊匹配，不再保留重复的高级筛选
+const fields: SearchField[] = [];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 
@@ -31,8 +29,13 @@ defineExpose({ getValues, resetFields });
 <template>
   <SearchForm
     ref="formRef"
+    compact
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
-  />
+  >
+    <template #toolbar>
+      <slot name="toolbar"></slot>
+    </template>
+  </SearchForm>
 </template>

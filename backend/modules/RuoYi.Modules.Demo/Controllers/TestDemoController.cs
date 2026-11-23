@@ -20,8 +20,8 @@ public sealed class TestDemoController(IMediator mediator) : ControllerBase
     /// <summary>分页列表（GET /demo/testDemo/list?pageNum=1&amp;pageSize=10&amp;testKey=...）</summary>
     [HttpGet("list")]
     public async Task<R<PageResult<TestDemoVo>>> List([FromQuery] PageQuery page, [FromQuery] string? testKey,
-        [FromQuery] string? value, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetTestDemoPageQuery(page, testKey, value), ct));
+        [FromQuery] string? value, [FromQuery] string? keyword, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetTestDemoPageQuery(page, testKey, value, keyword), ct));
 
     /// <summary>详情（GET /demo/testDemo/{id}）</summary>
     [HttpGet("{id:long}")]

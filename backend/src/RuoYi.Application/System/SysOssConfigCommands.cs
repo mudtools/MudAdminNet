@@ -20,7 +20,8 @@ public sealed record ChangeSysOssConfigStatusCommand(SysOssConfigBo Body) : ICom
 public sealed record DeleteSysOssConfigCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>配置分页（对应源 GET /resource/oss/config/list）</summary>
-public sealed record GetSysOssConfigPageQuery(PageQuery Page, string? ConfigKey, string? BucketName, string? Status)
+public sealed record GetSysOssConfigPageQuery(PageQuery Page, string? ConfigKey, string? BucketName, string? Status,
+    string? Keyword)
     : IQuery<PageResult<SysOssConfigVo>>;
 
 /// <summary>配置详情（对应源 GET /resource/oss/config/{ossConfigId}）</summary>

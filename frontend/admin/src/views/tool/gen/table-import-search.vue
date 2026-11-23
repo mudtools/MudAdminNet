@@ -28,8 +28,7 @@ const fields = computed<SearchField[]>(() => [
     allowClear: false,
     defaultValue: 'master',
   },
-  { label: '表名称', name: 'tableName' },
-  { label: '表描述', name: 'tableComment' },
+  // 表名称/表描述已由关键词覆盖
 ]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');

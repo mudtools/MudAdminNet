@@ -139,7 +139,7 @@ public class MonitorQueryHandlerTests
         var (admin, tokens) = FakeSessions();
         var handler = new GetSysOnlineUserPageQueryHandler(admin, tokens);
 
-        var result = await handler.Handle(new GetSysOnlineUserPageQuery(null, null), CancellationToken.None);
+        var result = await handler.Handle(new GetSysOnlineUserPageQuery(null, null, null), CancellationToken.None);
 
         Assert.Equal(2, result.Total);
         Assert.Equal("t2", result.Rows.First().TokenId);
@@ -164,7 +164,7 @@ public class MonitorQueryHandlerTests
         tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns(Session(2, "zhangsan", "10.0.0.2", 5));
         var handler = new GetSysOnlineUserPageQueryHandler(admin, tokens);
 
-        var result = await handler.Handle(new GetSysOnlineUserPageQuery(null, null), CancellationToken.None);
+        var result = await handler.Handle(new GetSysOnlineUserPageQuery(null, null, null), CancellationToken.None);
 
         Assert.Equal(2, result.Total);
         Assert.Equal(["t2", "t3"], result.Rows.Select(row => row.TokenId));
@@ -176,7 +176,7 @@ public class MonitorQueryHandlerTests
         var (admin, tokens) = FakeSessions();
         var handler = new GetSysOnlineUserPageQueryHandler(admin, tokens);
 
-        var result = await handler.Handle(new GetSysOnlineUserPageQuery("10.0.0.1", "admin"), CancellationToken.None);
+        var result = await handler.Handle(new GetSysOnlineUserPageQuery("10.0.0.1", "admin", null), CancellationToken.None);
 
         var row = Assert.Single(result.Rows);
         Assert.Equal("admin", row.UserName);

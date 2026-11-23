@@ -30,6 +30,10 @@ public sealed class GetSysPostPageQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(query.PostCategory), a => a.PostCategory!.Contains(query.PostCategory!))
             .WhereIf(!string.IsNullOrEmpty(query.PostName), a => a.PostName.Contains(query.PostName!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.PostCode.Contains(query.Keyword!) ||
+                a.PostName.Contains(query.Keyword!) ||
+                a.PostCategory!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 

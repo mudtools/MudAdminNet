@@ -114,6 +114,9 @@ public class FlowInstanceBo
 
     /// <summary>在线表单 id（定义级 FormPath 精确匹配；与列表「表单」列同口径）</summary>
     public string? FormPath { get; set; }
+
+    /// <summary>关键词（实例标题/业务号/流程名称/流程编码模糊匹配）</summary>
+    public string? Keyword { get; set; }
 }
 
 /// <summary>实例列表「表单」筛选选项（已绑定到流程定义的在线表单去重）</summary>

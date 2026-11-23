@@ -25,17 +25,18 @@ public sealed class FlowCategoryController(
     [HttpGet("list")]
     [RequirePermission("workflow:category:list")]
     public async Task<R<IReadOnlyList<FlowCategoryVo>>> List([FromQuery] FlowCategoryBo category,
-        CancellationToken ct)
+        [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowCategoryListQuery(category.CategoryId, category.ParentId,
-            category.CategoryName), ct));
+            category.CategoryName, keyword), ct));
 
     /// <summary>导出流程分类（POST /workflow/category/export；筛选条件走 query）</summary>
     [HttpPost("export")]
     [RequirePermission("workflow:category:export")]
-    public async Task<FileContentResult> Export([FromQuery] FlowCategoryBo category, CancellationToken ct)
+    public async Task<FileContentResult> Export([FromQuery] FlowCategoryBo category, [FromQuery] string? keyword,
+        CancellationToken ct)
     {
         var rows = await mediator.Send(new GetFlowCategoryExportQuery(category.CategoryId, category.ParentId,
-            category.CategoryName), ct);
+            category.CategoryName, keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "流程分类", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("流程分类"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

@@ -30,6 +30,11 @@ public sealed class GetSysUserPageQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(query.NickName), a => a.NickName.Contains(query.NickName!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
             .WhereIf(!string.IsNullOrEmpty(query.PhoneNumber), a => a.PhoneNumber!.Contains(query.PhoneNumber!))
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.UserName.Contains(query.Keyword!) ||
+                a.NickName.Contains(query.Keyword!) ||
+                a.Email!.Contains(query.Keyword!) ||
+                a.PhoneNumber!.Contains(query.Keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
@@ -247,7 +252,7 @@ public sealed class GetSysUserAllocatedPageQueryHandler(
             ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, ct)
             : [];
         return await UserQueries.PageAssignedAsync(fsql, currentUser, dataScope, query.Page, query.UserName,
-            query.Status, query.PhoneNumber, userIds, query.RoleId.HasValue, ct);
+            query.Status, query.PhoneNumber, userIds, query.RoleId.HasValue, ct, keyword: query.Keyword);
     }
 }
 
@@ -265,7 +270,8 @@ public sealed class GetSysUserUnallocatedPageQueryHandler(
             ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, ct)
             : [];
         return await UserQueries.PageAssignedAsync(fsql, currentUser, dataScope, query.Page, query.UserName,
-            query.Status, query.PhoneNumber, assigned, query.RoleId.HasValue, ct, exclude: true);
+            query.Status, query.PhoneNumber, assigned, query.RoleId.HasValue, ct, exclude: true,
+            keyword: query.Keyword);
     }
 }
 
@@ -334,6 +340,11 @@ public sealed class GetSysUserExportQueryHandler(
             .WhereIf(!string.IsNullOrEmpty(filter.NickName), a => a.NickName.Contains(filter.NickName!))
             .WhereIf(!string.IsNullOrEmpty(filter.Status), a => a.Status == filter.Status)
             .WhereIf(!string.IsNullOrEmpty(filter.PhoneNumber), a => a.PhoneNumber!.Contains(filter.PhoneNumber!))
+            .WhereIf(!string.IsNullOrWhiteSpace(filter.Keyword), a =>
+                a.UserName.Contains(filter.Keyword!) ||
+                a.NickName.Contains(filter.Keyword!) ||
+                a.Email!.Contains(filter.Keyword!) ||
+                a.PhoneNumber!.Contains(filter.Keyword!))
             .WhereIf(filter.BeginTime.HasValue, a => a.CreateTime >= filter.BeginTime)
             .WhereIf(filter.EndTime.HasValue, a => a.CreateTime < filter.EndTime);
 
@@ -487,12 +498,18 @@ internal static class UserQueries
     /// <summary>角色用户分页（已分配/未分配共用；exclude=true 时排除给定用户）</summary>
     public static async Task<PageResult<SysUserVo>> PageAssignedAsync(IFreeSql fsql, ICurrentUser currentUser,
         IDataScopeService dataScope, PageQuery page, string? userName, string? status, string? phoneNumber,
-        IReadOnlyList<long> userIds, bool restrictByRole, CancellationToken ct, bool exclude = false)
+        IReadOnlyList<long> userIds, bool restrictByRole, CancellationToken ct, bool exclude = false,
+        string? keyword = null)
     {
         var select = fsql.Select<SysUser>()
             .WhereIf(!string.IsNullOrEmpty(userName), a => a.UserName.Contains(userName!))
             .WhereIf(!string.IsNullOrEmpty(status), a => a.Status == status)
-            .WhereIf(!string.IsNullOrEmpty(phoneNumber), a => a.PhoneNumber!.Contains(phoneNumber!));
+            .WhereIf(!string.IsNullOrEmpty(phoneNumber), a => a.PhoneNumber!.Contains(phoneNumber!))
+            .WhereIf(!string.IsNullOrWhiteSpace(keyword), a =>
+                a.UserName.Contains(keyword!) ||
+                a.NickName!.Contains(keyword!) ||
+                a.PhoneNumber!.Contains(keyword!) ||
+                a.Email!.Contains(keyword!));
 
         if (restrictByRole)
         {

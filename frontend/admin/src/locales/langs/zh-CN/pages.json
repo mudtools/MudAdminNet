@@ -10,6 +10,8 @@
     "export": "导出",
     "expand": "展开",
     "collapse": "收起",
+    "keyword": "关键词",
+    "keywordPlaceholder": "请输入关键字查询",
     "info": "详情",
     "clear": "清空",
     "unlock": "解锁",

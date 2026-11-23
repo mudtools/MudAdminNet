@@ -27,8 +27,7 @@ const fields = computed<SearchField[]>(() => [
     options: props.dataSourceOptions ?? [],
     allowClear: false,
   },
-  { label: '表名称', name: 'tableName' },
-  { label: '表描述', name: 'tableComment' },
+  // 表名称/表描述已由关键词覆盖
 ]);
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
@@ -50,5 +49,9 @@ defineExpose({ getValues, resetFields });
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
-  />
+  >
+    <template #toolbar>
+      <slot name="toolbar"></slot>
+    </template>
+  </SearchForm>
 </template>

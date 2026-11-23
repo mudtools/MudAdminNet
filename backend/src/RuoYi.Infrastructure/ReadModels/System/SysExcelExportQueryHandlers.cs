@@ -14,7 +14,7 @@ public sealed class GetSysRoleExportQueryHandler(GetSysRolePageQueryHandler inne
     public async ValueTask<IReadOnlyList<SysRoleExportVo>> Handle(GetSysRoleExportQuery query, CancellationToken ct)
     {
         var page = await inner.Handle(new GetSysRolePageQuery(new PageQuery(), query.RoleId, query.RoleName,
-            query.RoleKey, query.Status, query.BeginTime, query.EndTime), ct);
+            query.RoleKey, query.Status, query.BeginTime, query.EndTime, query.Keyword), ct);
 
         return page.Rows.Select(a => new SysRoleExportVo
         {
@@ -36,7 +36,8 @@ public sealed class GetSysPostExportQueryHandler(GetSysPostPageQueryHandler inne
     public async ValueTask<IReadOnlyList<SysPostExportVo>> Handle(GetSysPostExportQuery query, CancellationToken ct)
     {
         var page = await inner.Handle(new GetSysPostPageQuery(new PageQuery(), query.PostCode, query.PostCategory,
-            query.PostName, query.Status, query.DeptId, query.BelongDeptId, query.BeginTime, query.EndTime), ct);
+            query.PostName, query.Status, query.DeptId, query.BelongDeptId, query.BeginTime, query.EndTime,
+            query.Keyword), ct);
 
         return page.Rows.Select(a => new SysPostExportVo
         {
@@ -59,7 +60,7 @@ public sealed class GetSysConfigExportQueryHandler(GetSysConfigPageQueryHandler 
         CancellationToken ct)
     {
         var page = await inner.Handle(new GetSysConfigPageQuery(new PageQuery(), query.ConfigName,
-            query.ConfigType, query.ConfigKey, query.BeginTime, query.EndTime), ct);
+            query.ConfigType, query.ConfigKey, query.BeginTime, query.EndTime, query.Keyword), ct);
 
         return page.Rows.Select(a => new SysConfigExportVo
         {
@@ -81,8 +82,8 @@ public sealed class GetSysDictTypeExportQueryHandler(GetSysDictTypePageQueryHand
     public async ValueTask<IReadOnlyList<SysDictTypeExportVo>> Handle(GetSysDictTypeExportQuery query,
         CancellationToken ct)
     {
-        var page = await inner.Handle(new GetSysDictTypePageQuery(new PageQuery(), query.DictName, query.DictType),
-            ct);
+        var page = await inner.Handle(new GetSysDictTypePageQuery(new PageQuery(), query.DictName, query.DictType,
+            query.Keyword), ct);
 
         return page.Rows.Select(a => new SysDictTypeExportVo
         {
@@ -103,7 +104,7 @@ public sealed class GetSysDictDataExportQueryHandler(GetSysDictDataPageQueryHand
         CancellationToken ct)
     {
         var page = await inner.Handle(new GetSysDictDataPageQuery(new PageQuery(), query.DictSort, query.DictLabel,
-            query.DictType), ct);
+            query.DictType, query.Keyword), ct);
 
         return page.Rows.Select(a => new SysDictDataExportVo
         {
@@ -126,7 +127,7 @@ public sealed class GetSysClientExportQueryHandler(GetSysClientPageQueryHandler 
         CancellationToken ct)
     {
         var page = await inner.Handle(new GetSysClientPageQuery(new PageQuery(), query.ClientId, query.ClientKey,
-            query.DeviceType, query.Status), ct);
+            query.DeviceType, query.Status, query.Keyword), ct);
 
         return page.Rows.Select(a => new SysClientExportVo
         {
@@ -154,7 +155,7 @@ public sealed class GetSysOperLogExportQueryHandler(GetSysOperLogPageQueryHandle
     {
         var page = await inner.Handle(new GetSysOperLogPageQuery(new PageQuery(), query.Title,
             query.BusinessType, query.BusinessTypes, query.OperName, query.OperIp, query.Status,
-            query.BeginTime, query.EndTime), ct);
+            query.BeginTime, query.EndTime, query.Keyword), ct);
 
         return page.Rows.Select(a => new SysOperLogExportVo
         {
@@ -185,7 +186,8 @@ public sealed class GetSysLoginInfoExportQueryHandler(GetSysLoginInfoPageQueryHa
         CancellationToken ct)
     {
         var page = await inner.Handle(new GetSysLoginInfoPageQuery(new PageQuery(), query.UserName,
-            query.ClientKey, query.DeviceType, query.Ipaddr, query.Status, query.BeginTime, query.EndTime), ct);
+            query.ClientKey, query.DeviceType, query.Ipaddr, query.Status, query.BeginTime, query.EndTime,
+            query.Keyword), ct);
 
         return page.Rows.Select(a => new SysLoginInfoExportVo
         {
@@ -212,7 +214,7 @@ public sealed class GetSysNoticeExportQueryHandler(GetSysNoticePageQueryHandler 
         CancellationToken ct)
     {
         var page = await inner.Handle(new GetSysNoticePageQuery(new PageQuery(), query.NoticeTitle,
-            query.NoticeType, query.Status, query.CreateBy), ct);
+            query.NoticeType, query.Status, query.CreateBy, query.Keyword), ct);
 
         return page.Rows.Select(a => new SysNoticeExportVo
         {

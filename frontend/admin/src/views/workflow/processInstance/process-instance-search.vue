@@ -15,9 +15,8 @@ const emit = defineEmits<{
 const formOptions = ref<{ label: string; value: string }[]>([]);
 
 const fields = computed<SearchField[]>(() => [
+  // 流程名称/编码已由关键词覆盖，任务名称保留（关键词不含节点名）
   { label: '任务名称', name: 'nodeName' },
-  { label: '流程名称', name: 'flowName' },
-  { label: '流程编码', name: 'flowCode' },
   {
     label: '表单',
     name: 'formPath',
@@ -61,5 +60,9 @@ defineExpose({ getValues, resetFields });
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
-  />
+  >
+    <template #toolbar>
+      <slot name="toolbar"></slot>
+    </template>
+  </SearchForm>
 </template>

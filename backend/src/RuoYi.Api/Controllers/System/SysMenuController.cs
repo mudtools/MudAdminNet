@@ -27,9 +27,10 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     /// <summary>查询菜单列表（GET /system/menu/list；超管全量，普通用户按角色过滤）</summary>
     [HttpGet("list")]
     [RequirePermission("system:menu:list")]
-    public async Task<R<IReadOnlyList<SysMenuVo>>> List([FromQuery] SysMenuBo menu, CancellationToken ct)
+    public async Task<R<IReadOnlyList<SysMenuVo>>> List([FromQuery] SysMenuBo menu,
+        [FromQuery] string? keyword, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysMenuListQuery(menu.MenuName, menu.Visible, menu.Status,
-            menu.MenuType, menu.ParentId), ct));
+            menu.MenuType, menu.ParentId, keyword), ct));
 
     /// <summary>根据菜单编号获取详细信息（GET /system/menu/{menuId}）</summary>
     [HttpGet("{menuId:long}")]

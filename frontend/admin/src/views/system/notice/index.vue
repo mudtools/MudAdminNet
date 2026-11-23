@@ -2,7 +2,7 @@
 import type { Notice } from '@/api/system/notice/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import { noticeList, noticeRemove } from '@/api/system/notice';
 import { Page, useVbenModal } from '@/components';
@@ -12,6 +12,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { notificationMitt } from '@/utils/mitt/notification';
+import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -60,7 +61,6 @@ const gridOptions = withDefaultVxeGridOptions<Notice>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-notice-index',
@@ -153,41 +153,44 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <NoticeSearchForm
           ref="searchFormRef"
           @reset="handleSearchReset"
           @submit="handleSearchSubmit"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                :icon="h(PlusOutlined)"
+                type="primary"
+                v-access:code="['system:notice:add']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
+                :icon="h(DeleteOutlined)"
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['system:notice:remove']"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+            </Space>
+          </template>
+        </NoticeSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">通知公告列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['system:notice:remove']"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  type="primary"
-                  v-access:code="['system:notice:add']"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <Space>

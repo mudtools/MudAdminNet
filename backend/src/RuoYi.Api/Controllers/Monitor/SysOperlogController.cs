@@ -32,10 +32,11 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysOperLogPageQuery(page, operLog.Title, operLog.BusinessType,
             operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct));
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>导出操作日志（POST /monitor/operlog/export）</summary>
     [HttpPost("export")]
@@ -43,11 +44,12 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
     public async Task<FileContentResult> Export([FromQuery] SysOperLogBo operLog,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
         CancellationToken ct)
     {
         var rows = await mediator.Send(new GetSysOperLogExportQuery(operLog.Title, operLog.BusinessType,
             operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
-            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime)), ct);
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct);
         var content = await excelExporter.ExportAsync(rows, "操作日志", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("操作日志"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

@@ -147,6 +147,9 @@ public class FlowFormQueryBo
 
     /// <summary>表单分类id（含后代分类筛选）</summary>
     public long? CategoryId { get; set; }
+
+    /// <summary>关键词（表单名称/编码模糊匹配）</summary>
+    public string? Keyword { get; set; }
 }
 
 /// <summary>表单内容保存入参（对应源 FlowDto 的 id + formContent）</summary>

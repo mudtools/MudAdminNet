@@ -18,5 +18,5 @@ public sealed record GetFlowEventWaitSummaryQuery(FlowEventWaitBo Filter)
 public sealed record GetFlowEventWaitDetailQuery(long Id) : IQuery<FlowEventWaitVo?>;
 
 /// <summary>兼容旧端点：实例维度的等待记录分页</summary>
-public sealed record GetFlowEventWaitPageQuery(PageQuery Page, long? InstanceId, string? EventType, string? Status)
-    : IQuery<PageResult<FlowEventWaitVo>>;
+public sealed record GetFlowEventWaitPageQuery(PageQuery Page, long? InstanceId, string? EventType, string? Status,
+    string? Keyword) : IQuery<PageResult<FlowEventWaitVo>>;

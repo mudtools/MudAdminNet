@@ -14,7 +14,8 @@ public sealed record GetSysDeptListQuery(
     string? Status,
     long? BelongDeptId,
     DateTime? BeginTime,
-    DateTime? EndTime) : IQuery<IReadOnlyList<SysDeptVo>>;
+    DateTime? EndTime,
+    string? Keyword) : IQuery<IReadOnlyList<SysDeptVo>>;
 
 /// <summary>查询部门列表（排除指定节点及其后代，对应源 GET /system/dept/list/exclude/{deptId}）</summary>
 public sealed record GetSysDeptExcludeChildQuery(long DeptId) : IQuery<IReadOnlyList<SysDeptVo>>;

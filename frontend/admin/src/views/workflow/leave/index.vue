@@ -3,7 +3,7 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import type { LeaveForm } from './api/model';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import { cancelProcessApply } from '@/api/workflow/instance';
 import { Page, useVbenDrawer, useVbenModal } from '@/components';
@@ -14,6 +14,11 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -79,7 +84,6 @@ const gridOptions = withDefaultVxeGridOptions<Required<LeaveForm>>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
 });
@@ -217,49 +221,53 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <LeaveSearchForm
           ref="searchFormRef"
           @search="handleSearch"
           @reset="handleReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                :icon="h(PlusOutlined)"
+                type="primary"
+                v-access:code="['workflow:leave:add']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
+                v-access:code="['workflow:leave:export']"
+                :icon="h(DownloadOutlined)"
+                :loading="exportLoading"
+                :disabled="exportLoading"
+                @click="handleExport"
+              >
+                {{ $t('pages.common.export') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                :icon="h(DeleteOutlined)"
+                danger
+                type="primary"
+                v-access:code="['workflow:leave:remove']"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+            </Space>
+          </template>
+        </LeaveSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">请假申请列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['workflow:leave:export']"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
-                <a-button
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  v-access:code="['workflow:leave:remove']"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  type="primary"
-                  v-access:code="['workflow:leave:add']"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
-                </a-button>
-              </Space>
             </template>
             <template #action="{ row }">
               <a-button

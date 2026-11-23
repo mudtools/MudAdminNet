@@ -26,8 +26,9 @@ public sealed class FlowEventController(IMediator mediator) : ControllerBase
     [HttpGet("wait/list")]
     [RequirePermission("workflow:eventWait:list")]
     public async Task<R<PageResult<FlowEventWaitVo>>> List([FromQuery] long? instanceId,
-        [FromQuery] string? eventType, [FromQuery] string? status, [FromQuery] PageQuery page, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetFlowEventWaitPageQuery(page, instanceId, eventType, status), ct));
+        [FromQuery] string? eventType, [FromQuery] string? status, [FromQuery] PageQuery page,
+        [FromQuery] string? keyword, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowEventWaitPageQuery(page, instanceId, eventType, status, keyword), ct));
 
     /// <summary>
     /// 投递消息事件（POST /workflow/event/message/{eventName}；返回触发的实例/等待条数）。

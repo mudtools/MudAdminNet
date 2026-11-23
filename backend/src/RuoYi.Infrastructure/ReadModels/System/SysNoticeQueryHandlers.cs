@@ -20,7 +20,11 @@ public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
             .WhereIf(!string.IsNullOrEmpty(query.NoticeTitle), a => a.NoticeTitle.Contains(query.NoticeTitle!))
             .WhereIf(!string.IsNullOrEmpty(query.NoticeType), a => a.NoticeType == query.NoticeType)
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
-            .WhereIf(query.CreateBy.HasValue, a => a.CreateBy == query.CreateBy);
+            .WhereIf(query.CreateBy.HasValue, a => a.CreateBy == query.CreateBy)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.NoticeTitle.Contains(query.Keyword!) ||
+                a.NoticeType!.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(ct);

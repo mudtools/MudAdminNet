@@ -19,7 +19,8 @@ public sealed record GetSysJobLogPageQuery(
     string? ExecutorName,
     string? Status,
     DateTime? BeginTime,
-    DateTime? EndTime) : IQuery<PageResult<SysJobLogVo>>;
+    DateTime? EndTime,
+    string? Keyword) : IQuery<PageResult<SysJobLogVo>>;
 
 /// <summary>批量删除调度执行日志（DELETE /monitor/jobLog/{jobLogIds}）</summary>
 public sealed record DeleteSysJobLogCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;

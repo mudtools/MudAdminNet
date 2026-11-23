@@ -27,7 +27,7 @@ public sealed class GetSysDeptListQueryHandler(
 {
     public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptListQuery query, CancellationToken ct)
         => await SysDeptQueries.Query(fsql, currentUser, dataScope, query.DeptId, query.ParentId, query.DeptName,
-            query.DeptCategory, query.Status, query.BelongDeptId, query.BeginTime, query.EndTime, ct);
+            query.DeptCategory, query.Status, query.BelongDeptId, query.BeginTime, query.EndTime, query.Keyword, ct);
 }
 
 /// <summary>
@@ -43,7 +43,7 @@ public sealed class GetSysDeptExcludeChildQueryHandler(
     public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptExcludeChildQuery query, CancellationToken ct)
     {
         var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, null, null, null, null, null, null,
-            null, null, ct);
+            null, null, null, ct);
 
         return depts
             .Where(d => d.DeptId != query.DeptId
@@ -133,7 +133,7 @@ public sealed class GetSysDeptTreeQueryHandler(
     public async ValueTask<IReadOnlyList<SysDeptTreeVo>> Handle(GetSysDeptTreeQuery query, CancellationToken ct)
     {
         var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, query.DeptId, query.ParentId,
-            query.DeptName, query.DeptCategory, query.Status, query.BelongDeptId, null, null, ct);
+            query.DeptName, query.DeptCategory, query.Status, query.BelongDeptId, null, null, null, ct);
         return SysDeptQueries.BuildTree(depts);
     }
 }
@@ -153,6 +153,7 @@ internal static class SysDeptQueries
         long? belongDeptId,
         DateTime? beginTime,
         DateTime? endTime,
+        string? keyword,
         CancellationToken ct)
     {
         var select = fsql.Select<SysDept>()
@@ -161,6 +162,10 @@ internal static class SysDeptQueries
             .WhereIf(!string.IsNullOrEmpty(deptName), a => a.DeptName.Contains(deptName!))
             .WhereIf(!string.IsNullOrEmpty(deptCategory), a => a.DeptCategory!.Contains(deptCategory!))
             .WhereIf(!string.IsNullOrEmpty(status), a => a.Status == status)
+            .WhereIf(!string.IsNullOrWhiteSpace(keyword), a =>
+                a.DeptName.Contains(keyword!) ||
+                a.Phone!.Contains(keyword!) ||
+                a.Email!.Contains(keyword!))
             .WhereIf(beginTime.HasValue, a => a.CreateTime >= beginTime)
             .WhereIf(endTime.HasValue, a => a.CreateTime < endTime);
 

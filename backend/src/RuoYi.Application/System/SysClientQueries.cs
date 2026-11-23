@@ -15,7 +15,8 @@ public sealed record GetSysClientPageQuery(
     string? ClientId,
     string? ClientKey,
     string? DeviceType,
-    string? Status) : IQuery<PageResult<SysClientVo>>;
+    string? Status,
+    string? Keyword) : IQuery<PageResult<SysClientVo>>;
 
 /// <summary>客户端详情（对应源 GET /system/client/{id}；规则串同时输出列表）</summary>
 public sealed record GetSysClientQuery(long Id) : IQuery<SysClientVo?>;

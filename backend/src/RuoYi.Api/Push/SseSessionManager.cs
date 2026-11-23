@@ -54,7 +54,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
     {
         _bus = bus;
         _options = options.Value;
-        _redisConfigured = !string.IsNullOrWhiteSpace(redisOptions.Value.Configuration);
+        _redisConfigured = redisOptions.Value.IsConfigured;
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
         _logger = logger;

@@ -14,11 +14,10 @@ import {
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
 import { eachTree, listToTree, treeToList } from '@/utils';
-import { SettingOutlined } from '@antdv-next/icons';
+import { PlusOutlined, SettingOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin, Switch, Tooltip } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import CopyIconSql from './copy-icon-sql.vue';
 import { columns } from './data';
 import menuDrawer from './menu-drawer.vue';
 import menuImportModal from './menu-import-modal.vue';
@@ -225,16 +224,40 @@ function handleSearchReset() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <MenuSearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                :icon="h(PlusOutlined)"
+                type="primary"
+                v-access:code="['system:menu:add']"
+                v-access:role="['superadmin']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
+                color="green"
+                variant="solid"
+                :icon="h(SettingOutlined)"
+                v-access:code="['system:menu:add']"
+                v-access:role="['superadmin']"
+                @click="handleImport"
+              >
+                导入配置
+              </a-button>
+            </Space>
+          </template>
+        </MenuSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >
@@ -246,7 +269,6 @@ function handleSearchReset() {
             </template>
             <template #toolbar-right>
               <Space>
-                <CopyIconSql />
                 <Tooltip title="删除菜单以及子菜单">
                   <div
                     v-access:role="['superadmin']"
@@ -260,26 +282,6 @@ function handleSearchReset() {
 
                 <a-button @click="setExpandOrCollapse(false)">
                   {{ $t('pages.common.collapse') }}
-                </a-button>
-
-                <a-button
-                  color="green"
-                  variant="solid"
-                  :icon="h(SettingOutlined)"
-                  v-access:code="['system:menu:add']"
-                  v-access:role="['superadmin']"
-                  @click="handleImport"
-                >
-                  导入配置
-                </a-button>
-
-                <a-button
-                  type="primary"
-                  v-access:code="['system:menu:add']"
-                  v-access:role="['superadmin']"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
                 </a-button>
               </Space>
             </template>
