@@ -12,8 +12,7 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: 'IP地址', name: 'ipaddr' },
-  { label: '用户账号', name: 'userName' },
+  // 账号/IP/登录地点已由关键词覆盖
   {
     label: '登录状态',
     name: 'status',

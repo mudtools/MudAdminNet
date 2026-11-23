@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import type { PageQuery } from '@/api/common';
 import type { DictData } from '@/api/system/dict/dict-data-model';
+import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import {
+  computed,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+} from 'vue';
 
 import {
   dictDataExport,
@@ -11,18 +19,21 @@ import {
   dictDataRemove,
 } from '@/api/system/dict/dict-data';
 import { useVbenDrawer } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { $t } from '@/locales';
 import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
   DownloadOutlined,
+  MoreOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
-import { Popconfirm, Space, Spin } from 'antdv-next';
+import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { emitter } from '../mitt';
@@ -33,6 +44,8 @@ import DictDataSearchForm from './dict-data-search.vue';
 const dictType = ref('');
 
 const searchFormRef = ref<InstanceType<typeof DictDataSearchForm>>();
+
+const { hasAccessByCodes } = useAccess();
 
 const tableLoading = ref(false);
 
@@ -149,6 +162,29 @@ async function handleExport() {
   exportBlob({ data: formValues, fileName });
 }
 
+/** 窄分栏下的次级操作，统一收进“更多”下拉 */
+const moreMenuItems = computed<MenuProps['items']>(() => {
+  const items: MenuProps['items'] = [];
+  if (hasAccessByCodes(['system:dict:export'])) {
+    items.push({
+      disabled: exportLoading.value,
+      icon: h(DownloadOutlined),
+      key: 'export',
+      label: $t('pages.common.export'),
+    });
+  }
+  if (hasAccessByCodes(['system:dict:remove'])) {
+    items.push({
+      danger: true,
+      disabled: checkedRows.value.length === 0,
+      icon: h(DeleteOutlined),
+      key: 'delete',
+      label: $t('pages.common.delete'),
+    });
+  }
+  return items;
+});
+
 onMounted(() => {
   emitter.on('rowClick', async (value) => {
     dictType.value = value;
@@ -171,6 +207,20 @@ function handleSearchSubmit(data: Record<string, any>) {
 function handleSearchReset() {
   searchFormRef.value?.resetFields();
   reload();
+}
+
+/** “更多”下拉菜单动作 */
+function handleMoreAction(key: string) {
+  switch (key) {
+    case 'delete': {
+      handleMultiDelete();
+      break;
+    }
+    case 'export': {
+      handleExport();
+      break;
+    }
+  }
 }
 
 function getCheckedRows() {
@@ -203,36 +253,25 @@ function syncCheckedRows() {
         @reset="handleSearchReset"
       >
         <template #toolbar>
-          <Space>
-            <a-button
-              v-access:code="['system:dict:export']"
-              :icon="h(DownloadOutlined)"
-              :loading="exportLoading"
-              :disabled="exportLoading"
-              @click="handleExport"
-            >
-              {{ $t('pages.common.export') }}
-            </a-button>
-            <a-button
-              :icon="h(DeleteOutlined)"
-              :disabled="checkedRows.length === 0"
-              danger
-              type="primary"
-              v-access:code="['system:dict:remove']"
-              @click="handleMultiDelete"
-            >
-              {{ $t('pages.common.delete') }}
-            </a-button>
-            <a-button
-              :icon="h(PlusOutlined)"
-              :disabled="dictType === ''"
-              type="primary"
-              v-access:code="['system:dict:add']"
-              @click="handleAdd"
-            >
-              {{ $t('pages.common.add') }}
-            </a-button>
-          </Space>
+          <a-button
+            :disabled="dictType === ''"
+            :icon="h(PlusOutlined)"
+            type="primary"
+            v-access:code="['system:dict:add']"
+            @click="handleAdd"
+          >
+            {{ $t('pages.common.add') }}
+          </a-button>
+          <Dropdown
+            v-if="moreMenuItems?.length"
+            :menu="{
+              items: moreMenuItems,
+              onClick: (info) => handleMoreAction(info.key),
+            }"
+            :trigger="['click']"
+          >
+            <a-button :icon="h(MoreOutlined)">更多</a-button>
+          </Dropdown>
         </template>
       </DictDataSearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">

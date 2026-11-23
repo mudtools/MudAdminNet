@@ -12,7 +12,7 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '部门名称', name: 'deptName' },
+  // 部门名称已由关键词覆盖
   {
     label: '部门状态',
     name: 'status',

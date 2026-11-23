@@ -12,8 +12,7 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '模型标识', name: 'modelKey' },
-  { label: '展示名', name: 'displayName' },
+  // 模型标识/展示名已由关键词覆盖
   {
     label: '状态',
     name: 'status',

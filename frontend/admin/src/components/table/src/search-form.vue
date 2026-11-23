@@ -33,6 +33,8 @@ defineOptions({
 
 const props = withDefaults(
   defineProps<{
+    /** 紧凑模式：隐藏关键词标签并收窄输入框，用于窄分栏容器 */
+    compact?: boolean;
     /** 高级筛选默认是否展开，默认收起 */
     defaultExpanded?: boolean;
     /** 高级筛选字段声明（默认收起，点击“展开”后显示） */
@@ -45,6 +47,7 @@ const props = withDefaults(
     variant?: 'card' | 'plain';
   }>(),
   {
+    compact: false,
     labelWidth: 80,
     variant: 'card',
     // union 含 false 时规则会误判默认值类型，这里显式声明对象默认值
@@ -169,11 +172,11 @@ defineExpose<SearchFormInstance>({
         </div>
         <div class="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
           <template v-if="keywordField">
-            <span class="shrink-0 text-sm whitespace-nowrap">
+            <span v-if="!compact" class="shrink-0 text-sm whitespace-nowrap">
               {{ keywordField.label }}
             </span>
             <!-- antd 输入框默认 width:100%，用定宽容器约束后再填满 -->
-            <div class="w-60 shrink-0">
+            <div :class="compact ? 'w-40' : 'w-60'" class="shrink-0">
               <FormInput
                 v-model:value="model[keywordField.name]"
                 :allow-clear="keywordField.allowClear"

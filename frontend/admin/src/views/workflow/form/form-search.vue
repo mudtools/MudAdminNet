@@ -13,8 +13,7 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '表单名称', name: 'formName' },
-  { label: '表单编码', name: 'formCode' },
+  // 表单名称/编码已由关键词覆盖
   { label: '类型', name: 'formType', type: 'select', options: formTypeOptions },
   {
     label: '状态',

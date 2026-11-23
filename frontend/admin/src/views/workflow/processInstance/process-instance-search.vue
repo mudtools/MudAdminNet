@@ -11,9 +11,8 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
+  // 流程名称/编码已由关键词覆盖，任务名称保留（关键词不含节点名）
   { label: '任务名称', name: 'nodeName' },
-  { label: '流程名称', name: 'flowName' },
-  { label: '流程编码', name: 'flowCode' },
 ];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
