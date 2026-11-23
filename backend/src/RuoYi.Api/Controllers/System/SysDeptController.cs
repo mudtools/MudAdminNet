@@ -9,6 +9,10 @@ using RuoYi.SharedKernel.Utils;
 
 using RuoYi.Api.Helpers;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -51,6 +55,7 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
     /// <summary>新增部门（POST /system/dept；同父级名称唯一 + 父部门必须正常）</summary>
     [HttpPost]
     [RequirePermission("system:dept:add")]
+    [OperLog("部门管理", BusinessType.Insert, Action = "新增部门", Target = "部门")]
     public async Task<R<object?>> Add([FromBody] SysDeptBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysDeptCommand(body), ct);
@@ -60,6 +65,7 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
     /// <summary>修改部门（PUT /system/dept；数据范围 + 祖级列表级联 + 父级自动启用）</summary>
     [HttpPut]
     [RequirePermission("system:dept:edit")]
+    [OperLog("部门管理", BusinessType.Update, Action = "修改部门", Target = "部门")]
     public async Task<R<object?>> Edit([FromBody] SysDeptBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysDeptCommand(body), ct);
@@ -72,6 +78,7 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
     /// </summary>
     [HttpDelete("{deptId:long}")]
     [RequirePermission("system:dept:remove")]
+    [OperLog("部门管理", BusinessType.Delete, Action = "删除部门", Target = "部门", TargetRouteKey = "deptId")]
     public async Task<R<object?>> Remove(long deptId, CancellationToken ct)
     {
         await mediator.Send(new DeleteSysDeptCommand(deptId), ct);

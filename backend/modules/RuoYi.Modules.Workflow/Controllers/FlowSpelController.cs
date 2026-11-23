@@ -5,6 +5,8 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -36,6 +38,7 @@ public sealed class FlowSpelController(IMediator mediator) : ControllerBase
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("workflow:spel:add")]
+    [OperLog("流程spel表达式定义", BusinessType.Insert, Action = "新增表达式", Target = "Spel表达式")]
     public async Task<R<object?>> Add([FromBody] FlowSpelBo body, CancellationToken ct)
     {
         await mediator.Send(new AddFlowSpelCommand(body), ct);
@@ -46,6 +49,7 @@ public sealed class FlowSpelController(IMediator mediator) : ControllerBase
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("workflow:spel:edit")]
+    [OperLog("流程spel表达式定义", BusinessType.Update, Action = "修改表达式", Target = "Spel表达式")]
     public async Task<R<object?>> Edit([FromBody] FlowSpelBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateFlowSpelCommand(body), ct);
@@ -55,6 +59,7 @@ public sealed class FlowSpelController(IMediator mediator) : ControllerBase
     /// <summary>批量删除表达式（DELETE /workflow/spel/{ids}，逗号分隔；逻辑删除）</summary>
     [HttpDelete("{ids}")]
     [RequirePermission("workflow:spel:remove")]
+    [OperLog("流程spel表达式定义", BusinessType.Delete, Action = "删除表达式", Target = "Spel表达式", TargetRouteKey = "ids")]
     public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
     {
         await mediator.Send(new DeleteFlowSpelCommand(ParseIds(ids)), ct);

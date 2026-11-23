@@ -180,7 +180,25 @@ public static class ConfigConsistencyValidator
                 $"RateLimit:ScalePercent={scalePercent} 越界（允许 1-1000）：100=原样，200=放宽一倍，50=收紧一半"));
         }
 
-        // 13) 部署形态画像（F-03）：把"多实例/无执行端"变成可校验事实
+        // 13) 操作日志采集容量：超过列宽（2000）的配置必然被截断，等于无效配置
+        var operLog = new OperLogOptions();
+        var maxParamChars = configuration.GetValue("Logs:OperLog:MaxParamChars", operLog.MaxParamChars);
+        var maxResultChars = configuration.GetValue("Logs:OperLog:MaxResultChars", operLog.MaxResultChars);
+        var maxFailureResultChars = configuration.GetValue("Logs:OperLog:MaxFailureResultChars",
+            operLog.MaxFailureResultChars);
+        if (maxParamChars > 2000 || maxFailureResultChars > 2000)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                $"Logs:OperLog:MaxParamChars({maxParamChars})/MaxFailureResultChars({maxFailureResultChars}) 超过 sys_oper_log 列宽 2000，超长部分会被截断丢弃"));
+        }
+
+        if (maxResultChars > maxParamChars)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
+                $"Logs:OperLog:MaxResultChars({maxResultChars}) 大于 MaxParamChars({maxParamChars})：响应体采集上限高于请求体，确认这是刻意配置"));
+        }
+
+        // 14) 部署形态画像（F-03）：把"多实例/无执行端"变成可校验事实
         issues.AddRange(FindProfileIssues(configuration, environmentName));
 
         return issues;

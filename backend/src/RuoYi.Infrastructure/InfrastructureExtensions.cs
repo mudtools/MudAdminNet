@@ -59,6 +59,9 @@ public static partial class InfrastructureExtensions
         // Excel 资源闸门（行数/体积上限，缺省即启用；配置节缺失时保持默认值）
         services.Configure<ExcelOptions>(configuration.GetSection(ExcelOptions.SectionName));
 
+        // 操作日志采集策略（容量上限 / 响应体开关 / 追加敏感字段）：配置节缺失时保持默认值
+        services.Configure<OperLogOptions>(configuration.GetSection(OperLogOptions.SectionName));
+
         // 0) 字段加密配置（对应源 mybatis-encryptor；默认关闭，开启时才挂载 AOP）——
         //    唯一绑定点在基础设施，启动期决策复用同一份已绑定实例
         services.Configure<EncryptionOptions>(configuration.GetSection("Encryption"));

@@ -6,6 +6,8 @@ using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 using RuoYi.SharedKernel.Utils;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -107,6 +109,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpPost("startWorkFlow")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Insert, Action = "发起流程", Target = "流程实例")]
     public async Task<R<FlowStartVo>> StartWorkFlow([FromBody] FlowStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartFlowCommand(body), ct));
 
@@ -114,6 +117,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpPost("completeTask")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "完成任务", Target = "流程任务")]
     public async Task<R<bool>> CompleteTask([FromBody] FlowCompleteBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CompleteFlowTaskCommand(body), ct));
 
@@ -121,12 +125,14 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpPost("terminationTask")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "终止流程", Target = "流程实例")]
     public async Task<R<bool>> TerminationTask([FromBody] FlowTerminateBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new TerminateFlowTaskCommand(body), ct));
 
     /// <summary>下一节点列表（POST /workflow/task/getNextNodeList；条件按变量试算）</summary>
     [HttpPost("getNextNodeList")]
     [RequirePermission("workflow:task:list")]
+    [OperLog("流程任务", BusinessType.Other, Action = "查询下一节点", Target = "流程任务")]
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetNextNodeList([FromBody] FlowNextNodeBo body,
         CancellationToken ct)
     {
@@ -141,6 +147,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpPost("taskOperation/{taskOperation}")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "任务操作", Target = "流程任务", TargetRouteKey = "taskOperation")]
     public async Task<R<bool>> TaskOperation(string taskOperation, [FromBody] FlowTaskOperationBo body,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new FlowTaskOperationCommand(taskOperation, body), ct));
@@ -149,6 +156,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpPost("backProcess")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "退回流程", Target = "流程实例")]
     public async Task<R<bool>> BackProcess([FromBody] FlowBackProcessBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new BackProcessCommand(body), ct));
 
@@ -159,6 +167,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpPost("takeBack")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "撤回任务", Target = "流程任务")]
     public async Task<R<bool>> TakeBack([FromBody] FlowTakeBackBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new TakeBackFlowTaskCommand(body), ct));
 
@@ -166,6 +175,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpPut("updateAssignee/{userId}")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "变更办理人", Target = "流程任务", TargetRouteKey = "userId")]
     public async Task<R<bool>> UpdateAssignee([FromRoute] string userId, [FromBody] List<long> taskIdList,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateTaskAssigneeCommand(taskIdList, userId), ct));
@@ -174,6 +184,7 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [HttpPost("urgeTask")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "催办任务", Target = "流程任务")]
     public async Task<R<int>> UrgeTask([FromBody] FlowUrgeTaskBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UrgeFlowTaskCommand(body), ct));
 

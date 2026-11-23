@@ -1,10 +1,10 @@
 using RuoYi.SharedKernel.Web;
-using System.Reflection;
 using System.Text;
 using Mediator;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Events;
 using RuoYi.Api.Contracts.Models;
@@ -12,12 +12,15 @@ using RuoYi.Api.Filters;
 using RuoYi.Api.Middleware;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.IntegrationTests;
 
 /// <summary>
 /// 操作日志中间件测试（对应源 @Log + LogAspect）：
-/// 覆盖标注解析、业务类型推导（导出/导入/清空/授权）、请求参数脱敏、GET 不记录、异常路径状态。
+/// 覆盖业务类型推导（导出/导入/清空/授权）、请求参数脱敏与敏感字段掩码、响应体内容类型与容量、
+/// 动作/目标对象采集、异常路径状态。
+/// 类级/动作级解析与「GET 不记录」依赖真实 MVC 端点元数据，由 OperLogPipelineTests 覆盖。
 /// </summary>
 public class OperLogMiddlewareTests
 {
@@ -67,20 +70,17 @@ public class OperLogMiddlewareTests
 
         if (attribute is not null)
         {
-            var descriptor = new ControllerActionDescriptor
-            {
-                ControllerTypeInfo = typeof(OperLogMiddlewareTests).GetTypeInfo(),
-                ActionName = "Test"
-            };
+            // 非 MVC 端点分支：metadata 只含标记，标记解析走"无 ControllerActionDescriptor"回退。
+            // 类级/动作级反射与 GET 不记录由 OperLogPipelineTests 的真实 MVC 管道覆盖。
             context.SetEndpoint(new Endpoint(_ => Task.CompletedTask,
-                new EndpointMetadataCollection(attribute, descriptor), "operlog-test"));
+                new EndpointMetadataCollection(attribute), "operlog-test"));
         }
 
         return context;
     }
 
     private static async Task<(HttpContext Context, FakePublisher Publisher)> RunAsync(DefaultHttpContext context,
-        RequestDelegate? next = null)
+        RequestDelegate? next = null, OperLogOptions? options = null)
     {
         var publisher = new FakePublisher();
         var user = new LoginUser
@@ -96,7 +96,7 @@ public class OperLogMiddlewareTests
         var middleware = new OperLogMiddleware(next ?? (_ => Task.CompletedTask),
             NullLogger<OperLogMiddleware>.Instance);
         await middleware.InvokeAsync(context, new FakeCurrentUser(user), new FakeClientInfo("10.0.0.1", "Edge", "Windows"),
-            publisher, TimeProvider.System);
+            publisher, TimeProvider.System, Options.Create(options ?? new OperLogOptions()));
         return (context, publisher);
     }
 
@@ -171,7 +171,8 @@ public class OperLogMiddlewareTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await middleware.InvokeAsync(context, new FakeCurrentUser(new LoginUser { UserId = 1, Username = "admin" }),
-                new FakeClientInfo(null, null, null), publisher, TimeProvider.System));
+                new FakeClientInfo(null, null, null), publisher, TimeProvider.System,
+                Options.Create(new OperLogOptions())));
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.Equal(1, evt.Status);
@@ -253,7 +254,8 @@ public class OperLogMiddlewareTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await middleware.InvokeAsync(context, new FakeCurrentUser(new LoginUser { UserId = 1, Username = "admin" }),
-                new FakeClientInfo(null, null, null), publisher, TimeProvider.System));
+                new FakeClientInfo(null, null, null), publisher, TimeProvider.System,
+                Options.Create(new OperLogOptions())));
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.Equal(2000, evt.ErrorMsg!.Length);
@@ -351,7 +353,8 @@ public class OperLogMiddlewareTests
         var (_, publisher) = await RunAsync(context);
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
-        Assert.Contains("secret=s3cr3t", evt.OperParam);
+        Assert.DoesNotContain("s3cr3t", evt.OperParam);
+        Assert.Contains("secret=******", evt.OperParam);
     }
 
     [Fact]
@@ -377,6 +380,76 @@ public class OperLogMiddlewareTests
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.Null(evt.OperParam);
+    }
+
+    [Fact]
+    public async Task 非文本响应不应写入响应体()
+    {
+        var context = BuildContext("POST", "/system/user/export", null,
+            new OperLogAttribute("用户管理", BusinessType.Export));
+
+        var (_, publisher) = await RunAsync(context, async c =>
+        {
+            c.Response.ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            await c.Response.Body.WriteAsync(new byte[] { 0x50, 0x4B, 0x03, 0x04 });
+        });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Null(evt.JsonResult);
+    }
+
+    [Fact]
+    public async Task 敏感字段应集中脱敏()
+    {
+        var context = BuildContext("POST", "/system/user",
+            "{\"userName\":\"admin\",\"token\":\"tkn-123\",\"secret\":\"sec-456\",\"apiKey\":\"key-789\"}",
+            new OperLogAttribute("用户管理", BusinessType.Insert));
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Contains("admin", evt.OperParam);
+        Assert.DoesNotContain("tkn-123", evt.OperParam);
+        Assert.DoesNotContain("sec-456", evt.OperParam);
+        Assert.DoesNotContain("key-789", evt.OperParam);
+        Assert.Contains("******", evt.OperParam);
+    }
+
+    [Fact]
+    public async Task 动作与目标对象应写入事件()
+    {
+        var context = BuildContext("PUT", "/system/user/resetPwd", "{}",
+            new OperLogAttribute("用户管理", BusinessType.Update)
+            {
+                Action = "重置密码",
+                Target = "用户",
+                TargetRouteKey = "userId"
+            });
+        context.Request.RouteValues = new RouteValueDictionary { ["userId"] = "9" };
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal("重置密码", evt.Action);
+        Assert.Equal("用户", evt.TargetType);
+        Assert.Equal("9", evt.TargetId);
+    }
+
+    [Fact]
+    public async Task 成功响应体应按配置上限截断()
+    {
+        var context = BuildContext("POST", "/system/config", null,
+            new OperLogAttribute("参数管理", BusinessType.Insert));
+
+        var (_, publisher) = await RunAsync(context, async c =>
+        {
+            c.Response.ContentType = "application/json";
+            await c.Response.WriteAsync("{\"code\":200,\"msg\":\"操作成功\",\"data\":\"0123456789\"}");
+        }, new OperLogOptions { MaxResultChars = 12 });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.NotNull(evt.JsonResult);
+        Assert.True(evt.JsonResult!.Length <= 12, $"响应体未按配置截断：{evt.JsonResult.Length}");
     }
 
     #endregion

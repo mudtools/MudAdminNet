@@ -5,6 +5,8 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -38,6 +40,7 @@ public sealed class FlowEventController(IMediator mediator) : ControllerBase
     [HttpPost("message/{eventName}")]
     [RepeatSubmit]
     [RequirePermission("workflow:event:message")]
+    [OperLog("流程事件", BusinessType.Other, Action = "发送事件消息", Target = "流程事件", TargetRouteKey = "eventName")]
     public async Task<R<int>> Message([FromRoute] string eventName, [FromBody] FlowEventMessageBo body,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new DeliverEventMessageCommand(eventName, body), ct));
@@ -45,6 +48,7 @@ public sealed class FlowEventController(IMediator mediator) : ControllerBase
     /// <summary>扫描到期定时事件（POST /workflow/event/timer/scan；由调度器周期调用）</summary>
     [HttpPost("timer/scan")]
     [RequirePermission("workflow:event:scan")]
+    [OperLog("流程事件", BusinessType.Other, Action = "扫描定时事件", Target = "流程事件")]
     public async Task<R<int>> ScanTimers([FromQuery] int? limit, CancellationToken ct)
         => R.Ok(await mediator.Send(new ScanEventTimersCommand(limit ?? 50), ct));
 }

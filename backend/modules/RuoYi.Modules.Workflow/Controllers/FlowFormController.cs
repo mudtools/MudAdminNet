@@ -5,6 +5,8 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -42,6 +44,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPost("start")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("表单库", BusinessType.Insert, Action = "表单发起流程", Target = "流程实例")]
     public async Task<R<FlowStartVo>> Start([FromBody] OnlineFormStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartOnlineFormFlowCommand(body), ct));
 
@@ -64,6 +67,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPut("{id:long}/content")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:edit")]
+    [OperLog("表单库", BusinessType.Update, Action = "保存表单内容", Target = "表单", TargetRouteKey = "id")]
     public async Task<R<object?>> SaveContent(long id, [FromBody] FlowFormContentBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new SaveFormContentCommand(new FlowFormContentBo
         {
@@ -81,6 +85,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("workflow:form:add")]
+    [OperLog("表单库", BusinessType.Insert, Action = "新增表单", Target = "表单")]
     public async Task<R<long>> Add([FromBody] FlowFormBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new AddFlowFormCommand(body), ct));
 
@@ -88,12 +93,14 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("workflow:form:edit")]
+    [OperLog("表单库", BusinessType.Update, Action = "修改表单", Target = "表单")]
     public async Task<R<bool>> Edit([FromBody] FlowFormBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateFlowFormCommand(body), ct));
 
     /// <summary>批量删除表单草稿（DELETE /workflow/form/{ids}）</summary>
     [HttpDelete("{ids}")]
     [RequirePermission("workflow:form:remove")]
+    [OperLog("表单库", BusinessType.Delete, Action = "删除表单", Target = "表单", TargetRouteKey = "ids")]
     public async Task<R<int>> Remove([FromRoute] long[] ids, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteFlowFormCommand(ids), ct));
 
@@ -101,6 +108,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPut("publish/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:publish")]
+    [OperLog("表单库", BusinessType.Update, Action = "发布表单", Target = "表单", TargetRouteKey = "id")]
     public async Task<R<bool>> Publish(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new PublishFlowFormCommand(id), ct));
 
@@ -108,6 +116,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPut("invalid/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:publish")]
+    [OperLog("表单库", BusinessType.Update, Action = "作废表单", Target = "表单", TargetRouteKey = "id")]
     public async Task<R<bool>> Invalid(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new InvalidateFlowFormCommand(id), ct));
 
@@ -115,6 +124,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPost("copy/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:copy")]
+    [OperLog("表单库", BusinessType.Insert, Action = "复制表单", Target = "表单", TargetRouteKey = "id")]
     public async Task<R<long>> Copy(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new CopyFlowFormCommand(id), ct));
 }

@@ -269,6 +269,18 @@ public class SysOperLogExportVo
     /// <summary>消耗时间（毫秒）</summary>
     [ExcelColumn("消耗时间", Order = 15)]
     public long CostTime { get; set; }
+
+    /// <summary>操作动作</summary>
+    [ExcelColumn("操作动作", Order = 16)]
+    public string? Action { get; set; }
+
+    /// <summary>操作对象（类型:标识）</summary>
+    [ExcelColumn("操作对象", Order = 17)]
+    public string? Target { get; set; }
+
+    /// <summary>追踪 ID</summary>
+    [ExcelColumn("追踪ID", Order = 18)]
+    public string? TraceId { get; set; }
 }
 
 /// <summary>登录日志导出模型</summary>

@@ -6,6 +6,10 @@ using RuoYi.Api.Filters;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -54,6 +58,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     /// <summary>新增菜单（POST /system/menu；名称唯一 + 外链地址 + 路由唯一）</summary>
     [HttpPost]
     [RequirePermission("system:menu:add")]
+    [OperLog("菜单管理", BusinessType.Insert, Action = "新增菜单", Target = "菜单")]
     public async Task<R<object?>> Add([FromBody] SysMenuBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysMenuCommand(body), ct);
@@ -63,6 +68,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     /// <summary>修改菜单（PUT /system/menu；上级不能选自己 + 路由唯一）</summary>
     [HttpPut]
     [RequirePermission("system:menu:edit")]
+    [OperLog("菜单管理", BusinessType.Update, Action = "修改菜单", Target = "菜单")]
     public async Task<R<object?>> Edit([FromBody] SysMenuBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysMenuCommand(body), ct);
@@ -72,6 +78,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     /// <summary>删除菜单（DELETE /system/menu/{menuId}；子菜单/已分配 → 警告码 601）</summary>
     [HttpDelete("{menuId:long}")]
     [RequirePermission("system:menu:remove")]
+    [OperLog("菜单管理", BusinessType.Delete, Action = "删除菜单", Target = "菜单", TargetRouteKey = "menuId")]
     public async Task<R<object?>> Remove(long menuId, CancellationToken ct)
     {
         await mediator.Send(new DeleteSysMenuCommand(menuId), ct);
@@ -81,6 +88,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
     /// <summary>批量级联删除菜单（DELETE /system/menu/cascade/{menuIds}，逗号分隔）</summary>
     [HttpDelete("cascade/{menuIds}")]
     [RequirePermission("system:menu:remove")]
+    [OperLog("菜单管理", BusinessType.Delete, Action = "级联删除菜单", Target = "菜单", TargetRouteKey = "menuIds")]
     public async Task<R<object?>> CascadeRemove([FromRoute] string menuIds, CancellationToken ct)
     {
         var ids = menuIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

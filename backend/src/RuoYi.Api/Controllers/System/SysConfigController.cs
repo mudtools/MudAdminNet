@@ -13,6 +13,10 @@ using RuoYi.SharedKernel.Utils;
 
 using RuoYi.Api.Helpers;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -44,6 +48,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     /// <summary>导出参数配置（POST /system/config/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:config:export")]
+    [OperLog("参数管理", BusinessType.Export, Action = "导出参数", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export(
         [FromQuery] string? configName,
         [FromQuery] string? configType,
@@ -74,6 +79,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     /// <summary>新增参数配置（POST /system/config；唯一键 + 校验 + 缓存回填）</summary>
     [HttpPost]
     [RequirePermission("system:config:add")]
+    [OperLog("参数管理", BusinessType.Insert, Action = "新增参数", Target = "参数")]
     public async Task<R<object?>> Add([FromBody] SysConfigBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysConfigCommand(body), ct);
@@ -83,6 +89,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     /// <summary>修改参数配置（PUT /system/config；唯一键 + 校验 + 缓存一致性）</summary>
     [HttpPut]
     [RequirePermission("system:config:edit")]
+    [OperLog("参数管理", BusinessType.Update, Action = "修改参数", Target = "参数")]
     public async Task<R<object?>> Edit([FromBody] SysConfigBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysConfigCommand(body), ct);
@@ -92,6 +99,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     /// <summary>根据参数键名修改参数配置（PUT /system/config/updateByKey；源端无 @Validated，允许局部字段）</summary>
     [HttpPut("updateByKey")]
     [RequirePermission("system:config:edit")]
+    [OperLog("参数管理", BusinessType.Update, Action = "按键修改参数", Target = "参数")]
     public async Task<R<object?>> UpdateByKey([FromBody] SysConfigBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateConfigByKeyCommand(body), ct);
@@ -101,6 +109,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     /// <summary>删除参数配置（DELETE /system/config/{configIds}，逗号分隔；内置参数禁止删除）</summary>
     [HttpDelete("{configIds}")]
     [RequirePermission("system:config:remove")]
+    [OperLog("参数管理", BusinessType.Delete, Action = "删除参数", Target = "参数", TargetRouteKey = "configIds")]
     public async Task<R<object?>> Remove([FromRoute] string configIds, CancellationToken ct)
     {
         var ids = configIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -114,6 +123,7 @@ public sealed class SysConfigController(IMediator mediator, IExcelExporter excel
     /// <summary>刷新参数缓存（DELETE /system/config/refreshCache）</summary>
     [HttpDelete("refreshCache")]
     [RequirePermission("system:config:remove")]
+    [OperLog("参数管理", BusinessType.Clean, Action = "刷新参数缓存")]
     public async Task<R<object?>> RefreshCache(CancellationToken ct)
     {
         await mediator.Send(new RefreshConfigCacheCommand(), ct);

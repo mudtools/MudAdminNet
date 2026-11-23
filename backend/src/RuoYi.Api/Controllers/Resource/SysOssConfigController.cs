@@ -7,6 +7,10 @@ using RuoYi.Api.Filters;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.Resource;
 
 /// <summary>
@@ -36,6 +40,7 @@ public sealed class SysOssConfigController(IMediator mediator) : ControllerBase
     /// <summary>新增配置（POST /resource/oss/config）</summary>
     [HttpPost]
     [RequirePermission("system:ossConfig:add")]
+    [OperLog("对象存储配置", BusinessType.Insert, Action = "新增存储配置", Target = "存储配置")]
     public async Task<R<object?>> Add([FromBody] SysOssConfigBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysOssConfigCommand(body), ct);
@@ -45,6 +50,7 @@ public sealed class SysOssConfigController(IMediator mediator) : ControllerBase
     /// <summary>修改配置（PUT /resource/oss/config）</summary>
     [HttpPut]
     [RequirePermission("system:ossConfig:edit")]
+    [OperLog("对象存储配置", BusinessType.Update, Action = "修改存储配置", Target = "存储配置")]
     public async Task<R<object?>> Edit([FromBody] SysOssConfigBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysOssConfigCommand(body), ct);
@@ -54,6 +60,7 @@ public sealed class SysOssConfigController(IMediator mediator) : ControllerBase
     /// <summary>切换默认配置（PUT /resource/oss/config/changeStatus）</summary>
     [HttpPut("changeStatus")]
     [RequirePermission("system:ossConfig:edit")]
+    [OperLog("对象存储配置", BusinessType.Update, Action = "存储配置状态变更", Target = "存储配置")]
     public async Task<R<object?>> ChangeStatus([FromBody] SysOssConfigBo body, CancellationToken ct)
     {
         await mediator.Send(new ChangeSysOssConfigStatusCommand(body), ct);
@@ -63,6 +70,7 @@ public sealed class SysOssConfigController(IMediator mediator) : ControllerBase
     /// <summary>批量删除配置（DELETE /resource/oss/config/{ossConfigIds}，逗号分隔）</summary>
     [HttpDelete("{ossConfigIds}")]
     [RequirePermission("system:ossConfig:remove")]
+    [OperLog("对象存储配置", BusinessType.Delete, Action = "删除存储配置", Target = "存储配置", TargetRouteKey = "ossConfigIds")]
     public async Task<R<object?>> Remove([FromRoute] string ossConfigIds, CancellationToken ct)
     {
         var ids = ossConfigIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

@@ -5,6 +5,8 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -68,6 +70,7 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     [HttpPut("cancelProcessApply")]
     [RepeatSubmit]
     [RequirePermission("workflow:instance:cancel")]
+    [OperLog("流程实例", BusinessType.Update, Action = "取消申请", Target = "流程实例")]
     public async Task<R<bool>> CancelProcessApply([FromBody] FlowCancelBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CancelFlowCommand(body), ct));
 
@@ -75,6 +78,7 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     [HttpPost("invalid")]
     [RepeatSubmit]
     [RequirePermission("workflow:instance:invalid")]
+    [OperLog("流程实例", BusinessType.Update, Action = "作废流程", Target = "流程实例")]
     public async Task<R<bool>> Invalid([FromBody] FlowInvalidBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new InvalidFlowCommand(body), ct));
 
@@ -82,6 +86,7 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     [HttpPut("active/{instanceId:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:instance:active")]
+    [OperLog("流程实例", BusinessType.Update, Action = "启停流程实例", Target = "流程实例", TargetRouteKey = "instanceId")]
     public async Task<R<bool>> Active(long instanceId, [FromQuery] bool active, CancellationToken ct)
         => R.Ok(await mediator.Send(new ActivateFlowCommand(instanceId, active), ct));
 
@@ -89,18 +94,21 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     [HttpPut("updateVariable")]
     [RepeatSubmit]
     [RequirePermission("workflow:instance:variable")]
+    [OperLog("流程实例", BusinessType.Update, Action = "修改流程变量", Target = "流程实例")]
     public async Task<R<bool>> UpdateVariable([FromBody] FlowVariableBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateFlowVariableCommand(body), ct));
 
     /// <summary>按实例 id 批量删除（DELETE /workflow/instance/deleteByInstanceIds/{ids}；级联清理）</summary>
     [HttpDelete("deleteByInstanceIds/{ids}")]
     [RequirePermission("workflow:instance:remove")]
+    [OperLog("流程实例", BusinessType.Delete, Action = "删除流程实例", Target = "流程实例", TargetRouteKey = "ids")]
     public async Task<R<bool>> DeleteByInstanceIds([FromRoute] string ids, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteFlowInstancesCommand(ParseIds(ids)), ct));
 
     /// <summary>按业务 id 批量删除（DELETE /workflow/instance/deleteByBusinessIds/{businessIds}；级联清理）</summary>
     [HttpDelete("deleteByBusinessIds/{businessIds}")]
     [RequirePermission("workflow:instance:remove")]
+    [OperLog("流程实例", BusinessType.Delete, Action = "按业务删除实例", Target = "流程实例", TargetRouteKey = "businessIds")]
     public async Task<R<bool>> DeleteByBusinessIds([FromRoute] string businessIds, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteFlowInstancesByBusinessIdsCommand(
             businessIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)), ct));
@@ -108,6 +116,7 @@ public sealed class FlowInstanceController(IMediator mediator) : ControllerBase
     /// <summary>按实例 id 批量删除已结束实例（DELETE /workflow/instance/deleteHisByInstanceIds/{ids}）</summary>
     [HttpDelete("deleteHisByInstanceIds/{ids}")]
     [RequirePermission("workflow:instance:remove")]
+    [OperLog("流程实例", BusinessType.Delete, Action = "删除历史实例", Target = "流程实例", TargetRouteKey = "ids")]
     public async Task<R<bool>> DeleteHisByInstanceIds([FromRoute] string ids, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteHistoryFlowInstancesCommand(ParseIds(ids)), ct));
 

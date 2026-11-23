@@ -27,5 +27,9 @@ public sealed record OperLogEvent(
     int Status,
     string? ErrorMsg,
     DateTime? OperTime,
-    long CostTime)
+    long CostTime,
+    string? Action = null,
+    string? TargetType = null,
+    string? TargetId = null,
+    string? TraceId = null)
     : INotification;

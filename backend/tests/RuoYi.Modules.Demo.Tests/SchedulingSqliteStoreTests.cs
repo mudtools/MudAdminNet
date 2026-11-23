@@ -45,11 +45,11 @@ public class SchedulingSqliteStoreTests
 
             var jobScheduler = host.Services.GetRequiredService<IJobScheduler>();
             var registry = host.Services.GetRequiredService<IJobExecutorRegistry>();
-            Assert.Equal(11, registry.All.Count);
+            Assert.Equal(12, registry.All.Count);
 
             // 引导服务把执行器注册为 durable job，经 AdoJobStore 持久化
             var jobs = await jobScheduler.GetJobsAsync();
-            Assert.Equal(11, jobs.Count);
+            Assert.Equal(12, jobs.Count);
             Assert.Contains(jobs, j => j.Name == "testJobExecutor");
 
             // 手动触发一条，验证存储层读写链路

@@ -17,6 +17,9 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
 {
     public async ValueTask<PageResult<SysOperLogVo>> Handle(GetSysOperLogPageQuery query, CancellationToken ct)
     {
+        // 关键词下限 2 字符：单字符 %x% 命中率极高，等于全表扫描（列表页误触会拖垮从库）
+        var keyword = query.Keyword is { Length: >= 2 } value ? value : null;
+
         var select = db.Orm.Select<SysOperLog>()
             .WhereIf(!string.IsNullOrEmpty(query.Title), a => a.Title!.Contains(query.Title!))
             .WhereIf(query.BusinessType.HasValue, a => a.BusinessType == query.BusinessType)
@@ -24,11 +27,13 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(!string.IsNullOrEmpty(query.OperName), a => a.OperName!.Contains(query.OperName!))
             .WhereIf(!string.IsNullOrEmpty(query.OperIp), a => a.OperIp!.Contains(query.OperIp!))
             .WhereIf(query.Status.HasValue, a => a.Status == query.Status)
-            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
-                a.Title!.Contains(query.Keyword!) ||
-                a.OperName!.Contains(query.Keyword!) ||
-                a.OperIp!.Contains(query.Keyword!) ||
-                a.OperUrl!.Contains(query.Keyword!))
+            .WhereIf(!string.IsNullOrEmpty(query.Action), a => a.Action!.Contains(query.Action!))
+            .WhereIf(!string.IsNullOrEmpty(query.TraceId), a => a.TraceId == query.TraceId)
+            .WhereIf(!string.IsNullOrWhiteSpace(keyword), a =>
+                a.Title!.Contains(keyword!) ||
+                a.OperName!.Contains(keyword!) ||
+                a.OperIp!.Contains(keyword!) ||
+                a.OperUrl!.Contains(keyword!))
             .WhereIf(query.BeginTime.HasValue, a => a.OperTime >= query.BeginTime)
             .WhereIf(query.EndTime.HasValue, a => a.OperTime < query.EndTime);
 
@@ -66,7 +71,11 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
                 Status = a.Status,
                 ErrorMsg = a.ErrorMsg,
                 OperTime = a.OperTime,
-                CostTime = a.CostTime
+                CostTime = a.CostTime,
+                Action = a.Action,
+                TargetType = a.TargetType,
+                TargetId = a.TargetId,
+                TraceId = a.TraceId
             }, ct);
 
         return PageResult.Build(rows, total);

@@ -1,9 +1,11 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 
 using Mediator;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,14 +18,16 @@ using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Filters;
 using RuoYi.Api.Middleware;
 using RuoYi.SharedKernel.Exceptions;
+using RuoYi.SharedKernel.Log;
 using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.IntegrationTests;
 
 /// <summary>
-/// 操作日志真实 MVC 管道测试（observability-remediation-plan O1，TestServer）：
+/// 操作日志真实 MVC 管道测试（observability-remediation-plan O1 / operlog-remediation-plan）：
 /// 业务异常经 GlobalExceptionFilter 转 HTTP 200 + R 错误体后，Items 标记交接 OperLogMiddleware，
 /// 日志成败以标记为准（状态码不再可信）；NotRoleException 归一 403。
+/// 采集面用真实 EndpointMetadata 验证：类级标注不会让 GET 查询被记录（手工元数据集合测不出该缺陷）。
 /// </summary>
 public class OperLogPipelineTests
 {
@@ -55,8 +59,8 @@ public class OperLogPipelineTests
         public LoginUser? LoginUser { get; } = user;
     }
 
-    private static async Task<(HttpResponseMessage Response, FakePublisher Publisher)> PostAsync(string path,
-        LoginUser? user = null)
+    private static async Task<(HttpResponseMessage Response, FakePublisher Publisher)> SendAsync(string method,
+        string path, LoginUser? user = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseTestServer();
@@ -79,10 +83,20 @@ public class OperLogPipelineTests
         await app.StartAsync();
 
         var client = app.GetTestClient();
-        var response = await client.PostAsync(path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+        var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (request.Method != HttpMethod.Get)
+        {
+            request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+        }
+
+        var response = await client.SendAsync(request);
         await app.StopAsync();
         return (response, publisher);
     }
+
+    private static Task<(HttpResponseMessage Response, FakePublisher Publisher)> PostAsync(string path,
+        LoginUser? user = null)
+        => SendAsync("POST", path, user);
 
     [Fact]
     public async Task 业务异常转200后日志仍应记失败()
@@ -141,6 +155,74 @@ public class OperLogPipelineTests
         Assert.Equal(1, evt.Status);
         Assert.Equal("没有访问权限", evt.ErrorMsg);
     }
+
+    [Fact]
+    public async Task 类级标注的查询请求不应产生操作日志()
+    {
+        var (response, publisher) = await SendAsync("GET", "/operlog-class/q");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(publisher.Events);
+    }
+
+    [Fact]
+    public async Task 类级标注的写操作应记录并按方法推断类型()
+    {
+        var (response, publisher) = await SendAsync("POST", "/operlog-class/write");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal((int)BusinessType.Insert, evt.BusinessType);
+        Assert.Equal("类级模块", evt.Title);
+    }
+
+    [Fact]
+    public async Task 动作级声明优先并带回动作与目标对象()
+    {
+        var (response, publisher) = await SendAsync("POST", "/operlog-class/explicit?id=5");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal((int)BusinessType.Import, evt.BusinessType);
+        Assert.Equal("导入数据", evt.Action);
+        Assert.Equal("数据", evt.TargetType);
+        Assert.Equal("5", evt.TargetId);
+        Assert.Equal("类级模块", evt.Title);
+    }
+
+    [Fact]
+    public async Task 二进制导出端点应记录动作但不采集响应体()
+    {
+        var (response, publisher) = await SendAsync("POST", "/operlog-class/export");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal((int)BusinessType.Export, evt.BusinessType);
+        Assert.Equal("导出数据", evt.Action);
+        Assert.Null(evt.JsonResult);
+    }
+
+    [Fact]
+    public async Task 清空操作自身应留痕()
+    {
+        var (response, publisher) = await SendAsync("POST", "/operlog-class/clean");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal((int)BusinessType.Clean, evt.BusinessType);
+        Assert.Equal("清空数据", evt.Action);
+    }
+
+    [Fact]
+    public async Task 追踪ID格式应有效()
+    {
+        var (_, publisher) = await SendAsync("POST", "/operlog-class/write");
+
+        // 未启用 OTel/Serilog 埋点时 Activity.Current 可能为空（不生成 UUID 替代）；
+        // 有值时必须是 32 位 W3C trace-id，便于与 api 日志的 TraceId 直接对查。
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.True(evt.TraceId is null || evt.TraceId.Length == 32, $"trace id 格式非法：{evt.TraceId}");
+    }
 }
 
 /// <summary>管道测试专用控制器（无构造依赖，不影响其它宿主的 DI 冒烟）。</summary>
@@ -149,19 +231,46 @@ public class OperLogPipelineTests
 public sealed class OperLogPipelineController : ControllerBase
 {
     [HttpPost("service-fail")]
-    [OperLog("管道测试")]
+    [OperLog("管道测试", BusinessType.Insert, Action = "业务失败")]
     public IActionResult ServiceFail() => throw new ServiceException("业务校验失败");
 
     [HttpPost("role-fail")]
-    [OperLog("管道测试")]
+    [OperLog("管道测试", BusinessType.Insert, Action = "角色失败")]
     public IActionResult RoleFail() => throw new NotRoleException("缺少角色");
 
     [HttpPost("ok")]
-    [OperLog("管道测试")]
+    [OperLog("管道测试", BusinessType.Insert, Action = "成功")]
     public IActionResult Success() => Content("{\"code\":200,\"msg\":\"操作成功\"}", "application/json");
 
     [HttpPost("perm-fail")]
-    [OperLog("管道测试")]
+    [OperLog("管道测试", BusinessType.Insert, Action = "无权限")]
     [RequirePermission("test:perm")]
     public IActionResult PermFail() => Content("{\"code\":200}", "application/json");
+}
+
+/// <summary>类级标注控制器：验证 GET 不被记录、写操作回落推断、动作级覆盖类级。</summary>
+[ApiController]
+[Route("operlog-class")]
+[OperLog("类级模块")]
+public sealed class ClassLevelOperLogController : ControllerBase
+{
+    [HttpGet("q")]
+    public IActionResult Query() => Content("{\"code\":200}", "application/json");
+
+    [HttpPost("write")]
+    public IActionResult Write() => Content("{\"code\":200}", "application/json");
+
+    [HttpPost("explicit")]
+    [OperLog("类级模块", BusinessType.Import, Action = "导入数据", Target = "数据", TargetRouteKey = "id")]
+    public IActionResult Explicit([FromQuery] int id) => Content("{\"code\":200}", "application/json");
+
+    [HttpPost("export")]
+    [OperLog("类级模块", BusinessType.Export, Action = "导出数据", IsSaveResponseData = false)]
+    public IActionResult Export()
+        => File(new byte[] { 0x50, 0x4B, 0x03, 0x04 },
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "export.xlsx");
+
+    [HttpPost("clean")]
+    [OperLog("类级模块", BusinessType.Clean, Action = "清空数据")]
+    public IActionResult Clean() => Content("{\"code\":200}", "application/json");
 }
