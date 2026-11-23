@@ -87,7 +87,7 @@
 | 端口 | 现位置 | 去向 | 理由 |
 |---|---|---|---|
 | IUnitOfWork | Application/Common/Ports | Contracts/Persistence/ | 模块仓储保存后同样调用 `AggregateEvents.MarkSaved`（不注入 IUnitOfWork） |
-| IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/ | 模块导出导入同权使用 |
+| IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/（拆分目标：Contracts/Documents/） | 模块导出导入同权使用；后续 Word/PDF 端口同目录 |
 | IEmailSender / ISmsSender / IRateLimiter | Application/Common/Ports | Contracts/Notifications/ | 同上 |
 | ITransactionalCommand | Application/Behaviors | Contracts/Commands/ | 模块写命令必须标记，纯 marker |
 | EncryptorManager / IEncryptor | Infrastructure/Serialization | **留** | 仅 EncryptFieldAop 内部消费 |
@@ -126,7 +126,7 @@
 - **Excel 下载出口已统一，`ExcelFileResults` 不再存在**（`docs/excel-import-export-remediation-plan.md` WP-8 落地）：
   纯件（`XlsxContentType`、纯函数 `Timestamped`）在 `SharedKernel/Excel/ExcelFileNames.cs`；
   跨宿主/模块的载荷 `ExcelFile(Content, FileNameWithoutExtension)` 在 `Api.Contracts/Excel`；
-  展示时区时间戳由 `Api.Contracts/Excel/IExcelExportNaming`（实现于 `RuoYi.Excel.Npoi`，拆分前为 Infrastructure，注入 `TimeProvider`）提供。
+  展示时区时间戳由 `Api.Contracts/Excel/IExcelExportNaming`（实现于 `RuoYi.Documents/Excel`，拆分前为 Infrastructure，注入 `TimeProvider`）提供。
   12 个导出动作统一写 `return File(file.Content, ExcelFile.ContentType, file.FileName)`——
   模块控制器与宿主控制器同形，无需各自手写 `FileContentResult`，也不再需要宿主私有件。
 - **SharedKernel 零 ASP.NET 依赖由门禁守住**（§7.2），防止 MVC 件渗入共享内核。
@@ -213,7 +213,7 @@
 
 `Api/Excel/ExcelFileResults.cs` 已**整体删除**（后续 Excel 整改：它剩下的只是纯转发）：
 xlsx 载荷 `ExcelFile(Content, FileNameWithoutExtension)` 落在 `Api.Contracts/Excel/ExcelFile.cs`，
-文件名时间戳端口 `IExcelExportNaming` 落在 `Api.Contracts/Excel/`、实现于 `RuoYi.Excel.Npoi/ExcelExportNaming.cs`（拆分目标）；
+文件名时间戳端口 `IExcelExportNaming` 落在 `Api.Contracts/Excel/`、实现于 `RuoYi.Documents/Excel/ExcelExportNaming.cs`（拆分目标：契约目录扩为 `Api.Contracts/Documents`）；
 12 个导出动作统一写 `File(file.Content, ExcelFile.ContentType, file.FileName)`，签名仍为 `Task<FileContentResult>`
 （单分支返回，配合 R 包装门禁的 FileResult 豁免，见 §7.1）。
 
@@ -281,7 +281,7 @@ xlsx 载荷 `ExcelFile(Content, FileNameWithoutExtension)` 落在 `Api.Contracts
 
 ```
 modules/RuoYi.Modules.Project/
-├── RuoYi.Modules.Project.csproj      # 引用：SharedKernel/Contracts + 薄程序集白名单（见 §2.2）
+├── RuoYi.Modules.Project.csproj      # 引用：SharedKernel/Contracts + Infrastructure.Abstractions（见 §2.2）
 │                                     # + Mediator.Abstractions + FluentValidation + FrameworkReference
 ├── ProjectModule.cs                  # public static Assembly Assembly; AddRuoYiProjectModule(IServiceCollection)
 ├── Domain/                           # 聚合（EntityBase + IAggregateRoot + 行为/工厂）+ XxxEvent
@@ -434,3 +434,4 @@ S1–S4 为纯核心改动，S5 起模块范式生效；全程单分支顺序提
 |---|---|---|
 | v1.0 | — | 初版：模块程序集落地、契约归位、注册贡献点与门禁。 |
 | v1.1 | 2026-11-23 | 废止 §2.2「模块允许引用 Infrastructure」与 §D7「不做 Persistence 独立程序集」；模块引用面改为 1 个抽象程序集白名单；`RuoYiJob`/映射/排序/数据权限/安装种子/翻译基类的目标位置改由 `infrastructure-decomposition-plan.md` 定义（v1.1 收敛为 1 抽象 + 6 适配器）。 |
+| v1.2 | 2026-11-23 | `Excel.Npoi` 重定位为 `RuoYi.Documents`：承载 Excel/Word/PDF 等全部文档能力（NPOI 仅占 `Excel/` 子目录）；契约目录 `Api.Contracts/Excel` 扩为 `Api.Contracts/Documents`，下载载荷泛化为 `DocumentFile`。 |

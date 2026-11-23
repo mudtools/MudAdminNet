@@ -164,7 +164,7 @@ defineExpose<SearchFormInstance>({
     >
       <!-- 首行：左侧常用工具，右侧关键词 + 查询/重置/展开 -->
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="search-toolbar flex flex-wrap items-center gap-2">
           <slot name="toolbar"></slot>
         </div>
         <div class="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
@@ -233,3 +233,43 @@ defineExpose<SearchFormInstance>({
     </Form>
   </component>
 </template>
+
+<style scoped>
+/* 搜索栏左侧工具区：把默认描边按钮降级为轻量文本按钮，
+   减少与右侧查询控件的视觉竞争，仅保留主操作（实心按钮）的强调。 */
+.search-toolbar :deep(.ant-btn-variant-outlined) {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.search-toolbar :deep(.ant-btn-variant-outlined:not(:disabled):hover) {
+  border-color: transparent;
+  background-color: var(--ant-color-fill-tertiary);
+}
+
+.search-toolbar
+  :deep(
+    .ant-btn-variant-outlined.ant-btn-color-dangerous:not(:disabled):hover
+  ) {
+  background-color: var(--ant-color-error-bg);
+}
+
+/* 批量删除等危险操作统一为红色文本按钮，避免与主操作抢视觉焦点 */
+.search-toolbar :deep(.ant-btn-variant-solid.ant-btn-color-dangerous) {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--ant-color-error);
+}
+
+.search-toolbar
+  :deep(.ant-btn-variant-solid.ant-btn-color-dangerous:not(:disabled):hover) {
+  background-color: var(--ant-color-error-bg);
+  color: var(--ant-color-error);
+}
+
+.search-toolbar :deep(.ant-btn-variant-solid.ant-btn-color-dangerous:disabled) {
+  color: var(--ant-color-text-disabled);
+}
+</style>
