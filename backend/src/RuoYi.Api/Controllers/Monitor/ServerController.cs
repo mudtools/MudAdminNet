@@ -7,6 +7,8 @@ using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Monitor;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.Monitor;
 
@@ -20,6 +22,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 public sealed class ServerController(IMediator mediator) : ControllerBase
 {
     /// <summary>服务节点运行信息（GET /monitor/server/info）</summary>
+    [OperLog("服务监控", BusinessType.Other, Action = "查询服务节点", Target = "服务监控")]
     [HttpGet("info")]
     [RequirePermission("monitor:admin:list")]
     public async Task<R<ServerInfoVo>> Info(CancellationToken ct)

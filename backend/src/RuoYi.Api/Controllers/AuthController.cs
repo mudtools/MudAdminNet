@@ -51,6 +51,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>获取第三方绑定跳转地址（GET /auth/binding/{source}；匿名，源 AuthController.authBinding）</summary>
+    [OperLog("账号授权", BusinessType.Other, Action = "查询绑定跳转地址", Target = "第三方账号", TargetRouteKey = "source")]
     [HttpGet("binding/{source}")]
     [AllowAnonymous]
     public async Task<R<string>> Binding(string source, CancellationToken ct)

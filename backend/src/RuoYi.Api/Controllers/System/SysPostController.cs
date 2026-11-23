@@ -31,6 +31,7 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class SysPostController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询岗位列表（GET /system/post/list）</summary>
+    [OperLog("岗位管理", BusinessType.Other, Action = "查询岗位列表", Target = "岗位")]
     [HttpGet("list")]
     [RequirePermission("system:post:list")]
     public async Task<R<PageResult<SysPostVo>>> List(
@@ -62,6 +63,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     }
 
     /// <summary>根据岗位编号获取详细信息（GET /system/post/{postId}）</summary>
+    [OperLog("岗位管理", BusinessType.Other, Action = "查询岗位详情", Target = "岗位", TargetRouteKey = "postId")]
     [HttpGet("{postId:long}")]
     [RequirePermission("system:post:query")]
     public async Task<R<SysPostVo?>> GetInfo(long postId, CancellationToken ct)
@@ -101,6 +103,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     /// 岗位选择框列表（GET /system/post/optionselect）：
     /// deptId 优先（含数据权限）；否则按 postIds 查询；均未指定返回空列表（源端语义）。
     /// </summary>
+    [OperLog("岗位管理", BusinessType.Other, Action = "查询岗位选项", Target = "岗位")]
     [HttpGet("optionselect")]
     [RequirePermission("system:post:query")]
     public async Task<R<IReadOnlyList<SysPostVo>>> Optionselect(
@@ -110,6 +113,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
         => R.Ok(await mediator.Send(new GetSysPostOptionsQuery(postIds, deptId), ct));
 
     /// <summary>岗位筛选用的部门树（GET /system/post/deptTree；节点含 extra.disabled）</summary>
+    [OperLog("岗位管理", BusinessType.Other, Action = "查询岗位部门树", Target = "岗位")]
     [HttpGet("deptTree")]
     [RequirePermission("system:post:list")]
     public async Task<R<IReadOnlyList<SysDeptTreeVo>>> DeptTree([FromQuery] SysDeptBo dept, CancellationToken ct)

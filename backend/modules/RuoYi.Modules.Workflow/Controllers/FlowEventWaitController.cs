@@ -21,6 +21,7 @@ namespace RuoYi.Modules.Workflow.Controllers;
 public sealed class FlowEventWaitController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询等待记录（GET /workflow/eventWait/list）</summary>
+    [OperLog("流程定时任务", BusinessType.Other, Action = "查询等待记录", Target = "定时任务")]
     [HttpGet("list")]
     [RequirePermission("workflow:eventWait:list")]
     public async Task<R<PageResult<FlowEventWaitVo>>> List([FromQuery] FlowEventWaitBo filter,
@@ -28,6 +29,7 @@ public sealed class FlowEventWaitController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetFlowEventWaitListQuery(page, filter), ct));
 
     /// <summary>按同一组筛选条件统计各状态数量（GET /workflow/eventWait/summary）</summary>
+    [OperLog("流程定时任务", BusinessType.Other, Action = "统计等待记录", Target = "定时任务")]
     [HttpGet("summary")]
     [RequirePermission("workflow:eventWait:list")]
     public async Task<R<IReadOnlyDictionary<string, long>>> Summary([FromQuery] FlowEventWaitBo filter,
@@ -35,6 +37,7 @@ public sealed class FlowEventWaitController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetFlowEventWaitSummaryQuery(filter), ct));
 
     /// <summary>等待记录详情（GET /workflow/eventWait/{id}）</summary>
+    [OperLog("流程定时任务", BusinessType.Other, Action = "查询等待记录详情", Target = "定时任务", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:eventWait:query")]
     public async Task<R<FlowEventWaitVo?>> GetInfo(long id, CancellationToken ct)

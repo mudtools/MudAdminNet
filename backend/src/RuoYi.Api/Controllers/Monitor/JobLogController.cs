@@ -26,6 +26,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 public sealed class JobLogController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询调度执行日志（GET /monitor/jobLog/list）</summary>
+    [OperLog("调度日志", BusinessType.Other, Action = "查询执行日志", Target = "调度日志")]
     [HttpGet("list")]
     [RequirePermission("monitor:jobLog:list")]
     public async Task<R<PageResult<SysJobLogVo>>> List(

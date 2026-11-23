@@ -171,6 +171,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 - 写操作（Update/Delete）必须叠加 `ApplyDataPermissionAsync`，不可见行等价于不存在（防 IDOR）。
 - 审计字段、雪花主键、del_flag 由全局 AOP/过滤器处理；Version 由仓储 CAS 维护。
 - 超管判定唯一来源 `LoginUser.IsSuperAdmin`。
+- 操作日志：写操作与业务 GET 都必须动作级 `[OperLog]`（查询用 `BusinessType.Other` + 精确 `Action`，GET 查询串脱敏后落 `oper_param`）；类级标注只覆盖写操作；安装向导/验证码/SSE 豁免；`ArchTests` 与工作流模块测试双重门禁。
 
 ### 持久化
 

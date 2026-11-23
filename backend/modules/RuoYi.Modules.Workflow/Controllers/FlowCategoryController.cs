@@ -25,6 +25,7 @@ public sealed class FlowCategoryController(
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>查询流程分类列表（GET /workflow/category/list；源端不分页，返回扁平列表）</summary>
+    [OperLog("流程分类", BusinessType.Other, Action = "查询分类列表", Target = "流程分类")]
     [HttpGet("list")]
     [RequirePermission("workflow:category:list")]
     public async Task<R<IReadOnlyList<FlowCategoryVo>>> List([FromQuery] FlowCategoryBo category,
@@ -47,6 +48,7 @@ public sealed class FlowCategoryController(
     }
 
     /// <summary>获取单个流程分类详情（GET /workflow/category/{categoryId}；含 parentName）</summary>
+    [OperLog("流程分类", BusinessType.Other, Action = "查询分类详情", Target = "流程分类", TargetRouteKey = "categoryId")]
     [HttpGet("{categoryId:long}")]
     [RequirePermission("workflow:category:query")]
     public async Task<R<FlowCategoryVo?>> GetInfo(long categoryId, CancellationToken ct)
@@ -88,6 +90,7 @@ public sealed class FlowCategoryController(
     }
 
     /// <summary>获取流程分类树（GET /workflow/category/categoryTree；源端无权限注解，仅要求登录）</summary>
+    [OperLog("流程分类", BusinessType.Other, Action = "查询分类树", Target = "流程分类")]
     [HttpGet("categoryTree")]
     public async Task<R<IReadOnlyList<FlowCategoryTreeVo>>> CategoryTree([FromQuery] FlowCategoryBo category,
         CancellationToken ct)

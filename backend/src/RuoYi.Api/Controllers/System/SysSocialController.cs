@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.System;
 
@@ -17,6 +19,7 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class SysSocialController(IMediator mediator) : ControllerBase
 {
     /// <summary>当前用户社会化账号绑定列表（GET /system/social/list）</summary>
+    [OperLog("账号授权", BusinessType.Other, Action = "查询社交绑定", Target = "第三方账号")]
     [HttpGet("list")]
     public async Task<R<IReadOnlyList<SysSocialVo>>> List(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysSocialListQuery(), ct));

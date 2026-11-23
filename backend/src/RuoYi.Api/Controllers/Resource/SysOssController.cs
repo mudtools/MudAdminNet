@@ -27,6 +27,7 @@ namespace RuoYi.Api.Controllers.Resource;
 public sealed class SysOssController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询文件列表（GET /resource/oss/list）</summary>
+    [OperLog("OSS对象存储", BusinessType.Other, Action = "查询文件列表", Target = "OSS 文件")]
     [HttpGet("list")]
     [RequirePermission("system:oss:list")]
     public async Task<R<PageResult<SysOssVo>>> List(
@@ -40,6 +41,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
 
     /// <summary>按 ID 批量查询（GET /resource/oss/listByIds/{ossIds}）</summary>
+    [OperLog("OSS对象存储", BusinessType.Other, Action = "查询文件详情", Target = "OSS 文件", TargetRouteKey = "ossIds")]
     [HttpGet("listByIds/{ossIds}")]
     [RequirePermission("system:oss:query")]
     public async Task<R<IReadOnlyList<SysOssVo>>> ListByIds([FromRoute] string ossIds, CancellationToken ct)
@@ -68,12 +70,14 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
     /// 获取预签名下载地址（GET /resource/oss/presignedUrl/{ossId}；私有桶回显）。
     /// 新增端点：源端无对应路由，不影响 plus-ui 既有契约。
     /// </summary>
+    [OperLog("OSS对象存储", BusinessType.Other, Action = "获取文件访问地址", Target = "OSS 文件", TargetRouteKey = "ossId", IsSaveResponseData = false)]
     [HttpGet("presignedUrl/{ossId:long}")]
     [RequirePermission("system:oss:query")]
     public async Task<R<string>> PresignedUrl(long ossId, [FromQuery] int? expireSeconds, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysOssPresignedUrlQuery(ossId, expireSeconds ?? 3600), ct));
 
     /// <summary>下载文件（GET /resource/oss/download/{ossId}）</summary>
+    [OperLog("OSS对象存储", BusinessType.Other, Action = "下载文件", Target = "OSS 文件", TargetRouteKey = "ossId", IsSaveResponseData = false)]
     [HttpGet("download/{ossId:long}")]
     [RequirePermission("system:oss:download")]
     public async Task<FileContentResult> Download(long ossId, CancellationToken ct)

@@ -23,6 +23,7 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class ModuleSeedController(IModuleSeedService moduleSeed) : ControllerBase
 {
     /// <summary>模块种子登记列表（GET /system/module-seed/list）</summary>
+    [OperLog("模块数据", BusinessType.Other, Action = "查询模块登记", Target = "模块数据")]
     [HttpGet("list")]
     [RequirePermission("system:moduleSeed:list")]
     public async Task<R<IReadOnlyList<ModuleSeedVo>>> List(CancellationToken ct)

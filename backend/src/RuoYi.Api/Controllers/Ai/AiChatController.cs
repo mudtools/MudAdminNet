@@ -10,6 +10,7 @@ using RuoYi.Api.Contracts.Ai;
 using RuoYi.Api.Push;
 using RuoYi.Application.Ai;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Log;
 using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.Ai;
@@ -85,6 +86,7 @@ public sealed partial class AiChatController(
     }
 
     /// <summary>AI 能力信息（GET /ai/config；前端据此决定是否展示对话区）</summary>
+    [OperLog("AI 助手", BusinessType.Other, Action = "查询 AI 能力", Target = "AI 助手")]
     [HttpGet("config")]
     public async Task<R<AiRuntimeInfo>> Config(CancellationToken ct)
         => R.Ok(await runtimeInfo.GetAsync(ct));
