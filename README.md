@@ -149,7 +149,7 @@ dotnet run --project hosts/RuoYi.AppHost
 
 ```powershell
 dotnet build RuoYi.Net.slnx
-dotnet run --project src/RuoYi.Api          # http://localhost:5000
+dotnet run --project hosts/RuoYi.Api          # http://localhost:5000
 dotnet run --project workers/RuoYi.JobWorker # Quartz 执行端
 ```
 

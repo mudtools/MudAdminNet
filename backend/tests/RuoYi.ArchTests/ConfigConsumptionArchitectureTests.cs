@@ -60,12 +60,13 @@ public sealed class ConfigConsumptionArchitectureTests
     public void 业务代码不得裸读配置节()
     {
         var root = FindRepositoryRoot();
-        // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/（Aspire 编排）不属于配置治理范围
+        // 业务代码 = 核心层 + 扩展模块 + 宿主装配；hosts/ 只扫 Web 宿主（AppHost 是 Aspire 编排，不属于配置治理范围）
         string[] sourceDirectories =
         [
-            Path.Combine(root, "backend", "src"),
+            Path.Combine(root, "backend", "framework"),
             Path.Combine(root, "backend", "modules"),
-            Path.Combine(root, "backend", "workers")
+            Path.Combine(root, "backend", "workers"),
+            Path.Combine(root, "backend", "hosts", "RuoYi.Api")
         ];
         var offenders = new List<string>();
 
@@ -117,7 +118,7 @@ public sealed class ConfigConsumptionArchitectureTests
 
         string[] hosts =
         [
-            Path.Combine(root, "backend", "src", "RuoYi.Api", "appsettings.json"),
+            Path.Combine(root, "backend", "hosts", "RuoYi.Api", "appsettings.json"),
             Path.Combine(root, "backend", "workers", "RuoYi.JobWorker", "appsettings.json")
         ];
 

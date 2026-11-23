@@ -19,10 +19,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Domain\RuoYi.Domain.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Domain\RuoYi.Domain.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <!-- 组合根不再引用 Ai/Documents；单测直接验证这两个适配器，显式引用 -->
+    <ProjectReference Include="..\..\framework\RuoYi.Ai\RuoYi.Ai.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Documents\RuoYi.Documents.csproj" />
   </ItemGroup>
 
   <!-- 配置构建器（Options / 配置一致性单元测试用）；AddInMemoryCollection 已包含在 Microsoft.Extensions.Configuration 中 -->

@@ -23,7 +23,7 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 
 ```
 RuoYi.Net.slnx
-├── src/
+├── framework/
 │   ├── RuoYi.SharedKernel/     # 领域原语 + R<T>/PageResult + 纯标记特性 + 横切纯件（零 Web 框架依赖）
 │   ├── RuoYi.Api.Contracts/    # 跨模块契约：DTO/端口/集成事件/分页/调度抽象（零基础设施包）
 │   ├── RuoYi.Domain/           # 系统域聚合（System/Tool/Shared）
@@ -33,20 +33,21 @@ RuoYi.Net.slnx
 │   ├── RuoYi.Caching.Redis/    # 适配器：Redis + HybridCache + ICacheStore
 │   ├── RuoYi.Documents/        # 适配器：文档统一入口（Excel/Word/PDF，NPOI 只在 Excel/ 子目录）
 │   ├── RuoYi.Identity/         # 适配器：JWT/BCrypt/社交登录/安全治理/登录用户构建
-│   ├── RuoYi.Ai/               # 适配器：Agent Framework / M.E.AI / MCP（用量/偏好/看板用 FreeSql 核心包，不引 Persistence 程序集）
+│   ├── RuoYi.Ai/               # 适配器：Agent Framework / M.E.AI / MCP（用量/偏好/看板归 Persistence，Ai 不依赖 FreeSql）
 │   ├── RuoYi.Platform/         # 适配器：Quartz 调度/通知/MQTT/IP 定位/OSS/邮件短信/加密/翻译/推送/健康检查
-│   ├── RuoYi.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排各适配器
-│   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根（slnx 视图归 /hosts/）
+│   └── RuoYi.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排 Persistence/Caching/Identity/Platform
 ├── modules/RuoYi.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
 ├── modules/RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）
 ├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
-├── hosts/RuoYi.AppHost/        # Aspire 开发编排
+├── hosts/
+│   ├── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
+│   └── RuoYi.AppHost/          # Aspire 开发编排
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
-**基础设施拆分（已落地，见 `../docs/infrastructure-decomposition-plan.md`）**：原 207 文件 / 44 包的单一 `RuoYi.Infrastructure` 已拆为 **1 个抽象程序集** `RuoYi.Infrastructure.Abstractions`（映射/排序/数据权限、`RuoYiJob`、安装种子契约、翻译基类）+ **6 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `RuoYi.Infrastructure`（Install/Observability/Configuration/Context/Push 编排）。`RuoYi.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `RuoYi.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`RuoYi.Ai` 只依赖 FreeSql 核心包（用量/偏好/AI 读模型），不引用 `RuoYi.Persistence.FreeSql` 程序集；其仓储与实体映射仍归持久化适配器。
+**基础设施拆分（已落地，见 `../docs/infrastructure-decomposition-plan.md`）**：原 207 文件 / 44 包的单一 `RuoYi.Infrastructure` 已拆为 **1 个抽象程序集** `RuoYi.Infrastructure.Abstractions`（映射/排序/数据权限、`RuoYiJob`、安装种子契约、翻译基类）+ **6 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `RuoYi.Infrastructure`（Install/Observability/Configuration/Context/Push 编排）。`RuoYi.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `RuoYi.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`RuoYi.Ai` 不再依赖 FreeSql/Persistence：AI 用量/偏好与看板实现在 `Persistence.FreeSql`，日界窗口 `AiUsageWindows` 在 `Application.Ai`；`RuoYi.Infrastructure` 组合根只装配 Persistence/Caching/Identity/Platform，`Documents`/`Ai` 由 Web 宿主显式装配（JobWorker 不加载，非 Web 宿主用空端口兜底）。
 
-两个宿主（`RuoYi.Api`、`RuoYi.JobWorker`）是组合根：注册 Mediator，调用 `AddRuoYiApplication / AddRuoYiInfrastructure / AddRuoYiScheduling`，并**直接引用**各扩展模块完成装配。
+两个宿主（`RuoYi.Api`、`RuoYi.JobWorker`）是组合根：注册 Mediator，调用 `AddRuoYiApplication / AddRuoYiInfrastructure / AddRuoYiScheduling`，并**直接引用**各扩展模块完成装配。`AddRuoYiInfrastructure` 只装配 Persistence/Caching/Identity/Platform；Web 宿主的 `RuoYi.Api` 额外调用 `AddRuoYiDocuments` 与 `AddRuoYiAi`，执行端不加载这两个适配器。
 
 ## 分层与依赖方向（ArchTests 强制，违规即测试红）
 
@@ -116,7 +117,7 @@ RuoYi.Net.slnx
   用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `RuoYi.Domain` 的系统聚合。
 - 模块可引用面：`AggregateEvents`/`DataScopeType` 在 SharedKernel；实体映射 SPI、`OrderByMapper`、
   `ApplyDataPermissionAsync`、`RuoYiJob`、安装种子契约、翻译 Provider 基类统一在 `RuoYi.Infrastructure.Abstractions`。
-  适配器（Redis/Documents/AWS/MQ/Quartz/AI…）只由宿主与组合根引用。
+  适配器只由宿主与组合根引用；`Documents`/`Ai` 仅 Web 宿主显式装配，执行端不加载。
 
 ### 事务
 
@@ -261,7 +262,7 @@ $env:RUOYI_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:RUOYI_TEST_S3_BUCKET='hde
 $env:RUOYI_TEST_S3_ACCESS_KEY='<ak>'; $env:RUOYI_TEST_S3_SECRET_KEY='<sk>'
 dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~OssS3EndpointTests"
 
-dotnet run --project src/RuoYi.Api          # http://localhost:5000
+dotnet run --project hosts/RuoYi.Api          # http://localhost:5000
 dotnet run --project workers/RuoYi.JobWorker
 ```
 
@@ -274,6 +275,7 @@ dotnet run --project workers/RuoYi.JobWorker
 里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
+目录布局：`framework-directory-rename-plan.md`（`backend/framework` 命名依据与防回退守卫）。
 
 ## 工程约定
 

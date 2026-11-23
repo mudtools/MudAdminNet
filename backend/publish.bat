@@ -96,7 +96,7 @@ if !SDK_MAJOR! LSS 10 (
 
 if not exist "%OUT_ROOT%" mkdir "%OUT_ROOT%" >nul 2>nul
 
-call :publish_host api "src\RuoYi.Api\RuoYi.Api.csproj"
+call :publish_host api "hosts\RuoYi.Api\RuoYi.Api.csproj"
 if errorlevel 1 goto :failed
 
 call :publish_host jobworker "workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj"

@@ -16,7 +16,7 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 | 编号 | v1.0 的问题 | 评审结论与修正 |
 | --- | --- | --- |
 | M1 | §B1 配置加载顺序自相矛盾：正文写"appsettings.json → appsettings.Shared.json"（共享覆盖宿主），却又说"宿主文件可覆盖" | 顺序纠正为 **共享文件插入配置源最底部（`Sources.Insert(0, …)`）→ 宿主 `appsettings.json` → `{Env}` → `Install.json` → 环境变量** |
-| M2 | 共享文件放 `backend/appsettings.Shared.json`，但两宿主内容根分别是 `src/RuoYi.Api` 与 `workers/RuoYi.JobWorker`，按内容根相对路径加载**必然找不到** | 改为 `Content Include + CopyToOutputDirectory`，定位顺序 **`AppContext.BaseDirectory` → 内容根 → 向上回溯 6 层**；`optional:false`，缺失即失败并打印查找位置 |
+| M2 | 共享文件放 `backend/appsettings.Shared.json`，但两宿主内容根分别是 `hosts/RuoYi.Api` 与 `workers/RuoYi.JobWorker`，按内容根相对路径加载**必然找不到** | 改为 `Content Include + CopyToOutputDirectory`，定位顺序 **`AppContext.BaseDirectory` → 内容根 → 向上回溯 6 层**；`optional:false`，缺失即失败并打印查找位置 |
 | M3 | §A4 只给 JobWorker "加一行 AddJsonFile" | 实测**未安装时该路径为空会直接抛 `File path must be a non-empty string`**（JobWorkerDiSmokeTests 抓到）；且 Worker 内容根 ≠ Api 内容根。改为共用 `ConfigFileExtensions`：文件不存在就跳过，存在才加载，并把环境变量源重新追加到末尾保持优先级 |
 | M4 | §8.2 架构门禁"白名单只有 SecretGovernance 与 InstallService" | 白名单不全，且 `Web`/`Seeds` 两节**根本没有 Options 类**，门禁一上线就红。修正：新增 `WebOptions`/`SeedsOptions`，把 `ModuleSeedSyncHostedService`/`SseSessionManager`/`SchedulingExtensions`/`Program.cs` 的裸读全部改走强类型；白名单只留 3 个文件；判据加"金丝雀自证"用例 |
 | M5 | 遗漏缺陷：`JwtOptions` 默认值用 `TokenConstants.SECRET`（26 字节） | **新增 P0-7**：HS256 要求 ≥32 字节，缺配置时签名阶段必抛 `IDX10720`；且它构成第三份"示例密钥"。已删除常量、默认值置空，并在启动期做长度校验（任何环境都拒绝） |
@@ -207,7 +207,7 @@ v1.0 的缺陷判定**基本成立**，但方案本身有 9 处会导致"改了�
 ```
 backend/
 ├── appsettings.Shared.json            # 新增：Outbox / Observability(Enabled,ConsoleExporter) / Mqtt(连接) / Display
-├── src/RuoYi.Api/
+├── hosts/RuoYi.Api/
 │   ├── appsettings.json               # 宿主差异：Urls / Web / Cors(白名单,凭证关) / Xss / Sms / Ai / Workflow
 │   │                                  #  / Localization / Jwt(仅 Issuer/Audience) / Auth(含令牌时长) / Captcha(仅渲染)
 │   │                                  #  / Encryption(无口令) / ApiDecrypt(默认关,无密钥) / Scheduling(ManageOnly=true)

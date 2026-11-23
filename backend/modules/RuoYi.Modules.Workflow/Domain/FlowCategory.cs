@@ -1,3 +1,5 @@
+using RuoYi.SharedKernel.Utils;
+
 namespace RuoYi.Modules.Workflow.Domain;
 
 /// <summary>
@@ -72,49 +74,15 @@ public class FlowCategory : LogicalDeleteEntity, IAggregateRoot
     /// 只替换祖级列表中首次出现的旧前缀，保持后续层级不变。
     /// </summary>
     public void RebaseAncestors(string? oldAncestors, string? newAncestors)
-    {
-        if (string.IsNullOrEmpty(oldAncestors) || string.IsNullOrEmpty(newAncestors))
-        {
-            return;
-        }
-
-        var current = Ancestors ?? string.Empty;
-        var index = current.IndexOf(oldAncestors, StringComparison.Ordinal);
-        if (index < 0)
-        {
-            Ancestors = newAncestors;
-            return;
-        }
-
-        Ancestors = string.Concat(current.AsSpan(0, index), newAncestors, current.AsSpan(index + oldAncestors.Length));
-    }
+        => Ancestors = AncestorPath.Rebase(Ancestors, oldAncestors, newAncestors);
 
     /// <summary>拼接祖级列表：父级 ancestors + 父级 id（父级为空时以根 0 起算）</summary>
     public static string BuildAncestors(string? parentAncestors, long parentId)
-    {
-        var prefix = string.IsNullOrWhiteSpace(parentAncestors) ? RootAncestors : parentAncestors;
-        return $"{prefix},{parentId}";
-    }
+        => AncestorPath.Build(parentAncestors, parentId, RootAncestors);
 
     /// <summary>拆分祖级列表为分类 id（忽略非法项，用于后代精确匹配，避免 id=1 命中 10/21）</summary>
     public static IReadOnlyList<long> ParseAncestors(string? ancestors)
-    {
-        if (string.IsNullOrWhiteSpace(ancestors))
-        {
-            return [];
-        }
-
-        // 刻意不用 LINQ：Domain 程序集内的 lambda 会生成编译器闭包类型，干扰"领域实体必须显式映射"门禁
-        var result = new List<long>();
-        foreach (var text in ancestors.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (long.TryParse(text, out var id) && id > 0)
-            {
-                result.Add(id);
-            }
-        }
-        return result;
-    }
+        => AncestorPath.Parse(ancestors);
 
     private static void ValidateName(string? categoryName)
     {

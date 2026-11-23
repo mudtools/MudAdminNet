@@ -24,9 +24,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\modules\RuoYi.Modules.Workflow\RuoYi.Modules.Workflow.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <!-- 导出测试直接验证文档适配器（组合根不再转发 Documents） -->
+    <ProjectReference Include="..\..\framework\RuoYi.Documents\RuoYi.Documents.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
   </ItemGroup>
 
   <ItemGroup>

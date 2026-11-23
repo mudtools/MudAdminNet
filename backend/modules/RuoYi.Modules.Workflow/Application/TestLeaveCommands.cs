@@ -4,6 +4,7 @@ using RuoYi.Api.Contracts.Commands;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
+using RuoYi.Modules.Workflow.ReadModels;
 
 namespace RuoYi.Modules.Workflow.Application;
 
@@ -22,19 +23,8 @@ public sealed record SubmitTestLeaveCommand(TestLeaveBo Body) : ICommand<TestLea
 /// <summary>请假单转 VO（供新增/修改/提交回显）</summary>
 internal static class TestLeaveMapper
 {
-    public static TestLeaveVo ToVo(TestLeave leave, string? flowCode = null) => new()
-    {
-        Id = leave.Id,
-        ApplyCode = leave.ApplyCode,
-        LeaveType = leave.LeaveType,
-        StartDate = leave.StartDate,
-        EndDate = leave.EndDate,
-        LeaveDays = leave.LeaveDays,
-        Remark = leave.Remark,
-        Status = leave.Status,
-        FlowCode = flowCode,
-        CreateTime = leave.CreateTime
-    };
+    public static TestLeaveVo ToVo(TestLeave leave, string? flowCode = null)
+        => TestLeaveProjection.Map(leave, flowCode);
 }
 
 /// <summary>新增 Handler（源 insertByBo：天数按起止日计算，状态缺省草稿）</summary>

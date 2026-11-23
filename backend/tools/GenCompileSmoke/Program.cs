@@ -111,7 +111,7 @@ static GenTable BuildSampleTable()
 static string RewriteProjectReferences(string csproj, string backendRoot)
 {
     var root = backendRoot.Replace('\\', '/');
-    return csproj.Replace("Include=\"../../src/", $"Include=\"{root}/src/", StringComparison.Ordinal);
+    return csproj.Replace("Include=\"../../framework/", $"Include=\"{root}/framework/", StringComparison.Ordinal);
 }
 
 static string FindBackendRoot()
@@ -120,14 +120,14 @@ static string FindBackendRoot()
     while (directory is not null)
     {
         if (File.Exists(Path.Combine(directory.FullName, "RuoYi.Net.slnx"))
-            && Directory.Exists(Path.Combine(directory.FullName, "src")))
+            && Directory.Exists(Path.Combine(directory.FullName, "framework")))
         {
             return directory.FullName;
         }
         directory = directory.Parent;
     }
 
-    throw new InvalidOperationException("未找到 backend 根目录（需包含 RuoYi.Net.slnx 与 src）");
+    throw new InvalidOperationException("未找到 backend 根目录（需包含 RuoYi.Net.slnx 与 framework）");
 }
 
 static async Task<int> RunAsync(string fileName, string arguments)

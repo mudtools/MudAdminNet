@@ -53,8 +53,8 @@ public sealed class InfrastructureBoundaryTests
     /// <summary>§7.2 第三方包唯一宿主（前缀匹配；空数组表示该家族禁止出现）</summary>
     private static readonly (string Prefix, string[] Owners)[] PackageFamilies =
     [
-        ("FreeSql", [Persistence, Abstractions, CompositionRoot, Identity, Ai, Platform]),
-        ("StackExchange.Redis", [Caching, CompositionRoot]),
+        ("FreeSql", [Persistence, Abstractions, CompositionRoot, Identity, Platform]),
+        ("StackExchange.Redis", [Caching]),
         ("DistributedLock", [Caching]),
         ("NPOI", [Documents]),
         ("PDFsharp", [Documents]),
@@ -66,7 +66,7 @@ public sealed class InfrastructureBoundaryTests
         ("OpenAI", [Ai]),
         ("ModelContextProtocol", [Ai, "RuoYi.Api"]),
         ("Quartz", [Platform, Abstractions, "RuoYi.JobWorker"]),
-        ("Microsoft.Data.Sqlite", [Platform, CompositionRoot]),
+        ("Microsoft.Data.Sqlite", [Platform]),
         ("RabbitMQ.Client", [Platform]),
         ("MQTTnet", [Platform]),
         ("IP2Region.Net", [Platform]),
@@ -241,7 +241,7 @@ public sealed class InfrastructureBoundaryTests
     private static IEnumerable<string> ProductionProjectFiles()
     {
         var backend = Path.Combine(RepositoryRoot(), "backend");
-        return new[] { "src", "modules", "workers", "hosts" }
+        return new[] { "framework", "modules", "workers", "hosts" }
             .SelectMany(dir => Directory.GetFiles(Path.Combine(backend, dir), "*.csproj", SearchOption.AllDirectories));
     }
 

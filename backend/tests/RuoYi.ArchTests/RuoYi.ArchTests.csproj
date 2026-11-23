@@ -16,12 +16,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\RuoYi.Api\RuoYi.Api.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Application\RuoYi.Application.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Domain\RuoYi.Domain.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\src\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
+    <ProjectReference Include="..\..\hosts\RuoYi.Api\RuoYi.Api.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Domain\RuoYi.Domain.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\framework\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
     <ProjectReference Include="..\..\workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj" />
   </ItemGroup>
 

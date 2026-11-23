@@ -1,25 +1,25 @@
 <Solution>
   <Folder Name="/hosts/">
     <Project Path="hosts/RuoYi.AppHost/RuoYi.AppHost.csproj" />
-    <Project Path="src/RuoYi.Api/RuoYi.Api.csproj" />
+    <Project Path="hosts/RuoYi.Api/RuoYi.Api.csproj" />
   </Folder>
   <Folder Name="/modules/">
     <Project Path="modules/RuoYi.Modules.Demo/RuoYi.Modules.Demo.csproj" />
     <Project Path="modules/RuoYi.Modules.Workflow/RuoYi.Modules.Workflow.csproj" />
   </Folder>
-  <Folder Name="/src/">
-    <Project Path="src/RuoYi.Api.Contracts/RuoYi.Api.Contracts.csproj" />
-    <Project Path="src/RuoYi.Application/RuoYi.Application.csproj" />
-    <Project Path="src/RuoYi.Domain/RuoYi.Domain.csproj" />
-    <Project Path="src/RuoYi.Infrastructure/RuoYi.Infrastructure.csproj" />
-    <Project Path="src/RuoYi.Infrastructure.Abstractions/RuoYi.Infrastructure.Abstractions.csproj" />
-    <Project Path="src/RuoYi.Persistence.FreeSql/RuoYi.Persistence.FreeSql.csproj" />
-    <Project Path="src/RuoYi.Caching.Redis/RuoYi.Caching.Redis.csproj" />
-    <Project Path="src/RuoYi.Documents/RuoYi.Documents.csproj" />
-    <Project Path="src/RuoYi.Identity/RuoYi.Identity.csproj" />
-    <Project Path="src/RuoYi.Ai/RuoYi.Ai.csproj" />
-    <Project Path="src/RuoYi.Platform/RuoYi.Platform.csproj" />
-    <Project Path="src/RuoYi.SharedKernel/RuoYi.SharedKernel.csproj" />
+  <Folder Name="/framework/">
+    <Project Path="framework/RuoYi.Api.Contracts/RuoYi.Api.Contracts.csproj" />
+    <Project Path="framework/RuoYi.Application/RuoYi.Application.csproj" />
+    <Project Path="framework/RuoYi.Domain/RuoYi.Domain.csproj" />
+    <Project Path="framework/RuoYi.Infrastructure/RuoYi.Infrastructure.csproj" />
+    <Project Path="framework/RuoYi.Infrastructure.Abstractions/RuoYi.Infrastructure.Abstractions.csproj" />
+    <Project Path="framework/RuoYi.Persistence.FreeSql/RuoYi.Persistence.FreeSql.csproj" />
+    <Project Path="framework/RuoYi.Caching.Redis/RuoYi.Caching.Redis.csproj" />
+    <Project Path="framework/RuoYi.Documents/RuoYi.Documents.csproj" />
+    <Project Path="framework/RuoYi.Identity/RuoYi.Identity.csproj" />
+    <Project Path="framework/RuoYi.Ai/RuoYi.Ai.csproj" />
+    <Project Path="framework/RuoYi.Platform/RuoYi.Platform.csproj" />
+    <Project Path="framework/RuoYi.SharedKernel/RuoYi.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/RuoYi.ArchTests/RuoYi.ArchTests.csproj" />

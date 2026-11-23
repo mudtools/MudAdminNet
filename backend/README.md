@@ -34,18 +34,19 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 **DDD + CQRS（Mediato
 
 ```
 RuoYi.Net.slnx
-├── src/
+├── framework/
 │   ├── RuoYi.SharedKernel/     # 领域原语 + R<T>/PageResult + 纯标记特性 + Options（零 Web/ORM 依赖）
 │   ├── RuoYi.Api.Contracts/    # 跨模块契约：DTO / 端口 / 集成事件 / 分页 / 调度抽象
 │   ├── RuoYi.Domain/           # 系统域聚合（System / Tool / Shared）
 │   ├── RuoYi.Application/      # 用例：Command/Query + Handler + 管道 Behaviors
-│   ├── RuoYi.Infrastructure/   # 端口实现：FreeSql / Redis / Quartz / Identity / Excel / OSS / 通知 / 读模型
-│   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根（slnx 视图归 /hosts/）
+│   └── RuoYi.Infrastructure/   # 组合根：Install / Observability / Configuration / Context / Push（编排 Persistence/Caching/Identity/Platform）
 ├── modules/
 │   ├── RuoYi.Modules.Demo/     # 纵向切片模块样板（新增模块照此范式）
 │   └── RuoYi.Modules.Workflow/ # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
 ├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
-├── hosts/RuoYi.AppHost/        # Aspire 开发编排
+├── hosts/
+│   ├── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
+│   └── RuoYi.AppHost/          # Aspire 开发编排
 └── tests/
     ├── RuoYi.ArchTests/              # 架构门禁
     ├── RuoYi.ContractTests/          # 契约门禁（OpenAPI / 黄金报文 / 权限目录基线）
@@ -74,7 +75,7 @@ RuoYi.Net.slnx
 - 核心程序集（除宿主）禁止引用任何 `RuoYi.Modules.*`；宿主是唯一组合根。
 - 模块间通信只允许经 Contracts 集成事件（`INotification`），禁止跨模块直接引用或直写他模块表。
 
-### `src/RuoYi.Infrastructure` 目录导航
+### `framework/RuoYi.Infrastructure` 目录导航
 
 | 目录                            | 职责                                                     |
 | ------------------------------- | -------------------------------------------------------- |
@@ -115,13 +116,13 @@ RuoYi.Net.slnx
 ```powershell
 dotnet build RuoYi.Net.slnx
 
-dotnet run --project src/RuoYi.Api          # http://localhost:5000
+dotnet run --project hosts/RuoYi.Api          # http://localhost:5000
 dotnet run --project workers/RuoYi.JobWorker # Quartz 执行端
 ```
 
 ### 数据库与缓存连接不预置
 
-`src/RuoYi.Api/appsettings.json` **不预置** `FreeSql` / `Redis` 连接串。配置加载顺序（Api 与 JobWorker 完全一致）：
+`hosts/RuoYi.Api/appsettings.json` **不预置** `FreeSql` / `Redis` 连接串。配置加载顺序（Api 与 JobWorker 完全一致）：
 
 ```
 appsettings.Shared.json → appsettings.json → appsettings.{Environment}.json
@@ -164,7 +165,7 @@ dotnet run --project hosts/RuoYi.AppHost
 
 ## 请求处理管道
 
-中间件顺序（`src/RuoYi.Api/Program.cs`）：
+中间件顺序（`hosts/RuoYi.Api/Program.cs`）：
 
 ```
 异常处理 → HTTPS 跳转 → 响应压缩 → CORS → Serilog 请求日志 → UseRouting()

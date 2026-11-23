@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using RuoYi.Ai;
 using RuoYi.Api.Serialization;
 using RuoYi.Application;
 using RuoYi.Domain.System;
+using RuoYi.Documents;
 using RuoYi.Infrastructure;
 
 namespace RuoYi.IntegrationTests;
@@ -49,6 +51,9 @@ public class DiSmokeTests
         builder.Configuration["FreeSql:AutoSyncStructure"] = "false";
         builder.Configuration["Encryption:Enabled"] = "false";
         builder.Services.AddRuoYiInfrastructure(builder.Configuration);
+        // 组合根按宿主能力拆分：本冒烟模拟 Web 宿主，显式装配文档与 AI
+        builder.Services.AddRuoYiDocuments(builder.Configuration);
+        builder.Services.AddRuoYiAi(builder.Configuration);
         builder.Services.AddRuoYiJson();
         builder.Services.AddControllers();
 

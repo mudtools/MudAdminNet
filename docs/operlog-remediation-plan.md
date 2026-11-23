@@ -26,7 +26,7 @@
 
 | 编号 | 结论 | 证据落点 |
 | --- | --- | --- |
-| A1 | **类级 `[OperLog]` 会把查询请求也纳入采集**：`ResolveAttribute` 先用 `metadata.GetMetadata<OperLogAttribute>()`，而 MVC 构建 `ControllerActionDescriptor.EndpointMetadata` 时已合并控制器类特性，GET 判断永远排在后面执行 | `backend/src/RuoYi.Api/Middleware/OperLogMiddleware.cs` 的 `ResolveAttribute` |
+| A1 | **类级 `[OperLog]` 会把查询请求也纳入采集**：`ResolveAttribute` 先用 `metadata.GetMetadata<OperLogAttribute>()`，而 MVC 构建 `ControllerActionDescriptor.EndpointMetadata` 时已合并控制器类特性，GET 判断永远排在后面执行 | `backend/hosts/RuoYi.Api/Middleware/OperLogMiddleware.cs` 的 `ResolveAttribute` |
 | A2 | 响应体采集不判断 `Content-Type`：导出返回 `FileContentResult`（xlsx 二进制）时按 UTF-8 解码写入 `json_result`，产生乱码并占用 2000 字符 | 同上 `PublishAsync` / `LimitCaptureStream` |
 | A3 | 业务类型靠路由与 HTTP 方法推断，逐 Action 的源端语义（重置密码 / 分配角色 / 状态变更 / 上传 / 同步 / 预览 / 强退）全部压成新增/修改/删除/其它 | 同上 `InferBusinessType` |
 | A4 | 推断规则脆弱：`path.Contains("/import")` 会误伤含该子串的任意路径；`/unlock` 直接返回 `Other` | 同上 |
@@ -312,11 +312,11 @@ public async Task<R<object?>> ResetPwd(...)
 | 实体 | `backend/src/RuoYi.Domain/System/SysLogEntity.cs` | `SysOperLog` 新增 4 属性 |
 | 映射 | `backend/src/RuoYi.Infrastructure/Persistence/EntityMappings/EntityMappings.System.cs` | 4 列 + 4 索引 |
 | 消费者 | `backend/src/RuoYi.Infrastructure/Notifications/OperLogNotificationHandler.cs` | 新字段截断落库 + 失败计数 |
-| 中间件 | `backend/src/RuoYi.Api/Middleware/OperLogMiddleware.cs` | 特性解析、内容类型、脱敏、target/traceId、GET 查询串采集 |
+| 中间件 | `backend/hosts/RuoYi.Api/Middleware/OperLogMiddleware.cs` | 特性解析、内容类型、脱敏、target/traceId、GET 查询串采集 |
 | 查询 | `backend/src/RuoYi.Application/System/SysLogQueries.cs`、`backend/src/RuoYi.Infrastructure/ReadModels/System/SysLogQueryHandlers.cs` | `Action` / `TraceId` 过滤 |
 | DTO | `backend/src/RuoYi.Api.Contracts/Dtos/System/SysNoticeDtos.cs`（`SysOperLogVo` / `SysOperLogBo`） | 新字段与查询参数 |
 | 导出 | `backend/src/RuoYi.Api.Contracts/Dtos/System/SysExportDtos.cs` | 3 列 |
-| 控制器 | `backend/src/RuoYi.Api/Controllers/**`、`backend/modules/RuoYi.Modules.Workflow/Controllers/**` | 写操作动作级声明 + 业务 GET 动作级声明（131 处） |
+| 控制器 | `backend/hosts/RuoYi.Api/Controllers/**`（含调度任务、缓存监控、在线用户、在线表单附件、社交授权解锁等补充声明）、`backend/modules/RuoYi.Modules.Workflow/Controllers/**` | 写操作动作级声明 + 业务 GET 动作级声明（131 处） |
 | 配置 | `backend/appsettings.Shared.json`、`backend/config.manifest.json`、`backend/workers/RuoYi.JobWorker/appsettings.json` | `Logs:OperLog`、`Scheduling:OperLogRetentionDays`、清理 Cron |
 | 调度 | 新增 `backend/src/RuoYi.Infrastructure/Scheduling/OperLogCleanJob.cs` | 清理任务 |
 | 前端 | `frontend/admin/src/views/monitor/operlog/{data.tsx,operlog-search.vue,operation-preview-drawer.vue}`、`frontend/admin/src/api/monitor/operlog/model.d.ts` | 列 / 筛选 / 详情 / 类型 |

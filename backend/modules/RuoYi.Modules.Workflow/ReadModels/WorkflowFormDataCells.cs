@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 
+using RuoYi.Modules.Workflow.Domain;
+
 namespace RuoYi.Modules.Workflow.ReadModels;
 
 /// <summary>
@@ -10,21 +12,7 @@ namespace RuoYi.Modules.Workflow.ReadModels;
 internal static class WorkflowFormDataCells
 {
     /// <summary>解析 json 文本（空或非法返回 null）</summary>
-    public static JsonElement? Parse(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return null;
-        }
-        try
-        {
-            return JsonSerializer.Deserialize<JsonElement>(json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    public static JsonElement? Parse(string? json) => WorkflowJson.Parse(json);
 
     /// <summary>
     /// 按字段路径（子表单为 parent.child）取值；缺失返回 null。
