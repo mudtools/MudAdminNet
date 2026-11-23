@@ -1,5 +1,7 @@
 # 日期时间 UTC 化整改方案（存储基准 · 边界归一 · 前端时区）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 - 版本：v2.1（2026-11-19，评审修订并已实施；替代 v1.0）
 - 适用范围：`backend/`（Api / JobWorker / Infrastructure / Application / Domain / modules）、`frontend/admin/`
 - 关联文档：`dotnet10-migration-plan.md` §报文精确复刻、`transaction-refactor-plan.md`、`aggregate-event-registry-plan.md`、`workflow-remediation-plan.md` §8
@@ -62,15 +64,15 @@
 
 | 编号 | 问题 | 代码证据 | 结论 |
 |---|---|---|---|
-| P0-1 | 业务时间写本地时间 | [FreSqlConfigurator.cs `AuditAop`](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Infrastructure/Persistence/FreeSqlConfigurator.cs#L112)；[OperLogMiddleware.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Api/Middleware/OperLogMiddleware.cs#L100)；[PasswordAuthStrategy.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Infrastructure/Identity/PasswordAuthStrategy.cs#L155)；[SysOssCommands.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Application/System/SysOssCommands.cs#L52)；[WarmFlowEngine.cs](file:///e:/temp/RuoYiPlusNet/backend/modules/RuoYi.Modules.Workflow/Application/WarmFlowEngine.cs#L1717) | 属实 |
+| P0-1 | 业务时间写本地时间 | [FreSqlConfigurator.cs `AuditAop`](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Infrastructure/Persistence/FreeSqlConfigurator.cs#L112)；[OperLogMiddleware.cs](file:///e:/temp/RuoYiPlusNet/backend/hosts/RuoYi.Api/Middleware/OperLogMiddleware.cs#L100)；[PasswordAuthStrategy.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Infrastructure/Identity/PasswordAuthStrategy.cs#L155)；[SysOssCommands.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Application/System/SysOssCommands.cs#L52)；[WarmFlowEngine.cs](file:///e:/temp/RuoYiPlusNet/backend/modules/RuoYi.Modules.Workflow/Application/WarmFlowEngine.cs#L1717) | 属实 |
 | P0-2 | 无统一时钟端口 | 全仓 `DateTime.Now/Today/DateTimeOffset.Now` 共 **74 处生产代码**（31 个文件），未注册 `TimeProvider` | 属实 |
-| P0-3 | 接口时间无时区标记 | [DateTimeFormatConverter.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Api/Serialization/Json/DateTimeFormatConverter.cs#L12) 固定 `yyyy-MM-dd HH:mm:ss`；[date.ts](file:///e:/temp/RuoYiPlusNet/frontend/admin/src/utils/date.ts#L31) 对无偏移串 `.tz()` 等于空转 | 属实 |
+| P0-3 | 接口时间无时区标记 | [DateTimeFormatConverter.cs](file:///e:/temp/RuoYiPlusNet/backend/hosts/RuoYi.Api/Serialization/Json/DateTimeFormatConverter.cs#L12) 固定 `yyyy-MM-dd HH:mm:ss`；[date.ts](file:///e:/temp/RuoYiPlusNet/frontend/admin/src/utils/date.ts#L31) 对无偏移串 `.tz()` 等于空转 | 属实 |
 | P1-1 | 结束日期漏查 | 前端 [user-search.vue](file:///e:/temp/RuoYiPlusNet/frontend/admin/src/views/system/user/user-search.vue#L43) 用 `DateRangePicker`（无 `showTime`）→ 结束值为当日 00:00:00；后端 [SysUserQueryHandlers.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Infrastructure/ReadModels/System/SysUserQueryHandlers.cs#L33) 用 `<=` | 属实 |
-| P1-2 | OSS 筛选失效 | 前端 [oss-search.vue](file:///e:/temp/RuoYiPlusNet/frontend/admin/src/views/system/oss/oss-search.vue#L41) 发 `beginCreateTime/endCreateTime`；后端 [SysOssController.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Api/Controllers/Resource/SysOssController.cs#L29) 绑 `params[beginTime]` | 属实 |
+| P1-2 | OSS 筛选失效 | 前端 [oss-search.vue](file:///e:/temp/RuoYiPlusNet/frontend/admin/src/views/system/oss/oss-search.vue#L41) 发 `beginCreateTime/endCreateTime`；后端 [SysOssController.cs](file:///e:/temp/RuoYiPlusNet/backend/hosts/RuoYi.Api/Controllers/Resource/SysOssController.cs#L29) 绑 `params[beginTime]` | 属实 |
 | P1-3 | 安装向导时钟误判 | [InstallDtos.cs](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Api.Contracts/Dtos/Install/InstallDtos.cs#L131) `ServerTime` 为 `DateTimeOffset`，却经无偏移格式器输出；前端 [install/index.vue](file:///e:/temp/RuoYiPlusNet/frontend/admin/src/views/_core/install/index.vue#L295) `Date.parse` 按浏览器本地解释 | 属实（跨时区必误报） |
 | P2-1 | `LoginDate/LoginIp` 不更新 | [SysUser.RecordLogin](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Domain/System/SysUser.cs#L215) 无生产调用方（仅单测） | 属实 |
 | P2-2 | 工作流 `Timezone` 存而不用 | [FlowEventWait.cs](file:///e:/temp/RuoYiPlusNet/backend/modules/RuoYi.Modules.Workflow/Domain/FlowEventWait.cs#L116) 列存在；[WorkflowEventTriggers.cs](file:///e:/temp/RuoYiPlusNet/backend/modules/RuoYi.Modules.Workflow/Domain/WorkflowEventTriggers.cs#L15) `ComputeNextTrigger` 无时区参数 | 属实 |
-| P2-3 | 混用与歧义 | `OccurredOn`(UTC) vs `OperTime`(本地)；[DateTimeFormatConverter.ReadDateTime](file:///e:/temp/RuoYiPlusNet/backend/src/RuoYi.Api/Serialization/Json/DateTimeFormatConverter.cs#L28) `RoundtripKind` 接受 `Z` 后仍可能写入本地列 | 属实 |
+| P2-3 | 混用与歧义 | `OccurredOn`(UTC) vs `OperTime`(本地)；[DateTimeFormatConverter.ReadDateTime](file:///e:/temp/RuoYiPlusNet/backend/hosts/RuoYi.Api/Serialization/Json/DateTimeFormatConverter.cs#L28) `RoundtripKind` 接受 `Z` 后仍可能写入本地列 | 属实 |
 
 ### 2.1 v1.0 清单外的补充项（已核实）
 
@@ -174,7 +176,7 @@ fsql.Aop.AuditDataReader += (_, e) =>
 - `DateTimeOffset` → 保留偏移输出 `zzz`（修复安装向导）。
 - `RuoYiJsonOptions.Create` 去掉 `dateTimeFormat` 参数（不再需要格式可配）。
 - Excel：`ExcelExporter` 写 `DateTime` 前按 `Display:TimeZone` 转换（`Kind=Unspecified` 与 `[CalendarDate]` 原样输出）；`ExcelColumn.DateFormat` **决定单元格样式**（受支持子集内写原生日期单元格 + 该格式，子集外退化为文本输出），默认 `yyyy-MM-dd HH:mm:ss`，详见 `docs/excel-import-export-remediation-plan.md` WP-4。
-- **导出文件名使用展示时区时间戳**：用户下载后要能和页面上的时间对上，故经 `IExcelExportNaming` 注入 `TimeProvider` + `Display:TimeZone`（方案 I7）；**OSS 对象路径仍用 UTC**——那是存储侧标识，不依赖服务器时区，也不承诺用户可读的本地时间。
+- **导出文件名使用展示时区时间戳**：用户下载后要能和页面上的时间对上，故经 `IExportNaming` 注入 `TimeProvider` + `Display:TimeZone`（方案 I7）；**OSS 对象路径仍用 UTC**——那是存储侧标识，不依赖服务器时区，也不承诺用户可读的本地时间。
 - `InstallDtos.ServerTime` 保持 `DateTimeOffset`，格式化后自然带偏移。
 
 ### 3.5 日期（calendar）与时刻（instant）的区分【v2 新增】
@@ -246,12 +248,12 @@ export function dateColumn(field: string, title: string, width = 180) { ... } //
 | D-03 | `DateTimeFormatConverter.cs` | 入站归一；出站按 `Kind` 输出 ISO / 浮空；`DateTimeOffset` 保留偏移 |
 | D-04 | `RuoYiJsonOptions.cs` | 去掉格式参数，固定 ISO 契约 |
 | D-05 | `DateUtils.cs` | 新增 `EnsureUtc`；删除无消费方的 `GetTodayHour` 两个重载 |
-| D-06 | `RuoYi.Api/Helpers/QueryDateRange.cs`（新增） | 统一 query 解析 + 半开区间 |
+| D-06 | `RuoYi.SharedKernel/Utils/QueryDateRange.cs`（新增；原位于 `RuoYi.Api/Helpers`，后上移供 Workflow 复用） | 统一 query 解析 + 半开区间 |
 | D-07 | 9 个列表 Controller + 对应 Query DTO/ReadModels | 删除私有 `ParseDate`；`<=` 改 `<` |
 | D-08 | `SysOssController` + `oss-search.vue` | 参数名统一 `beginTime/endTime` |
 | D-09 | `OperLogMiddleware`、5 个登录策略、`RegisterCommands` | `DateTime.Now` → `TimeProvider` |
 | D-10 | 登录策略 | 成功登录回写 `sys_user.login_ip/login_date`（UTC） |
-| D-11 | `SysOssCommands`、`GenCodeRenderer`、`ExcelFileNames`、`InstallController`/`InstallService`/`InstallStateStore` | 时间来源改 UTC；OSS 对象路径用 UTC，Excel 单元格与**导出文件名**按 `Display:TimeZone`（`ExcelFileNames` 已改为纯函数，时钟由 `IExcelExportNaming` 注入） |
+| D-11 | `SysOssCommands`、`GenCodeRenderer`、`ExcelFileNames`、`InstallController`/`InstallService`/`InstallStateStore` | 时间来源改 UTC；OSS 对象路径用 UTC，Excel 单元格与**导出文件名**按 `Display:TimeZone`（`ExcelFileNames` 已改为纯函数，时钟由 `IExportNaming` 注入） |
 | D-12 | 工作流模块 14+ 处 | 仓储/引擎/命令/服务注入 `TimeProvider`，`DateTime.Now` 全部替换；`FlowForm` 领域方法不再赋 `UpdateTime` |
 | D-13 | `FlowEventWait.Timezone` | 保存校验 + `POINT_IN_TIME` 换算 |
 | D-14 | `JobSchedulerBootstrap` + `SchedulingOptions` | cron 时区化（低优先） |
@@ -384,7 +386,7 @@ export function dateColumn(field: string, title: string, width = 180) { ... } //
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class CalendarDateAttribute : Attribute;
 
-// Api/Helpers/QueryDateRange.cs
+// SharedKernel/Utils/QueryDateRange.cs
 public readonly record struct QueryDateRange(DateTime? BeginUtc, DateTime? EndExclusiveUtc)
 {
     public static QueryDateRange Parse(string? begin, string? end)

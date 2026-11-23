@@ -1,0 +1,52 @@
+namespace MudAdmin.Api.Contracts.Scheduling;
+
+/// <summary>
+/// 调度器访问端口（封装 Quartz IScheduler 的常用管理操作；供管理 API 与测试使用）。
+/// 本端口为跨层能力抽象：定义于 Contracts（零基础设施依赖，控制器/应用层可引用），
+/// 由基础设施层 QuartzJobScheduler 实现（docs §3.1 依赖方向）。
+/// </summary>
+public interface IJobScheduler
+{
+    /// <summary>
+    /// 管理面是否可写：仅当管理端与执行端共享 AdoJobStore 时为 true。
+    /// 内存模式下两个宿主各持一个 RAMJobStore，触发/暂停/恢复只作用于本进程，必须向前端如实降级。
+    /// </summary>
+    bool Manageable { get; }
+
+    /// <summary>触发某个已注册的执行器（按执行器名找到 JobKey 后 TriggerJob）</summary>
+    Task TriggerAsync(string executorName, string? jobParams = null, string? wfContext = null, CancellationToken ct = default);
+
+    /// <summary>暂停指定分组（或全部）任务</summary>
+    Task PauseAsync(string group = "mudadmin", CancellationToken ct = default);
+
+    /// <summary>恢复指定分组（或全部）任务</summary>
+    Task ResumeAsync(string group = "mudadmin", CancellationToken ct = default);
+
+    /// <summary>暂停单个任务（JobKey = name + group）</summary>
+    Task PauseJobAsync(string name, string group, CancellationToken ct = default);
+
+    /// <summary>恢复单个任务（JobKey = name + group）</summary>
+    Task ResumeJobAsync(string name, string group, CancellationToken ct = default);
+
+    /// <summary>调度器内的任务视图（触发器类型、下次触发时间、暂停态；不含执行历史）</summary>
+    Task<IReadOnlyList<JobScheduleItem>> GetJobsAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// 单个任务在调度器中的运行态描述（对应 Quartz JobDetail + Trigger 投影）。
+/// <paramref name="Name"/>/<paramref name="Group"/> 即 Quartz JobKey；<paramref name="ExecutorName"/> 取 JobDataMap。
+/// </summary>
+public sealed record JobScheduleItem(
+    string Name,
+    string Group,
+    string ExecutorName,
+    string? Description,
+    string TriggerType,
+    string? Cron,
+    int? IntervalSeconds,
+    DateTimeOffset? NextFireTimeUtc,
+    bool Paused)
+{
+    /// <summary>是否有触发器（false 表示只能手动触发）</summary>
+    public bool Scheduled => !string.Equals(TriggerType, "manual", StringComparison.Ordinal);
+}

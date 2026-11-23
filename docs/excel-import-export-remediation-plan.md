@@ -1,7 +1,9 @@
 # Excel 导入导出缺陷修复与能力完善方案（excel-import-export-remediation-plan）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 - 版本：**v2.1（2026-11-21 复核补记版）**，在 v2.0 基础上修正文档偏差并补 3 处实现/测试缺口（见 §22）；v2.0 取代 v1.0，v1.0 的缺陷清单仍然成立，但**三条技术判断与两条边界被证伪**，见 §19「v1.0 勘误」。
-- 适用范围：`backend/src/RuoYi.Infrastructure/Excel`、`backend/src/RuoYi.SharedKernel/Excel`、`backend/src/RuoYi.Api/Controllers`（10 个导出 + 1 个导入/模板入口）、`backend/modules/RuoYi.Modules.Workflow/Controllers`（分类/请假导出）、`frontend/admin` 导出请求层与 11 个导出调用点。
+- 适用范围：`backend/src/RuoYi.Infrastructure/Excel`、`backend/src/RuoYi.SharedKernel/Excel`、`backend/hosts/RuoYi.Api/Controllers`（10 个导出 + 1 个导入/模板入口）、`backend/modules/RuoYi.Modules.Workflow/Controllers`（分类/请假导出）、`frontend/admin` 导出请求层与 11 个导出调用点。
 - 上位约定：`backend/AGENTS.md` 的分层 / CQRS / 时钟 / 门禁硬约束；冲突时以本文细则为准。
 - 交付门槛：ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / Modules.Workflow.Tests / 离线 IntegrationTests 六套全绿；前端 `lint` + `typecheck` + `test:unit`。
 - Schema 变更：**无**。新增配置节 `Excel`（有默认值，缺省即启用，不改变既有行为语义）。
@@ -405,9 +407,9 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 | `backend/src/RuoYi.Infrastructure/InfrastructureExtensions.cs` | 注册 `ExcelOptions`、`IExcelExportNaming` |
 | `backend/src/RuoYi.Infrastructure/Dictionaries/DictService.cs` | `ToDictionary` → indexer 覆盖（独立提交） |
 | `backend/src/RuoYi.Api.Contracts/Excel/ExcelFile.cs` | 新增（导出文件载荷：MIME + 文件名后缀，跨宿主/模块共用） |
-| `backend/src/RuoYi.Api/Excel/ExcelFileResults.cs` | **删除**（由 `ExcelFile` + `ControllerBase.File` 取代，原类只剩纯转发） |
-| `backend/src/RuoYi.Api/Controllers/**`（10 个）、`modules/RuoYi.Modules.Workflow/Controllers/{FlowCategory,TestLeave}Controller.cs` | 注入 `IExcelExportNaming`，统一 `ExcelFile` + `File(...)` 下载出口 |
-| `backend/src/RuoYi.Api/Controllers/System/SysUserController.cs` | 导入体积在拷贝前拦截（`IOptions<ExcelOptions>`） |
+| `backend/hosts/RuoYi.Api/Excel/ExcelFileResults.cs` | **删除**（由 `ExcelFile` + `ControllerBase.File` 取代，原类只剩纯转发） |
+| `backend/hosts/RuoYi.Api/Controllers/**`（10 个）、`modules/RuoYi.Modules.Workflow/Controllers/{FlowCategory,TestLeave}Controller.cs` | 注入 `IExcelExportNaming`，统一 `ExcelFile` + `File(...)` 下载出口 |
+| `backend/hosts/RuoYi.Api/Controllers/System/SysUserController.cs` | 导入体积在拷贝前拦截（`IOptions<ExcelOptions>`） |
 | `backend/src/RuoYi.Application/System/SysUserImport.cs` | 合并 `ExcelReadResult.Errors` 到 `FailureMessages` |
 | `frontend/admin/src/utils/http/query.ts` | 新增（共享 query 序列化器） |
 | `frontend/admin/src/utils/http/index.ts` | GET/DELETE 复用共享序列化器 |

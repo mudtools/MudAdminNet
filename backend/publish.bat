@@ -7,7 +7,7 @@ set "OLD_CODEPAGE=%OLD_CODEPAGE: =%"
 chcp 65001 >nul
 
 rem ============================================================================
-rem  RuoYi.Net 项目发布脚本（Windows / cmd）
+rem  MudAdmin 项目发布脚本（Windows / cmd）
 rem
 rem  用法：
 rem    publish.bat                              发布 Release（框架依赖）到 publish\Release
@@ -18,8 +18,8 @@ rem    publish.bat Release /clean               先清空输出目录再发布
 rem    publish.bat Release /frontend            同时构建后台前端到 publish\<配置>\web
 rem    publish.bat /help                        查看帮助
 rem
-rem  发布内容：api（RuoYi.Api）、jobworker（RuoYi.JobWorker）、gateway（RuoYi.Gateway）
-rem  不发布 hosts\RuoYi.AppHost：它是 Aspire 本地编排宿主，仅供开发/联调使用。
+rem  发布内容：api（MudAdmin.Api）、jobworker（MudAdmin.JobWorker）
+rem  不发布 hosts\MudAdmin.AppHost：它是 Aspire 本地编排宿主，仅供开发/联调使用。
 rem
 rem  输出目录按增量覆盖写入，默认不删除旧文件，避免误删运维放置的
 rem  appsettings.Production.json、appsettings.Install.json、logs、upload 等；
@@ -66,7 +66,7 @@ set "OUT_ROOT=%SCRIPT_DIR%publish\%CONFIG%"
 if defined RID set "OUT_ROOT=%OUT_ROOT%\%RID%"
 
 echo ============================================================
-echo  RuoYi.Net 发布
+echo  MudAdmin 发布
 echo   配置      : %CONFIG%
 if defined RID (
     echo   运行时    : %RID%
@@ -96,13 +96,10 @@ if !SDK_MAJOR! LSS 10 (
 
 if not exist "%OUT_ROOT%" mkdir "%OUT_ROOT%" >nul 2>nul
 
-call :publish_host api "src\RuoYi.Api\RuoYi.Api.csproj"
+call :publish_host api "hosts\MudAdmin.Api\MudAdmin.Api.csproj"
 if errorlevel 1 goto :failed
 
-call :publish_host jobworker "workers\RuoYi.JobWorker\RuoYi.JobWorker.csproj"
-if errorlevel 1 goto :failed
-
-call :publish_host gateway "gateways\RuoYi.Gateway\RuoYi.Gateway.csproj"
+call :publish_host jobworker "workers\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj"
 if errorlevel 1 goto :failed
 
 if defined WITH_FRONTEND (
@@ -114,13 +111,12 @@ echo.
 echo ============================================================
 echo  发布完成
 echo ============================================================
-echo   接口服务 : %OUT_ROOT%\api\RuoYi.Api.dll
-echo   调度执行 : %OUT_ROOT%\jobworker\RuoYi.JobWorker.dll
-echo   分流网关 : %OUT_ROOT%\gateway\RuoYi.Gateway.dll
+echo   接口服务 : %OUT_ROOT%\api\MudAdmin.Api.dll
+echo   调度执行 : %OUT_ROOT%\jobworker\MudAdmin.JobWorker.dll
 if defined WITH_FRONTEND echo   后台前端 : %OUT_ROOT%\web ^(交给 Nginx 等静态服务器发布^)
 echo.
-echo   运行方式：进入对应目录，Windows 执行 RuoYi.Api.exe 等可执行文件，
-echo             其他平台执行 dotnet RuoYi.Api.dll（框架依赖需先安装 .NET 10 运行时）。
+echo   运行方式：进入对应目录，Windows 执行 MudAdmin.Api.exe 等可执行文件，
+echo             其他平台执行 dotnet MudAdmin.Api.dll（框架依赖需先安装 .NET 10 运行时）。
 echo   首次启动：进入安装向导（http://localhost:5000/install），
 echo             安装令牌见 logs\api-*.log 或控制台输出。
 echo   依赖配置：api 与 jobworker 目录必须各含 appsettings.Shared.json（发布已自动复制，缺失则宿主启动失败）；
@@ -233,7 +229,7 @@ echo   [完成] 前端产物已输出到 %FE_OUT%
 exit /b 0
 
 :usage
-echo RuoYi.Net 发布脚本
+echo MudAdmin 发布脚本
 echo.
 echo   publish.bat [配置] [运行时标识] [开关]
 echo.

@@ -33,7 +33,7 @@ RUN pnpm run build --filter=@vben/web-antd
 FROM nginx:stable-alpine AS production
 
 # 清理默认配置并复制自定义 Nginx 配置
-# 这里复用了 scripts/deploy/nginx.conf，它监听 8080 端口
+# 这里复用了 scripts/deploy/nginx.conf，它监听 80 端口
 RUN rm -rf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/scripts/deploy/nginx.conf /etc/nginx/nginx.conf
 

@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Platform</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\MudAdmin.Domain\MudAdmin.Domain.csproj" />
+    <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+    <ProjectReference Include="..\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Quartz" />
+    <PackageReference Include="Quartz.Extensions.Hosting" />
+    <PackageReference Include="Quartz.Serialization.Json" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <!-- Quartz UseMySqlConnector 的 ADO.NET 驱动：FreeSql.Provider.MySql 传递的是 MySql.Data，
+         与 Quartz 期望的 MySqlConnector 不是同一程序集，必须显式引用，否则安装后切换到
+         AdoJobStore 时启动即报 "needs the MySqlConnector package"。 -->
+    <PackageReference Include="MySqlConnector" />
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="MQTTnet" />
+    <PackageReference Include="IP2Region.Net" />
+    <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="FreeSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\db\quartz\*.sql"
+                      LogicalName="MudAdmin.Infrastructure.Install.Quartz.%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+    <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.UnitTests" />
+    <InternalsVisibleTo Include="MudAdmin.Modules.Demo.Tests" />
+    <InternalsVisibleTo Include="MudAdmin.ArchTests" />
+  </ItemGroup>
+
+</Project>

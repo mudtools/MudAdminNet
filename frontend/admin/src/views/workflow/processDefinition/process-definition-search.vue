@@ -10,10 +10,8 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [
-  { label: '流程名称', name: 'flowName' },
-  { label: '流程code', name: 'flowCode' },
-];
+// 流程名称/编码已由关键词覆盖
+const fields: SearchField[] = [];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 
@@ -34,5 +32,9 @@ defineExpose({ getValues, resetFields });
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
-  />
+  >
+    <template #toolbar>
+      <slot name="toolbar"></slot>
+    </template>
+  </SearchForm>
 </template>

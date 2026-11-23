@@ -134,7 +134,11 @@ export type InsertKind =
   'approval' | 'automation' | 'cc' | 'recipient' | GatewayKind;
 
 /** 字段级表单权限 */
-export type FieldPermissionMode = 'editable' | 'hidden' | 'readonly';
+export type FieldPermissionMode =
+  | 'editable'
+  | 'hidden'
+  | 'readonly'
+  | 'required';
 
 /** 字段权限编辑行 */
 export interface FieldPermissionRow {

@@ -1,0 +1,130 @@
+using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Modules.Workflow.Application.Ports;
+using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.Modules.Workflow.Dtos;
+
+namespace MudAdmin.Modules.Workflow.Application;
+
+/// <summary>
+/// 设计器保存流程定义（对应源 POST /warm-flow/save-json → DefServiceImpl.saveDef）：
+/// 结构校验 → 新增时生成版本；已存在时（非 onlyNodeSkip）更新定义并整体替换节点/跳转。
+/// </summary>
+public sealed record SaveWarmFlowDefinitionCommand(DefJson Definition, bool OnlyNodeSkip)
+    : ICommand<object?>, ITransactionalCommand;
+
+/// <summary>设计器保存 Handler（移植源 DefServiceImpl.saveDef / checkFlowLegal）</summary>
+public sealed class SaveWarmFlowDefinitionCommandHandler(
+    IFlowDefinitionRepository repository,
+    IFlowFormRepository forms)
+    : ICommandHandler<SaveWarmFlowDefinitionCommand, object?>
+{
+    public async ValueTask<object?> Handle(SaveWarmFlowDefinitionCommand command, CancellationToken ct)
+    {
+        var (definition, nodes, skips) = FlowDefinitionJson.ToEntities(command.Definition);
+        var isNew = definition.Id == 0;
+
+        if (isNew)
+        {
+            var siblings = await repository.GetByFlowCodeAsync(definition.FlowCode, ct);
+            definition.Version = FlowDefinitionRules.NextVersion(
+                siblings.Select(item => ((string?)item.Version, item.CreateTime)));
+            definition.IsPublish = WorkflowPublishStatus.Unpublished;
+        }
+        else
+        {
+            // 更新场景（源 MyBatis-Plus 非空更新语义）：版本/发布态/激活态/引擎配置不由设计器覆盖
+            var existing = await repository.GetAsync(definition.Id, ct)
+                           ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
+
+            // 引擎办理时读活定义的节点/跳转：已产生实例的版本若被原地改写，运行中流程的路径会随之变化，
+            // 因此禁止原地编辑，要求复制为新版本（CopyFlowDefinitionCommand）。
+            if (await repository.HasInstanceAsync(definition.Id, ct))
+            {
+                throw new DomainException(WorkflowMessages.DefinitionInUse);
+            }
+
+            definition.Version = existing.Version;
+            definition.IsPublish = existing.IsPublish;
+            definition.ActivityStatus = existing.ActivityStatus;
+            if (string.IsNullOrWhiteSpace(definition.DefConfig))
+            {
+                definition.DefConfig = existing.DefConfig;
+            }
+        }
+
+        // 结构校验先于任何写操作（源 checkFlowLegal）
+        FlowDefinitionRules.Structure(definition, nodes, skips);
+        await ValidateFieldPermissionsAsync(definition, nodes, ct);
+
+        if (isNew)
+        {
+            await repository.AddAsync(definition, ct);
+        }
+        else
+        {
+            if (!command.OnlyNodeSkip && !await repository.UpdateAsync(definition, ct))
+            {
+                throw new DomainException(WorkflowMessages.DefinitionNotFound);
+            }
+            await repository.DeleteNodesAsync(definition.Id, ct);
+            await repository.DeleteSkipsAsync(definition.Id, ct);
+        }
+
+        foreach (var node in nodes)
+        {
+            node.DefinitionId = definition.Id;
+            if (string.IsNullOrWhiteSpace(node.NodeRatio))
+            {
+                node.NodeRatio = "0";
+            }
+        }
+        foreach (var skip in skips)
+        {
+            skip.DefinitionId = definition.Id;
+        }
+
+        await repository.AddNodesAsync(nodes, ct);
+        await repository.AddSkipsAsync(skips, ct);
+        return null;
+    }
+
+    /// <summary>
+    /// 字段权限保存校验：节点必须绑定在线表单，键必须是该表单的真实字段路径，取值必须在四态内。
+    /// 悬空键在保存阶段拦截，避免运行期静默失效（源端无此校验，属本端补强）。
+    /// </summary>
+    private async Task ValidateFieldPermissionsAsync(FlowDefinition definition, IReadOnlyList<FlowNode> nodes,
+        CancellationToken ct)
+    {
+        foreach (var node in nodes)
+        {
+            var raw = WorkflowNodeEventConfig.ReadExt(node.Ext)
+                .GetValueOrDefault(WorkflowFormFieldPermissionConfig.ExtCode);
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+            var label = string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName;
+            var binding = WorkflowFormBinding.ResolveForStart(node, definition);
+            if (!binding.IsOnline || binding.FormId is not { } formId)
+            {
+                throw new DomainException($"节点「{label}」配置了字段权限，但未绑定在线表单");
+            }
+            var form = await forms.GetAsync(formId, ct)
+                       ?? throw new DomainException($"节点「{label}」绑定的表单不存在");
+            if (form.FormType != FlowForm.TypeInternal)
+            {
+                throw new DomainException($"节点「{label}」绑定的表单是外挂表单，在线表单链路只支持内置表单");
+            }
+            var paths = WorkflowFormRuleValidator.ExtractFields(form.FormContent)
+                .Select(field => field.Path)
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(path => path!)
+                .ToList();
+            var errors = WorkflowFormFieldPermissionConfig.Validate(raw, paths);
+            if (errors.Count > 0)
+            {
+                throw new DomainException($"节点「{label}」字段权限配置非法：{string.Join("；", errors)}");
+            }
+        }
+    }
+}

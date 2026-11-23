@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Modules.Demo</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    演示模块（模块范式样板，docs/module-refactor-plan.md §5）：
+    一个模块 = 一个程序集，内含 Domain/Dtos/Application/Persistence/ReadModels/Notifications/Jobs/Controllers。
+    只允许引用 SharedKernel/Contracts/Infrastructure.Abstractions；禁止引用 Domain/Application/Api/其他模块。
+    裁剪：宿主删除本项目引用 + AddMudAdminDemoModule 一行即可。
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
+
+</Project>

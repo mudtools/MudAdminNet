@@ -1,0 +1,79 @@
+using FreeSql;
+
+using Microsoft.Extensions.Logging.Abstractions;
+
+using MudAdmin.Infrastructure.Install;
+using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.Modules.Workflow.Persistence;
+
+namespace MudAdmin.Modules.Workflow.Tests;
+
+/// <summary>
+/// 单据投影（flow_form_data）结构门禁（Sqlite 临时库）：
+/// CodeFirst 按显式映射建表；uk_flow_form_data_instance 拦截同实例重复单据；不设 status 列。
+/// </summary>
+public sealed class FlowFormDataSqliteTests : IAsyncLifetime
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_wf_form_data_{Guid.NewGuid():N}.db");
+    private IFreeSql _fsql = null!;
+
+    public async Task InitializeAsync()
+    {
+        _fsql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+            .Build();
+        new WorkflowEntityMappings().Configure(_fsql);
+        _fsql.CodeFirst.SyncStructure<FlowFormData>();
+        // 与启动安装器同一清单：验证 uk_flow_form_data_instance 已登记且可安装
+        await UniqueIndexInstaller.InstallAsync(_fsql, NullLogger.Instance, CancellationToken.None);
+    }
+
+    public Task DisposeAsync()
+    {
+        _fsql.Dispose();
+        if (File.Exists(_dbPath))
+        {
+            File.Delete(_dbPath);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static FlowFormData NewData(long id, long instanceId = 1001) => new()
+    {
+        Id = id,
+        FormId = 9001,
+        FormCode = "leave",
+        FormVersion = "v1",
+        DefinitionId = 100,
+        InstanceId = instanceId,
+        BusinessId = $"leave-{id}",
+        BusinessTitle = "张三的请假",
+        Data = "{\"days\":1}"
+    };
+
+    [Fact]
+    public void 映射建表_生成唯一索引且不设状态列()
+    {
+        var tableCount = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_form_data'"));
+        Assert.Equal(1, tableCount);
+
+        var uniqueIndex = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_form_data_instance'"));
+        Assert.Equal(1, uniqueIndex);
+
+        // 状态是实例的真源（join 派生），单据表不得再冗余一份
+        var statusColumn = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
+            "SELECT COUNT(1) FROM pragma_table_info('flow_form_data') WHERE name = 'status'"));
+        Assert.Equal(0, statusColumn);
+    }
+
+    [Fact]
+    public async Task 同一实例只能有一张单据()
+    {
+        await _fsql.Insert(NewData(1)).ExecuteAffrowsAsync();
+
+        await Assert.ThrowsAnyAsync<Exception>(() => _fsql.Insert(NewData(2)).ExecuteAffrowsAsync());
+        Assert.Equal(1, await _fsql.Select<FlowFormData>().CountAsync());
+    }
+}

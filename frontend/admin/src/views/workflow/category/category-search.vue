@@ -10,10 +10,8 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [
-  { label: '分类名称', name: 'categoryName' },
-  { label: '分类编码', name: 'categoryCode' },
-];
+// 分类名称已由关键词覆盖；分类编码后端未提供筛选，统一改用关键词
+const fields: SearchField[] = [];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 
@@ -34,5 +32,9 @@ defineExpose({ getValues, resetFields });
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
-  />
+  >
+    <template #toolbar>
+      <slot name="toolbar"></slot>
+    </template>
+  </SearchForm>
 </template>

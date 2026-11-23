@@ -1,5 +1,7 @@
 # Excel 大文件路径决策（NPOI vs MiniExcel）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 - 版本：v1.0（2026-11-19）
 - 对应：`docs/dotnet10-migration-plan.md` §5.5 / §7.2（MiniExcel 备选）、里程碑 M0 WP 0.5（导出准则：内存实测决策落档）
 - 现状：**主路径 NPOI 已落地；MiniExcel 仅入 CPM（`Directory.Packages.props` 1.47.1），尚未启用**
@@ -8,7 +10,7 @@
 
 | 能力 | 实现 | 落点 |
 |---|---|---|
-| Attribute 映射层 | `[ExcelColumn]`/字典/日期/枚举/必填等特性 → 列模型 | `Infrastructure/Excel/ExcelExporter.cs`、`Contracts/Excel` |
+| Attribute 映射层 | `[ExcelColumn]`/字典/日期/枚举/必填等特性 → 列模型 | `RuoYi.Documents/Excel/ExcelExporter.cs`、`Api.Contracts/Documents/Excel` |
 | 导出 | NPOI `XSSFWorkbook`，表头样式 + 类型格式化 | 同上 |
 | 导入 | NPOI 行遍历 + 表头定位 + 单元格类型归一 | 同上 |
 | 流式（HTTP） | 导出结果以 `byte[]`/`FileContentResult` 返回 | `Api` 控制器 |

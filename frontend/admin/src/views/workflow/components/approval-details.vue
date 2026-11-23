@@ -12,6 +12,7 @@ import type { FlowComponentsMapMapKey } from '../register';
 import type { OnlineFormHandle } from './type';
 
 import { computed } from 'vue';
+import { useRouter } from 'vue-router';
 
 import { Divider, Spin } from 'antdv-next';
 
@@ -79,8 +80,24 @@ const emptyText = computed(() => {
   if (!props.task.formPath) {
     return '该流程未绑定业务表单，审批详情仅展示流程时间线。';
   }
-  return `业务表单未注册：${props.task.formPath}（需在 views/workflow/register.ts 的 flowComponentsMap 中登记）`;
+  return `该表单由业务页面承载（路由：/${businessRoute.value}）。若页面未登记，请确认路由是否正确。`;
 });
+
+/** 外挂表单只做登记：form_custom='N' 时为业务页面路由，提供跳转入口 */
+const businessRoute = computed(() =>
+  (props.task.formPath ?? '').replace(/^\/+/, ''),
+);
+
+const router = useRouter();
+
+function openBusinessPage() {
+  if (!businessRoute.value) {
+    return;
+  }
+  router.push(`/${businessRoute.value}`).catch(() => {
+    window.message.warning(`业务页面不存在：/${businessRoute.value}`);
+  });
+}
 </script>
 
 <template>
@@ -111,9 +128,10 @@ const emptyText = computed(() => {
     />
     <div
       v-else
-      class="text-muted-foreground border-border rounded-md border border-dashed px-4 py-6 text-center text-sm"
+      class="text-muted-foreground border-border flex flex-col items-center gap-3 rounded-md border border-dashed px-4 py-6 text-center text-sm"
     >
-      {{ emptyText }}
+      <span>{{ emptyText }}</span>
+      <a v-if="businessRoute" @click="openBusinessPage">前往业务页面</a>
     </div>
     <Divider />
     <ApprovalTimeline :list="currentFlowInfo.list" />

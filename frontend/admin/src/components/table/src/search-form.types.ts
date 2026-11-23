@@ -30,6 +30,18 @@ export interface SearchField {
   type?: SearchFieldType;
 }
 
+/** 通用关键词查询配置 */
+export interface SearchKeywordConfig {
+  /** 默认值，重置时回到该值 */
+  defaultValue?: string;
+  /** 标签，默认“关键词” */
+  label?: string;
+  /** 提交字段名，默认 keyword */
+  name?: string;
+  /** 占位文案，默认“请输入关键字查询” */
+  placeholder?: string;
+}
+
 /** SearchForm 对外暴露的实例方法，与 VxeTableSearchFormInstance 兼容 */
 export interface SearchFormInstance {
   getValues: () => Record<string, any>;

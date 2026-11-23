@@ -1,4 +1,4 @@
-# AGENTS.md — RuoYi.Net 后端
+# AGENTS.md — MudAdmin 后端
 
 Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator）+ FreeSql 组合，前端在 `../frontend`。
 架构决策与详细设计记录在 `../docs/`（见文末「文档索引」）；本文只提供 LLM 理解与导航代码库所需的骨架约定。
@@ -16,59 +16,74 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 DDD + CQRS（Mediator�
 | 推送        | SSE + Redis Pub/Sub（跨节点广播）                                                                                                                        |
 | 集成        | MQTTnet 5（MQTT 客户端）+ IP2Region.Net（xdb 离线库）                                                                                                    |
 | 校验        | FluentValidation（用例级管道）                                                                                                                           |
-| 网关        | YARP 绞杀者分流（渐进迁移 Java 存量）                                                                                                                    |
 | AI          | Microsoft Agent Framework（NuGet 1.25.0：Agent + Workflows）+ Microsoft.Extensions.AI 10.11 + MCP C# SDK 2.2（服务端/客户端）+ OpenAI 兼容端点 |
 | 日志        | Serilog                                                                                                                                                  |
 
 ## 解决方案结构
 
 ```
-RuoYi.Net.slnx
-├── src/
-│   ├── RuoYi.SharedKernel/     # 领域原语 + R<T>/PageResult + 纯标记特性 + 横切纯件（零 Web 框架依赖）
-│   ├── RuoYi.Api.Contracts/    # 跨模块契约：DTO/端口/集成事件/分页/调度抽象（零基础设施包）
-│   ├── RuoYi.Domain/           # 系统域聚合（System/Tool/Shared）
-│   ├── RuoYi.Application/      # 系统模块用例：Command/Query + Handler + 管道 Behaviors
-│   ├── RuoYi.Infrastructure/   # 端口实现：FreeSql/Redis/Quartz/Identity/Excel/OSS/通知/读模型
-│   └── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
-├── modules/RuoYi.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
-├── modules/RuoYi.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）
-├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
-├── gateways/RuoYi.Gateway/     # YARP 分流网关
-├── hosts/RuoYi.AppHost/        # Aspire 开发编排
+MudAdmin.slnx
+├── framework/
+│   ├── MudAdmin.SharedKernel/     # 领域原语 + R<T>/PageResult + 纯标记特性 + 横切纯件（零 Web 框架依赖）
+│   ├── MudAdmin.Api.Contracts/    # 跨模块契约：DTO/端口/集成事件/分页/调度抽象（零基础设施包）
+│   ├── MudAdmin.Domain/           # 系统域聚合（System/Tool/Shared）
+│   ├── MudAdmin.Application/      # 系统模块用例：Command/Query + Handler + 管道 Behaviors
+│   ├── MudAdmin.Infrastructure.Abstractions/ # 模块唯一可引用抽象：映射 SPI/排序/数据权限/MudAdminJob/安装种子/翻译基类
+│   ├── MudAdmin.Persistence.FreeSql/ # 适配器：FreeSql 配置/仓储/读模型/发件箱收件箱/安装状态
+│   ├── MudAdmin.Caching.Redis/    # 适配器：Redis + HybridCache + ICacheStore
+│   ├── MudAdmin.Documents/        # 适配器：文档统一入口（Excel/Word/PDF，NPOI 只在 Excel/ 子目录）
+│   ├── MudAdmin.Identity/         # 适配器：JWT/BCrypt/社交登录/安全治理/登录用户构建
+│   ├── MudAdmin.Ai/               # 适配器：Agent Framework / M.E.AI / MCP（用量/偏好/看板归 Persistence，Ai 不依赖 FreeSql）
+│   ├── MudAdmin.Platform/         # 适配器：Quartz 调度/通知/MQTT/IP 定位/OSS/邮件短信/加密/翻译/推送/健康检查
+│   └── MudAdmin.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排 Persistence/Caching/Identity/Platform
+├── modules/MudAdmin.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
+├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）
+├── workers/MudAdmin.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
+├── hosts/
+│   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
+│   └── MudAdmin.AppHost/          # Aspire 开发编排
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
-两个宿主（`RuoYi.Api`、`RuoYi.JobWorker`）是组合根：注册 Mediator，调用 `AddRuoYiApplication / AddRuoYiInfrastructure / AddRuoYiScheduling`，并**直接引用**各扩展模块完成装配。
+**基础设施拆分（已落地，见 `../docs/infrastructure-decomposition-plan.md`）**：原 207 文件 / 44 包的单一 `MudAdmin.Infrastructure` 已拆为 **1 个抽象程序集** `MudAdmin.Infrastructure.Abstractions`（映射/排序/数据权限、`MudAdminJob`、安装种子契约、翻译基类）+ **6 个适配器**（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform）+ **组合根** `MudAdmin.Infrastructure`（Install/Observability/Configuration/Context/Push 编排）。`MudAdmin.Documents` 是**文档能力统一入口**（Excel/Word/PDF 等，NPOI 只占 `Excel/` 子目录），不是 Excel 专用程序集。模块**禁止**引用任何适配器与组合根，只允许引用 `MudAdmin.Infrastructure.Abstractions`（`InfrastructureBoundaryTests` 白名单门禁强制）。`MudAdmin.Ai` 不再依赖 FreeSql/Persistence：AI 用量/偏好与看板实现在 `Persistence.FreeSql`，日界窗口 `AiUsageWindows` 在 `Application.Ai`；`MudAdmin.Infrastructure` 组合根只装配 Persistence/Caching/Identity/Platform，`Documents`/`Ai` 由 Web 宿主显式装配（JobWorker 不加载，非 Web 宿主用空端口兜底）。
+
+两个宿主（`MudAdmin.Api`、`MudAdmin.JobWorker`）是组合根：注册 Mediator，调用 `AddMudAdminApplication / AddMudAdminInfrastructure / AddMudAdminScheduling`，并**直接引用**各扩展模块完成装配。`AddMudAdminInfrastructure` 只装配 Persistence/Caching/Identity/Platform；Web 宿主的 `MudAdmin.Api` 额外调用 `AddMudAdminDocuments` 与 `AddMudAdminAi`，执行端不加载这两个适配器。
 
 ## 分层与依赖方向（ArchTests 强制，违规即测试红）
 
 ```
-            RuoYi.SharedKernel            ← 领域原语底座
+            MudAdmin.SharedKernel            ← 领域原语底座
             /                  \
-   RuoYi.Api.Contracts    RuoYi.Domain    ← 平级：契约(接口/DTO) 与 聚合 互不依赖
+   MudAdmin.Api.Contracts    MudAdmin.Domain    ← 平级：契约(接口/DTO) 与 聚合 互不依赖
             \                  /
-          RuoYi.Application                ← 用例层（Command/Query/Handler/Behaviors）
+          MudAdmin.Application                ← 用例层（Command/Query/Handler/Behaviors）
                     |
-          RuoYi.Infrastructure             ← 适配层：实现 Contracts/Application 端口
+          MudAdmin.Infrastructure.Abstractions  ← 模块可引用抽象（无适配器依赖）
                     |
-   RuoYi.Api / JobWorker（宿主）  +  RuoYi.Modules.*（纵向切片，宿主直接引用）
+   6 个适配器（Persistence.FreeSql/Caching.Redis/Documents/Identity/Ai/Platform）
+                    |
+          MudAdmin.Infrastructure（组合根：Install/Observability/Context/Push）
+                    |
+   MudAdmin.Api / JobWorker（宿主）  +  MudAdmin.Modules.*（纵向切片，宿主直接引用）
 ```
 
 | 程序集           | 定位                                                | 禁止                                             |
 | ---------------- | --------------------------------------------------- | ------------------------------------------------ |
-| SharedKernel     | 领域原语、标记特性、异常、Options                   | 任何 RuoYi.\* 业务引用、ASP.NET Core、ORM        |
-| Api.Contracts    | 端口与 DTO 的契约层                                 | ORM/Redis/ASP.NET Core、RuoYi.Domain             |
+| SharedKernel     | 领域原语、标记特性、异常、Options                   | 任何 MudAdmin.\* 业务引用、ASP.NET Core、ORM        |
+| Api.Contracts    | 端口与 DTO 的契约层                                 | ORM/Redis/ASP.NET Core、MudAdmin.Domain             |
 | Domain           | 系统聚合，持有业务不变量                            | 上层、Contracts、端口、ORM、`System.Data`        |
 | Application      | 用例（Command/Query/Handler/Validators）+ Behaviors | ORM、Redis、ASP.NET Core、Infrastructure         |
-| Infrastructure   | Contracts/Application 端口的适配实现                | MVC/Builder、RuoYi.Api                           |
-| RuoYi.Modules.\* | 完整纵向切片模块                                    | RuoYi.Domain/Application、宿主命名空间、其他模块 |
+| Infrastructure.Abstractions | 模块/适配器共用的抽象（映射 SPI、`MudAdminJob`、翻译基类、安装契约） | 任何具体适配器、组合根、厂商包       |
+| 适配器（6 个）   | Contracts/Application 端口的适配实现                | 其它适配器、组合根、MVC/Builder、`MudAdmin.Api`     |
+| Infrastructure   | 组合根：编排适配器 + Install/Observability/Context/Push | MVC/Builder、`MudAdmin.Api`                     |
+| MudAdmin.Modules.\* | 完整纵向切片模块                                    | MudAdmin.Domain/Application、宿主命名空间、其他模块、适配器 |
 
 要点：
 
-- 核心程序集（除宿主）禁止引用任何 `RuoYi.Modules.*`；宿主是唯一组合根，必须直接引用模块（Mediator 源生成器不扫描传递引用）。
+- 核心程序集（除宿主）禁止引用任何 `MudAdmin.Modules.*`；宿主是唯一组合根，必须直接引用模块（Mediator 源生成器不扫描传递引用）。
 - 模块间通信只允许经 Contracts 集成事件（Mediator INotification）：**禁止跨模块直接引用、禁止直写他模块表**。
-- 宿主边界判定用专属命名空间（`Api.Controllers/Filters/Middleware`），避免 `RuoYi.Api` 前缀误命中 Contracts。
+- 宿主边界判定用专属命名空间（`Api.Controllers/Filters/Middleware`），避免 `MudAdmin.Api` 前缀误命中 Contracts。
+- **模块引用面（拆分后由 ArchTests 白名单门禁强制）**：`MudAdmin.Modules.*` 只允许引用 SharedKernel、Api.Contracts 与 1 个抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见上），禁止引用任何适配器或 `MudAdmin.Infrastructure`；模块的映射、排序、数据权限、Job 基类、安装种子、翻译基类全部走该抽象程序集。
 
 ## 核心架构模式
 
@@ -76,7 +91,7 @@ RuoYi.Net.slnx
 
 - 写：`Application/{模块}/XxxCommands.cs` 定义 `sealed record` Command + Handler，Handler **只依赖端口**；
   需要事务的写命令必须标 `ITransactionalCommand`（Contracts/Commands），否则事务管道忽略。
-- 读：Query 定义在 Application，**`IQueryHandler` 实现必须在 Infrastructure/ReadModels 或模块 ReadModels**（FreeSql ISelect → DTO 直出）；
+- 读：Query 定义在 Application，**`IQueryHandler` 实现必须在 Persistence.FreeSql/ReadModels 或模块 ReadModels**（FreeSql ISelect → DTO 直出）；
   Application 内禁止出现查询实现与 FreeSql/ISelect 签名。
 - 管道顺序（`ApplicationExtensions` 注册，先注册者为外层）：Validation → Transaction → Handler。
 - 展示/缓存回填类只读路径用 `ISysXxxReader`（Application 定义端口、ReadModels 实现）；写仓储只做聚合加载/保存。
@@ -85,21 +100,24 @@ RuoYi.Net.slnx
 
 - 聚合 `: LogicalDeleteEntity/AuditableEntity, IAggregateRoot`；不变量写在工厂/领域行为（抛 `DomainException` → 601），
   Handler 禁止逐字段装配实体；属性 setter 仅为 ORM 映射存在。
-- 领域事件 `record XxxEvent : DomainEvent`，**必须存在消费者**（系统事件在 Infrastructure/Notifications，模块事件在模块内）；宿主通过 `NotificationPublisherType = IdempotentNotificationPublisher` 统一做 Inbox 幂等。消费者内部直接 `IPublisher.Publish` 复用外层事务与去重，不再单独包装；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并自行保证幂等。
+- 领域事件 `record XxxEvent : DomainEvent`，**必须存在消费者**（系统事件在 Platform/Notifications，模块事件在模块内）；宿主通过 `NotificationPublisherType = IdempotentNotificationPublisher` 统一做 Inbox 幂等。消费者内部直接 `IPublisher.Publish` 复用外层事务与去重，不再单独包装；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并自行保证幂等。
 - 派发时序：仓储保存后 `AggregateEvents.MarkSaved(aggregate)` → 根提交前写 `domain_event_outbox`（同事务）→ 提交后立即 `IPublisher.Publish`，失败保留待中继重试；回滚丢弃、不写发件箱。
 - 跨进程：实现 `IIntegrationEvent`（SharedKernel）的领域事件在进程内分发**之后**另经 `IIntegrationEventTransport`（Contracts/Messaging）投递；
-  默认注册空实现（零行为变化），实现只允许放 `Infrastructure/Messaging`（ArchTests 门禁）。见 `docs/aggregate-event-registry-plan.md` §10。
-- 仓储端口：系统在 `Application/System/Ports`（实现于 Infrastructure/Persistence/Repositories），模块在 `Application/Ports`；
+  默认注册空实现（零行为变化），实现只允许放 `Platform/Messaging`（ArchTests 门禁）。见 `docs/aggregate-event-registry-plan.md` §10。
+- 仓储端口：系统在 `Application/System/Ports`（实现于 Persistence.FreeSql/Persistence/Repositories），模块在 `Application/Ports`；
   更新必须乐观锁 CAS（WHERE version = 期望值，0 行 → `ConcurrencyConflictException`）。
 - 值对象仅在存在真实不变量时引入，禁止为演示造 VO。
 
 ### 端口与适配器
 
 - 跨多模块/层消费的端口放 Contracts：Caching、Context（ICurrentUser/IClientInfo）、Auth、Security（密码/数据权限）、
-  Persistence（IUnitOfWork）、Excel、Notifications、Push、Translation、Scheduling 编写抽象。
-- 仅内部使用的接缝留 Infrastructure（如 EncryptorManager、ILoginUserBuilder）。
-- 跨模块只读目录：`ISystemDirectory`（`Contracts/Directory`，实现于 `Infrastructure/Directories`）是模块读取
-  用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `RuoYi.Domain` 的系统聚合。
+  Persistence（IUnitOfWork）、Documents（Excel/Word/PDF 文档端口）、Notifications、Push、Translation、Scheduling 编写抽象。
+- 仅内部使用的接缝留在所属适配器内（如 Platform 的 EncryptorManager、Identity 的 ILoginUserBuilder），不对外暴露。
+- 跨模块只读目录：`ISystemDirectory`（`Contracts/Directory`，实现于 `Persistence.FreeSql/Directories`）是模块读取
+  用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `MudAdmin.Domain` 的系统聚合。
+- 模块可引用面：`AggregateEvents`/`DataScopeType` 在 SharedKernel；实体映射 SPI、`OrderByMapper`、
+  `ApplyDataPermissionAsync`、`MudAdminJob`、安装种子契约、翻译 Provider 基类统一在 `MudAdmin.Infrastructure.Abstractions`。
+  适配器只由宿主与组合根引用；`Documents`/`Ai` 仅 Web 宿主显式装配，执行端不加载。
 
 ### 事务
 
@@ -109,7 +127,7 @@ RuoYi.Net.slnx
 - 根提交前先入队发件箱、再 Commit；提交后卸载环境并立即派发，失败行由 `DomainEventOutboxRelay` 指数退避重试（至少一次）。顶层消费者由 Inbox 自动去重（`sys_event_inbox`），`[SkipInbox]` 消费者自行保证幂等。发件箱/收件箱表由 CodeFirst 自动同步创建（`UseAutoSyncStructure(true)`），无需手工建表。
 - Dispose 兜底回滚；**禁止 `IAdo.Transaction(Action)` 包裹异步代码**（线程本地事务 async 续体丢失）。
 
-## 请求处理管道（RuoYi.Api）
+## 请求处理管道（MudAdmin.Api）
 
 中间件顺序（`Program.cs`，与 docs §3.4 对齐）：异常处理 → HTTPS 跳转（`Web:HttpsRedirection` 开关）→ 响应压缩 →
 CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提前）→ **`UseApiCrypto()`**（认证前）→ XSS →
@@ -126,18 +144,18 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   `trans:{typeKey}:{id}` 做批量缓存（正缓存 60s、负缓存 30s，配置节 `Translation:Cache`，故障自动降级直查），
   用户/部门/OSS 写命令通过 `ITranslationCacheInvalidator` 精确失效，旁路写入最长 TTL 后收敛；
   清理入口在缓存管理页的 `trans` 目录。`TranslationCacheOptions.Enabled=false` 可整体关闭。
-- OpenAPI：全量 `v1` 文档 + 5 分组（`RuoYi.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
+- OpenAPI：全量 `v1` 文档 + 5 分组（`MudAdmin.Api/OpenApi/OpenApiGroupExtensions.cs`，auth/system/resource/workflow/tool）；
   新增控制器必须落入某个分组，否则 `ContractTests` 的分组覆盖用例直接红。
-- 可观测：`AddRuoYiObservability`（Infrastructure，Api/JobWorker 双宿主共用）注册 ActivitySource/Meter `RuoYi.Net` 与
+- 可观测：`AddMudAdminObservability`（Infrastructure，Api/JobWorker 双宿主共用）注册 ActivitySource/Meter `MudAdmin` 与
   ASP.NET Core/HTTP/Runtime 埋点；配置节 `Observability`（Enabled/ServiceName/ConsoleExporter/OtlpEndpoint）控制开关与服务名，
-  默认只采集不导出，`OtlpEndpoint` 留空时回退环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT`。Gateway 零 Infrastructure 引用，在 `Program.cs` 内联同等语义（M5）。
+  默认只采集不导出，`OtlpEndpoint` 留空时回退环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT`。
   Serilog 经 `TraceIdEnricher` 给全部日志事件附加 `TraceId`（同 `Activity.Current`，trace/日志互查），请求日志再补 `UserName`；
-  三宿主各挂独立 error 文件 sink（`logs/{api,worker,gateway}-error-.log`）。
+  两宿主各挂独立 error 文件 sink（`logs/{api,worker}-error-.log`）。
 - 健康检查：`/health` 静态存活探针（不触库，供负载均衡摘流）；`/health/ready` 就绪探针按 tag `ready` 过滤
-  （DB/Redis/MQTT/RabbitMQ，Infrastructure 注册），依赖故障返回 503 + 明细 JSON。Gateway `/health` 保持静态、不探上游。
-- 调度日志落库：`RuoYiJob.Execute` 在 finally 写 `sys_job_log`（成功/失败/取消三路），`JobAuditTriggerListener` 补 misfire 痕迹，
+  （DB 由 Persistence.FreeSql、Redis 由 Caching.Redis、MQTT/RabbitMQ 由 Platform 注册），依赖故障返回 503 + 明细 JSON。
+- 调度日志落库：`MudAdminJob.Execute` 在 finally 写 `sys_job_log`（成功/失败/取消三路），`JobAuditTriggerListener` 补 misfire 痕迹，
   `JobLogCleanJob` 按保留期清理；查询/清理经 `/monitor/jobLog/*`（权限 `monitor:jobLog:list`/`remove`，菜单“调度日志”）。
-- 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`ProcessNotificationHandler`、`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Infrastructure/Notifications）。
+- 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`ProcessNotificationHandler`、`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Platform/Notifications）。
 
 ## 横切关注点
 
@@ -147,13 +165,14 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   `CurrentUserScopeMiddleware` 请求结束清理；业务代码注入 `ICurrentUser`。
 - `ITokenService` 只签发；refresh 单次使用 + 兑换轮换；`RevokeAsync` 同时清会话与 refresh（登出唯一入口）。
 - 密码 `IPasswordVerifier`（BCrypt，兼容 hutool 存量）；不使用 ASP.NET Core Identity 管线。
-- 第三方登录 `ISocialAuthProvider`（Infrastructure/Social）：OAuth2 声明式平台目录 + 通用标准流程兜底，配置节 `JustAuth`。
+- 第三方登录 `ISocialAuthProvider`（Identity/Social）：OAuth2 声明式平台目录 + 通用标准流程兜底，配置节 `JustAuth`。
 
 ### 数据权限、审计与操作日志
 
 - 写操作（Update/Delete）必须叠加 `ApplyDataPermissionAsync`，不可见行等价于不存在（防 IDOR）。
 - 审计字段、雪花主键、del_flag 由全局 AOP/过滤器处理；Version 由仓储 CAS 维护。
 - 超管判定唯一来源 `LoginUser.IsSuperAdmin`。
+- 操作日志：写操作与业务 GET 都必须动作级 `[OperLog]`（查询用 `BusinessType.Other` + 精确 `Action`，GET 查询串脱敏后落 `oper_param`）；类级标注只覆盖写操作；安装向导/验证码/SSE 豁免；`ArchTests` 与工作流模块测试双重门禁。
 
 ### 持久化
 
@@ -166,15 +185,15 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 ### 调度（Quartz）
 
-- `AddRuoYiScheduling(config, executorAssemblies)`：Api 为管理端（ManageOnly，只注册执行器元数据），
+- `AddMudAdminScheduling(config, executorAssemblies)`：Api 为管理端（ManageOnly，只注册执行器元数据），
   JobWorker 为执行端；RAMJobStore 默认 / AdoJobStore 按配置切换，`Scheduling:Broadcast` 可切 RabbitMQ 跨实例广播。
-- 模块 Job：继承 `RuoYiJob`（Infrastructure）+ `[JobExecutor]`（Contracts）+ 注入 Contracts 语义接口
+- 模块 Job：继承 `MudAdminJob`（Infrastructure.Abstractions）+ `[JobExecutor]`（Contracts）+ 注入 Contracts 语义接口
   （重试/广播/实例注册表/MapReduce）；执行器注册表自动注册 Job 到 DI，模块不需要重复注册。
 
 ### 推送与站内消息
 
 - 契约在 `Contracts/Push`：`IPushSessionManager`（SSE 会话与主题发布）、`IMessageService`（跨模块发消息唯一入口，**禁止直写 sys_message 表**）。
-- 实现分层：Infrastructure `RedisPubSub`（主题总线）→ `SysMessageService`（落库 + 回填 MessageId + 广播）→
+- 实现分层：Caching.Redis `RedisPubSub`（主题总线）→ `SysMessageService`（落库 + 回填 MessageId + 广播）→
   Api `SseSessionManager`（宿主持有 SSE 会话，端点 `/resource/message`）；`NullPushSessionManager` 兜底非 Web 宿主。
 - 凭证：前端用 `fetch` 流式读取 SSE，访问令牌走 `Authorization` 请求头（**不进 URL**）；`clientid`/`connectionId` 走 Query。
   `/resource/message/close` 已下线 —— 关闭由客户端 abort 触发 `RequestAborted` 收口，登出由 `session-revoked` 广播联动。
@@ -195,10 +214,10 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 ### 集成能力（IP 归属地 / MQTT）
 
-- IP 归属地：`IIpLocationService`（Infrastructure/Integration/IpLocation）移植源 `AddressUtils` + `RegionUtils`（内网/非法分类、
-  xdb 查询、`0` 占位替换）；xdb 与源端同源（`RuoYi.Api/ip2region_v4.xdb`，随输出目录发布），缺失/损坏只降级"未知"。
+- IP 归属地：`IIpLocationService`（Platform/Integration/IpLocation）移植源 `AddressUtils` + `RegionUtils`（内网/非法分类、
+  xdb 查询、`0` 占位替换）；xdb 与源端同源（`MudAdmin.Api/ip2region_v4.xdb`，随输出目录发布），缺失/损坏只降级"未知"。
   配置节 `Ip2Region`；`LoginUserBuilder` 回填 `Ipaddr/LoginLocation/Browser/Os`，登录/操作日志消费者在 location 为空时按 IP 兜底。
-- MQTT：跨模块只能注入 `IMqttPublisher`（Contracts/Mqtt）；连接/订阅由 Infrastructure `MqttConnection`（MQTTnet 5，`IHostedService`）
+- MQTT：跨模块只能注入 `IMqttPublisher`（Contracts/Mqtt）；连接/订阅由 Platform `MqttConnection`（MQTTnet 5，`IHostedService`）
   按配置节 `Mqtt` 维护，**默认 Enabled=false**，断线自动重连；禁止业务侧自行 new 客户端。
 
 ### API 接口加解密
@@ -209,12 +228,13 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 ## 扩展模块范式
 
-一个模块 = 一个程序集 `modules/RuoYi.Modules.{Module}/`，纵向切片自包含全部层次：
+一个模块 = 一个程序集 `modules/MudAdmin.Modules.{Module}/`，纵向切片自包含全部层次：
 `Domain/`、`Dtos/`、`Application/`（Commands/Queries/Validators/Ports）、`Persistence/`（仓储 + 映射贡献者）、
-`ReadModels/`、`Notifications/`、`Jobs/`（可选）、`Controllers/`、`{Module}Module.cs`（`Assembly` + `AddRuoYi{Module}Module`）、csproj。
+`ReadModels/`、`Notifications/`、`Jobs/`（可选）、`Controllers/`、`{Module}Module.cs`（`Assembly` + `AddMudAdmin{Module}Module`）、csproj。
 
 宿主接线三处：csproj ProjectReference、模块清单 `moduleAssemblies`（映射/调度/ApplicationPart 共用）、
 调用模块装配扩展（Api 另有 `AddApplicationPart`）；裁剪 = 反向删除。约束：模块名不得与模块内实体类名同名；模块测试项目随模块走。
+模块的 ProjectReference 只允许 SharedKernel / Api.Contracts + 抽象程序集 `MudAdmin.Infrastructure.Abstractions`（见 `../docs/infrastructure-decomposition-plan.md`）；**不得引用适配器与 `MudAdmin.Infrastructure`**，也不得在模块内自行 new Redis/Excel/MQTT 客户端。
 
 ## 代码生成（/tool/gen）
 
@@ -228,38 +248,35 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 ./tools/gate.ps1                           # 一条命令：构建 + Arch/Contract/Unit/Demo/Workflow + 离线集成（CI 同款）
 ./tools/gate.ps1 -IncludeGenSmoke          # 额外验证代码生成产物可编译
 dotnet run --project tools/GenCompileSmoke # 单独跑生成物编译冒烟（--keep 保留产物）
-dotnet build RuoYi.Net.slnx
-dotnet test tests/RuoYi.ArchTests          # 架构门禁，改动收尾必须全绿
-dotnet test tests/RuoYi.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文 + 权限目录（允许新增、禁止变更）
-dotnet test tests/RuoYi.UnitTests
-dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
-dotnet test tests/RuoYi.Modules.Workflow.Tests
+dotnet build MudAdmin.slnx
+dotnet test tests/MudAdmin.ArchTests          # 架构门禁，改动收尾必须全绿
+dotnet test tests/MudAdmin.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文 + 权限目录（允许新增、禁止变更）
+dotnet test tests/MudAdmin.UnitTests
+dotnet test tests/MudAdmin.Modules.Demo.Tests # 模块测试随模块走
+dotnet test tests/MudAdmin.Modules.Workflow.Tests
 ./tools/contract-gate.ps1                 # 契约门禁 + 架构守护（-UpdateBaseline 重写基线，审查后提交）
-./tools/permission-diff.ps1 -Strict       # 197 权限点：Java @SaCheckPermission vs .NET 基线（demo 模块独立对账）
-./tools/hutool-inventory.ps1 -Check       # hutool 逐文件清单：与 Java 源端同步（-Update 重写并审查 diff）
-./tools/cutover-drill.ps1 -Modules /system -Target DotNet -DryRun   # 切流演练（docs/cutover-runbook.md）
 # 离线集成测试：直接跑 gate.ps1 的离线子集（S3/Redis 用例按环境变量自动跳过）
 
 # S3 实端点回归（M0 WP0.6）：MinIO/对象存储可达时用环境变量提供，密钥不得写入仓库
-$env:RUOYI_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:RUOYI_TEST_S3_BUCKET='hdexam'
-$env:RUOYI_TEST_S3_ACCESS_KEY='<ak>'; $env:RUOYI_TEST_S3_SECRET_KEY='<sk>'
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~OssS3EndpointTests"
+$env:MUDADMIN_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:MUDADMIN_TEST_S3_BUCKET='hdexam'
+$env:MUDADMIN_TEST_S3_ACCESS_KEY='<ak>'; $env:MUDADMIN_TEST_S3_SECRET_KEY='<sk>'
+dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~OssS3EndpointTests"
 
-# 负载基线（M2 WP2.9）：同一参数可分别指向 Java 与 .NET，比较 RPS/P95
-dotnet run --project tools/LoadSmoke -- --base http://127.0.0.1:5000 --path "/system/user/list?pageNum=1&pageSize=10" --concurrency 16 --seconds 15
-
-dotnet run --project src/RuoYi.Api          # http://localhost:5000
-dotnet run --project workers/RuoYi.JobWorker
+dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
+dotnet run --project workers/MudAdmin.JobWorker
 ```
 
 ## 文档索引（`../docs/`）
 
 按序阅读，冲突时取后者细则：`dotnet10-migration-plan.md`（迁移总纲）→ `layering-refactor-plan.md`（分层）→
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
+**`infrastructure-decomposition-plan.md`（基础设施拆分：模块可引用面 + 适配器边界，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
-切流/回滚：`cutover-runbook.md`；里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
+里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
+目录布局：`framework-directory-rename-plan.md`（`backend/framework` 命名依据与防回退守卫）；
+品牌重命名：`rename-to-mudadmin-plan.md`（RuoYi → MudAdmin 的改动面、运行期标识对照与验收口径）。
 
 ## 工程约定
 
@@ -269,9 +286,14 @@ AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
   - 持久化基准为 UTC：`UtcAop` 写前归一、读后标 `Kind=Utc`（含 DTO 投影）。
   - 日历日期（如请假起止日）必须给实体 **和读模型 DTO** 属性标注 `[CalendarDate]`，保持浮空、不参与时区换算。
   - 接口时间统一 ISO 8601：时刻带 `Z`/偏移，日历日期无偏移；Excel 单元格按 `Display:TimeZone` 展示。
-  - 查询区间统一半开 `[beginTime, endTime)`，用 `QueryDateRange` 解析，纯日期上界自动 +1 天。
+  - 查询区间统一半开 `[beginTime, endTime)`，用 `SharedKernel/Utils/QueryDateRange` 解析，纯日期上界自动 +1 天。
 
 - 注释、日志、用户可见错误文案用中文；file-scoped namespace、`sealed`、Command/Query 用 `sealed record`、主构造函数。
+- 日志：一律走 `[LoggerMessage]` 源生成，禁止直接调用 `logger.LogXxx(...)`（CA1848/LOGGEN 门禁）。范式：宿主类型声明 `partial`，
+  内部放 `private static partial class Log`，每条日志一个 `public static partial void`。硬约束：模板占位符名必须与形参名一致
+  （不区分大小写，否则 LOGGEN010）、`Exception` 参数固定紧跟 `ILogger` 且模板不写异常占位符、参数用精确类型（禁 `object?`，
+  否则 LOGGEN036）、EventId 不指定（保持 0）。顶层语句宿主（`Program.cs`）用独立 `internal static partial class StartupLog`。
+  合并外来分支后跑一次 `dotnet build`，CA1848 归零才算合并完成。
 - 标识符命名：常量（`const` / `static readonly`）与枚举成员一律 PascalCase（`MaxUserNameLength`、`TranslationType.DictLabel`、
   `WorkflowConstants.ExtButtonPermission`），禁止 Java 源端的 SCREAMING_SNAKE（`MAX_USER_NAME_LENGTH`）；`docs/` 下历史计划文档里
   出现的 SCREAMING 写法按此规则换算即可，不再回改。编译期 CA1707 只覆盖"含下划线"的名字，全大写的单词型标识符由

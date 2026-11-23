@@ -9,11 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="FreeSql.Provider.Sqlite" />
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\RuoYi.Infrastructure\RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

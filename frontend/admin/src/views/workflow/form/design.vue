@@ -26,8 +26,10 @@ import { Button, message, Modal, Space, Spin, Tag } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';
 
 import { loadFormRuntime } from '../components/form-runtime';
+import { installDesignerControls } from './components/designer-controls';
 import {
   emptyFormRule,
+  HIDDEN_DESIGNER_ITEMS,
   normalizeFormRule,
   parseFormRule,
   stringifyFormRule,
@@ -46,10 +48,13 @@ const currentApp = getCurrentInstance()?.appContext.app;
 /**
  * 设计器模板与画布都通过 resolveComponent('a-layout' / 'aInput' ...) 解析 antdv 组件，
  * 解析走宿主应用上下文；loadFormRuntime 会把 antdv-next 幂等注册到当前应用。
+ * 设计器模块加载后追加自定义控件（人员/部门/字典/金额）的面板项与画布预览组件。
  */
 const FcDesigner = defineAsyncComponent(async () => {
   await loadFormRuntime(currentApp);
-  return import('form-create-antd-designer-next');
+  const designer = await import('form-create-antd-designer-next');
+  installDesignerControls(designer.default);
+  return designer;
 });
 
 const route = useRoute();
@@ -70,6 +75,14 @@ const dirty = ref(false);
 const readonly = computed(
   () => forceReadonly || (form.value?.isPublish ?? 0) !== 0,
 );
+
+/**
+ * 面板裁剪按共享控件清单派生：闭合项隐藏（子表单『表格表单』等仍在闭合清单内）。
+ * 保存侧白名单与面板同源，避免"能拖但存不了"。
+ */
+const designerConfig = {
+  hiddenItem: HIDDEN_DESIGNER_ITEMS,
+};
 
 async function load() {
   loading.value = true;
@@ -265,6 +278,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         ref="designerRef"
         height="100%"
         :disabled="readonly"
+        :config="designerConfig"
         @change="dirty = true"
       />
     </div>

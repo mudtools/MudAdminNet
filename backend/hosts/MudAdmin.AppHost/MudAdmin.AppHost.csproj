@@ -1,0 +1,25 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MudAdmin.AppHost</RootNamespace>
+    <UserSecretsId>mudadmin-net-apphost</UserSecretsId>
+    <!-- 使用 dotnet CLI 运行（不依赖 Aspire CLI bundle），消除 ASPIRE010 提示 -->
+    <AspireUseCliBundle>false</AspireUseCliBundle>
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+  </PropertyGroup>
+
+  <!-- Aspire 开发态编排（docs §7.2）：一键拉起 MySQL/Redis/RabbitMQ + API + Worker -->
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.MySql" />
+    <PackageReference Include="Aspire.Hosting.Redis" />
+    <PackageReference Include="Aspire.Hosting.RabbitMQ" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MudAdmin.Api\MudAdmin.Api.csproj" />
+    <ProjectReference Include="..\..\workers\MudAdmin.JobWorker\MudAdmin.JobWorker.csproj" />
+  </ItemGroup>
+
+</Project>

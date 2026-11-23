@@ -1,0 +1,244 @@
+using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+
+namespace MudAdmin.Modules.Workflow.Tests;
+
+/// <summary>
+/// 跳转条件求值（对应源 warm-flow condition/*Strategy 的 DSL 与 ExpressionUtil.evalCondition）。
+/// DSL 形式：<c>&lt;type&gt;@@&lt;变量&gt;|&lt;值&gt;</c>。
+/// </summary>
+public class WorkflowConditionTests
+{
+    private static Dictionary<string, object?> Variables() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["leaveDays"] = 5,
+        ["leaveType"] = "事假",
+        ["approved"] = true,
+        ["amount"] = 120.5m,
+        ["remark"] = "家中有事"
+    };
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void 空条件应视为通过(string? condition)
+        => Assert.True(WorkflowCondition.Evaluate(condition, Variables()));
+
+    [Fact]
+    public void 等于_应按原文比较()
+    {
+        Assert.True(WorkflowCondition.Evaluate("eq@@leaveType|事假", Variables()));
+        Assert.False(WorkflowCondition.Evaluate("eq@@leaveType|年假", Variables()));
+    }
+
+    [Fact]
+    public void 不等于()
+    {
+        Assert.True(WorkflowCondition.Evaluate("ne@@leaveType|年假", Variables()));
+        Assert.False(WorkflowCondition.Evaluate("ne@@leaveType|事假", Variables()));
+    }
+
+    [Theory]
+    [InlineData("gt@@leaveDays|2", true)]
+    [InlineData("gt@@leaveDays|5", false)]
+    [InlineData("ge@@leaveDays|5", true)]
+    [InlineData("lt@@leaveDays|5", false)]
+    [InlineData("le@@leaveDays|5", true)]
+    [InlineData("gt@@amount|120", true)]
+    public void 数值比较(string condition, bool expected)
+        => Assert.Equal(expected, WorkflowCondition.Evaluate(condition, Variables()));
+
+    [Fact]
+    public void 数值比较_右值非数字应返回false()
+        => Assert.False(WorkflowCondition.Evaluate("gt@@leaveType|2", Variables()));
+
+    [Fact]
+    public void 包含与不包含()
+    {
+        Assert.True(WorkflowCondition.Evaluate("like@@remark|家中", Variables()));
+        Assert.True(WorkflowCondition.Evaluate("notLike@@remark|出差", Variables()));
+        Assert.False(WorkflowCondition.Evaluate("like@@remark|出差", Variables()));
+    }
+
+    [Fact]
+    public void 变量缺失应返回false()
+        => Assert.False(WorkflowCondition.Evaluate("gt@@missing|1", Variables()));
+
+    [Fact]
+    public void 未知类型应拒绝()
+    {
+        var ex = Assert.Throws<DomainException>(() => WorkflowCondition.Evaluate("between@@leaveDays|1", Variables()));
+        Assert.Contains("不支持的条件表达式类型", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("spel@@#leaveDays > 2", true)]
+    [InlineData("spel@@#leaveDays > 10", false)]
+    [InlineData("default@@#leaveDays >= 5 && #approved == true", true)]
+    [InlineData("snel@@#leaveType == '事假'", true)]
+    [InlineData("snel@@#leaveType == \"年假\"", false)]
+    [InlineData("spel@@!(#leaveDays > 10)", true)]
+    [InlineData("spel@@(#leaveDays > 2 && #approved) || #amount > 200", true)]
+    public void 表达式求值(string condition, bool expected)
+        => Assert.Equal(expected, WorkflowCondition.Evaluate(condition, Variables()));
+
+    [Fact]
+    public void 无类型前缀按表达式处理()
+        => Assert.True(WorkflowCondition.Evaluate("#leaveDays > 1", Variables()));
+
+    [Fact]
+    public void 表达式数值比较两侧非数字应拒绝()
+    {
+        var ex = Assert.Throws<DomainException>(() =>
+            WorkflowCondition.Evaluate("spel@@#leaveType > 1", Variables()));
+        Assert.Contains("必须为数字", ex.Message);
+    }
+
+    [Fact]
+    public void DSL格式错误应拒绝()
+    {
+        var ex = Assert.Throws<DomainException>(() => WorkflowCondition.Evaluate("eq@@leaveType", Variables()));
+        Assert.Contains("变量|值", ex.Message);
+    }
+
+    [Fact]
+    public void 逻辑或应短路_左侧为真时不求值右侧()
+    {
+        // 右侧的 Bean 未注册：短路生效时不应抛异常（与 SpEL 语义对齐）
+        Assert.True(WorkflowCondition.EvaluateExpression(
+            "#approved == true || #{@missing.eval()}", Variables(), new WorkflowSpelBeanResolver([])));
+    }
+
+    [Fact]
+    public void 逻辑与应短路_左侧为假时不求值右侧()
+    {
+        Assert.False(WorkflowCondition.EvaluateExpression(
+            "#approved == false && #{@missing.eval()}", Variables(), new WorkflowSpelBeanResolver([])));
+    }
+
+    [Fact]
+    public void 右侧真正需要求值时仍应报错()
+    {
+        var ex = Assert.Throws<DomainException>(() => WorkflowCondition.EvaluateExpression(
+            "#approved == false || #{@missing.eval()}", Variables(), new WorkflowSpelBeanResolver([])));
+        Assert.Contains("未注册", ex.Message);
+    }
+
+    [Fact]
+    public void 保存期校验_不支持的语法应拒绝()
+    {
+        var ex = Assert.Throws<DomainException>(() => WorkflowCondition.ValidateExpression("#a?.b > 1"));
+        Assert.Contains("无法识别", ex.Message);
+
+        var trailing = Assert.Throws<DomainException>(() => WorkflowCondition.ValidateExpression("#a > 1 2"));
+        Assert.Contains("多余内容", trailing.Message);
+    }
+
+    [Fact]
+    public void 保存期校验_合法语法与Bean调用应通过()
+    {
+        WorkflowCondition.Validate("le@@leaveDays|2");
+        WorkflowCondition.Validate("spel@@#{@rule.pass(#passNum, #todoNum)} && #allNum >= 3");
+        WorkflowCondition.ValidateExpression("(#a > 1 || #b == 'x') && !#c");
+    }
+}
+
+/// <summary>网关分支展开（对应源 NodeServiceImpl.getNextByCheckGateway）</summary>
+public class WorkflowGatewayTests
+{
+    private static List<FlowNode> Nodes() =>
+    [
+        new() { NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人" },
+        new() { NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "天数网关" },
+        new() { NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批" },
+        new() { NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批" },
+        new() { NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
+    ];
+
+    private static List<FlowSkip> Skips() =>
+    [
+        new() { NowNodeCode = "gw", NextNodeCode = "short", SkipType = WorkflowSkipType.Pass, SkipCondition = "le@@leaveDays|2" },
+        new() { NowNodeCode = "gw", NextNodeCode = "long", SkipType = WorkflowSkipType.Pass, SkipCondition = "gt@@leaveDays|2" },
+        new() { NowNodeCode = "short", NextNodeCode = "end", SkipType = WorkflowSkipType.Pass },
+        new() { NowNodeCode = "long", NextNodeCode = "end", SkipType = WorkflowSkipType.Pass }
+    ];
+
+    private static Dictionary<string, object?> Variables(int leaveDays)
+        => new(StringComparer.OrdinalIgnoreCase) { ["leaveDays"] = leaveDays };
+
+    [Fact]
+    public void 互斥网关_应命中条件分支()
+    {
+        var gateway = Nodes().First(node => node.NodeCode == "gw");
+
+        var result = WorkflowPath.ExpandGateway(Nodes(), Skips(), gateway, Variables(1));
+
+        Assert.Equal(["short"], result.Select(node => node.NodeCode));
+    }
+
+    [Fact]
+    public void 互斥网关_大天数走另一分支()
+    {
+        var gateway = Nodes().First(node => node.NodeCode == "gw");
+
+        var result = WorkflowPath.ExpandGateway(Nodes(), Skips(), gateway, Variables(5));
+
+        Assert.Equal(["long"], result.Select(node => node.NodeCode));
+    }
+
+    [Fact]
+    public void 互斥网关_无命中且无兜底分支应拒绝()
+    {
+        var gateway = Nodes().First(node => node.NodeCode == "gw");
+
+        var ex = Assert.Throws<DomainException>(() =>
+            WorkflowPath.ExpandGateway(Nodes(), Skips(), gateway, new Dictionary<string, object?>()));
+        Assert.Contains("未匹配到跳转条件", ex.Message);
+    }
+
+    [Fact]
+    public void 互斥网关_无命中时使用空条件兜底()
+    {
+        var skips = Skips();
+        skips.Add(new() { NowNodeCode = "gw", NextNodeCode = "long", SkipType = WorkflowSkipType.Pass });
+        var gateway = Nodes().First(node => node.NodeCode == "gw");
+
+        var result = WorkflowPath.ExpandGateway(Nodes(), skips, gateway, new Dictionary<string, object?>());
+
+        Assert.Equal(["long"], result.Select(node => node.NodeCode));
+    }
+
+    [Fact]
+    public void 非网关节点直接返回自身()
+    {
+        var apply = Nodes().First(node => node.NodeCode == "apply");
+
+        var result = WorkflowPath.ExpandGateway(Nodes(), Skips(), apply, Variables(1));
+
+        Assert.Equal(["apply"], result.Select(node => node.NodeCode));
+    }
+
+    [Fact]
+    public void 并行网关应展开全部分支()
+    {
+        var nodes = Nodes();
+        nodes[1] = new FlowNode { NodeType = WorkflowNodeType.Parallel, NodeCode = "gw", NodeName = "并行网关" };
+
+        var result = WorkflowPath.ExpandGateway(nodes, Skips(), nodes[1], Variables(1));
+
+        Assert.Equal(2, result.Count);
+    }
+
+    [Fact]
+    public void 包容网关应只展开命中分支()
+    {
+        var nodes = Nodes();
+        nodes[1] = new FlowNode { NodeType = WorkflowNodeType.Inclusive, NodeCode = "gw", NodeName = "包容网关" };
+
+        var result = WorkflowPath.ExpandGateway(nodes, Skips(), nodes[1], Variables(5));
+
+        Assert.Equal(["long"], result.Select(node => node.NodeCode));
+    }
+}

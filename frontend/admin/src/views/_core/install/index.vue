@@ -577,7 +577,7 @@ onBeforeUnmount(stopPolling);
     <div class="install-shell">
       <header class="install-header">
         <div class="brand-block">
-          <p class="install-brand">RuoYi.Net</p>
+          <p class="install-brand">MudAdmin</p>
           <h1 class="install-title">系统安装向导</h1>
           <p class="install-subtitle">
             首次部署请完成数据库、缓存与管理员配置，安装完成后即可登录使用。
@@ -834,7 +834,7 @@ onBeforeUnmount(stopPolling);
                   <Input
                     v-model:value="database.sqlitePath"
                     :disabled="fieldsLocked"
-                    placeholder="例如：D:/ruoyi-data/ruoyi.db"
+                    placeholder="例如：D:/mudadmin-data/mudadmin.db"
                     size="large"
                   />
                 </label>

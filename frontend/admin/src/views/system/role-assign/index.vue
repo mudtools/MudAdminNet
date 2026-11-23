@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import type { User } from '@/api/system/user/model';
+import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import {
+  computed,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+} from 'vue';
 
 import {
   roleAllocatedList,
@@ -10,12 +18,18 @@ import {
   roleAuthCancelAll,
 } from '@/api/system/role';
 import { useVbenDrawer } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { Popconfirm, Space, Spin } from 'antdv-next';
+import {
+  MoreOutlined,
+  UserAddOutlined,
+  UserDeleteOutlined,
+} from '@antdv-next/icons';
+import { Dropdown, Popconfirm, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { emitter } from '../role/mitt';
@@ -24,6 +38,8 @@ import roleAssignDrawer from './role-assign-drawer.vue';
 import RoleAssignSearchForm from './role-assign-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof RoleAssignSearchForm>>();
+
+const { hasAccessByCodes } = useAccess();
 
 const roleId = ref('');
 const title = ref('选择角色');
@@ -70,7 +86,6 @@ const gridOptions = withDefaultVxeGridOptions<User>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-role-assign-index',
@@ -132,6 +147,28 @@ function handleSearchReset() {
   reload();
 }
 
+/** 窄分栏下的次高频操作，统一收进“更多”下拉 */
+const moreMenuItems = computed<MenuProps['items']>(() => {
+  const items: MenuProps['items'] = [];
+  if (hasAccessByCodes(['system:role:remove'])) {
+    items.push({
+      danger: true,
+      disabled: checkedRows.value.length === 0,
+      icon: h(UserDeleteOutlined),
+      key: 'cancel',
+      label: '取消授权',
+    });
+  }
+  return items;
+});
+
+/** “更多”下拉菜单动作 */
+function handleMoreAction(key: string) {
+  if (key === 'cancel') {
+    handleMultipleAuthCancel();
+  }
+}
+
 function getCheckedRows() {
   const table = tableRef.value;
   if (!table) {
@@ -171,42 +208,44 @@ onBeforeUnmount(() => {
     size="large"
     :delay="300"
   >
-    <div class="flex h-full flex-col gap-2">
+    <div class="flex h-full flex-col gap-3">
       <RoleAssignSearchForm
         ref="searchFormRef"
+        compact
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
-      />
+      >
+        <template #toolbar>
+          <a-button
+            :icon="h(UserAddOutlined)"
+            :disabled="roleId === ''"
+            type="primary"
+            v-access:code="['system:role:add']"
+            @click="handleAdd"
+          >
+            授权用户
+          </a-button>
+          <Dropdown
+            v-if="moreMenuItems?.length"
+            :menu="{
+              items: moreMenuItems,
+              onClick: (info) => handleMoreAction(info.key),
+            }"
+            :trigger="['click']"
+          >
+            <a-button :icon="h(MoreOutlined)">更多</a-button>
+          </Dropdown>
+        </template>
+      </RoleAssignSearchForm>
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
         <VxeGrid
           ref="tableRef"
-          class="p-2 pt-0"
+          class="pt-0 pb-2"
           v-bind="gridOptions"
           v-on="gridEvents"
         >
           <template #toolbar-left>
             <div class="text-[16px] font-medium">[{{ title }}]授权用户</div>
-          </template>
-          <template #toolbar-right>
-            <Space>
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['system:role:remove']"
-                @click="handleMultipleAuthCancel"
-              >
-                取消授权
-              </a-button>
-              <a-button
-                type="primary"
-                :disabled="roleId === ''"
-                v-access:code="['system:role:add']"
-                @click="handleAdd"
-              >
-                授权用户
-              </a-button>
-            </Space>
           </template>
           <template #action="{ row }">
             <Popconfirm

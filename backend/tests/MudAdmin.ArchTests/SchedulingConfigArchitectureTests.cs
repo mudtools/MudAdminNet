@@ -1,0 +1,194 @@
+using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using System.Reflection;
+using System.Text.Json;
+
+using Quartz;
+
+using MudAdmin.Modules.Demo;
+using MudAdmin.Modules.Workflow;
+using MudAdmin.SharedKernel.Attributes;
+
+namespace MudAdmin.ArchTests;
+
+/// <summary>
+/// 调度注册配置门禁（docs/config-audit-remediation-plan.md T-03/T-04）：
+/// 1) 两宿主 <c>Scheduling:Jobs</c> 的每一项必须指到真实存在的 <c>[JobExecutor]</c>，Cron 必须合法（否则启动期才崩）；
+/// 2) Demo 演示执行器不得出现在宿主默认调度清单（生产每 60s 跑一次演示任务并写调度日志）。
+/// 合并为一处解析，避免两个测试类各读一遍同一份配置。
+/// </summary>
+public sealed class SchedulingConfigArchitectureTests
+{
+    /// <summary>金丝雀自证：执行器名集合与 Cron 判据必须命中/排除典型样本</summary>
+    [Fact]
+    public void 调度判据应命中典型样本()
+    {
+        var executors = AllKnownExecutors();
+        Assert.Contains("jobLogClean", executors);
+        Assert.Contains("workflowEventTimer", executors);
+
+        Assert.True(IsValidCron("0 30 3 * * ?"));
+        Assert.False(IsValidCron("每天三点半"));
+    }
+
+    [Fact]
+    public void 宿主默认调度项必须指向真实执行器且Cron合法()
+    {
+        var executors = AllKnownExecutors();
+        var offenders = new List<string>();
+
+        foreach (var (host, file) in HostConfigFiles())
+        {
+            foreach (var job in ReadJobs(file))
+            {
+                if (!executors.Contains(job.Type))
+                {
+                    offenders.Add($"{host} → Jobs[{job.Name}].Type={job.Type} 没有对应 [JobExecutor]");
+                }
+
+                if (!string.IsNullOrWhiteSpace(job.Cron) && !IsValidCron(job.Cron))
+                {
+                    offenders.Add($"{host} → Jobs[{job.Name}].Cron={job.Cron} 不是合法 Quartz 表达式");
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "宿主默认调度清单必须指向真实执行器且使用合法 Cron（否则启动期才暴露）：\n  " +
+            string.Join("\n  ", offenders));
+    }
+
+    [Fact]
+    public void Demo演示任务不得出现在宿主默认调度清单()
+    {
+        var demoExecutors = CollectExecutorNames(typeof(DemoModule).Assembly);
+        var offenders = new List<string>();
+
+        foreach (var (host, file) in HostConfigFiles())
+        {
+            foreach (var job in ReadJobs(file).Where(job => demoExecutors.Contains(job.Type)))
+            {
+                offenders.Add($"{host} → Jobs[{job.Name}].Type={job.Type}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "Demo 演示任务不得出现在宿主默认调度清单（生产会按默认频率长期运行并写调度日志）；" +
+            "演示能力经 durable job + POST /monitor/job/trigger 保留：\n  " + string.Join("\n  ", offenders));
+    }
+
+    [Fact]
+    public void 数据库方言驱动必须在FreeSql与Quartz之间统一()
+    {
+        // Quartz 4.x 的内置方言通过反射加载驱动类型（UseXxx → 固定程序集）：
+        //   UseMySqlConnector → MySqlConnector；UseSqlite → Microsoft.Data.Sqlite；
+        //   UseSqlServer → Microsoft.Data.SqlClient；UsePostgres → Npgsql；UseOracle → Oracle.ManagedDataAccess。
+        // FreeSql 侧必须引用同一驱动，否则会出现“安装后切 AdoJobStore 缺包启动失败”或两套驱动并存
+        // （连接串语义/连接池/TLS/原生库分裂）。
+        // 已知故障：FreeSql.Provider.MySql 带的是 MySql.Data，Quartz 需要 MySqlConnector。
+        // 必须替换而不是追加：两个 provider 同时注册同一 DataType 会冲突。
+        var root = FindRepositoryRoot();
+
+        Assert.Contains("Include=\"MySqlConnector\"", ReadCsproj(root, "MudAdmin.Platform"), StringComparison.Ordinal);
+        Assert.Contains("Include=\"Microsoft.Data.Sqlite\"", ReadCsproj(root, "MudAdmin.Platform"), StringComparison.Ordinal);
+
+        var persistenceCsproj = ReadCsproj(root, "MudAdmin.Persistence.FreeSql");
+        Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", persistenceCsproj, StringComparison.Ordinal);
+        Assert.Contains("Include=\"FreeSql.Provider.SqliteCore\"", persistenceCsproj, StringComparison.Ordinal);
+
+        var packages = File.ReadAllText(Path.Combine(root, "backend", "Directory.Packages.props"));
+        Assert.Contains("Include=\"FreeSql.Provider.MySqlConnector\"", packages, StringComparison.Ordinal);
+        Assert.Contains("Include=\"FreeSql.Provider.SqliteCore\"", packages, StringComparison.Ordinal);
+
+        // 全仓扫描：旧 provider 不得出现在任何工程的直接引用中（闭引号避免匹配到 *Connector/*Core）
+        var backendRoot = Path.Combine(root, "backend");
+        foreach (var csprojPath in Directory.EnumerateFiles(backendRoot, "*.csproj", SearchOption.AllDirectories)
+                     .Where(static path => !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                                           && !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+        {
+            var csproj = File.ReadAllText(csprojPath);
+            var relative = Path.GetRelativePath(root, csprojPath);
+            Assert.DoesNotContain("Include=\"FreeSql.Provider.MySql\"", csproj, StringComparison.Ordinal);
+            Assert.DoesNotContain("Include=\"FreeSql.Provider.Sqlite\"", csproj, StringComparison.Ordinal);
+            Assert.DoesNotContain("Include=\"System.Data.SQLite\"", csproj, StringComparison.Ordinal);
+        }
+    }
+
+    private static string ReadCsproj(string root, string project)
+        => File.ReadAllText(Path.Combine(root, "backend", "framework", project, $"{project}.csproj"));
+
+    /// <summary>Quartz 在构造时校验表达式；非法直接抛 FormatException</summary>
+    private static bool IsValidCron(string expression)
+    {
+        try
+        {
+            _ = new CronExpression(expression);
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    private static HashSet<string> CollectExecutorNames(params Assembly[] assemblies)
+        => assemblies.Distinct().SelectMany(assembly => assembly.GetTypes())
+            .Select(type => type.GetCustomAttribute<JobExecutorAttribute>())
+            .Where(attribute => attribute is not null)
+            .Select(attribute => attribute!.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static HashSet<string> AllKnownExecutors()
+        => CollectExecutorNames(
+            typeof(MudAdminJob).Assembly,
+            typeof(MudAdmin.Platform.Scheduling.QuartzSchemaInitializer).Assembly,
+            typeof(WorkflowModule).Assembly,
+            typeof(DemoModule).Assembly);
+
+    private static IEnumerable<(string Host, string File)> HostConfigFiles()
+    {
+        var root = FindRepositoryRoot();
+        yield return ("MudAdmin.Api", Path.Combine(root, "backend", "hosts", "MudAdmin.Api", "appsettings.json"));
+        yield return ("MudAdmin.JobWorker", Path.Combine(root, "backend", "workers", "MudAdmin.JobWorker", "appsettings.json"));
+    }
+
+    private static IReadOnlyList<(string Name, string Type, string? Cron)> ReadJobs(string path)
+    {
+        var options = new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
+        };
+
+        using var document = JsonDocument.Parse(File.ReadAllText(path), options);
+        if (!document.RootElement.TryGetProperty("Scheduling", out var scheduling)
+            || !scheduling.TryGetProperty("Jobs", out var jobs)
+            || jobs.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return jobs.EnumerateArray()
+            .Select(job => (
+                Name: job.TryGetProperty("Name", out var name) ? name.GetString() ?? string.Empty : string.Empty,
+                Type: job.TryGetProperty("Type", out var type) ? type.GetString() ?? string.Empty : string.Empty,
+                Cron: job.TryGetProperty("Cron", out var cron) ? cron.GetString() : null))
+            .Where(job => !string.IsNullOrWhiteSpace(job.Name))
+            .ToList();
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
+    }
+}

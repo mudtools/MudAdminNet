@@ -17,6 +17,7 @@ enum Api {
   root = '/system/user',
   userAuthRole = '/system/user/authRole',
   userExport = '/system/user/export',
+  userExportPdf = '/system/user/exportPdf',
   userImport = '/system/user/importData',
   userImportTemplate = '/system/user/importTemplate',
   userList = '/system/user/list',
@@ -40,6 +41,15 @@ export function userList(params?: PageQuery) {
  */
 export function userExport(data: Partial<User>) {
   return commonExport(Api.userExport, data);
+}
+
+/**
+ * 导出 PDF
+ * @param data data
+ * @returns blob
+ */
+export function userExportPdf(data: Partial<User>) {
+  return commonExport(Api.userExportPdf, data);
 }
 
 /**

@@ -1,0 +1,59 @@
+using System.Text.RegularExpressions;
+
+namespace MudAdmin.SharedKernel.Utils;
+
+/// <summary>
+/// 用户输入格式校验的统一定义（源 RegexConstants / RegexValidator）：
+/// 只收纳「跨层复用」或「对外输入契约」的模式；协议解析、安全清洗、动态拼接的正则留在各自组件内。
+/// 全部走 [GeneratedRegex]，编译期生成，避免运行时编译与裁剪告警。
+/// </summary>
+public static partial class ValidationPatterns
+{
+    /// <summary>中国大陆手机号（源 RegexConstants.MOBILE）</summary>
+    [GeneratedRegex(@"^1[3-9]\d{9}$", RegexOptions.CultureInvariant)]
+    public static partial Regex Mobile();
+
+    /// <summary>邮箱（源 RegexValidator.isEmail）</summary>
+    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant)]
+    public static partial Regex Email();
+
+    /// <summary>登录账号：字母开头，4–30 位字母/数字/下划线（安装向导管理员账号）</summary>
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]{3,29}$", RegexOptions.CultureInvariant)]
+    public static partial Regex UserName();
+
+    /// <summary>数据库/缓存主机：字母、数字、点、下划线、冒号、方括号、短横线</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9._:\[\]-]{1,255}$", RegexOptions.CultureInvariant)]
+    public static partial Regex Host();
+
+    /// <summary>MySQL 数据库名</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9_-]{1,64}$", RegexOptions.CultureInvariant)]
+    public static partial Regex MySqlDatabaseName();
+
+    /// <summary>SQL Server 数据库名</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9_$-]{1,64}$", RegexOptions.CultureInvariant)]
+    public static partial Regex SqlServerDatabaseName();
+
+    /// <summary>PostgreSQL 数据库名（小写字母/下划线开头）</summary>
+    [GeneratedRegex(@"^[a-z_][a-z0-9_]{0,62}$", RegexOptions.CultureInvariant)]
+    public static partial Regex PostgreSqlDatabaseName();
+
+    /// <summary>Oracle 服务名 / Schema（字母开头，最长 30 位）</summary>
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_$#]{0,29}$", RegexOptions.CultureInvariant)]
+    public static partial Regex OracleDatabaseName();
+
+    /// <summary>字典类型编码：小写字母开头，仅小写字母/数字/下划线</summary>
+    [GeneratedRegex(@"^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    public static partial Regex DictTypeCode();
+
+    /// <summary>AI 模型标识：小写字母/数字开头，仅小写字母/数字/下划线/短横线</summary>
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]*$", RegexOptions.CultureInvariant)]
+    public static partial Regex AiModelKey();
+
+    /// <summary>权限码：空串或 <c>域:资源:动作</c>，各段允许字母/数字/下划线，后两段允许 *</summary>
+    [GeneratedRegex(@"^$|^[a-zA-Z0-9_]+:[a-zA-Z0-9_*]+:[a-zA-Z0-9_*]+$", RegexOptions.CultureInvariant)]
+    public static partial Regex PermissionCode();
+
+    /// <summary>orderBy 白名单：匹配任何不允许出现在排序串中的字符（用于剔除注入）</summary>
+    [GeneratedRegex("[^a-zA-Z0-9_ ,]", RegexOptions.CultureInvariant)]
+    public static partial Regex OrderByUnsafeChars();
+}

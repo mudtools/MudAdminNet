@@ -2,7 +2,7 @@
 import type { Post } from '@/api/system/post/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   postDeptTreeSelect,
@@ -18,6 +18,11 @@ import {
 } from '@/components/vxe-table';
 import { useBlobExport } from '@/utils/file/export';
 import DeptTree from '@/views/system/user/dept-tree.vue';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -77,7 +82,6 @@ const gridOptions = withDefaultVxeGridOptions<Post>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-post-index',
@@ -184,7 +188,7 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full gap-[8px]">
+      <div class="flex h-full gap-3">
         <DeptTree
           :api="postDeptTreeSelect"
           v-model:select-dept-id="selectDeptId"
@@ -192,49 +196,53 @@ function syncCheckedRows() {
           @reload="() => reload()"
           @select="handleDeptSelect"
         />
-        <div class="flex flex-1 flex-col gap-4 overflow-hidden">
+        <div class="flex flex-1 flex-col gap-3 overflow-hidden">
           <PostSearchForm
             ref="searchFormRef"
             @submit="handleSearchSubmit"
             @reset="handleSearchReset"
-          />
+          >
+            <template #toolbar>
+              <Space>
+                <a-button
+                  :icon="h(PlusOutlined)"
+                  type="primary"
+                  v-access:code="['system:post:add']"
+                  @click="handleAdd"
+                >
+                  {{ $t('pages.common.add') }}
+                </a-button>
+                <a-button
+                  v-access:code="['system:post:export']"
+                  :icon="h(DownloadOutlined)"
+                  :loading="exportLoading"
+                  :disabled="exportLoading"
+                  @click="handleExport"
+                >
+                  {{ $t('pages.common.export') }}
+                </a-button>
+                <a-button
+                  :icon="h(DeleteOutlined)"
+                  :disabled="checkedRows.length === 0"
+                  danger
+                  type="primary"
+                  v-access:code="['system:post:remove']"
+                  @click="handleMultiDelete"
+                >
+                  {{ $t('pages.common.delete') }}
+                </a-button>
+              </Space>
+            </template>
+          </PostSearchForm>
           <div class="bg-card flex-1 overflow-hidden rounded-lg">
             <VxeGrid
               ref="tableRef"
-              class="p-2 pt-0"
+              class="pt-0 pb-2"
               v-bind="gridOptions"
               v-on="gridEvents"
             >
               <template #toolbar-left>
                 <div class="text-[16px] font-medium">岗位列表</div>
-              </template>
-              <template #toolbar-right>
-                <Space>
-                  <a-button
-                    v-access:code="['system:post:export']"
-                    :loading="exportLoading"
-                    :disabled="exportLoading"
-                    @click="handleExport"
-                  >
-                    {{ $t('pages.common.export') }}
-                  </a-button>
-                  <a-button
-                    :disabled="checkedRows.length === 0"
-                    danger
-                    type="primary"
-                    v-access:code="['system:post:remove']"
-                    @click="handleMultiDelete"
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </a-button>
-                  <a-button
-                    type="primary"
-                    v-access:code="['system:post:add']"
-                    @click="handleAdd"
-                  >
-                    {{ $t('pages.common.add') }}
-                  </a-button>
-                </Space>
               </template>
               <template #action="{ row }">
                 <Space>

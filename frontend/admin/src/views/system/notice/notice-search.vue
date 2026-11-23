@@ -18,8 +18,7 @@ const fields: SearchField[] = [
     type: 'select',
     dict: DictEnum.SYS_NOTICE_TYPE,
   },
-  { label: '公告标题', name: 'noticeTitle' },
-  { label: '发布人', name: 'createByName' },
+  // 公告标题已由关键词覆盖；发布人筛选后端未实现，暂不提供
 ];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
@@ -41,5 +40,9 @@ defineExpose({ getValues, resetFields });
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
-  />
+  >
+    <template #toolbar>
+      <slot name="toolbar"></slot>
+    </template>
+  </SearchForm>
 </template>

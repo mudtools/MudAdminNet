@@ -2,7 +2,7 @@
 import type { SysConfig } from '@/api/system/config/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   configExport,
@@ -18,6 +18,12 @@ import {
 } from '@/components/vxe-table';
 import { YesNo } from '@/constants';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+  SyncOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -61,7 +67,6 @@ const gridOptions = withDefaultVxeGridOptions<SysConfig>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'system-config-index',
@@ -167,57 +172,61 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <ConfigSearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
           @reset="handleSearchReset"
-        />
+        >
+          <template #toolbar>
+            <Space>
+              <a-button
+                v-access:code="['system:config:add']"
+                :icon="h(PlusOutlined)"
+                type="primary"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
+                v-access:code="['system:config:export']"
+                :icon="h(DownloadOutlined)"
+                :loading="exportLoading"
+                :disabled="exportLoading"
+                @click="handleExport"
+              >
+                {{ $t('pages.common.export') }}
+              </a-button>
+              <Popconfirm
+                title="确认刷新参数缓存？"
+                @confirm="handleRefreshCache"
+              >
+                <a-button :icon="h(SyncOutlined)"> 刷新缓存 </a-button>
+              </Popconfirm>
+              <a-button
+                v-access:code="['system:config:remove']"
+                :icon="h(DeleteOutlined)"
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
+              </a-button>
+            </Space>
+          </template>
+        </ConfigSearchForm>
 
         <!-- 这里占满剩余高度 overflow-hidden保证搜索/展开导致高度变化 这里能正常 -->
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">参数列表</div>
-            </template>
-            <template #toolbar-right>
-              <Space>
-                <a-button
-                  v-access:code="['system:config:export']"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
-                <Popconfirm
-                  title="确认刷新参数缓存？"
-                  @confirm="handleRefreshCache"
-                >
-                  <a-button> 刷新缓存 </a-button>
-                </Popconfirm>
-                <a-button
-                  v-access:code="['system:config:remove']"
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  v-access:code="['system:config:add']"
-                  type="primary"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
-                </a-button>
-              </Space>
             </template>
 
             <template #action="{ row }">

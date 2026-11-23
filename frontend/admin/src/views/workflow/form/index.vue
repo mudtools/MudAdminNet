@@ -1,17 +1,23 @@
 <!-- 表单库：内置表单的草稿/发布/失效/复制/删除与设计入口 -->
 <script setup lang="ts">
-import type { FlowFormBo, FlowFormVo } from '@/api/workflow/form/model';
+import type {
+  FlowFormBo,
+  FlowFormCategoryTreeVo,
+  FlowFormVo,
+} from '@/api/workflow/form/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { reactive, ref, useTemplateRef } from 'vue';
+import { h, reactive, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
   flowFormAdd,
+  flowFormCategoryTree,
   flowFormCopy,
   flowFormInvalid,
   flowFormList,
   flowFormPublish,
+  flowFormReferences,
   flowFormRemove,
   flowFormUpdate,
 } from '@/api/workflow/form';
@@ -22,6 +28,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { PlusOutlined } from '@antdv-next/icons';
 import {
   Form,
   FormItem,
@@ -33,9 +40,11 @@ import {
   Select,
   Space,
   Spin,
+  TreeSelect,
 } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import CategoryTree from './category-tree.vue';
 import { columns, formTypeOptions } from './data';
 import FormSearch from './form-search.vue';
 
@@ -44,6 +53,10 @@ const { hasAccessByCodes } = useAccess();
 
 const searchFormRef = ref<InstanceType<typeof FormSearch>>();
 const tableLoading = ref(false);
+/** 左侧分类树当前筛选（undefined 为全部，后端含后代分类） */
+const selectedCategoryId = ref<number>();
+/** 分类选择器数据（新建/编辑弹窗与左侧树共用同一来源，弹窗打开时刷新） */
+const categoryOptions = ref<FlowFormCategoryTreeVo[]>([]);
 
 const gridOptions = withDefaultVxeGridOptions<FlowFormVo>({
   columns,
@@ -61,6 +74,7 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormVo>({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
+            categoryId: selectedCategoryId.value,
           });
         } finally {
           tableLoading.value = false;
@@ -74,7 +88,6 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormVo>({
   toolbarConfig: {
     slots: {
       buttons: 'toolbar-left',
-      tools: 'toolbar-right',
     },
   },
   id: 'workflow-form-index',
@@ -91,6 +104,11 @@ function handleSearchReset() {
   reload();
 }
 
+function handleCategorySelect(categoryId?: number) {
+  selectedCategoryId.value = categoryId;
+  reload();
+}
+
 /* ---------------- 新增 / 编辑 ---------------- */
 const modalOpen = ref(false);
 const saving = ref(false);
@@ -101,9 +119,14 @@ const formModel = reactive<FlowFormBo>({
   formType: 0,
   formPath: '',
   ext: '',
+  categoryId: null,
 });
 
-function openCreate() {
+async function loadCategoryOptions() {
+  categoryOptions.value = await flowFormCategoryTree();
+}
+
+async function openCreate() {
   editingId.value = null;
   Object.assign(formModel, {
     formCode: '',
@@ -111,11 +134,13 @@ function openCreate() {
     formType: 0,
     formPath: '',
     ext: '',
+    categoryId: selectedCategoryId.value ?? null,
   });
   modalOpen.value = true;
+  await loadCategoryOptions();
 }
 
-function openEdit(row: FlowFormVo) {
+async function openEdit(row: FlowFormVo) {
   editingId.value = row.id;
   Object.assign(formModel, {
     formCode: row.formCode,
@@ -123,8 +148,10 @@ function openEdit(row: FlowFormVo) {
     formType: row.formType,
     formPath: row.formPath ?? '',
     ext: row.ext ?? '',
+    categoryId: row.categoryId ?? null,
   });
   modalOpen.value = true;
+  await loadCategoryOptions();
 }
 
 async function submit() {
@@ -144,6 +171,10 @@ async function submit() {
 }
 
 /* ---------------- 行内动作 ---------------- */
+function openDetail(row: FlowFormVo) {
+  router.push({ path: '/workflow/formDetail/index', query: { id: row.id } });
+}
+
 function openDesign(row: FlowFormVo, readonly = false) {
   router.push({
     path: '/workflow/formDesign/index',
@@ -157,10 +188,45 @@ async function handlePublish(row: FlowFormVo) {
   await query();
 }
 
+function describeReferences(
+  references: Awaited<ReturnType<typeof flowFormReferences>>,
+) {
+  const definitions = references.definitions
+    .map((item) => {
+      const nodes = item.nodeCodes?.length
+        ? `，节点 ${item.nodeCodes.join('/')}`
+        : '';
+      return `${item.flowName ?? item.flowCode ?? item.definitionId}（${item.version ?? '-'}${nodes}）`;
+    })
+    .join('；');
+  return [
+    definitions || '无流程定义引用',
+    `引用实例：${references.instanceCount} 条`,
+  ].join('\n');
+}
+
 async function handleInvalid(row: FlowFormVo) {
-  await flowFormInvalid(row.id);
-  message.success('已失效');
-  await query();
+  // 与后端 Has* 同口径：先拉清单，再决定是否允许失效
+  const references = await flowFormReferences(row.id);
+  if (references.hasPublishedReference || references.hasInstanceReference) {
+    Modal.warning({
+      title: '表单被引用，不能失效',
+      content: `引用清单：${describeReferences(references)}。请先解除流程绑定或复制新版本。`,
+      width: 560,
+    });
+    return;
+  }
+  Modal.confirm({
+    title: '确认失效该表单？',
+    content: `失效后不可再用于新流程发起，历史实例仍可查看。引用清单：${describeReferences(references)}`,
+    width: 560,
+    okButtonProps: { danger: true },
+    onOk: async () => {
+      await flowFormInvalid(row.id);
+      message.success('已失效');
+      await query();
+    },
+  });
 }
 
 async function handleCopy(row: FlowFormVo) {
@@ -184,88 +250,105 @@ async function handleDelete(row: FlowFormVo) {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
-        <FormSearch
-          ref="searchFormRef"
-          @submit="handleSearchSubmit"
-          @reset="handleSearchReset"
+      <div class="flex h-full gap-4">
+        <CategoryTree
+          class="hidden lg:flex"
+          @changed="query()"
+          @select="handleCategorySelect"
         />
-        <div class="bg-card flex-1 overflow-hidden rounded-lg">
-          <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
-            <template #toolbar-left>
-              <div class="text-[16px] font-medium">表单列表</div>
-            </template>
-            <template #toolbar-right>
+        <div class="flex min-w-0 flex-1 flex-col gap-3">
+          <FormSearch
+            ref="searchFormRef"
+            @submit="handleSearchSubmit"
+            @reset="handleSearchReset"
+          >
+            <template #toolbar>
               <Space>
                 <a-button
-                  type="primary"
                   v-access:code="['workflow:form:add']"
+                  :icon="h(PlusOutlined)"
+                  type="primary"
                   @click="openCreate"
                 >
                   新建表单
                 </a-button>
               </Space>
             </template>
-            <template #action="{ row }">
-              <Space>
-                <a-button
-                  size="small"
-                  type="link"
-                  @click="openDesign(row, row.isPublish !== 0)"
-                >
-                  {{ row.isPublish === 0 ? '设计' : '查看' }}
-                </a-button>
-                <template v-if="row.isPublish === 0">
+          </FormSearch>
+          <div class="bg-card flex-1 overflow-hidden rounded-lg">
+            <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
+              <template #toolbar-left>
+                <div class="text-[16px] font-medium">表单列表</div>
+              </template>
+              <template #action="{ row }">
+                <Space>
                   <a-button
-                    v-if="hasAccessByCodes(['workflow:form:edit'])"
+                    v-if="hasAccessByCodes(['workflow:form:query'])"
                     size="small"
                     type="link"
-                    @click="openEdit(row)"
+                    @click="openDetail(row)"
                   >
-                    编辑
+                    详情
                   </a-button>
-                  <Popconfirm
-                    v-if="hasAccessByCodes(['workflow:form:publish'])"
-                    placement="left"
-                    title="确认发布该表单？"
-                    @confirm="handlePublish(row)"
+                  <a-button
+                    size="small"
+                    type="link"
+                    @click="openDesign(row, row.isPublish !== 0)"
                   >
-                    <a-button size="small" type="link">发布</a-button>
-                  </Popconfirm>
-                  <Popconfirm
-                    v-if="hasAccessByCodes(['workflow:form:remove'])"
-                    placement="left"
-                    title="确认删除该草稿？"
-                    @confirm="handleDelete(row)"
+                    {{ row.isPublish === 0 ? '设计' : '查看' }}
+                  </a-button>
+                  <template v-if="row.isPublish === 0">
+                    <a-button
+                      v-if="hasAccessByCodes(['workflow:form:edit'])"
+                      size="small"
+                      type="link"
+                      @click="openEdit(row)"
+                    >
+                      编辑
+                    </a-button>
+                    <Popconfirm
+                      v-if="hasAccessByCodes(['workflow:form:publish'])"
+                      placement="left"
+                      title="确认发布该表单？"
+                      @confirm="handlePublish(row)"
+                    >
+                      <a-button size="small" type="link">发布</a-button>
+                    </Popconfirm>
+                    <Popconfirm
+                      v-if="hasAccessByCodes(['workflow:form:remove'])"
+                      placement="left"
+                      title="确认删除该草稿？"
+                      @confirm="handleDelete(row)"
+                    >
+                      <a-button danger size="small" type="link">删除</a-button>
+                    </Popconfirm>
+                  </template>
+                  <a-button
+                    v-else-if="
+                      row.isPublish === 1 &&
+                      hasAccessByCodes(['workflow:form:publish'])
+                    "
+                    size="small"
+                    type="link"
+                    @click="handleInvalid(row)"
                   >
-                    <a-button danger size="small" type="link">删除</a-button>
-                  </Popconfirm>
-                </template>
-                <Popconfirm
-                  v-else-if="
-                    row.isPublish === 1 &&
-                    hasAccessByCodes(['workflow:form:publish'])
-                  "
-                  placement="left"
-                  title="被流程引用的表单不能失效，确认操作？"
-                  @confirm="handleInvalid(row)"
-                >
-                  <a-button size="small" type="link">失效</a-button>
-                </Popconfirm>
-                <a-button
-                  v-if="hasAccessByCodes(['workflow:form:copy'])"
-                  size="small"
-                  type="link"
-                  @click="handleCopy(row)"
-                >
-                  复制
-                </a-button>
-              </Space>
-            </template>
-            <template #loading>
-              <Spin :spinning="true" size="large" />
-            </template>
-          </VxeGrid>
+                    失效
+                  </a-button>
+                  <a-button
+                    v-if="hasAccessByCodes(['workflow:form:copy'])"
+                    size="small"
+                    type="link"
+                    @click="handleCopy(row)"
+                  >
+                    复制
+                  </a-button>
+                </Space>
+              </template>
+              <template #loading>
+                <Spin :spinning="true" size="large" />
+              </template>
+            </VxeGrid>
+          </div>
         </div>
       </div>
     </Spin>
@@ -301,6 +384,19 @@ async function handleDelete(row: FlowFormVo) {
           <Input
             v-model:value="formModel.formPath"
             placeholder="/workflow/xxx"
+          />
+        </FormItem>
+        <FormItem label="表单分类">
+          <TreeSelect
+            v-model:value="formModel.categoryId"
+            :field-names="{ label: 'label', value: 'id' }"
+            :tree-data="categoryOptions"
+            allow-clear
+            class="w-full"
+            placeholder="不选表示未分类"
+            show-search
+            tree-default-expand-all
+            tree-node-filter-prop="label"
           />
         </FormItem>
         <FormItem label="扩展">

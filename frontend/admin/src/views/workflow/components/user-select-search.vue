@@ -10,9 +10,8 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [
-  { label: '用户账号', name: 'userName', placeholder: '请输入账号' },
-];
+// 账号/昵称/邮箱/手机号已由关键词覆盖
+const fields: SearchField[] = [];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 

@@ -1,5 +1,7 @@
 # 数据库事务机制（UnitOfWorkManager · 管道环境化事务）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"模块引用 RuoYi.Infrastructure / 类型位于 Infrastructure 目录"等表述为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准。
+
 - 版本：v1.1 最终态（2026-11-18 执行完成，四套门禁全绿）
 - 适用范围：`backend/` 全部工程（含模块范式与代码生成模板）
 - 关联文档：`layering-refactor-plan.md` §8、`ddd-refactor-plan.md` §4.4（派发规则不变）、`module-refactor-plan.md` §5/§6（模块范式）、`aggregate-event-registry-plan.md`（聚合事件登记通道，仓储零 `IUnitOfWork` 注入）

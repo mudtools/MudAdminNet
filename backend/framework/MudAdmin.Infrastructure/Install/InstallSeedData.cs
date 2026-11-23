@@ -1,0 +1,361 @@
+using MudAdmin.Infrastructure.Abstractions.Install;
+
+namespace MudAdmin.Infrastructure.Install;
+
+/// <summary>部门种子。</summary>
+public sealed record DeptSeed(long Id, long ParentId, string Ancestors, string Name, int Order);
+
+/// <summary>岗位种子。</summary>
+public sealed record PostSeed(long Id, long DeptId, string PostCode, string PostName, int Sort, string? Remark = null);
+
+/// <summary>角色种子（不含内置超级管理员）。</summary>
+public sealed record RoleSeed(long Id, string Name, string Key, int Sort, string DataScope, string? Remark = null);
+
+/// <summary>演示用户种子。</summary>
+public sealed record DemoUserSeed(long Id, long DeptId, string UserName, string NickName, long RoleId, string Password);
+
+/// <summary>
+/// 安装向导核心种子定义（单一数据源）。
+/// 主键、层级与权限字符均对照源端 Java 项目 script/sql/ry_vue.sql、ry_workflow.sql；
+/// 模块专属数据由各模块的 <see cref="IInstallSeedContributor"/> 声明，核心不再感知模块业务。
+/// </summary>
+internal static class InstallSeedData
+{
+    /// <summary>数据版本（写入报告与 sys_config）。</summary>
+    public const string SeedVersion = InstallSeedMetadata.SeedVersion;
+
+    /// <summary>安装完成标记参数键（用于识别数据库已完成安装）。</summary>
+    public const string InstallTimeKey = "sys.install.time";
+
+    /// <summary>安装版本参数键。</summary>
+    public const string InstallVersionKey = "sys.install.version";
+
+    /// <summary>演示账号统一初始密码（对照源端 ry_vue.sql 的 test/test1）。</summary>
+    public const string DemoUserPassword = "666666";
+
+    // —— 部门（对照源端 sys_dept） ——
+
+    public const long RootDeptId = 1761000000000000100L;
+    public const long AdminDeptId = 1761000000000000103L;
+    public const long DeptScopeUserDeptId = 1761000000000000108L;
+    public const long SelfScopeUserDeptId = 1761000000000000102L;
+
+    public static IReadOnlyList<DeptSeed> Depts =>
+    [
+        new(RootDeptId, 0, "0", "XXX科技", 0),
+        new(1761000000000000101L, RootDeptId, "0,1761000000000000100", "深圳总公司", 1),
+        new(1761000000000000102L, RootDeptId, "0,1761000000000000100", "长沙分公司", 2),
+        new(AdminDeptId, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "研发部门", 1),
+        new(1761000000000000104L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "市场部门", 2),
+        new(1761000000000000105L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "测试部门", 3),
+        new(1761000000000000106L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "财务部门", 4),
+        new(1761000000000000107L, 1761000000000000101L, "0,1761000000000000100,1761000000000000101", "运维部门", 5),
+        new(DeptScopeUserDeptId, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "市场部门", 1),
+        new(1761000000000000109L, 1761000000000000102L, "0,1761000000000000100,1761000000000000102", "财务部门", 2)
+    ];
+
+    // —— 岗位（对照源端 sys_post） ——
+
+    public const long DefaultPostId = 1761200000000000001L;
+
+    /// <summary>岗位（管理员默认关联董事长岗位，与源端一致）。</summary>
+    public static IReadOnlyList<PostSeed> Posts =>
+    [
+        new(DefaultPostId, AdminDeptId, "ceo", "董事长", 1),
+        new(1761200000000000002L, RootDeptId, "se", "项目经理", 2),
+        new(1761200000000000003L, RootDeptId, "hr", "人力资源", 3),
+        new(1761200000000000004L, RootDeptId, "user", "普通员工", 4)
+    ];
+
+    // —— 角色（对照源端 sys_role；超级管理员由安装步骤单独创建） ——
+
+    public const long DeptScopeRoleId = 1761300000000000003L;
+    public const long SelfScopeRoleId = 1761300000000000004L;
+
+    public static IReadOnlyList<RoleSeed> ExtraRoles =>
+    [
+        new(DeptScopeRoleId, "本部门及以下", "test1", 3, "4", "演示角色：本部门及以下数据权限"),
+        new(SelfScopeRoleId, "仅本人", "test2", 4, "5", "演示角色：仅本人数据权限")
+    ];
+
+    // —— 演示用户（对照源端 sys_user：test/test1） ——
+
+    public static IReadOnlyList<DemoUserSeed> DemoUsers =>
+    [
+        new(1761100000000000003L, DeptScopeUserDeptId, "test", "本部门及以下 密码666666", DeptScopeRoleId, DemoUserPassword),
+        new(1761100000000000004L, SelfScopeUserDeptId, "test1", "仅本人 密码666666", SelfScopeRoleId, DemoUserPassword)
+    ];
+
+    // —— 菜单主键（对照源端 sys_menu，固定值保证重复安装幂等） ——
+
+    public const long SystemDirId = 1761400000000000001L;
+    public const long MonitorDirId = 1761400000000000002L;
+    public const long ToolDirId = 1761400000000000003L;
+
+    private const long LogDir = 1761400000000000108L;
+    private const long OperLogMenu = 1761400000000000500L;
+    private const long LoginLogMenu = 1761400000000000501L;
+    private const long OnlineMenu = 1761400000000000109L;
+    private const long CacheMenu = 1761400000000000113L;
+    private const long OssMenu = 1761400000000000118L;
+    private const long ClientMenu = 1761400000000000123L;
+    private const long OssConfigMenu = 1761400000000000133L;
+
+    /// <summary>AI 模型配置（隐藏入口，与「文件配置管理」同款；docs/ai-config-remediation-plan.md §11.2）</summary>
+    private const long AiModelMenu = 1761400000000000134L;
+    private const long GenMenu = 1761400000000000115L;
+    private const long GenEditMenu = 1761400000000000116L;
+    private const long NoticeMenu = 1761400000000000107L;
+    private const long SchedulerMenu = 1761400000000018000L;
+    private const long ModuleSeedMenu = 1761400000000019010L;
+
+    /// <summary>AI 助手（一级菜单；权限码 ai:chat:use，页面在 Ai:Enabled=false 时展示引导态）</summary>
+    private const long AssistantMenu = 1761400000000000004L;
+
+    /// <summary>全部菜单（目录 / 菜单 / 按钮）。</summary>
+    public static IReadOnlyList<MenuSeed> Menus
+    {
+        get
+        {
+            var list = new List<MenuSeed>
+            {
+                // 一级菜单
+                new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "eos-icons:system-group"),
+                new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "solar:monitor-camera-outline"),
+                new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined"),
+                new(AssistantMenu, 0, "AI 助手", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot"),
+
+                // 系统管理
+                new(1761400000000000100L, SystemDirId, "用户管理", 1, "C", "user", "system/user/index", "system:user:list", "ant-design:user-outlined"),
+                new(1761400000000000101L, SystemDirId, "角色管理", 2, "C", "role", "system/role/index", "system:role:list", "eos-icons:role-binding-outlined"),
+                new(1761400000000000102L, SystemDirId, "菜单管理", 3, "C", "menu", "system/menu/index", "system:menu:list", "ic:sharp-menu"),
+                new(1761400000000000103L, SystemDirId, "部门管理", 4, "C", "dept", "system/dept/index", "system:dept:list", "mingcute:department-line"),
+                new(1761400000000000104L, SystemDirId, "岗位管理", 5, "C", "post", "system/post/index", "system:post:list", "icon-park-outline:appointment"),
+                new(1761400000000000105L, SystemDirId, "字典管理", 6, "C", "dict", "system/dict/index", "system:dict:list", "fluent-mdl2:dictionary"),
+                new(1761400000000000106L, SystemDirId, "参数设置", 7, "C", "config", "system/config/index", "system:config:list", "ant-design:setting-outlined"),
+                new(NoticeMenu, SystemDirId, "通知公告", 8, "C", "notice", "system/notice/index", "system:notice:list", "fe:notice-push"),
+                new(LogDir, SystemDirId, "日志管理", 9, "M", "log", null, null, "material-symbols:logo-dev-outline"),
+                new(OssMenu, SystemDirId, "文件管理", 10, "C", "oss", "system/oss/index", "system:oss:list", "solar:folder-with-files-outline"),
+                new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline"),
+                new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true),
+                new(AiModelMenu, SystemDirId, "AI 模型配置", 13, "C", "ai-model", "system/ai-model/index", "ai:model:list", "lucide:bot-message-square", Hidden: true),
+                new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
+                new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
+
+                // 系统监控
+                new(OnlineMenu, MonitorDirId, "在线用户", 1, "C", "online", "monitor/online/index", "monitor:online:list", "material-symbols:generating-tokens-outline"),
+                new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "devicon:redis-wordmark"),
+                // 服务监控为 .NET 原生页，不用 Java 时代的 Spring Boot Admin 标识
+                new(1761400000000000117L, MonitorDirId, "服务监控", 4, "C", "server", "monitor/server/index", "monitor:admin:list", "icon-park-outline:monitor"),
+                // 调度中心（/monitor/job/*）：四 Tab（概览/任务/执行历史/实例），执行历史并入同一页面
+                new(SchedulerMenu, MonitorDirId, "调度中心", 6, "C", "scheduler", "monitor/scheduler/index", "monitor:job:list", "lucide:clock"),
+
+                // 日志管理
+                new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "arcticons:one-hand-operation"),
+                new(LoginLogMenu, LogDir, "登录日志", 2, "C", "logininfo", "monitor/logininfo/index", "monitor:logininfo:list", "streamline:interface-login-dial-pad-finger-password-dial-pad-dot-finger"),
+
+                // 系统工具
+                new(GenMenu, ToolDirId, "代码生成", 2, "C", "gen", "tool/gen/index", "tool:gen:list", "tabler:code"),
+                new(GenEditMenu, ToolDirId, "修改生成配置", 2, "C", "gen-edit/index/:tableId", "tool/gen/editTable", "tool:gen:edit", "tabler:code", Hidden: true),
+                new(ModuleSeedMenu, ToolDirId, "模块数据", 3, "C", "module-seed", "system/module-seed/index", "system:moduleSeed:list", "lucide:database")
+            };
+
+            list.AddRange(BuildButtons());
+            return list;
+        }
+    }
+
+
+    private static IEnumerable<MenuSeed> BuildButtons()
+    {
+        static MenuSeed Btn(long id, long parentId, string name, string perms, int order) =>
+            new(id, parentId, name, order, "F", string.Empty, null, perms, "#");
+
+        return
+        [
+            // 用户管理
+            Btn(1761400000000001001L, 1761400000000000100L, "用户查询", "system:user:query", 1),
+            Btn(1761400000000001002L, 1761400000000000100L, "用户新增", "system:user:add", 2),
+            Btn(1761400000000001003L, 1761400000000000100L, "用户修改", "system:user:edit", 3),
+            Btn(1761400000000001004L, 1761400000000000100L, "用户删除", "system:user:remove", 4),
+            Btn(1761400000000001005L, 1761400000000000100L, "用户导出", "system:user:export", 5),
+            Btn(1761400000000001006L, 1761400000000000100L, "用户导入", "system:user:import", 6),
+            Btn(1761400000000001007L, 1761400000000000100L, "重置密码", "system:user:resetPwd", 7),
+            // 角色管理
+            Btn(1761400000000001008L, 1761400000000000101L, "角色查询", "system:role:query", 1),
+            Btn(1761400000000001009L, 1761400000000000101L, "角色新增", "system:role:add", 2),
+            Btn(1761400000000001010L, 1761400000000000101L, "角色修改", "system:role:edit", 3),
+            Btn(1761400000000001011L, 1761400000000000101L, "角色删除", "system:role:remove", 4),
+            Btn(1761400000000001012L, 1761400000000000101L, "角色导出", "system:role:export", 5),
+            // 菜单管理
+            Btn(1761400000000001013L, 1761400000000000102L, "菜单查询", "system:menu:query", 1),
+            Btn(1761400000000001014L, 1761400000000000102L, "菜单新增", "system:menu:add", 2),
+            Btn(1761400000000001015L, 1761400000000000102L, "菜单修改", "system:menu:edit", 3),
+            Btn(1761400000000001016L, 1761400000000000102L, "菜单删除", "system:menu:remove", 4),
+            // 部门管理
+            Btn(1761400000000001017L, 1761400000000000103L, "部门查询", "system:dept:query", 1),
+            Btn(1761400000000001018L, 1761400000000000103L, "部门新增", "system:dept:add", 2),
+            Btn(1761400000000001019L, 1761400000000000103L, "部门修改", "system:dept:edit", 3),
+            Btn(1761400000000001020L, 1761400000000000103L, "部门删除", "system:dept:remove", 4),
+            // 岗位管理
+            Btn(1761400000000001021L, 1761400000000000104L, "岗位查询", "system:post:query", 1),
+            Btn(1761400000000001022L, 1761400000000000104L, "岗位新增", "system:post:add", 2),
+            Btn(1761400000000001023L, 1761400000000000104L, "岗位修改", "system:post:edit", 3),
+            Btn(1761400000000001024L, 1761400000000000104L, "岗位删除", "system:post:remove", 4),
+            Btn(1761400000000001025L, 1761400000000000104L, "岗位导出", "system:post:export", 5),
+            // 字典管理
+            Btn(1761400000000001026L, 1761400000000000105L, "字典查询", "system:dict:query", 1),
+            Btn(1761400000000001027L, 1761400000000000105L, "字典新增", "system:dict:add", 2),
+            Btn(1761400000000001028L, 1761400000000000105L, "字典修改", "system:dict:edit", 3),
+            Btn(1761400000000001029L, 1761400000000000105L, "字典删除", "system:dict:remove", 4),
+            Btn(1761400000000001030L, 1761400000000000105L, "字典导出", "system:dict:export", 5),
+            // 参数设置
+            Btn(1761400000000001031L, 1761400000000000106L, "参数查询", "system:config:query", 1),
+            Btn(1761400000000001032L, 1761400000000000106L, "参数新增", "system:config:add", 2),
+            Btn(1761400000000001033L, 1761400000000000106L, "参数修改", "system:config:edit", 3),
+            Btn(1761400000000001034L, 1761400000000000106L, "参数删除", "system:config:remove", 4),
+            Btn(1761400000000001035L, 1761400000000000106L, "参数导出", "system:config:export", 5),
+            // 通知公告
+            Btn(1761400000000001036L, NoticeMenu, "公告查询", "system:notice:query", 1),
+            Btn(1761400000000001037L, NoticeMenu, "公告新增", "system:notice:add", 2),
+            Btn(1761400000000001038L, NoticeMenu, "公告修改", "system:notice:edit", 3),
+            Btn(1761400000000001039L, NoticeMenu, "公告删除", "system:notice:remove", 4),
+            Btn(1761400000000019000L, NoticeMenu, "公告导出", "system:notice:export", 5),
+            // 操作日志（查询权限由菜单的 monitor:operlog:list 覆盖，不再单独建 query 孤儿按钮）
+            Btn(1761400000000001041L, OperLogMenu, "操作删除", "monitor:operlog:remove", 2),
+            Btn(1761400000000001042L, OperLogMenu, "日志导出", "monitor:operlog:export", 4),
+            // 登录日志（同上：list 由菜单覆盖；query 孤儿按钮已删除）
+            Btn(1761400000000001044L, LoginLogMenu, "登录删除", "monitor:logininfo:remove", 2),
+            Btn(1761400000000001045L, LoginLogMenu, "日志导出", "monitor:logininfo:export", 3),
+            Btn(1761400000000001050L, LoginLogMenu, "账户解锁", "monitor:logininfo:unlock", 4),
+            // 在线用户（query/batchLogout 无对应端点，已删除）
+            Btn(1761400000000001048L, OnlineMenu, "单条强退", "monitor:online:forceLogout", 3),
+            // 缓存监控
+            Btn(1761400000000019001L, CacheMenu, "缓存清除", "monitor:cache:remove", 1),
+            // 模块数据
+            Btn(1761400000000019011L, ModuleSeedMenu, "模块数据同步", "system:moduleSeed:sync", 1),
+            // 任务调度
+            Btn(1761400000000018001L, SchedulerMenu, "任务查询", "monitor:job:list", 1),
+            Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),
+            Btn(1761400000000018003L, SchedulerMenu, "任务暂停", "monitor:job:pause", 3),
+            Btn(1761400000000018004L, SchedulerMenu, "任务恢复", "monitor:job:resume", 4),
+            // 调度中心 - 执行历史（原「调度日志」菜单已并入调度中心，权限码保持）
+            Btn(1761400000000018011L, SchedulerMenu, "日志查询", "monitor:jobLog:list", 5),
+            Btn(1761400000000018012L, SchedulerMenu, "日志删除", "monitor:jobLog:remove", 6),
+            // 代码生成
+            Btn(1761400000000001055L, GenMenu, "生成查询", "tool:gen:query", 1),
+            Btn(1761400000000001056L, GenMenu, "生成修改", "tool:gen:edit", 2),
+            Btn(1761400000000001057L, GenMenu, "生成删除", "tool:gen:remove", 3),
+            Btn(1761400000000001058L, GenMenu, "导入代码", "tool:gen:import", 4),
+            Btn(1761400000000001059L, GenMenu, "预览代码", "tool:gen:preview", 5),
+            Btn(1761400000000001060L, GenMenu, "生成代码", "tool:gen:code", 6),
+            // 文件管理
+            Btn(1761400000000001600L, OssMenu, "文件查询", "system:oss:query", 1),
+            Btn(1761400000000001601L, OssMenu, "文件上传", "system:oss:upload", 2),
+            Btn(1761400000000001602L, OssMenu, "文件下载", "system:oss:download", 3),
+            Btn(1761400000000001603L, OssMenu, "文件删除", "system:oss:remove", 4),
+            Btn(1761400000000001620L, OssMenu, "配置查询", "system:ossConfig:list", 5),
+            Btn(1761400000000001621L, OssMenu, "配置添加", "system:ossConfig:add", 6),
+            Btn(1761400000000001622L, OssMenu, "配置编辑", "system:ossConfig:edit", 7),
+            Btn(1761400000000001623L, OssMenu, "配置删除", "system:ossConfig:remove", 8),
+            // AI 模型配置（setDefault/changeStatus/test 复用 ai:model:edit，不额外建孤儿权限点）
+            Btn(1761400000000001630L, AiModelMenu, "模型查询", "ai:model:list", 1),
+            Btn(1761400000000001631L, AiModelMenu, "模型新增", "ai:model:add", 2),
+            Btn(1761400000000001632L, AiModelMenu, "模型修改", "ai:model:edit", 3),
+            Btn(1761400000000001633L, AiModelMenu, "模型删除", "ai:model:remove", 4),
+            // 客户端管理
+            Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
+            Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),
+            Btn(1761400000000001063L, ClientMenu, "客户端管理修改", "system:client:edit", 3),
+            Btn(1761400000000001064L, ClientMenu, "客户端管理删除", "system:client:remove", 4),
+            Btn(1761400000000001065L, ClientMenu, "客户端管理导出", "system:client:export", 5)
+        ];
+    }
+
+    // —— 字典 ——
+
+    public static IReadOnlyList<DictTypeSeed> DictTypes =>
+    [
+        new(1761600000000000001L, "系统开关", "sys_normal_disable"),
+        new(1761600000000000002L, "用户性别", "sys_user_sex"),
+        new(1761600000000000003L, "菜单状态", "sys_show_hide"),
+        new(1761600000000000004L, "系统是否", "sys_yes_no"),
+        new(1761600000000000005L, "通知类型", "sys_notice_type"),
+        new(1761600000000000006L, "通知状态", "sys_notice_status"),
+        new(1761600000000000007L, "操作类型", "sys_oper_type"),
+        new(1761600000000000008L, "系统状态", "sys_common_status"),
+        // 用户模块 / 客户端 / 登录日志 / 对象存储页面直接按类型名取值，缺任一项页面选项即空白
+        new(1761600000000000009L, "用户性别", "sys_user_gender"),
+        new(1761600000000000010L, "设备类型", "sys_device_type"),
+        new(1761600000000000011L, "授权类型", "sys_grant_type"),
+        new(1761600000000000012L, "权限桶类型", "oss_access_policy")
+    ];
+
+    public static IReadOnlyList<DictDataSeed> DictData
+    {
+        get
+        {
+            var id = 1761601000000000001L;
+            var list = new List<DictDataSeed>();
+
+            void Add(string type, params (string Label, string Value, string? ListClass)[] items)
+            {
+                var sort = 1;
+                foreach (var (label, value, listClass) in items)
+                {
+                    list.Add(new DictDataSeed(id++, type, label, value, sort++, listClass));
+                }
+            }
+
+            Add("sys_normal_disable", ("正常", "0", "primary"), ("停用", "1", "danger"));
+            Add("sys_user_sex", ("男", "0", null), ("女", "1", null), ("未知", "2", null));
+            Add("sys_show_hide", ("显示", "0", "primary"), ("隐藏", "1", "danger"));
+            Add("sys_yes_no", ("是", "Y", "primary"), ("否", "N", "danger"));
+            Add("sys_notice_type", ("通知", "1", "warning"), ("公告", "2", "success"));
+            Add("sys_notice_status", ("正常", "0", "primary"), ("关闭", "1", "danger"));
+            Add("sys_oper_type",
+                ("其它", "0", "info"), ("新增", "1", "info"), ("修改", "2", "info"), ("删除", "3", "danger"),
+                ("授权", "4", "primary"), ("导出", "5", "warning"), ("导入", "6", "warning"), ("强退", "7", "danger"),
+                ("生成代码", "8", "warning"), ("清空数据", "9", "danger"));
+            Add("sys_common_status", ("成功", "0", "primary"), ("失败", "1", "danger"));
+
+            // 下面几组必须按既有顺序追加，保证已安装库的字典主键不漂移
+            Add("sys_user_gender", ("男", "0", null), ("女", "1", null), ("未知", "2", null));
+            Add("sys_device_type", ("电脑端", "pc", "primary"), ("移动端", "app", "success"),
+                ("小程序", "xcx", "warning"));
+            Add("sys_grant_type", ("密码认证", "password", "primary"), ("短信认证", "sms", "success"),
+                ("邮件认证", "email", "warning"), ("社交登录", "social", "info"),
+                ("小程序登录", "xcx", "info"));
+            Add("oss_access_policy", ("公共读", "0", "primary"), ("私有", "1", "warning"),
+                ("自定义", "2", "info"));
+
+            return list;
+        }
+    }
+
+    // —— 系统参数 ——
+
+    public static IReadOnlyList<ConfigSeed> Configs =>
+    [
+        // 验证码开关唯一来源是部署配置 Auth:CaptchaEnabled；不再落一条"已废弃"参数行（未发布项目无迁移负担）
+        new(1761700000000000002L, "账号自助-是否开启用户注册功能", "sys.account.registerUser", "false",
+            Remark: "为 false 时 POST /auth/register 返回「当前系统未开放注册」"),
+        new(1761700000000000003L, "OSS 预览列表资源开关", "sys.oss.previewListResource", "true",
+            Remark: "为 false 时 /resource/oss/list 仅返回本人上传的资源"),
+        new(1761700000000000004L, "安装数据版本", InstallVersionKey, SeedVersion),
+        // 用户批量导入的实际读取点（SysUserImport），缺省会静默回退到 123456
+        new(1761700000000000006L, "用户管理-账号初始密码", "sys.user.initPassword", "123456",
+            Remark: "新增用户/导入用户未填写密码时使用"),
+        // 密码错误计数与账号锁定（W6/B8，对齐源端 SysPasswordService；PasswordAuthStrategy 读取）
+        new(1761700000000000007L, "账号自助-密码最大错误次数", "sys.account.maxRetryCount", "5",
+            Remark: "连续密码错误达到该次数后锁定账号"),
+        new(1761700000000000008L, "账号自助-账号锁定时长", "sys.account.lockTime", "10",
+            Remark: "账号锁定时长（分钟），unlock 端点可即时解锁")
+    ];
+
+    // —— 客户端 ——
+
+    public const long DefaultClientRowId = 1761800000000000001L;
+
+    public const string DefaultClientId = "e5cd7e4891bf95d1d19206ce24a7b32e";
+}

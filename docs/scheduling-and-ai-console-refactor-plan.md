@@ -1,5 +1,7 @@
 # 调度中心与 AI 助手 前后端重构方案
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 | 项 | 内容 |
 | --- | --- |
 | 状态 | v2.1 已实施并复核（v2.0 四视角评审 → 一期交付 → §十 复核修订） |
@@ -562,19 +564,19 @@ public sealed record JobUpcomingVo(string JobName, string JobGroup, DateTimeOffs
 | --- | --- |
 | iframe 页面（已删除） | 原 `frontend/admin/src/views/monitor/{snailjob,snailai}/index.vue`；现目录只剩 `monitor/scheduler/` |
 | 无效 AI 入口（已删除） | 原 `views/ai/chat/index.vue`、`src/api/agent/index.ts`；现为 `views/ai/assistant/` + `src/api/ai/chat/` |
-| 调度端点 | `backend/src/RuoYi.Api/Controllers/Monitor/JobController.cs`、`JobLogController.cs` |
+| 调度端点 | `backend/hosts/RuoYi.Api/Controllers/Monitor/JobController.cs`、`JobLogController.cs` |
 | 调度 DTO | `backend/src/RuoYi.Api.Contracts/Dtos/Monitor/JobManagementDtos.cs` |
 | 调度器实现（含 JobKey 缺陷） | `backend/src/RuoYi.Infrastructure/Scheduling/SchedulingExtensions.cs:150-189` |
 | 启动注册 | `backend/src/RuoYi.Infrastructure/Scheduling/JobSchedulerBootstrap.cs:44-105` |
 | 实例注册表 | `backend/src/RuoYi.Infrastructure/Scheduling/Semantics/RedisInstanceRegistry.cs`、`SchedulingInstanceHeartbeat.cs` |
 | 执行日志 | `backend/src/RuoYi.Domain/System/SysLogEntity.cs:113-148`、`Infrastructure/Persistence/EntityMappings/EntityMappings.System.cs:310-327` |
 | 执行历史读模型 | `backend/src/RuoYi.Infrastructure/ReadModels/Monitor/JobLogQueryHandler.cs` |
-| AI 端点 | `backend/src/RuoYi.Api/Controllers/Ai/SnailAiController.cs`（本次更名 `AiChatController`） |
+| AI 端点 | `backend/hosts/RuoYi.Api/Controllers/Ai/SnailAiController.cs`（本次更名 `AiChatController`） |
 | AI 会话 | `backend/src/RuoYi.Infrastructure/Ai/MafAiChatClient.cs:29-30,132-137,189-207` |
 | AI 选项 | `backend/src/RuoYi.SharedKernel/Options/AiOptions.cs` |
 | 缓存目录 | `backend/src/RuoYi.Api.Contracts/Caching/CacheCatalog.cs` |
 | 菜单种子 | `backend/src/RuoYi.Infrastructure/Install/InstallSeedData.cs:158-166`、按钮 `:256-263` |
-| 限流返回形态 | `backend/src/RuoYi.Api/Middleware/RateLimitMiddleware.cs:53-58`（HTTP 200 + 业务码） |
+| 限流返回形态 | `backend/hosts/RuoYi.Api/Middleware/RateLimitMiddleware.cs:53-58`（HTTP 200 + 业务码） |
 | 契约基线 | `backend/tests/RuoYi.ContractTests/Baselines/{openapi,permissions}.baseline.json`（更新：`RUOYI_CONTRACT_UPDATE=1`） |
 | 前端 SSE 工具 | `frontend/admin/src/utils/sse/{parse,connection}.ts` |
 

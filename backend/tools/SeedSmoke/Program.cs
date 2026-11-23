@@ -5,15 +5,16 @@ using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Install;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.SharedKernel.Constants;
+using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure.Install;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
+using MudAdmin.SharedKernel.Constants;
 
 // 跨方言种子冒烟：在指定空库中建表 -> 执行两遍种子同步 -> 校验幂等（第二遍零新增）。
 // 用法：
 //   dotnet run --project tools/SeedSmoke -- --provider <mysql|sqlserver|postgresql|oracle|sqlite> \
-//       --connection "<连接串>" [--module-assembly <RuoYi.Modules.Workflow.dll 路径>]...
+//       --connection "<连接串>" [--module-assembly <MudAdmin.Modules.Workflow.dll 路径>]...
 // 退出码：0 通过；1 幂等/校验失败；2 参数或连接错误。
 // 注意：会建表并写入种子数据，请使用一次性测试库。
 
@@ -30,7 +31,7 @@ try
         .UseConnectionString(options.DataType, options.ConnectionString)
         .UseAutoSyncStructure(false)
         .Build();
-    fsql.ConfigureEntityMappings(options.Assemblies.ToArray());
+    fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, options.Assemblies.ToArray());
     fsql.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
 
     EnsureRoles(fsql);

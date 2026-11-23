@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.SharedKernel</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    共享内核只放领域原语与元数据（实体/事件基类/R/PageResult/异常/常量/标记特性/字符串工具），
+    不引用任何加密、ID 生成、ORM、Web 实现库；技术工具分别下沉到 Infrastructure。
+    唯一许可的第三方包：Mediator.Abstractions（IDomainEvent : INotification 所需，纯抽象零实现）。
+  -->
+  <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Options\" />
+  </ItemGroup>
+
+</Project>

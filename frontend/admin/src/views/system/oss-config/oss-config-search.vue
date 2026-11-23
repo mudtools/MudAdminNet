@@ -12,8 +12,7 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '配置名称', name: 'configKey' },
-  { label: '桶名称', name: 'bucketName' },
+  // 配置名称/桶名称已由关键词覆盖
   {
     label: '是否默认',
     name: 'status',
@@ -41,5 +40,9 @@ defineExpose({ getValues, resetFields });
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
-  />
+  >
+    <template #toolbar>
+      <slot name="toolbar"></slot>
+    </template>
+  </SearchForm>
 </template>

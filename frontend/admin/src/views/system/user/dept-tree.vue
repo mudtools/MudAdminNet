@@ -8,7 +8,11 @@ import { computed, onMounted, ref } from 'vue';
 
 import { getDeptTree } from '@/api/system/user';
 import { cloneDeep, listToTree, treeToList } from '@/utils';
-import { SyncOutlined } from '@antdv-next/icons';
+import {
+  ApartmentOutlined,
+  SyncOutlined,
+  TeamOutlined,
+} from '@antdv-next/icons';
 import { Empty, Input, Skeleton, SpaceCompact, Tree } from 'antdv-next';
 
 defineOptions({ inheritAttrs: false });
@@ -108,20 +112,25 @@ function handleSelect(keys: Key[]) {
       <div
         class="bg-card flex h-full flex-col overflow-y-auto rounded-[var(--ant-border-radius-lg)]"
       >
-        <div
-          v-if="showSearch"
-          class="bg-card sticky top-0 left-0 z-100 p-[8px]"
-        >
-          <SpaceCompact class="w-full">
-            <Input
-              v-model:value="searchValue"
-              :placeholder="$t('pages.common.search')"
-              allow-clear
-            />
-            <a-button @click="handleReload">
-              <SyncOutlined class="text-primary" />
-            </a-button>
-          </SpaceCompact>
+        <div class="bg-card sticky top-0 left-0 z-100">
+          <div
+            class="border-b border-solid px-[8px] py-[8px] text-[16px] font-medium"
+            style="border-color: var(--ant-color-border)"
+          >
+            部门列表
+          </div>
+          <div v-if="showSearch" class="p-[8px]">
+            <SpaceCompact class="w-full">
+              <Input
+                v-model:value="searchValue"
+                :placeholder="$t('pages.common.search')"
+                allow-clear
+              />
+              <a-button @click="handleReload">
+                <SyncOutlined class="text-primary" />
+              </a-button>
+            </SpaceCompact>
+          </div>
         </div>
         <div class="h-full overflow-x-hidden px-[8px]">
           <Tree
@@ -142,17 +151,27 @@ function handleSelect(keys: Key[]) {
               },
             }"
           >
-            <template #titleRender="{ label }">
-              <span v-if="label.includes(searchValue)">
-                {{ label.substring(0, label.indexOf(searchValue)) }}
-                <span class="text-primary">{{ searchValue }}</span>
-                {{
-                  label.substring(
-                    label.indexOf(searchValue) + searchValue.length,
-                  )
-                }}
+            <template #titleRender="{ children, label }">
+              <span class="inline-flex items-center gap-1">
+                <ApartmentOutlined
+                  v-if="children && children.length > 0"
+                  class="text-[var(--ant-color-text-tertiary)]"
+                />
+                <TeamOutlined
+                  v-else
+                  class="text-[var(--ant-color-text-tertiary)]"
+                />
+                <span v-if="label.includes(searchValue)">
+                  {{ label.substring(0, label.indexOf(searchValue)) }}
+                  <span class="text-primary">{{ searchValue }}</span>
+                  {{
+                    label.substring(
+                      label.indexOf(searchValue) + searchValue.length,
+                    )
+                  }}
+                </span>
+                <span v-else>{{ label }}</span>
               </span>
-              <span v-else>{{ label }}</span>
             </template>
           </Tree>
           <!-- 仅本人数据权限 可以考虑直接不显示 -->

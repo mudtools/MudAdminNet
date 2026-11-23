@@ -1,5 +1,7 @@
 # 字段翻译（[Translation]）修复与完善方案（translation-remediation-plan）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"模块引用 RuoYi.Infrastructure / 类型位于 Infrastructure 目录"等表述为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准。
+
 > 适用范围：后端响应字段翻译链路——`RuoYi.SharedKernel/Attributes/TranslationAttribute`、`RuoYi.Api` 翻译结果过滤器与对象图遍历器、`RuoYi.Infrastructure` 翻译服务/实现与缓存。
 > 上位约定：`backend/AGENTS.md`（分层 / CQRS / 事务 / 缓存 / 种子数据硬约束）；冲突时以本文细则为准。
 > 交付门槛：六套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / Modules.Workflow.Tests / 离线 IntegrationTests）。
@@ -94,8 +96,8 @@ Controller → ObjectResult/JsonResult
 
 | 关注点 | 现状 | 证据 |
 | --- | --- | --- |
-| 过滤器 | 覆盖 `ObjectResult`/`JsonResult`；`SkipResponseTranslation` 供安装向导使用 | `backend/src/RuoYi.Api/Serialization/TranslationResultFilter.cs` |
-| 遍历器 | Binding 反射结果静态缓存；**属性数组未缓存**，逐实例 `type.GetProperties()`；Mapper 取值 `.ToString()` | `backend/src/RuoYi.Api/Serialization/Translation/TranslationWalker.cs` |
+| 过滤器 | 覆盖 `ObjectResult`/`JsonResult`；`SkipResponseTranslation` 供安装向导使用 | `backend/hosts/RuoYi.Api/Serialization/TranslationResultFilter.cs` |
+| 遍历器 | Binding 反射结果静态缓存；**属性数组未缓存**，逐实例 `type.GetProperties()`；Mapper 取值 `.ToString()` | `backend/hosts/RuoYi.Api/Serialization/Translation/TranslationWalker.cs` |
 | 派发 | 未注册 TypeKey 直接返回空，**无日志** | `backend/src/RuoYi.Infrastructure/Serialization/Translation/TranslationService.cs` |
 | 字典翻译 | 复用 `IDictService`（Redis 缓存 + CRUD 回填/失效），未重写批量 | `Providers/DictTranslationProvider.cs`、`Dictionaries/DictService.cs` |
 | ID 翻译 | 一次 `IN` 查询，无缓存 | `Providers/IdLookupTranslationProvider.cs`、`Providers/UserNameTranslationProvider.cs` 等 |
@@ -293,7 +295,7 @@ public abstract class IdLookupTranslationProvider(ICacheStore cache, IOptions<Tr
 
 ### 5.4 T4 / T6 / T7 遍历器质量（P1）
 
-文件：`backend/src/RuoYi.Api/Serialization/Translation/TranslationWalker.cs`
+文件：`backend/hosts/RuoYi.Api/Serialization/Translation/TranslationWalker.cs`
 
 1. 新增 `ConcurrentDictionary<Type, PropertyInfo[]> Descendables`：缓存“非标量、非索引器、可读”的属性数组，Collect 直接遍历；同时缓存“非标量 + 索引器过滤”结果，避免逐行 `GetProperties`。经 `internal static DescendablePropertiesFor(Type)` 暴露给测试，用引用相等断言“每类型只构建一次”（并行用例下仍稳定）。
 2. Mapper 取值改为：
@@ -325,7 +327,7 @@ foreach (var part in source.Split(Separator, StringSplitOptions.RemoveEmptyEntri
 
 ### 5.6 T9 / T10 可观测与缓存目录（P2）
 
-- 新增 `backend/src/RuoYi.Api/Serialization/Translation/TranslationMetrics.cs`（纯 BCL `Meter("RuoYi.Net")`）：
+- 新增 `backend/hosts/RuoYi.Api/Serialization/Translation/TranslationMetrics.cs`（纯 BCL `Meter("RuoYi.Net")`）：
   - `translation.batch` Counter（tags：`type`、`outcome`）；
   - `translation.batch.duration` Histogram（tags：`type`）。
 - `TranslationWalker.ApplyCoreAsync` 在每组开始/结束打点；组失败计 `outcome=error`。`RuoYi.Net` 已被 `ObservabilityExtensions` 全量订阅，无需改注册。
@@ -353,13 +355,13 @@ foreach (var part in source.Split(Separator, StringSplitOptions.RemoveEmptyEntri
 | 修改 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/TranslationService.cs`（未知键/重复注册告警） |
 | 修改 | `backend/src/RuoYi.Infrastructure/InfrastructureExtensions.cs`（`Configure<TranslationCacheOptions>` + 失效端口注册） |
 | 修改 | `backend/src/RuoYi.SharedKernel/Constants/CacheConstants.cs`（`trans:` 前缀 + `TranslationKey`） |
-| 修改 | `backend/src/RuoYi.Api/Serialization/Translation/TranslationWalker.cs` |
-| 修改 | `backend/src/RuoYi.Api/RuoYi.Api.csproj`（`InternalsVisibleTo` 供元数据复用断言） |
+| 修改 | `backend/hosts/RuoYi.Api/Serialization/Translation/TranslationWalker.cs` |
+| 修改 | `backend/hosts/RuoYi.Api/RuoYi.Api.csproj`（`InternalsVisibleTo` 供元数据复用断言） |
 | 新增 | `backend/src/RuoYi.Api.Contracts/Translation/ITranslationCacheInvalidator.cs` |
 | 新增 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/TranslationCacheInvalidator.cs` |
 | 新增/迁移 | `backend/src/RuoYi.Infrastructure/Serialization/Translation/Providers/TranslationProviderBase.cs`（从契约层迁入） |
 | 修改 | `backend/src/RuoYi.Application/System/SysUserCommands.cs`、`SysDeptCommands.cs`、`SysOssCommands.cs`（写后精确失效） |
-| 新增 | `backend/src/RuoYi.Api/Serialization/Translation/TranslationMetrics.cs`（P2） |
+| 新增 | `backend/hosts/RuoYi.Api/Serialization/Translation/TranslationMetrics.cs`（P2） |
 | 修改 | `backend/src/RuoYi.Api.Contracts/Caching/CacheCatalog.cs`（P2） |
 | 新增 | `backend/tests/RuoYi.ArchTests/TranslationArchitectureTests.cs` |
 | 新增 | `backend/tests/RuoYi.UnitTests/TranslationProviderCacheTests.cs` |

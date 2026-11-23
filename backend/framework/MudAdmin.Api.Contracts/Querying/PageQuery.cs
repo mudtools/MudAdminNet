@@ -1,0 +1,77 @@
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Utils;
+
+namespace MudAdmin.Api.Contracts.Querying;
+
+/// <summary>
+/// 分页查询契约（与源端 PageQuery 对齐）：pageNum / pageSize / orderByColumn / isAsc。
+/// 属于接口层契约（Controller 绑定 + Query 入参），不含任何 SQL 语义：
+/// 列名合法性由使用方（Infrastructure.ReadModels.OrderByMapper）按实体元数据校验，
+/// 契约层只做参数形态检查。
+/// </summary>
+public partial class PageQuery
+{
+    /// <summary>分页大小（默认查全部）</summary>
+    public int? PageSize { get; set; }
+
+    /// <summary>当前页数</summary>
+    public int? PageNum { get; set; }
+
+    /// <summary>排序列（逗号分隔，驼峰自动转下划线）</summary>
+    public string? OrderByColumn { get; set; }
+
+    /// <summary>排序方向 asc/desc（逗号分隔，兼容 ascending/descending）</summary>
+    public string? IsAsc { get; set; }
+
+    public const int DefaultPageNum = 1;
+
+    /// <summary>每页显示记录数 默认值 默认查全部</summary>
+    public const int DefaultPageSize = int.MaxValue;
+
+    /// <summary>排序字段长度上限（参数形态检查）</summary>
+    private const int MaxOrderByLength = 100;
+
+    /// <summary>
+    /// 解析为排序描述列表。
+    /// 用法：{isAsc:"asc,desc",orderByColumn:"id,createTime"} → id asc, create_time desc
+    /// </summary>
+    public IReadOnlyList<OrderByItem> BuildOrderItems()
+    {
+        if (StringUtils.IsBlank(OrderByColumn) || StringUtils.IsBlank(IsAsc))
+        {
+            return [];
+        }
+
+        var orderBy = OrderByColumn!.Trim();
+        if (orderBy.Length > MaxOrderByLength)
+        {
+            throw new ServiceException("排序参数有误");
+        }
+        orderBy = ValidationPatterns.OrderByUnsafeChars().Replace(orderBy, string.Empty);
+        orderBy = StringUtils.ToUnderScoreCase(orderBy);
+
+        // 兼容前端排序类型
+        var orderDirection = StringUtils.ReplaceEach(IsAsc!, ["ascending", "descending"], ["asc", "desc"]);
+
+        var orderByArr = orderBy.Split(StringUtils.Separator, StringSplitOptions.TrimEntries);
+        var isAscArr = orderDirection.Split(StringUtils.Separator, StringSplitOptions.TrimEntries);
+        if (isAscArr.Length != 1 && isAscArr.Length != orderByArr.Length)
+        {
+            throw new ServiceException("排序参数有误");
+        }
+
+        var list = new List<OrderByItem>(orderByArr.Length);
+        for (var i = 0; i < orderByArr.Length; i++)
+        {
+            var orderByStr = orderByArr[i];
+            var isAscStr = isAscArr.Length == 1 ? isAscArr[0] : isAscArr[i];
+            list.Add(isAscStr switch
+            {
+                "asc" => new OrderByItem(orderByStr, Ascending: true),
+                "desc" => new OrderByItem(orderByStr, Ascending: false),
+                _ => throw new ServiceException("排序参数有误")
+            });
+        }
+        return list;
+    }
+}

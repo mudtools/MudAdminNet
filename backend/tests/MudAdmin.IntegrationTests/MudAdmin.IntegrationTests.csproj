@@ -1,0 +1,44 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MudAdmin.IntegrationTests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Testcontainers" />
+    <PackageReference Include="Testcontainers.MySql" />
+    <PackageReference Include="Testcontainers.Redis" />
+    <PackageReference Include="Testcontainers.RabbitMq" />
+    <PackageReference Include="Respawn" />
+    <PackageReference Include="MySqlConnector" />
+    <!-- 翻译回填在线验证：Sqlite 临时库免装数据库（TranslationSqliteTests） -->
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
+    <!-- 工作流端到端：真实组合根 + SQLite + 本机 Redis（WorkflowEndToEndTests） -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\hosts\MudAdmin.Api\MudAdmin.Api.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <!-- 端到端用例（WorkflowEndToEndTests）：需要工作流实体/种子定义直接落 SQLite -->
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Workflow\MudAdmin.Modules.Workflow.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 关闭集合并行：FreeSql 的实体映射是进程级静态快照（ConfigureEntityMappings 会 Clear 后重填），
+         多个测试宿主并发构建时，后建者会清空先建者刚拿到的映射清单（实测表现为 no such table）。 -->
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -36,36 +36,20 @@ $failed = [System.Collections.Generic.List[string]]::new()
 Push-Location $backendRoot
 try {
     Write-Host '== build ==' -ForegroundColor Cyan
-    dotnet build RuoYi.Net.slnx --nologo -v q
+    dotnet build MudAdmin.slnx --nologo -v q
     if ($LASTEXITCODE -ne 0) { $failed.Add('build') }
 
     $suites = @(
-        'tests/RuoYi.ArchTests',
-        'tests/RuoYi.ContractTests',
-        'tests/RuoYi.UnitTests',
-        'tests/RuoYi.Modules.Demo.Tests',
-        'tests/RuoYi.Modules.Workflow.Tests'
+        'tests/MudAdmin.ArchTests',
+        'tests/MudAdmin.ContractTests',
+        'tests/MudAdmin.UnitTests',
+        'tests/MudAdmin.Modules.Demo.Tests',
+        'tests/MudAdmin.Modules.Workflow.Tests'
     )
     foreach ($suite in $suites) {
         Write-Host "== $suite ==" -ForegroundColor Cyan
         dotnet test $suite --nologo --no-build
         if ($LASTEXITCODE -ne 0) { $failed.Add($suite) }
-    }
-
-    # 197 权限点静态比对（M2 WP2.5）：本地有 Java 源端时纳入门禁，缺失则跳过并提示
-    $javaRoot = Join-Path (Split-Path $backendRoot -Parent) '..\RuoYi-Vue-Plus'
-    if (Test-Path $javaRoot) {
-        Write-Host '== permission-diff (Java 197) ==' -ForegroundColor Cyan
-        & (Join-Path $PSScriptRoot 'permission-diff.ps1') -JavaRoot $javaRoot -Strict
-        if ($LASTEXITCODE -ne 0) { $failed.Add('permission-diff') }
-
-        Write-Host '== hutool-inventory check (M1 WP1.2) ==' -ForegroundColor Cyan
-        & (Join-Path $PSScriptRoot 'hutool-inventory.ps1') -JavaRoot $javaRoot -Check
-        if ($LASTEXITCODE -ne 0) { $failed.Add('hutool-inventory') }
-    }
-    else {
-        Write-Host '== permission-diff skipped（未找到 Java 源端，可用 tools/permission-diff.ps1 -JavaRoot 手动执行）=='
-            -ForegroundColor Yellow
     }
 
     if ($IncludeGenSmoke) {
@@ -85,7 +69,7 @@ try {
             'ForwardedHeadersTests', 'ClientIdCheckMiddlewareTests'
         ) | ForEach-Object { "FullyQualifiedName~$_" }
         Write-Host '== IntegrationTests(offline) ==' -ForegroundColor Cyan
-        dotnet test 'tests/RuoYi.IntegrationTests' --nologo --no-build `
+        dotnet test 'tests/MudAdmin.IntegrationTests' --nologo --no-build `
             --filter ($offlineFilter -join '|')
         if ($LASTEXITCODE -ne 0) { $failed.Add('IntegrationTests(offline)') }
     }

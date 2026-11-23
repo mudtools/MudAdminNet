@@ -3,14 +3,16 @@ using System.Text.Json;
 
 using FreeSql;
 
-using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Install;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure.Install;
+using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
 
 // 只读对账工具：对比“代码声明的种子”与目标库现状，不写库、不建表。
 // 用法：
 //   dotnet run --project tools/SeedDiff -- --provider mysql --connection "<连接串>" \
-//       [--module-assembly <RuoYi.Modules.Workflow.dll 路径>]... [--json <输出路径>]
+//       [--module-assembly <MudAdmin.Modules.Workflow.dll 路径>]... [--json <输出路径>]
 // 退出码：0 一致；1 存在差异；2 参数或连接错误。
 
 var options = CliOptions.Parse(args);
@@ -26,7 +28,7 @@ try
         .UseConnectionString(options.DataType, options.ConnectionString)
         .UseAutoSyncStructure(false)
         .Build();
-    fsql.ConfigureEntityMappings(options.Assemblies.ToArray());
+    fsql.ConfigureEntityMappings(typeof(SystemEntityMappings).Assembly, options.Assemblies.ToArray());
 
     var contributors = InstallSeedCatalog.LoadContributors(options.Assemblies);
     var bundles = InstallSeedCatalog.BuildBundles(contributors, options.Assemblies);

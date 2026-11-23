@@ -1,0 +1,48 @@
+{
+  "r-ok": {
+    "code": 200,
+    "msg": "操作成功",
+    "data": {
+      "userId": "1",
+      "deptId": "100",
+      "nickName": "MudAdmin",
+      "admin": true
+    }
+  },
+  "r-fail": {
+    "code": 500,
+    "msg": "操作失败"
+  },
+  "page": {
+    "total": "42",
+    "rows": [
+      {
+        "id": "1700000000000000001",
+        "name": "示例",
+        "createTime": "2026-11-19T10:30:05.000"
+      }
+    ]
+  },
+  "login": {
+    "access_token": "access-token",
+    "refresh_token": "refresh-token",
+    "expire_in": "2592000",
+    "refresh_expire_in": "2592000",
+    "client_id": "e5cd7e4891bf95d1d19206ce24a7b32e",
+    "scope": "all",
+    "openid": "openid-1"
+  },
+  "user-info": {
+    "user": {
+      "userId": "1",
+      "userName": "admin",
+      "nickName": "MudAdmin"
+    },
+    "roles": [
+      "admin"
+    ],
+    "permissions": [
+      "*:*:*"
+    ]
+  }
+}

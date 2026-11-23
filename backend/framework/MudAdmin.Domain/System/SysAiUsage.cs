@@ -1,0 +1,50 @@
+namespace MudAdmin.Domain.System;
+
+/// <summary>
+/// AI 用量记录（sys_ai_usage；docs/ai-config-remediation-plan.md §5.3 / P3 治理增强）：
+/// <b>追加型日志</b>，一次用户请求一行（不是逐 token 一行），用于成本归因、失败率与配额判定。
+/// <para>
+/// 口径约定：
+/// <list type="bullet">
+/// <item><see cref="ModelKey"/> 为<b>实际服务</b>的模型（降级后即被降级到的模型），与配额计费口径一致；</item>
+/// <item><see cref="DegradedFrom"/> 记录降级来源（主模型 key），未降级为 null，保证"主模型故障"仍可追溯；</item>
+/// <item><see cref="Success"/> 为 false 时 token 一律为 0（上游未产生计费调用）；</item>
+/// <item>本表<b>不</b>继承 <c>LogicalDeleteEntity</c>：日志无删除语义，也不允许 del_flag 全局过滤器把统计行过滤掉。</item>
+/// </list>
+/// </para>
+/// </summary>
+public class SysAiUsage : AuditableEntity
+{
+    /// <summary>主键（应用侧雪花）</summary>
+    public long Id { get; set; }
+
+    /// <summary>调用者（数据权限隔离与"每用户每日配额"判定依据）</summary>
+    public long UserId { get; set; }
+
+    /// <summary>实际服务的模型标识</summary>
+    public string ModelKey { get; set; } = string.Empty;
+
+    /// <summary>实际服务的上游模型名（模型改配置后仍可追溯当时用的上游模型）</summary>
+    public string? ModelName { get; set; }
+
+    /// <summary>会话标识（不含用户维度；空表示未建会话即失败）</summary>
+    public string? SessionId { get; set; }
+
+    /// <summary>降级来源模型标识（未降级为 null）</summary>
+    public string? DegradedFrom { get; set; }
+
+    /// <summary>输入 token（上游未返回用量时为 0）</summary>
+    public int InputTokens { get; set; }
+
+    /// <summary>输出 token（上游未返回用量时为 0）</summary>
+    public int OutputTokens { get; set; }
+
+    /// <summary>耗时（毫秒，整轮对话含工具调用）</summary>
+    public int DurationMs { get; set; }
+
+    /// <summary>是否成功产出回复</summary>
+    public bool Success { get; set; }
+
+    /// <summary>是否流式请求</summary>
+    public bool Stream { get; set; }
+}

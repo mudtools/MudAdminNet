@@ -65,13 +65,25 @@
             "Broadcast:ReconnectIntervalSeconds",
             "Broadcast:Transport",
             "Broadcast:UserName",
-            "Broadcast:VirtualHost"
+            "Broadcast:VirtualHost",
+            "OperLogRetentionDays"
+          ]
+        },
+        {
+          "section": "Logs",
+          "consumer": "OperLogOptions → OperLogMiddleware（操作日志采集策略）",
+          "keys": [
+            "OperLog:CaptureResponse",
+            "OperLog:MaxFailureResultChars",
+            "OperLog:MaxParamChars",
+            "OperLog:MaxResultChars",
+            "OperLog:SensitiveFields"
           ]
         }
       ]
     },
     {
-      "path": "src/RuoYi.Api/appsettings.json",
+      "path": "hosts/MudAdmin.Api/appsettings.json",
       "role": "base",
       "entries": [
         {
@@ -98,7 +110,7 @@
         },
         {
           "section": "Web",
-          "consumer": "WebOptions → RuoYi.Api/Program.cs",
+          "consumer": "WebOptions → MudAdmin.Api/Program.cs",
           "keys": [
             "HttpsRedirection",
             "KnownProxies"
@@ -161,14 +173,9 @@
         },
         {
           "section": "Workflow",
-          "consumer": "WorkflowCallbackOptions → 工作流跨栈回调发送器",
+          "consumer": "FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）",
           "keys": [
-            "Callback:AllowAnonymous",
-            "Callback:Enabled",
-            "Callback:IdempotencyHours",
-            "Callback:Secret",
-            "Callback:SidecarUrl",
-            "Callback:TimeoutSeconds"
+            "FormData:ExportMaxRows"
           ]
         },
         {
@@ -312,6 +319,18 @@
           ]
         },
         {
+          "section": "Pdf",
+          "consumer": "PdfOptions → PDF 导出管线",
+          "keys": [
+            "BoldFontFile",
+            "FontFamily",
+            "FontFile",
+            "FontSize",
+            "Landscape",
+            "MaxExportRows"
+          ]
+        },
+        {
           "section": "RateLimit",
           "consumer": "RateLimitOptions → RateLimitMiddleware",
           "keys": [
@@ -332,7 +351,7 @@
       ]
     },
     {
-      "path": "src/RuoYi.Api/appsettings.Development.json",
+      "path": "hosts/MudAdmin.Api/appsettings.Development.json",
       "role": "override",
       "entries": [
         {
@@ -377,7 +396,7 @@
       ]
     },
     {
-      "path": "src/RuoYi.Api/appsettings.Local.json",
+      "path": "hosts/MudAdmin.Api/appsettings.Local.json",
       "role": "override",
       "entries": [
         {
@@ -422,7 +441,7 @@
       ]
     },
     {
-      "path": "workers/RuoYi.JobWorker/appsettings.json",
+      "path": "workers/MudAdmin.JobWorker/appsettings.json",
       "role": "base",
       "entries": [
         {
@@ -471,7 +490,7 @@
       ]
     },
     {
-      "path": "workers/RuoYi.JobWorker/appsettings.Development.json",
+      "path": "workers/MudAdmin.JobWorker/appsettings.Development.json",
       "role": "override",
       "entries": [
         {
@@ -487,57 +506,6 @@
           "consumer": "SchedulingOptions → QuartzSchemaInitializer / Quartz 装配",
           "keys": [
             "UseAdoStore"
-          ]
-        }
-      ]
-    },
-    {
-      "path": "gateways/RuoYi.Gateway/appsettings.json",
-      "role": "base",
-      "entries": [
-        {
-          "section": "Logging",
-          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
-          "keys": [
-            "LogLevel:Default",
-            "LogLevel:Microsoft.AspNetCore"
-          ]
-        },
-        {
-          "section": "AllowedHosts",
-          "consumer": "(框架) HostFiltering 中间件",
-          "keys": [
-            ""
-          ]
-        },
-        {
-          "section": "Strangler",
-          "consumer": "StranglerOptions → StranglerRouter（网关切流）",
-          "keys": [
-            "DotNetCluster",
-            "DotNetEnabled",
-            "JavaCluster",
-            "KillSwitch",
-            "OverrideFile"
-          ]
-        },
-        {
-          "section": "Strangler",
-          "consumer": "StranglerOptions → StranglerRouter（网关切流）",
-          "dynamic": "Strangler:Modules"
-        }
-      ]
-    },
-    {
-      "path": "gateways/RuoYi.Gateway/appsettings.Development.json",
-      "role": "override",
-      "entries": [
-        {
-          "section": "Logging",
-          "consumer": "(框架) Microsoft.Extensions.Logging 过滤器；Serilog 亦经 MEL 读取",
-          "keys": [
-            "LogLevel:Default",
-            "LogLevel:Microsoft.AspNetCore"
           ]
         }
       ]

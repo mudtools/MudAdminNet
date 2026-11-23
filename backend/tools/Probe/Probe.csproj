@@ -15,7 +15,9 @@
   <ItemGroup>
     <PackageReference Include="FreeSql" />
     <PackageReference Include="FreeSql.Repository" />
-    <PackageReference Include="FreeSql.Provider.Sqlite" />
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
+    <!-- SqliteCore 需要 bundle 提供 e_sqlite3 原生库（本工具不引用宿主，故显式引入） -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 
 </Project>

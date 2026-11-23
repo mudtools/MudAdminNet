@@ -23,6 +23,7 @@ const emit = defineEmits<{
 const modes = [
   { label: '可编辑', value: 'editable' },
   { label: '只读', value: 'readonly' },
+  { label: '必填', value: 'required' },
   { label: '隐藏', value: 'hidden' },
 ];
 
@@ -54,7 +55,7 @@ function updateRow(index: number, patch: Partial<FieldPermissionRow>) {
   <div class="flex flex-col gap-2">
     <div class="flex items-center justify-between">
       <span class="text-muted-foreground text-xs">
-        字段级表单权限（键名需与表单数据字段一致，选择在线表单后可直接下拉选字段）
+        字段级表单权限（保存时校验字段路径必须存在于绑定表单，悬空键会被拒绝）
       </span>
       <Button v-if="!disabled" size="small" type="link" @click="addRow">
         添加字段

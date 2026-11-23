@@ -1,5 +1,7 @@
 # 登录欢迎消息推送方案（login-welcome-push-plan）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 > **版本**：v2.0（2026-11-22 审查修订：三视角复核 + 坐标校正 + 测试补齐 + 分阶段实施）
 > **v1.0 → v2.0 变更摘要**：见 §12「修订记录」。审查结论为**方案成立、按调整后实施**，主要调整 5 处：
 > ① 明确"登录成功 toast 与本消息 toast 会在 1–2s 内叠加"的重复打扰裁定（保留 + 登记遗留项 F-05）；
@@ -138,12 +140,12 @@ POST /auth/login
 
 | 位置 | 现状 |
 |---|---|
-| `backend/src/RuoYi.Api/Controllers/AuthController.cs:19-23` | 登录仅 `mediator.Send`，无推送 |
+| `backend/hosts/RuoYi.Api/Controllers/AuthController.cs:19-23` | 登录仅 `mediator.Send`，无推送 |
 | `backend/src/RuoYi.Infrastructure/Identity/LoginTokenIssuer.cs:9-40` | sms/email/social/xcx 共用签发漏斗（无票据、无 logger） |
 | `backend/src/RuoYi.Infrastructure/Identity/PasswordAuthStrategy.cs:130-154` | 与上者重复的内联签发（无票据） |
-| `backend/src/RuoYi.Api/Controllers/Push/SseController.cs:39-73` | 建连仅登记会话后等待关闭 |
-| `backend/src/RuoYi.Api/Push/SseSessionManager.cs:170-192` | `PublishMessageAsync`：跨节点 + 不落库（直接复用） |
-| `backend/src/RuoYi.Api/Program.cs:168-180` | 推送装配（`Message:Enabled` 单一开关） |
+| `backend/hosts/RuoYi.Api/Controllers/Push/SseController.cs:39-73` | 建连仅登记会话后等待关闭 |
+| `backend/hosts/RuoYi.Api/Push/SseSessionManager.cs:170-192` | `PublishMessageAsync`：跨节点 + 不落库（直接复用） |
+| `backend/hosts/RuoYi.Api/Program.cs:168-180` | 推送装配（`Message:Enabled` 单一开关） |
 | `frontend/admin/src/stores/notify.ts:22-67` | 两个映射函数（丢弃 `title`）＋ `handleSseMessage` |
 | `frontend/admin/src/stores/auth.ts:68-72` | 既有登录成功 toast（重复打扰来源，P1） |
 
@@ -271,7 +273,7 @@ return await _tokenIssuer.IssueAsync(loginUser, clientId, ct);   // 票据在漏
 
 ### 7.4 建连消费与投递
 
-**(a) 新增 `backend/src/RuoYi.Api/Push/LoginWelcomeNotifier.cs`**（宿主层组件，无状态，Singleton）：
+**(a) 新增 `backend/hosts/RuoYi.Api/Push/LoginWelcomeNotifier.cs`**（宿主层组件，无状态，Singleton）：
 
 ```csharp
 public async Task TryDeliverAsync(long userId, CancellationToken ct = default)
@@ -407,7 +409,7 @@ pnpm test:unit
 
 **手工冒烟脚本**
 
-1. 启动 Api（`dotnet run --project src/RuoYi.Api`），前端 `pnpm dev`。
+1. 启动 Api（`dotnet run --project hosts/RuoYi.Api`），前端 `pnpm dev`。
 2. 登录 → 观察 toast/「消息(1)」/时段文案（AC-1），确认两条 toast 顺序（AC-1 预期）。
 3. F5 → 无重复（AC-2）；退出再登录 → 再来一条（AC-3）。
 4. 错误密码 → 无消息（AC-4）；短信登录（如已配置）→ 有消息（AC-5）。

@@ -1,4 +1,4 @@
-# AGENTS.md — RuoYi.Net
+# AGENTS.md — MudAdmin
 
 Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / CQRS / 事务 / 模块范式）先读 **`backend/AGENTS.md`**，改后端前必读；本文只覆盖跨目录导航与易踩的坑。
 
@@ -6,41 +6,36 @@ Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / 
 
 | 路径              | 说明                                                                                                                                                                                                  |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backend/`        | .NET 10 解决方案 `RuoYi.Net.slnx`：`src/` 核心分层、`modules/` 扩展模块、`workers/` 调度执行端、`gateways/` YARP 绞杀者网关、`hosts/` Aspire 编排                                                     |
+| `backend/`        | .NET 10 解决方案 `MudAdmin.slnx`：`framework/` 框架与适配器层、`modules/` 扩展模块、`workers/` 调度执行端、`hosts/` Aspire 编排                                                     |
 | `frontend/admin/` | Vben 5.7 单仓版管理端（antdv-next + alova），pnpm workspace 根                                                                                                                                        |
 | `frontend/home/`  | 空占位（仅一个空 readme），没有可改代码                                                                                                                                                               |
-| `db/`             | Quartz 多方言建表脚本（`db/quartz/`）。安装种子数据统一以 C# 类实例定义在 `RuoYi.Infrastructure/Install` 与各模块的 `IInstallSeedContributor` 中，不再维护种子 SQL；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |
+| `db/`             | Quartz 多方言建表脚本（`db/quartz/`）。安装种子数据统一以 C# 类实例定义在 `MudAdmin.Infrastructure/Install` 与各模块的 `IInstallSeedContributor` 中，不再维护种子 SQL；业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，不再维护手写建表脚本 |
 | `docs/`           | 重构计划；`module-refactor-plan.md` 优先级最高，索引见 `backend/AGENTS.md`                                                                                                                            |
 
 ## 后端
 
-命令在 `backend/` 下执行；在仓库根执行时给路径加 `backend/` 前缀（如 `dotnet test backend/tests/RuoYi.ArchTests`）。
+命令在 `backend/` 下执行；在仓库根执行时给路径加 `backend/` 前缀（如 `dotnet test backend/tests/MudAdmin.ArchTests`）。
 
 ```powershell
-dotnet build RuoYi.Net.slnx
-dotnet test tests/RuoYi.ArchTests          # 分层/依赖门禁，收尾必须全绿
-dotnet test tests/RuoYi.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文
-dotnet test tests/RuoYi.UnitTests
-dotnet test tests/RuoYi.Modules.Demo.Tests
-dotnet test tests/RuoYi.Modules.Workflow.Tests
+dotnet build MudAdmin.slnx
+dotnet test tests/MudAdmin.ArchTests          # 分层/依赖门禁，收尾必须全绿
+dotnet test tests/MudAdmin.ContractTests      # 契约门禁：OpenAPI schema diff + 黄金报文
+dotnet test tests/MudAdmin.UnitTests
+dotnet test tests/MudAdmin.Modules.Demo.Tests
+dotnet test tests/MudAdmin.Modules.Workflow.Tests
 # 离线集成测试（不连库/Docker）：
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~SseClientLifecycleTests|FullyQualifiedName~SseSessionConcurrencyTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~DateTimePipelineTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests|FullyQualifiedName~ForwardedHeadersTests|FullyQualifiedName~ClientIdCheckMiddlewareTests"
+dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~SseClientLifecycleTests|FullyQualifiedName~SseSessionConcurrencyTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~DateTimePipelineTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests|FullyQualifiedName~ForwardedHeadersTests|FullyQualifiedName~ClientIdCheckMiddlewareTests"
 
-dotnet run --project src/RuoYi.Api          # http://localhost:5000
-dotnet run --project workers/RuoYi.JobWorker
+dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
+dotnet run --project workers/MudAdmin.JobWorker
 ```
 
-- 数据库/缓存连接**不预置**：首次启动进入安装向导（`/install`），写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑），或由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/RuoYi.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
+- 数据库/缓存连接**不预置**：首次启动进入安装向导（`/install`），写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑），或由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。FreeSql/Redis 是懒连接，缺依赖时进程可能能启动但首个业务请求失败；本机没有这些服务就用 `dotnet run --project hosts/MudAdmin.AppHost`，由 Aspire + Docker 拉起 MySQL/Redis/RabbitMQ。
 - 本地开发必须由 `appsettings.Development.json` 提供 JWT 开发密钥（生产由环境变量 `Jwt__IssuerSigningKey` 注入，≥32 字节）；配置治理约束见 `docs/config-governance-remediation-plan.md`。
-- 全量 `RuoYi.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `RUOYI_TEST_MYSQL` 指向本地库，RabbitMQ 用例在无 Docker 时自动跳过。
+- 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库，RabbitMQ 用例在无 Docker 时自动跳过。
 - `dotnet build` 当前有 400+ 既有 warning、0 error（`TreatWarningsAsErrors=false`）；不要顺手修无关 warning 而扩大 diff。
 - 包版本只写在 `backend/Directory.Packages.props`（CPM），csproj 用无版本 `<PackageReference>`。
 - FreeSql 配置为 `UseAutoSyncStructure(true)`：表/列/索引按显式实体映射自动同步，DDL 由各数据库 Provider 生成。
-
-## 网关
-
-- `backend/gateways/RuoYi.Gateway` 默认监听 5014，`DotNetCluster` 指向 5000、Java 源端 8080。
-- 仓库**只带** `strangler.override.sample.json`（`KillSwitch: false`，不参与启动）；`strangler.override.json` 由部署侧按需放置并热更新。`ArchTests.StranglerConfigArchitectureTests` 阻止把 `KillSwitch=true` 的覆盖文件提交进仓库。启动首行日志打印 `KillSwitch` 生效值与来源（覆盖文件 / 主配置），`GET /gateway/strangler` 同样返回 `killSwitchSource`。
 
 ## 前端
 
@@ -55,7 +50,7 @@ pnpm vitest run --dom src/utils/__tests__/util.test.ts   # 单个测试
 
 - 要求 Node `^22.18 || ^24`、pnpm `>= 11`（`packageManager` 固定 pnpm@11.2.2）；`preinstall` 强制使用 pnpm。
 - 这是 pnpm workspace 根：新增/升级依赖用 `pnpm add -w`，版本写进 `pnpm-workspace.yaml` 的 `catalog:`；`package.json` 里统一是 `catalog:` 引用，不要直接写版本。
-- 开发代理 `/dev-api` 默认指向 **Java 源端 8080**（`vite.config.ts`）。联调 .NET 时改为 `http://127.0.0.1:5000`（直连 Api）或 `http://127.0.0.1:5014`（经网关）。
+- 开发代理 `/dev-api` 指向 `http://127.0.0.1:5000`（.NET Api 直连，`vite.config.ts`）。
 - 请求统一走 `src/utils/http`（alova + axios adapter，含 JWT、加解密、401 登出）；接口模块放 `src/api/`，不要另起 axios 实例。
 
 ## 种子数据规范
@@ -70,7 +65,7 @@ pnpm vitest run --dom src/utils/__tests__/util.test.ts   # 单个测试
 ## 配置约定
 
 - **新增/删除配置键必须同步 `backend/config.manifest.json`**（写清消费方），门禁 `ArchTests.ConfigManifestArchitectureTests` 双向校验：配置文件叶子键必须登记、登记的键必须真实存在、`role=base` 条目必须有 consumer。格式与取舍见 `docs/config-manifest.md`。
-- 启动自检 `ConfigConsistencyValidator`（`RuoYi.Infrastructure/Configuration`）在 Api 与 JobWorker 同时执行：`Error` 直接拒绝启动，`Warning` 打印后继续。新增"跨键组合"风险优先加在这里，不要散落到各处 `LogWarning`。
+- 启动自检 `ConfigConsistencyValidator`（`MudAdmin.Infrastructure/Configuration`）在 Api 与 JobWorker 同时执行：`Error` 直接拒绝启动，`Warning` 打印后继续。新增"跨键组合"风险优先加在这里，不要散落到各处 `LogWarning`。
 - 部署形态用 `Deployment:Profile` 表述：`Single`（默认）/ `ApiOnly`（无执行端）/ `Cluster`（要求 AdoStore + Redis 实例注册 + RabbitMQ 广播三键齐备，否则拒绝启动）。
 
 ## 通用约定

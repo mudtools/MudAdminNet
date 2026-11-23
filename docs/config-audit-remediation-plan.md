@@ -1,5 +1,7 @@
 # 配置审计整改与配置治理加固方案
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 > 版本：**v1.1（已评审，评审结论见 §0.1）**
 > 状态：评审已完成，按 §5 批次推进实施
 > 来源：`appsettings.json` / `appsettings.Development.json` / `appsettings.Install.json` / `appsettings.Shared.json` / `RuoYi.JobWorker/appsettings.json` / `RuoYi.Gateway/*.json` + 全部 32 个 `*Options.cs` 的逐键消费点审计（2026-11-21）
@@ -309,7 +311,7 @@
          "path": "Oss:MaxFileSize",          // 完整键路径
          "section": "Oss",
          "owner": "api|shared|install|host-差异",  // 归属
-         "consumer": ["src/RuoYi.Application/System/SysOssCommands.cs", "src/RuoYi.Api/Program.cs"],
+         "consumer": ["src/RuoYi.Application/System/SysOssCommands.cs", "hosts/RuoYi.Api/Program.cs"],
          "effect": "always|conditional",     // 条件生效须写 condition
          "condition": "仅上传用例与宿主请求体上限；<=0 时退化为宿主默认",
          "opsEditable": true,

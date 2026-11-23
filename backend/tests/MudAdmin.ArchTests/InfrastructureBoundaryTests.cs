@@ -1,0 +1,275 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace MudAdmin.ArchTests;
+
+/// <summary>
+/// 基础设施拆分后的程序集/包边界门禁（docs/infrastructure-decomposition-plan.md §8.1）：
+/// 1) 模块只引用白名单程序集；2) 适配器按矩阵互相隔离（仅 Platform 允许依赖 Persistence.FreeSql）；
+/// 3) 核心程序集与模块不得反向引用适配器；4) 厂商包只出现在唯一宿主；5) 模块源码不得引用组合根命名空间。
+/// 程序集级用 GetReferencedAssemblies，包级读取 csproj，两者互补：前者防编译依赖，后者防"加了包没用上"的漂移。
+/// </summary>
+public sealed class InfrastructureBoundaryTests
+{
+    private const string Abstractions = "MudAdmin.Infrastructure.Abstractions";
+    private const string Persistence = "MudAdmin.Persistence.FreeSql";
+    private const string Caching = "MudAdmin.Caching.Redis";
+    private const string Documents = "MudAdmin.Documents";
+    private const string Identity = "MudAdmin.Identity";
+    private const string Ai = "MudAdmin.Ai";
+    private const string Platform = "MudAdmin.Platform";
+    private const string CompositionRoot = "MudAdmin.Infrastructure";
+
+    private static readonly string[] Adapters =
+        [Persistence, Caching, Documents, Identity, Ai, Platform];
+
+    private static readonly Assembly SharedKernel = typeof(MudAdmin.SharedKernel.Domain.R<>).Assembly;
+    private static readonly Assembly Contracts = typeof(MudAdmin.Api.Contracts.Dtos.Auth.LoginVo).Assembly;
+    private static readonly Assembly Domain = typeof(MudAdmin.Domain.System.SysUser).Assembly;
+    private static readonly Assembly Application = typeof(MudAdmin.Application.ApplicationExtensions).Assembly;
+
+    /// <summary>§7.1 适配器依赖矩阵：键为程序集名，值为允许直接引用的 MudAdmin 程序集</summary>
+    private static readonly Dictionary<string, string[]> AdapterReferences = new(StringComparer.Ordinal)
+    {
+        [Persistence] = [Abstractions, "MudAdmin.Domain", "MudAdmin.Application", "MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
+        [Caching] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
+        [Documents] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
+        [Identity] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application"],
+        [Ai] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application"],
+        [Platform] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions, Persistence],
+    };
+
+    private static readonly Assembly[] AdapterAssemblies =
+    [
+        typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly,
+        typeof(MudAdmin.Caching.Redis.RedisService).Assembly,
+        typeof(MudAdmin.Documents.Excel.ExcelExporter).Assembly,
+        typeof(MudAdmin.Identity.TokenService).Assembly,
+        typeof(MudAdmin.Ai.AiModelRegistry).Assembly,
+        typeof(MudAdmin.Platform.Serialization.Translation.TranslationService).Assembly,
+    ];
+
+    /// <summary>§7.2 第三方包唯一宿主（前缀匹配；空数组表示该家族禁止出现）</summary>
+    private static readonly (string Prefix, string[] Owners)[] PackageFamilies =
+    [
+        ("FreeSql", [Persistence, Abstractions, CompositionRoot, Identity, Platform]),
+        ("StackExchange.Redis", [Caching]),
+        ("DistributedLock", [Caching]),
+        ("NPOI", [Documents]),
+        ("PDFsharp", [Documents]),
+        ("BCrypt", [Identity]),
+        ("System.IdentityModel.Tokens.Jwt", [Identity]),
+        ("IdGen", [Persistence]),
+        ("Microsoft.Agents.AI", [Ai]),
+        ("Microsoft.Extensions.AI", [Ai, "MudAdmin.Api"]),
+        ("OpenAI", [Ai]),
+        ("ModelContextProtocol", [Ai, "MudAdmin.Api"]),
+        ("Quartz", [Platform, Abstractions, "MudAdmin.JobWorker"]),
+        ("Microsoft.Data.Sqlite", [Platform]),
+        ("RabbitMQ.Client", [Platform]),
+        ("MQTTnet", [Platform]),
+        ("IP2Region.Net", [Platform]),
+        ("AWSSDK.S3", [Platform]),
+        ("BouncyCastle", [Platform]),
+        ("Microsoft.Extensions.Http", [Identity, Platform, Ai]),
+        ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform]),
+        ("OpenTelemetry", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker"]),
+        ("Serilog", [CompositionRoot, "MudAdmin.Api", "MudAdmin.JobWorker"]),
+        ("Elastic.Clients.Elasticsearch", []),
+        ("Microsoft.IO.RecyclableMemoryStream", []),
+        ("DotNetCore.CAP", []),
+    ];
+
+    /// <summary>§8.1-1：模块程序集只允许引用白名单（出现适配器或组合根即失败）</summary>
+    [Fact]
+    public void 模块只能引用批准的程序集()
+    {
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", Abstractions,
+        };
+        var offenders = new List<string>();
+
+        foreach (var csproj in ModuleProjectFiles())
+        {
+            foreach (var reference in ProjectReferences(csproj))
+            {
+                var name = Path.GetFileNameWithoutExtension(reference);
+                if (name.StartsWith("MudAdmin.", StringComparison.Ordinal) && !allowed.Contains(name))
+                {
+                    offenders.Add($"{Path.GetFileName(csproj)} → {name}");
+                }
+            }
+        }
+
+        Assert.NotEmpty(ModuleProjectFiles());
+        Assert.True(offenders.Count == 0, "模块只能引用批准的程序集：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>§8.1-2：适配器依赖矩阵（MudAdmin 程序集层 + Web 宿主边界）</summary>
+    [Fact]
+    public void 适配器依赖矩阵()
+    {
+        string[] forbiddenAspNetCore = ["Microsoft.AspNetCore.Mvc", "Microsoft.AspNetCore.Builder"];
+        var offenders = new List<string>();
+        foreach (var (name, allowed) in AdapterReferences)
+        {
+            var assembly = AdapterAssemblies.Single(a => a.GetName().Name == name);
+            foreach (var referenced in MudAdminReferences(assembly))
+            {
+                if (!allowed.Contains(referenced, StringComparer.Ordinal))
+                {
+                    offenders.Add($"{name} → {referenced}");
+                }
+            }
+
+            foreach (var referenced in assembly.GetReferencedAssemblies().Select(r => r.Name!))
+            {
+                if (forbiddenAspNetCore.Any(prefix => referenced.StartsWith(prefix, StringComparison.Ordinal)))
+                {
+                    offenders.Add($"{name} → {referenced}（适配器不得依赖 Web 宿主类型）");
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "适配器依赖矩阵校验失败：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>§8.1-3：核心程序集与模块不得反向引用适配器</summary>
+    [Fact]
+    public void 核心程序集与模块不得引用适配器()
+    {
+        var assemblies = new[] { SharedKernel, Contracts, Domain, Application }.Concat(ModuleAssemblies()).ToList();
+        var offenders = assemblies
+            .SelectMany(assembly => MudAdminReferences(assembly)
+                .Where(referenced => Adapters.Contains(referenced, StringComparer.Ordinal))
+                .Select(referenced => $"{assembly.GetName().Name} → {referenced}"))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "核心程序集与模块不得引用适配器：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>§8.1-4：厂商包族只能出现在唯一宿主；死包不得出现</summary>
+    [Fact]
+    public void 厂商包只能出现在唯一宿主()
+    {
+        var offenders = new List<string>();
+        foreach (var csproj in ProductionProjectFiles())
+        {
+            var project = Path.GetFileNameWithoutExtension(csproj);
+            foreach (var package in PackageReferences(csproj))
+            {
+                var family = PackageFamilies.FirstOrDefault(f =>
+                    package.StartsWith(f.Prefix, StringComparison.Ordinal));
+                if (family.Prefix is null)
+                {
+                    continue;
+                }
+
+                if (family.Owners.Length == 0)
+                {
+                    offenders.Add($"{project} → {package}（死包）");
+                }
+                else if (!family.Owners.Contains(project, StringComparer.Ordinal))
+                {
+                    offenders.Add($"{project} → {package}（应只在 {string.Join("/", family.Owners)}）");
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "厂商包唯一宿主校验失败：\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>§8.1-5：模块源码不得引用组合根命名空间（只允许 Infrastructure.Abstractions）</summary>
+    [Fact]
+    public void 模块源码不得引用组合根命名空间()
+    {
+        var pattern = new Regex(@"MudAdmin\.Infrastructure\b(?!\.Abstractions\b)", RegexOptions.Compiled);
+        var offenders = new List<string>();
+        foreach (var file in ModuleSourceFiles())
+        {
+            var text = File.ReadAllText(file);
+            foreach (Match match in pattern.Matches(text))
+            {
+                offenders.Add($"{file.Replace(RepositoryRoot(), string.Empty).TrimStart('\\', '/')} → {match.Value}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "模块源码只允许引用 MudAdmin.Infrastructure.Abstractions：\n  "
+                                          + string.Join("\n  ", offenders.Distinct()));
+    }
+
+    private static IEnumerable<string> MudAdminReferences(Assembly assembly)
+        => assembly.GetReferencedAssemblies()
+            .Select(reference => reference.Name!)
+            .Where(name => name.StartsWith("MudAdmin.", StringComparison.Ordinal))
+            .Where(name => name != assembly.GetName().Name);
+
+    private static IEnumerable<Assembly> ModuleAssemblies()
+    {
+        foreach (var csproj in ModuleProjectFiles())
+        {
+            var name = Path.GetFileNameWithoutExtension(csproj);
+            var bin = Path.Combine(Path.GetDirectoryName(csproj)!, "bin");
+            if (!Directory.Exists(bin))
+            {
+                continue;
+            }
+
+            var dll = Directory.GetFiles(bin, name + ".dll", SearchOption.AllDirectories)
+                .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}ref{Path.DirectorySeparatorChar}"))
+                .OrderByDescending(path => path.Contains("Release"))
+                .FirstOrDefault();
+            if (dll is not null)
+            {
+                yield return Assembly.LoadFrom(dll);
+            }
+        }
+    }
+
+    private static IEnumerable<string> ModuleProjectFiles()
+        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*")
+            .SelectMany(dir => Directory.GetFiles(dir, "*.csproj", SearchOption.TopDirectoryOnly));
+
+    private static IEnumerable<string> ModuleSourceFiles()
+        => Directory.GetDirectories(Path.Combine(RepositoryRoot(), "backend", "modules"), "MudAdmin.Modules.*")
+            .SelectMany(dir => Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                           && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+
+    private static IEnumerable<string> ProductionProjectFiles()
+    {
+        var backend = Path.Combine(RepositoryRoot(), "backend");
+        return new[] { "framework", "modules", "workers", "hosts" }
+            .SelectMany(dir => Directory.GetFiles(Path.Combine(backend, dir), "*.csproj", SearchOption.AllDirectories));
+    }
+
+    private static IEnumerable<string> ProjectReferences(string csproj)
+        => XDocument.Load(csproj).Descendants("ProjectReference")
+            .Select(element => element.Attribute("Include")?.Value)
+            .Where(value => value is not null)
+            .Select(value => value!);
+
+    private static IEnumerable<string> PackageReferences(string csproj)
+        => XDocument.Load(csproj).Descendants("PackageReference")
+            .Select(element => element.Attribute("Include")?.Value)
+            .Where(value => value is not null)
+            .Select(value => value!);
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "backend", "MudAdmin.slnx")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException($"未能从 {AppContext.BaseDirectory} 向上定位仓库根（backend/MudAdmin.slnx）");
+    }
+}

@@ -1,0 +1,169 @@
+using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Infrastructure.Install;
+
+namespace MudAdmin.UnitTests.Install;
+
+/// <summary>安装种子校验：核心种子完整性与冲突检测。</summary>
+public sealed class InstallSeedValidatorTests
+{
+    private static SeedBundle CoreBundle() => new("Core", new ModuleSeedData(
+        InstallSeedData.Menus,
+        InstallSeedData.DictTypes,
+        InstallSeedData.DictData,
+        InstallSeedData.Configs,
+        []));
+
+    [Fact]
+    public void 核心种子_主键唯一且父级完整()
+    {
+        var result = InstallSeedValidator.Validate([CoreBundle()]);
+
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
+    public void 核心种子_不再包含工作流数据()
+    {
+        Assert.DoesNotContain(InstallSeedData.Menus,
+            menu => menu.Perms?.StartsWith("workflow:", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain(InstallSeedData.DictTypes,
+            dictType => dictType.Type.StartsWith("wf_", StringComparison.Ordinal));
+        Assert.DoesNotContain(InstallSeedData.Menus,
+            menu => menu.Id is 1761400000000011616L or 1761400000000011618L);
+    }
+
+    [Fact]
+    public void 核心种子_包含调度中心菜单与全部按钮权限点()
+    {
+        var menu = InstallSeedData.Menus.Single(m => m.Id == 1761400000000018000L);
+        Assert.Equal("调度中心", menu.Name);
+        Assert.Equal("monitor:job:list", menu.Perms);
+        Assert.Equal("monitor/scheduler/index", menu.Component);
+
+        var buttonPerms = InstallSeedData.Menus
+            .Where(m => m.ParentId == menu.Id)
+            .Select(m => m.Perms)
+            .ToHashSet();
+        Assert.Equal(
+            new HashSet<string?>
+            {
+                "monitor:job:list", "monitor:job:trigger", "monitor:job:pause", "monitor:job:resume",
+                "monitor:jobLog:list", "monitor:jobLog:remove"
+            },
+            buttonPerms);
+    }
+
+    [Fact]
+    public void 核心种子_包含AI助手菜单且不残留死链菜单()
+    {
+        var assistant = InstallSeedData.Menus.Single(m => m.Id == 1761400000000000004L);
+        Assert.Equal("AI 助手", assistant.Name);
+        Assert.Equal("ai:chat:use", assistant.Perms);
+        Assert.Equal("ai/assistant/index", assistant.Component);
+
+        Assert.DoesNotContain(InstallSeedData.Menus, menu => menu.Id is 1761400000000000120L or 1761400000000000121L);
+        Assert.DoesNotContain(InstallSeedData.Menus,
+            menu => menu.Perms is "monitor:snailjob:list" or "monitor:snailai:list");
+    }
+
+    [Fact]
+    public void 校验_重复菜单主键与缺失父级应报错()
+    {
+        var orphan = new MenuSeed(1, 99, "孤儿菜单", 1, "M", "a", null, null, "#");
+        var first = new SeedBundle("Demo", new ModuleSeedData([orphan], [], [], [], []));
+        var second = new SeedBundle("DemoExtra", new ModuleSeedData([orphan], [], [], [], []));
+
+        var result = InstallSeedValidator.Validate([first, second]);
+
+        Assert.Contains(result.Errors, error => error.Contains("重复"));
+        Assert.Contains(result.Errors, error => error.Contains("父级 99"));
+    }
+
+    [Fact]
+    public void 校验_模块使用核心ID段应报错并提示段未登记()
+    {
+        var menu = new MenuSeed(1, 0, "占用核心段", 1, "C", "bad", "bad/index", "bad:list", "#");
+        var bundle = new SeedBundle("Demo", new ModuleSeedData([menu], [], [], [], []));
+
+        var result = InstallSeedValidator.Validate([bundle]);
+
+        Assert.Contains(result.Errors, error => error.Contains("不在分配段"));
+        Assert.Contains(result.Warnings, warning => warning.Contains("未在 ID 段分配表登记"));
+    }
+
+    [Fact]
+    public void 校验_模块显式声明ID段后使用声明段且不再告警未登记()
+    {
+        var menu = new MenuSeed(1761400000000011600L, 0, "工作流", 1, "M", "workflow", null, null, "#");
+        var dictType = new DictTypeSeed(2100, "流程状态", "wf_status");
+        var dictData = new DictDataSeed(2110, "wf_status", "草稿", "draft", 1);
+        var bundle = new SeedBundle("Workflow", new ModuleSeedData([menu], [dictType], [dictData], [], []),
+            new SeedIdRange(1761400000000011500L, 1761400000000012000L, 2100L, 2200L));
+
+        var result = InstallSeedValidator.Validate([bundle]);
+
+        Assert.Empty(result.Errors);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("未在 ID 段分配表登记"));
+    }
+
+    [Fact]
+    public void 校验_未声明ID段的模块字典与参数越界应报错()
+    {
+        var dictType = new DictTypeSeed(2100, "越界字典", "demo_dict");
+        var dictData = new DictDataSeed(2101, "demo_dict", "正常", "1", 1);
+        var config = new ConfigSeed(20, "越界参数", "demo.config", "1");
+        var bundle = new SeedBundle("Demo", new ModuleSeedData([], [dictType], [dictData], [config], []));
+
+        var result = InstallSeedValidator.Validate([bundle]);
+
+        Assert.Contains(result.Errors, error => error.Contains("字典类型 demo_dict") && error.Contains("不在分配段"));
+        Assert.Contains(result.Errors, error => error.Contains("字典数据") && error.Contains("不在分配段"));
+        Assert.Contains(result.Errors, error => error.Contains("参数 demo.config") && error.Contains("不在分配段"));
+        Assert.Contains(result.Warnings, warning => warning.Contains("未在 ID 段分配表登记"));
+    }
+
+    [Fact]
+    public void 校验_核心种子使用公共目录常量作为模块菜单父级()
+    {
+        var child = new MenuSeed(1761400000000020000L, InstallSeedCatalog.MonitorDirMenuId, "演示页", 1, "C",
+            "demo", "demo/index", "demo:list", "#");
+        var bundle = new SeedBundle("Demo", new ModuleSeedData([child], [], [], [], []));
+
+        var result = InstallSeedValidator.Validate([CoreBundle(), bundle]);
+
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
+    public void 校验_跨模块复用权限码应告警()
+    {
+        var coreMenu = new MenuSeed(1761400000000000110L, 0, "核心入口", 1, "C", "shared", "shared/index", "demo:shared", "#");
+        var moduleMenu = new MenuSeed(1761400000000020000L, 0, "模块入口", 1, "C", "shared", "shared/index", "demo:shared", "#");
+        var core = new SeedBundle("Core", new ModuleSeedData([coreMenu], [], [], [], []));
+        var module = new SeedBundle("Demo", new ModuleSeedData([moduleMenu], [], [], [], []));
+
+        var result = InstallSeedValidator.Validate([core, module]);
+
+        Assert.Empty(result.Errors);
+        Assert.Contains(result.Warnings, warning => warning.Contains("demo:shared") && warning.Contains("多个模块"));
+    }
+
+    [Fact]
+    public void 校验_字典参数冲突与自助菜单缺失应报错()
+    {
+        var dictA = new DictTypeSeed(10, "状态A", "demo_status");
+        var dictB = new DictTypeSeed(11, "状态B", "demo_status");
+        var dictData = new DictDataSeed(12, "demo_status", "正常", "1", 1);
+        var configA = new ConfigSeed(20, "参数", "demo.key", "1");
+        var configB = new ConfigSeed(21, "参数副本", "demo.key", "2");
+        var first = new SeedBundle("A", new ModuleSeedData([], [dictA], [dictData], [configA], [999]));
+        var second = new SeedBundle("B", new ModuleSeedData([], [dictB], [dictData], [configB], []));
+
+        var result = InstallSeedValidator.Validate([first, second]);
+
+        Assert.Contains(result.Errors, error => error.Contains("字典类型 demo_status"));
+        Assert.Contains(result.Errors, error => error.Contains("值 1"));
+        Assert.Contains(result.Errors, error => error.Contains("参数键 demo.key"));
+        Assert.Contains(result.Errors, error => error.Contains("自助菜单 999"));
+    }
+}

@@ -4,7 +4,7 @@ import { alovaInstance } from '@/utils/http';
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
 /** 安装令牌本地存储键（仅保存在当前浏览器会话） */
-const TOKEN_STORAGE_KEY = 'RUOYI_INSTALL_TOKEN';
+const TOKEN_STORAGE_KEY = 'MUDADMIN_INSTALL_TOKEN';
 
 export namespace InstallApi {
   export type InstallStatusValue =
