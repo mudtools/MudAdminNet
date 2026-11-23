@@ -1,12 +1,6 @@
-using FreeSql;
-
-using Microsoft.Extensions.Options;
-
 using RuoYi.Api.Contracts.Ai;
 using RuoYi.Application.Ai;
 using RuoYi.Domain.System;
-using RuoYi.Ai;
-using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.Ai.ReadModels;
 
