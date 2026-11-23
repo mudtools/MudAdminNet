@@ -1,11 +1,11 @@
-# RuoYi.Net Admin
+# MudAdmin 管理端
 
-[RuoYi.Net](../../README.md) 的管理端前端。
+[MudAdmin](../../README.md) 的管理端前端。
 
 本项目**基于 [bell-plus](https://gitee.com/dapppp/bell-plus) 修改而来**（作者 [dap](https://gitee.com/dapppp)）。
 bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，并以
 [antdv-next](https://www.antdv-next.cn/index-cn) 为基础组件库、配套 [Tailwind CSS v4](https://tailwindcss.com) 设计令牌体系。
-本仓库在此基础上继续演进，接入 RuoYi.Net 的 .NET 10 后端（安装向导、调度中心、工作流设计器、AI 助手等）。
+本仓库在此基础上继续演进，接入 MudAdmin 的 .NET 10 后端（安装向导、调度中心、工作流设计器、AI 助手等）。
 
 后端位于 [../../backend](../../backend)，跨目录约定见 [../../AGENTS.md](../../AGENTS.md)。
 
@@ -155,7 +155,7 @@ pnpm vitest run --dom src/utils/__tests__/util.test.ts
 | `.env.test` / `.env.analyze` | 各自的 API 前缀与 clientid                                                                                            |
 
 > `VITE_GLOB_ENABLE_ENCRYPT` 必须与后端 `ApiDecrypt:Enabled` 一致。开发环境使用内置的 1024 位 RSA 密钥对，
-> 与 `backend/hosts/RuoYi.Api/appsettings.Development.json` 成对；生产需按「2048 位 RSA 密钥对 + 后端同步开启」同批次注入。
+> 与 `backend/hosts/MudAdmin.Api/appsettings.Development.json` 成对；生产需按「2048 位 RSA 密钥对 + 后端同步开启」同批次注入。
 
 ---
 

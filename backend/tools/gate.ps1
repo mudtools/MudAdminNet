@@ -36,15 +36,15 @@ $failed = [System.Collections.Generic.List[string]]::new()
 Push-Location $backendRoot
 try {
     Write-Host '== build ==' -ForegroundColor Cyan
-    dotnet build RuoYi.Net.slnx --nologo -v q
+    dotnet build MudAdmin.slnx --nologo -v q
     if ($LASTEXITCODE -ne 0) { $failed.Add('build') }
 
     $suites = @(
-        'tests/RuoYi.ArchTests',
-        'tests/RuoYi.ContractTests',
-        'tests/RuoYi.UnitTests',
-        'tests/RuoYi.Modules.Demo.Tests',
-        'tests/RuoYi.Modules.Workflow.Tests'
+        'tests/MudAdmin.ArchTests',
+        'tests/MudAdmin.ContractTests',
+        'tests/MudAdmin.UnitTests',
+        'tests/MudAdmin.Modules.Demo.Tests',
+        'tests/MudAdmin.Modules.Workflow.Tests'
     )
     foreach ($suite in $suites) {
         Write-Host "== $suite ==" -ForegroundColor Cyan
@@ -69,7 +69,7 @@ try {
             'ForwardedHeadersTests', 'ClientIdCheckMiddlewareTests'
         ) | ForEach-Object { "FullyQualifiedName~$_" }
         Write-Host '== IntegrationTests(offline) ==' -ForegroundColor Cyan
-        dotnet test 'tests/RuoYi.IntegrationTests' --nologo --no-build `
+        dotnet test 'tests/MudAdmin.IntegrationTests' --nologo --no-build `
             --filter ($offlineFilter -join '|')
         if ($LASTEXITCODE -ne 0) { $failed.Add('IntegrationTests(offline)') }
     }

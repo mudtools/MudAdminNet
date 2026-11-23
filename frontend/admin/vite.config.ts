@@ -36,7 +36,7 @@ export default defineConfig(async () => {
           '/dev-api': {
             changeOrigin: true,
             rewrite: (path) => path.replace(/^\/dev-api/, ''),
-            // 联调 .NET 后端（RuoYi.Api 监听 5000）
+            // 联调 .NET 后端（MudAdmin.Api 监听 5000）
             target: 'http://127.0.0.1:5000',
             ws: true,
           },

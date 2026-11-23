@@ -1,6 +1,6 @@
-# RuoYi.Net
+# MudAdmin
 
-Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10 + Vue 3** 重写版本。
+Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10 + Vue 3** 重写版本，项目名 **MudAdmin**。
 
 后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端为 **Vben 5.7 单仓版**（antdv-next + Tailwind CSS v4 + alova）。
 项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
@@ -13,21 +13,21 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 | 能力域       | 关键实现                                                                                       | 入口                                    |
 | ------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------- |
-| 安装向导     | 首次启动进入 `/install`，探测数据库/缓存、建表、写入种子、落盘部署配置                          | `Api/Controllers/Install`               |
-| 认证鉴权     | JWT + Redis 会话双重校验 + refresh 轮换 + BCrypt（兼容 hutool `$2a$`）+ clientid 校验 + 权限过滤器 | `Api/Controllers/Auth`                  |
-| 组织与权限   | 用户 / 角色 / 部门 / 岗位 / 菜单 / 客户端 / 社交登录 / 字典 / 参数 / 公告，含数据权限与乐观锁  | `Api/Controllers/System`                |
-| 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                            | `Api/Controllers/Monitor`               |
-| 任务调度     | Quartz 双宿主（Api 管理端 + JobWorker 执行端）、AdoJobStore、跨实例广播、分片、MapReduce       | `Api/Controllers/Monitor/Job`           |
-| 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存与会话撤销联动               | `Api/Controllers/Push/Sse`              |
-| 工作流       | [warm-flow](https://gitee.com/dromara/warm-flow) 12 表模型与办理语义移植：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 超时自动审批 | `modules/RuoYi.Modules.Workflow`         |
-| AI 助手      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型配置 + 用量统计       | `Api/Controllers/Ai`                    |
-| 代码生成     | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码              | `Api/Controllers/Tool/Gen`              |
-| 对象存储     | 本地磁盘兜底 + S3 兼容（AWS SDK），多配置源                                                  | `Api/Controllers/Resource/Oss`          |
-| Excel        | NPOI（模板/大文件）+ MiniExcel（导入导出）双路径，行数与字节闸门                              | `Documents/Excel`                       |
-| PDF          | PDFsharp-MigraDoc 表格导出（A4/表头重复/页码），内置 Noto Sans SC，行数闸门                   | `Documents/Pdf`                         |
-| 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）+ CAP/RabbitMQ 投递              | `Infrastructure/Persistence/Outbox`     |
-| 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 混合加解密                                       | `Infrastructure/Serialization`         |
-| 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）                                    | `Infrastructure/Integration`            |
+| 安装向导     | 首次启动进入 `/install`，探测数据库/缓存、建表、写入种子、落盘部署配置                          | `hosts/MudAdmin.Api/Controllers/Install`               |
+| 认证鉴权     | JWT + Redis 会话双重校验 + refresh 轮换 + BCrypt（兼容 hutool `$2a$`）+ clientid 校验 + 权限过滤器 | `hosts/MudAdmin.Api/Controllers/Auth`                  |
+| 组织与权限   | 用户 / 角色 / 部门 / 岗位 / 菜单 / 客户端 / 社交登录 / 字典 / 参数 / 公告，含数据权限与乐观锁  | `hosts/MudAdmin.Api/Controllers/System`                |
+| 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                            | `hosts/MudAdmin.Api/Controllers/Monitor`               |
+| 任务调度     | Quartz 双宿主（Api 管理端 + JobWorker 执行端）、AdoJobStore、跨实例广播、分片、MapReduce       | `hosts/MudAdmin.Api/Controllers/Monitor/Job`           |
+| 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存与会话撤销联动               | `hosts/MudAdmin.Api/Controllers/Push/Sse`              |
+| 工作流       | [warm-flow](https://gitee.com/dromara/warm-flow) 12 表模型与办理语义移植：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 超时自动审批 | `modules/MudAdmin.Modules.Workflow`         |
+| AI 助手      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型配置 + 用量统计       | `hosts/MudAdmin.Api/Controllers/Ai`                    |
+| 代码生成     | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码              | `hosts/MudAdmin.Api/Controllers/Tool/Gen`              |
+| 对象存储     | 本地磁盘兜底 + S3 兼容（AWS SDK），多配置源                                                  | `hosts/MudAdmin.Api/Controllers/Resource/Oss`          |
+| Excel        | NPOI（模板/大文件）+ MiniExcel（导入导出）双路径，行数与字节闸门                              | `framework/MudAdmin.Documents/Excel`                       |
+| PDF          | PDFsharp-MigraDoc 表格导出（A4/表头重复/页码），内置 Noto Sans SC，行数闸门                   | `framework/MudAdmin.Documents/Pdf`                         |
+| 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）+ CAP/RabbitMQ 投递              | `framework/MudAdmin.Persistence.FreeSql/Persistence/Outbox`     |
+| 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 混合加解密                                       | `hosts/MudAdmin.Api/Serialization`         |
+| 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）                                    | `framework/MudAdmin.Platform/Integration`            |
 | 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针            | `/health`、`/health/ready`              |
 | 部署形态     | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行）             | 配置节 `Deployment:Profile`             |
 
@@ -77,42 +77,49 @@ bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重�
 ## 仓库结构
 
 ```
-RuoYiPlusNet/
-├── backend/                          # .NET 10 解决方案 RuoYi.Net.slnx（21 个项目）
-│   ├── src/
-│   │   ├── RuoYi.SharedKernel/       # 领域原语、R<T>/PageResult、纯标记特性、Options（零 Web/ORM 依赖）
-│   │   ├── RuoYi.Api.Contracts/      # 跨模块契约：DTO / 端口 / 集成事件 / 调度抽象
-│   │   ├── RuoYi.Domain/             # 系统域聚合（System / Tool / Shared）
-│   │   ├── RuoYi.Application/        # 用例：Command / Query / Handler / 管道 Behaviors
-│   │   ├── RuoYi.Documents/          # 文档能力：Excel 导入导出 / PDF 导出（NPOI / PDFsharp-MigraDoc）
-│   │   ├── RuoYi.Infrastructure/     # 端口实现：FreeSql / Redis / Quartz / Identity / OSS / 通知 / 读模型
-│   │   └── RuoYi.Api/                # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
-│   ├── modules/
-│   │   ├── RuoYi.Modules.Demo/       # 纵向切片模块样板（新增模块照此范式）
-│   │   └── RuoYi.Modules.Workflow/   # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
-│   ├── workers/RuoYi.JobWorker/      # Quartz 执行宿主
-│   ├── hosts/RuoYi.AppHost/          # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
+mudadmin/
+├── backend/                          # .NET 10 解决方案 MudAdmin.slnx（23 个项目）
+│   ├── framework/                    # 共享框架与适配器（12 个项目）
+│   │   ├── MudAdmin.SharedKernel/       # 领域原语、R<T>/PageResult、纯标记特性、Options（零 Web/ORM 依赖）
+│   │   ├── MudAdmin.Api.Contracts/      # 跨模块契约：DTO / 端口 / 集成事件 / 调度抽象
+│   │   ├── MudAdmin.Domain/             # 系统域聚合（System / Tool / Shared）
+│   │   ├── MudAdmin.Application/        # 用例：Command / Query / Handler / 管道 Behaviors
+│   │   ├── MudAdmin.Documents/          # 文档能力：Excel 导入导出 / PDF 导出（NPOI / PDFsharp-MigraDoc）
+│   │   ├── MudAdmin.Infrastructure/     # 端口实现：FreeSql / Redis / Quartz / Identity / OSS / 通知 / 读模型
+│   │   ├── MudAdmin.Persistence.FreeSql/ # FreeSql 持久化、Outbox / Inbox、读模型
+│   │   ├── MudAdmin.Caching.Redis/      # Redis 缓存与会话
+│   │   ├── MudAdmin.Identity/           # 登录、令牌、密钥治理
+│   │   ├── MudAdmin.Platform/           # 平台集成：MQTT / 调度广播 / 平台能力
+│   │   ├── MudAdmin.Ai/                 # Microsoft Agent Framework + MCP
+│   │   └── MudAdmin.Infrastructure.Abstractions/ # 适配层抽象（调度作业基类等）
+│   ├── modules/                      # 纵向切片模块
+│   │   ├── MudAdmin.Modules.Demo/       # 模块样板（新增模块照此范式）
+│   │   └── MudAdmin.Modules.Workflow/   # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
+│   ├── hosts/
+│   │   ├── MudAdmin.Api/                # 薄宿主：控制器 + 过滤器 + 中间件 + JSON 管线 + 组合根
+│   │   └── MudAdmin.AppHost/            # Aspire 开发编排（MySQL/Redis/RabbitMQ + 双宿主）
+│   ├── workers/MudAdmin.JobWorker/      # Quartz 执行宿主
 │   ├── tests/                        # 6 个测试项目：Arch / Contract / Unit / Integration / Demo / Workflow
-│   ├── tools/                        # 6 个 .NET 工具 + 5 个 PowerShell 门禁脚本
+│   ├── tools/                        # .NET 工具 + PowerShell 门禁脚本
 │   ├── appsettings.Shared.json       # 双宿主公共配置（Outbox / Display / Observability / Mqtt / Scheduling.Broadcast）
 │   └── config.manifest.json          # 配置清单（新增/删除配置键必须同步登记）
 ├── frontend/admin/                   # 管理端：基于 bell-plus（gitee.com/dapppp/bell-plus）修改，MIT
 ├── db/quartz/                        # Quartz 多方言建表脚本（QRTZ_mysql/oracle/postgres/sqlite/sqlserver）
-└── docs/                             # 53 篇方案与实施文档
+└── docs/                             # 方案与实施文档
 ```
 
-后端分层依赖方向由 `backend/tests/RuoYi.ArchTests` 强制守护，违规即测试失败：
+后端分层依赖方向由 `backend/tests/MudAdmin.ArchTests` 强制守护，违规即测试失败：
 
 ```
-            RuoYi.SharedKernel            ← 领域原语底座
+            MudAdmin.SharedKernel            ← 领域原语底座
             /                  \
-   RuoYi.Api.Contracts    RuoYi.Domain    ← 平级：契约与聚合互不依赖
+   MudAdmin.Api.Contracts    MudAdmin.Domain    ← 平级：契约与聚合互不依赖
             \                  /
-          RuoYi.Application                ← 用例层
+          MudAdmin.Application                ← 用例层
                     |
-          RuoYi.Infrastructure             ← 适配层
+          MudAdmin.Infrastructure             ← 适配层
                     |
-   RuoYi.Api / JobWorker（宿主）  +  RuoYi.Modules.*（纵向切片）
+   MudAdmin.Api / JobWorker（宿主）  +  MudAdmin.Modules.*（纵向切片）
 ```
 
 ---
@@ -142,15 +149,15 @@ RuoYiPlusNet/
 在 `backend/` 下执行，Aspire 会启动 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 Api 与 JobWorker：
 
 ```powershell
-dotnet run --project hosts/RuoYi.AppHost
+dotnet run --project hosts/MudAdmin.AppHost
 ```
 
 ### 2. 启动后端
 
 ```powershell
-dotnet build RuoYi.Net.slnx
-dotnet run --project hosts/RuoYi.Api          # http://localhost:5000
-dotnet run --project workers/RuoYi.JobWorker # Quartz 执行端
+dotnet build MudAdmin.slnx
+dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
+dotnet run --project workers/MudAdmin.JobWorker # Quartz 执行端
 ```
 
 Api 与 JobWorker 的配置加载顺序一致（共享文件 → `appsettings.json` → 环境 → `appsettings.Install.json` → 环境变量），
@@ -192,16 +199,16 @@ pnpm dev        # http://localhost:5666
 分套执行：
 
 ```powershell
-dotnet test tests/RuoYi.ArchTests              # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁
-dotnet test tests/RuoYi.ContractTests          # OpenAPI schema diff + 黄金报文 + 权限目录基线
-dotnet test tests/RuoYi.UnitTests
-dotnet test tests/RuoYi.Modules.Demo.Tests
-dotnet test tests/RuoYi.Modules.Workflow.Tests
+dotnet test tests/MudAdmin.ArchTests              # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁
+dotnet test tests/MudAdmin.ContractTests          # OpenAPI schema diff + 黄金报文 + 权限目录基线
+dotnet test tests/MudAdmin.UnitTests
+dotnet test tests/MudAdmin.Modules.Demo.Tests
+dotnet test tests/MudAdmin.Modules.Workflow.Tests
 # 离线集成测试（不连库 / Docker）
-dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~SseClientLifecycleTests|FullyQualifiedName~SseSessionConcurrencyTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~DateTimePipelineTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests|FullyQualifiedName~ForwardedHeadersTests|FullyQualifiedName~ClientIdCheckMiddlewareTests"
+dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~SseClientLifecycleTests|FullyQualifiedName~SseSessionConcurrencyTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~DateTimePipelineTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests|FullyQualifiedName~ForwardedHeadersTests|FullyQualifiedName~ClientIdCheckMiddlewareTests"
 ```
 
-- 全量 `RuoYi.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `RUOYI_TEST_MYSQL` 指向本地库；RabbitMQ 相关用例在无 Docker 时自动跳过。
+- 全量 `MudAdmin.IntegrationTests` 需要 Docker；`TransactionScopeTests` 可用环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库；RabbitMQ 相关用例在无 Docker 时自动跳过。
 
 前端在 `frontend/admin/` 下执行：
 
@@ -254,13 +261,14 @@ pnpm test:unit
 | 前端上游     | [bell-plus](https://gitee.com/dapppp/bell-plus)（作者 [dap](https://gitee.com/dapppp)）   | 管理端直接上游，单仓版 vben5.7 + antdv-next，MIT |
 | 前端原始上游 | [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin)（Vben 5.7）                    | bell-plus 的上游，MIT                      |
 
-- **工作流**：`modules/RuoYi.Modules.Workflow` 自 .NET 侧自研移植 warm-flow 的 12 表模型与办理语义
+- **工作流**：`modules/MudAdmin.Modules.Workflow` 自 .NET 侧自研移植 warm-flow 的 12 表模型与办理语义
   （对应源端 `ruoyi-workflow` + warm-flow 2.1.1），覆盖通过 / 退回 / 驳回 / 撤销 / 拿回 / 任意跳转 / 转办 / 终止 /
   会签 / 票签 / 委派 / 加减签 / 互斥并行网关 / 超时自动审批；设计器按 warm-flow UI 的 HTTP 契约实现。
   详见 [docs/dotnet10-migration-plan.md](docs/dotnet10-migration-plan.md) §5.6。
 - `frontend/admin/` 保留上游的 `LICENSE`（MIT，`Copyright (c) 2024-present, Vben`）与 `changelog.md`，
   详细改造记录见 [frontend/admin/changelog.md](frontend/admin/changelog.md) 与 [frontend/admin/.docs/](frontend/admin/.docs/)。
 - 各上游项目的许可条款请以其仓库中的 `LICENSE` 为准；本仓库在此基础上所作的修改版权归本项目维护者。
+- 本仓库自身以 **MIT** 许可发布（见 [LICENSE](LICENSE)）；上游版权与许可声明集中登记在 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)，品牌重命名说明见 [docs/rename-to-mudadmin-plan.md](docs/rename-to-mudadmin-plan.md)。
 
 ---
 

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Persistence.FreeSql</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\MudAdmin.Domain\MudAdmin.Domain.csproj" />
+    <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FreeSql" />
+    <PackageReference Include="FreeSql.DbContext" />
+    <PackageReference Include="FreeSql.Provider.MySqlConnector" />
+    <PackageReference Include="FreeSql.Provider.SqlServer" />
+    <PackageReference Include="FreeSql.Provider.PostgreSQL" />
+    <PackageReference Include="FreeSql.Provider.Oracle" />
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
+    <!-- SqliteCore 只带 Microsoft.Data.Sqlite.Core；e_sqlite3 原生 bundle 由宿主
+         （MudAdmin.Platform / MudAdmin.Infrastructure）提供，持久化层不重复引入 -->
+    <PackageReference Include="IdGen" />
+    <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.ArchTests" />
+    <InternalsVisibleTo Include="MudAdmin.IntegrationTests" />
+    <InternalsVisibleTo Include="MudAdmin.UnitTests" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+  </Project>

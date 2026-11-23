@@ -1,0 +1,49 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <!-- 组合根：Install/配置治理/可观测/宿主上下文/空实现 + 适配器编排。
+       具体实现按能力分散到 6 个适配器程序集，本程序集只做组装，不再承载业务实现。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\MudAdmin.Domain\MudAdmin.Domain.csproj" />
+    <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+    <ProjectReference Include="..\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
+    <ProjectReference Include="..\MudAdmin.Caching.Redis\MudAdmin.Caching.Redis.csproj" />
+    <ProjectReference Include="..\MudAdmin.Identity\MudAdmin.Identity.csproj" />
+    <ProjectReference Include="..\MudAdmin.Platform\MudAdmin.Platform.csproj" />
+  </ItemGroup>
+
+  <!-- 安装向导建连已下沉到 Persistence.FreeSql / Caching.Redis；组合根只保留 FreeSql 核心抽象 -->
+  <ItemGroup>
+    <PackageReference Include="FreeSql" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+
+  <!-- 可观测：Activity/Meter + OTLP 导出 + Serilog 关联 -->
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+    <PackageReference Include="OpenTelemetry.Exporter.Console" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+
+  <!-- 测试可访问安装种子与安装状态 internal 成员 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.UnitTests" />
+    <InternalsVisibleTo Include="MudAdmin.ContractTests" />
+    <InternalsVisibleTo Include="MudAdmin.IntegrationTests" />
+    <InternalsVisibleTo Include="MudAdmin.Modules.Workflow.Tests" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+  </Project>

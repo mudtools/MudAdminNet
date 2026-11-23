@@ -1,0 +1,195 @@
+using FreeSql;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using MudAdmin.Ai;
+using MudAdmin.Api.Serialization;
+using MudAdmin.Application;
+using MudAdmin.Domain.System;
+using MudAdmin.Documents;
+using MudAdmin.Infrastructure;
+
+namespace MudAdmin.IntegrationTests;
+
+/// <summary>
+/// WP0.2/WP0.3 容器级冒烟：验证 DI 图可完整构建（无生命周期错配/缺失注册），
+/// 并验证 FreeSql 实体映射（蛇形表名/列名 + 主键约定）在**不连库**的前提下可解析。
+/// 不连接真实 MySQL/Redis —— 只为在 CI 中拦截装配回归。
+/// </summary>
+public class DiSmokeTests
+{
+    private static WebApplication BuildHost(out IServiceCollection services)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Development"
+        });
+        builder.Logging.ClearProviders();
+
+        // 核心冒烟刻意不装配模块：宿主的 AddMediator（Api 源生成器产物）含模块 Handler，
+        // 其所需模块服务由模块装配扩展注册，模块图由 MudAdmin.Modules.Demo.Tests 自包含冒烟验证。
+        // 此处关闭构建期全量校验，仅以核心服务的真实解析作断言（裁剪模块后本测试无需改动）。
+        builder.Host.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateOnBuild = false;
+            o.ValidateScopes = false;
+        });
+
+        builder.Services.AddMudAdminApplication();
+        builder.Services.AddMediator(o =>
+        {
+            o.ServiceLifetime = ServiceLifetime.Scoped;
+            o.GenerateTypesAsInternal = false;
+        });
+        // 元数据冒烟不连库：连接串指向 SQLite 临时库（FreeSql 构建必须能拿到连接串，
+        // 仓库 appsettings 按"首次安装向导写入"策略留空），但关闭自动同步，不产生任何 DDL；
+        // 用例只解析 IFreeSql/实体元数据，不执行 SQL。
+        var smokeDb = Path.Combine(Path.GetTempPath(), $"mudadmin_dismoke_{Guid.NewGuid():N}.db");
+        builder.Configuration["FreeSql:Provider"] = "sqlite";
+        builder.Configuration["FreeSql:ConnectionString"] = $"Data Source={smokeDb}";
+        builder.Configuration["FreeSql:AutoSyncStructure"] = "false";
+        builder.Configuration["Encryption:Enabled"] = "false";
+        builder.Services.AddMudAdminInfrastructure(builder.Configuration);
+        // 组合根按宿主能力拆分：本冒烟模拟 Web 宿主，显式装配文档与 AI
+        builder.Services.AddMudAdminDocuments(builder.Configuration);
+        builder.Services.AddMudAdminAi(builder.Configuration);
+        builder.Services.AddMudAdminJson();
+        builder.Services.AddControllers();
+
+        services = builder.Services;
+        return builder.Build();
+    }
+
+    [Fact]
+    public void 应用应能完整构建服务容器()
+    {
+        var app = BuildHost(out _);
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.NotNull(sp.GetRequiredService<Mediator.IMediator>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Auth.ITokenService>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Caching.ICacheStore>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Translation.ITranslationService>());
+        // 内置翻译类型：字典/用户账号/用户昵称/部门名称/OSS 地址
+        Assert.Equal(5, sp.GetServices<MudAdmin.Api.Contracts.Translation.ITranslationProvider>().Count());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Caching.IDistributedLock>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Caching.IAtomicScript>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Context.ICurrentUser>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Security.IDataScopeService>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Auth.IAuthStrategy>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Security.IPasswordVerifier>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Context.IClientInfo>());
+        // Excel 三段能力：导出（Scoped，依赖字典）/导入（Singleton）/文件名（展示时区）
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.Excel.IExcelExporter>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.Excel.IExcelImporter>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.IExportNaming>());
+        // AI 模型注册表链路：运营层模型清单（sys_ai_model）+ 运行时解析 + 连通性测试
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.System.Ports.ISysAiModelRepository>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiModelRegistry>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiModelProbe>());
+        // P3 治理链路：用量归因（sys_ai_usage）与用户默认偏好（sys_ai_user_pref）
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiUsageStore>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiUserPreferenceStore>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiRuntimeInfoProvider>());
+    }
+
+    /// <summary>
+    /// 裁剪演练 DI 形态（module-refactor-plan.md §7.2-5）：核心组合不调用模块装配扩展，
+    /// 模块端口不得注册、模块写处理器不得可解析（标准端点服务可解析由上一用例断言）。
+    /// 宿主生成器顺带注册的模块 Handler 描述符属预期——其构造依赖缺席的模块端口，运行期不可用；
+    /// 模块完整图由 MudAdmin.Modules.Demo.Tests 自包含验证。不编译期引用模块类型，裁剪后本测试无需改动。
+    /// </summary>
+    [Fact]
+    public void 核心组合不应注册模块服务()
+    {
+        var app = BuildHost(out var services);
+
+        var modulePorts = services
+            .Where(sd => sd.ServiceType.IsInterface
+                         && sd.ServiceType.Namespace is not null
+                         && sd.ServiceType.Namespace.StartsWith("MudAdmin.Modules.", StringComparison.Ordinal))
+            .Select(sd => sd.ServiceType.FullName)
+            .ToList();
+        Assert.Empty(modulePorts);
+
+        using var scope = app.Services.CreateScope();
+        var moduleCommandHandlers = services
+            .Where(sd => sd.ServiceType.Namespace is not null
+                         && sd.ServiceType.Namespace.StartsWith("MudAdmin.Modules.", StringComparison.Ordinal)
+                         && sd.ServiceType.GetInterfaces().Any(i => i.IsGenericType
+                             && i.GetGenericTypeDefinition() == typeof(Mediator.ICommandHandler<,>)))
+            .Select(sd => sd.ServiceType)
+            .ToList();
+        foreach (var handler in moduleCommandHandlers)
+        {
+            Assert.ThrowsAny<InvalidOperationException>(() => scope.ServiceProvider.GetService(handler));
+        }
+    }
+
+    /// <summary>
+    /// 读侧 Handler 位于 Infrastructure（方案 B）：验证 Mediator 源生成器确实扫描了引用程序集，
+    /// 否则运行期 Send 会因未注册而失败。
+    /// </summary>
+    [Fact]
+    public void 读侧查询处理器应在容器中可解析()
+    {
+        var app = BuildHost(out _);
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<
+            MudAdmin.Application.Auth.GetUserInfoQuery,
+            MudAdmin.Api.Contracts.Dtos.Auth.UserInfoVo>>());
+    }
+
+    [Fact]
+    public void FreeSql_实体映射应为蛇形表名并识别主键()
+    {
+        var app = BuildHost(out _);
+        using var scope = app.Services.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        // 表名：SysUser → sys_user（PascalCaseToUnderscoreWithLower）
+        var select = fsql.Select<SysUser>().Limit(1);
+        var sql = select.ToSql();
+        Assert.Contains("sys_user", sql, StringComparison.OrdinalIgnoreCase);
+
+        // 主键约定：SysUser 主键为 UserId（首个 *Id），由 Aop.ConfigEntityProperty 注入
+        var table = fsql.CodeFirst.GetTableByEntity(typeof(SysUser));
+        Assert.NotNull(table);
+        Assert.NotEmpty(table!.Primarys);
+        Assert.Contains(table.Primarys, k => k.CsName.Equals("UserId", StringComparison.OrdinalIgnoreCase));
+
+        // 列名蛇形：NickName → nick_name
+        Assert.Contains("nick_name", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 事务环境 DI 形态（transaction-refactor-plan §3.2/§4.1）：
+    /// keyed 原始单例 + Scoped UnitOfWorkManager + 默认 Scoped IFreeSql 为 uowm.Orm 代理。
+    /// </summary>
+    [Fact]
+    public void 事务环境应为键控原始单例加作用域代理()
+    {
+        var app = BuildHost(out var services);
+
+        Assert.Contains(services, sd => !sd.IsKeyedService && sd.ServiceType == typeof(IFreeSql)
+            && sd.Lifetime == ServiceLifetime.Scoped);
+        Assert.Contains(services, sd => sd.IsKeyedService && sd.ServiceType == typeof(IFreeSql)
+            && sd.Lifetime == ServiceLifetime.Singleton);
+        Assert.Contains(services, sd => sd.ServiceType == typeof(UnitOfWorkManager)
+            && sd.Lifetime == ServiceLifetime.Scoped);
+
+        using var scope = app.Services.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        Assert.Equal("DbContextScopedFreeSql", fsql.GetType().Name);
+        Assert.Same(scope.ServiceProvider.GetRequiredService<UnitOfWorkManager>().Orm, fsql);
+
+        var raw = app.Services.GetRequiredKeyedService<IFreeSql>(
+            MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator.FreeSqlRawKey);
+        Assert.NotSame(raw, fsql);
+    }
+}

@@ -1,12 +1,12 @@
 -- ============================================================================
--- RuoYi.Net 调度持久化建表脚本（SQL Server / Azure SQL）
+-- MudAdmin 调度持久化建表脚本（SQL Server / Azure SQL）
 -- ----------------------------------------------------------------------------
 -- 用途：Quartz.NET AdoJobStore 集群（docs §5.7 / Scheduling:UseAdoStore=true, AdoProvider=sqlserver）
 -- 依据：Quartz.NET 4.7.3 官方数据库脚本 database/tables/tables_sqlServer.sql
 --       （https://github.com/quartznet/quartznet，MIT）
 -- 表前缀：QRTZ_（与 Scheduling:TablePrefix 默认一致）
 -- 兼容：Quartz 4.7.x schema（含 EXECUTION_GROUP / PAUSE_REASON / 重试列 / 执行历史表）
--- 注意：改 USE [enter_db_name_here] 为目标库（如 ruoyi_quartz）。
+-- 注意：改 USE [enter_db_name_here] 为目标库（如 mudadmin_quartz）。
 -- ============================================================================
 
 -- this script is for SQL Server and Azure SQL

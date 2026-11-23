@@ -1,0 +1,577 @@
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Domain.System;
+
+namespace MudAdmin.Persistence.FreeSql.Persistence.EntityMappings;
+
+/// <summary>
+/// 系统模块（sys_*）实体映射。
+/// 列名/长度以源端 MySQL Schema 为准；主键均为应用侧雪花 ID（IsIdentity=false）。
+/// 审计列 create_dept/create_by/create_time/update_by/update_time 与逻辑删除列 del_flag
+/// 在继承自 AuditableEntity/LogicalDeleteEntity 的实体上统一声明，位置排在业务列之后。
+/// </summary>
+public sealed class SystemEntityMappings : EntityMappingsContributor
+{
+    public override void Configure(IFreeSql fsql)
+    {
+        // ── 用户 ─────────────────────────────────────────────
+        Map<SysUser>(fsql, "sys_user", ["IsSuperAdmin", "IsDisabled", "DomainEvents"], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DeptId).Name("dept_id").IsNullable(true).Position(2);
+            a.Property(p => p.UserName).Name("user_name").IsNullable(false).StringLength(30).Position(3);
+            a.Property(p => p.NickName).Name("nick_name").IsNullable(false).StringLength(30).Position(4);
+            a.Property(p => p.UserType).Name("user_type").IsNullable(true).StringLength(10).Position(5);
+            a.Property(p => p.Email).Name("email").IsNullable(true).StringLength(50).Position(6);
+            a.Property(p => p.PhoneNumber).Name("phone_number").IsNullable(true).StringLength(11).Position(7);
+            a.Property(p => p.Gender).Name("gender").IsNullable(true).StringLength(1).Position(8);
+            a.Property(p => p.Avatar).Name("avatar").IsNullable(true).Position(9);
+            a.Property(p => p.Password).Name("password").IsNullable(true).StringLength(100).Position(10);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(11);
+            a.Property(p => p.LoginIp).Name("login_ip").IsNullable(true).StringLength(128).Position(12);
+            a.Property(p => p.LoginDate).Name("login_date").IsNullable(true).Position(13);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(14);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
+
+            a.Index("idx_sys_user_user_name", "user_name");
+            a.Index("idx_sys_user_dept_id", "dept_id");
+        });
+
+        // ── 角色 ─────────────────────────────────────────────
+        Map<SysRole>(fsql, "sys_role", ["IsSuperAdmin", "IsDisabled", "DomainEvents"], a =>
+        {
+            a.Property(p => p.RoleId).Name("role_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.RoleName).Name("role_name").IsNullable(false).StringLength(30).Position(2);
+            a.Property(p => p.RoleKey).Name("role_key").IsNullable(false).StringLength(100).Position(3);
+            a.Property(p => p.RoleSort).Name("role_sort").IsNullable(false).Position(4);
+            a.Property(p => p.DataScope).Name("data_scope").IsNullable(true).StringLength(1).Position(5);
+            a.Property(p => p.MenuCheckStrictly).Name("menu_check_strictly").IsNullable(true).Position(6);
+            a.Property(p => p.DeptCheckStrictly).Name("dept_check_strictly").IsNullable(true).Position(7);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(8);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(16);
+
+            a.Index("idx_sys_role_role_key", "role_key");
+        });
+
+        // ── 菜单 ─────────────────────────────────────────────
+        Map<SysMenu>(fsql, "sys_menu",
+            ["Children", "IsMenuFrame", "IsInnerLink", "IsParentView", "RouteName", "RouterPath", "ComponentInfo",
+                "DomainEvents"], a =>
+        {
+            a.Property(p => p.MenuId).Name("menu_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.MenuName).Name("menu_name").IsNullable(false).StringLength(50).Position(2);
+            a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(3);
+            a.Property(p => p.OrderNum).Name("order_num").IsNullable(false).Position(4);
+            a.Property(p => p.Path).Name("path").IsNullable(true).StringLength(200).Position(5);
+            a.Property(p => p.Component).Name("component").IsNullable(true).StringLength(255).Position(6);
+            // 源端列名为 query（路由参数），不是 query_param
+            a.Property(p => p.QueryParam).Name("query").IsNullable(true).StringLength(255).Position(7);
+            a.Property(p => p.IsFrame).Name("is_frame").IsNullable(true).StringLength(1).Position(8);
+            a.Property(p => p.IsCache).Name("is_cache").IsNullable(true).StringLength(1).Position(9);
+            a.Property(p => p.MenuType).Name("menu_type").IsNullable(true).StringLength(1).Position(10);
+            a.Property(p => p.Visible).Name("visible").IsNullable(true).StringLength(1).Position(11);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(12);
+            a.Property(p => p.Perms).Name("perms").IsNullable(true).StringLength(100).Position(13);
+            a.Property(p => p.Icon).Name("icon").IsNullable(true).StringLength(100).Position(14);
+            a.Property(p => p.ActiveMenu).Name("active_menu").IsNullable(true).StringLength(200).Position(15);
+            a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(16);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(17);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(19);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(20);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(21);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(22);
+
+            a.Index("idx_sys_menu_parent_id", "parent_id");
+        });
+
+        // ── 部门 ─────────────────────────────────────────────
+        Map<SysDept>(fsql, "sys_dept", ["IsDisabled", "DomainEvents"], a =>
+        {
+            a.Property(p => p.DeptId).Name("dept_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(2);
+            a.Property(p => p.Ancestors).Name("ancestors").IsNullable(true).StringLength(50).Position(3);
+            a.Property(p => p.DeptName).Name("dept_name").IsNullable(false).StringLength(30).Position(4);
+            a.Property(p => p.DeptCategory).Name("dept_category").IsNullable(true).StringLength(100).Position(5);
+            a.Property(p => p.OrderNum).Name("order_num").IsNullable(false).Position(6);
+            a.Property(p => p.Leader).Name("leader").IsNullable(true).Position(7);
+            a.Property(p => p.Phone).Name("phone").IsNullable(true).StringLength(11).Position(8);
+            a.Property(p => p.Email).Name("email").IsNullable(true).StringLength(50).Position(9);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(10);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(17);
+
+            a.Index("idx_sys_dept_parent_id", "parent_id");
+        });
+
+        // ── 岗位 ─────────────────────────────────────────────
+        Map<SysPost>(fsql, "sys_post", ["IsDisabled", "DomainEvents"], a =>
+        {
+            a.Property(p => p.PostId).Name("post_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DeptId).Name("dept_id").IsNullable(false).Position(2);
+            a.Property(p => p.PostCode).Name("post_code").IsNullable(false).StringLength(64).Position(3);
+            a.Property(p => p.PostCategory).Name("post_category").IsNullable(true).StringLength(100).Position(4);
+            a.Property(p => p.PostName).Name("post_name").IsNullable(false).StringLength(50).Position(5);
+            a.Property(p => p.PostSort).Name("post_sort").IsNullable(false).Position(6);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(7);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(8);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(9);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(10);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(14);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(15);
+        });
+
+        // ── 关联表（复合主键）───────────────────────────────
+        Map<SysUserRole>(fsql, "sys_user_role", [], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.RoleId).Name("role_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(2);
+
+            a.Index("idx_sys_user_role_role_id", "role_id");
+        });
+
+        Map<SysRoleMenu>(fsql, "sys_role_menu", [], a =>
+        {
+            a.Property(p => p.RoleId).Name("role_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.MenuId).Name("menu_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(2);
+        });
+
+        Map<SysRoleDept>(fsql, "sys_role_dept", [], a =>
+        {
+            a.Property(p => p.RoleId).Name("role_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DeptId).Name("dept_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(2);
+        });
+
+        Map<SysUserPost>(fsql, "sys_user_post", [], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.PostId).Name("post_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(2);
+        });
+
+        // ── 字典 ─────────────────────────────────────────────
+        Map<SysDictType>(fsql, "sys_dict_type", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.DictId).Name("dict_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DictName).Name("dict_name").IsNullable(true).StringLength(100).Position(2);
+            a.Property(p => p.DictType).Name("dict_type").IsNullable(true).StringLength(100).Position(3);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(4);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(5);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(6);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(7);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(8);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(9);
+
+            a.Index("idx_sys_dict_type_dict_type", "dict_type");
+        });
+
+        Map<SysDictData>(fsql, "sys_dict_data", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.DictCode).Name("dict_code").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DictSort).Name("dict_sort").IsNullable(false).Position(2);
+            a.Property(p => p.DictLabel).Name("dict_label").IsNullable(true).StringLength(100).Position(3);
+            a.Property(p => p.DictValue).Name("dict_value").IsNullable(true).StringLength(100).Position(4);
+            a.Property(p => p.DictType).Name("dict_type").IsNullable(true).StringLength(100).Position(5);
+            a.Property(p => p.CssClass).Name("css_class").IsNullable(true).StringLength(100).Position(6);
+            a.Property(p => p.ListClass).Name("list_class").IsNullable(true).StringLength(100).Position(7);
+            a.Property(p => p.IsDefault).Name("is_default").IsNullable(true).StringLength(1).Position(8);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+
+            a.Index("idx_sys_dict_data_dict_type", "dict_type");
+        });
+
+        // ── 参数 ─────────────────────────────────────────────
+        Map<SysConfig>(fsql, "sys_config", ["IsBuiltIn", "DomainEvents"], a =>
+        {
+            a.Property(p => p.ConfigId).Name("config_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ConfigName).Name("config_name").IsNullable(true).StringLength(100).Position(2);
+            a.Property(p => p.ConfigKey).Name("config_key").IsNullable(true).StringLength(100).Position(3);
+            a.Property(p => p.ConfigValue).Name("config_value").IsNullable(true).StringLength(500).Position(4);
+            a.Property(p => p.ConfigType).Name("config_type").IsNullable(true).StringLength(1).Position(5);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(6);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
+
+            a.Index("idx_sys_config_config_key", "config_key");
+        });
+
+        // ── AI 模型（运营层可热更清单；api_key 走 [EncryptField] 列加密）──
+        Map<SysAiModel>(fsql, "sys_ai_model",
+            ["IsEnabled", "IsDefaultModel", "SupportsToolCalls", "HasFallback", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(2);
+            a.Property(p => p.DisplayName).Name("display_name").IsNullable(false).StringLength(100).Position(3);
+            a.Property(p => p.Provider).Name("provider").IsNullable(true).StringLength(50).Position(4);
+            a.Property(p => p.BaseUrl).Name("base_url").IsNullable(false).StringLength(255).Position(5);
+            // 密文长度：AES + Base64 膨胀后仍要留余量（明文上限不在此列约束，业务侧限 500）
+            a.Property(p => p.ApiKey).Name("api_key").IsNullable(true).StringLength(1000).Position(6);
+            a.Property(p => p.ModelName).Name("model_name").IsNullable(false).StringLength(100).Position(7);
+            a.Property(p => p.TimeoutSeconds).Name("timeout_seconds").IsNullable(false).Position(8);
+            a.Property(p => p.MaxContextMessages).Name("max_context_messages").IsNullable(false).Position(9);
+            a.Property(p => p.SystemPrompt).Name("system_prompt").IsNullable(true).StringLength(2000).Position(10);
+            a.Property(p => p.SupportsTools).Name("supports_tools").IsNullable(false).StringLength(1).Position(11);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(12);
+            a.Property(p => p.IsDefault).Name("is_default").IsNullable(false).StringLength(1).Position(13);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(14);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
+            a.Property(p => p.FallbackModelKey).Name("fallback_model_key").IsNullable(true).StringLength(50)
+                .Position(21);
+            a.Property(p => p.DailyQuota).Name("daily_quota").IsNullable(false).Position(22);
+
+            // 唯一性由用例校验（逻辑删除后同一 key 仍需可重建，故不建唯一索引）
+            a.Index("idx_sys_ai_model_model_key", "model_key");
+            a.Index("idx_sys_ai_model_status", "status");
+        });
+
+        // ── AI 用量（追加型日志：一次请求一行；无 del_flag，统计与配额计数靠它）──
+        Map<SysAiUsage>(fsql, "sys_ai_usage", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(2);
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(3);
+            a.Property(p => p.ModelName).Name("model_name").IsNullable(true).StringLength(100).Position(4);
+            a.Property(p => p.SessionId).Name("session_id").IsNullable(true).StringLength(64).Position(5);
+            a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(50).Position(6);
+            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(7);
+            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(8);
+            a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(9);
+            a.Property(p => p.Success).Name("success").IsNullable(false).Position(10);
+            // 列名带 is_ 前缀：stream 在部分方言里是保留字/易与函数名混淆
+            a.Property(p => p.Stream).Name("is_stream").IsNullable(false).Position(11);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
+
+            // 配额判定：user_id + model_key + create_time（本地日界窗口内的次数）
+            a.Index("idx_sys_ai_usage_user_model_time", "user_id,model_key,create_time");
+            // 看板：按时间范围取数 + 按模型聚合
+            a.Index("idx_sys_ai_usage_create_time", "create_time");
+        });
+
+        // ── AI 用户偏好（一人一行：上次选择的模型）──
+        Map<SysAiUserPreference>(fsql, "sys_ai_user_pref", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DefaultModelKey).Name("default_model_key").IsNullable(true).StringLength(50).Position(2);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(3);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(4);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(5);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(6);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(7);
+        });
+
+        // ── 公告 ─────────────────────────────────────────────
+        Map<SysNotice>(fsql, "sys_notice", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.NoticeId).Name("notice_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.NoticeTitle).Name("notice_title").IsNullable(false).StringLength(50).Position(2);
+            a.Property(p => p.NoticeType).Name("notice_type").IsNullable(false).StringLength(1).Position(3);
+            a.Property(p => p.NoticeContent).Name("notice_content").IsNullable(true).StringLength(-1).Position(4);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(5);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(255).Position(6);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
+        });
+
+        // ── 站内消息 ─────────────────────────────────────────
+        Map<SysMessage>(fsql, "sys_message", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.MessageId).Name("message_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Category).Name("category").IsNullable(false).StringLength(50).Position(2);
+            a.Property(p => p.Type).Name("type").IsNullable(false).StringLength(50).Position(3);
+            a.Property(p => p.Source).Name("source").IsNullable(false).StringLength(50).Position(4);
+            a.Property(p => p.Title).Name("title").IsNullable(true).StringLength(200).Position(5);
+            a.Property(p => p.Message).Name("message").IsNullable(true).StringLength(500).Position(6);
+            a.Property(p => p.Content).Name("content").IsNullable(true).StringLength(-1).Position(7);
+            a.Property(p => p.DataJson).Name("data_json").IsNullable(true).StringLength(-1).Position(8);
+            a.Property(p => p.Path).Name("path").IsNullable(true).StringLength(500).Position(9);
+            a.Property(p => p.SendUserIds).Name("send_user_ids").IsNullable(true).StringLength(2000).Position(10);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
+
+            a.Index("idx_sys_message_category", "category");
+        });
+
+        // ── 操作日志（无审计基类）───────────────────────────
+        Map<SysOperLog>(fsql, "sys_oper_log", [], a =>
+        {
+            a.Property(p => p.OperId).Name("oper_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Title).Name("title").IsNullable(true).StringLength(50).Position(2);
+            a.Property(p => p.BusinessType).Name("business_type").IsNullable(false).Position(3);
+            a.Property(p => p.Method).Name("method").IsNullable(true).StringLength(200).Position(4);
+            a.Property(p => p.RequestMethod).Name("request_method").IsNullable(true).StringLength(10).Position(5);
+            a.Property(p => p.OperatorType).Name("operator_type").IsNullable(false).Position(6);
+            a.Property(p => p.OperName).Name("oper_name").IsNullable(true).StringLength(50).Position(7);
+            a.Property(p => p.UserId).Name("user_id").IsNullable(true).Position(8);
+            a.Property(p => p.DeptId).Name("dept_id").IsNullable(true).Position(9);
+            a.Property(p => p.DeptName).Name("dept_name").IsNullable(true).StringLength(50).Position(10);
+            a.Property(p => p.ClientKey).Name("client_key").IsNullable(true).StringLength(64).Position(11);
+            a.Property(p => p.DeviceType).Name("device_type").IsNullable(true).StringLength(32).Position(12);
+            a.Property(p => p.Browser).Name("browser").IsNullable(true).StringLength(50).Position(13);
+            a.Property(p => p.Os).Name("os").IsNullable(true).StringLength(50).Position(14);
+            a.Property(p => p.OperUrl).Name("oper_url").IsNullable(true).StringLength(255).Position(15);
+            a.Property(p => p.OperIp).Name("oper_ip").IsNullable(true).StringLength(128).Position(16);
+            a.Property(p => p.OperLocation).Name("oper_location").IsNullable(true).StringLength(255).Position(17);
+            a.Property(p => p.OperParam).Name("oper_param").IsNullable(true).StringLength(2000).Position(18);
+            a.Property(p => p.JsonResult).Name("json_result").IsNullable(true).StringLength(2000).Position(19);
+            a.Property(p => p.Status).Name("status").IsNullable(false).Position(20);
+            a.Property(p => p.ErrorMsg).Name("error_msg").IsNullable(true).StringLength(2000).Position(21);
+            a.Property(p => p.OperTime).Name("oper_time").IsNullable(true).Position(22);
+            a.Property(p => p.CostTime).Name("cost_time").IsNullable(false).Position(23);
+            a.Property(p => p.Action).Name("oper_action").IsNullable(true).StringLength(50).Position(24);
+            a.Property(p => p.TargetType).Name("target_type").IsNullable(true).StringLength(50).Position(25);
+            a.Property(p => p.TargetId).Name("target_id").IsNullable(true).StringLength(128).Position(26);
+            a.Property(p => p.TraceId).Name("trace_id").IsNullable(true).StringLength(32).Position(27);
+
+            a.Index("idx_sys_oper_log_oper_time", "oper_time");
+            a.Index("idx_sys_oper_log_type_time", "business_type,oper_time");
+            a.Index("idx_sys_oper_log_status_time", "status,oper_time");
+            a.Index("idx_sys_oper_log_name_time", "oper_name,oper_time");
+            a.Index("idx_sys_oper_log_trace", "trace_id");
+        });
+
+        // ── 登录日志（无审计基类）───────────────────────────
+        Map<SysLoginInfo>(fsql, "sys_login_info", [], a =>
+        {
+            a.Property(p => p.InfoId).Name("info_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.UserName).Name("user_name").IsNullable(true).StringLength(50).Position(2);
+            a.Property(p => p.ClientKey).Name("client_key").IsNullable(true).StringLength(64).Position(3);
+            a.Property(p => p.DeviceType).Name("device_type").IsNullable(true).StringLength(32).Position(4);
+            a.Property(p => p.Ipaddr).Name("ipaddr").IsNullable(true).StringLength(128).Position(5);
+            a.Property(p => p.LoginLocation).Name("login_location").IsNullable(true).StringLength(255).Position(6);
+            a.Property(p => p.Browser).Name("browser").IsNullable(true).StringLength(50).Position(7);
+            a.Property(p => p.Os).Name("os").IsNullable(true).StringLength(50).Position(8);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(9);
+            a.Property(p => p.Msg).Name("msg").IsNullable(true).StringLength(255).Position(10);
+            a.Property(p => p.LoginTime).Name("login_time").IsNullable(true).Position(11);
+
+            a.Index("idx_sys_login_info_login_time", "login_time");
+        });
+
+        // ── 调度执行日志（无审计基类）─────────────────────────
+        Map<SysJobLog>(fsql, "sys_job_log", [], a =>
+        {
+            a.Property(p => p.JobLogId).Name("job_log_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.JobName).Name("job_name").IsNullable(true).StringLength(64).Position(2);
+            a.Property(p => p.JobGroup).Name("job_group").IsNullable(true).StringLength(64).Position(3);
+            a.Property(p => p.ExecutorName).Name("executor_name").IsNullable(true).StringLength(128).Position(4);
+            a.Property(p => p.JobParams).Name("job_params").IsNullable(true).StringLength(2000).Position(5);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(6);
+            a.Property(p => p.JobMessage).Name("job_message").IsNullable(true).StringLength(500).Position(7);
+            a.Property(p => p.ExceptionInfo).Name("exception_info").IsNullable(true).StringLength(2000).Position(8);
+            a.Property(p => p.StartTime).Name("start_time").IsNullable(true).Position(9);
+            a.Property(p => p.StopTime).Name("stop_time").IsNullable(true).Position(10);
+            a.Property(p => p.CostTime).Name("cost_time").IsNullable(false).Position(11);
+
+            a.Index("idx_sys_job_log_job_name", "job_name");
+            a.Index("idx_sys_job_log_start_time", "start_time");
+            // 调度中心执行历史的两个筛选维度（分组/执行器 + 时间）
+            a.Index("idx_sys_job_log_group_time", "job_group,start_time");
+            a.Index("idx_sys_job_log_executor_time", "executor_name,start_time");
+        });
+
+        // ── 客户端 ───────────────────────────────────────────
+        Map<SysClient>(fsql, "sys_client", ["IsDisabled", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ClientId).Name("client_id").IsNullable(true).StringLength(64).Position(2);
+            a.Property(p => p.ClientKey).Name("client_key").IsNullable(true).StringLength(32).Position(3);
+            a.Property(p => p.ClientSecret).Name("client_secret").IsNullable(true).StringLength(64).Position(4);
+            a.Property(p => p.GrantType).Name("grant_type").IsNullable(true).StringLength(255).Position(5);
+            a.Property(p => p.DeviceType).Name("device_type").IsNullable(true).StringLength(32).Position(6);
+            a.Property(p => p.AccessPath).Name("access_path").IsNullable(true).StringLength(255).Position(7);
+            a.Property(p => p.IpWhitelist).Name("ip_whitelist").IsNullable(true).StringLength(500).Position(8);
+            a.Property(p => p.ActiveTimeout).Name("active_timeout").IsNullable(true).Position(9);
+            a.Property(p => p.Timeout).Name("timeout").IsNullable(true).Position(10);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(11);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
+        });
+
+        // ── OSS 对象（无审计基类，审计列内联）───────────────
+        // ── 代码生成（M4）：gen_table / gen_table_column ─────────────────────────
+        Map<MudAdmin.Domain.Tool.GenTable>(fsql, "gen_table", ["Columns", "IsCrud", "PrimaryColumn", "DomainEvents"], a =>
+        {
+            a.Property(p => p.TableId).Name("table_id").IsPrimary(true).IsIdentity(false).Position(1);
+            a.Property(p => p.DataName).Name("data_name").IsNullable(true).StringLength(64).Position(2);
+            a.Property(p => p.TableName).Name("table_name").IsNullable(false).StringLength(200).Position(3);
+            a.Property(p => p.TableComment).Name("table_comment").IsNullable(true).StringLength(500).Position(4);
+            a.Property(p => p.ClassName).Name("class_name").IsNullable(true).StringLength(100).Position(5);
+            a.Property(p => p.TplCategory).Name("tpl_category").IsNullable(true).StringLength(200).Position(6);
+            a.Property(p => p.FrontendType).Name("frontend_type").IsNullable(true).StringLength(20).Position(7);
+            a.Property(p => p.PackageName).Name("package_name").IsNullable(true).StringLength(100).Position(8);
+            a.Property(p => p.ModuleName).Name("module_name").IsNullable(true).StringLength(30).Position(9);
+            a.Property(p => p.BusinessName).Name("business_name").IsNullable(true).StringLength(30).Position(10);
+            a.Property(p => p.FunctionName).Name("function_name").IsNullable(true).StringLength(50).Position(11);
+            a.Property(p => p.FunctionAuthor).Name("function_author").IsNullable(true).StringLength(50).Position(12);
+            a.Property(p => p.GenType).Name("gen_type").IsNullable(true).StringLength(1).Position(13);
+            a.Property(p => p.GenPath).Name("gen_path").IsNullable(true).StringLength(200).Position(14);
+            a.Property(p => p.Options).Name("options").IsNullable(true).StringLength(1000).Position(15);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(21);
+        });
+
+        Map<MudAdmin.Domain.Tool.GenTableColumn>(fsql, "gen_table_column",
+            ["IsPrimaryKey", "DomainEvents"], a =>
+        {
+            a.Property(p => p.ColumnId).Name("column_id").IsPrimary(true).IsIdentity(false).Position(1);
+            a.Property(p => p.TableId).Name("table_id").IsNullable(true).Position(2);
+            a.Property(p => p.ColumnName).Name("column_name").IsNullable(true).StringLength(200).Position(3);
+            a.Property(p => p.ColumnComment).Name("column_comment").IsNullable(true).StringLength(500).Position(4);
+            a.Property(p => p.ColumnType).Name("column_type").IsNullable(true).StringLength(100).Position(5);
+            a.Property(p => p.JavaType).Name("java_type").IsNullable(true).StringLength(500).Position(6);
+            a.Property(p => p.JavaField).Name("java_field").IsNullable(true).StringLength(200).Position(7);
+            a.Property(p => p.IsPk).Name("is_pk").IsNullable(true).StringLength(1).Position(8);
+            a.Property(p => p.IsIncrement).Name("is_increment").IsNullable(true).StringLength(1).Position(9);
+            a.Property(p => p.IsRequired).Name("is_required").IsNullable(true).StringLength(1).Position(10);
+            a.Property(p => p.IsInsert).Name("is_insert").IsNullable(true).StringLength(1).Position(11);
+            a.Property(p => p.IsEdit).Name("is_edit").IsNullable(true).StringLength(1).Position(12);
+            a.Property(p => p.IsList).Name("is_list").IsNullable(true).StringLength(1).Position(13);
+            a.Property(p => p.IsQuery).Name("is_query").IsNullable(true).StringLength(1).Position(14);
+            a.Property(p => p.QueryType).Name("query_type").IsNullable(true).StringLength(200).Position(15);
+            a.Property(p => p.HtmlType).Name("html_type").IsNullable(true).StringLength(200).Position(16);
+            a.Property(p => p.DictType).Name("dict_type").IsNullable(true).StringLength(200).Position(17);
+            a.Property(p => p.Sort).Name("sort").IsNullable(true).Position(18);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(19);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(20);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(21);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(22);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(23);
+        });
+
+        Map<SysOss>(fsql, "sys_oss", [], a =>
+        {
+            a.Property(p => p.OssId).Name("oss_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.FileName).Name("file_name").IsNullable(false).StringLength(255).Position(2);
+            a.Property(p => p.OriginalName).Name("original_name").IsNullable(false).StringLength(255).Position(3);
+            a.Property(p => p.FileSuffix).Name("file_suffix").IsNullable(true).StringLength(10).Position(4);
+            a.Property(p => p.Url).Name("url").IsNullable(true).StringLength(500).Position(5);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(6);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(7);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(8);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(9);
+            a.Property(p => p.Service).Name("service").IsNullable(true).StringLength(20).Position(10);
+        });
+
+        // ── OSS 配置 ─────────────────────────────────────────
+        Map<SysOssConfig>(fsql, "sys_oss_config", ["IsDefault", "DomainEvents"], a =>
+        {
+            a.Property(p => p.OssConfigId).Name("oss_config_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ConfigKey).Name("config_key").IsNullable(true).StringLength(50).Position(2);
+            a.Property(p => p.AccessKey).Name("access_key").IsNullable(true).StringLength(255).Position(3);
+            a.Property(p => p.SecretKey).Name("secret_key").IsNullable(true).StringLength(500).Position(4);
+            a.Property(p => p.BucketName).Name("bucket_name").IsNullable(true).StringLength(255).Position(5);
+            a.Property(p => p.Prefix).Name("prefix").IsNullable(true).StringLength(255).Position(6);
+            a.Property(p => p.Domain).Name("domain").IsNullable(true).StringLength(255).Position(7);
+            a.Property(p => p.Endpoint).Name("endpoint").IsNullable(true).StringLength(255).Position(8);
+            a.Property(p => p.IsHttps).Name("is_https").IsNullable(true).StringLength(1).Position(9);
+            a.Property(p => p.Region).Name("region").IsNullable(true).StringLength(255).Position(10);
+            a.Property(p => p.AccessPolicy).Name("access_policy").IsNullable(true).StringLength(1).Position(11);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(12);
+            a.Property(p => p.Ext1).Name("ext1").IsNullable(true).StringLength(255).Position(13);
+            a.Property(p => p.Ext2).Name("ext2").IsNullable(true).StringLength(255).Position(14);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(15);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(21);
+        });
+
+        // ── 社会化关系 ───────────────────────────────────────
+        Map<SysSocial>(fsql, "sys_social", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(2);
+            a.Property(p => p.AuthId).Name("auth_id").IsNullable(false).StringLength(255).Position(3);
+            a.Property(p => p.Source).Name("source").IsNullable(false).StringLength(64).Position(4);
+            a.Property(p => p.OpenId).Name("open_id").IsNullable(true).StringLength(255).Position(5);
+            a.Property(p => p.UserName).Name("user_name").IsNullable(false).StringLength(50).Position(6);
+            a.Property(p => p.NickName).Name("nick_name").IsNullable(true).StringLength(50).Position(7);
+            a.Property(p => p.Email).Name("email").IsNullable(true).StringLength(50).Position(8);
+            a.Property(p => p.Avatar).Name("avatar").IsNullable(true).StringLength(500).Position(9);
+            a.Property(p => p.AccessToken).Name("access_token").IsNullable(false).StringLength(2000).Position(10);
+            a.Property(p => p.ExpireIn).Name("expire_in").IsNullable(true).Position(11);
+            a.Property(p => p.RefreshToken).Name("refresh_token").IsNullable(true).StringLength(2000).Position(12);
+            a.Property(p => p.AccessCode).Name("access_code").IsNullable(true).StringLength(2000).Position(13);
+            a.Property(p => p.UnionId).Name("union_id").IsNullable(true).StringLength(255).Position(14);
+            a.Property(p => p.Scope).Name("scope").IsNullable(true).StringLength(500).Position(15);
+            a.Property(p => p.TokenType).Name("token_type").IsNullable(true).StringLength(100).Position(16);
+            a.Property(p => p.IdToken).Name("id_token").IsNullable(true).StringLength(2000).Position(17);
+            a.Property(p => p.MacAlgorithm).Name("mac_algorithm").IsNullable(true).StringLength(100).Position(18);
+            a.Property(p => p.MacKey).Name("mac_key").IsNullable(true).StringLength(500).Position(19);
+            a.Property(p => p.Code).Name("code").IsNullable(true).StringLength(500).Position(20);
+            a.Property(p => p.OauthToken).Name("oauth_token").IsNullable(true).StringLength(2000).Position(21);
+            a.Property(p => p.OauthTokenSecret).Name("oauth_token_secret").IsNullable(true).StringLength(2000).Position(22);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(23);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(24);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(25);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(26);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(27);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(28);
+
+            a.Index("idx_sys_social_user_id", "user_id");
+            a.Index("idx_sys_social_auth_id", "auth_id");
+        });
+
+        // ── 模块种子注册表（模块裁剪治理与版本报告）───────────
+        Map<SysModuleSeed>(fsql, "sys_module_seed", [], a =>
+        {
+            a.Property(p => p.ModuleName).Name("module_name").IsPrimary(true).IsIdentity(false).IsNullable(false).StringLength(64).Position(1);
+            a.Property(p => p.SeedVersion).Name("seed_version").IsNullable(false).StringLength(32).Position(2);
+            a.Property(p => p.AppliedAt).Name("applied_at").IsNullable(false).Position(3);
+            a.Property(p => p.Detail).Name("detail").IsNullable(true).StringLength(-1).Position(4);
+            a.Property(p => p.Disabled).Name("disabled").IsNullable(false).Position(5);
+        });
+    }
+}

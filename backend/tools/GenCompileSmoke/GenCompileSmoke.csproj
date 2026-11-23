@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\framework\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
   </ItemGroup>
 
 </Project>

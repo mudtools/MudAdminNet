@@ -1,0 +1,63 @@
+using FreeSql;
+using MudAdmin.Api.Contracts.Notifications;
+using MudAdmin.Application.System.Ports;
+using MudAdmin.Domain.System;
+
+namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
+
+/// <summary>通知公告仓储实现（对应源 SysNoticeMapper；sys_notice 无 del_flag，物理删除）</summary>
+public sealed class SysNoticeRepository(IFreeSql fsql)
+    : ISysNoticeRepository
+{
+    public async Task<SysNotice?> GetAsync(long noticeId, CancellationToken ct = default)
+        => await ScopedSelect().Where(a => a.NoticeId == noticeId).FirstAsync(ct);
+
+    public async Task AddAsync(SysNotice entity, CancellationToken ct = default)
+    {
+        await Insert(entity).ExecuteAffrowsAsync(ct);
+        AggregateEvents.MarkSaved(entity);
+    }
+
+    public async Task<bool> UpdateAsync(SysNotice entity, CancellationToken ct = default)
+    {
+        var affected = await Update()
+            .Set(a => a.NoticeTitle, entity.NoticeTitle)
+            .Set(a => a.NoticeType, entity.NoticeType)
+            .Set(a => a.NoticeContent, entity.NoticeContent)
+            .Set(a => a.Status, entity.Status)
+            .Set(a => a.Remark, entity.Remark)
+            .Where(a => a.NoticeId == entity.NoticeId)
+            .ExecuteAffrowsAsync(ct);
+
+        if (affected == 0)
+        {
+            return false;
+        }
+
+        AggregateEvents.MarkSaved(entity);
+        return true;
+    }
+
+    public async Task<int> DeleteAsync(IReadOnlyCollection<long> noticeIds, CancellationToken ct = default)
+    {
+        var idArray = noticeIds as long[] ?? noticeIds.ToArray();
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        return await Delete().Where(a => idArray.Contains(a.NoticeId)).ExecuteAffrowsAsync(ct);
+    }
+
+    private IInsert<SysNotice> Insert(SysNotice entity)
+        => fsql.Insert(entity);
+
+    private IUpdate<SysNotice> Update()
+        => fsql.Update<SysNotice>();
+
+    private IDelete<SysNotice> Delete()
+        => fsql.Delete<SysNotice>();
+
+    private ISelect<SysNotice> ScopedSelect()
+        => fsql.Select<SysNotice>();
+}

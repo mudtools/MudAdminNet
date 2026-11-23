@@ -1,5 +1,5 @@
 /**
- * 表单库契约：与后端 RuoYi.Modules.Workflow/Dtos/FlowFormDtos.cs 1:1（camelCase）。
+ * 表单库契约：与后端 MudAdmin.Modules.Workflow/Dtos/FlowFormDtos.cs 1:1（camelCase）。
  * rule JSON 统一包装为 {schemaVersion, engine, engineVersion, rule, option}，由 rule-schema.ts 解析。
  */
 

@@ -1,5 +1,5 @@
 -- ============================================================================
--- RuoYi.Net 调度持久化建表脚本（PostgreSQL）
+-- MudAdmin 调度持久化建表脚本（PostgreSQL）
 -- ----------------------------------------------------------------------------
 -- 用途：Quartz.NET AdoJobStore 集群（docs §5.7 / Scheduling:UseAdoStore=true, AdoProvider=postgres）
 -- 依据：Quartz.NET 4.7.3 官方数据库脚本 database/tables/tables_postgres.sql

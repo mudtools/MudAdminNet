@@ -11,7 +11,7 @@
         ./tools/contract-gate.ps1 -UpdateBaseline
 
 .PARAMETER UpdateBaseline
-    重写 tests/RuoYi.ContractTests/Baselines 下的基线文件。
+    重写 tests/MudAdmin.ContractTests/Baselines 下的基线文件。
 #>
 param(
     [switch]$UpdateBaseline
@@ -27,7 +27,7 @@ if ($UpdateBaseline) {
 
 try {
     Write-Host '== 契约门禁：OpenAPI schema diff + 黄金报文快照 ==' -ForegroundColor Cyan
-    dotnet test (Join-Path $backendRoot 'tests/RuoYi.ContractTests/RuoYi.ContractTests.csproj') --nologo
+    dotnet test (Join-Path $backendRoot 'tests/MudAdmin.ContractTests/MudAdmin.ContractTests.csproj') --nologo
     if ($LASTEXITCODE -ne 0) {
         Write-Host '契约门禁失败：存在契约回退（允许新增，禁止变更/缺失）' -ForegroundColor Red
         exit $LASTEXITCODE
@@ -38,5 +38,5 @@ finally {
 }
 
 Write-Host '== 架构守护：分层依赖 / 包引用 / 数据权限查询 ==' -ForegroundColor Cyan
-dotnet test (Join-Path $backendRoot 'tests/RuoYi.ArchTests/RuoYi.ArchTests.csproj') --nologo
+dotnet test (Join-Path $backendRoot 'tests/MudAdmin.ArchTests/MudAdmin.ArchTests.csproj') --nologo
 exit $LASTEXITCODE

@@ -1,0 +1,37 @@
+namespace MudAdmin.Application.Ai.Ports;
+
+/// <summary>
+/// 一次对话的用量快照（docs/ai-config-remediation-plan.md §5.3 / P3）：
+/// 由对话链路在收尾时汇总后交 <see cref="IAiUsageStore"/> 落库。
+/// <para>
+/// <see cref="ModelKey"/> 是<b>实际服务</b>的模型（降级后即被降级到的模型），
+/// 与"每用户每日配额"计数口径一致；<see cref="DegradedFrom"/> 记录主模型，便于定位上游故障。
+/// </para>
+/// </summary>
+public sealed record AiUsageEntry(
+    long UserId,
+    string ModelKey,
+    string? ModelName,
+    string? SessionId,
+    string? DegradedFrom,
+    int InputTokens,
+    int OutputTokens,
+    int DurationMs,
+    bool Success,
+    bool Stream);
+
+/// <summary>
+/// AI 用量仓储端口（sys_ai_usage）：
+/// 写入必须"尽力而为"（失败只告警，绝不影响已经生成的回复），读取用于配额判定与运营看板。
+/// </summary>
+public interface IAiUsageStore
+{
+    /// <summary>追加一行用量记录</summary>
+    Task RecordAsync(AiUsageEntry entry, CancellationToken ct = default);
+
+    /// <summary>
+    /// 指定用户今日（服务器本地日界）对指定模型的调用次数（含失败），用于每日配额判定。
+    /// 配额为 0（不限）时调用方不应查询。
+    /// </summary>
+    Task<int> CountTodayAsync(long userId, string modelKey, CancellationToken ct = default);
+}

@@ -1,4 +1,4 @@
-# RuoYi.Net 后端
+# MudAdmin 后端
 
 Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构。
 前端位于 [../frontend](../frontend)，跨目录约定见 [../AGENTS.md](../AGENTS.md)。
@@ -24,36 +24,43 @@ Java **RuoYi-Vue-Plus → .NET 10** 重写后端，采用 **DDD + CQRS（Mediato
 | 校验          | FluentValidation 12.2.0（用例级管道）                                                      |
 | 集成          | MQTTnet 5（MQTT 客户端）+ IP2Region.Net 3（xdb 离线库）                                    |
 | AI / MCP      | Microsoft.Agents.AI 1.25.0（Agent + Workflows）+ MCP C# SDK 2.2.0（服务端/客户端）+ OpenAI SDK 2.14 |
-| 日志 / 可观测 | Serilog 4.3 + OpenTelemetry 1.18（ActivitySource/Meter `RuoYi.Net`）                       |
+| 日志 / 可观测 | Serilog 4.3 + OpenTelemetry 1.18（ActivitySource/Meter `MudAdmin`）                       |
 
 ---
 
 ## 解决方案结构
 
-`RuoYi.Net.slnx` 收录 21 个项目：
+`MudAdmin.slnx` 收录 23 个项目：
 
 ```
-RuoYi.Net.slnx
-├── framework/
-│   ├── RuoYi.SharedKernel/     # 领域原语 + R<T>/PageResult + 纯标记特性 + Options（零 Web/ORM 依赖）
-│   ├── RuoYi.Api.Contracts/    # 跨模块契约：DTO / 端口 / 集成事件 / 分页 / 调度抽象
-│   ├── RuoYi.Domain/           # 系统域聚合（System / Tool / Shared）
-│   ├── RuoYi.Application/      # 用例：Command/Query + Handler + 管道 Behaviors
-│   └── RuoYi.Infrastructure/   # 组合根：Install / Observability / Configuration / Context / Push（编排 Persistence/Caching/Identity/Platform）
+MudAdmin.slnx
+├── framework/                     # 共享框架与适配器（12 个项目）
+│   ├── MudAdmin.SharedKernel/     # 领域原语 + R<T>/PageResult + 纯标记特性 + Options（零 Web/ORM 依赖）
+│   ├── MudAdmin.Api.Contracts/    # 跨模块契约：DTO / 端口 / 集成事件 / 分页 / 调度抽象
+│   ├── MudAdmin.Domain/           # 系统域聚合（System / Tool / Shared）
+│   ├── MudAdmin.Application/      # 用例：Command/Query + Handler + 管道 Behaviors
+│   ├── MudAdmin.Infrastructure/   # 组合根：Install / Observability / Configuration / Context / Push（编排 Persistence/Caching/Identity/Platform）
+│   ├── MudAdmin.Persistence.FreeSql/ # FreeSql 持久化 / Outbox / Inbox / 读模型
+│   ├── MudAdmin.Caching.Redis/    # Redis 缓存与会话
+│   ├── MudAdmin.Identity/         # 登录、令牌、密钥治理
+│   ├── MudAdmin.Platform/         # 平台集成：MQTT / 调度广播
+│   ├── MudAdmin.Ai/               # Microsoft Agent Framework + MCP
+│   ├── MudAdmin.Documents/        # Excel 导入导出 / PDF 导出
+│   └── MudAdmin.Infrastructure.Abstractions/ # 适配层抽象（调度作业基类等）
 ├── modules/
-│   ├── RuoYi.Modules.Demo/     # 纵向切片模块样板（新增模块照此范式）
-│   └── RuoYi.Modules.Workflow/ # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
-├── workers/RuoYi.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
+│   ├── MudAdmin.Modules.Demo/     # 纵向切片模块样板（新增模块照此范式）
+│   └── MudAdmin.Modules.Workflow/ # 工作流模块（移植自 gitee.com/dromara/warm-flow 的 12 表模型与办理语义）
+├── workers/MudAdmin.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
 ├── hosts/
-│   ├── RuoYi.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
-│   └── RuoYi.AppHost/          # Aspire 开发编排
+│   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
+│   └── MudAdmin.AppHost/          # Aspire 开发编排
 └── tests/
-    ├── RuoYi.ArchTests/              # 架构门禁
-    ├── RuoYi.ContractTests/          # 契约门禁（OpenAPI / 黄金报文 / 权限目录基线）
-    ├── RuoYi.UnitTests/              # 单元测试
-    ├── RuoYi.IntegrationTests/       # 集成测试（Testcontainers）
-    ├── RuoYi.Modules.Demo.Tests/     # Demo 模块测试
-    └── RuoYi.Modules.Workflow.Tests/ # Workflow 模块测试
+    ├── MudAdmin.ArchTests/              # 架构门禁
+    ├── MudAdmin.ContractTests/          # 契约门禁（OpenAPI / 黄金报文 / 权限目录基线）
+    ├── MudAdmin.UnitTests/              # 单元测试
+    ├── MudAdmin.IntegrationTests/       # 集成测试（Testcontainers）
+    ├── MudAdmin.Modules.Demo.Tests/     # Demo 模块测试
+    └── MudAdmin.Modules.Workflow.Tests/ # Workflow 模块测试
 ```
 
 `tools/` 下的工具项目不纳入 slnx，按需 `dotnet run --project` 调用。
@@ -61,21 +68,21 @@ RuoYi.Net.slnx
 ### 依赖方向（ArchTests 强制，违规即测试红）
 
 ```
-            RuoYi.SharedKernel            ← 领域原语底座
+            MudAdmin.SharedKernel            ← 领域原语底座
             /                  \
-   RuoYi.Api.Contracts    RuoYi.Domain    ← 平级：契约与聚合互不依赖
+   MudAdmin.Api.Contracts    MudAdmin.Domain    ← 平级：契约与聚合互不依赖
             \                  /
-          RuoYi.Application                ← 用例层（Command/Query/Handler/Behaviors）
+          MudAdmin.Application                ← 用例层（Command/Query/Handler/Behaviors）
                     |
-          RuoYi.Infrastructure             ← 适配层：实现 Contracts/Application 端口
+          MudAdmin.Infrastructure             ← 适配层：实现 Contracts/Application 端口
                     |
-   RuoYi.Api / JobWorker（宿主）  +  RuoYi.Modules.*（纵向切片，宿主直接引用）
+   MudAdmin.Api / JobWorker（宿主）  +  MudAdmin.Modules.*（纵向切片，宿主直接引用）
 ```
 
-- 核心程序集（除宿主）禁止引用任何 `RuoYi.Modules.*`；宿主是唯一组合根。
+- 核心程序集（除宿主）禁止引用任何 `MudAdmin.Modules.*`；宿主是唯一组合根。
 - 模块间通信只允许经 Contracts 集成事件（`INotification`），禁止跨模块直接引用或直写他模块表。
 
-### `framework/RuoYi.Infrastructure` 目录导航
+### `framework/MudAdmin.Infrastructure` 目录导航
 
 | 目录                            | 职责                                                     |
 | ------------------------------- | -------------------------------------------------------- |
@@ -114,15 +121,15 @@ RuoYi.Net.slnx
 以下命令均在 `backend/` 目录下执行：
 
 ```powershell
-dotnet build RuoYi.Net.slnx
+dotnet build MudAdmin.slnx
 
-dotnet run --project hosts/RuoYi.Api          # http://localhost:5000
-dotnet run --project workers/RuoYi.JobWorker # Quartz 执行端
+dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
+dotnet run --project workers/MudAdmin.JobWorker # Quartz 执行端
 ```
 
 ### 数据库与缓存连接不预置
 
-`hosts/RuoYi.Api/appsettings.json` **不预置** `FreeSql` / `Redis` 连接串。配置加载顺序（Api 与 JobWorker 完全一致）：
+`hosts/MudAdmin.Api/appsettings.json` **不预置** `FreeSql` / `Redis` 连接串。配置加载顺序（Api 与 JobWorker 完全一致）：
 
 ```
 appsettings.Shared.json → appsettings.json → appsettings.{Environment}.json
@@ -149,7 +156,7 @@ appsettings.Shared.json → appsettings.json → appsettings.{Environment}.json
 ### Aspire 一键编排（需 Docker）
 
 ```powershell
-dotnet run --project hosts/RuoYi.AppHost
+dotnet run --project hosts/MudAdmin.AppHost
 ```
 
 拉起 MySQL 8.4 / Redis 7.4 / RabbitMQ 4.1，并编排 `api`（就绪探针 `/health/ready`）与 `worker`。
@@ -165,7 +172,7 @@ dotnet run --project hosts/RuoYi.AppHost
 
 ## 请求处理管道
 
-中间件顺序（`hosts/RuoYi.Api/Program.cs`）：
+中间件顺序（`hosts/MudAdmin.Api/Program.cs`）：
 
 ```
 异常处理 → HTTPS 跳转 → 响应压缩 → CORS → Serilog 请求日志 → UseRouting()
@@ -208,11 +215,11 @@ MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` 
 
 ## 调度（Quartz）
 
-- `AddRuoYiScheduling(config, executorAssemblies)`：Api 为**管理端**（`ManageOnly=true`，只注册执行器元数据，不创建触发器），
+- `AddMudAdminScheduling(config, executorAssemblies)`：Api 为**管理端**（`ManageOnly=true`，只注册执行器元数据，不创建触发器），
   JobWorker 为**执行端**。
 - 存储：RAMJobStore 默认；`Scheduling:UseAdoStore=true` 切 AdoJobStore（`QRTZ_*` 表缺失时启动期自动补建）。
 - 广播：`Scheduling:Broadcast:Transport` 可切 `RabbitMQ` 跨实例广播（两宿主同构，配置在 `appsettings.Shared.json`）。
-- 模块 Job：继承 `RuoYiJob` + `[JobExecutor]`，执行器注册表自动注册，无需手工 DI 注册。
+- 模块 Job：继承 `MudAdminJob` + `[JobExecutor]`，执行器注册表自动注册，无需手工 DI 注册。
 - 调度日志落库 `sys_job_log`（成功 / 失败 / 取消三路），经 `/monitor/jobLog/*` 查询与清理。
 
 ## 推送（SSE）
@@ -266,15 +273,15 @@ MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` 
 分套执行：
 
 ```powershell
-dotnet test tests/RuoYi.ArchTests              # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁，收尾必须全绿
-dotnet test tests/RuoYi.ContractTests          # OpenAPI schema diff + 黄金报文 + 权限目录基线
-dotnet test tests/RuoYi.UnitTests
-dotnet test tests/RuoYi.Modules.Demo.Tests     # 模块测试随模块走
-dotnet test tests/RuoYi.Modules.Workflow.Tests
+dotnet test tests/MudAdmin.ArchTests              # 分层 / 依赖 / 配置清单 / 事务 / 命名门禁，收尾必须全绿
+dotnet test tests/MudAdmin.ContractTests          # OpenAPI schema diff + 黄金报文 + 权限目录基线
+dotnet test tests/MudAdmin.UnitTests
+dotnet test tests/MudAdmin.Modules.Demo.Tests     # 模块测试随模块走
+dotnet test tests/MudAdmin.Modules.Workflow.Tests
 ```
 
-- 全量 `RuoYi.IntegrationTests` 需要 Docker（Testcontainers MySql / Redis / RabbitMq + Respawn）。
-- `TransactionScopeTests` 可通过环境变量 `RUOYI_TEST_MYSQL` 指向本地库。
+- 全量 `MudAdmin.IntegrationTests` 需要 Docker（Testcontainers MySql / Redis / RabbitMq + Respawn）。
+- `TransactionScopeTests` 可通过环境变量 `MUDADMIN_TEST_MYSQL` 指向本地库。
 - RabbitMQ 相关用例在无 Docker 时自动跳过。
 - `dotnet build` 存在既有 warning（`TreatWarningsAsErrors=false`），不要顺手修复无关 warning 扩大 diff。
 
@@ -296,11 +303,11 @@ dotnet test tests/RuoYi.Modules.Workflow.Tests
 
 ## 扩展模块
 
-新增模块 = `modules/RuoYi.Modules.{Module}/` 程序集，纵向自包含 `Domain/`、`Dtos/`、`Application/`（Commands / Queries /
+新增模块 = `modules/MudAdmin.Modules.{Module}/` 程序集，纵向自包含 `Domain/`、`Dtos/`、`Application/`（Commands / Queries /
 Validators / Ports）、`Persistence/`、`ReadModels/`、`Notifications/`、`Jobs/`（可选）、`Controllers/` 与 `{Module}Module.cs`。
 
 宿主接线三处：csproj `ProjectReference`、模块清单 `moduleAssemblies`（映射/调度/ApplicationPart 共用）、调用模块装配扩展
-`AddRuoYi{Module}Module`。约束：模块名不得与模块内实体类名同名；模块测试项目随模块走。
+`AddMudAdmin{Module}Module`。约束：模块名不得与模块内实体类名同名；模块测试项目随模块走。
 
 完整范式与代码生成（`/tool/gen`）说明见 [AGENTS.md](AGENTS.md) 与 [../docs/module-refactor-plan.md](../docs/module-refactor-plan.md)。
 

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 
-using RuoYi.Application.Tool;
-using RuoYi.Domain.Tool;
+using MudAdmin.Application.Tool;
+using MudAdmin.Domain.Tool;
 
 // 代码生成物真编译冒烟：渲染一套完整模块产物（含 csproj 与装配扩展）后用 dotnet build 验证。
 // 模板文本断言由 GenTemplateTests 负责；本工具只回答“产物能不能编译”。
@@ -73,7 +73,7 @@ static GenTable BuildSampleTable()
         tableComment: "生成编译冒烟订单",
         className: "GenSmokeOrder",
         tplCategory: "crud",
-        packageName: "RuoYi.Modules.GenSmoke",
+        packageName: "MudAdmin.Modules.GenSmoke",
         moduleName: "genSmoke",
         businessName: "genSmokeOrder",
         functionName: "生成编译冒烟订单",
@@ -119,7 +119,7 @@ static string FindBackendRoot()
     var directory = new DirectoryInfo(AppContext.BaseDirectory);
     while (directory is not null)
     {
-        if (File.Exists(Path.Combine(directory.FullName, "RuoYi.Net.slnx"))
+        if (File.Exists(Path.Combine(directory.FullName, "MudAdmin.slnx"))
             && Directory.Exists(Path.Combine(directory.FullName, "framework")))
         {
             return directory.FullName;
@@ -127,7 +127,7 @@ static string FindBackendRoot()
         directory = directory.Parent;
     }
 
-    throw new InvalidOperationException("未找到 backend 根目录（需包含 RuoYi.Net.slnx 与 framework）");
+    throw new InvalidOperationException("未找到 backend 根目录（需包含 MudAdmin.slnx 与 framework）");
 }
 
 static async Task<int> RunAsync(string fileName, string arguments)

@@ -1,5 +1,5 @@
 -- ============================================================================
--- RuoYi.Net 调度持久化建表脚本（SQLite）
+-- MudAdmin 调度持久化建表脚本（SQLite）
 -- ----------------------------------------------------------------------------
 -- 用途：Quartz.NET AdoJobStore 本地开发/测试（Scheduling:UseAdoStore=true, AdoProvider=sqlite）
 -- 依据：Quartz.NET 4.7.3 官方数据库脚本 database/tables/tables_sqlite.sql

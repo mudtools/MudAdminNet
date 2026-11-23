@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MudAdmin.Modules.Demo.Tests</RootNamespace>
+    <!-- 自包含组合冒烟不依赖 Api：自装 Mediator 源生成器扫描模块 Handler（docs/module-refactor-plan.md §7.3） -->
+    <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
+    <!-- 事务事件派发端到端测试：Sqlite 真库（CPM 版本对齐 FreeSql 3.5.311） -->
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\modules\MudAdmin.Modules.Demo\MudAdmin.Modules.Demo.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Application\MudAdmin.Application.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure\MudAdmin.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Sqlite AdoStore 冒烟测试：把 QRTZ_sqlite.sql 拷到输出目录，真库执行验证脚本与方言分支 -->
+  <ItemGroup>
+    <None Include="..\..\..\db\quartz\QRTZ_sqlite.sql" Link="quartz\QRTZ_sqlite.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

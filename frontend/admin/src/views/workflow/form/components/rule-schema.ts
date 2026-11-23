@@ -1,7 +1,7 @@
 /**
  * 表单 rule JSON 工具：解析/包装/校验/字段提取/字段权限应用。
  *
- * 与后端 RuoYi.Modules.Workflow/Application/WorkflowFormRuleValidator.cs 保持同一契约：
+ * 与后端 MudAdmin.Modules.Workflow/Application/WorkflowFormRuleValidator.cs 保持同一契约：
  * - 包装：{ schemaVersion: 1, engine: 'form-create', engineVersion, rule, option }
  * - 允许控件类型与后端白名单一致
  * - 禁止函数/脚本/DOM 注入键，渲染器只注册白名单组件

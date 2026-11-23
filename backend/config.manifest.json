@@ -83,7 +83,7 @@
       ]
     },
     {
-      "path": "hosts/RuoYi.Api/appsettings.json",
+      "path": "hosts/MudAdmin.Api/appsettings.json",
       "role": "base",
       "entries": [
         {
@@ -110,7 +110,7 @@
         },
         {
           "section": "Web",
-          "consumer": "WebOptions → RuoYi.Api/Program.cs",
+          "consumer": "WebOptions → MudAdmin.Api/Program.cs",
           "keys": [
             "HttpsRedirection",
             "KnownProxies"
@@ -351,7 +351,7 @@
       ]
     },
     {
-      "path": "hosts/RuoYi.Api/appsettings.Development.json",
+      "path": "hosts/MudAdmin.Api/appsettings.Development.json",
       "role": "override",
       "entries": [
         {
@@ -396,7 +396,7 @@
       ]
     },
     {
-      "path": "hosts/RuoYi.Api/appsettings.Local.json",
+      "path": "hosts/MudAdmin.Api/appsettings.Local.json",
       "role": "override",
       "entries": [
         {
@@ -441,7 +441,7 @@
       ]
     },
     {
-      "path": "workers/RuoYi.JobWorker/appsettings.json",
+      "path": "workers/MudAdmin.JobWorker/appsettings.json",
       "role": "base",
       "entries": [
         {
@@ -490,7 +490,7 @@
       ]
     },
     {
-      "path": "workers/RuoYi.JobWorker/appsettings.Development.json",
+      "path": "workers/MudAdmin.JobWorker/appsettings.Development.json",
       "role": "override",
       "entries": [
         {

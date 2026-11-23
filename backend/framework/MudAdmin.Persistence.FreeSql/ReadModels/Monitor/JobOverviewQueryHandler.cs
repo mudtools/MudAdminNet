@@ -1,0 +1,144 @@
+using System.Data;
+using System.Globalization;
+
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Dtos.Monitor;
+using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Application.Monitor;
+using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
+
+/// <summary>
+/// 调度概览读模型（docs v2.0 §5.3.1）：
+/// 指标与失败 Top5 走 sys_job_log 聚合（只读库，可接受复制延迟），
+/// "即将触发"来自调度器 Trigger 的 NextFireTimeUtc，"在线实例"来自实例注册表。
+/// 聚合用最小可移植 SQL（不依赖 LIMIT/窗口函数），结果按列序号读取，避免各方言列名大小写差异。
+/// </summary>
+public sealed class GetJobOverviewQueryHandler(
+    ReadOnlyDatabase db,
+    IJobScheduler scheduler,
+    IInstanceRegistry instanceRegistry,
+    TimeProvider timeProvider) : IQueryHandler<GetJobOverviewQuery, JobOverviewVo>
+{
+    private static readonly int[] AllowedWindows = [1, 24, 168];
+
+    public async ValueTask<JobOverviewVo> Handle(GetJobOverviewQuery query, CancellationToken ct)
+    {
+        var hours = AllowedWindows.Contains(query.Hours) ? query.Hours : 24;
+        var since = timeProvider.GetUtcNow().AddHours(-hours).UtcDateTime;
+
+        var (executions, success, failed, averageCostMs) = await ReadStatisticsAsync(since, ct);
+        var failureTop = await ReadFailureTopAsync(since, ct);
+        var upcoming = await ReadUpcomingAsync(scheduler, ct);
+        var onlineInstances = (await instanceRegistry.GetInstancesAsync(ct)).Count(item => item.Online);
+
+        var successRate = executions == 0 ? 0 : Math.Round(success * 100d / executions, 1);
+
+        return new JobOverviewVo(hours, executions, success, failed, successRate, averageCostMs,
+            onlineInstances, failureTop, upcoming);
+    }
+
+    /// <summary>窗口内执行次数/成功/失败/平均耗时（成功任务的平均耗时，单位毫秒）</summary>
+    private async Task<(int Executions, int Success, int Failed, long AverageCostMs)> ReadStatisticsAsync(
+        DateTime since, CancellationToken ct)
+    {
+        const string sql = """
+                           SELECT COUNT(*),
+                                  SUM(CASE WHEN status = '0' THEN 1 ELSE 0 END),
+                                  SUM(CASE WHEN status = '1' THEN 1 ELSE 0 END),
+                                  SUM(CASE WHEN status = '0' THEN cost_time ELSE 0 END)
+                           FROM sys_job_log
+                           WHERE start_time >= @since
+                           """;
+
+        var table = await QueryLogAsync(sql, since, ct);
+        if (table.Rows.Count == 0)
+        {
+            return (0, 0, 0, 0);
+        }
+
+        var row = table.Rows[0];
+        var executions = ToInt(row[0]);
+        var success = ToInt(row[1]);
+        var failed = ToInt(row[2]);
+        var successCostSum = ToLong(row[3]);
+        var average = success > 0 ? successCostSum / success : 0;
+        return (executions, success, failed, average);
+    }
+
+    /// <summary>失败 Top5（按任务+分组聚合；排序在 SQL，取前 5 在内存，避免方言 LIMIT 差异）</summary>
+    private async Task<IReadOnlyList<JobFailureTopVo>> ReadFailureTopAsync(DateTime since, CancellationToken ct)
+    {
+        const string sql = """
+                           SELECT job_name, job_group, COUNT(*), MAX(start_time)
+                           FROM sys_job_log
+                           WHERE status = '1' AND start_time >= @since
+                           GROUP BY job_name, job_group
+                           ORDER BY COUNT(*) DESC
+                           """;
+
+        var table = await QueryLogAsync(sql, since, ct);
+        var items = new List<JobFailureTopVo>(Math.Min(5, table.Rows.Count));
+        foreach (DataRow row in table.Rows)
+        {
+            if (items.Count >= 5)
+            {
+                break;
+            }
+
+            items.Add(new JobFailureTopVo(
+                row[0] as string ?? string.Empty,
+                row[1] as string ?? string.Empty,
+                ToInt(row[2]),
+                row[3] is DateTime last ? new DateTimeOffset(DateTime.SpecifyKind(last, DateTimeKind.Utc)) : null));
+        }
+
+        return items;
+    }
+
+    /// <summary>即将触发 Top5（有触发器、未暂停、有下次触发时间）</summary>
+    private static async Task<IReadOnlyList<JobUpcomingVo>> ReadUpcomingAsync(IJobScheduler scheduler, CancellationToken ct)
+    {
+        var jobs = await scheduler.GetJobsAsync(ct);
+        return jobs
+            .Where(job => job.Scheduled && !job.Paused && job.NextFireTimeUtc.HasValue)
+            .OrderBy(job => job.NextFireTimeUtc)
+            .Take(5)
+            .Select(job => new JobUpcomingVo(job.Name, job.Group, job.NextFireTimeUtc!.Value, job.Cron, job.IntervalSeconds))
+            .ToList();
+    }
+
+    /// <summary>
+    /// 执行带 <c>@since</c> 的 sys_job_log 聚合 SQL。
+    /// 全局 FreeSql 配置启用了 <c>UseNoneCommandParameter(true)</c>，MySQL Provider 不会为原始 Ado.Sql 的
+    /// 匿名对象参数登记 DbParameter（执行时报 "Parameter '@since' must be defined"），
+    /// 因此统一走 <c>CommandFluent</c> 显式登记参数。
+    /// </summary>
+    private Task<DataTable> QueryLogAsync(string sql, DateTime since, CancellationToken ct)
+        => db.Orm.Ado.CommandFluent(sql).WithParameter("since", since).ExecuteDataTableAsync(ct);
+
+    private static int ToInt(object? value)
+        => value is null or DBNull ? 0 : Convert.ToInt32(value, CultureInfo.InvariantCulture);
+
+    private static long ToLong(object? value)
+        => value is null or DBNull ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+}
+
+/// <summary>调度实例列表读模型（Redis 注册表 / 单机实现统一投影）</summary>
+public sealed class GetJobInstanceQueryHandler(
+    IInstanceRegistry instanceRegistry,
+    IOptions<SchedulingOptions> options) : IQueryHandler<GetJobInstanceQuery, IReadOnlyList<JobInstanceVo>>
+{
+    public async ValueTask<IReadOnlyList<JobInstanceVo>> Handle(GetJobInstanceQuery query, CancellationToken ct)
+    {
+        var current = options.Value.InstanceId;
+        var instances = await instanceRegistry.GetInstancesAsync(ct);
+        return instances
+            .Select(item => new JobInstanceVo(item.InstanceId, item.Role, item.LastHeartbeatAt, item.Online,
+                string.Equals(item.InstanceId, current, StringComparison.Ordinal)))
+            .ToList();
+    }
+}

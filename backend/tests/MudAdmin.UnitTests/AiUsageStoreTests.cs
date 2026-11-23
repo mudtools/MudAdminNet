@@ -1,0 +1,120 @@
+using FreeSql;
+
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
+using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.UnitTests;
+
+/// <summary>
+/// AI 用量存储与配额计数（docs/ai-config-remediation-plan.md §5.3 / P3）：
+/// 用 sqlite 离线验证真实实体映射（<c>sys_ai_usage</c> 列名/类型）+ 追加写 + "今天"窗口计数。
+/// 配额是企业级正确性需求（超限必须真的挡住），因此计数口径必须有测试钉住。
+/// </summary>
+[Collection(SnowflakeIdCollection.Name)]
+public sealed class AiUsageStoreTests : IDisposable
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin-ai-usage-{Guid.NewGuid():N}.db");
+
+    private readonly IFreeSql _fsql;
+
+    private readonly AiUsageStore _store;
+
+    private readonly TimeProvider _timeProvider = TimeProvider.System;
+
+    public AiUsageStoreTests()
+    {
+        SnowflakeId.Initialize();
+
+        _fsql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+            .UseAutoSyncStructure(true)
+            .UseNoneCommandParameter(true)
+            .Build();
+
+        AuditAop.Register(_fsql, _timeProvider);
+        // 走真实映射：验证 sys_ai_usage 的列名（is_stream 等）与索引声明能被 CodeFirst 接受
+        _fsql.ConfigureCoreEntityMappings();
+
+        _store = new AiUsageStore(_fsql, _timeProvider, Options.Create(new DisplayOptions()));
+    }
+
+    [Fact]
+    public async Task 记录用量后应能按用户与模型统计今日次数()
+    {
+        await _store.RecordAsync(Entry(7, "deepseek-chat", success: true));
+        await _store.RecordAsync(Entry(7, "deepseek-chat", success: false));
+
+        Assert.Equal(2, await _store.CountTodayAsync(7, "deepseek-chat"));
+    }
+
+    [Fact]
+    public async Task 计数应隔离用户与模型()
+    {
+        await _store.RecordAsync(Entry(7, "deepseek-chat", success: true));
+        await _store.RecordAsync(Entry(8, "deepseek-chat", success: true));
+        await _store.RecordAsync(Entry(7, "qwen-plus", success: true));
+
+        Assert.Equal(1, await _store.CountTodayAsync(7, "deepseek-chat"));
+        Assert.Equal(1, await _store.CountTodayAsync(8, "deepseek-chat"));
+        Assert.Equal(1, await _store.CountTodayAsync(7, "qwen-plus"));
+        Assert.Equal(0, await _store.CountTodayAsync(9, "deepseek-chat"));
+    }
+
+    [Fact]
+    public async Task 昨天及更早的记录不计入今日配额()
+    {
+        await _store.RecordAsync(Entry(7, "deepseek-chat", success: true));
+        // 显式给 CreateTime：审计 AOP 只在 null 时回填
+        await _fsql.Insert(new SysAiUsage
+        {
+            UserId = 7,
+            ModelKey = "deepseek-chat",
+            ModelName = "deepseek-chat",
+            Success = true,
+            CreateTime = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-2)
+        }).ExecuteAffrowsAsync();
+
+        Assert.Equal(1, await _store.CountTodayAsync(7, "deepseek-chat"));
+    }
+
+    [Fact]
+    public async Task 用量行应如实落库并使用真实映射列名()
+    {
+        await _store.RecordAsync(new AiUsageEntry(7, "deepseek-chat", "deepseek-chat", "s1", "qwen-plus",
+            120, 34, 1500, true, true));
+
+        var row = await _fsql.Select<SysAiUsage>().Where(a => a.UserId == 7).FirstAsync();
+        Assert.NotNull(row);
+        Assert.Equal("deepseek-chat", row!.ModelKey);
+        Assert.Equal("qwen-plus", row.DegradedFrom);
+        Assert.Equal(120, row.InputTokens);
+        Assert.Equal(34, row.OutputTokens);
+        Assert.Equal(1500, row.DurationMs);
+        Assert.True(row.Success);
+        Assert.True(row.Stream);
+        Assert.NotNull(row.CreateTime);
+        Assert.NotEqual(0, row.Id);
+    }
+
+    private static AiUsageEntry Entry(long userId, string modelKey, bool success)
+        => new(userId, modelKey, modelKey, null, null, 0, 0, 10, success, false);
+
+    public void Dispose()
+    {
+        _fsql.Dispose();
+        try
+        {
+            File.Delete(_dbPath);
+        }
+        catch (IOException)
+        {
+            // 临时文件清理失败不影响测试结论
+        }
+    }
+}

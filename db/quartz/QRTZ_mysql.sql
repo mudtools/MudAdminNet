@@ -1,5 +1,5 @@
 -- ============================================================================
--- RuoYi.Net 调度持久化建表脚本（MySQL/InnoDB）
+-- MudAdmin 调度持久化建表脚本（MySQL/InnoDB）
 -- ----------------------------------------------------------------------------
 -- 用途：Quartz.NET AdoJobStore 集群（docs §5.7 / Scheduling:UseAdoStore=true）
 -- 依据：Quartz.NET 4.7.3 官方数据库脚本 database/tables/tables_mysql_innodb.sql
@@ -14,7 +14,7 @@
 # This is the script from Quartz to create the tables in a MySQL database, modified to use INNODB instead of MYISAM.
 
 # make sure you have UTF-8 collaction for best .NET interoperability
-# CREATE DATABASE ruoyi CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+# CREATE DATABASE mudadmin CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @DropDb = 1; -- Set this to 0 to skip DROP statements, 1 to include them
 

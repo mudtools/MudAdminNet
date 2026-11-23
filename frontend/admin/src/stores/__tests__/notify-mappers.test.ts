@@ -28,7 +28,7 @@ function boxItem(
 
 function sseFrame(overrides: Partial<SSEMessage> = {}): SSEMessage {
   return {
-    message: '上午好，欢迎登录 RuoYi.Net 后台管理系统',
+    message: '上午好，欢迎登录 MudAdmin 后台管理系统',
     messageId: '',
     source: 'backend',
     timestamp: 1763700000000,

@@ -1,0 +1,67 @@
+namespace MudAdmin.Api.Contracts.Directory;
+
+/// <summary>部门节点（只读目录，供模块选择办理人/组织范围）</summary>
+public sealed record DirectoryDept(long Id, long ParentId, string? Name, int OrderNum);
+
+/// <summary>目录条目（用户/角色/岗位的统一投影：id + 编码 + 名称 + 所属分组 + 创建时间）</summary>
+public sealed record DirectoryItem(long Id, string? Code, string? Name, long? GroupId, DateTime? CreateTime);
+
+/// <summary>目录分页结果</summary>
+public sealed record DirectoryPage(long Total, IReadOnlyList<DirectoryItem> Items);
+
+/// <summary>
+/// 系统目录只读端口（Contracts）：跨模块读取用户/角色/岗位/部门的唯一入口。
+/// 用途：工作流设计器办理人选择与后续流程引擎的办理人解析（role:/dept:/post: → userId）。
+/// 只暴露标量投影，不泄漏系统聚合实体，模块无需引用 MudAdmin.Domain。
+/// </summary>
+public interface ISystemDirectory
+{
+    /// <summary>部门树数据源（按排序号升序）</summary>
+    Task<IReadOnlyList<DirectoryDept>> GetDeptsAsync(CancellationToken ct = default);
+
+    /// <summary>用户分页（code 匹配账号、name 匹配昵称；deptId 限定部门）</summary>
+    Task<DirectoryPage> ListUsersAsync(string? code, string? name, long? deptId, int pageNum, int pageSize,
+        CancellationToken ct = default);
+
+    /// <summary>角色分页（code 匹配权限字符、name 匹配角色名称）</summary>
+    Task<DirectoryPage> ListRolesAsync(string? code, string? name, int pageNum, int pageSize,
+        CancellationToken ct = default);
+
+    /// <summary>岗位分页（code 匹配岗位编码、name 匹配岗位名称）</summary>
+    Task<DirectoryPage> ListPostsAsync(string? code, string? name, int pageNum, int pageSize,
+        CancellationToken ct = default);
+
+    /// <summary>用户昵称映射（id → 昵称）</summary>
+    Task<IReadOnlyDictionary<long, string>> GetUserNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
+    /// <summary>角色名称映射（id → 名称）</summary>
+    Task<IReadOnlyDictionary<long, string>> GetRoleNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
+    /// <summary>岗位名称映射（id → 名称）</summary>
+    Task<IReadOnlyDictionary<long, string>> GetPostNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
+    /// <summary>部门名称映射（id → 名称）</summary>
+    Task<IReadOnlyDictionary<long, string>> GetDeptNamesAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default);
+
+    /// <summary>角色下用户 id（源 selectUserIdsByRoleIds；流程办理人 role: 前缀解析）</summary>
+    Task<IReadOnlyList<long>> GetUserIdsByRoleIdsAsync(IReadOnlyCollection<long> roleIds,
+        CancellationToken ct = default);
+
+    /// <summary>部门下用户 id（includeChildren=true 时含全部后代部门）</summary>
+    Task<IReadOnlyList<long>> GetUserIdsByDeptIdsAsync(IReadOnlyCollection<long> deptIds, bool includeChildren,
+        CancellationToken ct = default);
+
+    /// <summary>岗位下用户 id（流程办理人 post: 前缀解析）</summary>
+    Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// 部门负责人 id（源 <c>DeptService.selectDeptLeaderById</c>）：SpEL 内置 Bean
+    /// <c>#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}</c> 走同步表达式求值，故此处保持同步契约。
+    /// </summary>
+    long? GetDeptLeaderId(long deptId);
+}

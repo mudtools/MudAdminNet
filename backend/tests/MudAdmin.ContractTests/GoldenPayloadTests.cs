@@ -1,0 +1,143 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Dtos;
+using MudAdmin.Api.Contracts.Dtos.Auth;
+using MudAdmin.SharedKernel.Domain;
+
+namespace MudAdmin.ContractTests;
+
+/// <summary>黄金报文样本行（验证大数→字符串、日期格式、null 省略）</summary>
+public sealed class GoldenRow
+{
+    public long Id { get; set; }
+
+    public string? Name { get; set; }
+
+    public DateTime? CreateTime { get; set; }
+
+    public string? Remark { get; set; }
+}
+
+/// <summary>
+/// 黄金报文快照（对应 docs §6.5 行为层与 §10.1 Verify 快照语义）：
+/// 用真实 MVC JSON 管线序列化代表性返回体，与基线逐字段比对——
+/// 覆盖 R&lt;T&gt; 包装、PageResult 分页体、LoginVo snake_case、大数与日期格式、null 省略。
+/// 更新基线：设置 RUOYI_CONTRACT_UPDATE=1 后运行，审查 diff 再提交。
+/// </summary>
+public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<ApiHostFactory>
+{
+    private const string BaselineFile = "golden-payloads.json";
+
+    private JsonSerializerOptions JsonOptions()
+        => factory.Services.GetRequiredService<IOptions<JsonOptions>>().Value.JsonSerializerOptions;
+
+    private static Dictionary<string, object?> BuildSamples()
+    {
+        var row = new GoldenRow
+        {
+            Id = 1700000000000000001L,
+            Name = "示例",
+            CreateTime = new DateTime(2026, 11, 19, 10, 30, 5),
+            Remark = null,
+        };
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["r-ok"] = R.Ok<object?>(new { userId = 1L, deptId = 100L, nickName = "若依", admin = true }),
+            ["r-fail"] = R.Fail(HttpStatus.Error, "操作失败"),
+            ["page"] = PageResult.Build([row], 42),
+            ["login"] = new LoginVo
+            {
+                AccessToken = "access-token",
+                RefreshToken = "refresh-token",
+                ExpireIn = 2592000,
+                RefreshExpireIn = 2592000,
+                ClientId = "e5cd7e4891bf95d1d19206ce24a7b32e",
+                Scope = "all",
+                Openid = "openid-1",
+            },
+            ["user-info"] = new UserInfoVo
+            {
+                User = new { userId = 1L, userName = "admin", nickName = "若依" },
+                Roles = ["admin"],
+                Permissions = ["*:*:*"],
+            },
+        };
+    }
+
+    [Fact]
+    public void 黄金报文应与基线一致()
+    {
+        var options = JsonOptions();
+        var samples = BuildSamples()
+            .ToDictionary(pair => pair.Key,
+                pair => (JsonNode?)JsonNode.Parse(JsonSerializer.Serialize(pair.Value, options)),
+                StringComparer.Ordinal);
+
+        if (OpenApiSurface.UpdateMode)
+        {
+            OpenApiSurface.WriteBaseline(BaselineFile, new JsonObject(samples));
+            return;
+        }
+
+        var baseline = OpenApiSurface.TryReadBaseline(BaselineFile);
+        if (baseline is null)
+        {
+            OpenApiSurface.WriteBaseline(BaselineFile, new JsonObject(samples));
+            Assert.Fail($"基线缺失，已生成 Baselines/{BaselineFile}；请审查内容后提交，再执行门禁。");
+        }
+
+        var failures = new List<string>();
+        foreach (var (name, actual) in samples)
+        {
+            var expected = baseline![name];
+            if (expected is null)
+            {
+                failures.Add($"缺少基线样本：{name}");
+                continue;
+            }
+
+            if (!JsonNode.DeepEquals(expected, actual))
+            {
+                failures.Add($"{name} 报文变更：\n    期望 {expected.ToJsonString()}\n    实际 {actual?.ToJsonString()}");
+            }
+        }
+
+        Assert.True(failures.Count == 0, "黄金报文契约出现变更：\n  " + string.Join("\n  ", failures));
+    }
+
+    /// <summary>
+    /// 大数转字符串与日期格式是契约硬约束（docs §6.3），单独断言防止被基线「一起重生」放过。
+    /// 日期实际契约为 ISO 8601（浮空值无后缀、Utc 带 Z），与 DateTimePipelineTests/JsonPipelineTests 一致；
+    /// 与方案 §6.3「yyyy-MM-dd HH:mm:ss」的差异见 docs/dotnet10-migration-plan.md 附录 A.2 偏差登记。
+    /// </summary>
+    [Fact]
+    public void 大数与日期格式应符合契约()
+    {
+        var options = JsonOptions();
+        var json = JsonSerializer.Serialize(
+            new GoldenRow { Id = 1700000000000000001L, Name = "a", CreateTime = new DateTime(2026, 11, 19, 10, 30, 5) },
+            options);
+        using var document = JsonDocument.Parse(json);
+
+        Assert.Equal("1700000000000000001", document.RootElement.GetProperty("id").GetString());
+        // ISO 8601：Kind=Unspecified（日历/浮空值）输出无偏移的 ISO 串，不再使用源端空格格式
+        Assert.Equal("2026-11-19T10:30:05.000", document.RootElement.GetProperty("createTime").GetString());
+        // 全局忽略 null：Remark 不出现
+        Assert.False(document.RootElement.TryGetProperty("remark", out _));
+    }
+
+    [Fact]
+    public void LoginVo应为snake_case契约()
+    {
+        var json = JsonSerializer.Serialize(new LoginVo { AccessToken = "a" }, JsonOptions());
+        using var document = JsonDocument.Parse(json);
+        Assert.True(document.RootElement.TryGetProperty("access_token", out _));
+        Assert.False(document.RootElement.TryGetProperty("accessToken", out _));
+    }
+}

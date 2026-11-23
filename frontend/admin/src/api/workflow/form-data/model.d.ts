@@ -1,5 +1,5 @@
 /**
- * 表单数据契约：与后端 RuoYi.Modules.Workflow/Dtos/FlowFormDataDtos.cs 1:1（camelCase）。
+ * 表单数据契约：与后端 MudAdmin.Modules.Workflow/Dtos/FlowFormDataDtos.cs 1:1（camelCase）。
  * 单据投影（flow_form_data）：状态由流程实例派生，版本在发起时固化。
  */
 

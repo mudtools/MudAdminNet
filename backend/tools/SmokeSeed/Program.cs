@@ -1,11 +1,11 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-using RuoYi.Domain.System;
-using RuoYi.Infrastructure;
-using RuoYi.Persistence.FreeSql.Persistence;
-using RuoYi.Identity.Security;
-using RuoYi.SharedKernel.Constants;
+using MudAdmin.Domain.System;
+using MudAdmin.Infrastructure;
+using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.Identity.Security;
+using MudAdmin.SharedKernel.Constants;
 
 // 冒烟播种工具：SQLite 建表（与 Api 同一套 FreeSql 映射）+ 最小登录/授权数据。
 // 用法：dotnet run --project tools/SmokeSeed -- <db绝对路径>
@@ -27,17 +27,17 @@ var configuration = new ConfigurationBuilder()
 var services = new ServiceCollection();
 services.AddLogging();
 services.AddSingleton<IConfiguration>(configuration);
-services.AddRuoYiInfrastructure(configuration, []);
+services.AddMudAdminInfrastructure(configuration, []);
 await using var provider = services.BuildServiceProvider();
 var fsql = provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
 
 // 同步全部领域实体 + 发件箱/收件箱表；无主键的值对象跳过并报告
 var entityTypes = typeof(SysUser).Assembly.GetTypes()
-    .Where(t => t is { IsClass: true, IsAbstract: false } && t.Namespace?.StartsWith("RuoYi.Domain") == true)
+    .Where(t => t is { IsClass: true, IsAbstract: false } && t.Namespace?.StartsWith("MudAdmin.Domain") == true)
     .Concat(typeof(FreeSqlConfigurator).Assembly.GetTypes()
         .Where(t => t is { IsClass: true, IsAbstract: false }
-            && (t.Namespace?.StartsWith("RuoYi.Persistence.FreeSql.Persistence.Outbox") == true
-                || t.Namespace?.StartsWith("RuoYi.Persistence.FreeSql.Persistence.Inbox") == true)
+            && (t.Namespace?.StartsWith("MudAdmin.Persistence.FreeSql.Persistence.Outbox") == true
+                || t.Namespace?.StartsWith("MudAdmin.Persistence.FreeSql.Persistence.Inbox") == true)
             && t.Name.EndsWith("Entry")))
     .ToArray();
 var failed = new List<string>();

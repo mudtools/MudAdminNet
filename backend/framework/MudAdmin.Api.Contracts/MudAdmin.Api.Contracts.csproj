@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MudAdmin.Api.Contracts</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    对应源 mudadmin-api：跨模块契约接口（端口）+ DTO + LoginUser + 事件定义。
+    约束：零第三方基础设施包（禁止 ORM/Redis 客户端/Web 框架），由 ArchTests.DependencyTests 守护。
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+  </ItemGroup>
+
+  <!-- 事件以 Mediator INotification 承载（仅 Abstractions） -->
+  <ItemGroup>
+    <PackageReference Include="Mediator.Abstractions" />
+  </ItemGroup>
+
+</Project>
