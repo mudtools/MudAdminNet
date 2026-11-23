@@ -253,17 +253,12 @@ dotnet test tests/RuoYi.UnitTests
 dotnet test tests/RuoYi.Modules.Demo.Tests # 模块测试随模块走
 dotnet test tests/RuoYi.Modules.Workflow.Tests
 ./tools/contract-gate.ps1                 # 契约门禁 + 架构守护（-UpdateBaseline 重写基线，审查后提交）
-./tools/permission-diff.ps1 -Strict       # 197 权限点：Java @SaCheckPermission vs .NET 基线（demo 模块独立对账）
-./tools/hutool-inventory.ps1 -Check       # hutool 逐文件清单：与 Java 源端同步（-Update 重写并审查 diff）
 # 离线集成测试：直接跑 gate.ps1 的离线子集（S3/Redis 用例按环境变量自动跳过）
 
 # S3 实端点回归（M0 WP0.6）：MinIO/对象存储可达时用环境变量提供，密钥不得写入仓库
 $env:RUOYI_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:RUOYI_TEST_S3_BUCKET='hdexam'
 $env:RUOYI_TEST_S3_ACCESS_KEY='<ak>'; $env:RUOYI_TEST_S3_SECRET_KEY='<sk>'
 dotnet test tests/RuoYi.IntegrationTests --filter "FullyQualifiedName~OssS3EndpointTests"
-
-# 负载基线（M2 WP2.9）：同一参数可分别指向 Java 与 .NET，比较 RPS/P95
-dotnet run --project tools/LoadSmoke -- --base http://127.0.0.1:5000 --path "/system/user/list?pageNum=1&pageSize=10" --concurrency 16 --seconds 15
 
 dotnet run --project src/RuoYi.Api          # http://localhost:5000
 dotnet run --project workers/RuoYi.JobWorker

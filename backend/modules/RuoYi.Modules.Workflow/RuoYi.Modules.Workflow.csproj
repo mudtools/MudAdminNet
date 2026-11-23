@@ -23,7 +23,6 @@
   <ItemGroup>
     <PackageReference Include="Mediator.Abstractions" />
     <PackageReference Include="FluentValidation" />
-    <!-- 模块装配扩展内 AddValidatorsFromAssembly：宿主 AddRuoYiApplication 只扫 Application 程序集（module-refactor-plan §D5） -->
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
   </ItemGroup>
 

@@ -281,16 +281,13 @@ dotnet test tests/RuoYi.Modules.Workflow.Tests
 
 ## 工具集
 
-`tools/` 下 6 个 .NET 工具与 4 个 PowerShell 脚本：
+`tools/` 下 5 个 .NET 工具与 2 个 PowerShell 脚本：
 
 | 路径                              | 用途                                                     |
 | --------------------------------- | -------------------------------------------------------- |
 | `tools/gate.ps1`                  | 一条命令门禁：构建 + 五套测试 + 离线集成                |
 | `tools/contract-gate.ps1`         | 契约门禁 + 架构守护（`-UpdateBaseline` 重写基线）        |
-| `tools/permission-diff.ps1`       | 197 权限点 Java vs .NET 静态比对（`-Strict`）            |
-| `tools/hutool-inventory.ps1`      | hutool 逐文件销项清单（`-Check` / `-Update`）            |
 | `tools/GenCompileSmoke`          | 代码生成产物编译冒烟                                     |
-| `tools/LoadSmoke`                | 负载基线（RPS/P95 对比 Java vs .NET）                    |
 | `tools/SeedSmoke` / `tools/SeedDiff` | 种子幂等冒烟 / 只读差异报告                           |
 | `tools/Probe`                     | 排查用小工具                                             |
 
