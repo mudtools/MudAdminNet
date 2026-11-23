@@ -5,7 +5,7 @@
 > 完成后须回写两份旧文档的修订记录与 `backend/AGENTS.md`。
 >
 > **修订（2026-11-23）**：§2.2「模块允许引用 Infrastructure」已废止，改由 `infrastructure-decomposition-plan.md`
-> 定义模块可引用面（4 个薄程序集 + 白名单门禁）。本文其余模块范式（纵向切片、注册贡献点、门禁）继续有效；
+> 定义模块可引用面（1 个抽象程序集 `RuoYi.Infrastructure.Abstractions` + 白名单门禁）。本文其余模块范式（纵向切片、注册贡献点、门禁）继续有效；
 > 两者冲突时，程序集边界以 `infrastructure-decomposition-plan.md` 为准。
 
 ## 1. 验收目标（Definition of Done）
@@ -31,7 +31,7 @@
 | RuoYi.Api.Contracts | src/ | 跨模块契约：DTO + 端口 + 事件 + 编写抽象 | 接收跨切端口、调度编写抽象；**禁止引用 Domain 与任何基础设施包** |
 | RuoYi.Domain | src/ | 系统域聚合（System/Tool/Shared） | Common 原语迁出；Demo 迁出；只剩系统标准模块 |
 | RuoYi.Application | src/ | 系统模块用例 + 管道 Behaviors | Common/Ports 与 ITransactionalCommand 迁出；Demo 迁出 |
-| RuoYi.Infrastructure | src/ | 后端适配器（FreeSql/Redis/Quartz/Identity…） | Demo 适配器与演示 Job 迁出；映射注册改贡献点扫描；**拆分目标见 `infrastructure-decomposition-plan.md`**（收敛为组合根 + 13 个适配器） |
+| RuoYi.Infrastructure | src/ | 后端适配器（FreeSql/Redis/Quartz/Identity…） | Demo 适配器与演示 Job 迁出；映射注册改贡献点扫描；**拆分目标见 `infrastructure-decomposition-plan.md`**（收敛为组合根 + 6 个适配器） |
 | RuoYi.Api | src/ | 薄宿主：标准模块控制器 + 认证/过滤/中间件/JSON 管线 + 组合根 | Demo 控制器迁出；WeatherForecast.cs 删除；Excel 下载出口统一走 `Api.Contracts/Excel/ExcelFile` + `IExcelExportNaming`（`Api/Excel/ExcelFileResults.cs` 已删除） |
 | RuoYi.Modules.Demo | modules/（新建） | 纵向切片演示模块（全部 Demo + 9 个演示执行器 + 账单 DAG 示例） | 未来 `RuoYi.Modules.Project`/`RuoYi.Modules.Expense` 照此范式 |
 
@@ -56,16 +56,14 @@
 
 **模块引用规则（ArchTests 强制）**：
 
-- 模块 **允许** 引用：SharedKernel、Api.Contracts，以及 4 个模块可引用薄程序集
-  `RuoYi.Persistence.Abstractions` / `RuoYi.Scheduling.Abstractions` / `RuoYi.Install.Abstractions` / `RuoYi.Translation`
+- 模块 **允许** 引用：SharedKernel、Api.Contracts，以及 1 个抽象程序集 `RuoYi.Infrastructure.Abstractions`
   （+ Mediator.Abstractions、FluentValidation、`FrameworkReference Microsoft.AspNetCore.App`）。
 - 模块 **禁止** 引用：`RuoYi.Domain`、`RuoYi.Application`、`RuoYi.Api`、其他模块，以及
   **任何适配器与 `RuoYi.Infrastructure`**。
   ——系统聚合与系统用例对模块**编译期不可见**，跨模块隔离由构造保证，而非约定。
 - 核心程序集 **禁止** 引用任何 `RuoYi.Modules.*`（宿主除外，宿主是组合根）。
-- 旧决策「模块引用 Infrastructure 是有意决策」已废止（2026-11-23）：模块需要的适配基件改为薄 SPI——
-  `RuoYiJob` → `Scheduling.Abstractions`、映射/排序/数据权限 → `Persistence.Abstractions`、
-  安装种子契约 → `Install.Abstractions`、翻译基类 → `Translation`；适配器只由宿主装配。
+- 旧决策「模块引用 Infrastructure 是有意决策」已废止（2026-11-23）：`RuoYiJob`、映射/排序/数据权限、
+  安装种子契约、翻译基类统一收敛到 `RuoYi.Infrastructure.Abstractions`；适配器只由宿主装配。
   详见 `infrastructure-decomposition-plan.md`。
 
 ## 3. 设计规则
@@ -107,11 +105,11 @@
 - **`JobExecutionResult` 连带上移**：它是上述接口签名中的返回类型，漏迁会把 Infrastructure 类型拖进契约签名。
 
 `RuoYiJob` 基类（实现 `Quartz.IJob`，**禁止**进 Contracts，否则拖入 Quartz 包违反契约门禁）落在
-`RuoYi.Scheduling.Abstractions`（拆分目标，见 `infrastructure-decomposition-plan.md`），Job 终态落库经 `IJobLogWriter` 端口；
+`RuoYi.Infrastructure.Abstractions`（拆分目标，见 `infrastructure-decomposition-plan.md`），Job 终态落库经 `IJobLogWriter` 端口；
 四个 InProcess/Exponential 实现、Quartz 宿主装配、`JobExecutorRegistry`/`BroadcastSubscriptionService` 留在
-`RuoYi.Scheduling.Quartz`。
+`RuoYi.Platform`。
 
-模块 Job 写法：继承 `RuoYiJob`（Scheduling.Abstractions）+ 注入 Contracts 语义接口 + 标注 `[JobExecutor]`（Contracts）。
+模块 Job 写法：继承 `RuoYiJob`（Infrastructure.Abstractions）+ 注入 Contracts 语义接口 + 标注 `[JobExecutor]`（Contracts）。
 `SchedulingExtensions.AddRuoYiScheduling` 已支持 `params Assembly[]` 扫描，宿主把模块程序集传入即可，装配代码零改动。
 
 ### D4 表示层标记下沉 SharedKernel，不新建程序集
@@ -147,7 +145,7 @@
 
 模块需要向宿主注入三类注册，全部"模块自带、宿主扫描"：
 
-1. **实体映射**：`RuoYi.Persistence.Abstractions` 提供 `IEntityMappingContributor { void Configure(IFreeSql fsql); }`
+1. **实体映射**：`RuoYi.Infrastructure.Abstractions` 提供 `IEntityMappingContributor { void Configure(IFreeSql fsql); }`
    （含 FreeSql 类型，故不能进 Contracts）。
    `EntityMappings.ConfigureEntityMappings(fsql, params Assembly[] moduleAssemblies)`：
    先跑核心映射块（System/Gen，定义在 `RuoYi.Persistence.FreeSql`），再实例化各模块贡献者，最后统一 `Validate` 自检——
@@ -169,7 +167,7 @@
   未来出现第二宿主或标准模块裁剪需求时再议。
 - **IDataEncryptService/ILoginUserBuilder 不上移**（D2）。
 - **Persistence 独立程序集**：已由 `infrastructure-decomposition-plan.md` 升级为
-  `RuoYi.Persistence.Abstractions` + `RuoYi.Persistence.FreeSql` 两级（本条旧"本次不做"结论废止）。
+  `RuoYi.Infrastructure.Abstractions`（含 Persistence SPI）+ `RuoYi.Persistence.FreeSql` 两级（本条旧"本次不做"结论废止）。
 - 不新建 Web 抽象程序集：当前共享表示层件均为纯元数据或可拆解的薄件，归 SharedKernel 即可。
 
 ## 4. 处置表（逐文件）
@@ -202,7 +200,7 @@
 四个实现类（ExponentialBackoffJobRetryPolicy/InProcessBroadcastRouter/SingleInstanceRegistry/InProcessMapReduceExecutor）
 留在 Infrastructure/Scheduling/Semantics/，改实现 Contracts 接口。
 **后续归位（见 `infrastructure-decomposition-plan.md`）**：这些实现与 Quartz 宿主装配、`JobExecutorRegistry`、
-`BroadcastSubscriptionService` 迁入 `RuoYi.Scheduling.Quartz`；`RuoYiJob` 基类迁入 `RuoYi.Scheduling.Abstractions`。
+`BroadcastSubscriptionService` 迁入 `RuoYi.Platform`；`RuoYiJob` 基类迁入 `RuoYi.Infrastructure.Abstractions`。
 
 ### 4.3 迁移——表示层标记与 Excel 纯件（Api → SharedKernel）
 
@@ -435,4 +433,4 @@ S1–S4 为纯核心改动，S5 起模块范式生效；全程单分支顺序提
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | v1.0 | — | 初版：模块程序集落地、契约归位、注册贡献点与门禁。 |
-| v1.1 | 2026-11-23 | 废止 §2.2「模块允许引用 Infrastructure」与 §D7「不做 Persistence 独立程序集」；模块引用面改为 4 个薄程序集白名单；`RuoYiJob`/映射/排序/数据权限/安装种子/翻译基类的目标位置改由 `infrastructure-decomposition-plan.md` 定义。 |
+| v1.1 | 2026-11-23 | 废止 §2.2「模块允许引用 Infrastructure」与 §D7「不做 Persistence 独立程序集」；模块引用面改为 1 个抽象程序集白名单；`RuoYiJob`/映射/排序/数据权限/安装种子/翻译基类的目标位置改由 `infrastructure-decomposition-plan.md` 定义（v1.1 收敛为 1 抽象 + 6 适配器）。 |

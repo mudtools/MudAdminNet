@@ -39,7 +39,7 @@ RuoYi.Net.slnx
 └── tests/                      # 架构门禁 / 单元 / 集成 / 模块测试
 ```
 
-**基础设施拆分（目标态，见 `../docs/infrastructure-decomposition-plan.md`）**：当前 `RuoYi.Infrastructure` 是 207 文件 / 44 包的单一适配层，模块整包引用会带入 Redis、NPOI、AWS、MQTT、AI、MQ/CAP 等无关技术栈。目标收敛为 **4 个模块可引用薄程序集**（`RuoYi.Persistence.Abstractions` / `RuoYi.Scheduling.Abstractions` / `RuoYi.Install.Abstractions` / `RuoYi.Translation`）+ **13 个宿主独占适配器**（Persistence.FreeSql / Caching.Redis / Identity / Excel.Npoi / Storage / Notifications / Messaging / Scheduling.Quartz / Integration / Ai / Observability / Serialization / Install）+ **纯组合根** `RuoYi.Infrastructure`。落地前模块仍引用 `RuoYi.Infrastructure`；落地后模块**禁止**引用任何适配器与组合根，只允许上述薄程序集。
+**基础设施拆分（目标态，见 `../docs/infrastructure-decomposition-plan.md`）**：当前 `RuoYi.Infrastructure` 是 207 文件 / 44 包的单一适配层，模块整包引用会带入 Redis、NPOI、AWS、MQTT、AI、RabbitMQ 等无关技术栈。目标收敛为 **1 个模块可引用抽象程序集**（`RuoYi.Infrastructure.Abstractions`：映射/排序/数据权限、`RuoYiJob`、安装种子契约、翻译基类）+ **6 个宿主独占适配器**（Persistence.FreeSql / Caching.Redis / Excel.Npoi / Identity / Ai / Platform）+ **组合根** `RuoYi.Infrastructure`（吸收 Install 与 Observability）。落地前模块仍引用 `RuoYi.Infrastructure`；落地后模块**禁止**引用任何适配器与组合根，只允许上述抽象程序集。
 
 两个宿主（`RuoYi.Api`、`RuoYi.JobWorker`）是组合根：注册 Mediator，调用 `AddRuoYiApplication / AddRuoYiInfrastructure / AddRuoYiScheduling`，并**直接引用**各扩展模块完成装配。
 
@@ -71,7 +71,7 @@ RuoYi.Net.slnx
 - 核心程序集（除宿主）禁止引用任何 `RuoYi.Modules.*`；宿主是唯一组合根，必须直接引用模块（Mediator 源生成器不扫描传递引用）。
 - 模块间通信只允许经 Contracts 集成事件（Mediator INotification）：**禁止跨模块直接引用、禁止直写他模块表**。
 - 宿主边界判定用专属命名空间（`Api.Controllers/Filters/Middleware`），避免 `RuoYi.Api` 前缀误命中 Contracts。
-- **模块引用面（拆分后由 ArchTests 白名单门禁强制）**：`RuoYi.Modules.*` 只允许引用 SharedKernel、Api.Contracts 与 4 个薄程序集（见上），禁止引用任何适配器或 `RuoYi.Infrastructure`；模块的映射、排序、数据权限、Job 基类、安装种子、翻译基类分别走 `Persistence.Abstractions` / `Scheduling.Abstractions` / `Install.Abstractions` / `Translation`。
+- **模块引用面（拆分后由 ArchTests 白名单门禁强制）**：`RuoYi.Modules.*` 只允许引用 SharedKernel、Api.Contracts 与 1 个抽象程序集 `RuoYi.Infrastructure.Abstractions`（见上），禁止引用任何适配器或 `RuoYi.Infrastructure`；模块的映射、排序、数据权限、Job 基类、安装种子、翻译基类全部走该抽象程序集。
 
 ## 核心架构模式
 
@@ -104,8 +104,8 @@ RuoYi.Net.slnx
 - 跨模块只读目录：`ISystemDirectory`（`Contracts/Directory`，实现于 `Infrastructure/Directories`）是模块读取
   用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `RuoYi.Domain` 的系统聚合。
 - 模块可引用面（拆分目标）：`AggregateEvents`/`DataScopeType` 在 SharedKernel；实体映射 SPI、`OrderByMapper`、
-  `ApplyDataPermissionAsync` 在 `RuoYi.Persistence.Abstractions`；`RuoYiJob` 在 `RuoYi.Scheduling.Abstractions`；
-  安装种子契约在 `RuoYi.Install.Abstractions`；翻译 Provider 基类在 `RuoYi.Translation`。适配器（Redis/Excel/AWS/MQ/AI…）只由宿主引用。
+  `ApplyDataPermissionAsync`、`RuoYiJob`、安装种子契约、翻译 Provider 基类统一在 `RuoYi.Infrastructure.Abstractions`。
+  适配器（Redis/Excel/AWS/MQ/Quartz/AI…）只由宿主引用。
 
 ### 事务
 

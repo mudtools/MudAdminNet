@@ -167,18 +167,23 @@ defineExpose<SearchFormInstance>({
         <div class="flex flex-wrap items-center gap-2">
           <slot name="toolbar"></slot>
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-2">
+        <div class="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
           <template v-if="keywordField">
-            <span class="shrink-0 text-sm">{{ keywordField.label }}</span>
-            <FormInput
-              v-model:value="model[keywordField.name]"
-              :allow-clear="keywordField.allowClear"
-              class="w-60"
-              :placeholder="keywordField.placeholder"
-            />
+            <span class="shrink-0 text-sm whitespace-nowrap">
+              {{ keywordField.label }}
+            </span>
+            <!-- antd 输入框默认 width:100%，用定宽容器约束后再填满 -->
+            <div class="w-60 shrink-0">
+              <FormInput
+                v-model:value="model[keywordField.name]"
+                :allow-clear="keywordField.allowClear"
+                :placeholder="keywordField.placeholder"
+              />
+            </div>
           </template>
           <SearchButtonGroup
             v-model:collapsed="collapsed"
+            class="shrink-0"
             :collapsible="canCollapse"
             @reset="handleReset"
             @submit="handleSubmit"
