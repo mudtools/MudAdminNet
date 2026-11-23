@@ -20,7 +20,7 @@
    解决方案编译通过、门禁全绿、`/demo/*` 与 `/testDemo/*` 返回 404、`/system/*` 等标准端点行为不变。
 3. **扩展模块范式成立**：新增业务模块（项目管理/费控）= 新建 1 个模块程序集 + 宿主接线（引用 + 清单 + 装配行），
    不触碰核心程序集任何文件；代码生成器产物直接落在该范式上。
-4. **契约归位**：跨层端口全部位于 Contracts；Infrastructure 只保留实现内部接缝
+4. **契约归位**：跨层端口全部位于 Contracts；各适配器只保留实现内部接缝
    （`IDataEncryptService`/`IDataEncryptRouter`/`ILoginUserBuilder`）；领域原语位于 SharedKernel。
 5. **门禁全绿且覆盖新边界**：`dotnet test tests/RuoYi.ArchTests` 通过，并新增模块边界门禁（§7）。
 6. 前端零改动：所有路由、请求/响应契约保持不变；数据库 Schema 不变（含 demo 表）。
@@ -35,7 +35,7 @@
 | RuoYi.Api.Contracts | src/ | 跨模块契约：DTO + 端口 + 事件 + 编写抽象 | 接收跨切端口、调度编写抽象；**禁止引用 Domain 与任何基础设施包** |
 | RuoYi.Domain | src/ | 系统域聚合（System/Tool/Shared） | Common 原语迁出；Demo 迁出；只剩系统标准模块 |
 | RuoYi.Application | src/ | 系统模块用例 + 管道 Behaviors | Common/Ports 与 ITransactionalCommand 迁出；Demo 迁出 |
-| RuoYi.Infrastructure | src/ | 后端适配器（FreeSql/Redis/Quartz/Identity…） | Demo 适配器与演示 Job 迁出；映射注册改贡献点扫描；**拆分目标见 `infrastructure-decomposition-plan.md`**（收敛为组合根 + 6 个适配器） |
+| RuoYi.Infrastructure | src/ | 组合根（Install/Observability/Configuration/Context/Push）；实现已分散至 6 个适配器 | Demo 适配器与演示 Job 迁出；映射注册改贡献点扫描；边界见 `infrastructure-decomposition-plan.md` |
 | RuoYi.Api | src/ | 薄宿主：标准模块控制器 + 认证/过滤/中间件/JSON 管线 + 组合根 | Demo 控制器迁出；WeatherForecast.cs 删除；Excel 下载出口统一走 `Api.Contracts/Excel/ExcelFile` + `IExcelExportNaming`（`Api/Excel/ExcelFileResults.cs` 已删除） |
 | RuoYi.Modules.Demo | modules/（新建） | 纵向切片演示模块（全部 Demo + 9 个演示执行器 + 账单 DAG 示例） | 未来 `RuoYi.Modules.Project`/`RuoYi.Modules.Expense` 照此范式 |
 
@@ -86,16 +86,16 @@
 
 ### D2 跨切端口归位 Contracts（"谁消费"原则）
 
-判定标准：**被多个模块/层消费的端口进 Contracts；只被 Infrastructure 内部消费的接缝留在原地。**
+判定标准：**被多个模块/层消费的端口进 Contracts；只被单个适配器内部消费的接缝留在该适配器内。**
 
 | 端口 | 现位置 | 去向 | 理由 |
 |---|---|---|---|
 | IUnitOfWork | Application/Common/Ports | Contracts/Persistence/ | 模块仓储保存后同样调用 `AggregateEvents.MarkSaved`（不注入 IUnitOfWork） |
-| IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/（拆分目标：Contracts/Documents/） | 模块导出导入同权使用；后续 Word/PDF 端口同目录 |
+| IExcelExporter / IExcelImporter | Application/Common/Ports | Contracts/Excel/ | 模块导出导入同权使用；后续 Word/PDF 端口同目录 |
 | IEmailSender / ISmsSender / IRateLimiter | Application/Common/Ports | Contracts/Notifications/ | 同上 |
 | ITransactionalCommand | Application/Behaviors | Contracts/Commands/ | 模块写命令必须标记，纯 marker |
-| EncryptorManager / IEncryptor | Infrastructure/Serialization | **留** | 仅 EncryptFieldAop 内部消费 |
-| ILoginUserBuilder | Infrastructure/Identity | **留** | 仅 Identity 内部消费 |
+| EncryptorManager / IEncryptor | Infrastructure/Serialization | Platform/Serialization/Encryption | 仅 EncryptFieldAop 内部消费 |
+| ILoginUserBuilder | Infrastructure/Identity | Identity/ | 仅 Identity 内部消费 |
 
 `ITransactionalCommand` 迁出后，`TransactionPipelineBehavior`（留在 Application）改引用 Contracts——
 管道 Behaviors 是宿主级管线，不属于任何模块。
@@ -111,7 +111,7 @@
   调度扫描器只读取 `Name`/`Group`/`Description`；放进共享内核可让只写 Job 元数据的模块不引入 Quartz 语义。
 
 `RuoYiJob` 基类（实现 `Quartz.IJob`，**禁止**进 Contracts，否则拖入 Quartz 包违反契约门禁）落在
-`RuoYi.Infrastructure.Abstractions`（拆分目标，见 `infrastructure-decomposition-plan.md`），Job 终态落库经 `IJobLogWriter` 端口；
+`RuoYi.Infrastructure.Abstractions`（见 `infrastructure-decomposition-plan.md`），Job 终态落库经 `IJobLogWriter` 端口；
 四个 InProcess/Exponential 实现、Quartz 宿主装配、`JobExecutorRegistry`/`BroadcastSubscriptionService` 留在
 `RuoYi.Platform`。
 
@@ -163,7 +163,7 @@
 
 宿主侧维护一份**显式模块清单**（Api 与 JobWorker 各自的 `ModuleAssemblies` 静态数组），
 映射扫描、调度扫描、ApplicationPart 三处共用，避免三处清单漂移。
-模块程序集清单透传链：`AddRuoYiInfrastructure(config, moduleAssemblies)` → `AddRuoYiPersistenceFreeSql` →
+模块程序集清单透传链：`AddRuoYiInfrastructure(config, moduleAssemblies)` → `AddRuoYiPersistence` →
 延迟构建内 `ConfigureEntityMappings(fsql, moduleAssemblies)`。
 
 ### D7 范围边界（本次不做）
@@ -203,9 +203,8 @@
 | Infrastructure/Scheduling/Semantics/IMapReduceExecutor.cs（仅接口） | Scheduling/IMapReduceExecutor.cs |
 
 四个实现类（ExponentialBackoffJobRetryPolicy/InProcessBroadcastRouter/SingleInstanceRegistry/InProcessMapReduceExecutor）
-留在 Infrastructure/Scheduling/Semantics/，改实现 Contracts 接口。
-**后续归位（见 `infrastructure-decomposition-plan.md`）**：这些实现与 Quartz 宿主装配、`JobExecutorRegistry`、
-`BroadcastSubscriptionService` 迁入 `RuoYi.Platform`；`RuoYiJob` 基类迁入 `RuoYi.Infrastructure.Abstractions`。
+已迁入 `RuoYi.Platform/Scheduling`，实现 Contracts 接口；Quartz 宿主装配、`JobExecutorRegistry`、
+`BroadcastSubscriptionService` 同在 `RuoYi.Platform`；`RuoYiJob` 基类在 `RuoYi.Infrastructure.Abstractions`。
 `JobExecutorAttribute` 不在此表：已在 `SharedKernel/Attributes`（D3）。
 
 ### 4.3 迁移——表示层标记与 Excel 纯件（Api → SharedKernel）

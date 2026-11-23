@@ -262,7 +262,8 @@ public class GenTemplateTests
         Assert.Contains("<FrameworkReference Include=\"Microsoft.AspNetCore.App\" />", csproj);
         Assert.Contains("RuoYi.SharedKernel.csproj", csproj);
         Assert.Contains("RuoYi.Api.Contracts.csproj", csproj);
-        Assert.Contains("RuoYi.Infrastructure.csproj", csproj);
+        Assert.Contains("RuoYi.Infrastructure.Abstractions.csproj", csproj);
+        Assert.DoesNotContain("RuoYi.Infrastructure.csproj", csproj);
         Assert.DoesNotContain("RuoYi.Domain.csproj", csproj);
         Assert.Contains("public static class SystemModule", module);
         Assert.Contains("AddRuoYiSystemModule(this IServiceCollection services)", module);

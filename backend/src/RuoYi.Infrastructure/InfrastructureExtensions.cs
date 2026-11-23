@@ -37,13 +37,9 @@ public static partial class InfrastructureExtensions
         services.Configure<WebOptions>(configuration.GetSection(WebOptions.SectionName));
         services.Configure<SeedsOptions>(configuration.GetSection(SeedsOptions.SectionName));
 
-        // 字段加密：绑定实例同时决定 AOP 是否挂载，透传给持久化装配，
+        // 字段加密：组合根只读开关决定 AOP 是否挂载；选项绑定与校验归 Platform 适配器，
         // 保证“是否加密”与“加密器”读的是同一份配置快照
         var encryption = configuration.GetSection("Encryption").Get<EncryptionOptions>() ?? new EncryptionOptions();
-        if (encryption.Enabled)
-        {
-            encryption.Validate();
-        }
 
         services.AddRuoYiPersistence(
             configuration,

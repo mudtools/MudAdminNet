@@ -1,5 +1,7 @@
 # 197 权限点静态比对记录（M2 WP2.5）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 - 日期：2026-11-20（2026-11-22 全量重跑：.NET 侧 239 个受保护动作 / 142 个权限码，Java-only 为 0）
 - 源端：`RuoYi-Vue-Plus`（本地 `D:\Repos\RuoYi\RuoYi-Vue-Plus`，6.1.0 分支）
 - 目标端基线：`backend/tests/RuoYi.ContractTests/Baselines/permissions.baseline.json`（`PermissionCatalogTests` 自动生成）

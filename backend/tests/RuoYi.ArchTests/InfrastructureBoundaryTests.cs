@@ -106,10 +106,11 @@ public sealed class InfrastructureBoundaryTests
         Assert.True(offenders.Count == 0, "模块只能引用批准的程序集：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>§8.1-2：适配器依赖矩阵（RuoYi 程序集层）</summary>
+    /// <summary>§8.1-2：适配器依赖矩阵（RuoYi 程序集层 + Web 宿主边界）</summary>
     [Fact]
     public void 适配器依赖矩阵()
     {
+        string[] forbiddenAspNetCore = ["Microsoft.AspNetCore.Mvc", "Microsoft.AspNetCore.Builder"];
         var offenders = new List<string>();
         foreach (var (name, allowed) in AdapterReferences)
         {
@@ -121,9 +122,17 @@ public sealed class InfrastructureBoundaryTests
                     offenders.Add($"{name} → {referenced}");
                 }
             }
+
+            foreach (var referenced in assembly.GetReferencedAssemblies().Select(r => r.Name!))
+            {
+                if (forbiddenAspNetCore.Any(prefix => referenced.StartsWith(prefix, StringComparison.Ordinal)))
+                {
+                    offenders.Add($"{name} → {referenced}（适配器不得依赖 Web 宿主类型）");
+                }
+            }
         }
 
-        Assert.True(offenders.Count == 0, "适配器之间只允许 Platform/Ai → Persistence.FreeSql：\n  " + string.Join("\n  ", offenders));
+        Assert.True(offenders.Count == 0, "适配器依赖矩阵校验失败：\n  " + string.Join("\n  ", offenders));
     }
 
     /// <summary>§8.1-3：核心程序集与模块不得反向引用适配器</summary>
@@ -175,7 +184,7 @@ public sealed class InfrastructureBoundaryTests
     [Fact]
     public void 模块源码不得引用组合根命名空间()
     {
-        var pattern = new Regex(@"RuoYi\.Infrastructure\.(?!Abstractions\b)[A-Za-z]+", RegexOptions.Compiled);
+        var pattern = new Regex(@"RuoYi\.Infrastructure\b(?!\.Abstractions\b)", RegexOptions.Compiled);
         var offenders = new List<string>();
         foreach (var file in ModuleSourceFiles())
         {

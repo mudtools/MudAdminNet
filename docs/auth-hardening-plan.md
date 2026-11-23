@@ -1,5 +1,7 @@
 # 鉴权与授权模块加固方案（auth-hardening-plan）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 > 适用范围：`backend/` 鉴权链（JWT + Redis 会话 + refresh）与授权链（功能权限 + 数据权限）。
 > 上位约定：`backend/AGENTS.md` 分层/CQRS/事务硬约束；冲突时以本文细则为准。
 > 交付门槛：四套门禁全绿（ArchTests / UnitTests / Modules.Demo.Tests / 离线 IntegrationTests），新增测试随各阶段落地。

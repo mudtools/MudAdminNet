@@ -34,10 +34,10 @@ var fsql = provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSq
 // 同步全部领域实体 + 发件箱/收件箱表；无主键的值对象跳过并报告
 var entityTypes = typeof(SysUser).Assembly.GetTypes()
     .Where(t => t is { IsClass: true, IsAbstract: false } && t.Namespace?.StartsWith("RuoYi.Domain") == true)
-    .Concat(typeof(InfrastructureExtensions).Assembly.GetTypes()
+    .Concat(typeof(FreeSqlConfigurator).Assembly.GetTypes()
         .Where(t => t is { IsClass: true, IsAbstract: false }
-            && (t.Namespace?.StartsWith("RuoYi.Infrastructure.Persistence.Outbox") == true
-                || t.Namespace?.StartsWith("RuoYi.Infrastructure.Persistence.Inbox") == true)
+            && (t.Namespace?.StartsWith("RuoYi.Persistence.FreeSql.Persistence.Outbox") == true
+                || t.Namespace?.StartsWith("RuoYi.Persistence.FreeSql.Persistence.Inbox") == true)
             && t.Name.EndsWith("Entry")))
     .ToArray();
 var failed = new List<string>();

@@ -1,5 +1,7 @@
 # 分层重构实施方案（方案 B：读模型下沉）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 - 版本：v1.0（2026-11-17）
 - 适用范围：`backend/` 全部工程
 - 关联文档：`dotnet10-migration-plan.md` §3.1 解决方案结构、§3.2 Mediator 使用约定（本文对二者做细则修订，见第 7 节）

@@ -160,6 +160,7 @@ using RuoYi.Modules.{{Model.ModuleNamePascal}}.Dtos;
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Application;
@@ -230,7 +231,7 @@ public sealed class Delete{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
 using FreeSql;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
-using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.SharedKernel.Domain;
 {{#if Model.HasDeptAndUser}}
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
@@ -424,7 +425,7 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 {{/if}}
-using RuoYi.Persistence.FreeSql.ReadModels;
+using RuoYi.Infrastructure.Abstractions.ReadModels;
 
 namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.ReadModels;
 
@@ -549,7 +550,7 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
 }
 """;
 
-    /// <summary>模块项目文件模板（模块范式：仅引用 SharedKernel/Contracts/Infrastructure，docs §5）</summary>
+    /// <summary>模块项目文件模板（模块范式：仅引用 SharedKernel/Contracts/Infrastructure.Abstractions，docs §5）</summary>
     public const string ProjectModel = """
 <Project Sdk="Microsoft.NET.Sdk">
 
@@ -566,7 +567,7 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
   <ItemGroup>
     <ProjectReference Include="../../src/RuoYi.SharedKernel/RuoYi.SharedKernel.csproj" />
     <ProjectReference Include="../../src/RuoYi.Api.Contracts/RuoYi.Api.Contracts.csproj" />
-    <ProjectReference Include="../../src/RuoYi.Infrastructure/RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/RuoYi.Infrastructure.Abstractions/RuoYi.Infrastructure.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

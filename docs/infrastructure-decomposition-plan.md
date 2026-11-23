@@ -179,19 +179,19 @@ v1.0 的"4 薄程序集 + 13 适配器"按**依赖闭包**拆，虽然边界纯�
 | 程序集 | 位置 | 职责 | 允许依赖 |
 |---|---|---|---|
 | `RuoYi.SharedKernel` | `src/` | 领域原语 + 新增 `DataScopeType`、`AggregateEvents`/`AggregateEventRegistry`、`RuoYiMetrics` | 不变（BCL + Mediator.Abstractions） |
-| `RuoYi.Api.Contracts` | `src/` | 新增 `IJobLogWriter` 端口；其余不变 | 不变（零基础设施包） |
+| `RuoYi.Api.Contracts` | `src/` | 新增 `IJobLogWriter`/`JobLogEntry`、`IIpLocationService`、`IInstallStateReader` 端口；其余不变 | 不变（零基础设施包） |
 | `RuoYi.Domain` | `src/` | 系统域聚合 | 不变 |
 | `RuoYi.Application` | `src/` | 系统用例 + 管道 | 不变 |
-| `RuoYi.Infrastructure.Abstractions` | `src/`（新） | **模块 SPI 合集**：`IEntityMappingContributor`、`EntityMappings`（Map/Register/Validate/ConfiguredTypes）、`OrderByMapper`、`ApplyDataPermissionAsync`/`ApplyDeptDataPermissionAsync`、`RuoYiJob`、JobDataMap 键常量、`StaticSharding`、`IInstallSeedContributor` + 种子 record + `InstallSeedMetadata`/`InstallSeedIdRanges`、`TranslationProviderBase`/`IdLookupTranslationProvider`/`TranslationCacheOptions` | SharedKernel、Api.Contracts；包仅 FreeSql 核心、Quartz、Logging.Abstractions |
-| `RuoYi.Persistence.FreeSql` | `src/`（新） | FreeSqlConfigurator、UnitOfWork、Outbox/Inbox、Snowflake、ReadOnlyDatabase、系统仓储、系统实体映射、ReadModels、Directories、Dictionaries、DataScopeService、DatabaseHealthCheck | Abstractions、Domain、Application |
+| `RuoYi.Infrastructure.Abstractions` | `src/`（新） | **模块 SPI 合集**：`IEntityMappingContributor`、`EntityMappings`（Map/Register/Validate/ConfiguredTypes）、`OrderByMapper`、`ApplyDataPermissionAsync`/`ApplyDeptDataPermissionAsync`、`RuoYiJob`、JobDataMap 键常量、`StaticSharding`、`IInstallSeedContributor` + 种子 record + `InstallSeedMetadata`/`InstallSeedIdRanges`、`TranslationProviderBase`/`IdLookupTranslationProvider`/`TranslationCacheOptions` | SharedKernel、Api.Contracts；包仅 FreeSql 核心、Quartz、Mediator.Abstractions、Logging/Options 抽象 |
+| `RuoYi.Persistence.FreeSql` | `src/`（新） | FreeSqlConfigurator、UnitOfWork、Outbox/Inbox、Snowflake、ReadOnlyDatabase、系统仓储、系统实体映射、ReadModels、Directories、Dictionaries、DataScopeService、DatabaseHealthCheck | SharedKernel、Api.Contracts、Abstractions、Domain、Application |
 | `RuoYi.Caching.Redis` | `src/`（新） | RedisService/Connection/PubSub/RateLimiter/CacheAdmin、HybridCache、DistributedLock、RedisHealthCheck | SharedKernel、Api.Contracts |
 | `RuoYi.Documents` | `src/`（新） | **文档能力统一入口**：`Excel/`（NPOI 导出/导入/命名/格式化）、`Word/` 与 `Pdf/`（预留，后续按引擎接入） | SharedKernel、Api.Contracts |
-| `RuoYi.Identity` | `src/`（新） | Token/JWT、UserSession、LoginUserBuilder、密码、登录策略、Social/OAuth2 | SharedKernel、Api.Contracts、Domain |
-| `RuoYi.Ai` | `src/`（新） | MAF/OpenAI/MCP、模型注册表、用量与偏好存储、AI 读模型 | SharedKernel、Api.Contracts、Domain、Persistence.FreeSql |
-| `RuoYi.Platform` | `src/`（新） | **运行时平台**：Quartz 执行器/监听器/AdoStore/`SysJobLogWriter`、RabbitMq 广播与集成事件传输、MQTT、IP 归属地、Workflow 回调、对象存储、邮件/短信与通知消费者、字段加密与翻译服务；Mqtt/RabbitMq 健康检查 | SharedKernel、Api.Contracts、Domain、Abstractions、Persistence.FreeSql |
-| `RuoYi.Infrastructure` | `src/`（原位瘦身） | **组合根**：`AddRuoYiInfrastructure` 编排、`Configuration/*`、`Context.NullClientInfo`、`Push.NullPushSessionManager`、`Install/*`、`Observability/*` | 全部适配器 + Application |
+| `RuoYi.Identity` | `src/`（新） | Token/JWT、UserSession、LoginUserBuilder、密码、登录策略、Social/OAuth2 | SharedKernel、Api.Contracts、Domain、Application |
+| `RuoYi.Ai` | `src/`（新） | MAF/OpenAI/MCP、模型注册表、用量与偏好存储、AI 读模型 | SharedKernel、Api.Contracts、Domain、Application、Persistence.FreeSql |
+| `RuoYi.Platform` | `src/`（新） | **运行时平台**：Quartz 执行器/监听器/AdoStore/`SysJobLogWriter`、RabbitMq 广播与集成事件传输、MQTT、IP 归属地、Workflow 回调、对象存储、邮件/短信与通知消费者、字段加密与翻译服务；Mqtt/RabbitMq 健康检查 | SharedKernel、Api.Contracts、Domain、Application、Abstractions、Persistence.FreeSql |
+| `RuoYi.Infrastructure` | `src/`（原位瘦身） | **组合根**：`AddRuoYiInfrastructure` 编排、`Configuration/*`、`Context.NullClientInfo`、`Push.NullPushSessionManager`、`Install/*`、`Observability/*` | 全部适配器 + SharedKernel、Api.Contracts、Domain、Application、Abstractions |
 
-> `RuoYi.Platform` 是"运行时 + 集成"的合并体（约 60 个文件、8 个厂商包）。这是为控制项目数做的显式取舍；拆分阈值见 §11 与附录 A。
+> `RuoYi.Platform` 是"运行时 + 集成"的合并体（约 56 个文件、8+ 厂商包）。这是为控制项目数做的显式取舍；拆分阈值见 §11 与附录 A。
 
 ### 4.3 模块可引用面（白名单）
 
@@ -295,7 +295,7 @@ public abstract partial class RuoYiJob(
 
 | 检查 | 现位置 | 目标 | 注册方 |
 |---|---|---|---|
-| `DatabaseHealthCheck` | `Infrastructure/Health` | `RuoYi.Persistence.FreeSql` | `AddRuoYiPersistenceFreeSql` |
+| `DatabaseHealthCheck` | `Infrastructure/Health` | `RuoYi.Persistence.FreeSql` | `AddRuoYiPersistence` |
 | `RedisHealthCheck` | `Infrastructure/Health` | `RuoYi.Caching.Redis` | `AddRuoYiRedis` |
 | `MqttHealthCheck` | `Infrastructure/Health` | `RuoYi.Platform` | `AddRuoYiPlatform` |
 | `RabbitMqHealthCheck` | `Infrastructure/Health` | `RuoYi.Platform` | `AddRuoYiPlatform` |
@@ -443,21 +443,30 @@ public static IServiceCollection AddRuoYiInfrastructure(
     this IServiceCollection services, IConfiguration configuration, Assembly[]? moduleAssemblies = null)
 {
     services.TryAddSingleton(TimeProvider.System);
+    services.Configure<DisplayOptions>(...);
+    services.Configure<WebOptions>(...);
+    services.Configure<SeedsOptions>(...);
 
-    services.AddRuoYiPersistenceFreeSql(configuration, moduleAssemblies);
+    // 仅读取开关决定加密 AOP 挂载；选项绑定与 Validate 归 Platform 适配器
+    var encryption = configuration.GetSection("Encryption").Get<EncryptionOptions>() ?? new();
+
+    services.AddRuoYiPersistence(configuration, moduleAssemblies,
+        encryption.Enabled ? (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<EncryptorManager>()) : null);
     services.AddRuoYiRedis(configuration);
-    services.AddRuoYiIdentity(configuration);
     services.AddRuoYiDocuments(configuration);
+    services.AddRuoYiIdentity(configuration);
     services.AddRuoYiAi(configuration);
     services.AddRuoYiPlatform(configuration);
-    services.AddRuoYiInstall(configuration);
-    services.AddRuoYiObservability(configuration);
 
-    // 分组兜底（无 Redis / 无 SSE 宿主）
+    // 分组兜底（无 Web 上下文 / 无 Redis / 无 SSE 宿主）
+    services.TryAddSingleton<IClientInfo, NullClientInfo>();
     services.TryAddSingleton<IPushSessionManager, NullPushSessionManager>();
+    services.AddScoped<IMessageService, SysMessageService>();
     return services;
 }
 ```
+
+`AddRuoYiInstall` / `AddRuoYiObservability` 仍由宿主显式调用（安装向导与可观测性依赖宿主内容根/服务名）。
 
 保持不变：
 

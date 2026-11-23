@@ -128,7 +128,7 @@ public class DependencyTests
         Assert.Empty(offending);
     }
 
-    /// <summary>应用层：读侧实现必须位于 Infrastructure.ReadModels（方案 B 的核心约束）</summary>
+    /// <summary>应用层不得直接含查询处理器：读侧实现必须位于适配器 ReadModels（方案 B 的核心约束）</summary>
     [Fact]
     public void 应用层不得包含查询处理器()
     {
@@ -172,7 +172,7 @@ public class DependencyTests
         Assert.Empty(offenders);
     }
 
-    /// <summary>仓储端口必须位于应用层，且在基础设施层存在实现（避免"端口无实现"或"实现层定义端口"）</summary>
+    /// <summary>仓储端口必须位于应用层，且在持久化适配器存在实现（避免"端口无实现"或"实现层定义端口"）</summary>
     [Fact]
     public void 仓储端口必须定义在应用层并有基础设施实现()
     {
@@ -188,7 +188,7 @@ public class DependencyTests
             .ToList();
         Assert.Empty(misplaced);
 
-        var implementations = Infrastructure.GetTypes().Concat(Persistence.GetTypes())
+        var implementations = Persistence.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false })
             .ToList();
         var missing = ports.Where(port => !implementations.Any(impl => port.IsAssignableFrom(impl)))
@@ -535,8 +535,8 @@ public class DependencyTests
     }
 
     /// <summary>
-    /// 集成事件传输实现归属（WP-E）：端口在 Contracts、适配器必须在 Infrastructure.Messaging，
-    /// 禁止在 Application/宿主/模块定义实现——否则内层会直接绑定具体传输（MQ/HTTP），
+    /// 集成事件传输实现归属（WP-E）：端口在 Contracts、唯一实现必须在 Platform.Messaging，
+    /// 禁止在 Application/宿主/模块/其他适配器定义实现——否则内层会直接绑定具体传输（MQ/HTTP），
     /// 也避免"某模块私自开一条跨进程通道"绕过发件箱的可靠投递语义。
     /// </summary>
     [Fact]
@@ -544,7 +544,18 @@ public class DependencyTests
     {
         var port = typeof(RuoYi.Api.Contracts.Messaging.IIntegrationEventTransport);
         var platform = typeof(RuoYi.Platform.Serialization.Translation.TranslationService).Assembly;
-        var offenders = new[] { Contracts, Application, Infrastructure, Api, JobWorker, platform }
+        var adapters = new[]
+        {
+            typeof(RuoYi.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly,
+            typeof(RuoYi.Caching.Redis.RedisService).Assembly,
+            typeof(RuoYi.Documents.Excel.ExcelExporter).Assembly,
+            typeof(RuoYi.Identity.TokenService).Assembly,
+            typeof(RuoYi.Ai.AiModelRegistry).Assembly,
+            platform,
+        };
+        var offenders = new[] { Contracts, Application, Infrastructure, Api, JobWorker }
+            .Concat(adapters)
+            .Distinct()
             .Concat(ModuleAssemblies)
             .SelectMany(assembly => assembly.GetTypes())
             .Where(t => t is { IsClass: true, IsAbstract: false } && port.IsAssignableFrom(t))

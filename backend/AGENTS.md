@@ -113,7 +113,7 @@ RuoYi.Net.slnx
 
 - 跨多模块/层消费的端口放 Contracts：Caching、Context（ICurrentUser/IClientInfo）、Auth、Security（密码/数据权限）、
   Persistence（IUnitOfWork）、Documents（Excel/Word/PDF 文档端口）、Notifications、Push、Translation、Scheduling 编写抽象。
-- 仅内部使用的接缝留 Infrastructure（如 EncryptorManager、ILoginUserBuilder）。
+- 仅内部使用的接缝留在所属适配器内（如 Platform 的 EncryptorManager、Identity 的 ILoginUserBuilder），不对外暴露。
 - 跨模块只读目录：`ISystemDirectory`（`Contracts/Directory`，实现于 `Persistence.FreeSql/Directories`）是模块读取
   用户/角色/岗位/部门的唯一入口（工作流设计器办理人选择）；模块不得直接引用 `RuoYi.Domain` 的系统聚合。
 - 模块可引用面：`AggregateEvents`/`DataScopeType` 在 SharedKernel；实体映射 SPI、`OrderByMapper`、
@@ -153,7 +153,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   Serilog 经 `TraceIdEnricher` 给全部日志事件附加 `TraceId`（同 `Activity.Current`，trace/日志互查），请求日志再补 `UserName`；
   三宿主各挂独立 error 文件 sink（`logs/{api,worker,gateway}-error-.log`）。
 - 健康检查：`/health` 静态存活探针（不触库，供负载均衡摘流）；`/health/ready` 就绪探针按 tag `ready` 过滤
-  （DB/Redis/MQTT/RabbitMQ，Infrastructure 注册），依赖故障返回 503 + 明细 JSON。Gateway `/health` 保持静态、不探上游。
+  （DB 由 Persistence.FreeSql、Redis 由 Caching.Redis、MQTT/RabbitMQ 由 Platform 注册），依赖故障返回 503 + 明细 JSON。Gateway `/health` 保持静态、不探上游。
 - 调度日志落库：`RuoYiJob.Execute` 在 finally 写 `sys_job_log`（成功/失败/取消三路），`JobAuditTriggerListener` 补 misfire 痕迹，
   `JobLogCleanJob` 按保留期清理；查询/清理经 `/monitor/jobLog/*`（权限 `monitor:jobLog:list`/`remove`，菜单“调度日志”）。
 - 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`ProcessNotificationHandler`、`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Platform/Notifications）。
@@ -187,13 +187,13 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 - `AddRuoYiScheduling(config, executorAssemblies)`：Api 为管理端（ManageOnly，只注册执行器元数据），
   JobWorker 为执行端；RAMJobStore 默认 / AdoJobStore 按配置切换，`Scheduling:Broadcast` 可切 RabbitMQ 跨实例广播。
-- 模块 Job：继承 `RuoYiJob`（Infrastructure）+ `[JobExecutor]`（Contracts）+ 注入 Contracts 语义接口
+- 模块 Job：继承 `RuoYiJob`（Infrastructure.Abstractions）+ `[JobExecutor]`（Contracts）+ 注入 Contracts 语义接口
   （重试/广播/实例注册表/MapReduce）；执行器注册表自动注册 Job 到 DI，模块不需要重复注册。
 
 ### 推送与站内消息
 
 - 契约在 `Contracts/Push`：`IPushSessionManager`（SSE 会话与主题发布）、`IMessageService`（跨模块发消息唯一入口，**禁止直写 sys_message 表**）。
-- 实现分层：Infrastructure `RedisPubSub`（主题总线）→ `SysMessageService`（落库 + 回填 MessageId + 广播）→
+- 实现分层：Caching.Redis `RedisPubSub`（主题总线）→ `SysMessageService`（落库 + 回填 MessageId + 广播）→
   Api `SseSessionManager`（宿主持有 SSE 会话，端点 `/resource/message`）；`NullPushSessionManager` 兜底非 Web 宿主。
 - 凭证：前端用 `fetch` 流式读取 SSE，访问令牌走 `Authorization` 请求头（**不进 URL**）；`clientid`/`connectionId` 走 Query。
   `/resource/message/close` 已下线 —— 关闭由客户端 abort 触发 `RequestAborted` 收口，登出由 `session-revoked` 广播联动。
@@ -217,7 +217,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 - IP 归属地：`IIpLocationService`（Platform/Integration/IpLocation）移植源 `AddressUtils` + `RegionUtils`（内网/非法分类、
   xdb 查询、`0` 占位替换）；xdb 与源端同源（`RuoYi.Api/ip2region_v4.xdb`，随输出目录发布），缺失/损坏只降级"未知"。
   配置节 `Ip2Region`；`LoginUserBuilder` 回填 `Ipaddr/LoginLocation/Browser/Os`，登录/操作日志消费者在 location 为空时按 IP 兜底。
-- MQTT：跨模块只能注入 `IMqttPublisher`（Contracts/Mqtt）；连接/订阅由 Infrastructure `MqttConnection`（MQTTnet 5，`IHostedService`）
+- MQTT：跨模块只能注入 `IMqttPublisher`（Contracts/Mqtt）；连接/订阅由 Platform `MqttConnection`（MQTTnet 5，`IHostedService`）
   按配置节 `Mqtt` 维护，**默认 Enabled=false**，断线自动重连；禁止业务侧自行 new 客户端。
 
 ### API 接口加解密
@@ -234,7 +234,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
 
 宿主接线三处：csproj ProjectReference、模块清单 `moduleAssemblies`（映射/调度/ApplicationPart 共用）、
 调用模块装配扩展（Api 另有 `AddApplicationPart`）；裁剪 = 反向删除。约束：模块名不得与模块内实体类名同名；模块测试项目随模块走。
-模块的 ProjectReference 只允许 SharedKernel / Api.Contracts + 抽象程序集 `RuoYi.Infrastructure.Abstractions`（拆分目标见 `../docs/infrastructure-decomposition-plan.md`）；**不得引用适配器与 `RuoYi.Infrastructure`**，也不得在模块内自行 new Redis/Excel/MQTT 客户端。
+模块的 ProjectReference 只允许 SharedKernel / Api.Contracts + 抽象程序集 `RuoYi.Infrastructure.Abstractions`（见 `../docs/infrastructure-decomposition-plan.md`）；**不得引用适配器与 `RuoYi.Infrastructure`**，也不得在模块内自行 new Redis/Excel/MQTT 客户端。
 
 ## 代码生成（/tool/gen）
 
