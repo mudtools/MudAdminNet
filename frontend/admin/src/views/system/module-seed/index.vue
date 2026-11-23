@@ -39,9 +39,14 @@ const gridOptions = withDefaultVxeGridOptions<ModuleSeed>({
   proxyConfig: {
     showLoading: false,
     ajax: {
-      query: async () => {
+      // 后端返回全量模块登记清单（不分页），翻页由前端切片实现
+      query: async ({ page }) => {
         const rows = await moduleSeedList();
-        return { rows, total: rows.length };
+        const start = (page.currentPage - 1) * page.pageSize;
+        return {
+          rows: rows.slice(start, start + page.pageSize),
+          total: rows.length,
+        };
       },
     },
   },
