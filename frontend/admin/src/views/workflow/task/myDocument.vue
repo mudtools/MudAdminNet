@@ -133,7 +133,7 @@ const { refreshTab } = useTabs();
 
 <template>
   <Page :auto-content-height="true">
-    <div class="flex h-full gap-2">
+    <div class="flex h-full gap-3">
       <div
         class="bg-card relative flex h-full max-w-[320px] min-w-[320px] flex-col rounded-lg"
       >

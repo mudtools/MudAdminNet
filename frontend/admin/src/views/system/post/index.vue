@@ -188,7 +188,7 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full gap-[8px]">
+      <div class="flex h-full gap-3">
         <DeptTree
           :api="postDeptTreeSelect"
           v-model:select-dept-id="selectDeptId"

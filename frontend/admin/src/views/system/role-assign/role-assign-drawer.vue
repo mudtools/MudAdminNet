@@ -117,7 +117,7 @@ async function reload(params: Record<string, any> = {}) {
 
 <template>
   <BasicDrawer :size="600" title="选择用户">
-    <div class="flex h-full flex-col gap-4">
+    <div class="flex h-full flex-col gap-3">
       <RoleAssignSearchForm
         ref="searchFormRef"
         @submit="handleSearch"

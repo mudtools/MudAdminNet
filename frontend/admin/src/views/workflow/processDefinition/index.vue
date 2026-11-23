@@ -348,7 +348,7 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full gap-[8px]">
+      <div class="flex h-full gap-3">
         <CategoryTree
           v-model:select-code="selectedCode"
           class="w-[260px]"

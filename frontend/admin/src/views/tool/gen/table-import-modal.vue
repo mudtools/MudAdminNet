@@ -9,12 +9,12 @@ import {
   readyToGenList,
 } from '@/api/tool/gen';
 import { useVbenModal } from '@/components';
-import { dateCell } from '@/utils';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { dateCell } from '@/utils';
 import { Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -173,7 +173,7 @@ function syncCheckedRows() {
 
 <template>
   <BasicModal :width="900" title="导入表">
-    <div class="flex h-full flex-col gap-4">
+    <div class="flex h-full flex-col gap-3">
       <TableImportSearchForm
         ref="searchFormRef"
         :data-source-options="dataSourceOptions"
