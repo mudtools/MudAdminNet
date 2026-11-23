@@ -28,6 +28,7 @@ import JsonEditorVue from 'json-editor-vue';
 import { loadFormRuntime } from '../components/form-runtime';
 import {
   emptyFormRule,
+  HIDDEN_DESIGNER_ITEMS,
   normalizeFormRule,
   parseFormRule,
   stringifyFormRule,
@@ -70,6 +71,15 @@ const dirty = ref(false);
 const readonly = computed(
   () => forceReadonly || (form.value?.isPublish ?? 0) !== 0,
 );
+
+/**
+ * 面板裁剪按共享控件清单派生：闭合项隐藏，子表单整组隐藏（R3 再开放）。
+ * 保存侧白名单与面板同源，避免"能拖但存不了"。
+ */
+const designerConfig = {
+  hiddenItem: HIDDEN_DESIGNER_ITEMS,
+  hiddenMenu: ['subform'],
+};
 
 async function load() {
   loading.value = true;
@@ -265,6 +275,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         ref="designerRef"
         height="100%"
         :disabled="readonly"
+        :config="designerConfig"
         @change="dirty = true"
       />
     </div>

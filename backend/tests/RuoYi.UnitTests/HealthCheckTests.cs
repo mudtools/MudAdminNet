@@ -47,7 +47,7 @@ public sealed class HealthCheckTests
     public async Task 数据库探活失败应返回不健康()
     {
         var fsql = Substitute.For<IFreeSql>();
-        fsql.Ado.ExecuteScalarAsync("SELECT 1", Arg.Any<CancellationToken>())
+        fsql.Ado.ExecuteScalarAsync("SELECT 1", Arg.Any<object?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<object>(new InvalidOperationException("连接失败")));
 
         var result = await new DatabaseHealthCheck(fsql).CheckHealthAsync(Context);

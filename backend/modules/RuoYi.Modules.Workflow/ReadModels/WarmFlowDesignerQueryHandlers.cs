@@ -36,6 +36,7 @@ internal static class DesignerDefaults
         Version = form.Version,
         IsPublish = form.IsPublish,
         FormType = form.FormType,
+        CategoryId = form.CategoryId,
         FormPath = form.FormPath,
         FormContent = form.FormContent,
         Ext = form.Ext
@@ -82,7 +83,10 @@ public sealed class GetWarmFlowConfigQueryHandler(IConfiguration configuration)
 /// 设计器读取定义 Handler（源 queryDef）：id 为空返回草稿（MIMIC + 非自定义表单），
 /// 存在时返回定义 + 节点 + skipList，并附流程分类树供分类选择。
 /// </summary>
-public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql, IFlowFormRepository forms)
+public sealed class GetWarmFlowDesignQueryHandler(
+    IFreeSql fsql,
+    IFlowFormRepository forms,
+    IFlowFormCategoryRepository formCategories)
     : IQueryHandler<GetWarmFlowDesignQuery, DefJson>
 {
     public async ValueTask<DefJson> Handle(GetWarmFlowDesignQuery query, CancellationToken cancellationToken)
@@ -124,16 +128,29 @@ public sealed class GetWarmFlowDesignQueryHandler(IFreeSql fsql, IFlowFormReposi
         defJson.CategoryList = DesignerDefaults.BuildTree(categories
             .Select(item => (item.CategoryId.ToString(), (string?)item.CategoryName, item.ParentId.ToString(CultureInfo.InvariantCulture)))
             .ToList());
-        // 已发布表单供设计器"在线表单"下拉（源端由 warm-flow-ui 从 publishedForm 组装）
-        defJson.FormPathList = (await forms.GetPublishedAsync(cancellationToken))
-            .Select(form => new TreeVo
+        // 已发布内置表单供设计器"在线表单"下拉；按表单分类分组（未分类表单挂根）
+        var publishedForms = await forms.GetPublishedAsync(cancellationToken);
+        var formCategoryRows = await formCategories.GetAllAsync(cancellationToken);
+        var categoryIds = formCategoryRows.Select(category => category.CategoryId.ToString(CultureInfo.InvariantCulture))
+            .ToHashSet(StringComparer.Ordinal);
+        var formNodes = publishedForms.Select(form =>
+        {
+            var categoryId = form.CategoryId?.ToString(CultureInfo.InvariantCulture);
+            return new TreeVo
             {
                 Id = form.Id.ToString(CultureInfo.InvariantCulture),
                 Name = form.FormName ?? form.FormCode,
-                ParentId = "0",
-                Children = []
-            })
-            .ToList();
+                ParentId = categoryId is not null && categoryIds.Contains(categoryId) ? categoryId : "0"
+            };
+        }).ToList();
+        defJson.FormPathList = DesignerDefaults.BuildTree(
+            formCategoryRows
+                .Select(category => (
+                    category.CategoryId.ToString(CultureInfo.InvariantCulture),
+                    (string?)category.CategoryName,
+                    category.ParentId.ToString(CultureInfo.InvariantCulture)))
+                .Concat(formNodes.Select(node => (node.Id!, node.Name, node.ParentId ?? "0")))
+                .ToList());
 
         return defJson;
     }
@@ -649,9 +666,9 @@ public sealed class GetTaskFormQueryHandler(
                    .FirstOrDefault(item => item.NodeCode == task.NodeCode)
                    ?? throw new DomainException($"当前节点[{task.NodeCode}]不存在");
 
-        var formId = WorkflowFormRules.ResolveFormId(node.FormCustom, task.FormPath,
-            definition.FormCustom, definition.FormPath);
-        if (formId is not null)
+        var binding = WorkflowFormBinding.Resolve(task.FormCustom, task.FormPath,
+            node.FormCustom, node.FormPath, definition.FormCustom, definition.FormPath);
+        if (binding.IsOnline)
         {
             await listeners.NotifyAsync(WorkflowListenerTypes.FormLoad, new WorkflowListenerContext
             {
@@ -665,7 +682,9 @@ public sealed class GetTaskFormQueryHandler(
             }, cancellationToken);
         }
 
-        var form = formId is null ? null : await forms.GetAsync(formId.Value, cancellationToken);
+        var form = binding.IsOnline && binding.FormId is { } formId
+            ? await forms.GetAsync(formId, cancellationToken)
+            : null;
         return new FlowExecuteVo
         {
             Form = form is null ? null : DesignerDefaults.MapForm(form),
@@ -696,9 +715,11 @@ public sealed class GetHisTaskFormQueryHandler(
                    .FirstOrDefault(item => item.NodeCode == hisTask.NodeCode)
                    ?? throw new DomainException($"当前节点[{hisTask.NodeCode}]不存在");
 
-        var formId = WorkflowFormRules.ResolveFormId(node.FormCustom, hisTask.FormPath,
-            definition.FormCustom, definition.FormPath);
-        var form = formId is null ? null : await forms.GetAsync(formId.Value, cancellationToken);
+        var binding = WorkflowFormBinding.Resolve(hisTask.FormCustom, hisTask.FormPath,
+            node.FormCustom, node.FormPath, definition.FormCustom, definition.FormPath);
+        var form = binding.IsOnline && binding.FormId is { } formId
+            ? await forms.GetAsync(formId, cancellationToken)
+            : null;
         return new FlowExecuteVo
         {
             Form = form is null ? null : DesignerDefaults.MapForm(form),

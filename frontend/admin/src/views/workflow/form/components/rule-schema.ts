@@ -9,33 +9,27 @@
  * 设计器保存、JSON 模式、运行时渲染共用本模块；任何一方不得绕过校验直接落库。
  */
 
+import controlsManifest from './workflow-form-controls.json';
+
 export const SCHEMA_VERSION = 1;
 export const ENGINE = 'form-create';
 export const MAX_BYTES = 256 * 1024;
 export const MAX_DEPTH = 20;
 export const MAX_NODES = 500;
 
-/** 允许的控件/布局类型（与后端 AllowedTypes 一致） */
-export const ALLOWED_TYPES = [
-  'input',
-  'inputNumber',
-  'textarea',
-  'select',
-  'radio',
-  'checkbox',
-  'date',
-  'dateRange',
-  'upload',
-  'switch',
-  'subForm',
-  'group',
-  'div',
-  'row',
-  'col',
-  'space',
-  'title',
-  'divider',
-] as const;
+/** 允许的控件/布局类型：取自共享清单（与后端 AllowedTypes 一致） */
+export const ALLOWED_TYPES: readonly string[] = [
+  ...new Set(
+    controlsManifest.controls
+      .filter((control) => control.open)
+      .flatMap((control) => control.types),
+  ),
+];
+
+/** 设计器面板裁剪：闭合项在 R0 隐藏（上传默认规则含 onSuccess 脚本串，R3 换受控组件） */
+export const HIDDEN_DESIGNER_ITEMS: string[] = controlsManifest.controls
+  .filter((control) => !control.open)
+  .map((control) => control.menu);
 
 const ALLOWED_KEYS = new Set([
   'children',
@@ -48,6 +42,7 @@ const ALLOWED_KEYS = new Set([
   'hidden',
   'id',
   'info',
+  'native',
   'options',
   'prefix',
   'props',
@@ -57,6 +52,7 @@ const ALLOWED_KEYS = new Set([
   'type',
   'validate',
   'value',
+  'wrap',
 ]);
 
 const FORBIDDEN_KEYS = new Set([
@@ -90,7 +86,7 @@ export interface FormFieldMeta {
   path: string;
 }
 
-export type FieldPermission = 'editable' | 'hidden' | 'readonly';
+export type FieldPermission = 'editable' | 'hidden' | 'readonly' | 'required';
 
 /** 空表单包装（新建表单时使用） */
 export function emptyFormRule(engineVersion = '3.3.6'): FormRuleSchema {
@@ -236,6 +232,16 @@ function normalizeRuleNode(node: any): any {
     next.validate = validate;
   }
 
+  // 日期/时间统一以字符串提交：设计器面板默认不带 valueFormat，运行时会产出 dayjs 对象
+  if (next.type === 'datePicker' || next.type === 'timePicker') {
+    const props = { ...(next.props ?? {}) };
+    if (!props.valueFormat) {
+      props.valueFormat =
+        next.type === 'datePicker' ? 'YYYY-MM-DD' : 'HH:mm:ss';
+    }
+    next.props = props;
+  }
+
   if (Array.isArray(next.children)) {
     next.children = next.children.map(normalizeRuleNode);
   }
@@ -375,7 +381,8 @@ export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
 }
 
 /**
- * 应用字段权限：hidden → display=false；readonly → props.disabled=true。
+ * 应用字段权限（键为 parent.child 路径，与 extractFormFields 一致）：
+ * hidden → display=false；readonly → props.disabled=true；required → 追加必填校验。
  * 返回新对象，不修改原始 rule。
  */
 export function applyFieldPermissions(
@@ -385,27 +392,43 @@ export function applyFieldPermissions(
   if (!permissions || Object.keys(permissions).length === 0) {
     return schema;
   }
-  const cloneNode = (node: any): any => {
+  const cloneNode = (node: any, parent?: string): any => {
     if (!node || typeof node !== 'object') {
       return node;
     }
     const next = { ...node };
-    if (typeof node.field === 'string') {
-      const mode = permissions[node.field];
+    const path =
+      typeof node.field === 'string'
+        ? parent
+          ? `${parent}.${node.field}`
+          : node.field
+        : undefined;
+    if (path) {
+      const mode = permissions[path];
       if (mode === 'hidden') {
         next.display = false;
       } else if (mode === 'readonly') {
         next.props = { ...(node.props ?? {}), disabled: true };
+      } else if (mode === 'required') {
+        const validate = Array.isArray(node.validate) ? node.validate : [];
+        next.validate = [
+          ...validate,
+          { required: true, message: `请填写${node.title ?? node.field}` },
+        ];
       }
     }
     if (Array.isArray(node.children)) {
-      next.children = node.children.map(cloneNode);
+      const childParent =
+        typeof node.field === 'string' ? (path ?? node.field) : parent;
+      next.children = node.children.map((child: any) =>
+        cloneNode(child, childParent),
+      );
     }
     return next;
   };
   return {
     ...schema,
-    rule: (schema.rule ?? []).map(cloneNode),
+    rule: (schema.rule ?? []).map((node: any) => cloneNode(node)),
   };
 }
 
@@ -443,6 +466,14 @@ function validateNodes(
     if (_getCount() > MAX_NODES) {
       errors.push(`表单控件数量超过 ${MAX_NODES} 个限制`);
       return;
+    }
+    // 展示型控件（aDivider 等）的 children 允许纯文本
+    if (
+      typeof node === 'string' ||
+      typeof node === 'number' ||
+      typeof node === 'boolean'
+    ) {
+      continue;
     }
     if (!node || typeof node !== 'object' || Array.isArray(node)) {
       errors.push('表单控件节点必须是 JSON 对象');

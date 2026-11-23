@@ -170,10 +170,10 @@ async function loadFields(formId: string) {
   }
   const fields = await flowFormFields(formId);
   formFieldOptions.value = (fields ?? [])
-    .filter((field) => field.field)
+    .filter((field) => field.path)
     .map((field) => ({
-      label: `${field.title ?? field.field} (${field.field})`,
-      value: field.field!,
+      label: `${field.title ?? field.path} (${field.path})`,
+      value: field.path!,
     }));
 }
 

@@ -41,6 +41,12 @@ export interface FlowInfoResponse {
   list: Flow[];
 }
 
+/** 实例列表「表单」筛选选项（值为 flow_form.id 字符串） */
+export interface FlowFormOption {
+  formPath: string;
+  formName?: string;
+}
+
 export interface FlowInstanceVariableResp {
   /**
    * json字符串 流程变量

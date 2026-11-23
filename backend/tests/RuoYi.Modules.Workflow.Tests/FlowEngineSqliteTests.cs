@@ -707,7 +707,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 主管驳回到申请人 → 生成申请人节点待办、实例置 back
         _currentUser.LoginUser = User(ShortApprover);
-        Assert.True(await engine.BackProcessAsync(shortTask.Id, "材料不全", null, default));
+        Assert.True(await engine.BackProcessAsync(shortTask.Id, null, "材料不全", null, default));
 
         var instance = await InstanceAsync(fsql, instanceId);
         Assert.Equal(WorkflowStatus.Back, instance!.FlowStatus);
@@ -717,8 +717,48 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 申请人节点不能再退回
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            engine.BackProcessAsync(backTask.Id, null, null, default));
+            engine.BackProcessAsync(backTask.Id, null, null, null, default));
         Assert.Contains("申请人节点", ex.Message);
+    }
+
+    [Fact]
+    public async Task 驳回_显式目标节点生效且越界目标被拒()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_leave",
+            BusinessId = "9007",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
+        }, default);
+        var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
+        _currentUser.LoginUser = User(ShortApprover);
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = shortTask.Id, SkipType = WorkflowSkipType.Pass, Message = "主管通过"
+        }, default);
+        var c2Task = await SingleTaskAsync(fsql, instanceId, "c2");
+
+        // 越界目标（c1 与 c2 是并行兄弟分支，既未办理也不在 c2 上游）必须被落点白名单拒绝
+        _currentUser.LoginUser = User(ParallelApprover);
+        await Assert.ThrowsAsync<DomainException>(() =>
+            engine.BackProcessAsync(c2Task.Id, "c1", "越界退回", null, default));
+
+        // 显式退到申请人节点（默认会退到 short），证明目标节点被尊重
+        Assert.True(await engine.BackProcessAsync(c2Task.Id, "apply", "退到申请人", null, default));
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal(WorkflowStatus.Back, instance!.FlowStatus);
+        Assert.Equal("apply", instance.NodeCode);
     }
 
     [Fact]
@@ -1522,7 +1562,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Contains("\"field\":\"reason\"", (await detail.Handle(new GetFlowFormQuery(1), default))!.FormContent);
 
         // 草稿表单可保存内容
-        const string draftRule = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"textarea\",\"field\":\"remark\",\"title\":\"备注\"}],\"option\":{}}";
+        const string draftRule = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"input\",\"field\":\"remark\",\"title\":\"备注\"}],\"option\":{}}";
         await save.Handle(new SaveFormContentCommand(new FlowFormContentBo
         {
             Id = 2, FormContent = draftRule

@@ -1,9 +1,116 @@
 import type { App, Plugin } from 'vue';
 
+import { defineComponent, h } from 'vue';
+
 type UseApp = (fn: (factory: any, app: App) => void) => void;
 
 const antdvApplied = new WeakSet<App>();
 let formCreateReady = false;
+let layoutReady = false;
+
+/**
+ * 设计器专有布局/标题组件（fcRow/col/fcTitle）不在运行时包里，
+ * 这里注册等价的最小实现；只渲染结构与文本，不接受任何脚本或 HTML。
+ */
+function registerLayoutComponents(formCreate: any) {
+  if (layoutReady) {
+    return;
+  }
+  layoutReady = true;
+  const width = (span?: number) =>
+    typeof span === 'number' && span > 0 ? `${(span / 24) * 100}%` : '100%';
+
+  formCreate.component(
+    'fcRow',
+    defineComponent({
+      name: 'FcRow',
+      props: {
+        gutter: { type: [Number, String], default: 0 },
+        justify: { type: String, default: undefined },
+        align: { type: String, default: undefined },
+      },
+      setup(props, { slots }) {
+        return () =>
+          h(
+            'div',
+            {
+              style: {
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: `${Number(props.gutter) || 0}px`,
+                justifyContent: props.justify,
+                alignItems: props.align,
+              },
+            },
+            slots.default?.(),
+          );
+      },
+    }),
+  );
+
+  // 名称由 form-create 规则契约固定（fcRow/col/fcTitle），不能用 PascalCase 变量替代
+  formCreate.component(
+    // eslint-disable-next-line vue/multi-word-component-names, vue/no-reserved-component-names
+    'col',
+    defineComponent({
+      name: 'FcCol',
+      props: {
+        span: { type: Number, default: 24 },
+        offset: { type: Number, default: 0 },
+        push: { type: Number, default: 0 },
+        pull: { type: Number, default: 0 },
+      },
+      setup(props, { slots }) {
+        return () =>
+          h(
+            'div',
+            {
+              style: {
+                width: width(props.span),
+                marginLeft: props.offset ? width(props.offset) : undefined,
+                position: props.push || props.pull ? 'relative' : undefined,
+                left: props.push ? width(props.push) : undefined,
+                right: props.pull ? width(props.pull) : undefined,
+              },
+            },
+            slots.default?.(),
+          );
+      },
+    }),
+  );
+
+  formCreate.component(
+    'fcTitle',
+    defineComponent({
+      name: 'FcTitle',
+      props: {
+        title: { type: String, default: '' },
+        size: { type: String, default: 'medium' },
+        align: { type: String, default: undefined },
+      },
+      setup(props) {
+        const sizes: Record<string, string> = {
+          small: '14px',
+          medium: '16px',
+          large: '20px',
+        };
+        return () =>
+          h(
+            'div',
+            {
+              style: {
+                fontSize: sizes[props.size] ?? props.size,
+                fontWeight: 600,
+                textAlign: props.align,
+                margin: '8px 0',
+              },
+            },
+            props.title,
+          );
+      },
+    }),
+  );
+}
 
 /** antdv-next 对同一应用重复 use 会触发 Vue 告警，这里按应用幂等注册 */
 function applyAntdv(app: App, antdv: Plugin) {
@@ -31,6 +138,7 @@ export async function loadFormRuntime(hostApp?: App) {
     );
     formCreateReady = true;
   }
+  registerLayoutComponents(formCreate);
   if (hostApp) {
     applyAntdv(hostApp, antdv.default);
   }

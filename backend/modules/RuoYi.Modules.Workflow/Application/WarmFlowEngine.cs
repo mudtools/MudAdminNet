@@ -1218,7 +1218,12 @@ public sealed partial class WarmFlowEngine(
     /// 驳回到申请人（对应源 POST /workflow/task/backProcess）：以 REJECT 跳到申请人节点；
     /// 当前已是申请人节点时拒绝。
     /// </summary>
-    public async Task<bool> BackProcessAsync(long taskId, string? message, string? fileId, CancellationToken ct)
+    /// <summary>
+    /// 驳回（源 warm-flow backProcess）：默认退到申请人节点；显式指定 <paramref name="targetNodeCode"/> 时
+    /// 由办理链按落点白名单校验（仅允许已办理过或图中的上游节点），避免借驳回向前跳审批。
+    /// </summary>
+    public async Task<bool> BackProcessAsync(long taskId, string? targetNodeCode, string? message, string? fileId,
+        CancellationToken ct)
     {
         var task = await runtime.GetTaskAsync(taskId, ct)
                    ?? throw new DomainException("任务不存在或已办理!");
@@ -1234,7 +1239,7 @@ public sealed partial class WarmFlowEngine(
         {
             TaskId = taskId,
             SkipType = WorkflowSkipType.Reject,
-            TargetNodeCode = applyNodeCode,
+            TargetNodeCode = string.IsNullOrWhiteSpace(targetNodeCode) ? applyNodeCode : targetNodeCode.Trim(),
             Message = message,
             FileId = fileId
         }, ct);

@@ -34,23 +34,30 @@ public static class WorkflowFormRuleValidator
 
     private static readonly Regex FieldPattern = new("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled);
 
-    /// <summary>允许的控件/布局类型</summary>
+    /// <summary>
+    /// 允许的控件/布局类型：取自设计器实际产物类型（见 docs/contracts/workflow-form-controls.json），
+    /// 由 <c>FormControlManifestTests</c> 锁定与清单一致；不再保留设计器不产出的别名类型。
+    /// </summary>
     private static readonly HashSet<string> AllowedTypes = new(StringComparer.Ordinal)
     {
-        "input", "inputNumber", "textarea", "select", "radio", "checkbox", "date", "dateRange",
-        "upload", "switch", "subForm", "group", "div", "row", "col", "space", "title", "divider"
+        "input", "inputNumber", "radio", "checkbox", "select", "switch", "slider", "rate",
+        "datePicker", "timePicker", "cascader", "aTreeSelect",
+        "fcRow", "col", "div", "fcTitle", "aDivider", "aAlert"
     };
+
+    /// <summary>清单中的开放类型（供契约测试比对）</summary>
+    public static IReadOnlySet<string> AllowedControlTypes => AllowedTypes;
 
     /// <summary>
     /// 允许的 rule 键（其余键一律拒绝，防止 future 引擎特性被动放行）。
-    /// <c>class</c>/<c>id</c> 是 form-create 的原生键（会被渲染为 DOM class/id），
-    /// 设计器「样式」面板直接产出这两个键，故在契约内放行。
+    /// <c>class</c>/<c>id</c> 是 form-create 的原生键；<c>native</c>/<c>wrap</c> 由设计器
+    /// 「文字/间距」面板产出（native 表示原生 DOM 渲染，wrap 控制栅格换行）。
     /// </summary>
     private static readonly HashSet<string> AllowedKeys = new(StringComparer.Ordinal)
     {
         "type", "field", "title", "value", "props", "validate", "options", "children",
         "col", "class", "className", "id", "style", "display", "hidden", "control", "prefix",
-        "suffix", "info"
+        "suffix", "info", "native", "wrap"
     };
 
     /// <summary>显式禁止的键（即使出现在允许键的子树内也不放行）</summary>
@@ -97,8 +104,13 @@ public static class WorkflowFormRuleValidator
         ValidateNodes(rule, 1, ref nodes, fields);
     }
 
-    /// <summary>校验提交数据：未知字段拒绝、必填校验、基础类型匹配</summary>
-    public static void ValidateData(string? json, IReadOnlyDictionary<string, object?>? data)
+    /// <summary>
+    /// 校验提交数据：未知字段拒绝、必填校验、基础类型匹配。
+    /// <paramref name="hiddenFields"/> 中的字段跳过表单自身必填（节点隐藏优先）；
+    /// <paramref name="requiredFields"/> 为节点追加的必填字段（四态权限 required），按路径取值。
+    /// </summary>
+    public static void ValidateData(string? json, IReadOnlyDictionary<string, object?>? data,
+        IReadOnlyCollection<string>? hiddenFields = null, IReadOnlyCollection<string>? requiredFields = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -125,16 +137,29 @@ public static class WorkflowFormRuleValidator
             }
         }
 
+        var hidden = new HashSet<string>(hiddenFields ?? [], StringComparer.OrdinalIgnoreCase);
         foreach (var (name, field) in fields)
         {
             var exists = submitted.TryGetValue(name, out var value) && !IsEmpty(value);
-            if (field.Required && !exists)
+            if (field.Required && !exists && !hidden.Contains(name))
             {
                 throw new DomainException($"字段 {name} 为必填项");
             }
             if (exists && !TypeMatches(field.Type, value))
             {
                 throw new DomainException($"字段 {name} 的值类型与控件 {field.Type} 不匹配");
+            }
+        }
+
+        foreach (var path in requiredFields ?? [])
+        {
+            if (hidden.Contains(path))
+            {
+                continue; // 同一节点既隐藏又必填时隐藏优先
+            }
+            if (!TryGetValueByPath(submitted, path, out var value) || IsEmpty(value))
+            {
+                throw new DomainException($"字段 {path} 为必填项");
             }
         }
     }
@@ -162,7 +187,8 @@ public static class WorkflowFormRuleValidator
 
     /// <summary>
     /// 按节点字段权限处理提交数据：
-    /// <c>hidden</c> 剥离；<c>readonly</c> 有历史值覆盖、无历史值放行（发起/首次办理）。
+    /// <c>hidden</c> 剥离；<c>readonly</c> 有历史值覆盖、无历史值放行（发起/首次办理）；
+    /// 键按 <see cref="ExtractFields"/> 的 Path 解析，嵌套对象按需转为可变字典。
     /// </summary>
     public static Dictionary<string, object?> ApplyFieldPermissions(
         IReadOnlyDictionary<string, object?>? submitted,
@@ -186,17 +212,90 @@ public static class WorkflowFormRuleValidator
         {
             if (string.Equals(mode, WorkflowFormFieldPermissionConfig.Hidden, StringComparison.OrdinalIgnoreCase))
             {
-                result.Remove(field);
+                RemoveByPath(result, field);
                 continue;
             }
             if (string.Equals(mode, WorkflowFormFieldPermissionConfig.Readonly, StringComparison.OrdinalIgnoreCase)
-                && previous is not null && previous.TryGetValue(field, out var oldValue))
+                && TryGetValueByPath(previous, field, out var oldValue))
             {
-                result[field] = oldValue;
+                SetByPath(result, field, oldValue);
             }
         }
         return result;
     }
+
+    /// <summary>按 parent.child 路径从数据字典取值（数据值可能是 JSON 元素或嵌套字典）</summary>
+    public static bool TryGetValueByPath(IReadOnlyDictionary<string, object?>? data, string path, out object? value)
+    {
+        value = null;
+        if (data is null || string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+        var segments = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        object? current = data;
+        foreach (var segment in segments)
+        {
+            switch (current)
+            {
+                case IReadOnlyDictionary<string, object?> map when map.TryGetValue(segment, out var next):
+                    current = next;
+                    continue;
+                case JsonElement element when element.ValueKind == JsonValueKind.Object
+                                              && element.TryGetProperty(segment, out var property):
+                    current = property;
+                    continue;
+                default:
+                    return false;
+            }
+        }
+        value = current;
+        return true;
+    }
+
+    private static void RemoveByPath(Dictionary<string, object?> data, string path)
+    {
+        var segments = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var current = data;
+        for (var index = 0; index < segments.Length - 1; index++)
+        {
+            if (!current.TryGetValue(segments[index], out var child)
+                || ToMutableObject(child) is not { } nested)
+            {
+                return;
+            }
+            current[segments[index]] = nested;
+            current = nested;
+        }
+        current.Remove(segments[^1]);
+    }
+
+    private static void SetByPath(Dictionary<string, object?> data, string path, object? value)
+    {
+        var segments = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var current = data;
+        for (var index = 0; index < segments.Length - 1; index++)
+        {
+            if (!current.TryGetValue(segments[index], out var child)
+                || ToMutableObject(child) is not { } nested)
+            {
+                return;
+            }
+            current[segments[index]] = nested;
+            current = nested;
+        }
+        current[segments[^1]] = value;
+    }
+
+    private static Dictionary<string, object?>? ToMutableObject(object? value)
+        => value switch
+        {
+            Dictionary<string, object?> map => map,
+            JsonElement element when element.ValueKind == JsonValueKind.Object => element.EnumerateObject()
+                .ToDictionary(property => property.Name, property => (object?)property.Value.Clone(),
+                    StringComparer.Ordinal),
+            _ => null
+        };
 
     /// <summary>把流程变量中的 formData（JsonElement）转为可变字典，供权限处理后回写</summary>
     public static Dictionary<string, object?>? ToDataDictionary(object? formData)
@@ -241,6 +340,12 @@ public static class WorkflowFormRuleValidator
         }
         foreach (var node in nodes.EnumerateArray())
         {
+            // 展示型控件（aDivider 等）的 children 允许纯文本
+            if (node.ValueKind is JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True
+                or JsonValueKind.False)
+            {
+                continue;
+            }
             if (++count > MaxNodes)
             {
                 throw new DomainException($"表单控件数量超过 {MaxNodes} 个限制");
@@ -447,13 +552,18 @@ public static class WorkflowFormRuleValidator
 
         return type switch
         {
-            "input" or "textarea" or "select" or "radio" or "date" or "title" or "divider"
+            "input" or "select" or "radio" or "cascader" or "aTreeSelect"
                 => kind is null or JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False
-                   || value is string or int or long or decimal or double or bool,
-            "inputNumber" => kind is JsonValueKind.Number || value is int or long or decimal or double,
+                   or JsonValueKind.Array
+                   || value is string or int or long or decimal or double or bool or System.Collections.ICollection,
+            "inputNumber" or "rate" => kind is JsonValueKind.Number || value is int or long or decimal or double,
+            "slider" => kind is JsonValueKind.Number or JsonValueKind.Array
+                        || value is int or long or decimal or double or System.Collections.ICollection,
             "switch" => kind is JsonValueKind.True or JsonValueKind.False || value is bool,
-            "checkbox" or "dateRange" or "upload" or "subForm" or "group"
-                => kind is JsonValueKind.Array or JsonValueKind.String || value is System.Collections.ICollection or string,
+            "checkbox" => kind is JsonValueKind.Array || value is System.Collections.ICollection,
+            // 日期/时间归一化时补了 valueFormat，提交必须是字符串（区间为字符串数组）
+            "datePicker" or "timePicker"
+                => kind is JsonValueKind.String or JsonValueKind.Array || value is string or System.Collections.ICollection,
             _ => true
         };
     }

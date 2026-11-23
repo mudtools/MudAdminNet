@@ -139,7 +139,7 @@ public class FlowBackProcessBo
     /// <summary>任务 id</summary>
     public long? TaskId { get; set; }
 
-    /// <summary>目标节点编码（保留字段，服务端固定取申请人节点）</summary>
+    /// <summary>目标节点编码：为空时退到申请人节点；指定时按落点白名单校验</summary>
     public string? NodeCode { get; set; }
 
     /// <summary>退回意见</summary>

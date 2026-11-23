@@ -1,9 +1,16 @@
+/* eslint-disable spaced-comment */
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALLOWED_TYPES,
   applyFieldPermissions,
   emptyFormRule,
   extractFormFields,
+  HIDDEN_DESIGNER_ITEMS,
   normalizeFormRule,
   parseFormRule,
   stringifyFormRule,
@@ -11,6 +18,7 @@ import {
   toDesignerRule,
   validateFormRule,
 } from '../rule-schema';
+import controlsManifest from '../workflow-form-controls.json';
 
 const validRule = {
   schemaVersion: 1,
@@ -29,6 +37,25 @@ const validRule = {
 };
 
 describe('rule-schema 契约', () => {
+  it('控件清单与 docs 共享清单一致，白名单由清单派生', () => {
+    const shared = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), '../../docs/contracts/workflow-form-controls.json'),
+        'utf8',
+      ),
+    );
+    expect(controlsManifest).toEqual(shared);
+    const openTypes = [
+      ...new Set(
+        shared.controls
+          .filter((control: any) => control.open)
+          .flatMap((control: any) => control.types),
+      ),
+    ].sort();
+    expect([...ALLOWED_TYPES].sort()).toEqual(openTypes);
+    expect(HIDDEN_DESIGNER_ITEMS).toContain('upload');
+  });
+
   it('解析空内容返回空包装', () => {
     expect(parseFormRule(null)).toEqual(emptyFormRule());
   });
@@ -88,6 +115,30 @@ describe('rule-schema 契约', () => {
     expect(
       stripHiddenFields({ reason: '事假', days: 1 }, { days: 'hidden' }),
     ).toEqual({ reason: '事假' });
+  });
+
+  it('字段权限：required 追加必填校验，路径键支持嵌套字段', () => {
+    const schema = applyFieldPermissions(validRule as any, {
+      days: 'required',
+    });
+    expect(schema.rule[1].validate).toEqual(
+      expect.arrayContaining([expect.objectContaining({ required: true })]),
+    );
+
+    const nested = {
+      ...validRule,
+      rule: [
+        {
+          type: 'subForm',
+          field: 'items',
+          children: [{ type: 'input', field: 'amount' }],
+        },
+      ],
+    };
+    const applied = applyFieldPermissions(nested as any, {
+      'items.amount': 'readonly',
+    });
+    expect(applied.rule[0].children[0].props.disabled).toBe(true);
   });
 
   it('子表单字段路径为 parent.child', () => {

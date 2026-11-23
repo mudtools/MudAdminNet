@@ -115,9 +115,9 @@ public sealed class CompleteFlowTaskCommandHandler(
         }
         var node = (await definitions.GetNodesAsync(definition.Id, cancellationToken))
             .FirstOrDefault(item => item.NodeCode == task.NodeCode);
-        var formId = WorkflowFormRules.ResolveFormId(node?.FormCustom, task.FormPath,
-            definition.FormCustom, definition.FormPath);
-        if (formId is not null)
+        var binding = WorkflowFormBinding.Resolve(task.FormCustom, task.FormPath,
+            node?.FormCustom, node?.FormPath, definition.FormCustom, definition.FormPath);
+        if (binding.IsOnline)
         {
             throw new DomainException("在线表单节点必须通过办理接口提交表单数据");
         }
@@ -246,7 +246,8 @@ public sealed class BackProcessCommandHandler(WarmFlowEngine engine) : ICommandH
         {
             throw new DomainException("任务id不能为空");
         }
-        return await engine.BackProcessAsync(taskId, command.Body.Message, command.Body.FileId, cancellationToken);
+        return await engine.BackProcessAsync(taskId, command.Body.NodeCode, command.Body.Message,
+            command.Body.FileId, cancellationToken);
     }
 }
 
