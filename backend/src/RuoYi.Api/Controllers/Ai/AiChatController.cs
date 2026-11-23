@@ -25,7 +25,7 @@ namespace RuoYi.Api.Controllers.Ai;
 [Authorize]
 [SkipXss]
 [RequirePermission("ai:chat:use")]
-public sealed class AiChatController(
+public sealed partial class AiChatController(
     IAiChatClient chatClient,
     IAiChatStreamClient streamClient,
     IAiRuntimeInfoProvider runtimeInfo,
@@ -76,8 +76,7 @@ public sealed class AiChatController(
             var message = known ? ex.Message : UpstreamErrorMessage;
             if (!known)
             {
-                logger.LogError(ex, "AI 流式对话失败（sessionId={SessionId}, modelKey={ModelKey}）",
-                    body.SessionId, body.ModelKey);
+                Log.LogStreamChatFailed(logger, ex, body.SessionId, body.ModelKey);
             }
 
             await sse.SendEventAsync("error",
@@ -105,4 +104,12 @@ public sealed class AiChatController(
     [HttpDelete("session/{sessionId}")]
     public async Task<R<bool>> DeleteSession([FromRoute] string sessionId, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteAiSessionCommand(sessionId), ct));
+
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "AI 流式对话失败（sessionId={SessionId}, modelKey={ModelKey}）")]
+        public static partial void LogStreamChatFailed(ILogger logger, Exception exception, string? sessionId, string? modelKey);
+    }
 }

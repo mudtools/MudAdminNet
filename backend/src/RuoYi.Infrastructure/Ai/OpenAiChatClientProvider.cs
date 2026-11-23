@@ -28,7 +28,7 @@ public interface IAiChatClientProvider
 }
 
 /// <inheritdoc />
-public sealed class OpenAiChatClientProvider(
+public sealed partial class OpenAiChatClientProvider(
     IOptionsMonitor<AiOptions> options,
     ILogger<OpenAiChatClientProvider> logger) : IAiChatClientProvider, IDisposable
 {
@@ -94,8 +94,7 @@ public sealed class OpenAiChatClientProvider(
             NetworkTimeout = TimeSpan.FromSeconds(timeoutSeconds),
         };
 
-        logger.LogInformation("创建 AI 模型客户端：{ModelKey}（{ModelName} @ {BaseUrl}，超时 {Timeout}s）",
-            model.ModelKey, model.ModelName, model.BaseUrl, timeoutSeconds);
+        Log.LogClientCreated(logger, model.ModelKey, model.ModelName, model.BaseUrl, timeoutSeconds);
 
         return new OpenAIClient(new ApiKeyCredential(model.ApiKey!), clientOptions)
             .GetChatClient(model.ModelName)
@@ -116,5 +115,13 @@ public sealed class OpenAiChatClientProvider(
             }
             _clients.Clear();
         }
+    }
+
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "创建 AI 模型客户端：{ModelKey}（{ModelName} @ {BaseUrl}，超时 {Timeout}s）")]
+        public static partial void LogClientCreated(ILogger logger, string? modelKey, string? modelName, string? baseUrl, int timeout);
     }
 }

@@ -19,7 +19,7 @@ namespace RuoYi.Infrastructure.Ai;
 /// <c>enabled=false</c> + 空清单（前端展示引导态而非报错），原始异常写日志。
 /// </para>
 /// </summary>
-public sealed class AiRuntimeInfoProvider(
+public sealed partial class AiRuntimeInfoProvider(
     IAiModelRegistry modelRegistry,
     IAiUserPreferenceStore preferenceStore,
     ICurrentUser currentUser,
@@ -38,7 +38,7 @@ public sealed class AiRuntimeInfoProvider(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "读取 AI 模型清单失败：/ai/config 降级为未启用态");
+            Log.LogModelListDegraded(logger, ex);
             models = [];
         }
 
@@ -80,7 +80,7 @@ public sealed class AiRuntimeInfoProvider(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "读取用户 AI 偏好失败：/ai/config 回落系统默认模型");
+            Log.LogPreferenceDegraded(logger, ex);
             return null;
         }
     }
@@ -97,13 +97,23 @@ public sealed class AiRuntimeInfoProvider(
         }
         return tools;
     }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "读取 AI 模型清单失败：/ai/config 降级为未启用态")]
+        public static partial void LogModelListDegraded(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "读取用户 AI 偏好失败：/ai/config 回落系统默认模型")]
+        public static partial void LogPreferenceDegraded(ILogger logger, Exception exception);
+    }
 }
 
 /// <summary>
 /// 模型连通性测试（POST /ai/model/{id}/test）：复用对话链路的 <c>IChatClient</c>（同一端点/密钥/超时口径），
 /// 只做一次 <c>MaxOutputTokens=1</c> 的最小调用；失败时把上游摘要交给管理员排查（截断 200 字符）。
 /// </summary>
-public sealed class AiModelProbe(
+public sealed partial class AiModelProbe(
     Application.System.Ports.ISysAiModelRepository repository,
     IAiChatClientProvider clientProvider,
     ILogger<AiModelProbe> logger) : IAiModelProbe
@@ -133,8 +143,7 @@ public sealed class AiModelProbe(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "AI 模型连通性测试失败：{ModelKey}（{ModelName} @ {BaseUrl}）",
-                descriptor.ModelKey, descriptor.ModelName, descriptor.BaseUrl);
+            Log.LogProbeFailed(logger, ex, descriptor.ModelKey, descriptor.ModelName, descriptor.BaseUrl);
             return new AiModelTestResult(false, ElapsedMs(startedAt), Truncate(ex.Message));
         }
     }
@@ -150,6 +159,13 @@ public sealed class AiModelProbe(
         }
         var text = message.Trim().ReplaceLineEndings(" ");
         return text.Length <= MaxMessageLength ? text : text[..MaxMessageLength] + "…";
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型连通性测试失败：{ModelKey}（{ModelName} @ {BaseUrl}）")]
+        public static partial void LogProbeFailed(ILogger logger, Exception exception, string? modelKey, string? modelName, string? baseUrl);
     }
 }
 

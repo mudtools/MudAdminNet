@@ -870,7 +870,7 @@ public sealed partial class InstallService : IInstallService
         public static partial void LogWarning9(ILogger logger, Exception exception);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "安装失败：{Message}")]
-        public static partial void LogWarning1(ILogger logger, Exception exception, object? message);
+        public static partial void LogWarning1(ILogger logger, Exception exception, string? message);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "检测到已安装标记但部署数据库不可用（连接配置缺失或库已不存在），已重新开放安装入口。安装令牌：{Token}")]
         public static partial void LogWarning10(ILogger logger, string token);

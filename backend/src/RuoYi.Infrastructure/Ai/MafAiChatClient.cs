@@ -33,7 +33,7 @@ namespace RuoYi.Infrastructure.Ai;
 /// </list>
 /// </para>
 /// </summary>
-public sealed class MafAiChatClient(
+public sealed partial class MafAiChatClient(
     IAiModelRegistry modelRegistry,
     IAiChatClientProvider clientProvider,
     IEnumerable<AIFunction> functions,
@@ -82,8 +82,7 @@ public sealed class MafAiChatClient(
                     throw;
                 }
 
-                _logger.LogWarning(ex, "AI 模型 {ModelKey} 调用失败，单层降级到 {FallbackKey}",
-                    conversation.Model.ModelKey, fallback.ModelKey);
+                Log.LogModelCallFailed(_logger, ex, conversation.Model.ModelKey, fallback.ModelKey);
 
                 degradedFrom = conversation.Model.ModelKey;
                 conversation = await PrepareAsync(request, fallback, ct);
@@ -132,8 +131,7 @@ public sealed class MafAiChatClient(
                 yield break;
             }
 
-            _logger.LogWarning(updates.Exception, "AI 模型 {ModelKey} 流式首帧前失败，单层降级到 {FallbackKey}",
-                conversation.Model.ModelKey, fallback.ModelKey);
+            Log.LogStreamFirstFrameFailed(_logger, updates.Exception, conversation.Model.ModelKey, fallback.ModelKey);
 
             degradedFrom = conversation.Model.ModelKey;
             conversation = await PrepareAsync(request, fallback, ct);
@@ -348,8 +346,7 @@ public sealed class MafAiChatClient(
         var fallback = await modelRegistry.FindAsync(model.FallbackModelKey, ct);
         if (fallback is null)
         {
-            _logger.LogWarning("AI 模型 {ModelKey} 配置的降级模型 {FallbackKey} 不可用（已停用或删除），本次不降级",
-                model.ModelKey, model.FallbackModelKey);
+            Log.LogFallbackUnavailable(_logger, model.ModelKey, model.FallbackModelKey);
         }
 
         return fallback;
@@ -378,8 +375,7 @@ public sealed class MafAiChatClient(
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "写入 AI 用量记录失败（sessionId={SessionId}, modelKey={ModelKey}）",
-                conversation.SessionId, conversation.Model.ModelKey);
+            Log.LogUsageRecordFailed(_logger, ex, conversation.SessionId, conversation.Model.ModelKey);
         }
     }
 
@@ -396,8 +392,7 @@ public sealed class MafAiChatClient(
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "保存 AI 会话快照失败（sessionId={SessionId}, modelKey={ModelKey}）：下一轮将新建上下文",
-                conversation.SessionId, conversation.Model.ModelKey);
+            Log.LogSessionSnapshotFailed(_logger, ex, conversation.SessionId, conversation.Model.ModelKey);
         }
     }
 
@@ -527,4 +522,24 @@ public sealed class MafAiChatClient(
             "assistant" => ChatRole.Assistant,
             _ => ChatRole.User
         };
+
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型 {ModelKey} 调用失败，单层降级到 {FallbackKey}")]
+        public static partial void LogModelCallFailed(ILogger logger, Exception exception, string? modelKey, string? fallbackKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型 {ModelKey} 流式首帧前失败，单层降级到 {FallbackKey}")]
+        public static partial void LogStreamFirstFrameFailed(ILogger logger, Exception exception, string? modelKey, string? fallbackKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型 {ModelKey} 配置的降级模型 {FallbackKey} 不可用（已停用或删除），本次不降级")]
+        public static partial void LogFallbackUnavailable(ILogger logger, string? modelKey, string? fallbackKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "写入 AI 用量记录失败（sessionId={SessionId}, modelKey={ModelKey}）")]
+        public static partial void LogUsageRecordFailed(ILogger logger, Exception exception, string? sessionId, string? modelKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "保存 AI 会话快照失败（sessionId={SessionId}, modelKey={ModelKey}）：下一轮将新建上下文")]
+        public static partial void LogSessionSnapshotFailed(ILogger logger, Exception exception, string? sessionId, string? modelKey);
+    }
 }

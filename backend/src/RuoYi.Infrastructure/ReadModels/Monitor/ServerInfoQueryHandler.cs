@@ -15,7 +15,7 @@ namespace RuoYi.Infrastructure.ReadModels.Monitor;
 /// 只读采集运行时/进程/CPU/磁盘；依赖健康复用宿主已注册的就绪探针（tag=ready），不新增检查项。
 /// 任何采集项失败都只降级为缺失值，不阻断其余指标返回。
 /// </summary>
-public sealed class ServerInfoQueryHandler(
+public sealed partial class ServerInfoQueryHandler(
     HealthCheckService healthCheckService,
     TimeProvider timeProvider,
     ILogger<ServerInfoQueryHandler> logger) : IQueryHandler<GetServerInfoQuery, ServerInfoVo>
@@ -163,7 +163,7 @@ public sealed class ServerInfoQueryHandler(
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("依赖健康检查超过 {Timeout} 秒未完成，监控页降级展示", HealthCheckTimeout);
+            Log.LogHealthCheckTimeout(logger, HealthCheckTimeout);
             return
             [
                 new ServerDependencyVo
@@ -176,7 +176,7 @@ public sealed class ServerInfoQueryHandler(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "依赖健康检查执行异常，监控页降级展示");
+            Log.LogHealthCheckFailed(logger, ex);
             return
             [
                 new ServerDependencyVo
@@ -187,5 +187,16 @@ public sealed class ServerInfoQueryHandler(
                 }
             ];
         }
+    }
+
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "依赖健康检查超过 {Timeout} 秒未完成，监控页降级展示")]
+        public static partial void LogHealthCheckTimeout(ILogger logger, TimeSpan timeout);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "依赖健康检查执行异常，监控页降级展示")]
+        public static partial void LogHealthCheckFailed(ILogger logger, Exception exception);
     }
 }

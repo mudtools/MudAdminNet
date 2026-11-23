@@ -16,7 +16,7 @@ namespace RuoYi.Infrastructure.Ai;
 /// <see cref="IServiceScopeFactory"/> 建独立作用域（与 <c>McpSessionStore</c>/发件箱中继同口径）。
 /// </para>
 /// </summary>
-public sealed class AiModelRegistry(
+public sealed partial class AiModelRegistry(
     IServiceScopeFactory scopeFactory,
     IAiChatClientProvider clientProvider,
     IPubSubBus bus,
@@ -116,12 +116,11 @@ public sealed class AiModelRegistry(
             var fallback = current ?? _lastGood;
             if (fallback is not null)
             {
-                logger.LogWarning(ex, "读取 AI 模型清单失败，沿用 {Count} 条缓存快照（{Age} 秒前加载）",
-                    fallback.Enabled.Count, (int)(DateTimeOffset.UtcNow - fallback.LoadedAt).TotalSeconds);
+                Log.LogSnapshotFallback(logger, ex, fallback.Enabled.Count, (int)(DateTimeOffset.UtcNow - fallback.LoadedAt).TotalSeconds);
                 return fallback;
             }
 
-            logger.LogError(ex, "读取 AI 模型清单失败且无可用快照");
+            Log.LogSnapshotUnavailable(logger, ex);
             throw new ServiceException("AI 模型清单读取失败，请稍后重试");
         }
         finally
@@ -152,7 +151,7 @@ public sealed class AiModelRegistry(
         foreach (var gone in previous.Enabled.Where(model => !alive.Contains(model.ModelKey)))
         {
             clientProvider.Release(gone.ModelKey);
-            logger.LogInformation("AI 模型 {ModelKey} 已停用或删除，释放其模型客户端", gone.ModelKey);
+            Log.LogClientReleased(logger, gone.ModelKey);
         }
     }
 
@@ -164,8 +163,7 @@ public sealed class AiModelRegistry(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "AI 模型变更广播失败：其它节点将在 {TtlSeconds} 秒内通过快照 TTL 收敛",
-                (int)CacheTtl.TotalSeconds);
+            Log.LogBroadcastFailed(logger, ex, (int)CacheTtl.TotalSeconds);
         }
     }
 
@@ -185,4 +183,21 @@ public sealed class AiModelRegistry(
         entity.IsDefaultModel,
         entity.FallbackModelKey,
         entity.DailyQuota);
+
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "读取 AI 模型清单失败，沿用 {Count} 条缓存快照（{Age} 秒前加载）")]
+        public static partial void LogSnapshotFallback(ILogger logger, Exception exception, int count, int age);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "读取 AI 模型清单失败且无可用快照")]
+        public static partial void LogSnapshotUnavailable(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "AI 模型 {ModelKey} 已停用或删除，释放其模型客户端")]
+        public static partial void LogClientReleased(ILogger logger, string? modelKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型变更广播失败：其它节点将在 {TtlSeconds} 秒内通过快照 TTL 收敛")]
+        public static partial void LogBroadcastFailed(ILogger logger, Exception exception, int ttlSeconds);
+    }
 }
