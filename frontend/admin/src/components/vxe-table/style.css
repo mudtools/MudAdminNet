@@ -101,6 +101,8 @@ html[data-vxe-ui-theme='dark'] .vxe-grid {
     .vxe-pager--wrapper {
         display: flex;
         align-items: center;
+        padding-left: 8px;
+        padding-right: 8px;
     }
 
     .vxe-pager--sizes {
