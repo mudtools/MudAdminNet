@@ -175,7 +175,9 @@ public sealed class GetSysOperLogExportQueryHandler(GetSysOperLogPageQueryHandle
             OperTime = a.OperTime,
             CostTime = a.CostTime,
             Action = a.Action,
-            Target = string.IsNullOrEmpty(a.TargetType) ? a.TargetId : $"{a.TargetType}:{a.TargetId}",
+            Target = string.IsNullOrEmpty(a.TargetType)
+                ? a.TargetId
+                : string.IsNullOrEmpty(a.TargetId) ? a.TargetType : $"{a.TargetType}:{a.TargetId}",
             TraceId = a.TraceId
         }).ToList();
     }

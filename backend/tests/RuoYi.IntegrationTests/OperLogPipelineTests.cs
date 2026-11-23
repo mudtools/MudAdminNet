@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -211,6 +212,29 @@ public class OperLogPipelineTests
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.Equal((int)BusinessType.Clean, evt.BusinessType);
         Assert.Equal("清空数据", evt.Action);
+    }
+
+    [Fact]
+    public async Task 类级兜底应计入推断指标()
+    {
+        long inferred = 0;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = static (instrument, target) =>
+        {
+            if (instrument.Meter.Name == OperLogMetrics.MeterName
+                && instrument.Name == "ruoyi.operlog.inferred")
+            {
+                target.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, measurement, _, _) =>
+            Interlocked.Add(ref inferred, measurement));
+        listener.Start();
+
+        var (_, publisher) = await SendAsync("POST", "/operlog-class/write");
+
+        Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.True(Volatile.Read(ref inferred) >= 1, "走推断兜底的写操作未计入 ruoyi.operlog.inferred");
     }
 
     [Fact]

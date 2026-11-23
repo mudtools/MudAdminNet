@@ -5,6 +5,8 @@ using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Monitor;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.Monitor;
 
@@ -13,6 +15,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 /// 数据来源：ICacheAdmin（INFO / DBSIZE / commandstats），不暴露 Redis 客户端类型。
 /// </summary>
 [ApiController]
+[OperLog("缓存监控")]
 [Route("monitor/cache")]
 [Authorize]
 public sealed class CacheController(IMediator mediator) : ControllerBase
@@ -44,18 +47,21 @@ public sealed class CacheController(IMediator mediator) : ControllerBase
 
     /// <summary>按缓存名称清理（DELETE /monitor/cache/clearCacheName/{cacheName}）</summary>
     [HttpDelete("clearCacheName/{cacheName}")]
+    [OperLog("缓存监控", BusinessType.Clean, Action = "清理缓存名称", Target = "缓存", TargetRouteKey = "cacheName")]
     [RequirePermission("monitor:cache:remove")]
     public async Task<R<bool>> ClearCacheName([FromRoute] string cacheName, CancellationToken ct)
         => R.Ok(await mediator.Send(new ClearCacheNameCommand(cacheName), ct));
 
     /// <summary>按缓存键清理（DELETE /monitor/cache/clearCacheKey/{cacheKey}）</summary>
     [HttpDelete("clearCacheKey/{cacheKey}")]
+    [OperLog("缓存监控", BusinessType.Clean, Action = "清理缓存键", Target = "缓存", TargetRouteKey = "cacheKey")]
     [RequirePermission("monitor:cache:remove")]
     public async Task<R<bool>> ClearCacheKey([FromRoute] string cacheKey, CancellationToken ct)
         => R.Ok(await mediator.Send(new ClearCacheKeyCommand(cacheKey), ct));
 
     /// <summary>清空当前库（DELETE /monitor/cache/clearCacheAll；高危）</summary>
     [HttpDelete("clearCacheAll")]
+    [OperLog("缓存监控", BusinessType.Clean, Action = "清空缓存", Target = "缓存")]
     [RequirePermission("monitor:cache:remove")]
     [RepeatSubmit(IntervalSeconds = 30, Message = "缓存清理过于频繁，请稍后再试")]
     public async Task<R<bool>> ClearCacheAll(CancellationToken ct)

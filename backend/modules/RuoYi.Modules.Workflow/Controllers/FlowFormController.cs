@@ -40,6 +40,7 @@ public sealed class FlowFormController(
 
     /// <summary>新增表单分类（POST /workflow/form/category）</summary>
     [HttpPost("category")]
+    [OperLog("表单库", BusinessType.Insert, Action = "新增表单分类", Target = "表单分类")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:category:add")]
     public async Task<R<object?>> AddCategory([FromBody] FlowFormCategoryBo body, CancellationToken ct)
@@ -47,6 +48,7 @@ public sealed class FlowFormController(
 
     /// <summary>修改表单分类（PUT /workflow/form/category）</summary>
     [HttpPut("category")]
+    [OperLog("表单库", BusinessType.Update, Action = "修改表单分类", Target = "表单分类")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:category:edit")]
     public async Task<R<object?>> EditCategory([FromBody] FlowFormCategoryBo body, CancellationToken ct)
@@ -54,6 +56,7 @@ public sealed class FlowFormController(
 
     /// <summary>删除表单分类（DELETE /workflow/form/category/{id}）</summary>
     [HttpDelete("category/{id:long}")]
+    [OperLog("表单库", BusinessType.Delete, Action = "删除表单分类", Target = "表单分类", TargetRouteKey = "id")]
     [RequirePermission("workflow:form:category:remove")]
     public async Task<R<object?>> RemoveCategory(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteFlowFormCategoryCommand(id), ct));
@@ -99,6 +102,8 @@ public sealed class FlowFormController(
 
     /// <summary>单据导出（POST /workflow/form/{id}/data/export；动态列，超上限直接拒绝）</summary>
     [HttpPost("{id:long}/data/export")]
+    [OperLog("表单库", BusinessType.Export, Action = "导出单据数据", Target = "表单", TargetRouteKey = "id",
+        IsSaveResponseData = false)]
     [RequirePermission("workflow:form:data:export")]
     public async Task<FileContentResult> DataExport(long id, [FromQuery] FlowFormDataQueryBo query,
         CancellationToken ct)
@@ -123,12 +128,15 @@ public sealed class FlowFormController(
 
     /// <summary>版本升级影响面预览（POST /workflow/form/{id}/upgrade/preview）</summary>
     [HttpPost("{id:long}/upgrade/preview")]
+    [OperLog("表单库", BusinessType.Other, Action = "预览表单升级", Target = "表单", TargetRouteKey = "id",
+        IsSaveResponseData = false)]
     [RequirePermission("workflow:form:publish")]
     public async Task<R<FlowFormUpgradePreviewVo>> UpgradePreview(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormUpgradePreviewQuery(id), ct));
 
     /// <summary>版本升级执行（POST /workflow/form/{id}/upgrade/apply；有实例复制新版本，不自动发布）</summary>
     [HttpPost("{id:long}/upgrade/apply")]
+    [OperLog("表单库", BusinessType.Update, Action = "应用表单升级", Target = "表单", TargetRouteKey = "id")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:publish")]
     public async Task<R<FlowFormUpgradeApplyVo>> UpgradeApply(long id, [FromBody] FlowFormUpgradeApplyBo body,

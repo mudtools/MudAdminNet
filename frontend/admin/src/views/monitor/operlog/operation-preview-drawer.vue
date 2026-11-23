@@ -11,6 +11,7 @@ import {
   renderHttpMethodTag,
   renderJsonPreview,
 } from '@/utils/render';
+import { useClipboard } from '@vueuse/core';
 import { Descriptions, Tag } from 'antdv-next';
 
 const [BasicDrawer, drawerApi] = useVbenDrawer({
@@ -29,6 +30,12 @@ function handleOpenChange(open: boolean) {
   currentLog.value = record;
 }
 
+const { copy } = useClipboard({ legacy: true });
+async function handleCopyTraceId(traceId: string) {
+  await copy(traceId);
+  window.message.success('追踪 ID 已复制');
+}
+
 const actionInfo = computed(() => {
   if (!currentLog.value) {
     return '-';
@@ -42,6 +49,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     return [];
   }
   const data = currentLog.value;
+  const traceId = data.traceId;
   return [
     {
       label: '日志编号',
@@ -84,8 +92,13 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: '追踪 ID',
-      content: data.traceId ? (
-        <span class="font-mono text-xs">{data.traceId}</span>
+      content: traceId ? (
+        <div class="flex items-center gap-2">
+          <span class="font-mono text-xs">{traceId}</span>
+          <a class="text-xs" onClick={() => handleCopyTraceId(traceId)}>
+            复制
+          </a>
+        </div>
       ) : (
         '-'
       ),

@@ -7,6 +7,8 @@ using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
+using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.Workflow;
 
@@ -16,12 +18,14 @@ namespace RuoYi.Api.Controllers.Workflow;
 /// 但附件必须落 sys_oss 以便提交时做归属校验；上传人由 sys_oss.create_by 记录。
 /// </summary>
 [ApiController]
+[OperLog("在线表单")]
 [Route("workflow/form")]
 [Authorize]
 public sealed class WorkflowFormUploadController(IMediator mediator) : ControllerBase
 {
     /// <summary>上传附件（multipart，字段名 file；流式直通存储）</summary>
     [HttpPost("upload")]
+    [OperLog("在线表单", BusinessType.Insert, Action = "上传附件", Target = "附件", IsSaveResponseData = false)]
     public async Task<R<SysOssUploadVo>> Upload([FromForm] IFormFile file, CancellationToken ct)
     {
         if (file is null || file.Length == 0)

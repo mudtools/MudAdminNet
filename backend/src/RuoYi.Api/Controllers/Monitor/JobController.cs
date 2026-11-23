@@ -9,6 +9,8 @@ using RuoYi.Api.Contracts.Scheduling;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Monitor;
 using RuoYi.SharedKernel.Domain;
+using RuoYi.SharedKernel.Log;
+using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Api.Controllers.Monitor;
 
@@ -21,6 +23,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 /// 权限点：monitor:job:list / trigger / pause / resume。
 /// </summary>
 [ApiController]
+[OperLog("调度任务")]
 [Route("monitor/job")]
 [Authorize]
 public sealed class JobController(
@@ -38,6 +41,7 @@ public sealed class JobController(
 
     /// <summary>导出调度任务（POST /monitor/job/export；只读，复用 list 权限）</summary>
     [HttpPost("export")]
+    [OperLog("调度任务", BusinessType.Export, Action = "导出调度任务", Target = "调度任务", IsSaveResponseData = false)]
     [RequirePermission("monitor:job:list")]
     public async Task<FileContentResult> Export(CancellationToken ct)
     {
@@ -63,6 +67,7 @@ public sealed class JobController(
 
     /// <summary>触发某个执行器（POST /monitor/job/trigger，body: { name, jobParams }）</summary>
     [HttpPost("trigger")]
+    [OperLog("调度任务", BusinessType.Other, Action = "手动触发任务", Target = "执行器")]
     [RequirePermission("monitor:job:trigger")]
     public async Task<R<object?>> Trigger([FromBody] TriggerJobRequest request, CancellationToken ct)
     {
@@ -89,6 +94,7 @@ public sealed class JobController(
 
     /// <summary>暂停指定分组任务（POST /monitor/job/pause，body: { group }）</summary>
     [HttpPost("pause")]
+    [OperLog("调度任务", BusinessType.Other, Action = "暂停任务分组", Target = "任务分组")]
     [RequirePermission("monitor:job:pause")]
     public async Task<R<object?>> Pause([FromBody] JobGroupRequest request, CancellationToken ct)
     {
@@ -103,6 +109,7 @@ public sealed class JobController(
 
     /// <summary>恢复指定分组任务（POST /monitor/job/resume，body: { group }）</summary>
     [HttpPost("resume")]
+    [OperLog("调度任务", BusinessType.Other, Action = "恢复任务分组", Target = "任务分组")]
     [RequirePermission("monitor:job:resume")]
     public async Task<R<object?>> Resume([FromBody] JobGroupRequest request, CancellationToken ct)
     {
@@ -117,6 +124,7 @@ public sealed class JobController(
 
     /// <summary>暂停单个任务（POST /monitor/job/{name}/pause?group=ruoyi）</summary>
     [HttpPost("{name}/pause")]
+    [OperLog("调度任务", BusinessType.Other, Action = "暂停任务", Target = "任务", TargetRouteKey = "name")]
     [RequirePermission("monitor:job:pause")]
     public async Task<R<object?>> PauseJob([FromRoute] string name, [FromQuery] string group = "ruoyi",
         CancellationToken ct = default)
@@ -137,6 +145,7 @@ public sealed class JobController(
 
     /// <summary>恢复单个任务（POST /monitor/job/{name}/resume?group=ruoyi）</summary>
     [HttpPost("{name}/resume")]
+    [OperLog("调度任务", BusinessType.Other, Action = "恢复任务", Target = "任务", TargetRouteKey = "name")]
     [RequirePermission("monitor:job:resume")]
     public async Task<R<object?>> ResumeJob([FromRoute] string name, [FromQuery] string group = "ruoyi",
         CancellationToken ct = default)
