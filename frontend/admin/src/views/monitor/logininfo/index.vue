@@ -220,16 +220,6 @@ function syncCheckedRows() {
                 {{ $t('pages.common.export') }}
               </a-button>
               <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['monitor:logininfor:remove']"
-                :icon="h(DeleteOutlined)"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
                 :disabled="!canUnlock"
                 color="green"
                 variant="solid"
@@ -239,6 +229,16 @@ function syncCheckedRows() {
                 @click="handleUnlock"
               >
                 {{ $t('pages.common.unlock') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['monitor:logininfor:remove']"
+                :icon="h(DeleteOutlined)"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
               </a-button>
             </Space>
           </template>

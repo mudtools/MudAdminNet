@@ -160,6 +160,14 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
+                :icon="h(PlusOutlined)"
+                type="primary"
+                v-access:code="['workflow:spel:add']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
                 :disabled="checkedRows.length === 0"
                 :icon="h(DeleteOutlined)"
                 danger
@@ -168,14 +176,6 @@ function syncCheckedRows() {
                 @click="handleMultiDelete"
               >
                 {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                :icon="h(PlusOutlined)"
-                type="primary"
-                v-access:code="['workflow:spel:add']"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
               </a-button>
             </Space>
           </template>

@@ -162,6 +162,14 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
+                :icon="h(PlusOutlined)"
+                type="primary"
+                v-access:code="['system:notice:add']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
                 :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"
                 danger
@@ -170,14 +178,6 @@ function syncCheckedRows() {
                 @click="handleMultiDelete"
               >
                 {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                :icon="h(PlusOutlined)"
-                type="primary"
-                v-access:code="['system:notice:add']"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
               </a-button>
             </Space>
           </template>

@@ -293,6 +293,14 @@ function syncCheckedRows() {
             <template #toolbar>
               <Space>
                 <a-button
+                  v-access:code="['system:user:add']"
+                  :icon="h(PlusOutlined)"
+                  type="primary"
+                  @click="handleAdd"
+                >
+                  {{ $t('pages.common.add') }}
+                </a-button>
+                <a-button
                   v-access:code="['system:user:export']"
                   :icon="h(DownloadOutlined)"
                   :loading="exportLoading"
@@ -317,14 +325,6 @@ function syncCheckedRows() {
                   @click="handleMultiDelete"
                 >
                   {{ $t('pages.common.delete') }}
-                </a-button>
-                <a-button
-                  v-access:code="['system:user:add']"
-                  :icon="h(PlusOutlined)"
-                  type="primary"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
                 </a-button>
               </Space>
             </template>

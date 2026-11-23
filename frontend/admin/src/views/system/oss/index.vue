@@ -275,16 +275,6 @@ function syncCheckedRows() {
                 配置管理
               </a-button>
               <a-button
-                :icon="h(DeleteOutlined)"
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['system:oss:remove']"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
                 v-access:code="['system:oss:upload']"
                 :icon="h(UploadOutlined)"
                 @click="fileUploadApi.open"
@@ -297,6 +287,16 @@ function syncCheckedRows() {
                 @click="imageUploadApi.open"
               >
                 图片上传
+              </a-button>
+              <a-button
+                :icon="h(DeleteOutlined)"
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['system:oss:remove']"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
               </a-button>
             </Space>
           </template>

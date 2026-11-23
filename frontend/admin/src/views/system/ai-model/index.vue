@@ -194,6 +194,14 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
+                v-access:code="['ai:model:add']"
+                :icon="h(PlusOutlined)"
+                type="primary"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
                 v-access:code="['ai:model:list']"
                 :icon="h(BarChartOutlined)"
                 @click="handleOpenUsage"
@@ -209,14 +217,6 @@ function syncCheckedRows() {
                 @click="handleMultiDelete"
               >
                 {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                v-access:code="['ai:model:add']"
-                :icon="h(PlusOutlined)"
-                type="primary"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
               </a-button>
             </Space>
           </template>

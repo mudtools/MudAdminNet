@@ -102,18 +102,18 @@ async function query(params: Record<string, any> = {}) {
       </template>
       <template #toolbar-right>
         <Space>
-          <a-button @click="collapseAll">
-            {{ $t('pages.common.collapse') }}
-          </a-button>
-          <a-button @click="expandAll">
-            {{ $t('pages.common.expand') }}
-          </a-button>
           <a-button
             type="primary"
             v-access:code="['system:tree:add']"
             @click="handleAdd"
           >
             {{ $t('pages.common.add') }}
+          </a-button>
+          <a-button @click="collapseAll">
+            {{ $t('pages.common.collapse') }}
+          </a-button>
+          <a-button @click="expandAll">
+            {{ $t('pages.common.expand') }}
           </a-button>
         </Space>
       </template>

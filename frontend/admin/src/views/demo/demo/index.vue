@@ -134,6 +134,13 @@ async function query(params: Record<string, any> = {}) {
       <template #toolbar-right>
         <Space>
           <a-button
+            type="primary"
+            v-access:code="['system:demo:add']"
+            @click="handleAdd"
+          >
+            {{ $t('pages.common.add') }}
+          </a-button>
+          <a-button
             :disabled="checkedRows.length === 0"
             danger
             type="primary"
@@ -141,13 +148,6 @@ async function query(params: Record<string, any> = {}) {
             @click="handleMultiDelete"
           >
             {{ $t('pages.common.delete') }}
-          </a-button>
-          <a-button
-            type="primary"
-            v-access:code="['system:demo:add']"
-            @click="handleAdd"
-          >
-            {{ $t('pages.common.add') }}
           </a-button>
         </Space>
       </template>

@@ -364,14 +364,12 @@ function syncCheckedRows() {
             <template #toolbar>
               <Space>
                 <a-button
-                  :disabled="checkedRows.length === 0"
-                  :icon="h(DeleteOutlined)"
-                  danger
+                  :icon="h(PlusOutlined)"
                   type="primary"
-                  v-access:code="['workflow:definition:remove']"
-                  @click="handleMultiDelete"
+                  v-access:code="['workflow:definition:add']"
+                  @click="handleAdd"
                 >
-                  {{ $t('pages.common.delete') }}
+                  {{ $t('pages.common.add') }}
                 </a-button>
                 <a-button
                   v-access:code="['workflow:definition:import']"
@@ -381,12 +379,14 @@ function syncCheckedRows() {
                   部署
                 </a-button>
                 <a-button
-                  :icon="h(PlusOutlined)"
+                  :disabled="checkedRows.length === 0"
+                  :icon="h(DeleteOutlined)"
+                  danger
                   type="primary"
-                  v-access:code="['workflow:definition:add']"
-                  @click="handleAdd"
+                  v-access:code="['workflow:definition:remove']"
+                  @click="handleMultiDelete"
                 >
-                  {{ $t('pages.common.add') }}
+                  {{ $t('pages.common.delete') }}
                 </a-button>
               </Space>
             </template>

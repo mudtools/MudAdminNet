@@ -254,16 +254,6 @@ function syncCheckedRows() {
               </a-button>
               <a-button
                 :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['tool:gen:remove']"
-                :icon="h(DeleteOutlined)"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                :disabled="checkedRows.length === 0"
                 v-access:code="['tool:gen:code']"
                 :icon="h(CodeOutlined)"
                 @click="handleBatchGen"
@@ -277,6 +267,16 @@ function syncCheckedRows() {
                 @click="handleImport"
               >
                 {{ $t('pages.common.import') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['tool:gen:remove']"
+                :icon="h(DeleteOutlined)"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
               </a-button>
             </Space>
           </template>

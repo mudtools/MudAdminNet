@@ -195,14 +195,12 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
-                :icon="h(DeleteOutlined)"
-                :disabled="checkedRows.length === 0"
-                danger
+                :icon="h(PlusOutlined)"
                 type="primary"
-                v-access:code="['system:ossConfig:remove']"
-                @click="handleMultiDelete"
+                v-access:code="['system:ossConfig:add']"
+                @click="handleAdd"
               >
-                {{ $t('pages.common.delete') }}
+                {{ $t('pages.common.add') }}
               </a-button>
               <a-button
                 color="green"
@@ -214,12 +212,14 @@ function syncCheckedRows() {
                 导入配置
               </a-button>
               <a-button
-                :icon="h(PlusOutlined)"
+                :icon="h(DeleteOutlined)"
+                :disabled="checkedRows.length === 0"
+                danger
                 type="primary"
-                v-access:code="['system:ossConfig:add']"
-                @click="handleAdd"
+                v-access:code="['system:ossConfig:remove']"
+                @click="handleMultiDelete"
               >
-                {{ $t('pages.common.add') }}
+                {{ $t('pages.common.delete') }}
               </a-button>
             </Space>
           </template>

@@ -234,6 +234,15 @@ function handleSearchReset() {
           <template #toolbar>
             <Space>
               <a-button
+                :icon="h(PlusOutlined)"
+                type="primary"
+                v-access:code="['system:menu:add']"
+                v-access:role="['superadmin']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
                 color="green"
                 variant="solid"
                 :icon="h(SettingOutlined)"
@@ -242,15 +251,6 @@ function handleSearchReset() {
                 @click="handleImport"
               >
                 导入配置
-              </a-button>
-              <a-button
-                :icon="h(PlusOutlined)"
-                type="primary"
-                v-access:code="['system:menu:add']"
-                v-access:role="['superadmin']"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
               </a-button>
             </Space>
           </template>
