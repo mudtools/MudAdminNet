@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Notifications;
@@ -38,11 +37,7 @@ internal static partial class VerificationCodeRules
     /// <summary>手机号格式（源 RegexValidator.isMobile）</summary>
     public static bool IsMobile(string? value) => !string.IsNullOrWhiteSpace(value) && ValidationPatterns.Mobile().IsMatch(value);
 
-    /// <summary>邮箱格式（源 RegexValidator.isEmail）</summary>
-    public static bool IsEmail(string? value) => !string.IsNullOrWhiteSpace(value) && EmailRegex().IsMatch(value);
-
-    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
-    private static partial Regex EmailRegex();
+    public static bool IsEmail(string? value) => !string.IsNullOrWhiteSpace(value) && ValidationPatterns.Email().IsMatch(value);
 }
 
 /// <summary>短信验证码 Handler</summary>

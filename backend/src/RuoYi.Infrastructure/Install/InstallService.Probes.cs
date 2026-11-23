@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Dtos.Install;
 using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.SharedKernel.Utils;
 
 using StackExchange.Redis;
 
@@ -328,7 +329,7 @@ public sealed partial class InstallService
         {
             throw new ServiceException("请填写数据库主机地址");
         }
-        if (!HostRegex.IsMatch(host))
+        if (!ValidationPatterns.Host().IsMatch(host))
         {
             throw new ServiceException("数据库主机地址格式不正确，请填写 IP 或域名");
         }
@@ -383,10 +384,10 @@ public sealed partial class InstallService
 
         var (regex, hint) = provider switch
         {
-            "sqlserver" => (SqlServerDatabaseRegex, "数据库名只能包含字母、数字、下划线、短横线或 $"),
-            "postgresql" => (PostgreSqlDatabaseRegex, "PostgreSQL 数据库名需以小写字母或下划线开头，只能包含小写字母、数字和下划线"),
-            "oracle" => (OracleDatabaseRegex, "Oracle 服务名/Schema 需以字母开头，只能包含字母、数字、_、$、#，最长 30 位"),
-            _ => (MySqlDatabaseRegex, "数据库名只能包含字母、数字、下划线或短横线")
+            "sqlserver" => (ValidationPatterns.SqlServerDatabaseName(), "数据库名只能包含字母、数字、下划线、短横线或 $"),
+            "postgresql" => (ValidationPatterns.PostgreSqlDatabaseName(), "PostgreSQL 数据库名需以小写字母或下划线开头，只能包含小写字母、数字和下划线"),
+            "oracle" => (ValidationPatterns.OracleDatabaseName(), "Oracle 服务名/Schema 需以字母开头，只能包含字母、数字、_、$、#，最长 30 位"),
+            _ => (ValidationPatterns.MySqlDatabaseName(), "数据库名只能包含字母、数字、下划线或短横线")
         };
         message = hint;
         return regex.IsMatch(database);
@@ -404,7 +405,7 @@ public sealed partial class InstallService
         {
             throw new ServiceException("请填写缓存主机地址");
         }
-        if (!HostRegex.IsMatch(host))
+        if (!ValidationPatterns.Host().IsMatch(host))
         {
             throw new ServiceException("缓存主机地址格式不正确，请填写 IP 或域名");
         }
@@ -438,7 +439,7 @@ public sealed partial class InstallService
         }
 
         var userName = request.UserName?.Trim();
-        if (string.IsNullOrWhiteSpace(userName) || !UserNameRegex.IsMatch(userName))
+        if (string.IsNullOrWhiteSpace(userName) || !ValidationPatterns.UserName().IsMatch(userName))
         {
             throw new ServiceException("管理员用户名需 4-30 位，以字母开头，只能包含字母、数字和下划线");
         }
@@ -468,7 +469,7 @@ public sealed partial class InstallService
         }
 
         var email = request.Email?.Trim();
-        if (!string.IsNullOrEmpty(email) && (email.Length > 50 || !EmailRegex.IsMatch(email)))
+        if (!string.IsNullOrEmpty(email) && (email.Length > 50 || !ValidationPatterns.Email().IsMatch(email)))
         {
             throw new ServiceException("管理员邮箱格式不正确");
         }

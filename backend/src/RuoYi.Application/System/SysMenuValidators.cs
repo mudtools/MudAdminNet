@@ -1,10 +1,10 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 using FluentValidation;
 
 using RuoYi.Api.Contracts.Dtos.System;
 using RuoYi.Domain.System;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Application.System;
 
@@ -15,10 +15,6 @@ namespace RuoYi.Application.System;
 /// </summary>
 public sealed partial class SysMenuBoValidator : AbstractValidator<SysMenuBo>
 {
-    /// <summary>权限标识格式（源 RegexConstants.PERMISSION_STRING）：空串或 a:b:c 三段</summary>
-    [GeneratedRegex(@"^$|^[a-zA-Z0-9_]+:[a-zA-Z0-9_*]+:[a-zA-Z0-9_*]+$")]
-    private static partial Regex PermissionRegex();
-
     public SysMenuBoValidator()
     {
         RuleFor(x => x.MenuName)
@@ -38,7 +34,7 @@ public sealed partial class SysMenuBoValidator : AbstractValidator<SysMenuBo>
         RuleFor(x => x.Perms)
             .MaximumLength(SysMenu.MaxPermsLength)
             .WithMessage($"权限标识长度不能超过{SysMenu.MaxPermsLength}个字符")
-            .Must(perms => perms is null || PermissionRegex().IsMatch(perms))
+            .Must(perms => perms is null || ValidationPatterns.PermissionCode().IsMatch(perms))
             .WithMessage("权限标识必须符合 tool:build:list 格式");
         RuleFor(x => x.ActiveMenu)
             .MaximumLength(SysMenu.MaxActiveMenuLength)

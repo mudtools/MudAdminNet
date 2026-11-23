@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Utils;
 
@@ -33,10 +31,6 @@ public partial class PageQuery
     /// <summary>排序字段长度上限（参数形态检查）</summary>
     private const int MaxOrderByLength = 100;
 
-    /// <summary>允许的排序参数形态：字母/数字/下划线/空格/逗号（不含括号、引号、分号等）</summary>
-    [GeneratedRegex("[^a-zA-Z0-9_ ,]")]
-    private static partial Regex OrderByShapeRegex();
-
     /// <summary>
     /// 解析为排序描述列表。
     /// 用法：{isAsc:"asc,desc",orderByColumn:"id,createTime"} → id asc, create_time desc
@@ -53,7 +47,7 @@ public partial class PageQuery
         {
             throw new ServiceException("排序参数有误");
         }
-        orderBy = OrderByShapeRegex().Replace(orderBy, string.Empty);
+        orderBy = ValidationPatterns.OrderByUnsafeChars().Replace(orderBy, string.Empty);
         orderBy = StringUtils.ToUnderScoreCase(orderBy);
 
         // 兼容前端排序类型

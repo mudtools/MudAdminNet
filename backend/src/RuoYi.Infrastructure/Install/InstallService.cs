@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,13 +22,6 @@ public sealed partial class InstallService : IInstallService
     private static readonly TimeSpan TokenLockDuration = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
 
-    private static readonly Regex MySqlDatabaseRegex = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
-    private static readonly Regex SqlServerDatabaseRegex = new("^[A-Za-z0-9_$-]{1,64}$", RegexOptions.Compiled);
-    private static readonly Regex PostgreSqlDatabaseRegex = new("^[a-z_][a-z0-9_]{0,62}$", RegexOptions.Compiled);
-    private static readonly Regex OracleDatabaseRegex = new("^[A-Za-z][A-Za-z0-9_$#]{0,29}$", RegexOptions.Compiled);
-    private static readonly Regex HostRegex = new(@"^[A-Za-z0-9._:\[\]-]{1,255}$", RegexOptions.Compiled);
-    private static readonly Regex UserNameRegex = new("^[A-Za-z][A-Za-z0-9_]{3,29}$", RegexOptions.Compiled);
-    private static readonly Regex EmailRegex = new("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", RegexOptions.Compiled);
 
     private static readonly JsonSerializerOptions ReportJsonOptions = new()
     {

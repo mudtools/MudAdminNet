@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Domain.System;
 
@@ -55,7 +55,7 @@ public partial class SysDictType : AuditableEntity, IAggregateRoot
         {
             throw new DomainException($"字典类型长度不能超过 {MaxDictTypeLength} 个字符");
         }
-        if (dictType is not null && !DictTypeShapeRegex().IsMatch(dictType))
+        if (dictType is not null && !ValidationPatterns.DictTypeCode().IsMatch(dictType))
         {
             throw new DomainException("字典类型必须以字母开头，且只能为（小写字母，数字，下滑线）");
         }
@@ -71,7 +71,7 @@ public partial class SysDictType : AuditableEntity, IAggregateRoot
         {
             throw new DomainException($"字典类型长度不能超过 {MaxDictTypeLength} 个字符");
         }
-        if (dictType is not null && !DictTypeShapeRegex().IsMatch(dictType))
+        if (dictType is not null && !ValidationPatterns.DictTypeCode().IsMatch(dictType))
         {
             throw new DomainException("字典类型必须以字母开头，且只能为（小写字母，数字，下滑线）");
         }
@@ -90,7 +90,4 @@ public partial class SysDictType : AuditableEntity, IAggregateRoot
             Remark = remark;
         }
     }
-
-    [GeneratedRegex("^[a-z][a-z0-9_]*$")]
-    private static partial Regex DictTypeShapeRegex();
 }

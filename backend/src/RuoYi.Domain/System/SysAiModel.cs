@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 
 using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Domain.System;
 
@@ -244,7 +245,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
     /// <summary>模型标识合法性（用于 Redis 键/日志，避免分隔符注入）</summary>
     public static bool IsValidModelKey(string? modelKey)
-        => !string.IsNullOrWhiteSpace(modelKey) && ModelKeyPattern().IsMatch(modelKey.Trim());
+        => !string.IsNullOrWhiteSpace(modelKey) && ValidationPatterns.AiModelKey().IsMatch(modelKey.Trim());
 
     /// <summary>模型标识校验（空/超长/非法字符统一报业务错误）</summary>
     public static void ValidateModelKey(string? modelKey)
@@ -336,6 +337,4 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     private static string? TrimToNull(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]*$", RegexOptions.Compiled)]
-    private static partial Regex ModelKeyPattern();
 }

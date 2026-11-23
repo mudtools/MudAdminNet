@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using RuoYi.SharedKernel.Utils;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -50,7 +50,7 @@ public sealed partial class EmailAuthStrategy(
     private async Task<LoginVo> AuthenticateAsync(string clientId, string? email, string? emailCode, CancellationToken ct)
     {
         // 1) 参数校验（源 @NotBlank + 邮箱格式）
-        if (string.IsNullOrWhiteSpace(email) || !EmailRegex().IsMatch(email))
+        if (string.IsNullOrWhiteSpace(email) || !ValidationPatterns.Email().IsMatch(email))
         {
             throw new ServiceException("请输入正确的邮箱地址！");
         }
@@ -120,9 +120,6 @@ public sealed partial class EmailAuthStrategy(
             Log.LogWarning1(logger, ex, email, status);
         }
     }
-
-    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
-    private static partial Regex EmailRegex();
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
