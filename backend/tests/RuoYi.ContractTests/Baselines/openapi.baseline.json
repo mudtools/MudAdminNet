@@ -2811,6 +2811,35 @@
         "200"
       ]
     },
+    "POST /system/user/exportPdf": {
+      "parameters": [
+        "query:Avatar",
+        "query:DeptId",
+        "query:Email",
+        "query:ExcludeUserIds",
+        "query:Gender",
+        "query:NickName",
+        "query:Password",
+        "query:PhoneNumber",
+        "query:PostIds",
+        "query:Remark",
+        "query:RoleId",
+        "query:RoleIds",
+        "query:Status",
+        "query:UserId",
+        "query:UserIds",
+        "query:UserName",
+        "query:UserType",
+        "query:Version",
+        "query:keyword",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/user/importData": {
       "parameters": [
         "query:updateSupportQuery"

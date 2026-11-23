@@ -12,12 +12,20 @@
 
   <ItemGroup>
     <PackageReference Include="NPOI" />
+    <PackageReference Include="PDFsharp-MigraDoc" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
-    <ItemGroup>
+  <!-- 内置中文字体（Noto Sans SC，SIL OFL 1.1）：PDFsharp Core build 不依赖系统字体 -->
+  <ItemGroup>
+    <None Remove="Pdf\Fonts\*.ttf" />
+    <EmbeddedResource Include="Pdf\Fonts\NotoSansSC-VF.ttf" />
+    <None Include="Pdf\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="RuoYi.UnitTests" />
   </ItemGroup>
 

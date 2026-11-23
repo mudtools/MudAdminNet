@@ -9,6 +9,7 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Api.Filters;
 using RuoYi.Application.Auth;
 using RuoYi.Api.Contracts.Excel;
+using RuoYi.Api.Contracts.Documents;
 using RuoYi.Api.Contracts.Notifications;
 using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
@@ -37,6 +38,7 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class SysUserController(
     IMediator mediator,
     IExcelExporter excelExporter,
+    IPdfExporter pdfExporter,
     IExcelExportNaming exportNaming,
     IOptions<ExcelOptions> excelOptions) : ControllerBase
 {
@@ -64,12 +66,28 @@ public sealed class SysUserController(
         [FromQuery] string? keyword,
         CancellationToken ct)
     {
-        var filter = new SysUserFilter(user.UserId, user.UserIds, user.UserName, user.NickName, user.Status,
-            user.PhoneNumber, user.ExcludeUserIds, user.DeptId, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword);
+        var filter = BuildFilter(user, beginTime, endTime, keyword);
         var rows = await mediator.Send(new GetSysUserExportQuery(filter), ct);
         var content = await excelExporter.ExportAsync(rows, "用户数据", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("用户数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
+    }
+
+    /// <summary>导出用户 PDF（POST /system/user/exportPdf；筛选、数据权限与 Excel 导出一致）</summary>
+    [HttpPost("exportPdf")]
+    [RequirePermission("system:user:export")]
+    [OperLog("用户管理", BusinessType.Export, Action = "导出用户PDF", IsSaveResponseData = false)]
+    public async Task<FileContentResult> ExportPdf([FromQuery] SysUserBo user,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
+        CancellationToken ct)
+    {
+        var filter = BuildFilter(user, beginTime, endTime, keyword);
+        var rows = await mediator.Send(new GetSysUserExportQuery(filter), ct);
+        var content = await pdfExporter.ExportAsync(rows, "用户数据", ct);
+        var file = new PdfFile(content, exportNaming.Timestamped("用户数据"));
+        return File(file.Content, PdfFile.ContentType, file.FileName);
     }
 
     /// <summary>导入用户（POST /system/user/importData；updateSupport 决定同名账号是否更新）</summary>
@@ -283,6 +301,12 @@ public sealed class SysUserController(
 
         return R.Ok(uploaded);
     }
+
+    /// <summary>Excel/PDF 导出共用的筛选条件</summary>
+    private static SysUserFilter BuildFilter(SysUserBo user, string? beginTime, string? endTime, string? keyword)
+        => new(user.UserId, user.UserIds, user.UserName, user.NickName, user.Status, user.PhoneNumber,
+            user.ExcludeUserIds, user.DeptId, QueryDateRange.Begin(beginTime),
+            QueryDateRange.EndExclusive(endTime), keyword);
 
     /// <summary>逗号分隔 id 串解析（源 @PathVariable Long[] 的等价绑定）</summary>
     private static long[] ParseIds(string ids)

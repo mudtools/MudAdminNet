@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 
 using Microsoft.Extensions.Options;
 
@@ -9,11 +8,10 @@ using NPOI.XSSF.UserModel;
 
 using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Excel;
-using RuoYi.SharedKernel.Attributes;
+using RuoYi.Documents.Common;
 using RuoYi.SharedKernel.Excel;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
-using RuoYi.SharedKernel.Utils;
 
 namespace RuoYi.Documents.Excel;
 
@@ -41,9 +39,6 @@ public sealed class ExcelExporter(
     /// <summary>Excel 数值单元格的有效数字上限（2^53-1），超过即写文本避免精度丢失</summary>
     private const long ExcelMaxExactInteger = 9_007_199_254_740_991L;
 
-    /// <summary>动态导出时间列的默认格式（与 ExcelColumnAttribute.DateFormat 默认值一致）</summary>
-    private const string DefaultDateFormat = "yyyy-MM-dd HH:mm:ss";
-
     /// <summary>单元格最终写出形态（原始值 + 文本 + 样式 + 强制文本，见 WriteCell 判定顺序）</summary>
     private readonly record struct CellValue(object? Raw, string? Text, ICellStyle? Style, bool ForceText);
 
@@ -63,7 +58,7 @@ public sealed class ExcelExporter(
         }
 
         // 每个字典类型只解析一次（原实现每单元格一次 Redis 往返 + 全量建表）
-        var dictMaps = await LoadDictMapsAsync(columns, ct);
+        var dictMaps = await ExportValueResolver.LoadDictMapsAsync(columns, dictService, ct);
 
         using var workbook = new XSSFWorkbook();
         var dateStyles = new Dictionary<string, ICellStyle>(StringComparer.Ordinal);
@@ -75,16 +70,8 @@ public sealed class ExcelExporter(
             for (var i = 0; i < columns.Count; i++)
             {
                 var column = columns[i];
-                var raw = column.Property.GetValue(row);
-                if (raw is DateTime dt
-                    && dt.Kind != DateTimeKind.Unspecified
-                    && column.Property.GetCustomAttribute<CalendarDateAttribute>() is null)
-                {
-                    // 存储为 UTC，导出按展示时区还原；浮空值与日历字段保持原样
-                    raw = TimeZoneInfo.ConvertTimeFromUtc(DateUtils.EnsureUtc(dt), _displayZone);
-                }
-
-                values[i] = new CellValue(raw, ResolveText(raw, column, dictMaps),
+                var raw = ExportValueResolver.ToDisplayValue(column.Property.GetValue(row), column, _displayZone);
+                values[i] = new CellValue(raw, ExportValueResolver.ResolveText(raw, column, dictMaps),
                     ResolveDateStyle(workbook, dateStyles, column),
                     !string.IsNullOrEmpty(column.Attribute.DictType)
                     || !string.IsNullOrEmpty(column.Attribute.ReadConverterExp));
@@ -134,8 +121,9 @@ public sealed class ExcelExporter(
     /// <summary>动态导出时间：UTC 转展示时区后按默认格式写文本</summary>
     private CellValue DescribeDate(DateTime date)
     {
-        var local = TimeZoneInfo.ConvertTimeFromUtc(DateUtils.EnsureUtc(date), _displayZone);
-        return new CellValue(local, local.ToString(DefaultDateFormat, CultureInfo.InvariantCulture), null, false);
+        var local = ExportValueResolver.ToDisplayDate(date, _displayZone);
+        return new CellValue(local,
+            local.ToString(ExportValueResolver.DefaultDateFormat, CultureInfo.InvariantCulture), null, false);
     }
 
     /// <summary>
@@ -157,7 +145,7 @@ public sealed class ExcelExporter(
             var cell = header.CreateCell(i);
             cell.SetCellValue(headers[i]);
             cell.CellStyle = headerStyle;
-            widths[i] = Math.Max(DefaultColumnWidthChars, DisplayWidth(headers[i]));
+            widths[i] = Math.Max(DefaultColumnWidthChars, ExportValueResolver.DisplayWidth(headers[i]));
         }
 
         var rowIndex = 1;
@@ -168,7 +156,8 @@ public sealed class ExcelExporter(
             {
                 var value = i < values.Count ? values[i] : default;
                 WriteCell(excelRow.CreateCell(i), value.Raw, value.Text, value.Style, value.ForceText);
-                widths[i] = Math.Max(widths[i], Math.Min(MaxColumnWidthChars, DisplayWidth(value.Text)));
+                widths[i] = Math.Max(widths[i],
+                    Math.Min(MaxColumnWidthChars, ExportValueResolver.DisplayWidth(value.Text)));
             }
         }
 
@@ -183,49 +172,6 @@ public sealed class ExcelExporter(
         using var buffer = new MemoryStream();
         workbook.Write(buffer, true);
         return buffer.ToArray();
-    }
-
-    /// <summary>按列收集字典类型并各取一次全量映射（dictValue → dictLabel）</summary>
-    private async Task<Dictionary<string, IReadOnlyDictionary<string, string>>> LoadDictMapsAsync(
-        IReadOnlyList<ExcelColumn> columns, CancellationToken ct)
-    {
-        var maps = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
-        foreach (var dictType in columns
-                     .Select(a => a.Attribute.DictType)
-                     .Where(a => !string.IsNullOrEmpty(a))
-                     .Distinct(StringComparer.Ordinal))
-        {
-            maps[dictType!] = await dictService.GetAllDictAsync(dictType!, ct);
-        }
-
-        return maps;
-    }
-
-    /// <summary>值 → 文本（字典标签优先，其次 readConverterExp，最后原值）</summary>
-    private static string? ResolveText(object? raw, ExcelColumn column,
-        Dictionary<string, IReadOnlyDictionary<string, string>> dictMaps)
-    {
-        var value = raw switch
-        {
-            null => null,
-            DateTime date => date.ToString(column.Attribute.DateFormat, CultureInfo.InvariantCulture),
-            _ => Convert.ToString(raw, CultureInfo.InvariantCulture)
-        };
-
-        if (value is null)
-        {
-            return null;
-        }
-
-        if (!string.IsNullOrEmpty(column.Attribute.DictType)
-            && dictMaps.TryGetValue(column.Attribute.DictType, out var map)
-            && map.TryGetValue(value, out var label)
-            && !string.IsNullOrEmpty(label))
-        {
-            return label;
-        }
-
-        return ExcelValueFormatter.ToLabel(value, column.Attribute);
     }
 
     /// <summary>按日期格式串取样式（同一导出内每种格式只建一次）；格式不在受支持子集内返回 null（该列退化文本）</summary>
@@ -282,22 +228,6 @@ public sealed class ExcelExporter(
                 cell.SetCellValue(text ?? Convert.ToString(raw, CultureInfo.InvariantCulture) ?? string.Empty);
                 return;
         }
-    }
-
-    /// <summary>中文按 2 个字符宽度估算列宽</summary>
-    private static int DisplayWidth(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return 0;
-        }
-
-        var width = 0;
-        foreach (var ch in text)
-        {
-            width += ch > 0x7F ? 2 : 1;
-        }
-        return width;
     }
 
     private static ICellStyle CreateHeaderStyle(IWorkbook workbook)

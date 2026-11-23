@@ -319,6 +319,18 @@
           ]
         },
         {
+          "section": "Pdf",
+          "consumer": "PdfOptions → PDF 导出管线",
+          "keys": [
+            "BoldFontFile",
+            "FontFamily",
+            "FontFile",
+            "FontSize",
+            "Landscape",
+            "MaxExportRows"
+          ]
+        },
+        {
           "section": "RateLimit",
           "consumer": "RateLimitOptions → RateLimitMiddleware",
           "keys": [

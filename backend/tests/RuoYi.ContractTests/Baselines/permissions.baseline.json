@@ -839,6 +839,9 @@
     "SysUserController.Export": [
       "system:user:export"
     ],
+    "SysUserController.ExportPdf": [
+      "system:user:export"
+    ],
     "SysUserController.GetInfo": [
       "system:user:query"
     ],

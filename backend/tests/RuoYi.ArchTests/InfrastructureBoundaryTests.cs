@@ -57,6 +57,7 @@ public sealed class InfrastructureBoundaryTests
         ("StackExchange.Redis", [Caching, CompositionRoot]),
         ("DistributedLock", [Caching]),
         ("NPOI", [Documents]),
+        ("PDFsharp", [Documents]),
         ("BCrypt", [Identity]),
         ("System.IdentityModel.Tokens.Jwt", [Identity]),
         ("IdGen", [Persistence]),

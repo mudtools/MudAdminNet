@@ -59,6 +59,11 @@
   <ItemGroup>
     <PackageVersion Include="AWSSDK.S3" Version="4.1.0.1" />
     <PackageVersion Include="NPOI" Version="2.8.1" />
+    <!--
+      PDF 导出：6.2.4 是同时支持 net10.0 与 MIT 的最后一个稳定版本；
+      6.5.0 起改为 AGPL-3.0-only，未经许可评审不得升级。
+    -->
+    <PackageVersion Include="PDFsharp-MigraDoc" Version="6.2.4" />
   </ItemGroup>
 
   <!-- 认证 / 加密 / 国密 -->
