@@ -5,6 +5,8 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -42,6 +44,7 @@ public sealed class FlowEventWaitController(IMediator mediator) : ControllerBase
     [HttpPost("trigger")]
     [RepeatSubmit]
     [RequirePermission("workflow:eventWait:trigger")]
+    [OperLog("流程定时任务", BusinessType.Update, Action = "触发定时任务", Target = "流程定时任务")]
     public async Task<R<long>> Trigger([FromBody] FlowTimerTriggerBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new TriggerTimerStartCommand(body), ct));
 
@@ -49,6 +52,7 @@ public sealed class FlowEventWaitController(IMediator mediator) : ControllerBase
     [HttpPost("{id:long}/revive")]
     [RepeatSubmit]
     [RequirePermission("workflow:eventWait:trigger")]
+    [OperLog("流程定时任务", BusinessType.Update, Action = "复活定时任务", Target = "流程定时任务", TargetRouteKey = "id")]
     public async Task<R<object?>> Revive(long id, CancellationToken ct)
     {
         await mediator.Send(new ReviveEventWaitCommand(id), ct);

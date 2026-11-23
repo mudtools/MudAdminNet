@@ -12,7 +12,7 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '角色名称', name: 'roleName' },
+  // 角色名称/角色标识已由关键词覆盖
   {
     label: '角色状态',
     name: 'status',
@@ -37,6 +37,7 @@ defineExpose({ getValues, resetFields });
 <template>
   <SearchForm
     ref="formRef"
+    compact
     :fields="fields"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"

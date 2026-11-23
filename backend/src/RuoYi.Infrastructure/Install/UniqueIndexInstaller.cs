@@ -18,6 +18,10 @@ internal static partial class UniqueIndexInstaller
         ("sys_role", "uk_sys_role_role_key_del_flag", "role_key, del_flag"),
         ("sys_post", "uk_sys_post_post_code_del_flag", "post_code, del_flag"),
         ("sys_dept", "uk_sys_dept_parent_name_del_flag", "parent_id, dept_name, del_flag"),
+        // 流程表单草稿删除为物理删除，唯一键无需带 del_flag；并发创建同编码同版本由该索引兜底
+        ("flow_form", "uk_flow_form_code_version", "form_code, version"),
+        // 单据投影：一个流程实例至多一张单据（发起/办理 upsert 的并发兜底）
+        ("flow_form_data", "uk_flow_form_data_instance", "instance_id"),
     ];
 
     public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct)

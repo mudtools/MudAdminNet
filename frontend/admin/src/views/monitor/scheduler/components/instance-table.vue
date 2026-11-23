@@ -76,7 +76,7 @@ defineExpose({ load });
       size="large"
       :delay="300"
     >
-      <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
+      <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
         <template #toolbar-left>
           <div class="text-[16px] font-medium">调度实例</div>
         </template>

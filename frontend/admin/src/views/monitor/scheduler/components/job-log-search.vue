@@ -13,8 +13,8 @@ const emit = defineEmits<{
 
 const fields: SearchField[] = [
   { label: '任务名称', name: 'jobName' },
+  // 执行器已由关键词覆盖；任务分组为精确匹配，关键词无法替代
   { label: '任务分组', name: 'jobGroup', placeholder: '精确匹配' },
-  { label: '执行器', name: 'executorName', placeholder: '精确匹配' },
   {
     label: '执行状态',
     name: 'status',

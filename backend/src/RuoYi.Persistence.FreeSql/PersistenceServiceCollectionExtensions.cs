@@ -44,8 +44,9 @@ public static class PersistenceServiceCollectionExtensions
         services.Configure<DomainEventOutboxOptions>(configuration.GetSection("Outbox"));
         services.AddHostedService<DomainEventOutboxRelay>();
 
-        // 持久化端口：工作单元 + 按聚合仓储
+        // 持久化端口：工作单元 + 唯一 id + 按聚合仓储
         services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();
+        services.AddSingleton<IIdGenerator, SnowflakeIdGenerator>();
         services.AddScoped<ISysConfigRepository, SysConfigRepository>();
         services.AddScoped<ISysDictTypeRepository, SysDictTypeRepository>();
         services.AddScoped<ISysDictDataRepository, SysDictDataRepository>();

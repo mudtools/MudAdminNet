@@ -129,6 +129,18 @@ public class SysOperLogVo
 
     /// <summary>消耗时间（毫秒）</summary>
     public long CostTime { get; set; }
+
+    /// <summary>细粒度动作名（如"重置密码"）</summary>
+    public string? Action { get; set; }
+
+    /// <summary>目标对象类型</summary>
+    public string? TargetType { get; set; }
+
+    /// <summary>目标对象标识</summary>
+    public string? TargetId { get; set; }
+
+    /// <summary>W3C 追踪 ID（与 Serilog/OTLP 同源）</summary>
+    public string? TraceId { get; set; }
 }
 
 /// <summary>操作日志业务对象（对应源 SysOperLogBo；businessTypes 为批量筛选）</summary>
@@ -154,6 +166,12 @@ public class SysOperLogBo
 
     /// <summary>操作状态</summary>
     public int? Status { get; set; }
+
+    /// <summary>操作动作（模糊筛选）</summary>
+    public string? Action { get; set; }
+
+    /// <summary>追踪 ID（精确筛选）</summary>
+    public string? TraceId { get; set; }
 }
 
 /// <summary>登录日志视图对象（对应源 SysLoginInfoVo）</summary>

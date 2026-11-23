@@ -1,0 +1,298 @@
+<!-- 表单库左侧分类树：筛选（含后代）+ 分类增删改 -->
+<script setup lang="ts">
+import type {
+  FlowFormCategoryBo,
+  FlowFormCategoryTreeVo,
+} from '@/api/workflow/form/model';
+import type { Key } from 'antdv-next/dist/table/interface';
+
+import { computed, onMounted, reactive, ref } from 'vue';
+
+import {
+  flowFormCategoryAdd,
+  flowFormCategoryRemove,
+  flowFormCategoryTree,
+  flowFormCategoryUpdate,
+} from '@/api/workflow/form';
+import {
+  Form,
+  FormItem,
+  Input,
+  InputNumber,
+  message,
+  Modal,
+  Skeleton,
+  Tree,
+  TreeSelect,
+} from 'antdv-next';
+
+const emit = defineEmits<{
+  /** 分类增删改后通知列表刷新 */
+  changed: [];
+  /** 选中分类（undefined 表示全部） */
+  select: [categoryId?: number];
+}>();
+
+/** 树根节点（全部表单）使用 0，业务分类 ID 从雪花/自增分配不会为 0 */
+const ALL_KEY = 0;
+
+const loading = ref(true);
+const categories = ref<FlowFormCategoryTreeVo[]>([]);
+/** 树选中键：根节点 0 表示不筛选 */
+const selectedKeys = ref<Key[]>([ALL_KEY]);
+
+const treeData = computed(() => [
+  {
+    id: ALL_KEY,
+    label: '全部表单',
+    children: categories.value,
+  } as unknown as FlowFormCategoryTreeVo,
+]);
+
+const selectedCategory = computed(() => {
+  const key = Number(selectedKeys.value[0]);
+  if (!key || key === ALL_KEY) {
+    return undefined;
+  }
+  return findCategory(categories.value, key);
+});
+
+function findCategory(
+  nodes: FlowFormCategoryTreeVo[],
+  id: number,
+): FlowFormCategoryTreeVo | undefined {
+  for (const node of nodes) {
+    if (node.id === id) {
+      return node;
+    }
+    const hit = node.children && findCategory(node.children, id);
+    if (hit) {
+      return hit;
+    }
+  }
+  return undefined;
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    categories.value = await flowFormCategoryTree();
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleSelect(keys: Key[]) {
+  const key = Number(keys[0] ?? ALL_KEY);
+  // Tree 允许取消选中，取消即回到全部
+  const next = key || ALL_KEY;
+  selectedKeys.value = [next];
+  emit('select', next === ALL_KEY ? undefined : next);
+}
+
+/* ---------------- 分类增删改 ---------------- */
+const modalOpen = ref(false);
+const saving = ref(false);
+const editingId = ref<null | number>(null);
+const formModel = reactive<FlowFormCategoryBo>({
+  categoryId: null,
+  parentId: 0,
+  categoryName: '',
+  orderNum: 0,
+});
+
+function openCreate(parentId = 0) {
+  editingId.value = null;
+  Object.assign(formModel, {
+    categoryId: null,
+    parentId,
+    categoryName: '',
+    orderNum: 0,
+  });
+  modalOpen.value = true;
+}
+
+function openEdit() {
+  const current = selectedCategory.value;
+  if (!current) {
+    return;
+  }
+  editingId.value = current.id;
+  Object.assign(formModel, {
+    categoryId: current.id,
+    parentId: current.parentId,
+    categoryName: current.label,
+    orderNum: current.weight,
+  });
+  modalOpen.value = true;
+}
+
+/** 顶级分类不允许改父级（与后端同口径），编辑时锁定上级选择 */
+const parentSelectDisabled = computed(
+  () => !!editingId.value && formModel.parentId === 0,
+);
+
+/** 编辑时从上级候选中剔除自己及子树（后端同口径拒绝选择下级） */
+const parentOptions = computed(() => {
+  if (!editingId.value) {
+    return categories.value;
+  }
+  const prune = (nodes: FlowFormCategoryTreeVo[]): FlowFormCategoryTreeVo[] =>
+    nodes
+      .filter((node) => node.id !== editingId.value)
+      .map((node) => ({
+        ...node,
+        children: node.children ? prune(node.children) : undefined,
+      }));
+  return prune(categories.value);
+});
+
+async function submit() {
+  if (!formModel.categoryName?.trim()) {
+    message.warning('请输入分类名称');
+    return;
+  }
+  saving.value = true;
+  try {
+    const payload: FlowFormCategoryBo = {
+      ...formModel,
+      categoryName: formModel.categoryName.trim(),
+    };
+    if (editingId.value) {
+      await flowFormCategoryUpdate({ ...payload, categoryId: editingId.value });
+      message.success('修改成功');
+    } else {
+      await flowFormCategoryAdd(payload);
+      message.success('新增成功');
+    }
+    modalOpen.value = false;
+    await load();
+    emit('changed');
+  } finally {
+    saving.value = false;
+  }
+}
+
+function handleDelete() {
+  const current = selectedCategory.value;
+  if (!current) {
+    return;
+  }
+  Modal.confirm({
+    title: '确认删除该表单分类？',
+    content: `删除后分类「${current.label}」下的表单将变为未分类。`,
+    okButtonProps: { danger: true },
+    onOk: async () => {
+      await flowFormCategoryRemove(current.id);
+      message.success('删除成功');
+      selectedKeys.value = [ALL_KEY];
+      emit('select', undefined);
+      await load();
+      emit('changed');
+    },
+  });
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div
+    class="bg-card flex h-full w-64 shrink-0 flex-col overflow-hidden rounded-lg"
+  >
+    <div class="flex items-center justify-between border-b px-3 py-2">
+      <span class="text-[15px] font-medium">表单分类</span>
+      <a-button
+        v-access:code="['workflow:form:category:add']"
+        size="small"
+        type="link"
+        @click="openCreate(0)"
+      >
+        新增
+      </a-button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-2 py-2">
+      <Skeleton :loading="loading" :paragraph="{ rows: 6 }" active>
+        <Tree
+          :field-names="{ title: 'label', key: 'id' }"
+          :selected-keys="selectedKeys"
+          :show-line="{ showLeafIcon: false }"
+          :tree-data="treeData"
+          :virtual="false"
+          block-node
+          default-expand-all
+          @select="handleSelect"
+        />
+      </Skeleton>
+    </div>
+    <div
+      v-if="selectedCategory"
+      class="flex items-center justify-end gap-2 border-t px-3 py-1.5"
+    >
+      <a-button
+        v-access:code="['workflow:form:category:add']"
+        size="small"
+        type="link"
+        @click="openCreate(selectedCategory.id)"
+      >
+        新增子级
+      </a-button>
+      <a-button
+        v-access:code="['workflow:form:category:edit']"
+        size="small"
+        type="link"
+        @click="openEdit"
+      >
+        编辑
+      </a-button>
+      <a-button
+        v-access:code="['workflow:form:category:remove']"
+        danger
+        size="small"
+        type="link"
+        @click="handleDelete"
+      >
+        删除
+      </a-button>
+    </div>
+
+    <Modal
+      v-model:open="modalOpen"
+      :confirm-loading="saving"
+      :title="editingId ? '编辑表单分类' : '新增表单分类'"
+      destroy-on-close
+      @ok="submit"
+    >
+      <Form :label-col="{ span: 6 }" :model="formModel">
+        <FormItem label="上级分类">
+          <TreeSelect
+            v-model:value="formModel.parentId"
+            :disabled="parentSelectDisabled"
+            :field-names="{ label: 'label', value: 'id' }"
+            :tree-data="parentOptions"
+            allow-clear
+            class="w-full"
+            placeholder="不选表示顶级分类"
+            show-search
+            tree-default-expand-all
+            tree-node-filter-prop="label"
+          />
+        </FormItem>
+        <FormItem label="分类名称" required>
+          <Input
+            v-model:value="formModel.categoryName"
+            :maxlength="30"
+            placeholder="请输入分类名称"
+          />
+        </FormItem>
+        <FormItem label="排序">
+          <InputNumber
+            v-model:value="formModel.orderNum"
+            :min="0"
+            class="w-full"
+          />
+        </FormItem>
+      </Form>
+    </Modal>
+  </div>
+</template>

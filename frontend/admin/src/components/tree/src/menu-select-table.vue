@@ -365,7 +365,7 @@ defineExpose({
   <div class="flex h-full flex-col" id="menu-select-table">
     <VxeGrid
       ref="tableRef"
-      class="p-2 pt-0"
+      class="pt-0 pb-2"
       v-bind="gridOptions"
       v-on="gridEvents"
     >

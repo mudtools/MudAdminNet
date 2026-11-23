@@ -13,7 +13,9 @@ public sealed record SaveWarmFlowDefinitionCommand(DefJson Definition, bool Only
     : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>设计器保存 Handler（移植源 DefServiceImpl.saveDef / checkFlowLegal）</summary>
-public sealed class SaveWarmFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+public sealed class SaveWarmFlowDefinitionCommandHandler(
+    IFlowDefinitionRepository repository,
+    IFlowFormRepository forms)
     : ICommandHandler<SaveWarmFlowDefinitionCommand, object?>
 {
     public async ValueTask<object?> Handle(SaveWarmFlowDefinitionCommand command, CancellationToken ct)
@@ -52,6 +54,7 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(IFlowDefinitionReposito
 
         // 结构校验先于任何写操作（源 checkFlowLegal）
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        await ValidateFieldPermissionsAsync(definition, nodes, ct);
 
         if (isNew)
         {
@@ -83,5 +86,45 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(IFlowDefinitionReposito
         await repository.AddNodesAsync(nodes, ct);
         await repository.AddSkipsAsync(skips, ct);
         return null;
+    }
+
+    /// <summary>
+    /// 字段权限保存校验：节点必须绑定在线表单，键必须是该表单的真实字段路径，取值必须在四态内。
+    /// 悬空键在保存阶段拦截，避免运行期静默失效（源端无此校验，属本端补强）。
+    /// </summary>
+    private async Task ValidateFieldPermissionsAsync(FlowDefinition definition, IReadOnlyList<FlowNode> nodes,
+        CancellationToken ct)
+    {
+        foreach (var node in nodes)
+        {
+            var raw = WorkflowNodeEventConfig.ReadExt(node.Ext)
+                .GetValueOrDefault(WorkflowFormFieldPermissionConfig.ExtCode);
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+            var label = string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName;
+            var binding = WorkflowFormBinding.ResolveForStart(node, definition);
+            if (!binding.IsOnline || binding.FormId is not { } formId)
+            {
+                throw new DomainException($"节点「{label}」配置了字段权限，但未绑定在线表单");
+            }
+            var form = await forms.GetAsync(formId, ct)
+                       ?? throw new DomainException($"节点「{label}」绑定的表单不存在");
+            if (form.FormType != FlowForm.TypeInternal)
+            {
+                throw new DomainException($"节点「{label}」绑定的表单是外挂表单，在线表单链路只支持内置表单");
+            }
+            var paths = WorkflowFormRuleValidator.ExtractFields(form.FormContent)
+                .Select(field => field.Path)
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(path => path!)
+                .ToList();
+            var errors = WorkflowFormFieldPermissionConfig.Validate(raw, paths);
+            if (errors.Count > 0)
+            {
+                throw new DomainException($"节点「{label}」字段权限配置非法：{string.Join("；", errors)}");
+            }
+        }
     }
 }

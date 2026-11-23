@@ -36,6 +36,9 @@ const props = withDefaults(
   },
 );
 
+/** 用户改动后抛出完整 formData（发起页草稿暂存用；程序化 setValue 也会触发） */
+const emit = defineEmits<{ change: [data: Record<string, any>] }>();
+
 const container = useTemplateRef<HTMLDivElement>('container');
 const error = ref('');
 let fapi: any = null;
@@ -65,6 +68,13 @@ async function rebuild() {
       formData: props.modelValue ?? {},
       submitBtn: false,
       resetBtn: false,
+      onChange: (...args: any[]) => {
+        const api = args[2]?.api;
+        emit(
+          'change',
+          typeof api?.formData === 'function' ? api.formData() : getData(),
+        );
+      },
     });
     if (props.disabled && typeof fapi?.disabled === 'function') {
       fapi.disabled(true);

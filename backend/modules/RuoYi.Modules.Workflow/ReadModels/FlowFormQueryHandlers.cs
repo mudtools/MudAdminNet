@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
@@ -9,7 +7,7 @@ using RuoYi.Modules.Workflow.Dtos;
 
 namespace RuoYi.Modules.Workflow.ReadModels;
 
-/// <summary>表单库分页 Handler：排序白名单由仓储层经 OrderByMapper 收敛</summary>
+/// <summary>表单库分页 Handler：排序白名单由仓储层经 OrderByMapper 收敛，并批量回填引用数</summary>
 public sealed class GetFlowFormPageQueryHandler(IFlowFormRepository forms)
     : IQueryHandler<GetFlowFormPageQuery, PageResult<FlowFormVo>>
 {
@@ -17,7 +15,14 @@ public sealed class GetFlowFormPageQueryHandler(IFlowFormRepository forms)
         CancellationToken cancellationToken)
     {
         var (total, rows) = await forms.GetPageAsync(query.Query, query.Page, cancellationToken);
-        return PageResult.Build(rows.Select(DesignerDefaults.MapForm).ToList(), total);
+        var counts = await forms.CountReferencesAsync(rows.Select(row => row.Id).ToList(), cancellationToken);
+        var list = rows.Select(row =>
+        {
+            var vo = DesignerDefaults.MapForm(row);
+            vo.ReferenceCount = counts.GetValueOrDefault(row.Id);
+            return vo;
+        }).ToList();
+        return PageResult.Build(list, total);
     }
 }
 
@@ -29,6 +34,62 @@ public sealed class GetFlowFormQueryHandler(IFlowFormRepository forms)
     {
         var form = await forms.GetAsync(query.Id, cancellationToken);
         return form is null ? null : DesignerDefaults.MapForm(form);
+    }
+}
+
+/// <summary>表单引用清单 Handler（与删除/失效的 Has* 同口径）</summary>
+public sealed class GetFlowFormReferencesQueryHandler(IFlowFormRepository forms)
+    : IQueryHandler<GetFlowFormReferencesQuery, FlowFormReferencesVo>
+{
+    public async ValueTask<FlowFormReferencesVo> Handle(GetFlowFormReferencesQuery query,
+        CancellationToken cancellationToken)
+    {
+        var info = await forms.GetReferencesAsync(query.Id, cancellationToken);
+        return new FlowFormReferencesVo
+        {
+            HasPublishedReference = info.HasPublishedReference,
+            HasInstanceReference = info.HasInstanceReference,
+            InstanceCount = info.InstanceCount,
+            Definitions = info.Definitions.Select(definition => new FlowFormReferenceDefinitionVo
+            {
+                DefinitionId = definition.DefinitionId,
+                FlowCode = definition.FlowCode,
+                FlowName = definition.FlowName,
+                Version = definition.Version,
+                IsPublish = definition.IsPublish,
+                NodeCodes = definition.NodeCodes.ToList()
+            }).ToList()
+        };
+    }
+}
+
+/// <summary>表单版本历史 Handler：同编码全部版本按更新时间倒序，并回填各版本引用数</summary>
+public sealed class GetFlowFormVersionHistoryQueryHandler(IFlowFormRepository forms)
+    : IQueryHandler<GetFlowFormVersionHistoryQuery, IReadOnlyList<FlowFormVersionVo>>
+{
+    public async ValueTask<IReadOnlyList<FlowFormVersionVo>> Handle(GetFlowFormVersionHistoryQuery query,
+        CancellationToken cancellationToken)
+    {
+        var form = await forms.GetAsync(query.Id, cancellationToken) ?? throw new ServiceException("表单不存在");
+        if (string.IsNullOrWhiteSpace(form.FormCode))
+        {
+            return [];
+        }
+        var versions = await forms.GetVersionsAsync(form.FormCode, cancellationToken);
+        var counts = await forms.CountReferencesAsync(versions.Select(item => item.Id).ToList(), cancellationToken);
+        return versions
+            .OrderByDescending(item => item.UpdateTime ?? item.CreateTime)
+            .ThenByDescending(item => item.Id)
+            .Select(item => new FlowFormVersionVo
+            {
+                Id = item.Id,
+                Version = item.Version,
+                FormName = item.FormName,
+                IsPublish = item.IsPublish,
+                ReferenceCount = counts.GetValueOrDefault(item.Id),
+                UpdateTime = item.UpdateTime ?? item.CreateTime
+            })
+            .ToList();
     }
 }
 
@@ -83,16 +144,16 @@ public sealed class GetStartableFormDefinitionsQueryHandler(IFreeSql fsql)
             .Where(a => definitionIds.Contains(a.DefinitionId) && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync(cancellationToken);
 
-        var candidates = new List<(FlowDefinition Definition, long FormId)>();
+        var candidates = new List<(FlowDefinition Definition, long FormId, Dictionary<string, string> Permissions)>();
         foreach (var definition in definitions)
         {
-            var formId = ResolveStartFormId(
+            var (formId, permissions) = ResolveStartForm(
                 nodes.Where(node => node.DefinitionId == definition.Id).ToList(),
                 skips.Where(skip => skip.DefinitionId == definition.Id).ToList(),
                 definition);
             if (formId is not null)
             {
-                candidates.Add((definition, formId.Value));
+                candidates.Add((definition, formId.Value, permissions));
             }
         }
         if (candidates.Count == 0)
@@ -107,6 +168,10 @@ public sealed class GetStartableFormDefinitionsQueryHandler(IFreeSql fsql)
         var formMap = forms
             .Where(form => form.IsPublish == FlowForm.Published && form.FormType == FlowForm.TypeInternal)
             .ToDictionary(form => form.Id);
+        var categoryMap = await fsql.Select<FlowFormCategory>()
+            .Where(a => a.DelFlag == null || a.DelFlag != "1")
+            .ToListAsync(a => new { a.CategoryId, a.CategoryName }, cancellationToken);
+        var categoryNames = categoryMap.ToDictionary(item => item.CategoryId, item => item.CategoryName);
 
         return candidates
             .Where(item => formMap.ContainsKey(item.FormId))
@@ -118,23 +183,27 @@ public sealed class GetStartableFormDefinitionsQueryHandler(IFreeSql fsql)
                 Category = item.Definition.Category,
                 Version = item.Definition.Version,
                 FormId = item.FormId,
-                FormName = formMap[item.FormId].FormName
+                FormName = formMap[item.FormId].FormName,
+                FormCategoryId = formMap[item.FormId].CategoryId,
+                FormCategoryName = formMap[item.FormId].CategoryId is { } categoryId
+                    ? categoryNames.GetValueOrDefault(categoryId)
+                    : null,
+                FieldPermissions = item.Permissions.Count > 0 ? item.Permissions : null
             })
             .ToList();
     }
 
-    /// <summary>定义级绑定优先；申请节点显式绑定次之（设计器会把定义级标记写到申请节点）</summary>
-    private static long? ResolveStartFormId(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
-        FlowDefinition definition)
+    /// <summary>
+    /// 与发起同一解析入口（节点 → 定义级），保证列表展示的表单就是发起时校验的表单；
+    /// 同时返回申请节点字段权限，供发起页按同一契约渲染。
+    /// </summary>
+    private static (long? FormId, Dictionary<string, string> Permissions) ResolveStartForm(
+        IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips, FlowDefinition definition)
     {
-        if (string.Equals(definition.FormCustom, WorkflowFormRules.FormCustomY, StringComparison.OrdinalIgnoreCase)
-            && long.TryParse(definition.FormPath, out var definitionFormId) && definitionFormId > 0)
-        {
-            return definitionFormId;
-        }
+        var permissions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (nodes.Count == 0)
         {
-            return null;
+            return (null, permissions);
         }
         FlowNode applyNode;
         try
@@ -143,12 +212,83 @@ public sealed class GetStartableFormDefinitionsQueryHandler(IFreeSql fsql)
         }
         catch (DomainException)
         {
-            return null;
+            return (null, permissions);
         }
-        return string.Equals(applyNode.FormCustom, WorkflowFormRules.FormCustomY, StringComparison.OrdinalIgnoreCase)
-               && long.TryParse(applyNode.FormPath, out var nodeFormId) && nodeFormId > 0
-            ? nodeFormId
-            : null;
+        foreach (var (field, mode) in WorkflowFormFieldPermissionConfig.Parse(applyNode))
+        {
+            permissions[field] = mode;
+        }
+        var binding = WorkflowFormBinding.ResolveForStart(applyNode, definition);
+        return (binding.IsOnline ? binding.FormId : null, permissions);
+    }
+}
+
+/// <summary>
+/// 版本升级预览 Handler：列出引用当前表单的定义与实例数，并给出同编码已发布的目标版本；
+/// 有实例的定义标记为 copy（复制新版本改绑），无实例的 inplace（原地改绑）。
+/// </summary>
+public sealed class GetFlowFormUpgradePreviewQueryHandler(
+    IFlowFormRepository forms,
+    IFlowDefinitionRepository definitions)
+    : IQueryHandler<GetFlowFormUpgradePreviewQuery, FlowFormUpgradePreviewVo>
+{
+    public async ValueTask<FlowFormUpgradePreviewVo> Handle(GetFlowFormUpgradePreviewQuery query,
+        CancellationToken cancellationToken)
+    {
+        var form = await forms.GetAsync(query.Id, cancellationToken) ?? throw new ServiceException("表单不存在");
+        if (form.FormType != FlowForm.TypeInternal)
+        {
+            throw new ServiceException("外挂表单不支持版本升级");
+        }
+        if (string.IsNullOrWhiteSpace(form.FormCode))
+        {
+            throw new ServiceException("表单编码为空，无法升级");
+        }
+
+        var versions = await forms.GetVersionsAsync(form.FormCode, cancellationToken);
+        var targets = versions
+            .Where(item => item.Id != form.Id
+                           && item.FormType == FlowForm.TypeInternal
+                           && item.IsPublish == FlowForm.Published)
+            .OrderByDescending(item => item.UpdateTime ?? item.CreateTime)
+            .ThenByDescending(item => item.Id)
+            .Select(item => new FlowFormUpgradeTargetVo
+            {
+                Id = item.Id,
+                Version = item.Version,
+                FormName = item.FormName,
+                UpdateTime = item.UpdateTime ?? item.CreateTime
+            })
+            .ToList();
+
+        var references = await forms.GetReferencesAsync(form.Id, cancellationToken);
+        var counts = await definitions.CountInstancesAsync(
+            references.Definitions.Select(item => item.DefinitionId).ToList(), cancellationToken);
+
+        return new FlowFormUpgradePreviewVo
+        {
+            FormId = form.Id,
+            FormCode = form.FormCode,
+            FormName = form.FormName,
+            Version = form.Version,
+            IsPublish = form.IsPublish,
+            Targets = targets,
+            Definitions = references.Definitions.Select(item =>
+            {
+                var instanceCount = counts.GetValueOrDefault(item.DefinitionId);
+                return new FlowFormUpgradeDefinitionVo
+                {
+                    DefinitionId = item.DefinitionId,
+                    FlowCode = item.FlowCode,
+                    FlowName = item.FlowName,
+                    Version = item.Version,
+                    IsPublish = item.IsPublish,
+                    InstanceCount = instanceCount,
+                    NodeCodes = item.NodeCodes.ToList(),
+                    Strategy = instanceCount > 0 ? FlowFormUpgradeStrategies.Copy : FlowFormUpgradeStrategies.InPlace
+                };
+            }).ToList()
+        };
     }
 }
 
@@ -168,7 +308,8 @@ public sealed class GetInstanceFormQueryHandler(
                            .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
                            .FirstAsync(cancellationToken)
                        ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        await EnsureParticipantAsync(instance, cancellationToken);
+        await WorkflowParticipantGuard.EnsureAsync(fsql, currentUser, instance, "无权查看该流程表单",
+            cancellationToken);
 
         var definition = await definitions.GetAsync(instance.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
@@ -182,18 +323,16 @@ public sealed class GetInstanceFormQueryHandler(
             node = nodes.FirstOrDefault(item => item.NodeCode == currentNodeCode) ?? node;
         }
 
-        var formId = WorkflowFormRules.ResolveFormId(applyNode?.FormCustom, applyNode?.FormPath,
-            definition.FormCustom, definition.FormPath);
-        if (formId is null && node is not null)
+        var binding = WorkflowFormBinding.ResolveForStart(applyNode, definition);
+        if (!binding.IsOnline && node is not null && !ReferenceEquals(node, applyNode))
         {
-            formId = WorkflowFormRules.ResolveFormId(node.FormCustom, node.FormPath,
-                definition.FormCustom, definition.FormPath);
+            binding = WorkflowFormBinding.ResolveForStart(node, definition);
         }
         FlowForm? form = null;
-        if (formId is not null)
+        if (binding.IsOnline && binding.FormId is { } formId)
         {
             form = await fsql.Select<FlowForm>()
-                .Where(a => a.Id == formId.Value && (a.DelFlag == null || a.DelFlag != "1"))
+                .Where(a => a.Id == formId && (a.DelFlag == null || a.DelFlag != "1"))
                 .FirstAsync(cancellationToken);
         }
 
@@ -209,40 +348,5 @@ public sealed class GetInstanceFormQueryHandler(
             NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind,
             FieldPermissions = permissions
         };
-    }
-
-    private async Task EnsureParticipantAsync(FlowInstance instance, CancellationToken cancellationToken)
-    {
-        var userId = currentUser.UserId?.ToString(CultureInfo.InvariantCulture);
-        if (string.IsNullOrEmpty(userId))
-        {
-            throw new DomainException("未登录，不能查看流程表单");
-        }
-        if (instance.CreateBy == currentUser.UserId)
-        {
-            return;
-        }
-
-        var taskIds = await fsql.Select<FlowTask>()
-            .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .ToListAsync(a => a.Id, cancellationToken);
-        var hisTaskIds = await fsql.Select<FlowHisTask>()
-            .Where(a => a.InstanceId == instance.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .ToListAsync(a => a.Id, cancellationToken);
-        var associated = taskIds.Concat(hisTaskIds).ToArray();
-        if (associated.Length == 0)
-        {
-            throw new DomainException("无权查看该流程表单");
-        }
-
-        var participant = await fsql.Select<FlowUser>()
-            .Where(a => associated.Contains(a.Associated)
-                        && a.ProcessedBy == userId
-                        && (a.DelFlag == null || a.DelFlag != "1"))
-            .AnyAsync(cancellationToken);
-        if (!participant)
-        {
-            throw new DomainException("无权查看该流程表单");
-        }
     }
 }

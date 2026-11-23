@@ -99,7 +99,7 @@ function handleSearchReset() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <OnlineSearchForm
           ref="searchFormRef"
           @reset="handleSearchReset"
@@ -108,7 +108,7 @@ function handleSearchReset() {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >

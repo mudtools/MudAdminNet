@@ -12,15 +12,23 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '系统模块', name: 'title' },
-  { label: '操作人员', name: 'operName' },
+  // 模块/操作人员/操作IP 已由关键词覆盖
+  {
+    label: '操作动作',
+    name: 'action',
+    placeholder: '如：重置密码',
+  },
+  {
+    label: '追踪 ID',
+    name: 'traceId',
+    placeholder: 'W3C trace-id',
+  },
   {
     label: '操作类型',
     name: 'businessType',
     type: 'select',
     dict: DictEnum.SYS_OPER_TYPE,
   },
-  { label: '操作IP', name: 'operIp' },
   {
     label: '状态',
     name: 'status',

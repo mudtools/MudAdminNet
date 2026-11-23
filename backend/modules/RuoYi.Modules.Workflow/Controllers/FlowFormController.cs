@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using RuoYi.Api.Contracts.Excel;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
+
+using RuoYi.SharedKernel.Log;
 
 namespace RuoYi.Modules.Workflow.Controllers;
 
@@ -17,7 +20,10 @@ namespace RuoYi.Modules.Workflow.Controllers;
 [OperLog("表单库")]
 [Route("workflow/form")]
 [Authorize]
-public sealed class FlowFormController(IMediator mediator) : ControllerBase
+public sealed class FlowFormController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IExcelExportNaming exportNaming) : ControllerBase
 {
     /// <summary>表单库分页（GET /workflow/form/list）</summary>
     [HttpGet("list")]
@@ -26,9 +32,35 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormPageQuery(page, query), ct));
 
-    /// <summary>已发布表单（GET /workflow/form/published；设计器/选择场景）</summary>
-    [HttpGet("published")]
+    /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树/设计器/发起页分组）</summary>
+    [HttpGet("category/tree")]
     [RequirePermission("workflow:form:list")]
+    public async Task<R<IReadOnlyList<FlowCategoryTreeVo>>> CategoryTree(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormCategoryTreeQuery(), ct));
+
+    /// <summary>新增表单分类（POST /workflow/form/category）</summary>
+    [HttpPost("category")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:form:category:add")]
+    public async Task<R<object?>> AddCategory([FromBody] FlowFormCategoryBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new AddFlowFormCategoryCommand(body), ct));
+
+    /// <summary>修改表单分类（PUT /workflow/form/category）</summary>
+    [HttpPut("category")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:form:category:edit")]
+    public async Task<R<object?>> EditCategory([FromBody] FlowFormCategoryBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateFlowFormCategoryCommand(body), ct));
+
+    /// <summary>删除表单分类（DELETE /workflow/form/category/{id}）</summary>
+    [HttpDelete("category/{id:long}")]
+    [RequirePermission("workflow:form:category:remove")]
+    public async Task<R<object?>> RemoveCategory(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteFlowFormCategoryCommand(id), ct));
+
+    /// <summary>已发布表单（GET /workflow/form/published；设计器/选择场景；单据页表单下拉共用）</summary>
+    [HttpGet("published")]
+    [RequirePermission("workflow:form:list", "workflow:form:data:list")]
     public async Task<R<IReadOnlyList<FlowFormVo>>> Published(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetPublishedFlowFormQuery(), ct));
 
@@ -42,8 +74,66 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPost("start")]
     [RepeatSubmit]
     [RequirePermission("workflow:task:edit")]
+    [OperLog("表单库", BusinessType.Insert, Action = "表单发起流程", Target = "流程实例")]
     public async Task<R<FlowStartVo>> Start([FromBody] OnlineFormStartBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new StartOnlineFormFlowCommand(body), ct));
+
+    /// <summary>单据统计概览（GET /workflow/form/data/statistics；总数 + 状态分布，数据权限内）</summary>
+    [HttpGet("data/statistics")]
+    [RequirePermission("workflow:form:data:list")]
+    public async Task<R<FlowFormDataStatisticsVo>> DataStatistics([FromQuery] long? formId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormDataStatisticsQuery(formId), ct));
+
+    /// <summary>单据详情（GET /workflow/form/data/{dataId}；数据范围 + 实例参与人双重校验）</summary>
+    [HttpGet("data/{dataId:long}")]
+    [RequirePermission("workflow:form:data:query")]
+    public async Task<R<FlowFormDataDetailVo>> DataDetail(long dataId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormDataDetailQuery(dataId), ct));
+
+    /// <summary>单据分页（GET /workflow/form/{id}/data/list；按表单 + 数据权限，状态由实例派生）</summary>
+    [HttpGet("{id:long}/data/list")]
+    [RequirePermission("workflow:form:data:list")]
+    public async Task<R<PageResult<FlowFormDataVo>>> DataList(long id, [FromQuery] FlowFormDataQueryBo query,
+        [FromQuery] PageQuery page, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormDataPageQuery(id, page, query), ct));
+
+    /// <summary>单据导出（POST /workflow/form/{id}/data/export；动态列，超上限直接拒绝）</summary>
+    [HttpPost("{id:long}/data/export")]
+    [RequirePermission("workflow:form:data:export")]
+    public async Task<FileContentResult> DataExport(long id, [FromQuery] FlowFormDataQueryBo query,
+        CancellationToken ct)
+    {
+        var export = await mediator.Send(new GetFlowFormDataExportQuery(id, query), ct);
+        var content = await excelExporter.ExportDynamicAsync(export.Headers, export.Rows, "单据数据", ct);
+        var file = new ExcelFile(content, exportNaming.Timestamped("单据数据"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
+    }
+
+    /// <summary>表单引用清单（GET /workflow/form/{id}/references；失效/删除前展示）</summary>
+    [HttpGet("{id:long}/references")]
+    [RequirePermission("workflow:form:query")]
+    public async Task<R<FlowFormReferencesVo>> References(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormReferencesQuery(id), ct));
+
+    /// <summary>表单版本历史（GET /workflow/form/{id}/versions；详情页版本列表）</summary>
+    [HttpGet("{id:long}/versions")]
+    [RequirePermission("workflow:form:query")]
+    public async Task<R<IReadOnlyList<FlowFormVersionVo>>> Versions(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormVersionHistoryQuery(id), ct));
+
+    /// <summary>版本升级影响面预览（POST /workflow/form/{id}/upgrade/preview）</summary>
+    [HttpPost("{id:long}/upgrade/preview")]
+    [RequirePermission("workflow:form:publish")]
+    public async Task<R<FlowFormUpgradePreviewVo>> UpgradePreview(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowFormUpgradePreviewQuery(id), ct));
+
+    /// <summary>版本升级执行（POST /workflow/form/{id}/upgrade/apply；有实例复制新版本，不自动发布）</summary>
+    [HttpPost("{id:long}/upgrade/apply")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:form:publish")]
+    public async Task<R<FlowFormUpgradeApplyVo>> UpgradeApply(long id, [FromBody] FlowFormUpgradeApplyBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new ApplyFlowFormUpgradeCommand(id, body), ct));
 
     /// <summary>表单详情（GET /workflow/form/{id}）</summary>
     [HttpGet("{id:long}")]
@@ -64,6 +154,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPut("{id:long}/content")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:edit")]
+    [OperLog("表单库", BusinessType.Update, Action = "保存表单内容", Target = "表单", TargetRouteKey = "id")]
     public async Task<R<object?>> SaveContent(long id, [FromBody] FlowFormContentBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new SaveFormContentCommand(new FlowFormContentBo
         {
@@ -71,9 +162,9 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
             FormContent = body.FormContent
         }), ct));
 
-    /// <summary>表单字段元数据（GET /workflow/form/{id}/fields；字段权限下拉来源）</summary>
+    /// <summary>表单字段元数据（GET /workflow/form/{id}/fields；字段权限下拉与单据动态列共用）</summary>
     [HttpGet("{id:long}/fields")]
-    [RequirePermission("workflow:form:query")]
+    [RequirePermission("workflow:form:query", "workflow:form:data:list")]
     public async Task<R<IReadOnlyList<FlowFormFieldVo>>> Fields(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormFieldsQuery(id), ct));
 
@@ -81,6 +172,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("workflow:form:add")]
+    [OperLog("表单库", BusinessType.Insert, Action = "新增表单", Target = "表单")]
     public async Task<R<long>> Add([FromBody] FlowFormBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new AddFlowFormCommand(body), ct));
 
@@ -88,12 +180,14 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("workflow:form:edit")]
+    [OperLog("表单库", BusinessType.Update, Action = "修改表单", Target = "表单")]
     public async Task<R<bool>> Edit([FromBody] FlowFormBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateFlowFormCommand(body), ct));
 
     /// <summary>批量删除表单草稿（DELETE /workflow/form/{ids}）</summary>
     [HttpDelete("{ids}")]
     [RequirePermission("workflow:form:remove")]
+    [OperLog("表单库", BusinessType.Delete, Action = "删除表单", Target = "表单", TargetRouteKey = "ids")]
     public async Task<R<int>> Remove([FromRoute] long[] ids, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteFlowFormCommand(ids), ct));
 
@@ -101,6 +195,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPut("publish/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:publish")]
+    [OperLog("表单库", BusinessType.Update, Action = "发布表单", Target = "表单", TargetRouteKey = "id")]
     public async Task<R<bool>> Publish(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new PublishFlowFormCommand(id), ct));
 
@@ -108,6 +203,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPut("invalid/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:publish")]
+    [OperLog("表单库", BusinessType.Update, Action = "作废表单", Target = "表单", TargetRouteKey = "id")]
     public async Task<R<bool>> Invalid(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new InvalidateFlowFormCommand(id), ct));
 
@@ -115,6 +211,7 @@ public sealed class FlowFormController(IMediator mediator) : ControllerBase
     [HttpPost("copy/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:form:copy")]
+    [OperLog("表单库", BusinessType.Insert, Action = "复制表单", Target = "表单", TargetRouteKey = "id")]
     public async Task<R<long>> Copy(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new CopyFlowFormCommand(id), ct));
 }

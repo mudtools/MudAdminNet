@@ -359,8 +359,16 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.ErrorMsg).Name("error_msg").IsNullable(true).StringLength(2000).Position(21);
             a.Property(p => p.OperTime).Name("oper_time").IsNullable(true).Position(22);
             a.Property(p => p.CostTime).Name("cost_time").IsNullable(false).Position(23);
+            a.Property(p => p.Action).Name("oper_action").IsNullable(true).StringLength(50).Position(24);
+            a.Property(p => p.TargetType).Name("target_type").IsNullable(true).StringLength(50).Position(25);
+            a.Property(p => p.TargetId).Name("target_id").IsNullable(true).StringLength(128).Position(26);
+            a.Property(p => p.TraceId).Name("trace_id").IsNullable(true).StringLength(32).Position(27);
 
             a.Index("idx_sys_oper_log_oper_time", "oper_time");
+            a.Index("idx_sys_oper_log_type_time", "business_type,oper_time");
+            a.Index("idx_sys_oper_log_status_time", "status,oper_time");
+            a.Index("idx_sys_oper_log_name_time", "oper_name,oper_time");
+            a.Index("idx_sys_oper_log_trace", "trace_id");
         });
 
         // ── 登录日志（无审计基类）───────────────────────────

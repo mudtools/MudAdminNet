@@ -2,7 +2,7 @@
 import type { Recordable } from '@/types';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { nextTick, ref, useTemplateRef } from 'vue';
+import { h, nextTick, ref, useTemplateRef } from 'vue';
 
 import { categoryList, categoryRemove } from '@/api/workflow/category';
 import { Page, useVbenModal } from '@/components';
@@ -12,6 +12,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -130,7 +131,7 @@ function handleSearchReset() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <CategorySearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
@@ -139,8 +140,9 @@ function handleSearchReset() {
           <template #toolbar>
             <Space>
               <a-button
-                type="primary"
                 v-access:code="['workflow:category:add']"
+                :icon="h(PlusOutlined)"
+                type="primary"
                 @click="handleAdd"
               >
                 {{ $t('pages.common.add') }}
@@ -149,7 +151,7 @@ function handleSearchReset() {
           </template>
         </CategorySearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
-          <VxeGrid ref="tableRef" class="p-2 pt-0" v-bind="gridOptions">
+          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
             <template #toolbar-left>
               <div class="text-[16px] font-medium">流程分类列表</div>
             </template>

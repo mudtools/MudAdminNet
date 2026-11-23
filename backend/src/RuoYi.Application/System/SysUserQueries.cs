@@ -47,7 +47,8 @@ public sealed record GetSysUserAllocatedPageQuery(
     string? UserName,
     string? Status,
     string? PhoneNumber,
-    long? RoleId) : IQuery<PageResult<SysUserVo>>;
+    long? RoleId,
+    string? Keyword) : IQuery<PageResult<SysUserVo>>;
 
 /// <summary>角色未分配用户列表（对应源 GET /system/role/authUser/unallocatedList）</summary>
 public sealed record GetSysUserUnallocatedPageQuery(
@@ -55,7 +56,8 @@ public sealed record GetSysUserUnallocatedPageQuery(
     string? UserName,
     string? Status,
     string? PhoneNumber,
-    long? RoleId) : IQuery<PageResult<SysUserVo>>;
+    long? RoleId,
+    string? Keyword) : IQuery<PageResult<SysUserVo>>;
 
 /// <summary>个人中心信息（对应源 GET /system/user/profile：user + roleGroup + postGroup）</summary>
 public sealed record GetSysUserProfileQuery : IQuery<SysProfileVo>;

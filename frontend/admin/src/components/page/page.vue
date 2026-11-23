@@ -95,7 +95,10 @@ onMounted(() => {
       </div>
     </div>
 
-    <div :class="cn('h-full min-w-0 p-4', contentClass)" :style="contentStyle">
+    <div
+      :class="cn('h-full min-w-0 p-3', contentClass)"
+      :style="contentStyle"
+    >
       <slot></slot>
     </div>
     <div

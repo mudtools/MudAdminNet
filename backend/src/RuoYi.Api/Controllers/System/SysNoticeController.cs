@@ -10,6 +10,10 @@ using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -33,6 +37,7 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
     /// <summary>导出公告（POST /system/notice/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:notice:export")]
+    [OperLog("通知公告", BusinessType.Export, Action = "导出公告", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] SysNoticeBo notice, [FromQuery] string? keyword,
         CancellationToken ct)
     {
@@ -53,6 +58,7 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("system:notice:add")]
+    [OperLog("通知公告", BusinessType.Insert, Action = "新增公告", Target = "通知公告")]
     public async Task<R<object?>> Add([FromBody] SysNoticeBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysNoticeCommand(body), ct);
@@ -62,6 +68,7 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
     /// <summary>修改公告（PUT /system/notice）</summary>
     [HttpPut]
     [RequirePermission("system:notice:edit")]
+    [OperLog("通知公告", BusinessType.Update, Action = "修改公告", Target = "通知公告")]
     public async Task<R<object?>> Edit([FromBody] SysNoticeBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysNoticeCommand(body), ct);
@@ -71,6 +78,7 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
     /// <summary>删除公告（DELETE /system/notice/{noticeIds}，逗号分隔）</summary>
     [HttpDelete("{noticeIds}")]
     [RequirePermission("system:notice:remove")]
+    [OperLog("通知公告", BusinessType.Delete, Action = "删除公告", Target = "通知公告", TargetRouteKey = "noticeIds")]
     public async Task<R<object?>> Remove([FromRoute] string noticeIds, CancellationToken ct)
     {
         var ids = noticeIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

@@ -10,7 +10,8 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const fields: SearchField[] = [{ label: 'SpEL表达式', name: 'viewSpel' }];
+// 组件名/方法名/表达式/备注已由关键词覆盖
+const fields: SearchField[] = [];
 
 const formRef = useTemplateRef<SearchFormInstance>('formRef');
 

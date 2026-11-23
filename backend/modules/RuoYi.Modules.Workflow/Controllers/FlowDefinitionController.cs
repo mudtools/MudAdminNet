@@ -8,6 +8,8 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -53,6 +55,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:add")]
+    [OperLog("流程定义", BusinessType.Insert, Action = "新增流程定义", Target = "流程定义")]
     public async Task<R<long>> Add([FromBody] FlowDefinitionBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new AddFlowDefinitionCommand(body), ct));
 
@@ -60,6 +63,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:edit")]
+    [OperLog("流程定义", BusinessType.Update, Action = "修改流程定义", Target = "流程定义")]
     public async Task<R<bool>> Edit([FromBody] FlowDefinitionBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateFlowDefinitionCommand(body), ct));
 
@@ -67,6 +71,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [HttpPut("publish/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:publish")]
+    [OperLog("流程定义", BusinessType.Update, Action = "发布流程定义", Target = "流程定义", TargetRouteKey = "id")]
     public async Task<R<bool>> Publish(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new PublishFlowDefinitionCommand(id), ct));
 
@@ -74,12 +79,14 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [HttpPut("unPublish/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:publish")]
+    [OperLog("流程定义", BusinessType.Update, Action = "取消发布", Target = "流程定义", TargetRouteKey = "id")]
     public async Task<R<bool>> UnPublish(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new UnPublishFlowDefinitionCommand(id), ct));
 
     /// <summary>批量删除流程定义（DELETE /workflow/definition/{ids}，逗号分隔）</summary>
     [HttpDelete("{ids}")]
     [RequirePermission("workflow:definition:remove")]
+    [OperLog("流程定义", BusinessType.Delete, Action = "删除流程定义", Target = "流程定义", TargetRouteKey = "ids")]
     public async Task<R<bool>> Remove([FromRoute] string ids, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteFlowDefinitionCommand(ParseIds(ids)), ct));
 
@@ -87,12 +94,14 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [HttpPost("copy/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:copy")]
+    [OperLog("流程定义", BusinessType.Insert, Action = "复制流程定义", Target = "流程定义", TargetRouteKey = "id")]
     public async Task<R<bool>> Copy(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new CopyFlowDefinitionCommand(id), ct));
 
     /// <summary>导入流程定义文件（POST /workflow/definition/importDef；DefJson 文本文件 + 分类）</summary>
     [HttpPost("importDef")]
     [RequirePermission("workflow:definition:import")]
+    [OperLog("流程定义", BusinessType.Import, Action = "导入流程定义", Target = "流程定义")]
     public async Task<R<bool>> ImportDef([FromForm] IFormFile? file, [FromForm] string? category,
         CancellationToken ct)
     {
@@ -109,6 +118,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     /// <summary>导出流程定义文件（POST /workflow/definition/exportDef/{id}；内容为 DefJson 文本，源端不加文件名）</summary>
     [HttpPost("exportDef/{id:long}")]
     [RequirePermission("workflow:definition:export")]
+    [OperLog("流程定义", BusinessType.Export, Action = "导出流程定义", Target = "流程定义", TargetRouteKey = "id", IsSaveResponseData = false)]
     public async Task<FileContentResult> ExportDef(long id, CancellationToken ct)
     {
         var json = await mediator.Send(new GetFlowDefinitionJsonQuery(id), ct);
@@ -125,12 +135,14 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     [HttpPut("active/{id:long}")]
     [RepeatSubmit]
     [RequirePermission("workflow:definition:active")]
+    [OperLog("流程定义", BusinessType.Update, Action = "启停流程定义", Target = "流程定义", TargetRouteKey = "id")]
     public async Task<R<bool>> Active(long id, [FromQuery] bool active, CancellationToken ct)
         => R.Ok(await mediator.Send(new ActivateFlowDefinitionCommand(id, active), ct));
 
     /// <summary>设计态模拟运行（POST /workflow/definition/{id}/simulate；只读 dry-run）</summary>
     [HttpPost("{id:long}/simulate")]
     [RequirePermission("workflow:definition:query")]
+    [OperLog("流程定义", BusinessType.Other, Action = "流程模拟", Target = "流程定义", TargetRouteKey = "id", IsSaveResponseData = false)]
     public async Task<R<WorkflowSimulationVo>> Simulate(long id, [FromBody] WorkflowSimulationBo? body,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new SimulateFlowDefinitionQuery(id, body?.Variables), ct));

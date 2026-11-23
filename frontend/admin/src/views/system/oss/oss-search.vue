@@ -11,9 +11,7 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  { label: '文件名', name: 'fileName' },
-  { label: '原名', name: 'originalName' },
-  { label: '拓展名', name: 'fileSuffix' },
+  // 文件名/原名已由关键词覆盖；拓展名后端未提供筛选条件
   { label: '服务商', name: 'service' },
   {
     label: '创建时间',

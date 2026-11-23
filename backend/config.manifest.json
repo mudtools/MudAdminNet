@@ -65,7 +65,19 @@
             "Broadcast:ReconnectIntervalSeconds",
             "Broadcast:Transport",
             "Broadcast:UserName",
-            "Broadcast:VirtualHost"
+            "Broadcast:VirtualHost",
+            "OperLogRetentionDays"
+          ]
+        },
+        {
+          "section": "Logs",
+          "consumer": "OperLogOptions → OperLogMiddleware（操作日志采集策略）",
+          "keys": [
+            "OperLog:CaptureResponse",
+            "OperLog:MaxFailureResultChars",
+            "OperLog:MaxParamChars",
+            "OperLog:MaxResultChars",
+            "OperLog:SensitiveFields"
           ]
         }
       ]
@@ -161,14 +173,15 @@
         },
         {
           "section": "Workflow",
-          "consumer": "WorkflowCallbackOptions → 工作流跨栈回调发送器",
+          "consumer": "WorkflowCallbackOptions → 工作流跨栈回调发送器；FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）",
           "keys": [
             "Callback:AllowAnonymous",
             "Callback:Enabled",
             "Callback:IdempotencyHours",
             "Callback:Secret",
             "Callback:SidecarUrl",
-            "Callback:TimeoutSeconds"
+            "Callback:TimeoutSeconds",
+            "FormData:ExportMaxRows"
           ]
         },
         {

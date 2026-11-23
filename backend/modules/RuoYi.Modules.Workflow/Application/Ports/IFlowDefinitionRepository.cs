@@ -27,6 +27,10 @@ public interface IFlowDefinitionRepository
     /// <summary>该定义是否已产生流程实例（源 EXIST_START_TASK 断言）</summary>
     Task<bool> HasInstanceAsync(long definitionId, CancellationToken ct = default);
 
+    /// <summary>各定义已产生的实例数（版本升级向导影响面）</summary>
+    Task<IReadOnlyDictionary<long, int>> CountInstancesAsync(IReadOnlyCollection<long> definitionIds,
+        CancellationToken ct = default);
+
     /// <summary>给定定义中已产生流程实例的定义 id 集合（发布时判定"旧版本是否被使用"）</summary>
     Task<IReadOnlyCollection<long>> GetUsedDefinitionIdsAsync(IReadOnlyCollection<long> definitionIds,
         CancellationToken ct = default);
@@ -50,6 +54,13 @@ public interface IFlowDefinitionRepository
 
     /// <summary>批量新增跳转</summary>
     Task AddSkipsAsync(IReadOnlyList<FlowSkip> skips, CancellationToken ct = default);
+
+    /// <summary>
+    /// 版本升级改绑：把定义及其节点上 <c>form_custom=Y</c> 且 <c>form_path=旧表单id</c> 的绑定改为新表单 id。
+    /// 返回受影响行数（定义 + 节点）。
+    /// </summary>
+    Task<int> RebindFormIdAsync(IReadOnlyCollection<long> definitionIds, string oldFormPath, string newFormPath,
+        CancellationToken ct = default);
 
     /// <summary>逻辑删除定义下的全部节点（源 nodeService.remove(defId)）</summary>
     Task<int> DeleteNodesAsync(long definitionId, CancellationToken ct = default);

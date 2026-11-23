@@ -2,7 +2,7 @@
 import type { LoginLog } from '@/api/monitor/logininfo/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   loginInfoClean,
@@ -19,6 +19,12 @@ import {
 } from '@/components/vxe-table';
 import { useBlobExport } from '@/utils/file/export';
 import { confirmDeleteModal } from '@/utils/modal';
+import {
+  ClearOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  UnlockOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -189,7 +195,7 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <LogininfoSearchForm
           ref="searchFormRef"
           @reset="handleSearchReset"
@@ -199,12 +205,14 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['monitor:logininfor:remove']"
+                :icon="h(ClearOutlined)"
                 @click="handleClear"
               >
                 {{ $t('pages.common.clear') }}
               </a-button>
               <a-button
                 v-access:code="['monitor:logininfor:export']"
+                :icon="h(DownloadOutlined)"
                 :loading="exportLoading"
                 :disabled="exportLoading"
                 @click="handleExport"
@@ -212,23 +220,25 @@ function syncCheckedRows() {
                 {{ $t('pages.common.export') }}
               </a-button>
               <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['monitor:logininfor:remove']"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
                 :disabled="!canUnlock"
                 color="green"
                 variant="solid"
                 type="primary"
                 v-access:code="['monitor:logininfor:unlock']"
+                :icon="h(UnlockOutlined)"
                 @click="handleUnlock"
               >
                 {{ $t('pages.common.unlock') }}
+              </a-button>
+              <a-button
+                :disabled="checkedRows.length === 0"
+                danger
+                type="primary"
+                v-access:code="['monitor:logininfor:remove']"
+                :icon="h(DeleteOutlined)"
+                @click="handleMultiDelete"
+              >
+                {{ $t('pages.common.delete') }}
               </a-button>
             </Space>
           </template>
@@ -236,7 +246,7 @@ function syncCheckedRows() {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >

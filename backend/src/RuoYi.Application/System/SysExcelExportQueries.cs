@@ -33,8 +33,8 @@ public sealed record GetSysClientExportQuery(string? ClientId, string? ClientKey
 
 /// <summary>操作日志导出</summary>
 public sealed record GetSysOperLogExportQuery(string? Title, int? BusinessType, int[]? BusinessTypes,
-    string? OperName, string? OperIp, int? Status, DateTime? BeginTime, DateTime? EndTime, string? Keyword)
-    : IQuery<IReadOnlyList<SysOperLogExportVo>>;
+    string? OperName, string? OperIp, int? Status, DateTime? BeginTime, DateTime? EndTime, string? Keyword,
+    string? Action = null, string? TraceId = null) : IQuery<IReadOnlyList<SysOperLogExportVo>>;
 
 /// <summary>登录日志导出</summary>
 public sealed record GetSysLoginInfoExportQuery(string? UserName, string? ClientKey, string? DeviceType,

@@ -106,6 +106,99 @@ public sealed class WorkflowFormRuleValidatorTests
     }
 
     [Fact]
+    public void 字段权限_节点必填追加拒绝_隐藏抑制表单必填()
+    {
+        // reason 在表单内必填；节点 no-required 时不传应报必填
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(Wrapped,
+            new Dictionary<string, object?> { ["days"] = 2 }));
+
+        // 同一字段 hidden 优先：跳过表单自身必填
+        WorkflowFormRuleValidator.ValidateData(Wrapped,
+            new Dictionary<string, object?> { ["days"] = 2 }, ["reason"]);
+
+        // 节点追加必填：days 未传时拒绝
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(Wrapped,
+            new Dictionary<string, object?> { ["reason"] = "事假" }, null, ["days"]));
+        WorkflowFormRuleValidator.ValidateData(Wrapped,
+            new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }, null, ["days"]);
+    }
+
+    [Fact]
+    public void 字段权限_路径键支持嵌套对象剥离()
+    {
+        var permissions = new Dictionary<string, string>
+        {
+            ["sub.amount"] = WorkflowFormFieldPermissionConfig.Hidden
+        };
+        var submitted = new Dictionary<string, object?>
+        {
+            ["sub"] = new Dictionary<string, object?> { ["amount"] = 1, ["note"] = "ok" }
+        };
+
+        var result = WorkflowFormRuleValidator.ApplyFieldPermissions(submitted, permissions, null);
+
+        var sub = Assert.IsType<Dictionary<string, object?>>(result["sub"]);
+        Assert.False(sub.ContainsKey("amount"));
+        Assert.Equal("ok", sub["note"]);
+        Assert.True(WorkflowFormRuleValidator.TryGetValueByPath(submitted, "sub.note", out var note));
+        Assert.Equal("ok", note);
+    }
+
+    [Fact]
+    public void 字段权限_子表单按行剥离与只读覆盖()
+    {
+        var submitted = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["amount"] = 9, ["note"] = "a" },
+                new Dictionary<string, object?> { ["amount"] = 8, ["note"] = "b" }
+            }
+        };
+        var permissions = new Dictionary<string, string>
+        {
+            ["items.amount"] = WorkflowFormFieldPermissionConfig.Readonly,
+            ["items.note"] = WorkflowFormFieldPermissionConfig.Hidden
+        };
+        var previous = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["amount"] = 1 },
+                new Dictionary<string, object?> { ["amount"] = 2 }
+            }
+        };
+
+        var result = WorkflowFormRuleValidator.ApplyFieldPermissions(submitted, permissions, previous);
+
+        var rows = Assert.IsType<List<object?>>(result["items"]);
+        var first = Assert.IsType<Dictionary<string, object?>>(rows[0]);
+        var second = Assert.IsType<Dictionary<string, object?>>(rows[1]);
+        Assert.Equal(1, first["amount"]);
+        Assert.Equal(2, second["amount"]);
+        Assert.False(first.ContainsKey("note"));
+        Assert.False(second.ContainsKey("note"));
+    }
+
+    [Fact]
+    public void 节点必填_子表单路径按行检查()
+    {
+        const string form =
+            "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+            "{\"type\":\"group\",\"field\":\"items\",\"props\":{\"rule\":[" +
+            "{\"type\":\"input\",\"field\":\"note\"}]}}]}";
+
+        Dictionary<string, object?> Rows(params object?[] notes) => new()
+        {
+            ["items"] = notes.Select(note => (object?)new Dictionary<string, object?> { ["note"] = note }).ToList()
+        };
+
+        WorkflowFormRuleValidator.ValidateData(form, Rows("a", "b"), null, ["items.note"]);
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(form,
+            Rows("a", null), null, ["items.note"]));
+    }
+
+    [Fact]
     public void 设计器原生键_class与id_放行()
     {
         // 设计器「样式」面板直接产出 class/id（form-create 会渲染为 DOM class/id）

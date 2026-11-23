@@ -2,7 +2,7 @@
 import type { Dept } from '@/api/system/dept/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { nextTick, ref, useTemplateRef } from 'vue';
+import { h, nextTick, ref, useTemplateRef } from 'vue';
 
 import { deptList, deptRemove } from '@/api/system/dept';
 import { Page, useVbenDrawer } from '@/components';
@@ -12,6 +12,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { eachTree } from '@/utils';
+import { PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -155,7 +156,7 @@ function handleSearchReset() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <DeptSearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
@@ -164,6 +165,7 @@ function handleSearchReset() {
           <template #toolbar>
             <Space>
               <a-button
+                :icon="h(PlusOutlined)"
                 type="primary"
                 v-access:code="['system:dept:add']"
                 @click="handleAdd"
@@ -176,7 +178,7 @@ function handleSearchReset() {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >

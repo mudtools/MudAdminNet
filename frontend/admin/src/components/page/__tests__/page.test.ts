@@ -55,8 +55,8 @@ describe('page.vue', () => {
       },
     });
 
-    const contentDiv = wrapper.find('.p-4');
-    expect(contentDiv.classes()).toContain('custom-class');
+    const contentDiv = wrapper.find('.custom-class');
+    expect(contentDiv.classes()).toContain('p-3');
   });
 
   it('does not render title slot if title prop is provided', () => {

@@ -47,6 +47,25 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
     public async Task<bool> HasInstanceAsync(long definitionId, CancellationToken ct = default)
         => await Alive<FlowInstance>().Where(a => a.DefinitionId == definitionId).AnyAsync(ct);
 
+    public async Task<IReadOnlyDictionary<long, int>> CountInstancesAsync(IReadOnlyCollection<long> definitionIds,
+        CancellationToken ct = default)
+    {
+        var result = definitionIds.Distinct().ToDictionary(id => id, _ => 0);
+        if (result.Count == 0)
+        {
+            return result;
+        }
+
+        var used = await Alive<FlowInstance>()
+            .Where(a => result.Keys.Contains(a.DefinitionId))
+            .ToListAsync(a => a.DefinitionId, ct);
+        foreach (var group in used.GroupBy(id => id))
+        {
+            result[group.Key] = group.Count();
+        }
+        return result;
+    }
+
     public async Task<IReadOnlyCollection<long>> GetUsedDefinitionIdsAsync(IReadOnlyCollection<long> definitionIds,
         CancellationToken ct = default)
     {
@@ -146,6 +165,37 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             return;
         }
         await fsql.Insert(skips as List<FlowSkip> ?? skips.ToList()).ExecuteAffrowsAsync(ct);
+    }
+
+    public async Task<int> RebindFormIdAsync(IReadOnlyCollection<long> definitionIds, string oldFormPath,
+        string newFormPath, CancellationToken ct = default)
+    {
+        var idArray = definitionIds as long[] ?? definitionIds.ToArray();
+        if (idArray.Length == 0 || string.Equals(oldFormPath, newFormPath, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var affected = await fsql.Update<FlowDefinition>()
+            .Set(a => a.FormPath, newFormPath)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => idArray.Contains(a.Id)
+                        && a.FormCustom == WorkflowFormRules.FormCustomY
+                        && a.FormPath == oldFormPath
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
+
+        // 只改显式绑定库内表单的节点；FormCustom=N（业务路由）与继承节点保持原状
+        affected += await fsql.Update<FlowNode>()
+            .Set(a => a.FormPath, newFormPath)
+            .Set(a => a.UpdateTime, now)
+            .Where(a => idArray.Contains(a.DefinitionId)
+                        && a.FormCustom == WorkflowFormRules.FormCustomY
+                        && a.FormPath == oldFormPath
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
+        return affected;
     }
 
     public async Task<int> DeleteNodesAsync(long definitionId, CancellationToken ct = default)

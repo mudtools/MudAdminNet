@@ -216,13 +216,35 @@
     "FlowFormController.Add": [
       "workflow:form:add"
     ],
+    "FlowFormController.AddCategory": [
+      "workflow:form:category:add"
+    ],
+    "FlowFormController.CategoryTree": [
+      "workflow:form:list"
+    ],
     "FlowFormController.Copy": [
       "workflow:form:copy"
+    ],
+    "FlowFormController.DataDetail": [
+      "workflow:form:data:query"
+    ],
+    "FlowFormController.DataExport": [
+      "workflow:form:data:export"
+    ],
+    "FlowFormController.DataList": [
+      "workflow:form:data:list"
+    ],
+    "FlowFormController.DataStatistics": [
+      "workflow:form:data:list"
     ],
     "FlowFormController.Edit": [
       "workflow:form:edit"
     ],
+    "FlowFormController.EditCategory": [
+      "workflow:form:category:edit"
+    ],
     "FlowFormController.Fields": [
+      "workflow:form:data:list",
       "workflow:form:query"
     ],
     "FlowFormController.GetContent": [
@@ -241,10 +263,17 @@
       "workflow:form:publish"
     ],
     "FlowFormController.Published": [
+      "workflow:form:data:list",
       "workflow:form:list"
+    ],
+    "FlowFormController.References": [
+      "workflow:form:query"
     ],
     "FlowFormController.Remove": [
       "workflow:form:remove"
+    ],
+    "FlowFormController.RemoveCategory": [
+      "workflow:form:category:remove"
     ],
     "FlowFormController.SaveContent": [
       "workflow:form:edit"
@@ -254,6 +283,15 @@
     ],
     "FlowFormController.Startable": [
       "workflow:task:edit"
+    ],
+    "FlowFormController.UpgradeApply": [
+      "workflow:form:publish"
+    ],
+    "FlowFormController.UpgradePreview": [
+      "workflow:form:publish"
+    ],
+    "FlowFormController.Versions": [
+      "workflow:form:query"
     ],
     "FlowInstanceController.Active": [
       "workflow:instance:active"
@@ -269,6 +307,12 @@
     ],
     "FlowInstanceController.DeleteHisByInstanceIds": [
       "workflow:instance:remove"
+    ],
+    "FlowInstanceController.Export": [
+      "workflow:instance:export"
+    ],
+    "FlowInstanceController.FormOptions": [
+      "workflow:instance:list"
     ],
     "FlowInstanceController.GetInfo": [
       "workflow:instance:query"
@@ -932,6 +976,9 @@
     ],
     "WorkflowCallbackController.ProcessEvent": [
       "<anonymous>"
+    ],
+    "WorkflowFormUploadController.Upload": [
+      "<authenticated>"
     ]
   },
   "codes": [
@@ -1052,7 +1099,13 @@
     "workflow:eventWait:query",
     "workflow:eventWait:trigger",
     "workflow:form:add",
+    "workflow:form:category:add",
+    "workflow:form:category:edit",
+    "workflow:form:category:remove",
     "workflow:form:copy",
+    "workflow:form:data:export",
+    "workflow:form:data:list",
+    "workflow:form:data:query",
     "workflow:form:edit",
     "workflow:form:list",
     "workflow:form:publish",
@@ -1061,6 +1114,7 @@
     "workflow:instance:active",
     "workflow:instance:cancel",
     "workflow:instance:currentList",
+    "workflow:instance:export",
     "workflow:instance:invalid",
     "workflow:instance:list",
     "workflow:instance:query",

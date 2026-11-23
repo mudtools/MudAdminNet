@@ -3,7 +3,7 @@ import type { PageQuery } from '@/api/common';
 import type { OssFile } from '@/api/system/oss/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { h, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { configInfoByKey } from '@/api/system/config';
@@ -19,6 +19,11 @@ import { useAppConfig } from '@/hooks';
 import { $t } from '@/locales';
 import { useAccessStore } from '@/stores';
 import { downloadByUrl } from '@/utils/file/download';
+import {
+  DeleteOutlined,
+  SettingOutlined,
+  UploadOutlined,
+} from '@antdv-next/icons';
 import { Image, Popconfirm, Space, Spin, Switch, Tooltip } from 'antdv-next';
 import { stringify } from 'qs';
 import { VxeGrid } from 'vxe-table';
@@ -254,7 +259,7 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <OssSearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
@@ -264,11 +269,27 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['system:ossConfig:list']"
+                :icon="h(SettingOutlined)"
                 @click="handleToSettings"
               >
                 配置管理
               </a-button>
               <a-button
+                v-access:code="['system:oss:upload']"
+                :icon="h(UploadOutlined)"
+                @click="fileUploadApi.open"
+              >
+                文件上传
+              </a-button>
+              <a-button
+                v-access:code="['system:oss:upload']"
+                :icon="h(UploadOutlined)"
+                @click="imageUploadApi.open"
+              >
+                图片上传
+              </a-button>
+              <a-button
+                :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"
                 danger
                 type="primary"
@@ -277,25 +298,13 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.delete') }}
               </a-button>
-              <a-button
-                v-access:code="['system:oss:upload']"
-                @click="fileUploadApi.open"
-              >
-                文件上传
-              </a-button>
-              <a-button
-                v-access:code="['system:oss:upload']"
-                @click="imageUploadApi.open"
-              >
-                图片上传
-              </a-button>
             </Space>
           </template>
         </OssSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >

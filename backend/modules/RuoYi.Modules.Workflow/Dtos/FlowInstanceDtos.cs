@@ -1,4 +1,5 @@
 using RuoYi.SharedKernel.Attributes;
+using RuoYi.SharedKernel.Excel;
 
 namespace RuoYi.Modules.Workflow.Dtos;
 
@@ -57,6 +58,9 @@ public class FlowInstanceVo
     /// <summary>审批表单路径</summary>
     public string? FormPath { get; set; }
 
+    /// <summary>在线表单名称（仅定义级绑定且 FormPath 为 flow_form.id 时回填）</summary>
+    public string? FormName { get; set; }
+
     /// <summary>扩展字段</summary>
     public string? Ext { get; set; }
 
@@ -108,8 +112,52 @@ public class FlowInstanceBo
     /// <summary>申请人id集合</summary>
     public long[]? CreateByIds { get; set; }
 
+    /// <summary>在线表单 id（定义级 FormPath 精确匹配；与列表「表单」列同口径）</summary>
+    public string? FormPath { get; set; }
+
     /// <summary>关键词（实例标题/业务号/流程名称/流程编码模糊匹配）</summary>
     public string? Keyword { get; set; }
+}
+
+/// <summary>实例列表「表单」筛选选项（已绑定到流程定义的在线表单去重）</summary>
+public class FlowFormOptionVo
+{
+    /// <summary>表单 id（flow_form.id 的字符串形式，与查询条件 FormPath 同值域）</summary>
+    public string? FormPath { get; set; }
+
+    /// <summary>表单名称</summary>
+    public string? FormName { get; set; }
+}
+
+/// <summary>流程实例导出视图（Excel 列；表单名按定义级绑定回填，申请人回填昵称）</summary>
+public class FlowInstanceExportVo
+{
+    [ExcelColumn("流程名称", Order = 1)]
+    public string? FlowName { get; set; }
+
+    [ExcelColumn("任务名称", Order = 2)]
+    public string? NodeName { get; set; }
+
+    [ExcelColumn("流程编码", Order = 3)]
+    public string? FlowCode { get; set; }
+
+    [ExcelColumn("表单", Order = 4)]
+    public string? FormName { get; set; }
+
+    [ExcelColumn("申请人", Order = 5)]
+    public string? CreateByName { get; set; }
+
+    [ExcelColumn("版本号", Order = 6)]
+    public string? Version { get; set; }
+
+    [ExcelColumn("流程状态", Order = 7, DictType = "wf_business_status")]
+    public string? FlowStatus { get; set; }
+
+    [ExcelColumn("业务标题", Order = 8)]
+    public string? BusinessTitle { get; set; }
+
+    [ExcelColumn("创建时间", Order = 9, DateFormat = "yyyy-MM-dd HH:mm:ss")]
+    public DateTime? CreateTime { get; set; }
 }
 
 /// <summary>流程办理轨迹（对应源 flowHisTaskList 的 Map：list + instanceId）</summary>

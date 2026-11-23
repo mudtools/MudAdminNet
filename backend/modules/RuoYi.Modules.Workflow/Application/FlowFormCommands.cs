@@ -4,6 +4,7 @@ using FluentValidation;
 
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
@@ -75,7 +76,7 @@ public sealed class AddFlowFormCommandHandler(IFlowFormRepository forms)
         var body = command.Body;
         var version = string.IsNullOrWhiteSpace(body.Version) ? "v1" : body.Version.Trim();
         var form = FlowForm.Create(body.FormCode ?? string.Empty, body.FormName ?? string.Empty,
-            body.FormType ?? FlowForm.TypeInternal, body.FormPath, body.Ext, version);
+            body.FormType ?? FlowForm.TypeInternal, body.FormPath, body.Ext, version, body.CategoryId);
         if (await forms.FormCodeExistsAsync(form.FormCode!, version, null, cancellationToken))
         {
             throw new DomainException($"表单编码 {form.FormCode} 的版本 {version} 已存在");
@@ -100,7 +101,7 @@ public sealed class UpdateFlowFormCommandHandler(IFlowFormRepository forms)
         var id = command.Body.Id ?? throw new DomainException("表单id不能为空");
         var form = await forms.GetAsync(id, cancellationToken) ?? throw new ServiceException("表单不存在");
         form.UpdateBasicInfo(command.Body.FormName, command.Body.FormType ?? form.FormType,
-            command.Body.FormPath, command.Body.Ext);
+            command.Body.FormPath, command.Body.Ext, command.Body.CategoryId);
         var updated = await forms.UpdateAsync(form, cancellationToken);
         if (updated)
         {
@@ -238,7 +239,9 @@ public sealed class ExecuteFlowFormCommandHandler(
     WarmFlowEngine engine,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
-    IFlowFormRepository forms)
+    IFlowFormRepository forms,
+    IFlowFormDataRepository formDataRepository,
+    WorkflowFormAttachmentGuard attachmentGuard)
     : ICommandHandler<ExecuteFlowFormCommand, object?>
 {
     public async ValueTask<object?> Handle(ExecuteFlowFormCommand command, CancellationToken cancellationToken)
@@ -254,21 +257,30 @@ public sealed class ExecuteFlowFormCommandHandler(
 
         var body = command.Body ?? new FlowExecuteHandleBo();
         var formData = body.FormData;
-        var formId = WorkflowFormRules.ResolveFormId(node?.FormCustom, task.FormPath,
-            definition.FormCustom, definition.FormPath);
-        if (formId is { } id)
+        FlowForm? onlineForm = null;
+        var binding = WorkflowFormBinding.Resolve(task.FormCustom, task.FormPath,
+            node?.FormCustom, node?.FormPath, definition.FormCustom, definition.FormPath);
+        if (binding.IsOnline && binding.FormId is { } id)
         {
             var form = await forms.GetAsync(id, cancellationToken) ?? throw new ServiceException("表单不存在");
             if (form.FormType == FlowForm.TypeInternal)
             {
-                WorkflowFormRuleValidator.ValidateData(form.FormContent, formData);
+                onlineForm = form;
+                var previous = WorkflowFormRuleValidator.ToDataDictionary(
+                    WorkflowVariables.ReadFormData(instance.Variable));
                 var permissions = WorkflowFormFieldPermissionConfig.Parse(node);
                 if (permissions.Count > 0)
                 {
-                    var previous = WorkflowFormRuleValidator.ToDataDictionary(
-                        WorkflowVariables.ReadFormData(instance.Variable));
                     formData = WorkflowFormRuleValidator.ApplyFieldPermissions(formData, permissions, previous);
                 }
+                // 声明式联动先于数据校验：隐藏字段剥离、required 追加、disabled 回填历史值
+                var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(form.FormContent, formData, previous);
+                WorkflowFormRuleValidator.ValidateData(form.FormContent, formData,
+                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden)
+                        .Concat(controls.Hidden).ToArray(),
+                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Required)
+                        .Concat(controls.Required).ToArray());
+                await attachmentGuard.ValidateAsync(form.FormContent, formData, previous, cancellationToken);
             }
         }
 
@@ -290,7 +302,23 @@ public sealed class ExecuteFlowFormCommandHandler(
             Notice = body.Notice
         }, cancellationToken);
 
-        return await runtime.GetInstanceAsync(task.InstanceId, cancellationToken);
+        var updated = await runtime.GetInstanceAsync(task.InstanceId, cancellationToken);
+        // 单据投影与实例变量同事务落库（PASS/REJECT 都写；终止/撤销不经本链路，无需同步）
+        if (onlineForm is not null && updated is not null)
+        {
+            await formDataRepository.UpsertAsync(new FlowFormData
+            {
+                FormId = onlineForm.Id,
+                FormCode = onlineForm.FormCode ?? string.Empty,
+                FormVersion = onlineForm.Version ?? string.Empty,
+                DefinitionId = definition.Id,
+                InstanceId = task.InstanceId,
+                BusinessId = updated.BusinessId,
+                BusinessTitle = null,
+                Data = WorkflowVariables.SerializeFormData(updated.Variable)
+            }, cancellationToken);
+        }
+        return updated;
     }
 }
 
@@ -302,7 +330,10 @@ public sealed class StartOnlineFormFlowCommandHandler(
     WarmFlowEngine engine,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
-    IFlowFormRepository forms)
+    IFlowFormRepository forms,
+    IFlowFormDataRepository formDataRepository,
+    IIdGenerator idGenerator,
+    WorkflowFormAttachmentGuard attachmentGuard)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
 {
     public async ValueTask<FlowStartVo> Handle(StartOnlineFormFlowCommand command,
@@ -325,12 +356,14 @@ public sealed class StartOnlineFormFlowCommandHandler(
         var skips = await definitions.GetSkipsAsync(definition.Id, cancellationToken);
         var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
 
-        var formId = ResolveStartFormId(applyNode, definition);
-        if (formId is null)
+        var binding = WorkflowFormBinding.ResolveForStart(applyNode, definition);
+        if (!binding.IsOnline || binding.FormId is not { } formId)
         {
-            throw new DomainException("该流程未绑定在线表单，请使用业务页面发起");
+            throw new DomainException(binding.IsBusiness
+                ? "该流程绑定的是业务表单，请使用业务页面发起"
+                : "该流程未绑定在线表单，请使用业务页面发起");
         }
-        var form = await forms.GetAsync(formId.Value, cancellationToken) ?? throw new ServiceException("表单不存在");
+        var form = await forms.GetAsync(formId, cancellationToken) ?? throw new ServiceException("表单不存在");
         if (form.IsPublish != FlowForm.Published)
         {
             throw new DomainException("表单未发布，不能发起");
@@ -339,12 +372,24 @@ public sealed class StartOnlineFormFlowCommandHandler(
         {
             throw new DomainException("外挂表单不支持在线发起");
         }
-        WorkflowFormRuleValidator.ValidateData(form.FormContent, body.FormData);
+        // 申请节点同样执行字段权限：hidden 剥离、required 追加必填（只读字段无历史值，按提交值放行）
+        var applyPermissions = WorkflowFormFieldPermissionConfig.Parse(applyNode);
+        var formData = applyPermissions.Count > 0
+            ? WorkflowFormRuleValidator.ApplyFieldPermissions(body.FormData, applyPermissions, null)
+            : body.FormData;
+        var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(form.FormContent, formData, null);
+        WorkflowFormRuleValidator.ValidateData(form.FormContent, formData,
+            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden)
+                .Concat(controls.Hidden).ToArray(),
+            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Required)
+                .Concat(controls.Required).ToArray());
+        await attachmentGuard.ValidateAsync(form.FormContent, formData, null, cancellationToken);
 
-        var businessId = $"ONLINE-{Guid.NewGuid():N}";
+        // 可读业务单号：{form_code}-{雪花}，同时作为实例 business_id 与单据投影主键关联字段
+        var businessId = $"{form.FormCode}-{idGenerator.NextId().ToString(CultureInfo.InvariantCulture)}";
         var variables = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
-            [WorkflowVariables.FormData] = body.FormData ?? new Dictionary<string, object?>()
+            [WorkflowVariables.FormData] = formData ?? new Dictionary<string, object?>()
         };
         var instanceId = await engine.StartAsync(new FlowStartBo
         {
@@ -367,39 +412,38 @@ public sealed class StartOnlineFormFlowCommandHandler(
             }, cancellationToken);
         }
 
+        // 单据投影与实例同事务落库：data 直接取实例变量 formData，保证与变量一致
+        var instance = await runtime.GetInstanceAsync(instanceId, cancellationToken);
+        if (instance is not null)
+        {
+            await formDataRepository.UpsertAsync(new FlowFormData
+            {
+                FormId = form.Id,
+                FormCode = form.FormCode ?? string.Empty,
+                FormVersion = form.Version ?? string.Empty,
+                DefinitionId = definition.Id,
+                InstanceId = instanceId,
+                BusinessId = businessId,
+                BusinessTitle = body.BusinessTitle,
+                Data = WorkflowVariables.SerializeFormData(instance.Variable)
+            }, cancellationToken);
+        }
+
         return new FlowStartVo
         {
             ProcessInstanceId = instanceId,
             TaskId = applyTask?.Id
         };
     }
-
-    /// <summary>
-    /// 发起时解析在线表单 id：申请节点显式绑定优先，其次定义级绑定。
-    /// 设计器会把定义级表单标记写到申请节点，因此这里不能只用
-    /// <see cref="WorkflowFormRules.ResolveFormId"/>（它要求节点 formCustom 为空才回退）。
-    /// </summary>
-    private static long? ResolveStartFormId(FlowNode node, FlowDefinition definition)
-    {
-        if (string.Equals(node.FormCustom, WorkflowFormRules.FormCustomY, StringComparison.OrdinalIgnoreCase)
-            && long.TryParse(node.FormPath, out var nodeFormId) && nodeFormId > 0)
-        {
-            return nodeFormId;
-        }
-        if (string.Equals(definition.FormCustom, WorkflowFormRules.FormCustomY, StringComparison.OrdinalIgnoreCase)
-            && long.TryParse(definition.FormPath, out var definitionFormId) && definitionFormId > 0)
-        {
-            return definitionFormId;
-        }
-        return null;
-    }
 }
 
-/// <summary>在线表单发起校验：定义必填</summary>
+/// <summary>在线表单发起校验：定义必填、标题必填（实例列表按标题展示）</summary>
 public sealed class StartOnlineFormFlowCommandValidator : AbstractValidator<StartOnlineFormFlowCommand>
 {
     public StartOnlineFormFlowCommandValidator()
     {
         RuleFor(x => x.Body.DefinitionId).NotNull().GreaterThan(0).WithMessage("流程定义id不能为空");
+        RuleFor(x => x.Body.BusinessTitle).NotEmpty().WithMessage("流程标题不能为空");
+        RuleFor(x => x.Body.BusinessTitle).MaximumLength(1000).WithMessage("流程标题不能超过1000个字符");
     }
 }

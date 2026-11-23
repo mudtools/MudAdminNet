@@ -42,14 +42,14 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
 
     /// <summary>新增模型（POST /ai/model；modelKey 唯一，新增即默认时同事务清零其它默认）</summary>
     [HttpPost]
-    [OperLog("AI 模型配置", BusinessType.Insert, ExcludeParamNames = "apiKey")]
+    [OperLog("AI 模型配置", BusinessType.Insert, Action = "新增模型", Target = "AI 模型", ExcludeParamNames = "apiKey")]
     [RequirePermission("ai:model:add")]
     public async Task<R<object?>> Add([FromBody] SysAiModelBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new AddSysAiModelCommand(body), ct));
 
     /// <summary>修改模型（PUT /ai/model；apiKey 留空 = 保持原值）</summary>
     [HttpPut]
-    [OperLog("AI 模型配置", BusinessType.Update, ExcludeParamNames = "apiKey")]
+    [OperLog("AI 模型配置", BusinessType.Update, Action = "修改模型", Target = "AI 模型", ExcludeParamNames = "apiKey")]
     [RequirePermission("ai:model:edit")]
     public async Task<R<object?>> Edit([FromBody] SysAiModelBo body, CancellationToken ct)
     {
@@ -59,7 +59,7 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
 
     /// <summary>启用/停用（PUT /ai/model/changeStatus；停用默认模型被拒绝）</summary>
     [HttpPut("changeStatus")]
-    [OperLog("AI 模型配置", BusinessType.Update, ExcludeParamNames = "apiKey")]
+    [OperLog("AI 模型配置", BusinessType.Update, Action = "模型状态变更", Target = "AI 模型", ExcludeParamNames = "apiKey")]
     [RequirePermission("ai:model:edit")]
     public async Task<R<object?>> ChangeStatus([FromBody] SysAiModelBo body, CancellationToken ct)
     {
@@ -69,7 +69,7 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
 
     /// <summary>设为默认（PUT /ai/model/setDefault；要求已启用）</summary>
     [HttpPut("setDefault")]
-    [OperLog("AI 模型配置", BusinessType.Update, ExcludeParamNames = "apiKey")]
+    [OperLog("AI 模型配置", BusinessType.Update, Action = "设为默认模型", Target = "AI 模型", ExcludeParamNames = "apiKey")]
     [RequirePermission("ai:model:edit")]
     public async Task<R<object?>> SetDefault([FromBody] SysAiModelBo body, CancellationToken ct)
     {
@@ -83,14 +83,14 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
 
     /// <summary>连通性测试（POST /ai/model/{id}/test；一次 MaxOutputTokens=1 的最小调用）</summary>
     [HttpPost("{id:long}/test")]
-    [OperLog("AI 模型配置", BusinessType.Other)]
+    [OperLog("AI 模型配置", BusinessType.Other, Action = "连通性测试", Target = "AI 模型", IsSaveResponseData = false)]
     [RequirePermission("ai:model:edit")]
     public async Task<R<AiModelTestResult>> Test(long id, CancellationToken ct)
         => R.Ok(await probe.TestAsync(id, ct));
 
     /// <summary>批量删除（DELETE /ai/model/{ids}，逗号分隔；默认模型不可删）</summary>
     [HttpDelete("{ids}")]
-    [OperLog("AI 模型配置", BusinessType.Delete)]
+    [OperLog("AI 模型配置", BusinessType.Delete, Action = "删除模型", Target = "AI 模型", TargetRouteKey = "ids")]
     [RequirePermission("ai:model:remove")]
     public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
     {

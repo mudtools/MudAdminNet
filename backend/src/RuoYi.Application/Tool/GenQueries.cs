@@ -10,8 +10,8 @@ namespace RuoYi.Application.Tool;
 /// 查询当前数据库可导入的表（对应源 GET /tool/gen/db/list）：
 /// tableName / tableComment 模糊过滤，忽略系统前缀（sai_/sj_/flow_/gen_）与已导入表，按表名升序。
 /// </summary>
-public sealed record GetGenDbTableListQuery(string? TableName, string? TableComment, PageQuery Page)
-    : IQuery<PageResult<GenTableDbVo>>;
+public sealed record GetGenDbTableListQuery(string? TableName, string? TableComment, PageQuery Page,
+    string? Keyword = null) : IQuery<PageResult<GenTableDbVo>>;
 
 /// <summary>
 /// 已导入表分页（对应源 GET /tool/gen/list）：

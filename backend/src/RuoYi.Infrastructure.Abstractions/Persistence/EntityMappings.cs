@@ -110,9 +110,14 @@ public static partial class EntityMappings
             configure(fluent);
         });
 
-        Configured.Add(typeof(T));
-        Tables[typeof(T)] = table;
-        Ignored[typeof(T)] = ignored;
+        // 登记表与 ConfigureEntityMappings 的清空+自检共用 Gate：并行测试/多宿主同进程
+        // 各建 FreeSql 实例时，避免静态登记表被并发改写而损坏
+        lock (Gate)
+        {
+            Configured.Add(typeof(T));
+            Tables[typeof(T)] = table;
+            Ignored[typeof(T)] = ignored;
+        }
     }
 
     /// <summary>

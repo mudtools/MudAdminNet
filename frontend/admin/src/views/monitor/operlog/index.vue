@@ -3,7 +3,7 @@ import type { PageQuery } from '@/api/common';
 import type { OperationLog } from '@/api/monitor/operlog/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   operLogClean,
@@ -21,6 +21,11 @@ import {
 import { $t } from '@/locales';
 import { useBlobExport } from '@/utils/file/export';
 import { confirmDeleteModal } from '@/utils/modal';
+import {
+  ClearOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+} from '@antdv-next/icons';
 import { Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -184,7 +189,7 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <OperlogSearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
@@ -194,12 +199,14 @@ function syncCheckedRows() {
             <Space>
               <a-button
                 v-access:code="['monitor:operlog:remove']"
+                :icon="h(ClearOutlined)"
                 @click="handleClear"
               >
                 {{ $t('pages.common.clear') }}
               </a-button>
               <a-button
                 v-access:code="['monitor:operlog:export']"
+                :icon="h(DownloadOutlined)"
                 :loading="exportLoading"
                 :disabled="exportLoading"
                 @click="handleExport"
@@ -211,6 +218,7 @@ function syncCheckedRows() {
                 danger
                 type="primary"
                 v-access:code="['monitor:operlog:remove']"
+                :icon="h(DeleteOutlined)"
                 @click="handleDelete"
               >
                 {{ $t('pages.common.delete') }}
@@ -221,7 +229,7 @@ function syncCheckedRows() {
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >

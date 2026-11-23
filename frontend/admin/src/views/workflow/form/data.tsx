@@ -31,6 +31,13 @@ export const columns: VxeGridProps['columns'] = [
   },
   { field: 'version', title: '版本', width: 90 },
   {
+    field: 'referenceCount',
+    title: '引用数',
+    width: 90,
+    align: 'center',
+    formatter: ({ cellValue }) => cellValue ?? 0,
+  },
+  {
     field: 'isPublish',
     title: '状态',
     width: 100,

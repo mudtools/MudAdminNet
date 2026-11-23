@@ -11,6 +11,10 @@ using RuoYi.SharedKernel.Utils;
 
 using RuoYi.Api.Helpers;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.Resource;
 
 /// <summary>
@@ -48,6 +52,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
     /// </summary>
     [HttpPost("upload")]
     [RequirePermission("system:oss:upload")]
+    [OperLog("OSS对象存储", BusinessType.Insert, Action = "上传文件", Target = "文件")]
     public async Task<R<SysOssUploadVo>> Upload([FromForm] IFormFile file, CancellationToken ct)
     {
         if (file is null || file.Length == 0)
@@ -81,6 +86,7 @@ public sealed class SysOssController(IMediator mediator) : ControllerBase
     /// <summary>删除文件（DELETE /resource/oss/{ossIds}，逗号分隔）</summary>
     [HttpDelete("{ossIds}")]
     [RequirePermission("system:oss:remove")]
+    [OperLog("OSS对象存储", BusinessType.Delete, Action = "删除文件", Target = "文件", TargetRouteKey = "ossIds")]
     public async Task<R<object?>> Remove([FromRoute] string ossIds, CancellationToken ct)
     {
         await mediator.Send(new DeleteSysOssCommand(ParseIds(ossIds)), ct);

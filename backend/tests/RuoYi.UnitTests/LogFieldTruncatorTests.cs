@@ -2,6 +2,8 @@ using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.Api.Contracts.Integration;
 using FreeSql;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using NSubstitute;
 
 using RuoYi.Api.Contracts.Events;
@@ -84,7 +86,8 @@ public sealed class LogConsumerTruncationTests : IDisposable
             "/" + new string('u', 300), new string('i', 140), null,
             longText, longText, 1, longText, DateTime.UtcNow, 5);
 
-        await new OperLogNotificationHandler(_fsql, _ipLocation).Handle(evt, CancellationToken.None);
+        await new OperLogNotificationHandler(_fsql, _ipLocation,
+            NullLogger<OperLogNotificationHandler>.Instance).Handle(evt, CancellationToken.None);
 
         var row = await _fsql.Select<SysOperLog>().FirstAsync();
         Assert.Equal(50, row.Title!.Length);

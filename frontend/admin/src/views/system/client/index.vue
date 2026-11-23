@@ -3,7 +3,7 @@ import type { Client } from '@/api/system/client/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   clientChangeStatus,
@@ -21,6 +21,11 @@ import {
 } from '@/components/vxe-table';
 import { DEFAULT_CLIENT_ID, EnableStatus } from '@/constants';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -180,7 +185,7 @@ function syncCheckedRows() {
       size="large"
       :delay="300"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <ClientSearchForm
           ref="searchFormRef"
           @submit="handleSearchSubmit"
@@ -189,7 +194,16 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
+                :icon="h(PlusOutlined)"
+                type="primary"
+                v-access:code="['system:client:add']"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
                 v-access:code="['system:client:export']"
+                :icon="h(DownloadOutlined)"
                 :loading="exportLoading"
                 :disabled="exportLoading"
                 @click="handleExport"
@@ -197,6 +211,7 @@ function syncCheckedRows() {
                 {{ $t('pages.common.export') }}
               </a-button>
               <a-button
+                :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"
                 danger
                 type="primary"
@@ -205,20 +220,13 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.delete') }}
               </a-button>
-              <a-button
-                type="primary"
-                v-access:code="['system:client:add']"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
-              </a-button>
             </Space>
           </template>
         </ClientSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="gridEvents"
           >

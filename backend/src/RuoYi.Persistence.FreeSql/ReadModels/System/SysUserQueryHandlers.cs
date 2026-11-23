@@ -252,7 +252,7 @@ public sealed class GetSysUserAllocatedPageQueryHandler(
             ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, ct)
             : [];
         return await UserQueries.PageAssignedAsync(fsql, currentUser, dataScope, query.Page, query.UserName,
-            query.Status, query.PhoneNumber, userIds, query.RoleId.HasValue, ct);
+            query.Status, query.PhoneNumber, userIds, query.RoleId.HasValue, ct, keyword: query.Keyword);
     }
 }
 
@@ -270,7 +270,8 @@ public sealed class GetSysUserUnallocatedPageQueryHandler(
             ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, ct)
             : [];
         return await UserQueries.PageAssignedAsync(fsql, currentUser, dataScope, query.Page, query.UserName,
-            query.Status, query.PhoneNumber, assigned, query.RoleId.HasValue, ct, exclude: true);
+            query.Status, query.PhoneNumber, assigned, query.RoleId.HasValue, ct, exclude: true,
+            keyword: query.Keyword);
     }
 }
 
@@ -497,12 +498,18 @@ internal static class UserQueries
     /// <summary>角色用户分页（已分配/未分配共用；exclude=true 时排除给定用户）</summary>
     public static async Task<PageResult<SysUserVo>> PageAssignedAsync(IFreeSql fsql, ICurrentUser currentUser,
         IDataScopeService dataScope, PageQuery page, string? userName, string? status, string? phoneNumber,
-        IReadOnlyList<long> userIds, bool restrictByRole, CancellationToken ct, bool exclude = false)
+        IReadOnlyList<long> userIds, bool restrictByRole, CancellationToken ct, bool exclude = false,
+        string? keyword = null)
     {
         var select = fsql.Select<SysUser>()
             .WhereIf(!string.IsNullOrEmpty(userName), a => a.UserName.Contains(userName!))
             .WhereIf(!string.IsNullOrEmpty(status), a => a.Status == status)
-            .WhereIf(!string.IsNullOrEmpty(phoneNumber), a => a.PhoneNumber!.Contains(phoneNumber!));
+            .WhereIf(!string.IsNullOrEmpty(phoneNumber), a => a.PhoneNumber!.Contains(phoneNumber!))
+            .WhereIf(!string.IsNullOrWhiteSpace(keyword), a =>
+                a.UserName.Contains(keyword!) ||
+                a.NickName!.Contains(keyword!) ||
+                a.PhoneNumber!.Contains(keyword!) ||
+                a.Email!.Contains(keyword!));
 
         if (restrictByRole)
         {

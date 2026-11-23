@@ -3,7 +3,7 @@ import type { AiModel } from '@/api/system/ai-model/model';
 import type { SwitchProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 
 import {
   aiModelChangeStatus,
@@ -21,6 +21,11 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { YesNo } from '@/constants';
+import {
+  BarChartOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -180,7 +185,7 @@ function syncCheckedRows() {
       size="large"
       :spinning="tableLoading"
     >
-      <div class="flex h-full flex-col gap-4">
+      <div class="flex h-full flex-col gap-3">
         <AiModelSearchForm
           ref="searchFormRef"
           @reset="handleSearchReset"
@@ -189,26 +194,29 @@ function syncCheckedRows() {
           <template #toolbar>
             <Space>
               <a-button
+                v-access:code="['ai:model:add']"
+                :icon="h(PlusOutlined)"
+                type="primary"
+                @click="handleAdd"
+              >
+                {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
                 v-access:code="['ai:model:list']"
+                :icon="h(BarChartOutlined)"
                 @click="handleOpenUsage"
               >
                 用量统计
               </a-button>
               <a-button
                 v-access:code="['ai:model:remove']"
+                :icon="h(DeleteOutlined)"
                 danger
                 :disabled="checkedRows.length === 0"
                 type="primary"
                 @click="handleMultiDelete"
               >
                 {{ $t('pages.common.delete') }}
-              </a-button>
-              <a-button
-                v-access:code="['ai:model:add']"
-                type="primary"
-                @click="handleAdd"
-              >
-                {{ $t('pages.common.add') }}
               </a-button>
             </Space>
           </template>
@@ -218,7 +226,7 @@ function syncCheckedRows() {
             ref="tableRef"
             v-bind="gridOptions"
             v-on="gridEvents"
-            class="p-2 pt-0"
+            class="pt-0 pb-2"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">AI 模型列表</div>

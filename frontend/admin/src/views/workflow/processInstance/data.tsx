@@ -24,6 +24,11 @@ export const columns: VxeGridProps['columns'] = [
     minWidth: 150,
   },
   {
+    field: 'formName',
+    title: '表单',
+    minWidth: 150,
+  },
+  {
     field: 'createByName',
     title: '申请人',
     minWidth: 150,

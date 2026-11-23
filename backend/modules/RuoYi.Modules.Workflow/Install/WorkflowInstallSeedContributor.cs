@@ -78,6 +78,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011661L, WorkflowDirId, "事件等待", 7, "C", "eventWait", "workflow/eventWait/index", "workflow:eventWait:list", "lucide:timer"),
             new(1761400000000011670L, WorkflowDirId, "表单库", 8, "C", "form", "workflow/form/index", "workflow:form:list", "fluent:form-24-regular"),
             new(1761400000000011671L, WorkflowDirId, "表单设计", 9, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
+            new(1761400000000011684L, WorkflowDirId, "表单详情", 10, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
+            new(1761400000000011685L, WorkflowDirId, "表单数据", 11, "C", "formData", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular"),
 
             // 我的任务
             new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
@@ -116,6 +118,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011657L, 1761400000000011621L, "流程实例删除", "workflow:instance:remove", 5),
             Button(1761400000000011658L, 1761400000000011621L, "流程实例作废", "workflow:instance:invalid", 6),
             Button(1761400000000011659L, 1761400000000011621L, "流程实例撤销", "workflow:instance:cancel", 7),
+            Button(1761400000000011667L, 1761400000000011621L, "流程实例导出", "workflow:instance:export", 8),
             // 流程表达式
             Button(1761400000000011802L, 1761400000000011801L, "流程表达式查询", "workflow:spel:query", 1),
             Button(1761400000000011803L, 1761400000000011801L, "流程表达式新增", "workflow:spel:add", 2),
@@ -136,6 +139,12 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011675L, 1761400000000011670L, "表单删除", "workflow:form:remove", 4),
             Button(1761400000000011676L, 1761400000000011670L, "表单发布/失效", "workflow:form:publish", 5),
             Button(1761400000000011677L, 1761400000000011670L, "表单复制", "workflow:form:copy", 6),
+            Button(1761400000000011681L, 1761400000000011670L, "表单分类新增", "workflow:form:category:add", 7),
+            Button(1761400000000011682L, 1761400000000011670L, "表单分类修改", "workflow:form:category:edit", 8),
+            Button(1761400000000011683L, 1761400000000011670L, "表单分类删除", "workflow:form:category:remove", 9),
+            // 表单数据（单据）
+            Button(1761400000000011686L, 1761400000000011685L, "单据查询", "workflow:form:data:query", 1),
+            Button(1761400000000011687L, 1761400000000011685L, "单据导出", "workflow:form:data:export", 2),
             // 请假申请
             Button(1761400000000011639L, 1761400000000011638L, "请假查询", "workflow:leave:query", 1),
             Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),

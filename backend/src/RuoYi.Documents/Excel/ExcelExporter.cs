@@ -41,6 +41,12 @@ public sealed class ExcelExporter(
     /// <summary>Excel 数值单元格的有效数字上限（2^53-1），超过即写文本避免精度丢失</summary>
     private const long ExcelMaxExactInteger = 9_007_199_254_740_991L;
 
+    /// <summary>动态导出时间列的默认格式（与 ExcelColumnAttribute.DateFormat 默认值一致）</summary>
+    private const string DefaultDateFormat = "yyyy-MM-dd HH:mm:ss";
+
+    /// <summary>单元格最终写出形态（原始值 + 文本 + 样式 + 强制文本，见 WriteCell 判定顺序）</summary>
+    private readonly record struct CellValue(object? Raw, string? Text, ICellStyle? Style, bool ForceText);
+
     public async Task<byte[]> ExportAsync<T>(IReadOnlyCollection<T> rows, string sheetName,
         CancellationToken ct = default)
     {
@@ -60,29 +66,12 @@ public sealed class ExcelExporter(
         var dictMaps = await LoadDictMapsAsync(columns, ct);
 
         using var workbook = new XSSFWorkbook();
-        var sheet = workbook.CreateSheet(ExcelSheetNames.Sanitize(sheetName));
-
-        var headerStyle = CreateHeaderStyle(workbook);
         var dateStyles = new Dictionary<string, ICellStyle>(StringComparer.Ordinal);
-
-        var header = sheet.CreateRow(0);
-        header.HeightInPoints = 20f;
-        var widths = new int[columns.Count];
-
-        for (var i = 0; i < columns.Count; i++)
-        {
-            var cell = header.CreateCell(i);
-            cell.SetCellValue(columns[i].Attribute.Name);
-            cell.CellStyle = headerStyle;
-            widths[i] = Math.Max(DefaultColumnWidthChars, DisplayWidth(columns[i].Attribute.Name));
-        }
-
-        var rowIndex = 1;
+        var cells = new List<IReadOnlyList<CellValue>>(rows.Count);
         foreach (var row in rows)
         {
             ct.ThrowIfCancellationRequested();
-            var excelRow = sheet.CreateRow(rowIndex++);
-
+            var values = new CellValue[columns.Count];
             for (var i = 0; i < columns.Count; i++)
             {
                 var column = columns[i];
@@ -95,12 +84,91 @@ public sealed class ExcelExporter(
                     raw = TimeZoneInfo.ConvertTimeFromUtc(DateUtils.EnsureUtc(dt), _displayZone);
                 }
 
-                var text = ResolveText(raw, column, dictMaps);
-                var forceText = !string.IsNullOrEmpty(column.Attribute.DictType)
-                                || !string.IsNullOrEmpty(column.Attribute.ReadConverterExp);
-                WriteCell(excelRow.CreateCell(i), raw, text, ResolveDateStyle(workbook, dateStyles, column),
-                    forceText);
-                widths[i] = Math.Max(widths[i], Math.Min(MaxColumnWidthChars, DisplayWidth(text)));
+                values[i] = new CellValue(raw, ResolveText(raw, column, dictMaps),
+                    ResolveDateStyle(workbook, dateStyles, column),
+                    !string.IsNullOrEmpty(column.Attribute.DictType)
+                    || !string.IsNullOrEmpty(column.Attribute.ReadConverterExp));
+            }
+
+            cells.Add(values);
+        }
+
+        return WriteWorkbook(workbook, sheetName, columns.Select(a => a.Attribute.Name).ToArray(), cells);
+    }
+
+    public Task<byte[]> ExportDynamicAsync(IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<object?>> rows,
+        string sheetName, CancellationToken ct = default)
+    {
+        if (headers.Count == 0)
+        {
+            throw new InvalidOperationException("动态导出未声明任何列");
+        }
+
+        if (rows.Count > _limits.MaxExportRows)
+        {
+            throw new ServiceException(
+                $"本次导出 {rows.Count} 行，超过单次上限 {_limits.MaxExportRows} 行，请缩小筛选范围后重试");
+        }
+
+        using var workbook = new XSSFWorkbook();
+        var cells = new List<IReadOnlyList<CellValue>>(rows.Count);
+        foreach (var row in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            var values = new CellValue[headers.Count];
+            for (var i = 0; i < headers.Count; i++)
+            {
+                var raw = i < row.Count ? row[i] : null;
+                values[i] = raw is DateTime date && date.Kind != DateTimeKind.Unspecified
+                    ? DescribeDate(date)
+                    : new CellValue(raw, raw is null ? null : Convert.ToString(raw, CultureInfo.InvariantCulture),
+                        null, false);
+            }
+
+            cells.Add(values);
+        }
+
+        return Task.FromResult(WriteWorkbook(workbook, sheetName, headers, cells));
+    }
+
+    /// <summary>动态导出时间：UTC 转展示时区后按默认格式写文本</summary>
+    private CellValue DescribeDate(DateTime date)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateUtils.EnsureUtc(date), _displayZone);
+        return new CellValue(local, local.ToString(DefaultDateFormat, CultureInfo.InvariantCulture), null, false);
+    }
+
+    /// <summary>
+    /// 共用写出：表头加粗填色 + 冻结首行 + 自动筛选 + 列宽自适应。
+    /// 静态映射与动态列两条链路只在「单元格取值」阶段分叉，版面逻辑保持一份。
+    /// </summary>
+    private static byte[] WriteWorkbook(XSSFWorkbook workbook, string sheetName,
+        IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<CellValue>> rows)
+    {
+        var sheet = workbook.CreateSheet(ExcelSheetNames.Sanitize(sheetName));
+
+        var headerStyle = CreateHeaderStyle(workbook);
+        var header = sheet.CreateRow(0);
+        header.HeightInPoints = 20f;
+        var widths = new int[headers.Count];
+
+        for (var i = 0; i < headers.Count; i++)
+        {
+            var cell = header.CreateCell(i);
+            cell.SetCellValue(headers[i]);
+            cell.CellStyle = headerStyle;
+            widths[i] = Math.Max(DefaultColumnWidthChars, DisplayWidth(headers[i]));
+        }
+
+        var rowIndex = 1;
+        foreach (var values in rows)
+        {
+            var excelRow = sheet.CreateRow(rowIndex++);
+            for (var i = 0; i < headers.Count; i++)
+            {
+                var value = i < values.Count ? values[i] : default;
+                WriteCell(excelRow.CreateCell(i), value.Raw, value.Text, value.Style, value.ForceText);
+                widths[i] = Math.Max(widths[i], Math.Min(MaxColumnWidthChars, DisplayWidth(value.Text)));
             }
         }
 
@@ -110,7 +178,7 @@ public sealed class ExcelExporter(
         }
 
         sheet.CreateFreezePane(0, 1);
-        sheet.SetAutoFilter(new CellRangeAddress(0, Math.Max(0, rowIndex - 1), 0, columns.Count - 1));
+        sheet.SetAutoFilter(new CellRangeAddress(0, Math.Max(0, rowIndex - 1), 0, headers.Count - 1));
 
         using var buffer = new MemoryStream();
         workbook.Write(buffer, true);

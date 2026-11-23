@@ -10,6 +10,10 @@ using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -38,6 +42,7 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     /// <summary>导出字典数据（POST /system/dict/data/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:dict:export")]
+    [OperLog("字典数据", BusinessType.Export, Action = "导出字典数据", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] int? dictSort, [FromQuery] string? dictLabel,
         [FromQuery] string? dictType, [FromQuery] string? keyword, CancellationToken ct)
     {
@@ -64,6 +69,7 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     /// <summary>新增字典数据（POST /system/dict/data；唯一校验 + 按 type 回填缓存）</summary>
     [HttpPost]
     [RequirePermission("system:dict:add")]
+    [OperLog("字典数据", BusinessType.Insert, Action = "新增字典数据", Target = "字典数据")]
     public async Task<R<object?>> Add([FromBody] SysDictDataBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysDictDataCommand(body), ct);
@@ -73,6 +79,7 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     /// <summary>修改字典数据（PUT /system/dict/data；唯一校验 + 按 type 回填缓存）</summary>
     [HttpPut]
     [RequirePermission("system:dict:edit")]
+    [OperLog("字典数据", BusinessType.Update, Action = "修改字典数据", Target = "字典数据")]
     public async Task<R<object?>> Edit([FromBody] SysDictDataBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysDictDataCommand(body), ct);
@@ -82,6 +89,7 @@ public sealed class SysDictDataController(IMediator mediator, IExcelExporter exc
     /// <summary>删除字典数据（DELETE /system/dict/data/{dictCodes}，逗号分隔；逐项失效 type 缓存）</summary>
     [HttpDelete("{dictCodes}")]
     [RequirePermission("system:dict:remove")]
+    [OperLog("字典数据", BusinessType.Delete, Action = "删除字典数据", Target = "字典数据", TargetRouteKey = "dictCodes")]
     public async Task<R<object?>> Remove([FromRoute] string dictCodes, CancellationToken ct)
     {
         var ids = dictCodes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

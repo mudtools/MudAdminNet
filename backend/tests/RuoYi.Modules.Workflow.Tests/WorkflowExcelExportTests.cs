@@ -73,6 +73,32 @@ public class WorkflowExcelExportTests
     }
 
     [Fact]
+    public async Task 动态导出_表头顺序与单元格类型保持()
+    {
+        var utc = new DateTime(2026, 11, 20, 1, 0, 0, DateTimeKind.Utc);
+        var bytes = await Exporter(Dict()).ExportDynamicAsync(
+            ["业务单号", "金额", "数量", "是否", "提交时间"],
+            new List<IReadOnlyList<object?>>
+            {
+                new List<object?> { "f_demo-1", 12.5d, 3L, "是", utc }
+            }, "单据数据");
+
+        using var workbook = WorkbookFactory.Create(new MemoryStream(bytes));
+        var sheet = workbook.GetSheetAt(0);
+        var header = sheet.GetRow(0)!;
+        Assert.Equal("业务单号", header.GetCell(0).StringCellValue);
+        Assert.Equal("提交时间", header.GetCell(4).StringCellValue);
+
+        var row = sheet.GetRow(1)!;
+        Assert.Equal("f_demo-1", row.GetCell(0).StringCellValue);
+        Assert.Equal(12.5d, row.GetCell(1).NumericCellValue);
+        Assert.Equal(3d, row.GetCell(2).NumericCellValue);
+        Assert.Equal("是", row.GetCell(3).StringCellValue);
+        // 时刻按展示时区（Asia/Shanghai）+8 写文本
+        Assert.Equal("2026-11-20 09:00:00", row.GetCell(4).StringCellValue);
+    }
+
+    [Fact]
     public void 模块列声明应规范()
     {
         var types = typeof(TestLeaveVo).Assembly.GetTypes()

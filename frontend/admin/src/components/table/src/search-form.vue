@@ -33,6 +33,8 @@ defineOptions({
 
 const props = withDefaults(
   defineProps<{
+    /** 紧凑模式：隐藏关键词标签并收窄输入框，用于窄分栏容器 */
+    compact?: boolean;
     /** 高级筛选默认是否展开，默认收起 */
     defaultExpanded?: boolean;
     /** 高级筛选字段声明（默认收起，点击“展开”后显示） */
@@ -45,6 +47,7 @@ const props = withDefaults(
     variant?: 'card' | 'plain';
   }>(),
   {
+    compact: false,
     labelWidth: 80,
     variant: 'card',
     // union 含 false 时规则会误判默认值类型，这里显式声明对象默认值
@@ -169,11 +172,11 @@ defineExpose<SearchFormInstance>({
         </div>
         <div class="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
           <template v-if="keywordField">
-            <span class="shrink-0 text-sm whitespace-nowrap">
+            <span v-if="!compact" class="shrink-0 text-sm whitespace-nowrap">
               {{ keywordField.label }}
             </span>
             <!-- antd 输入框默认 width:100%，用定宽容器约束后再填满 -->
-            <div class="w-60 shrink-0">
+            <div :class="compact ? 'w-40' : 'w-60'" class="shrink-0">
               <FormInput
                 v-model:value="model[keywordField.name]"
                 :allow-clear="keywordField.allowClear"
@@ -190,8 +193,8 @@ defineExpose<SearchFormInstance>({
           />
         </div>
       </div>
-      <!-- 高级筛选：默认收起 -->
-      <div v-show="!collapsed" :class="tableSeachClass" class="mt-4">
+      <!-- 高级筛选：默认收起；展开时与首行之间加浅色分隔线 -->
+      <div v-show="!collapsed" :class="tableSeachClass" class="search-advanced">
         <FormItem
           v-for="field in visibleFields"
           :key="field.name"
@@ -235,17 +238,24 @@ defineExpose<SearchFormInstance>({
 </template>
 
 <style scoped>
+/* 展开的高级筛选：与首行之间留出间距并加一条浅色分隔线 */
+.search-advanced {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+
 /* 搜索栏左侧工具区：把默认描边按钮降级为轻量文本按钮，
    减少与右侧查询控件的视觉竞争，仅保留主操作（实心按钮）的强调。 */
 .search-toolbar :deep(.ant-btn-variant-outlined) {
-  border-color: transparent;
   background-color: transparent;
+  border-color: transparent;
   box-shadow: none;
 }
 
 .search-toolbar :deep(.ant-btn-variant-outlined:not(:disabled):hover) {
-  border-color: transparent;
   background-color: var(--ant-color-fill-tertiary);
+  border-color: transparent;
 }
 
 .search-toolbar
@@ -257,16 +267,16 @@ defineExpose<SearchFormInstance>({
 
 /* 批量删除等危险操作统一为红色文本按钮，避免与主操作抢视觉焦点 */
 .search-toolbar :deep(.ant-btn-variant-solid.ant-btn-color-dangerous) {
-  border-color: transparent;
-  background-color: transparent;
-  box-shadow: none;
   color: var(--ant-color-error);
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .search-toolbar
   :deep(.ant-btn-variant-solid.ant-btn-color-dangerous:not(:disabled):hover) {
-  background-color: var(--ant-color-error-bg);
   color: var(--ant-color-error);
+  background-color: var(--ant-color-error-bg);
 }
 
 .search-toolbar :deep(.ant-btn-variant-solid.ant-btn-color-dangerous:disabled) {

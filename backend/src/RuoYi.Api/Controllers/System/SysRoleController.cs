@@ -13,6 +13,10 @@ using RuoYi.SharedKernel.Utils;
 
 using RuoYi.Api.Helpers;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -42,6 +46,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     /// <summary>导出角色（POST /system/role/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
     [RequirePermission("system:role:export")]
+    [OperLog("角色管理", BusinessType.Export, Action = "导出角色", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] SysRoleBo role,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
@@ -65,6 +70,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("system:role:add")]
+    [OperLog("角色管理", BusinessType.Insert, Action = "新增角色", Target = "角色")]
     public async Task<R<object?>> Add([FromBody] SysRoleBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysRoleCommand(body), ct);
@@ -75,6 +81,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("system:role:edit")]
+    [OperLog("角色管理", BusinessType.Update, Action = "修改角色", Target = "角色")]
     public async Task<R<object?>> Edit([FromBody] SysRoleBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysRoleCommand(body), ct);
@@ -85,6 +92,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     [HttpPut("permission")]
     [RepeatSubmit]
     [RequirePermission("system:role:edit")]
+    [OperLog("角色管理", BusinessType.Grant, Action = "分配菜单权限", Target = "角色")]
     public async Task<R<object?>> EditPermission([FromBody] SysRoleBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysRolePermissionCommand(body), ct);
@@ -95,6 +103,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     [HttpPut("changeStatus")]
     [RepeatSubmit]
     [RequirePermission("system:role:edit")]
+    [OperLog("角色管理", BusinessType.Update, Action = "角色状态变更", Target = "角色")]
     public async Task<R<object?>> ChangeStatus([FromBody] SysRoleBo body, CancellationToken ct)
     {
         await mediator.Send(new ChangeSysRoleStatusCommand(body), ct);
@@ -104,6 +113,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     /// <summary>删除角色（DELETE /system/role/{roleIds}，逗号分隔；内置/已分配角色禁止删除）</summary>
     [HttpDelete("{roleIds}")]
     [RequirePermission("system:role:remove")]
+    [OperLog("角色管理", BusinessType.Delete, Action = "删除角色", Target = "角色", TargetRouteKey = "roleIds")]
     public async Task<R<object?>> Remove([FromRoute] string roleIds, CancellationToken ct)
     {
         await mediator.Send(new DeleteSysRoleCommand(ParseIds(roleIds)), ct);
@@ -128,9 +138,10 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     public async Task<R<PageResult<SysUserVo>>> AllocatedList(
         [FromQuery] SysUserBo user,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserAllocatedPageQuery(page, user.UserName, user.Status,
-            user.PhoneNumber, user.RoleId), ct));
+            user.PhoneNumber, user.RoleId, keyword), ct));
 
     /// <summary>查询未分配用户角色列表（GET /system/role/authUser/unallocatedList）</summary>
     [HttpGet("authUser/unallocatedList")]
@@ -138,13 +149,15 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     public async Task<R<PageResult<SysUserVo>>> UnallocatedList(
         [FromQuery] SysUserBo user,
         [FromQuery] PageQuery page,
+        [FromQuery] string? keyword,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysUserUnallocatedPageQuery(page, user.UserName, user.Status,
-            user.PhoneNumber, user.RoleId), ct));
+            user.PhoneNumber, user.RoleId, keyword), ct));
 
     /// <summary>取消授权用户（PUT /system/role/authUser/cancel）</summary>
     [HttpPut("authUser/cancel")]
     [RequirePermission("system:role:edit")]
+    [OperLog("角色管理", BusinessType.Grant, Action = "取消用户授权", Target = "角色")]
     public async Task<R<object?>> CancelAuthUser([FromBody] SysUserRoleBo body, CancellationToken ct)
     {
         await mediator.Send(new CancelSysUserAuthCommand(body.UserId, body.RoleId), ct);
@@ -154,6 +167,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     /// <summary>批量取消授权用户（PUT /system/role/authUser/cancelAll?roleId=&amp;userIds=）</summary>
     [HttpPut("authUser/cancelAll")]
     [RequirePermission("system:role:edit")]
+    [OperLog("角色管理", BusinessType.Grant, Action = "批量取消用户授权", Target = "角色", TargetRouteKey = "roleId")]
     public async Task<R<object?>> CancelAuthUserAll([FromQuery] long roleId, [FromQuery] long[]? userIds,
         CancellationToken ct)
     {
@@ -164,6 +178,7 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
     /// <summary>批量选择用户授权（PUT /system/role/authUser/selectAll?roleId=&amp;userIds=）</summary>
     [HttpPut("authUser/selectAll")]
     [RequirePermission("system:role:edit")]
+    [OperLog("角色管理", BusinessType.Grant, Action = "批量授权用户", Target = "角色", TargetRouteKey = "roleId")]
     public async Task<R<object?>> SelectAuthUserAll([FromQuery] long roleId, [FromQuery] long[]? userIds,
         CancellationToken ct)
     {

@@ -19,6 +19,10 @@ using RuoYi.SharedKernel.Utils;
 
 using RuoYi.Api.Helpers;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -53,6 +57,7 @@ public sealed class SysUserController(
     /// <summary>导出用户（POST /system/user/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
     [RequirePermission("system:user:export")]
+    [OperLog("用户管理", BusinessType.Export, Action = "导出用户", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] SysUserBo user,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
@@ -70,6 +75,7 @@ public sealed class SysUserController(
     /// <summary>导入用户（POST /system/user/importData；updateSupport 决定同名账号是否更新）</summary>
     [HttpPost("importData")]
     [RequirePermission("system:user:import")]
+    [OperLog("用户管理", BusinessType.Import, Action = "导入用户", Target = "用户")]
     public async Task<R<string>> ImportData([FromForm] IFormFile file,
         [FromForm] bool updateSupport,
         [FromQuery] bool updateSupportQuery,
@@ -102,6 +108,7 @@ public sealed class SysUserController(
     /// <summary>导出用户导入模板（POST /system/user/importTemplate；仅表头；W9-C9：与导入同权限码）</summary>
     [HttpPost("importTemplate")]
     [RequirePermission("system:user:import")]
+    [OperLog("用户管理", BusinessType.Export, Action = "导出导入模板", IsSaveResponseData = false)]
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
     {
         var content = await excelExporter.ExportAsync(Array.Empty<SysUserImportVo>(), "用户数据", ct);
@@ -124,6 +131,7 @@ public sealed class SysUserController(
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("system:user:add")]
+    [OperLog("用户管理", BusinessType.Insert, Action = "新增用户", Target = "用户")]
     public async Task<R<object?>> Add([FromBody] SysUserBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysUserCommand(body), ct);
@@ -134,6 +142,7 @@ public sealed class SysUserController(
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("system:user:edit")]
+    [OperLog("用户管理", BusinessType.Update, Action = "修改用户", Target = "用户")]
     public async Task<R<object?>> Edit([FromBody] SysUserBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysUserCommand(body), ct);
@@ -143,6 +152,7 @@ public sealed class SysUserController(
     /// <summary>删除用户（DELETE /system/user/{userIds}，逗号分隔；不能删除自己/超管）</summary>
     [HttpDelete("{userIds}")]
     [RequirePermission("system:user:remove")]
+    [OperLog("用户管理", BusinessType.Delete, Action = "删除用户", Target = "用户", TargetRouteKey = "userIds")]
     public async Task<R<object?>> Remove([FromRoute] string userIds, CancellationToken ct)
     {
         await mediator.Send(new DeleteSysUserCommand(ParseIds(userIds)), ct);
@@ -160,6 +170,7 @@ public sealed class SysUserController(
     [HttpPut("resetPwd")]
     [RequirePermission("system:user:resetPwd")]
     [ApiEncrypt]
+    [OperLog("用户管理", BusinessType.Update, Action = "重置密码", Target = "用户")]
     public async Task<R<object?>> ResetPwd([FromBody] SysUserBo body, CancellationToken ct)
     {
         await mediator.Send(new ResetSysUserPwdCommand(body), ct);
@@ -169,6 +180,7 @@ public sealed class SysUserController(
     /// <summary>修改用户状态（PUT /system/user/changeStatus）</summary>
     [HttpPut("changeStatus")]
     [RequirePermission("system:user:edit")]
+    [OperLog("用户管理", BusinessType.Update, Action = "用户状态变更", Target = "用户")]
     public async Task<R<object?>> ChangeStatus([FromBody] SysUserBo body, CancellationToken ct)
     {
         await mediator.Send(new ChangeSysUserStatusCommand(body), ct);
@@ -178,6 +190,7 @@ public sealed class SysUserController(
     /// <summary>解锁用户（GET /system/user/unlock/{userId}；清空密码错误计数）</summary>
     [HttpGet("unlock/{userId:long}")]
     [RequirePermission("system:user:edit")]
+    [OperLog("用户管理", BusinessType.Force, Action = "解锁用户", Target = "用户", TargetRouteKey = "userId")]
     public async Task<R<object?>> Unlock(long userId, CancellationToken ct)
     {
         await mediator.Send(new UnlockSysUserCommand(userId), ct);
@@ -193,6 +206,7 @@ public sealed class SysUserController(
     /// <summary>用户授权角色（PUT /system/user/authRole?userId=&amp;roleIds=）</summary>
     [HttpPut("authRole")]
     [RequirePermission("system:user:edit")]
+    [OperLog("用户管理", BusinessType.Grant, Action = "分配角色", Target = "用户", TargetRouteKey = "userId")]
     public async Task<R<object?>> InsertAuthRole([FromQuery] long userId, [FromQuery] long[]? roleIds,
         CancellationToken ct)
     {
@@ -222,6 +236,7 @@ public sealed class SysUserController(
 
     /// <summary>修改个人资料（PUT /system/user/profile）</summary>
     [HttpPut("profile")]
+    [OperLog("用户管理", BusinessType.Update, Action = "修改个人资料", Target = "用户")]
     public async Task<R<object?>> UpdateProfile([FromBody] SysUserBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysUserProfileCommand(body), ct);
@@ -234,6 +249,7 @@ public sealed class SysUserController(
     /// </summary>
     [HttpPut("profile/updatePwd")]
     [ApiEncrypt]
+    [OperLog("用户管理", BusinessType.Update, Action = "修改个人密码", Target = "用户")]
     public async Task<R<object?>> UpdatePwd(
         [FromQuery] string? oldPassword,
         [FromQuery] string? newPassword,
@@ -247,6 +263,7 @@ public sealed class SysUserController(
 
     /// <summary>修改个人头像（POST /system/user/profile/avatar；上传文件后回写 sys_user.avatar）</summary>
     [HttpPost("profile/avatar")]
+    [OperLog("用户管理", BusinessType.Insert, Action = "修改头像", Target = "用户")]
     public async Task<R<SysOssUploadVo>> UpdateAvatar([FromForm] IFormFile avatarfile, CancellationToken ct)
     {
         if (avatarfile is null || avatarfile.Length == 0)

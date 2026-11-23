@@ -155,7 +155,7 @@ public sealed class GetSysOperLogExportQueryHandler(GetSysOperLogPageQueryHandle
     {
         var page = await inner.Handle(new GetSysOperLogPageQuery(new PageQuery(), query.Title,
             query.BusinessType, query.BusinessTypes, query.OperName, query.OperIp, query.Status,
-            query.BeginTime, query.EndTime, query.Keyword), ct);
+            query.BeginTime, query.EndTime, query.Keyword, query.Action, query.TraceId), ct);
 
         return page.Rows.Select(a => new SysOperLogExportVo
         {
@@ -173,7 +173,10 @@ public sealed class GetSysOperLogExportQueryHandler(GetSysOperLogPageQueryHandle
             Status = a.Status,
             ErrorMsg = a.ErrorMsg,
             OperTime = a.OperTime,
-            CostTime = a.CostTime
+            CostTime = a.CostTime,
+            Action = a.Action,
+            Target = string.IsNullOrEmpty(a.TargetType) ? a.TargetId : $"{a.TargetType}:{a.TargetId}",
+            TraceId = a.TraceId
         }).ToList();
     }
 }
