@@ -29,6 +29,7 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class SysClientController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询客户端列表（GET /system/client/list）</summary>
+    [OperLog("客户端管理", BusinessType.Other, Action = "查询客户端列表", Target = "客户端")]
     [HttpGet("list")]
     [RequirePermission("system:client:list")]
     public async Task<R<PageResult<SysClientVo>>> List([FromQuery] SysClientBo client, [FromQuery] PageQuery page,
@@ -51,6 +52,7 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     }
 
     /// <summary>客户端详情（GET /system/client/{id}）</summary>
+    [OperLog("客户端管理", BusinessType.Other, Action = "查询客户端详情", Target = "客户端", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("system:client:query")]
     public async Task<R<SysClientVo?>> GetInfo(long id, CancellationToken ct)

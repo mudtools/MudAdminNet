@@ -30,6 +30,7 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class SysDictTypeController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询字典类型列表（GET /system/dict/type/list）</summary>
+    [OperLog("字典类型", BusinessType.Other, Action = "查询字典类型列表", Target = "字典类型")]
     [HttpGet("list")]
     [RequirePermission("system:dict:list")]
     public async Task<R<PageResult<SysDictTypeVo>>> List(
@@ -54,6 +55,7 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     }
 
     /// <summary>根据字典ID获取字典类型详细信息（GET /system/dict/type/{dictId}）</summary>
+    [OperLog("字典类型", BusinessType.Other, Action = "查询字典类型详情", Target = "字典类型", TargetRouteKey = "dictId")]
     [HttpGet("{dictId:long}")]
     [RequirePermission("system:dict:query")]
     public async Task<R<SysDictTypeVo?>> GetInfo(long dictId, CancellationToken ct)
@@ -101,6 +103,7 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     }
 
     /// <summary>获取字典类型下拉选择列表（GET /system/dict/type/optionselect；源端无权限注解）</summary>
+    [OperLog("字典类型", BusinessType.Other, Action = "查询字典类型选项", Target = "字典类型")]
     [HttpGet("optionselect")]
     public async Task<R<IReadOnlyList<SysDictTypeVo>>> Optionselect(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetDictTypeOptionsQuery(), ct));

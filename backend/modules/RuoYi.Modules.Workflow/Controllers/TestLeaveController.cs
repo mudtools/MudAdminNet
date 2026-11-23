@@ -26,6 +26,7 @@ public sealed class TestLeaveController(
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询请假列表（GET /workflow/leave/list）</summary>
+    [OperLog("请假", BusinessType.Other, Action = "查询请假列表", Target = "请假单")]
     [HttpGet("list")]
     [RequirePermission("workflow:leave:list")]
     public async Task<R<PageResult<TestLeaveVo>>> List([FromQuery] TestLeaveBo leave, [FromQuery] PageQuery page,
@@ -45,6 +46,7 @@ public sealed class TestLeaveController(
     }
 
     /// <summary>获取请假单详情（GET /workflow/leave/{id}；已发起时回填流程编码）</summary>
+    [OperLog("请假", BusinessType.Other, Action = "查询请假详情", Target = "请假单", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:leave:query")]
     public async Task<R<TestLeaveVo?>> GetInfo(long id, CancellationToken ct)

@@ -35,6 +35,7 @@ public sealed class JobController(
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>调度任务列表（GET /monitor/job/list）：执行器元数据 + 触发器运行态</summary>
+    [OperLog("调度任务", BusinessType.Other, Action = "查询任务列表", Target = "调度任务")]
     [HttpGet("list")]
     [RequirePermission("monitor:job:list")]
     public async Task<R<List<JobInfoVo>>> List(CancellationToken ct)
@@ -55,12 +56,14 @@ public sealed class JobController(
     }
 
     /// <summary>调度概览（GET /monitor/job/overview?hours=1|24|168）</summary>
+    [OperLog("调度任务", BusinessType.Other, Action = "查询调度概览", Target = "调度任务")]
     [HttpGet("overview")]
     [RequirePermission("monitor:job:list")]
     public async Task<R<JobOverviewVo>> Overview([FromQuery] int hours = 24, CancellationToken ct = default)
         => R.Ok(await mediator.Send(new GetJobOverviewQuery(hours), ct));
 
     /// <summary>在线实例列表（GET /monitor/job/instances）</summary>
+    [OperLog("调度任务", BusinessType.Other, Action = "查询在线实例", Target = "调度任务")]
     [HttpGet("instances")]
     [RequirePermission("monitor:job:list")]
     public async Task<R<IReadOnlyList<JobInstanceVo>>> Instances(CancellationToken ct)

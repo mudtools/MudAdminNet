@@ -41,7 +41,7 @@
 
 ## 2. 目标与不变量
 
-1. **I1 采集面正确**：只有写操作产生操作日志；查询请求（GET/HEAD/OPTIONS）零写入，除非 Action 显式声明记录。
+1. **I1 采集面正确**：写操作与业务查询按声明采集——写操作必须记录；业务 GET 必须动作级声明并记录（含查询串）；类级标注仍只覆盖写操作；安装向导、验证码、SSE 等基础设施端点显式豁免。
 2. **I2 语义可读**：每条日志同时具备「模块（title）」「动作（action）」「类型（businessType，0–9 粗分类）」「目标对象（targetType/targetId）」。
 3. **I3 可追溯**：每条日志带 `trace_id`，与 Serilog `TraceIdEnricher`、OTLP trace 同源，可按 ID 反查应用日志。
 4. **I4 最小采集**：非文本响应不进 `json_result`；敏感字段集中掩码；单条日志的字符量有上限且可配置。
@@ -68,7 +68,7 @@
 
 ## 4. 详细设计
 
-### 4.1 A1 采集面：查询请求不产生操作日志
+### 4.1 A1 采集面：类级标注不覆盖查询请求
 
 改 `OperLogMiddleware.ResolveAttribute`，不再使用合并后的 endpoint metadata 判断归属，改为从 `ControllerActionDescriptor` 显式反射，并加缓存（热路径，控制器方法数量有限，缓存无界安全）：
 
@@ -105,7 +105,7 @@ private static OperLogAttribute? ResolveAttribute(HttpContext context)
 
 - 反射入口必须取 `MethodInfo` / `ControllerTypeInfo`，不能取 `metadata.GetMetadata<T>()`（合并后无法区分来源）。
 - 缓存 key 用 `MethodInfo`（同一 Type 的实例引用稳定），避免每次请求分配。
-- 语义边界：动作级标注的 GET 仍然记录（保留扩展能力，例如"下载"若要留痕可显式标注）；当前无此类标注，行为等价于"GET 全不记"。
+- 语义边界：动作级标注的 GET 仍然记录（保留扩展能力）。截至 2026-11-23 已为全部业务 GET 补齐动作级声明（见 §11「查询日志补齐」）；只有安装向导、验证码、短信/邮件码、SSE 等豁免端点保持零写入。
 - 不改 `LimitCaptureStream`、不改成败判定（`OperLogConstants.ErrorItemKey` 链路保持现状）。
 
 ### 4.2 A2 响应体：按内容类型收口
@@ -120,7 +120,7 @@ var captureResponse = attribute.IsSaveResponseData
 var responseBody = captureResponse ? capture.GetCapturedText() : null;
 ```
 
-Excel（`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`）、附件下载、图片一律置空 `json_result`。同时把导出端点的标注补上 `IsSaveResponseData = false`（双保险，减少缓冲）。
+Excel（`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`）、附件下载、图片一律置空 `json_result`。同时把导出端点的标注补上 `IsSaveResponseData = false`（双保险，减少缓冲）。查询 GET 默认按 `MaxResultChars`（512）采集前 512 字符；签名 URL（`presignedUrl`）、个人中心等敏感响应显式 `IsSaveResponseData = false`。
 
 ### 4.3 A5 语义三要素与追踪 ID
 
@@ -224,6 +224,8 @@ public async Task<R<object?>> ResetPwd(...)
 - 与 `ExcludeParamNames` 的关系：`ExcludeParamNames` 保留（业务上"完全不入库"），`SensitiveFieldMasker` 是最后一道全局兜底，两者叠加。
 - 可配置：`Logs:OperLog:SensitiveFields`（数组，追加而非覆盖默认值）。
 
+**参数来源**：非 GET 取请求体；GET/HEAD/OPTIONS 无业务请求体，回退采集原始查询串（`?k=v&k2=v2`），统一经 `SensitiveFieldMasker` 脱敏后按 `MaxParamChars` 截断。`oper_url` 仍只存 Path（不含查询串），避免同一端点因参数不同而无法按 URL 聚合。
+
 **容量**：
 
 - 新增配置节 `Logs:OperLog`：
@@ -298,6 +300,7 @@ public async Task<R<object?>> ResetPwd(...)
 - **权限边界**：`monitor:operlog:remove` 仍是高风险权限点，保持现有种子归属（admin），在部署文档中提示按最小权限授予；不新增"禁删"开关（会与源端行为冲突）。
 - **防篡改**：应用内不做哈希链/WORM。审计证据的外部留存（数据库审计日志、只写账号、对象存储 Object Lock）属部署侧职责，本文档不展开实现。
 - **漏标门禁**（`backend/tests/RuoYi.ArchTests`，该工程已引用 `RuoYi.Api`，用反射而非源码扫描）：扫描 `RuoYi.Api` **全部** `ControllerBase` 派生类型，凡 Action 声明了 `HttpPost/HttpPut/HttpPatch/HttpDelete` 的，必须同时具备动作级 `[OperLog]` 且 `BusinessType` 显式、`Action` 非空。不要求控制器带类级标注——只标类级会让细粒度语义回落到「新增/修改/删除」，完全未标注则连日志都不产生，两种情况都拦。豁免清单（显式常量 + 理由注释）集中维护，并由 `豁免清单不得引用不存在的写操作` 用例防止过期豁免残留。
+- **查询声明门禁**：同一工程扫描 `RuoYi.Api` 全部 GET/HEAD 动作，必须动作级 `[OperLog]` 且 `BusinessType`、`Action` 非空；查询豁免清单只允许安装向导、图形/短信/邮件验证码、SSE 长连接，并由 `查询豁免清单不得引用不存在的查询操作` 用例防止过期豁免残留。工作流模块由 `RuoYi.Modules.Workflow.Tests/OperLogQueryDeclarationTests` 同规则覆盖。
 
 ## 5. 数据与契约变更清单
 
@@ -309,11 +312,11 @@ public async Task<R<object?>> ResetPwd(...)
 | 实体 | `backend/src/RuoYi.Domain/System/SysLogEntity.cs` | `SysOperLog` 新增 4 属性 |
 | 映射 | `backend/src/RuoYi.Infrastructure/Persistence/EntityMappings/EntityMappings.System.cs` | 4 列 + 4 索引 |
 | 消费者 | `backend/src/RuoYi.Infrastructure/Notifications/OperLogNotificationHandler.cs` | 新字段截断落库 + 失败计数 |
-| 中间件 | `backend/hosts/RuoYi.Api/Middleware/OperLogMiddleware.cs` | 特性解析、内容类型、脱敏、target/traceId |
+| 中间件 | `backend/hosts/RuoYi.Api/Middleware/OperLogMiddleware.cs` | 特性解析、内容类型、脱敏、target/traceId、GET 查询串采集 |
 | 查询 | `backend/src/RuoYi.Application/System/SysLogQueries.cs`、`backend/src/RuoYi.Infrastructure/ReadModels/System/SysLogQueryHandlers.cs` | `Action` / `TraceId` 过滤 |
 | DTO | `backend/src/RuoYi.Api.Contracts/Dtos/System/SysNoticeDtos.cs`（`SysOperLogVo` / `SysOperLogBo`） | 新字段与查询参数 |
 | 导出 | `backend/src/RuoYi.Api.Contracts/Dtos/System/SysExportDtos.cs` | 3 列 |
-| 控制器 | `backend/hosts/RuoYi.Api/Controllers/**`（含调度任务、缓存监控、在线用户、在线表单附件、社交授权解锁等补充声明） | 动作级声明 |
+| 控制器 | `backend/hosts/RuoYi.Api/Controllers/**`（含调度任务、缓存监控、在线用户、在线表单附件、社交授权解锁等补充声明）、`backend/modules/RuoYi.Modules.Workflow/Controllers/**` | 写操作动作级声明 + 业务 GET 动作级声明（131 处） |
 | 配置 | `backend/appsettings.Shared.json`、`backend/config.manifest.json`、`backend/workers/RuoYi.JobWorker/appsettings.json` | `Logs:OperLog`、`Scheduling:OperLogRetentionDays`、清理 Cron |
 | 调度 | 新增 `backend/src/RuoYi.Infrastructure/Scheduling/OperLogCleanJob.cs` | 清理任务 |
 | 前端 | `frontend/admin/src/views/monitor/operlog/{data.tsx,operlog-search.vue,operation-preview-drawer.vue}`、`frontend/admin/src/api/monitor/operlog/model.d.ts` | 列 / 筛选 / 详情 / 类型 |
@@ -340,9 +343,10 @@ public async Task<R<object?>> ResetPwd(...)
   - 类级标注控制器 + GET → 零事件；
   - 类级标注控制器 + POST（无动作级）→ 1 事件且 `businessType` 为推导值、`inferred` 计数 +1（`MeterListener` 断言）；
   - 动作级标注 + POST → 动作级类型/动作/对象/追踪 ID 全部落字段；
+  - 动作级标注 GET + 查询串 → 1 事件，`oper_param` 含脱敏后的查询串，动作/对象/512 字符响应体正确；
   - 导出端点（返回 xlsx 字节）→ `jsonResult` 为 null；
   - 清空端点 → 发布 1 条 `business_type=9`、`action` 非空的事件；真实 `/monitor/operlog/clean` 的 `action="清空日志"` + `BusinessType.Clean` 由声明门禁保证，落库后残留 1 条由带库环境验证。
-- `OperLogMiddlewareTests`：内容类型矩阵（json/+json/text/xml/octet-stream/png）、敏感字段矩阵、超过旁路缓冲不写半截正文、`CaptureResponse` 总开关、超长截断边界、`MaxResultChars` 生效。
+- `OperLogMiddlewareTests`：内容类型矩阵（json/+json/text/xml/octet-stream/png）、敏感字段矩阵、GET 查询串采集与脱敏、超过旁路缓冲不写半截正文、`CaptureResponse` 总开关、超长截断边界、`MaxResultChars` 生效。
 - `OperLogNotificationHandlerTests`（Sqlite）：归属地解析异常降级为空值且日志照常落库；正常解析补全归属地。
 
 **单元（`backend/tests/RuoYi.UnitTests`）**
@@ -353,7 +357,7 @@ public async Task<R<object?>> ResetPwd(...)
 
 **门禁**
 
-- `ArchTests`：声明门禁（§4.9）；映射断言；配置清单双向校验（自动生效）。
+- `ArchTests`：写操作与查询动作级声明门禁（§4.9，含查询豁免清单不失效）；映射断言；配置清单双向校验（自动生效）。工作流模块查询声明由 `RuoYi.Modules.Workflow.Tests` 覆盖。
 - `ContractTests`：OpenAPI 基线 + 黄金报文（新增可空字段不影响既有报文）。
 - 前端：`pnpm typecheck` + `pnpm lint` + `pnpm test:unit`（新增列渲染可直接用 `renderDict` 既有测试范式）。
 
@@ -381,6 +385,7 @@ public async Task<R<object?>> ResetPwd(...)
 
 - **不扩展 `sys_oper_type` 字典**：`InstallSeedData.DictData` 的主键按声明顺序连续生成，在 `sys_oper_type` 中间插入新值会让后续所有字典项主键漂移，违反"已安装库字典主键不漂移"约束；且新增值需后端枚举、字典种子、前端展示三端同步。细粒度语义改由 `oper_action` 承载，粗分类保持源端 0–9，跨端兼容性最好。
 - **不做应用内归档**：OSS provider 可能未启用（默认本地磁盘），归档会把敏感参数外送；运营侧数据库备份 + 导出已能满足留存诉求，应用内只负责"按期清理"。
+- **查询日志体量**：页面每次加载会触发多条 GET（`getInfo` / `getRouters` / 字典查询等），`sys_oper_log` 写量与访问量线性相关；操作日志/登录日志页自身查询会产生自放大。保留期 180 天 + `OperLogCleanJob` 兜底；若写量成为瓶颈，再按 `written` / `skipped` 指标评估抽样或异步批写，不预先牺牲审计完整性。
 - **不做批量异步写**：当前单条 INSERT 无压力，批写引入丢日志与顺序问题；以 `written` / `write_failed` 指标作为后续决策依据。
 - **CodeFirst 加列/加索引**：项目未发布，自动同步无数据风险；生产环境首次升级需评估 `ALTER TABLE` 窗口（文档见部署章节）。
 - **前端表格宽度**：新增三列后 10 列在 1366px 下需横向滚动，列宽按 §4.6 固定并保留"操作"列 fixed right。
@@ -389,7 +394,7 @@ public async Task<R<object?>> ResetPwd(...)
 
 ## 10. 验收清单
 
-- [x] 打开任意查询页面，`sys_oper_log` 零新增（I1）——`OperLogPipelineTests.类级标注的查询请求不应产生操作日志`。
+- [x] 业务查询产生「模块 · 动作」日志并带脱敏查询串；安装/验证码/SSE 等豁免端点零写入（I1）——`OperLogPipelineTests.动作级标注的查询请求应记录并采集查询串`、`OperLogDeclarationArchitectureTests.查询接口必须动作级声明业务类型与动作`。
 - [x] 每条写操作日志具备模块 / 动作 / 类型 / 对象 / 追踪 ID（I2、I3）。
 - [x] 导出端点不再写入二进制 `json_result`（I4）——`二进制导出端点应记录动作但不采集响应体`；超过旁路缓冲的响应整体放弃采集（不写半截 JSON）。
 - [x] `token` / `secret` / `apiKey` / `Authorization` 等字段落库为 `******`（I4）。
@@ -405,7 +410,7 @@ public async Task<R<object?>> ResetPwd(...)
 
 | 项 | 落地结果 |
 | --- | --- |
-| 采集面 | `OperLogMiddleware.ResolveAttribute` 改为 `MethodInfo`/`ControllerTypeInfo` 反射 + 静态缓存；类级标注只覆盖写操作，GET/HEAD/OPTIONS 不记录 |
+| 采集面 | `OperLogMiddleware.ResolveAttribute` 改为 `MethodInfo`/`ControllerTypeInfo` 反射 + 静态缓存；类级标注只覆盖写操作；业务 GET 由动作级声明记录（2026-11-23 起 131 处，含查询串） |
 | 响应体 | 新增 `IsTextContent`：仅 JSON/XML/text 采集；导出/下载/上传等二进制不再写入 `json_result`；失败响应按 `MaxFailureResultChars`、成功响应按 `MaxResultChars` |
 | 语义 | `OperLogAttribute` 新增 `Action` / `Target` / `TargetRouteKey`；`OperLogEvent` 末尾追加 `Action`/`TargetType`/`TargetId`/`TraceId`（默认值兼容既有构造点） |
 | 数据 | `sys_oper_log` 新增 `oper_action`(50) / `target_type`(50) / `target_id`(128) / `trace_id`(32) 四列；新增 `type_time`、`status_time`、`name_time`、`trace` 四个索引 |
@@ -431,3 +436,15 @@ public async Task<R<object?>> ResetPwd(...)
 - 调度冒烟测试中的执行器总数由 11 调整为 12（新增 `operLogClean`），已在测试注释中同步原因。
 - `trace_id` 在未启用 OTel 埋点的测试宿主中可能为空（中间件不生成替代 ID），因此测试断言"为空或 32 位"，生产开启 `Observability` 后有值。
 - 工作流模块控制器同样完成动作级声明，但声明门禁只扫描 `RuoYi.Api` 程序集（模块扩展的声明约束由模块测试自行保证），避免把模块新增接口纳入宿主门禁。工作流侧本次已补齐 `FlowFormController` 与 `FlowInstanceController.Export` 的漏标声明。
+
+**查询日志补齐（2026-11-23）**
+
+| 项 | 落地结果 |
+| --- | --- |
+| 范围 | 业务 GET 全量：Api 74 处 + Workflow 57 处动作级声明（共 131 处）；排除安装向导、图形/短信/邮件验证码、SSE、Demo 示例模块与 GenTemplates 模板 |
+| 参数 | GET/HEAD 无请求体时采集原始查询串（`?k=v`），经 `SensitiveFieldMasker` 脱敏后按 `MaxParamChars` 截断；`oper_url` 仍只存 Path |
+| 语义 | 查询统一 `BusinessType.Other`（不扩 `sys_oper_type` 字典），`Action` 为精确动作名（查询用户列表/查询表单详情等），`Target` / `TargetRouteKey` 照常落库 |
+| 响应 | 查询响应按 `MaxResultChars`=512 截断采集；`presignedUrl` 与个人中心显式 `IsSaveResponseData = false` |
+| 门禁 | `ArchTests` 新增 GET/HEAD 动作级声明门禁 + 查询豁免不失效；`Workflow.Tests` 新增模块查询声明门禁 |
+| 测试 | `OperLogMiddlewareTests.GET查询参数应采集并脱敏`；`OperLogPipelineTests.动作级标注的查询请求应记录并采集查询串`；ArchTests 65 通过、Workflow 门禁 1 通过 |
+| 容量取舍 | 查询日志随页面访问线性增长，日志/监控页自身查询自放大；保留期 180 天与清理任务兜底，后续按 `written` / `skipped` 指标评估 |

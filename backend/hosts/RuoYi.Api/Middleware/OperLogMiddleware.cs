@@ -18,7 +18,7 @@ namespace RuoYi.Api.Middleware;
 
 /// <summary>
 /// 操作日志中间件（对应源 @Log + LogAspect）：
-/// 仅对标注 <see cref="OperLogAttribute"/> 的写操作端点生效；记录请求参数（脱敏、截断）、响应结果（限量旁路）、
+/// 仅对标注 <see cref="OperLogAttribute"/> 的端点生效；记录请求参数（请求体或查询串，脱敏、截断）、响应结果（限量旁路）、
 /// 状态/异常/耗时，并在响应完成后发布 <see cref="OperLogEvent"/> 由消费者异步落库。
 /// 日志失败绝不影响业务响应（全链路兜底）。
 /// <para>
@@ -55,6 +55,10 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
 
         var stopwatch = Stopwatch.StartNew();
         var requestParam = attribute.IsSaveRequestData ? await ReadRequestBodyAsync(context) : null;
+        if (attribute.IsSaveRequestData && string.IsNullOrEmpty(requestParam))
+        {
+            requestParam = ReadQueryString(context);
+        }
         requestParam = ExcludeParams(context, requestParam, attribute.ExcludeParamNames);
 
         var originalBody = context.Response.Body;
@@ -355,14 +359,25 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         return controllerLevel;
     }
 
+    /// <summary>查询串采集（GET 参数不在请求体中），保留原始 <c>?k=v&amp;k2=v2</c> 形态交由脱敏与截断处理</summary>
+    private static string? ReadQueryString(HttpContext context)
+        => context.Request.QueryString.HasValue ? context.Request.QueryString.Value : null;
+
     /// <summary>
     /// 读取请求体（有界采集前 8192 字节，读满即止；chunked 无 ContentLength 同样采集；
-    /// multipart 跳过；必须开启缓冲后重置位置供 MVC 重读）。
+    /// multipart 跳过；必须开启缓冲后重置位置供 MVC 重读）。GET/HEAD/OPTIONS 无业务请求体，
+    /// 直接走查询串采集，避免为空体分配 16 KB 缓冲。
     /// </summary>
     private static async Task<string?> ReadRequestBodyAsync(HttpContext context)
     {
         try
         {
+            if (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)
+                || HttpMethods.IsOptions(context.Request.Method))
+            {
+                return null;
+            }
+
             if (context.Request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) == true
                 || context.Request.ContentLength is 0)
             {

@@ -27,6 +27,7 @@ namespace RuoYi.Api.Controllers.Monitor;
 public sealed class SysOperlogController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询操作日志（GET /monitor/operlog/list）</summary>
+    [OperLog("操作日志", BusinessType.Other, Action = "查询操作日志", Target = "操作日志")]
     [HttpGet("list")]
     [RequirePermission("monitor:operlog:list")]
     public async Task<R<PageResult<SysOperLogVo>>> List(

@@ -25,11 +25,13 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class SysMenuController(IMediator mediator) : ControllerBase
 {
     /// <summary>获取当前用户路由信息（GET /system/menu/getRouters）</summary>
+    [OperLog("菜单管理", BusinessType.Other, Action = "查询当前用户路由", Target = "菜单")]
     [HttpGet("getRouters")]
     public async Task<R<IReadOnlyList<RouterVo>>> GetRouters(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetRoutersQuery(), ct));
 
     /// <summary>查询菜单列表（GET /system/menu/list；超管全量，普通用户按角色过滤）</summary>
+    [OperLog("菜单管理", BusinessType.Other, Action = "查询菜单列表", Target = "菜单")]
     [HttpGet("list")]
     [RequirePermission("system:menu:list")]
     public async Task<R<IReadOnlyList<SysMenuVo>>> List([FromQuery] SysMenuBo menu,
@@ -38,12 +40,14 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
             menu.MenuType, menu.ParentId, keyword), ct));
 
     /// <summary>根据菜单编号获取详细信息（GET /system/menu/{menuId}）</summary>
+    [OperLog("菜单管理", BusinessType.Other, Action = "查询菜单详情", Target = "菜单", TargetRouteKey = "menuId")]
     [HttpGet("{menuId:long}")]
     [RequirePermission("system:menu:query")]
     public async Task<R<SysMenuVo?>> GetInfo(long menuId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysMenuQuery(menuId), ct));
 
     /// <summary>获取菜单下拉树列表（GET /system/menu/treeselect）</summary>
+    [OperLog("菜单管理", BusinessType.Other, Action = "查询菜单树", Target = "菜单")]
     [HttpGet("treeselect")]
     [RequirePermission("system:menu:query")]
     public async Task<R<IReadOnlyList<SysMenuTreeVo>>> Treeselect([FromQuery] SysMenuBo menu, CancellationToken ct)
@@ -51,6 +55,7 @@ public sealed class SysMenuController(IMediator mediator) : ControllerBase
             menu.MenuType, menu.ParentId), ct));
 
     /// <summary>加载对应角色菜单列表树（GET /system/menu/roleMenuTreeselect/{roleId}）</summary>
+    [OperLog("菜单管理", BusinessType.Other, Action = "查询角色菜单树", Target = "菜单", TargetRouteKey = "roleId")]
     [HttpGet("roleMenuTreeselect/{roleId:long}")]
     [RequirePermission("system:menu:query")]
     public async Task<R<SysRoleMenuTreeVo>> RoleMenuTreeselect(long roleId, CancellationToken ct)

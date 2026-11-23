@@ -29,6 +29,7 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class SysNoticeController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询公告列表（GET /system/notice/list）</summary>
+    [OperLog("通知公告", BusinessType.Other, Action = "查询公告列表", Target = "公告")]
     [HttpGet("list")]
     [RequirePermission("system:notice:list")]
     public async Task<R<PageResult<SysNoticeVo>>> List([FromQuery] SysNoticeBo notice, [FromQuery] PageQuery page,
@@ -51,6 +52,7 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
     }
 
     /// <summary>公告详情（GET /system/notice/{noticeId}）</summary>
+    [OperLog("通知公告", BusinessType.Other, Action = "查询公告详情", Target = "公告", TargetRouteKey = "noticeId")]
     [HttpGet("{noticeId:long}")]
     [RequirePermission("system:notice:query")]
     public async Task<R<SysNoticeVo?>> GetInfo(long noticeId, CancellationToken ct)

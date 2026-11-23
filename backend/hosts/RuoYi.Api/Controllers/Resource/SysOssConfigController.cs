@@ -25,6 +25,7 @@ namespace RuoYi.Api.Controllers.Resource;
 public sealed class SysOssConfigController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询配置列表（GET /resource/oss/config/list）</summary>
+    [OperLog("对象存储配置", BusinessType.Other, Action = "查询配置列表", Target = "对象存储配置")]
     [HttpGet("list")]
     [RequirePermission("system:ossConfig:list")]
     public async Task<R<PageResult<SysOssConfigVo>>> List([FromQuery] SysOssConfigBo bo, [FromQuery] PageQuery page,
@@ -33,6 +34,7 @@ public sealed class SysOssConfigController(IMediator mediator) : ControllerBase
             keyword), ct));
 
     /// <summary>配置详情（GET /resource/oss/config/{ossConfigId}）</summary>
+    [OperLog("对象存储配置", BusinessType.Other, Action = "查询配置详情", Target = "对象存储配置", TargetRouteKey = "ossConfigId")]
     [HttpGet("{ossConfigId:long}")]
     [RequirePermission("system:ossConfig:list")]
     public async Task<R<SysOssConfigVo?>> GetInfo(long ossConfigId, CancellationToken ct)

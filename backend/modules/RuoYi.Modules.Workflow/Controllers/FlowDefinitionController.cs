@@ -25,6 +25,7 @@ namespace RuoYi.Modules.Workflow.Controllers;
 public sealed class FlowDefinitionController(IMediator mediator) : ControllerBase
 {
     /// <summary>分页查询已发布的流程定义（GET /workflow/definition/list）</summary>
+    [OperLog("流程定义", BusinessType.Other, Action = "查询已发布定义", Target = "流程定义")]
     [HttpGet("list")]
     [RequirePermission("workflow:definition:list")]
     public async Task<R<PageResult<FlowDefinitionVo>>> List([FromQuery] FlowDefinitionBo definition,
@@ -33,6 +34,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
             definition.Category, false, keyword), ct));
 
     /// <summary>分页查询未发布/已失效的流程定义（GET /workflow/definition/unPublishList）</summary>
+    [OperLog("流程定义", BusinessType.Other, Action = "查询未发布定义", Target = "流程定义")]
     [HttpGet("unPublishList")]
     [RequirePermission("workflow:definition:list")]
     public async Task<R<PageResult<FlowDefinitionVo>>> UnPublishList([FromQuery] FlowDefinitionBo definition,
@@ -41,12 +43,14 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
             definition.Category, true, keyword), ct));
 
     /// <summary>同一流程编码的历史版本（GET /workflow/definition/getHisListByKey/{flowCode}）</summary>
+    [OperLog("流程定义", BusinessType.Other, Action = "查询历史版本", Target = "流程定义", TargetRouteKey = "flowCode")]
     [HttpGet("getHisListByKey/{flowCode}")]
     [RequirePermission("workflow:definition:list")]
     public async Task<R<IReadOnlyList<FlowDefinitionVo>>> History([FromRoute] string flowCode, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowDefinitionHistoryQuery(flowCode), ct));
 
     /// <summary>获取流程定义详情（GET /workflow/definition/{id}）</summary>
+    [OperLog("流程定义", BusinessType.Other, Action = "查询定义详情", Target = "流程定义", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:definition:query")]
     public async Task<R<FlowDefinitionVo?>> GetInfo(long id, CancellationToken ct)
@@ -127,6 +131,7 @@ public sealed class FlowDefinitionController(IMediator mediator) : ControllerBas
     }
 
     /// <summary>获取流程定义 JSON 字符串（GET /workflow/definition/xmlString/{id}）</summary>
+    [OperLog("流程定义", BusinessType.Other, Action = "查询定义内容", Target = "流程定义", TargetRouteKey = "id")]
     [HttpGet("xmlString/{id:long}")]
     [RequirePermission("workflow:definition:query")]
     public async Task<R<string>> XmlString(long id, CancellationToken ct)

@@ -19,8 +19,8 @@ namespace RuoYi.IntegrationTests;
 /// <summary>
 /// 操作日志中间件测试（对应源 @Log + LogAspect）：
 /// 覆盖业务类型推导（导出/导入/清空/授权）、请求参数脱敏与敏感字段掩码、响应体内容类型与容量、
-/// 动作/目标对象采集、异常路径状态。
-/// 类级/动作级解析与「GET 不记录」依赖真实 MVC 端点元数据，由 OperLogPipelineTests 覆盖。
+/// 动作/目标对象采集、GET 查询串采集、异常路径状态。
+/// 类级/动作级解析与「类级标注不覆盖 GET」依赖真实 MVC 端点元数据，由 OperLogPipelineTests 覆盖。
 /// </summary>
 public class OperLogMiddlewareTests
 {
@@ -148,6 +148,23 @@ public class OperLogMiddlewareTests
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.DoesNotContain("P@ssw0rd", evt.OperParam);
         Assert.Contains("******", evt.OperParam);
+    }
+
+    [Fact]
+    public async Task GET查询参数应采集并脱敏()
+    {
+        var context = BuildContext("GET", "/system/user/list", null,
+            new OperLogAttribute("用户管理", BusinessType.Other) { Action = "查询用户列表", Target = "用户" });
+        context.Request.QueryString = new QueryString("?pageNum=1&userName=admin&token=tkn-123");
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Contains("pageNum=1", evt.OperParam);
+        Assert.Contains("userName=admin", evt.OperParam);
+        Assert.DoesNotContain("tkn-123", evt.OperParam);
+        Assert.Contains("token=******", evt.OperParam);
+        Assert.Equal("查询用户列表", evt.Action);
     }
 
     [Fact]

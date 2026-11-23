@@ -26,6 +26,7 @@ namespace RuoYi.Api.Controllers.System;
 public sealed class SysDeptController(IMediator mediator) : ControllerBase
 {
     /// <summary>查询部门列表（GET /system/dept/list；源端不分页，返回扁平列表）</summary>
+    [OperLog("部门管理", BusinessType.Other, Action = "查询部门列表", Target = "部门")]
     [HttpGet("list")]
     [RequirePermission("system:dept:list")]
     public async Task<R<IReadOnlyList<SysDeptVo>>> List(
@@ -40,12 +41,14 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
     // 说明：源端 SysDeptController 无 /export 端点（部门为树形结构，前端不提供导出），故此处不实现。
 
     /// <summary>查询部门列表（排除指定节点及其后代；GET /system/dept/list/exclude/{deptId}）</summary>
+    [OperLog("部门管理", BusinessType.Other, Action = "查询部门列表（排除节点）", Target = "部门", TargetRouteKey = "deptId")]
     [HttpGet("list/exclude/{deptId:long}")]
     [RequirePermission("system:dept:list")]
     public async Task<R<IReadOnlyList<SysDeptVo>>> ExcludeChild(long deptId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetSysDeptExcludeChildQuery(deptId), ct));
 
     /// <summary>根据部门编号获取详细信息（GET /system/dept/{deptId}；含数据范围校验与 parentName）</summary>
+    [OperLog("部门管理", BusinessType.Other, Action = "查询部门详情", Target = "部门", TargetRouteKey = "deptId")]
     [HttpGet("{deptId:long}")]
     [RequirePermission("system:dept:query")]
     public async Task<R<SysDeptVo?>> GetInfo(long deptId, CancellationToken ct)
@@ -85,6 +88,7 @@ public sealed class SysDeptController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>部门选择框列表（GET /system/dept/optionselect；仅正常状态，deptIds 可选）</summary>
+    [OperLog("部门管理", BusinessType.Other, Action = "查询部门选项", Target = "部门")]
     [HttpGet("optionselect")]
     [RequirePermission("system:dept:query")]
     public async Task<R<IReadOnlyList<SysDeptVo>>> Optionselect([FromQuery] long[]? deptIds, CancellationToken ct)

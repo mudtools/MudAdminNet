@@ -28,7 +28,7 @@ namespace RuoYi.IntegrationTests;
 /// 操作日志真实 MVC 管道测试（observability-remediation-plan O1 / operlog-remediation-plan）：
 /// 业务异常经 GlobalExceptionFilter 转 HTTP 200 + R 错误体后，Items 标记交接 OperLogMiddleware，
 /// 日志成败以标记为准（状态码不再可信）；NotRoleException 归一 403。
-/// 采集面用真实 EndpointMetadata 验证：类级标注不会让 GET 查询被记录（手工元数据集合测不出该缺陷）。
+/// 采集面用真实 EndpointMetadata 验证：类级标注不会让 GET 查询被记录，动作级标注的 GET 照常记录（手工元数据集合测不出该缺陷）。
 /// </summary>
 public class OperLogPipelineTests
 {
@@ -167,6 +167,21 @@ public class OperLogPipelineTests
     }
 
     [Fact]
+    public async Task 动作级标注的查询请求应记录并采集查询串()
+    {
+        var (response, publisher) = await SendAsync("GET", "/operlog-class/q-explicit?id=7&keyword=abc");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal((int)BusinessType.Other, evt.BusinessType);
+        Assert.Equal("查询明细", evt.Action);
+        Assert.Equal("数据", evt.TargetType);
+        Assert.Equal("7", evt.TargetId);
+        Assert.Contains("keyword=abc", evt.OperParam);
+        Assert.Contains("abc", evt.JsonResult);
+    }
+
+    [Fact]
     public async Task 类级标注的写操作应记录并按方法推断类型()
     {
         var (response, publisher) = await SendAsync("POST", "/operlog-class/write");
@@ -280,6 +295,11 @@ public sealed class ClassLevelOperLogController : ControllerBase
 {
     [HttpGet("q")]
     public IActionResult Query() => Content("{\"code\":200}", "application/json");
+
+    [HttpGet("q-explicit")]
+    [OperLog("类级模块", BusinessType.Other, Action = "查询明细", Target = "数据", TargetRouteKey = "id")]
+    public IActionResult QueryExplicit()
+        => Content("{\"code\":200,\"keyword\":\"abc\"}", "application/json");
 
     [HttpPost("write")]
     public IActionResult Write() => Content("{\"code\":200}", "application/json");
