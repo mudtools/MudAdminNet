@@ -6,7 +6,7 @@ namespace MudAdmin.ContractTests;
 /// OpenAPI 契约门禁（对应 docs §6.5 结构层 + 里程碑 §4 质量门禁 1）：
 /// 基线入库后，任何端点/参数/响应码/模型属性的缺失或类型变更都会让本测试变红；
 /// 新增端点与新增属性允许（新增模块时持续扩充）。
-/// 更新基线：设置环境变量 RUOYI_CONTRACT_UPDATE=1 后运行，审查 diff 再提交。
+/// 更新基线：设置环境变量 MUDADMIN_CONTRACT_UPDATE=1 后运行，审查 diff 再提交。
 /// </summary>
 public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture<ApiHostFactory>
 {

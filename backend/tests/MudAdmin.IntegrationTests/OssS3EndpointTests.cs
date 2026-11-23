@@ -12,8 +12,8 @@ namespace MudAdmin.IntegrationTests;
 /// 上传 → 存在性 → 读回 → 预签名直链下载 → 删除，覆盖 checksum 关闭、path-style、私有桶签名三处易踩坑。
 ///
 /// 该用例默认跳过（不访问外网）：需显式提供
-/// <c>RUOYI_TEST_S3_ENDPOINT</c>（host:port，不带 scheme）、<c>RUOYI_TEST_S3_ACCESS_KEY</c>、
-/// <c>RUOYI_TEST_S3_SECRET_KEY</c>、<c>RUOYI_TEST_S3_BUCKET</c> 四个环境变量。
+/// <c>MUDADMIN_TEST_S3_ENDPOINT</c>（host:port，不带 scheme）、<c>MUDADMIN_TEST_S3_ACCESS_KEY</c>、
+/// <c>MUDADMIN_TEST_S3_SECRET_KEY</c>、<c>MUDADMIN_TEST_S3_BUCKET</c> 四个环境变量。
 /// 密钥只从环境变量读取，禁止写入仓库或测试配置。
 /// </summary>
 public sealed class OssS3EndpointTests
@@ -23,10 +23,10 @@ public sealed class OssS3EndpointTests
     /// <summary>端点已配置时返回 providers，否则返回 null（用例静默跳过，避免 CI 因缺环境变量变红）</summary>
     private static S3OssStorageProvider? TryCreateProvider()
     {
-        var endpoint = Env("RUOYI_TEST_S3_ENDPOINT");
-        var accessKey = Env("RUOYI_TEST_S3_ACCESS_KEY");
-        var secretKey = Env("RUOYI_TEST_S3_SECRET_KEY");
-        var bucket = Env("RUOYI_TEST_S3_BUCKET");
+        var endpoint = Env("MUDADMIN_TEST_S3_ENDPOINT");
+        var accessKey = Env("MUDADMIN_TEST_S3_ACCESS_KEY");
+        var secretKey = Env("MUDADMIN_TEST_S3_SECRET_KEY");
+        var bucket = Env("MUDADMIN_TEST_S3_BUCKET");
 
         if (string.IsNullOrWhiteSpace(endpoint) || string.IsNullOrWhiteSpace(accessKey)
             || string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(bucket))

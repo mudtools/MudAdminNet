@@ -86,7 +86,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
         // 仓库 appsettings 按"首次安装向导写入"策略不预置连接串，这里必须显式给，
         // 否则连接串为空会在首个请求时抛"尚未配置缓存连接"（与 TranslationSqliteTests 同口径）。
         builder.UseSetting("Redis:Configuration",
-            Environment.GetEnvironmentVariable("RUOYI_TEST_REDIS")
+            Environment.GetEnvironmentVariable("MUDADMIN_TEST_REDIS")
             ?? "127.0.0.1:6379,password=letmein,defaultDatabase=0");
         builder.UseSetting("Redis:Database", "0");
         // 后台轮询/推送/调度/安装状态初始化一律关闭，只保留请求管道

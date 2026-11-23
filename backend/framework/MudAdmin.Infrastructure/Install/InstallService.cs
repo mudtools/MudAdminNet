@@ -59,7 +59,7 @@ public sealed partial class InstallService : IInstallService
     /// <summary>是否托管部署（环境变量/编排托管，向导不写配置）。</summary>
     public bool IsManagedMode => _options.ManagedMode
         ?? (string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(Environment.GetEnvironmentVariable("RUOYI_INSTALL_MODE"), "managed", StringComparison.OrdinalIgnoreCase));
+            || string.Equals(Environment.GetEnvironmentVariable("MUDADMIN_INSTALL_MODE"), "managed", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>部署目录是否可写配置。</summary>
     public bool IsConfigWritable => _configWritable.Value;

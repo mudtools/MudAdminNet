@@ -23,7 +23,7 @@ namespace MudAdmin.IntegrationTests;
 /// 翻译回填在线验证（免装数据库）：Sqlite 临时库承载 sys_dict_data/sys_user/sys_dept/sys_oss 真实映射，
 /// 走真实 DI（AddMudAdminInfrastructure）+ 真实 provider，验证字典/账号/昵称/部门/OSS 五类翻译与批量、多值契约。
 /// 字典链路经 IDictService → Redis 缓存；Redis 不可用时字典用例降级为提示而非失败（其余用例不受影响）。
-/// Redis 连接串默认取 Api 的 appsettings（127.0.0.1:6379,password=letmein），可用 RUOYI_TEST_REDIS 覆盖。
+/// Redis 连接串默认取 Api 的 appsettings（127.0.0.1:6379,password=letmein），可用 MUDADMIN_TEST_REDIS 覆盖。
 /// </summary>
 public sealed class TranslationSqliteTests : IAsyncLifetime
 {
@@ -47,7 +47,7 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
                 ["Encryption:Enabled"] = "false",
                 // 关闭 ID 型翻译缓存：用例只验证翻译正确性，避免本机 Redis 残留状态影响断言
                 ["Translation:Cache:Enabled"] = "false",
-                ["Redis:Configuration"] = Environment.GetEnvironmentVariable("RUOYI_TEST_REDIS")
+                ["Redis:Configuration"] = Environment.GetEnvironmentVariable("MUDADMIN_TEST_REDIS")
                     ?? "127.0.0.1:6379,password=letmein,defaultDatabase=0",
                 ["Redis:Database"] = "0"
             })
@@ -123,7 +123,7 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
 
         raw.Insert(new SysUser
         {
-            UserId = 1, UserName = "admin", NickName = "若依", DeptId = 10
+            UserId = 1, UserName = "admin", NickName = "MudAdmin", DeptId = 10
         }).ExecuteAffrows();
         raw.Insert(new SysUser
         {
@@ -183,13 +183,13 @@ public sealed class TranslationSqliteTests : IAsyncLifetime
         var service = Translations();
 
         Assert.Equal("admin", await service.TranslateAsync(TranslationType.UserIdToName.ToKey(), "1"));
-        Assert.Equal("若依", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "1"));
+        Assert.Equal("MudAdmin", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "1"));
         Assert.Equal("研发部", await service.TranslateAsync(TranslationType.DeptIdToName.ToKey(), "10"));
         Assert.Equal("https://oss.local/logo.png", await service.TranslateAsync(TranslationType.OssIdToUrl.ToKey(), "101"));
 
         // 逗号分隔多值：按原顺序拼接，未命中的 ID 不占位
-        Assert.Equal("若依,管理员", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "1,2"));
-        Assert.Equal("管理员,若依", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "2,1,99"));
+        Assert.Equal("MudAdmin,管理员", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "1,2"));
+        Assert.Equal("管理员,MudAdmin", await service.TranslateAsync(TranslationType.UserIdToNickname.ToKey(), "2,1,99"));
     }
 
     [Fact]

@@ -26,7 +26,7 @@ namespace MudAdmin.IntegrationTests;
 /// 事务机制在线集成测试（transaction-refactor-plan §4.3，真实 MySQL）：
 /// - 事务逃逸回归：事务内仓储写入对同事务读侧可见、keyed 原始实例不可见、回滚后无痕迹；
 /// - 嵌套 ITransactionalCommand 端到端：子命令异常 → 整体回滚；子命令成功 → 随根提交。
-/// 依赖 Docker（Testcontainers.MySql）；设置 RUOYI_TEST_MYSQL 环境变量可改用本地 MySQL
+/// 依赖 Docker（Testcontainers.MySql）；设置 MUDADMIN_TEST_MYSQL 环境变量可改用本地 MySQL
 /// （测试库独立建库，不触碰业务库）；两者皆不可用时自动跳过（不破坏离线跑绿）。
 /// </summary>
 public sealed class TransactionScopeTests : IAsyncLifetime
@@ -42,7 +42,7 @@ public sealed class TransactionScopeTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        string? connectionString = Environment.GetEnvironmentVariable("RUOYI_TEST_MYSQL");
+        string? connectionString = Environment.GetEnvironmentVariable("MUDADMIN_TEST_MYSQL");
         try
         {
             if (string.IsNullOrWhiteSpace(connectionString))

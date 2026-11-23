@@ -292,7 +292,7 @@ public class AiTests
 
     private static MafAiChatClient Client(RecordingChatClient chat, FakeCacheStore cache,
         bool enabled = true, int maxMessages = 20, bool multiAgent = false,
-        bool specialistRouting = false, string systemPrompt = "你是若依助手",
+        bool specialistRouting = false, string systemPrompt = "你是MudAdmin 助手",
         AiModelDescriptor? model = null, StubModelRegistry? registry = null,
         FakeUsageStore? usageStore = null,
         params AIFunction[] functions)
@@ -497,7 +497,7 @@ public class AiTests
 
         await client.ChatAsync(Request(null, "服务器现在几点"));
 
-        Assert.Equal("你是若依助手", chat.Instructions[0]);
+        Assert.Equal("你是MudAdmin 助手", chat.Instructions[0]);
         Assert.Equal(1, chat.ToolCounts[0]);
     }
 
@@ -532,7 +532,7 @@ public class AiTests
         {
             UserId = 7,
             Username = "admin",
-            Nickname = "若依",
+            Nickname = "MudAdmin",
             DeptId = 100,
         });
         var service = new AiToolService(currentUser, TimeProvider.System);

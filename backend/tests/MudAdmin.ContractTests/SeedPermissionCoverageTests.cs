@@ -26,7 +26,7 @@ public sealed class SeedPermissionCoverageTests
     private static HashSet<string> BaselinePermissions()
     {
         var baseline = OpenApiSurface.TryReadBaseline("permissions.baseline.json");
-        Assert.True(baseline is not null, "缺少 permissions.baseline.json（先执行 RUOYI_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests）");
+        Assert.True(baseline is not null, "缺少 permissions.baseline.json（先执行 MUDADMIN_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests）");
         return (baseline!["codes"] as JsonArray ?? [])
             .Select(node => node!.GetValue<string>())
             .ToHashSet(StringComparer.Ordinal);

@@ -38,9 +38,9 @@ public static class OpenApiSurface
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     });
 
-    /// <summary>是否处于「更新基线」模式（RUOYI_CONTRACT_UPDATE=1）</summary>
+    /// <summary>是否处于「更新基线」模式（MUDADMIN_CONTRACT_UPDATE=1）</summary>
     public static bool UpdateMode
-        => Environment.GetEnvironmentVariable("RUOYI_CONTRACT_UPDATE") == "1";
+        => Environment.GetEnvironmentVariable("MUDADMIN_CONTRACT_UPDATE") == "1";
 
     // —— 提取 ——
 

@@ -5,7 +5,7 @@
     "data": {
       "userId": "1",
       "deptId": "100",
-      "nickName": "若依",
+      "nickName": "MudAdmin",
       "admin": true
     }
   },
@@ -36,7 +36,7 @@
     "user": {
       "userId": "1",
       "userName": "admin",
-      "nickName": "若依"
+      "nickName": "MudAdmin"
     },
     "roles": [
       "admin"

@@ -27,7 +27,7 @@ public sealed class GoldenRow
 /// 黄金报文快照（对应 docs §6.5 行为层与 §10.1 Verify 快照语义）：
 /// 用真实 MVC JSON 管线序列化代表性返回体，与基线逐字段比对——
 /// 覆盖 R&lt;T&gt; 包装、PageResult 分页体、LoginVo snake_case、大数与日期格式、null 省略。
-/// 更新基线：设置 RUOYI_CONTRACT_UPDATE=1 后运行，审查 diff 再提交。
+/// 更新基线：设置 MUDADMIN_CONTRACT_UPDATE=1 后运行，审查 diff 再提交。
 /// </summary>
 public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<ApiHostFactory>
 {
@@ -48,7 +48,7 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
 
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["r-ok"] = R.Ok<object?>(new { userId = 1L, deptId = 100L, nickName = "若依", admin = true }),
+            ["r-ok"] = R.Ok<object?>(new { userId = 1L, deptId = 100L, nickName = "MudAdmin", admin = true }),
             ["r-fail"] = R.Fail(HttpStatus.Error, "操作失败"),
             ["page"] = PageResult.Build([row], 42),
             ["login"] = new LoginVo
@@ -63,7 +63,7 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
             },
             ["user-info"] = new UserInfoVo
             {
-                User = new { userId = 1L, userName = "admin", nickName = "若依" },
+                User = new { userId = 1L, userName = "admin", nickName = "MudAdmin" },
                 Roles = ["admin"],
                 Permissions = ["*:*:*"],
             },

@@ -128,7 +128,7 @@ public sealed class PermissionCatalogTests
     }
 
     /// <summary>
-    /// 权限目录基线：默认要求精确一致（新增/删除/改名都需走 RUOYI_CONTRACT_UPDATE=1 重生成并审查），
+    /// 权限目录基线：默认要求精确一致（新增/删除/改名都需走 MUDADMIN_CONTRACT_UPDATE=1 重生成并审查），
     /// 避免权限码在重构中被静默改名导致线上越权或拒绝服务。
     /// </summary>
     [Fact]
@@ -155,6 +155,6 @@ public sealed class PermissionCatalogTests
         Assert.True(string.Equals(currentText, baselineText, StringComparison.Ordinal),
             $"权限点目录与基线不一致（动作 {catalog.Count} 个、权限码 "
             + $"{current["codes"]!.AsArray().Count} 个）。确认变更后执行 "
-            + "RUOYI_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests 重生成并审查 diff。");
+            + "MUDADMIN_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests 重生成并审查 diff。");
     }
 }

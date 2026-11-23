@@ -50,7 +50,7 @@ public class SmsTests
         Provider = "aliyun",
         AccessKeyId = "ak",
         AccessKeySecret = "sk",
-        SignName = "若依科技",
+        SignName = "MudAdmin科技",
         TemplateCode = "SMS_000001",
     };
 
@@ -102,7 +102,7 @@ public class SmsTests
     public void 百分号编码应符合RFC3986()
     {
         Assert.Equal("a%20b%2Ac~", AliyunSmsSigner.PercentEncode("a b*c~"));
-        Assert.Equal("%E8%8B%A5%E4%BE%9D", AliyunSmsSigner.PercentEncode("若依"));
+        Assert.Equal("%E6%B5%8B%E8%AF%95", AliyunSmsSigner.PercentEncode("测试"));
     }
 
     [Fact]

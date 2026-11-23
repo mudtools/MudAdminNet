@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 $backendRoot = Split-Path -Parent $PSScriptRoot
 
 if ($UpdateBaseline) {
-    $env:RUOYI_CONTRACT_UPDATE = '1'
+    $env:MUDADMIN_CONTRACT_UPDATE = '1'
     Write-Host '== 契约基线更新模式：将重写 Baselines/*.json，请审查 diff 后提交 ==' -ForegroundColor Yellow
 }
 
@@ -34,7 +34,7 @@ try {
     }
 }
 finally {
-    Remove-Item Env:\RUOYI_CONTRACT_UPDATE -ErrorAction SilentlyContinue
+    Remove-Item Env:\MUDADMIN_CONTRACT_UPDATE -ErrorAction SilentlyContinue
 }
 
 Write-Host '== 架构守护：分层依赖 / 包引用 / 数据权限查询 ==' -ForegroundColor Cyan

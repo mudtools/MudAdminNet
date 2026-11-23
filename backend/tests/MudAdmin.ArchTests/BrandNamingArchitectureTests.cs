@@ -4,13 +4,13 @@ namespace MudAdmin.ArchTests;
 
 /// <summary>
 /// 品牌命名门禁（docs/rename-to-mudadmin-plan.md）：
-/// 自有生产代码与前端源码不得再出现旧品牌 <c>RuoYi</c> / <c>ruoyi</c> / <c>若依</c>。
+/// 自有代码（生产目录 + tests/tools）与前端源码不得再出现旧品牌 <c>RuoYi</c>（含 ruoyi/RUOYI 等大小写变体）/ <c>若依</c>。
 /// 例外仅限上游专名（<c>RuoYi-Vue-Plus</c> 等）与指向上游仓库的 URL；版权与许可声明统一登记在
-/// 仓库根 <c>THIRD-PARTY-NOTICES</c> 与各 README 的致谢章节。
+/// 仓库根 <c>THIRD-PARTY-NOTICES</c> 与各 README 的致谢章节。门禁自身文本不可避免引用旧品牌，扫描时跳过。
 /// </summary>
 public class BrandNamingArchitectureTests
 {
-    private static readonly Regex LegacyBrand = new(@"RuoYi|ruoyi|若依", RegexOptions.Compiled);
+    private static readonly Regex LegacyBrand = new(@"RuoYi|若依", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex UpstreamProperName = new(
         @"RuoYi-Vue-Plus|RuoYi-Cloud-Plus|RuoYi-Vue", RegexOptions.Compiled);
@@ -21,7 +21,7 @@ public class BrandNamingArchitectureTests
         var root = LocateBackendRoot();
         var offenders = new List<string>();
 
-        foreach (var projectRoot in new[] { "framework", "modules", "hosts", "workers" })
+        foreach (var projectRoot in new[] { "framework", "modules", "hosts", "workers", "tests", "tools" })
         {
             var directory = Path.Combine(root, projectRoot);
             if (!Directory.Exists(directory))
@@ -31,7 +31,7 @@ public class BrandNamingArchitectureTests
 
             foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
             {
-                if (!IsScannedExtension(file) || IsBuildOutput(file))
+                if (!IsScannedExtension(file) || IsBuildOutput(file) || IsSelf(file))
                 {
                     continue;
                 }
@@ -41,7 +41,7 @@ public class BrandNamingArchitectureTests
         }
 
         Assert.True(offenders.Count == 0,
-            "生产代码不得保留旧品牌 RuoYi/ruoyi/若依（上游专名与上游 URL 除外），违规清单：" + Environment.NewLine
+            "自有代码不得保留旧品牌 RuoYi（含 ruoyi/RUOYI 变体）/若依（上游专名与上游 URL 除外），违规清单：" + Environment.NewLine
             + string.Join(Environment.NewLine, offenders));
     }
 
@@ -72,7 +72,7 @@ public class BrandNamingArchitectureTests
         }
 
         Assert.True(offenders.Count == 0,
-            "前端源码不得保留旧品牌 RuoYi/ruoyi/若依（上游专名与上游 URL 除外），违规清单：" + Environment.NewLine
+            "前端源码不得保留旧品牌 RuoYi（含 ruoyi/RUOYI 变体）/若依（上游专名与上游 URL 除外），违规清单：" + Environment.NewLine
             + string.Join(Environment.NewLine, offenders));
     }
 
@@ -129,16 +129,21 @@ public class BrandNamingArchitectureTests
     private static bool IsScannedExtension(string path)
     {
         var fileName = Path.GetFileName(path);
-        if (fileName.StartsWith(".env", StringComparison.Ordinal))
+        if (fileName.StartsWith(".env", StringComparison.Ordinal)
+            || fileName is "Dockerfile" or ".gitignore" or ".gitattributes" or ".dockerignore" or ".editorconfig")
         {
             return true;
         }
 
         var extension = Path.GetExtension(path);
-        return extension is ".cs" or ".csproj" or ".slnx" or ".json" or ".props" or ".bat"
+        return extension is ".cs" or ".csproj" or ".slnx" or ".json" or ".props" or ".bat" or ".ps1"
             or ".http" or ".xml" or ".yml" or ".yaml" or ".ts" or ".vue" or ".js" or ".mjs"
-            or ".css" or ".scss" or ".html" or ".conf" or ".env" or ".md";
+            or ".css" or ".scss" or ".html" or ".conf" or ".sh" or ".sql" or ".txt" or ".env" or ".md";
     }
+
+    /// <summary>门禁文件自身必须书写旧品牌做匹配与提示，扫描时跳过</summary>
+    private static bool IsSelf(string path)
+        => string.Equals(Path.GetFileName(path), "BrandNamingArchitectureTests.cs", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsBuildOutput(string path)
     {

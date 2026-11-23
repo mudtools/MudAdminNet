@@ -18,10 +18,10 @@ public static class SnowflakeId
 
     /// <summary>环境变量读取接缝：单元测试经此模拟，避免修改进程级真实环境变量污染并行测试</summary>
     internal static Func<string?> WorkerIdEnvReader { get; set; } =
-        () => Environment.GetEnvironmentVariable("RUOYI_WORKER_ID");
+        () => Environment.GetEnvironmentVariable("MUDADMIN_WORKER_ID");
 
     /// <summary>
-    /// 默认 1 号实例（0-63 workerId 段内）；RUOYI_WORKER_ID 环境变量优先，非法/越界立即抛异常。
+    /// 默认 1 号实例（0-63 workerId 段内）；MUDADMIN_WORKER_ID 环境变量优先，非法/越界立即抛异常。
     /// 幂等：相同有效 workerId 重复调用不重置序列状态（主/从库重复 Build 安全）。
     /// </summary>
     public static void Initialize(ushort workerId = 1, byte workerIdBits = 6)
@@ -68,7 +68,7 @@ public static class SnowflakeId
         {
             _generator = null;
             _initializedWorkerId = -1;
-            WorkerIdEnvReader = () => Environment.GetEnvironmentVariable("RUOYI_WORKER_ID");
+            WorkerIdEnvReader = () => Environment.GetEnvironmentVariable("MUDADMIN_WORKER_ID");
         }
     }
 
@@ -79,7 +79,7 @@ public static class SnowflakeId
         {
             if (!ushort.TryParse(env, out var parsed))
             {
-                throw new InvalidOperationException($"RUOYI_WORKER_ID 环境变量取值非法：{env}");
+                throw new InvalidOperationException($"MUDADMIN_WORKER_ID 环境变量取值非法：{env}");
             }
             workerId = parsed;
         }

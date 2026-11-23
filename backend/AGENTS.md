@@ -258,8 +258,8 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 # 离线集成测试：直接跑 gate.ps1 的离线子集（S3/Redis 用例按环境变量自动跳过）
 
 # S3 实端点回归（M0 WP0.6）：MinIO/对象存储可达时用环境变量提供，密钥不得写入仓库
-$env:RUOYI_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:RUOYI_TEST_S3_BUCKET='hdexam'
-$env:RUOYI_TEST_S3_ACCESS_KEY='<ak>'; $env:RUOYI_TEST_S3_SECRET_KEY='<sk>'
+$env:MUDADMIN_TEST_S3_ENDPOINT='192.168.90.79:9000'; $env:MUDADMIN_TEST_S3_BUCKET='hdexam'
+$env:MUDADMIN_TEST_S3_ACCESS_KEY='<ak>'; $env:MUDADMIN_TEST_S3_SECRET_KEY='<sk>'
 dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~OssS3EndpointTests"
 
 dotnet run --project hosts/MudAdmin.Api          # http://localhost:5000
