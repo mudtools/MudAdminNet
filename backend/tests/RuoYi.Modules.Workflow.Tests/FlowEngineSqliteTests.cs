@@ -1,3 +1,4 @@
+using RuoYi.Persistence.FreeSql.Persistence;
 using System.Data.SQLite;
 using System.Text.Json;
 
@@ -12,7 +13,7 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;

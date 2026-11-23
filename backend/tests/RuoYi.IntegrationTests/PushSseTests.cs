@@ -19,7 +19,7 @@ using RuoYi.Api.Controllers.Push;
 using RuoYi.SharedKernel.Options;
 using RuoYi.Api.Push;
 using RuoYi.Application.Monitor;
-using RuoYi.Infrastructure.Identity;
+using RuoYi.Identity;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Web;
 

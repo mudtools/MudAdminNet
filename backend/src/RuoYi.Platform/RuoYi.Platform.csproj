@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RuoYi.Platform</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RuoYi.SharedKernel\RuoYi.SharedKernel.csproj" />
+    <ProjectReference Include="..\RuoYi.Api.Contracts\RuoYi.Api.Contracts.csproj" />
+    <ProjectReference Include="..\RuoYi.Domain\RuoYi.Domain.csproj" />
+    <ProjectReference Include="..\RuoYi.Application\RuoYi.Application.csproj" />
+    <ProjectReference Include="..\RuoYi.Infrastructure.Abstractions\RuoYi.Infrastructure.Abstractions.csproj" />
+    <ProjectReference Include="..\RuoYi.Persistence.FreeSql\RuoYi.Persistence.FreeSql.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Quartz" />
+    <PackageReference Include="Quartz.Extensions.Hosting" />
+    <PackageReference Include="Quartz.Serialization.Json" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="MQTTnet" />
+    <PackageReference Include="IP2Region.Net" />
+    <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Mediator.Abstractions" />
+    <PackageReference Include="FreeSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\db\quartz\*.sql"
+                      LogicalName="RuoYi.Infrastructure.Install.Quartz.%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+    <ItemGroup>
+    <InternalsVisibleTo Include="RuoYi.UnitTests" />
+    <InternalsVisibleTo Include="RuoYi.Modules.Demo.Tests" />
+    <InternalsVisibleTo Include="RuoYi.ArchTests" />
+  </ItemGroup>
+
+</Project>

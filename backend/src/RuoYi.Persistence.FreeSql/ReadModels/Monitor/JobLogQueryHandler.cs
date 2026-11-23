@@ -1,0 +1,59 @@
+using FreeSql;
+
+using RuoYi.Api.Contracts.Dtos.Monitor;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Application.Monitor;
+using RuoYi.Domain.System;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Persistence.FreeSql.ReadModels.Monitor;
+
+/// <summary>
+/// 调度执行日志分页 Handler（默认 job_log_id 降序）。
+/// 读侧走读写分离入口：无事务走从库，事务中回退主库（日志可接受复制延迟）。
+/// </summary>
+public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
+    : IQueryHandler<GetSysJobLogPageQuery, PageResult<SysJobLogVo>>
+{
+    public async ValueTask<PageResult<SysJobLogVo>> Handle(GetSysJobLogPageQuery query, CancellationToken ct)
+    {
+        var select = db.Orm.Select<SysJobLog>()
+            .WhereIf(!string.IsNullOrEmpty(query.JobName), a => a.JobName!.Contains(query.JobName!))
+            .WhereIf(!string.IsNullOrEmpty(query.JobGroup), a => a.JobGroup == query.JobGroup)
+            .WhereIf(!string.IsNullOrEmpty(query.ExecutorName), a => a.ExecutorName == query.ExecutorName)
+            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.JobName!.Contains(query.Keyword!) ||
+                a.ExecutorName!.Contains(query.Keyword!) ||
+                a.JobMessage!.Contains(query.Keyword!))
+            .WhereIf(query.BeginTime.HasValue, a => a.StartTime >= query.BeginTime)
+            .WhereIf(query.EndTime.HasValue, a => a.StartTime < query.EndTime);
+
+        var pageRequest = PageRequest.Of(query.Page);
+        var total = await select.CountAsync(ct);
+
+        // 用户排序优先，默认 job_log_id 降序仅作末位 tiebreaker（FreeSql 首个 OrderBy 为主排序）
+        foreach (var order in OrderByMapper.Map<SysJobLog>(pageRequest))
+        {
+            select = select.OrderByPropertyName(order.Column, order.Ascending);
+        }
+        select = select.OrderByDescending(a => a.JobLogId);
+
+        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize)
+            .ToListAsync(a => new SysJobLogVo(
+                a.JobLogId,
+                a.JobName,
+                a.JobGroup,
+                a.ExecutorName,
+                a.JobParams,
+                a.Status,
+                a.JobMessage,
+                a.ExceptionInfo,
+                a.StartTime,
+                a.StopTime,
+                a.CostTime), ct);
+
+        return PageResult.Build(rows, total);
+    }
+}

@@ -1,6 +1,6 @@
 using FreeSql;
 
-using RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Abstractions.Install;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.SharedKernel.Constants;
 

@@ -6,8 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 using NSubstitute;
 
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
 
 using IUnitOfWork = RuoYi.Api.Contracts.Persistence.IUnitOfWork;
 

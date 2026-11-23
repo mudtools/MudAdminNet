@@ -1,4 +1,4 @@
-using RuoYi.Infrastructure.Security;
+using RuoYi.Identity.Security;
 
 namespace RuoYi.UnitTests;
 

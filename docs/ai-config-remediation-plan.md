@@ -1,5 +1,7 @@
 # AI 配置治理与多模型能力方案（缺陷修复 + 功能完善）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 - 版本：v2.0（2026-11-22，评审后重写；v1.0 的"文件兜底 + 两阶段删键"已整体撤销）
 - 对应评审：`AiOptions` 配置评审（模型参数应从 `appsettings.json` 迁至数据库、支持前端切换模型）
 - 关联文档：`docs/ai-maf-integration.md`（MAF 集成现状）、`docs/scheduling-and-ai-console-refactor-plan.md`（§4.3 一期不做多模型）

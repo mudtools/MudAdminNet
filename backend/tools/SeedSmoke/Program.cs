@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Install;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.SharedKernel.Constants;
 
 // 跨方言种子冒烟：在指定空库中建表 -> 执行两遍种子同步 -> 校验幂等（第二遍零新增）。

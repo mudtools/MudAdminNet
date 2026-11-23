@@ -2,8 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Infrastructure.Serialization.Translation;
-using RuoYi.Infrastructure.Serialization.Translation.Providers;
+using RuoYi.Infrastructure.Abstractions.Translation;
 using RuoYi.Modules.Workflow.Domain;
 
 namespace RuoYi.Modules.Workflow.Persistence;

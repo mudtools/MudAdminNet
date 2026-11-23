@@ -1,5 +1,7 @@
 # 登录欢迎消息推送方案（login-welcome-push-plan）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 > **版本**：v2.0（2026-11-22 审查修订：三视角复核 + 坐标校正 + 测试补齐 + 分阶段实施）
 > **v1.0 → v2.0 变更摘要**：见 §12「修订记录」。审查结论为**方案成立、按调整后实施**，主要调整 5 处：
 > ① 明确"登录成功 toast 与本消息 toast 会在 1–2s 内叠加"的重复打扰裁定（保留 + 登记遗留项 F-05）；

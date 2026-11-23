@@ -6,7 +6,7 @@ using NPOI.XSSF.UserModel;
 using NSubstitute;
 
 using RuoYi.Api.Contracts.Dictionaries;
-using RuoYi.Infrastructure.Excel;
+using RuoYi.Documents.Excel;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.UnitTests;

@@ -1,5 +1,7 @@
 # Excel 导入导出缺陷修复与能力完善方案（excel-import-export-remediation-plan）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 - 版本：**v2.1（2026-11-21 复核补记版）**，在 v2.0 基础上修正文档偏差并补 3 处实现/测试缺口（见 §22）；v2.0 取代 v1.0，v1.0 的缺陷清单仍然成立，但**三条技术判断与两条边界被证伪**，见 §19「v1.0 勘误」。
 - 适用范围：`backend/src/RuoYi.Infrastructure/Excel`、`backend/src/RuoYi.SharedKernel/Excel`、`backend/src/RuoYi.Api/Controllers`（10 个导出 + 1 个导入/模板入口）、`backend/modules/RuoYi.Modules.Workflow/Controllers`（分类/请假导出）、`frontend/admin` 导出请求层与 11 个导出调用点。
 - 上位约定：`backend/AGENTS.md` 的分层 / CQRS / 时钟 / 门禁硬约束；冲突时以本文细则为准。

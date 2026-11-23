@@ -21,7 +21,9 @@ public sealed record GetSysOperLogPageQuery(
     int? Status,
     DateTime? BeginTime,
     DateTime? EndTime,
-    string? Keyword) : IQuery<PageResult<SysOperLogVo>>;
+    string? Keyword,
+    string? Action = null,
+    string? TraceId = null) : IQuery<PageResult<SysOperLogVo>>;
 
 /// <summary>
 /// 登录日志分页（对应源 GET /monitor/loginInfo/list）：

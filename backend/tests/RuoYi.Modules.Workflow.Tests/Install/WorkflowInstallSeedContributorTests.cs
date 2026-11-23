@@ -1,4 +1,5 @@
 using RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Abstractions.Install;
 using RuoYi.Modules.Workflow.Install;
 
 namespace RuoYi.Modules.Workflow.Tests.Install;

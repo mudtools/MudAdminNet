@@ -56,9 +56,18 @@ const items = computed<DescriptionsProps['items']>(() => {
       content: (
         <div class="flex items-center gap-2">
           <Tag>{data.title}</Tag>
+          {data.action ? <Tag color="blue">{data.action}</Tag> : null}
           {renderDict(data.businessType, DictEnum.SYS_OPER_TYPE)}
         </div>
       ),
+    },
+    {
+      label: '操作对象',
+      content: data.targetType
+        ? data.targetId
+          ? `${data.targetType}:${data.targetId}`
+          : data.targetType
+        : (data.targetId ?? '-'),
     },
     {
       label: '操作信息',
@@ -71,6 +80,14 @@ const items = computed<DescriptionsProps['items']>(() => {
           {renderHttpMethodTag(data.requestMethod)}
           {data.operUrl}
         </div>
+      ),
+    },
+    {
+      label: '追踪 ID',
+      content: data.traceId ? (
+        <span class="font-mono text-xs">{data.traceId}</span>
+      ) : (
+        '-'
       ),
     },
     data.errorMsg

@@ -4,9 +4,9 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Application.Ai.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Ai;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Ai;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.UnitTests;
@@ -39,7 +39,7 @@ public sealed class AiUsageStoreTests : IDisposable
 
         AuditAop.Register(_fsql, _timeProvider);
         // 走真实映射：验证 sys_ai_usage 的列名（is_stream 等）与索引声明能被 CodeFirst 接受
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
 
         _store = new AiUsageStore(_fsql, _timeProvider, Options.Create(new DisplayOptions()));
     }

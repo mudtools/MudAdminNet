@@ -8,7 +8,7 @@ using RuoYi.Application.Ai.Ports;
 using RuoYi.Application.System;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Ai;
+using RuoYi.Ai;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 

@@ -12,8 +12,8 @@ using Microsoft.Extensions.Hosting;
 using RuoYi.Api.Contracts.Auth;
 using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Models;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.SharedKernel.Constants;
 

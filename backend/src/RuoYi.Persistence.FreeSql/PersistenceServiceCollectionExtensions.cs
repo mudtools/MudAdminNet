@@ -1,0 +1,94 @@
+using System.Reflection;
+
+using FreeSql;
+
+using RuoYi.Api.Contracts.Dictionaries;
+using RuoYi.Api.Contracts.Directory;
+using RuoYi.Api.Contracts.Persistence;
+using RuoYi.Api.Contracts.Security;
+using RuoYi.Application.System.Ports;
+using RuoYi.Application.Tool.Ports;
+using RuoYi.Persistence.FreeSql.Dictionaries;
+using RuoYi.Persistence.FreeSql.Directories;
+using RuoYi.Persistence.FreeSql.Health;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.DataPermission;
+using RuoYi.Persistence.FreeSql.Persistence.Outbox;
+using RuoYi.Persistence.FreeSql.Persistence.Repositories;
+using RuoYi.Persistence.FreeSql.Persistence.UnitOfWork;
+using RuoYi.Persistence.FreeSql.ReadModels.System;
+using RuoYi.Persistence.FreeSql.ReadModels.Tool;
+using RuoYi.SharedKernel.Options;
+
+namespace RuoYi.Persistence.FreeSql;
+
+/// <summary>
+/// FreeSql 适配器装配：连接/事务/发件箱/仓储/读模型/目录与字典读取。
+/// 供组合根调用；宿主不直接引用本方法，除非需要替换单个适配器做测试。
+/// </summary>
+public static class PersistenceServiceCollectionExtensions
+{
+    public static IServiceCollection AddRuoYiPersistence(this IServiceCollection services,
+        IConfiguration configuration,
+        Assembly[]? moduleAssemblies = null,
+        Action<IFreeSql, IServiceProvider>? postBuild = null)
+    {
+        // IOptions 与构建快照必须来自同一配置节，否则启动期种子补种会误判为“未配置数据库连接”。
+        services.Configure<FreeSqlOptions>(configuration.GetSection("FreeSql"));
+        services.AddRuoYiFreeSql(
+            options => configuration.GetSection("FreeSql").Bind(options),
+            postBuild,
+            moduleAssemblies);
+
+        // 发件箱中继：所有宿主启动（多实例经行级租约抢占）；可用 Outbox:RelayEnabled 关闭
+        services.Configure<DomainEventOutboxOptions>(configuration.GetSection("Outbox"));
+        services.AddHostedService<DomainEventOutboxRelay>();
+
+        // 持久化端口：工作单元 + 唯一 id + 按聚合仓储
+        services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();
+        services.AddSingleton<IIdGenerator, SnowflakeIdGenerator>();
+        services.AddScoped<ISysConfigRepository, SysConfigRepository>();
+        services.AddScoped<ISysDictTypeRepository, SysDictTypeRepository>();
+        services.AddScoped<ISysDictDataRepository, SysDictDataRepository>();
+        services.AddScoped<ISysDeptRepository, SysDeptRepository>();
+        services.AddScoped<ISysPostRepository, SysPostRepository>();
+        services.AddScoped<ISysRoleRepository, SysRoleRepository>();
+        services.AddScoped<ISysMenuRepository, SysMenuRepository>();
+        services.AddScoped<ISysUserRepository, SysUserRepository>();
+        services.AddScoped<ISysNoticeRepository, SysNoticeRepository>();
+        services.AddScoped<ISysAiModelRepository, SysAiModelRepository>();
+        services.AddScoped<ISysMessageRepository, SysMessageRepository>();
+        services.AddScoped<ISysLogRepository, SysLogRepository>();
+        services.AddScoped<ISysClientRepository, SysClientRepository>();
+        services.AddScoped<ISysOssRepository, SysOssRepository>();
+        services.AddScoped<ISysOssConfigRepository, SysOssConfigRepository>();
+        services.AddScoped<ISysSocialRepository, SysSocialRepository>();
+
+        // 系统目录只读端口（跨模块读用户/角色/岗位/部门；工作流设计器办理人选择）
+        services.AddScoped<ISystemDirectory, SystemDirectory>();
+        services.AddScoped<IClientPolicyReader, ClientPolicyReader>();
+
+        // 代码生成数据访问
+        services.AddScoped<IGenTableRepository, GenTableRepository>();
+        services.AddScoped<IGenDbTableReader, GenDbTableReader>();
+        services.AddSingleton<RuoYi.Application.Tool.GenCodeRenderer>();
+
+        // 读侧端口与写仓储分离：缓存回填/字典服务只读 VO，不触碰写仓储
+        services.AddScoped<ISysDictDataReader, SysDictDataReader>();
+        services.AddScoped<ISysDeptReader, SysDeptReader>();
+        services.AddScoped<ISysPostReader, SysPostReader>();
+        services.AddScoped<ISysUserReader, SysUserReader>();
+        services.AddScoped<ISysMenuReader, SysMenuReader>();
+
+        // 通用字典服务（缓存优先读路径；缓存写/失效由字典 CRUD 用例负责）
+        services.AddScoped<IDictService, DictService>();
+
+        // 数据权限
+        services.AddScoped<IDataScopeService, DataScopeService>();
+
+        // 就绪探针：数据库可用性
+        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+
+        return services;
+    }
+}

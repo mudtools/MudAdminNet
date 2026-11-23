@@ -1,3 +1,5 @@
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Install;
 using FreeSql;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -5,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure.Install;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.UnitTests.Install;
@@ -28,7 +30,7 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={_databasePath}")
             .UseAutoSyncStructure(false)
             .Build();
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure(typeof(SysMenu), typeof(SysDictType), typeof(SysDictData), typeof(SysConfig),
             typeof(SysRole), typeof(SysRoleMenu), typeof(SysModuleSeed));
 

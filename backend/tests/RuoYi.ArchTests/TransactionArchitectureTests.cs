@@ -5,7 +5,7 @@ using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
 
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 
 namespace RuoYi.ArchTests;
 
@@ -133,8 +133,7 @@ public class TransactionArchitectureTests
     private static IEnumerable<Type> PersistenceTypes()
         => AllAssemblies.SelectMany(a => a.GetTypes())
             .Where(t => t.Namespace is not null
-                        && (t.Namespace.StartsWith("RuoYi.Infrastructure.Persistence", StringComparison.Ordinal)
-                            || t.Namespace.Contains(".Persistence", StringComparison.Ordinal)));
+                        && t.Namespace.Contains(".Persistence", StringComparison.Ordinal));
 
     private static bool MentionsDbTransaction(Type type)
     {

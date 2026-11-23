@@ -13,6 +13,10 @@ using RuoYi.SharedKernel.Utils;
 
 using RuoYi.Api.Helpers;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -42,6 +46,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     /// <summary>导出岗位（POST /system/post/export；筛选条件走 query，数据权限照常生效）</summary>
     [HttpPost("export")]
     [RequirePermission("system:post:export")]
+    [OperLog("岗位管理", BusinessType.Export, Action = "导出岗位", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] SysPostBo post,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
@@ -65,6 +70,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     /// <summary>新增岗位（POST /system/post；名称/编码唯一校验）</summary>
     [HttpPost]
     [RequirePermission("system:post:add")]
+    [OperLog("岗位管理", BusinessType.Insert, Action = "新增岗位", Target = "岗位")]
     public async Task<R<object?>> Add([FromBody] SysPostBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysPostCommand(body), ct);
@@ -74,6 +80,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     /// <summary>修改岗位（PUT /system/post；唯一校验 + 已分配用户禁止停用）</summary>
     [HttpPut]
     [RequirePermission("system:post:edit")]
+    [OperLog("岗位管理", BusinessType.Update, Action = "修改岗位", Target = "岗位")]
     public async Task<R<object?>> Edit([FromBody] SysPostBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysPostCommand(body), ct);
@@ -83,6 +90,7 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
     /// <summary>删除岗位（DELETE /system/post/{postIds}，逗号分隔；已分配岗位禁止删除）</summary>
     [HttpDelete("{postIds}")]
     [RequirePermission("system:post:remove")]
+    [OperLog("岗位管理", BusinessType.Delete, Action = "删除岗位", Target = "岗位", TargetRouteKey = "postIds")]
     public async Task<R<object?>> Remove([FromRoute] string postIds, CancellationToken ct)
     {
         await mediator.Send(new DeleteSysPostCommand(ParseIds(postIds)), ct);

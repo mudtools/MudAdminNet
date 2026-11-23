@@ -160,6 +160,7 @@ using RuoYi.Modules.{{Model.ModuleNamePascal}}.Dtos;
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
 namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Application;
@@ -230,11 +231,11 @@ public sealed class Delete{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}
 using FreeSql;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Application.Ports;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.SharedKernel.Domain;
 {{#if Model.HasDeptAndUser}}
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
-using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 {{/if}}
 
 namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Persistence;
@@ -387,11 +388,11 @@ public sealed class {{Model.ClassName}}Repository(
     /// <summary>实体映射贡献者模板（IEntityMappingContributor；经模块程序集清单扫描自动生效，统一自检）</summary>
     public const string MappingModel = """
 // 生成时间：{{Model.DateTime}}；生成人：{{Model.Author}}
-// 接入：本文件随模块产物落入 Persistence/，ConfigureEntityMappings(fsql, moduleAssemblies)
+// 接入：本文件随模块产物落入 Persistence/，ConfigureEntityMappings(fsql, coreMappingAssembly, moduleAssemblies)
 // 自动扫描 IEntityMappingContributor 实现并执行，无需手工注册；表名/列名以源库为准，
 // 主键为应用侧雪花 ID，IsIdentity(false)。
 using FreeSql;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.Modules.{{Model.ModuleNamePascal}}.Domain;
 
 namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.Persistence;
@@ -422,9 +423,9 @@ using RuoYi.SharedKernel.Domain;
 {{#if Model.HasDeptAndUser}}
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
-using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 {{/if}}
-using RuoYi.Infrastructure.ReadModels;
+using RuoYi.Infrastructure.Abstractions.ReadModels;
 
 namespace RuoYi.Modules.{{Model.ModuleNamePascal}}.ReadModels;
 
@@ -549,7 +550,7 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
 }
 """;
 
-    /// <summary>模块项目文件模板（模块范式：仅引用 SharedKernel/Contracts/Infrastructure，docs §5）</summary>
+    /// <summary>模块项目文件模板（模块范式：仅引用 SharedKernel/Contracts/Infrastructure.Abstractions，docs §5）</summary>
     public const string ProjectModel = """
 <Project Sdk="Microsoft.NET.Sdk">
 
@@ -566,7 +567,7 @@ public sealed class {{Model.ClassName}}Controller(IMediator mediator) : Controll
   <ItemGroup>
     <ProjectReference Include="../../src/RuoYi.SharedKernel/RuoYi.SharedKernel.csproj" />
     <ProjectReference Include="../../src/RuoYi.Api.Contracts/RuoYi.Api.Contracts.csproj" />
-    <ProjectReference Include="../../src/RuoYi.Infrastructure/RuoYi.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/RuoYi.Infrastructure.Abstractions/RuoYi.Infrastructure.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -6,6 +6,10 @@ using RuoYi.Api.Filters;
 using RuoYi.Application.Install;
 using RuoYi.SharedKernel.Domain;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -27,6 +31,7 @@ public sealed class ModuleSeedController(IModuleSeedService moduleSeed) : Contro
     /// <summary>同步核心与已启用模块的种子数据（POST /system/module-seed/sync）</summary>
     [HttpPost("sync")]
     [RequirePermission("system:moduleSeed:sync")]
+    [OperLog("模块数据", BusinessType.Other, Action = "同步模块数据", Target = "模块数据")]
     public async Task<R<ModuleSeedSyncResultVo>> Sync(CancellationToken ct)
         => R.Ok(await moduleSeed.SyncAsync(ct));
 }

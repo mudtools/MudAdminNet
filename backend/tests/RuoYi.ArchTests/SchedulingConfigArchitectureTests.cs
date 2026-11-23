@@ -1,3 +1,4 @@
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 using System.Reflection;
 using System.Text.Json;
 
@@ -98,7 +99,8 @@ public sealed class SchedulingConfigArchitectureTests
 
     private static HashSet<string> AllKnownExecutors()
         => CollectExecutorNames(
-            typeof(RuoYi.Infrastructure.Scheduling.RuoYiJob).Assembly,
+            typeof(RuoYiJob).Assembly,
+            typeof(RuoYi.Platform.Scheduling.QuartzSchemaInitializer).Assembly,
             typeof(WorkflowModule).Assembly,
             typeof(DemoModule).Assembly);
 

@@ -65,7 +65,19 @@
             "Broadcast:ReconnectIntervalSeconds",
             "Broadcast:Transport",
             "Broadcast:UserName",
-            "Broadcast:VirtualHost"
+            "Broadcast:VirtualHost",
+            "OperLogRetentionDays"
+          ]
+        },
+        {
+          "section": "Logs",
+          "consumer": "OperLogOptions → OperLogMiddleware（操作日志采集策略）",
+          "keys": [
+            "OperLog:CaptureResponse",
+            "OperLog:MaxFailureResultChars",
+            "OperLog:MaxParamChars",
+            "OperLog:MaxResultChars",
+            "OperLog:SensitiveFields"
           ]
         }
       ]

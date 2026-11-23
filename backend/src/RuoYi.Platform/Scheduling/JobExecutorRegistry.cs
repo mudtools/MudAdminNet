@@ -1,0 +1,45 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+
+using Quartz;
+
+namespace RuoYi.Platform.Scheduling;
+
+/// <summary>
+/// 执行器注册表：扫描程序集内所有带 <see cref="RuoYi.SharedKernel.Attributes.JobExecutorAttribute"/> 的 IJob 类型。
+/// 启动期构建，运行期只读（对应 docs §7.3 FrozenDictionary 场景，此处以并发字典承载）。
+/// 端口定义于 Api.Contracts（JobExecutorRegistryPort），本类为基础设施实现。
+/// </summary>
+public sealed class JobExecutorRegistry : IJobExecutorRegistry
+{
+    private readonly IReadOnlyDictionary<string, JobExecutorDescriptor> _executors;
+
+    public JobExecutorRegistry(IEnumerable<Assembly> assemblies)
+    {
+        var executors = new ConcurrentDictionary<string, JobExecutorDescriptor>(StringComparer.OrdinalIgnoreCase);
+        foreach (var assembly in assemblies)
+        {
+            foreach (var type in assembly.GetTypes())
+            {
+                var attribute = type.GetCustomAttribute<JobExecutorAttribute>();
+                if (attribute is null || !typeof(IJob).IsAssignableFrom(type) || type.IsAbstract)
+                {
+                    continue;
+                }
+
+                if (!executors.TryAdd(attribute.Name,
+                        new JobExecutorDescriptor(attribute.Name, type, attribute.Group, attribute.Description)))
+                {
+                    throw new InvalidOperationException(
+                        $"执行器名冲突：{type.FullName} 与现有 {executors[attribute.Name].JobType.FullName} 均声明为 [{attribute.Name}]");
+                }
+            }
+        }
+        _executors = executors;
+    }
+
+    public IReadOnlyDictionary<string, JobExecutorDescriptor> All => _executors;
+
+    public JobExecutorDescriptor? Resolve(string name)
+        => _executors.TryGetValue(name, out var descriptor) ? descriptor : null;
+}

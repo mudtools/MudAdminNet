@@ -1,3 +1,4 @@
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 using RuoYi.Api.Contracts.Scheduling;
 using System.Reflection;
 using FreeSql;
@@ -6,10 +7,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Quartz;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Platform.Scheduling;
+using RuoYi.Platform.Scheduling.Semantics;
 using RuoYi.SharedKernel.Attributes;
 using RuoYi.SharedKernel.Options;
 
@@ -376,7 +377,7 @@ public class SchedulingTests
             .UseConnectionString(DataType.Sqlite, $"Data Source={dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        fsql.ConfigureEntityMappings();
+        fsql.ConfigureCoreEntityMappings();
         fsql.CodeFirst.SyncStructure<SysJobLog>();
         SnowflakeId.Initialize();
         AuditAop.Register(fsql, TimeProvider.System);
@@ -418,7 +419,7 @@ public class SchedulingTests
             .UseConnectionString(DataType.Sqlite, $"Data Source={dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        fsql.ConfigureEntityMappings();
+        fsql.ConfigureCoreEntityMappings();
 
         var services = new ServiceCollection();
         services.AddSingleton<IFreeSql>(fsql);

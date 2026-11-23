@@ -3,8 +3,8 @@ using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using RuoYi.Infrastructure.Notifications;
-using RuoYi.Infrastructure.Notifications.Sms;
+using RuoYi.Platform.Notifications;
+using RuoYi.Platform.Notifications.Sms;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 

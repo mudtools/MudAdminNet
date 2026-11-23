@@ -184,7 +184,7 @@ public class DiSmokeTests
         Assert.Same(scope.ServiceProvider.GetRequiredService<UnitOfWorkManager>().Orm, fsql);
 
         var raw = app.Services.GetRequiredKeyedService<IFreeSql>(
-            RuoYi.Infrastructure.Persistence.FreeSqlConfigurator.FreeSqlRawKey);
+            RuoYi.Persistence.FreeSql.Persistence.FreeSqlConfigurator.FreeSqlRawKey);
         Assert.NotSame(raw, fsql);
     }
 }

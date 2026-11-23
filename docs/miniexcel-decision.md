@@ -1,5 +1,7 @@
 # Excel 大文件路径决策（NPOI vs MiniExcel）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 - 版本：v1.0（2026-11-19）
 - 对应：`docs/dotnet10-migration-plan.md` §5.5 / §7.2（MiniExcel 备选）、里程碑 M0 WP 0.5（导出准则：内存实测决策落档）
 - 现状：**主路径 NPOI 已落地；MiniExcel 仅入 CPM（`Directory.Packages.props` 1.47.1），尚未启用**

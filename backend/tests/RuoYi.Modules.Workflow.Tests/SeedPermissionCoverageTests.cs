@@ -1,9 +1,10 @@
+using RuoYi.Infrastructure.Install;
 using System.Reflection;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 
-using RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Abstractions.Install;
 using RuoYi.SharedKernel.Web;
 
 namespace RuoYi.Modules.Workflow.Tests;

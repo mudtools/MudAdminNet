@@ -11,8 +11,8 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 
 namespace RuoYi.UnitTests;
 

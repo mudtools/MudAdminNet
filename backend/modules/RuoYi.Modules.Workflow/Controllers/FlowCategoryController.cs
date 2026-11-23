@@ -5,6 +5,8 @@ using RuoYi.Api.Contracts.Excel;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -32,6 +34,7 @@ public sealed class FlowCategoryController(
     /// <summary>导出流程分类（POST /workflow/category/export；筛选条件走 query）</summary>
     [HttpPost("export")]
     [RequirePermission("workflow:category:export")]
+    [OperLog("流程分类", BusinessType.Export, Action = "导出分类", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] FlowCategoryBo category, [FromQuery] string? keyword,
         CancellationToken ct)
     {
@@ -52,6 +55,7 @@ public sealed class FlowCategoryController(
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("workflow:category:add")]
+    [OperLog("流程分类", BusinessType.Insert, Action = "新增分类", Target = "流程分类")]
     public async Task<R<object?>> Add([FromBody] FlowCategoryBo body, CancellationToken ct)
     {
         await mediator.Send(new AddFlowCategoryCommand(body), ct);
@@ -62,6 +66,7 @@ public sealed class FlowCategoryController(
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("workflow:category:edit")]
+    [OperLog("流程分类", BusinessType.Update, Action = "修改分类", Target = "流程分类")]
     public async Task<R<object?>> Edit([FromBody] FlowCategoryBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateFlowCategoryCommand(body), ct);
@@ -74,6 +79,7 @@ public sealed class FlowCategoryController(
     /// </summary>
     [HttpDelete("{categoryId:long}")]
     [RequirePermission("workflow:category:remove")]
+    [OperLog("流程分类", BusinessType.Delete, Action = "删除分类", Target = "流程分类", TargetRouteKey = "categoryId")]
     public async Task<R<object?>> Remove(long categoryId, CancellationToken ct)
     {
         await mediator.Send(new DeleteFlowCategoryCommand(categoryId), ct);

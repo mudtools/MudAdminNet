@@ -1,9 +1,10 @@
+using RuoYi.Platform.Scheduling;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RuoYi.Api.Contracts.Scheduling;
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 using RuoYi.Modules.Demo;
 
 namespace RuoYi.Modules.Demo.Tests;
@@ -31,8 +32,8 @@ public class SchedulingSmokeTests
         var jobScheduler = host.Services.GetRequiredService<IJobScheduler>();
         var registry = host.Services.GetRequiredService<IJobExecutorRegistry>();
 
-        // Demo 模块 10 个 [JobExecutor] + 核心 JobLogCleanJob 共 11 个执行器入册（含 DAG 账单任务与第二个 MapReduce）
-        Assert.Equal(11, registry.All.Count);
+        // Demo 模块 10 个 [JobExecutor] + 核心 JobLogCleanJob/OperLogCleanJob 共 12 个执行器入册（含 DAG 账单任务与第二个 MapReduce）
+        Assert.Equal(12, registry.All.Count);
         Assert.NotNull(registry.Resolve("alipayBillTask"));
         Assert.NotNull(registry.Resolve("summaryBillTask"));
         Assert.NotNull(registry.Resolve("testMapReduceAnnotation1"));
@@ -69,7 +70,7 @@ public class SchedulingSmokeTests
         var jobs = await jobScheduler.GetJobsAsync();
 
         // 管理端模式仍注册 durable 执行器（供 TriggerJob/Pause/Resume 操作），只是不建触发器
-        Assert.Equal(11, jobs.Count);
+        Assert.Equal(12, jobs.Count);
 
         await host.StopAsync();
     }

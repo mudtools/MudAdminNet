@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using NetArchTest.Rules;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 
 namespace RuoYi.ArchTests;
 
@@ -18,6 +18,7 @@ public class DependencyTests
     private static readonly Assembly Contracts = typeof(RuoYi.Api.Contracts.Dtos.LoginVo).Assembly;
     private static readonly Assembly Application = typeof(RuoYi.Application.ApplicationExtensions).Assembly;
     private static readonly Assembly Infrastructure = typeof(RuoYi.Infrastructure.InfrastructureExtensions).Assembly;
+    private static readonly Assembly Persistence = typeof(RuoYi.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly;
     private static readonly Assembly Domain = typeof(RuoYi.Domain.System.SysUser).Assembly;
     private static readonly Assembly SharedKernel = typeof(RuoYi.SharedKernel.Domain.R<>).Assembly;
     private static readonly Assembly Api = typeof(RuoYi.Api.Controllers.AuthController).Assembly;
@@ -127,7 +128,7 @@ public class DependencyTests
         Assert.Empty(offending);
     }
 
-    /// <summary>应用层：读侧实现必须位于 Infrastructure.ReadModels（方案 B 的核心约束）</summary>
+    /// <summary>应用层不得直接含查询处理器：读侧实现必须位于适配器 ReadModels（方案 B 的核心约束）</summary>
     [Fact]
     public void 应用层不得包含查询处理器()
     {
@@ -171,7 +172,7 @@ public class DependencyTests
         Assert.Empty(offenders);
     }
 
-    /// <summary>仓储端口必须位于应用层，且在基础设施层存在实现（避免"端口无实现"或"实现层定义端口"）</summary>
+    /// <summary>仓储端口必须位于应用层，且在持久化适配器存在实现（避免"端口无实现"或"实现层定义端口"）</summary>
     [Fact]
     public void 仓储端口必须定义在应用层并有基础设施实现()
     {
@@ -187,7 +188,7 @@ public class DependencyTests
             .ToList();
         Assert.Empty(misplaced);
 
-        var implementations = Infrastructure.GetTypes()
+        var implementations = Persistence.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false })
             .ToList();
         var missing = ports.Where(port => !implementations.Any(impl => port.IsAssignableFrom(impl)))
@@ -287,24 +288,28 @@ public class DependencyTests
     }
 
     /// <summary>
-    /// 持久化层边界（拆分就绪）：Persistence 只能依赖 Domain/Contracts/SharedKernel/FreeSql，
-    /// 不得依赖 Identity / Notifications / Serialization —— 保证未来可整体平移为独立程序集。
+    /// 持久化适配器边界：只允许依赖 Domain/Application/Contracts/SharedKernel/Abstractions，
+    /// 不得反向依赖其它适配器或组合根（否则拆分后的程序集边界立即失效）。
     /// </summary>
     [Fact]
-    public void 持久化层不得依赖身份通知与序列化()
+    public void 持久化适配器不得依赖其它适配器与组合根()
     {
-        var result = Types.InAssembly(Infrastructure)
-            .That().ResideInNamespaceMatching("^RuoYi\\.Infrastructure\\.Persistence")
-            .ShouldNot()
-            .HaveDependencyOnAny(
-                "RuoYi.Infrastructure.Identity",
-                "RuoYi.Infrastructure.Notifications",
-                "RuoYi.Infrastructure.Serialization",
-                "RuoYi.Infrastructure.ReadModels",
-                "Microsoft.AspNetCore")
-            .GetResult();
+        var forbidden = new[]
+        {
+            "RuoYi.Identity",
+            "RuoYi.Platform",
+            "RuoYi.Ai",
+            "RuoYi.Documents",
+            "RuoYi.Caching.Redis",
+            "RuoYi.Infrastructure",
+        };
+        var offenders = Persistence.GetReferencedAssemblies()
+            .Select(assembly => assembly.Name!)
+            .Where(name => forbidden.Contains(name, StringComparer.Ordinal)
+                           || name.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal))
+            .ToList();
 
-        Assert.True(result.IsSuccessful, Describe(result));
+        Assert.Empty(offenders);
     }
 
     /// <summary>
@@ -530,19 +535,31 @@ public class DependencyTests
     }
 
     /// <summary>
-    /// 集成事件传输实现归属（WP-E）：端口在 Contracts、适配器必须在 Infrastructure.Messaging，
-    /// 禁止在 Application/宿主/模块定义实现——否则内层会直接绑定具体传输（MQ/HTTP），
+    /// 集成事件传输实现归属（WP-E）：端口在 Contracts、唯一实现必须在 Platform.Messaging，
+    /// 禁止在 Application/宿主/模块/其他适配器定义实现——否则内层会直接绑定具体传输（MQ/HTTP），
     /// 也避免"某模块私自开一条跨进程通道"绕过发件箱的可靠投递语义。
     /// </summary>
     [Fact]
     public void 集成事件传输实现必须位于基础设施层()
     {
         var port = typeof(RuoYi.Api.Contracts.Messaging.IIntegrationEventTransport);
+        var platform = typeof(RuoYi.Platform.Serialization.Translation.TranslationService).Assembly;
+        var adapters = new[]
+        {
+            typeof(RuoYi.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly,
+            typeof(RuoYi.Caching.Redis.RedisService).Assembly,
+            typeof(RuoYi.Documents.Excel.ExcelExporter).Assembly,
+            typeof(RuoYi.Identity.TokenService).Assembly,
+            typeof(RuoYi.Ai.AiModelRegistry).Assembly,
+            platform,
+        };
         var offenders = new[] { Contracts, Application, Infrastructure, Api, JobWorker }
+            .Concat(adapters)
+            .Distinct()
             .Concat(ModuleAssemblies)
             .SelectMany(assembly => assembly.GetTypes())
             .Where(t => t is { IsClass: true, IsAbstract: false } && port.IsAssignableFrom(t))
-            .Where(t => t.Assembly != Infrastructure || t.Namespace != "RuoYi.Infrastructure.Messaging")
+            .Where(t => t.Assembly != platform || t.Namespace != "RuoYi.Platform.Messaging")
             .Select(t => t.FullName)
             .ToList();
 
@@ -574,7 +591,7 @@ public class DependencyTests
                 "Server=127.0.0.1;Port=3306;Database=ruoyi;Uid=root;Pwd=root;")
             .UseAutoSyncStructure(false)
             .Build()
-            .ConfigureEntityMappings(ModuleAssemblies);
+            .ConfigureEntityMappings(typeof(RuoYi.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, ModuleAssemblies);
 
     /// <summary>解包 Task/ValueTask 后判断是否为 R&lt;T&gt; 或 FileResult（文件下载豁免）</summary>
     private static bool ReturnsROrFile(Type type)

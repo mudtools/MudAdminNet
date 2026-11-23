@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 using RuoYi.Api.Contracts.Dtos.Install;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 
 using StackExchange.Redis;
 
@@ -520,7 +520,7 @@ public sealed partial class InstallService
             .UseConnectionString(ToDataType(database), BuildDatabaseConnectionString(database, includeDatabase: true))
             .UseAutoSyncStructure(true)
             .Build();
-        fsql.ConfigureEntityMappings(_options.ModuleAssemblies);
+        fsql.ConfigureEntityMappings(typeof(RuoYi.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, _options.ModuleAssemblies);
         return fsql;
     }
 
@@ -691,7 +691,7 @@ public sealed partial class InstallService
         {
             // 映射尚未在当前进程配置（极端情形）：用内存库构建一次元数据
             using var meta = BuildProbeSql("Data Source=:memory:", DataType.Sqlite);
-            meta.ConfigureEntityMappings(_options.ModuleAssemblies);
+            meta.ConfigureEntityMappings(typeof(RuoYi.Persistence.FreeSql.Persistence.EntityMappings.SystemEntityMappings).Assembly, _options.ModuleAssemblies);
             names = EntityMappings.TableNames.Values.ToList();
         }
 

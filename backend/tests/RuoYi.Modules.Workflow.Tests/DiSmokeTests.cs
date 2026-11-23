@@ -1,3 +1,4 @@
+using RuoYi.Platform.Scheduling;
 using FreeSql;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RuoYi.Application;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;

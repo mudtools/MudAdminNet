@@ -1,33 +1,9 @@
+using RuoYi.Infrastructure.Abstractions.Install;
+
 namespace RuoYi.Infrastructure.Install;
 
 /// <summary>种子校验结果：错误会中止安装，告警仅记录日志。</summary>
 public sealed record SeedValidationResult(IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings);
-
-/// <summary>种子主键段分配（冻结，新增模块按此登记；避免模块间主键冲突）。</summary>
-/// <remarks>
-/// 核心与默认模块段在此定义；沿用源端既有 ID 段的模块（如 Workflow 的 11500~12000 / 2100~2200）
-/// 由模块自己通过 <see cref="IInstallSeedContributor.IdRange"/> 声明，核心不再硬编码任何模块段。
-/// </remarks>
-public static class InstallSeedIdRanges
-{
-    /// <summary>核心菜单/按钮上界（不含）：1761400000000020000 起分配给新模块</summary>
-    public const long CoreMenuEnd = 1761400000000020000L;
-
-    /// <summary>新模块菜单起点：每个模块 1000 个</summary>
-    public const long ModuleMenuStart = 1761400000000020000L;
-
-    /// <summary>核心字典上界（不含）：核心字典类型 1761600000000000001 起、字典数据 1761601000000000001 起</summary>
-    public const long CoreDictEnd = 1761602000000000000L;
-
-    /// <summary>新模块字典起点</summary>
-    public const long ModuleDictStart = 1761602000000000000L;
-
-    /// <summary>核心参数上界（不含）</summary>
-    public const long CoreConfigEnd = 1761700000000000100L;
-
-    /// <summary>新模块参数起点</summary>
-    public const long ModuleConfigStart = 1761700000000000100L;
-}
 
 /// <summary>
 /// 安装种子校验：在落库前对核心与各模块声明的数据做全局一致性检查，

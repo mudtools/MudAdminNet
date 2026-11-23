@@ -6,6 +6,8 @@ using RuoYi.Api.Contracts.Querying;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Dtos;
 
+using RuoYi.SharedKernel.Log;
+
 namespace RuoYi.Modules.Workflow.Controllers;
 
 /// <summary>
@@ -31,6 +33,7 @@ public sealed class TestLeaveController(
     /// <summary>导出请假列表（POST /workflow/leave/export）</summary>
     [HttpPost("export")]
     [RequirePermission("workflow:leave:export")]
+    [OperLog("请假", BusinessType.Export, Action = "导出请假", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] TestLeaveBo leave, CancellationToken ct)
     {
         var rows = await mediator.Send(new GetTestLeaveListQuery(leave), ct);
@@ -49,6 +52,7 @@ public sealed class TestLeaveController(
     [HttpPost]
     [RepeatSubmit]
     [RequirePermission("workflow:leave:add")]
+    [OperLog("请假", BusinessType.Insert, Action = "新增请假", Target = "请假单")]
     public async Task<R<TestLeaveVo>> Add([FromBody] TestLeaveBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new AddTestLeaveCommand(body), ct));
 
@@ -56,6 +60,7 @@ public sealed class TestLeaveController(
     [HttpPost("submitAndFlowStart")]
     [RepeatSubmit]
     [RequirePermission("workflow:leave:add")]
+    [OperLog("请假", BusinessType.Insert, Action = "提交并启动流程", Target = "请假单")]
     public async Task<R<TestLeaveVo>> SubmitAndFlowStart([FromBody] TestLeaveBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new SubmitTestLeaveCommand(body), ct));
 
@@ -63,12 +68,14 @@ public sealed class TestLeaveController(
     [HttpPut]
     [RepeatSubmit]
     [RequirePermission("workflow:leave:edit")]
+    [OperLog("请假", BusinessType.Update, Action = "修改请假", Target = "请假单")]
     public async Task<R<TestLeaveVo>> Edit([FromBody] TestLeaveBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateTestLeaveCommand(body), ct));
 
     /// <summary>批量删除请假单（DELETE /workflow/leave/{ids}；物理删除并级联清理流程实例）</summary>
     [HttpDelete("{ids}")]
     [RequirePermission("workflow:leave:remove")]
+    [OperLog("请假", BusinessType.Delete, Action = "删除请假", Target = "请假单", TargetRouteKey = "ids")]
     public async Task<R<bool>> Remove([FromRoute] string ids, CancellationToken ct)
         => R.Ok(await mediator.Send(new DeleteTestLeaveCommand(ParseIds(ids)), ct));
 

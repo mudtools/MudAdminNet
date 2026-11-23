@@ -12,7 +12,7 @@ using RuoYi.Api.Contracts.Caching;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Models;
 using RuoYi.Application.Ai.Ports;
-using RuoYi.Infrastructure.Ai;
+using RuoYi.Ai;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
 

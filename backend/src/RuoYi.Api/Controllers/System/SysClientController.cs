@@ -10,6 +10,10 @@ using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -33,6 +37,7 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     /// <summary>导出客户端（POST /system/client/export；筛选条件走 query）</summary>
     [HttpPost("export")]
     [RequirePermission("system:client:export")]
+    [OperLog("客户端管理", BusinessType.Export, Action = "导出客户端", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] SysClientBo client, [FromQuery] string? keyword,
         CancellationToken ct)
     {
@@ -52,6 +57,7 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     /// <summary>新增客户端（POST /system/client）</summary>
     [HttpPost]
     [RequirePermission("system:client:add")]
+    [OperLog("客户端管理", BusinessType.Insert, Action = "新增客户端", Target = "客户端")]
     public async Task<R<object?>> Add([FromBody] SysClientBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysClientCommand(body), ct);
@@ -61,6 +67,7 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     /// <summary>修改客户端（PUT /system/client）</summary>
     [HttpPut]
     [RequirePermission("system:client:edit")]
+    [OperLog("客户端管理", BusinessType.Update, Action = "修改客户端", Target = "客户端")]
     public async Task<R<object?>> Edit([FromBody] SysClientBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysClientCommand(body), ct);
@@ -70,6 +77,7 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     /// <summary>修改客户端状态（PUT /system/client/changeStatus）</summary>
     [HttpPut("changeStatus")]
     [RequirePermission("system:client:edit")]
+    [OperLog("客户端管理", BusinessType.Update, Action = "客户端状态变更", Target = "客户端")]
     public async Task<R<object?>> ChangeStatus([FromBody] SysClientBo body, CancellationToken ct)
     {
         await mediator.Send(new ChangeSysClientStatusCommand(body), ct);
@@ -79,6 +87,7 @@ public sealed class SysClientController(IMediator mediator, IExcelExporter excel
     /// <summary>批量删除客户端（DELETE /system/client/{ids}，逗号分隔）</summary>
     [HttpDelete("{ids}")]
     [RequirePermission("system:client:remove")]
+    [OperLog("客户端管理", BusinessType.Delete, Action = "删除客户端", Target = "客户端", TargetRouteKey = "ids")]
     public async Task<R<object?>> Remove([FromRoute] string ids, CancellationToken ct)
     {
         var parsed = ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

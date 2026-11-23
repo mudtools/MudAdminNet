@@ -64,7 +64,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     /// <summary>导入数据库表（POST /tool/gen/importTable?tables=a,b；dataName 缺省为主数据源 master）</summary>
     [HttpPost("importTable")]
     [RepeatSubmit]
-    [OperLog("代码生成", BusinessType.Import)]
+    [OperLog("代码生成", BusinessType.Import, Action = "导入表")]
     [RequirePermission("tool:gen:import")]
     public async Task<R<string>> ImportTable([FromQuery] string tables, [FromQuery] string? dataName,
         CancellationToken ct)
@@ -76,7 +76,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
     /// <summary>修改生成配置（PUT /tool/gen；表配置 + 列配置整体替换）</summary>
     [HttpPut]
     [RepeatSubmit]
-    [OperLog("代码生成", BusinessType.Update)]
+    [OperLog("代码生成", BusinessType.Update, Action = "修改生成配置")]
     [RequirePermission("tool:gen:edit")]
     public async Task<R<object?>> Edit([FromBody] GenTableVo body, CancellationToken ct)
     {
@@ -86,7 +86,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
 
     /// <summary>删除生成表（DELETE /tool/gen/{tableIds}，逗号分隔）</summary>
     [HttpDelete("{tableIds}")]
-    [OperLog("代码生成", BusinessType.Delete)]
+    [OperLog("代码生成", BusinessType.Delete, Action = "删除生成记录", Target = "代码生成", TargetRouteKey = "tableIds")]
     [RequirePermission("tool:gen:remove")]
     public async Task<R<object?>> Remove([FromRoute] string tableIds, CancellationToken ct)
     {
@@ -100,7 +100,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
 
     /// <summary>同步表结构（GET /tool/gen/synchDb/{tableId}；保留人工列配置）</summary>
     [HttpGet("synchDb/{tableId:long}")]
-    [OperLog("代码生成", BusinessType.Update)]
+    [OperLog("代码生成", BusinessType.Update, Action = "同步表结构")]
     [RequirePermission("tool:gen:edit")]
     public async Task<R<object?>> SynchDb(long tableId, CancellationToken ct)
     {
@@ -116,7 +116,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
 
     /// <summary>下载生成代码（GET /tool/gen/download/{tableId}；zip 压缩包）</summary>
     [HttpGet("download/{tableId:long}")]
-    [OperLog("代码生成", BusinessType.GenCode, IsSaveResponseData = false)]
+    [OperLog("代码生成", BusinessType.GenCode, Action = "下载生成代码", IsSaveResponseData = false)]
     [RequirePermission("tool:gen:code")]
     public async Task<FileContentResult> Download(long tableId, CancellationToken ct)
     {
@@ -126,7 +126,7 @@ public sealed class GenController(IMediator mediator) : ControllerBase
 
     /// <summary>批量下载生成代码（GET /tool/gen/batchGenCode?tableIdStr=1,2；合并为一个 zip）</summary>
     [HttpGet("batchGenCode")]
-    [OperLog("代码生成", BusinessType.GenCode, IsSaveResponseData = false)]
+    [OperLog("代码生成", BusinessType.GenCode, Action = "批量生成代码", IsSaveResponseData = false)]
     [RequirePermission("tool:gen:code")]
     public async Task<FileContentResult> BatchGenCode([FromQuery] string? tableIdStr, CancellationToken ct)
     {

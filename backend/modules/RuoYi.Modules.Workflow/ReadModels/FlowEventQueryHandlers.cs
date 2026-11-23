@@ -1,5 +1,5 @@
 using RuoYi.Api.Contracts.Querying;
-using RuoYi.Infrastructure.ReadModels;
+using RuoYi.Infrastructure.Abstractions.ReadModels;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;

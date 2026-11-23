@@ -1,5 +1,7 @@
 # RuoYi-Vue-Plus → .NET 10 迁移实施方案
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"模块引用 RuoYi.Infrastructure / 类型位于 Infrastructure 目录"等表述为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准。
+
 - 版本：v2.3（研发交付版，2026-11-17，纳入 DotNetCore.CAP 与 MiniExcel）
 - 源系统：RuoYi-Vue-Plus 6.1.0（Java 21 / Spring Boot 4.1.2，分支 6.X）
 - 目标平台：.NET 10（LTS，官方支持至 2028-11）

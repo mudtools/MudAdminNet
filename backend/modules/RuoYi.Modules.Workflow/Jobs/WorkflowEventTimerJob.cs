@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 using Quartz;
 
 using RuoYi.Api.Contracts.Scheduling;
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Infrastructure.Abstractions.Scheduling;
 using RuoYi.Modules.Workflow.Application;
 
 namespace RuoYi.Modules.Workflow.Jobs;
@@ -20,8 +20,8 @@ namespace RuoYi.Modules.Workflow.Jobs;
 public sealed class WorkflowEventTimerJob(
     ILogger<WorkflowEventTimerJob> logger,
     IJobRetryPolicy retryPolicy,
-    IFreeSql fsql,
-    IMediator mediator) : RuoYiJob(logger, retryPolicy, fsql)
+    IJobLogWriter jobLogWriter,
+    IMediator mediator) : RuoYiJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context,
         CancellationToken ct)

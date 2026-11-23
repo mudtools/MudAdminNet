@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Options;
 
 using RuoYi.Api.Contracts.Caching;
-using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.Platform.Scheduling.Semantics;
 using RuoYi.SharedKernel.Options;
 
 namespace RuoYi.UnitTests;

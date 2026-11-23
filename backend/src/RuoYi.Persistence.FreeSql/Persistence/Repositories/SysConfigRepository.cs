@@ -1,0 +1,79 @@
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+
+namespace RuoYi.Persistence.FreeSql.Persistence.Repositories;
+
+/// <summary>
+/// 参数配置仓储实现（对应源 SysConfigMapper）。
+/// 仓储硬约束：事务由 Scoped IFreeSql（UnitOfWorkManager 代理）随当前工作单元自动传递；sys_config 无 del_flag（物理删除）亦无 Version 列（不做乐观锁 CAS）。
+/// 无数据权限（源端 @DataPermission 未作用于 config 列表）。
+/// </summary>
+public sealed class SysConfigRepository(IFreeSql fsql) : ISysConfigRepository
+{
+    public async Task<SysConfig?> GetAsync(long id, CancellationToken ct = default)
+        => await ScopedSelect().Where(a => a.ConfigId == id).FirstAsync(ct);
+
+    public async Task<SysConfig?> GetByKeyAsync(string configKey, CancellationToken ct = default)
+        => await ScopedSelect().Where(a => a.ConfigKey == configKey).FirstAsync(ct);
+
+    public async Task<bool> ExistsByKeyAsync(string configKey, long? excludeId = null, CancellationToken ct = default)
+    {
+        var select = ScopedSelect().Where(a => a.ConfigKey == configKey);
+        if (excludeId.HasValue)
+        {
+            select = select.Where(a => a.ConfigId != excludeId.Value);
+        }
+        return await select.AnyAsync(ct);
+    }
+
+    public async Task AddAsync(SysConfig entity, CancellationToken ct = default)
+    {
+        await Insert(entity).ExecuteAffrowsAsync(ct);
+        AggregateEvents.MarkSaved(entity);
+    }
+
+    public async Task<bool> UpdateAsync(SysConfig entity, CancellationToken ct = default)
+    {
+        var affected = await Update()
+            .Set(a => a.ConfigName, entity.ConfigName)
+            .Set(a => a.ConfigKey, entity.ConfigKey)
+            .Set(a => a.ConfigValue, entity.ConfigValue)
+            .Set(a => a.ConfigType, entity.ConfigType)
+            .Set(a => a.Remark, entity.Remark)
+            .Where(a => a.ConfigId == entity.ConfigId)
+            .ExecuteAffrowsAsync(ct);
+
+        if (affected == 0)
+        {
+            return false;
+        }
+
+        AggregateEvents.MarkSaved(entity);
+        return true;
+    }
+
+    public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? ids.ToArray();
+        if (idArray.Length == 0)
+        {
+            return 0;
+        }
+
+        return await Delete()
+            .Where(a => idArray.Contains(a.ConfigId))
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    private IInsert<SysConfig> Insert(SysConfig entity)
+        => fsql.Insert(entity);
+
+    private IUpdate<SysConfig> Update()
+        => fsql.Update<SysConfig>();
+
+    private IDelete<SysConfig> Delete()
+        => fsql.Delete<SysConfig>();
+
+    private ISelect<SysConfig> ScopedSelect()
+        => fsql.Select<SysConfig>();
+}

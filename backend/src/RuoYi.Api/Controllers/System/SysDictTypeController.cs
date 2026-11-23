@@ -10,6 +10,10 @@ using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Application.System;
 using RuoYi.SharedKernel.Domain;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.System;
 
 /// <summary>
@@ -37,6 +41,7 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     /// <summary>导出字典类型（POST /system/dict/type/export）</summary>
     [HttpPost("export")]
     [RequirePermission("system:dict:export")]
+    [OperLog("字典类型", BusinessType.Export, Action = "导出字典类型", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] string? dictName, [FromQuery] string? dictType,
         [FromQuery] string? keyword, CancellationToken ct)
     {
@@ -55,6 +60,7 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     /// <summary>新增字典类型（POST /system/dict/type；唯一校验 + 回填空列表缓存）</summary>
     [HttpPost]
     [RequirePermission("system:dict:add")]
+    [OperLog("字典类型", BusinessType.Insert, Action = "新增字典类型", Target = "字典类型")]
     public async Task<R<object?>> Add([FromBody] SysDictTypeBo body, CancellationToken ct)
     {
         await mediator.Send(new AddSysDictTypeCommand(body), ct);
@@ -64,6 +70,7 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     /// <summary>修改字典类型（PUT /system/dict/type；唯一校验 + 子表级联 + 缓存一致性）</summary>
     [HttpPut]
     [RequirePermission("system:dict:edit")]
+    [OperLog("字典类型", BusinessType.Update, Action = "修改字典类型", Target = "字典类型")]
     public async Task<R<object?>> Edit([FromBody] SysDictTypeBo body, CancellationToken ct)
     {
         await mediator.Send(new UpdateSysDictTypeCommand(body), ct);
@@ -73,6 +80,7 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     /// <summary>删除字典类型（DELETE /system/dict/type/{dictIds}，逗号分隔；已分配类型禁止删除）</summary>
     [HttpDelete("{dictIds}")]
     [RequirePermission("system:dict:remove")]
+    [OperLog("字典类型", BusinessType.Delete, Action = "删除字典类型", Target = "字典类型", TargetRouteKey = "dictIds")]
     public async Task<R<object?>> Remove([FromRoute] string dictIds, CancellationToken ct)
     {
         var ids = dictIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -86,6 +94,7 @@ public sealed class SysDictTypeController(IMediator mediator, IExcelExporter exc
     /// <summary>刷新字典缓存（DELETE /system/dict/type/refreshCache；源端携带 @Lock4j，清缓存幂等可省略锁）</summary>
     [HttpDelete("refreshCache")]
     [RequirePermission("system:dict:remove")]
+    [OperLog("字典类型", BusinessType.Clean, Action = "刷新字典缓存")]
     public async Task<R<object?>> RefreshCache(CancellationToken ct)
     {
         await mediator.Send(new ResetDictCacheCommand(), ct);

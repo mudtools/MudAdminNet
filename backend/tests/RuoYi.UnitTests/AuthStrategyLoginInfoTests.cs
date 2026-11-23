@@ -15,9 +15,9 @@ using RuoYi.Api.Contracts.Security;
 using RuoYi.Application.Auth;
 using RuoYi.Application.System.Ports;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Identity;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Identity;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Exceptions;
 using RuoYi.SharedKernel.Options;
@@ -55,7 +55,7 @@ public sealed class AuthStrategyLoginInfoTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure<SysUser>();
         _fsql.CodeFirst.SyncStructure<SysSocial>();
         _fsql.Insert(new SysUser

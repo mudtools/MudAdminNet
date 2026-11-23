@@ -4,7 +4,7 @@ using FluentValidation;
 
 using Microsoft.Extensions.DependencyInjection;
 
-using RuoYi.Infrastructure.Install;
+using RuoYi.Infrastructure.Abstractions.Install;
 using RuoYi.Modules.Workflow.Application;
 using RuoYi.Modules.Workflow.Application.Completion;
 using RuoYi.Modules.Workflow.Application.Listeners;
@@ -42,7 +42,6 @@ public static class WorkflowModule
         services.AddScoped<IFlowFormDataRepository, FlowFormDataRepository>();
         services.AddScoped<IFlowFormAttachmentOwnerLookup, FlowFormAttachmentOwnerLookup>();
         services.AddScoped<WorkflowFormAttachmentGuard>();
-        services.AddScoped<IWorkflowIdGenerator, WorkflowIdGenerator>();
 
         // 引擎运行时（实例/任务/办理人/历史任务）与流转引擎
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();

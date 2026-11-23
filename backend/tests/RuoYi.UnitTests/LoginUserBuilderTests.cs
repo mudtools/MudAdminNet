@@ -1,3 +1,4 @@
+using RuoYi.Api.Contracts.Integration;
 using System.Data.SQLite;
 
 using Microsoft.Extensions.Configuration;
@@ -8,9 +9,9 @@ using NSubstitute;
 using RuoYi.Api.Contracts.Context;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Identity;
-using RuoYi.Infrastructure.Integration.IpLocation;
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Identity;
+using RuoYi.Platform.Integration.IpLocation;
+using RuoYi.Persistence.FreeSql.Persistence;
 using RuoYi.SharedKernel.Constants;
 using RuoYi.SharedKernel.Security;
 

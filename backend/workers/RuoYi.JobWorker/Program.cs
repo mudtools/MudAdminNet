@@ -2,7 +2,7 @@ using RuoYi.Application;
 using RuoYi.Infrastructure;
 using RuoYi.Infrastructure.Configuration;
 using RuoYi.Infrastructure.Observability;
-using RuoYi.Infrastructure.Scheduling;
+using RuoYi.Platform.Scheduling;
 using RuoYi.Modules.Demo;
 using RuoYi.Modules.Workflow;
 
@@ -41,7 +41,7 @@ builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProvider
 }));
 
 // 密钥治理（docs §7.3）：执行端不持有 JWT 签发密钥，故不强制 Jwt；示例 Redis/DB 口令同样拒绝
-RuoYi.Infrastructure.Security.SecretGovernance.ValidateOrThrow(
+RuoYi.Identity.Security.SecretGovernance.ValidateOrThrow(
     builder.Environment.EnvironmentName,
     builder.Configuration,
     requireJwt: false);
@@ -58,7 +58,7 @@ builder.Services.AddMediator(options =>
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
     // Inbox 幂等：与 Api 保持一致；Outbox 中继在 Worker 侧执行时需要该发布器
-    options.NotificationPublisherType = typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher);
+    options.NotificationPublisherType = typeof(RuoYi.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher);
 });
 
 // 业务模块（可裁剪）：与 Api 同一清单语义；Worker 无 MVC，不需要 ApplicationPart
@@ -76,7 +76,7 @@ builder.Services.AddRuoYiScheduling(builder.Configuration, [typeof(Program).Asse
 
 // 启动自检：与 Api 保持一致，防止 Worker 侧派发丢失 Inbox 幂等（仅检查注册，不实例化数据库依赖）
 if (!builder.Services.Any(d =>
-        d.ServiceType == typeof(RuoYi.Infrastructure.Persistence.Inbox.IdempotentNotificationPublisher)))
+        d.ServiceType == typeof(RuoYi.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher)))
 {
     throw new InvalidOperationException(
         "Outbox 幂等未启用：AddMediator 必须设置 NotificationPublisherType = typeof(IdempotentNotificationPublisher)。");

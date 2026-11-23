@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence;
 
 namespace RuoYi.UnitTests;
 

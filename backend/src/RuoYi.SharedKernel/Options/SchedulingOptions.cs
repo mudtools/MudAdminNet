@@ -52,6 +52,12 @@ public sealed class SchedulingOptions
     /// <summary>调度执行日志（sys_job_log）保留天数，超期由 jobLogClean 任务清理；≤0 表示不清理</summary>
     public int JobLogRetentionDays { get; set; } = 30;
 
+    /// <summary>
+    /// 操作日志（sys_oper_log）保留天数，超期由 operLogClean 任务分批清理；≤0 表示不清理。
+    /// 默认 180 天（等保留存 ≥6 个月），与调度日志的 30 天分开，避免审计证据被过早删除。
+    /// </summary>
+    public int OperLogRetentionDays { get; set; } = 180;
+
     /// <summary>广播传输配置（嵌套节 Scheduling:Broadcast，与配置文件同构）</summary>
     public BroadcastRabbitMqOptions Broadcast { get; set; } = new();
 

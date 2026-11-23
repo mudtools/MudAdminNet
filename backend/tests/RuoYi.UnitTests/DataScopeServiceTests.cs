@@ -1,3 +1,4 @@
+using RuoYi.Persistence.FreeSql.Persistence.DataPermission;
 using System.Data.SQLite;
 
 using Microsoft.Extensions.Caching.Hybrid;
@@ -6,8 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.DataPermission;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
 using RuoYi.SharedKernel.Constants;
 
 namespace RuoYi.UnitTests;

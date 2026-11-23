@@ -13,6 +13,10 @@ using RuoYi.SharedKernel.Utils;
 
 using RuoYi.Api.Helpers;
 
+using RuoYi.SharedKernel.Log;
+
+using RuoYi.SharedKernel.Web;
+
 namespace RuoYi.Api.Controllers.Monitor;
 
 /// <summary>
@@ -40,6 +44,7 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
     /// <summary>导出登录日志（POST /monitor/loginInfo/export）</summary>
     [HttpPost("export")]
     [RequirePermission("monitor:logininfo:export")]
+    [OperLog("登录日志", BusinessType.Export, Action = "导出登录日志", IsSaveResponseData = false)]
     public async Task<FileContentResult> Export([FromQuery] SysLoginInfoBo loginInfo,
         [FromQuery(Name = "params[beginTime]")] string? beginTime,
         [FromQuery(Name = "params[endTime]")] string? endTime,
@@ -57,6 +62,7 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
     /// <summary>批量删除登录日志（DELETE /monitor/loginInfo/{infoIds}，逗号分隔）</summary>
     [HttpDelete("{infoIds}")]
     [RequirePermission("monitor:logininfo:remove")]
+    [OperLog("登录日志", BusinessType.Delete, Action = "删除登录日志", Target = "登录日志", TargetRouteKey = "infoIds")]
     public async Task<R<object?>> Remove([FromRoute] string infoIds, CancellationToken ct)
     {
         var ids = infoIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -70,6 +76,7 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
     /// <summary>清空登录日志（DELETE /monitor/loginInfo/clean）</summary>
     [HttpDelete("clean")]
     [RequirePermission("monitor:logininfo:remove")]
+    [OperLog("登录日志", BusinessType.Clean, Action = "清空登录日志", Target = "登录日志")]
     public async Task<R<object?>> Clean(CancellationToken ct)
     {
         await mediator.Send(new CleanSysLoginInfoCommand(), ct);

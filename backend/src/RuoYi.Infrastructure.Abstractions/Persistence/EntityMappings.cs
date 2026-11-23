@@ -1,0 +1,171 @@
+using System.Reflection;
+
+using FreeSql.DataAnnotations;
+
+namespace RuoYi.Infrastructure.Abstractions.Persistence;
+
+/// <summary>
+/// FreeSql 实体映射（显式声明，替代原先"全局蛇形命名 + 首个 *Id 推导主键"的宽泛约定）。
+/// </summary>
+/// <remarks>
+/// 设计要点：
+/// 1. 每个实体显式声明表名、每一列的列名/可空性/长度/位置，主键与复合主键显式标注；
+/// 2. 所有实体的主键为应用侧雪花 ID，因此 IsIdentity(false)（不用数据库自增）；
+/// 3. 计算属性（DomainEvents/IsAdmin 等）显式 IsIgnore，避免被当成列；
+/// 4. 配置完成后立即校验（表名/列名/主键），任何遗漏在启动时直接失败，而不是运行期拼出错误 SQL；
+/// 5. 已配置类型集合供 ArchTests 与领域实体清单交叉校验，新增实体漏配会被门禁拦截。
+/// 各业务域映射按类别拆分到同目录的 partial 文件（EntityMappings.System.cs，含代码生成）；
+/// 业务模块映射经 IEntityMappingContributor 贡献点扫描注册。
+/// </remarks>
+public static partial class EntityMappings
+{
+    private static readonly object Gate = new();
+    private static readonly HashSet<Type> Configured = [];
+    private static readonly Dictionary<Type, string> Tables = [];
+    private static readonly Dictionary<Type, string[]> Ignored = [];
+
+    /// <summary>已显式配置映射的实体类型（线程安全快照，供架构测试使用）</summary>
+    public static IReadOnlyCollection<Type> ConfiguredTypes
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return [.. Configured];
+            }
+        }
+    }
+
+    /// <summary>实体 → 表名（供诊断/测试）</summary>
+    public static IReadOnlyDictionary<Type, string> TableNames
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return new Dictionary<Type, string>(Tables);
+            }
+        }
+    }
+
+    /// <summary>实体 → 显式忽略的属性（计算属性/事件集合）</summary>
+    public static IReadOnlyDictionary<Type, string[]> IgnoredProperties
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return new Dictionary<Type, string[]>(Ignored);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 注册全部实体映射并执行一致性校验：核心映射（System，含代码生成）先配置，
+    /// 再扫描模块程序集中的 <see cref="IEntityMappingContributor"/> 逐一执行，最后统一自检。
+    /// </summary>
+    public static IFreeSql ConfigureEntityMappings(this IFreeSql fsql, Assembly coreMappingAssembly,
+        params Assembly[] moduleAssemblies)
+    {
+        lock (Gate)
+        {
+            Configured.Clear();
+            Tables.Clear();
+            Ignored.Clear();
+
+            foreach (var contributor in moduleAssemblies
+                .Prepend(coreMappingAssembly)
+                .SelectMany(a => a.GetTypes())
+                .Where(t => t is { IsAbstract: false, IsInterface: false }
+                    && typeof(IEntityMappingContributor).IsAssignableFrom(t)
+                    && t.GetConstructor(Type.EmptyTypes) is not null)
+                .OrderBy(t => t.FullName, StringComparer.Ordinal)
+                .Select(t => (IEntityMappingContributor)Activator.CreateInstance(t)!))
+            {
+                contributor.Configure(fsql);
+            }
+
+            Validate(fsql);
+        }
+
+        return fsql;
+    }
+
+    /// <summary>
+    /// 配置单个实体并登记：表名 + 忽略属性 + 业务列。
+    /// 模块贡献者（IEntityMappingContributor）同样经此登记，保证统一自检与 ConfiguredTypes 快照覆盖模块实体。
+    /// </summary>
+    public static void Map<T>(IFreeSql fsql, string table, string[] ignored, Action<TableFluent<T>> configure)
+        where T : class
+    {
+        fsql.CodeFirst.ConfigEntity<T>(fluent =>
+        {
+            fluent.Name(table);
+
+            foreach (var property in ignored)
+            {
+                fluent.Property(property).IsIgnore(true);
+            }
+
+            configure(fluent);
+        });
+
+        // 登记表与 ConfigureEntityMappings 的清空+自检共用 Gate：并行测试/多宿主同进程
+        // 各建 FreeSql 实例时，避免静态登记表被并发改写而损坏
+        lock (Gate)
+        {
+            Configured.Add(typeof(T));
+            Tables[typeof(T)] = table;
+            Ignored[typeof(T)] = ignored;
+        }
+    }
+
+    /// <summary>
+    /// 映射自检：表名/列名/主键必须齐全，列数必须与实体可写属性数一致。
+    /// 在 FreeSql 实例构建时执行（不连库），把映射错误提前到启动/测试阶段。
+    /// </summary>
+    private static void Validate(IFreeSql fsql)
+    {
+        var problems = new List<string>();
+
+        foreach (var type in Configured)
+        {
+            var table = fsql.CodeFirst.GetTableByEntity(type);
+            if (table is null)
+            {
+                problems.Add($"{type.Name}: 未生成表元数据");
+                continue;
+            }
+
+            if (!string.Equals(table.DbName, Tables[type], StringComparison.Ordinal))
+            {
+                problems.Add($"{type.Name}: 表名不一致（期望 {Tables[type]}，实际 {table.DbName}）");
+            }
+
+            if (table.Primarys.Length == 0)
+            {
+                problems.Add($"{type.Name}: 未显式声明主键");
+            }
+
+            foreach (var column in table.Columns.Values)
+            {
+                if (string.IsNullOrWhiteSpace(column.Attribute.Name))
+                {
+                    problems.Add($"{type.Name}.{column.CsName}: 未显式声明列名");
+                }
+            }
+
+            var writable = type.GetProperties()
+                .Count(property => property.CanWrite && property.GetIndexParameters().Length == 0);
+            if (writable != table.Columns.Count)
+            {
+                problems.Add($"{type.Name}: 可写属性 {writable} 个，但映射列 {table.Columns.Count} 个（请补齐或显式 IsIgnore）");
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("实体映射校验失败：" + Environment.NewLine + string.Join(Environment.NewLine, problems));
+        }
+    }
+}

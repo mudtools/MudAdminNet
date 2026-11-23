@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 using RuoYi.Application.Monitor;
-using RuoYi.Infrastructure.ReadModels.Monitor;
+using RuoYi.Persistence.FreeSql.ReadModels.Monitor;
 
 namespace RuoYi.UnitTests;
 

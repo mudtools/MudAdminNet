@@ -11,12 +11,12 @@ using RuoYi.Api.Contracts.Dtos.Monitor;
 using RuoYi.Api.Contracts.Querying;
 using RuoYi.Application.Monitor;
 using RuoYi.Domain.System;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.EntityMappings;
-using RuoYi.Infrastructure.Persistence.Repositories;
-using RuoYi.Infrastructure.ReadModels.Monitor;
-using RuoYi.Infrastructure.Scheduling;
-using RuoYi.Infrastructure.Scheduling.Semantics;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Infrastructure.Abstractions.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.Repositories;
+using RuoYi.Persistence.FreeSql.ReadModels.Monitor;
+using RuoYi.Platform.Scheduling;
+using RuoYi.Platform.Scheduling.Semantics;
 using RuoYi.SharedKernel.Domain;
 using RuoYi.SharedKernel.Exceptions;
 
@@ -43,7 +43,7 @@ public sealed class JobLogQueryTests : IDisposable
             .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false)
             .Build();
-        _fsql.ConfigureEntityMappings();
+        _fsql.ConfigureCoreEntityMappings();
         _fsql.CodeFirst.SyncStructure<SysJobLog>();
         SnowflakeId.Initialize();
         AuditAop.Register(_fsql, TimeProvider.System);
@@ -199,7 +199,7 @@ public sealed class JobLogQueryTests : IDisposable
             .Where(a => a.JobLogId > 2).ExecuteAffrowsAsync();
 
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
-            new ExponentialBackoffJobRetryPolicy(), _fsql,
+            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance), _fsql,
             Options.Create(new SchedulingOptions { JobLogRetentionDays = 30 }));
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<JobLogCleanJob>().WithIdentity("jobLogClean", "ruoyi").Build());
@@ -217,7 +217,7 @@ public sealed class JobLogQueryTests : IDisposable
     public async Task 清理任务保留期非正应跳过()
     {
         var job = new JobLogCleanJob(NullLogger<JobLogCleanJob>.Instance,
-            new ExponentialBackoffJobRetryPolicy(), _fsql,
+            new ExponentialBackoffJobRetryPolicy(), new SysJobLogWriter(_fsql, NullLogger<SysJobLogWriter>.Instance), _fsql,
             Options.Create(new SchedulingOptions { JobLogRetentionDays = 0 }));
         var context = Substitute.For<IJobExecutionContext>();
         context.JobDetail.Returns(JobBuilder.Create<JobLogCleanJob>().WithIdentity("jobLogClean", "ruoyi").Build());

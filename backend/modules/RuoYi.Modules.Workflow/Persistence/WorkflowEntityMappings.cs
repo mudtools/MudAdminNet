@@ -1,4 +1,4 @@
-using RuoYi.Infrastructure.Persistence.EntityMappings;
+using RuoYi.Infrastructure.Abstractions.Persistence;
 using RuoYi.Modules.Workflow.Domain;
 
 namespace RuoYi.Modules.Workflow.Persistence;

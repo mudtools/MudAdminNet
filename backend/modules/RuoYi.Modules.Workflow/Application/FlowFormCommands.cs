@@ -4,6 +4,7 @@ using FluentValidation;
 
 using RuoYi.Api.Contracts.Commands;
 using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Persistence;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 using RuoYi.Modules.Workflow.Dtos;
@@ -331,7 +332,7 @@ public sealed class StartOnlineFormFlowCommandHandler(
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
     IFlowFormDataRepository formDataRepository,
-    IWorkflowIdGenerator idGenerator,
+    IIdGenerator idGenerator,
     WorkflowFormAttachmentGuard attachmentGuard)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
 {

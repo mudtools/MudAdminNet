@@ -1,5 +1,7 @@
 # 字段翻译（[Translation]）修复与完善方案（translation-remediation-plan）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"模块引用 RuoYi.Infrastructure / 类型位于 Infrastructure 目录"等表述为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准。
+
 > 适用范围：后端响应字段翻译链路——`RuoYi.SharedKernel/Attributes/TranslationAttribute`、`RuoYi.Api` 翻译结果过滤器与对象图遍历器、`RuoYi.Infrastructure` 翻译服务/实现与缓存。
 > 上位约定：`backend/AGENTS.md`（分层 / CQRS / 事务 / 缓存 / 种子数据硬约束）；冲突时以本文细则为准。
 > 交付门槛：六套门禁全绿（ArchTests / ContractTests / UnitTests / Modules.Demo.Tests / Modules.Workflow.Tests / 离线 IntegrationTests）。

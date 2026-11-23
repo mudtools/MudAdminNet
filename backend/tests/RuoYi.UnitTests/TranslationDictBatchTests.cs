@@ -1,6 +1,6 @@
 using RuoYi.Api.Contracts.Dictionaries;
 using RuoYi.Api.Contracts.Dtos.System;
-using RuoYi.Infrastructure.Serialization.Translation.Providers;
+using RuoYi.Platform.Serialization.Translation.Providers;
 
 namespace RuoYi.UnitTests;
 

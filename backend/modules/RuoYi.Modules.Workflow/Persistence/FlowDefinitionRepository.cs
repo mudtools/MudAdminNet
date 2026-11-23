@@ -1,4 +1,4 @@
-using RuoYi.Infrastructure.Persistence;
+using RuoYi.SharedKernel.Domain;
 using RuoYi.Modules.Workflow.Application.Ports;
 using RuoYi.Modules.Workflow.Domain;
 

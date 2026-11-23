@@ -9,8 +9,8 @@ using RuoYi.Api.Contracts.Context;
 using RuoYi.Api.Contracts.Security;
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Persistence.Repositories;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Persistence.FreeSql.Persistence.Repositories;
 
 namespace RuoYi.UnitTests;
 

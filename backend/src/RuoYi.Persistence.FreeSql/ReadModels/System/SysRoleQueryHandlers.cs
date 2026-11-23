@@ -1,0 +1,190 @@
+using FreeSql;
+using RuoYi.Api.Contracts.Context;
+using RuoYi.Api.Contracts.Dtos.System;
+using RuoYi.Api.Contracts.Querying;
+using RuoYi.Api.Contracts.Security;
+using RuoYi.Application.System;
+using RuoYi.Application.System.Ports;
+using RuoYi.Domain.System;
+using RuoYi.Infrastructure.Abstractions.Persistence.DataPermission;
+using RuoYi.SharedKernel.Constants;
+using RuoYi.SharedKernel.Domain;
+
+namespace RuoYi.Persistence.FreeSql.ReadModels.System;
+
+// 读侧（方案 B）：查询实现位于基础设施层，允许 FreeSql 查询直出；应用层只保留 Query 定义。
+
+/// <summary>
+/// 角色分页 Handler（对应源 selectPageRoleList）：
+/// roleId 等值、名称/权限字符模糊、状态等值、创建时间区间；默认 role_sort/create_time 升序 + 前端排序列；
+/// 数据权限 create_dept + create_by（与源 @DataPermission 一致）。
+/// </summary>
+public sealed class GetSysRolePageQueryHandler(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
+    : IQueryHandler<GetSysRolePageQuery, PageResult<SysRoleVo>>
+{
+    public async ValueTask<PageResult<SysRoleVo>> Handle(GetSysRolePageQuery query, CancellationToken ct)
+    {
+        var select = fsql.Select<SysRole>()
+            .WhereIf(query.RoleId.HasValue, a => a.RoleId == query.RoleId)
+            .WhereIf(!string.IsNullOrEmpty(query.RoleName), a => a.RoleName.Contains(query.RoleName!))
+            .WhereIf(!string.IsNullOrEmpty(query.RoleKey), a => a.RoleKey.Contains(query.RoleKey!))
+            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.RoleName.Contains(query.Keyword!) ||
+                a.RoleKey.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!))
+            .WhereIf(query.BeginTime.HasValue, a => a.CreateTime >= query.BeginTime)
+            .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
+
+        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.CreateDept, a => a.CreateBy, "system:role:list", ct);
+
+        var pageRequest = PageRequest.Of(query.Page);
+        var total = await select.CountAsync(ct);
+
+        select = select.OrderBy(a => a.RoleSort).OrderBy(a => a.CreateTime);
+        foreach (var order in OrderByMapper.Map<SysRole>(pageRequest))
+        {
+            select = select.OrderByPropertyName(order.Column, order.Ascending);
+        }
+
+        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize)
+            .ToListAsync(a => new SysRoleVo
+            {
+                RoleId = a.RoleId,
+                RoleName = a.RoleName,
+                RoleKey = a.RoleKey,
+                RoleSort = a.RoleSort,
+                DataScope = a.DataScope,
+                MenuCheckStrictly = a.MenuCheckStrictly,
+                DeptCheckStrictly = a.DeptCheckStrictly,
+                Status = a.Status,
+                Remark = a.Remark,
+                CreateTime = a.CreateTime
+            }, ct);
+
+        return PageResult.Build(rows, total);
+    }
+}
+
+/// <summary>
+/// 角色详情 Handler（对应源 selectRoleById + checkRoleDataScope）：
+/// 仓储加载自带数据权限，不可见等价于不存在。
+/// </summary>
+public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository) : IQueryHandler<GetSysRoleQuery, SysRoleVo?>
+{
+    public async ValueTask<SysRoleVo?> Handle(GetSysRoleQuery query, CancellationToken ct)
+    {
+        var entity = await repository.GetAsync(query.RoleId, ct);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        return new SysRoleVo
+        {
+            RoleId = entity.RoleId,
+            RoleName = entity.RoleName,
+            RoleKey = entity.RoleKey,
+            RoleSort = entity.RoleSort,
+            DataScope = entity.DataScope,
+            MenuCheckStrictly = entity.MenuCheckStrictly,
+            DeptCheckStrictly = entity.DeptCheckStrictly,
+            Status = entity.Status,
+            Remark = entity.Remark,
+            CreateTime = entity.CreateTime,
+            // W8：编辑/权限表单回传做强 CAS 的期望版本
+            Version = entity.Version
+        };
+    }
+}
+
+/// <summary>角色下拉 Handler（对应源 selectRoleByIds：仅正常状态，roleIds 可选，含数据权限）</summary>
+public sealed class GetSysRoleOptionsQueryHandler(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
+    : IQueryHandler<GetSysRoleOptionsQuery, IReadOnlyList<SysRoleVo>>
+{
+    public async ValueTask<IReadOnlyList<SysRoleVo>> Handle(GetSysRoleOptionsQuery query, CancellationToken ct)
+    {
+        var select = fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.Normal);
+        if (query.RoleIds is { Length: > 0 } roleIds)
+        {
+            select = select.Where(a => roleIds.Contains(a.RoleId));
+        }
+
+        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.CreateDept, a => a.CreateBy, "system:role:list", ct);
+
+        return await select
+            .OrderBy(a => a.RoleSort)
+            .OrderBy(a => a.CreateTime)
+            .ToListAsync(a => new SysRoleVo
+            {
+                RoleId = a.RoleId,
+                RoleName = a.RoleName,
+                RoleKey = a.RoleKey,
+                RoleSort = a.RoleSort,
+                DataScope = a.DataScope,
+                MenuCheckStrictly = a.MenuCheckStrictly,
+                DeptCheckStrictly = a.DeptCheckStrictly,
+                Status = a.Status,
+                Remark = a.Remark,
+                CreateTime = a.CreateTime
+            }, ct);
+    }
+}
+
+/// <summary>
+/// 角色部门树 Handler（对应源 roleDeptTreeselect）：
+/// checkedKeys 取角色自定义数据权限部门（角色停用则视为空；deptCheckStrictly=true 时剔除作为父节点的中间部门），
+/// depts 取部门下拉树（含部门数据权限）。
+/// </summary>
+public sealed class GetSysRoleDeptTreeQueryHandler(
+    IFreeSql fsql,
+    ISysRoleRepository repository,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
+    : IQueryHandler<GetSysRoleDeptTreeQuery, SysRoleDeptTreeVo>
+{
+    public async ValueTask<SysRoleDeptTreeVo> Handle(GetSysRoleDeptTreeQuery query, CancellationToken ct)
+    {
+        var role = await repository.GetAsync(query.RoleId, ct);
+
+        var checkedKeys = new List<long>();
+        if (role is { Status: SystemConstants.Normal })
+        {
+            var deptIds = await repository.GetDeptIdsAsync(query.RoleId, ct);
+            if (deptIds.Count > 0)
+            {
+                var rows = await fsql.Select<SysDept>()
+                    .Where(a => deptIds.Contains(a.DeptId))
+                    .OrderBy(a => a.ParentId)
+                    .OrderBy(a => a.OrderNum)
+                    .ToListAsync(a => new { a.DeptId, a.ParentId }, ct);
+
+                var parentIds = role.DeptCheckStrictly == true
+                    ? rows.Select(r => r.ParentId).ToHashSet()
+                    : [];
+
+                checkedKeys = rows
+                    .Select(r => r.DeptId)
+                    .Where(id => !parentIds.Contains(id))
+                    .ToList();
+            }
+        }
+
+        var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, null, null, null, null, null, null,
+            null, null, null, ct);
+
+        return new SysRoleDeptTreeVo
+        {
+            CheckedKeys = checkedKeys,
+            Depts = SysDeptQueries.BuildTree(depts)
+        };
+    }
+}

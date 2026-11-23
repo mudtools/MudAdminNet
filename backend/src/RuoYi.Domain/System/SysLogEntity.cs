@@ -71,6 +71,18 @@ public class SysOperLog
 
     /// <summary>消耗时间（毫秒）</summary>
     public long CostTime { get; set; }
+
+    /// <summary>细粒度动作名（如"重置密码""清空数据"）</summary>
+    public string? Action { get; set; } = string.Empty;
+
+    /// <summary>目标对象类型（如"用户""字典数据"）</summary>
+    public string? TargetType { get; set; } = string.Empty;
+
+    /// <summary>目标对象标识（路由参数原文，逗号分隔多 ID）</summary>
+    public string? TargetId { get; set; } = string.Empty;
+
+    /// <summary>W3C 追踪 ID（与 Serilog/OTLP 的 TraceId 同源）</summary>
+    public string? TraceId { get; set; } = string.Empty;
 }
 
 /// <summary>系统访问记录（sys_login_info；登录成功/失败事件落库）</summary>

@@ -3,8 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 using RuoYi.Domain.System;
 using RuoYi.Infrastructure;
-using RuoYi.Infrastructure.Persistence;
-using RuoYi.Infrastructure.Security;
+using RuoYi.Persistence.FreeSql.Persistence;
+using RuoYi.Identity.Security;
 using RuoYi.SharedKernel.Constants;
 
 // 冒烟播种工具：SQLite 建表（与 Api 同一套 FreeSql 映射）+ 最小登录/授权数据。
@@ -34,10 +34,10 @@ var fsql = provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSq
 // 同步全部领域实体 + 发件箱/收件箱表；无主键的值对象跳过并报告
 var entityTypes = typeof(SysUser).Assembly.GetTypes()
     .Where(t => t is { IsClass: true, IsAbstract: false } && t.Namespace?.StartsWith("RuoYi.Domain") == true)
-    .Concat(typeof(InfrastructureExtensions).Assembly.GetTypes()
+    .Concat(typeof(FreeSqlConfigurator).Assembly.GetTypes()
         .Where(t => t is { IsClass: true, IsAbstract: false }
-            && (t.Namespace?.StartsWith("RuoYi.Infrastructure.Persistence.Outbox") == true
-                || t.Namespace?.StartsWith("RuoYi.Infrastructure.Persistence.Inbox") == true)
+            && (t.Namespace?.StartsWith("RuoYi.Persistence.FreeSql.Persistence.Outbox") == true
+                || t.Namespace?.StartsWith("RuoYi.Persistence.FreeSql.Persistence.Inbox") == true)
             && t.Name.EndsWith("Entry")))
     .ToArray();
 var failed = new List<string>();

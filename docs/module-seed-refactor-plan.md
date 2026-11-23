@@ -1,5 +1,7 @@
 # 模块化种子数据治理与安装种子完善方案
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"模块引用 RuoYi.Infrastructure / 类型位于 Infrastructure 目录"等表述为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准。
+
 > 视角：产品经理 + 系统架构师
 > 状态：P0 / P1 / P2 已实施（跨方言冒烟工具已交付，SQL Server/PostgreSQL/Oracle 实库执行需对应测试环境）
 > 已定决策（不再讨论）：种子数据**单一数据源**，全部以 C# 类实例声明；**不采用、不交付种子 SQL 语句**；种子数据须与源端 Java 项目保持**数据语义与 SQL 落库兼容**。

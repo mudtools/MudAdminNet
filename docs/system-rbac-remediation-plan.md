@@ -1,5 +1,7 @@
 # 组织机构 / 用户 / 角色权限修复与功能完善方案（system-rbac-remediation-plan）
 
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"RuoYi.Infrastructure/xxx、类型位于 Infrastructure 目录"等路径为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准（Persistence.FreeSql / Caching.Redis / Documents / Identity / Ai / Platform / Infrastructure.Abstractions / 组合根）。
+
 > 文档性质：技术设计（TDD）｜优先级：高
 > 前置审查：基于对 `SysDeptController` / `SysPostController` / `SysRoleController` / `SysUserController` 及其 Application/Domain/Infrastructure 全链条代码审查（2026-11），问题编号沿用审查报告（A=高危安全、B=中危、C=功能缺陷）。
 > 复核修订（2026-11-20）：逐条比对当前代码后修正——**A2 降级为高危→中危**（`BcryptPasswordService.Verify` 对空口令返回 false，空密码账号是死账号、无法登录，原文"可直接登录"结论错误）；**B4 缺口收窄**（`SysPostRepository` 的 Get/Update/Delete 已在仓储层叠加数据权限，不存在 IDOR，真实缺口仅为 Add 无 DeptId 可见性校验 + Delete 静默跳过）；**W1 补目标用户数据范围校验**（原方案只堵角色侧，非超管仍可给不可见用户授可见角色）；**W2 对齐源端语义**（Password 为 null → 回退 initPassword 是主路径而非双保险）；**W5 实体特性方案因违反 Domain 禁 ORM 门禁改为 FluentApi + Ado DDL 兜底**；**W6 种子参数 ID 段修正为核心段内顺延**（1761700000000000007 起）。
