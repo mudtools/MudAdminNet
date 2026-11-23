@@ -1,6 +1,6 @@
 # MudAdmin 管理端
 
-[MudAdmin](../../README.md) 的管理端前端。
+[MudAdmin](../../README.md) 的管理端前端，代码仓库：[mudtools/RuoYiPlusNet](https://gitee.com/mudtools/RuoYiPlusNet)。
 
 本项目**基于 [bell-plus](https://gitee.com/dapppp/bell-plus) 修改而来**（作者 [dap](https://gitee.com/dapppp)）。
 bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重构为单仓，并以

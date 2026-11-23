@@ -40,7 +40,7 @@ function defineApplicationConfig(userConfigPromise?: DefineApplicationOptions) {
       mode,
       print: !isBuild,
       printInfoMap: {
-        'Gitee link': 'https://gitee.com/dapppp/bell-plus',
+        'Gitee link': 'https://gitee.com/mudtools/RuoYiPlusNet',
       },
       vxeTableLazyImport: true,
       ...envConfig,

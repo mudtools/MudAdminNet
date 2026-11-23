@@ -4,6 +4,7 @@ import type { CSSProperties } from 'vue';
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { GITEE_LINK } from '@/constants';
 import { preferences, usePreferences } from '@/core/preferences';
 import { useWatermark } from '@/hooks';
 import { GiteeIcon } from '@/icons';
@@ -45,7 +46,7 @@ const menus = computed(() => {
     },
     {
       handler: () => {
-        openWindow('https://gitee.com/dapppp/bell-plus', {
+        openWindow(GITEE_LINK, {
           target: '_blank',
         });
       },
