@@ -130,6 +130,38 @@ public class BillCodeTemplateTests
     }
 
     [Fact]
+    public void 日期格式白名单与起始值位数校验()
+    {
+        Assert.Throws<DomainException>(() => BillCodeTemplate.Build(
+        [
+            new BillCodeSegment { Kind = "date", Format = "yyyy-MM-dd" },
+            new BillCodeSegment { Kind = "serial", Width = 4, Start = 1, Step = 1, Reset = "none" }
+        ]));
+        Assert.Throws<DomainException>(() => BillCodeTemplate.Build(
+            [new BillCodeSegment { Kind = "serial", Width = 3, Start = 1000, Step = 1, Reset = "none" }]));
+    }
+
+    [Fact]
+    public void 最宽流水上限为十八位全九()
+    {
+        var template = BillCodeTemplate.Build(
+            [new BillCodeSegment { Kind = "serial", Width = 18, Start = 1, Step = 1, Reset = "none" }]);
+        Assert.Equal(999_999_999_999_999_999L, template.MaxSerial);
+    }
+
+    [Fact]
+    public void 字段段按大小写模式转换()
+    {
+        var template = BillCodeTemplate.Build(
+        [
+            new BillCodeSegment { Kind = "field", Variable = "dept", MaxLength = 8, Case = "lower" },
+            new BillCodeSegment { Kind = "serial", Width = 4, Start = 1, Step = 1, Reset = "none" }
+        ]);
+        var code = template.Render(1, new Dictionary<string, string?> { ["dept"] = "Rd" }, Now, Utc);
+        Assert.Equal("rd0001", code);
+    }
+
+    [Fact]
     public void 周期解析支持日月年()
     {
         var now = new DateTimeOffset(2026, 11, 24, 23, 30, 0, TimeSpan.Zero);

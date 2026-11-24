@@ -13,7 +13,7 @@ import {
 } from '@/api/system/ai-model';
 import { useVbenDrawer } from '@/components';
 import { FormInput, FormTextArea as TextArea } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -185,11 +185,7 @@ async function handleClosed() {
 
 <template>
   <BasicDrawer :title="title" :size="680">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '110px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <Divider>基本信息</Divider>
       <FormItem label="模型标识" name="modelKey" :rules="formRules.modelKey">
         <FormInput

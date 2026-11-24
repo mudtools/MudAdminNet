@@ -7,7 +7,9 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Dtos;
 using MudAdmin.Api.Contracts.Dtos.Auth;
+using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Numbering;
 
 namespace MudAdmin.ContractTests;
 
@@ -66,6 +68,44 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
                 User = new { userId = 1L, userName = "admin", nickName = "MudAdmin" },
                 Roles = ["admin"],
                 Permissions = ["*:*:*"],
+            },
+            ["bill-rule"] = new SysBillRuleVo
+            {
+                Id = 1761400000000000001L,
+                RuleCode = "TEST_LEAVE",
+                RuleName = "请假单",
+                Category = "business",
+                Segments =
+                [
+                    new BillCodeSegment { Kind = "literal", Value = "QJ-" },
+                    new BillCodeSegment { Kind = "serial", Width = 4, Start = 1, Step = 1, Reset = "daily" },
+                ],
+                UniqueFlag = "Y",
+                Status = "0",
+                Sort = 1,
+                Example = "QJ-0001",
+                CreateTime = new DateTime(2026, 11, 24, 2, 0, 0),
+            },
+            ["bill-rule-sequence"] = new SysBillRuleSequenceVo
+            {
+                RuleId = 1761400000000000001L,
+                RuleCode = "TEST_LEAVE",
+                RuleName = "请假单",
+                SerialWidth = 4,
+                Start = 1,
+                Step = 1,
+                CurrentValue = 12,
+                CurrentPeriod = "20261124",
+                MaxSerial = 9999,
+                LastIssuedTime = new DateTime(2026, 11, 24, 2, 5, 0),
+            },
+            ["bill-code-preview"] = new BillCodePreviewVo
+            {
+                Code = "QJ-[deptCode]-0013",
+                RuleCode = "TEST_LEAVE",
+                Period = "20261124",
+                Serial = 13,
+                MissingVariables = ["deptCode"],
             },
         };
     }

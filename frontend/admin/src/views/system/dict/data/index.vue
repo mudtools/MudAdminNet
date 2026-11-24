@@ -18,7 +18,7 @@ import {
   dictDataList,
   dictDataRemove,
 } from '@/api/system/dict/dict-data';
-import { useVbenDrawer } from '@/components';
+import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
@@ -38,7 +38,7 @@ import { VxeGrid } from 'vxe-table';
 
 import { emitter } from '../mitt';
 import { columns } from './data';
-import dictDataDrawer from './dict-data-drawer.vue';
+import dictDataModal from './dict-data-modal.vue';
 import DictDataSearchForm from './dict-data-search.vue';
 
 const dictType = ref('');
@@ -109,21 +109,21 @@ const gridEvents: VxeGridListeners = {
   checkboxChange: syncCheckedRows,
 };
 
-const [DictDataDrawer, drawerApi] = useVbenDrawer({
-  connectedComponent: dictDataDrawer,
+const [DictDataModal, modalApi] = useVbenModal({
+  connectedComponent: dictDataModal,
 });
 
 function handleAdd() {
-  drawerApi.setData({ dictType: dictType.value });
-  drawerApi.open();
+  modalApi.setData({ dictType: dictType.value });
+  modalApi.open();
 }
 
 async function handleEdit(record: DictData) {
-  drawerApi.setData({
+  modalApi.setData({
     dictType: dictType.value,
     dictCode: record.dictCode,
   });
-  drawerApi.open();
+  modalApi.open();
 }
 
 async function handleDelete(row: DictData) {
@@ -314,7 +314,7 @@ function syncCheckedRows() {
           </template>
         </VxeGrid>
       </div>
-      <DictDataDrawer @reload="() => query()" />
+      <DictDataModal @reload="() => query()" />
     </div>
   </Spin>
 </template>

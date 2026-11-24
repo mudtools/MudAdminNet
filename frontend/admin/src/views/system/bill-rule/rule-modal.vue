@@ -1,5 +1,5 @@
 <!--
-  单据规则编辑抽屉：规则元信息 + 分段模板编辑。
+  单据规则编辑对话框：规则元信息 + 分段模板编辑。
   规则编码创建后不可改；编号试算只针对已保存规则（未保存时展示详情自带示例值）。
 -->
 <script setup lang="ts">
@@ -15,14 +15,14 @@ import {
   billRulePreview,
   billRuleUpdate,
 } from '@/api/system/bill-rule';
-import { useVbenDrawer } from '@/components';
+import { useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -71,15 +71,23 @@ const formRules = ref<AntdFormRules<FormData>>({
     { required: true, message: $t('ui.formRules.required') },
     { max: 100, message: '规则名称不能超过 100 个字符' },
   ],
-  segments: [
-    { required: true, type: 'array', message: '请至少配置一个分段' },
-  ],
+  segments: [{ required: true, type: 'array', message: '请至少配置一个分段' }],
   uniqueFlag: [{ required: true, message: $t('ui.formRules.required') }],
   status: [{ required: true, message: $t('ui.formRules.required') }],
 });
 
 const previewCode = ref<string>();
+const previewMissing = ref<string[]>([]);
 const previewLoading = ref(false);
+const previewMessage = computed(() => {
+  if (!previewCode.value) {
+    return '保存后可在列表中查看示例值';
+  }
+  const missing = previewMissing.value.length
+    ? `；缺失变量：${previewMissing.value.join('、')}`
+    : '';
+  return `示例值（不占用号）：${previewCode.value}${missing}`;
+});
 
 function customFormValueGetter() {
   return JSON.stringify(formData.value);
@@ -92,7 +100,7 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-const [BasicDrawer, drawerApi] = useVbenDrawer({
+const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
@@ -100,10 +108,11 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     if (!isOpen) {
       return null;
     }
-    drawerApi.drawerLoading(true);
-    const { id } = drawerApi.getData() as { id?: number | string };
+    modalApi.modalLoading(true);
+    const { id } = modalApi.getData() as { id?: number | string };
     isUpdate.value = !!id;
     previewCode.value = undefined;
+    previewMissing.value = [];
     if (isUpdate.value && id) {
       const record = await billRuleInfo(id);
       formData.value = {
@@ -117,7 +126,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       previewCode.value = record.example ?? undefined;
     }
     await markInitialized();
-    drawerApi.drawerLoading(false);
+    modalApi.modalLoading(false);
   },
 });
 
@@ -132,6 +141,7 @@ async function handlePreview() {
       variables: {},
     });
     previewCode.value = result.code ?? '';
+    previewMissing.value = result.missingVariables ?? [];
   } finally {
     previewLoading.value = false;
   }
@@ -139,35 +149,32 @@ async function handlePreview() {
 
 async function handleConfirm() {
   try {
-    drawerApi.lock(true);
+    modalApi.lock(true);
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
     await (isUpdate.value ? billRuleUpdate(data) : billRuleAdd(data));
     resetInitialized();
     emit('reload');
-    drawerApi.close();
+    modalApi.close();
   } catch (error) {
     console.error(error);
   } finally {
-    drawerApi.lock(false);
+    modalApi.lock(false);
   }
 }
 
 async function handleClosed() {
   formData.value = getDefaultValues();
   previewCode.value = undefined;
+  previewMissing.value = [];
   formInstance.value?.resetFields();
   resetInitialized();
 }
 </script>
 
 <template>
-  <BasicDrawer :title="title" :size="760">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '90px' } }"
-    >
+  <BasicModal :title="title" :width="760">
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="规则编码" name="ruleCode" :rules="formRules.ruleCode">
         <Input
           allow-clear
@@ -231,11 +238,7 @@ async function handleClosed() {
 
       <FormItem label="示例值">
         <div class="flex w-full flex-col gap-2">
-          <Alert
-            :message="previewCode || '保存后可在列表中查看示例值'"
-            type="info"
-            show-icon
-          />
+          <Alert :message="previewMessage" type="info" show-icon />
           <a-button
             :disabled="!isUpdate || !formData.ruleCode"
             :loading="previewLoading"
@@ -257,5 +260,5 @@ async function handleClosed() {
         />
       </FormItem>
     </Form>
-  </BasicDrawer>
+  </BasicModal>
 </template>

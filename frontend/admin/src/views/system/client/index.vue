@@ -11,7 +11,7 @@ import {
   clientList,
   clientRemove,
 } from '@/api/system/client';
-import { ExportButton, Page, useVbenDrawer } from '@/components';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
 import {
@@ -27,7 +27,7 @@ import {
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import clientDrawer from './client-drawer.vue';
+import clientModal from './client-modal.vue';
 import ClientSearchForm from './client-search.vue';
 import { columns } from './data';
 
@@ -92,18 +92,18 @@ const gridEvents: VxeGridListeners = {
   checkboxChange: syncCheckedRows,
 };
 
-const [ClientDrawer, drawerApi] = useVbenDrawer({
-  connectedComponent: clientDrawer,
+const [ClientModal, modalApi] = useVbenModal({
+  connectedComponent: clientModal,
 });
 
 function handleAdd() {
-  drawerApi.setData({});
-  drawerApi.open();
+  modalApi.setData({});
+  modalApi.open();
 }
 
 async function handleEdit(record: Client) {
-  drawerApi.setData({ id: record.id });
-  drawerApi.open();
+  modalApi.setData({ id: record.id });
+  modalApi.open();
 }
 
 async function handleDelete(row: Client) {
@@ -267,6 +267,6 @@ function syncCheckedRows() {
         </div>
       </div>
     </Spin>
-    <ClientDrawer @reload="() => query()" />
+    <ClientModal @reload="() => query()" />
   </Page>
 </template>

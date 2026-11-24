@@ -23,7 +23,7 @@ import {
   FormTextArea as TextArea,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
 import { addFullName, buildUUID, cloneDeep, getPopupContainer } from '@/utils';
@@ -275,11 +275,7 @@ function handleClosed() {
 
 <template>
   <BasicModal :title="title" width="800">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem name="userId" hidden>
         <Input v-model:value="formData.userId" />
       </FormItem>

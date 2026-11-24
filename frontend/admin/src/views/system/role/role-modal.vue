@@ -13,7 +13,7 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -126,7 +126,7 @@ async function handleClosed() {
 
 <template>
   <BasicModal :title="title">
-    <Form layout="vertical" ref="formInstance" :model="formData">
+    <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <div class="grid grid-cols-1 gap-x-4 lg:grid-cols-2">
         <FormItem label="角色名称" name="roleName" :rules="formRules.roleName">
           <Input allow-clear class="w-full" v-model:value="formData.roleName" />

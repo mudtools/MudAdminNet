@@ -11,6 +11,7 @@ import {
   FormInput as Input,
   FormInputNumber as InputNumber,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { Form, FormItem } from 'antdv-next';
@@ -93,11 +94,7 @@ async function handleCancel() {
 
 <template>
   <BasicModal :close-on-click-modal="false" :title="title" :width="550">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="排序号" name="orderNum" :rules="formRules.orderNum">
         <InputNumber class="w-full" v-model:value="formData.orderNum" />
       </FormItem>

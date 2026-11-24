@@ -18,7 +18,7 @@ function refreshSecret() {
 }
 
 /**
- * 万一要在每次新增时打开Drawer刷新
+ * 万一要在每次新增时打开弹窗刷新
  * 需要调用实例方法
  */
 defineExpose({ refreshSecret });

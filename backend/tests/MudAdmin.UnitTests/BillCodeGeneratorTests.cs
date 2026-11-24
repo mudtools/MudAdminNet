@@ -164,6 +164,34 @@ public class BillCodeGeneratorTests
     }
 
     [Fact]
+    public async Task 计数器缺失抛业务异常()
+    {
+        var rule = BuildRule();
+        var (generator, _, sequences) = Build(rule);
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await generator.NextAsync(new BillCodeRequest("TEST")));
+
+        Assert.Contains("计数器缺失", ex.Message);
+        await sequences.DidNotReceive().TryAdvanceAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string>(),
+            Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 连续冲突五次后抛并发冲突()
+    {
+        var rule = BuildRule();
+        var (generator, _, sequences) = Build(rule, new SysBillRuleSequence { RuleId = 7, CurrentValue = 0 });
+        sequences.TryAdvanceAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string>(),
+            Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(0);
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(async () =>
+            await generator.NextAsync(new BillCodeRequest("TEST")));
+
+        await sequences.Received(5).TryAdvanceAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string>(),
+            Arg.Any<long>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void 初始计数器等于起始值减步长()
     {
         var rule = BuildRule(start: 100, step: 5);

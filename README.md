@@ -1,8 +1,8 @@
-# MudAdmin
+# MudAdmin.Net
 
 > 代码仓库：<https://gitee.com/mudtools/RuoYiPlusNet>　|　设计文档：<https://gitee.com/mudtools/RuoYiPlusNet/tree/master/docs>
 
-Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10 + Vue 3** 重写版本，项目名 **MudAdmin**。
+Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10 + Vue 3** 重写版本，项目名 **MudAdmin.Net**。
 
 后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端为 **Vben 5.7 单仓版**（antdv-next + Tailwind CSS v4 + alova）。
 项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
@@ -133,12 +133,12 @@ mudadmin/
 | .NET SDK      | .NET 10                                  | ✅    |
 | Node.js       | `^22.18.0 \|\| ^24.0.0`                 | ✅    |
 | pnpm          | `>= 11`（仓库锁定 `pnpm@12.21.0`）      | ✅    |
-| MySQL         | 8.x（Aspire 编排使用 8.4）               | ✅    |
+| 数据库        | MySQL 8.x / PostgreSQL / SQL Server / Oracle / SQLite 任选其一（Aspire 编排使用 MySQL 8.4） | ✅    |
 | Redis         | 7.x（Aspire 编排使用 7.4）               | ✅    |
 | Docker Desktop| 可选（Aspire 一键拉起依赖 / 全量集成测试） | 可选 |
 | RabbitMQ      | 可选（调度跨实例广播 / CAP 事务消息）    | 可选 |
 
-> **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），向导会写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑）；
+> **数据库与缓存连接不预置**。首次启动进入安装向导（`/install`），向导按所选方言（MySQL / PostgreSQL / SQL Server / Oracle / SQLite）探测连通性并写入 `appsettings.Install.json`（Api 与 JobWorker 共用同一份加载逻辑）；
 > 也可由环境变量 `FreeSql__ConnectionString` / `Redis__Configuration` 托管。
 > 业务表结构由 FreeSql CodeFirst（`UseAutoSyncStructure(true)`）按显式实体映射自动同步，仓库 `db/` 下**只有** Quartz 建表脚本，没有业务建表脚本。
 

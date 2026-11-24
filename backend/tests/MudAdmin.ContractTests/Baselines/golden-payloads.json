@@ -44,5 +44,50 @@
     "permissions": [
       "*:*:*"
     ]
+  },
+  "bill-rule": {
+    "id": "1761400000000000001",
+    "ruleCode": "TEST_LEAVE",
+    "ruleName": "请假单",
+    "category": "business",
+    "segments": [
+      {
+        "kind": "literal",
+        "value": "QJ-"
+      },
+      {
+        "kind": "serial",
+        "width": 4,
+        "start": "1",
+        "step": 1,
+        "reset": "daily"
+      }
+    ],
+    "uniqueFlag": "Y",
+    "status": "0",
+    "sort": 1,
+    "example": "QJ-0001",
+    "createTime": "2026-11-24T02:00:00.000"
+  },
+  "bill-rule-sequence": {
+    "ruleId": "1761400000000000001",
+    "ruleCode": "TEST_LEAVE",
+    "ruleName": "请假单",
+    "serialWidth": 4,
+    "start": "1",
+    "step": "1",
+    "currentValue": "12",
+    "currentPeriod": "20261124",
+    "maxSerial": "9999",
+    "lastIssuedTime": "2026-11-24T02:05:00.000"
+  },
+  "bill-code-preview": {
+    "code": "QJ-[deptCode]-0013",
+    "ruleCode": "TEST_LEAVE",
+    "period": "20261124",
+    "serial": "13",
+    "missingVariables": [
+      "deptCode"
+    ]
   }
 }
