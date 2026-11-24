@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { LoginLog } from '@/api/monitor/logininfo/model';
-import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
+import type { LoginLog } from "@/api/monitor/logininfo/model"
+import type { VxeGridInstance, VxeGridListeners } from "vxe-table"
 
-import { h, ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef } from "vue"
 
 import {
   loginInfoClean,
@@ -10,29 +10,29 @@ import {
   loginInfoList,
   loginInfoRemove,
   userUnlock,
-} from '@/api/monitor/logininfo';
-import { ExportButton, Page, useVbenModal } from '@/components';
+} from "@/api/monitor/logininfo"
+import { ExportButton, Page, useVbenModal } from "@/components"
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
-} from '@/components/vxe-table';
-import { confirmDeleteModal } from '@/utils/modal';
+} from "@/components/vxe-table"
+import { confirmDeleteModal } from "@/utils/modal"
 import {
   ClearOutlined,
   DeleteOutlined,
   UnlockOutlined,
-} from '@antdv-next/icons';
-import { Popconfirm, Space, Spin } from 'antdv-next';
-import { VxeGrid } from 'vxe-table';
+} from "@antdv-next/icons"
+import { Popconfirm, Space, Spin } from "antdv-next"
+import { VxeGrid } from "vxe-table"
 
-import { columns } from './data';
-import loginInfoModal from './login-info-modal.vue';
-import LogininfoSearchForm from './logininfo-search.vue';
+import { columns } from "./data"
+import loginInfoModal from "./login-info-modal.vue"
+import LogininfoSearchForm from "./logininfo-search.vue"
 
-const searchFormRef = ref<InstanceType<typeof LogininfoSearchForm>>();
+const searchFormRef = ref<InstanceType<typeof LogininfoSearchForm>>()
 
-const tableLoading = ref(false);
+const tableLoading = ref(false)
 
 const gridOptions = withDefaultVxeGridOptions<LoginLog>({
   checkboxConfig: {
@@ -41,204 +41,166 @@ const gridOptions = withDefaultVxeGridOptions<LoginLog>({
     // 翻页时保留选中状态
     reserve: true,
     // 点击行选中
-    trigger: 'row',
+    trigger: "row",
   },
   columns,
-  height: 'auto',
+  height: "auto",
   keepSource: true,
   pagerConfig: {},
   proxyConfig: {
     showLoading: false,
     ajax: {
       query: async ({ page }, formValues) => {
-        const values = await resolveQueryFormValues(searchFormRef, formValues);
-        tableLoading.value = true;
+        const values = await resolveQueryFormValues(searchFormRef, formValues)
+        tableLoading.value = true
         try {
           return await loginInfoList({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
-          });
+          })
         } finally {
-          tableLoading.value = false;
+          tableLoading.value = false
         }
       },
     },
   },
   rowConfig: {
-    keyField: 'infoId',
+    keyField: "infoId",
   },
   toolbarConfig: {
     slots: {
-      buttons: 'toolbar-left',
+      buttons: "toolbar-left",
     },
   },
-  id: 'monitor-logininfo-index',
-});
+  id: "monitor-logininfo-index",
+})
 
-const canUnlock = ref(false);
-const tableRef = useTemplateRef<VxeGridInstance<LoginLog>>('tableRef');
-const checkedRows = ref<LoginLog[]>([]);
+const canUnlock = ref(false)
+const tableRef = useTemplateRef<VxeGridInstance<LoginLog>>("tableRef")
+const checkedRows = ref<LoginLog[]>([])
 
 const { query, reload } = useTableQuery(
   searchFormRef,
   tableRef,
-  syncCheckedRows,
-);
+  syncCheckedRows
+)
 
 const gridEvents: VxeGridListeners = {
   checkboxAll: syncCheckedRows,
   checkboxChange: (e) => {
-    syncCheckedRows();
-    const records = e.$grid?.getCheckboxRecords?.() ?? [];
-    canUnlock.value = records.length === 1 && records[0]!.status === '1';
+    syncCheckedRows()
+    const records = e.$grid?.getCheckboxRecords?.() ?? []
+    canUnlock.value = records.length === 1 && records[0]!.status === "1"
   },
-};
+}
 
 const [LoginInfoModal, modalApi] = useVbenModal({
   connectedComponent: loginInfoModal,
-});
+})
 
 function handlePreview(record: LoginLog) {
-  modalApi.setData(record);
-  modalApi.open();
+  modalApi.setData(record)
+  modalApi.open()
 }
 
 function handleClear() {
   confirmDeleteModal({
     onValidated: async () => {
-      await loginInfoClean();
-      await reload();
+      await loginInfoClean()
+      await reload()
     },
-  });
+  })
 }
 
 async function handleDelete(row: LoginLog) {
-  await loginInfoRemove([row.infoId]);
+  await loginInfoRemove([row.infoId])
   // 取消该行选中状态，避免 reserve 记录残留导致顶部按钮状态错误
-  tableRef.value?.setCheckboxRow(row, false);
-  await query();
+  tableRef.value?.setCheckboxRow(row, false)
+  await query()
 }
 
 function handleMultiDelete() {
-  const rows = getCheckedRows();
-  const ids = rows.map((row: LoginLog) => row.infoId);
+  const rows = getCheckedRows()
+  const ids = rows.map((row: LoginLog) => row.infoId)
   window.modal.confirm({
-    title: '提示',
-    okType: 'danger',
+    title: "提示",
+    okType: "danger",
     content: `确认删除选中的${ids.length}条记录吗？`,
     onOk: async () => {
-      await loginInfoRemove(ids);
+      await loginInfoRemove(ids)
       // 清除所有选中状态，避免 reserve 记录残留
-      tableRef.value?.clearCheckboxRow();
-      tableRef.value?.clearCheckboxReserve();
-      await query();
+      tableRef.value?.clearCheckboxRow()
+      tableRef.value?.clearCheckboxReserve()
+      await query()
     },
-  });
+  })
 }
 
 async function handleUnlock() {
-  const records = getCheckedRows();
+  const records = getCheckedRows()
   if (records.length !== 1) {
-    return;
+    return
   }
-  const { userName } = records[0]!;
-  await userUnlock(userName);
-  await query();
-  canUnlock.value = false;
-  tableRef.value?.clearCheckboxRow();
-  tableRef.value?.clearCheckboxReserve();
-  syncCheckedRows();
+  const { userName } = records[0]!
+  await userUnlock(userName)
+  await query()
+  canUnlock.value = false
+  tableRef.value?.clearCheckboxRow()
+  tableRef.value?.clearCheckboxReserve()
+  syncCheckedRows()
 }
 
 async function buildExportParams() {
-  return searchFormRef.value?.getValues() ?? {};
+  return searchFormRef.value?.getValues() ?? {}
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
-  reload(data);
+  reload(data)
 }
 
 function handleSearchReset() {
-  reload();
+  reload()
 }
 
 function getCheckedRows() {
-  const table = tableRef.value;
+  const table = tableRef.value
   if (!table) {
-    return [];
+    return []
   }
   return [
     ...table.getCheckboxRecords(),
     ...table.getCheckboxReserveRecords(),
-  ] as LoginLog[];
+  ] as LoginLog[]
 }
 
 function syncCheckedRows() {
-  checkedRows.value = getCheckedRows();
+  checkedRows.value = getCheckedRows()
 }
 </script>
 
 <template>
   <Page auto-content-height>
-    <Spin
-      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
-      :spinning="tableLoading"
-      size="large"
-      :delay="300"
-    >
+    <Spin :styles="{ root: { height: '100%' }, container: { height: '100%' } }" :spinning="tableLoading" size="large" :delay="300">
       <div class="flex h-full flex-col gap-3">
-        <LogininfoSearchForm
-          ref="searchFormRef"
-          @reset="handleSearchReset"
-          @submit="handleSearchSubmit"
-        >
+        <LogininfoSearchForm ref="searchFormRef" @reset="handleSearchReset" @submit="handleSearchSubmit">
           <template #toolbar>
             <Space>
-              <a-button
-                v-access:code="['monitor:logininfor:remove']"
-                :icon="h(ClearOutlined)"
-                @click="handleClear"
-              >
+              <a-button v-access:code="['monitor:logininfor:remove']" :icon="h(ClearOutlined)" @click="handleClear">
                 {{ $t('pages.common.clear') }}
               </a-button>
-              <ExportButton
-                :api="loginInfoExport"
-                file-name="登录日志"
-                :permission="['monitor:logininfor:export']"
-                :params="buildExportParams"
-              />
-              <a-button
-                :disabled="!canUnlock"
-                color="green"
-                variant="solid"
-                type="primary"
-                v-access:code="['monitor:logininfor:unlock']"
-                :icon="h(UnlockOutlined)"
-                @click="handleUnlock"
-              >
+              <ExportButton :api="loginInfoExport" file-name="登录日志" :permission="['monitor:logininfor:export']" :params="buildExportParams" />
+              <a-button :disabled="!canUnlock" color="green" variant="solid" type="primary" v-access:code="['monitor:logininfor:unlock']" :icon="h(UnlockOutlined)" @click="handleUnlock">
                 {{ $t('pages.common.unlock') }}
               </a-button>
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['monitor:logininfor:remove']"
-                :icon="h(DeleteOutlined)"
-                @click="handleMultiDelete"
-              >
+              <a-button :disabled="checkedRows.length === 0" danger type="primary" v-access:code="['monitor:logininfor:remove']" :icon="h(DeleteOutlined)" @click="handleMultiDelete">
                 {{ $t('pages.common.delete') }}
               </a-button>
             </Space>
           </template>
         </LogininfoSearchForm>
         <div class="bg-card flex-1 overflow-hidden rounded-lg">
-          <VxeGrid
-            ref="tableRef"
-            class="pt-0 pb-2"
-            v-bind="gridOptions"
-            v-on="gridEvents"
-          >
+          <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions" v-on="gridEvents">
             <template #toolbar-left>
               <div class="text-[16px] font-medium">登录日志列表</div>
             </template>
@@ -247,16 +209,8 @@ function syncCheckedRows() {
                 <action-button @click.stop="handlePreview(row)">
                   {{ $t('pages.common.info') }}
                 </action-button>
-                <Popconfirm
-                  placement="left"
-                  title="确认删除?"
-                  @confirm="() => handleDelete(row)"
-                >
-                  <action-button
-                    danger
-                    v-access:code="['monitor:logininfor:remove']"
-                    @click.stop=""
-                  >
+                <Popconfirm placement="left" title="确认删除?" @confirm="() => handleDelete(row)">
+                  <action-button danger v-access:code="['monitor:logininfor:remove']" @click.stop="">
                     {{ $t('pages.common.delete') }}
                   </action-button>
                 </Popconfirm>

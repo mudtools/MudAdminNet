@@ -4,6 +4,12 @@ import { dateCell } from '@/utils';
 
 export const columns: VxeGridProps['columns'] = [
   {
+    type: 'seq',
+    title: '序号',
+    width: 70,
+    align: 'left',
+  },
+  {
     field: 'categoryName',
     title: '分类名称',
     treeNode: true,

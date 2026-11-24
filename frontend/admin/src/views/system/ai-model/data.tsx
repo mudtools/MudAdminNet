@@ -5,6 +5,12 @@ import { Tag } from 'antdv-next';
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'center',
+  },
+  {
     title: '模型标识',
     field: 'modelKey',
     width: 180,

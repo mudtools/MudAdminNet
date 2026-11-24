@@ -17,6 +17,12 @@ export const publishOptions = [
 ];
 
 export const columns: VxeGridProps['columns'] = [
+  {
+    type: 'seq',
+    title: '序号',
+    width: 50,
+    align: 'center',
+  },
   { field: 'formName', title: '表单名称', minWidth: 160 },
   { field: 'formCode', title: '表单编码', minWidth: 160 },
   {

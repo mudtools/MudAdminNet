@@ -9,6 +9,12 @@ import { activityStatusOptions } from '../processDefinition/constant';
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
+    type: 'seq',
+    title: '序号',
+    width: 50,
+    align: 'center',
+  },
+  {
     field: 'flowName',
     title: '流程名称',
     minWidth: 150,

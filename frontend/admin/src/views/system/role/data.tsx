@@ -22,6 +22,12 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
+    type: 'seq',
+    title: '序号',
+    width: 50,
+    align: 'center',
+  },
+  {
     title: '角色名称',
     field: 'roleName',
     minWidth: 120,

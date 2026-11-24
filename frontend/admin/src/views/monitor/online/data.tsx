@@ -22,6 +22,12 @@ function loginTimeCell({ cellValue }: { cellValue?: number | string }) {
 
 export const columns: VxeGridProps['columns'] = [
   {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'center',
+  },
+  {
     title: '登录平台',
     field: 'deviceType',
   },

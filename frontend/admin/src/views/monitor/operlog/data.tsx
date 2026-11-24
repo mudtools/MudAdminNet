@@ -30,6 +30,12 @@ export function renderTarget(row: OperationLog) {
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'center',
+  },
+  {
     field: 'action',
     title: '操作',
     minWidth: 180,
