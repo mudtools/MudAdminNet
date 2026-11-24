@@ -432,6 +432,7 @@ function parseApproval(node: NodeJson): ApprovalStep {
 
 function wayFromRatio(nodeRatio?: string): CollaborativeWay {
   const way = collaborativeWayFromRatio(nodeRatio);
+  if (way === '4') return 'sequence';
   if (way === '3') return 'countersign';
   if (way === '2') return 'vote';
   return 'or';

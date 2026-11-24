@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Completion;
+using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -52,6 +53,10 @@ public static class WorkflowModule
         services.AddScoped<WorkflowCompletionChain>();
         services.AddScoped<WarmFlowEngine>();
         services.AddScoped<WorkflowAutomationExecutor>();
+        // 可穿透节点处理器（按 NodeKind 解析）：新增种类只需注册处理器，不改推进核心
+        services.AddScoped<IWorkflowNodeHandler, CcNodeHandler>();
+        services.AddScoped<IWorkflowNodeHandler, AutomationNodeHandler>();
+        services.AddScoped<WorkflowNodeHandlerRegistry>();
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();
 

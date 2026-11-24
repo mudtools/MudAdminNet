@@ -84,7 +84,7 @@ const baseInfoItems = computed<AboutDescriptionItem>(() => [
     label: '文档地址',
   },
   {
-    content: renderLink(repositoryUrl, 'mudtools/RuoYiPlusNet'),
+    content: renderLink(repositoryUrl, 'gitee.com/mudtools/RuoYiPlusNet'),
     label: '代码仓库',
   },
   {

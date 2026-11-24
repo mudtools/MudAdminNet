@@ -132,6 +132,17 @@ public static class WorkflowVariables
         return long.TryParse(text, out var value) ? value : null;
     }
 
+    /// <summary>变量值转用户 id（数字/数字串；其它返回 null）</summary>
+    public static long? ToUserId(object? value) => value switch
+    {
+        null => null,
+        long id when id > 0 => id,
+        int id when id > 0 => id,
+        decimal number when number > 0 && number == decimal.Truncate(number) => (long)number,
+        string text when long.TryParse(text.Trim(), out var id) && id > 0 => id,
+        _ => null
+    };
+
     /// <summary>表单数据变量名（源 <c>FlowCons.FORM_DATA</c>：通用表单办理写入流程变量）</summary>
     public const string FormData = "formData";
 

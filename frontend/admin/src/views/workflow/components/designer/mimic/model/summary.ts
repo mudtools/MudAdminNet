@@ -43,6 +43,7 @@ const WAY_LABEL: Record<CollaborativeWay, string> = {
   or: '或签',
   countersign: '会签',
   vote: '票签',
+  sequence: '顺签',
 };
 
 const GATEWAY_LABEL: Record<GatewayKind, string> = {

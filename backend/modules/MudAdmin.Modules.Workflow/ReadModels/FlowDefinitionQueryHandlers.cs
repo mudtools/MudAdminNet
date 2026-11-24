@@ -14,7 +14,7 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 /// </summary>
 internal static class FlowDefinitionProjection
 {
-    public static FlowDefinitionVo Map(FlowDefinition definition) => new()
+    public static FlowDefinitionVo Map(FlowDefinition definition, WorkflowFormBinding defaultBinding = default) => new()
     {
         Id = definition.Id,
         CreateTime = definition.CreateTime,
@@ -25,13 +25,53 @@ internal static class FlowDefinitionProjection
         Category = definition.Category,
         Version = definition.Version,
         IsPublish = definition.IsPublish,
-        FormCustom = definition.FormCustom,
-        FormPath = definition.FormPath,
+        FormCustom = defaultBinding.FormCustomText,
+        FormPath = defaultBinding.FormPathText,
         ActivityStatus = definition.ActivityStatus,
         ListenerType = definition.ListenerType,
         ListenerPath = definition.ListenerPath,
         Ext = definition.Ext
     };
+
+    /// <summary>
+    /// 批量回填定义级默认绑定（开始节点之后申请人节点上的 form_binding）。
+    /// 定义表不再存表单列，定义级绑定只是开始节点绑定的视图投影。
+    /// </summary>
+    public static async Task<Dictionary<long, WorkflowFormBinding>> LoadDefaultBindingsAsync(IFreeSql fsql,
+        IReadOnlyCollection<long> definitionIds, CancellationToken ct)
+    {
+        var ids = definitionIds.Distinct().ToArray();
+        var result = new Dictionary<long, WorkflowFormBinding>();
+        if (ids.Length == 0)
+        {
+            return result;
+        }
+
+        var nodes = await fsql.Select<FlowNode>()
+            .Where(a => ids.Contains(a.DefinitionId) && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+        var skips = await fsql.Select<FlowSkip>()
+            .Where(a => ids.Contains(a.DefinitionId) && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+
+        foreach (var group in nodes.GroupBy(node => node.DefinitionId))
+        {
+            try
+            {
+                var definitionSkips = skips.Where(skip => skip.DefinitionId == group.Key).ToList();
+                result[group.Key] = WorkflowFormBinding.ResolveForStart(
+                    WorkflowPath.ResolveApplyNode(group.ToList(), definitionSkips));
+            }
+            catch (DomainException)
+            {
+                // 结构不完整的定义（草稿缺跳转）没有可投影的定义级绑定
+                result[group.Key] = WorkflowFormBinding.None;
+            }
+        }
+        return result;
+    }
 
     /// <summary>分类及其全部后代分类 id（字符串形式，用于 flow_definition.category 过滤）</summary>
     public static async Task<IReadOnlyList<string>> ExpandCategoryIdsAsync(IFreeSql fsql, long categoryId,
@@ -103,7 +143,10 @@ public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
         }
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(cancellationToken);
-        return PageResult.Build(rows.Select(FlowDefinitionProjection.Map).ToList(), total);
+        var bindings = await FlowDefinitionProjection.LoadDefaultBindingsAsync(fsql,
+            rows.Select(row => row.Id).ToList(), cancellationToken);
+        return PageResult.Build(
+            rows.Select(row => FlowDefinitionProjection.Map(row, bindings.GetValueOrDefault(row.Id))).ToList(), total);
     }
 }
 
@@ -116,7 +159,12 @@ public sealed class GetFlowDefinitionQueryHandler(IFreeSql fsql)
         var definition = await FlowDefinitionProjection.Alive(fsql)
             .Where(a => a.Id == query.Id)
             .FirstAsync(cancellationToken);
-        return definition is null ? null : FlowDefinitionProjection.Map(definition);
+        if (definition is null)
+        {
+            return null;
+        }
+        var bindings = await FlowDefinitionProjection.LoadDefaultBindingsAsync(fsql, [definition.Id], cancellationToken);
+        return FlowDefinitionProjection.Map(definition, bindings.GetValueOrDefault(definition.Id));
     }
 }
 
@@ -131,7 +179,9 @@ public sealed class GetFlowDefinitionHistoryQueryHandler(IFreeSql fsql)
             .Where(a => a.FlowCode == query.FlowCode)
             .OrderByDescending(a => a.CreateTime)
             .ToListAsync(cancellationToken);
-        return rows.Select(FlowDefinitionProjection.Map).ToList();
+        var bindings = await FlowDefinitionProjection.LoadDefaultBindingsAsync(fsql,
+            rows.Select(row => row.Id).ToList(), cancellationToken);
+        return rows.Select(row => FlowDefinitionProjection.Map(row, bindings.GetValueOrDefault(row.Id))).ToList();
     }
 }
 

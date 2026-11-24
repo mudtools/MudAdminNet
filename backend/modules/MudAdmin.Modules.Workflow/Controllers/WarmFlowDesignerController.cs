@@ -39,7 +39,7 @@ public sealed class WarmFlowDesignerController(IMediator mediator) : ControllerB
     public async Task<R<DefJson>> QueryDefById(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetWarmFlowDesignQuery(id), ct));
 
-    /// <summary>流程图（GET /warm-flow/query-flow-chart/{instanceId}；按实例 def_json 快照渲染）</summary>
+    /// <summary>流程图（GET /warm-flow/query-flow-chart/{instanceId}；按实例固定的定义版本渲染）</summary>
     [OperLog("流程设计器", BusinessType.Other, Action = "查询流程图", Target = "流程实例", TargetRouteKey = "id")]
     [HttpGet("query-flow-chart/{id:long}")]
     public async Task<R<DefJson>> QueryFlowChart(long id, CancellationToken ct)

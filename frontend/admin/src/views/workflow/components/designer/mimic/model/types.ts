@@ -6,8 +6,8 @@
  */
 import type { NodeEventFields } from '../../property/property-format';
 
-/** 多人审批方式 */
-export type CollaborativeWay = 'countersign' | 'or' | 'vote';
+/** 多人审批方式（sequence 为顺签：按配置顺序依次办理） */
+export type CollaborativeWay = 'countersign' | 'or' | 'sequence' | 'vote';
 
 /** 票签策略类型（expression 的 value 为完整表达式，如 `spel@@#{...}`） */
 export type VoteType = 'expression' | 'passCount' | 'ratio' | 'rejectCount';
@@ -135,10 +135,7 @@ export type InsertKind =
 
 /** 字段级表单权限 */
 export type FieldPermissionMode =
-  | 'editable'
-  | 'hidden'
-  | 'readonly'
-  | 'required';
+  'editable' | 'hidden' | 'readonly' | 'required';
 
 /** 字段权限编辑行 */
 export interface FieldPermissionRow {

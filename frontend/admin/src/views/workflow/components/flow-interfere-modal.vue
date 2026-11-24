@@ -14,6 +14,7 @@ import { useVbenModal } from '@/components';
 import { Descriptions } from 'antdv-next';
 
 import { userSelectModal } from '.';
+import FlowJumpModal from './flow-jump-modal.vue';
 
 const emit = defineEmits<{ complete: [] }>();
 
@@ -66,6 +67,20 @@ function handleTransfer(userList: User[]) {
       emit('complete');
     },
   });
+}
+
+/**
+ * 强制跳转（作废当前待办，落到指定审批节点）
+ */
+const [JumpModal, jumpModalApi] = useVbenModal({
+  connectedComponent: FlowJumpModal,
+});
+function handleJump() {
+  if (!taskInfo.value) {
+    return;
+  }
+  jumpModalApi.setData({ taskId: taskInfo.value.id });
+  jumpModalApi.open();
 }
 
 /**
@@ -176,6 +191,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       mode="multiple"
       @finish="handleReductionSignature"
     />
+    <JumpModal @complete="emit('complete')" />
     <template #footer>
       <template v-if="showMultiActions">
         <a-button @click="() => addSignatureModalApi.open()">加签</a-button>
@@ -184,6 +200,7 @@ const items = computed<DescriptionsProps['items']>(() => {
         </a-button>
       </template>
       <a-button @click="() => transferModalApi.open()">转办</a-button>
+      <a-button @click="handleJump">跳转</a-button>
       <a-button danger type="primary" @click="handleTermination">终止</a-button>
     </template>
   </BasicModal>

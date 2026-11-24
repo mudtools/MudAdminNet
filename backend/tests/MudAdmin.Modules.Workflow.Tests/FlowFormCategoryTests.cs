@@ -91,6 +91,7 @@ public sealed class FlowFormCategorySqliteTests : IAsyncLifetime
         };
         _fsql.CodeFirst.SyncStructure<FlowFormCategory>();
         _fsql.CodeFirst.SyncStructure<FlowForm>();
+        _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _categories = new FlowFormCategoryRepository(_fsql);
         _forms = new FlowFormRepository(_fsql, TimeProvider.System);
         _add = new AddFlowFormCategoryCommandHandler(_categories);
@@ -209,9 +210,9 @@ public sealed class FlowFormCategorySqliteTests : IAsyncLifetime
     public async Task 删除_分类下存在表单拒绝()
     {
         var root = await AddAsync("有表单");
-        var form = FlowForm.Create("leave", "请假表单", FlowForm.TypeInternal, null, null, "v1", root.CategoryId);
+        var form = FlowForm.Create("leave", "请假表单", FlowForm.TypeInternal, null, null, root.CategoryId);
         form.Id = 1;
-        await _forms.AddAsync(form);
+        await _forms.AddAsync(form, FlowFormVersionRecord.CreateDraft(1, 1, null));
 
         var ex = await Assert.ThrowsAsync<ServiceWarnException>(async () => await _delete.Handle(
             new DeleteFlowFormCategoryCommand(root.CategoryId), CancellationToken.None));
@@ -252,8 +253,8 @@ public sealed class FlowFormCategorySqliteTests : IAsyncLifetime
 
     private async Task AddFormAsync(long id, long? categoryId)
     {
-        var form = FlowForm.Create($"form_{id}", $"表单{id}", FlowForm.TypeInternal, null, null, "v1", categoryId);
+        var form = FlowForm.Create($"form_{id}", $"表单{id}", FlowForm.TypeInternal, null, null, categoryId);
         form.Id = id;
-        await _forms.AddAsync(form);
+        await _forms.AddAsync(form, FlowFormVersionRecord.CreateDraft(id, 1, null));
     }
 }

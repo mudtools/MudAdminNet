@@ -55,12 +55,8 @@ public interface IFlowDefinitionRepository
     /// <summary>批量新增跳转</summary>
     Task AddSkipsAsync(IReadOnlyList<FlowSkip> skips, CancellationToken ct = default);
 
-    /// <summary>
-    /// 版本升级改绑：把定义及其节点上 <c>form_custom=Y</c> 且 <c>form_path=旧表单id</c> 的绑定改为新表单 id。
-    /// 返回受影响行数（定义 + 节点）。
-    /// </summary>
-    Task<int> RebindFormIdAsync(IReadOnlyCollection<long> definitionIds, string oldFormPath, string newFormPath,
-        CancellationToken ct = default);
+    /// <summary>批量改写节点表单绑定（定义级默认绑定落在开始节点）</summary>
+    Task<int> UpdateNodeFormBindingAsync(IReadOnlyList<FlowNode> nodes, CancellationToken ct = default);
 
     /// <summary>逻辑删除定义下的全部节点（源 nodeService.remove(defId)）</summary>
     Task<int> DeleteNodesAsync(long definitionId, CancellationToken ct = default);

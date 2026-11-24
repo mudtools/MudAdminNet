@@ -39,3 +39,6 @@ public sealed record GetFlowHisTaskTimelineQuery(long? InstanceId, string? Busin
 
 /// <summary>流程变量（对应源 GET /workflow/instance/instanceVariable/{instanceId}）</summary>
 public sealed record GetInstanceVariableQuery(long InstanceId) : IQuery<InstanceVariableVo>;
+
+/// <summary>复活候选节点（已结束实例所在定义的中间节点）</summary>
+public sealed record GetReviveTargetNodesQuery(long InstanceId) : IQuery<IReadOnlyList<WorkflowNodeVo>>;

@@ -571,10 +571,10 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal(newHandler.ToString(), trace.Collaborator);
         Assert.Equal(WorkflowSkipType.None, trace.SkipType);
 
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal([newHandler.ToString()], users.Select(user => user.ProcessedBy));
+        Assert.Equal([newHandler], users.Select(user => user.UserId));
 
         _currentUser.LoginUser = User(newHandler);
         await engine.CompleteAsync(new FlowCompleteBo
@@ -653,7 +653,7 @@ public sealed partial class FlowEngineSqliteTests
     // ── T-16 删除实例的级联清理（W-06-4 / W-12-5） ──────────────────────
 
     [Fact]
-    public async Task T16_删除实例应取消等待行并清理抄送权限行()
+    public async Task T16_删除实例应取消等待行并清理抄送接收行()
     {
         using var scope = _provider!.CreateScope();
         var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
@@ -667,7 +667,7 @@ public sealed partial class FlowEngineSqliteTests
         var timerInstanceId = await StartTimerFlowAsync(engine, fsql, "T1600");
         Assert.Single(await repository.GetEventWaitsByInstanceAsync(timerInstanceId, default));
 
-        // 实例 B：抄送权限行（flow_user.associated 指向 flow_his_task.id）
+        // 实例 B：抄送接收行（flow_cc 按 instance_id 归属）
         _currentUser.LoginUser = User(Initiator);
         var leaveInstanceId = await engine.StartAsync(new FlowStartBo
         {
@@ -681,9 +681,8 @@ public sealed partial class FlowEngineSqliteTests
             SkipType = WorkflowSkipType.Pass,
             FlowCopyList = [new FlowCopyUserBo { UserId = copyUser.ToString(), NickName = "抄送人" }]
         }, default);
-        var copyRows = await fsql.Select<FlowUser>()
-            .Where(a => a.Type == WorkflowUserType.Copy && a.ProcessedBy == copyUser.ToString()
-                        && (a.DelFlag == null || a.DelFlag != "1"))
+        var copyRows = await fsql.Select<FlowCc>()
+            .Where(a => a.UserId == copyUser && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
         Assert.Single(copyRows);
 
@@ -694,7 +693,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.All(waits, wait => Assert.Equal(WorkflowEventWaitStatus.Cancelled, wait.Status));
 
         // 已删行被全局过滤器屏蔽，按主键验证逻辑删除结果需显式关闭该过滤器
-        var orphan = await fsql.Select<FlowUser>()
+        var orphan = await fsql.Select<FlowCc>()
             .DisableGlobalFilter("DelFlag")
             .Where(a => a.Id == copyRows[0].Id)
             .FirstAsync();

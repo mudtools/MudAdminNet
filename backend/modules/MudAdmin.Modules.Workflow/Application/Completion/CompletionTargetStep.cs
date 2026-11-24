@@ -55,15 +55,27 @@ public sealed class CompletionTargetStep(
             throw new DomainException("退回落点不能是当前节点，请选择其它退回目标");
         }
 
-        // 网关分支展开（源 getNextByCheckGateway）：退回直接落到目标节点，通过则按条件求值展开
-        var nextNodes = context.Reject
+        // 并行/包容汇聚网关：先登记到达，由引擎在最后一条分支到达后再展开下游，
+        // 否则每条分支都会各自展开一次汇聚网关，给同一节点重复派办；
+        // 分支内的互斥小菱形（如条件网关结束点）会穿透，直到首个汇聚网关或普通节点。
+        var expanded = context.Reject
             ? new List<FlowNode> { nextNode }
-            : WorkflowPath.ExpandGateway(context.Nodes, context.Skips, nextNode, context.VariableMap, spelBeans)
+            : WorkflowPath.ExpandUntilJoin(context.Nodes, context.Skips, nextNode, context.VariableMap, spelBeans)
                 .ToList();
+        if (!context.Reject && expanded.Count == 1 && WorkflowPath.IsJoinGateway(expanded[0], context.Skips))
+        {
+            var joinNode = expanded[0];
+            context.JoinNode = joinNode;
+            context.NextNode = joinNode;
+            context.NextNodes = [joinNode];
+            context.TargetNode = joinNode;
+            context.LastHis = lastHis;
+            return;
+        }
 
         context.NextNode = nextNode;
-        context.NextNodes = nextNodes;
-        context.TargetNode = nextNodes.FirstOrDefault() ?? nextNode;
+        context.NextNodes = expanded;
+        context.TargetNode = expanded.FirstOrDefault() ?? nextNode;
         context.LastHis = lastHis;
     }
 }

@@ -207,9 +207,9 @@ export function serializeDocument(document: FlowDocument): DefJson {
   function buildBranch(step: BranchStep): BuiltUnit {
     const gwStart = branchStartCode(step);
     const gwEnd = branchEndCode(step);
-    // 并行/包含分支后端只允许各自直接汇聚到结束节点；串行分支若解析时本来就
-    // 汇聚在结束节点（导入的既有定义），也不能再合成同名结束网关。
-    const terminal = step.gateway !== 'serial' || gwEnd === endCode;
+    // 分支块后还要继续流转时必须落一个同类型汇聚网关，运行时按到达计数放行下游；
+    // 只有汇聚点本身就是流程结束节点（导入的既有定义）时才不合成网关。
+    const terminal = gwEnd === endCode;
     const startPoint = coordinates.get(gwStart) ?? { x: 600, y: 300 };
     const endPoint = coordinates.get(gwEnd) ?? { x: 600, y: 420 };
 
@@ -253,6 +253,7 @@ export function serializeDocument(document: FlowDocument): DefJson {
 
 function ratioOf(step: ApprovalStep): string {
   if (step.collaborativeWay === 'or') return '0';
+  if (step.collaborativeWay === 'sequence') return '0@sequence';
   if (step.collaborativeWay === 'countersign') return '100';
   const vote = step.vote;
   if (!vote) return '0';

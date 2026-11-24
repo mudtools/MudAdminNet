@@ -713,6 +713,7 @@
     },
     "GET /monitor/operlog/list": {
       "parameters": [
+        "query:Action",
         "query:BusinessType",
         "query:BusinessTypes",
         "query:IsAsc",
@@ -724,6 +725,7 @@
         "query:PageSize",
         "query:Status",
         "query:Title",
+        "query:TraceId",
         "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
@@ -1991,6 +1993,15 @@
         "200"
       ]
     },
+    "GET /workflow/instance/getReviveNode/{instanceId}": {
+      "parameters": [
+        "path:instanceId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/instance/instanceVariable/{instanceId}": {
       "parameters": [
         "path:instanceId"
@@ -2134,6 +2145,15 @@
     "GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}": {
       "parameters": [
         "path:nowNodeCode",
+        "path:taskId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/task/getJumpTaskNode/{taskId}": {
+      "parameters": [
         "path:taskId"
       ],
       "requestBodies": [],
@@ -2510,6 +2530,7 @@
     },
     "POST /monitor/operlog/export": {
       "parameters": [
+        "query:Action",
         "query:BusinessType",
         "query:BusinessTypes",
         "query:OperId",
@@ -2517,6 +2538,7 @@
         "query:OperName",
         "query:Status",
         "query:Title",
+        "query:TraceId",
         "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
@@ -3074,6 +3096,15 @@
         "200"
       ]
     },
+    "POST /workflow/form/upload": {
+      "parameters": [],
+      "requestBodies": [
+        "application/x-www-form-urlencoded"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /workflow/form/{id}/data/export": {
       "parameters": [
         "path:id",
@@ -3090,28 +3121,6 @@
         "200"
       ]
     },
-    "POST /workflow/form/{id}/upgrade/apply": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [
-        "application/*+json",
-        "application/json",
-        "text/json"
-      ],
-      "responses": [
-        "200"
-      ]
-    },
-    "POST /workflow/form/{id}/upgrade/preview": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
     "POST /workflow/instance/export": {
       "parameters": [
         "query:BusinessId",
@@ -3120,6 +3129,7 @@
         "query:FlowCode",
         "query:FlowName",
         "query:FormPath",
+        "query:Keyword",
         "query:NodeName",
         "query:type"
       ],
@@ -3129,6 +3139,17 @@
       ]
     },
     "POST /workflow/instance/invalid": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/instance/revive": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -3203,6 +3224,24 @@
         "200"
       ]
     },
+    "POST /workflow/task/ccRead/{hisTaskId}": {
+      "parameters": [
+        "path:hisTaskId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/task/claimTask/{taskId}": {
+      "parameters": [
+        "path:taskId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /workflow/task/completeTask": {
       "parameters": [],
       "requestBodies": [
@@ -3215,6 +3254,17 @@
       ]
     },
     "POST /workflow/task/getNextNodeList": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/task/jump": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -4052,7 +4102,6 @@
       "id": "any",
       "formCode": "string?",
       "formName": "string?",
-      "version": "string?",
       "formType": "union(integer|string)?",
       "categoryId": "any",
       "formPath": "string?",
@@ -4134,53 +4183,13 @@
       "instanceCount": "union(integer|string)",
       "definitions": "array<$ref:FlowFormReferenceDefinitionVo>"
     },
-    "FlowFormUpgradeApplyBo": {
-      "targetFormId": "any"
-    },
-    "FlowFormUpgradeApplyVo": {
-      "results": "array<$ref:FlowFormUpgradeResultVo>"
-    },
-    "FlowFormUpgradeDefinitionVo": {
-      "definitionId": "any",
-      "flowCode": "string?",
-      "flowName": "string?",
-      "version": "string?",
-      "isPublish": "union(integer|string)",
-      "instanceCount": "union(integer|string)",
-      "nodeCodes": "array<string>",
-      "strategy": "string"
-    },
-    "FlowFormUpgradePreviewVo": {
-      "formId": "any",
-      "formCode": "string?",
-      "formName": "string?",
-      "version": "string?",
-      "isPublish": "union(integer|string)",
-      "targets": "array<$ref:FlowFormUpgradeTargetVo>",
-      "definitions": "array<$ref:FlowFormUpgradeDefinitionVo>"
-    },
-    "FlowFormUpgradeResultVo": {
-      "sourceDefinitionId": "any",
-      "definitionId": "any",
-      "flowCode": "string?",
-      "flowName": "string?",
-      "version": "string?",
-      "mode": "string",
-      "instanceCount": "union(integer|string)",
-      "isPublish": "union(integer|string)"
-    },
-    "FlowFormUpgradeTargetVo": {
-      "id": "any",
-      "version": "string?",
-      "formName": "string?",
-      "updateTime": "any"
-    },
     "FlowFormVersionVo": {
       "id": "any",
       "version": "string?",
       "formName": "string?",
       "isPublish": "union(integer|string)",
       "referenceCount": "union(integer|string)",
+      "publishedAt": "any",
       "updateTime": "any"
     },
     "FlowFormVo": {
@@ -4189,6 +4198,7 @@
       "formName": "string?",
       "version": "string?",
       "isPublish": "union(integer|string)",
+      "hasDraft": "boolean",
       "formType": "union(integer|string)",
       "categoryId": "any",
       "formPath": "string?",
@@ -4283,6 +4293,11 @@
       "id": "any",
       "comment": "string?"
     },
+    "FlowJumpBo": {
+      "taskId": "any",
+      "nodeCode": "string?",
+      "message": "string?"
+    },
     "FlowNextNodeBo": {
       "taskId": "any",
       "variables": "object?"
@@ -4290,6 +4305,11 @@
     "FlowPageVoOfHandlerAuthVo": {
       "total": "any",
       "rows": "array<$ref:HandlerAuthVo>"
+    },
+    "FlowReviveBo": {
+      "instanceId": "any",
+      "nodeCode": "string?",
+      "message": "string?"
     },
     "FlowSpelBo": {
       "id": "any",
@@ -4366,7 +4386,9 @@
       "buttonList": "array<string>?",
       "copyList": "array<$ref:FlowCopyVo>?",
       "varList": "object?",
-      "applyNode": "boolean"
+      "applyNode": "boolean",
+      "claimable": "boolean",
+      "ccUnread": "boolean"
     },
     "FlowTerminateBo": {
       "taskId": "any",
@@ -4903,16 +4925,6 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:FlowFormReferencesVo|null)"
-    },
-    "ROfFlowFormUpgradeApplyVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "oneOf($ref:FlowFormUpgradeApplyVo|null)"
-    },
-    "ROfFlowFormUpgradePreviewVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "oneOf($ref:FlowFormUpgradePreviewVo|null)"
     },
     "ROfFlowFormVo": {
       "code": "union(integer|string)",
@@ -5839,7 +5851,11 @@
       "status": "union(integer|string)",
       "errorMsg": "string?",
       "operTime": "any",
-      "costTime": "any"
+      "costTime": "any",
+      "action": "string?",
+      "targetType": "string?",
+      "targetId": "string?",
+      "traceId": "string?"
     },
     "SysOssConfigBo": {
       "ossConfigId": "any",

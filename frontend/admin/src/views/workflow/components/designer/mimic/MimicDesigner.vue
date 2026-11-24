@@ -73,6 +73,7 @@ import {
 } from './composables/use-flow-editor';
 import { useFlowSelection } from './composables/use-flow-selection';
 import { useFlowShortcuts } from './composables/use-flow-shortcuts';
+import { branchEndCode } from './model/layout';
 import { FlowParseError, parseDefinition } from './model/parse';
 import { serializeDocument } from './model/serialize';
 import { createNodeStep, newNodeCode } from './model/types';
@@ -306,6 +307,28 @@ function regenerateStep(source: FlowStep): FlowStep {
   return clone;
 }
 
+/**
+ * 直接汇聚到结束节点的分支块只在整条链尾成立；链尾之后新增步骤时，
+ * 把它改为经同类型汇聚网关继续流转，避免后续步骤无法接入。
+ */
+function normalizeContinuation(
+  steps: FlowStep[],
+  endCode: string,
+  atTail = true,
+): void {
+  steps.forEach((step, index) => {
+    if (step.kind !== 'branch') return;
+    const tail = atTail && index === steps.length - 1;
+    if (!tail && branchEndCode(step) === endCode) {
+      step.endCode = `gw_${step.id}_end`;
+    }
+    const branchesAtTail = tail && branchEndCode(step) === endCode;
+    for (const branch of step.branches) {
+      normalizeContinuation(branch.steps, endCode, branchesAtTail);
+    }
+  });
+}
+
 function insert(parentId: string, index: number, kind: InsertKind) {
   if (disabled.value) return;
   const step: FlowStep =
@@ -316,6 +339,7 @@ function insert(parentId: string, index: number, kind: InsertKind) {
     const list = resolveSteps(draft, parentId);
     if (!list) return;
     list.splice(Math.max(0, Math.min(index, list.length)), 0, step);
+    normalizeContinuation(draft.steps, draft.endCode || 'end');
   });
   select(
     step.kind === 'approval'
@@ -343,6 +367,7 @@ function duplicate(id: string) {
     const index = list.findIndex((step) => step.id === id);
     if (index < 0) return;
     list.splice(index + 1, 0, regenerateStep(list[index]!));
+    normalizeContinuation(draft.steps, draft.endCode || 'end');
   });
 }
 
@@ -362,6 +387,7 @@ function move(parentId: string, from: number, to: number) {
     }
     const [step] = list.splice(from, 1);
     if (step) list.splice(to, 0, step);
+    normalizeContinuation(draft.steps, draft.endCode || 'end');
   });
 }
 
@@ -890,6 +916,7 @@ function pasteClipboard() {
     const clone = regenerateStep(source);
     pending.push(clone);
     list.splice(index, 0, clone);
+    normalizeContinuation(draft.steps, draft.endCode || 'end');
   });
   const inserted = pending[0];
   if (inserted) {

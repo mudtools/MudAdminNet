@@ -152,6 +152,52 @@ describe('serializeDocument 分支结构', () => {
     expect(parseDefinition(output).steps).toEqual(doc.steps);
   });
 
+  it('并行分支后继续流转时生成同类型汇聚网关', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '并行汇聚';
+    doc.flowCode = 'parallel_join';
+    doc.steps = [
+      {
+        kind: 'branch',
+        id: 'p',
+        gateway: 'parallel',
+        startCode: 'p',
+        endCode: 'gw_p_end',
+        branches: [
+          {
+            id: 'p__branch_0',
+            name: '并行A',
+            condition: '',
+            steps: [approval('e', '财务', ['dept:9'])],
+          },
+          {
+            id: 'p__branch_1',
+            name: '并行B',
+            condition: '',
+            steps: [approval('f', '法务', ['post:3'])],
+          },
+        ],
+      },
+      approval('g', '归档', ['role:8']),
+    ];
+    const output = serializeDocument(doc);
+    const join = output.nodeList.find((node) => node.nodeCode === 'gw_p_end')!;
+    expect(join.nodeType).toBe(4);
+    expect(join.skipList.map((skip) => skip.nextNodeCode)).toEqual(['g']);
+    expect(
+      output.nodeList
+        .find((node) => node.nodeCode === 'e')!
+        .skipList.map((skip) => skip.nextNodeCode),
+    ).toEqual(['gw_p_end']);
+    expect(
+      output.nodeList
+        .find((node) => node.nodeCode === 'f')!
+        .skipList.map((skip) => skip.nextNodeCode),
+    ).toEqual(['gw_p_end']);
+
+    expect(parseDefinition(output).steps).toEqual(doc.steps);
+  });
+
   it('串行分支本身汇聚到结束节点时不再合成同名结束网关', () => {
     const doc = createEmptyDocument();
     doc.flowName = '串行到结束';
@@ -217,6 +263,25 @@ describe('serializeDocument 分支结构', () => {
     doc.flowName = '请假';
     const output = serializeDocument(doc);
     expect(output.id).toBe('1866123456789012345');
+  });
+
+  it('顺签序列化为 0@sequence', () => {
+    const doc = createEmptyDocument();
+    doc.flowCode = 'sequence';
+    doc.flowName = '顺签';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 's',
+        name: '顺签节点',
+        permissionFlag: ['role:1', 'role:2'],
+        collaborativeWay: 'sequence',
+        formCustom: 'N',
+      },
+    ];
+    const output = serializeDocument(doc);
+    const node = output.nodeList.find((item) => item.nodeCode === 's')!;
+    expect(node.nodeRatio).toBe('0@sequence');
   });
 
   it('票签表达式缺少前缀时补 spel@@', () => {

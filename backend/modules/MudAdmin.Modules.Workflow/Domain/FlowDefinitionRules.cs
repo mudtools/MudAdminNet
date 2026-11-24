@@ -56,9 +56,10 @@ public static class FlowDefinitionRules
             {
                 throw new DomainException(WorkflowMessages.MustSkip);
             }
-            if (WorkflowCooperate.IsSequence(node.NodeRatio))
+            // 顺签后缀只对审批节点有意义：网关/开始/结束节点没有办理人队列，配了会被静默忽略
+            if (WorkflowCooperate.IsSequence(node.NodeRatio) && node.NodeType != WorkflowNodeType.Between)
             {
-                throw new DomainException($"[{node.NodeName ?? node.NodeCode}]{WorkflowMessages.SequenceUnsupported}");
+                throw new DomainException($"[{node.NodeName ?? node.NodeCode}]{WorkflowMessages.SequenceNodeUnsupported}");
             }
 
             var betweenSet = new HashSet<string>(StringComparer.Ordinal);
@@ -193,17 +194,20 @@ public static class FlowDefinitionRules
             throw new DomainException($"[{flowName}]{WorkflowMessages.UselessSkip}");
         }
 
-        EnsureParallelSplitOnly(nodes, skips, nodeTypeByCode);
+        EnsureJoinTopology(nodes, skips);
         EnsureExpressionsValid(nodes, skips);
     }
 
     /// <summary>
-    /// 并行/包容网关只支持"分裂后各自收敛到结束节点"：两条分支若在结束节点之前还有公共下游节点，
-    /// 引擎会为同一节点重复派办（静默多次审批），因此在保存/发布期直接拒绝。
+    /// 并行/包容分支的汇聚拓扑（替代原「只允许各自收敛到结束节点」的硬阻断）：
+    /// 各分支必须汇聚到同一个节点，且汇聚点只能是结束节点或同族的并行/包容网关；
+    /// 分散汇聚、汇入互斥/普通节点或成环都会导致下游重复派办或永久等待，保存/发布期直接拒绝。
+    /// 只在被 ≥2 条分支共同到达的节点处判汇聚，分支内部的互斥小菱形与嵌套分裂不受影响。
     /// </summary>
-    private static void EnsureParallelSplitOnly(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
-        IReadOnlyDictionary<string, int> nodeTypeByCode)
+    private static void EnsureJoinTopology(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
     {
+        var nodeTypeByCode = nodes.ToDictionary(node => node.NodeCode, node => node.NodeType, StringComparer.Ordinal);
+
         foreach (var gateway in nodes.Where(node =>
                      node.NodeType is WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive))
         {
@@ -217,43 +221,32 @@ public static class FlowDefinitionRules
                 continue;
             }
 
-            var reachable = branches.Select(branch => ReachableFrom(skips, branch)).ToList();
-            for (var i = 0; i < reachable.Count; i++)
+            var label = $"[{gateway.NodeName ?? gateway.NodeCode}]";
+            var sharedMerge = WorkflowPath.SharedMergeNodes(nodes, skips, branches);
+            sharedMerge.Remove(gateway.NodeCode);
+            string? convergence = null;
+            foreach (var branchStart in branches)
             {
-                for (var j = i + 1; j < reachable.Count; j++)
+                var current = WorkflowPath.FirstConvergence(nodes, skips, branchStart, sharedMerge)
+                              ?? throw new DomainException($"{label}{WorkflowMessages.JoinCycleUnsupported}");
+                if (string.Equals(current, branchStart, StringComparison.Ordinal))
                 {
-                    var converged = reachable[i].Intersect(reachable[j], StringComparer.Ordinal)
-                        .Any(code => nodeTypeByCode.GetValueOrDefault(code) != WorkflowNodeType.End);
-                    if (converged)
-                    {
-                        throw new DomainException(
-                            $"[{gateway.NodeName ?? gateway.NodeCode}]{WorkflowMessages.ParallelJoinUnsupported}");
-                    }
+                    throw new DomainException($"{label}{WorkflowMessages.EmptyBranchUnsupported}");
                 }
+                if (convergence is not null && !string.Equals(convergence, current, StringComparison.Ordinal))
+                {
+                    throw new DomainException($"{label}{WorkflowMessages.ParallelJoinUnsupported}");
+                }
+                convergence = current;
             }
-        }
-    }
 
-    /// <summary>沿 PASS 跳转可达的节点编码集合（含起点，防环）</summary>
-    private static HashSet<string> ReachableFrom(IReadOnlyList<FlowSkip> skips, string startCode)
-    {
-        var result = new HashSet<string>(StringComparer.Ordinal);
-        var queue = new Queue<string>();
-        queue.Enqueue(startCode);
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            if (!result.Add(current))
+            var convergenceType = nodeTypeByCode.GetValueOrDefault(convergence!);
+            if (convergenceType != WorkflowNodeType.End
+                && convergenceType is not (WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive))
             {
-                continue;
-            }
-            foreach (var skip in skips.Where(item => item.NowNodeCode == current
-                                                     && item.SkipType == WorkflowSkipType.Pass))
-            {
-                queue.Enqueue(skip.NextNodeCode);
+                throw new DomainException($"{label}{WorkflowMessages.ParallelJoinUnsupported}");
             }
         }
-        return result;
     }
 
     /// <summary>跳转条件与票签表达式在保存期做语法试解析（不要求变量齐全），把运行期异常前移</summary>

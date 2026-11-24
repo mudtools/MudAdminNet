@@ -7,9 +7,6 @@ import type {
   FlowFormFieldVo,
   FlowFormQueryBo,
   FlowFormReferencesVo,
-  FlowFormUpgradeApplyBo,
-  FlowFormUpgradeApplyVo,
-  FlowFormUpgradePreviewVo,
   FlowFormVersionVo,
   FlowFormVo,
   FlowStartVo,
@@ -87,29 +84,6 @@ export function flowFormReferences(id: ID) {
 export function flowFormVersions(id: ID) {
   return alovaInstance.get<FlowFormVersionVo[]>(
     `/workflow/form/${id}/versions`,
-  );
-}
-
-/**
- * 版本升级影响面预览（引用定义 + 实例数 + 可选目标版本）
- * @param id 源表单主键
- */
-export function flowFormUpgradePreview(id: ID) {
-  return alovaInstance.post<FlowFormUpgradePreviewVo>(
-    `/workflow/form/${id}/upgrade/preview`,
-    {},
-  );
-}
-
-/**
- * 版本升级执行（有实例复制定义新版本并改绑，不自动发布）
- * @param id 源表单主键
- * @param data 目标表单版本
- */
-export function flowFormUpgradeApply(id: ID, data: FlowFormUpgradeApplyBo) {
-  return alovaInstance.postWithMsg<FlowFormUpgradeApplyVo>(
-    `/workflow/form/${id}/upgrade/apply`,
-    data,
   );
 }
 

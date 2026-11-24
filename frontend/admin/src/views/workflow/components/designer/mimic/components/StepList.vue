@@ -57,8 +57,7 @@ onBeforeUnmount(() => {
 
 function allowInsertAfter(step: FlowStep): boolean {
   if (step.kind !== 'branch') return true;
-  // 并行/包含分支，以及已直接汇聚到结束节点的串行分支，后面不能再插入步骤
-  if (step.gateway !== 'serial') return false;
+  // 已直接汇聚到结束节点的分支块后面不能再插入步骤（其余分支块经汇聚网关继续流转）
   return branchEndCode(step) !== (editor.document.value.endCode || 'end');
 }
 </script>
@@ -68,7 +67,6 @@ function allowInsertAfter(step: FlowStep): boolean {
     <InsertLine
       v-if="steps.length === 0"
       compact
-      :allow-parallel-branch="depth === 0"
       :index="0"
       :parent-id="parentId"
     />
@@ -92,7 +90,6 @@ function allowInsertAfter(step: FlowStep): boolean {
       </BranchBlock>
       <InsertLine
         v-if="allowInsertAfter(step)"
-        :allow-parallel-branch="depth === 0 && index === steps.length - 1"
         :index="index + 1"
         :parent-id="parentId"
       />

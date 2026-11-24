@@ -51,9 +51,14 @@ const items = computed<DescriptionsProps['items']>(() => {
     :class="{
       'border-primary': info.active,
     }"
-    class="cursor-pointer rounded-lg border-[1px] border-solid p-3 transition-shadow duration-300 ease-in-out hover:shadow-lg"
+    class="relative cursor-pointer rounded-lg border-[1px] border-solid p-3 transition-shadow duration-300 ease-in-out hover:shadow-lg"
     @click.stop="handleClick"
   >
+    <span
+      v-if="info.ccUnread"
+      class="absolute top-2 right-2 size-2 rounded-full bg-[var(--ant-color-error)]"
+      title="未读抄送"
+    ></span>
     <Descriptions
       :column="1"
       :items="items"

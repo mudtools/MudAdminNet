@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Context;
@@ -16,12 +14,11 @@ internal static class WorkflowParticipantGuard
     public static async Task EnsureAsync(IFreeSql fsql, ICurrentUser currentUser, FlowInstance instance,
         string deniedMessage, CancellationToken cancellationToken)
     {
-        var userId = currentUser.UserId?.ToString(CultureInfo.InvariantCulture);
-        if (string.IsNullOrEmpty(userId))
+        if (currentUser.UserId is not { } userId)
         {
             throw new DomainException("未登录，不能查看流程表单");
         }
-        if (instance.CreateBy == currentUser.UserId)
+        if (instance.CreateBy == userId)
         {
             return;
         }
@@ -38,14 +35,26 @@ internal static class WorkflowParticipantGuard
             throw new DomainException(deniedMessage);
         }
 
-        var participant = await fsql.Select<FlowUser>()
-            .Where(a => associated.Contains(a.Associated)
-                        && a.ProcessedBy == userId
+        var participant = await fsql.Select<FlowTaskUser>()
+            .Where(a => associated.Contains(a.TaskId)
+                        && a.UserId == userId
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .AnyAsync(cancellationToken);
-        if (!participant)
+        if (participant)
         {
-            throw new DomainException(deniedMessage);
+            return;
         }
+
+        // 抄送接收人（flow_cc）同样是参与人：能看单据详情但不能办理
+        var cc = await fsql.Select<FlowCc>()
+            .Where(a => a.InstanceId == instance.Id && a.UserId == userId
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .AnyAsync(cancellationToken);
+        if (cc)
+        {
+            return;
+        }
+
+        throw new DomainException(deniedMessage);
     }
 }

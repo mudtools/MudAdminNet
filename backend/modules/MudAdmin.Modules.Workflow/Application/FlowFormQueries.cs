@@ -21,9 +21,6 @@ public sealed record GetFlowFormReferencesQuery(long Id) : IQuery<FlowFormRefere
 /// <summary>表单版本历史（GET /workflow/form/{id}/versions；同编码全部版本，按更新时间倒序）</summary>
 public sealed record GetFlowFormVersionHistoryQuery(long Id) : IQuery<IReadOnlyList<FlowFormVersionVo>>;
 
-/// <summary>版本升级影响面预览（POST /workflow/form/{id}/upgrade/preview）</summary>
-public sealed record GetFlowFormUpgradePreviewQuery(long Id) : IQuery<FlowFormUpgradePreviewVo>;
-
 /// <summary>已发布表单（GET /workflow/form/published；设计器/选择场景）</summary>
 public sealed record GetPublishedFlowFormQuery : IQuery<IReadOnlyList<FlowFormVo>>;
 

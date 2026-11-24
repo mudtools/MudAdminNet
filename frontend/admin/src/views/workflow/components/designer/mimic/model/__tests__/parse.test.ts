@@ -320,4 +320,22 @@ describe('演示种子定义（demo_leave）按 MIMIC 解析', () => {
       expect(step.rejectTo).toBe('apply');
     }
   });
+
+  it('nodeRatio 带 @sequence 后缀时解析为顺签并被序列化回写', () => {
+    const def = demoLeaveDef();
+    def.nodeList.find((node) => node.nodeCode === 'manager')!.nodeRatio =
+      '0@sequence';
+
+    const document = parseDefinition(def);
+    const step = document.steps[0]!;
+    expect(step.kind).toBe('approval');
+    if (step.kind === 'approval') {
+      expect(step.collaborativeWay).toBe('sequence');
+    }
+    expect(
+      serializeDocument(document).nodeList.find(
+        (node) => node.nodeCode === 'manager',
+      )!.nodeRatio,
+    ).toBe('0@sequence');
+  });
 });

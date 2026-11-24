@@ -140,10 +140,10 @@ public sealed partial class FlowEngineSqliteTests
             selected);
     }
 
-    // ── W-05 业务表单分流：定义级 formCustom 回退 ──────────────────────────
+    // ── W-05 业务表单分流：申请人节点绑定快照到实例与待办 ─────────────────
 
     [Fact]
-    public async Task W05_任务详情_定义级FormCustom应回退到定义()
+    public async Task W05_任务详情_申请人节点绑定的表单应快照到待办()
     {
         using var scope = _provider!.CreateScope();
         var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
@@ -151,11 +151,11 @@ public sealed partial class FlowEngineSqliteTests
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
 
-        // 定义级绑定在线表单（Y + 数字表单 id），节点不单独设置
-        await fsql.Update<FlowDefinition>()
-            .Set(a => a.FormCustom, "Y")
-            .Set(a => a.FormPath, "123")
-            .Where(a => a.Id == DefinitionId)
+        // 定义级默认绑定落在申请人节点（在线表单 123），发起时快照到实例与任务行
+        await fsql.Update<FlowNode>()
+            .Set(a => a.FormBinding,
+                new WorkflowFormBinding(WorkflowFormBindingKind.Online, 123, null).ToStorageJson())
+            .Where(a => a.DefinitionId == DefinitionId && a.NodeCode == "apply")
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);

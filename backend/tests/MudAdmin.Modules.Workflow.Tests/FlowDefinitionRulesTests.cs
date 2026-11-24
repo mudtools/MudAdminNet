@@ -347,7 +347,7 @@ public class FlowDefinitionRulesTests
     }
 
     [Fact]
-    public void 结构校验_并行分支汇聚到中间节点应拒绝()
+    public void 结构校验_并行分支共用普通汇聚节点应拒绝()
     {
         var nodes = new List<FlowNode>
         {
@@ -365,7 +365,180 @@ public class FlowDefinitionRulesTests
         };
 
         var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
-        Assert.Contains("只能各自收敛到结束节点", ex.Message);
+        Assert.Contains("必须汇聚到同一个结束节点或同一个并行/包容网关", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_并行分支经汇聚网关继续流转应通过()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
+            Node(WorkflowNodeType.Parallel, "par", "并行网关"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Between, "b", "审批B", "102"),
+            Node(WorkflowNodeType.Parallel, "join", "汇聚网关"),
+            Node(WorkflowNodeType.Between, "tail", "后续审批", "103"),
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"), Skip("apply", "par"), Skip("par", "a"), Skip("par", "b"),
+            Skip("a", "join"), Skip("b", "join"), Skip("join", "tail"), Skip("tail", "end")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+    }
+
+    [Fact]
+    public void 结构校验_包容分支汇聚到包容网关应通过()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Inclusive, "inc", "包容网关"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Between, "b", "审批B", "102"),
+            Node(WorkflowNodeType.Inclusive, "join", "包容汇聚"),
+            Node(WorkflowNodeType.Between, "tail", "后续审批", "103"),
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "inc"), Skip("inc", "a"), Skip("inc", "b", condition: "eq@@level|high"),
+            Skip("a", "join"), Skip("b", "join"), Skip("join", "tail"), Skip("tail", "end")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+    }
+
+    [Fact]
+    public void 结构校验_并行分支汇入互斥网关应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Parallel, "par", "并行网关"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Between, "b", "审批B", "102"),
+            Node(WorkflowNodeType.Serial, "gw_merge", "互斥汇聚"),
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "par"), Skip("par", "a"), Skip("par", "b"),
+            Skip("a", "gw_merge"), Skip("b", "gw_merge"),
+            Skip("gw_merge", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("不能分散汇聚或汇入互斥网关", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_并行分支内带互斥小菱形应通过()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Parallel, "par", "并行网关"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Serial, "gw_a", "分支内条件"),
+            Node(WorkflowNodeType.Between, "a1", "审批A1", "102"),
+            Node(WorkflowNodeType.Between, "a2", "审批A2", "103"),
+            Node(WorkflowNodeType.Serial, "gw_a_end", "分支内汇聚"),
+            Node(WorkflowNodeType.Between, "b", "审批B", "104"),
+            Node(WorkflowNodeType.Parallel, "join", "汇聚网关"),
+            Node(WorkflowNodeType.Between, "tail", "后续审批", "105"),
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "par"), Skip("par", "a"), Skip("par", "b"),
+            Skip("a", "gw_a"),
+            Skip("gw_a", "a1", condition: "le@@days|3"), Skip("gw_a", "a2", condition: "gt@@days|3"),
+            Skip("a1", "gw_a_end"), Skip("a2", "gw_a_end"),
+            Skip("gw_a_end", "join"),
+            Skip("b", "join"),
+            Skip("join", "tail"), Skip("tail", "end")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+    }
+
+    [Fact]
+    public void 结构校验_并行分支内嵌套并行分裂应通过()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Parallel, "par", "外层并行"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Parallel, "par_a", "内层并行"),
+            Node(WorkflowNodeType.Between, "a1", "审批A1", "102"),
+            Node(WorkflowNodeType.Between, "a2", "审批A2", "103"),
+            Node(WorkflowNodeType.Parallel, "join_a", "内层汇聚"),
+            Node(WorkflowNodeType.Between, "b", "审批B", "104"),
+            Node(WorkflowNodeType.Parallel, "join", "外层汇聚"),
+            Node(WorkflowNodeType.Between, "tail", "后续审批", "105"),
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "par"), Skip("par", "a"), Skip("par", "b"),
+            Skip("a", "par_a"), Skip("par_a", "a1"), Skip("par_a", "a2"),
+            Skip("a1", "join_a"), Skip("a2", "join_a"), Skip("join_a", "join"),
+            Skip("b", "join"),
+            Skip("join", "tail"), Skip("tail", "end")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+    }
+
+    [Fact]
+    public void 结构校验_分支直接连到汇聚网关应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Parallel, "par", "并行网关"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Parallel, "join", "汇聚网关"),
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "par"), Skip("par", "a"), Skip("par", "join"),
+            Skip("a", "join"), Skip("join", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("分支不能为空", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_分支成环应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Parallel, "par", "并行网关"),
+            Node(WorkflowNodeType.Between, "a", "审批A", "101"),
+            Node(WorkflowNodeType.Between, "c", "审批C", "102"),
+            Node(WorkflowNodeType.Between, "d", "审批D", "103"),
+            Node(WorkflowNodeType.Between, "b", "审批B", "104"),
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "par"), Skip("par", "a"), Skip("par", "b"),
+            Skip("a", "c"), Skip("c", "d"), Skip("d", "c"),
+            Skip("b", "end")
+        };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("存在环路", ex.Message);
     }
 
     [Fact]
@@ -427,7 +600,7 @@ public class FlowDefinitionRulesTests
     }
 
     [Fact]
-    public void 结构校验_顺签配置应在保存期拒绝()
+    public void 结构校验_顺签配置应在保存期接受()
     {
         var nodes = new List<FlowNode>
         {
@@ -439,6 +612,26 @@ public class FlowDefinitionRulesTests
         var skips = new List<FlowSkip>
         {
             Skip("start", "apply"), Skip("apply", "audit"), Skip("audit", "end")
+        };
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+        Assert.Equal("100@sequence", nodes.Single(node => node.NodeCode == "audit").NodeRatio);
+    }
+
+    [Fact]
+    public void 结构校验_顺签配置在网关节点上应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人"),
+            new() { NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "网关", NodeRatio = "0@sequence" },
+            Node(WorkflowNodeType.Between, "audit", "审批", "101"),
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"), Skip("apply", "gw"), Skip("gw", "audit"), Skip("audit", "end")
         };
 
         var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));

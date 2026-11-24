@@ -14,6 +14,7 @@ import type { ApprovalType } from '../components/type';
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 
 import { categoryTree } from '@/api/workflow/category';
+import { markCcRead } from '@/api/workflow/task';
 import { Page } from '@/components';
 import { useTabs } from '@/hooks';
 import { addFullName, getPopupContainer } from '@/utils';
@@ -49,6 +50,8 @@ const props = withDefaults(
   defineProps<{
     /** 列表取数（切换返回不同函数时自动重置并重查） */
     fetcher: TaskPageFetcher;
+    /** 打开卡片时把未读抄送标记为已读（「我的抄送」专用） */
+    markReadOnOpen?: boolean;
     /** 审批区类型 */
     panelType: ApprovalType;
     /** 审批区 reload 事件的处理方式 */
@@ -62,6 +65,7 @@ const props = withDefaults(
     showApplicant: true,
     showCategory: true,
     reloadMode: 'refresh-tab',
+    markReadOnOpen: false,
   },
 );
 
@@ -179,6 +183,20 @@ function handleCardClick(item: TaskItem) {
     row.active = row.rowKey === item.rowKey;
   });
   lastSelectKey.value = item.rowKey;
+  void markReadIfNeeded(item);
+}
+
+/** 「我的抄送」打开即已读：先本地消标，再用服务端结果兜底（失败下次再看） */
+async function markReadIfNeeded(item: TaskItem) {
+  if (!props.markReadOnOpen || !item.ccUnread) {
+    return;
+  }
+  item.ccUnread = false;
+  try {
+    await markCcRead(item.id);
+  } catch {
+    item.ccUnread = true;
+  }
 }
 
 function handlePanelReload() {

@@ -13,12 +13,11 @@ defineOptions({ name: 'InsertLine' });
 
 const props = withDefaults(
   defineProps<{
-    allowParallelBranch?: boolean;
     compact?: boolean;
     index: number;
     parentId: string;
   }>(),
-  { allowParallelBranch: false, compact: false },
+  { compact: false },
 );
 
 const editor = useFlowEditor();
@@ -57,7 +56,6 @@ function handleSelect(kind: InsertKind) {
       </button>
       <template #content>
         <NodePalette
-          :allow-parallel-branch="allowParallelBranch"
           :disabled="editor.disabled"
           @close="open = false"
           @select="handleSelect"

@@ -289,11 +289,11 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
 
     private string DumpTasks()
     {
-        var users = factory.Raw.Select<FlowUser>().ToList();
+        var users = factory.Raw.Select<FlowTaskUser>().ToList();
         return string.Join(" | ", factory.Raw.Select<FlowTask>().ToList().Select(t =>
             $"{t.Id}/{t.NodeCode}/status={t.FlowStatus}/inst={t.InstanceId}" +
-            $"/users=[{string.Join(",", users.Where(u => u.Associated == t.Id)
-                .Select(u => $"{u.Type}:{u.ProcessedBy}"))}]"));
+            $"/users=[{string.Join(",", users.Where(u => u.TaskId == t.Id)
+                .Select(u => $"{u.Type}:{u.UserId}"))}]"));
     }
 
     private string DumpInstances()

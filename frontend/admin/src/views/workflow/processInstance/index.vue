@@ -30,6 +30,7 @@ import { flowInfoModal } from '../components';
 import { columns } from './data';
 import instanceDetailModal from './instance-detail-modal.vue';
 import instanceInvalidModal from './instance-invalid-modal.vue';
+import instanceReviveModal from './instance-revive-modal.vue';
 import instanceVariableModal from './instance-variable-modal.vue';
 import ProcessInstanceSearchForm from './process-instance-search.vue';
 
@@ -170,6 +171,15 @@ async function handleDelete(row: Recordable<any>) {
 async function handleActive(row: Recordable<any>) {
   await workflowInstanceActive(row.id, row.activityStatus !== 1);
   await query();
+}
+
+/** 复活已结束实例：按指定审批节点重建待办（与挂起/恢复共用 active 权限） */
+const [InstanceReviveModal, instanceReviveModalApi] = useVbenModal({
+  connectedComponent: instanceReviveModal,
+});
+function handleRevive(row: Recordable<any>) {
+  instanceReviveModalApi.setData({ id: row.id });
+  instanceReviveModalApi.open();
 }
 
 function handleMultiDelete() {
@@ -344,6 +354,16 @@ function syncCheckedRows() {
                       </a-button>
                     </Popconfirm>
                   </div>
+                  <div v-if="currentType === 'process_completed'">
+                    <a-button
+                      v-if="hasAccessByCodes(['workflow:instance:active'])"
+                      size="small"
+                      type="link"
+                      @click.stop="handleRevive(row)"
+                    >
+                      复活流程
+                    </a-button>
+                  </div>
                   <div>
                     <a-button
                       v-if="hasAccessByCodes(['workflow:instance:query'])"
@@ -383,6 +403,7 @@ function syncCheckedRows() {
       </div>
     </Spin>
     <InstanceInvalidModal @reload="() => reload()" />
+    <InstanceReviveModal @reload="() => reload()" />
     <InstanceVariableModal />
     <InstanceDetailModal />
     <FlowInfoModal />

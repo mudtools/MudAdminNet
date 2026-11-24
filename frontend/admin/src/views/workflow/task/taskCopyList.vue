@@ -8,6 +8,7 @@ import TaskWorkbench from './task-workbench.vue';
 <template>
   <TaskWorkbench
     :fetcher="pageByTaskCopy"
+    :mark-read-on-open="true"
     panel-type="readonly"
     reload-mode="none"
   />

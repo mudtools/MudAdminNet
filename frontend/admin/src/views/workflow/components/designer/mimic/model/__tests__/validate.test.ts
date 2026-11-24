@@ -1,7 +1,62 @@
+import type { FlowDocument } from '../types';
+
 import { describe, expect, it } from 'vitest';
 
 import { createEmptyDocument } from '../types';
 import { validateDocument } from '../validate';
+
+function parallelThenApproval(endCode?: string): FlowDocument {
+  const doc = createEmptyDocument();
+  doc.flowName = '请假';
+  doc.flowCode = 'leave';
+  doc.steps = [
+    {
+      kind: 'branch',
+      id: 'p',
+      gateway: 'parallel',
+      endCode,
+      branches: [
+        {
+          id: 'b1',
+          name: 'A',
+          steps: [
+            {
+              kind: 'approval',
+              id: 'x',
+              name: '甲',
+              permissionFlag: ['role:1'],
+              collaborativeWay: 'or',
+              formCustom: 'N',
+            },
+          ],
+        },
+        {
+          id: 'b2',
+          name: 'B',
+          steps: [
+            {
+              kind: 'approval',
+              id: 'y',
+              name: '乙',
+              permissionFlag: ['role:2'],
+              collaborativeWay: 'or',
+              formCustom: 'N',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kind: 'approval',
+      id: 'z',
+      name: '归档',
+      permissionFlag: ['role:3'],
+      collaborativeWay: 'or',
+      formCustom: 'N',
+    },
+  ];
+  return doc;
+}
 
 describe('validateDocument', () => {
   it('流程名称/编码为空与无审批节点', () => {
@@ -57,62 +112,19 @@ describe('validateDocument', () => {
     );
   });
 
-  it('并行分支之后不允许继续插入步骤', () => {
-    const doc = createEmptyDocument();
-    doc.flowName = '请假';
-    doc.flowCode = 'leave';
-    doc.steps = [
-      {
-        kind: 'branch',
-        id: 'p',
-        gateway: 'parallel',
-        branches: [
-          {
-            id: 'b1',
-            name: 'A',
-            steps: [
-              {
-                kind: 'approval',
-                id: 'x',
-                name: '甲',
-                permissionFlag: ['role:1'],
-                collaborativeWay: 'or',
-                formCustom: 'N',
-              },
-            ],
-          },
-          {
-            id: 'b2',
-            name: 'B',
-            steps: [
-              {
-                kind: 'approval',
-                id: 'y',
-                name: '乙',
-                permissionFlag: ['role:2'],
-                collaborativeWay: 'or',
-                formCustom: 'N',
-              },
-            ],
-          },
-        ],
-      },
-      {
-        kind: 'approval',
-        id: 'z',
-        name: '归档',
-        permissionFlag: ['role:3'],
-        collaborativeWay: 'or',
-        formCustom: 'N',
-      },
-    ];
-    const issues = validateDocument(doc);
+  it('并行分支经汇聚网关后可继续插入步骤', () => {
+    const issues = validateDocument(parallelThenApproval());
+    expect(issues.filter((issue) => issue.level === 'error')).toHaveLength(0);
+  });
+
+  it('直接汇聚到结束节点的分支块之后不允许插入步骤', () => {
+    const issues = validateDocument(parallelThenApproval('end'));
     expect(
       issues.some((issue) => issue.message.includes('其后不能再插入步骤')),
     ).toBe(true);
   });
 
-  it('并行分支不能嵌套在其它分支内', () => {
+  it('并行分支可嵌套在条件分支内', () => {
     const doc = createEmptyDocument();
     doc.flowName = '请假';
     doc.flowCode = 'leave';
@@ -183,9 +195,7 @@ describe('validateDocument', () => {
       },
     ];
     const issues = validateDocument(doc);
-    expect(
-      issues.some((issue) => issue.message.includes('不能嵌套在其它分支内')),
-    ).toBe(true);
+    expect(issues.filter((issue) => issue.level === 'error')).toHaveLength(0);
   });
 
   it('节点编码不能与开始/结束节点重复', () => {

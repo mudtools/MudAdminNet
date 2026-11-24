@@ -28,8 +28,8 @@ public enum WorkflowCooperateMode
 /// 会签/票签阈值判定（移植源 <c>TaskServiceImpl.cooperate</c> 的比例与人数公式）：
 /// 总人数 = 待办人数 + 已通过数 + 已驳回数；通过率 = (本次通过 + 已通过) / 总人数 × 100，
 /// 驳回率同理；达到阈值即"删除剩余办理人并继续流转"，未达阈值则只记录当前人并保留任务。
-/// 表达式策略按 <c>spel@@表达式</c> 求值；顺签（@sequence 后缀）尚未实现，
-/// 由 <see cref="FlowDefinitionRules.Structure"/> 在保存/发布期显式拒绝，避免静默退化成或签。
+/// 表达式策略按 <c>spel@@表达式</c> 求值；顺签（@sequence 后缀）改为由引擎按
+/// <see cref="FlowTask.PendingHandlers"/> 依次放行，本类只负责识别与剥离后缀。
 /// </summary>
 public static class WorkflowCooperate
 {
@@ -39,7 +39,7 @@ public static class WorkflowCooperate
     /// <summary>票签固定驳回人数前缀</summary>
     public const string RejectCountPrefix = "rejectCount";
 
-    /// <summary>顺签后缀（本端暂未实现顺签串行，仅识别以便提示）</summary>
+    /// <summary>顺签后缀（节点办理人按配置顺序依次办理）</summary>
     public const string SequenceSuffix = "@sequence";
 
     /// <summary>解析 nodeRatio 对应的办理模式</summary>

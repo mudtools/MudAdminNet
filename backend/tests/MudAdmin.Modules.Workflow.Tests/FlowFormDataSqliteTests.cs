@@ -42,8 +42,7 @@ public sealed class FlowFormDataSqliteTests : IAsyncLifetime
     {
         Id = id,
         FormId = 9001,
-        FormCode = "leave",
-        FormVersion = "v1",
+        FormVersionId = 7001,
         DefinitionId = 100,
         InstanceId = instanceId,
         BusinessId = $"leave-{id}",

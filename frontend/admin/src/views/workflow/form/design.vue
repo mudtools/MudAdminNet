@@ -73,7 +73,9 @@ const designerRef = ref<any>();
 const dirty = ref(false);
 
 const readonly = computed(
-  () => forceReadonly || (form.value?.isPublish ?? 0) !== 0,
+  () =>
+    forceReadonly ||
+    ((form.value?.isPublish ?? 0) !== 0 && !form.value?.hasDraft),
 );
 
 /**
@@ -239,7 +241,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         <Tag
           :color="
             form?.isPublish === 1
-              ? 'success'
+              ? form?.hasDraft
+                ? 'warning'
+                : 'success'
               : form?.isPublish === 9
                 ? 'error'
                 : 'default'
@@ -247,7 +251,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         >
           {{
             form?.isPublish === 1
-              ? '已发布'
+              ? form?.hasDraft
+                ? '草稿待发布'
+                : '已发布'
               : form?.isPublish === 9
                 ? '已失效'
                 : '未发布'

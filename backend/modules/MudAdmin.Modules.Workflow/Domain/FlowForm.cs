@@ -3,11 +3,11 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
-/// 流程表单（flow_form，对应源 warm-flow <c>Form</c> + <c>FormServiceImpl</c>）。
-/// 语义：<c>form_type=0</c> 内置表单（内容存 <see cref="FormContent"/>）、<c>form_type=1</c> 外挂表单（地址存
-/// <see cref="FormPath"/>）；<c>is_publish=1</c> 才出现在设计器"已发布表单"下拉；已发布表单不允许直接改内容
-/// （源端 <c>saveContent</c> 的 FORM_ALREADY_PUBLISH 断言）。
-/// 生命周期：草稿(0) → 已发布(1) → 已失效(9)；仅草稿可改基础信息与内容、可删除，其余状态只能复制新版本。
+/// 流程表单表头（flow_form，对应源 warm-flow <c>Form</c> 的表头语义 + <c>FormServiceImpl</c>）。
+/// 一表一义：表头只承载编码/名称/分类/类型与生命周期，表单结构在 <see cref="FlowFormVersionRecord"/>（flow_form_version）；
+/// 同一编码只有一行表头，版本通过 flow_form_version 递增，<see cref="CurrentVersionId"/> 固定"当前发布版本"。
+/// <c>form_type=0</c> 内置表单（结构存版本 schema）、<c>form_type=1</c> 业务表单（路由存 <see cref="FormPath"/>）。
+/// 生命周期：草稿(0) → 已发布(1) → 已失效(9)；表头只在"无发布版本"时可整表删除。
 /// 表由 FreeSql CodeFirst 按显式映射自动同步创建（warm-flow 上游标注为开发中的扩展表）。
 /// </summary>
 public class FlowForm : LogicalDeleteEntity, IAggregateRoot
@@ -15,16 +15,16 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
     /// <summary>表单编码合法字符（字母开头，字母/数字/下划线）</summary>
     private static readonly Regex CodePattern = new("^[A-Za-z][A-Za-z0-9_]{0,39}$", RegexOptions.Compiled);
 
-    /// <summary>表单类型：内置表单（form_content）</summary>
+    /// <summary>表单类型：内置表单（结构存 flow_form_version.form_content）</summary>
     public const int TypeInternal = 0;
 
-    /// <summary>表单类型：外挂表单（form_path）</summary>
-    public const int TypeExternal = 1;
+    /// <summary>表单类型：业务表单（业务页面路由存 form_path）</summary>
+    public const int TypeBusiness = 1;
 
-    /// <summary>发布状态：草稿（源 PublishStatus.UNPUBLISHED，与 <see cref="WorkflowPublishStatus.Unpublished"/> 同值）</summary>
+    /// <summary>发布状态：草稿（尚未发布任何版本）</summary>
     public const int Draft = WorkflowPublishStatus.Unpublished;
 
-    /// <summary>发布状态：已发布（源 PublishStatus.PUBLISHED）</summary>
+    /// <summary>发布状态：已发布（存在当前发布版本）</summary>
     public const int Published = WorkflowPublishStatus.Published;
 
     /// <summary>发布状态：已失效（源 PublishStatus.EXPIRED）</summary>
@@ -33,45 +33,41 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
     /// <summary>主键id</summary>
     public long Id { get; set; }
 
-    /// <summary>表单编码</summary>
+    /// <summary>表单编码（全表唯一）</summary>
     public string? FormCode { get; set; }
 
     /// <summary>表单名称</summary>
     public string? FormName { get; set; }
 
-    /// <summary>表单版本</summary>
-    public string? Version { get; set; }
-
     /// <summary>是否发布（0未发布 1已发布 9失效）</summary>
     public int IsPublish { get; set; }
 
-    /// <summary>表单类型（0内置表单 1外挂表单）</summary>
+    /// <summary>表单类型（0内置表单 1业务表单）</summary>
     public int FormType { get; set; }
 
     /// <summary>表单分类id（flow_form_category.category_id；空表示未分类）</summary>
     public long? CategoryId { get; set; }
 
-    /// <summary>外挂表单路径（form_type=1 时有效）</summary>
+    /// <summary>业务表单路由（form_type=1 时有效）</summary>
     public string? FormPath { get; set; }
 
-    /// <summary>内置表单内容（form_type=0 时有效）</summary>
-    public string? FormContent { get; set; }
+    /// <summary>当前发布版本（flow_form_version.id；草稿/失效时保留最后发布版本以便历史渲染）</summary>
+    public long? CurrentVersionId { get; set; }
 
     /// <summary>表单扩展（业务自定义）</summary>
     public string? Ext { get; set; }
 
-    /// <summary>仅草稿可删除（已发布/已失效需保留历史展示）</summary>
+    /// <summary>从未发布（可整表删除）</summary>
     public bool IsDraft() => IsPublish == Draft;
 
-    /// <summary>创建草稿表单（表单编码/名称/类型不变量统一在此校验）</summary>
+    /// <summary>创建草稿表头（表单编码/名称/类型不变量统一在此校验）</summary>
     public static FlowForm Create(string formCode, string formName, int formType,
-        string? formPath, string? ext, string version = "v1", long? categoryId = null)
+        string? formPath, string? ext, long? categoryId = null)
     {
         var form = new FlowForm
         {
             FormCode = formCode?.Trim(),
             FormName = formName?.Trim(),
-            Version = string.IsNullOrWhiteSpace(version) ? "v1" : version.Trim(),
             IsPublish = Draft,
             FormType = formType,
             CategoryId = categoryId,
@@ -81,36 +77,28 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
         return form;
     }
 
-    /// <summary>修改基础信息（仅草稿；已发布/已失效需复制新版本）</summary>
+    /// <summary>修改表头基础信息（名称/类型/路径/扩展/分类；已失效不可改）</summary>
     public void UpdateBasicInfo(string? formName, int formType, string? formPath, string? ext, long? categoryId = null)
     {
-        EnsureDraft("表单已发布，不能修改表单内容");
+        if (IsPublish == Invalid)
+        {
+            throw new DomainException("表单已失效，不能修改表单内容");
+        }
         ApplyBasicInfo(formName, formType, formPath, ext);
         CategoryId = categoryId;
     }
 
-    /// <summary>保存表单内容（源 saveContent：非草稿不可改，语义与源端异常文案一致）</summary>
-    public void SaveContent(string? formContent)
+    /// <summary>
+    /// 发布指定版本：表头切为已发布并固定当前版本（调用方负责版本行状态与内容校验）。
+    /// 已发布表头发布新版本时仅切换 CurrentVersionId，旧发布版本由仓储在同一事务置为失效。
+    /// </summary>
+    public void MarkPublished(long versionId)
     {
-        EnsureDraft(IsPublish == Published ? "表单已发布，不能修改表单内容" : "表单已失效，不能修改表单内容");
-        FormContent = formContent;
-    }
-
-    /// <summary>发布：仅草稿可调用；内置表单必须有内容，外挂表单必须有路径</summary>
-    public void Publish()
-    {
-        if (IsPublish != Draft)
+        if (IsPublish == Invalid)
         {
-            throw new DomainException(IsPublish == Published ? "表单已发布，不能重复发布" : "表单已失效，不能发布");
+            throw new DomainException("表单已失效，不能发布");
         }
-        if (FormType == TypeInternal && string.IsNullOrWhiteSpace(FormContent))
-        {
-            throw new DomainException("表单内容为空，不能发布");
-        }
-        if (FormType == TypeExternal && string.IsNullOrWhiteSpace(FormPath))
-        {
-            throw new DomainException("外挂表单路径为空，不能发布");
-        }
+        CurrentVersionId = versionId;
         IsPublish = Published;
     }
 
@@ -122,27 +110,6 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
             throw new DomainException("仅已发布的表单可以失效");
         }
         IsPublish = Invalid;
-    }
-
-    /// <summary>复制为指定版本的新草稿（源端表单版本管理：复制内容，名称追加“副本”）</summary>
-    public FlowForm CopyAsNewVersion(string version, string? formName = null)
-    {
-        if (string.IsNullOrWhiteSpace(version))
-        {
-            throw new DomainException("表单版本不能为空");
-        }
-        return new FlowForm
-        {
-            FormCode = FormCode,
-            FormName = string.IsNullOrWhiteSpace(formName) ? $"{FormName}副本" : formName.Trim(),
-            Version = version.Trim(),
-            IsPublish = Draft,
-            FormType = FormType,
-            CategoryId = CategoryId,
-            FormPath = FormPath,
-            FormContent = FormContent,
-            Ext = Ext
-        };
     }
 
     /// <summary>基础信息写入（含类型与路径的组合不变量）</summary>
@@ -161,7 +128,7 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
         {
             throw new DomainException("表单编码必须以字母开头，且只包含字母、数字、下划线，长度不超过40");
         }
-        if (formType is not (TypeInternal or TypeExternal))
+        if (formType is not (TypeInternal or TypeBusiness))
         {
             throw new DomainException("不支持的表单类型");
         }
@@ -171,9 +138,9 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
         {
             throw new DomainException("内置表单不能设置表单路径");
         }
-        if (formType == TypeExternal && string.IsNullOrWhiteSpace(path))
+        if (formType == TypeBusiness && string.IsNullOrWhiteSpace(path))
         {
-            throw new DomainException("外挂表单路径不能为空");
+            throw new DomainException("业务表单路径不能为空");
         }
         if (path is { Length: > 100 })
         {
@@ -182,16 +149,8 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
 
         FormName = name;
         FormType = formType;
-        FormPath = formType == TypeExternal ? path : null;
+        FormPath = formType == TypeBusiness ? path : null;
         Ext = ext;
-    }
-
-    private void EnsureDraft(string message)
-    {
-        if (IsPublish != Draft)
-        {
-            throw new DomainException(message);
-        }
     }
 }
 

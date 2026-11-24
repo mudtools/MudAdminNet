@@ -136,23 +136,6 @@ public sealed class FlowFormController(
     public async Task<R<IReadOnlyList<FlowFormVersionVo>>> Versions(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormVersionHistoryQuery(id), ct));
 
-    /// <summary>版本升级影响面预览（POST /workflow/form/{id}/upgrade/preview）</summary>
-    [HttpPost("{id:long}/upgrade/preview")]
-    [OperLog("表单库", BusinessType.Other, Action = "预览表单升级", Target = "表单", TargetRouteKey = "id",
-        IsSaveResponseData = false)]
-    [RequirePermission("workflow:form:publish")]
-    public async Task<R<FlowFormUpgradePreviewVo>> UpgradePreview(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetFlowFormUpgradePreviewQuery(id), ct));
-
-    /// <summary>版本升级执行（POST /workflow/form/{id}/upgrade/apply；有实例复制新版本，不自动发布）</summary>
-    [HttpPost("{id:long}/upgrade/apply")]
-    [OperLog("表单库", BusinessType.Update, Action = "应用表单升级", Target = "表单", TargetRouteKey = "id")]
-    [RepeatSubmit]
-    [RequirePermission("workflow:form:publish")]
-    public async Task<R<FlowFormUpgradeApplyVo>> UpgradeApply(long id, [FromBody] FlowFormUpgradeApplyBo body,
-        CancellationToken ct)
-        => R.Ok(await mediator.Send(new ApplyFlowFormUpgradeCommand(id, body), ct));
-
     /// <summary>表单详情（GET /workflow/form/{id}）</summary>
     [OperLog("表单库", BusinessType.Other, Action = "查询表单详情", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]

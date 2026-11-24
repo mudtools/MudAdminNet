@@ -6,40 +6,68 @@ namespace MudAdmin.Modules.Workflow.Application.Ports;
 
 /// <summary>
 /// 流程表单仓储端口（对应源 warm-flow <c>FlowFormDao</c> / <c>FormServiceImpl</c>）：
-/// 表单库分页与写侧、设计器"已发布表单"下拉、表单内容读写、任务表单加载，以及删除/失效前的引用检查。
+/// 一表一义之后表头（flow_form）与版本（flow_form_version）分离，
+/// 读侧统一提供"表头 + 工作版本"（草稿优先，其次当前发布版本），运行时按实例固化的 form_version_id 渲染。
 /// </summary>
 public interface IFlowFormRepository
 {
-    /// <summary>按主键加载表单（逻辑删除排除）</summary>
+    /// <summary>按主键加载表单表头（逻辑删除排除）</summary>
     Task<FlowForm?> GetAsync(long id, CancellationToken ct = default);
 
-    /// <summary>已发布在线表单（is_publish=1 且 form_type=0，按主键升序；供在线表单下拉/发起，外挂表单不参与）</summary>
-    Task<IReadOnlyList<FlowForm>> GetPublishedAsync(CancellationToken ct = default);
+    /// <summary>按主键加载版本行</summary>
+    Task<FlowFormVersionRecord?> GetVersionAsync(long versionId, CancellationToken ct = default);
 
-    /// <summary>同一表单编码的全部版本（版本号递增依据）</summary>
-    Task<IReadOnlyList<FlowForm>> GetVersionsAsync(string formCode, CancellationToken ct = default);
+    /// <summary>表头的全部版本（按版本号升序）</summary>
+    Task<IReadOnlyList<FlowFormVersionRecord>> GetVersionsAsync(long formId, CancellationToken ct = default);
+
+    /// <summary>当前发布版本（表头 current_version_id；草稿/失效时仍保留最后发布版本供历史渲染）</summary>
+    Task<FlowFormVersionRecord?> GetCurrentVersionAsync(FlowForm form, CancellationToken ct = default);
+
+    /// <summary>工作版本：存在草稿版本时取最新草稿，否则取当前发布版本（设计器/编辑口径）</summary>
+    Task<FlowFormVersionRecord?> GetWorkingVersionAsync(long formId, CancellationToken ct = default);
+
+    /// <summary>批量工作版本（表单库列表，避免逐行查询）</summary>
+    Task<IReadOnlyDictionary<long, FlowFormVersionRecord>> GetWorkingVersionMapAsync(
+        IReadOnlyCollection<long> formIds, CancellationToken ct = default);
+
+    /// <summary>批量按 id 取版本行（单据按固化版本渲染）</summary>
+    Task<IReadOnlyDictionary<long, FlowFormVersionRecord>> GetVersionMapAsync(
+        IReadOnlyCollection<long> versionIds, CancellationToken ct = default);
+
+    /// <summary>已发布的内置表单（表头 + 发布态，按主键升序；业务表单只做登记，不进在线表单链路）</summary>
+    Task<IReadOnlyList<FlowForm>> GetPublishedAsync(CancellationToken ct = default);
 
     /// <summary>表单库分页（名称/编码模糊、类型/状态过滤，排序走 OrderByMapper 白名单）</summary>
     Task<(int Total, IReadOnlyList<FlowForm> Rows)> GetPageAsync(FlowFormQueryBo query, PageQuery page,
         CancellationToken ct = default);
 
-    /// <summary>同一编码+版本是否已存在（排除指定主键）</summary>
-    Task<bool> FormCodeExistsAsync(string formCode, string version, long? excludeId, CancellationToken ct = default);
+    /// <summary>表单编码是否已存在（排除指定主键）</summary>
+    Task<bool> FormCodeExistsAsync(string formCode, long? excludeId, CancellationToken ct = default);
 
-    /// <summary>新增表单（主键由持久化层雪花算法回填）</summary>
-    Task AddAsync(FlowForm form, CancellationToken ct = default);
+    /// <summary>新增表单表头与初始草稿版本（主键由持久化层雪花算法回填）</summary>
+    Task AddAsync(FlowForm form, FlowFormVersionRecord version, CancellationToken ct = default);
 
-    /// <summary>更新草稿基础信息（名称/类型/路径/扩展）</summary>
+    /// <summary>新增草稿版本（复制新版本）</summary>
+    Task AddVersionAsync(FlowFormVersionRecord version, CancellationToken ct = default);
+
+    /// <summary>更新表头基础信息</summary>
     Task<bool> UpdateAsync(FlowForm form, CancellationToken ct = default);
 
-    /// <summary>保存表单内容（源 saveContent 的落库部分；发布态校验在领域方法内）</summary>
-    Task<bool> SaveContentAsync(long id, string? formContent, CancellationToken ct = default);
+    /// <summary>保存草稿版本结构（发布态校验在领域方法内）</summary>
+    Task<bool> SaveVersionContentAsync(long versionId, string? formContent, CancellationToken ct = default);
 
-    /// <summary>更新发布状态（0未发布 1已发布 9失效）</summary>
-    Task<bool> UpdatePublishStateAsync(long id, int state, CancellationToken ct = default);
+    /// <summary>发布版本：旧发布版本转失效、目标版本发布、表头固定当前版本</summary>
+    Task<bool> PublishAsync(FlowForm form, FlowFormVersionRecord version, CancellationToken ct = default);
 
-    /// <summary>批量删除草稿（物理删除；已发布/已失效不参与）</summary>
+    /// <summary>失效表单：表头与当前发布版本同时置失效</summary>
+    Task<bool> InvalidateAsync(FlowForm form, FlowFormVersionRecord? currentVersion,
+        CancellationToken ct = default);
+
+    /// <summary>批量删除草稿表单（仅从未发布的表头；版本行物理删除）</summary>
     Task<int> DeleteDraftsAsync(long[] ids, CancellationToken ct = default);
+
+    /// <summary>删除表头下最新草稿版本（已发布表单的"删除草稿"语义）</summary>
+    Task<int> DeleteDraftVersionsAsync(long formId, CancellationToken ct = default);
 
     /// <summary>是否被已发布/已失效的流程定义或节点引用</summary>
     Task<bool> HasPublishedReferenceAsync(long formId, CancellationToken ct = default);
@@ -47,12 +75,22 @@ public interface IFlowFormRepository
     /// <summary>是否已被流程实例使用</summary>
     Task<bool> HasInstanceReferenceAsync(long formId, CancellationToken ct = default);
 
-    /// <summary>表单引用明细（定义级/节点级绑定 + 实例数；删除/失效清单与 Has* 共用同一口径）</summary>
+    /// <summary>表单引用明细（节点级绑定 + 实例数；删除/失效清单与 Has* 共用同一口径）</summary>
     Task<FlowFormReferenceInfo> GetReferencesAsync(long formId, CancellationToken ct = default);
 
     /// <summary>批量统计每个表单被多少个活定义引用（列表"引用数"列）</summary>
     Task<IReadOnlyDictionary<long, int>> CountReferencesAsync(IReadOnlyCollection<long> formIds,
         CancellationToken ct = default);
+}
+
+/// <summary>表单表头 + 版本行的读侧组合（Version 为空表示尚无版本，理论上仅历史脏数据）</summary>
+public sealed record FlowFormView(FlowForm Form, FlowFormVersionRecord? Version)
+{
+    /// <summary>表单结构（内置表单 rule JSON）</summary>
+    public string? FormContent => Version?.FormContent;
+
+    /// <summary>展示版本号（v1/v2/...）</summary>
+    public string? VersionText => Version is null ? null : FlowFormVersion.Format(Version.Version);
 }
 
 /// <summary>单个表单的引用明细</summary>

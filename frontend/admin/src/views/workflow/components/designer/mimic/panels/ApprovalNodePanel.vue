@@ -707,6 +707,7 @@ function collectPreceding(
                 { label: '或签', value: 'or' },
                 { label: '会签', value: 'countersign' },
                 { label: '票签', value: 'vote' },
+                { label: '顺签', value: 'sequence' },
               ]"
             />
           </div>

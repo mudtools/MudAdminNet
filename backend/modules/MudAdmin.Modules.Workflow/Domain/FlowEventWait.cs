@@ -73,6 +73,9 @@ public static class WorkflowEventTriggerType
 
     /// <summary>绝对时间点（yyyy-MM-dd HH:mm:ss）</summary>
     public const string PointInTime = "POINT_IN_TIME";
+
+    /// <summary>任务超时提前提醒（TIMER_TASK 专用：到点提醒办理人后消耗本行，不流转）</summary>
+    public const string Remind = "REMIND";
 }
 
 /// <summary>

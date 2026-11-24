@@ -156,6 +156,26 @@ export function backProcess(data: any) {
 }
 
 /**
+ * 认领候选池任务（节点无人可审、兜底为 candidate 时生成的无办理人待办）
+ * @param taskId 任务id
+ */
+export function claimTask(taskId: ID) {
+  return alovaInstance.postWithMsg<boolean>(
+    `/workflow/task/claimTask/${taskId}`,
+  );
+}
+
+/**
+ * 标记抄送已读（仅本人接收行生效，重复标记幂等）
+ * @param hisTaskId 抄送列表行 id（历史任务 id）
+ */
+export function markCcRead(hisTaskId: ID) {
+  return alovaInstance.postWithMsg<boolean>(
+    `/workflow/task/ccRead/${hisTaskId}`,
+  );
+}
+
+/**
  * 拿回（撤回自己刚办结的任务，流程回到该节点重新待办）
  * @param data hisTaskId 为「已办」列表行 id；后续节点已办理时后端拒绝
  */
@@ -181,6 +201,28 @@ export function getBackTaskNode(taskId: string, nodeCode: string) {
   return alovaInstance.get<{ nodeCode: string; nodeName: string }[]>(
     `/workflow/task/getBackTaskNode/${taskId}/${nodeCode}`,
   );
+}
+
+/**
+ * 获取强制跳转的目标节点（当前定义内除当前节点外的审批节点）
+ * @param taskId 任务ID
+ */
+export function getJumpTaskNode(taskId: ID) {
+  return alovaInstance.get<{ nodeCode: string; nodeName: string }[]>(
+    `/workflow/task/getJumpTaskNode/${taskId}`,
+  );
+}
+
+/**
+ * 强制跳转到指定审批节点（管理员干预：作废当前待办，目标节点重新生成待办）
+ * @param data taskId 当前待办；nodeCode 目标节点；message 跳转原因
+ */
+export function jumpTask(data: {
+  message?: string;
+  nodeCode: string;
+  taskId: ID;
+}) {
+  return alovaInstance.postWithMsg<boolean>('/workflow/task/jump', data);
 }
 
 /**

@@ -16,7 +16,7 @@ public class FlowDefinitionJsonTests
         var definition = new FlowDefinition
         {
             Id = 10, FlowCode = "demo", FlowName = "演示", Version = "2", IsPublish = 1,
-            ModelValue = "MIMIC", FormCustom = "N"
+            ModelValue = "MIMIC"
         };
         var nodes = new List<FlowNode>
         {

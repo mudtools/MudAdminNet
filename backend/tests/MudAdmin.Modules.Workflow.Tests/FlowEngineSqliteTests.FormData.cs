@@ -34,8 +34,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             Id = id,
             FormId = 1,
-            FormCode = "f_demo",
-            FormVersion = "1",
+            FormVersionId = 11,
             DefinitionId = 7,
             InstanceId = instanceId,
             BusinessId = businessId,
@@ -249,8 +248,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             Id = 9401,
             FormId = 1,
-            FormCode = "f_demo",
-            FormVersion = "1",
+            FormVersionId = 11,
             DefinitionId = 7,
             InstanceId = 8401,
             BusinessId = "f_demo-8401",

@@ -187,6 +187,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2130, "wf_task_status", "已减签", "reduction_signature", 11, "info"),
         new(2131, "wf_task_status", "已终止", "termination", 12, "danger"),
         new(2132, "wf_task_status", "审批中", "approval", 13, "primary"),
+        new(2133, "wf_task_status", "已跳转", "jump", 14, "info"),
         new(2140, "leave_type", "事假", "1", 1, "info", Default: true),
         new(2141, "leave_type", "病假", "2", 2, "info"),
         new(2142, "leave_type", "年假", "3", 3, "info"),
@@ -195,7 +196,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2145, "leave_type", "产假", "6", 6, "info"),
         new(2146, "leave_type", "丧假", "7", 7, "info"),
         new(2150, "wf_form_type", "内置表单", "0", 1, "primary", Default: true),
-        new(2151, "wf_form_type", "外挂表单", "1", 2, "info"),
+        new(2151, "wf_form_type", "业务表单", "1", 2, "info"),
         new(2152, "wf_form_publish_status", "未发布", "0", 1, "info", Default: true),
         new(2153, "wf_form_publish_status", "已发布", "1", 2, "success"),
         new(2154, "wf_form_publish_status", "已失效", "9", 3, "danger")
@@ -324,9 +325,6 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
                 Category = LeaveCategoryId,
                 Version = WorkflowConstants.InitialVersion,
                 IsPublish = WorkflowPublishStatus.Published,
-                FormCustom = "N",
-                // 业务页面真实路由（菜单 工作流/请假申请 拼出），前端 register.ts 的 flowComponentsMap 用同一字符串作 key
-                FormPath = "/workflow/leave",
                 ActivityStatus = WorkflowActivityStatus.Active,
                 DelFlag = "0",
                 CreateDept = createDept,
@@ -375,6 +373,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     [
         Node(900011L, WorkflowNodeType.Start, definitionId, "start", "开始", "150,200|150,200|0,0|0,0", "0", now, createBy, createDept,
             nodeRatio: "0"),
+        // 业务页面真实路由（菜单 工作流/请假申请 拼出），前端 register.ts 的 flowComponentsMap 用同一字符串作 key；
+        // 定义级默认绑定落在申请人节点（开始节点的 PASS 后继）
         Node(900012L, WorkflowNodeType.Between, definitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", "0", now, createBy, createDept,
             permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0", formPath: "/workflow/leave"),
         Node(900013L, WorkflowNodeType.Between, definitionId, "manager", "部门主管审批", "450,200|450,200|0,0|0,0", "0", now, createBy, createDept,
@@ -407,8 +407,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         PermissionFlag = permissionFlag,
         NodeRatio = nodeRatio,
         Coordinate = coordinate,
-        FormCustom = formPath is null ? null : "N",
-        FormPath = formPath,
+        FormBinding = formPath is null
+            ? null
+            : new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, formPath).ToStorageJson(),
         Ext = ext,
         DelFlag = delFlag,
         CreateDept = createDept,

@@ -284,12 +284,6 @@
     "FlowFormController.Startable": [
       "workflow:task:edit"
     ],
-    "FlowFormController.UpgradeApply": [
-      "workflow:form:publish"
-    ],
-    "FlowFormController.UpgradePreview": [
-      "workflow:form:publish"
-    ],
     "FlowFormController.Versions": [
       "workflow:form:query"
     ],
@@ -317,6 +311,9 @@
     "FlowInstanceController.GetInfo": [
       "workflow:instance:query"
     ],
+    "FlowInstanceController.GetReviveNode": [
+      "workflow:instance:list"
+    ],
     "FlowInstanceController.HisTaskList": [
       "workflow:instance:query"
     ],
@@ -337,6 +334,9 @@
     ],
     "FlowInstanceController.PageByRunning": [
       "workflow:instance:list"
+    ],
+    "FlowInstanceController.Revive": [
+      "workflow:instance:active"
     ],
     "FlowInstanceController.UpdateVariable": [
       "workflow:instance:variable"
@@ -359,6 +359,9 @@
     "FlowTaskController.BackProcess": [
       "workflow:task:edit"
     ],
+    "FlowTaskController.ClaimTask": [
+      "workflow:task:edit"
+    ],
     "FlowTaskController.CompleteTask": [
       "workflow:task:edit"
     ],
@@ -368,10 +371,19 @@
     "FlowTaskController.GetBackTaskNode": [
       "workflow:task:list"
     ],
+    "FlowTaskController.GetJumpTaskNode": [
+      "workflow:task:list"
+    ],
     "FlowTaskController.GetNextNodeList": [
       "workflow:task:list"
     ],
     "FlowTaskController.GetTask": [
+      "workflow:task:list"
+    ],
+    "FlowTaskController.Jump": [
+      "workflow:task:edit"
+    ],
+    "FlowTaskController.MarkCcRead": [
       "workflow:task:list"
     ],
     "FlowTaskController.PageByAllTaskFinish": [

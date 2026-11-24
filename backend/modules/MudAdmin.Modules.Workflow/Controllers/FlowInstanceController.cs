@@ -129,6 +129,24 @@ public sealed class FlowInstanceController(
     public async Task<R<bool>> Active(long instanceId, [FromQuery] bool active, CancellationToken ct)
         => R.Ok(await mediator.Send(new ActivateFlowCommand(instanceId, active), ct));
 
+    /// <summary>
+    /// 复活已结束流程（POST /workflow/instance/revive；本端新增）：
+    /// 已结束（完成/终止/作废）实例按指定节点或原节点重建待办，实例回到运行中。
+    /// </summary>
+    [HttpPost("revive")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:instance:active")]
+    [OperLog("流程实例", BusinessType.Update, Action = "复活流程实例", Target = "流程实例", TargetRouteKey = "instanceId")]
+    public async Task<R<bool>> Revive([FromBody] FlowReviveBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ReviveFlowInstanceCommand(body), ct));
+
+    /// <summary>复活候选节点（GET /workflow/instance/getReviveNode/{instanceId}；实例所在定义的中间节点）</summary>
+    [OperLog("流程实例", BusinessType.Other, Action = "查询复活节点", Target = "流程实例", TargetRouteKey = "instanceId")]
+    [HttpGet("getReviveNode/{instanceId:long}")]
+    [RequirePermission("workflow:instance:list")]
+    public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetReviveNode(long instanceId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetReviveTargetNodesQuery(instanceId), ct));
+
     /// <summary>更新流程变量（PUT /workflow/instance/updateVariable）</summary>
     [HttpPut("updateVariable")]
     [RepeatSubmit]

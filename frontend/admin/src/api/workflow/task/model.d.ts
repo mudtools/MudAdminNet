@@ -43,6 +43,14 @@ export interface TaskInfo {
    * 后端 FlowInstanceVo 的增量字段，催办按此投递站内信）。其余列表接口为 undefined。
    */
   currentTaskIds?: string[];
+  /**
+   * 是否可认领：节点兜底为候选池且当前无办理人（流程监控「全部待办」据此显示认领按钮）
+   */
+  claimable?: boolean;
+  /**
+   * 抄送是否未读（仅「我的抄送」列表返回；查看详情后由前端调用 ccRead 标记）
+   */
+  ccUnread?: boolean;
 }
 
 export interface CompleteTaskReqData {

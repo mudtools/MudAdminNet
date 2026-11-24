@@ -29,12 +29,6 @@ public class FlowDefinition : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否发布（0未发布 1已发布 9已失效）</summary>
     public int IsPublish { get; set; }
 
-    /// <summary>审批表单是否自定义（Y是 N否）</summary>
-    public string? FormCustom { get; set; }
-
-    /// <summary>审批表单路径</summary>
-    public string? FormPath { get; set; }
-
     /// <summary>流程激活状态（0挂起 1激活）</summary>
     public int ActivityStatus { get; set; } = WorkflowActivityStatus.Active;
 

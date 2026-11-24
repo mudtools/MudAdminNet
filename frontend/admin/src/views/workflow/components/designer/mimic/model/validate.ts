@@ -193,17 +193,9 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
     if (!step.id) {
       issues.push({ level: 'error', message: '分支节点编码不能为空' });
     }
-    if (step.gateway !== 'serial' && context.depth > 0) {
-      issues.push({
-        level: 'error',
-        message: `${step.gateway === 'parallel' ? '并行' : '包含'}分支不能嵌套在其它分支内，否则无法汇聚到结束节点`,
-        stepId: step.id,
-      });
-    }
     // 网关开始/结束本身也是节点，参与编码唯一性校验；
-    // 并行/包含分支以及汇聚到全局结束的串行分支不会生成结束网关。
-    const mergedToEnd =
-      step.gateway !== 'serial' || branchEndCode(step) === document.endCode;
+    // 直接汇聚到流程结束节点的分支块不会生成结束网关。
+    const mergedToEnd = branchEndCode(step) === (document.endCode || 'end');
     const gatewayCodes = [branchStartCode(step)];
     if (!mergedToEnd) gatewayCodes.push(branchEndCode(step));
     for (const code of gatewayCodes) {

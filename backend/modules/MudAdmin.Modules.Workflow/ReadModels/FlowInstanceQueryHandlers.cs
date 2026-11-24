@@ -75,26 +75,28 @@ internal static class FlowInstanceProjection
             var categoryIds = await FlowDefinitionProjection.ExpandCategoryIdsAsync(fsql, categoryId, ct);
             select = select.Where((fi, fd, biz) => fd.Category != null && categoryIds.Contains(fd.Category));
         }
-        // 在线表单筛选：仅定义级绑定（节点级表单无法经单列表达，与列表「表单」列同口径）
+        // 在线表单筛选：按实例默认绑定快照精确匹配（与列表「表单」列同口径）；
+        // 选项值只会是表单 id，业务表单路由不参与筛选（比较存储原文，必然不命中）
         if (!string.IsNullOrWhiteSpace(filter.FormPath))
         {
             var formPath = filter.FormPath.Trim();
-            select = select.Where((fi, fd, biz) =>
-                fd.FormCustom == WorkflowFormRules.FormCustomY && fd.FormPath == formPath);
+            var formBinding = long.TryParse(formPath, out var formId)
+                ? new WorkflowFormBinding(WorkflowFormBindingKind.Online, formId, null).ToStorageJson()
+                : formPath;
+            select = select.Where((fi, fd, biz) => fi.FormBinding == formBinding);
         }
 
         return select;
     }
 
     /// <summary>
-    /// 批量回填定义级在线表单名称：只解析 FormCustom=Y 且 FormPath 可转为 flow_form.id 的绑定，
-    /// 一次 IN 查询 flow_form，避免逐行 N+1。
+    /// 批量回填在线表单名称：解析绑定快照里的 flow_form.id，一次 IN 查询 flow_form，避免逐行 N+1。
     /// </summary>
     public static async Task<IReadOnlyDictionary<long, string>> LoadOnlineFormNameMapAsync(IFreeSql fsql,
-        IEnumerable<(string? FormCustom, string? FormPath)> bindings, CancellationToken ct)
+        IEnumerable<string?> bindings, CancellationToken ct)
     {
         var formIds = bindings
-            .Select(binding => WorkflowFormBinding.Resolve(null, null, null, null, binding.FormCustom, binding.FormPath))
+            .Select(WorkflowFormBinding.FromStorage)
             .Where(binding => binding.IsOnline)
             .Select(binding => binding.FormId!.Value)
             .Distinct()
@@ -149,8 +151,7 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
                 FlowName = fd.FlowName,
                 FlowCode = fd.FlowCode,
                 Version = fd.Version,
-                FormCustom = fd.FormCustom,
-                FormPath = fd.FormPath,
+                FormBindingSnapshot = fi.FormBinding,
                 Category = fd.Category,
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
@@ -159,10 +160,11 @@ public sealed class GetFlowInstancePageQueryHandler(IFreeSql fsql, ICurrentUser 
         await FillCurrentTaskIdsAsync(fsql, rows, cancellationToken);
 
         var formNames = await FlowInstanceProjection.LoadOnlineFormNameMapAsync(fsql,
-            rows.Select(row => (row.FormCustom, row.FormPath)), cancellationToken);
+            rows.Select(row => row.FormBindingSnapshot), cancellationToken);
         foreach (var row in rows)
         {
-            var binding = WorkflowFormBinding.Resolve(null, null, null, null, row.FormCustom, row.FormPath);
+            (row.FormCustom, row.FormPath) = FormBindingView.Of(row.FormBindingSnapshot);
+            var binding = WorkflowFormBinding.FromStorage(row.FormBindingSnapshot);
             if (binding.IsOnline)
             {
                 row.FormName = formNames.GetValueOrDefault(binding.FormId!.Value);
@@ -235,8 +237,7 @@ public sealed class GetFlowInstanceExportQueryHandler(
                 fd.FlowName,
                 fd.FlowCode,
                 fd.Version,
-                fd.FormCustom,
-                fd.FormPath,
+                fi.FormBinding,
                 biz.BusinessTitle
             }, cancellationToken);
         if (rows.Count == 0)
@@ -245,7 +246,7 @@ public sealed class GetFlowInstanceExportQueryHandler(
         }
 
         var formNames = await FlowInstanceProjection.LoadOnlineFormNameMapAsync(fsql,
-            rows.Select(row => (row.FormCustom, row.FormPath)), cancellationToken);
+            rows.Select(row => row.FormBinding), cancellationToken);
         var userIds = rows
             .Where(row => row.CreateBy.HasValue)
             .Select(row => row.CreateBy!.Value)
@@ -257,7 +258,7 @@ public sealed class GetFlowInstanceExportQueryHandler(
 
         return rows.Select(row =>
         {
-            var binding = WorkflowFormBinding.Resolve(null, null, null, null, row.FormCustom, row.FormPath);
+            var binding = WorkflowFormBinding.FromStorage(row.FormBinding);
             return new FlowInstanceExportVo
             {
                 FlowName = row.FlowName,
@@ -275,7 +276,7 @@ public sealed class GetFlowInstanceExportQueryHandler(
 }
 
 /// <summary>
-/// 实例列表「表单」筛选选项 Handler：扫描定义级在线表单绑定（FormCustom=Y 且 FormPath 可解析为 flow_form.id），
+/// 实例列表「表单」筛选选项 Handler：扫描实例默认绑定快照中的在线表单，
 /// 去重后按表单名称排序；选项值与分页 FormPath 筛选同口径。
 /// </summary>
 public sealed class GetFlowInstanceFormOptionsQueryHandler(IFreeSql fsql)
@@ -284,11 +285,13 @@ public sealed class GetFlowInstanceFormOptionsQueryHandler(IFreeSql fsql)
     public async ValueTask<IReadOnlyList<FlowFormOptionVo>> Handle(GetFlowInstanceFormOptionsQuery query,
         CancellationToken cancellationToken)
     {
-        var formIds = (await fsql.Select<FlowDefinition>()
-                .Where(fd => fd.FormCustom == WorkflowFormRules.FormCustomY && fd.FormPath != null)
-                .ToListAsync(fd => new { fd.FormPath }, cancellationToken))
-            .Select(binding => long.TryParse(binding.FormPath, out var id) ? id : 0)
-            .Where(id => id > 0)
+        var formIds = (await fsql.Select<FlowInstance>()
+                .Where(fi => fi.FormBinding != null && (fi.DelFlag == null || fi.DelFlag != "1"))
+                .Distinct()
+                .ToListAsync(fi => fi.FormBinding, cancellationToken))
+            .Select(WorkflowFormBinding.FromStorage)
+            .Where(binding => binding.IsOnline)
+            .Select(binding => binding.FormId!.Value)
             .Distinct()
             .ToArray();
         if (formIds.Length == 0)
@@ -339,12 +342,19 @@ public sealed class GetFlowInstanceByBusinessIdQueryHandler(IFreeSql fsql)
                           FlowName = fd.FlowName,
                           FlowCode = fd.FlowCode,
                           Version = fd.Version,
-                          FormCustom = fd.FormCustom,
-                          FormPath = fd.FormPath,
+                          FormBindingSnapshot = fi.FormBinding,
                           Category = fd.Category,
                           BusinessCode = biz.BusinessCode,
                           BusinessTitle = biz.BusinessTitle
-                      }, cancellationToken);
+                      }, cancellationToken) is { } vo
+            ? WithBinding(vo)
+            : null;
+
+        static FlowInstanceVo WithBinding(FlowInstanceVo value)
+        {
+            (value.FormCustom, value.FormPath) = FormBindingView.Of(value.FormBindingSnapshot);
+            return value;
+        }
     }
 }
 
@@ -386,16 +396,17 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
         if (runningTasks.Count > 0)
         {
             var taskIds = runningTasks.Select(a => a.Id).ToArray();
-            var users = await fsql.Select<FlowUser>()
-                .Where(a => taskIds.Contains(a.Associated) && (a.DelFlag == null || a.DelFlag != "1"))
+            var users = await fsql.Select<FlowTaskUser>()
+                .Where(a => taskIds.Contains(a.TaskId) && (a.DelFlag == null || a.DelFlag != "1"))
                 .ToListAsync(cancellationToken);
-            var usersByTask = users.Where(a => a.Associated > 0)
-                .GroupBy(a => a.Associated)
+            var usersByTask = users.Where(a => a.TaskId > 0)
+                .GroupBy(a => a.TaskId)
                 .ToDictionary(group => group.Key, group => string.Join(",",
-                    group.Select(user => user.ProcessedBy).Where(id => !string.IsNullOrWhiteSpace(id))));
+                    group.Select(user => user.UserId.ToString(CultureInfo.InvariantCulture))));
 
             foreach (var task in runningTasks)
             {
+                var (formCustom, formPath) = FormBindingView.Of(task.FormBinding);
                 timeline.Add(new FlowHisTaskVo
                 {
                     Id = task.Id,
@@ -406,8 +417,8 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
                     NodeName = task.NodeName,
                     NodeType = task.NodeType,
                     FlowTaskStatus = task.FlowStatus,
-                    FormCustom = task.FormCustom,
-                    FormPath = task.FormPath,
+                    FormCustom = formCustom,
+                    FormPath = formPath,
                     Approver = usersByTask.GetValueOrDefault(task.Id)
                 });
             }
@@ -423,6 +434,7 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
         var fieldChanges = await BuildFieldChangesAsync(instance.Id, hisTasks, cancellationToken);
         foreach (var his in hisTasks)
         {
+            var (formCustom, formPath) = FormBindingView.Of(his.FormBinding);
             timeline.Add(new FlowHisTaskVo
             {
                 Id = his.Id,
@@ -443,8 +455,8 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
                 FlowTaskStatus = his.FlowStatus,
                 Message = his.Message,
                 Ext = his.Ext,
-                FormCustom = his.FormCustom,
-                FormPath = his.FormPath,
+                FormCustom = formCustom,
+                FormPath = formPath,
                 RunDuration = WorkflowDuration.Format(his.CreateTime, his.UpdateTime),
                 FieldChanges = fieldChanges.GetValueOrDefault(his.Id) ?? []
             });
@@ -493,10 +505,23 @@ public sealed class GetFlowHisTaskTimelineQueryHandler(IFreeSql fsql)
             return [];
         }
 
-        var form = await fsql.Select<FlowForm>()
-            .Where(a => a.Id == formData.FormId && (a.DelFlag == null || a.DelFlag != "1"))
+        // 字段元数据取单据固化的版本行；固化行缺失（异常数据）才回退表头当前版本
+        var version = await fsql.Select<FlowFormVersionRecord>()
+            .Where(a => a.Id == formData.FormVersionId)
             .FirstAsync(ct);
-        return form is null ? [] : WorkflowFormRuleValidator.ExtractFields(form.FormContent);
+        if (version is null)
+        {
+            var form = await fsql.Select<FlowForm>()
+                .Where(a => a.Id == formData.FormId && (a.DelFlag == null || a.DelFlag != "1"))
+                .FirstAsync(ct);
+            if (form?.CurrentVersionId is { } currentVersionId)
+            {
+                version = await fsql.Select<FlowFormVersionRecord>()
+                    .Where(a => a.Id == currentVersionId)
+                    .FirstAsync(ct);
+            }
+        }
+        return WorkflowFormRuleValidator.ExtractFields(version?.FormContent);
     }
 
     /// <summary>取变量快照中的 formData 并拍平为路径 → 值（子表单用 parent.child）；无快照或无非对象 formData 返回 null</summary>
@@ -622,5 +647,29 @@ public sealed class GetInstanceVariableQueryHandler(IFreeSql fsql)
         }
 
         return new InstanceVariableVo { VariableList = items, Variable = instance.Variable };
+    }
+}
+
+/// <summary>复活候选节点 Handler：已结束实例所在定义的中间节点，供复活弹窗选择落点</summary>
+public sealed class GetReviveTargetNodesQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetReviveTargetNodesQuery, IReadOnlyList<WorkflowNodeVo>>
+{
+    public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetReviveTargetNodesQuery query,
+        CancellationToken cancellationToken)
+    {
+        var instance = await fsql.Select<FlowInstance>()
+                           .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+                           .FirstAsync(cancellationToken)
+                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
+
+        var nodes = await fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == instance.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(cancellationToken);
+
+        return nodes
+            .Where(node => node.NodeType == WorkflowNodeType.Between)
+            .Select(GetNextNodeListQueryHandler.MapNode)
+            .ToList();
     }
 }

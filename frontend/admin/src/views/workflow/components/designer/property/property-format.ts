@@ -88,8 +88,9 @@ export function buildNodeRatio(type?: string, value?: string): string {
   return v;
 }
 
-/** 由 nodeRatio 推断协作方式：1或签（0）/2票签（其他非空）/3会签（100） */
+/** 由 nodeRatio 推断协作方式：1或签（0）/2票签（其他非空）/3会签（100）/4顺签（@sequence 后缀） */
 export function collaborativeWayFromRatio(nodeRatio?: string): string {
+  if (nodeRatio?.trim().endsWith('@sequence')) return '4';
   const ratio = nodeRatio || '0';
   const num = Number.parseFloat(ratio);
   if (num === 0) return '1';

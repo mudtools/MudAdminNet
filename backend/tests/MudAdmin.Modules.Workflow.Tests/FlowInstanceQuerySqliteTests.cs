@@ -13,7 +13,7 @@ using MudAdmin.Modules.Workflow.ReadModels;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 流程实例读侧（Sqlite 临时库）：列表「表单」列按定义级在线表单回填、表单筛选精确命中，
+/// 流程实例读侧（Sqlite 临时库）：列表「表单」列按实例默认绑定快照回填、表单筛选精确命中，
 /// 导出复用同一筛选口径并回填申请人昵称（导出不经 JSON 翻译管线）。
 /// </summary>
 public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
@@ -87,6 +87,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             .Build();
         new WorkflowEntityMappings().Configure(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowForm>();
+        _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();
         _fsql.CodeFirst.SyncStructure<FlowInstance>();
         _fsql.CodeFirst.SyncStructure<FlowInstanceBizExt>();
@@ -111,14 +112,16 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
 
     private async Task SeedFormAsync(long id, string formCode, string formName)
     {
-        var form = FlowForm.Create(formCode, formName, FlowForm.TypeInternal, null, null, "1");
+        var form = FlowForm.Create(formCode, formName, FlowForm.TypeInternal, null, null);
         form.Id = id;
-        form.SaveContent("{\"schemaVersion\":1}");
-        form.Publish();
-        await _forms.AddAsync(form);
+        var version = FlowFormVersionRecord.CreateDraft(id, 1, "{\"schemaVersion\":1}");
+        version.Id = 9_000_000 + id;
+        version.Publish(DateTime.UtcNow);
+        form.MarkPublished(version.Id);
+        await _forms.AddAsync(form, version);
     }
 
-    private void SeedDefinition(long id, string flowCode, string? formCustom, string? formPath)
+    private void SeedDefinition(long id, string flowCode)
     {
         _fsql.Insert(new FlowDefinition
         {
@@ -126,13 +129,12 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             FlowCode = flowCode,
             FlowName = $"{flowCode}流程",
             Version = "1",
-            IsPublish = WorkflowPublishStatus.Published,
-            FormCustom = formCustom,
-            FormPath = formPath
+            IsPublish = WorkflowPublishStatus.Published
         }).ExecuteAffrows();
     }
 
-    private void SeedInstance(long id, long definitionId, long? createBy, string flowStatus, DateTime createTime)
+    private void SeedInstance(long id, long definitionId, long? createBy, string flowStatus, DateTime createTime,
+        WorkflowFormBinding? binding = null)
     {
         _fsql.Insert(new FlowInstance
         {
@@ -144,24 +146,29 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             NodeType = WorkflowNodeType.Between,
             FlowStatus = flowStatus,
             ActivityStatus = 1,
+            FormBinding = binding?.ToStorageJson(),
             CreateBy = createBy,
             CreateTime = createTime
         }).ExecuteAffrows();
     }
 
+    private static WorkflowFormBinding Online(long formId)
+        => new(WorkflowFormBindingKind.Online, formId, null);
+
     /// <summary>定义 A（在线表单 9001）、定义 B（业务表单）、定义 C（未绑定）；A 另有 1 条已结束实例</summary>
     private async Task SeedScenarioAsync()
     {
         await SeedFormAsync(9001, "leave", "请假申请单");
-        SeedDefinition(100, "leave_def", WorkflowFormRules.FormCustomY, "9001");
-        SeedDefinition(101, "leave_biz", WorkflowFormRules.FormCustomN, "biz/leave-edit");
-        SeedDefinition(102, "leave_none", null, null);
+        SeedDefinition(100, "leave_def");
+        SeedDefinition(101, "leave_biz");
+        SeedDefinition(102, "leave_none");
 
+        var business = new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, "biz/leave-edit");
         var baseTime = new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc);
-        SeedInstance(500, 100, 7, WorkflowStatus.Waiting, baseTime);
-        SeedInstance(501, 101, 8, WorkflowStatus.Waiting, baseTime.AddMinutes(1));
+        SeedInstance(500, 100, 7, WorkflowStatus.Waiting, baseTime, Online(9001));
+        SeedInstance(501, 101, 8, WorkflowStatus.Waiting, baseTime.AddMinutes(1), business);
         SeedInstance(502, 102, 7, WorkflowStatus.Waiting, baseTime.AddMinutes(2));
-        SeedInstance(503, 100, 7, WorkflowStatus.Finish, baseTime.AddMinutes(3));
+        SeedInstance(503, 100, 7, WorkflowStatus.Finish, baseTime.AddMinutes(3), Online(9001));
         _fsql.Insert(new FlowInstanceBizExt
         {
             Id = 700,
@@ -175,7 +182,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
     private static PageQuery FirstPage() => new() { PageNum = 1, PageSize = 10 };
 
     [Fact]
-    public async Task 分页_只对定义级在线表单回填表单名称()
+    public async Task 分页_只对实例在线表单绑定回填表单名称()
     {
         await SeedScenarioAsync();
 
@@ -190,7 +197,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 分页_按表单筛选只命中定义级精确绑定()
+    public async Task 分页_按表单筛选只命中实例绑定精确匹配()
     {
         await SeedScenarioAsync();
 
@@ -205,13 +212,14 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 表单筛选选项_只列定义级在线表单且按名称排序()
+    public async Task 表单筛选选项_只列实例在线表单且按名称排序()
     {
         await SeedScenarioAsync();
         await SeedFormAsync(9002, "overtime", "加班申请单");
-        SeedDefinition(103, "overtime_def", WorkflowFormRules.FormCustomY, "9002");
-        // 同表单多定义只出现一次
-        SeedDefinition(104, "leave_def_v2", WorkflowFormRules.FormCustomY, "9001");
+        var later = new DateTime(2026, 11, 20, 10, 0, 0, DateTimeKind.Utc);
+        SeedInstance(504, 100, 7, WorkflowStatus.Waiting, later, Online(9002));
+        // 同表单多实例只出现一次
+        SeedInstance(505, 100, 7, WorkflowStatus.Waiting, later.AddMinutes(1), Online(9001));
 
         var handler = new GetFlowInstanceFormOptionsQueryHandler(_fsql);
         var options = await handler.Handle(new GetFlowInstanceFormOptionsQuery(), CancellationToken.None);

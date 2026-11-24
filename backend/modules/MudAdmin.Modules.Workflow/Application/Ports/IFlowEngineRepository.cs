@@ -37,6 +37,49 @@ public interface IFlowEngineRepository
     /// <summary>新增待办任务</summary>
     Task AddTasksAsync(IReadOnlyList<FlowTask> tasks, CancellationToken ct = default);
 
+    /// <summary>按主键加载令牌</summary>
+    Task<FlowToken?> GetTokenAsync(long tokenId, CancellationToken ct = default);
+
+    /// <summary>实例下的全部令牌（未删除，按生成顺序升序）</summary>
+    Task<IReadOnlyList<FlowToken>> GetTokensAsync(long instanceId, CancellationToken ct = default);
+
+    /// <summary>
+    /// 实例下指定汇聚组的活跃作用域令牌（status=ACTIVE 且 join_group 匹配，取最新一条）：
+    /// 到达汇聚时读取期望到达数与原子累计计数。
+    /// </summary>
+    Task<FlowToken?> GetJoinScopeTokenAsync(long instanceId, string joinGroup, CancellationToken ct = default);
+
+    /// <summary>实例下指定汇聚组的等待令牌（status=WAITING_JOIN，按到达顺序升序）</summary>
+    Task<IReadOnlyList<FlowToken>> GetJoinWaitTokensAsync(long instanceId, string joinGroup,
+        CancellationToken ct = default);
+
+    /// <summary>新增令牌（主键由雪花算法回填）</summary>
+    Task AddTokensAsync(IReadOnlyList<FlowToken> tokens, CancellationToken ct = default);
+
+    /// <summary>按版本号 CAS 更新令牌的状态/汇聚归组/期望计数；成功时版本号自增</summary>
+    Task<bool> UpdateTokenAsync(FlowToken token, CancellationToken ct = default);
+
+    /// <summary>
+    /// 到达汇聚（原子）：已到达数 +1；达到期望值时作用域令牌置 COMPLETED、join_group 置 NULL 并返回 true，
+    /// 并发到达时只有唯一获胜方拿到 true 继续放行下游，其余分支保持等待。
+    /// </summary>
+    Task<bool> ArriveJoinTokenAsync(long scopeTokenId, CancellationToken ct = default);
+
+    /// <summary>取消实例下全部未完成令牌（退回重走、撤销、终止、结束清理）</summary>
+    Task<int> CancelInstanceTokensAsync(long instanceId, CancellationToken ct = default);
+
+    /// <summary>取消实例下指定汇聚组的作用域与等待令牌（重新分裂时清旧组，避免期望值叠加）</summary>
+    Task<int> CancelJoinTokensAsync(long instanceId, string joinGroup, CancellationToken ct = default);
+
+    /// <summary>更新待办任务的顺签队列（pending_handlers）</summary>
+    Task<bool> UpdateTaskAsync(FlowTask task, CancellationToken ct = default);
+
+    /// <summary>
+    /// 候选任务认领（原子）：仅当 claimed_by 为空且任务未删除时写入认领人，影响 1 行才算成功；
+    /// 并发认领时只有一方拿到 true，另一方按「已被他人认领」处理。
+    /// </summary>
+    Task<bool> TryClaimTaskAsync(long taskId, long userId, CancellationToken ct = default);
+
     /// <summary>逻辑删除待办任务</summary>
     Task<int> DeleteTasksAsync(IReadOnlyCollection<long> taskIds, CancellationToken ct = default);
 
@@ -46,14 +89,20 @@ public interface IFlowEngineRepository
     /// </summary>
     Task<bool> CloseTaskAsync(long taskId, CancellationToken ct = default);
 
-    /// <summary>按关联 id（任务/历史任务）加载办理人</summary>
-    Task<IReadOnlyList<FlowUser>> GetUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default);
+    /// <summary>按任务行 id（待办/历史任务）加载办理人</summary>
+    Task<IReadOnlyList<FlowTaskUser>> GetTaskUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default);
 
     /// <summary>新增办理人</summary>
-    Task AddUsersAsync(IReadOnlyList<FlowUser> users, CancellationToken ct = default);
+    Task AddTaskUsersAsync(IReadOnlyList<FlowTaskUser> users, CancellationToken ct = default);
 
-    /// <summary>按关联 id 逻辑删除办理人</summary>
-    Task<int> DeleteUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default);
+    /// <summary>按任务行 id 逻辑删除办理人</summary>
+    Task<int> DeleteTaskUsersAsync(IReadOnlyCollection<long> associatedIds, CancellationToken ct = default);
+
+    /// <summary>新增抄送接收人（flow_cc）</summary>
+    Task AddCcsAsync(IReadOnlyList<FlowCc> ccs, CancellationToken ct = default);
+
+    /// <summary>标记抄送已读（仅本人的未读行，影响 1 行返回 true；重复标记幂等返回 false）</summary>
+    Task<bool> MarkCcReadAsync(long hisTaskId, long userId, CancellationToken ct = default);
 
     /// <summary>新增历史任务（办理留痕）</summary>
     Task AddHisTasksAsync(IReadOnlyList<FlowHisTask> hisTasks, CancellationToken ct = default);
@@ -83,7 +132,7 @@ public interface IFlowEngineRepository
         CancellationToken ct = default);
 
     /// <summary>移除指定办理人的待办权限（会签未达阈值时只记录当前人）</summary>
-    Task<int> DeleteUserAsync(long associated, string processedBy, CancellationToken ct = default);
+    Task<int> DeleteTaskUserAsync(long taskId, long userId, CancellationToken ct = default);
 
     /// <summary>新增业务扩展（业务编码/标题）</summary>
     Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default);
@@ -131,4 +180,5 @@ public interface IFlowEngineRepository
 
     /// <summary>实例下指定节点的待办任务（事件唤醒时定位）</summary>
     Task<FlowTask?> GetTaskByNodeAsync(long instanceId, string nodeCode, CancellationToken ct = default);
+
 }

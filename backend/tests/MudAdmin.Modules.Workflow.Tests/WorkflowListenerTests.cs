@@ -69,7 +69,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();
         raw.CodeFirst.SyncStructure<FlowTask>();
-        raw.CodeFirst.SyncStructure<FlowUser>();
+        raw.CodeFirst.SyncStructure<FlowTaskUser>();
         raw.CodeFirst.SyncStructure<FlowHisTask>();
         raw.CodeFirst.SyncStructure<FlowEventWait>();
 
@@ -283,10 +283,10 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         }, default);
 
         var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal(["777"], users.Select(user => user.ProcessedBy));
+        Assert.Equal([777], users.Select(user => user.UserId));
 
         // 通过场景的指定人变量只消费一次，不落到实例变量里
         var instance = await InstanceAsync(fsql, instanceId);
@@ -323,10 +323,10 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         }, default);
 
         var backTask = await SingleTaskAsync(fsql, instanceId, "apply");
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == backTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == backTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal(["888"], users.Select(user => user.ProcessedBy));
+        Assert.Equal([888], users.Select(user => user.UserId));
 
         // 驳回变量保留（源端语义：可重复驳回）
         var instance = await InstanceAsync(fsql, instanceId);

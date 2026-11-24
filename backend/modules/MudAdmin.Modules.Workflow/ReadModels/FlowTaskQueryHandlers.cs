@@ -11,8 +11,8 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
 /// 待办任务分页 Handler（对应源 FlwTaskMapper.getListRunTask）：
-/// 任务 + 定义 + 实例 + 业务扩展 四表左连（不 join flow_user，避免一人多角色导致的重复行）；
-/// "我的待办"先按 flow_user(1/2/3) 解析任务 id 集合；实例处于运行态（含退回 back）才出待办。
+/// 任务 + 定义 + 实例 + 业务扩展 四表左连（不 join flow_task_user，避免一人多角色导致的重复行）；
+/// "我的待办"先按 flow_task_user(1/2/3) 解析任务 id 集合；实例处于运行态（含退回 back）才出待办。
 /// </summary>
 public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetFlowTaskWaitPageQuery, PageResult<FlowTaskVo>>
@@ -29,8 +29,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
 
         if (!query.All)
         {
-            var userId = currentUser.UserId?.ToString(CultureInfo.CurrentCulture);
-            var taskIds = await LoadMyTaskIdsAsync(fsql, userId, cancellationToken);
+            var taskIds = await LoadMyTaskIdsAsync(fsql, currentUser.UserId, cancellationToken);
             select = select.Where((t, d, i, biz) => taskIds.Contains(t.Id));
         }
 
@@ -60,12 +59,7 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 NodeCode = t.NodeCode,
                 NodeName = t.NodeName,
                 NodeType = t.NodeType,
-                // 与 FormPath 同口径回退：引擎按 ResolveFormId(node.FormCustom, node.FormPath,
-                // definition.FormCustom, definition.FormPath) 分流，读模型若只回退 FormPath 会让
-                // 「定义级 formCustom=Y、节点未单独设置」的流程返回 FormCustom=null + 数字表单 id，前端无法分流。
-                FormCustom = string.IsNullOrEmpty(t.FormCustom) ? d.FormCustom : t.FormCustom,
-                // 任务节点表单优先，缺省/空串回退流程定义表单（两字段判空口径保持一致）
-                FormPath = string.IsNullOrEmpty(t.FormPath) ? d.FormPath : t.FormPath,
+                FormBindingSnapshot = t.FormBinding,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 FlowStatus = i.FlowStatus,
@@ -74,6 +68,11 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
             }, cancellationToken);
+
+        foreach (var row in rows)
+        {
+            (row.FormCustom, row.FormPath) = FormBindingView.Of(row.FormBindingSnapshot);
+        }
 
         await FillAssigneeAsync(fsql, rows, cancellationToken);
         return PageResult.Build(rows, total);
@@ -118,26 +117,26 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
     }
 
     /// <summary>
-    /// 我的待办任务 id（flow_user.type ∈ 1审批人/2转办人/3委托人）。
-    /// 已删行由 del_flag 全局过滤器排除（FlowUser 继承 LogicalDeleteEntity），此处不再重复拼条件。
+    /// 我的待办任务 id（flow_task_user.type ∈ APPROVER/TRANSFER/DELEGATE）。
+    /// 已删行由 del_flag 全局过滤器排除（FlowTaskUser 继承 LogicalDeleteEntity），此处不再重复拼条件。
     /// </summary>
-    internal static async Task<long[]> LoadMyTaskIdsAsync(IFreeSql fsql, string? userId, CancellationToken ct)
+    internal static async Task<long[]> LoadMyTaskIdsAsync(IFreeSql fsql, long? userId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(userId))
+        if (userId is null)
         {
             return [];
         }
 
-        var rows = await fsql.Select<FlowUser>()
-            .Where(a => a.ProcessedBy == userId
+        var rows = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.UserId == userId.Value
                         && (a.Type == WorkflowUserType.Approver
                             || a.Type == WorkflowUserType.Transfer
-                            || a.Type == WorkflowUserType.Depute))
-            .ToListAsync(a => a.Associated, ct);
+                            || a.Type == WorkflowUserType.Delegate))
+            .ToListAsync(a => a.TaskId, ct);
         return rows.Distinct().ToArray();
     }
 
-    /// <summary>批量回填办理人 id 串（源 wrapAssigneeInfo）</summary>
+    /// <summary>批量回填办理人 id 串（源 wrapAssigneeInfo）与候选池认领标记</summary>
     internal static async Task FillAssigneeAsync(IFreeSql fsql, List<FlowTaskVo> rows, CancellationToken ct)
     {
         if (rows.Count == 0)
@@ -146,16 +145,29 @@ public sealed class GetFlowTaskWaitPageQueryHandler(IFreeSql fsql, ICurrentUser 
         }
 
         var taskIds = rows.Select(row => row.Id).ToArray();
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => taskIds.Contains(a.Associated) && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => taskIds.Contains(a.TaskId) && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync(ct);
-        var byTask = users.GroupBy(user => user.Associated)
+        var byTask = users.GroupBy(user => user.TaskId)
             .ToDictionary(group => group.Key, group => string.Join(",",
-                group.Select(user => user.ProcessedBy).Where(id => !string.IsNullOrWhiteSpace(id))));
+                group.Select(user => user.UserId.ToString(CultureInfo.InvariantCulture))));
+
+        // 候选池兜底节点：无办理人的待办允许用户认领，列表据此渲染「认领」按钮
+        var definitionIds = rows.Select(row => row.DefinitionId).Distinct().ToArray();
+        var nodeCodes = rows.Select(row => row.NodeCode).Where(code => !string.IsNullOrWhiteSpace(code))
+            .Distinct().ToArray();
+        var candidateNodes = (await fsql.Select<FlowNode>()
+                .Where(a => definitionIds.Contains(a.DefinitionId) && nodeCodes.Contains(a.NodeCode!))
+                .ToListAsync(ct))
+            .Where(node => WorkflowApproverFallback.Parse(node).Mode == WorkflowFallbackMode.Candidate)
+            .Select(node => (node.DefinitionId, node.NodeCode))
+            .ToHashSet();
 
         foreach (var row in rows)
         {
             row.AssigneeIds = byTask.GetValueOrDefault(row.Id);
+            row.Claimable = string.IsNullOrWhiteSpace(row.AssigneeIds)
+                            && candidateNodes.Contains((row.DefinitionId, row.NodeCode!));
         }
     }
 }
@@ -252,9 +264,7 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
                 Ext = a.Ext,
                 CreateBy = i.CreateBy,
                 Category = d.Category,
-                // 与待办/详情同口径：历史任务未落表单字段时回退流程定义，避免「已办」打开后业务表单不渲染
-                FormCustom = string.IsNullOrEmpty(a.FormCustom) ? d.FormCustom : a.FormCustom,
-                FormPath = string.IsNullOrEmpty(a.FormPath) ? d.FormPath : a.FormPath,
+                FormBindingSnapshot = a.FormBinding,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 BusinessCode = biz.BusinessCode,
@@ -265,6 +275,7 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
         {
             row.RunDuration = WorkflowDuration.Format(row.CreateTime, row.UpdateTime);
             row.CooperateTypeName = CooperateTypeName(row.CooperateType);
+            (row.FormCustom, row.FormPath) = FormBindingView.Of(row.FormBindingSnapshot);
         }
         return PageResult.Build(rows, total);
     }
@@ -283,7 +294,7 @@ public sealed class GetFlowTaskFinishPageQueryHandler(IFreeSql fsql, ICurrentUse
 
 /// <summary>
 /// 抄送任务分页 Handler（对应源 FlwTaskMapper.getTaskCopyByPage）：
-/// flow_user(type=4) 关联 flow_his_task，再带出实例/定义/业务扩展；按抄送时间倒序。
+/// flow_cc 接收行关联 flow_his_task，再带出实例/定义/业务扩展；按抄送时间倒序，回填已读状态。
 /// </summary>
 public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetFlowTaskCopyPageQuery, PageResult<FlowTaskVo>>
@@ -291,16 +302,18 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
     public async ValueTask<PageResult<FlowTaskVo>> Handle(GetFlowTaskCopyPageQuery query, CancellationToken cancellationToken)
     {
         var filter = query.Filter;
-        var userId = currentUser.UserId?.ToString(CultureInfo.CurrentCulture);
+        if (currentUser.UserId is not { } userId)
+        {
+            return PageResult.Build<FlowTaskVo>();
+        }
 
-        var select = fsql.Select<FlowUser, FlowHisTask, FlowInstance, FlowDefinition, FlowInstanceBizExt>()
-            .LeftJoin((a, b, c, d, biz) => b.Id == a.Associated)
+        var select = fsql.Select<FlowCc, FlowHisTask, FlowInstance, FlowDefinition, FlowInstanceBizExt>()
+            .LeftJoin((a, b, c, d, biz) => b.Id == a.HisTaskId)
             .LeftJoin((a, b, c, d, biz) => c.Id == b.InstanceId)
             .LeftJoin((a, b, c, d, biz) => d.Id == c.DefinitionId)
             .LeftJoin((a, b, c, d, biz) => biz.InstanceId == c.Id)
             .Where((a, b, c, d, biz) => (a.DelFlag == null || a.DelFlag != "1")
-                                       && a.Type == WorkflowUserType.Copy
-                                       && a.ProcessedBy == userId);
+                                       && a.UserId == userId);
 
         if (!string.IsNullOrWhiteSpace(filter.NodeName))
         {
@@ -342,11 +355,12 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
 
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
-        var rows = await select
+        // 接收人 id 是 long 列，FreeSql 不翻译 ToString；先按原生类型投影，再在内存里组装 VO
+        var items = await select
             .OrderByDescending((a, b, c, d, biz) => a.CreateTime)
             .OrderByDescending((a, b, c, d, biz) => b.UpdateTime)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
-            .ToListAsync((a, b, c, d, biz) => new FlowTaskVo
+            .ToListAsync((a, b, c, d, biz) => new CopyRow
             {
                 Id = b.Id,
                 CreateTime = a.CreateTime,
@@ -357,21 +371,75 @@ public sealed class GetFlowTaskCopyPageQueryHandler(IFreeSql fsql, ICurrentUser 
                 BusinessId = c.BusinessId,
                 NodeCode = b.NodeCode,
                 NodeName = b.NodeName,
-                NodeType = b.NodeType ?? 0,
-                // 抄送行同样回退定义级表单，保证「我的抄送」详情与待办/已办呈现一致
-                FormCustom = string.IsNullOrEmpty(b.FormCustom) ? d.FormCustom : b.FormCustom,
-                FormPath = string.IsNullOrEmpty(b.FormPath) ? d.FormPath : b.FormPath,
+                NodeType = b.NodeType,
+                // 历史任务行未落快照时退回实例默认绑定（抄送呈现与待办/已办一致）
+                FormBindingSnapshot = b.FormBinding ?? c.FormBinding,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 FlowStatus = c.FlowStatus,
                 Category = d.Category,
-                ProcessedBy = a.ProcessedBy,
+                CcUserId = a.UserId,
+                ReadStatus = a.ReadStatus,
                 CreateBy = c.CreateBy,
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
             }, cancellationToken);
 
+        var rows = items.Select(item =>
+        {
+            var (formCustom, formPath) = FormBindingView.Of(item.FormBindingSnapshot);
+            return new FlowTaskVo
+            {
+                Id = item.Id,
+            CreateTime = item.CreateTime,
+            UpdateTime = item.UpdateTime,
+            DefinitionId = item.DefinitionId,
+            InstanceId = item.InstanceId,
+            FlowName = item.FlowName,
+            BusinessId = item.BusinessId,
+            NodeCode = item.NodeCode,
+            NodeName = item.NodeName,
+            NodeType = item.NodeType ?? 0,
+            FormCustom = formCustom,
+            FormPath = formPath,
+            FlowCode = item.FlowCode,
+            Version = item.Version,
+            FlowStatus = item.FlowStatus,
+            Category = item.Category,
+            ProcessedBy = item.CcUserId.ToString(CultureInfo.InvariantCulture),
+            CreateBy = item.CreateBy,
+            BusinessCode = item.BusinessCode,
+            BusinessTitle = item.BusinessTitle,
+            CcUnread = item.ReadStatus != WorkflowCcReadStatus.Read
+            };
+        }).ToList();
+
         return PageResult.Build(rows, total);
+    }
+
+    /// <summary>抄送分页原生投影（避免在 SQL 里转换 long 接收人 id）</summary>
+    private sealed class CopyRow
+    {
+        public long Id { get; set; }
+        public DateTime? CreateTime { get; set; }
+        public DateTime? UpdateTime { get; set; }
+        public long DefinitionId { get; set; }
+        public long InstanceId { get; set; }
+        public string? FlowName { get; set; }
+        public string? BusinessId { get; set; }
+        public string? NodeCode { get; set; }
+        public string? NodeName { get; set; }
+        public int? NodeType { get; set; }
+        public string? FormBindingSnapshot { get; set; }
+        public string? FlowCode { get; set; }
+        public string? Version { get; set; }
+        public string? FlowStatus { get; set; }
+        public string? Category { get; set; }
+        public long CcUserId { get; set; }
+        public string? ReadStatus { get; set; }
+        public long? CreateBy { get; set; }
+        public string? BusinessCode { get; set; }
+        public string? BusinessTitle { get; set; }
     }
 }
 
@@ -420,7 +488,8 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
     }
 
     private async Task<FlowTaskVo?> LoadAsync(long taskId, CancellationToken ct)
-        => await fsql.Select<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt>()
+    {
+        var vo = await fsql.Select<FlowTask, FlowDefinition, FlowInstance, FlowInstanceBizExt>()
             .LeftJoin((t, d, i, biz) => d.Id == t.DefinitionId)
             .LeftJoin((t, d, i, biz) => i.Id == t.InstanceId)
             .LeftJoin((t, d, i, biz) => biz.InstanceId == i.Id)
@@ -437,8 +506,7 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
                 NodeCode = t.NodeCode,
                 NodeName = t.NodeName,
                 NodeType = t.NodeType,
-                FormCustom = string.IsNullOrEmpty(t.FormCustom) ? d.FormCustom : t.FormCustom,
-                FormPath = string.IsNullOrEmpty(t.FormPath) ? d.FormPath : t.FormPath,
+                FormBindingSnapshot = t.FormBinding,
                 FlowCode = d.FlowCode,
                 Version = d.Version,
                 FlowStatus = i.FlowStatus,
@@ -447,6 +515,12 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
                 BusinessCode = biz.BusinessCode,
                 BusinessTitle = biz.BusinessTitle
             }, ct);
+        if (vo is not null)
+        {
+            (vo.FormCustom, vo.FormPath) = FormBindingView.Of(vo.FormBindingSnapshot);
+        }
+        return vo;
+    }
 
     /// <summary>读权限（源 checkTaskReadAccess）：管理员 / 发起人 / 当前任务办理人可查看</summary>
     private async Task EnsureReadAccessAsync(FlowTaskVo vo, CancellationToken ct)
@@ -465,10 +539,10 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
             return;
         }
 
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == vo.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == vo.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync(ct);
-        if (users.Any(user => user.ProcessedBy == userId?.ToString(CultureInfo.CurrentCulture)))
+        if (userId is { } currentUserId && users.Any(user => user.UserId == currentUserId))
         {
             return;
         }
@@ -505,18 +579,18 @@ public sealed class GetFlowTaskQueryHandler(IFreeSql fsql, ICurrentUser currentU
     }
 }
 
-/// <summary>任务办理人 Handler（源 currentTaskAllUser：flow_user 关联 id → 用户昵称）</summary>
+/// <summary>任务办理人 Handler（源 currentTaskAllUser：flow_task_user 关联 id → 用户昵称）</summary>
 public sealed class GetCurrentTaskUsersQueryHandler(IFreeSql fsql, ISystemDirectory directory)
     : IQueryHandler<GetCurrentTaskUsersQuery, IReadOnlyList<WorkflowTaskUserVo>>
 {
     public async ValueTask<IReadOnlyList<WorkflowTaskUserVo>> Handle(GetCurrentTaskUsersQuery query,
         CancellationToken cancellationToken)
     {
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync(cancellationToken);
 
-        var ids = users.Select(user => long.TryParse(user.ProcessedBy, out var id) ? id : 0L)
+        var ids = users.Select(user => user.UserId)
             .Where(id => id > 0)
             .Distinct()
             .ToArray();
@@ -615,18 +689,22 @@ public sealed class GetNextNodeListQueryHandler(IFreeSql fsql)
         }
     }
 
-    internal static WorkflowNodeVo MapNode(FlowNode node) => new()
+    internal static WorkflowNodeVo MapNode(FlowNode node)
     {
-        NodeCode = node.NodeCode,
-        NodeName = node.NodeName,
-        NodeType = node.NodeType,
-        PermissionFlag = node.PermissionFlag,
-        NodeRatio = node.NodeRatio,
-        AnyNodeSkip = node.AnyNodeSkip,
-        FormCustom = node.FormCustom,
-        FormPath = node.FormPath,
-        Ext = node.Ext
-    };
+        var (formCustom, formPath) = FormBindingView.Of(node.FormBinding);
+        return new WorkflowNodeVo
+        {
+            NodeCode = node.NodeCode,
+            NodeName = node.NodeName,
+            NodeType = node.NodeType,
+            PermissionFlag = node.PermissionFlag,
+            NodeRatio = node.NodeRatio,
+            AnyNodeSkip = node.AnyNodeSkip,
+            FormCustom = formCustom,
+            FormPath = formPath,
+            Ext = node.Ext
+        };
+    }
 }
 
 /// <summary>
@@ -658,9 +736,9 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
                 .ToList();
         }
 
-        var hasDepute = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == task.Id
-                        && a.Type == WorkflowUserType.Depute
+        var hasDepute = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == task.Id
+                        && a.Type == WorkflowUserType.Delegate
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .AnyAsync(cancellationToken);
         if (hasDepute)
@@ -721,5 +799,30 @@ public sealed class GetBackTaskNodesQueryHandler(IFreeSql fsql)
         }
 
         return result;
+    }
+}
+
+/// <summary>强制跳转候选节点 Handler：当前定义的中间节点（排除待办所在节点），供干预弹窗选择落点</summary>
+public sealed class GetJumpTargetNodesQueryHandler(IFreeSql fsql)
+    : IQueryHandler<GetJumpTargetNodesQuery, IReadOnlyList<WorkflowNodeVo>>
+{
+    public async ValueTask<IReadOnlyList<WorkflowNodeVo>> Handle(GetJumpTargetNodesQuery query,
+        CancellationToken cancellationToken)
+    {
+        var task = await fsql.Select<FlowTask>()
+                       .Where(a => a.Id == query.TaskId && (a.DelFlag == null || a.DelFlag != "1"))
+                       .FirstAsync(cancellationToken)
+                   ?? throw new DomainException("任务不存在！");
+
+        var nodes = await fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == task.DefinitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(cancellationToken);
+
+        return nodes
+            .Where(node => node.NodeType == WorkflowNodeType.Between
+                           && !string.Equals(node.NodeCode, task.NodeCode, StringComparison.Ordinal))
+            .Select(GetNextNodeListQueryHandler.MapNode)
+            .ToList();
     }
 }

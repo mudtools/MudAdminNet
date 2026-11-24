@@ -13,6 +13,7 @@ import {
   deleteByInstanceIds,
 } from '@/api/workflow/instance';
 import {
+  claimTask,
   takeBack,
   taskOperation,
   terminationTask,
@@ -347,6 +348,22 @@ function handleUpdateAssignee(userList: User[]) {
 }
 
 /**
+ * 认领候选池任务：节点无人可审（兜底 candidate）生成的无办理人待办，
+ * 首位认领人成为办理人，之后按普通待办处理。
+ */
+function handleClaim() {
+  window.modal.confirm({
+    title: '认领任务',
+    content: '认领后该待办将由你办理，确定认领吗？',
+    centered: true,
+    onOk: async () => {
+      await claimTask(props.task!.id);
+      emit('reload');
+    },
+  });
+}
+
+/**
  * 是否显示 加签/减签操作
  * .NET 端任务 VO 不含 nodeRatio，改由节点按钮权限（addSign/subSign）判定
  */
@@ -523,6 +540,9 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         />
       </Space>
       <Space v-if="type === 'admin' && canEditTask">
+        <a-button v-if="task?.claimable" type="primary" @click="handleClaim">
+          认领任务
+        </a-button>
         <a-button @click="handleFlowInterfere"> 流程干预 </a-button>
         <a-button @click="() => updateAssigneeModalApi.open()">
           修改办理人

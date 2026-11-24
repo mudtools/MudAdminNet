@@ -20,11 +20,11 @@ public sealed class WorkflowUrgeService(IFlowEngineRepository repository, IMessa
             return 0;
         }
 
-        var users = await repository.GetUsersAsync(ids, ct);
+        var users = await repository.GetTaskUsersAsync(ids, ct);
         var userIds = users
             .Where(user => user.Type is WorkflowUserType.Approver or WorkflowUserType.Transfer
-                or WorkflowUserType.Depute)
-            .Select(user => long.TryParse(user.ProcessedBy, out var id) ? id : 0L)
+                or WorkflowUserType.Delegate)
+            .Select(user => user.UserId)
             .Where(id => id > 0)
             .Distinct()
             .ToArray();
