@@ -23,6 +23,7 @@ public class RepeatSubmitMiddlewareTests
         private readonly Dictionary<string, object?> _store = [];
 
         public bool SetIfNotExistsResult { get; set; } = true;
+        public string? LastKey { get; private set; }
 
         public Task<T?> GetAsync<T>(string key, CancellationToken ct = default)
             => Task.FromResult(_store.TryGetValue(key, out var value) ? (T?)value : default);
@@ -60,6 +61,7 @@ public class RepeatSubmitMiddlewareTests
         public Task<bool> SetIfNotExistsAsync<T>(string key, T value, TimeSpan? expiry = null,
             CancellationToken ct = default)
         {
+            LastKey = key;
             if (!SetIfNotExistsResult)
             {
                 return Task.FromResult(false);
@@ -106,6 +108,12 @@ public class RepeatSubmitMiddlewareTests
         public Task<IReadOnlyList<string>> SetMembersAsync(string key, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<string>>(
                 _store.TryGetValue(key, out var v) && v is HashSet<string> set ? set.ToList() : []);
+    }
+
+    private sealed class ChunkedReadStream(byte[] buffer, int maxChunk) : MemoryStream(buffer)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => base.ReadAsync(buffer[..Math.Min(buffer.Length, maxChunk)], cancellationToken);
     }
 
     private sealed class FakeCurrentUser(LoginUser? user) : ICurrentUser
@@ -165,6 +173,49 @@ public class RepeatSubmitMiddlewareTests
         await middleware.InvokeAsync(context, cache, new FakeCurrentUser(User()));
 
         Assert.Equal(200, context.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 分块短读请求应使用完整请求体计算幂等键(bool unknownLength)
+    {
+        const string body = "{\"userName\":\"alice\",\"remark\":\"complete-body\"}";
+        var chunkedContext = BuildContext(body, new RepeatSubmitAttribute(), loggedIn: true);
+        chunkedContext.Request.Body = new ChunkedReadStream(Encoding.UTF8.GetBytes(body), 3);
+        if (unknownLength)
+        {
+            chunkedContext.Request.ContentLength = null;
+        }
+        var normalContext = BuildContext(body, new RepeatSubmitAttribute(), loggedIn: true);
+        var (chunkedMiddleware, chunkedCache) = Build();
+        var (normalMiddleware, normalCache) = Build();
+        var user = new FakeCurrentUser(User());
+
+        await chunkedMiddleware.InvokeAsync(chunkedContext, chunkedCache, user);
+        await normalMiddleware.InvokeAsync(normalContext, normalCache, user);
+
+        Assert.NotNull(chunkedCache.LastKey);
+        Assert.Equal(normalCache.LastKey, chunkedCache.LastKey);
+    }
+
+    [Fact]
+    public async Task 首个分块之后的内容变化应改变幂等键()
+    {
+        var firstContext = BuildContext("{\"userName\":\"alice\",\"remark\":\"first\"}",
+            new RepeatSubmitAttribute(), loggedIn: true);
+        firstContext.Request.Body = new ChunkedReadStream(Encoding.UTF8.GetBytes("{\"userName\":\"alice\",\"remark\":\"first\"}"), 3);
+        var secondContext = BuildContext("{\"userName\":\"alice\",\"remark\":\"other\"}",
+            new RepeatSubmitAttribute(), loggedIn: true);
+        secondContext.Request.Body = new ChunkedReadStream(Encoding.UTF8.GetBytes("{\"userName\":\"alice\",\"remark\":\"other\"}"), 3);
+        var (firstMiddleware, firstCache) = Build();
+        var (secondMiddleware, secondCache) = Build();
+        var user = new FakeCurrentUser(User());
+
+        await firstMiddleware.InvokeAsync(firstContext, firstCache, user);
+        await secondMiddleware.InvokeAsync(secondContext, secondCache, user);
+
+        Assert.NotEqual(firstCache.LastKey, secondCache.LastKey);
     }
 
     [Fact]

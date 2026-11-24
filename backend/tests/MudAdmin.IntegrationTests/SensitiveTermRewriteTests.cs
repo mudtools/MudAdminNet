@@ -172,6 +172,34 @@ public class SensitiveTermRewriteTests
     }
 
     [Fact]
+    public void 输入还原应保留数字原文并支持注释和尾随逗号()
+    {
+        var matcher = TermAliasMatcher.Create([("#TXGC#", "通信工程")]);
+        var body = Encoding.UTF8.GetBytes("{\"name\":\"#TXGC#\",\"value\":1.2300e+02,/*备注*/\"tags\":[\"#TXGC#\",],}");
+
+        Assert.True(SensitiveTermJsonRewriter.TryRestoreJson(body, matcher, TermAliasMatcher.Empty,
+            out var output, out var guardHit));
+        Assert.False(guardHit);
+        using var document = JsonDocument.Parse(output);
+        Assert.Equal("通信工程", document.RootElement.GetProperty("name").GetString());
+        Assert.Equal("1.2300e+02", document.RootElement.GetProperty("value").GetRawText());
+        Assert.Equal("通信工程", document.RootElement.GetProperty("tags")[0].GetString());
+    }
+
+    [Fact]
+    public void 输入顶层字符串应还原()
+    {
+        var matcher = TermAliasMatcher.Create([("#TXGC#", "通信工程")]);
+        var body = Encoding.UTF8.GetBytes("\"#TXGC#\"");
+
+        Assert.True(SensitiveTermJsonRewriter.TryRestoreJson(body, matcher, TermAliasMatcher.Empty,
+            out var output, out var guardHit));
+        Assert.False(guardHit);
+        using var document = JsonDocument.Parse(output);
+        Assert.Equal("通信工程", document.RootElement.GetString());
+    }
+
+    [Fact]
     public void 非JSON内容不应改写()
     {
         var matcher = TermAliasMatcher.Create([("通信工程", "#TXGC#")]);

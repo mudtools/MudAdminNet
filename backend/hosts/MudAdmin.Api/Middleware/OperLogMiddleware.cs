@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
@@ -390,16 +391,45 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             }
 
             context.Request.EnableBuffering(MaxRequestBufferBytes);
-            var buffer = new byte[MaxRequestBufferBytes];
-            var total = 0;
-            int read;
-            while (total < buffer.Length
-                   && (read = await context.Request.Body.ReadAsync(buffer.AsMemory(total, buffer.Length - total))) > 0)
+            var capacity = context.Request.ContentLength is > 0
+                ? (int)Math.Min(context.Request.ContentLength.Value, MaxRequestBufferBytes)
+                : 4096;
+            var buffer = ArrayPool<byte>.Shared.Rent(capacity);
+            try
             {
-                total += read;
+                var total = 0;
+                while (total < MaxRequestBufferBytes)
+                {
+                    if (total == buffer.Length)
+                    {
+                        var grown = ArrayPool<byte>.Shared.Rent(Math.Min(MaxRequestBufferBytes, buffer.Length * 2));
+                        buffer.AsSpan(0, total).CopyTo(grown);
+                        ArrayPool<byte>.Shared.Return(buffer);
+                        buffer = grown;
+                    }
+
+                    var read = await context.Request.Body.ReadAsync(
+                        buffer.AsMemory(total, Math.Min(buffer.Length, MaxRequestBufferBytes) - total),
+                        context.RequestAborted);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    total += read;
+                }
+
+                return total == 0 ? null : Encoding.UTF8.GetString(buffer, 0, total);
             }
-            context.Request.Body.Position = 0;
-            return total == 0 ? null : Encoding.UTF8.GetString(buffer, 0, total);
+            finally
+            {
+                if (context.Request.Body.CanSeek)
+                {
+                    context.Request.Body.Position = 0;
+                }
+
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
         catch (Exception)
         {
@@ -456,14 +486,15 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
     /// </summary>
     private sealed class LimitCaptureStream(Stream inner, int limit) : Stream
     {
-        private readonly MemoryStream _capture = new();
+        private byte[]? _capture;
+        private int _length;
         private bool _overflow;
 
         public override bool CanRead => false;
         public override bool CanSeek => false;
         public override bool CanWrite => true;
-        public override long Length => _capture.Length;
-        public override long Position { get => _capture.Position; set => throw new NotSupportedException(); }
+        public override long Length => _length;
+        public override long Position { get => _length; set => throw new NotSupportedException(); }
 
         /// <summary>是否已超出采集缓冲上限（超出后正文不完整，不应落库）</summary>
         public bool Overflowed => _overflow;
@@ -490,7 +521,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public string? GetCapturedText()
-            => _capture.Length == 0 ? null : Encoding.UTF8.GetString(_capture.ToArray());
+            => _length == 0 ? null : Encoding.UTF8.GetString(_capture!, 0, _length);
 
         private void Capture(ReadOnlySpan<byte> span)
         {
@@ -498,19 +529,36 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             {
                 return;
             }
-            if (_capture.Length + span.Length > limit)
+
+            var required = _length + span.Length;
+            if (required > limit)
             {
                 _overflow = true;
                 return;
             }
-            _capture.Write(span);
+
+            if (_capture is null)
+            {
+                _capture = ArrayPool<byte>.Shared.Rent(Math.Max(256, required));
+            }
+            else if (required > _capture.Length)
+            {
+                var grown = ArrayPool<byte>.Shared.Rent(Math.Min(limit, Math.Max(required, _capture.Length * 2)));
+                _capture.AsSpan(0, _length).CopyTo(grown);
+                ArrayPool<byte>.Shared.Return(_capture);
+                _capture = grown;
+            }
+
+            span.CopyTo(_capture.AsSpan(_length));
+            _length = required;
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && _capture is not null)
             {
-                _capture.Dispose();
+                ArrayPool<byte>.Shared.Return(_capture);
+                _capture = null;
             }
             base.Dispose(disposing);
         }

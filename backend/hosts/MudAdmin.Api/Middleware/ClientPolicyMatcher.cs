@@ -18,7 +18,15 @@ public static class ClientPolicyMatcher
         }
 
         var value = path.HasValue ? path.Value! : "/";
-        return rules.Any(rule => MatchPath(rule, value));
+        foreach (var rule in rules)
+        {
+            if (MatchPath(rule, value))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static bool MatchPath(string rule, string path)
@@ -41,16 +49,14 @@ public static class ClientPolicyMatcher
         // `/**` 与 `/*` 按前缀匹配（源 normalizeAccessPath 把 `*` 归一为 `/**`）
         if (rule.EndsWith("/**", StringComparison.Ordinal))
         {
-            var prefix = rule[..^3];
-            return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                   && (path.Length == prefix.Length
-                       || path[prefix.Length] == '/');
+            var prefixLength = rule.Length - 3;
+            return path.AsSpan().StartsWith(rule.AsSpan(0, prefixLength), StringComparison.OrdinalIgnoreCase)
+                   && (path.Length == prefixLength || path[prefixLength] == '/');
         }
 
         if (rule.EndsWith('*'))
         {
-            var prefix = rule[..^1];
-            return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+            return path.StartsWith(rule.AsSpan(0, rule.Length - 1), StringComparison.OrdinalIgnoreCase);
         }
 
         return MatchWildcard(rule, path);
@@ -64,7 +70,47 @@ public static class ClientPolicyMatcher
             return true;
         }
 
-        return rules.Any(rule => MatchIp(rule, ip));
+        var addressBytes = IPAddress.TryParse(ip, out var address) ? address.GetAddressBytes() : null;
+        foreach (var rule in rules)
+        {
+            if (string.IsNullOrWhiteSpace(rule))
+            {
+                continue;
+            }
+
+            var normalized = rule.Trim();
+            if (normalized is "*" or "0.0.0.0/0")
+            {
+                return true;
+            }
+
+            var slash = normalized.IndexOf('/');
+            if (slash > 0 && addressBytes is not null
+                && IPAddress.TryParse(normalized.AsSpan(0, slash), out var network)
+                && int.TryParse(normalized.AsSpan(slash + 1), out var prefixLength))
+            {
+                if (InNetwork(network, prefixLength, addressBytes))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (normalized.EndsWith('*'))
+            {
+                if (ip.StartsWith(normalized.AsSpan(0, normalized.Length - 1), StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            else if (string.Equals(normalized, ip, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static bool MatchIp(string rule, string ip)
@@ -86,7 +132,7 @@ public static class ClientPolicyMatcher
                       && int.TryParse(rule[(slash + 1)..], out var prefixLength)
                       && IPAddress.TryParse(ip, out var address))
         {
-            return InNetwork(network, prefixLength, address);
+            return InNetwork(network, prefixLength, address.GetAddressBytes());
         }
 
         // 前缀通配：192.168.* / 10.0.0.*
@@ -98,10 +144,9 @@ public static class ClientPolicyMatcher
         return string.Equals(rule, ip, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool InNetwork(IPAddress network, int prefixLength, IPAddress address)
+    private static bool InNetwork(IPAddress network, int prefixLength, byte[] addressBytes)
     {
         var networkBytes = network.GetAddressBytes();
-        var addressBytes = address.GetAddressBytes();
         if (networkBytes.Length != addressBytes.Length)
         {
             return false;

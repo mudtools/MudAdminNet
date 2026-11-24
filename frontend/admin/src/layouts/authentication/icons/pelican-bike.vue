@@ -58,6 +58,7 @@ const props = withDefaults(defineProps<Props>(), {
           <line x1="70" x2="122" y1="136" y2="136" />
           <line x1="78" x2="114" y1="118" y2="154" />
           <line x1="114" x2="78" y1="118" y2="154" />
+          <circle class="pb-wheel__reflector" cx="96" cy="115" r="2.5" />
         </g>
       </g>
 
@@ -70,6 +71,7 @@ const props = withDefaults(defineProps<Props>(), {
           <line x1="206" x2="258" y1="136" y2="136" />
           <line x1="214" x2="250" y1="118" y2="154" />
           <line x1="250" x2="214" y1="118" y2="154" />
+          <circle class="pb-wheel__reflector" cx="232" cy="115" r="2.5" />
         </g>
       </g>
 
@@ -94,56 +96,66 @@ const props = withDefaults(defineProps<Props>(), {
       <!-- 曲柄与踏板 -->
       <g class="pb-crank">
         <line x1="164" x2="180" y1="136" y2="136" />
-        <rect class="pb-pedal" x="174" y="132" width="14" height="4" rx="2" />
+        <rect class="pb-pedal" x="173" y="134" width="14" height="4" rx="2" />
         <line x1="164" x2="148" y1="136" y2="136" />
-        <rect class="pb-pedal" x="140" y="132" width="14" height="4" rx="2" />
+        <rect class="pb-pedal" x="141" y="134" width="14" height="4" rx="2" />
       </g>
 
       <!-- 骑手 -->
       <g class="pb-rider">
         <g class="pb-leg pb-leg--b">
-          <path d="M136 86 L140 112 L148 136" />
+          <path
+            class="pb-leg__motion"
+            d="M136 86 L161.8 104.9 L148 136 l8 -1"
+          />
         </g>
         <g class="pb-leg pb-leg--a">
-          <path d="M152 88 L162 110 L178 130" />
+          <path class="pb-leg__motion" d="M150 88 L178.8 102 L180 136 l8 -1" />
         </g>
 
-        <!-- 尾羽 -->
-        <path class="pb-body" d="M132 84 L112 90 Q122 96 134 90 Z" />
+        <g class="pb-rider__body">
+          <!-- 尾羽 -->
+          <path class="pb-body" d="M132 84 L112 90 Q122 96 134 90 Z" />
 
-        <!-- 身体 -->
-        <ellipse
-          class="pb-body"
-          cx="150"
-          cy="70"
-          rx="25"
-          ry="24"
-          transform="rotate(-12 150 70)"
-        />
-
-        <!-- 翅膀 -->
-        <path
-          class="pb-body"
-          d="M138 60 Q156 54 168 64 Q174 76 160 82 Q142 84 134 72 Z"
-        />
-        <path class="pb-wing-lines" d="M142 68 Q152 66 160 70" />
-
-        <!-- 搭在车把上的翅膀 -->
-        <path class="pb-arm" d="M168 74 Q186 72 202 70" />
-
-        <!-- 脖子、头、喙 -->
-        <path class="pb-neck" d="M162 62 Q192 52 202 38" />
-        <g class="pb-head">
-          <path class="pb-crest" d="M206 29 Q199 22 192 24 Q199 28 201 32 Z" />
-          <circle class="pb-body" cx="212" cy="36" r="11" />
-          <path class="pb-beak" d="M220 31 L264 42 L261 47 L220 40 Z" />
-          <path class="pb-nostril" d="M229 35 Q234 36 238 38" />
-          <path
-            class="pb-pouch"
-            d="M220 40 L261 47 Q262 56 246 59 Q231 59 220 45 Z"
+          <!-- 身体 -->
+          <ellipse
+            class="pb-body"
+            cx="150"
+            cy="70"
+            rx="25"
+            ry="24"
+            transform="rotate(-12 150 70)"
           />
-          <circle class="pb-eye" cx="218" cy="32" r="2.2" />
-          <circle class="pb-glint" cx="219" cy="31" r="0.8" />
+
+          <!-- 翅膀 -->
+          <g class="pb-wing">
+            <path
+              class="pb-body"
+              d="M138 60 Q156 54 168 64 Q174 76 160 82 Q142 84 134 72 Z"
+            />
+            <path class="pb-wing-lines" d="M142 68 Q152 66 160 70" />
+          </g>
+
+          <!-- 搭在车把上的翅膀 -->
+          <path class="pb-arm" d="M168 74 Q186 72 202 70" />
+
+          <!-- 脖子、头、喙 -->
+          <path class="pb-neck" d="M162 62 Q192 52 202 38" />
+          <g class="pb-head">
+            <path
+              class="pb-crest"
+              d="M206 29 Q199 22 192 24 Q199 28 201 32 Z"
+            />
+            <circle class="pb-body" cx="212" cy="36" r="11" />
+            <path class="pb-beak" d="M220 31 L264 42 L261 47 L220 40 Z" />
+            <path class="pb-nostril" d="M229 35 Q234 36 238 38" />
+            <path
+              class="pb-pouch"
+              d="M220 40 L261 47 Q262 56 246 59 Q231 59 220 45 Z"
+            />
+            <circle class="pb-eye" cx="218" cy="32" r="2.2" />
+            <circle class="pb-glint" cx="219" cy="31" r="0.8" />
+          </g>
         </g>
       </g>
     </svg>
@@ -161,7 +173,11 @@ const props = withDefaults(defineProps<Props>(), {
   --pb-leg: #e79612;
   --pb-motion: #94a3b8;
   --pb-pouch: #fbc86b;
-  --pb-speed: 0.9s;
+  --pb-cycle: 1.1s;
+  --pb-chain-cycle: 0.275s;
+  --pb-road-cycle: 0.55s;
+  --pb-streak-cycle: 1.32s;
+  --pb-wheel-cycle: 0.73s;
   --pb-wheel: #46536b;
 
   display: flex;
@@ -214,7 +230,7 @@ const props = withDefaults(defineProps<Props>(), {
   fill: var(--pb-pouch);
   transform-origin: 244px 38px;
   transform-box: view-box;
-  animation: pb-pouch var(--pb-speed) ease-in-out infinite;
+  animation: pb-pouch var(--pb-cycle) ease-in-out infinite;
 }
 
 .pb-neck {
@@ -234,7 +250,13 @@ const props = withDefaults(defineProps<Props>(), {
 .pb-head {
   transform-origin: 194px 44px;
   transform-box: view-box;
-  animation: pb-nod var(--pb-speed) ease-in-out infinite;
+  animation: pb-nod var(--pb-cycle) ease-in-out infinite;
+}
+
+.pb-wing {
+  transform-origin: 144px 68px;
+  transform-box: view-box;
+  animation: pb-wing calc(var(--pb-cycle) / 2) ease-in-out infinite;
 }
 
 .pb-wing-lines {
@@ -244,9 +266,11 @@ const props = withDefaults(defineProps<Props>(), {
   stroke-linecap: round;
 }
 
-.pb-rider {
+.pb-rider__body {
   filter: drop-shadow(0 1px 3px rgb(15 23 42 / 16%));
-  animation: pb-bob calc(var(--pb-speed) / 2) ease-in-out infinite;
+  transform-origin: 150px 70px;
+  transform-box: view-box;
+  animation: pb-bob calc(var(--pb-cycle) / 2) ease-in-out infinite;
 }
 
 .pb-leg {
@@ -255,17 +279,18 @@ const props = withDefaults(defineProps<Props>(), {
   stroke-width: 4.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transform-box: view-box;
 }
 
-.pb-leg--a {
-  transform-origin: 150px 88px;
-  animation: pb-pedal-a var(--pb-speed) ease-in-out infinite;
+.pb-leg--a .pb-leg__motion {
+  animation: pb-pedal-a var(--pb-cycle) linear infinite;
 }
 
 .pb-leg--b {
-  transform-origin: 136px 86px;
-  animation: pb-pedal-b var(--pb-speed) ease-in-out infinite;
+  opacity: 0.82;
+}
+
+.pb-leg--b .pb-leg__motion {
+  animation: pb-pedal-b var(--pb-cycle) linear infinite;
 }
 
 .pb-frame {
@@ -288,7 +313,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 .pb-chain line {
   stroke-dasharray: 3 4;
-  animation: pb-chain 0.35s linear infinite;
+  animation: pb-chain var(--pb-chain-cycle) linear infinite;
 }
 
 .pb-crank {
@@ -297,12 +322,15 @@ const props = withDefaults(defineProps<Props>(), {
   stroke-linecap: round;
   transform-origin: 164px 136px;
   transform-box: view-box;
-  animation: pb-spin var(--pb-speed) linear infinite;
+  animation: pb-spin var(--pb-cycle) linear infinite;
 }
 
 .pb-pedal {
   fill: var(--pb-wheel);
   stroke: none;
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: pb-counter-spin var(--pb-cycle) linear infinite;
 }
 
 .pb-wheel__tire {
@@ -325,7 +353,13 @@ const props = withDefaults(defineProps<Props>(), {
   stroke-linecap: round;
   transform-origin: 96px 136px;
   transform-box: view-box;
-  animation: pb-spin 0.6s linear infinite;
+  animation: pb-spin var(--pb-wheel-cycle) linear infinite;
+}
+
+.pb-wheel__reflector {
+  fill: var(--pb-beak);
+  stroke: var(--pb-wheel);
+  stroke-width: 1;
 }
 
 .pb-wheel--front .pb-wheel__spokes {
@@ -345,12 +379,15 @@ const props = withDefaults(defineProps<Props>(), {
   stroke-width: 3;
   stroke-linecap: round;
   stroke-dasharray: 10 14;
-  animation: pb-road 0.6s linear infinite;
+  animation: pb-road var(--pb-road-cycle) linear infinite;
 }
 
 .pb-shadow {
   opacity: 0.1;
   fill: var(--pb-wheel);
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: pb-shadow calc(var(--pb-cycle) / 2) ease-in-out infinite;
 }
 
 .pb-streak {
@@ -358,15 +395,15 @@ const props = withDefaults(defineProps<Props>(), {
   stroke: var(--pb-motion);
   stroke-width: 3;
   stroke-linecap: round;
-  animation: pb-streak 1.4s linear infinite;
+  animation: pb-streak var(--pb-streak-cycle) linear infinite;
 }
 
 .pb-streak--2 {
-  animation-delay: 0.45s;
+  animation-delay: -0.44s;
 }
 
 .pb-streak--3 {
-  animation-delay: 0.9s;
+  animation-delay: -0.88s;
 }
 
 :global(.dark) .pelican-bike {
@@ -390,25 +427,154 @@ const props = withDefaults(defineProps<Props>(), {
   }
 }
 
+@keyframes pb-counter-spin {
+  100% {
+    transform: rotate(-360deg);
+  }
+}
+
 @keyframes pb-pedal-a {
   0%,
   100% {
-    transform: rotate(8deg);
+    d: path('M150 88L178.8 102L180 136l8 -1');
+  }
+
+  6.25% {
+    d: path('M150 88L174.7 108.4L178.8 142.1l8 -1');
+  }
+
+  12.5% {
+    d: path('M150 88L168.7 114L175.3 147.3l8 -1');
+  }
+
+  18.75% {
+    d: path('M150 88L161.2 118L170.1 150.8l8 -1');
+  }
+
+  25% {
+    d: path('M150 88L160.7 118.2L164 152l8 -1');
+  }
+
+  31.25% {
+    d: path('M150 88L163.1 117.2L157.9 150.8l8 -1');
+  }
+
+  37.5% {
+    d: path('M150 88L165.7 115.9L152.7 147.3l8 -1');
+  }
+
+  43.75% {
+    d: path('M150 88L168.5 114.1L149.2 142.1l8 -1');
   }
 
   50% {
-    transform: rotate(-9deg);
+    d: path('M150 88L171.6 111.6L148 136l8 -1');
+  }
+
+  56.25% {
+    d: path('M150 88L175.1 107.8L149.2 129.9l8 -1');
+  }
+
+  62.5% {
+    d: path('M150 88L178.5 102.6L152.7 124.7l8 -1');
+  }
+
+  68.75% {
+    d: path('M150 88L180.9 96.2L157.9 121.2l8 -1');
+  }
+
+  75% {
+    d: path('M150 88L181.9 91.1L164 120l8 -1');
+  }
+
+  81.25% {
+    d: path('M150 88L182 89.3L170.1 121.2l8 -1');
+  }
+
+  87.5% {
+    d: path('M150 88L181.8 91.3L175.3 124.7l8 -1');
+  }
+
+  93.75% {
+    d: path('M150 88L181 95.9L178.8 129.9l8 -1');
   }
 }
 
 @keyframes pb-pedal-b {
   0%,
   100% {
-    transform: rotate(-9deg);
+    d: path('M136 86L161.8 104.9L148 136l8 -1');
+  }
+
+  6.25% {
+    d: path('M136 86L164.9 99.7L149.2 129.9l8 -1');
+  }
+
+  12.5% {
+    d: path('M136 86L167 93.9L152.7 124.7l8 -1');
+  }
+
+  18.75% {
+    d: path('M136 86L167.9 88.7L157.9 121.2l8 -1');
+  }
+
+  25% {
+    d: path('M136 86L168 86.2L164 120l8 -1');
+  }
+
+  31.25% {
+    d: path('M136 86L168 87.3L170.1 121.2l8 -1');
+  }
+
+  37.5% {
+    d: path('M136 86L167.5 91.6L175.3 124.7l8 -1');
+  }
+
+  43.75% {
+    d: path('M136 86L165.4 98.6L178.8 129.9l8 -1');
   }
 
   50% {
-    transform: rotate(8deg);
+    d: path('M136 86L157.3 110.3L180 136l8 -1');
+  }
+
+  56.25% {
+    d: path('M136 86L156.8 113.3L178.8 142.1l8 -1');
+  }
+
+  62.5% {
+    d: path('M136 86L155.2 115.9L175.3 147.3l8 -1');
+  }
+
+  68.75% {
+    d: path('M136 86L152.6 117.6L170.1 150.8l8 -1');
+  }
+
+  75% {
+    d: path('M136 86L149.6 118.2L164 152l8 -1');
+  }
+
+  81.25% {
+    d: path('M136 86L146.6 117.5L157.9 150.8l8 -1');
+  }
+
+  87.5% {
+    d: path('M136 86L152.7 113.3L152.7 147.3l8 -1');
+  }
+
+  93.75% {
+    d: path('M136 86L158 109.3L149.2 142.1l8 -1');
+  }
+}
+
+@keyframes pb-wing {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(-3deg);
   }
 }
 
@@ -419,7 +585,7 @@ const props = withDefaults(defineProps<Props>(), {
   }
 
   50% {
-    transform: translateY(-2.5px);
+    transform: translateY(-1.8px);
   }
 }
 
@@ -441,7 +607,20 @@ const props = withDefaults(defineProps<Props>(), {
   }
 
   50% {
-    transform: scaleY(1.08);
+    transform: scaleY(1.04);
+  }
+}
+
+@keyframes pb-shadow {
+  0%,
+  100% {
+    opacity: 0.12;
+    transform: scaleX(1);
+  }
+
+  50% {
+    opacity: 0.08;
+    transform: scaleX(0.94);
   }
 }
 

@@ -38,6 +38,9 @@ public sealed class SensitiveTermRule
 
     public DateTime? EffectiveTo { get; }
 
+    internal bool RequiresPerRequestEvaluation
+        => _exemptRoleKeys.Length > 0 || _exemptPerms.Length > 0 || EffectiveFrom is not null || EffectiveTo is not null;
+
     /// <summary>是否在指定时刻（UTC）生效</summary>
     public bool IsEffectiveAt(DateTime utcNow)
         => Enabled
@@ -77,12 +80,34 @@ public sealed class SensitiveTermRuleSet
 {
     public static readonly SensitiveTermRuleSet Empty = new([]);
 
-    private SensitiveTermRuleSet(IReadOnlyList<SensitiveTermRule> rules) => AllRules = rules;
+    private readonly Lazy<TermAliasMatcher> _defaultOutputMatcher;
+    private readonly Lazy<TermAliasMatcher> _defaultGuardMatcher;
+    private readonly Lazy<TermAliasMatcher> _defaultRestoreMatcher;
+
+    private SensitiveTermRuleSet(IReadOnlyList<SensitiveTermRule> rules)
+    {
+        AllRules = rules;
+        HasConditionalRules = rules.Any(static rule => rule.RequiresPerRequestEvaluation);
+        _defaultOutputMatcher = new Lazy<TermAliasMatcher>(() => TermAliasMatcher.Create(
+            rules.Where(static rule => rule.Enabled).Select(static rule => (rule.Term, rule.Alias))));
+        _defaultGuardMatcher = new Lazy<TermAliasMatcher>(() => TermAliasMatcher.Create(
+            rules.Where(static rule => rule.Enabled).Select(static rule => (rule.Term, rule.Term))));
+        _defaultRestoreMatcher = new Lazy<TermAliasMatcher>(() => TermAliasMatcher.Create(
+            rules.Select(static rule => (rule.Alias, rule.Term))));
+    }
 
     /// <summary>全部规则（含停用，按主键升序）</summary>
     public IReadOnlyList<SensitiveTermRule> AllRules { get; }
 
     public bool IsEmpty => AllRules.Count == 0;
+
+    internal bool HasConditionalRules { get; }
+
+    internal TermAliasMatcher DefaultOutputMatcher => _defaultOutputMatcher.Value;
+
+    internal TermAliasMatcher DefaultGuardMatcher => _defaultGuardMatcher.Value;
+
+    internal TermAliasMatcher DefaultRestoreMatcher => _defaultRestoreMatcher.Value;
 
     public static SensitiveTermRuleSet FromSnapshots(IEnumerable<SensitiveTermRuleSnapshot> snapshots)
         => new(snapshots.Select(static snapshot => new SensitiveTermRule(snapshot)).ToArray());

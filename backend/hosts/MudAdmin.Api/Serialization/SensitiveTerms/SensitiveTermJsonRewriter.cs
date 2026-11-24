@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 using MudAdmin.SharedKernel.Log;
 
@@ -12,18 +11,13 @@ namespace MudAdmin.Api.Serialization.SensitiveTerms;
 /// JSON 感知的敏感词改写：
 /// - 输出：令牌级重写（默认编码器会把中文写成 \uXXXX，直接按字节替换不会命中），
 ///   非字符串令牌按原文写出，避免数字精度/日期格式漂移；
-/// - 输入：JsonNode 遍历还原别名，先做写守卫（非豁免用户提交真实术语即命中）。
+/// - 输入：令牌级遍历还原别名，先做写守卫（非豁免用户提交真实术语即命中）。
 /// 凭证类属性名（<see cref="SensitiveFieldMasker.DefaultFields"/>）两向跳过。
 /// </summary>
 internal static class SensitiveTermJsonRewriter
 {
     private static readonly HashSet<string> ExcludedProperties =
         new(SensitiveFieldMasker.DefaultFields, StringComparer.OrdinalIgnoreCase);
-
-    private static readonly JsonSerializerOptions InputWriteOptions = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
 
     private const int MaxOutputBytes = 2 * 1024 * 1024;
 
@@ -158,100 +152,121 @@ internal static class SensitiveTermJsonRewriter
     {
         output = null;
         guardHit = false;
-        JsonNode? root;
+        var restorePossible = !restoreMatcher.IsEmpty && restoreMatcher.MayMatch(input);
+        var guardPossible = !guardMatcher.IsEmpty && guardMatcher.MayMatch(input);
+        if (!restorePossible && !guardPossible)
+        {
+            return false;
+        }
+
+        var buffer = new ArrayBufferWriter<byte>(input.Length + 16);
+        var changed = false;
+        var containerExclusion = new Stack<bool>();
+        bool? pendingExclusion = null;
+
+        bool IsExcluded() => pendingExclusion ?? (containerExclusion.Count > 0 && containerExclusion.Peek());
+
         try
         {
-            root = JsonNode.Parse(input, nodeOptions: null, documentOptions: new JsonDocumentOptions
+            var reader = new Utf8JsonReader(input, new JsonReaderOptions
             {
                 AllowTrailingCommas = true,
                 CommentHandling = JsonCommentHandling.Skip
             });
+            using var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions
+            {
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                Indented = false
+            });
+
+            while (reader.Read())
+            {
+                switch (reader.TokenType)
+                {
+                    case JsonTokenType.StartObject:
+                    case JsonTokenType.StartArray:
+                        containerExclusion.Push(IsExcluded());
+                        pendingExclusion = null;
+                        if (reader.TokenType == JsonTokenType.StartObject)
+                        {
+                            writer.WriteStartObject();
+                        }
+                        else
+                        {
+                            writer.WriteStartArray();
+                        }
+                        break;
+                    case JsonTokenType.EndObject:
+                    case JsonTokenType.EndArray:
+                        containerExclusion.Pop();
+                        if (reader.TokenType == JsonTokenType.EndObject)
+                        {
+                            writer.WriteEndObject();
+                        }
+                        else
+                        {
+                            writer.WriteEndArray();
+                        }
+                        break;
+                    case JsonTokenType.PropertyName:
+                        var name = reader.GetString() ?? string.Empty;
+                        pendingExclusion = IsExcluded() || ExcludedProperties.Contains(name);
+                        writer.WritePropertyName(name);
+                        break;
+                    case JsonTokenType.String:
+                        var original = reader.GetString() ?? string.Empty;
+                        var excluded = IsExcluded();
+                        pendingExclusion = null;
+                        var rewritten = original;
+                        if (!excluded)
+                        {
+                            if (guardPossible && guardMatcher.Contains(original))
+                            {
+                                guardHit = true;
+                                return false;
+                            }
+
+                            if (restorePossible)
+                            {
+                                restoreMatcher.TryReplace(original, int.MaxValue, out rewritten);
+                            }
+                        }
+
+                        writer.WriteStringValue(rewritten);
+                        changed |= !string.Equals(original, rewritten, StringComparison.Ordinal);
+                        break;
+                    case JsonTokenType.Number:
+                        pendingExclusion = null;
+                        writer.WriteRawValue(reader.ValueSpan, skipInputValidation: true);
+                        break;
+                    case JsonTokenType.True:
+                        pendingExclusion = null;
+                        writer.WriteBooleanValue(true);
+                        break;
+                    case JsonTokenType.False:
+                        pendingExclusion = null;
+                        writer.WriteBooleanValue(false);
+                        break;
+                    case JsonTokenType.Null:
+                        pendingExclusion = null;
+                        writer.WriteNullValue();
+                        break;
+                }
+            }
+
+            writer.Flush();
         }
         catch (JsonException)
         {
             return false;
         }
 
-        var modified = false;
-
-        bool Walk(JsonNode? node, bool excluded)
-        {
-            switch (node)
-            {
-                case JsonObject obj:
-                    foreach (var key in obj.Select(static pair => pair.Key).ToArray())
-                    {
-                        var child = obj[key];
-                        var childExcluded = excluded || IsExcluded(key);
-                        if (child is JsonValue value && value.TryGetValue<string>(out var text))
-                        {
-                            if (childExcluded)
-                            {
-                                continue;
-                            }
-                            if (!guardMatcher.IsEmpty && guardMatcher.Contains(text))
-                            {
-                                return false;
-                            }
-                            var replaced = restoreMatcher.Replace(text);
-                            if (!string.Equals(text, replaced, StringComparison.Ordinal))
-                            {
-                                obj[key] = replaced;
-                                modified = true;
-                            }
-                        }
-                        else if (!Walk(child, childExcluded))
-                        {
-                            return false;
-                        }
-                    }
-                    return true;
-
-                case JsonArray array:
-                    for (var index = 0; index < array.Count; index++)
-                    {
-                        var child = array[index];
-                        if (child is JsonValue value && value.TryGetValue<string>(out var text))
-                        {
-                            if (excluded)
-                            {
-                                continue;
-                            }
-                            if (!guardMatcher.IsEmpty && guardMatcher.Contains(text))
-                            {
-                                return false;
-                            }
-                            var replaced = restoreMatcher.Replace(text);
-                            if (!string.Equals(text, replaced, StringComparison.Ordinal))
-                            {
-                                array[index] = replaced;
-                                modified = true;
-                            }
-                        }
-                        else if (!Walk(child, excluded))
-                        {
-                            return false;
-                        }
-                    }
-                    return true;
-
-                default:
-                    return true;
-            }
-        }
-
-        if (!Walk(root, false))
-        {
-            guardHit = true;
-            return false;
-        }
-
-        if (!modified)
+        if (!changed)
         {
             return false;
         }
 
-        output = Encoding.UTF8.GetBytes(root?.ToJsonString(InputWriteOptions) ?? "null");
+        output = buffer.WrittenSpan.ToArray();
         return true;
     }
 
