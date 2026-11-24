@@ -19,4 +19,5 @@ publish/
 *.snupkg
 __pycache__/
 .DS_Store
+.trae-html-share-packages
 Thumbs.db

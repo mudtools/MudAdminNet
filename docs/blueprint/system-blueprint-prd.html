@@ -343,6 +343,42 @@
   .milestone .exit{margin-top:7px;font-size:11.5px;color:var(--muted);border-left:2px solid #cfe0dd;padding-left:8px}
   .milestone .deps{margin-top:5px;font-size:11px;color:#8b98a0}
 
+  /* RAG 演示 */
+  .rag-wrap{display:grid;grid-template-columns:minmax(0,1fr) 244px;gap:14px}
+  .rag-panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}
+  .rag-asks{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  .rag-ask{border:1px solid var(--line-strong);background:#fff;border-radius:999px;padding:4px 10px;font-family:inherit;font-size:11px;color:#4b5a64;cursor:pointer}
+  .rag-ask:hover{border-color:var(--brand-2);color:var(--brand)}
+  .rag-input{display:flex;gap:6px}
+  .rag-input input{flex:1;min-width:0;border:1px solid var(--line-strong);border-radius:7px;padding:7px 10px;font-family:inherit;font-size:12.5px;color:var(--ink);outline:none}
+  .rag-input input:focus{border-color:var(--brand-2);box-shadow:0 0 0 3px rgba(15,118,110,.1)}
+  .rag-answer{display:none;border-top:1px dashed #dde3e5;margin-top:12px;padding-top:12px;font-size:12.5px;line-height:1.7}
+  .rag-answer.show{display:block;animation:fade .2s ease}
+  .rag-q{font-size:11.5px;color:var(--muted);margin-bottom:6px}
+  .rag-a{color:var(--ink-2);background:#f7f9f9;border:1px solid #e8ecee;border-radius:8px;padding:10px 11px}
+  .rag-a b{color:var(--ink)}
+  .rag-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:5px;font-size:10px;font-weight:700;margin-left:6px}
+  .rag-badge.ok{background:var(--ok-soft);color:var(--ok)}
+  .rag-badge.warn{background:var(--accent-soft);color:var(--accent)}
+  .rag-badge.deny{background:var(--danger-soft);color:var(--danger)}
+  .rag-cites{margin-top:8px}
+  .rag-cites .label{font-size:10px;letter-spacing:.08em;color:#8b98a0;font-weight:700;margin-bottom:4px}
+  .rag-cite{display:flex;gap:8px;align-items:flex-start;border:1px solid #e3e9ea;border-radius:7px;padding:7px 9px;margin-top:5px;background:#fcfdfd}
+  .rag-cite .idx{width:16px;height:16px;border-radius:4px;background:var(--brand-soft);color:var(--brand);font-size:9px;font-weight:800;display:grid;place-items:center;flex:0 0 auto;margin-top:1px}
+  .rag-cite b{display:block;font-size:10.5px;color:#26353f}
+  .rag-cite span{font-size:9.5px;color:#8b98a0}
+  .rag-deny{background:var(--danger-soft);border:1px solid #f0c6c2;border-radius:8px;padding:11px;color:#7a271a;font-size:11.5px}
+  .rag-deny b{display:block;margin-bottom:2px;color:var(--danger)}
+  .rag-empty{background:var(--accent-soft);border:1px solid #f1d9b8;border-radius:8px;padding:11px;color:#7a4a12;font-size:11.5px}
+  .rag-empty b{display:block;margin-bottom:2px;color:var(--accent)}
+  .rag-fb{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:10.5px;color:var(--muted)}
+  .rag-fb button{border:1px solid var(--line-strong);background:#fff;border-radius:5px;padding:2px 8px;font-family:inherit;font-size:10px;color:#4b5a64;cursor:pointer}
+  .rag-side .side-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:9px;font-size:11.5px}
+  .rag-side .side-card b{display:block;font-size:11.5px;margin-bottom:4px;color:var(--ink)}
+  .rag-side .side-card p{margin:0;color:var(--muted);line-height:1.65}
+  .rag-side ul{margin:4px 0 0;padding-left:16px;color:var(--muted)}
+  .rag-side li{margin:2px 0}
+
   /* 响应式 */
   @media (max-width:1100px){
     .wrap{padding:0 28px}
@@ -360,7 +396,7 @@
     .wrap{padding:0 20px}
     .initiative-grid,.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}
     .phone-wrap{grid-template-columns:1fr;justify-items:center}
-    .channel-body{grid-template-columns:1fr}
+    .channel-body,.rag-wrap{grid-template-columns:1fr}
     .entry-shell{grid-template-columns:1fr}
     .entry-menu{display:flex;flex-wrap:wrap;gap:4px;border-right:0;border-bottom:1px solid var(--line)}
     .entry-group{width:100%;margin:2px 4px}
@@ -393,241 +429,149 @@
     </div>
     <nav class="toc" id="toc" aria-label="目录">
       <div class="toc-label">目录</div>
-      <a href="#s0"><span class="no">00</span><span>决策摘要</span></a>
-      <a href="#s1"><span class="no">01</span><span>背景与问题</span></a>
+      <a href="#s0"><span class="no">00</span><span>规划总览</span></a>
+      <a href="#s1"><span class="no">01</span><span>规划边界</span></a>
       <a href="#s2"><span class="no">02</span><span>目标与完成定义</span></a>
       <a href="#s3"><span class="no">03</span><span>用户与角色</span></a>
       <a href="#s4"><span class="no">04</span><span>总体蓝图与范围</span></a>
       <a href="#s5"><span class="no">05</span><span>产品模型与共享规则</span></a>
-      <a href="#s6"><span class="no">06</span><span>功能需求</span></a>
+      <a href="#s6"><span class="no">06</span><span>功能需求 · 含 AI / 数据底座</span></a>
       <a href="#s7"><span class="no">07</span><span>异常与边界</span></a>
-      <a href="#s8"><span class="no">08</span><span>分期与依赖</span></a>
-      <a href="#s9"><span class="no">09</span><span>开放问题</span></a>
+      <a href="#s8"><span class="no">08</span><span>分期计划</span></a>
     </nav>
     <div class="side-note">
       <b>文档边界</b><br>
-      本文定义产品行为、范围与分期，不包含接口、数据模型与技术选型。技术方案在设计评审阶段单独产出。
+      本文定义产品行为、范围与分期，不包含接口、数据模型与技术选型；技术方案另行设计。
     </div>
   </aside>
 
   <main class="main">
     <header class="hero">
       <div class="wrap">
-        <div class="eyebrow"><span class="dot"></span>系统规划蓝图 · 评审稿</div>
-        <h1>从统一后台走向「平台 + 业务 + 协同」</h1>
+        <div class="eyebrow"><span class="dot"></span>系统规划蓝图 · 规划稿</div>
+        <h1>从统一后台走向「平台 + 业务 + 协同 + AI」</h1>
         <p class="lede">
-          本蓝图规划四项能力：前端管理域与业务域隔离、业务移动端、钉钉 / 飞书 / 企业微信接入，以及流程与三方协同平台的融合。
-          目标是让平台治理保持克制、让业务作业保持专注、让审批发生在用户已经在的地方。
+          本蓝图面向 AI 时代中小企业的信息化建设：先完成管理域与业务域隔离、业务移动端、钉钉 / 飞书 / 企业微信接入与流程融合，
+          再补齐可信数据、可检索知识与可治理的 AI 能力（含 RAG 知识库），让系统从“记录流程”升级为“沉淀知识、辅助决策”的企业底座。
         </p>
         <div class="meta-row">
-          <span class="chip">版本 <b>v0.1</b></span>
-          <span class="chip">状态 <b>待评审</b></span>
+          <span class="chip">版本 <b>v0.3</b></span>
+          <span class="chip">状态 <b>规划定稿</b></span>
           <span class="chip">日期 <b>2026-11-24</b></span>
           <span class="chip">形态 <b>私有化部署</b></span>
+          <span class="chip">能力 <b>协同 + AI + 数据底座</b></span>
           <span class="chip">读者 <b>产品 / 研发 / 测试 / 实施</b></span>
         </div>
         <div class="hero-note">
-          文档中的 <span class="tag p0">P0</span> / <span class="tag p1">P1</span> / <span class="tag p2">P2</span> 表示交付优先级；
-          <span class="tag tbd">TBD</span> 表示需要在评审中确认的开放问题；<span class="tag have">已有</span> 表示系统当前已具备的基础能力。
+          文档中的 <span class="tag p0">P0</span> / <span class="tag p1">P1</span> / <span class="tag p2">P2</span> 表示交付优先级；<span class="tag have">已有</span> 表示系统当前已具备的基础能力。
         </div>
       </div>
     </header>
 
     <div class="wrap">
 
-      <!-- 00 决策摘要 -->
+            <!-- 00 规划总览 -->
       <section class="section" id="s0">
         <div class="section-head">
           <span class="section-no">00</span>
-          <h2>决策摘要</h2>
+          <h2>规划总览</h2>
         </div>
         <p class="section-intro">
-          蓝图的四项规划不是四个独立功能，而是同一条演进路径上的四层：先分清「谁在哪里做什么」，再决定「在手机里怎么做」，
-          然后解决「消息从哪里来往哪里去」，最后让「流程在协同平台里完成闭环」。以下六条是本轮需要评审拍板的产品决策。
+          本轮规划围绕“平台 + 业务 + 协同 + AI”展开：前四项完成业务主线，后三项补齐 AI 时代的数据、知识与交付底座。
+          所有能力共用统一身份、权限、消息与审计。
         </p>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th style="width:56px">编号</th><th style="width:172px">决策</th><th>推荐结论</th><th style="width:230px">对范围的影响</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><b>D1</b></td>
-                <td>管理与业务如何隔离</td>
-                <td>拆为两个 Web 入口：<b>平台管理端</b>与<b>业务工作台</b>。统一账号与登录，独立菜单域、权限域、发布节奏与客户端会话策略。</td>
-                <td>需要新增业务应用目录与入口域模型；现有页面按域重新归属。</td>
-              </tr>
-              <tr>
-                <td><b>D2</b></td>
-                <td>移动端承载什么</td>
-                <td>移动端只承载<b>业务作业</b>：待办、审批、消息、业务表单与个人中心；不承载平台治理与流程设计器。</td>
-                <td>移动端首期可独立于业务端全量功能交付，范围可控。</td>
-              </tr>
-              <tr>
-                <td><b>D3</b></td>
-                <td>三方平台接入深度</td>
-                <td>统一抽象为四层：<b>渠道连接、身份绑定、组织映射、消息送达</b>。钉钉 / 飞书 / 企业微信同构接入，差异只体现在渠道能力矩阵。</td>
-                <td>三个渠道共用一套产品模型；单个渠道的资质与审核成为外部依赖。</td>
-              </tr>
-              <tr>
-                <td><b>D4</b></td>
-                <td>流程与三方如何融合</td>
-                <td>系统流程为<b>唯一事实源</b>，三方消息卡片只是操作入口。P0 做「待办送达 + 卡片审批 + 结果回写」；P1 再做外部审批节点与双向同步。</td>
-                <td>避免双向状态互相覆盖；P1 范围取决于客户是否已有原生审批资产。</td>
-              </tr>
-              <tr>
-                <td><b>D5</b></td>
-                <td>消息如何统一</td>
-                <td>建立<b>统一消息中心</b>作为站内、移动推送、三方渠道的唯一出口；业务只产生事件，不直接调用某个渠道。</td>
-                <td>需要统一消息模板、接收人解析、重试与降级规则。</td>
-              </tr>
-              <tr>
-                <td><b>D6</b></td>
-                <td>主身份归谁</td>
-                <td>系统账号是<b>唯一主身份</b>；三方账号只做绑定，不直接成为登录主体。自动建号必须由管理员显式开启并受控。</td>
-                <td>身份绑定与组织映射成为三方接入的前置能力，不能后补。</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
         <div class="initiative-grid">
           <article class="initiative">
             <div class="id">INIT-1</div>
             <h4>管理 / 业务前端隔离</h4>
-            <p>平台治理与业务作业分入口、分菜单、分权限、分发布，业务用户不再被系统配置界面干扰。</p>
+            <p>平台治理与业务作业分入口、分菜单、分权限、分发布。</p>
             <div class="phase"><span class="tag p0">P0</span> 里程碑 M1</div>
           </article>
           <article class="initiative">
             <div class="id">INIT-2</div>
             <h4>业务移动 APP</h4>
-            <p>让审批与业务处理脱离 PC：待办聚合、表单查看、审批办理、消息触达与深链跳转。</p>
+            <p>待办聚合、表单查看、审批办理、消息触达与深链跳转。</p>
             <div class="phase"><span class="tag p0">P0</span> 里程碑 M2</div>
           </article>
           <article class="initiative">
             <div class="id">INIT-3</div>
             <h4>钉钉 / 飞书 / 企业微信接入</h4>
-            <p>把系统接入客户已有的协同办公平台：连接配置、身份绑定、组织映射与消息送达。</p>
+            <p>渠道连接、身份绑定、组织映射与消息送达。</p>
             <div class="phase"><span class="tag p0">P0</span> 单渠道首发，<span class="tag p1">P1</span> 三渠道全量</div>
           </article>
           <article class="initiative">
             <div class="id">INIT-4</div>
             <h4>流程与协同平台融合</h4>
-            <p>待办卡片直达审批人，在消息上下文完成同意 / 驳回 / 转办，结果实时回写流程引擎。</p>
+            <p>待办卡片直达审批人，在消息上下文完成办理，结果回写流程引擎。</p>
             <div class="phase"><span class="tag p0">P0</span> 卡片审批，<span class="tag p1">P1</span> 外部审批节点</div>
           </article>
+          <article class="initiative">
+            <div class="id">INIT-5</div>
+            <h4>AI 助手与 RAG 知识库</h4>
+            <p>制度、合同、方案沉淀为可检索知识；答案带引用、权限受控、无依据不编造。</p>
+            <div class="phase"><span class="tag p0">P0</span> RAG 问答，<span class="tag p1">P1</span> 业务 Copilot</div>
+          </article>
+          <article class="initiative">
+            <div class="id">INIT-6</div>
+            <h4>数据与集成底座</h4>
+            <p>统一主数据、指标口径、搜索与开放接口，让 AI、报表与业务模块使用同一份数据。</p>
+            <div class="phase"><span class="tag p0">P0</span> 主数据 / 搜索，<span class="tag p1">P1</span> BI / 开放平台</div>
+          </article>
+          <article class="initiative">
+            <div class="id">INIT-7</div>
+            <h4>低代码与规模化交付</h4>
+            <p>业务应用模板、表单 / 流程搭建、数据导入与升级运维。</p>
+            <div class="phase"><span class="tag p1">P1</span> 模板与搭建，<span class="tag p2">P2</span> 应用市场</div>
+          </article>
+        </div>
+        <div class="note decision">
+          <div class="note-title">规划原则</div>
+          <p>统一身份与权限先行；数据先于智能；AI 只做辅助，关键动作人在回路；所有端与渠道共用同一套业务规则。</p>
         </div>
       </section>
 
-      <!-- 01 背景 -->
+            <!-- 01 规划边界 -->
       <section class="section" id="s1">
         <div class="section-head">
           <span class="section-no">01</span>
-          <h2>背景与问题</h2>
+          <h2>规划边界</h2>
         </div>
         <p class="section-intro">
-          系统当前已经具备一套完整的平台底座与工作流能力，但所有能力都收纳在同一个管理端入口里。
-          当客户开始把它当作「业务系统」而不是「后台系统」使用时，入口、终端与协同方式的矛盾会同时暴露。
+          本规划以现有平台底座为起点，按单组织私有化部署设计；目标是补齐业务隔离、移动、协同、流程融合、AI / RAG、数据底座与低代码交付。
         </p>
-
-        <h3>1.1 现状盘点</h3>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th style="width:132px">领域</th><th style="width:46%">现状</th><th>对蓝图的影响</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><b>入口形态</b></td>
-                <td>单一 Web 管理端同时承载系统管理、监控运维、工具、流程设计与业务页面。</td>
-                <td>管理域与业务域没有产品层面的边界，只能靠菜单授权“尽量避免看见”。</td>
-              </tr>
-              <tr>
-                <td><b>菜单与权限</b></td>
-                <td>菜单由后端按角色动态下发，前端按返回结果生成路由；权限粒度为菜单与按钮。</td>
-                <td>适合做入口域隔离，但缺少“业务应用”这一层归属，业务模块无法独立授权与独立发布。</td>
-              </tr>
-              <tr>
-                <td><b>客户端模型</b></td>
-                <td>已具备客户端标识、登录授权类型、访问路径与会话超时配置。</td>
-                <td>可直接作为“管理端 / 业务工作台 / 移动端”三种入口的隔离基础。</td>
-              </tr>
-              <tr>
-                <td><b>工作流</b></td>
-                <td>已具备流程分类、定义、表单、发起、待办 / 已办 / 抄送、会签 / 票签、转办 / 委派、超时自动审批、事件等待与消息启动。</td>
-                <td>流程内核不需要重做；融合的重点在“消息触达”和“外部状态同步”。</td>
-              </tr>
-              <tr>
-                <td><b>消息能力</b></td>
-                <td>已有站内消息与 Web 实时推送，消息生产分散在各业务流程中。</td>
-                <td>缺少统一的消息模板、接收人解析与多通道投递，无法支撑移动端和三方渠道。</td>
-              </tr>
-              <tr>
-                <td><b>三方登录</b></td>
-                <td>具备通用 OAuth2 接入能力，可按平台配置令牌与用户信息端点；钉钉 / 飞书 / 企业微信未作为内置渠道。</td>
-                <td>能“登录”，但不能“协同”：缺少组织同步、消息送达、卡片回调与渠道健康管理。</td>
-              </tr>
-              <tr>
-                <td><b>移动端</b></td>
-                <td>无移动客户端，所有办理动作依赖 PC 浏览器。</td>
-                <td>审批人离开工位即无法处理，流程时效受限于“回到电脑前”。</td>
-              </tr>
-              <tr>
-                <td><b>业务模块</b></td>
-                <td>以纵向模块扩展，页面并入同一管理端菜单树。</td>
-                <td>新增业务模块必须跟随管理端一起发布，交付节奏被平台版本绑定。</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <h3>1.2 问题陈述</h3>
         <div class="grid grid-2">
           <div class="card">
-            <div class="kicker">问题 P1</div>
-            <h4>管理配置与业务操作混在一起</h4>
-            <p>业务用户登录后看到的是系统参数、菜单、客户端、调度任务等治理项；管理员也可能误入业务数据。边界靠“不给菜单”维持，一次误配就会越权可见。</p>
+            <h4>纳入范围</h4>
+            <ul>
+              <li>平台管理端与业务工作台隔离。</li>
+              <li>业务移动 APP 与流程办理。</li>
+              <li>钉钉 / 飞书 / 企业微信接入与流程融合。</li>
+              <li>AI 网关、RAG 知识库与业务 Copilot。</li>
+              <li>主数据、统一搜索、指标与开放接口。</li>
+              <li>低代码模板、数据导入与升级运维。</li>
+            </ul>
           </div>
           <div class="card">
-            <div class="kicker">问题 P2</div>
-            <h4>业务用户被后台复杂度拖累</h4>
-            <p>业务工作台需要的是“我的待办、我的申请、我的消息”，而当前首页与导航以平台能力为中心，新用户学习成本高。</p>
-          </div>
-          <div class="card">
-            <div class="kicker">问题 P3</div>
-            <h4>移动场景缺失</h4>
-            <p>审批、报销、采购等高频动作必须回到 PC；外勤、出差、会议间隙无法处理待办，流程平均停留时间被拉长。</p>
-          </div>
-          <div class="card">
-            <div class="kicker">问题 P4</div>
-            <h4>系统成为协同平台里的孤岛</h4>
-            <p>客户日常在钉钉 / 飞书 / 企业微信中工作，系统待办需要另行登录查找；消息与审批动作割裂，用户容易漏办。</p>
-          </div>
-          <div class="card">
-            <div class="kicker">问题 P5</div>
-            <h4>消息与流程状态缺少一致性约束</h4>
-            <p>即使把待办发到三方平台，若撤销、超时、他人已处理等状态不能同步失效，用户会面对“点了却办不了”的卡片。</p>
-          </div>
-          <div class="card">
-            <div class="kicker">问题 P6</div>
-            <h4>业务交付与平台发布耦合</h4>
-            <p>每个业务模块都挂在同一前端与同一菜单树上，业务迭代被迫等待平台版本，无法按客户或业务线独立上线。</p>
+            <h4>不纳入范围</h4>
+            <ul>
+              <li>替换客户现有协同办公平台。</li>
+              <li>多租户 SaaS 运营、计费与租户自助开通。</li>
+              <li>通用大模型训练与无人值守自动审批。</li>
+              <li>跨企业数据交易与数据变现。</li>
+            </ul>
           </div>
         </div>
-
-        <h3>1.3 产品响应</h3>
-        <p>
-          用四层演进回应上述问题：<b>入口分层</b>解决“谁在哪里做什么”，<b>业务应用化</b>解决“业务如何独立生长”，
-          <b>渠道连接</b>解决“消息如何抵达用户”，<b>流程融合</b>解决“审批如何在消息上下文完成并保持一致”。
-          这四层共享同一套身份、权限、消息与审计规则，避免每接一个渠道就复制一套业务逻辑。
-        </p>
-        <div class="note decision">
-          <div class="note-title">产品判断</div>
-          <p>
-            本蓝图不追求“把所有能力搬到所有端”，而是明确每个端的职责：<b>平台管理端负责治理，业务工作台负责作业，移动端负责即时办理，三方平台负责触达</b>。
-            任何跨端能力都必须回到统一身份与统一消息中心，而不是在各个端各自实现。
-          </p>
+        <h3>1.1 现有基础</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th style="width:150px">基础</th><th>已具备能力</th></tr></thead>
+            <tbody>
+              <tr><td><b>平台底座</b></td><td>组织、用户、角色、权限、菜单、客户端、字典、参数、审计与调度。</td></tr>
+              <tr><td><b>工作流</b></td><td>分类、定义、表单、发起、待办 / 已办 / 抄送、会签 / 票签、转办 / 委派、超时与事件等待。</td></tr>
+              <tr><td><b>消息</b></td><td>站内消息与 Web 实时推送；统一消息中心为本轮新增。</td></tr>
+              <tr><td><b>AI 工程</b></td><td>AI 助手、MCP、多模型配置与用量统计；本轮将其产品化并纳入治理。</td></tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -638,7 +582,7 @@
           <h2>目标与完成定义</h2>
         </div>
         <p class="section-intro">
-          目标以“用户能观察到什么”描述，不以功能清单代替结果。每项目标都对应一个可以在评审现场演示或验证的完成证据。
+          目标以“用户能观察到什么”描述，不以功能清单代替结果。每项目标都对应一个可演示或验证的完成证据。
         </p>
 
         <div class="grid grid-2">
@@ -662,10 +606,20 @@
             <h4>流程在消息里闭环</h4>
             <p>流程待办可送达三方协同平台，审批人可在卡片完成办理；系统流程状态与卡片状态一致，撤销、超时、他人处理后卡片同步失效。</p>
           </div>
+          <div class="card">
+            <div class="kicker">目标 G5</div>
+            <h4>有依据的答案</h4>
+            <p>员工可在业务上下文提问，答案来自已发布知识并带引用；无权限内容不出现，无可靠依据时明确说“无法确认”。</p>
+          </div>
+          <div class="card">
+            <div class="kicker">目标 G6</div>
+            <h4>同一份可信数据</h4>
+            <p>客户、供应商、组织、指标只有一套口径；报表、搜索与 AI 使用同一份主数据，权限在检索与展示时一致生效。</p>
+          </div>
         </div>
 
         <h3>2.1 蓝图完成定义</h3>
-        <p>同时满足以下五条，视为本轮蓝图目标达成：</p>
+        <p>同时满足以下八条，视为本轮蓝图目标达成：</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th style="width:52px">序号</th><th style="width:34%">完成证据</th><th>验证方式</th></tr></thead>
@@ -675,13 +629,11 @@
               <tr><td class="center"><b>3</b></td><td>管理员完成一个渠道的连接、绑定与测试消息，渠道状态可见。</td><td>在渠道管理页保存配置并测试，测试账号在对应协同平台收到消息。</td></tr>
               <tr><td class="center"><b>4</b></td><td>三方卡片审批后，系统流程状态、待办列表、其他审批人的卡片同步更新。</td><td>两人会签场景：一人在三方卡片处理，另一人的卡片失效，系统内状态一致。</td></tr>
               <tr><td class="center"><b>5</b></td><td>渠道不可用或用户未绑定时，业务不中断，系统给出可执行的替代路径。</td><td>停用渠道后发起流程，站内待办仍可办理，并出现“渠道不可用”的提示记录。</td></tr>
+              <tr><td class="center"><b>6</b></td><td>员工在业务工作台提问“差旅报销标准”，得到带文档名称、版本与段落的答案；提问无权限知识时被明确拒绝。</td><td>分别用有权限与无权限账号提问同一问题，观察答案与引用差异。</td></tr>
+              <tr><td class="center"><b>7</b></td><td>AI 生成的审批摘要与意见草稿均标注“AI 生成”，必须人工确认后才能提交，且系统记录生成来源。</td><td>打开待办使用 AI 摘要，修改后提交，检查办理记录中的来源标记。</td></tr>
+              <tr><td class="center"><b>8</b></td><td>管理员可查看 AI 调用量、失败率、知识命中率与成本，并能按模型或知识空间一键停用。</td><td>在 AI 治理页停用某个模型后，相关问答按策略降级或提示不可用。</td></tr>
             </tbody>
           </table>
-        </div>
-
-        <div class="note assumption">
-          <div class="note-title">范围假设</div>
-          <p>本蓝图按<b>单组织私有化部署</b>编写：一个客户环境对应一个组织，不包含跨租户 SaaS 运营、计费与租户自助开通。若客户要求集团多组织，需要在 M0 基座阶段追加组织域设计。</p>
         </div>
       </section>
 
@@ -743,6 +695,18 @@
                 <td>执行安装向导、配置渠道凭证、导入组织映射、使用测试消息完成验收。</td>
                 <td>平台管理端（实施模式）</td>
               </tr>
+              <tr>
+                <td><b>知识管理员</b><br><span class="tag p0">治理</span></td>
+                <td>知识准确、可追溯、不过期。</td>
+                <td>维护知识空间、文档、可见范围、审核、有效期与反馈；处理低质与冲突知识。</td>
+                <td>平台管理端（知识治理）/ 业务工作台（知识维护）</td>
+              </tr>
+              <tr>
+                <td><b>数据与 AI 管理员</b><br><span class="tag p0">治理</span></td>
+                <td>数据口径统一、AI 可控可计量。</td>
+                <td>维护主数据、指标目录、模型接入、提示词、评测集、配额与成本；处置 AI 异常。</td>
+                <td>平台管理端（数据 / AI 治理）</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -758,17 +722,21 @@
                 <th class="center">业务数据</th>
                 <th class="center">流程设计</th>
                 <th class="center">渠道配置</th>
+                <th class="center">知识治理</th>
+                <th class="center">AI / 数据</th>
                 <th class="center">移动端</th>
               </tr>
             </thead>
             <tbody>
-              <tr><td><b>平台管理员</b></td><td class="center">全部</td><td class="center">可分配</td><td class="center">默认不可见</td><td class="center">可分配</td><td class="center">可分配</td><td class="center">仅业务身份</td></tr>
-              <tr><td><b>业务管理员</b></td><td class="center">—</td><td class="center">本应用</td><td class="center">本应用范围</td><td class="center">本应用</td><td class="center">—</td><td class="center">是</td></tr>
-              <tr><td><b>流程设计者</b></td><td class="center">—</td><td class="center">只读</td><td class="center">—</td><td class="center">被授权范围</td><td class="center">—</td><td class="center">是</td></tr>
-              <tr><td><b>渠道管理员</b></td><td class="center">—</td><td class="center">只读</td><td class="center">—</td><td class="center">—</td><td class="center">全部</td><td class="center">是</td></tr>
-              <tr><td><b>发起人 / 审批人</b></td><td class="center">—</td><td class="center">—</td><td class="center">本人相关</td><td class="center">—</td><td class="center">本人绑定</td><td class="center">是</td></tr>
-              <tr><td><b>普通员工</b></td><td class="center">—</td><td class="center">—</td><td class="center">本人相关</td><td class="center">—</td><td class="center">本人绑定</td><td class="center">是</td></tr>
-              <tr><td><b>实施工程师</b></td><td class="center">安装期</td><td class="center">—</td><td class="center">—</td><td class="center">—</td><td class="center">安装期</td><td class="center">验收</td></tr>
+              <tr><td><b>平台管理员</b></td><td class="center">全部</td><td class="center">可分配</td><td class="center">默认不可见</td><td class="center">可分配</td><td class="center">可分配</td><td class="center">可分配</td><td class="center">可分配</td><td class="center">仅业务身份</td></tr>
+              <tr><td><b>业务管理员</b></td><td class="center">—</td><td class="center">本应用</td><td class="center">本应用范围</td><td class="center">本应用</td><td class="center">—</td><td class="center">本应用知识</td><td class="center">只读</td><td class="center">是</td></tr>
+              <tr><td><b>流程设计者</b></td><td class="center">—</td><td class="center">只读</td><td class="center">—</td><td class="center">被授权范围</td><td class="center">—</td><td class="center">只读</td><td class="center">—</td><td class="center">是</td></tr>
+              <tr><td><b>渠道管理员</b></td><td class="center">—</td><td class="center">只读</td><td class="center">—</td><td class="center">—</td><td class="center">全部</td><td class="center">—</td><td class="center">—</td><td class="center">是</td></tr>
+              <tr><td><b>发起人 / 审批人</b></td><td class="center">—</td><td class="center">—</td><td class="center">本人相关</td><td class="center">—</td><td class="center">本人绑定</td><td class="center">本人可见</td><td class="center">本人配额</td><td class="center">是</td></tr>
+              <tr><td><b>普通员工</b></td><td class="center">—</td><td class="center">—</td><td class="center">本人相关</td><td class="center">—</td><td class="center">本人绑定</td><td class="center">本人可见</td><td class="center">本人配额</td><td class="center">是</td></tr>
+              <tr><td><b>实施工程师</b></td><td class="center">安装期</td><td class="center">—</td><td class="center">—</td><td class="center">—</td><td class="center">安装期</td><td class="center">—</td><td class="center">安装期</td><td class="center">验收</td></tr>
+              <tr><td><b>知识管理员</b></td><td class="center">—</td><td class="center">只读</td><td class="center">知识范围</td><td class="center">—</td><td class="center">—</td><td class="center">全部</td><td class="center">只读</td><td class="center">是</td></tr>
+              <tr><td><b>数据与 AI 管理员</b></td><td class="center">受限</td><td class="center">只读</td><td class="center">指标范围</td><td class="center">—</td><td class="center">—</td><td class="center">只读</td><td class="center">全部</td><td class="center">是</td></tr>
             </tbody>
           </table>
         </div>
@@ -787,7 +755,8 @@
           <h2>总体蓝图与范围</h2>
         </div>
         <p class="section-intro">
-          蓝图按“入口 → 业务 → 连接 → 底座”分层。每一层只承担自己的职责：入口不复制业务逻辑，渠道不直连流程引擎，业务不感知具体是哪个协同平台。
+          蓝图按“入口 → 业务 → 智能 → 数据 → 连接 → 底座”分层。每一层只承担自己的职责：入口不复制业务逻辑，渠道不直连流程引擎，
+          业务不感知具体是哪个协同平台，AI 不绕过权限与业务规则。
         </p>
 
         <h3>4.1 能力分层</h3>
@@ -819,6 +788,26 @@
               <div class="map-box brand"><b>文件与报表</b><span>附件 · 导出 · 打印</span></div>
             </div>
           </div>
+          <div class="map-arrow">↓ 知识、指标与工具的统一供给</div>
+          <div class="map-row">
+            <div class="map-label"><b>智能能力</b><span>AI 助手与知识消费</span></div>
+            <div class="map-cell" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+              <div class="map-box accent"><b>AI 网关</b><span>模型路由 · 配额 · 降级 · 审计</span></div>
+              <div class="map-box accent"><b>知识库 / RAG</b><span>知识空间 · 检索 · 引用 · 有效期</span></div>
+              <div class="map-box accent"><b>业务 Copilot</b><span>表单 · 审批摘要 · 意见起草</span></div>
+              <div class="map-box accent"><b>AI 治理</b><span>评测 · 反馈 · 内容安全 · 成本</span></div>
+            </div>
+          </div>
+          <div class="map-arrow">↓ 可信数据与统一口径</div>
+          <div class="map-row">
+            <div class="map-label"><b>数据与集成</b><span>AI 与报表的共同地基</span></div>
+            <div class="map-cell" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+              <div class="map-box"><b>主数据</b><span>客户 · 供应商 · 组织 · 物料</span></div>
+              <div class="map-box"><b>统一搜索</b><span>对象 · 文档 · 知识 · 权限过滤</span></div>
+              <div class="map-box"><b>指标目录</b><span>口径 · 负责人 · 版本</span></div>
+              <div class="map-box"><b>开放平台</b><span>API · Webhook · 事件 · 沙箱</span></div>
+            </div>
+          </div>
           <div class="map-arrow">↓ 渠道、身份、组织的统一抽象</div>
           <div class="map-row">
             <div class="map-label"><b>连接与身份</b><span>三方接入的公共能力</span></div>
@@ -841,7 +830,7 @@
           </div>
         </div>
 
-        <h3>4.2 四个域的职责边界</h3>
+        <h3>4.2 六个域的职责边界</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th style="width:132px">域</th><th style="width:26%">负责什么</th><th style="width:26%">不负责什么</th><th>关键约束</th></tr></thead>
@@ -863,6 +852,18 @@
                 <td>待办聚合、审批办理、消息、个人绑定、轻量业务表单。</td>
                 <td>不做平台管理、流程设计器、批量数据维护。</td>
                 <td>与 Web 业务端共用权限与流程规则；弱网可降级但不可绕过校验。</td>
+              </tr>
+              <tr>
+                <td><b>智能能力域</b></td>
+                <td>AI 网关、知识空间与 RAG、业务 Copilot、AI 评测与成本治理。</td>
+                <td>不替代审批人做决定，不直接写入业务数据，不训练通用大模型。</td>
+                <td>检索前权限过滤、答案引用可追溯、关键动作人在回路；模型与知识可一键停用。</td>
+              </tr>
+              <tr>
+                <td><b>数据与集成域</b></td>
+                <td>主数据、统一编码、指标目录、统一搜索、开放 API 与 Webhook。</td>
+                <td>不承载业务流程，不绕过业务模块直接改业务数据。</td>
+                <td>主数据与指标单一来源；开放接口有作用域、限流与审计；搜索遵循数据权限。</td>
               </tr>
               <tr>
                 <td><b>协同连接域</b></td>
@@ -903,6 +904,24 @@
                 <td>外部审批节点、双向状态同步、卡片字段映射、审批结果回传附件。</td>
                 <td>跨平台审批路由、统一审批中心视图。</td>
               </tr>
+              <tr>
+                <td><b>INIT-5</b><br>AI 助手与 RAG</td>
+                <td>AI 网关与模型配置、知识空间与文档接入、权限感知检索、带引用回答、反馈与审计、成本配额。</td>
+                <td>业务 Copilot（审批摘要 / 意见起草 / 表单填充）、IM 与移动问答、评测集与回归。</td>
+                <td>Agent 多步任务、工具调用编排、跨系统操作。</td>
+              </tr>
+              <tr>
+                <td><b>INIT-6</b><br>数据与集成底座</td>
+                <td>核心主数据与统一编码、统一搜索、对象索引、基础开放 API。</td>
+                <td>指标目录、自助报表、NL2SQL（只读 + 护栏）、Webhook / 事件、数据质量。</td>
+                <td>数据目录与血缘、iPaaS 连接器、生态应用。</td>
+              </tr>
+              <tr>
+                <td><b>INIT-7</b><br>低代码与规模化交付</td>
+                <td>业务应用与行业模板目录、现有表单 / 流程能力产品化。</td>
+                <td>可视化表单 / 流程 / 报表搭建、批量导入、环境迁移、升级与诊断。</td>
+                <td>应用市场、伙伴生态、多环境灰度。</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -925,6 +944,14 @@
             <h4>不把管理能力搬上手机</h4>
             <p>移动端不提供用户管理、菜单配置、渠道凭证维护、流程设计等治理功能，避免移动端权限面扩大。</p>
           </div>
+          <div class="card">
+            <h4>不做通用大模型训练</h4>
+            <p>本期只做模型接入、路由与轻量适配，不训练通用大模型，也不承诺“自研模型”能力。</p>
+          </div>
+          <div class="card">
+            <h4>不做无人值守的自动审批</h4>
+            <p>AI 可以总结、建议、起草，但不能替代审批人做决定，更不能在无人确认的情况下推进流程或写入业务数据。</p>
+          </div>
         </div>
       </section>
 
@@ -935,7 +962,7 @@
           <h2>产品模型与共享规则</h2>
         </div>
         <p class="section-intro">
-          四项规划共享同一套对象与规则。先把“业务应用、渠道连接、外部身份、统一消息、待办卡片”定义清楚，后续功能章节只引用，不重复定义。
+          七项规划共享同一套对象与规则。先把“业务应用、渠道连接、外部身份、统一消息、待办卡片、知识空间、主数据”定义清楚，后续功能章节只引用，不重复定义。
         </p>
 
         <h3>5.1 核心对象</h3>
@@ -955,6 +982,15 @@
               <tr><td><b>流程实例 / 任务</b></td><td>现有流程引擎的实例与办理任务，是状态的权威来源。</td><td>流程定义、发起人、当前节点、办理人、状态、到达时间、期限。</td><td>流程中心</td></tr>
               <tr><td><b>抄送记录</b></td><td>流程过程中的知会关系，不产生办理动作。</td><td>抄送人、抄送节点、已读状态。</td><td>流程中心</td></tr>
               <tr><td><b>办理意见</b></td><td>审批人提交的意见与附件。</td><td>意见内容、附件、办理动作、办理时间、办理来源（Web / APP / 三方）。</td><td>流程中心</td></tr>
+              <tr><td><b>知识空间</b></td><td>按主题或部门组织知识的容器，是知识授权与检索的最小单位。</td><td>名称、负责人、可见范围、默认有效期、状态、问答入口。</td><td>智能能力域</td></tr>
+              <tr><td><b>知识文档</b></td><td>制度、合同、方案、工单等可被检索与引用的知识载体。</td><td>来源、类型、版本、负责人、权限、解析状态、有效期、标签。</td><td>智能能力域</td></tr>
+              <tr><td><b>知识引用</b></td><td>AI 回答中指向知识来源的引用记录。</td><td>文档与版本、段落 / 页码、命中时间、引用摘要。</td><td>智能能力域</td></tr>
+              <tr><td><b>AI 会话</b></td><td>用户与 AI 助手的一次对话上下文。</td><td>用户、入口、场景、关联业务对象、模型、耗时、反馈、是否采纳。</td><td>智能能力域</td></tr>
+              <tr><td><b>模型配置</b></td><td>一个可被 AI 网关调用的模型接入。</td><td>供应商、模型、用途、密钥掩码、配额、路由优先级、启停状态。</td><td>智能能力域</td></tr>
+              <tr><td><b>提示词模板</b></td><td>按业务场景管理的提示词与输出约束。</td><td>场景、版本、变量、审核状态、适用模型、生效范围。</td><td>智能能力域</td></tr>
+              <tr><td><b>评测集</b></td><td>用于验证 AI 回答质量与回归的题目集合。</td><td>场景、问题、期望答案要点、评分规则、最近一次结果。</td><td>智能能力域</td></tr>
+              <tr><td><b>主数据</b></td><td>跨业务复用的核心实体，如客户、供应商、物料、组织。</td><td>统一编码、名称、来源、负责人、状态、合并关系。</td><td>数据与集成域</td></tr>
+              <tr><td><b>指标</b></td><td>报表、看板与 AI 分析共同使用的口径定义。</td><td>名称、口径说明、负责人、版本、数据来源、可见范围。</td><td>数据与集成域</td></tr>
             </tbody>
           </table>
         </div>
@@ -976,6 +1012,17 @@
               <tr><td><b>SR-10</b></td><td>敏感信息最小化</td><td>三方消息只展示办理所需的最小字段；金额、证件、联系方式等敏感字段按策略脱敏，详情需回到系统查看。</td><td>INIT-3 / INIT-4</td></tr>
               <tr><td><b>SR-11</b></td><td>会话按客户端治理</td><td>不同入口可使用不同的会话超时与令牌策略；一端登出不影响另一端已登录会话，除非执行全局撤销。</td><td>INIT-1 / INIT-2</td></tr>
               <tr><td><b>SR-12</b></td><td>发布隔离与兼容</td><td>平台管理端与业务工作台可独立发布与回滚；业务端升级不得要求平台端同步升级，反之亦然。</td><td>INIT-1</td></tr>
+              <tr><td><b>SR-13</b></td><td>权限感知检索</td><td>知识检索与 AI 回答必须先按用户数据权限过滤，再生成答案；无权限的文档不参与检索、不出现在引用中，也不通过“是否存在”提示泄露。</td><td>INIT-5</td></tr>
+              <tr><td><b>SR-14</b></td><td>引用可追溯</td><td>基于知识的回答必须给出来源、版本与定位；没有可靠来源时只能回答“无法确认”并建议检索方向，不得编造。</td><td>INIT-5</td></tr>
+              <tr><td><b>SR-15</b></td><td>人在回路</td><td>AI 的总结、建议与草稿必须标注来源，关键动作（审批、付款、删除、授权）必须人工确认；AI 不得自动推进流程或写入业务数据。</td><td>INIT-5 / INIT-4</td></tr>
+              <tr><td><b>SR-16</b></td><td>数据不出域</td><td>敏感数据默认只走客户指定模型或本地模型；跨域调用必须显式授权、按敏感级别路由，并记录调用方与被调用模型。</td><td>INIT-5</td></tr>
+              <tr><td><b>SR-17</b></td><td>提示词注入防护</td><td>知识文档与用户输入均视为不可信内容；不得因文档内容触发越权工具调用、泄露系统提示词或跳过权限校验；命中风险时拒绝并留痕。</td><td>INIT-5</td></tr>
+              <tr><td><b>SR-18</b></td><td>成本与配额</td><td>按用户、部门、应用与模型设置调用配额与速率；超限时降级到轻量模型或仅返回检索摘要，并提示管理员。</td><td>INIT-5</td></tr>
+              <tr><td><b>SR-19</b></td><td>知识生命周期</td><td>每篇知识必须有负责人、可见范围与有效期；过期、待审核、解析失败的知识不进入回答；下架后从索引移除但保留审计。</td><td>INIT-5</td></tr>
+              <tr><td><b>SR-20</b></td><td>AI 可观测与评测</td><td>记录会话、模型、耗时、引用、反馈与失败原因；提示词或模型变更前必须跑评测集；差评集中出现时触发人工复核。</td><td>INIT-5</td></tr>
+              <tr><td><b>SR-21</b></td><td>主数据唯一</td><td>客户、供应商、物料、组织等主数据必须有统一编码与唯一来源；业务模块只能引用，不得各自维护副本。</td><td>INIT-6</td></tr>
+              <tr><td><b>SR-22</b></td><td>统一搜索</td><td>对象、文档、知识与流程进入统一索引；搜索结果与 AI 检索使用同一套权限过滤，删除或下线后及时移除。</td><td>INIT-6 / INIT-5</td></tr>
+              <tr><td><b>SR-23</b></td><td>指标口径唯一</td><td>同一指标只能有一个负责人认可的口径与版本；报表、看板与自然语言分析引用同一指标定义，差异必须显式说明。</td><td>INIT-6</td></tr>
             </tbody>
           </table>
         </div>
@@ -1025,6 +1072,29 @@
         </div>
         <p class="small muted">任何非“待送达 / 已送达 / 已读”的终态都不可再次办理；已失效卡片保留可读摘要与“前往系统查看”入口。</p>
 
+        <h4>知识文档</h4>
+        <div class="state-line">
+          <span class="state">草稿</span><span class="arrow">→</span>
+          <span class="state mid">解析中</span><span class="arrow">→</span>
+          <span class="state mid">待审核</span><span class="arrow">→</span>
+          <span class="state ok">已发布 / 已索引</span><span class="arrow">→</span>
+          <span class="state bad">已过期</span><span class="arrow">→</span>
+          <span class="state">已下线</span>
+          <span class="arrow" style="margin:0 8px">|</span>
+          <span class="state bad">解析失败</span>
+        </div>
+        <p class="small muted">只有“已发布 / 已索引”且在有效期内的文档参与回答；过期文档保留引用历史但不再作为新答案依据。</p>
+
+        <h4>模型与知识空间</h4>
+        <div class="state-line">
+          <span class="state">未配置</span><span class="arrow">→</span>
+          <span class="state mid">已配置 / 待验证</span><span class="arrow">→</span>
+          <span class="state ok">启用</span><span class="arrow">→</span>
+          <span class="state mid">限流</span><span class="arrow">→</span>
+          <span class="state bad">停用</span>
+        </div>
+        <p class="small muted">停用模型或知识空间后，相关问答按策略切换到备用模型或提示“当前不可用”，不得静默返回旧答案。</p>
+
         <div class="note decision">
           <div class="note-title">一致性原则</div>
           <p>
@@ -1041,7 +1111,7 @@
           <h2>功能需求</h2>
         </div>
         <p class="section-intro">
-          以下按四个规划项展开。每个功能点写清触发条件、处理规则、结果与状态变化、异常边界；跨模块重复出现的规则引用第 05 章的共享规则编号，不再重复定义。
+          以下按七个规划项展开：前四项是业务主线，后三项（AI、数据、低代码）是 AI 时代底座。每个功能点写清触发条件、处理规则、结果与状态变化、异常边界；跨模块重复出现的规则引用第 05 章的共享规则编号，不再重复定义。
         </p>
 
         <h3>6.1 INIT-1 管理端与业务端隔离</h3>
@@ -1764,7 +1834,6 @@
             <span class="fr-id">FR-4.5</span>
             <h4>外部审批节点</h4>
             <span class="tag p1">P1</span>
-            <span class="tag tbd">TBD</span>
           </div>
           <p class="purpose">当客户已经在协同平台里沉淀了原生审批（如请假、用印、采购）时，允许把外部审批作为一个节点接入系统流程。</p>
           <dl class="spec">
@@ -1787,10 +1856,6 @@
             <dt>异常</dt>
             <dd>发起失败、回调丢失、外部撤销、审批人离职、模板停用均需可诊断；等待超时按流程配置提醒或转人工处理，不自动视为同意。</dd>
           </dl>
-          <div class="note tbd">
-            <div class="note-title">待确认</div>
-            <p>外部审批节点是否纳入首期，取决于客户是否已有大量原生审批资产，以及三个渠道开放接口的审批模板能力。若只在个别客户出现，建议以定制节点方式交付，不进入通用 P0。</p>
-          </div>
         </div>
 
         <h4>6.4.6 流程融合时序</h4>
@@ -1872,6 +1937,491 @@
               <tr><td>渠道停用</td><td>流程与站内消息不受影响</td><td>停止投递；历史卡片跳转失效页</td><td>回到系统处理待办</td></tr>
             </tbody>
           </table>
+        </div>
+
+        <h3>6.5 INIT-5 AI 助手与 RAG 知识库</h3>
+        <p class="section-intro">
+          AI 能力不是独立产品，而是贯穿业务工作台、移动端、IM 与流程的助手层。P0 先把“可问、可查、可引用、可治理”做扎实，
+          P1 再把 AI 嵌入具体业务动作。所有 AI 输出都必须遵守第 05 章的 SR-13 至 SR-20。
+        </p>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-5.1</span>
+            <h4>AI 网关与模型治理</h4>
+            <span class="tag p0">P0</span>
+            <span class="tag new">新增</span>
+          </div>
+          <p class="purpose">让 AI 调用成为可管理的基础设施：统一接入、按场景与数据级别路由、按敏感级别隔离、按配额计量。默认采用混合路由，不绑定单一厂商。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>数据与 AI 管理员新增模型；用户打开 AI 助手；业务流程调用摘要、起草、检索等 AI 能力。</dd>
+            <dt>字段</dt>
+            <dd>
+              <ul>
+                <li><b>模型配置</b>：供应商、模型名称、用途（问答 / 摘要 / 起草 / 向量化 / 重排）、部署位置（本地 / 客户云 / 外部）、密钥（掩码）、路由优先级、配额、启停。</li>
+                <li><b>路由策略</b>：按场景、按数据敏感级别、按部门、按成本上限选择模型与降级顺序。</li>
+                <li><b>配额</b>：按用户 / 部门 / 应用 / 模型设置日调用量、并发与单次长度上限。</li>
+              </ul>
+            </dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>所有 AI 调用统一经过 AI 网关，业务模块不得自行持有模型密钥或直连供应商。</li>
+                <li><b>高敏数据</b>只路由到本地或客户专有环境模型；无可用模型时只做检索与模板，不调用外部生成模型。</li>
+                <li><b>中敏数据</b>优先走客户云账号 / VPC 模型或本地模型；<b>低敏数据</b>才允许外部模型，且必须走白名单、DLP 与会话提示。</li>
+                <li>向量化与重排优先本地部署，避免知识片段整体上传外部；外部向量化服务默认关闭。</li>
+                <li>P0 只接入“1 个生成模型 + 1 个向量模型 + 1 个重排模型”，验证价值后再扩展，避免模型超市。</li>
+                <li>主模型超时、限流或不可用时按预设顺序降级；全部不可用时返回“AI 暂不可用”，不影响业务操作。</li>
+                <li>模型停用、密钥失效、配额调整在下一次调用生效；停用不影响历史会话查看。</li>
+                <li>每次调用记录用户、场景、模型、耗时、Token 用量、是否命中知识、是否被采纳；敏感内容按规则脱敏。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>形成统一的模型接入与调用记录；管理员可按模型、场景、部门查看用量、失败率与成本。</dd>
+            <dt>权限</dt>
+            <dd>仅数据与 AI 管理员可新增、修改、停用模型与配额；普通用户只能看到“AI 是否可用”，不能看到密钥与供应商账单。</dd>
+            <dt>异常</dt>
+            <dd>模型超时、限流、内容审核拒绝、密钥失效、配额超限均返回可理解的原因；配额超限时降级到轻量模型或仅返回检索结果，不静默失败。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-5.2</span>
+            <h4>知识空间与文档接入</h4>
+            <span class="tag p0">P0</span>
+            <span class="tag new">新增</span>
+          </div>
+          <p class="purpose">把散落在个人电脑、聊天记录与共享盘里的制度、合同、方案变成“有负责人、有权限、有有效期”的知识。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>知识管理员创建知识空间；上传文档；从业务附件、对象存储或三方文档同步；修改元数据；发布、过期或下线。</dd>
+            <dt>字段</dt>
+            <dd>
+              <ul>
+                <li><b>知识空间</b>：名称、负责人、可见范围（部门 / 角色 / 用户）、默认有效期、是否开放问答入口。</li>
+                <li><b>知识文档</b>：标题、类型（制度 / 合同 / 方案 / 工单 / 培训）、来源、版本、负责人、可见范围、标签、生效与失效日期。</li>
+                <li><b>解析结果</b>：解析状态、页数 / 字数、失败原因、最近索引时间。</li>
+              </ul>
+            </dd>
+            <dt>首批范围</dt>
+            <dd>
+              <ul>
+                <li><b>必选</b>：制度与办事指南（员工手册、考勤休假、差旅报销、采购、用印、IT 服务、行政流程）。</li>
+                <li><b>二选一</b>：产品与售前知识，或交付与售后 FAQ，按客户业务模式选择。</li>
+                <li><b>行业补充</b>：制造 / 贸易类客户可增加采购与供应商知识。</li>
+                <li>每个空间精选 20 至 50 篇，首批总量不超过 100 篇；薪酬绩效、员工档案、合同正文、客户个人信息、会议录音不纳入首批。</li>
+              </ul>
+            </dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>首批只导入精选文档，不做共享盘全量导入；每篇必须有负责人、版本、生效日期与适用范围，并用 30 个高频问题做验收。</li>
+                <li>支持常见办公文档与扫描件；扫描件需 OCR 后才能进入检索，OCR 失败时明确标记而不是静默跳过。</li>
+                <li>文档权限取“知识空间权限 ∩ 文档自身权限”，只能收紧不能放大；权限变更后重新索引受影响文档。</li>
+                <li>只有“已发布 / 已索引”且在有效期内的文档参与回答；草稿、待审核、过期文档不进入答案。详见 SR-19。</li>
+                <li>文档更新生成新版本，旧版本保留用于历史引用回查；删除文档时从索引移除，但保留审计与历史引用记录。</li>
+                <li>重复文档按标题、来源与内容指纹提示合并，不自动覆盖；P1 支持从钉钉 / 飞书 / 企业微信文档与共享盘同步。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>知识空间内形成可检索、可引用、可追责的文档集合；每篇文档可看到负责人、版本、有效期与引用次数。</dd>
+            <dt>权限</dt>
+            <dd>知识管理员维护空间与文档；业务管理员可维护本应用知识；普通员工只能查看被授权的知识并提问。</dd>
+            <dt>异常</dt>
+            <dd>解析失败、加密文档、超大文件、格式不支持、重复文档均给出明确处理建议；同步失败不破坏已有知识。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-5.3</span>
+            <h4>RAG 检索与引用回答</h4>
+            <span class="tag p0">P0</span>
+            <span class="tag new">新增</span>
+          </div>
+          <p class="purpose">让答案有依据、可核查、可拒绝，而不是“看起来像真的”。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>用户在业务工作台、移动端或三方 IM 中提问；在合同、流程、客户等业务对象上下文点击“问 AI”。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>先理解问题与上下文，再进行关键词与语义混合检索；检索结果必须经过用户数据权限过滤后才能进入生成环节。详见 SR-13。</li>
+                <li>回答优先使用最新有效版本；多个来源冲突时并列展示差异并提示“存在不同口径”，不擅自选择。</li>
+                <li>每个结论标注引用来源、版本与段落 / 页码；没有足够依据时回答“无法确认”，并给出可检索的关键词建议。详见 SR-14。</li>
+                <li>支持多轮追问，但每轮都重新做权限过滤；切换业务对象或知识空间时清空不相关上下文。</li>
+                <li>金额、证件、联系方式等敏感字段按 SR-10 脱敏；需要完整信息时引导到有权限的详情页。</li>
+                <li>用户可对有帮助 / 没帮助进行反馈；差评进入知识管理员待办，用于补充或修正知识。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>返回答案、引用列表、置信提示与反馈入口；会话与引用写入审计，供后续评测与追责。</dd>
+            <dt>权限</dt>
+            <dd>答案范围严格受用户数据权限约束；无权限文档既不参与检索，也不在“未找到”提示中暴露其存在。</dd>
+            <dt>异常</dt>
+            <dd>无结果、低置信、来源冲突、知识过期、模型超时分别给出不同提示；任何情况下都不允许编造引用或不存在的文档。</dd>
+          </dl>
+        </div>
+
+        <div class="demo" id="demo-rag">
+          <div class="demo-head">
+            <span class="demo-label">交互演示</span>
+            <span class="demo-title">有依据、有权限、有边界的知识问答</span>
+            <span class="demo-hint">点击示例问题，或输入任意问题</span>
+          </div>
+          <div class="rag-wrap">
+            <div class="rag-panel">
+              <div class="rag-asks">
+                <button type="button" class="rag-ask" data-rag="travel">差旅报销标准是多少？</button>
+                <button type="button" class="rag-ask" data-rag="purchase">采购 5 万元以上谁审批？</button>
+                <button type="button" class="rag-ask" data-rag="salary">研发部薪酬明细</button>
+                <button type="button" class="rag-ask" data-rag="unknown">明年行业增长率</button>
+              </div>
+              <form class="rag-input" id="rag-form">
+                <input id="rag-q" type="text" placeholder="向企业知识库提问，例如：出差住宿标准…" autocomplete="off" aria-label="知识库提问">
+                <button type="submit" class="c-btn primary">提问</button>
+              </form>
+              <div class="rag-answer" id="rag-answer"></div>
+            </div>
+            <aside class="rag-side">
+              <div class="side-card">
+                <b>这个演示验证什么</b>
+                <p>答案是否带引用、是否受权限约束、无依据时是否敢于说“不知道”。</p>
+              </div>
+              <div class="side-card">
+                <b>治理规则</b>
+                <ul>
+                  <li>检索前过滤权限</li>
+                  <li>引用带版本与定位</li>
+                  <li>无来源不生成结论</li>
+                  <li>敏感字段脱敏</li>
+                  <li>反馈进入知识改进</li>
+                </ul>
+              </div>
+              <div class="side-card">
+                <b>对应需求</b>
+                <p>FR-5.3 检索与引用 · SR-13 权限感知 · SR-14 引用可追溯。</p>
+              </div>
+            </aside>
+          </div>
+          <div class="demo-foot">演示为静态示意。真实环境中的答案由已发布知识生成，引用可点击回到原文；无权限知识不会出现在检索结果中。</div>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-5.4</span>
+            <h4>业务 Copilot：把 AI 放进业务流程</h4>
+            <span class="tag p1">P1</span>
+          </div>
+          <p class="purpose">AI 的价值不在“多一个聊天窗口”，而在员工正在填表、审批、看报表时少做一步。</p>
+          <div class="table-wrap" style="margin:12px 0 6px">
+            <table>
+              <thead><tr><th style="width:150px">场景</th><th>AI 输出</th><th style="width:210px">人工确认要求</th></tr></thead>
+              <tbody>
+                <tr><td><b>表单填充</b></td><td>根据历史申请、客户资料或上传附件建议字段值，并说明依据。</td><td>逐项确认后写入；不得自动提交。</td></tr>
+                <tr><td><b>审批摘要</b></td><td>汇总表单、附件、历史意见与相关制度，生成 3 至 5 条要点。</td><td>摘要标注“AI 生成”，审批人可展开原文核对。</td></tr>
+                <tr><td><b>意见起草</b></td><td>根据审批结论与常见表述生成意见草稿。</td><td>必须人工修改或确认后才能提交。</td></tr>
+                <tr><td><b>合同 / 单据审查</b></td><td>标出缺失条款、金额不一致、日期冲突、相对方风险等疑点。</td><td>只做提示，不替代法务 / 财务判断。</td></tr>
+                <tr><td><b>报表解读</b></td><td>解释指标变化、异常波动与可能原因，引用指标口径。</td><td>结论需标注数据口径与时间范围。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <dl class="spec">
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>上下文只包含当前业务对象、当前用户有权限的数据与该场景所需知识，不把整个知识库塞给模型。</li>
+                <li>所有 AI 输出标注“AI 生成”，并保留生成时间、模型与引用；用户修改后以用户提交内容为准。</li>
+                <li>AI 不得自动审批、自动付款、自动删除、自动授权；关键动作必须由人点击确认。详见 SR-15。</li>
+                <li>AI 不可用时表单、审批、报表按原流程继续，不出现阻断。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>业务动作耗时下降，但责任边界不变；每条 AI 建议可追溯、可关闭、可评价。</dd>
+            <dt>异常</dt>
+            <dd>上下文缺失、附件无法解析、置信度过低时不生成建议；用户忽略建议不影响正常办理。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-5.5</span>
+            <h4>AI 治理、评测与成本</h4>
+            <span class="tag p0">P0</span>
+          </div>
+          <p class="purpose">让 AI 从“能用”走向“敢用”：效果可评测、成本可控制、异常可关闭。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>模型或提示词上线前；知识批量更新后；用户反馈异常；成本接近阈值；发生内容安全事件。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>提示词与模型配置按版本管理，变更需审核并跑评测集；未通过评测不得全量启用。详见 SR-20。</li>
+                <li>评测集覆盖常见问题、无答案问题、权限敏感问题、过期知识问题与恶意输入。</li>
+                <li>用户差评、引用缺失、回答无依据进入人工复核队列；确认知识错误时回退或修正文档。</li>
+                <li>按用户 / 部门 / 模型展示调用量、失败率、平均耗时、Token 成本与知识命中率。</li>
+                <li>提供 AI 总开关、模型级开关与知识空间级开关；关闭后相关入口提示不可用，不返回旧缓存答案。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>AI 能力可灰度、可回滚、可计量；管理员能用数据回答“值不值得继续用”。</dd>
+            <dt>异常</dt>
+            <dd>评测不通过、成本超阈值、内容安全命中、模型供应商故障时按预案降级或停用，并通知管理员。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-5.6</span>
+            <h4>对话式协同入口</h4>
+            <span class="tag p1">P1</span>
+          </div>
+          <p class="purpose">让员工在钉钉 / 飞书 / 企业微信里直接问制度、查待办、发起申请，而不是先打开系统。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>用户在渠道机器人中提问；点击卡片上的“问 AI”；移动端语音输入。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>先完成身份绑定，再按该用户权限检索与回答；未绑定用户只能获得公开知识。</li>
+                <li>回答默认只展示摘要与引用标题，完整内容通过深链回到系统查看；敏感字段不在 IM 中展开。</li>
+                <li>支持“我的待办”“查流程”“问制度”等固定意图；复杂问题引导到业务工作台。</li>
+                <li>对话式入口与 Web / 移动端共用同一套 AI 网关、知识库与审计，不单独维护一套知识。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>员工在协同平台内获得有依据的答案；需要办理时一键跳转，不重复登录。</dd>
+            <dt>异常</dt>
+            <dd>渠道不支持富文本时降级为纯文本 + 链接；消息超长时截断并给出详情入口；未绑定或权限不足时明确提示。</dd>
+          </dl>
+        </div>
+
+        <h3>6.6 INIT-6 数据与集成底座</h3>
+        <p class="section-intro">
+          AI 的上限由数据决定。没有统一主数据、统一搜索与统一指标，RAG 会把重复与冲突放大，报表也无法支撑决策。
+          本节的能力优先服务 AI 与报表，但同样约束所有业务模块。
+        </p>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-6.1</span>
+            <h4>主数据与统一编码</h4>
+            <span class="tag p0">P0</span>
+            <span class="tag new">新增</span>
+          </div>
+          <p class="purpose">让客户、供应商、物料、组织在系统里只有一份“真身”，业务模块与 AI 引用同一个编码。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>业务模块新建客户 / 供应商 / 物料；管理员发起合并；外部系统同步主数据。</dd>
+            <dt>范围</dt>
+            <dd>组织与人员、客户、供应商、物料 / 服务四类为 P0；项目、合同、科目等按客户需要扩展。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>每类主数据有统一编码规则、负责人、来源与状态；编码一经使用不可复用。详见 SR-21。</li>
+                <li>业务模块只能引用主数据，不得各自维护副本；新增时先查重，命中相似项必须选择“沿用”或“新建并说明原因”。</li>
+                <li>合并主数据时保留原编码映射，历史单据与流程仍可追溯；被引用记录不允许直接删除。</li>
+                <li>外部同步的主数据标记来源，冲突时以负责人确认为准，不自动覆盖。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>主数据可查、可合并、可追溯；报表与 AI 使用同一编码，减少“同名不同物”。</dd>
+            <dt>异常</dt>
+            <dd>重复编码、合并冲突、被引用删除、同步失败均阻止操作并给出处理建议。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-6.2</span>
+            <h4>统一搜索与对象索引</h4>
+            <span class="tag p0">P0</span>
+            <span class="tag new">新增</span>
+          </div>
+          <p class="purpose">让用户在一个入口找到客户、合同、流程、文档与知识，而不是在多个菜单之间猜。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>用户在工作台搜索框输入关键词；使用命令面板；在业务对象页面查找关联内容。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>索引对象包括业务主数据、流程实例、文档、知识条目与公告；每类结果展示统一的标题、摘要、来源与时间。</li>
+                <li>搜索前按用户数据权限过滤，结果不包含无权限对象；权限变更后下一次搜索生效。详见 SR-22。</li>
+                <li>支持关键词、拼音首字母、编号与时间范围筛选；结果可按类型分组与排序。</li>
+                <li>删除、下线、过期对象及时从索引移除；索引延迟不超过业务可接受范围，并在结果中显示更新时间。</li>
+                <li>AI 检索复用同一索引与权限过滤，避免“搜索搜不到、AI 却答得出”的不一致。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>形成跨应用统一搜索入口；搜索结果与 AI 引用使用同一份对象与权限。</dd>
+            <dt>异常</dt>
+            <dd>索引未就绪时显示“结果可能不完整”；无结果时给出搜索建议与可访问范围提示，不泄露无权限对象。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-6.3</span>
+            <h4>开放 API、Webhook 与事件</h4>
+            <span class="tag p1">P1</span>
+          </div>
+          <p class="purpose">让中小企业能把系统接到电商、财务、HR、BI 与自建应用，而不是每次都找研发定制。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>管理员创建应用凭证；第三方订阅事件；业务对象状态变化；定时任务推送数据。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>应用按作用域授权（只读 / 写入 / 指定业务对象），密钥可轮换、可吊销，调用有速率限制与审计。</li>
+                <li>提供事件目录：流程完成、订单变更、主数据变更、知识发布等；Webhook 失败按退避重试并记录。</li>
+                <li>接口版本化，废弃前提前通知；提供沙箱环境与示例报文，不允许生产密钥进入沙箱。</li>
+                <li>开放接口不得绕过业务规则与数据权限；写操作必须经过与页面相同的校验。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>形成可自助接入的开放平台；集成问题可定位到具体调用、事件与重试记录。</dd>
+            <dt>异常</dt>
+            <dd>鉴权失败、作用域不足、限流、Webhook 不可达均返回明确错误码；连续失败可自动暂停订阅并通知管理员。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-6.4</span>
+            <h4>指标、报表与自助分析</h4>
+            <span class="tag p1">P1</span>
+          </div>
+          <p class="purpose">让管理者用统一口径看数，让业务人员在不写 SQL 的情况下回答自己的问题，同时守住权限与安全边界。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>管理员定义指标；业务人员打开看板；订阅定时报表；用自然语言提问数据。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>指标目录定义名称、口径、负责人、版本、来源与可见范围；报表与 AI 只能引用目录中的指标。详见 SR-23。</li>
+                <li>看板按角色与数据范围展示；支持下钻、导出与订阅，导出内容带水印与操作审计。</li>
+                <li>自然语言分析只允许只读查询，先生成查询解释与涉及指标，经用户确认后再执行；禁止生成写操作。</li>
+                <li>自然语言分析不得访问未授权表或字段；无法确定口径时返回候选指标让用户选择，不自行猜测。</li>
+                <li>P2 支持异常检测与归因建议，但结论必须标注数据范围与置信度。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>形成统一指标与自助分析能力；业务问数不再完全依赖研发，且口径可追溯。</dd>
+            <dt>异常</dt>
+            <dd>指标冲突、权限不足、查询超时、结果为空时给出明确说明；自然语言生成高风险查询时直接拒绝。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-6.5</span>
+            <h4>文档与内容管理</h4>
+            <span class="tag p1">P1</span>
+          </div>
+          <p class="purpose">让合同、票据、证照、方案等非结构化内容可版本化、可检索、可引用，而不是散落在附件列表里。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>上传文档；从业务流程归档；OCR 识别；版本更新；到期提醒。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>文档有类型、归属对象、版本、负责人、可见范围与保留期限；新版本不覆盖旧版本。</li>
+                <li>支持全文检索与 OCR；扫描件识别失败可人工修正，修正结果进入索引。</li>
+                <li>合同、证照到期前提醒负责人；过期文档在搜索与 AI 中标记，不作为新答案依据。</li>
+                <li>P2 支持电子签章与外部签署状态回写；本期只做归档与引用，不替代专业合同系统。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>非结构化内容成为可检索、可引用的企业资产；版本与权限清晰。</dd>
+            <dt>异常</dt>
+            <dd>文件损坏、格式不支持、OCR 失败、版本冲突均保留原文件并提示处理方式。</dd>
+          </dl>
+        </div>
+
+        <h3>6.7 INIT-7 低代码与规模化交付</h3>
+        <p class="section-intro">
+          中小企业的信息化建设不是“一次开发、永久使用”，而是持续增加应用、调整流程、复制到下一个客户。
+          低代码与交付工具决定这套底座能否规模化，而不是每个项目都从零开始。
+        </p>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-7.1</span>
+            <h4>业务应用模板与可视化搭建</h4>
+            <span class="tag p1">P1</span>
+          </div>
+          <p class="purpose">把常见的费用、采购、合同、人事、资产、客户管理沉淀为模板，让业务人员能配置而不是等开发。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>新建业务应用；选择行业模板；调整表单、流程、列表与看板；发布新版本。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>模板包含业务应用、表单、流程、菜单、角色与示例数据；安装后可改不可覆盖源头。</li>
+                <li>可视化搭建覆盖表单字段、校验、流程节点、列表列与看板卡片；复杂逻辑仍由研发扩展。</li>
+                <li>业务人员发布前需经过业务管理员审核；发布产生版本，可回滚。</li>
+                <li>模板与搭建产物必须遵守业务应用目录、权限与审计规则，不能绕开平台治理。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>常见业务可在模板基础上快速上线；客户差异通过配置表达，减少定制分支。</dd>
+            <dt>异常</dt>
+            <dd>模板冲突、字段删除导致历史数据不可读、流程发布校验失败时阻止发布并给出差异说明。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-7.2</span>
+            <h4>数据导入、迁移与开箱即用</h4>
+            <span class="tag p1">P1</span>
+          </div>
+          <p class="purpose">让实施从“手工录数据”变成“导模板、校验、修正、导入”，并能在失败时安全回滚。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>实施导入客户、供应商、物料、期初数据；从旧系统迁移；批量更新。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>提供标准模板与字段说明；导入前预校验，输出逐行错误报告，不部分成功、部分失败。</li>
+                <li>支持试运行与正式导入两阶段；正式导入生成批次记录，可按批次回滚。</li>
+                <li>主数据导入必须查重并给出合并建议；涉及流程在途数据时禁止覆盖。</li>
+                <li>导入过程与结果写入审计，敏感字段不在错误报告中明文展示。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>实施周期缩短，数据质量可量化；失败可回滚，不影响生产数据。</dd>
+            <dt>异常</dt>
+            <dd>模板版本不匹配、必填缺失、编码重复、权限不足时阻止导入并指出具体行号与原因。</dd>
+          </dl>
+        </div>
+
+        <div class="fr">
+          <div class="fr-head">
+            <span class="fr-id">FR-7.3</span>
+            <h4>升级、诊断与多环境交付</h4>
+            <span class="tag p1">P1</span>
+          </div>
+          <p class="purpose">中小企业没有专职运维，系统必须能“看得懂、升得动、退得回”。</p>
+          <dl class="spec">
+            <dt>触发</dt>
+            <dd>版本升级；配置迁移；故障诊断；备份与恢复；客户环境健康检查。</dd>
+            <dt>处理规则</dt>
+            <dd>
+              <ul>
+                <li>提供升级前检查（依赖、空间、兼容性）、升级包校验与升级后自检；失败可回滚到上一版本。</li>
+                <li>支持开发 / 测试 / 生产环境之间的配置与模板迁移，敏感配置需重新授权。</li>
+                <li>诊断包包含版本、配置摘要、健康检查、最近错误日志与任务状态，导出前自动脱敏。</li>
+                <li>备份策略可按客户配置；恢复前显示影响范围并要求二次确认。</li>
+              </ul>
+            </dd>
+            <dt>结果</dt>
+            <dd>客户可自行完成常规升级与诊断；问题定位不依赖研发远程登录。</dd>
+            <dt>异常</dt>
+            <dd>升级校验失败、迁移冲突、备份损坏、恢复中断时保留现场并给出处理步骤，不自动覆盖生产数据。</dd>
+          </dl>
         </div>
 
       </section>
@@ -1974,6 +2524,60 @@
                 <td>“请升级到最新版本后继续”。</td>
                 <td>—</td>
               </tr>
+              <tr>
+                <td><b>AI 无依据或低置信</b></td>
+                <td>不生成结论，返回“无法确认”与检索建议；不展示不存在的引用。</td>
+                <td>“知识库中没有足够依据，建议换个问法或补充知识”。</td>
+                <td>SR-14</td>
+              </tr>
+              <tr>
+                <td><b>AI 检索到无权限知识</b></td>
+                <td>检索前过滤，答案与引用均不出现；不提示文档是否存在。</td>
+                <td>统一回复“未找到可访问的依据”。</td>
+                <td>SR-13</td>
+              </tr>
+              <tr>
+                <td><b>知识过期或来源冲突</b></td>
+                <td>过期知识不参与新回答；冲突来源并列展示差异并提示确认。</td>
+                <td>“该知识已过期，请以最新制度为准”或“存在两种口径”。</td>
+                <td>SR-19 / SR-23</td>
+              </tr>
+              <tr>
+                <td><b>提示词注入或恶意文档</b></td>
+                <td>视为不可信内容，拒绝越权工具调用与系统提示泄露，记录安全事件。</td>
+                <td>“该请求无法处理”；管理员收到安全告警。</td>
+                <td>SR-17</td>
+              </tr>
+              <tr>
+                <td><b>模型超时、限流或故障</b></td>
+                <td>按路由降级到备用模型；全部不可用时只返回检索摘要或提示暂不可用。</td>
+                <td>“AI 暂不可用，已为你保留检索结果”。</td>
+                <td>SR-18</td>
+              </tr>
+              <tr>
+                <td><b>AI 成本超限</b></td>
+                <td>限制高级模型与长上下文，优先保障审批摘要等核心场景；通知管理员。</td>
+                <td>“当前使用精简模式”；管理员看到配额告警。</td>
+                <td>SR-18</td>
+              </tr>
+              <tr>
+                <td><b>自然语言分析越权或写操作</b></td>
+                <td>只读查询、作用域校验、查询解释确认；检测到写操作或无权限表直接拒绝。</td>
+                <td>“该分析超出你的数据权限，无法执行”。</td>
+                <td>SR-23 / SR-03</td>
+              </tr>
+              <tr>
+                <td><b>主数据重复或冲突</b></td>
+                <td>阻止直接新建，给出相似项与合并建议；合并保留历史编码映射。</td>
+                <td>“已存在相似客户，请选择沿用或说明新建原因”。</td>
+                <td>SR-21</td>
+              </tr>
+              <tr>
+                <td><b>开放接口滥用或失效</b></td>
+                <td>限流、作用域校验、密钥轮换与吊销；连续失败暂停订阅并告警。</td>
+                <td>调用方收到明确错误码；管理员看到异常调用。</td>
+                <td>SR-09</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -1981,7 +2585,8 @@
           <div class="note-title">不可接受的失败方式</div>
           <p>
             以下行为在任何端都不允许出现：静默丢消息、失败后假装成功、重复推进流程、把未授权数据返回给前端再隐藏、
-            在渠道异常时阻断流程流转、在用户未绑定时自动创建高权限账号。
+            在渠道异常时阻断流程流转、在用户未绑定时自动创建高权限账号、AI 编造引用、AI 泄露无权限知识、
+            AI 在无人确认时自动审批或写入业务数据。
           </p>
         </div>
       </section>
@@ -1990,20 +2595,20 @@
       <section class="section" id="s8">
         <div class="section-head">
           <span class="section-no">08</span>
-          <h2>分期与依赖</h2>
+          <h2>分期计划</h2>
         </div>
         <p class="section-intro">
-          四项规划存在明确的先后关系：入口隔离与统一消息是基座，移动端与渠道接入可以并行，流程融合必须建立在渠道接入完成之后。
-          以下里程碑只表达交付顺序与退出条件，不包含时间估算。
+          七项规划存在明确的先后关系：入口隔离、统一消息与统一身份是基座；移动端与渠道接入可以并行；流程融合依赖渠道；
+          数据与搜索底座必须在 RAG 之前完成，否则 AI 只会放大脏数据与越权风险。以下里程碑只表达交付顺序与退出条件，不包含时间估算。
         </p>
 
         <div class="roadmap">
           <div class="milestone">
             <div class="m-id">M0<span>基座收敛</span></div>
             <div>
-              <h4>业务应用域、统一消息、身份绑定与渠道连接框架</h4>
-              <p>建立业务应用对象与菜单归属；统一消息中心的模板、接收人解析、投递记录与降级规则；外部身份绑定模型；渠道连接的配置、验证与健康状态框架。</p>
-              <div class="exit">退出条件：同一账号可在两个入口获得不同菜单；一条测试消息可从统一出口投递到站内并记录状态；渠道连接可保存并完成一次连通性测试。</div>
+              <h4>业务应用域、统一消息、身份绑定、渠道连接与 AI 对象骨架</h4>
+              <p>建立业务应用对象与菜单归属；统一消息中心的模板、接收人解析、投递记录与降级规则；外部身份绑定模型；渠道连接的配置、验证与健康状态框架；AI 网关、知识空间、知识文档与统一搜索的对象骨架（仅基础能力，不面向最终用户开放问答）。</p>
+              <div class="exit">退出条件：同一账号可在两个入口获得不同菜单；一条测试消息可从统一出口投递到站内并记录状态；渠道连接可保存并完成一次连通性测试；AI 网关可完成一次模型连通性验证。</div>
               <div class="deps">依赖：无。后续所有里程碑都依赖本阶段的对象与规则。</div>
             </div>
           </div>
@@ -2038,174 +2643,49 @@
             <div class="m-id">M4<span>流程融合</span></div>
             <div>
               <h4>待办卡片、卡片审批与状态一致性</h4>
-              <p>待办卡片生成与送达、卡片内同意 / 驳回 / 转办、结果回写、其他卡片失效、对账补偿；P1 评估外部审批节点。</p>
+              <p>待办卡片生成与送达、卡片内同意 / 驳回 / 转办、结果回写、其他卡片失效、对账补偿；P1 外部审批节点。</p>
               <div class="exit">退出条件：会签场景下一人通过卡片办理后，其他人卡片正确失效；撤销 / 超时后所有卡片失效；重复回调不产生重复办理。</div>
               <div class="deps">依赖：M3 至少完成一个渠道；M2 的办理规则与 M0 的消息中心。</div>
             </div>
           </div>
           <div class="milestone">
-            <div class="m-id">M5<span>体验增强</span></div>
+            <div class="m-id">M5<span>数据与搜索</span></div>
+            <div>
+              <h4>主数据、统一搜索与指标口径</h4>
+              <p>核心主数据与统一编码、统一搜索与对象索引、指标目录、基础开放 API；为 RAG 提供可信数据、统一对象与权限化索引。</p>
+              <div class="exit">退出条件：同一客户在搜索、流程与报表中编码一致；无权限对象不出现在搜索结果；核心指标有唯一口径与负责人。</div>
+              <div class="deps">依赖：M0 / M1；可与 M2 / M3 并行推进。</div>
+            </div>
+          </div>
+          <div class="milestone">
+            <div class="m-id">M6<span>AI 与 RAG</span></div>
+            <div>
+              <h4>AI 网关、知识库与引用式问答</h4>
+              <p>按“混合路由 + 数据分级”接入模型；首批落地 2 至 3 个知识空间、100 篇以内精选文档；权限感知检索、带引用回答、反馈与评测、成本配额；P1 增加业务 Copilot 与 IM 问答。</p>
+              <div class="exit">退出条件：有权限用户问制度得到带引用答案；无权限用户被拒绝且不泄露存在性；无依据问题回答“无法确认”；管理员可一键停用模型或知识空间；首次模型选型通过 20 至 30 条真实问题盲测。</div>
+              <div class="deps">依赖：M5 的数据与索引；模型接入与知识治理可在 M2 / M3 期间并行准备。</div>
+            </div>
+          </div>
+          <div class="milestone">
+            <div class="m-id">M7<span>体验增强</span></div>
             <div>
               <h4>业务扩展与规模化能力</h4>
-              <p>移动端发起业务申请、附件与扫码、草稿与弱网读缓存；渠道组织自动同步、消息模板管理、投递质量看板；业务应用灰度与多应用接入。</p>
+              <p>移动端发起业务申请、附件与扫码、草稿与弱网读缓存；渠道组织自动同步、消息模板管理、投递质量看板；业务应用灰度、低代码模板与多应用接入。</p>
               <div class="exit">退出条件：按客户实际使用反馈排序，不以功能清单强行交付。</div>
-              <div class="deps">依赖：M1 至 M4 稳定运行。</div>
+              <div class="deps">依赖：M1 至 M6 稳定运行。</div>
             </div>
           </div>
         </div>
 
-        <h3>8.1 前置依赖与风险</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th style="width:180px">依赖 / 风险</th><th style="width:44%">影响</th><th>应对建议</th></tr></thead>
-            <tbody>
-              <tr>
-                <td><b>三方应用资质与审核</b></td>
-                <td>渠道应用需要客户管理员创建、配置回调并申请权限，部分能力需要平台审核，周期不受项目控制。</td>
-                <td>在 M1 阶段即启动客户侧应用申请；首发只承诺已获批能力，未获批能力标注为待开通。</td>
-              </tr>
-              <tr>
-                <td><b>私有化网络回调可达性</b></td>
-                <td>三方平台需要回调到客户内网系统；无公网入口时卡片审批与免登无法完成。</td>
-                <td>提供公网回调、反向代理、内网穿透三种部署选项；无法回调时降级为“仅消息通知 + 回系统办理”。</td>
-              </tr>
-              <tr>
-                <td><b>组织主数据归属</b></td>
-                <td>客户可能要求以钉钉 / 飞书通讯录为准，与系统现有组织树产生冲突。</td>
-                <td>默认系统为主；将“渠道为主”作为显式策略，开启前完成全量映射校验与差异报告。</td>
-              </tr>
-              <tr>
-                <td><b>权限模型改造面</b></td>
-                <td>菜单、角色、数据范围都需要增加“域”与“业务应用”维度，影响现有授权数据与页面。</td>
-                <td>在 M0 一次性完成模型升级与数据迁移；保留超管兜底，但超管不自动获得业务数据。</td>
-              </tr>
-              <tr>
-                <td><b>移动端发布与证书</b></td>
-                <td>APP 上架、签名证书、隐私合规声明与版本更新通道需要客户配合。</td>
-                <td>优先提供企业内部分发通道；隐私政策与权限说明在首次启动时明确展示。</td>
-              </tr>
-              <tr>
-                <td><b>渠道 API 变化与限流</b></td>
-                <td>三方接口版本、频率限制与字段变更会影响投递与卡片交互。</td>
-                <td>渠道适配层隔离差异；建立失败率与限流监控；关键路径保留站内降级。</td>
-              </tr>
-              <tr>
-                <td><b>安全与合规审查</b></td>
-                <td>客户可能要求数据不出内网、消息不留敏感字段、操作可审计。</td>
-                <td>默认最小化字段、脱敏与审计；渠道凭证加密保存；在方案评审时提供数据流说明。</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <h3>8.1 交付前置条件</h3>
+        <ul>
+          <li>客户完成协同平台应用创建、回调配置与能力审核。</li>
+          <li>私有化环境提供可用的回调路径，或明确采用“消息通知 + 回系统办理”的降级方式。</li>
+          <li>客户指定组织、主数据与首批知识空间的负责人。</li>
+        </ul>
       </section>
 
-      <!-- 09 开放问题 -->
-      <section class="section" id="s9">
-        <div class="section-head">
-          <span class="section-no">09</span>
-          <h2>开放问题</h2>
-        </div>
-        <p class="section-intro">
-          以下问题会实质影响范围、交付方式或客户验收。未确认前，文档按“默认假设”推进；评审后请把结论回填到本节，避免口头决策丢失。
-        </p>
-
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th style="width:52px">编号</th><th style="width:27%">问题</th><th style="width:32%">影响</th><th>默认假设 / 建议</th><th style="width:104px">拍板人</th></tr></thead>
-            <tbody>
-              <tr>
-                <td><b>Q1</b></td>
-                <td>移动端采用什么产品形态？原生、跨平台 APP，还是同时提供 H5 / 小程序？</td>
-                <td>影响 M2 范围、发布通道、推送能力与离线体验。</td>
-                <td>建议以跨平台 APP 为主，首期不做小程序；H5 仅作为渠道内轻量查看入口。[Assumption, TBD]</td>
-                <td>产品 / 研发</td>
-              </tr>
-              <tr>
-                <td><b>Q2</b></td>
-                <td>首发渠道选钉钉、飞书还是企业微信？是否要求三渠道同时上线？</td>
-                <td>影响 M3 工期、测试矩阵与客户配合成本。</td>
-                <td>建议先选客户实际使用最多的一个渠道首发，其余渠道在 P1 补齐。[Assumption, TBD]</td>
-                <td>产品 / 交付</td>
-              </tr>
-              <tr>
-                <td><b>Q3</b></td>
-                <td>是否需要接入三方原生审批作为流程节点？是否需要双向同步？</td>
-                <td>决定 P1 是否包含外部审批节点与复杂状态映射。</td>
-                <td>P0 只做系统流程对外触达；外部审批节点按客户资产情况单独立项。[TBD]</td>
-                <td>产品 / 客户</td>
-              </tr>
-              <tr>
-                <td><b>Q4</b></td>
-                <td>组织主数据以系统为准还是以协同平台为准？</td>
-                <td>影响组织映射、离职处理、审批人选择与历史数据归属。</td>
-                <td>默认以系统为准，渠道通讯录仅用于匹配；如客户强要求，再开启渠道为主策略。[Assumption, TBD]</td>
-                <td>实施 / 客户</td>
-              </tr>
-              <tr>
-                <td><b>Q5</b></td>
-                <td>是否允许三方用户首次进入时自动创建系统账号？</td>
-                <td>影响账号治理、权限分配与安全边界。</td>
-                <td>默认关闭；如开启，必须限定默认部门、默认角色与审批人。[Assumption, TBD]</td>
-                <td>安全 / 平台管理员</td>
-              </tr>
-              <tr>
-                <td><b>Q6</b></td>
-                <td>私有化环境下，三方平台如何回调到系统？</td>
-                <td>决定卡片审批、免登与状态同步是否可用。</td>
-                <td>优先公网回调 + 白名单；无公网入口时降级为消息通知，审批回系统完成。[TBD]</td>
-                <td>实施 / 运维</td>
-              </tr>
-              <tr>
-                <td><b>Q7</b></td>
-                <td>是否存在集团多组织 / 多租户场景？</td>
-                <td>影响组织模型、渠道连接数量与数据隔离方式。</td>
-                <td>本轮按单组织设计；多组织作为独立规划项。[Assumption, TBD]</td>
-                <td>产品 / 客户</td>
-              </tr>
-              <tr>
-                <td><b>Q8</b></td>
-                <td>移动端离线能力做到什么程度？</td>
-                <td>影响缓存、冲突处理与安全策略。</td>
-                <td>P2 仅支持已缓存待办与草稿查看，不支持离线审批。[Assumption, TBD]</td>
-                <td>产品</td>
-              </tr>
-              <tr>
-                <td><b>Q9</b></td>
-                <td>三方卡片是否支持动态表单字段与附件？</td>
-                <td>影响卡片交互深度与渠道适配工作量。</td>
-                <td>P0 只做固定动作与摘要字段；复杂表单回系统填写。[Assumption, TBD]</td>
-                <td>产品 / 研发</td>
-              </tr>
-              <tr>
-                <td><b>Q10</b></td>
-                <td>三方消息与办理记录的留存期限与脱敏要求？</td>
-                <td>影响审计、合规与消息内容设计。</td>
-                <td>沿用客户现有日志留存策略；消息正文不落敏感明文。[TBD]</td>
-                <td>安全 / 客户</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="note decision">
-          <div class="note-title">评审建议</div>
-          <p>
-            本次评审优先确认 <b>Q1（移动端形态）</b>、<b>Q2（首发渠道）</b>、<b>Q4（组织主数据）</b>、<b>Q6（私有化回调）</b>，
-            这四项会直接改变 M2 / M3 的范围与客户配合方式；其余问题可按默认假设进入设计阶段，在设计评审时再收敛。
-          </p>
-        </div>
-
-        <div class="table-wrap" style="margin-top:22px">
-          <table>
-            <thead><tr><th style="width:100px">版本</th><th style="width:120px">日期</th><th>变更说明</th></tr></thead>
-            <tbody>
-              <tr><td><b>v0.1</b></td><td>2026-11-24</td><td>首版系统规划蓝图：四项规划、共享规则、功能需求、异常边界、分期与开放问题。</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <p class="small muted" style="margin-top:24px;text-align:center">— 文档结束 · 待评审 —</p>
-      </section>
+      <p class="small muted" style="margin-top:24px;text-align:center">— 规划文档结束 —</p>
 
     </div>
   </main>
@@ -2672,6 +3152,111 @@
     });
   }
   renderChannel();
+
+  /* ── RAG 知识问答演示 ───────────────────────────────── */
+  var ragData = {
+    travel: {
+      badge: '高置信', badgeClass: 'ok',
+      answer: '一线城市住宿标准为 <b>600 元/晚</b>，二线城市为 <b>450 元/晚</b>；出差前需在系统提交出差申请，报销时附行程单与发票。',
+      cites: [
+        { title: '差旅费管理办法（v3）', loc: '第 3 章 3.2 住宿标准 · 2026-01-01 生效', quote: '“一线城市住宿标准 600 元/晚，二线城市 450 元/晚……”' },
+        { title: '财务报销指引（2026）', loc: '第 2 节 报销材料', quote: '“报销需附行程单、发票与审批通过单……”' }
+      ]
+    },
+    purchase: {
+      badge: '高置信', badgeClass: 'ok',
+      answer: '采购金额 <b>5 万元及以上</b> 需部门负责人、财务负责人、总经理三级审批；5 万元以下由部门负责人与财务审批。',
+      cites: [
+        { title: '采购管理办法（2025 修订）', loc: '第 4.1 条 审批权限', quote: '“单笔 5 万元及以上采购须经三级审批……”' },
+        { title: '授权审批矩阵（v2）', loc: '采购类 · 金额区间', quote: '“5 万以上：部门负责人 → 财务负责人 → 总经理……”' }
+      ]
+    },
+    salary: {
+      badge: '无权限', badgeClass: 'deny',
+      deny: true,
+      title: '无权访问该知识',
+      answer: '薪酬明细属于受限知识空间，仅人力资源部与授权管理层可见。本次提问未检索到任何相关内容，也不会展示文档是否存在。'
+    },
+    unknown: {
+      badge: '无依据', badgeClass: 'warn',
+      empty: true,
+      title: '知识库中没有足够依据',
+      answer: '当前已发布知识中没有关于该问题的可靠来源。建议补充相关制度或行业报告到知识空间，或缩小问题范围后重试。'
+    }
+  };
+
+  var ragAnswer = document.getElementById('rag-answer');
+  var ragInput = document.getElementById('rag-q');
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function renderRag(key, question) {
+    if (!ragAnswer) return;
+    var item = ragData[key] || ragData.unknown;
+    var html = '<div class="rag-q">问题：' + escapeHtml(question) + '</div>';
+
+    if (item.deny) {
+      html += '<div class="rag-deny"><b>' + item.title + ' <span class="rag-badge deny">' + item.badge + '</span></b>' + item.answer + '</div>';
+    } else if (item.empty) {
+      html += '<div class="rag-empty"><b>' + item.title + ' <span class="rag-badge warn">' + item.badge + '</span></b>' + item.answer + '</div>';
+    } else {
+      html += '<div class="rag-a">' + item.answer + '<span class="rag-badge ' + item.badgeClass + '">' + item.badge + '</span></div>';
+      html += '<div class="rag-cites"><div class="label">引用来源</div>';
+      item.cites.forEach(function (cite, i) {
+        html += '<div class="rag-cite"><span class="idx">' + (i + 1) + '</span><div><b>' + cite.title + '</b><span>' +
+          cite.loc + '</span><br><span>' + cite.quote + '</span></div></div>';
+      });
+      html += '</div>';
+    }
+
+    html += '<div class="rag-fb">这个回答有帮助吗？<button type="button" data-fb="up">有帮助</button><button type="button" data-fb="down">没帮助</button><span id="rag-fb-msg" style="color:#067647"></span></div>';
+    ragAnswer.innerHTML = html;
+    ragAnswer.classList.add('show');
+  }
+
+  function pickRagKey(question) {
+    if (/差旅|报销|住宿|出差/.test(question)) return 'travel';
+    if (/采购|审批|万元|供应商/.test(question)) return 'purchase';
+    if (/薪酬|工资|薪资|收入/.test(question)) return 'salary';
+    return 'unknown';
+  }
+
+  document.querySelectorAll('[data-rag]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var key = btn.getAttribute('data-rag');
+      var question = btn.textContent;
+      if (ragInput) ragInput.value = question;
+      renderRag(key, question);
+    });
+  });
+
+  var ragForm = document.getElementById('rag-form');
+  if (ragForm) {
+    ragForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var question = (ragInput && ragInput.value ? ragInput.value : '').trim();
+      if (!question) {
+        if (ragInput) ragInput.focus();
+        return;
+      }
+      renderRag(pickRagKey(question), question);
+    });
+  }
+
+  if (ragAnswer) {
+    ragAnswer.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-fb]');
+      if (!btn) return;
+      var msg = document.getElementById('rag-fb-msg');
+      if (msg) msg.textContent = btn.getAttribute('data-fb') === 'up' ? '感谢反馈，已记录。' : '已记录，知识管理员会复核。';
+    });
+  }
+
+  renderRag('travel', '差旅报销标准是多少？');
 })();
 </script>
 </body>
