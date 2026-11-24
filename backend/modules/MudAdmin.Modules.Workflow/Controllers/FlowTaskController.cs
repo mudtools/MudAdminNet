@@ -124,6 +124,17 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     public async Task<R<bool>> CompleteTask([FromBody] FlowCompleteBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CompleteFlowTaskCommand(body), ct));
 
+    /// <summary>
+    /// 批量审批（POST /workflow/task/batchApprove；本端新增）：
+    /// 逐条独立事务通过，返回成功条数与失败明细（部分失败不影响成功项）。
+    /// </summary>
+    [HttpPost("batchApprove")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:task:batch")]
+    [OperLog("流程任务", BusinessType.Update, Action = "批量审批", Target = "流程任务")]
+    public async Task<R<FlowBatchApproveVo>> BatchApprove([FromBody] FlowBatchApproveBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new BatchApproveFlowTasksCommand(body), ct));
+
     /// <summary>终止流程（POST /workflow/task/terminationTask）</summary>
     [HttpPost("terminationTask")]
     [RepeatSubmit]

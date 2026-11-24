@@ -132,6 +132,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             // 待办任务（管理端）
             Button(1761400000000011660L, TaskWaitingMenuId, "待办任务修改", "workflow:task:edit", 1),
             Button(1761400000000011664L, TaskWaitingMenuId, "全部待办查看", "workflow:task:all", 2),
+            Button(1761400000000011668L, TaskWaitingMenuId, "批量审批", "workflow:task:batch", 3),
             // 事件等待（运维）：投递/扫描同样挂在运维菜单下，避免按钮挂在一级目录上导致授权树层级混乱
             Button(1761400000000011662L, 1761400000000011661L, "事件等待查询", "workflow:eventWait:query", 1),
             Button(1761400000000011663L, 1761400000000011661L, "事件手动触发", "workflow:eventWait:trigger", 2),

@@ -1,5 +1,7 @@
 using FluentValidation;
 
+using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -73,6 +75,13 @@ public sealed record ReviveFlowInstanceCommand(FlowReviveBo Body) : ICommand<boo
 
 /// <summary>标记抄送已读（本端新增端点 POST /workflow/task/ccRead/{hisTaskId}）：仅本人的抄送行可标记</summary>
 public sealed record MarkFlowCcReadCommand(long HisTaskId) : ICommand<bool>, ITransactionalCommand;
+
+/// <summary>
+/// 批量审批（本端新增端点 POST /workflow/task/batchApprove）：
+/// 逐条以 <see cref="CompleteFlowTaskCommand"/> 独立成事务办理，失败项只记明细不影响成功项。
+/// </summary>
+public sealed record BatchApproveFlowTasksCommand(FlowBatchApproveBo Body)
+    : ICommand<FlowBatchApproveVo>;
 
 /// <summary>发起流程 Handler：返回实例 id + 申请节点待办 id（前端办理弹窗需要 taskId）</summary>
 public sealed class StartFlowCommandHandler(WarmFlowEngine engine, IFlowEngineRepository runtime)
@@ -323,6 +332,61 @@ public sealed class MarkFlowCcReadCommandHandler(IFlowEngineRepository runtime, 
         }
         return await runtime.MarkCcReadAsync(command.HisTaskId, userId, cancellationToken);
     }
+}
+
+/// <summary>
+/// 批量审批 Handler：不对整批开事务，逐条 Send <see cref="CompleteFlowTaskCommand"/>
+/// （该命令自带事务边界与在线表单守卫），任何一条失败只登记明细，已成功的条目保持提交。
+/// </summary>
+public sealed partial class BatchApproveFlowTasksCommandHandler(
+    IMediator mediator,
+    IFlowEngineRepository runtime,
+    ILogger<BatchApproveFlowTasksCommandHandler> logger)
+    : ICommandHandler<BatchApproveFlowTasksCommand, FlowBatchApproveVo>
+{
+    public async ValueTask<FlowBatchApproveVo> Handle(BatchApproveFlowTasksCommand command,
+        CancellationToken cancellationToken)
+    {
+        var taskIds = (command.Body.TaskIds ?? [])
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+        if (taskIds.Count == 0)
+        {
+            throw new DomainException("任务id不能为空");
+        }
+
+        var result = new FlowBatchApproveVo();
+        foreach (var taskId in taskIds)
+        {
+            var task = await runtime.GetTaskAsync(taskId, cancellationToken);
+            try
+            {
+                await mediator.Send(new CompleteFlowTaskCommand(new FlowCompleteBo
+                {
+                    TaskId = taskId,
+                    SkipType = WorkflowSkipType.Pass,
+                    Message = command.Body.Message
+                }), cancellationToken);
+                result.SuccessCount++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogBatchItemFailed(logger, taskId, ex);
+                result.Failures.Add(new FlowBatchApproveFailureVo
+                {
+                    TaskId = taskId,
+                    NodeName = task?.NodeName,
+                    Reason = ex.Message
+                });
+            }
+        }
+
+        return result;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "批量审批任务 {TaskId} 失败，已跳过并继续后续条目")]
+    private static partial void LogBatchItemFailed(ILogger logger, long taskId, Exception exception);
 }
 
 /// <summary>催办 Handler（经站内消息端口发布，落库 + 跨节点推送）</summary>

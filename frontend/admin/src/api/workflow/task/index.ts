@@ -1,6 +1,8 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type {
+  BatchApproveReqData,
+  BatchApproveResult,
   ButtonWithPermission,
   CompleteTaskReqData,
   NextNodeInfo,
@@ -29,6 +31,17 @@ export function startWorkFlow(data: StartWorkFlowReqData) {
  */
 export function completeTask(data: CompleteTaskReqData) {
   return alovaInstance.postWithMsg<void>('/workflow/task/completeTask', data);
+}
+
+/**
+ * 批量审批（逐条独立事务，失败项在返回值中列出，成功项已提交）
+ * @param data taskIds 为待办任务 id 集合；message 统一写入每条办理意见
+ */
+export function batchApprove(data: BatchApproveReqData) {
+  return alovaInstance.post<BatchApproveResult>(
+    '/workflow/task/batchApprove',
+    data,
+  );
 }
 
 /**

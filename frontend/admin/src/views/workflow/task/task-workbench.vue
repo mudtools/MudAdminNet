@@ -7,15 +7,16 @@
 <script setup lang="ts">
 import type { PageQuery, PageResult } from '@/api/common';
 import type { User } from '@/api/system/user/model';
-import type { TaskInfo } from '@/api/workflow/task/model';
+import type { BatchApproveResult, TaskInfo } from '@/api/workflow/task/model';
 
 import type { ApprovalType } from '../components/type';
 
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, h, onMounted, ref, useTemplateRef, watch } from 'vue';
 
 import { categoryTree } from '@/api/workflow/category';
-import { markCcRead } from '@/api/workflow/task';
+import { batchApprove, markCcRead } from '@/api/workflow/task';
 import { Page } from '@/components';
+import { useAccess } from '@/components/access';
 import { useTabs } from '@/hooks';
 import { addFullName, getPopupContainer } from '@/utils';
 import { FilterOutlined, RedoOutlined } from '@antdv-next/icons';
@@ -25,6 +26,7 @@ import {
   FormItem,
   Input,
   InputSearch,
+  Modal,
   Popover,
   Spin,
   Tooltip,
@@ -71,6 +73,7 @@ const props = withDefaults(
 
 const emptyImage = Empty.PRESENTED_IMAGE_SIMPLE;
 const { refreshTab } = useTabs();
+const { hasAccessByCodes } = useAccess();
 
 const taskList = ref<TaskItem[]>([]);
 const taskTotal = ref(0);
@@ -94,6 +97,84 @@ const isLoadComplete = computed(
 
 const cardContainerRef = useTemplateRef('cardContainerRef');
 
+// ── 批量审批（仅待办区 + 具备 workflow:task:batch 时开放；在线表单节点逐单办理） ──
+const batchMode = ref(false);
+const selectedIds = ref<string[]>([]);
+const batchSubmitting = ref(false);
+const canBatch = computed(
+  () =>
+    props.panelType === 'approve' && hasAccessByCodes(['workflow:task:batch']),
+);
+
+function toggleBatchMode() {
+  batchMode.value = !batchMode.value;
+  selectedIds.value = [];
+}
+
+function toggleSelect(item: TaskItem) {
+  if (item.formCustom === 'Y') {
+    return;
+  }
+  const index = selectedIds.value.indexOf(item.id);
+  if (index >= 0) {
+    selectedIds.value.splice(index, 1);
+  } else {
+    selectedIds.value.push(item.id);
+  }
+}
+
+function showBatchResult(result: BatchApproveResult) {
+  if (result.failures.length === 0) {
+    window.message.success(`已批量通过 ${result.successCount} 条待办`);
+    return;
+  }
+  Modal.info({
+    title: `批量审批完成：成功 ${result.successCount} 条，失败 ${result.failures.length} 条`,
+    width: 520,
+    content: h(
+      'div',
+      { class: 'max-h-[320px] overflow-y-auto' },
+      result.failures.map((failure) =>
+        h(
+          'div',
+          { class: 'py-1 text-[13px]' },
+          `${failure.nodeName ?? failure.taskId}：${failure.reason}`,
+        ),
+      ),
+    ),
+  });
+}
+
+function submitBatch() {
+  if (selectedIds.value.length === 0) {
+    window.message.warning('请选择待办任务');
+    return;
+  }
+  Modal.confirm({
+    title: '批量审批',
+    content: `将通过已选 ${selectedIds.value.length} 条待办；在线表单节点需逐单办理，不会进入批量。`,
+    okText: '确认通过',
+    cancelText: '取消',
+    async onOk() {
+      batchSubmitting.value = true;
+      try {
+        const result = await batchApprove({
+          taskIds: selectedIds.value,
+          message: '批量审批通过',
+        });
+        selectedIds.value = [];
+        refreshTab();
+        showBatchResult(result);
+      } catch (error) {
+        window.message.error('批量审批请求失败，请稍后重试');
+        throw error;
+      } finally {
+        batchSubmitting.value = false;
+      }
+    },
+  });
+}
+
 function toItems(rows: TaskInfo[]): TaskItem[] {
   return rows.map((item) => ({ ...item, active: false, rowKey: uniqueId() }));
 }
@@ -108,6 +189,7 @@ async function reload(resetFields: boolean = false) {
   currentTask.value = undefined;
   taskTotal.value = 0;
   lastSelectKey.value = '';
+  selectedIds.value = [];
 
   if (resetFields) {
     formData.value = cloneDeep(defaultFormData);
@@ -239,6 +321,18 @@ onMounted(async () => {
               placeholder="流程名称搜索"
               @search="reload(false)"
             />
+            <Tooltip
+              v-if="canBatch"
+              placement="top"
+              :title="batchMode ? '退出批量审批' : '批量审批'"
+            >
+              <a-button
+                :type="batchMode ? 'primary' : 'default'"
+                @click="toggleBatchMode"
+              >
+                {{ batchMode ? '退出' : '批量' }}
+              </a-button>
+            </Tooltip>
             <Tooltip placement="top" title="重置">
               <a-button @click="reload(true)"><RedoOutlined /></a-button>
             </Tooltip>
@@ -319,8 +413,12 @@ onMounted(async () => {
               v-for="item in taskList"
               :key="item.rowKey"
               :info="item"
+              :select-disabled="item.formCustom === 'Y'"
+              :selectable="batchMode"
+              :selected="selectedIds.includes(item.id)"
               class="mx-2"
               @click="handleCardClick(item)"
+              @toggle="toggleSelect(item)"
             />
           </template>
           <Empty v-else :image="emptyImage" />
@@ -340,7 +438,22 @@ onMounted(async () => {
         <div
           class="bg-card sticky bottom-0 w-full rounded-b-lg border-t-[1px] py-2"
         >
-          <div class="flex items-center justify-center">
+          <div v-if="batchMode" class="flex items-center justify-between px-2">
+            <span class="text-[13px]">已选 {{ selectedIds.length }} 条</span>
+            <div class="flex items-center gap-2">
+              <a-button size="small" @click="selectedIds = []">清空</a-button>
+              <a-button
+                :disabled="selectedIds.length === 0"
+                :loading="batchSubmitting"
+                size="small"
+                type="primary"
+                @click="submitBatch"
+              >
+                批量通过
+              </a-button>
+            </div>
+          </div>
+          <div v-else class="flex items-center justify-center">
             共 {{ taskTotal }} 条记录
           </div>
         </div>

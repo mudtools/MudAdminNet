@@ -419,6 +419,9 @@
     "FlowTaskController.BackProcess": [
       "workflow:task:edit"
     ],
+    "FlowTaskController.BatchApprove": [
+      "workflow:task:batch"
+    ],
     "FlowTaskController.ClaimTask": [
       "workflow:task:edit"
     ],
@@ -1250,6 +1253,7 @@
     "workflow:spel:query",
     "workflow:spel:remove",
     "workflow:task:all",
+    "workflow:task:batch",
     "workflow:task:edit",
     "workflow:task:list",
     "workflow:trigger:add",

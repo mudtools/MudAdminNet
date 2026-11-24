@@ -59,6 +59,39 @@ public class FlowCompleteBo
     public string? Notice { get; set; }
 }
 
+/// <summary>批量审批入参：逐条通过，消息统一写入各条历史任务意见</summary>
+public class FlowBatchApproveBo
+{
+    /// <summary>待办任务 id 集合</summary>
+    public List<long>? TaskIds { get; set; }
+
+    /// <summary>审批意见（可选，统一写入每条办理记录）</summary>
+    public string? Message { get; set; }
+}
+
+/// <summary>批量审批结果：成功条数 + 失败明细（失败项已回滚，成功项已提交）</summary>
+public class FlowBatchApproveVo
+{
+    /// <summary>成功办理条数</summary>
+    public int SuccessCount { get; set; }
+
+    /// <summary>失败明细（含任务 id、节点名称与原因）</summary>
+    public List<FlowBatchApproveFailureVo> Failures { get; set; } = [];
+}
+
+/// <summary>批量审批单条失败明细</summary>
+public class FlowBatchApproveFailureVo
+{
+    /// <summary>任务 id</summary>
+    public long TaskId { get; set; }
+
+    /// <summary>节点名称（任务已不存在时为空）</summary>
+    public string? NodeName { get; set; }
+
+    /// <summary>失败原因（用户可见中文）</summary>
+    public string Reason { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// 在线表单办理入参（源 FlowDto 的表单数据 + 办理扩展）：
 /// 查询参数承载 taskId/skipType/message/nodeCode，请求体承载 formData 与办理扩展。

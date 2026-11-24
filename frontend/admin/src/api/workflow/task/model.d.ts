@@ -65,6 +65,22 @@ export interface CompleteTaskReqData {
   assigneeMap: { [key: string]: string };
 }
 
+/** 批量审批入参：逐条通过，失败项不影响成功项 */
+export interface BatchApproveReqData {
+  taskIds: ID[];
+  message?: string;
+}
+
+/** 批量审批结果：成功条数 + 失败明细 */
+export interface BatchApproveResult {
+  successCount: number;
+  failures: {
+    nodeName?: string;
+    reason: string;
+    taskId: string;
+  }[];
+}
+
 export interface StartWorkFlowReqData {
   /**
    * 业务ID
