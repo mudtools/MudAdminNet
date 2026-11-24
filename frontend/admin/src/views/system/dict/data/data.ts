@@ -5,7 +5,13 @@ import { dateCell } from '@/utils';
 import { renderDictTag } from '@/utils/render';
 
 export const columns: VxeGridProps['columns'] = [
-  { type: 'checkbox', width: 60 },
+  { type: 'checkbox', width: 40 },
+  {
+    type: 'seq',
+    title: '序号',
+    width: 50,
+    align: 'center',
+  },
   {
     title: '字典标签',
     field: 'cssClass',
@@ -31,6 +37,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '创建时间',
     field: 'createTime',
+    width: '150',
     formatter: dateCell,
   },
   {
@@ -39,6 +46,6 @@ export const columns: VxeGridProps['columns'] = [
     slots: { default: 'action' },
     title: '操作',
     resizable: false,
-    width: 'auto',
+    width: '110',
   },
 ];

@@ -11,8 +11,15 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'center',
+  },
+  {
     title: '参数名称',
     field: 'configName',
+    align: 'left',
     minWidth: 240,
   },
   {
@@ -28,6 +35,8 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '备注信息',
     field: 'remark',
+    align: 'left',
+    showOverflow: true,
     minWidth: 240,
   },
   {

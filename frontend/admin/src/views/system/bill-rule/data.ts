@@ -12,6 +12,12 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'center',
+  },
+  {
     title: '规则编码',
     field: 'ruleCode',
     minWidth: 160,

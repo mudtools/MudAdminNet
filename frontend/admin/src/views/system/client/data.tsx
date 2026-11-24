@@ -30,6 +30,12 @@ function renderList(list: string[], allText: string) {
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'center',
+  },
+  {
     title: '客户端ID',
     field: 'clientId',
     showOverflow: true,
@@ -45,6 +51,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '授权类型',
     field: 'grantTypeList',
+    width: 90,
     slots: {
       default: ({ row }) => {
         if (!row.grantTypeList) {
@@ -62,6 +69,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '设备类型',
     field: 'deviceType',
+    width: 90,
     slots: {
       default: ({ row }) => {
         return renderDict(row.deviceType, DictEnum.SYS_DEVICE_TYPE);
@@ -69,15 +77,17 @@ export const columns: VxeGridProps['columns'] = [
     },
   },
   {
-    title: 'token活跃时间',
+    title: 'Token活跃时间',
     field: 'activeTimeout',
+    width: 110,
     formatter({ row }) {
       return `${row.activeTimeout}秒`;
     },
   },
   {
-    title: 'token超时时间',
+    title: 'Token超时时间',
     field: 'timeout',
+    width: 110,
     formatter({ row }) {
       return `${row.timeout}秒`;
     },
@@ -107,6 +117,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '状态',
     field: 'status',
+    width: 80,
     slots: {
       default: 'status',
     },
@@ -114,9 +125,9 @@ export const columns: VxeGridProps['columns'] = [
   {
     field: 'action',
     fixed: 'right',
+    width: 100,
     slots: { default: 'action' },
     title: '操作',
     resizable: false,
-    width: 'auto',
   },
 ];
