@@ -10,6 +10,7 @@ interface Props {
   fit?: 'contain' | 'cover' | 'fill' | 'none' | 'scale-down';
   href?: string;
   logoSize?: number;
+  shape?: 'circle' | 'square';
   src?: string;
   srcDark?: string;
   text: string;
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<Props>(), {
   fit: 'cover',
   href: 'javascript:void 0',
   logoSize: 32,
+  shape: 'square',
   src: '',
   srcDark: '',
   theme: 'light',
@@ -52,8 +54,9 @@ const logoSrc = computed(() => {
         :alt="text"
         :src="logoSrc"
         :size="logoSize"
+        :shape="shape"
         :fit="fit"
-        class="relative rounded-none bg-transparent"
+        class="relative rounded-none! bg-transparent"
       />
       <template v-if="!collapsed">
         <slot name="text">

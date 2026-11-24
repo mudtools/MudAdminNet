@@ -14,6 +14,7 @@ interface Props {
   dot?: boolean;
   dotClass?: ClassType;
   fit?: 'contain' | 'cover' | 'fill' | 'none' | 'scale-down';
+  shape?: 'circle' | 'square';
   size?: number;
   src?: string;
 }
@@ -27,6 +28,7 @@ const props = withDefaults(defineProps<Props>(), {
   dot: false,
   dotClass: 'bg-green-500',
   fit: 'cover',
+  shape: 'circle',
   size: 0,
   src: '',
 });
@@ -49,6 +51,7 @@ const rootStyle = computed<CSSProperties>(() => {
     <Avatar
       :src="src || undefined"
       :size="size && size > 0 ? size : 'default'"
+      :shape="shape"
       :alt="alt"
       :image-style="imageStyle"
       :class="cn('size-full', props.class)"
