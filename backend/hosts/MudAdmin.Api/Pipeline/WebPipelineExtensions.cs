@@ -4,6 +4,7 @@ using System.IO.Compression;
 using Microsoft.AspNetCore.ResponseCompression;
 
 using MudAdmin.Api.Middleware;
+using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Api.Pipeline;
@@ -151,6 +152,19 @@ public static class WebPipelineExtensions
             options.FallBackToParentUICultures = true;
         });
     }
+
+    /// <summary>业务敏感词规则快照（单例缓存；规则写在管理端完成后立即失效）。</summary>
+    public static IServiceCollection AddMudAdminSensitiveTerms(this IServiceCollection services)
+    {
+        services.AddSingleton<SensitiveTermRuleCache>();
+        services.AddSingleton<ISensitiveTermRuleSetProvider>(static provider =>
+            provider.GetRequiredService<SensitiveTermRuleCache>());
+        return services;
+    }
+
+    /// <summary>业务敏感词双向脱敏（第 16 级）：位于 OperLog 内侧、ApiCrypto/响应压缩外侧</summary>
+    public static IApplicationBuilder UseMudAdminSensitiveTerms(this IApplicationBuilder app)
+        => app.UseMiddleware<SensitiveTermMiddleware>();
 
     /// <summary>XSS 过滤（第 7 级）：必须在模型绑定前</summary>
     public static IApplicationBuilder UseMudAdminXss(this IApplicationBuilder app)

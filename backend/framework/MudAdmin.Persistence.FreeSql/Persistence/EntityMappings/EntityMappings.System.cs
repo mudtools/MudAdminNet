@@ -141,6 +141,29 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(15);
         });
 
+        // ── 业务敏感词规则 ───────────────────────────────────
+        Map<SysSensitiveTermRule>(fsql, "sys_sensitive_term_rule", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.RuleId).Name("rule_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Term).Name("term").IsNullable(false).StringLength(SysSensitiveTermRule.MaxTermLength).Position(2);
+            a.Property(p => p.Alias).Name("alias").IsNullable(false).StringLength(SysSensitiveTermRule.MaxAliasLength).Position(3);
+            a.Property(p => p.Enabled).Name("enabled").IsNullable(false).Position(4);
+            a.Property(p => p.EffectiveFrom).Name("effective_from").IsNullable(true).Position(5);
+            a.Property(p => p.EffectiveTo).Name("effective_to").IsNullable(true).Position(6);
+            a.Property(p => p.ExemptRoleKeys).Name("exempt_role_keys").IsNullable(true)
+                .StringLength(SysSensitiveTermRule.MaxExemptListLength).Position(7);
+            a.Property(p => p.ExemptPerms).Name("exempt_perms").IsNullable(true)
+                .StringLength(SysSensitiveTermRule.MaxExemptListLength).Position(8);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(16);
+        });
+
         // ── 关联表（复合主键）───────────────────────────────
         Map<SysUserRole>(fsql, "sys_user_role", [], a =>
         {

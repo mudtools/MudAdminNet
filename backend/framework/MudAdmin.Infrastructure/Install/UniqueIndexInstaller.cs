@@ -25,6 +25,9 @@ internal static partial class UniqueIndexInstaller
         ("flow_form", "uk_flow_form_code_version", "form_code, version"),
         // 单据投影：一个流程实例至多一张单据（发起/办理 upsert 的并发兜底）
         ("flow_form_data", "uk_flow_form_data_instance", "instance_id"),
+        // 业务敏感词：术语/别名各自唯一；规则只停用不删除，del_flag 恒为 0，等价于全表唯一
+        ("sys_sensitive_term_rule", "uk_sys_sensitive_term_rule_term_del_flag", "term, del_flag"),
+        ("sys_sensitive_term_rule", "uk_sys_sensitive_term_rule_alias_del_flag", "alias, del_flag"),
     ];
 
     public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct)

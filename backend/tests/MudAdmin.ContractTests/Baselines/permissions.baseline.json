@@ -869,6 +869,21 @@
     "SysRoleController.UnallocatedList": [
       "system:role:list"
     ],
+    "SysSensitiveTermRuleController.Add": [
+      "system:sensitiveTerm:add"
+    ],
+    "SysSensitiveTermRuleController.Edit": [
+      "system:sensitiveTerm:edit"
+    ],
+    "SysSensitiveTermRuleController.GetInfo": [
+      "system:sensitiveTerm:query"
+    ],
+    "SysSensitiveTermRuleController.List": [
+      "system:sensitiveTerm:list"
+    ],
+    "SysSensitiveTermRuleController.Preview": [
+      "system:sensitiveTerm:list"
+    ],
     "SysSocialController.List": [
       "<authenticated>"
     ],
@@ -1127,6 +1142,10 @@
     "system:role:list",
     "system:role:query",
     "system:role:remove",
+    "system:sensitiveTerm:add",
+    "system:sensitiveTerm:edit",
+    "system:sensitiveTerm:list",
+    "system:sensitiveTerm:query",
     "system:user:add",
     "system:user:edit",
     "system:user:export",

@@ -106,6 +106,9 @@ internal static class InstallSeedData
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;
+
+    /// <summary>敏感词规则（系统管理，sort 15）</summary>
+    private const long SensitiveTermMenu = 1761400000000000136L;
     private const long GenMenu = 1761400000000000115L;
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
@@ -143,6 +146,7 @@ internal static class InstallSeedData
                 new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true),
                 new(AiModelMenu, SystemDirId, "AI 模型配置", 13, "C", "ai-model", "system/ai-model/index", "ai:model:list", "lucide:bot-message-square", Hidden: true),
                 new(BillRuleMenu, SystemDirId, "单据规则", 14, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
+                new(SensitiveTermMenu, SystemDirId, "敏感词规则", 15, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -280,7 +284,11 @@ internal static class InstallSeedData
             Btn(1761400000000001068L, BillRuleMenu, "单据规则修改", "system:billRule:edit", 3),
             Btn(1761400000000001069L, BillRuleMenu, "单据规则删除", "system:billRule:remove", 4),
             Btn(1761400000000001070L, BillRuleMenu, "单据规则导出", "system:billRule:export", 5),
-            Btn(1761400000000001071L, BillRuleMenu, "重置流水", "system:billRule:reset", 6)
+            Btn(1761400000000001071L, BillRuleMenu, "重置流水", "system:billRule:reset", 6),
+            // 敏感词规则（只停用不删除，无删除/导出权限点）
+            Btn(1761400000000001072L, SensitiveTermMenu, "规则查询", "system:sensitiveTerm:query", 1),
+            Btn(1761400000000001073L, SensitiveTermMenu, "规则新增", "system:sensitiveTerm:add", 2),
+            Btn(1761400000000001074L, SensitiveTermMenu, "规则修改", "system:sensitiveTerm:edit", 3)
         ];
     }
 
