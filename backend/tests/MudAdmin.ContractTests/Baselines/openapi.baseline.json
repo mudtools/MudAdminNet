@@ -2439,6 +2439,28 @@
         "200"
       ]
     },
+    "POST /demo/testDemo/export": {
+      "parameters": [
+        "query:keyword",
+        "query:testKey",
+        "query:value"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /demo/testDemo/exportPdf": {
+      "parameters": [
+        "query:keyword",
+        "query:testKey",
+        "query:value"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /install/database/test": {
       "parameters": [],
       "requestBodies": [
@@ -2550,6 +2572,21 @@
         "200"
       ]
     },
+    "POST /monitor/jobLog/export": {
+      "parameters": [
+        "query:ExecutorName",
+        "query:JobGroup",
+        "query:JobName",
+        "query:Status",
+        "query:keyword",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /monitor/loginInfo/export": {
       "parameters": [
         "query:ClientKey",
@@ -2628,6 +2665,26 @@
       ]
     },
     "POST /system/billRule/export": {
+      "parameters": [
+        "query:Category",
+        "query:Id",
+        "query:Keyword",
+        "query:Remark",
+        "query:RuleCode",
+        "query:RuleName",
+        "query:Segments",
+        "query:Sort",
+        "query:Status",
+        "query:TimeZone",
+        "query:UniqueFlag",
+        "query:Version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/billRule/exportPdf": {
       "parameters": [
         "query:Category",
         "query:Id",
@@ -2817,6 +2874,21 @@
         "200"
       ]
     },
+    "POST /system/notice/exportPdf": {
+      "parameters": [
+        "query:NoticeContent",
+        "query:NoticeId",
+        "query:NoticeTitle",
+        "query:NoticeType",
+        "query:Remark",
+        "query:Status",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/post": {
       "parameters": [],
       "requestBodies": [
@@ -2849,6 +2921,27 @@
         "200"
       ]
     },
+    "POST /system/post/exportPdf": {
+      "parameters": [
+        "query:BelongDeptId",
+        "query:DeptId",
+        "query:PostCategory",
+        "query:PostCode",
+        "query:PostId",
+        "query:PostName",
+        "query:PostSort",
+        "query:Remark",
+        "query:Status",
+        "query:Version",
+        "query:keyword",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/role": {
       "parameters": [],
       "requestBodies": [
@@ -2861,6 +2954,29 @@
       ]
     },
     "POST /system/role/export": {
+      "parameters": [
+        "query:DataScope",
+        "query:DeptCheckStrictly",
+        "query:DeptIds",
+        "query:MenuCheckStrictly",
+        "query:MenuIds",
+        "query:Remark",
+        "query:RoleId",
+        "query:RoleKey",
+        "query:RoleName",
+        "query:RoleSort",
+        "query:Status",
+        "query:Version",
+        "query:keyword",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/role/exportPdf": {
       "parameters": [
         "query:DataScope",
         "query:DeptCheckStrictly",

@@ -1,5 +1,3 @@
-import type { loginInfoExport } from '@/api/monitor/logininfo';
-
 import { ref } from 'vue';
 
 import { $t } from '@/locales';
@@ -9,18 +7,47 @@ import dayjs from 'dayjs';
 
 import { downloadByData } from './download';
 
-// TODO: 这里的泛型实在难写 且基本都是统一按格式
-export type ExportBlobApi = typeof loginInfoExport;
+/**
+ * 导出接口的最小形状：接收筛选参数，返回二进制（`commonExport` 封装）。
+ * 不放宽到具体 api 类型，避免新增导出接口时被旧签名卡住。
+ */
+export type ExportBlobApi = (data?: any) => Promise<any>;
 
 export interface ExportBlobFuncOptions {
-  fileName: string;
+  /** 本地回退文件名（不含扩展名）；响应头带 Content-Disposition 时以后端文件名为准 */
+  fileName?: string;
   data?: any;
+}
+
+/** 从响应头解析 RFC 5987 文件名（后端 ASP.NET Core File(...) 生成） */
+function parseContentDispositionFileName(
+  headers: Record<string, any> | undefined,
+): string | undefined {
+  const disposition = headers?.['content-disposition'];
+  if (typeof disposition !== 'string') {
+    return undefined;
+  }
+  const encoded = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+  if (encoded?.[1]) {
+    try {
+      return decodeURIComponent(encoded[1].trim());
+    } catch {
+      return encoded[1].trim();
+    }
+  }
+  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
+  return plain?.[1]?.trim();
+}
+
+/** 兼容两种返回形态：原生 Response（含 headers）或纯 Blob */
+function extractBlob(result: any): Blob {
+  return result instanceof Blob ? result : (result?.data as Blob);
 }
 
 export function useBlobExport(api: ExportBlobApi) {
   const exportLoading = ref(false);
 
-  const { send, abort } = useRequest(api, { immediate: false });
+  const { send, abort } = useRequest(api as any, { immediate: false });
 
   async function exportBlob(options: ExportBlobFuncOptions) {
     const { fileName, data } = options;
@@ -48,8 +75,11 @@ export function useBlobExport(api: ExportBlobApi) {
 
     exportLoading.value = true;
     try {
-      const blob = await send(data ?? {});
-      downloadByData(blob, fileName);
+      const result = await send(data ?? {});
+      const blob = extractBlob(result);
+      // 后端文件名（含扩展名）优先：与 Display:TimeZone 时间戳口径一致
+      const serverFileName = parseContentDispositionFileName(result?.headers);
+      downloadByData(blob, serverFileName ?? (fileName || '导出数据'));
     } catch (error) {
       console.error(error);
     } finally {

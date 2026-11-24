@@ -1,0 +1,49 @@
+using MudAdmin.Api.Contracts.Dtos.Monitor;
+using MudAdmin.Application.Monitor;
+using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.SharedKernel.Domain;
+
+namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
+
+/// <summary>
+/// 调度执行日志导出 Handler：筛选口径与分页列表完全一致（默认 job_log_id 降序），
+/// 不分页；行数上限由导出器的 <c>Excel:MaxExportRows</c> 闸门统一拦截。
+/// 读侧走读写分离入口（日志可接受复制延迟）。
+/// </summary>
+public sealed class GetSysJobLogExportQueryHandler(ReadOnlyDatabase db)
+    : IQueryHandler<GetSysJobLogExportQuery, IReadOnlyList<SysJobLogExportVo>>
+{
+    public async ValueTask<IReadOnlyList<SysJobLogExportVo>> Handle(GetSysJobLogExportQuery query,
+        CancellationToken ct)
+    {
+        var rows = await db.Orm.Select<SysJobLog>()
+            .WhereIf(!string.IsNullOrEmpty(query.JobName), a => a.JobName!.Contains(query.JobName!))
+            .WhereIf(!string.IsNullOrEmpty(query.JobGroup), a => a.JobGroup == query.JobGroup)
+            .WhereIf(!string.IsNullOrEmpty(query.ExecutorName), a => a.ExecutorName == query.ExecutorName)
+            .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.JobName!.Contains(query.Keyword!) ||
+                a.ExecutorName!.Contains(query.Keyword!) ||
+                a.JobMessage!.Contains(query.Keyword!))
+            .WhereIf(query.BeginTime.HasValue, a => a.StartTime >= query.BeginTime)
+            .WhereIf(query.EndTime.HasValue, a => a.StartTime < query.EndTime)
+            .OrderByDescending(a => a.JobLogId)
+            .ToListAsync(a => new SysJobLogExportVo
+            {
+                JobLogId = a.JobLogId,
+                JobName = a.JobName,
+                JobGroup = a.JobGroup,
+                ExecutorName = a.ExecutorName,
+                JobParams = a.JobParams,
+                Status = a.Status,
+                JobMessage = a.JobMessage,
+                ExceptionInfo = a.ExceptionInfo,
+                StartTime = a.StartTime,
+                StopTime = a.StopTime,
+                CostTime = a.CostTime
+            }, ct);
+
+        return rows;
+    }
+}

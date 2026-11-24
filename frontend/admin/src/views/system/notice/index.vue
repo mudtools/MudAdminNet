@@ -4,8 +4,8 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
 
-import { noticeList, noticeRemove } from '@/api/system/notice';
-import { Page, useVbenModal } from '@/components';
+import { noticeExport, noticeExportPdf, noticeList, noticeRemove } from '@/api/system/notice';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -125,6 +125,10 @@ function handleSearchSubmit(data: Record<string, any>) {
   reload(data);
 }
 
+async function buildExportParams() {
+  return (await searchFormRef.value?.getValues()) ?? {};
+}
+
 function handleSearchReset() {
   reload();
 }
@@ -169,6 +173,20 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.add') }}
               </a-button>
+              <ExportButton
+                :api="noticeExport"
+                file-name="通知公告"
+                :permission="['system:notice:export']"
+                :params="buildExportParams"
+              />
+              <ExportButton
+                :api="noticeExportPdf"
+                extension="pdf"
+                file-name="通知公告"
+                :permission="['system:notice:export']"
+                :params="buildExportParams"
+                :text="$t('pages.common.exportPdf')"
+              />
               <a-button
                 :icon="h(DeleteOutlined)"
                 :disabled="checkedRows.length === 0"

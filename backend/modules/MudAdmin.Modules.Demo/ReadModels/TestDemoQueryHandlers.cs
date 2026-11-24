@@ -65,6 +65,49 @@ public sealed class GetTestDemoPageQueryHandler(
     }
 }
 
+/// <summary>
+/// 导出 Handler —— 数据权限与筛选口径同列表，不分页；
+/// 行数上限由导出器的配额限制统一拦截。
+/// </summary>
+public sealed class GetTestDemoExportQueryHandler(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
+    : IQueryHandler<GetTestDemoExportQuery, IReadOnlyList<TestDemoExportVo>>
+{
+    public async ValueTask<IReadOnlyList<TestDemoExportVo>> Handle(GetTestDemoExportQuery query,
+        CancellationToken ct)
+    {
+        var select = fsql.Select<TestDemo>()
+            .WhereIf(!string.IsNullOrEmpty(query.TestKey), a => a.TestKey == query.TestKey)
+            .WhereIf(!string.IsNullOrEmpty(query.Value), a => a.Value == query.Value)
+            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
+                a.TestKey.Contains(query.Keyword!) ||
+                a.Value.Contains(query.Keyword!) ||
+                a.Remark!.Contains(query.Keyword!));
+
+        // 数据权限与列表一致（权限码 demo:testDemo:list）
+        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.DeptId, a => a.UserId, "demo:testDemo:list", ct);
+
+        var rows = await select
+            .OrderByDescending(a => a.Id)
+            .ToListAsync(a => new TestDemoExportVo
+            {
+                Id = a.Id,
+                TestKey = a.TestKey,
+                Value = a.Value,
+                OrderNum = a.OrderNum,
+                DeptId = a.DeptId,
+                UserId = a.UserId,
+                Remark = a.Remark,
+                CreateTime = a.CreateTime
+            }, ct);
+
+        return rows;
+    }
+}
+
 /// <summary>单条详情 Handler（逻辑删除行由全局过滤器排除）</summary>
 public sealed class GetTestDemoQueryHandler(IFreeSql fsql) : IQueryHandler<GetTestDemoQuery, TestDemoVo?>
 {

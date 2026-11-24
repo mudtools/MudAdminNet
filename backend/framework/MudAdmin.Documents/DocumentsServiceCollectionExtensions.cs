@@ -4,7 +4,6 @@ using MudAdmin.Api.Contracts.Documents.Pdf;
 using MudAdmin.Documents.Common;
 using MudAdmin.Documents.Excel;
 using MudAdmin.Documents.Pdf;
-using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Documents;
 

@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Filters;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Documents.Pdf;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System;
@@ -28,7 +29,11 @@ namespace MudAdmin.Api.Controllers.System;
 [OperLog("角色管理")]
 [Route("system/role")]
 [Authorize]
-public sealed class SysRoleController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
+public sealed class SysRoleController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IPdfExporter pdfExporter,
+    IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询角色列表（GET /system/role/list）</summary>
     [OperLog("角色管理", BusinessType.Other, Action = "查询角色列表", Target = "角色")]
@@ -59,6 +64,23 @@ public sealed class SysRoleController(IMediator mediator, IExcelExporter excelEx
         var content = await excelExporter.ExportAsync(rows, "角色数据", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("角色数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
+    }
+
+    /// <summary>导出角色 PDF（POST /system/role/exportPdf；筛选与数据权限与 Excel 一致）</summary>
+    [HttpPost("exportPdf")]
+    [RequirePermission("system:role:export")]
+    [OperLog("角色管理", BusinessType.Export, Action = "导出角色PDF", IsSaveResponseData = false)]
+    public async Task<FileContentResult> ExportPdf([FromQuery] SysRoleBo role,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysRoleExportQuery(role.RoleId, role.RoleName, role.RoleKey,
+            role.Status, QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct);
+        var content = await pdfExporter.ExportAsync(rows, "角色数据", ct);
+        var file = new PdfFile(content, exportNaming.Timestamped("角色数据"));
+        return File(file.Content, PdfFile.ContentType, file.FileName);
     }
 
     /// <summary>根据角色编号获取详细信息（GET /system/role/{roleId}；含数据范围校验）</summary>

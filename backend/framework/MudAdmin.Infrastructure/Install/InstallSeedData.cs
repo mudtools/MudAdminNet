@@ -246,6 +246,7 @@ internal static class InstallSeedData
             // 调度中心 - 执行历史（原「调度日志」菜单已并入调度中心，权限码保持）
             Btn(1761400000000018011L, SchedulerMenu, "日志查询", "monitor:jobLog:list", 5),
             Btn(1761400000000018012L, SchedulerMenu, "日志删除", "monitor:jobLog:remove", 6),
+            Btn(1761400000000018013L, SchedulerMenu, "日志导出", "monitor:jobLog:export", 7),
             // 代码生成
             Btn(1761400000000001055L, GenMenu, "生成查询", "tool:gen:query", 1),
             Btn(1761400000000001056L, GenMenu, "生成修改", "tool:gen:edit", 2),

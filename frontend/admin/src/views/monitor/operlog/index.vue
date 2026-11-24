@@ -11,7 +11,7 @@ import {
   operLogExport,
   operLogList,
 } from '@/api/monitor/operlog';
-import { Page, useVbenDrawer } from '@/components';
+import { ExportButton, Page, useVbenDrawer } from '@/components';
 import {
   addSortParams,
   resolveQueryFormValues,
@@ -19,12 +19,10 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
-import { useBlobExport } from '@/utils/file/export';
 import { confirmDeleteModal } from '@/utils/modal';
 import {
   ClearOutlined,
   DeleteOutlined,
-  DownloadOutlined,
 } from '@antdv-next/icons';
 import { Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -147,14 +145,8 @@ async function handleDelete() {
   });
 }
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(operLogExport);
-async function handleExport() {
-  // 构建表单请求参数
-  const formValues = (await searchFormRef.value?.getValues()) ?? {};
-  // 文件名
-  const fileName = buildExportFileName('操作日志');
-  exportBlob({ data: formValues, fileName });
+async function buildExportParams() {
+  return (await searchFormRef.value?.getValues()) ?? {};
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
@@ -204,15 +196,12 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.clear') }}
               </a-button>
-              <a-button
-                v-access:code="['monitor:operlog:export']"
-                :icon="h(DownloadOutlined)"
-                :loading="exportLoading"
-                :disabled="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
+              <ExportButton
+                :api="operLogExport"
+                file-name="操作日志"
+                :permission="['monitor:operlog:export']"
+                :params="buildExportParams"
+              />
               <a-button
                 :disabled="checkedRows.length === 0"
                 danger

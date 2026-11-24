@@ -8,10 +8,11 @@ import { h, ref, useTemplateRef } from 'vue';
 import {
   billRuleChangeStatus,
   billRuleExport,
+  billRuleExportPdf,
   billRuleList,
   billRuleRemove,
 } from '@/api/system/bill-rule';
-import { Page, useVbenDrawer, useVbenModal } from '@/components';
+import { ExportButton, Page, useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
 import {
@@ -19,10 +20,8 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
-  DownloadOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
@@ -145,12 +144,8 @@ function handleMultiDelete() {
   });
 }
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(billRuleExport);
-async function handleExport() {
-  const formValues = (await searchFormRef.value?.getValues()) ?? {};
-  const fileName = buildExportFileName('单据规则');
-  exportBlob({ data: formValues, fileName });
+async function buildExportParams() {
+  return (await searchFormRef.value?.getValues()) ?? {};
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
@@ -201,15 +196,20 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.add') }}
               </a-button>
-              <a-button
-                v-access:code="['system:billRule:export']"
-                :disabled="exportLoading"
-                :icon="h(DownloadOutlined)"
-                :loading="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
+              <ExportButton
+                :api="billRuleExport"
+                file-name="单据规则"
+                :permission="['system:billRule:export']"
+                :params="buildExportParams"
+              />
+              <ExportButton
+                :api="billRuleExportPdf"
+                extension="pdf"
+                file-name="单据规则"
+                :permission="['system:billRule:export']"
+                :params="buildExportParams"
+                :text="$t('pages.common.exportPdf')"
+              />
               <a-button
                 v-access:code="['system:billRule:remove']"
                 danger

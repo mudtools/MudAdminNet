@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Filters;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Documents.Pdf;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System;
@@ -28,7 +29,11 @@ namespace MudAdmin.Api.Controllers.System;
 [OperLog("岗位管理")]
 [Route("system/post")]
 [Authorize]
-public sealed class SysPostController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
+public sealed class SysPostController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IPdfExporter pdfExporter,
+    IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询岗位列表（GET /system/post/list）</summary>
     [OperLog("岗位管理", BusinessType.Other, Action = "查询岗位列表", Target = "岗位")]
@@ -60,6 +65,24 @@ public sealed class SysPostController(IMediator mediator, IExcelExporter excelEx
         var content = await excelExporter.ExportAsync(rows, "岗位数据", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("岗位数据"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
+    }
+
+    /// <summary>导出岗位 PDF（POST /system/post/exportPdf；筛选与数据权限与 Excel 一致）</summary>
+    [HttpPost("exportPdf")]
+    [RequirePermission("system:post:export")]
+    [OperLog("岗位管理", BusinessType.Export, Action = "导出岗位PDF", IsSaveResponseData = false)]
+    public async Task<FileContentResult> ExportPdf([FromQuery] SysPostBo post,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysPostExportQuery(post.PostCode, post.PostCategory,
+            post.PostName, post.Status, post.DeptId, post.BelongDeptId,
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct);
+        var content = await pdfExporter.ExportAsync(rows, "岗位数据", ct);
+        var file = new PdfFile(content, exportNaming.Timestamped("岗位数据"));
+        return File(file.Content, PdfFile.ContentType, file.FileName);
     }
 
     /// <summary>根据岗位编号获取详细信息（GET /system/post/{postId}）</summary>

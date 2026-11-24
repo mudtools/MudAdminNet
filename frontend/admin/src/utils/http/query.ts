@@ -26,6 +26,8 @@ export function buildExportRequestConfig(data: Record<string, any>) {
     params: data,
     paramsSerializer: serializeQueryParams,
     timeout: EXPORT_TIMEOUT,
+    // 取完整响应以便读取 Content-Disposition 文件名；错误体（JSON）由响应拦截统一抛出
+    isReturnNativeResponse: true,
     isTransformResponse: false,
     responseType: 'blob' as const,
   };

@@ -7,6 +7,7 @@ import type {
   CategoryVO,
 } from './model';
 
+import { commonExport } from '@/api/helper';
 import { alovaInstance } from '@/utils/http';
 
 /**
@@ -24,6 +25,15 @@ export function categoryTree() {
  */
 export function categoryList(params?: CategoryQuery) {
   return alovaInstance.get<CategoryVO[]>(`/workflow/category/list`, { params });
+}
+
+/**
+ * 导出流程分类（筛选条件走 query，与列表同形状）
+ * @param data 查询参数
+ * @returns blob
+ */
+export function categoryExport(data: Record<string, any>) {
+  return commonExport('/workflow/category/export', data);
 }
 
 /**

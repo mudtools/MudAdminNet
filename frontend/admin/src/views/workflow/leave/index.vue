@@ -6,17 +6,15 @@ import type { LeaveForm } from './api/model';
 import { h, ref, useTemplateRef } from 'vue';
 
 import { cancelProcessApply } from '@/api/workflow/instance';
-import { Page, useVbenDrawer, useVbenModal } from '@/components';
+import { ExportButton, Page, useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
-  DownloadOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
@@ -168,14 +166,8 @@ function handleMultiDelete() {
   });
 }
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(leaveExport);
-async function handleExport() {
-  // 构建表单请求参数
-  const formValues = searchFormRef.value?.getValues() ?? {};
-  // 文件名
-  const fileName = buildExportFileName('请假申请数据');
-  exportBlob({ data: formValues, fileName });
+async function buildExportParams() {
+  return searchFormRef.value?.getValues() ?? {};
 }
 
 const [FlowInfoModal, flowInfoModalApi] = useVbenModal({
@@ -237,15 +229,12 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.add') }}
               </a-button>
-              <a-button
-                v-access:code="['workflow:leave:export']"
-                :icon="h(DownloadOutlined)"
-                :loading="exportLoading"
-                :disabled="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
+              <ExportButton
+                :api="leaveExport"
+                file-name="请假申请数据"
+                :permission="['workflow:leave:export']"
+                :params="buildExportParams"
+              />
               <a-button
                 :disabled="checkedRows.length === 0"
                 :icon="h(DeleteOutlined)"

@@ -48,7 +48,7 @@ public sealed class InstallSeedValidatorTests
             new HashSet<string?>
             {
                 "monitor:job:list", "monitor:job:trigger", "monitor:job:pause", "monitor:job:resume",
-                "monitor:jobLog:list", "monitor:jobLog:remove"
+                "monitor:jobLog:list", "monitor:jobLog:remove", "monitor:jobLog:export"
             },
             buttonPerms);
     }

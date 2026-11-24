@@ -12,6 +12,7 @@ import { alovaInstance } from '@/utils/http';
 
 enum Api {
   billRuleExport = '/system/billRule/export',
+  billRuleExportPdf = '/system/billRule/exportPdf',
   billRuleList = '/system/billRule/list',
   billRuleOptions = '/system/billRule/options',
   billRulePreview = '/system/billRule/preview',
@@ -117,4 +118,13 @@ export function billRuleResetSequence(data: { id: ID; reason: string }) {
  */
 export function billRuleExport(params: Record<string, any> = {}) {
   return commonExport(Api.billRuleExport, params);
+}
+
+/**
+ * 导出单据规则 PDF
+ * @param params 筛选条件
+ * @returns blob
+ */
+export function billRuleExportPdf(params: Record<string, any> = {}) {
+  return commonExport(Api.billRuleExportPdf, params);
 }

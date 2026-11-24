@@ -22,6 +22,18 @@ public sealed record GetSysJobLogPageQuery(
     DateTime? EndTime,
     string? Keyword) : IQuery<PageResult<SysJobLogVo>>;
 
+/// <summary>
+/// 调度执行日志导出（POST /monitor/jobLog/export）：筛选口径与列表一致，不分页。
+/// </summary>
+public sealed record GetSysJobLogExportQuery(
+    string? JobName,
+    string? JobGroup,
+    string? ExecutorName,
+    string? Status,
+    DateTime? BeginTime,
+    DateTime? EndTime,
+    string? Keyword) : IQuery<IReadOnlyList<SysJobLogExportVo>>;
+
 /// <summary>批量删除调度执行日志（DELETE /monitor/jobLog/{jobLogIds}）</summary>
 public sealed record DeleteSysJobLogCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
 

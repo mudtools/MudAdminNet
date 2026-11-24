@@ -12,7 +12,7 @@ import {
   pageByRunning,
   workflowInstanceActive,
 } from '@/api/workflow/instance';
-import { Page, useVbenModal } from '@/components';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
@@ -20,7 +20,6 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
-import { useBlobExport } from '@/utils/file/export';
 import CategoryTree from '@/views/workflow/processDefinition/category-tree.vue';
 import { DeleteOutlined } from '@antdv-next/icons';
 import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
@@ -66,10 +65,8 @@ async function handleTypeChange(e: RadioChangeEvent) {
   await reload();
 }
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(instanceExport);
 /** 导出当前筛选结果：分类/表单/文本条件与页面一致，type 决定运行中或已完成 */
-async function handleExport() {
+async function buildExportParams() {
   const values: Record<string, any> = {
     ...(searchFormRef.value?.getValues() ?? {}),
     type: currentType.value,
@@ -77,10 +74,7 @@ async function handleExport() {
   if (selectedCode.value.length === 1) {
     values.category = selectedCode.value[0];
   }
-  exportBlob({
-    data: values,
-    fileName: buildExportFileName('流程实例'),
-  });
+  return values;
 }
 
 const tableLoading = ref(false);
@@ -270,14 +264,12 @@ function syncCheckedRows() {
           >
             <template #toolbar>
               <Space>
-                <a-button
-                  v-access:code="['workflow:instance:export']"
-                  :disabled="exportLoading"
-                  :loading="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
+                <ExportButton
+                  :api="instanceExport"
+                  file-name="流程实例"
+                  :permission="['workflow:instance:export']"
+                  :params="buildExportParams"
+                />
                 <a-button
                   :disabled="checkedRows.length === 0"
                   :icon="h(DeleteOutlined)"

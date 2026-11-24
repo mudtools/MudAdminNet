@@ -82,9 +82,10 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Security.IPasswordVerifier>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Context.IClientInfo>());
-        // Excel 三段能力：导出（Scoped，依赖字典）/导入（Singleton）/文件名（展示时区）
+        // Excel/PDF 导出与导入：导出（Scoped，依赖字典）/导入（Singleton）/文件名（展示时区）
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.Excel.IExcelExporter>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.Excel.IExcelImporter>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.Pdf.IPdfExporter>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.IExportNaming>());
         // AI 模型注册表链路：运营层模型清单（sys_ai_model）+ 运行时解析 + 连通性测试
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.System.Ports.ISysAiModelRepository>());

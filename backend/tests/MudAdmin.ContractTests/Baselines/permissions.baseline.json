@@ -497,6 +497,9 @@
     "JobLogController.Clean": [
       "monitor:jobLog:remove"
     ],
+    "JobLogController.Export": [
+      "monitor:jobLog:export"
+    ],
     "JobLogController.List": [
       "monitor:jobLog:list"
     ],
@@ -537,6 +540,9 @@
       "system:billRule:edit"
     ],
     "SysBillRuleController.Export": [
+      "system:billRule:export"
+    ],
+    "SysBillRuleController.ExportPdf": [
       "system:billRule:export"
     ],
     "SysBillRuleController.GetInfo": [
@@ -728,6 +734,9 @@
     "SysNoticeController.Export": [
       "system:notice:export"
     ],
+    "SysNoticeController.ExportPdf": [
+      "system:notice:export"
+    ],
     "SysNoticeController.GetInfo": [
       "system:notice:query"
     ],
@@ -797,6 +806,9 @@
     "SysPostController.Export": [
       "system:post:export"
     ],
+    "SysPostController.ExportPdf": [
+      "system:post:export"
+    ],
     "SysPostController.GetInfo": [
       "system:post:query"
     ],
@@ -831,6 +843,9 @@
       "system:role:edit"
     ],
     "SysRoleController.Export": [
+      "system:role:export"
+    ],
+    "SysRoleController.ExportPdf": [
       "system:role:export"
     ],
     "SysRoleController.GetInfo": [
@@ -938,6 +953,12 @@
     "TestDemoController.Delete": [
       "<authenticated>"
     ],
+    "TestDemoController.Export": [
+      "<authenticated>"
+    ],
+    "TestDemoController.ExportPdf": [
+      "<authenticated>"
+    ],
     "TestDemoController.Get": [
       "<authenticated>"
     ],
@@ -1030,6 +1051,7 @@
     "monitor:job:pause",
     "monitor:job:resume",
     "monitor:job:trigger",
+    "monitor:jobLog:export",
     "monitor:jobLog:list",
     "monitor:jobLog:remove",
     "monitor:logininfo:export",

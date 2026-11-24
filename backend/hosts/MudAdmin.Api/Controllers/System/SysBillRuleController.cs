@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Documents.Pdf;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Api.Contracts.Querying;
@@ -26,6 +27,7 @@ namespace MudAdmin.Api.Controllers.System;
 public sealed class SysBillRuleController(
     IMediator mediator,
     IExcelExporter excelExporter,
+    IPdfExporter pdfExporter,
     IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询规则（GET /system/billRule/list）</summary>
@@ -129,5 +131,18 @@ public sealed class SysBillRuleController(
         var content = await excelExporter.ExportAsync(rows, "单据规则", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("单据规则"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
+    }
+
+    /// <summary>导出单据规则 PDF（POST /system/billRule/exportPdf；筛选与 Excel 一致）</summary>
+    [HttpPost("exportPdf")]
+    [RequirePermission("system:billRule:export")]
+    [OperLog("单据规则", BusinessType.Export, Action = "导出单据规则PDF", IsSaveResponseData = false)]
+    public async Task<FileContentResult> ExportPdf([FromQuery] SysBillRuleBo query, CancellationToken ct)
+    {
+        var rows = await mediator.Send(
+            new GetSysBillRuleExportQuery(query.Keyword, query.Category, query.Status), ct);
+        var content = await pdfExporter.ExportAsync(rows, "单据规则", ct);
+        var file = new PdfFile(content, exportNaming.Timestamped("单据规则"));
+        return File(file.Content, PdfFile.ContentType, file.FileName);
     }
 }

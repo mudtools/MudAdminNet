@@ -11,18 +11,16 @@ import {
   loginInfoRemove,
   userUnlock,
 } from '@/api/monitor/logininfo';
-import { Page, useVbenModal } from '@/components';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { useBlobExport } from '@/utils/file/export';
 import { confirmDeleteModal } from '@/utils/modal';
 import {
   ClearOutlined,
   DeleteOutlined,
-  DownloadOutlined,
   UnlockOutlined,
 } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
@@ -153,14 +151,8 @@ async function handleUnlock() {
   syncCheckedRows();
 }
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(loginInfoExport);
-async function handleExport() {
-  // 构建表单请求参数
-  const formValues = searchFormRef.value?.getValues() ?? {};
-  // 文件名
-  const fileName = buildExportFileName('登录日志');
-  exportBlob({ data: formValues, fileName });
+async function buildExportParams() {
+  return searchFormRef.value?.getValues() ?? {};
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
@@ -210,15 +202,12 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.clear') }}
               </a-button>
-              <a-button
-                v-access:code="['monitor:logininfor:export']"
-                :icon="h(DownloadOutlined)"
-                :loading="exportLoading"
-                :disabled="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
+              <ExportButton
+                :api="loginInfoExport"
+                file-name="登录日志"
+                :permission="['monitor:logininfor:export']"
+                :params="buildExportParams"
+              />
               <a-button
                 :disabled="!canUnlock"
                 color="green"

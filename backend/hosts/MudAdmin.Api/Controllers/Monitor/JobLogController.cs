@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Dtos.Monitor;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Filters;
 using MudAdmin.SharedKernel.Utils;
@@ -23,7 +25,10 @@ namespace MudAdmin.Api.Controllers.Monitor;
 [OperLog("调度日志")]
 [Route("monitor/jobLog")]
 [Authorize]
-public sealed class JobLogController(IMediator mediator) : ControllerBase
+public sealed class JobLogController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询调度执行日志（GET /monitor/jobLog/list）</summary>
     [OperLog("调度日志", BusinessType.Other, Action = "查询执行日志", Target = "调度日志")]
@@ -39,6 +44,25 @@ public sealed class JobLogController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new GetSysJobLogPageQuery(page, jobLog.JobName, jobLog.JobGroup,
             jobLog.ExecutorName, jobLog.Status,
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct));
+
+    /// <summary>导出调度执行日志（POST /monitor/jobLog/export；筛选条件走 query）</summary>
+    [HttpPost("export")]
+    [RequirePermission("monitor:jobLog:export")]
+    [OperLog("调度日志", BusinessType.Export, Action = "导出调度日志", IsSaveResponseData = false)]
+    public async Task<FileContentResult> Export(
+        [FromQuery] SysJobLogBo jobLog,
+        [FromQuery(Name = "params[beginTime]")] string? beginTime,
+        [FromQuery(Name = "params[endTime]")] string? endTime,
+        [FromQuery] string? keyword,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysJobLogExportQuery(jobLog.JobName, jobLog.JobGroup,
+            jobLog.ExecutorName, jobLog.Status,
+            QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword), ct);
+        var content = await excelExporter.ExportAsync(rows, "调度日志", ct);
+        var file = new ExcelFile(content, exportNaming.Timestamped("调度日志"));
+        return File(file.Content, ExcelFile.ContentType, file.FileName);
+    }
 
     /// <summary>清空调度执行日志（DELETE /monitor/jobLog/clean）</summary>
     [HttpDelete("clean")]

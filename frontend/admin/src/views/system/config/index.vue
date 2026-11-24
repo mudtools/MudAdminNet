@@ -10,17 +10,15 @@ import {
   configRefreshCache,
   configRemove,
 } from '@/api/system/config';
-import { Page, useVbenModal } from '@/components';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { YesNo } from '@/constants';
-import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
-  DownloadOutlined,
   PlusOutlined,
   SyncOutlined,
 } from '@antdv-next/icons';
@@ -130,13 +128,8 @@ async function handleRefreshCache() {
   await query();
 }
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(configExport);
-async function handleExport() {
-  // 筛选条件与列表同形状（含 params[beginTime]），由 commonExport 走 query
-  const formValues = (await searchFormRef.value?.getValues()) ?? {};
-  const fileName = buildExportFileName('参数数据');
-  exportBlob({ data: formValues, fileName });
+async function buildExportParams() {
+  return (await searchFormRef.value?.getValues()) ?? {};
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
@@ -188,15 +181,12 @@ function syncCheckedRows() {
               >
                 {{ $t('pages.common.add') }}
               </a-button>
-              <a-button
-                v-access:code="['system:config:export']"
-                :icon="h(DownloadOutlined)"
-                :loading="exportLoading"
-                :disabled="exportLoading"
-                @click="handleExport"
-              >
-                {{ $t('pages.common.export') }}
-              </a-button>
+              <ExportButton
+                :api="configExport"
+                file-name="参数数据"
+                :permission="['system:config:export']"
+                :params="buildExportParams"
+              />
               <Popconfirm
                 title="确认刷新参数缓存？"
                 @confirm="handleRefreshCache"
