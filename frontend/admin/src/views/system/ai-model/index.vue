@@ -33,9 +33,14 @@ import aiModelDrawer from './ai-model-drawer.vue';
 import AiModelSearchForm from './ai-model-search.vue';
 import aiUsageModal from './ai-usage-modal.vue';
 import { columns } from './data';
+import { showTestResult } from './test-result';
 
 const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
 const tableLoading = ref(false);
+/** 总记录数（区分"从未配置"与"筛选无结果"，只有前者才展示接入引导） */
+const totalCount = ref(0);
+/** 本次查询是否带筛选条件 */
+const filtersActive = ref(false);
 
 const gridOptions = withDefaultVxeGridOptions<AiModel>({
   checkboxConfig: { highlight: true, reserve: true },
@@ -50,11 +55,14 @@ const gridOptions = withDefaultVxeGridOptions<AiModel>({
         const values = await resolveQueryFormValues(searchFormRef, formValues);
         tableLoading.value = true;
         try {
-          return await aiModelList({
+          const resp = await aiModelList({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
           });
+          totalCount.value = resp?.total ?? 0;
+          filtersActive.value = !!(values.keyword || values.status);
+          return resp;
         } finally {
           tableLoading.value = false;
         }
@@ -98,6 +106,12 @@ function handleAdd() {
   drawerApi.open();
 }
 
+/** 空态引导：带上 presetKey 打开抽屉，由抽屉自动套用模板（用户只需补密钥） */
+function handleAddWithPreset(presetKey: string) {
+  drawerApi.setData({ presetKey });
+  drawerApi.open();
+}
+
 function handleEdit(record: AiModel) {
   drawerApi.setData({ id: record.id });
   drawerApi.open();
@@ -109,15 +123,12 @@ async function handleSetDefault(row: AiModel) {
 }
 
 async function handleTest(row: AiModel) {
-  const result = await aiModelTest(row.id);
-  if (result.success) {
-    window.message.success(`连通正常（${result.latencyMs} ms）`);
-  } else {
-    window.modal.warning({
-      title: '连通性测试失败',
-      content: result.message ?? '上游未返回错误信息',
-    });
-  }
+  // 只带 id：测试已落库配置（保存前测草稿走抽屉里的「测试连接」）
+  const result = await aiModelTest({
+    id: row.id,
+    timeoutSeconds: row.timeoutSeconds,
+  });
+  showTestResult(result);
 }
 
 async function handleDelete(row: AiModel) {
@@ -230,6 +241,31 @@ function syncCheckedRows() {
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">AI 模型列表</div>
+            </template>
+            <template #empty>
+              <div
+                v-if="totalCount === 0 && !filtersActive"
+                class="flex flex-col items-center gap-2 py-10"
+              >
+                <div class="text-[15px] font-medium">还没有可用模型</div>
+                <div
+                  class="text-muted-foreground max-w-[520px] text-center text-sm leading-6"
+                >
+                  AI 助手依赖至少一个启用的模型。推荐先接入 DeepSeek（一个 API
+                  Key 即可）：套用模板后只需填写密钥，保存前还能先测通。
+                </div>
+                <a-button
+                  v-access:code="['ai:model:add']"
+                  class="mt-2"
+                  type="primary"
+                  @click="handleAddWithPreset('deepseek')"
+                >
+                  接入 DeepSeek
+                </a-button>
+              </div>
+              <div v-else class="text-muted-foreground py-10 text-sm">
+                无匹配记录，请调整筛选条件
+              </div>
             </template>
             <template #status="{ row }">
               <ApiSwitch

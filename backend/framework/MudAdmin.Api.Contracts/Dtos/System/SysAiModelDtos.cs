@@ -83,7 +83,9 @@ public class SysAiModelBo
 
     /// <summary>
     /// 密钥（修改时留空 = 保持原值）。
-    /// 新增时允许留空（本地推理/Ollama 等无需密钥），此时对话与连通性测试都会明确提示"未配置密钥"。
+    /// 新增时允许留空，但**仅本地/内网端点（回环、私网、单标签主机名、.local）可用**：
+    /// 本地推理（Ollama / LM Studio / vLLM）不校验 Authorization；公网端点留空会在对话与
+    /// 连通性测试时明确提示"未配置密钥"。
     /// </summary>
     public string? ApiKey { get; set; }
 

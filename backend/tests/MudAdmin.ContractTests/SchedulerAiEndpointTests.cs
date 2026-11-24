@@ -46,7 +46,7 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("/ai/model", """{"modelKey":"demo"}""")]
     [InlineData("/ai/model/changeStatus", """{"id":1,"status":"1"}""")]
     [InlineData("/ai/model/setDefault", """{"id":1}""")]
-    [InlineData("/ai/model/1/test", """{}""")]
+    [InlineData("/ai/model/test", """{"id":1}""")]
     public async Task 写端点匿名访问应返回业务码401(string path, string body)
     {
         using var client = factory.CreateClient();
@@ -75,7 +75,7 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("put", "/ai/model")]
     [InlineData("put", "/ai/model/changeStatus")]
     [InlineData("put", "/ai/model/setDefault")]
-    [InlineData("post", "/ai/model/{id}/test")]
+    [InlineData("post", "/ai/model/test")]
     [InlineData("delete", "/ai/model/{ids}")]
     public async Task 调度中心与AI端点应存在于OpenAPI文档(string method, string path)
     {

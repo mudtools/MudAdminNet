@@ -86,13 +86,30 @@ public sealed record AiUsageOverview(
 public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Message);
 
 /// <summary>
-/// 模型连通性测试端口（管理端 POST /ai/model/{id}/test）：
+/// 连通性测试请求（管理端 <c>POST /ai/model/test</c>，保存前后共用）：
+/// <para>
+/// <c>BaseUrl</c> 与 <c>ModelName</c> 均非空 → <b>草稿路径</b>（不落库、不记用量、不进客户端缓存）；
+/// 否则必须带 <c>Id</c> → 测试已落库模型。
+/// </para>
+/// <para>
+/// <c>ApiKey</c> 必须是顶层属性：操作日志按顶层属性名排除（<c>OperLogMiddleware.ExcludeParams</c>）。
+/// </para>
+/// </summary>
+public sealed record AiModelTestRequest(
+    long? Id,
+    string? BaseUrl,
+    string? ModelName,
+    string? ApiKey,
+    int? TimeoutSeconds);
+
+/// <summary>
+/// 模型连通性测试端口（管理端 POST /ai/model/test）：
 /// 复用对话链路的 <c>IChatClient</c>（同一超时/端点/密钥口径），不另写 HttpClient。
 /// </summary>
 public interface IAiModelProbe
 {
-    /// <summary>对指定模型做一次最小调用（MaxOutputTokens=1），返回耗时与错误摘要</summary>
-    Task<AiModelTestResult> TestAsync(long id, CancellationToken ct = default);
+    /// <summary>做一次最小调用（MaxOutputTokens=1），返回耗时与错误摘要（保存前草稿与已存模型共用）</summary>
+    Task<AiModelTestResult> TestAsync(AiModelTestRequest request, CancellationToken ct = default);
 }
 
 /// <summary>AI 运行时信息端口（实现聚合 AiOptions + 已注册工具，避免控制器依赖 M.E.AI 类型）</summary>

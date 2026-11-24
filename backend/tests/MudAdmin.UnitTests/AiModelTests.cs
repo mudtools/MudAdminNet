@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.Ai.Ports;
@@ -162,8 +163,23 @@ public class AiModelTests
     {
         public List<string> Released { get; } = [];
 
+        /// <summary>GetClient 收到的描述符（断言"草稿探测没有走缓存入口"用）</summary>
+        public List<AiModelDescriptor> CacheRequests { get; } = [];
+
+        /// <summary>CreateTransient 收到的描述符</summary>
+        public List<AiModelDescriptor> TransientRequests { get; } = [];
+
         public Microsoft.Extensions.AI.IChatClient GetClient(AiModelDescriptor model)
-            => throw new NotSupportedException();
+        {
+            CacheRequests.Add(model);
+            throw new NotSupportedException();
+        }
+
+        public Microsoft.Extensions.AI.IChatClient CreateTransient(AiModelDescriptor model)
+        {
+            TransientRequests.Add(model);
+            throw new NotSupportedException();
+        }
 
         public void Release(string modelKey) => Released.Add(modelKey);
     }
@@ -560,9 +576,9 @@ public class AiModelTests
         => new(new FakeOptionsMonitor<AiOptions>(new AiOptions { TimeoutSeconds = timeoutSeconds }),
             NullLogger<OpenAiChatClientProvider>.Instance);
 
-    private static AiModelDescriptor Descriptor(string apiKey = "sk-plain", int timeout = 60)
-        => new(1, "model-a", "模型 A", "openai", "https://api.example.com/v1", "model-a", apiKey, timeout, 0, null,
-            true, true);
+    private static AiModelDescriptor Descriptor(string apiKey = "sk-plain", int timeout = 60,
+        string baseUrl = "https://api.example.com/v1")
+        => new(1, "model-a", "模型 A", "openai", baseUrl, "model-a", apiKey, timeout, 0, null, true, true);
 
     [Fact]
     public void 同指纹应复用同一客户端()
@@ -616,9 +632,9 @@ public class AiModelTests
         repository.Seed(Entity("model-a", apiKey: null));
         var probe = new AiModelProbe(repository, Provider(), NullLogger<AiModelProbe>.Instance);
 
-        var result = await probe.TestAsync(1);
+        var result = await probe.TestAsync(new AiModelTestRequest(1, null, null, null, null));
 
-        // 契约：POST /ai/model/{id}/test 返回 AiModelTestResult（success=false + 摘要），
+        // 契约：POST /ai/model/test 返回 AiModelTestResult（success=false + 摘要），
         // 不能把"缺密钥"变成接口级错误（管理员需要看到的是测试失败原因）
         Assert.False(result.Success);
         Assert.Contains("未配置密钥", result.Message);
@@ -629,7 +645,113 @@ public class AiModelTests
     {
         var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
 
-        var ex = await Assert.ThrowsAsync<ServiceException>(async () => await probe.TestAsync(999));
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await probe.TestAsync(new AiModelTestRequest(999, null, null, null, null)));
         Assert.Contains("不存在", ex.Message);
+    }
+
+    [Fact]
+    public async Task 既无主键也无端点应报业务异常()
+    {
+        var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await probe.TestAsync(new AiModelTestRequest(null, "https://api.example.com/v1", null, null, null)));
+        Assert.Contains("主键", ex.Message);
+    }
+
+    [Fact]
+    public async Task 草稿探测应走一次性客户端而不写缓存入口()
+    {
+        var provider = new FakeChatClientProvider();
+        var probe = new AiModelProbe(new FakeRepository(), provider, NullLogger<AiModelProbe>.Instance);
+
+        var result = await probe.TestAsync(
+            new AiModelTestRequest(null, "http://localhost:11434/v1", "qwen2.5:7b", null, 60));
+
+        Assert.False(result.Success); // 桩件抛 NotSupportedException，被转成失败结果
+        Assert.Single(provider.TransientRequests);
+        Assert.Empty(provider.CacheRequests); // 草稿描述符绝不能进 GetClient 的缓存键空间
+    }
+
+    [Fact]
+    public async Task 已存模型探测应走缓存入口()
+    {
+        var repository = new FakeRepository();
+        repository.Seed(Entity("model-a"));
+        var provider = new FakeChatClientProvider();
+        var probe = new AiModelProbe(repository, provider, NullLogger<AiModelProbe>.Instance);
+
+        await probe.TestAsync(new AiModelTestRequest(1, null, null, null, null));
+
+        Assert.Single(provider.CacheRequests);
+        Assert.Empty(provider.TransientRequests);
+    }
+
+    [Fact]
+    public async Task 草稿探测公网端点缺密钥应返回失败结果()
+    {
+        var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
+
+        var result = await probe.TestAsync(
+            new AiModelTestRequest(null, "https://api.deepseek.com/v1", "deepseek-chat", null, 60));
+
+        Assert.False(result.Success);
+        Assert.Contains("未配置密钥", result.Message);
+    }
+
+    [Fact]
+    public async Task 草稿探测端点非法应返回领域校验摘要()
+    {
+        var probe = new AiModelProbe(new FakeRepository(), Provider(), NullLogger<AiModelProbe>.Instance);
+
+        var result = await probe.TestAsync(new AiModelTestRequest(null, "/v1", "deepseek-chat", null, 60));
+
+        Assert.False(result.Success);
+        Assert.Contains("http/https", result.Message);
+    }
+
+    // ── 无鉴权端点（本地推理）与一次性客户端 ────────────────
+
+    [Theory]
+    [InlineData("http://localhost:11434/v1")]
+    [InlineData("http://127.0.0.1:1234/v1")]
+    [InlineData("http://192.168.1.10:8000/v1")]
+    [InlineData("http://10.0.0.5:8000/v1")]
+    [InlineData("http://[fd00::1]:11434/v1")]
+    [InlineData("http://ollama:11434/v1")]
+    [InlineData("http://llm.local:8080/v1")]
+    public void 本地端点空密钥应允许使用(string baseUrl)
+    {
+        var provider = Provider();
+
+        var client = provider.GetClient(Descriptor(apiKey: "", baseUrl: baseUrl));
+
+        Assert.NotNull(client);
+    }
+
+    [Theory]
+    [InlineData("https://api.deepseek.com/v1")]
+    [InlineData("https://dashscope.aliyuncs.com/compatible-mode/v1")]
+    public void 公网端点空密钥应报未配置密钥(string baseUrl)
+    {
+        var provider = Provider();
+
+        var ex = Assert.Throws<ServiceException>(() => provider.GetClient(Descriptor(apiKey: "", baseUrl: baseUrl)));
+        Assert.Contains("未配置密钥", ex.Message);
+    }
+
+    [Fact]
+    public void 一次性客户端不应复用缓存实例()
+    {
+        var provider = Provider();
+        var descriptor = Descriptor();
+
+        var first = provider.CreateTransient(descriptor);
+        var second = provider.CreateTransient(descriptor);
+
+        Assert.NotSame(first, second);
+        // 缓存入口语义不变：同指纹仍复用
+        Assert.Same(provider.GetClient(descriptor), provider.GetClient(descriptor));
     }
 }
