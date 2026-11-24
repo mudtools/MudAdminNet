@@ -14,6 +14,6 @@ export const ELEMENT_ID_MAIN_CONTENT = `__vben_main_content`;
 export const DEFAULT_NAMESPACE = 'vben';
 
 /**
- * gitee仓库链接
+ * 项目代码仓库（Gitee）
  */
-export const GITEE_LINK = 'https://gitee.com/dapppp/bell-plus';
+export const GITEE_LINK = 'https://gitee.com/mudtools/RuoYiPlusNet';

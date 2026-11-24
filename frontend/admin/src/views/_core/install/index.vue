@@ -65,10 +65,10 @@ const providerPorts: Record<DatabaseProvider, number> = {
 
 // 各数据库默认库名（MySQL 的连字符在 PostgreSQL/Oracle 中不合法）
 const providerDatabaseDefaults: Record<DatabaseProvider, string> = {
-  mysql: 'ry-vue-plus',
-  sqlserver: 'ry-vue-plus',
-  postgresql: 'ry_vue_plus',
-  oracle: 'RY_VUE_PLUS',
+  mysql: 'mud-admin-plus',
+  sqlserver: 'mud-admin-plus',
+  postgresql: 'mud_admin_plus',
+  oracle: 'MUD_ADMIN_PLUS',
   sqlite: '',
 };
 
@@ -76,7 +76,7 @@ const database = reactive({
   provider: 'mysql' as DatabaseProvider,
   host: '127.0.0.1',
   port: '3306',
-  database: 'ry-vue-plus',
+  database: 'mud-admin-plus',
   sqlitePath: '',
   userName: '',
   password: '',
@@ -577,7 +577,7 @@ onBeforeUnmount(stopPolling);
     <div class="install-shell">
       <header class="install-header">
         <div class="brand-block">
-          <p class="install-brand">MudAdmin</p>
+          <p class="install-brand">MudAdmin.Net</p>
           <h1 class="install-title">系统安装向导</h1>
           <p class="install-subtitle">
             首次部署请完成数据库、缓存与管理员配置，安装完成后即可登录使用。

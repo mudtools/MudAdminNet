@@ -1,5 +1,7 @@
 # MudAdmin
 
+> 代码仓库：<https://gitee.com/mudtools/RuoYiPlusNet>　|　设计文档：<https://gitee.com/mudtools/RuoYiPlusNet/tree/master/docs>
+
 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10 + Vue 3** 重写版本，项目名 **MudAdmin**。
 
 后端采用 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端为 **Vben 5.7 单仓版**（antdv-next + Tailwind CSS v4 + alova）。

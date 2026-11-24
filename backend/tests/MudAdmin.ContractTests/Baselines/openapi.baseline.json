@@ -857,6 +857,13 @@
         "200"
       ]
     },
+    "GET /system/about": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /system/client/list": {
       "parameters": [
         "query:AccessPath",
@@ -3766,6 +3773,26 @@
     }
   },
   "schemas": {
+    "AboutComponentVo": {
+      "name": "string?",
+      "version": "string?",
+      "description": "string?"
+    },
+    "AboutInfoVo": {
+      "product": "string?",
+      "version": "string?",
+      "environment": "string?",
+      "machineName": "string?",
+      "frameworkDescription": "string?",
+      "osDescription": "string?",
+      "osArchitecture": "string?",
+      "processArchitecture": "string?",
+      "timeZone": "string?",
+      "startedAt": "any",
+      "uptimeSeconds": "any",
+      "serverTime": "any",
+      "components": "array<$ref:AboutComponentVo>"
+    },
     "AiChatMessage": {
       "role": "string",
       "content": "string"
@@ -4796,6 +4823,11 @@
     "PromptInfoItemVo": {
       "prefix": "string?",
       "content": "string?"
+    },
+    "ROfAboutInfoVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AboutInfoVo|null)"
     },
     "ROfAiChatReply": {
       "code": "union(integer|string)",

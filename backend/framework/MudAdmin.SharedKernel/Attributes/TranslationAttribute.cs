@@ -61,7 +61,7 @@ public static class TranslationTypeExtensions
 /// 翻译标记（对应源 @Translation(type, mapper, other)）：
 /// 标注在**输出字段**上，翻译结果在响应写出前由 Api 的翻译回填管线批量写入该字段；
 /// 原始值取自 <see cref="Mapper"/> 指向的来源字段（缺省时取"属性名去掉 Tag 后缀"的同名属性）。
-/// 例：<c>[Translation(TranslationType.USER_ID_TO_NICKNAME, Mapper = "UserId")]</c>；
+/// 例：<c>[Translation(TranslationType.UserIdToNickname, Mapper = "UserId")]</c>；
 /// 扩展类型：<c>[Translation("flow_category_id_to_name", Mapper = "Category")]</c>。
 /// 序列化器只读取已回填的值，不在序列化回调内访问数据库。
 /// </summary>

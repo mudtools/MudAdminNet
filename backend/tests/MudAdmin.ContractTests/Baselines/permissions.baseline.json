@@ -524,6 +524,9 @@
     "SwaggerDemoController.Upload": [
       "<authenticated>"
     ],
+    "SysAboutController.Info": [
+      "<authenticated>"
+    ],
     "SysClientController.Add": [
       "system:client:add"
     ],
