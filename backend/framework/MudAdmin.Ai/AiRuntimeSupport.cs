@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Ai;
@@ -110,8 +111,12 @@ public sealed partial class AiRuntimeInfoProvider(
 }
 
 /// <summary>
-/// 模型连通性测试（POST /ai/model/{id}/test）：复用对话链路的 <c>IChatClient</c>（同一端点/密钥/超时口径），
+/// 模型连通性测试（POST /ai/model/test）：复用对话链路的 <c>IChatClient</c>（同一端点/密钥/超时口径），
 /// 只做一次 <c>MaxOutputTokens=1</c> 的最小调用；失败时把上游摘要交给管理员排查（截断 200 字符）。
+/// <para>
+/// 两种入口共用一条代码路径：① 带端点与上游模型名 = 草稿（保存前验证，不落库、不记用量、不进客户端缓存）；
+/// ② 只带主键 = 已落库模型（走缓存，顺带预热）。
+/// </para>
 /// </summary>
 public sealed partial class AiModelProbe(
     Application.System.Ports.ISysAiModelRepository repository,
@@ -121,32 +126,77 @@ public sealed partial class AiModelProbe(
     /// <summary>上游错误摘要最大长度（避免把整段 HTML 错误页回传前端）</summary>
     private const int MaxMessageLength = 200;
 
-    public async Task<AiModelTestResult> TestAsync(long id, CancellationToken ct = default)
+    public async Task<AiModelTestResult> TestAsync(AiModelTestRequest request, CancellationToken ct = default)
     {
-        var entity = await repository.GetAsync(id, ct) ?? throw new ServiceException("模型不存在");
+        // 已落库路径：模型不存在属调用错误（业务异常），不能伪装成"测试失败"
+        SysAiModel? entity = null;
+        if (!IsDraft(request))
+        {
+            if (request.Id is not { } id)
+            {
+                throw new ServiceException("请提供模型主键，或同时填写端点与上游模型名");
+            }
+            entity = await repository.GetAsync(id, ct) ?? throw new ServiceException("模型不存在");
+        }
 
-        var descriptor = AiModelRegistry.ToDescriptor(entity);
         var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 
         try
         {
-            // GetClient 必须在 try 内：缺密钥/端点时它抛业务异常，
-            // 连通性测试的语义是"返回测试结果（success=false + 摘要）"而不是把接口打成错误响应
-            var client = clientProvider.GetClient(descriptor);
-
-            await client.GetResponseAsync(
-                [new ChatMessage(ChatRole.User, "ping")],
-                new ChatOptions { MaxOutputTokens = 1 },
-                ct);
+            if (entity is null)
+            {
+                // 一次性客户端：绝不写缓存（草稿的假 key 会挤掉真实实例的槽位）
+                using var transient = clientProvider.CreateTransient(await BuildDraftAsync(request, ct));
+                await PingAsync(transient, ct);
+            }
+            else
+            {
+                await PingAsync(clientProvider.GetClient(AiModelRegistry.ToDescriptor(entity)), ct);
+            }
 
             return new AiModelTestResult(true, ElapsedMs(startedAt), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogProbeFailed(logger, ex, descriptor.ModelKey, descriptor.ModelName, descriptor.BaseUrl);
+            Log.LogProbeFailed(logger, ex, entity?.ModelKey ?? "(草稿)", request.ModelName, request.BaseUrl);
             return new AiModelTestResult(false, ElapsedMs(startedAt), Truncate(ex.Message));
         }
     }
+
+    /// <summary>草稿判定：端点与上游模型名同时给出才算草稿（单给一个视为漏填，走已落库路径报错）</summary>
+    private static bool IsDraft(AiModelTestRequest request)
+        => !string.IsNullOrWhiteSpace(request.BaseUrl) && !string.IsNullOrWhiteSpace(request.ModelName);
+
+    /// <summary>
+    /// 草稿描述符：端点/模型名复用领域校验（<see cref="SysAiModel.ValidateEndpoint"/>，与保存同一口径）；
+    /// 密钥显式优先，否则按主键回退已存密文（与"编辑时留空 = 不修改"同一语义）。
+    /// </summary>
+    private async Task<AiModelDescriptor> BuildDraftAsync(AiModelTestRequest request, CancellationToken ct)
+    {
+        SysAiModel.ValidateEndpoint(request.BaseUrl, request.ModelName);
+
+        var apiKey = !string.IsNullOrWhiteSpace(request.ApiKey)
+            ? request.ApiKey
+            : request.Id is { } id ? (await repository.GetAsync(id, ct))?.ApiKey : null;
+
+        return new AiModelDescriptor(
+            request.Id ?? 0,
+            "(草稿)",
+            "草稿连通性测试",
+            null,
+            request.BaseUrl!.Trim(),
+            request.ModelName!.Trim(),
+            apiKey,
+            request.TimeoutSeconds ?? SysAiModel.DefaultTimeoutSeconds,
+            0,
+            null,
+            true,
+            false);
+    }
+
+    private static Task PingAsync(IChatClient client, CancellationToken ct)
+        => client.GetResponseAsync([new ChatMessage(ChatRole.User, "ping")],
+            new ChatOptions { MaxOutputTokens = 1 }, ct);
 
     private static long ElapsedMs(long startedAt)
         => (long)System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;

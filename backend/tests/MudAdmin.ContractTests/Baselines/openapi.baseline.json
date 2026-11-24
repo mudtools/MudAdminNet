@@ -2601,11 +2601,13 @@
         "200"
       ]
     },
-    "POST /ai/model/{id}/test": {
-      "parameters": [
-        "path:id"
+    "POST /ai/model/test": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
       ],
-      "requestBodies": [],
       "responses": [
         "200"
       ]
@@ -4531,6 +4533,13 @@
       "provider": "string?",
       "supportsTools": "boolean",
       "isDefault": "boolean"
+    },
+    "AiModelTestRequest": {
+      "id": "any",
+      "baseUrl": "string?",
+      "modelName": "string?",
+      "apiKey": "string?",
+      "timeoutSeconds": "union(integer|string)?"
     },
     "AiModelTestResult": {
       "success": "boolean",

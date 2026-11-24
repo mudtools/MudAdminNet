@@ -29,6 +29,20 @@ export interface AiModel {
   updateTime?: string;
 }
 
+/**
+ * 连通性测试入参（POST /ai/model/test）：
+ * - 只带 `id` → 测试已落库模型；
+ * - 带 `baseUrl`+`modelName` → 保存前测草稿（不落库、不记用量）；
+ * - `apiKey` 留空且带 `id` 时复用已存密钥（与"编辑时留空 = 不修改"同义）。
+ */
+export interface AiModelTestPayload {
+  id?: number | string;
+  baseUrl?: string;
+  modelName?: string;
+  apiKey?: string;
+  timeoutSeconds?: number;
+}
+
 /** 连通性测试结果（仅管理员可见） */
 export interface AiModelTestResult {
   success: boolean;

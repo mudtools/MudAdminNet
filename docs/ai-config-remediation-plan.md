@@ -278,7 +278,7 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 | PUT | `/ai/model` | `ai:model:edit` | 修改（`apiKey` 空 = 不变） |
 | PUT | `/ai/model/changeStatus` | `ai:model:edit` | 启停（停用默认模型 → 拒绝） |
 | PUT | `/ai/model/setDefault` | `ai:model:edit` | 设默认（要求已启用） |
-| POST | `/ai/model/{id}/test` | `ai:model:edit` | 连通性测试：一次 `MaxOutputTokens=1` 调用，返回耗时与上游错误摘要（截断 200 字符） |
+| POST | `/ai/model/test` | `ai:model:edit` | 连通性测试：一次 `MaxOutputTokens=1` 调用，返回耗时与上游错误摘要（截断 200 字符）。带 `baseUrl`+`modelName` 时测**未落库草稿**（不写库/不记用量/不进客户端缓存），只带 `id` 时测已落库模型（见 ai-model-config-ux-remediation-plan.md v2.0 §3.2） |
 | DELETE | `/ai/model/{ids}` | `ai:model:remove` | 批量逻辑删除（默认模型不可删） |
 
 审计：控制器级 `[OperLog("AI 模型配置")]`；新增/修改/删除/设默认显式 `BusinessType`；密钥字段 `ExcludeParamNames = "apiKey"`。

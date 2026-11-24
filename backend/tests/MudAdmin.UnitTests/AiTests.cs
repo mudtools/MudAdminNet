@@ -138,6 +138,8 @@ public class AiTests
     {
         public IChatClient GetClient(AiModelDescriptor model) => client;
 
+        public IChatClient CreateTransient(AiModelDescriptor model) => client;
+
         public void Release(string modelKey)
         {
         }

@@ -264,7 +264,11 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         }
     }
 
-    private static void ValidateEndpoint(string? baseUrl, string? modelName)
+    /// <summary>
+    /// 端点与上游模型名校验（<b>全仓唯一口径</b>）：保存路径与"草稿连通性测试"共用，
+    /// 避免适配器里出现第二份 http(s) 判定。非法输入抛 <see cref="DomainException"/>。
+    /// </summary>
+    public static void ValidateEndpoint(string? baseUrl, string? modelName)
     {
         if (string.IsNullOrWhiteSpace(modelName))
         {
