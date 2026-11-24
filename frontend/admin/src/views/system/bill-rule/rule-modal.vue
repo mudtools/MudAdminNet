@@ -1,6 +1,7 @@
 <!--
   单据规则编辑对话框：规则元信息 + 分段模板编辑。
   规则编码创建后不可改；编号试算只针对已保存规则（未保存时展示详情自带示例值）。
+  短字段两列并排，长选项（时区）独占一行；弹窗可拖动。
 -->
 <script setup lang="ts">
 import type { SysBillRule } from '@/api/system/bill-rule/model';
@@ -15,7 +16,7 @@ import {
   billRulePreview,
   billRuleUpdate,
 } from '@/api/system/bill-rule';
-import { useVbenModal } from '@/components';
+import { getRuntimeTimeZone, TimeZoneSelect, useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
@@ -48,7 +49,8 @@ function getDefaultValues(): FormData {
     category: '',
     segments: [],
     uniqueFlag: 'N',
-    timeZone: '',
+    // 默认取前端运行时所在时区；清空则跟随后端系统默认时区（Display:TimeZone）
+    timeZone: getRuntimeTimeZone(),
     status: '0',
     sort: 1,
     remark: '',
@@ -173,64 +175,82 @@ async function handleClosed() {
 </script>
 
 <template>
-  <BasicModal :title="title" :width="760">
+  <BasicModal :title="title" :width="840">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="规则编码" name="ruleCode" :rules="formRules.ruleCode">
-        <Input
-          allow-clear
-          class="w-full"
-          :disabled="isUpdate"
-          placeholder="字母开头，如 TEST_LEAVE"
-          v-model:value="formData.ruleCode"
-        />
-      </FormItem>
-      <FormItem label="规则名称" name="ruleName" :rules="formRules.ruleName">
-        <Input allow-clear class="w-full" v-model:value="formData.ruleName" />
-      </FormItem>
-      <FormItem label="分类" name="category">
-        <Select
-          allow-clear
-          class="w-full"
-          :options="getDictOptions(DictEnum.BILL_RULE_CATEGORY)"
-          v-model:value="formData.category"
-        />
-      </FormItem>
-      <FormItem
-        label="要求唯一"
-        name="uniqueFlag"
-        :rules="formRules.uniqueFlag"
-      >
-        <RadioGroup
-          button-style="solid"
-          option-type="button"
-          :options="getDictOptions(DictEnum.SYS_YES_NO)"
-          v-model:value="formData.uniqueFlag"
-        />
-      </FormItem>
-      <FormItem label="时区" name="timeZone">
-        <Input
-          allow-clear
-          class="w-full"
-          placeholder="留空使用系统默认时区，如 Asia/Shanghai"
-          v-model:value="formData.timeZone"
-        />
-      </FormItem>
-      <FormItem label="状态" name="status" :rules="formRules.status">
-        <RadioGroup
-          button-style="solid"
-          option-type="button"
-          :options="getDictOptions(DictEnum.SYS_NORMAL_DISABLE)"
-          v-model:value="formData.status"
-        />
-      </FormItem>
-      <FormItem label="排序" name="sort">
-        <InputNumber
-          :min="0"
-          :precision="0"
-          :style="{ width: '100%' }"
-          v-model:value="formData.sort"
-        />
-      </FormItem>
+      <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+        <FormItem
+          class="min-w-0"
+          label="规则编码"
+          name="ruleCode"
+          :rules="formRules.ruleCode"
+        >
+          <Input
+            allow-clear
+            class="w-full"
+            :disabled="isUpdate"
+            placeholder="字母开头，如 TEST_LEAVE"
+            v-model:value="formData.ruleCode"
+          />
+        </FormItem>
+        <FormItem
+          class="min-w-0"
+          label="规则名称"
+          name="ruleName"
+          :rules="formRules.ruleName"
+        >
+          <Input allow-clear class="w-full" v-model:value="formData.ruleName" />
+        </FormItem>
+        <FormItem class="min-w-0" label="分类" name="category">
+          <Select
+            allow-clear
+            class="w-full"
+            :options="getDictOptions(DictEnum.BILL_RULE_CATEGORY)"
+            v-model:value="formData.category"
+          />
+        </FormItem>
+        <FormItem
+          class="min-w-0"
+          label="要求唯一"
+          name="uniqueFlag"
+          :rules="formRules.uniqueFlag"
+        >
+          <RadioGroup
+            button-style="solid"
+            option-type="button"
+            :options="getDictOptions(DictEnum.SYS_YES_NO)"
+            v-model:value="formData.uniqueFlag"
+          />
+        </FormItem>
+        <FormItem
+          class="min-w-0 md:col-span-2"
+          extra="清空表示跟随系统默认时区"
+          label="时区"
+          name="timeZone"
+        >
+          <TimeZoneSelect class="w-full" v-model="formData.timeZone" />
+        </FormItem>
+        <FormItem
+          class="min-w-0"
+          label="状态"
+          name="status"
+          :rules="formRules.status"
+        >
+          <RadioGroup
+            button-style="solid"
+            option-type="button"
+            :options="getDictOptions(DictEnum.SYS_NORMAL_DISABLE)"
+            v-model:value="formData.status"
+          />
+        </FormItem>
+        <FormItem class="min-w-0" label="排序" name="sort">
+          <InputNumber
+            :min="0"
+            :precision="0"
+            :style="{ width: '100%' }"
+            v-model:value="formData.sort"
+          />
+        </FormItem>
+      </div>
 
       <FormItem label="编号模板" name="segments" :rules="formRules.segments">
         <SegmentEditor v-model="formData.segments" />
