@@ -232,6 +232,25 @@ public class OperLogMiddlewareTests
     }
 
     [Fact]
+    public async Task 敏感词守卫拒绝时应丢弃已采集的请求原文()
+    {
+        var context = BuildContext("POST", "/demo", "{\"projectName\":\"通信工程\"}",
+            new OperLogAttribute("测试模块"));
+
+        var (_, publisher) = await RunAsync(context, c =>
+        {
+            c.Items[SensitiveTermMiddleware.RequestRejectedItemKey] = true;
+            c.Items[OperLogConstants.ErrorItemKey] = "请求包含受保护的敏感内容，已拒绝";
+            return Task.CompletedTask;
+        });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Null(evt.OperParam);
+        Assert.True(evt.JsonResult is null || !evt.JsonResult.Contains("通信工程", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task 错误标记应覆盖4xx状态码的默认消息()
     {
         var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));

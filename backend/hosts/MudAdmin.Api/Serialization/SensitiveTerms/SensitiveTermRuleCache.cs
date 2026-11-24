@@ -16,8 +16,10 @@ public sealed partial class SensitiveTermRuleCache(
     private static readonly TimeSpan FailureBackoff = TimeSpan.FromSeconds(1);
 
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly object _stateLock = new();
     private volatile SensitiveTermRuleSet? _snapshot;
     private long _expiresAtUtcTicks = long.MinValue;
+    private long _generation;
 
     public async ValueTask<SensitiveTermRuleSet> GetAsync(CancellationToken ct = default)
     {
@@ -37,21 +39,45 @@ public sealed partial class SensitiveTermRuleCache(
                 return snapshot;
             }
 
-            try
+            while (true)
             {
-                using var scope = scopeFactory.CreateScope();
-                var reader = scope.ServiceProvider.GetRequiredService<ISensitiveTermRuleReader>();
-                var rows = await reader.ListAllAsync(ct);
-                var built = SensitiveTermRuleSet.FromSnapshots(rows);
-                _snapshot = built;
-                Volatile.Write(ref _expiresAtUtcTicks, now.Add(Ttl).UtcTicks);
-                return built;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Log.RefreshFailed(logger, ex);
-                Volatile.Write(ref _expiresAtUtcTicks, now.Add(FailureBackoff).UtcTicks);
-                return snapshot ?? SensitiveTermRuleSet.Empty;
+                var generation = Volatile.Read(ref _generation);
+                try
+                {
+                    using var scope = scopeFactory.CreateScope();
+                    var reader = scope.ServiceProvider.GetRequiredService<ISensitiveTermRuleReader>();
+                    var rows = await reader.ListAllAsync(ct);
+                    var built = SensitiveTermRuleSet.FromSnapshots(rows);
+                    var completedAt = timeProvider.GetUtcNow();
+
+                    lock (_stateLock)
+                    {
+                        if (generation != _generation)
+                        {
+                            continue;
+                        }
+
+                        _snapshot = built;
+                        Volatile.Write(ref _expiresAtUtcTicks, completedAt.Add(Ttl).UtcTicks);
+                        return built;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.RefreshFailed(logger, ex);
+                    var failedAt = timeProvider.GetUtcNow();
+                    lock (_stateLock)
+                    {
+                        if (generation != _generation)
+                        {
+                            continue;
+                        }
+
+                        _snapshot ??= SensitiveTermRuleSet.Empty;
+                        Volatile.Write(ref _expiresAtUtcTicks, failedAt.Add(FailureBackoff).UtcTicks);
+                        return _snapshot;
+                    }
+                }
             }
         }
         finally
@@ -61,7 +87,14 @@ public sealed partial class SensitiveTermRuleCache(
     }
 
     /// <summary>立即使本实例快照过期（管理端写入后调用）。</summary>
-    public void Invalidate() => Volatile.Write(ref _expiresAtUtcTicks, long.MinValue);
+    public void Invalidate()
+    {
+        lock (_stateLock)
+        {
+            _generation++;
+            Volatile.Write(ref _expiresAtUtcTicks, long.MinValue);
+        }
+    }
 
     public void Dispose() => _refreshGate.Dispose();
 

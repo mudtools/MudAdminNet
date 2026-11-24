@@ -25,14 +25,23 @@ internal static class SensitiveTermJsonRewriter
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private const int MaxOutputBytes = 2 * 1024 * 1024;
+
     /// <summary>响应体令牌级改写；返回 false 表示无变化或非 JSON（调用方原样写回）。</summary>
     public static bool TryRewriteJson(ReadOnlySpan<byte> input, TermAliasMatcher matcher, out byte[] output)
+        => TryRewriteJson(input, matcher, MaxOutputBytes, out output, out _);
+
+    public static bool TryRewriteJson(ReadOnlySpan<byte> input, TermAliasMatcher matcher, int maxOutputBytes,
+        out byte[] output, out bool outputTooLarge)
     {
         output = [];
+        outputTooLarge = false;
         var buffer = new ArrayBufferWriter<byte>(input.Length + 16);
         var changed = false;
-        string? propertyName = null;
-        var propertyDepth = -1;
+        var containerExclusion = new Stack<bool>();
+        bool? pendingExclusion = null;
+
+        bool IsExcluded() => pendingExclusion ?? (containerExclusion.Count > 0 && containerExclusion.Peek());
 
         try
         {
@@ -52,50 +61,79 @@ internal static class SensitiveTermJsonRewriter
                 switch (reader.TokenType)
                 {
                     case JsonTokenType.StartObject:
-                        writer.WriteStartObject();
+                    case JsonTokenType.StartArray:
+                        containerExclusion.Push(IsExcluded());
+                        pendingExclusion = null;
+                        if (reader.TokenType == JsonTokenType.StartObject)
+                        {
+                            writer.WriteStartObject();
+                        }
+                        else
+                        {
+                            writer.WriteStartArray();
+                        }
                         break;
                     case JsonTokenType.EndObject:
-                        writer.WriteEndObject();
-                        break;
-                    case JsonTokenType.StartArray:
-                        writer.WriteStartArray();
-                        break;
                     case JsonTokenType.EndArray:
-                        writer.WriteEndArray();
+                        containerExclusion.Pop();
+                        if (reader.TokenType == JsonTokenType.EndObject)
+                        {
+                            writer.WriteEndObject();
+                        }
+                        else
+                        {
+                            writer.WriteEndArray();
+                        }
                         break;
                     case JsonTokenType.PropertyName:
-                        propertyName = reader.GetString();
-                        propertyDepth = reader.CurrentDepth;
-                        writer.WritePropertyName(propertyName!);
+                        var name = reader.GetString() ?? string.Empty;
+                        pendingExclusion = IsExcluded() || ExcludedProperties.Contains(name);
+                        writer.WritePropertyName(name);
                         break;
                     case JsonTokenType.String:
                         var original = reader.GetString() ?? string.Empty;
-                        var excluded = propertyName is not null
-                                       && reader.CurrentDepth >= propertyDepth
-                                       && ExcludedProperties.Contains(propertyName);
-                        var rewritten = excluded ? original : matcher.Replace(original);
-                        if (!string.Equals(original, rewritten, StringComparison.Ordinal))
+                        var excluded = IsExcluded();
+                        pendingExclusion = null;
+                        var rewritten = original;
+                        if (!excluded && !matcher.TryReplace(original, maxOutputBytes, out rewritten))
                         {
-                            changed = true;
+                            outputTooLarge = true;
+                            return false;
                         }
+                        var stringChanged = !string.Equals(original, rewritten, StringComparison.Ordinal);
                         writer.WriteStringValue(rewritten);
+                        if ((changed || stringChanged) && buffer.WrittenCount > maxOutputBytes)
+                        {
+                            outputTooLarge = true;
+                            return false;
+                        }
+                        changed |= stringChanged;
                         break;
                     case JsonTokenType.Number:
+                        pendingExclusion = null;
                         writer.WriteRawValue(reader.ValueSpan, skipInputValidation: true);
                         break;
                     case JsonTokenType.True:
+                        pendingExclusion = null;
                         writer.WriteBooleanValue(true);
                         break;
                     case JsonTokenType.False:
+                        pendingExclusion = null;
                         writer.WriteBooleanValue(false);
                         break;
                     case JsonTokenType.Null:
+                        pendingExclusion = null;
                         writer.WriteNullValue();
                         break;
                 }
             }
 
             writer.Flush();
+            if (changed && buffer.WrittenCount > maxOutputBytes)
+            {
+                outputTooLarge = true;
+                return false;
+            }
         }
         catch (JsonException)
         {
@@ -136,7 +174,7 @@ internal static class SensitiveTermJsonRewriter
 
         var modified = false;
 
-        bool Walk(JsonNode? node, string? inheritedKey)
+        bool Walk(JsonNode? node, bool excluded)
         {
             switch (node)
             {
@@ -144,9 +182,10 @@ internal static class SensitiveTermJsonRewriter
                     foreach (var key in obj.Select(static pair => pair.Key).ToArray())
                     {
                         var child = obj[key];
+                        var childExcluded = excluded || IsExcluded(key);
                         if (child is JsonValue value && value.TryGetValue<string>(out var text))
                         {
-                            if (IsExcluded(key))
+                            if (childExcluded)
                             {
                                 continue;
                             }
@@ -161,7 +200,7 @@ internal static class SensitiveTermJsonRewriter
                                 modified = true;
                             }
                         }
-                        else if (!Walk(child, key))
+                        else if (!Walk(child, childExcluded))
                         {
                             return false;
                         }
@@ -174,7 +213,7 @@ internal static class SensitiveTermJsonRewriter
                         var child = array[index];
                         if (child is JsonValue value && value.TryGetValue<string>(out var text))
                         {
-                            if (IsExcluded(inheritedKey))
+                            if (excluded)
                             {
                                 continue;
                             }
@@ -189,7 +228,7 @@ internal static class SensitiveTermJsonRewriter
                                 modified = true;
                             }
                         }
-                        else if (!Walk(child, inheritedKey))
+                        else if (!Walk(child, excluded))
                         {
                             return false;
                         }
@@ -201,7 +240,7 @@ internal static class SensitiveTermJsonRewriter
             }
         }
 
-        if (!Walk(root, null))
+        if (!Walk(root, false))
         {
             guardHit = true;
             return false;

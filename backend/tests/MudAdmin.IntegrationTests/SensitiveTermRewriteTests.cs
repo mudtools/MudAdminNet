@@ -21,7 +21,7 @@ public class SensitiveTermRewriteTests
         Assert.Equal("#TXGC#一期", ReadString(rawOutput, "projectName"));
 
         var escaped = JsonSerializer.SerializeToUtf8Bytes(new { projectName = "通信工程一期" });
-        Assert.Contains("\\u914D", Encoding.UTF8.GetString(escaped));
+        Assert.Contains("\\u901A", Encoding.UTF8.GetString(escaped));
         Assert.True(SensitiveTermJsonRewriter.TryRewriteJson(escaped, matcher, out var escapedOutput));
         Assert.Equal("#TXGC#一期", ReadString(escapedOutput, "projectName"));
     }
@@ -90,6 +90,85 @@ public class SensitiveTermRewriteTests
             Encoding.UTF8.GetBytes("{\"password\":\"通信工程\"}"), TermAliasMatcher.Empty, guard,
             out _, out var passwordHit));
         Assert.False(passwordHit);
+    }
+
+    [Theory]
+    [InlineData("R&D")]
+    [InlineData("<name>")]
+    [InlineData("O'Reilly")]
+    public void ASCII特殊字符应按默认编码器转义形式命中(string term)
+    {
+        var matcher = TermAliasMatcher.Create([(term, "#ALIAS#")]);
+        var json = JsonSerializer.SerializeToUtf8Bytes(new { value = term });
+
+        Assert.True(matcher.MayMatch(json));
+        Assert.True(SensitiveTermJsonRewriter.TryRewriteJson(json, matcher, out var output));
+        Assert.Equal("#ALIAS#", ReadString(output, "value"));
+    }
+
+    [Fact]
+    public void 任意Unicode转义不应绕过响应改写()
+    {
+        var matcher = TermAliasMatcher.Create([("secret", "#SECRET#")]);
+        var json = Encoding.UTF8.GetBytes("{\"value\":\"s\\u0065cret\"}");
+
+        Assert.True(matcher.MayMatch(json));
+        Assert.True(SensitiveTermJsonRewriter.TryRewriteJson(json, matcher, out var output));
+        Assert.Equal("#SECRET#", ReadString(output, "value"));
+    }
+
+    [Fact]
+    public void 任意Unicode转义不应绕过输入写守卫()
+    {
+        var guard = TermAliasMatcher.Create([("secret", "secret")]);
+
+        Assert.False(SensitiveTermJsonRewriter.TryRestoreJson(
+            Encoding.UTF8.GetBytes("{\"value\":\"s\\u0065cret\"}"), TermAliasMatcher.Empty, guard,
+            out _, out var hit));
+        Assert.True(hit);
+    }
+
+    [Fact]
+    public void 凭证字段作用域不应泄漏到后续数组项()
+    {
+        var matcher = TermAliasMatcher.Create([("通信工程", "#TXGC#")]);
+        var json = Encoding.UTF8.GetBytes("[{\"password\":\"通信工程\"},[\"通信工程\"]]");
+
+        Assert.True(SensitiveTermJsonRewriter.TryRewriteJson(json, matcher, out var output));
+        using var document = JsonDocument.Parse(output);
+        Assert.Equal("通信工程", document.RootElement[0].GetProperty("password").GetString());
+        Assert.Equal("#TXGC#", document.RootElement[1][0].GetString());
+    }
+
+    [Fact]
+    public void 凭证字段整个子树两向都跳过()
+    {
+        var outputMatcher = TermAliasMatcher.Create([("通信工程", "#TXGC#")]);
+        var outputJson = Encoding.UTF8.GetBytes("{\"password\":{\"name\":\"通信工程\"},\"name\":\"通信工程\"}");
+        Assert.True(SensitiveTermJsonRewriter.TryRewriteJson(outputJson, outputMatcher, out var output));
+        using var outputDocument = JsonDocument.Parse(output);
+        Assert.Equal("通信工程", outputDocument.RootElement.GetProperty("password").GetProperty("name").GetString());
+        Assert.Equal("#TXGC#", outputDocument.RootElement.GetProperty("name").GetString());
+
+        var restoreMatcher = TermAliasMatcher.Create([("#TXGC#", "通信工程")]);
+        var inputJson = Encoding.UTF8.GetBytes("{\"password\":{\"name\":\"#TXGC#\"},\"name\":\"#TXGC#\"}");
+        Assert.True(SensitiveTermJsonRewriter.TryRestoreJson(inputJson, restoreMatcher, TermAliasMatcher.Empty,
+            out var restored, out var hit));
+        Assert.False(hit);
+        using var inputDocument = JsonDocument.Parse(restored);
+        Assert.Equal("#TXGC#", inputDocument.RootElement.GetProperty("password").GetProperty("name").GetString());
+        Assert.Equal("通信工程", inputDocument.RootElement.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void 改写结果超过上限应失败且不产生部分报文()
+    {
+        var matcher = TermAliasMatcher.Create([("a", new string('b', 100))]);
+        var json = Encoding.UTF8.GetBytes("{\"value\":\"aaaa\"}");
+
+        Assert.False(SensitiveTermJsonRewriter.TryRewriteJson(json, matcher, 10, out var output, out var tooLarge));
+        Assert.True(tooLarge);
+        Assert.Empty(output);
     }
 
     [Fact]
