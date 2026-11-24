@@ -16,6 +16,7 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -132,11 +133,7 @@ async function handleClosed() {
 
 <template>
   <BasicModal :title="title" class="min-h-[500px]">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="父级分类" name="parentId" :rules="formRules.parentId">
         <TreeSelect
           class="w-full"

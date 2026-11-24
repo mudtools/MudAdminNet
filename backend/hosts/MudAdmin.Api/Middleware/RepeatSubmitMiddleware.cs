@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -29,9 +31,7 @@ public sealed class RepeatSubmitMiddleware(RequestDelegate next)
             return;
         }
 
-        var body = await ReadBodyAsync(context);
-        var key = CacheConstants.RepeatSubmitKey + Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes($"{userId}|{context.Request.Method}|{context.Request.Path}|{body}")));
+        var key = await CreateKeyAsync(context, userId);
 
         var acquired = await cache.SetIfNotExistsAsync(key, "1", TimeSpan.FromSeconds(attribute.IntervalSeconds));
         if (!acquired)
@@ -50,26 +50,54 @@ public sealed class RepeatSubmitMiddleware(RequestDelegate next)
     private static RepeatSubmitAttribute? ResolveAttribute(HttpContext context)
         => EndpointMetadata.Resolve<RepeatSubmitAttribute>(context);
 
-    /// <summary>读取请求体用于哈希（容量受限，读后复位以不影响后续绑定）</summary>
-    private static async Task<string> ReadBodyAsync(HttpContext context)
+    private static async Task<string> CreateKeyAsync(HttpContext context, long userId)
     {
-        if (context.Request.ContentLength is null or 0
+        var prefix = string.Create(CultureInfo.InvariantCulture,
+            $"{userId}|{context.Request.Method}|{context.Request.Path}|");
+        var prefixBytes = Encoding.UTF8.GetBytes(prefix);
+        if (context.Request.ContentLength is 0
             || context.Request.ContentType?.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) == true)
         {
-            return string.Empty;
+            return FinishKey(prefixBytes);
         }
 
+        var capacity = (int)Math.Clamp(context.Request.ContentLength ?? 4096, 256, MaxBodyBytes);
+        var buffer = ArrayPool<byte>.Shared.Rent(prefixBytes.Length + capacity);
+        prefixBytes.CopyTo(buffer, 0);
         try
         {
             context.Request.EnableBuffering(MaxBodyBytes);
-            var buffer = new byte[MaxBodyBytes];
-            var read = await context.Request.Body.ReadAsync(buffer, context.RequestAborted);
-            context.Request.Body.Position = 0;
-            return Convert.ToBase64String(buffer, 0, read);
+            var total = prefixBytes.Length;
+            var bodyLimit = Math.Min(MaxBodyBytes, buffer.Length - total);
+            while (total - prefixBytes.Length < bodyLimit)
+            {
+                var read = await context.Request.Body.ReadAsync(
+                    buffer.AsMemory(total, bodyLimit - (total - prefixBytes.Length)), context.RequestAborted);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                total += read;
+            }
+
+            return FinishKey(buffer.AsSpan(0, total));
         }
         catch (Exception)
         {
-            return string.Empty;
+            return FinishKey(prefixBytes);
         }
+        finally
+        {
+            if (context.Request.Body.CanSeek)
+            {
+                context.Request.Body.Position = 0;
+            }
+
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        static string FinishKey(ReadOnlySpan<byte> value)
+            => CacheConstants.RepeatSubmitKey + Convert.ToHexString(SHA256.HashData(value));
     }
 }

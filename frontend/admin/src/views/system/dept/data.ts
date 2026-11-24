@@ -6,6 +6,12 @@ import { renderDict } from '@/utils/render';
 
 export const columns: VxeGridProps['columns'] = [
   {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'left',
+  },
+  {
     field: 'deptName',
     title: '部门名称',
     treeNode: true,

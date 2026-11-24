@@ -13,14 +13,14 @@ import {
   deptUpdate,
 } from '@/api/system/dept';
 import { listUserByDeptId } from '@/api/system/user';
-import { useVbenDrawer } from '@/components';
+import { useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
   FormSelect as Select,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -29,7 +29,7 @@ import { Form, FormItem, RadioGroup } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
-interface DrawerProps {
+interface ModalProps {
   id?: number | string;
   update: boolean;
 }
@@ -120,7 +120,7 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-const [BasicDrawer, drawerApi] = useVbenDrawer({
+const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
@@ -128,9 +128,9 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     if (!isOpen) {
       return null;
     }
-    drawerApi.drawerLoading(true);
+    modalApi.modalLoading(true);
 
-    const { id, update } = drawerApi.getData() as DrawerProps;
+    const { id, update } = modalApi.getData() as ModalProps;
     isUpdate.value = update;
 
     if (id) {
@@ -152,23 +152,23 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     await initDeptSelect(id);
     await markInitialized();
 
-    drawerApi.drawerLoading(false);
+    modalApi.modalLoading(false);
   },
 });
 
 async function handleConfirm() {
   try {
-    drawerApi.lock(true);
+    modalApi.lock(true);
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
     await (isUpdate.value ? deptUpdate(data) : deptAdd(data));
     resetInitialized();
     emit('reload');
-    await drawerApi.close();
+    await modalApi.close();
   } catch (error) {
     console.error(error);
   } finally {
-    drawerApi.lock(false);
+    modalApi.lock(false);
   }
 }
 
@@ -184,12 +184,8 @@ async function handleClosed() {
 </script>
 
 <template>
-  <BasicDrawer :title="title" :size="600">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+  <BasicModal :title="title" :width="600">
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem
         v-if="formData.parentId !== 0"
         label="上级部门"
@@ -252,5 +248,5 @@ async function handleClosed() {
         />
       </FormItem>
     </Form>
-  </BasicDrawer>
+  </BasicModal>
 </template>

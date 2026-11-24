@@ -13,6 +13,7 @@ export {
   YesNo,
 } from './core';
 export { DictEnum, type DictEnumKey } from './dict-enum';
+export { FORM_LABEL_COL, formLabelCol } from './form';
 export {
   CSS_VARIABLE_LAYOUT_CONTENT_HEIGHT,
   CSS_VARIABLE_LAYOUT_CONTENT_WIDTH,

@@ -103,6 +103,12 @@ internal static class InstallSeedData
 
     /// <summary>AI 模型配置（隐藏入口，与「文件配置管理」同款；docs/ai-config-remediation-plan.md §11.2）</summary>
     private const long AiModelMenu = 1761400000000000134L;
+
+    /// <summary>单据规则（系统管理，sort 14）</summary>
+    private const long BillRuleMenu = 1761400000000000135L;
+
+    /// <summary>敏感词规则（系统管理，sort 15）</summary>
+    private const long SensitiveTermMenu = 1761400000000000136L;
     private const long GenMenu = 1761400000000000115L;
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
@@ -139,6 +145,8 @@ internal static class InstallSeedData
                 new(ClientMenu, SystemDirId, "客户端管理", 11, "C", "client", "system/client/index", "system:client:list", "solar:monitor-smartphone-outline"),
                 new(OssConfigMenu, SystemDirId, "文件配置管理", 12, "C", "oss-config/index", "system/oss-config/index", "system:ossConfig:list", "ant-design:setting-outlined", Hidden: true),
                 new(AiModelMenu, SystemDirId, "AI 模型配置", 13, "C", "ai-model", "system/ai-model/index", "ai:model:list", "lucide:bot-message-square", Hidden: true),
+                new(BillRuleMenu, SystemDirId, "单据规则", 14, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
+                new(SensitiveTermMenu, SystemDirId, "敏感词规则", 15, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -242,6 +250,7 @@ internal static class InstallSeedData
             // 调度中心 - 执行历史（原「调度日志」菜单已并入调度中心，权限码保持）
             Btn(1761400000000018011L, SchedulerMenu, "日志查询", "monitor:jobLog:list", 5),
             Btn(1761400000000018012L, SchedulerMenu, "日志删除", "monitor:jobLog:remove", 6),
+            Btn(1761400000000018013L, SchedulerMenu, "日志导出", "monitor:jobLog:export", 7),
             // 代码生成
             Btn(1761400000000001055L, GenMenu, "生成查询", "tool:gen:query", 1),
             Btn(1761400000000001056L, GenMenu, "生成修改", "tool:gen:edit", 2),
@@ -268,7 +277,18 @@ internal static class InstallSeedData
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),
             Btn(1761400000000001063L, ClientMenu, "客户端管理修改", "system:client:edit", 3),
             Btn(1761400000000001064L, ClientMenu, "客户端管理删除", "system:client:remove", 4),
-            Btn(1761400000000001065L, ClientMenu, "客户端管理导出", "system:client:export", 5)
+            Btn(1761400000000001065L, ClientMenu, "客户端管理导出", "system:client:export", 5),
+            // 单据规则（无导入；重置独立权限点）
+            Btn(1761400000000001066L, BillRuleMenu, "单据规则查询", "system:billRule:query", 1),
+            Btn(1761400000000001067L, BillRuleMenu, "单据规则新增", "system:billRule:add", 2),
+            Btn(1761400000000001068L, BillRuleMenu, "单据规则修改", "system:billRule:edit", 3),
+            Btn(1761400000000001069L, BillRuleMenu, "单据规则删除", "system:billRule:remove", 4),
+            Btn(1761400000000001070L, BillRuleMenu, "单据规则导出", "system:billRule:export", 5),
+            Btn(1761400000000001071L, BillRuleMenu, "重置流水", "system:billRule:reset", 6),
+            // 敏感词规则（只停用不删除，无删除/导出权限点）
+            Btn(1761400000000001072L, SensitiveTermMenu, "规则查询", "system:sensitiveTerm:query", 1),
+            Btn(1761400000000001073L, SensitiveTermMenu, "规则新增", "system:sensitiveTerm:add", 2),
+            Btn(1761400000000001074L, SensitiveTermMenu, "规则修改", "system:sensitiveTerm:edit", 3)
         ];
     }
 
@@ -288,7 +308,8 @@ internal static class InstallSeedData
         new(1761600000000000009L, "用户性别", "sys_user_gender"),
         new(1761600000000000010L, "设备类型", "sys_device_type"),
         new(1761600000000000011L, "授权类型", "sys_grant_type"),
-        new(1761600000000000012L, "权限桶类型", "oss_access_policy")
+        new(1761600000000000012L, "权限桶类型", "oss_access_policy"),
+        new(1761600000000000013L, "单据规则分类", "bill_rule_category")
     ];
 
     public static IReadOnlyList<DictDataSeed> DictData
@@ -328,6 +349,9 @@ internal static class InstallSeedData
                 ("小程序登录", "xcx", "info"));
             Add("oss_access_policy", ("公共读", "0", "primary"), ("私有", "1", "warning"),
                 ("自定义", "2", "info"));
+            // 单据规则分类：业务单据 / 表单 / 系统编码
+            Add("bill_rule_category", ("业务单据", "business", "primary"), ("表单", "form", "success"),
+                ("系统编码", "system", "info"));
 
             return list;
         }

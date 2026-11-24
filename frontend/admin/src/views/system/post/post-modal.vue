@@ -8,14 +8,14 @@ import { computed, ref } from 'vue';
 
 import { postAdd, postInfo, postUpdate } from '@/api/system/post';
 import { getDeptTree } from '@/api/system/user';
-import { useVbenDrawer } from '@/components';
+import { useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
   FormTextArea as TextArea,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -77,7 +77,7 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-const [BasicDrawer, drawerApi] = useVbenDrawer({
+const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
@@ -85,8 +85,8 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     if (!isOpen) {
       return null;
     }
-    drawerApi.drawerLoading(true);
-    const { id } = drawerApi.getData() as { id?: number | string };
+    modalApi.modalLoading(true);
+    const { id } = modalApi.getData() as { id?: number | string };
     isUpdate.value = !!id;
     // 初始化
     await setupDeptSelect();
@@ -100,23 +100,23 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       };
     }
     await markInitialized();
-    drawerApi.drawerLoading(false);
+    modalApi.modalLoading(false);
   },
 });
 
 async function handleConfirm() {
   try {
-    drawerApi.lock(true);
+    modalApi.lock(true);
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
     await (isUpdate.value ? postUpdate(data) : postAdd(data));
     resetInitialized();
     emit('reload');
-    drawerApi.close();
+    modalApi.close();
   } catch (error) {
     console.error(error);
   } finally {
-    drawerApi.lock(false);
+    modalApi.lock(false);
   }
 }
 
@@ -129,12 +129,8 @@ async function handleClosed() {
 </script>
 
 <template>
-  <BasicDrawer :title="title" :size="600">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+  <BasicModal :title="title" :width="600">
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
         <TreeSelect
           allow-clear
@@ -178,8 +174,13 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem label="备注" name="remark">
-        <TextArea allow-clear class="w-full" v-model:value="formData.remark" />
+        <TextArea
+          :rows="4"
+          allow-clear
+          class="w-full"
+          v-model:value="formData.remark"
+        />
       </FormItem>
     </Form>
-  </BasicDrawer>
+  </BasicModal>
 </template>

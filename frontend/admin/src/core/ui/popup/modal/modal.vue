@@ -1,7 +1,16 @@
 <script lang="ts" setup>
 import type { ExtendedModalApi, ModalProps } from './modal';
 
-import { computed, nextTick, onDeactivated, provide, useId, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onDeactivated,
+  provide,
+  ref,
+  useId,
+  watch,
+} from 'vue';
 
 import { ELEMENT_ID_MAIN_CONTENT } from '@/constants';
 import { usePriorityValues } from '@/core/composables';
@@ -41,6 +50,7 @@ const {
   contentClass,
   description,
   destroyOnClose,
+  draggable,
   footer: showFooter,
   footerClass,
   fullscreen,
@@ -49,6 +59,7 @@ const {
   headerClass,
   loading: showLoading,
   modal,
+  overflow,
   showCancelButton,
   showConfirmButton,
   style: modalStyle,
@@ -72,12 +83,14 @@ const modalStylesComputed = computed(() => {
       '--ant-modal-content-padding': '0',
     },
     header: {
-      padding: '12px 16px',
+      padding:
+        '12px var(--vben-popup-padding-right) 12px var(--vben-popup-padding-left)',
       borderBottom: '1px solid var(--ant-color-border)',
       '--ant-modal-header-margin-bottom': '0',
     },
     footer: {
-      padding: '8px',
+      padding:
+        '8px var(--vben-popup-padding-right) 8px var(--vben-popup-padding-left)',
       borderTop: '1px solid var(--ant-color-border)',
       '--ant-modal-footer-margin-top': '0',
     },
@@ -106,6 +119,108 @@ const modalWidth = computed(() => {
 
 const modalFooter = computed(() => (showFooter.value ? undefined : null));
 
+/** 拖动时弹窗与视口的最小留白（px） */
+const DRAG_MARGIN = 8;
+/** 标题栏内的交互元素不触发拖动 */
+const DRAG_EXCLUDE_SELECTOR =
+  'button, a, input, select, textarea, [role="button"], [role="tab"]';
+
+/** 弹窗位移：只改 .ant-modal 的 transform，不参与布局流 */
+const dragOffset = ref({ x: 0, y: 0 });
+let dragElement: HTMLElement | null = null;
+let dragLimits: null | { x: [number, number]; y: [number, number] } = null;
+let dragStartPointer = { x: 0, y: 0 };
+let dragStartOffset = { x: 0, y: 0 };
+
+/** 收敛到合法区间；区间倒置（弹窗比视口大）时取上界，优先保证标题栏可见 */
+function clampOffset(value: number, [min, max]: [number, number]) {
+  if (max < min) {
+    return min;
+  }
+  return Math.min(Math.max(value, min), max);
+}
+
+function handleDragMove(event: PointerEvent) {
+  if (!dragElement || !dragLimits) {
+    return;
+  }
+  const x = clampOffset(
+    dragStartOffset.x + event.clientX - dragStartPointer.x,
+    dragLimits.x,
+  );
+  const y = clampOffset(
+    dragStartOffset.y + event.clientY - dragStartPointer.y,
+    dragLimits.y,
+  );
+  dragOffset.value = { x, y };
+  dragElement.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+}
+
+function handleDragEnd() {
+  window.removeEventListener('pointermove', handleDragMove);
+  window.removeEventListener('pointerup', handleDragEnd);
+  window.removeEventListener('pointercancel', handleDragEnd);
+}
+
+function resetDrag() {
+  handleDragEnd();
+  if (dragElement) {
+    dragElement.style.transform = '';
+    dragElement = null;
+  }
+  dragLimits = null;
+  dragOffset.value = { x: 0, y: 0 };
+}
+
+function handleDragStart(event: PointerEvent) {
+  if (!draggable.value || shouldFullscreen.value || event.button !== 0) {
+    return;
+  }
+  if ((event.target as HTMLElement | null)?.closest(DRAG_EXCLUDE_SELECTOR)) {
+    return;
+  }
+  const element = (
+    event.currentTarget as HTMLElement | null
+  )?.closest<HTMLElement>('.ant-modal');
+  if (!element) {
+    return;
+  }
+  event.preventDefault();
+  dragElement = element;
+  dragStartPointer = { x: event.clientX, y: event.clientY };
+  dragStartOffset = { ...dragOffset.value };
+  // 起点矩形扣除已有位移，还原弹窗的基准位置，使边界判断与拖动次数无关
+  const rect = element.getBoundingClientRect();
+  const base = {
+    bottom: rect.bottom - dragStartOffset.y,
+    left: rect.left - dragStartOffset.x,
+    right: rect.right - dragStartOffset.x,
+    top: rect.top - dragStartOffset.y,
+  };
+  dragLimits = overflow.value
+    ? {
+        x: [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY],
+        y: [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY],
+      }
+    : {
+        x: [
+          DRAG_MARGIN - base.left,
+          window.innerWidth - DRAG_MARGIN - base.right,
+        ],
+        y: [
+          DRAG_MARGIN - base.top,
+          window.innerHeight - DRAG_MARGIN - base.bottom,
+        ],
+      };
+  window.addEventListener('pointermove', handleDragMove);
+  window.addEventListener('pointerup', handleDragEnd);
+  window.addEventListener('pointercancel', handleDragEnd);
+}
+
+// 打开/全屏切换/卸载时清空位移，避免下次打开沿用上一次的 transform
+watch(shouldFullscreen, () => resetDrag());
+onBeforeUnmount(() => resetDrag());
+
 // 在开启 keepAlive 情况下,直接通过浏览器按钮/手势等返回不会关闭弹窗
 onDeactivated(() => {
   if (!appendToMain.value) {
@@ -118,6 +233,7 @@ watch(
   () => state?.value?.isOpen,
   (v) => {
     if (v) {
+      resetDrag();
       nextTick(() => {
         requestAnimationFrame(() => {
           props.modalApi?.onOpened();
@@ -142,6 +258,7 @@ function handleCancel() {
 }
 
 function handleClosed() {
+  resetDrag();
   props.modalApi?.onClosed();
 }
 </script>
@@ -170,7 +287,14 @@ function handleClosed() {
     :after-close="handleClosed"
   >
     <template v-if="header" #title>
-      <div :class="cn('flex items-center pr-6', headerClass)">
+      <div
+        :class="
+          cn('flex items-center pr-6', headerClass, {
+            'cursor-move select-none': draggable && !shouldFullscreen,
+          })
+        "
+        @pointerdown="handleDragStart"
+      >
         <slot name="title">
           {{ title }}
           <Tooltip v-if="titleTooltip">
@@ -192,6 +316,7 @@ function handleClosed() {
           size="small"
           class="flex-center ml-3 size-6 rounded-full"
           @click="handleFullscreen"
+          @pointerdown.stop
         >
           <FullscreenExitOutlined v-if="fullscreen" class="size-3.5" />
           <ExpandOutlined v-else class="size-3.5" />
@@ -204,15 +329,11 @@ function handleClosed() {
         :class="
           fullscreen
             ? showFooter
-              ? cn(
-                  'relative h-[90vh] min-h-40 overflow-y-auto p-3',
-                  contentClass,
-                  {
-                    'pointer-events-none': showLoading || submitting,
-                  },
-                )
+              ? cn('relative h-[90vh] min-h-40 overflow-y-auto', contentClass, {
+                  'pointer-events-none': showLoading || submitting,
+                })
               : cn(
-                  'relative h-[100vh] min-h-40 overflow-y-auto p-3',
+                  'relative h-[100vh] min-h-40 overflow-y-auto',
                   contentClass,
                   {
                     'pointer-events-none': showLoading || submitting,
@@ -220,14 +341,14 @@ function handleClosed() {
                 )
             : showFooter
               ? cn(
-                  'relative max-h-[70vh] min-h-40 overflow-y-auto p-3',
+                  'relative max-h-[70vh] min-h-40 overflow-y-auto',
                   contentClass,
                   {
                     'pointer-events-none': showLoading || submitting,
                   },
                 )
               : cn(
-                  'relative max-h-[80vh] min-h-40 overflow-y-auto p-3',
+                  'relative max-h-[80vh] min-h-40 overflow-y-auto',
                   contentClass,
                   {
                     'pointer-events-none': showLoading || submitting,
@@ -235,7 +356,10 @@ function handleClosed() {
                 )
         "
       >
-        <slot></slot>
+        <!-- 内边距放在滚动区域内部，滚动条出现时不会吃掉右侧留白 -->
+        <div class="vben-modal-content">
+          <slot></slot>
+        </div>
       </div>
     </Spin>
 
@@ -274,8 +398,26 @@ function handleClosed() {
 </template>
 
 <style>
+.vben-modal {
+  /* 弹窗统一内边距基线：左 24px、右 32px（左侧标签列右对齐，右侧需光学补偿）、上下 24px */
+  --vben-popup-padding-left: 24px;
+  --vben-popup-padding-right: 32px;
+  --vben-popup-padding-y: 24px;
+}
+
 .vben-modal .ant-modal-body {
   padding: 0;
+}
+
+.vben-modal-content {
+  padding: var(--vben-popup-padding-y) var(--vben-popup-padding-right)
+    var(--vben-popup-padding-y) var(--vben-popup-padding-left);
+}
+
+/* 表单末项不再叠加 antd 的 24px 下间距，底部留白只由内容区内边距决定；
+   只匹配表单直接子级，避免栅格内最后一项被误伤。 */
+.vben-modal .ant-form > .ant-form-item:last-child {
+  --ant-form-item-margin-bottom: 0px;
 }
 
 /** 临时解决modal-fullscreen全屏body超出滚动 **/

@@ -15,6 +15,7 @@ import {
   FormInput as Input,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -122,7 +123,7 @@ async function handleClosed() {
 
 <template>
   <BasicModal :title="title">
-    <Form layout="vertical" ref="formInstance" :model="formData">
+    <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem label="字典名称" name="dictName" :rules="formRules.dictName">
         <Input allow-clear class="w-full" v-model:value="formData.dictName" />
       </FormItem>
@@ -135,7 +136,12 @@ async function handleClosed() {
         <Input allow-clear class="w-full" v-model:value="formData.dictType" />
       </FormItem>
       <FormItem label="备注" name="remark">
-        <TextArea allow-clear class="w-full" v-model:value="formData.remark" />
+        <TextArea
+          :rows="4"
+          allow-clear
+          class="w-full"
+          v-model:value="formData.remark"
+        />
       </FormItem>
     </Form>
   </BasicModal>

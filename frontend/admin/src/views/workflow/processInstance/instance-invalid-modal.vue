@@ -7,6 +7,7 @@ import { ref } from 'vue';
 import { workflowInstanceInvalid } from '@/api/workflow/instance';
 import { useVbenModal } from '@/components';
 import { FormTextArea as Textarea } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
@@ -64,9 +65,9 @@ async function handleSubmit() {
 
 <template>
   <BasicModal>
-    <Form layout="vertical" ref="formInstance" :model="formData">
+    <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem label="作废原因" name="comment" :rules="formRules.comment">
-        <Textarea class="w-full" v-model:value="formData.comment" />
+        <Textarea :rows="4" class="w-full" v-model:value="formData.comment" />
       </FormItem>
     </Form>
   </BasicModal>

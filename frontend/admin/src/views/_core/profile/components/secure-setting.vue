@@ -7,6 +7,7 @@ import { ref } from 'vue';
 
 import { userUpdatePassword } from '@/api/system/profile';
 import { FormInputPassword as InputPassword } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { useAuthStore } from '@/stores';
 import { Button, Form, FormItem } from 'antdv-next';
 import { omit } from 'lodash-es';
@@ -86,11 +87,7 @@ async function handleSubmit() {
 
 <template>
   <div class="mt-4 w-full max-w-[560px] px-4">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '100px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem
         label="旧密码"
         name="oldPassword"

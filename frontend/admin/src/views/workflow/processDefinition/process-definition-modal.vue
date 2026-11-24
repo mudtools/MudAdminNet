@@ -15,6 +15,7 @@ import {
   FormInput as Input,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -73,7 +74,7 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-const [BasicDrawer, modalApi] = useVbenModal({
+const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
@@ -130,13 +131,9 @@ async function handleClosed() {
 </script>
 
 <template>
-  <BasicDrawer :fullscreen-button="false" :title="title" :size="550">
+  <BasicModal :fullscreen-button="false" :title="title" :width="550">
     <div class="min-h-[400px]">
-      <Form
-        ref="formInstance"
-        :model="formData"
-        :label-col="{ style: { width: '90px' } }"
-      >
+      <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
         <FormItem label="流程分类" name="category" :rules="formRules.category">
           <TreeSelect
             class="w-full"
@@ -163,5 +160,5 @@ async function handleClosed() {
         </FormItem>
       </Form>
     </div>
-  </BasicDrawer>
+  </BasicModal>
 </template>

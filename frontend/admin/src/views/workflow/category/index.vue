@@ -4,8 +4,8 @@ import type { VxeGridInstance } from 'vxe-table';
 
 import { h, nextTick, ref, useTemplateRef } from 'vue';
 
-import { categoryList, categoryRemove } from '@/api/workflow/category';
-import { Page, useVbenModal } from '@/components';
+import { categoryExport, categoryList, categoryRemove } from '@/api/workflow/category';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
@@ -118,6 +118,10 @@ function handleSearchSubmit(data: Record<string, any>) {
   reload(data);
 }
 
+async function buildExportParams() {
+  return (await searchFormRef.value?.getValues()) ?? {};
+}
+
 function handleSearchReset() {
   reload();
 }
@@ -147,6 +151,12 @@ function handleSearchReset() {
               >
                 {{ $t('pages.common.add') }}
               </a-button>
+              <ExportButton
+                :api="categoryExport"
+                file-name="流程分类"
+                :permission="['workflow:category:export']"
+                :params="buildExportParams"
+              />
             </Space>
           </template>
         </CategorySearchForm>

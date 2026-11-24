@@ -135,6 +135,54 @@ public sealed record SysJobLogVo(
     DateTime? StopTime,
     long CostTime);
 
+/// <summary>调度执行日志导出模型（POST /monitor/jobLog/export；异常摘要保留原文，便于排障）</summary>
+public class SysJobLogExportVo
+{
+    /// <summary>日志序号</summary>
+    [ExcelColumn("日志序号", Order = 1)]
+    public long JobLogId { get; set; }
+
+    /// <summary>任务名称</summary>
+    [ExcelColumn("任务名称", Order = 2)]
+    public string? JobName { get; set; }
+
+    /// <summary>任务分组</summary>
+    [ExcelColumn("任务分组", Order = 3)]
+    public string? JobGroup { get; set; }
+
+    /// <summary>执行器</summary>
+    [ExcelColumn("执行器", Order = 4)]
+    public string? ExecutorName { get; set; }
+
+    /// <summary>任务参数</summary>
+    [ExcelColumn("任务参数", Order = 5)]
+    public string? JobParams { get; set; }
+
+    /// <summary>执行状态（0成功 1失败）</summary>
+    [ExcelColumn("执行状态", Order = 6, ReadConverterExp = "0=成功,1=失败")]
+    public string? Status { get; set; }
+
+    /// <summary>执行消息</summary>
+    [ExcelColumn("执行消息", Order = 7)]
+    public string? JobMessage { get; set; }
+
+    /// <summary>异常摘要</summary>
+    [ExcelColumn("异常摘要", Order = 8)]
+    public string? ExceptionInfo { get; set; }
+
+    /// <summary>开始时间</summary>
+    [ExcelColumn("开始时间", Order = 9)]
+    public DateTime? StartTime { get; set; }
+
+    /// <summary>结束时间</summary>
+    [ExcelColumn("结束时间", Order = 10)]
+    public DateTime? StopTime { get; set; }
+
+    /// <summary>耗时（毫秒）</summary>
+    [ExcelColumn("耗时(毫秒)", Order = 11)]
+    public long CostTime { get; set; }
+}
+
 /// <summary>调度执行日志查询对象（jobName 模糊、jobGroup/executorName 等值、status 等值；时间区间走 params[beginTime/endTime]）</summary>
 public class SysJobLogBo
 {

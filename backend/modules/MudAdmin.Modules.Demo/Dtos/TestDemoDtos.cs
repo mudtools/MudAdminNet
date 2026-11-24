@@ -1,3 +1,5 @@
+using MudAdmin.SharedKernel.Excel;
+
 namespace MudAdmin.Modules.Demo.Dtos;
 
 /// <summary>
@@ -50,6 +52,45 @@ public class TestDemoVo
     /// <summary>手机号（[Sensitive] 脱敏演示）</summary>
     [Sensitive(SensitiveStrategy.Phone)]
     public string? PhoneNumber { get; set; }
+}
+
+/// <summary>
+/// 测试单表导出模型（Excel/PDF 共用）：演示 [ExcelColumn] 列映射、字典标签、
+/// 展示时区时间与 19 位长整型主键精度保护。
+/// </summary>
+public class TestDemoExportVo
+{
+    /// <summary>主键</summary>
+    [ExcelColumn("主键", Order = 1)]
+    public long Id { get; set; }
+
+    /// <summary>key键（字典标签）</summary>
+    [ExcelColumn("key键", Order = 2, DictType = "test_key")]
+    public string? TestKey { get; set; }
+
+    /// <summary>值</summary>
+    [ExcelColumn("值", Order = 3)]
+    public string? Value { get; set; }
+
+    /// <summary>排序号</summary>
+    [ExcelColumn("排序号", Order = 4)]
+    public int? OrderNum { get; set; }
+
+    /// <summary>部门id</summary>
+    [ExcelColumn("部门ID", Order = 5)]
+    public long? DeptId { get; set; }
+
+    /// <summary>用户id</summary>
+    [ExcelColumn("用户ID", Order = 6)]
+    public long? UserId { get; set; }
+
+    /// <summary>备注</summary>
+    [ExcelColumn("备注", Order = 7)]
+    public string? Remark { get; set; }
+
+    /// <summary>创建时间</summary>
+    [ExcelColumn("创建时间", Order = 8)]
+    public DateTime? CreateTime { get; set; }
 }
 
 /// <summary>

@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Api.Contracts.Notifications;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
@@ -78,6 +79,9 @@ public static partial class InfrastructureExtensions
 
         // 跨模块消息服务（落库消息盒子 + 主题广播；SSE 实现 IPushSessionManager 由宿主持有）
         services.AddScoped<IMessageService, SysMessageService>();
+
+        // 单据编号取号端口：模块（工作流/业务模块）只依赖 Contracts，实现在 Application
+        services.AddScoped<IBillCodeGenerator, BillCodeGenerator>();
 
         return services;
     }

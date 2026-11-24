@@ -38,6 +38,11 @@ public static class SensitiveFieldMasker
 
         foreach (var field in CollectFields(extraFields))
         {
+            if (!text.Contains(field, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             var regexes = Cache.GetOrAdd(field, static name => BuildRegexes(name));
 
             // JSON：字符串值与对象/数组值

@@ -4,13 +4,13 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { ref, useTemplateRef } from 'vue';
 
-import { Page, useVbenModal } from '@/components';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { getPopupContainer } from '@/utils';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import { demoList, demoRemove } from './api';
+import { demoExport, demoExportPdf, demoList, demoRemove } from './api';
 import { columns } from './data';
 import demoModal from './demo-modal.vue';
 
@@ -133,6 +133,18 @@ async function query(params: Record<string, any> = {}) {
       </template>
       <template #toolbar-right>
         <Space>
+          <ExportButton
+            :api="demoExport"
+            file-name="测试单表"
+            :permission="['system:demo:export']"
+          />
+          <ExportButton
+            :api="demoExportPdf"
+            extension="pdf"
+            file-name="测试单表"
+            :permission="['system:demo:export']"
+            :text="$t('pages.common.exportPdf')"
+          />
           <a-button
             type="primary"
             v-access:code="['system:demo:add']"

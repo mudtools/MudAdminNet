@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_TYPES,
   applyFieldPermissions,
+  BILL_CODE_PROP_KEYS,
   CONTROL_CONDITIONS,
   CONTROL_METHODS,
   emptyFormRule,
@@ -653,6 +654,126 @@ describe('远程选择', () => {
     for (const item of cases) {
       expect(validateFormRule(item).length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('单据编号字段受控', () => {
+  const billCodeRule = (props?: Record<string, any>) =>
+    ({
+      schemaVersion: 1,
+      engine: 'form-create',
+      engineVersion: '3.3.6',
+      rule: [
+        {
+          type: 'billCode',
+          field: 'applyNo',
+          title: '申请单号',
+          ...(props === undefined ? {} : { props }),
+        },
+        { type: 'input', field: 'reason', title: '事由' },
+      ],
+      option: {},
+    }) as any;
+
+  it('属性词表与共享清单一致，草稿允许空规则编码', () => {
+    const shared = JSON.parse(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          '../../docs/contracts/workflow-form-controls.json',
+        ),
+        'utf8',
+      ),
+    );
+    expect([...BILL_CODE_PROP_KEYS].sort()).toEqual(
+      [...shared.billCode.keys].sort(),
+    );
+
+    expect(validateFormRule(billCodeRule())).toEqual([]);
+    expect(
+      validateFormRule(
+        billCodeRule({
+          ruleCode: 'LEAVE_APPLY',
+          placeholder: '提交后自动生成',
+          disabled: true,
+        }),
+      ),
+    ).toEqual([]);
+
+    const fields = extractFormFields(billCodeRule());
+    expect(fields.find((field) => field.field === 'applyNo')?.serverOwned).toBe(
+      true,
+    );
+    expect(fields.find((field) => field.field === 'reason')?.serverOwned).toBe(
+      false,
+    );
+  });
+
+  it('子节点、子表单内、未知属性与非法取值被拒绝', () => {
+    expect(validateFormRule(billCodeRule({ action: '/take' }))).toContain(
+      '字段 applyNo 的单据编号属性 action 不允许',
+    );
+    expect(validateFormRule(billCodeRule({ ruleCode: '1 bad' }))).toContain(
+      '字段 applyNo 的规则编码非法：仅允许字母/数字/下划线，以字母开头，长度 3~64',
+    );
+    expect(validateFormRule(billCodeRule({ disabled: 'yes' }))).toContain(
+      '字段 applyNo 的 disabled 必须是布尔值',
+    );
+    expect(validateFormRule(billCodeRule({ placeholder: 1 }))).toContain(
+      '字段 applyNo 的占位提示必须是字符串',
+    );
+
+    const withChildren = billCodeRule();
+    withChildren.rule[0].children = ['文本'];
+    expect(validateFormRule(withChildren)).toContain(
+      '字段 applyNo 是单据编号控件，不能包含子节点',
+    );
+
+    const inSubForm = billCodeRule();
+    inSubForm.rule = [
+      {
+        type: 'group',
+        field: 'items',
+        props: { rule: [{ type: 'billCode', field: 'applyNo' }] },
+      },
+    ];
+    expect(validateFormRule(inSubForm)).toContain(
+      '字段 applyNo 是单据编号控件，不能放在子表单或分组内',
+    );
+  });
+
+  it('归一化只保留受控属性并裁剪规则编码', () => {
+    const schema = normalizeFormRule(
+      billCodeRule({
+        ruleCode: ' LEAVE_APPLY ',
+        placeholder: ' 提交后自动生成 ',
+        disabled: true,
+        action: '/take',
+      }),
+    );
+    expect(schema.rule[0].props).toEqual({
+      ruleCode: 'LEAVE_APPLY',
+      placeholder: '提交后自动生成',
+      disabled: true,
+    });
+    expect(validateFormRule(schema)).toEqual([]);
+  });
+
+  it('归一化剔除必填规则（取号在服务端，保留会误拦前端提交）', () => {
+    const schema = normalizeFormRule({
+      ...billCodeRule({ ruleCode: 'LEAVE_APPLY' }),
+      rule: [
+        {
+          type: 'billCode',
+          field: 'applyNo',
+          $required: true,
+          props: { ruleCode: 'LEAVE_APPLY' },
+          validate: [{ mode: 'required', message: '请输入单号' }],
+        },
+      ],
+    });
+    expect(schema.rule[0].$required).toBeUndefined();
+    expect(schema.rule[0].validate).toBeUndefined();
   });
 });
 

@@ -12,20 +12,29 @@ const props = withDefaults(
     fields?: { label: string; value: string }[];
     /** 字段权限行 */
     modelValue: FieldPermissionRow[];
+    /** 服务端托管字段路径（单据编号）：只允许配置隐藏，值始终由服务端生成 */
+    serverOwnedFields?: string[];
   }>(),
-  { disabled: false, fields: () => [] },
+  { disabled: false, fields: () => [], serverOwnedFields: () => [] },
 );
 
 const emit = defineEmits<{
   'update:modelValue': [rows: FieldPermissionRow[]];
 }>();
 
-const modes = [
+const defaultModes = [
   { label: '可编辑', value: 'editable' },
   { label: '只读', value: 'readonly' },
   { label: '必填', value: 'required' },
   { label: '隐藏', value: 'hidden' },
 ];
+
+/** 单据编号等托管字段只开放“隐藏”（其余模式对服务端生成值无意义） */
+function modesOf(field: string) {
+  return props.serverOwnedFields.includes(field)
+    ? [{ label: '隐藏', value: 'hidden' }]
+    : defaultModes;
+}
 
 function addRow() {
   emit('update:modelValue', [
@@ -48,6 +57,14 @@ function updateRow(index: number, patch: Partial<FieldPermissionRow>) {
       i === index ? { ...row, ...patch } : row,
     ),
   );
+}
+
+function changeField(index: number, value: any) {
+  const field = String(value ?? '');
+  const mode = props.serverOwnedFields.includes(field)
+    ? 'hidden'
+    : (props.modelValue[index]?.mode ?? 'readonly');
+  updateRow(index, { field, mode });
 }
 </script>
 
@@ -78,16 +95,14 @@ function updateRow(index: number, patch: Partial<FieldPermissionRow>) {
         placeholder="字段键，如 amount"
         :disabled="disabled"
         :options="fields"
-        @update:value="
-          (value: any) => updateRow(index, { field: String(value ?? '') })
-        "
+        @update:value="(value: any) => changeField(index, value)"
       />
       <Select
         :value="row.mode"
         size="small"
         class="w-24"
         :disabled="disabled"
-        :options="modes"
+        :options="modesOf(row.field)"
         @update:value="(value: any) => updateRow(index, { mode: value })"
       />
       <Button

@@ -1,9 +1,9 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
@@ -23,11 +23,13 @@ namespace MudAdmin.Api.Middleware;
 /// </summary>
 public sealed partial class XssMiddleware(RequestDelegate next, ILogger<XssMiddleware> logger)
 {
-    private static readonly JsonSerializerOptions WriteOptions = new()
+    private static readonly JsonWriterOptions WriteOptions = new()
     {
         // 保留中文原文，不转义为 \uXXXX（业务报文可读性 + 与源端一致）
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+
+    private static readonly SearchValues<byte> DangerCandidates = SearchValues.Create("jJvVdD\\"u8);
 
     /// <summary>按路径记录上次"跳过清洗"告警时间（Unix 毫秒），用于小时级采样节流</summary>
     private readonly ConcurrentDictionary<string, long> _lastSkipWarning = new(StringComparer.Ordinal);
@@ -150,68 +152,169 @@ public sealed partial class XssMiddleware(RequestDelegate next, ILogger<XssMiddl
         }
 
         context.Request.EnableBuffering(options.MaxBodyBytes);
-
-        // 不依赖 Content-Length：分块传输（长度未知）同样有界读取，避免绕过 XSS 清洗
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        var exceeded = false;
-        while (true)
-        {
-            var toRead = (int)Math.Min(chunk.Length, options.MaxBodyBytes + 1L - buffer.Length);
-            if (toRead <= 0)
-            {
-                exceeded = true;
-                break;
-            }
-
-            var read = await context.Request.Body.ReadAsync(chunk.AsMemory(0, toRead), context.RequestAborted);
-            if (read == 0)
-            {
-                break;
-            }
-
-            buffer.Write(chunk, 0, read);
-            if (buffer.Length > options.MaxBodyBytes)
-            {
-                exceeded = true;
-                break;
-            }
-        }
-
-        context.Request.Body.Position = 0;
-        if (exceeded)
-        {
-            // 超过 MaxBodyBytes：跳过改写，交由请求体大小限制处理；必须留痕，避免"以为在防护"
-            WarnSkippedOnce(context, options, timeProvider, context.Request.ContentLength);
-            return;
-        }
-
-        var raw = Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return;
-        }
-
-        JsonNode? root;
+        var maxBytes = options.MaxBodyBytes + 1L;
+        var capacity = context.Request.ContentLength is > 0
+            ? (int)Math.Min(context.Request.ContentLength.Value, maxBytes)
+            : (int)Math.Min(16 * 1024, maxBytes);
+        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(256, capacity));
         try
         {
-            root = JsonNode.Parse(raw);
+            var total = 0;
+            while (true)
+            {
+                var toRead = (int)Math.Min(buffer.Length - total, maxBytes - total);
+                if (toRead <= 0)
+                {
+                    WarnSkippedOnce(context, options, timeProvider, context.Request.ContentLength);
+                    return;
+                }
+
+                var read = await context.Request.Body.ReadAsync(buffer.AsMemory(total, toRead), context.RequestAborted);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                total += read;
+                if (total == buffer.Length && total < maxBytes)
+                {
+                    var grown = ArrayPool<byte>.Shared.Rent((int)Math.Min(maxBytes, Math.Max(8192, total * 2L)));
+                    buffer.AsSpan(0, total).CopyTo(grown);
+                    ArrayPool<byte>.Shared.Return(buffer);
+                    buffer = grown;
+                }
+            }
+
+            if (total > options.MaxBodyBytes)
+            {
+                WarnSkippedOnce(context, options, timeProvider, context.Request.ContentLength);
+                return;
+            }
+
+            var json = buffer.AsSpan(0, total);
+            if (json.IsEmpty || !MayContainDirtyJson(json))
+            {
+                return;
+            }
+
+            byte[]? sanitized;
+            try
+            {
+                sanitized = SanitizeJson(json);
+            }
+            catch (JsonException)
+            {
+                // 非合法 JSON（例如客户端 Content-Type 误标）：原样放行，交由模型绑定报错
+                return;
+            }
+
+            if (sanitized is null)
+            {
+                return;
+            }
+
+            context.Request.Body = new MemoryStream(sanitized, writable: false);
+            context.Request.ContentLength = sanitized.Length;
         }
-        catch (JsonException)
+        finally
         {
-            // 非合法 JSON（例如客户端 Content-Type 误标）：原样放行，交由模型绑定报错
-            return;
+            if (context.Request.Body.CanSeek)
+            {
+                context.Request.Body.Position = 0;
+            }
+
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static bool MayContainDirtyJson(ReadOnlySpan<byte> json)
+    {
+        if (json.IndexOf((byte)'<') >= 0)
+        {
+            return true;
         }
 
-        if (root is null || !SanitizeNode(root))
+        var remaining = json;
+        while (true)
         {
-            return;
+            var index = remaining.IndexOfAny(DangerCandidates);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var candidate = remaining[index];
+            var current = remaining[index..];
+            remaining = remaining[(index + 1)..];
+            if (candidate == (byte)'\\')
+            {
+                if (remaining.Length > 0 && remaining[0] is (byte)'b' or (byte)'f')
+                {
+                    return true;
+                }
+
+                if (remaining.Length >= 5 && remaining[0] == (byte)'u'
+                    && TryParseHexQuad(remaining.Slice(1, 4), out var value) && value <= 0x7F)
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            var lower = candidate | 0x20;
+            if ((lower == (byte)'j' && StartsWithIgnoreCase(current, "javascript"u8))
+                || (lower == (byte)'v' && StartsWithIgnoreCase(current, "vbscript"u8))
+                || (lower == (byte)'d' && StartsWithIgnoreCase(current, "data"u8)))
+            {
+                return true;
+            }
+        }
+    }
+
+    private static bool StartsWithIgnoreCase(ReadOnlySpan<byte> value, ReadOnlySpan<byte> prefix)
+    {
+        if (value.Length < prefix.Length)
+        {
+            return false;
         }
 
-        var bytes = Encoding.UTF8.GetBytes(root.ToJsonString(WriteOptions));
-        context.Request.Body = new MemoryStream(bytes);
-        context.Request.ContentLength = bytes.Length;
+        for (var index = 0; index < prefix.Length; index++)
+        {
+            if ((value[index] | 0x20) != prefix[index])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryParseHexQuad(ReadOnlySpan<byte> value, out int result)
+    {
+        result = 0;
+        foreach (var digit in value)
+        {
+            result <<= 4;
+            if (digit is >= (byte)'0' and <= (byte)'9')
+            {
+                result += digit - (byte)'0';
+            }
+            else if (digit is >= (byte)'a' and <= (byte)'f')
+            {
+                result += digit - (byte)'a' + 10;
+            }
+            else if (digit is >= (byte)'A' and <= (byte)'F')
+            {
+                result += digit - (byte)'A' + 10;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>同一路径每小时最多打一条"跳过清洗"告警（并发下仅一个线程输出）</summary>
@@ -233,70 +336,57 @@ public sealed partial class XssMiddleware(RequestDelegate next, ILogger<XssMiddl
         Log.LogWarning2(logger, path, options.MaxBodyBytes, declaredLength?.ToString(CultureInfo.InvariantCulture) ?? "未知");
     }
 
-    /// <summary>递归清洗 JSON 字符串值（对象键不动，避免破坏载荷契约）</summary>
-    private static bool SanitizeNode(JsonNode node)
+    private static byte[]? SanitizeJson(ReadOnlySpan<byte> json)
     {
-        switch (node)
+        var reader = new Utf8JsonReader(json);
+        using var output = new MemoryStream(json.Length);
+        using var writer = new Utf8JsonWriter(output, WriteOptions);
+        var changed = false;
+
+        while (reader.Read())
         {
-            case JsonObject obj:
-                {
-                    var changed = false;
-                    foreach (var key in obj.Select(pair => pair.Key).ToList())
-                    {
-                        var child = obj[key];
-                        if (child is null)
-                        {
-                            continue;
-                        }
-
-                        if (child is JsonValue value && value.TryGetValue<string>(out var text))
-                        {
-                            var clean = HtmlSanitizer.Clean(text);
-                            if (!string.Equals(clean, text, StringComparison.Ordinal))
-                            {
-                                obj[key] = JsonValue.Create(clean);
-                                changed = true;
-                            }
-                        }
-                        else
-                        {
-                            changed |= SanitizeNode(child);
-                        }
-                    }
-                    return changed;
-                }
-
-            case JsonArray array:
-                {
-                    var changed = false;
-                    for (var i = 0; i < array.Count; i++)
-                    {
-                        var child = array[i];
-                        if (child is null)
-                        {
-                            continue;
-                        }
-
-                        if (child is JsonValue value && value.TryGetValue<string>(out var text))
-                        {
-                            var clean = HtmlSanitizer.Clean(text);
-                            if (!string.Equals(clean, text, StringComparison.Ordinal))
-                            {
-                                array[i] = JsonValue.Create(clean);
-                                changed = true;
-                            }
-                        }
-                        else
-                        {
-                            changed |= SanitizeNode(child);
-                        }
-                    }
-                    return changed;
-                }
-
-            default:
-                return false;
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.StartObject:
+                    writer.WriteStartObject();
+                    break;
+                case JsonTokenType.EndObject:
+                    writer.WriteEndObject();
+                    break;
+                case JsonTokenType.StartArray:
+                    writer.WriteStartArray();
+                    break;
+                case JsonTokenType.EndArray:
+                    writer.WriteEndArray();
+                    break;
+                case JsonTokenType.PropertyName:
+                    writer.WritePropertyName(reader.GetString()!);
+                    break;
+                case JsonTokenType.String:
+                    var text = reader.GetString()!;
+                    var clean = HtmlSanitizer.Clean(text);
+                    changed |= !string.Equals(clean, text, StringComparison.Ordinal);
+                    writer.WriteStringValue(clean);
+                    break;
+                case JsonTokenType.Number:
+                    writer.WriteRawValue(reader.ValueSpan, skipInputValidation: true);
+                    break;
+                case JsonTokenType.True:
+                    writer.WriteBooleanValue(true);
+                    break;
+                case JsonTokenType.False:
+                    writer.WriteBooleanValue(false);
+                    break;
+                case JsonTokenType.Null:
+                    writer.WriteNullValue();
+                    break;
+                default:
+                    throw new JsonException("不支持的 JSON 令牌");
+            }
         }
+
+        writer.Flush();
+        return changed ? output.ToArray() : null;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

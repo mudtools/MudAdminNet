@@ -31,6 +31,12 @@ const tokenTheme = computed<ConfigProviderProps['theme']>(() => {
     algorithm,
     // 开启 antd cssVar:将全套 token 以 --ant-* 输出到 :root，作为颜色真相源
     cssVar: { key: 'ant' },
+    components: {
+      // 弹窗/页面表单行间距统一收紧：antd 默认 24px，在 800px 宽的双列
+      // 编辑表单里视觉偏空。需要校验信息占位的个别表单可自行覆盖
+      // --ant-form-item-margin-bottom（参考 .table-search-grid）。
+      Form: { itemMarginBottom: 16 },
+    },
     // 关闭样式 hash，保证 --ant-* 变量名稳定，可被 tailwind / 自定义层引用
     hashed: false,
     token: tokens.value,

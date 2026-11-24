@@ -10,7 +10,7 @@ import {
   ossConfigList,
   ossConfigRemove,
 } from '@/api/system/oss-config';
-import { Page, useVbenDrawer, useVbenModal } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
 import {
@@ -28,8 +28,8 @@ import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
-import ossConfigDrawer from './oss-config-drawer.vue';
 import ossConfigImportModal from './oss-config-import-modal.vue';
+import ossConfigModal from './oss-config-modal.vue';
 import OssConfigSearchForm from './oss-config-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof OssConfigSearchForm>>();
@@ -91,8 +91,8 @@ const gridEvents: VxeGridListeners = {
   checkboxChange: syncCheckedRows,
 };
 
-const [OssConfigDrawer, drawerApi] = useVbenDrawer({
-  connectedComponent: ossConfigDrawer,
+const [OssConfigModal, modalApi] = useVbenModal({
+  connectedComponent: ossConfigModal,
 });
 
 const [OssConfigImportModal, importModalApi] = useVbenModal({
@@ -100,8 +100,8 @@ const [OssConfigImportModal, importModalApi] = useVbenModal({
 });
 
 function handleAdd() {
-  drawerApi.setData({});
-  drawerApi.open();
+  modalApi.setData({});
+  modalApi.open();
 }
 
 function handleImport() {
@@ -109,13 +109,13 @@ function handleImport() {
 }
 
 function handleImported(record: Partial<OssConfig>) {
-  drawerApi.setData({ record });
-  drawerApi.open();
+  modalApi.setData({ record });
+  modalApi.open();
 }
 
 async function handleEdit(record: OssConfig) {
-  drawerApi.setData({ id: record.ossConfigId });
-  drawerApi.open();
+  modalApi.setData({ id: record.ossConfigId });
+  modalApi.open();
 }
 
 async function handleDelete(row: OssConfig) {
@@ -274,7 +274,7 @@ function syncCheckedRows() {
         </div>
       </div>
     </Spin>
-    <OssConfigDrawer @reload="() => query()" />
+    <OssConfigModal @reload="() => query()" />
     <OssConfigImportModal @import="handleImported" />
   </Page>
 </template>

@@ -12,7 +12,7 @@ import {
   userRemove,
   userStatusChange,
 } from '@/api/system/user';
-import { Page, useVbenModal } from '@/components';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import ApiSwitch from '@/components/global/api-switch.vue';
 import {
@@ -23,10 +23,8 @@ import {
 import { EnableStatus, SUPERADMIN_USER_ID } from '@/constants';
 import { $t } from '@/locales';
 import { useUserStore } from '@/stores';
-import { useBlobExport } from '@/utils/file/export';
 import {
   DeleteOutlined,
-  DownloadOutlined,
   PlusOutlined,
   UploadOutlined,
 } from '@antdv-next/icons';
@@ -171,17 +169,6 @@ function handleMultiDelete() {
   });
 }
 
-const {
-  exportBlob: exportExcelBlob,
-  exportLoading: exportExcelLoading,
-  buildExportFileName: buildExcelExportFileName,
-} = useBlobExport(userExport);
-const {
-  exportBlob: exportPdfBlob,
-  exportLoading: exportPdfLoading,
-  buildExportFileName: buildPdfExportFileName,
-} = useBlobExport(userExportPdf);
-
 async function buildExportParams() {
   // 构建表单请求参数
   const formValues = (await searchFormRef.value?.getValues()) ?? {};
@@ -190,16 +177,6 @@ async function buildExportParams() {
     formValues.deptId = selectDeptId.value[0];
   }
   return formValues;
-}
-
-async function handleExport() {
-  const fileName = buildExcelExportFileName('用户信息');
-  exportExcelBlob({ data: await buildExportParams(), fileName });
-}
-
-async function handleExportPdf() {
-  const fileName = buildPdfExportFileName('用户信息', 'pdf');
-  exportPdfBlob({ data: await buildExportParams(), fileName });
 }
 
 const [UserInfoModal, userInfoModalApi] = useVbenModal({
@@ -318,24 +295,20 @@ function syncCheckedRows() {
                 >
                   {{ $t('pages.common.add') }}
                 </a-button>
-                <a-button
-                  v-access:code="['system:user:export']"
-                  :icon="h(DownloadOutlined)"
-                  :loading="exportExcelLoading"
-                  :disabled="exportExcelLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
-                <a-button
-                  v-access:code="['system:user:export']"
-                  :icon="h(DownloadOutlined)"
-                  :loading="exportPdfLoading"
-                  :disabled="exportPdfLoading"
-                  @click="handleExportPdf"
-                >
-                  {{ $t('pages.common.exportPdf') }}
-                </a-button>
+                <ExportButton
+                  :api="userExport"
+                  file-name="用户信息"
+                  :permission="['system:user:export']"
+                  :params="buildExportParams"
+                />
+                <ExportButton
+                  :api="userExportPdf"
+                  extension="pdf"
+                  file-name="用户信息"
+                  :permission="['system:user:export']"
+                  :params="buildExportParams"
+                  :text="$t('pages.common.exportPdf')"
+                />
                 <a-button
                   v-access:code="['system:user:import']"
                   :icon="h(UploadOutlined)"

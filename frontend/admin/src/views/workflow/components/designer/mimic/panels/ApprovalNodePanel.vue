@@ -126,6 +126,7 @@ const formModeOptions = [
 
 const publishedFormOptions = ref<{ label: string; value: string }[]>([]);
 const formFieldOptions = ref<{ label: string; value: string }[]>([]);
+const formServerOwnedFields = ref<string[]>([]);
 let publishedLoaded = false;
 
 function setFormMode(mode: 'business' | 'follow' | 'online') {
@@ -168,6 +169,7 @@ async function ensurePublishedForms() {
 async function loadFields(formId: string) {
   if (!formId || !/^\d+$/.test(formId)) {
     formFieldOptions.value = [];
+    formServerOwnedFields.value = [];
     return;
   }
   const fields = await flowFormFields(formId);
@@ -177,6 +179,10 @@ async function loadFields(formId: string) {
       label: `${field.title ?? field.path} (${field.path})`,
       value: field.path!,
     }));
+  // 单据编号等托管字段只允许配置隐藏
+  formServerOwnedFields.value = (fields ?? [])
+    .filter((field) => field.path && field.serverOwned)
+    .map((field) => field.path!);
 }
 
 watch(
@@ -817,6 +823,7 @@ function collectPreceding(
           <FieldPermissionEditor
             v-model="fieldPermissions"
             :fields="formFieldOptions"
+            :server-owned-fields="formServerOwnedFields"
             :disabled="editor.disabled"
           />
           <div class="flex flex-col gap-1">

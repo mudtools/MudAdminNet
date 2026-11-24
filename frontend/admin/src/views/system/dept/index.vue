@@ -5,7 +5,7 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 import { h, nextTick, ref, useTemplateRef } from 'vue';
 
 import { deptList, deptRemove } from '@/api/system/dept';
-import { Page, useVbenDrawer } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -17,7 +17,7 @@ import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
-import deptDrawer from './dept-drawer.vue';
+import deptModal from './dept-modal.vue';
 import DeptSearchForm from './dept-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof DeptSearchForm>>();
@@ -105,24 +105,24 @@ const gridEvents: VxeGridListeners = {
 const tableRef = useTemplateRef<VxeGridInstance<Dept>>('tableRef');
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
-const [DeptDrawer, drawerApi] = useVbenDrawer({
-  connectedComponent: deptDrawer,
+const [DeptModal, modalApi] = useVbenModal({
+  connectedComponent: deptModal,
 });
 
 function handleAdd() {
-  drawerApi.setData({ update: false });
-  drawerApi.open();
+  modalApi.setData({ update: false });
+  modalApi.open();
 }
 
 function handleSubAdd(row: Dept) {
   const { deptId } = row;
-  drawerApi.setData({ id: deptId, update: false });
-  drawerApi.open();
+  modalApi.setData({ id: deptId, update: false });
+  modalApi.open();
 }
 
 async function handleEdit(record: Dept) {
-  drawerApi.setData({ id: record.deptId, update: true });
-  drawerApi.open();
+  modalApi.setData({ id: record.deptId, update: true });
+  modalApi.open();
 }
 
 async function handleDelete(row: Dept) {
@@ -235,6 +235,6 @@ function handleSearchReset() {
         </div>
       </div>
     </Spin>
-    <DeptDrawer @reload="() => query()" />
+    <DeptModal @reload="() => query()" />
   </Page>
 </template>

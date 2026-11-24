@@ -10,6 +10,7 @@ import { ref } from 'vue';
 import { completeTask, getTaskByTaskId } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FileUpload } from '@/components/upload';
+import { FORM_LABEL_COL } from '@/constants';
 import { CheckboxGroup, Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 
@@ -127,11 +128,7 @@ function handleReset() {
 
 <template>
   <BasicModal>
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '100px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="通知方式" name="messageType">
         <CheckboxGroup
           :options="messageTypeOptions"

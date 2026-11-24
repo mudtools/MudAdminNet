@@ -165,6 +165,13 @@
       "open": true
     },
     {
+      "menu": "billCode",
+      "label": "单据编号",
+      "types": ["billCode"],
+      "value": "string",
+      "open": true
+    },
+    {
       "menu": "transfer",
       "label": "穿梭框",
       "types": ["aTransfer"],
@@ -415,5 +422,9 @@
       "trim",
       "upper"
     ]
+  },
+  "billCode": {
+    "description": "单据编号控件（billCode）属性白名单：编号由服务端取号生成并覆盖，客户端值无效；ruleCode 草稿可空、发布时必须可用；控件不能包含子节点，也不能放在子表单/分组内。",
+    "keys": ["disabled", "placeholder", "ruleCode"]
   }
 }

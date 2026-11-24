@@ -12,6 +12,12 @@ export const columns: VxeGridProps['columns'] = [
     resizable: false,
   },
   {
+    type: 'seq',
+    title: '序号',
+    width: 50,
+    align: 'center',
+  },
+  {
     field: 'userName',
     title: '用户账号',
     headerAlign: 'center',

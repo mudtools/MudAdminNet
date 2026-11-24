@@ -2,6 +2,7 @@ import type { ID, IDS, PageResult } from '@/api/common';
 
 import type { DemoForm, DemoQuery, DemoVO } from './model';
 
+import { commonExport } from '@/api/helper';
 import { alovaInstance } from '@/utils/http';
 
 /**
@@ -10,7 +11,27 @@ import { alovaInstance } from '@/utils/http';
  * @returns 测试单表列表
  */
 export function demoList(params?: DemoQuery) {
-  return alovaInstance.get<PageResult<DemoVO>>('/demo/demo/list', { params });
+  return alovaInstance.get<PageResult<DemoVO>>('/demo/testDemo/list', {
+    params,
+  });
+}
+
+/**
+ * 导出 Excel（筛选条件走 query，与列表同形状）
+ * @param data 查询参数
+ * @returns blob
+ */
+export function demoExport(data: Record<string, any>) {
+  return commonExport('/demo/testDemo/export', data);
+}
+
+/**
+ * 导出 PDF（与 Excel 共用列映射与查询）
+ * @param data 查询参数
+ * @returns blob
+ */
+export function demoExportPdf(data: Record<string, any>) {
+  return commonExport('/demo/testDemo/exportPdf', data);
 }
 
 /**
@@ -19,7 +40,7 @@ export function demoList(params?: DemoQuery) {
  * @returns 测试单表详情
  */
 export function demoInfo(id: ID) {
-  return alovaInstance.get<DemoVO>(`/demo/demo/${id}`);
+  return alovaInstance.get<DemoVO>(`/demo/testDemo/${id}`);
 }
 
 /**
@@ -28,7 +49,7 @@ export function demoInfo(id: ID) {
  * @returns void
  */
 export function demoAdd(data: DemoForm) {
-  return alovaInstance.postWithMsg<void>('/demo/demo', data);
+  return alovaInstance.postWithMsg<void>('/demo/testDemo', data);
 }
 
 /**
@@ -37,7 +58,7 @@ export function demoAdd(data: DemoForm) {
  * @returns void
  */
 export function demoUpdate(data: DemoForm) {
-  return alovaInstance.putWithMsg<void>('/demo/demo', data);
+  return alovaInstance.putWithMsg<void>('/demo/testDemo', data);
 }
 
 /**
@@ -46,5 +67,5 @@ export function demoUpdate(data: DemoForm) {
  * @returns void
  */
 export function demoRemove(id: ID | IDS) {
-  return alovaInstance.deleteWithMsg<void>(`/demo/demo/${id}`);
+  return alovaInstance.deleteWithMsg<void>(`/demo/testDemo/${id}`);
 }

@@ -45,6 +45,9 @@ public static class WorkflowFormRuleValidator
         "sourceKey", "placeholder", "disabled", "clearable"
     };
 
+    /// <summary>单据编号规则编码格式（与系统域编码规则校验一致）</summary>
+    private static readonly Regex BillRuleCodePattern = new("^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.Compiled);
+
     /// <summary>
     /// 允许的控件/布局类型：取自设计器实际产物类型（见 docs/contracts/workflow-form-controls.json），
     /// 由 <c>FormControlManifestTests</c> 锁定与清单一致；不再保留设计器不产出的别名类型。
@@ -54,7 +57,7 @@ public static class WorkflowFormRuleValidator
         "input", "inputNumber", "radio", "checkbox", "select", "switch", "slider", "rate",
         "datePicker", "timePicker", "cascader", "aTreeSelect",
         "userSelect", "deptSelect", "dictSelect", "remoteSelect",
-        "upload",
+        "upload", "billCode",
         "group", "subForm",
         "fcRow", "col", "div", "fcTitle", "aDivider", "aAlert"
     };
@@ -66,6 +69,12 @@ public static class WorkflowFormRuleValidator
     private static readonly HashSet<string> UploadPropKeys = new(StringComparer.Ordinal)
     {
         "multiple", "maxCount", "accept", "disabled", "placeholder"
+    };
+
+    /// <summary>单据编号控件的属性白名单（值由服务端生成并覆盖，客户端不可编辑）</summary>
+    private static readonly HashSet<string> BillCodePropKeys = new(StringComparer.Ordinal)
+    {
+        "ruleCode", "placeholder", "disabled"
     };
 
     /// <summary>声明式联动条目允许的键（词表见 docs/contracts/workflow-form-controls.json 的 control 段）</summary>
@@ -134,6 +143,9 @@ public static class WorkflowFormRuleValidator
 
     /// <summary>清单中的开放类型（供契约测试比对）</summary>
     public static IReadOnlySet<string> AllowedControlTypes => AllowedTypes;
+
+    /// <summary>单据编号控件属性词表（供契约测试比对共享清单）</summary>
+    public static IReadOnlySet<string> AllowedBillCodePropKeys => BillCodePropKeys;
 
     /// <summary>联动 method 词表（供契约测试比对共享清单）</summary>
     public static IReadOnlySet<string> DeclarativeControlMethods => ControlMethods;
@@ -312,6 +324,11 @@ public static class WorkflowFormRuleValidator
             var path = JoinPath(parentPath, node.Name);
             var hiddenHere = hidden.Contains(path) || IsRowHidden(rowControls, path, rowPath);
             var exists = values.TryGetValue(node.Name, out var value) && !IsEmpty(value);
+            // 服务端托管字段（单据编号）由取号流程填充，缺值不按必填拦截，校验规则也不适用
+            if (!exists && node.ServerOwned)
+            {
+                continue;
+            }
             if (node.Required && !exists && !hiddenHere)
             {
                 throw new DomainException($"字段 {path} 为必填项");
@@ -323,6 +340,10 @@ public static class WorkflowFormRuleValidator
             if (!TypeMatches(node.Type, value))
             {
                 throw new DomainException($"字段 {path} 的值类型与控件 {node.Type} 不匹配");
+            }
+            if (node.ServerOwned)
+            {
+                continue;
             }
             ApplyValidationRules(path, value, node.Rules);
             if (string.Equals(node.Type, "upload", StringComparison.Ordinal))
@@ -1055,7 +1076,8 @@ public static class WorkflowFormRuleValidator
     }
 
     private static void ValidateNodes(JsonElement nodes, int depth, ref int count, HashSet<string> fields,
-        HashSet<string> remoteSources, bool allowPrimitives = true, bool allowCalculate = true)
+        HashSet<string> remoteSources, bool allowPrimitives = true, bool allowCalculate = true,
+        bool insideSubForm = false)
     {
         if (depth > MaxDepth)
         {
@@ -1082,7 +1104,7 @@ public static class WorkflowFormRuleValidator
                 throw new DomainException("表单控件节点必须是 JSON 对象");
             }
 
-            ValidateKeys(node, "rule");
+            ValidateKeys(node);
 
             if (!node.TryGetProperty("type", out var typeElement) || typeElement.ValueKind != JsonValueKind.String)
             {
@@ -1099,6 +1121,10 @@ public static class WorkflowFormRuleValidator
             if (isSubForm && node.TryGetProperty("children", out _))
             {
                 throw new DomainException($"字段 {FieldOf(node)} 的子规则必须放在 props.rule");
+            }
+            if (string.Equals(type, "billCode", StringComparison.Ordinal))
+            {
+                ValidateBillCode(node, insideSubForm);
             }
             if (string.Equals(type, "upload", StringComparison.Ordinal))
             {
@@ -1192,13 +1218,13 @@ public static class WorkflowFormRuleValidator
                     throw new DomainException($"字段 {FieldOf(node)} 的 children 必须是数组");
                 }
                 ValidateNodes(children, depth + 1, ref count, new HashSet<string>(StringComparer.Ordinal),
-                    remoteSources, allowCalculate: allowCalculate);
+                    remoteSources, allowPrimitives, allowCalculate, insideSubForm);
             }
 
             if (subRules is { } rules)
             {
                 ValidateNodes(rules, depth + 1, ref count, new HashSet<string>(StringComparer.Ordinal),
-                    remoteSources, allowPrimitives: false, allowCalculate: false);
+                    remoteSources, allowPrimitives: false, allowCalculate: false, insideSubForm: true);
             }
         }
     }
@@ -1234,7 +1260,73 @@ public static class WorkflowFormRuleValidator
         remoteSources.Add(sourceKey);
     }
 
-    private static void ValidateKeys(JsonElement node, string path)
+    /// <summary>
+    /// 单据编号控件：值由服务端取号覆盖，客户端值无效。
+    /// 草稿允许 ruleCode 为空（便于先摆控件），发布时由 <see cref="ExtractBillCodeFields"/> 校验可用性；
+    /// 禁止子节点与子表单内使用（子表单按行取号语义不成立）。
+    /// </summary>
+    private static void ValidateBillCode(JsonElement node, bool insideSubForm)
+    {
+        var label = FieldOf(node);
+        if (insideSubForm)
+        {
+            throw new DomainException($"字段 {label} 是单据编号控件，不能放在子表单或分组内");
+        }
+        if (node.TryGetProperty("children", out _))
+        {
+            throw new DomainException($"字段 {label} 是单据编号控件，不能包含子节点");
+        }
+        if (!node.TryGetProperty("field", out var field) || field.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(field.GetString()))
+        {
+            throw new DomainException($"单据编号控件 {label} 必须声明 field");
+        }
+        if (!node.TryGetProperty("props", out var props))
+        {
+            return;
+        }
+        if (props.ValueKind != JsonValueKind.Object)
+        {
+            throw new DomainException($"字段 {label} 的 props 必须是对象");
+        }
+        foreach (var property in props.EnumerateObject())
+        {
+            if (!BillCodePropKeys.Contains(property.Name))
+            {
+                throw new DomainException($"字段 {label} 的单据编号属性 {property.Name} 不允许");
+            }
+            switch (property.Name)
+            {
+                case "ruleCode":
+                    if (property.Value.ValueKind != JsonValueKind.String)
+                    {
+                        throw new DomainException($"字段 {label} 的规则编码必须是字符串");
+                    }
+                    var ruleCode = property.Value.GetString() ?? string.Empty;
+                    if (ruleCode.Length > 0 && !BillRuleCodePattern.IsMatch(ruleCode))
+                    {
+                        throw new DomainException(
+                            $"字段 {label} 的规则编码非法：仅允许字母/数字/下划线，以字母开头，长度 3~64");
+                    }
+                    break;
+                case "placeholder":
+                    if (property.Value.ValueKind != JsonValueKind.String
+                        || property.Value.GetString()!.Length > 100)
+                    {
+                        throw new DomainException($"字段 {label} 的占位提示必须是 100 字以内的字符串");
+                    }
+                    break;
+                case "disabled":
+                    if (property.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        throw new DomainException($"字段 {label} 的 disabled 必须是布尔值");
+                    }
+                    break;
+            }
+        }
+    }
+
+    private static void ValidateKeys(JsonElement node)
     {
         foreach (var property in node.EnumerateObject())
         {
@@ -1740,6 +1832,65 @@ public static class WorkflowFormRuleValidator
                 ? type.GetString()!
                 : "unknown";
 
+    /// <summary>单据编号字段（field + 规则编码），供发布校验与发起取号使用</summary>
+    public sealed record BillCodeField(string Field, string? RuleCode);
+
+    /// <summary>提取单据编号字段；ruleCode 草稿可空，发布时再校验可用性</summary>
+    public static IReadOnlyList<BillCodeField> ExtractBillCodeFields(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        using var document = ParseDocument(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty("rule", out var rule)
+            || rule.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var result = new List<BillCodeField>();
+        CollectBillCodeFields(rule, result);
+        return result;
+    }
+
+    private static void CollectBillCodeFields(JsonElement nodes, List<BillCodeField> target)
+    {
+        foreach (var node in nodes.EnumerateArray())
+        {
+            if (node.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+            if (node.TryGetProperty("type", out var typeElement)
+                && typeElement.ValueKind == JsonValueKind.String
+                && string.Equals(typeElement.GetString(), "billCode", StringComparison.Ordinal)
+                && node.TryGetProperty("field", out var fieldElement)
+                && fieldElement.ValueKind == JsonValueKind.String)
+            {
+                string? ruleCode = null;
+                if (node.TryGetProperty("props", out var props) && props.ValueKind == JsonValueKind.Object
+                    && props.TryGetProperty("ruleCode", out var codeElement)
+                    && codeElement.ValueKind == JsonValueKind.String)
+                {
+                    ruleCode = codeElement.GetString();
+                }
+                target.Add(new BillCodeField(fieldElement.GetString()!, ruleCode));
+            }
+            if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+            {
+                CollectBillCodeFields(children, target);
+            }
+            if (node.TryGetProperty("props", out var propsElement) && propsElement.ValueKind == JsonValueKind.Object
+                && propsElement.TryGetProperty("rule", out var subRules) && subRules.ValueKind == JsonValueKind.Array)
+            {
+                CollectBillCodeFields(subRules, target);
+            }
+        }
+    }
+
     private static void WalkFields(JsonElement nodes, string? parent, List<FlowFormFieldVo> result)
     {
         foreach (var node in nodes.EnumerateArray())
@@ -1762,7 +1913,8 @@ public static class WorkflowFormRuleValidator
                     Title = node.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String
                         ? title.GetString()
                         : field,
-                    Type = type
+                    Type = type,
+                    ServerOwned = string.Equals(type, "billCode", StringComparison.Ordinal)
                 });
             }
             if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
@@ -1806,7 +1958,7 @@ public static class WorkflowFormRuleValidator
                 CollectFieldNodes(subRules, nested);
             }
             target.Add(new FieldNode(fieldElement.GetString()!, type, NodeRequired(node), ValidationRulesOf(node),
-                nested));
+                nested, string.Equals(type, "billCode", StringComparison.Ordinal)));
         }
     }
 
@@ -2186,7 +2338,7 @@ public static class WorkflowFormRuleValidator
         return type switch
         {
             "input" or "select" or "radio" or "cascader" or "aTreeSelect"
-                or "userSelect" or "deptSelect" or "dictSelect"
+                or "userSelect" or "deptSelect" or "dictSelect" or "billCode"
                 => kind is null or JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False
                    or JsonValueKind.Array
                    || value is string or int or long or decimal or double or bool or System.Collections.ICollection,
@@ -2215,5 +2367,5 @@ public static class WorkflowFormRuleValidator
     private sealed record ValidationRule(string? Pattern, decimal? Min, decimal? Max, string? Message);
 
     private sealed record FieldNode(string Name, string Type, bool Required, IReadOnlyList<ValidationRule> Rules,
-        IReadOnlyList<FieldNode> Children);
+        IReadOnlyList<FieldNode> Children, bool ServerOwned);
 }

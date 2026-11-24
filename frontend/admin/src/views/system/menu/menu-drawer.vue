@@ -12,7 +12,7 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { VbenIcon } from '@/icons';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
@@ -286,7 +286,7 @@ async function handleCopyConfig() {
       class="system-menu-form"
       ref="formInstance"
       :model="formData"
-      :label-col="{ style: { width: '100px' } }"
+      :label-col="FORM_LABEL_COL"
       v-show="!loading"
     >
       <FormItem label="上级菜单" name="parentId" :rules="formRules.parentId">

@@ -3,7 +3,13 @@ import type { VxeGridProps } from 'vxe-table';
 import { dateCell } from '@/utils';
 
 export const columns: VxeGridProps['columns'] = [
-  { type: 'checkbox', width: 60 },
+  { type: 'checkbox', width: 40 },
+  {
+    type: 'seq',
+    title: '序号',
+    width: 50,
+    align: 'center',
+  },
   {
     title: '字典名称',
     field: 'dictName',
@@ -20,6 +26,7 @@ export const columns: VxeGridProps['columns'] = [
     title: '创建时间',
     field: 'createTime',
     formatter: dateCell,
+    width: 150,
   },
   {
     field: 'action',
@@ -27,6 +34,6 @@ export const columns: VxeGridProps['columns'] = [
     slots: { default: 'action' },
     title: '操作',
     resizable: false,
-    width: 'auto',
+    width: '110',
   },
 ];

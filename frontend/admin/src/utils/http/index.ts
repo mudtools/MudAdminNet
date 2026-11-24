@@ -176,6 +176,38 @@ const alovaInstance = createAlova({
       const { isReturnNativeResponse, isTransformResponse } = instance.config;
       // 是否返回原生响应 比如：需要获取响应时使用该属性
       if (isReturnNativeResponse) {
+        /**
+         * 导出下载失败时后端返回 JSON（content-type=application/json），
+         * 此时 data 已被 axios 按 blob 读出，必须转回文本走统一业务异常，
+         * 否则浏览器会把错误 JSON 当成文件下载。
+         */
+        if (
+          instance.config?.responseType === 'blob' &&
+          (response.headers['content-type'] as string)?.includes?.(
+            'application/json',
+          )
+        ) {
+          let resp: HttpResponse | undefined;
+          try {
+            resp = JSON.parse(
+              await (response.data as unknown as Blob).text(),
+            ) as HttpResponse;
+          } catch {
+            resp = undefined;
+          }
+          if (resp?.code === UNAUTHORIZED_CODE) {
+            handleUnauthorizedLogout();
+          }
+          const message = resp?.msg ?? $t('http.apiRequestFailed');
+          if (!['none', undefined].includes(instance.config?.errorMessageMode)) {
+            showAntdMessage({
+              meta: instance.config,
+              message,
+              type: 'error',
+            });
+          }
+          throw new BusinessException(resp?.code ?? -1, message);
+        }
         return response;
       }
       // 不进行任何处理，直接返回

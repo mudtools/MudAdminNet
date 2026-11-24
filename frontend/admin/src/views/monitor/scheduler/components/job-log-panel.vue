@@ -5,8 +5,8 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { h, ref, useTemplateRef, watch } from 'vue';
 
-import { jobLogClean, jobLogDelete, jobLogList } from '@/api/monitor/joblog';
-import { useVbenDrawer } from '@/components';
+import { jobLogClean, jobLogDelete, jobLogExport, jobLogList } from '@/api/monitor/joblog';
+import { ExportButton, useVbenDrawer } from '@/components';
 import {
   addSortParams,
   resolveQueryFormValues,
@@ -143,6 +143,10 @@ function handleSearchSubmit(data: Record<string, any>) {
   reload(data);
 }
 
+async function buildExportParams() {
+  return (await searchFormRef.value?.getValues()) ?? {};
+}
+
 function handleSearchReset() {
   reload();
 }
@@ -182,6 +186,12 @@ defineExpose({ reload });
         >
           <template #toolbar>
             <Space>
+              <ExportButton
+                :api="jobLogExport"
+                file-name="调度日志"
+                :permission="['monitor:jobLog:export']"
+                :params="buildExportParams"
+              />
               <a-button
                 v-access:code="['monitor:jobLog:remove']"
                 :icon="h(ClearOutlined)"

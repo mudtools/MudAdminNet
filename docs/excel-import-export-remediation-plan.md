@@ -469,3 +469,25 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 > 遗留（不在本次范围，已在 §1.3 登记）：`views/system/dict/type/index-refactor.vue` 为未路由的重复页面且导出不带筛选；`SysNoticeController`/`FlowCategoryController` 导出端点暂无前端调用方。
 
 ---
+
+---
+
+## 23. v3.0 导出接入补齐（2026-11-24）
+
+按"组件已具备 Excel/PDF 能力、页面未全部接入"的实际差距，逐场景补齐；仍不新增导出引擎，全部复用 `IExcelExporter / IPdfExporter / IExportNaming` + 前端 `commonExport`。
+
+| 场景 | 改动 |
+|---|---|
+| 通知公告 | 前端补 `noticeExport` / `noticeExportPdf` 与工具栏入口（后端端点与 `system:notice:export` 种子原已就绪） |
+| 流程分类 | 前端补 `categoryExport` 与工具栏入口（`workflow:category:export` 原已就绪） |
+| 调度日志 | 新增 `SysJobLogExportVo`、`GetSysJobLogExportQuery` + Handler、`POST /monitor/jobLog/export`、种子按钮 `monitor:jobLog:export`、前端入口；筛选/时间区间与列表一致 |
+| Demo 测试单表 | 前端 api 由错误的 `/demo/demo/*` 对齐后端 `/demo/testDemo`；新增 `TestDemoExportVo`、导出 Query/Handler、`export`/`exportPdf` 端点与页面入口 |
+| 角色 / 岗位 / 公告 / 单据规则 | 新增 `exportPdf` 端点（复用各自 `:export` 权限与导出 Query），前端入口同步 |
+| 前端治理 | 新增 `ExportButton` 组件（api / 文件名 / 权限码 / 筛选参数），替换 13 处手写按钮；`useBlobExport` 改为优先读取响应头 `Content-Disposition`（RFC 5987）文件名，后端不可用时回退本地时间戳 |
+
+补充说明：
+
+- 保留 `useBlobExport` 直用：`role.vue`、`views/system/dict/data/index.vue`、`views/system/dict/type/index.vue` 的导出入口在"更多"下拉菜单中，需要 menu item 级 loading/禁用态，不适合按钮组件。
+- `views/system/dict/type/index-refactor.vue` 仍是未路由的重复页面（§22 遗留），本次未治理。
+- 操作日志（18 列含长文本）与调度日志（异常堆栈）不提供 PDF：A4 横向可读性差，且 `Pdf:MaxExportRows` 默认 5000（MigraDoc 全量内存渲染）。
+- 导出请求改为返回原生响应以读取文件名；失败时后端返回的 JSON 错误体仍由响应拦截器解析并抛业务异常，不会把错误 JSON 当文件下载。

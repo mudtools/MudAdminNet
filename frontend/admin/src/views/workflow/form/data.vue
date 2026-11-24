@@ -17,7 +17,7 @@ import { computed, onMounted, ref } from 'vue';
 
 import { flowFormFields, flowFormPublished } from '@/api/workflow/form';
 import { flowFormDataExport, flowFormDataList } from '@/api/workflow/form-data';
-import { Page, useVbenModal } from '@/components';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { DictTag } from '@/components/dict';
 import { SearchForm } from '@/components/table';
@@ -29,7 +29,6 @@ import {
 import { DictEnum } from '@/constants';
 import { dateCell, toDayRangeParam } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
-import { useBlobExport } from '@/utils/file/export';
 import { CopyComponent } from '@/views/workflow/components';
 import { Space } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -221,20 +220,14 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormDataVo>({
 const tableRef = ref<VxeGridInstance<FlowFormDataVo>>();
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(flowFormDataExport);
-
-async function handleExport() {
+async function buildExportParams() {
   const values = searchFormRef.value?.getValues() ?? {};
   const formId = Number(values.formId) || 0;
   if (!formId) {
     window.message.warning('请先选择业务表单');
-    return;
+    return null;
   }
-  exportBlob({
-    data: { ...buildQuery(values), formId },
-    fileName: buildExportFileName('单据数据'),
-  });
+  return { ...buildQuery(values), formId };
 }
 
 const emptyText = computed(() =>
@@ -301,13 +294,12 @@ onMounted(async () => {
       >
         <template #toolbar>
           <Space>
-            <a-button
-              v-access:code="['workflow:form:data:export']"
-              :loading="exportLoading"
-              @click="handleExport"
-            >
-              导出
-            </a-button>
+            <ExportButton
+              :api="flowFormDataExport"
+              file-name="单据数据"
+              :permission="['workflow:form:data:export']"
+              :params="buildExportParams"
+            />
             <a-button @click="query">刷新</a-button>
           </Space>
         </template>

@@ -1,0 +1,85 @@
+<!--
+  时区选择器（公共组件）：
+  - 选项来自浏览器 Intl 的 IANA 列表，文案含中文简名与当前 UTC 偏移，支持按名称/偏移/中文搜索；
+  - 值为 IANA 标识，清空表示「跟随系统默认」（后端 Display:TimeZone）；
+  - 默认值不在此处兜底，由调用方用 getRuntimeTimeZone() 初始化，避免隐式改写表单值。
+-->
+<script setup lang="ts">
+import type { SelectProps } from 'antdv-next';
+
+import { computed } from 'vue';
+
+import { Select } from 'antdv-next';
+
+import {
+  getRuntimeTimeZone,
+  getTimeZoneLabel,
+  getTimeZoneOptions,
+} from './time-zone';
+
+defineOptions({ name: 'TimeZoneSelect' });
+
+const props = withDefaults(
+  defineProps<{
+    /** 是否允许清空（清空=跟随系统默认时区） */
+    allowClear?: boolean;
+    disabled?: boolean;
+    /** IANA 时区标识，空表示跟随系统默认 */
+    modelValue?: string;
+    placeholder?: string;
+  }>(),
+  {
+    allowClear: true,
+    disabled: false,
+    modelValue: '',
+    placeholder: '跟随系统默认时区',
+  },
+);
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+}>();
+
+const options = computed<SelectProps['options']>(() => {
+  const runtimeTimeZone = getRuntimeTimeZone();
+  const all = getTimeZoneOptions();
+  const groups: NonNullable<SelectProps['options']> = [
+    {
+      label: '本机时区（前端运行时）',
+      options: all.filter((item) => item.value === runtimeTimeZone),
+    },
+    {
+      label: '全部时区',
+      options: all.filter((item) => item.value !== runtimeTimeZone),
+    },
+  ];
+  // 存量值可能不在 IANA 清单内（历史数据/自定义时区），补到最前保证回显
+  const current = props.modelValue;
+  if (current && !all.some((item) => item.value === current)) {
+    groups.unshift({
+      label: '当前值',
+      options: [{ label: getTimeZoneLabel(current), value: current }],
+    });
+  }
+  return groups.filter((group) => (group.options?.length ?? 0) > 0);
+});
+
+function handleChange(value?: SelectProps['value']) {
+  emit('update:modelValue', typeof value === 'string' ? value : '');
+}
+</script>
+
+<template>
+  <Select
+    class="w-full"
+    option-filter-prop="label"
+    show-search
+    :allow-clear="allowClear"
+    :disabled="disabled"
+    :list-height="320"
+    :options="options"
+    :placeholder="placeholder"
+    :value="modelValue || undefined"
+    @update:value="handleChange"
+  />
+</template>

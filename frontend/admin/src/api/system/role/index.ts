@@ -15,6 +15,7 @@ enum Api {
   roleDataScope = '/system/role/dataScope',
   roleDeptTree = '/system/role/deptTree',
   roleExport = '/system/role/export',
+  roleExportPdf = '/system/role/exportPdf',
   roleList = '/system/role/list',
   roleOptionSelect = '/system/role/optionselect',
   roleUnallocatedList = '/system/role/authUser/unallocatedList',
@@ -37,6 +38,15 @@ export function roleList(params?: PageQuery) {
  */
 export function roleExport(data: Partial<Role>) {
   return commonExport(Api.roleExport, data);
+}
+
+/**
+ * 导出角色 PDF
+ * @param data data
+ * @returns blob
+ */
+export function roleExportPdf(data: Partial<Role>) {
+  return commonExport(Api.roleExportPdf, data);
 }
 
 /**

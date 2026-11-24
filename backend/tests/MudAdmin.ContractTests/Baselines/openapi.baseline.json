@@ -152,6 +152,15 @@
         "200"
       ]
     },
+    "DELETE /system/billRule/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /system/client/{ids}": {
       "parameters": [
         "path:ids"
@@ -902,6 +911,55 @@
         "200"
       ]
     },
+    "GET /system/billRule/list": {
+      "parameters": [
+        "query:Category",
+        "query:Id",
+        "query:IsAsc",
+        "query:Keyword",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Remark",
+        "query:RuleCode",
+        "query:RuleName",
+        "query:Segments",
+        "query:Sort",
+        "query:Status",
+        "query:TimeZone",
+        "query:UniqueFlag",
+        "query:Version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/billRule/options": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/billRule/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/billRule/{id}/sequence": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /system/client/list": {
       "parameters": [
         "query:AccessPath",
@@ -1374,6 +1432,31 @@
     "GET /system/role/{roleId}": {
       "parameters": [
         "path:roleId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/sensitive-term/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:alias",
+        "query:enabled",
+        "query:keyword",
+        "query:term"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/sensitive-term/{ruleId}": {
+      "parameters": [
+        "path:ruleId"
       ],
       "requestBodies": [],
       "responses": [
@@ -2194,7 +2277,6 @@
     },
     "GET /workflow/leave/list": {
       "parameters": [
-        "query:ApplyCode",
         "query:EndDate",
         "query:EndLeaveDays",
         "query:FlowCode",
@@ -2601,6 +2683,28 @@
         "200"
       ]
     },
+    "POST /demo/testDemo/export": {
+      "parameters": [
+        "query:keyword",
+        "query:testKey",
+        "query:value"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /demo/testDemo/exportPdf": {
+      "parameters": [
+        "query:keyword",
+        "query:testKey",
+        "query:value"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /install/database/test": {
       "parameters": [],
       "requestBodies": [
@@ -2712,6 +2816,21 @@
         "200"
       ]
     },
+    "POST /monitor/jobLog/export": {
+      "parameters": [
+        "query:ExecutorName",
+        "query:JobGroup",
+        "query:JobName",
+        "query:Status",
+        "query:keyword",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /monitor/loginInfo/export": {
       "parameters": [
         "query:ClientKey",
@@ -2773,6 +2892,68 @@
       "parameters": [],
       "requestBodies": [
         "application/x-www-form-urlencoded"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/billRule": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/billRule/export": {
+      "parameters": [
+        "query:Category",
+        "query:Id",
+        "query:Keyword",
+        "query:Remark",
+        "query:RuleCode",
+        "query:RuleName",
+        "query:Segments",
+        "query:Sort",
+        "query:Status",
+        "query:TimeZone",
+        "query:UniqueFlag",
+        "query:Version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/billRule/exportPdf": {
+      "parameters": [
+        "query:Category",
+        "query:Id",
+        "query:Keyword",
+        "query:Remark",
+        "query:RuleCode",
+        "query:RuleName",
+        "query:Segments",
+        "query:Sort",
+        "query:Status",
+        "query:TimeZone",
+        "query:UniqueFlag",
+        "query:Version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/billRule/preview": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
       ],
       "responses": [
         "200"
@@ -2937,6 +3118,21 @@
         "200"
       ]
     },
+    "POST /system/notice/exportPdf": {
+      "parameters": [
+        "query:NoticeContent",
+        "query:NoticeId",
+        "query:NoticeTitle",
+        "query:NoticeType",
+        "query:Remark",
+        "query:Status",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /system/post": {
       "parameters": [],
       "requestBodies": [
@@ -2949,6 +3145,27 @@
       ]
     },
     "POST /system/post/export": {
+      "parameters": [
+        "query:BelongDeptId",
+        "query:DeptId",
+        "query:PostCategory",
+        "query:PostCode",
+        "query:PostId",
+        "query:PostName",
+        "query:PostSort",
+        "query:Remark",
+        "query:Status",
+        "query:Version",
+        "query:keyword",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/post/exportPdf": {
       "parameters": [
         "query:BelongDeptId",
         "query:DeptId",
@@ -2999,6 +3216,51 @@
         "query:params[endTime]"
       ],
       "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/role/exportPdf": {
+      "parameters": [
+        "query:DataScope",
+        "query:DeptCheckStrictly",
+        "query:DeptIds",
+        "query:MenuCheckStrictly",
+        "query:MenuIds",
+        "query:Remark",
+        "query:RoleId",
+        "query:RoleKey",
+        "query:RoleName",
+        "query:RoleSort",
+        "query:Status",
+        "query:Version",
+        "query:keyword",
+        "query:params[beginTime]",
+        "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/sensitive-term": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/sensitive-term/preview": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -3444,7 +3706,6 @@
     },
     "POST /workflow/leave/export": {
       "parameters": [
-        "query:ApplyCode",
         "query:EndDate",
         "query:EndLeaveDays",
         "query:FlowCode",
@@ -3715,6 +3976,39 @@
         "200"
       ]
     },
+    "PUT /system/billRule": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/billRule/changeStatus": {
+      "parameters": [
+        "query:id",
+        "query:status",
+        "query:version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/billRule/resetSequence": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /system/client": {
       "parameters": [],
       "requestBodies": [
@@ -3879,6 +4173,17 @@
       ]
     },
     "PUT /system/role/permission": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/sensitive-term": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -4265,6 +4570,31 @@
       "avgDurationMs": "union(integer|string)",
       "items": "array<$ref:AiUsageItem>"
     },
+    "BillCodePreviewBo": {
+      "ruleCode": "string?",
+      "variables": "object?"
+    },
+    "BillCodePreviewVo": {
+      "code": "string?",
+      "ruleCode": "string?",
+      "period": "string?",
+      "serial": "any",
+      "missingVariables": "array<string>"
+    },
+    "BillCodeSegment": {
+      "kind": "string",
+      "value": "string?",
+      "format": "string?",
+      "variable": "string?",
+      "maxLength": "union(integer|string)?",
+      "case": "string?",
+      "width": "union(integer|string)?",
+      "start": "any",
+      "step": "union(integer|string)?",
+      "reset": "string?",
+      "length": "union(integer|string)?",
+      "charset": "string?"
+    },
     "CacheCommandStatVo": {
       "name": "string?",
       "value": "string?"
@@ -4621,7 +4951,8 @@
       "field": "string?",
       "title": "string?",
       "type": "string?",
-      "path": "string?"
+      "path": "string?",
+      "serverOwned": "boolean"
     },
     "FlowFormOptionVo": {
       "formPath": "string?",
@@ -5366,6 +5697,10 @@
       "total": "any",
       "rows": "array<$ref:SysAiModelVo>?"
     },
+    "PageResultOfSysBillRuleVo": {
+      "total": "any",
+      "rows": "array<$ref:SysBillRuleVo>?"
+    },
     "PageResultOfSysClientVo": {
       "total": "any",
       "rows": "array<$ref:SysClientVo>?"
@@ -5414,6 +5749,10 @@
       "total": "any",
       "rows": "array<$ref:SysRoleVo>?"
     },
+    "PageResultOfSysSensitiveTermRuleVo": {
+      "total": "any",
+      "rows": "array<$ref:SysSensitiveTermRuleVo>?"
+    },
     "PageResultOfSysUserOnlineVo": {
       "total": "any",
       "rows": "array<$ref:SysUserOnlineVo>?"
@@ -5461,6 +5800,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiUsageOverview|null)"
+    },
+    "ROfBillCodePreviewVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:BillCodePreviewVo|null)"
     },
     "ROfCacheInfoVo": {
       "code": "union(integer|string)",
@@ -5707,6 +6051,11 @@
       "msg": "string?",
       "data": "array<$ref:StartableDefinitionVo>?"
     },
+    "ROfIReadOnlyListOfSysBillRuleOptionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:SysBillRuleOptionVo>?"
+    },
     "ROfIReadOnlyListOfSysDeptTreeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -5907,6 +6256,11 @@
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfSysAiModelVo|null)"
     },
+    "ROfPageResultOfSysBillRuleVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysBillRuleVo|null)"
+    },
     "ROfPageResultOfSysClientVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -5967,6 +6321,11 @@
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfSysRoleVo|null)"
     },
+    "ROfPageResultOfSysSensitiveTermRuleVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysSensitiveTermRuleVo|null)"
+    },
     "ROfPageResultOfSysUserOnlineVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -6001,6 +6360,16 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:SysAiModelVo|null)"
+    },
+    "ROfSysBillRuleSequenceVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysBillRuleSequenceVo|null)"
+    },
+    "ROfSysBillRuleVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysBillRuleVo|null)"
     },
     "ROfSysClientVo": {
       "code": "union(integer|string)",
@@ -6076,6 +6445,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:SysRoleVo|null)"
+    },
+    "ROfSysSensitiveTermRuleVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysSensitiveTermRuleVo|null)"
     },
     "ROfSysUserInfoVo": {
       "code": "union(integer|string)",
@@ -6278,6 +6652,60 @@
       "remark": "string?",
       "createTime": "any",
       "updateTime": "any"
+    },
+    "SysBillRuleBo": {
+      "id": "any",
+      "ruleCode": "string?",
+      "ruleName": "string?",
+      "category": "string?",
+      "segments": "array<$ref:BillCodeSegment>?",
+      "uniqueFlag": "string?",
+      "timeZone": "string?",
+      "status": "string?",
+      "sort": "union(integer|string)?",
+      "remark": "string?",
+      "version": "union(integer|string)?",
+      "keyword": "string?"
+    },
+    "SysBillRuleOptionVo": {
+      "id": "any",
+      "ruleCode": "string?",
+      "ruleName": "string?",
+      "category": "string?",
+      "example": "string?",
+      "status": "string?"
+    },
+    "SysBillRuleResetBo": {
+      "id": "any",
+      "reason": "string?"
+    },
+    "SysBillRuleSequenceVo": {
+      "ruleId": "any",
+      "ruleCode": "string?",
+      "ruleName": "string?",
+      "serialWidth": "union(integer|string)",
+      "start": "any",
+      "step": "any",
+      "currentValue": "any",
+      "currentPeriod": "string?",
+      "maxSerial": "any",
+      "lastIssuedTime": "any"
+    },
+    "SysBillRuleVo": {
+      "id": "any",
+      "ruleCode": "string?",
+      "ruleName": "string?",
+      "category": "string?",
+      "segments": "array<$ref:BillCodeSegment>",
+      "uniqueFlag": "string?",
+      "timeZone": "string?",
+      "status": "string?",
+      "sort": "union(integer|string)",
+      "remark": "string?",
+      "example": "string?",
+      "createTime": "any",
+      "updateTime": "any",
+      "version": "union(integer|string)?"
     },
     "SysClientBo": {
       "id": "any",
@@ -6678,6 +7106,35 @@
       "flag": "boolean",
       "superAdmin": "boolean"
     },
+    "SysSensitiveTermPreviewBo": {
+      "text": "string?"
+    },
+    "SysSensitiveTermRuleBo": {
+      "ruleId": "any",
+      "term": "string?",
+      "alias": "string?",
+      "enabled": "boolean",
+      "effectiveFrom": "any",
+      "effectiveTo": "any",
+      "exemptRoleKeys": "string?",
+      "exemptPerms": "string?",
+      "remark": "string?",
+      "version": "union(integer|string)?"
+    },
+    "SysSensitiveTermRuleVo": {
+      "ruleId": "any",
+      "term": "string?",
+      "alias": "string?",
+      "enabled": "boolean",
+      "effectiveFrom": "any",
+      "effectiveTo": "any",
+      "exemptRoleKeys": "string?",
+      "exemptPerms": "string?",
+      "remark": "string?",
+      "createTime": "any",
+      "updateTime": "any",
+      "version": "union(integer|string)?"
+    },
     "SysSocialVo": {
       "id": "any",
       "userId": "any",
@@ -6804,7 +7261,6 @@
     },
     "TestLeaveBo": {
       "id": "any",
-      "applyCode": "string?",
       "leaveType": "string?",
       "startDate": "any",
       "endDate": "any",

@@ -6,6 +6,12 @@ import { renderDict } from '@/utils/render';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
+  {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'center',
+  },
   { field: 'jobName', title: '任务名称', minWidth: 140 },
   { field: 'jobGroup', title: '任务分组', width: 100 },
   { field: 'executorName', title: '执行器', minWidth: 140 },

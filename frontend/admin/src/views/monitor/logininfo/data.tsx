@@ -7,6 +7,12 @@ import { renderBrowserIcon, renderDict, renderOsIcon } from '@/utils/render';
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
+    type: 'seq',
+    title: '序号',
+    width: 60,
+    align: 'center',
+  },
+  {
     title: '用户账号',
     field: 'userName',
   },
@@ -77,7 +83,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '日期',
     field: 'loginTime',
-    width: 180,
+    width: 160,
     formatter: dateCell,
   },
   {

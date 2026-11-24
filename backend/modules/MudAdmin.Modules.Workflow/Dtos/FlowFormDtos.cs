@@ -179,6 +179,9 @@ public class FlowFormFieldVo
 
     /// <summary>字段路径（子表单为 parent.child）</summary>
     public string? Path { get; set; }
+
+    /// <summary>服务端托管字段（单据编号）：值由发起/办理流程生成，客户端不可编辑</summary>
+    public bool ServerOwned { get; set; }
 }
 
 /// <summary>可发起的在线表单流程</summary>

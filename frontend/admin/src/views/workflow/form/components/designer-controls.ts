@@ -9,9 +9,11 @@ import type { Component } from 'vue';
 
 import { defineComponent, h } from 'vue';
 
-import { Button, Select, Upload } from 'antdv-next';
+import { billRuleOptions } from '@/api/system/bill-rule';
+import { Button, Input, Select, Upload } from 'antdv-next';
 
 import {
+  BillCodeField,
   DictSelect,
   HandlerSelect,
   RemoteSelect,
@@ -71,6 +73,38 @@ function createPreview(placeholder: string) {
         });
     },
   });
+}
+
+/** 画布预览：只读单号输入框，不请求、不可编辑 */
+function createBillCodePreview() {
+  return defineComponent({
+    name: 'BillCodePreview',
+    setup() {
+      return () =>
+        h(Input, { disabled: true, placeholder: '提交后自动生成' });
+    },
+  });
+}
+
+/** 编码规则下拉缓存：设计器面板打开前预取一次，失败（未登录/无权限）忽略 */
+const billRuleOptionCache: { label: string; value: string }[] = [];
+
+async function loadBillRuleOptions() {
+  try {
+    const options = await billRuleOptions();
+    billRuleOptionCache.splice(
+      0,
+      billRuleOptionCache.length,
+      ...(options ?? [])
+        .filter((item) => item.status === '0' && item.ruleCode)
+        .map((item) => ({
+          label: `${item.ruleName ?? item.ruleCode} (${item.ruleCode})`,
+          value: String(item.ruleCode),
+        })),
+    );
+  } catch {
+    // 设计器不因规则加载失败而中断；保存/发布仍由服务端校验
+  }
 }
 
 function handlerDragRule(options: {
@@ -215,6 +249,34 @@ const dragRules: DragRule[] = [
     ],
   },
   {
+    // 单据编号：值由服务端取号生成并覆盖，设计器只选规则编码，不允许配置数据源
+    menu: 'main',
+    icon: 'icon-hash',
+    label: '单据编号',
+    name: 'billCode',
+    input: true,
+    validate: ['string'],
+    rule: () => ({
+      type: 'billCode',
+      field: nextField('billNo'),
+      title: '单据编号',
+      info: '',
+      $required: false,
+      props: { ruleCode: '', placeholder: '提交后自动生成', disabled: true },
+    }),
+    props: () => [
+      {
+        type: 'select',
+        field: 'ruleCode',
+        title: '编码规则',
+        info: '规则维护在「系统管理 > 单据规则」；草稿可暂不选择，发布前必须可用',
+        options: billRuleOptionCache,
+        props: { allowClear: true, placeholder: '请选择编码规则' },
+      },
+      { type: 'input', field: 'placeholder', title: '占位提示' },
+    ],
+  },
+  {
     // 金额复用数字控件的类型（无需新增后端类型），面板项只预置精度/货币符号等业务属性
     menu: 'main',
     icon: 'icon-number',
@@ -250,5 +312,7 @@ export function installDesignerControls(designer: DesignerInstance) {
   designer.component('dictSelect', DictSelect, createPreview('字典选择'));
   designer.component('remoteSelect', RemoteSelect, createPreview('远程选择'));
   designer.component('upload', UploadField, createUploadPreview());
+  designer.component('billCode', BillCodeField, createBillCodePreview());
   designer.addDragRule(dragRules);
+  void loadBillRuleOptions();
 }

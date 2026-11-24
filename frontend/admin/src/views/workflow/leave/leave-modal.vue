@@ -10,12 +10,13 @@ import type { LeaveForm } from './api/model';
 import { computed, ref, shallowRef } from 'vue';
 
 import { startWorkFlow } from '@/api/workflow/task';
-import { useVbenDrawer } from '@/components';
+import { useVbenModal } from '@/components';
 import {
   FormInputNumber as InputNumber,
   FormSelect as Select,
   FormTextArea as Textarea,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer } from '@/utils';
 import { DateRangePicker, Form, FormItem } from 'antdv-next';
@@ -74,7 +75,7 @@ const startTypeOptions = [
 
 const modalApi = shallowRef<ExtendedModalApi | null>(null);
 
-const [BasicDrawer, drawerApi] = useVbenDrawer({
+const [BasicModal, leaveModalApi] = useVbenModal({
   closeOnClickModal: false,
   onClosed: handleClosed,
   onConfirm: handleStartWorkFlow,
@@ -82,9 +83,9 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     if (!isOpen) {
       return null;
     }
-    drawerApi.drawerLoading(true);
+    leaveModalApi.modalLoading(true);
 
-    const { id, applyModalApi } = drawerApi.getData() as {
+    const { id, applyModalApi } = leaveModalApi.getData() as {
       applyModalApi: ExtendedModalApi;
       id?: number | string;
     };
@@ -100,7 +101,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       };
     }
 
-    drawerApi.drawerLoading(false);
+    leaveModalApi.modalLoading(false);
   },
 });
 
@@ -146,7 +147,7 @@ async function handleTempSave() {
   try {
     await handleSaveOrUpdate();
     emit('reload');
-    drawerApi.close();
+    leaveModalApi.close();
   } catch (error) {
     console.error(error);
   }
@@ -156,7 +157,7 @@ async function handleTempSave() {
  * 保存业务 & 发起流程
  */
 async function handleStartWorkFlow() {
-  drawerApi.lock(true);
+  leaveModalApi.lock(true);
   try {
     await formInstance.value?.validate();
     // 获取发起类型
@@ -170,7 +171,7 @@ async function handleStartWorkFlow() {
         const data = await getFormData();
         await submitAndStartWorkflow(data);
         emit('reload');
-        drawerApi.close();
+        leaveModalApi.close();
         break;
       }
       // 前端发起流程
@@ -203,18 +204,18 @@ async function handleStartWorkFlow() {
       }
     }
     emit('reload');
-    drawerApi.close();
+    leaveModalApi.close();
   } catch (error) {
     console.error(error);
   } finally {
-    drawerApi.lock(false);
+    leaveModalApi.lock(false);
   }
 }
 </script>
 
 <template>
-  <BasicDrawer :title="title" :size="600">
-    <Form layout="vertical" ref="formInstance" :model="formData">
+  <BasicModal :title="title" :width="600">
+    <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem label="绑定流程">
         <span class="text-muted-foreground">
           请假流程（{{ LEAVE_FLOW_CODE }}）
@@ -252,11 +253,11 @@ async function handleStartWorkFlow() {
         />
       </FormItem>
       <FormItem label="请假原因" name="remark">
-        <Textarea class="w-full" v-model:value="formData.remark" />
+        <Textarea :rows="4" class="w-full" v-model:value="formData.remark" />
       </FormItem>
     </Form>
     <template #center-footer>
       <a-button @click="handleTempSave">暂存</a-button>
     </template>
-  </BasicDrawer>
+  </BasicModal>
 </template>

@@ -6,13 +6,13 @@ import type { FormInstance } from 'antdv-next';
 import { computed, ref } from 'vue';
 
 import { clientAdd, clientInfo, clientUpdate } from '@/api/system/client';
-import { useVbenDrawer } from '@/components';
+import { useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
   FormSelect as Select,
 } from '@/components/global/form';
-import { DEFAULT_CLIENT_ID, DictEnum } from '@/constants';
+import { DEFAULT_CLIENT_ID, DictEnum, formLabelCol } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -90,7 +90,7 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-const [BasicDrawer, drawerApi] = useVbenDrawer({
+const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
@@ -98,9 +98,9 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     if (!isOpen) {
       return null;
     }
-    drawerApi.drawerLoading(true);
+    modalApi.modalLoading(true);
 
-    const { id } = drawerApi.getData() as { id?: number | string };
+    const { id } = modalApi.getData() as { id?: number | string };
     isUpdate.value = !!id;
     statusDisabled.value = false;
 
@@ -116,13 +116,13 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     }
     await markInitialized();
 
-    drawerApi.drawerLoading(false);
+    modalApi.modalLoading(false);
   },
 });
 
 async function handleConfirm() {
   try {
-    drawerApi.lock(true);
+    modalApi.lock(true);
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value) as Partial<Client> & {
       accessPath?: string | string[];
@@ -137,11 +137,11 @@ async function handleConfirm() {
     await (isUpdate.value ? clientUpdate(data) : clientAdd(data));
     resetInitialized();
     emit('reload');
-    drawerApi.close();
+    modalApi.close();
   } catch (error) {
     console.error(error);
   } finally {
-    drawerApi.lock(false);
+    modalApi.lock(false);
   }
 }
 
@@ -157,12 +157,12 @@ const radius = computed(() => antdToken.token.value.borderRadius);
 </script>
 
 <template>
-  <BasicDrawer :title="title" :size="600">
+  <BasicModal :title="title" :width="720">
     <Form
       ref="formInstance"
       :model="formData"
+      :label-col="formLabelCol(140)"
       class="grid grid-cols-1 gap-x-4 lg:grid-cols-2"
-      layout="vertical"
     >
       <FormItem
         v-if="isUpdate"
@@ -297,5 +297,5 @@ const radius = computed(() => antdToken.token.value.borderRadius);
         />
       </FormItem>
     </Form>
-  </BasicDrawer>
+  </BasicModal>
 </template>

@@ -12,6 +12,7 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { Form, FormItem } from 'antdv-next';
@@ -103,11 +104,7 @@ async function handleCancel() {
 
 <template>
   <BasicModal :close-on-click-modal="false" :title="title" :width="550">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="父id" name="parentId" :rules="formRules.parentId">
         <TreeSelect
           class="w-full"

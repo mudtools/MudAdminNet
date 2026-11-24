@@ -116,6 +116,90 @@ public class WebPipelineTests
         Assert.Equal(Encoding.UTF8.GetByteCount(body), context.Request.ContentLength);
     }
 
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("JaVaScRiPt:alert(1)")]
+    [InlineData("vbscript:msgbox(1)")]
+    [InlineData("data:text/html;base64,PHNjcmlwdD4=")]
+    public async Task Xss应清洗JSON中的危险协议(string value)
+    {
+        var context = JsonContext(JsonSerializer.Serialize(new { content = value }));
+
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
+
+        context.Request.Body.Position = 0;
+        using var doc = JsonDocument.Parse(await new StreamReader(context.Request.Body).ReadToEndAsync());
+        Assert.Equal(string.Empty, doc.RootElement.GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task Xss应清洗短Unicode转义的控制字符()
+    {
+        const string json = """{"content":"\b\f"}""";
+        var context = JsonContext(json);
+
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
+
+        context.Request.Body.Position = 0;
+        using var doc = JsonDocument.Parse(await new StreamReader(context.Request.Body).ReadToEndAsync());
+        Assert.Equal(string.Empty, doc.RootElement.GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task Xss应清洗Unicode转义后的危险内容()
+    {
+        const string json = """{"noticeTitle":"\u003cscript\u003ealert(1)\u003c/script\u003e公告","content":"\u006aavascript:alert(2)"}""";
+        var context = JsonContext(json);
+
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
+
+        context.Request.Body.Position = 0;
+        using var doc = JsonDocument.Parse(await new StreamReader(context.Request.Body).ReadToEndAsync());
+        Assert.Equal("alert(1)公告", doc.RootElement.GetProperty("noticeTitle").GetString());
+        Assert.Equal(string.Empty, doc.RootElement.GetProperty("content").GetString());
+    }
+
+    [Theory]
+    [InlineData("""{"content":"<script>alert(1)</script>"} trailing""")]
+    [InlineData("""{"content":"<b>first</b>"}{"content":"second"}""")]
+    public async Task Xss遇到多个根值或尾随内容的非法JSON应保持原报文(string json)
+    {
+        var context = JsonContext(json);
+
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
+
+        context.Request.Body.Position = 0;
+        Assert.Equal(json, await new StreamReader(context.Request.Body).ReadToEndAsync());
+    }
+
+    [Fact]
+    public async Task Xss重写时应保留数字字面量()
+    {
+        const string json = """{"integer":12345678901234567890,"decimal":1.2300,"exponent":1e+30,"content":"<b>正文</b>"}""";
+        var context = JsonContext(json);
+
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
+
+        context.Request.Body.Position = 0;
+        using var doc = JsonDocument.Parse(await new StreamReader(context.Request.Body).ReadToEndAsync());
+        Assert.Equal("12345678901234567890", doc.RootElement.GetProperty("integer").GetRawText());
+        Assert.Equal("1.2300", doc.RootElement.GetProperty("decimal").GetRawText());
+        Assert.Equal("1e+30", doc.RootElement.GetProperty("exponent").GetRawText());
+        Assert.Equal("正文", doc.RootElement.GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task Xss干净JSON应保持原始报文()
+    {
+        const string json = """{"noticeTitle":"\u4e2d\u6587","content":"normal text"}""";
+        var context = JsonContext(json);
+
+        await BuildXss().InvokeAsync(context, new FakeOptionsMonitor<XssOptions>(new XssOptions()), TimeProvider.System);
+
+        context.Request.Body.Position = 0;
+        Assert.Equal(json, await new StreamReader(context.Request.Body).ReadToEndAsync());
+    }
+
     [Fact]
     public async Task 长度未知的分块JSON也应清洗()
     {

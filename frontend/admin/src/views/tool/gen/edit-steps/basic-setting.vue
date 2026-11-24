@@ -14,6 +14,7 @@ import {
   FormTextArea as Textarea,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { addFullName, getPopupContainer, listToTree } from '@/utils';
 import {
@@ -224,11 +225,7 @@ defineExpose({
 <template>
   <Row justify="center">
     <Col v-bind="{ xs: 24, sm: 24, md: 20, lg: 16, xl: 16 }">
-      <Form
-        ref="formInstance"
-        :model="formData"
-        :label-col="{ style: { width: '150px' } }"
-      >
+      <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
         <Divider title-placement="left">基本信息</Divider>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <FormItem
@@ -490,7 +487,11 @@ defineExpose({
             />
           </FormItem>
           <FormItem label="备注" name="remark" class="md:col-span-2">
-            <Textarea class="w-full" v-model:value="formData.remark" />
+            <Textarea
+              :rows="4"
+              class="w-full"
+              v-model:value="formData.remark"
+            />
           </FormItem>
         </div>
       </Form>

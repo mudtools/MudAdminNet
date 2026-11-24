@@ -7,27 +7,26 @@ import { h, ref, useTemplateRef } from 'vue';
 import {
   postDeptTreeSelect,
   postExport,
+  postExportPdf,
   postList,
   postRemove,
 } from '@/api/system/post';
-import { Page, useVbenDrawer } from '@/components';
+import { ExportButton, Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { useBlobExport } from '@/utils/file/export';
 import DeptTree from '@/views/system/user/dept-tree.vue';
 import {
   DeleteOutlined,
-  DownloadOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
-import postDrawer from './post-drawer.vue';
+import postModal from './post-modal.vue';
 import PostSearchForm from './post-search.vue';
 
 // 左边部门用
@@ -100,18 +99,18 @@ const gridEvents: VxeGridListeners = {
   checkboxChange: syncCheckedRows,
 };
 
-const [PostDrawer, drawerApi] = useVbenDrawer({
-  connectedComponent: postDrawer,
+const [PostModal, modalApi] = useVbenModal({
+  connectedComponent: postModal,
 });
 
 function handleAdd() {
-  drawerApi.setData({});
-  drawerApi.open();
+  modalApi.setData({});
+  modalApi.open();
 }
 
 async function handleEdit(record: Post) {
-  drawerApi.setData({ id: record.postId });
-  drawerApi.open();
+  modalApi.setData({ id: record.postId });
+  modalApi.open();
 }
 
 async function handleDelete(row: Post) {
@@ -138,14 +137,8 @@ function handleMultiDelete() {
   });
 }
 
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(postExport);
-async function handleExport() {
-  // 构建表单请求参数
-  const formValues = (await searchFormRef.value?.getValues()) ?? {};
-  // 文件名
-  const fileName = buildExportFileName('岗位数据');
-  exportBlob({ data: formValues, fileName });
+async function buildExportParams() {
+  return (await searchFormRef.value?.getValues()) ?? {};
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
@@ -212,15 +205,20 @@ function syncCheckedRows() {
                 >
                   {{ $t('pages.common.add') }}
                 </a-button>
-                <a-button
-                  v-access:code="['system:post:export']"
-                  :icon="h(DownloadOutlined)"
-                  :loading="exportLoading"
-                  :disabled="exportLoading"
-                  @click="handleExport"
-                >
-                  {{ $t('pages.common.export') }}
-                </a-button>
+                <ExportButton
+                  :api="postExport"
+                  file-name="岗位数据"
+                  :permission="['system:post:export']"
+                  :params="buildExportParams"
+                />
+                <ExportButton
+                  :api="postExportPdf"
+                  extension="pdf"
+                  file-name="岗位数据"
+                  :permission="['system:post:export']"
+                  :params="buildExportParams"
+                  :text="$t('pages.common.exportPdf')"
+                />
                 <a-button
                   :icon="h(DeleteOutlined)"
                   :disabled="checkedRows.length === 0"
@@ -275,6 +273,6 @@ function syncCheckedRows() {
         </div>
       </div>
     </Spin>
-    <PostDrawer @reload="() => query()" />
+    <PostModal @reload="() => query()" />
   </Page>
 </template>

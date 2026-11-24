@@ -43,6 +43,11 @@ public static partial class HtmlSanitizer
             return value ?? string.Empty;
         }
 
+        if (!IsDirty(value))
+        {
+            return value;
+        }
+
         var result = DangerousTagRegex().Replace(value, string.Empty);
         result = AnyTagRegex().Replace(result, string.Empty);
         result = ScriptSchemeRegex().Replace(result, string.Empty);

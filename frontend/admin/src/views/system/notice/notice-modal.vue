@@ -12,7 +12,7 @@ import { noticeAdd, noticeInfo, noticeUpdate } from '@/api/system/notice';
 import { useVbenModal } from '@/components';
 import { FormInput } from '@/components/global/form';
 import { contentWithOssIdTransform, Tiptap } from '@/components/tiptap';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -136,7 +136,7 @@ async function handleClosed() {
 
 <template>
   <BasicModal :title="title">
-    <Form layout="vertical" ref="formInstance" :model="formData">
+    <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem
         label="公告标题"
         name="noticeTitle"
@@ -147,28 +147,26 @@ async function handleClosed() {
           v-model:value="formData.noticeTitle"
         />
       </FormItem>
-      <div class="grid sm:grid-cols-1 lg:grid-cols-2">
-        <FormItem label="公告状态" name="status" :rules="formRules.status">
-          <RadioGroup
-            button-style="solid"
-            option-type="button"
-            v-model:value="formData.status"
-            :options="getDictOptions(DictEnum.SYS_NOTICE_STATUS)"
-          />
-        </FormItem>
-        <FormItem
-          label="公告类型"
-          name="noticeType"
-          :rules="formRules.noticeType"
-        >
-          <RadioGroup
-            button-style="solid"
-            option-type="button"
-            v-model:value="formData.noticeType"
-            :options="getDictOptions(DictEnum.SYS_NOTICE_TYPE)"
-          />
-        </FormItem>
-      </div>
+      <FormItem label="公告状态" name="status" :rules="formRules.status">
+        <RadioGroup
+          button-style="solid"
+          option-type="button"
+          v-model:value="formData.status"
+          :options="getDictOptions(DictEnum.SYS_NOTICE_STATUS)"
+        />
+      </FormItem>
+      <FormItem
+        label="公告类型"
+        name="noticeType"
+        :rules="formRules.noticeType"
+      >
+        <RadioGroup
+          button-style="solid"
+          option-type="button"
+          v-model:value="formData.noticeType"
+          :options="getDictOptions(DictEnum.SYS_NOTICE_TYPE)"
+        />
+      </FormItem>
       <FormItem
         label="公告内容"
         name="noticeContent"

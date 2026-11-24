@@ -10,12 +10,12 @@ import {
   ossConfigInfo,
   ossConfigUpdate,
 } from '@/api/system/oss-config';
-import { useVbenDrawer } from '@/components';
+import { useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum, YesNo } from '@/constants';
+import { DictEnum, formLabelCol, YesNo } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -113,7 +113,7 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-const [BasicDrawer, drawerApi] = useVbenDrawer({
+const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
@@ -121,9 +121,9 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     if (!isOpen) {
       return null;
     }
-    drawerApi.drawerLoading(true);
+    modalApi.modalLoading(true);
 
-    const { id, record } = drawerApi.getData() as {
+    const { id, record } = modalApi.getData() as {
       id?: number | string;
       record?: Partial<OssConfig>;
     };
@@ -153,23 +153,23 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     }
     await markInitialized();
 
-    drawerApi.drawerLoading(false);
+    modalApi.modalLoading(false);
   },
 });
 
 async function handleConfirm() {
   try {
-    drawerApi.lock(true);
+    modalApi.lock(true);
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
     await (isUpdate.value ? ossConfigUpdate(data) : ossConfigAdd(data));
     resetInitialized();
     emit('reload');
-    drawerApi.close();
+    modalApi.close();
   } catch (error) {
     console.error(error);
   } finally {
-    drawerApi.lock(false);
+    modalApi.lock(false);
   }
 }
 
@@ -189,12 +189,8 @@ async function handleCopyConfig() {
 </script>
 
 <template>
-  <BasicDrawer :title="title" :size="650">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '100px' } }"
-    >
+  <BasicModal :title="title" :width="650">
+    <Form ref="formInstance" :model="formData" :label-col="formLabelCol(110)">
       <Divider>基本信息</Divider>
       <FormItem label="配置名称" name="configKey" :rules="formRules.configKey">
         <Input allow-clear class="w-full" v-model:value="formData.configKey" />
@@ -258,7 +254,12 @@ async function handleCopyConfig() {
         <Input allow-clear class="w-full" v-model:value="formData.region" />
       </FormItem>
       <FormItem label="备注" name="remark">
-        <TextArea allow-clear class="w-full" v-model:value="formData.remark" />
+        <TextArea
+          :rows="4"
+          allow-clear
+          class="w-full"
+          v-model:value="formData.remark"
+        />
       </FormItem>
     </Form>
 
@@ -273,5 +274,5 @@ async function handleCopyConfig() {
         复制配置
       </a-button>
     </template>
-  </BasicDrawer>
+  </BasicModal>
 </template>

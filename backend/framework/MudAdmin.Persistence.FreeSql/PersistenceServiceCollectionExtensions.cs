@@ -67,6 +67,9 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysOssRepository, SysOssRepository>();
         services.AddScoped<ISysOssConfigRepository, SysOssConfigRepository>();
         services.AddScoped<ISysSocialRepository, SysSocialRepository>();
+        services.AddScoped<ISysBillRuleRepository, SysBillRuleRepository>();
+        services.AddScoped<ISysBillRuleSequenceRepository, SysBillRuleSequenceRepository>();
+        services.AddScoped<ISysSensitiveTermRuleRepository, SysSensitiveTermRuleRepository>();
 
         // 系统目录只读端口（跨模块读用户/角色/岗位/部门；工作流设计器办理人选择）
         services.AddScoped<ISystemDirectory, SystemDirectory>();
@@ -83,6 +86,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysPostReader, SysPostReader>();
         services.AddScoped<ISysUserReader, SysUserReader>();
         services.AddScoped<ISysMenuReader, SysMenuReader>();
+        services.AddScoped<ISensitiveTermRuleReader, SensitiveTermRuleReader>();
 
         // 通用字典服务（缓存优先读路径；缓存写/失效由字典 CRUD 用例负责）
         services.AddScoped<IDictService, DictService>();

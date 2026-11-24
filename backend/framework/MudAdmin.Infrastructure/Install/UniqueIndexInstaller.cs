@@ -31,6 +31,12 @@ internal static partial class UniqueIndexInstaller
         ("flow_connector", "uk_flow_connector_code_del_flag", "code, del_flag"),
         // 触发器执行记录：同一触发器的幂等键唯一，并发/重放由数据库收敛
         ("flow_trigger_record", "uk_flow_trigger_record_dedupe", "trigger_id, dedupe_key"),
+        // 单据规则：编码逻辑删除后墓碑清理 + 唯一键兜底；计数器一规则一行
+        ("sys_bill_rule", "uk_sys_bill_rule_code_del_flag", "rule_code, del_flag"),
+        ("sys_bill_rule_sequence", "uk_sys_bill_rule_sequence_rule", "rule_id"),
+        // 业务敏感词：术语/别名各自唯一；规则只停用不删除，del_flag 恒为 0，等价于全表唯一
+        ("sys_sensitive_term_rule", "uk_sys_sensitive_term_rule_term_del_flag", "term, del_flag"),
+        ("sys_sensitive_term_rule", "uk_sys_sensitive_term_rule_alias_del_flag", "alias, del_flag"),
     ];
 
     public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct)

@@ -139,6 +139,7 @@ builder.Services.AddMudAdminJson();
 
 // —— 请求管道横切（docs §3.4）：HTTPS 跳转/响应压缩/CORS/XSS/本地化/clientid/限流 ——
 builder.Services.AddMudAdminWebPipeline(builder.Configuration);
+builder.Services.AddMudAdminSensitiveTerms();
 builder.Services.AddMudAdminCaptcha(builder.Configuration);
 
 // —— 上传体积上限：Kestrel/FormOptions 默认 30MB，超限会变成 413 异常页而非业务错误。
@@ -323,6 +324,9 @@ app.UseMiddleware<RepeatSubmitMiddleware>(); // 14
 
 // 操作日志（源 @Log + LogAspect）：需在认证之后，才能取到登录用户/部门上下文
 app.UseMiddleware<OperLogMiddleware>(); // 15
+
+// 业务敏感词双向脱敏：OperLog 内侧（日志记录脱敏后响应）、MapControllers 外侧（模型绑定前还原）
+app.UseMudAdminSensitiveTerms(); // 16
 
 app.MapControllers();
 

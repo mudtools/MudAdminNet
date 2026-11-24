@@ -606,6 +606,9 @@
     "JobLogController.Clean": [
       "monitor:jobLog:remove"
     ],
+    "JobLogController.Export": [
+      "monitor:jobLog:export"
+    ],
     "JobLogController.List": [
       "monitor:jobLog:list"
     ],
@@ -635,6 +638,42 @@
     ],
     "SysAboutController.Info": [
       "<authenticated>"
+    ],
+    "SysBillRuleController.Add": [
+      "system:billRule:add"
+    ],
+    "SysBillRuleController.ChangeStatus": [
+      "system:billRule:edit"
+    ],
+    "SysBillRuleController.Edit": [
+      "system:billRule:edit"
+    ],
+    "SysBillRuleController.Export": [
+      "system:billRule:export"
+    ],
+    "SysBillRuleController.ExportPdf": [
+      "system:billRule:export"
+    ],
+    "SysBillRuleController.GetInfo": [
+      "system:billRule:query"
+    ],
+    "SysBillRuleController.List": [
+      "system:billRule:list"
+    ],
+    "SysBillRuleController.Options": [
+      "system:billRule:query"
+    ],
+    "SysBillRuleController.Preview": [
+      "system:billRule:query"
+    ],
+    "SysBillRuleController.Remove": [
+      "system:billRule:remove"
+    ],
+    "SysBillRuleController.ResetSequence": [
+      "system:billRule:reset"
+    ],
+    "SysBillRuleController.Sequence": [
+      "system:billRule:query"
     ],
     "SysClientController.Add": [
       "system:client:add"
@@ -804,6 +843,9 @@
     "SysNoticeController.Export": [
       "system:notice:export"
     ],
+    "SysNoticeController.ExportPdf": [
+      "system:notice:export"
+    ],
     "SysNoticeController.GetInfo": [
       "system:notice:query"
     ],
@@ -873,6 +915,9 @@
     "SysPostController.Export": [
       "system:post:export"
     ],
+    "SysPostController.ExportPdf": [
+      "system:post:export"
+    ],
     "SysPostController.GetInfo": [
       "system:post:query"
     ],
@@ -909,6 +954,9 @@
     "SysRoleController.Export": [
       "system:role:export"
     ],
+    "SysRoleController.ExportPdf": [
+      "system:role:export"
+    ],
     "SysRoleController.GetInfo": [
       "system:role:query"
     ],
@@ -929,6 +977,21 @@
     ],
     "SysRoleController.UnallocatedList": [
       "system:role:list"
+    ],
+    "SysSensitiveTermRuleController.Add": [
+      "system:sensitiveTerm:add"
+    ],
+    "SysSensitiveTermRuleController.Edit": [
+      "system:sensitiveTerm:edit"
+    ],
+    "SysSensitiveTermRuleController.GetInfo": [
+      "system:sensitiveTerm:query"
+    ],
+    "SysSensitiveTermRuleController.List": [
+      "system:sensitiveTerm:list"
+    ],
+    "SysSensitiveTermRuleController.Preview": [
+      "system:sensitiveTerm:list"
     ],
     "SysSocialController.List": [
       "<authenticated>"
@@ -1012,6 +1075,12 @@
       "<authenticated>"
     ],
     "TestDemoController.Delete": [
+      "<authenticated>"
+    ],
+    "TestDemoController.Export": [
+      "<authenticated>"
+    ],
+    "TestDemoController.ExportPdf": [
       "<authenticated>"
     ],
     "TestDemoController.Get": [
@@ -1112,6 +1181,7 @@
     "monitor:job:pause",
     "monitor:job:resume",
     "monitor:job:trigger",
+    "monitor:jobLog:export",
     "monitor:jobLog:list",
     "monitor:jobLog:remove",
     "monitor:logininfo:export",
@@ -1123,6 +1193,13 @@
     "monitor:operlog:export",
     "monitor:operlog:list",
     "monitor:operlog:remove",
+    "system:billRule:add",
+    "system:billRule:edit",
+    "system:billRule:export",
+    "system:billRule:list",
+    "system:billRule:query",
+    "system:billRule:remove",
+    "system:billRule:reset",
     "system:client:add",
     "system:client:edit",
     "system:client:export",
@@ -1180,6 +1257,10 @@
     "system:role:list",
     "system:role:query",
     "system:role:remove",
+    "system:sensitiveTerm:add",
+    "system:sensitiveTerm:edit",
+    "system:sensitiveTerm:list",
+    "system:sensitiveTerm:query",
     "system:user:add",
     "system:user:edit",
     "system:user:export",

@@ -2,8 +2,11 @@ using System.Globalization;
 
 using FluentValidation;
 
+using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -172,7 +175,7 @@ public sealed class DeleteFlowFormCommandHandler(IFlowFormRepository forms)
 
 /// <summary>发布表单：先校验 rule 结构，再发布最新草稿版本并固定为当前版本</summary>
 public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, TimeProvider timeProvider,
-    IEnumerable<IRemoteOptionSource> remoteSources)
+    IEnumerable<IRemoteOptionSource> remoteSources, IBillCodeGenerator billCodes)
     : ICommandHandler<PublishFlowFormCommand, bool>
 {
     public async ValueTask<bool> Handle(PublishFlowFormCommand command, CancellationToken cancellationToken)
@@ -192,10 +195,8 @@ public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, Tim
         if (form.FormType == FlowForm.TypeInternal)
         {
             WorkflowFormRuleValidator.ValidateSchema(draft.FormContent, RemoteOptionSources.Registered(remoteSources));
-            if (string.IsNullOrWhiteSpace(draft.FormContent))
-            {
-                throw new DomainException("表单内容为空，不能发布");
-            }
+            // 单据编号规则在草稿阶段允许为空，发布前必须可用（停用/不存在的规则直接拒绝）
+            await WorkflowFormBillCodes.EnsurePublishableAsync(draft.FormContent, billCodes, cancellationToken);
         }
         draft.Publish(timeProvider.GetUtcNow().UtcDateTime);
         form.MarkPublished(draft.Id);
@@ -308,7 +309,9 @@ public sealed class ExecuteFlowFormCommandHandler(
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
     IFlowFormDataRepository formDataRepository,
-    WorkflowFormAttachmentGuard attachmentGuard)
+    WorkflowFormAttachmentGuard attachmentGuard,
+    IBillCodeGenerator billCodes,
+    ILogger<ExecuteFlowFormCommandHandler> logger)
     : ICommandHandler<ExecuteFlowFormCommand, object?>
 {
     public async ValueTask<object?> Handle(ExecuteFlowFormCommand command, CancellationToken cancellationToken)
@@ -347,16 +350,19 @@ public sealed class ExecuteFlowFormCommandHandler(
                 // 声明式联动先于数据校验：隐藏字段剥离、required 追加、disabled 回填历史值
                 var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(onlineVersion.FormContent,
                     formData, previous);
+                var hiddenFields = WorkflowFormFieldPermissionConfig.FieldsWithMode(node,
+                        WorkflowFormFieldPermissionConfig.Hidden)
+                    .Concat(controls.Hidden).ToArray();
+                var requiredFields = WorkflowFormFieldPermissionConfig.FieldsWithMode(node,
+                        WorkflowFormFieldPermissionConfig.Required)
+                    .Concat(controls.Required).ToArray();
                 // 公式先于数据校验：服务端重算覆盖客户端值（strict 模式反向校验客户端口径）
-                WorkflowFormRuleValidator.ApplyCalculations(onlineVersion.FormContent, formData,
-                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden)
-                        .Concat(controls.Hidden).ToArray());
-                WorkflowFormRuleValidator.ValidateData(onlineVersion.FormContent, formData,
-                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden)
-                        .Concat(controls.Hidden).ToArray(),
-                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Required)
-                        .Concat(controls.Required).ToArray(),
-                    controls.Rows);
+                WorkflowFormRuleValidator.ApplyCalculations(onlineVersion.FormContent, formData, hiddenFields);
+                // 单据编号只沿用历史值，办理环节不允许改号；历史缺失时补生成一次
+                formData = await WorkflowFormBillCodes.PreserveAsync(onlineVersion.FormContent, formData, hiddenFields,
+                    previous, billCodes, logger, cancellationToken);
+                WorkflowFormRuleValidator.ValidateData(onlineVersion.FormContent, formData, hiddenFields,
+                    requiredFields, controls.Rows);
                 await attachmentGuard.ValidateAsync(onlineVersion.FormContent, formData, previous, cancellationToken);
             }
         }
@@ -422,7 +428,8 @@ public sealed class StartOnlineFormFlowCommandHandler(
     IFlowFormRepository forms,
     IFlowFormDataRepository formDataRepository,
     IIdGenerator idGenerator,
-    WorkflowFormAttachmentGuard attachmentGuard)
+    WorkflowFormAttachmentGuard attachmentGuard,
+    IBillCodeGenerator billCodes)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
 {
     public async ValueTask<FlowStartVo> Handle(StartOnlineFormFlowCommand command,
@@ -469,15 +476,18 @@ public sealed class StartOnlineFormFlowCommandHandler(
             ? WorkflowFormRuleValidator.ApplyFieldPermissions(body.FormData, applyPermissions, null)
             : body.FormData;
         var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(formVersion.FormContent, formData, null);
+        var hiddenFields = WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode,
+                WorkflowFormFieldPermissionConfig.Hidden)
+            .Concat(controls.Hidden).ToArray();
+        var requiredFields = WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode,
+                WorkflowFormFieldPermissionConfig.Required)
+            .Concat(controls.Required).ToArray();
         // 发起与办理同口径：服务端按 calculate 重算公式字段
-        WorkflowFormRuleValidator.ApplyCalculations(formVersion.FormContent, formData,
-            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden)
-                .Concat(controls.Hidden).ToArray());
-        WorkflowFormRuleValidator.ValidateData(formVersion.FormContent, formData,
-            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden)
-                .Concat(controls.Hidden).ToArray(),
-            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Required)
-                .Concat(controls.Required).ToArray(),
+        WorkflowFormRuleValidator.ApplyCalculations(formVersion.FormContent, formData, hiddenFields);
+        // 取号在字段权限与联动之后：隐藏字段不取号，客户端提交的单号一律丢弃
+        formData = await WorkflowFormBillCodes.IssueAsync(formVersion.FormContent, formData, hiddenFields,
+            billCodes, cancellationToken);
+        WorkflowFormRuleValidator.ValidateData(formVersion.FormContent, formData, hiddenFields, requiredFields,
             controls.Rows);
         await attachmentGuard.ValidateAsync(formVersion.FormContent, formData, null, cancellationToken);
 

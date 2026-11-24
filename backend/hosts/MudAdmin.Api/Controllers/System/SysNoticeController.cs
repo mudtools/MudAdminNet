@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Filters;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Documents.Pdf;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.SharedKernel.Utils;
 using MudAdmin.Api.Contracts.Persistence;
@@ -26,7 +27,11 @@ namespace MudAdmin.Api.Controllers.System;
 [OperLog("通知公告")]
 [Route("system/notice")]
 [Authorize]
-public sealed class SysNoticeController(IMediator mediator, IExcelExporter excelExporter, IExportNaming exportNaming) : ControllerBase
+public sealed class SysNoticeController(
+    IMediator mediator,
+    IExcelExporter excelExporter,
+    IPdfExporter pdfExporter,
+    IExportNaming exportNaming) : ControllerBase
 {
     /// <summary>分页查询公告列表（GET /system/notice/list）</summary>
     [OperLog("通知公告", BusinessType.Other, Action = "查询公告列表", Target = "公告")]
@@ -49,6 +54,20 @@ public sealed class SysNoticeController(IMediator mediator, IExcelExporter excel
         var content = await excelExporter.ExportAsync(rows, "通知公告", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("通知公告"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);
+    }
+
+    /// <summary>导出公告 PDF（POST /system/notice/exportPdf；筛选与 Excel 一致）</summary>
+    [HttpPost("exportPdf")]
+    [RequirePermission("system:notice:export")]
+    [OperLog("通知公告", BusinessType.Export, Action = "导出公告PDF", IsSaveResponseData = false)]
+    public async Task<FileContentResult> ExportPdf([FromQuery] SysNoticeBo notice, [FromQuery] string? keyword,
+        CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetSysNoticeExportQuery(notice.NoticeTitle, notice.NoticeType,
+            notice.Status, null, keyword), ct);
+        var content = await pdfExporter.ExportAsync(rows, "通知公告", ct);
+        var file = new PdfFile(content, exportNaming.Timestamped("通知公告"));
+        return File(file.Content, PdfFile.ContentType, file.FileName);
     }
 
     /// <summary>公告详情（GET /system/notice/{noticeId}）</summary>

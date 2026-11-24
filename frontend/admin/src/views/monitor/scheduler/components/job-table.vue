@@ -17,10 +17,9 @@ import {
   resumeJobs,
   triggerJob,
 } from '@/api/monitor/job';
-import { useVbenDrawer } from '@/components';
+import { ExportButton, useVbenDrawer } from '@/components';
 import { FormSelect } from '@/components/global/form';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
-import { useBlobExport } from '@/utils/file/export';
 import { Alert, Button, Popconfirm, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
@@ -108,8 +107,6 @@ const tableRef = useTemplateRef<VxeGridInstance<JobInfo>>('tableRef');
 const [JobDetailDrawerComp, jobDrawerApi] = useVbenDrawer({
   connectedComponent: JobDetailDrawer,
 });
-const { exportBlob, exportLoading, buildExportFileName } =
-  useBlobExport(jobExport);
 const groupOptions = ref<{ label: string; value: string }[]>([]);
 const selectedGroup = ref<string>();
 const manageable = ref(true);
@@ -139,10 +136,6 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
 function openDetail(row: JobInfo) {
   jobDrawerApi.setData({ record: row });
   jobDrawerApi.open();
-}
-
-function handleExport() {
-  exportBlob({ fileName: buildExportFileName('调度任务') });
 }
 
 async function handleTrigger(row: JobInfo) {
@@ -244,14 +237,11 @@ async function handleToggleJob(row: JobInfo) {
             >
               恢复该分组
             </Button>
-            <Button
-              v-access:code="['monitor:job:list']"
-              :loading="exportLoading"
-              :disabled="exportLoading"
-              @click="handleExport"
-            >
-              导出
-            </Button>
+            <ExportButton
+              :api="jobExport"
+              file-name="调度任务"
+              :permission="['monitor:job:list']"
+            />
             <Button @click="reload">刷新</Button>
           </div>
         </template>

@@ -48,14 +48,11 @@ public class TestLeaveVo
     public DateTime? CreateTime { get; set; }
 }
 
-/// <summary>请假单业务对象（对应源 TestLeaveBo：筛选条件 + 表单字段）</summary>
+/// <summary>请假单业务对象（对应源 TestLeaveBo：筛选条件 + 表单字段；申请编号由服务端取号，不接受客户端值）</summary>
 public class TestLeaveBo
 {
     /// <summary>主键（编辑必填）</summary>
     public long? Id { get; set; }
-
-    /// <summary>申请编号</summary>
-    public string? ApplyCode { get; set; }
 
     /// <summary>请假类型</summary>
     public string? LeaveType { get; set; }

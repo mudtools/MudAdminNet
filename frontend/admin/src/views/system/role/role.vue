@@ -8,6 +8,7 @@ import { computed, h, ref, useTemplateRef } from 'vue';
 import {
   roleChangeStatus,
   roleExport,
+  roleExportPdf,
   roleList,
   roleRemove,
 } from '@/api/system/role';
@@ -183,6 +184,17 @@ async function handleExport() {
   exportBlob({ data: formValues, fileName });
 }
 
+const {
+  exportBlob: exportPdfBlob,
+  exportLoading: exportPdfLoading,
+  buildExportFileName: buildPdfExportFileName,
+} = useBlobExport(roleExportPdf);
+async function handleExportPdf() {
+  const formValues = (await searchFormRef.value?.getValues()) ?? {};
+  const fileName = buildPdfExportFileName('角色数据', 'pdf');
+  exportPdfBlob({ data: formValues, fileName });
+}
+
 function handleSearchSubmit(data: Record<string, any>) {
   reload(data);
 }
@@ -200,6 +212,12 @@ const moreMenuItems = computed<MenuProps['items']>(() => {
       icon: h(DownloadOutlined),
       key: 'export',
       label: $t('pages.common.export'),
+    });
+    items.push({
+      disabled: exportPdfLoading.value,
+      icon: h(DownloadOutlined),
+      key: 'exportPdf',
+      label: $t('pages.common.exportPdf'),
     });
   }
   if (hasAccessByCodes(['system:role:remove'])) {
@@ -223,6 +241,10 @@ function handleMoreAction(key: string) {
     }
     case 'export': {
       handleExport();
+      break;
+    }
+    case 'exportPdf': {
+      handleExportPdf();
       break;
     }
   }

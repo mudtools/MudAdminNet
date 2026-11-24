@@ -23,6 +23,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
     private const long InitiatorId = 200;
     private const long ManagerId = 201;
     private const long DefinitionId = 1;
+    private const string DemoFlowCode = "demo_leave";
 
     private static readonly string[] InitiatorPermissions =
     [
@@ -287,27 +288,21 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- 辅助 ----------
 
-    private string DumpTasks()
-    {
-        var users = factory.Raw.Select<FlowTaskUser>().ToList();
-        return string.Join(" | ", factory.Raw.Select<FlowTask>().ToList().Select(t =>
-            $"{t.Id}/{t.NodeCode}/status={t.FlowStatus}/inst={t.InstanceId}" +
-            $"/users=[{string.Join(",", users.Where(u => u.TaskId == t.Id)
-                .Select(u => $"{u.Type}:{u.UserId}"))}]"));
-    }
-
-    private string DumpInstances()
-        => string.Join(" | ", factory.Raw.Select<FlowInstance>().ToList()
-            .Select(i => $"{i.Id}/status={i.FlowStatus}/biz={i.BusinessId}"));
-
     private void EnsureSeed()
     {
-        if (factory.Raw.Select<FlowDefinition>().Where(d => d.Id == DefinitionId).Count() > 0)
+        var raw = factory.Raw;
+        var definitions = raw.Select<FlowDefinition>().Where(d => d.FlowCode == DemoFlowCode).ToList();
+        foreach (var definition in definitions.Where(d => d.Id != DefinitionId))
         {
-            return;
+            raw.Delete<FlowNode>().Where(node => node.DefinitionId == definition.Id).ExecuteAffrows();
+            raw.Delete<FlowSkip>().Where(skip => skip.DefinitionId == definition.Id).ExecuteAffrows();
+            raw.Delete<FlowDefinition>().Where(item => item.Id == definition.Id).ExecuteAffrows();
         }
 
-        factory.SeedDemoLeaveDefinition(DefinitionId, ManagerId, "demo_leave", "/workflow/leave");
+        if (definitions.All(d => d.Id != DefinitionId))
+        {
+            factory.SeedDemoLeaveDefinition(DefinitionId, ManagerId, DemoFlowCode, "/workflow/leave");
+        }
     }
 
     private static async Task<long> SubmitLeaveAsync(HttpClient client, string remark)
@@ -324,7 +319,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
     }
 
     /// <summary>在指定用户的待办中按 businessId + nodeCode 定位任务</summary>
-    private static async Task<JsonElement> FindTaskAsync(HttpClient client, long businessId, string nodeCode)
+    private async Task<JsonElement> FindTaskAsync(HttpClient client, long businessId, string nodeCode)
     {
         var page = await GetR(client, "/workflow/task/pageByTaskWait?pageNum=1&pageSize=50");
         AssertOk(page, "查询待办");
@@ -335,12 +330,26 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         Assert.True(task.ValueKind == JsonValueKind.Object,
             $"待办中未找到 businessId={businessId}/nodeCode={nodeCode}；现有待办：" +
             string.Join(", ", rows.Select(row =>
-                $"{row.GetProperty("businessId").GetString()}@{row.GetProperty("nodeCode").GetString()}")));
+                $"{row.GetProperty("businessId").GetString()}@{row.GetProperty("nodeCode").GetString()}")) +
+            $"；库内任务：{DumpTasks(businessId)}");
         return task;
     }
 
+    private string DumpTasks(long businessId)
+    {
+        var instanceIds = factory.Raw.Select<FlowInstance>().Where(item => item.BusinessId == businessId.ToString())
+            .ToList().Select(item => item.Id).ToArray();
+        var tasks = factory.Raw.Select<FlowTask>().Where(item => instanceIds.Contains(item.InstanceId)).ToList();
+        var taskIds = tasks.Select(item => item.Id).ToArray();
+        var users = factory.Raw.Select<FlowTaskUser>().Where(item => taskIds.Contains(item.TaskId)).ToList();
+        return string.Join(" | ", tasks.Select(task =>
+            $"{task.Id}/{task.NodeCode}/type={task.NodeType}/status={task.FlowStatus}" +
+            $"/users=[{string.Join(",", users.Where(user => user.TaskId == task.Id)
+                .Select(user => $"{user.Type}:{user.UserId}"))}]"));
+    }
+
     /// <summary>办理申请节点（${initiator}），把流程推进到 review</summary>
-    private static async Task CompleteApplyAsync(HttpClient initiator, long businessId)
+    private async Task CompleteApplyAsync(HttpClient initiator, long businessId)
     {
         var applyTask = await FindTaskAsync(initiator, businessId, "apply");
         var done = await PostJson(initiator, "/workflow/task/completeTask", new

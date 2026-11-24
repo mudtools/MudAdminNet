@@ -8,6 +8,7 @@ import { alovaInstance } from '@/utils/http';
 
 enum Api {
   postExport = '/system/post/export',
+  postExportPdf = '/system/post/exportPdf',
   postList = '/system/post/list',
   postSelect = '/system/post/optionselect',
   root = '/system/post',
@@ -29,6 +30,15 @@ export function postList(params?: PageQuery) {
  */
 export function postExport(data: Partial<Post>) {
   return commonExport(Api.postExport, data);
+}
+
+/**
+ * 导出岗位 PDF
+ * @param data data
+ * @returns blob
+ */
+export function postExportPdf(data: Partial<Post>) {
+  return commonExport(Api.postExportPdf, data);
 }
 
 /**

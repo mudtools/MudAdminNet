@@ -8,6 +8,7 @@ import { captchaImage } from '@/api/core/captcha';
 import { $t } from '@/locales';
 import { useAuthStore } from '@/stores';
 import { cn } from '@/utils';
+import { LockOutlined, UserOutlined } from '@antdv-next/icons';
 import {
   Button,
   Checkbox,
@@ -135,13 +136,14 @@ onMounted(async () => {
 <template>
   <div>
     <!-- 标题 -->
-    <div class="mb-7 sm:mx-auto sm:w-full sm:max-w-md">
+    <div class="mb-8 sm:mx-auto sm:w-full sm:max-w-md">
       <h2
-        class="text-foreground mb-3 text-3xl/9 font-bold tracking-tight lg:text-4xl"
+        class="text-foreground mb-2.5 text-[26px] leading-9 font-semibold tracking-tight lg:text-[28px]"
       >
-        {{ $t('authentication.welcomeBack') }} 👋🏻
+        {{ $t('authentication.welcomeBack') }}
+        <span class="ml-1 inline-block align-baseline">👋🏻</span>
       </h2>
-      <p class="lg:text-md text-muted-foreground text-sm">
+      <p class="text-muted-foreground text-sm leading-relaxed">
         {{ $t('authentication.loginSubtitle') }}
       </p>
     </div>
@@ -157,17 +159,27 @@ onMounted(async () => {
         <Input
           v-model:value="formState.username"
           allow-clear
+          class="auth-field"
           :placeholder="$t('authentication.usernameTip')"
           size="large"
-        />
+        >
+          <template #prefix>
+            <UserOutlined class="text-muted-foreground" />
+          </template>
+        </Input>
       </FormItem>
 
       <FormItem name="password">
         <InputPassword
           v-model:value="formState.password"
+          class="auth-field"
           :placeholder="$t('authentication.passwordTip')"
           size="large"
-        />
+        >
+          <template #prefix>
+            <LockOutlined class="text-muted-foreground" />
+          </template>
+        </InputPassword>
       </FormItem>
 
       <FormItem v-if="captchaInfo.captchaEnabled" name="code">
@@ -176,7 +188,7 @@ onMounted(async () => {
           :captcha="captchaInfo.img"
           :loading="captchaLoading"
           :placeholder="$t('authentication.code')"
-          class="focus:border-primary"
+          class="auth-captcha focus:border-primary"
           @captcha-click="loadCaptcha"
         />
       </FormItem>
@@ -194,7 +206,12 @@ onMounted(async () => {
       </div>
 
       <Button
-        :class="cn({ 'cursor-wait': authStore.loginLoading }, 'h-10')"
+        :class="
+          cn(
+            { 'cursor-wait': authStore.loginLoading },
+            'auth-submit h-11 rounded-xl text-sm font-medium',
+          )
+        "
         :disabled="captchaLoading"
         :loading="authStore.loginLoading"
         aria-label="login"
@@ -211,3 +228,56 @@ onMounted(async () => {
     <OAuthLogin />
   </div>
 </template>
+
+<style scoped>
+/* 输入框：统一更大圆角，聚焦时主色光晕 */
+.auth-field.ant-input,
+.auth-field.ant-input-affix-wrapper {
+  border-radius: 12px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.auth-field.ant-input-affix-wrapper-focused {
+  box-shadow: 0 0 0 3px var(--ant-color-primary-bg);
+}
+
+/* 验证码为紧凑组合控件：只圆左侧输入与右侧图片，保持与上方输入框一致 */
+.side-content :deep(.auth-captcha.ant-input) {
+  border-radius: 12px 0 0 12px;
+}
+
+.side-content :deep(.auth-captcha .rounded-r-lg) {
+  border-radius: 0 12px 12px 0;
+}
+
+/* 登录按钮：柔和投影 + 轻微上浮，不覆盖主题色 */
+.auth-submit {
+  box-shadow: 0 8px 20px -10px
+    color-mix(in srgb, var(--ant-color-primary) 65%, transparent);
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.auth-submit:hover {
+  box-shadow: 0 12px 26px -10px
+    color-mix(in srgb, var(--ant-color-primary) 75%, transparent);
+  transform: translateY(-1px);
+}
+
+.auth-submit:active {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-submit {
+    transition: none;
+  }
+
+  .auth-submit:hover {
+    transform: none;
+  }
+}
+</style>

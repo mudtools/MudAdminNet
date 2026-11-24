@@ -11,7 +11,7 @@ import {
   FormInput as Input,
   FormTextArea as TextArea,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -112,11 +112,7 @@ async function handleClosed() {
 
 <template>
   <BasicModal :title="title" :width="550">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem
         label="参数名称"
         name="configName"
@@ -152,7 +148,12 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem label="备注信息" name="remark">
-        <TextArea allow-clear class="w-full" v-model:value="formData.remark" />
+        <TextArea
+          :rows="4"
+          allow-clear
+          class="w-full"
+          v-model:value="formData.remark"
+        />
       </FormItem>
     </Form>
   </BasicModal>

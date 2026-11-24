@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "description": "单据编号模板分段契约（双端共享）。kinds 为合法分段类型及各自可填字段（其余字段必须为空），enums 为取值白名单，limits 为模板不变量上限；后端 BillCodeTemplate 与前端分段编辑器均以此为唯一口径，门禁单测断言相等。",
+  "limits": {
+    "maxSegments": 20,
+    "maxRenderedLength": 64,
+    "maxLiteralLength": 50,
+    "maxFieldLength": 32,
+    "defaultFieldLength": 16,
+    "minRandomLength": 4,
+    "maxRandomLength": 32,
+    "maxSerialWidth": 18
+  },
+  "kinds": [
+    { "kind": "literal", "label": "固定文本", "fields": ["value"] },
+    { "kind": "date", "label": "日期", "fields": ["format"] },
+    { "kind": "field", "label": "表单字段", "fields": ["variable", "maxLength", "case"] },
+    { "kind": "serial", "label": "流水号", "fields": ["width", "start", "step", "reset"] },
+    { "kind": "random", "label": "随机码", "fields": ["length", "charset"] },
+    { "kind": "uuid", "label": "UUID", "fields": [] }
+  ],
+  "enums": {
+    "dateFormats": [
+      "yyyy",
+      "yyyyMM",
+      "yyyyMMdd",
+      "yyyyMMddHH",
+      "yyyyMMddHHmm",
+      "yyyyMMddHHmmss"
+    ],
+    "resetPeriods": ["none", "daily", "monthly", "yearly"],
+    "cases": ["keep", "upper", "lower"],
+    "charsets": ["numeric", "alnum"]
+  }
+}
