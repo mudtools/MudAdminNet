@@ -12,10 +12,12 @@ using Microsoft.Extensions.Hosting;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Numbering;
 
 namespace MudAdmin.IntegrationTests;
 
@@ -68,6 +70,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
             }
 
             raw.CodeFirst.SyncStructure(EntityMappings.ConfiguredTypes.ToArray());
+            SeedLeaveBillCodeRule(raw);
             _schemaReady = true;
         }
     }
@@ -93,6 +96,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
         builder.UseSetting("Outbox:RelayEnabled", "false");
         builder.UseSetting("Mqtt:Enabled", "false");
         builder.UseSetting("Message:Enabled", "false");
+        builder.UseSetting("Seeds:AutoSync", "false");
 
         builder.ConfigureTestServices(services =>
         {
@@ -106,6 +110,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
                 "MqttConnection",
                 "SseSessionManager",
                 "InstallStateInitializer",
+                "ModuleSeedSyncHostedService",
                 "JobSchedulerBootstrap",
                 "QuartzHostedService",
                 "SchedulingInstanceHeartbeat",
@@ -156,6 +161,32 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
         }
 
         return user;
+    }
+
+    private static void SeedLeaveBillCodeRule(IFreeSql raw)
+    {
+        const long ruleId = 880_001;
+        const string ruleCode = "LEAVE_APPLY";
+        if (raw.Select<SysBillRule>().Where(rule => rule.RuleCode == ruleCode).Count() > 0)
+        {
+            return;
+        }
+
+        var rule = SysBillRule.Create(ruleCode, "请假申请编号", "workflow",
+        [
+            new BillCodeSegment { Kind = "literal", Value = "LEAVE-" },
+            new BillCodeSegment { Kind = "serial", Width = 4, Start = 1, Step = 1, Reset = "daily" }
+        ], SystemConstants.Yes, null, SystemConstants.Normal, 0, "端到端测试种子");
+        rule.Id = ruleId;
+        rule.Version = 1;
+        raw.Insert(rule).ExecuteAffrows();
+        raw.Insert(new SysBillRuleSequence
+        {
+            Id = 880_002,
+            RuleId = ruleId,
+            CurrentValue = 0,
+            CurrentPeriod = "20000101",
+        }).ExecuteAffrows();
     }
 
     /// <summary>写入演示请假流程：start → apply(发起人) → review(审批人) → end</summary>
