@@ -147,28 +147,26 @@ async function handleClosed() {
           v-model:value="formData.noticeTitle"
         />
       </FormItem>
-      <div class="grid sm:grid-cols-1 lg:grid-cols-2">
-        <FormItem label="公告状态" name="status" :rules="formRules.status">
-          <RadioGroup
-            button-style="solid"
-            option-type="button"
-            v-model:value="formData.status"
-            :options="getDictOptions(DictEnum.SYS_NOTICE_STATUS)"
-          />
-        </FormItem>
-        <FormItem
-          label="公告类型"
-          name="noticeType"
-          :rules="formRules.noticeType"
-        >
-          <RadioGroup
-            button-style="solid"
-            option-type="button"
-            v-model:value="formData.noticeType"
-            :options="getDictOptions(DictEnum.SYS_NOTICE_TYPE)"
-          />
-        </FormItem>
-      </div>
+      <FormItem label="公告状态" name="status" :rules="formRules.status">
+        <RadioGroup
+          button-style="solid"
+          option-type="button"
+          v-model:value="formData.status"
+          :options="getDictOptions(DictEnum.SYS_NOTICE_STATUS)"
+        />
+      </FormItem>
+      <FormItem
+        label="公告类型"
+        name="noticeType"
+        :rules="formRules.noticeType"
+      >
+        <RadioGroup
+          button-style="solid"
+          option-type="button"
+          v-model:value="formData.noticeType"
+          :options="getDictOptions(DictEnum.SYS_NOTICE_TYPE)"
+        />
+      </FormItem>
       <FormItem
         label="公告内容"
         name="noticeContent"
