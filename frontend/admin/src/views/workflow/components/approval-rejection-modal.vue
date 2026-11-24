@@ -171,7 +171,12 @@ function handleReset() {
         />
       </FormItem>
       <FormItem label="审批意见" name="message" class="items-start">
-        <TextArea allow-clear class="w-full" v-model:value="formData.message" />
+        <TextArea
+          :rows="4"
+          allow-clear
+          class="w-full"
+          v-model:value="formData.message"
+        />
       </FormItem>
     </Form>
   </BasicModal>

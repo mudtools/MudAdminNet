@@ -67,7 +67,7 @@ async function handleSubmit() {
   <BasicModal>
     <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem label="作废原因" name="comment" :rules="formRules.comment">
-        <Textarea class="w-full" v-model:value="formData.comment" />
+        <Textarea :rows="4" class="w-full" v-model:value="formData.comment" />
       </FormItem>
     </Form>
   </BasicModal>

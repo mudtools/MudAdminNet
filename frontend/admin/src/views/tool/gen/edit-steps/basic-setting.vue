@@ -487,7 +487,11 @@ defineExpose({
             />
           </FormItem>
           <FormItem label="备注" name="remark" class="md:col-span-2">
-            <Textarea class="w-full" v-model:value="formData.remark" />
+            <Textarea
+              :rows="4"
+              class="w-full"
+              v-model:value="formData.remark"
+            />
           </FormItem>
         </div>
       </Form>

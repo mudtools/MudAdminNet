@@ -253,7 +253,7 @@ async function handleStartWorkFlow() {
         />
       </FormItem>
       <FormItem label="请假原因" name="remark">
-        <Textarea class="w-full" v-model:value="formData.remark" />
+        <Textarea :rows="4" class="w-full" v-model:value="formData.remark" />
       </FormItem>
     </Form>
     <template #center-footer>

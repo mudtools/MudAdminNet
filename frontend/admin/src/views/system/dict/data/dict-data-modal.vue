@@ -184,6 +184,7 @@ function handleDeSelect() {
         :tooltip="formTooltips.cssClass"
       >
         <TextArea
+          :rows="4"
           allow-clear
           class="w-full"
           placeholder="可使用tailwind类名 如bg-blue w-full h-full等"
@@ -194,7 +195,12 @@ function handleDeSelect() {
         <InputNumber class="w-full" v-model:value="formData.dictSort" />
       </FormItem>
       <FormItem label="备注" name="remark">
-        <TextArea allow-clear class="w-full" v-model:value="formData.remark" />
+        <TextArea
+          :rows="4"
+          allow-clear
+          class="w-full"
+          v-model:value="formData.remark"
+        />
       </FormItem>
     </Form>
   </BasicModal>

@@ -335,7 +335,12 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem label="备注" name="remark">
-        <TextArea v-model:value="formData.remark" allow-clear class="w-full" />
+        <TextArea
+          v-model:value="formData.remark"
+          :rows="4"
+          allow-clear
+          class="w-full"
+        />
       </FormItem>
     </Form>
   </BasicDrawer>

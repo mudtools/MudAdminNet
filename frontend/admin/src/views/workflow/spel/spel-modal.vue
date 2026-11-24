@@ -168,7 +168,12 @@ function genSpel(
         />
       </FormItem>
       <FormItem label="备注" name="remark" class="items-start">
-        <Textarea allow-clear class="w-full" v-model:value="formData.remark" />
+        <Textarea
+          :rows="4"
+          allow-clear
+          class="w-full"
+          v-model:value="formData.remark"
+        />
       </FormItem>
     </Form>
   </BasicModal>
