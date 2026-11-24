@@ -146,17 +146,20 @@ function move(index: number, delta: number) {
       class="border-border flex flex-col gap-2 rounded-md border p-2"
     >
       <div class="flex items-center gap-2">
+        <span
+          class="text-muted-foreground min-w-14 shrink-0 text-xs whitespace-nowrap"
+        >
+          第 {{ index + 1 }} 段
+        </span>
         <Select
           :value="segment.kind"
           :disabled="disabled"
           :options="kindOptions"
-          class="w-32"
+          class="min-w-0 flex-1"
           @update:value="(value: any) => changeKind(index, value)"
         />
-        <span class="text-muted-foreground flex-1 text-xs">
-          第 {{ index + 1 }} 段
-        </span>
         <Button
+          class="shrink-0"
           size="small"
           type="text"
           :disabled="disabled || index === 0"
@@ -165,6 +168,7 @@ function move(index: number, delta: number) {
           上移
         </Button>
         <Button
+          class="shrink-0"
           size="small"
           type="text"
           :disabled="disabled || index === modelValue.length - 1"
@@ -173,6 +177,7 @@ function move(index: number, delta: number) {
           下移
         </Button>
         <Button
+          class="shrink-0"
           size="small"
           type="text"
           danger
