@@ -263,7 +263,8 @@ public sealed class SimulateFlowDefinitionQueryHandler(
             }
             else
             {
-                ids = await assignees.ResolveAsync(node.PermissionFlag, initiatorId, variables, ct);
+                ids = await assignees.ResolveAsync(node.PermissionFlag, initiatorId, variables,
+                    WorkflowNodeEventConfig.AllowsSelfApproval(node), ct);
             }
             if (ids.Count > 0)
             {

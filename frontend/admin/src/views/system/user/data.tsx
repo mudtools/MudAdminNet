@@ -1,8 +1,8 @@
 import type { User } from '@/api/system/user/model';
 import type { VxeGridProps } from 'vxe-table';
 
-import { dateCell } from '@/utils';
 import { UserInfoCell } from '@/components';
+import { dateCell } from '@/utils';
 
 export const columns: VxeGridProps['columns'] = [
   {
@@ -40,6 +40,13 @@ export const columns: VxeGridProps['columns'] = [
     field: 'deptName',
     title: '所属部门',
     minWidth: 240,
+    headerAlign: 'center',
+    align: 'left',
+  },
+  {
+    field: 'managerName',
+    title: '直属上级',
+    minWidth: 120,
     headerAlign: 'center',
     align: 'left',
   },

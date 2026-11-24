@@ -83,6 +83,14 @@ export function permissionFlagLabel(
   if (!flag) return '未设置';
   if (flag === '${initiator}' || flag === '$initiator') return '发起人';
   if (flag === DEPT_LEADER_FLAG) return '发起人部门负责人';
+  if (flag === 'manager') return '直属上级';
+  if (flag === 'deptLeader') return '部门负责人';
+  if (flag.startsWith('level:dept:')) {
+    return `部门逐级(${flag.slice('level:dept:'.length)})`;
+  }
+  if (flag.startsWith('level:manager:')) {
+    return `汇报线逐级(${flag.slice('level:manager:'.length)})`;
+  }
   const named = nameMap?.[flag];
   if (named) return named;
   if (flag.startsWith('role:')) return `角色(${flag.slice(5)})`;

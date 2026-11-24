@@ -23,7 +23,9 @@ import { flowFormFields, flowFormPublished } from '@/api/workflow/form';
 import { useVbenModal } from '@/components';
 import {
   Button,
+  Checkbox,
   Input,
+  InputNumber,
   Modal,
   RadioGroup,
   Select,
@@ -301,11 +303,43 @@ const unknownExtList = computed(() =>
   extList.value.filter(
     (item) =>
       item.code !== FIELD_PERMISSION_EXT_CODE &&
+      item.code !== 'AllowSelfApprove' &&
       (!item.code || !isKnownPermissionCode(item.code)),
   ),
 );
 
 const isTimeoutApproval = computed(() => Boolean(ext.value.timeout));
+
+/** 允许发起人自审：组织类审批人默认剔除发起人本人（ext.AllowSelfApprove） */
+const allowSelf = computed({
+  get: () =>
+    ext.value.AllowSelfApprove === true ||
+    ext.value.AllowSelfApprove === 'true',
+  set: (value: boolean) => {
+    if (value) ext.value.AllowSelfApprove = 'true';
+    else delete ext.value.AllowSelfApprove;
+  },
+});
+
+/** 逐级审批配置弹窗 */
+const levelOpen = ref(false);
+const levelSource = ref<'dept' | 'manager'>('dept');
+const levelStart = ref(1);
+const levelEnd = ref(3);
+const levelUnbounded = ref(false);
+
+function openLevelDialog() {
+  levelOpen.value = true;
+}
+
+function confirmLevel() {
+  const start = Math.max(1, Math.trunc(levelStart.value || 1));
+  const end = levelUnbounded.value
+    ? '*'
+    : String(Math.max(start, Math.trunc(levelEnd.value || start)));
+  addRuleFlag(`level:${levelSource.value}:${start}..${end}`);
+  levelOpen.value = false;
+}
 
 function commitStep(mutator: (target: ApprovalStep) => void) {
   const id = stepId.value;
@@ -671,6 +705,7 @@ function collectPreceding(
               :disabled="editor.disabled"
               :selected="flags"
               @add="addRuleFlag"
+              @level="openLevelDialog"
               @pick="openSelect"
             />
             <div class="flex flex-wrap items-center gap-1">
@@ -690,6 +725,23 @@ function collectPreceding(
               <Button size="small" type="primary" @click="openSelect()">
                 添加审批人
               </Button>
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="text-muted-foreground text-xs">发起人自审</span>
+              <RadioGroup
+                :value="allowSelf ? 'allow' : 'deny'"
+                option-type="button"
+                button-style="solid"
+                :disabled="editor.disabled"
+                :options="[
+                  { label: '不允许', value: 'deny' },
+                  { label: '允许', value: 'allow' },
+                ]"
+                @update:value="(value: any) => (allowSelf = value === 'allow')"
+              />
+              <span class="text-muted-foreground text-xs">
+                直属上级/部门负责人/逐级审批默认剔除发起人本人
+              </span>
             </div>
             <span v-if="permissionError" class="text-xs text-red-500">
               {{ permissionError }}
@@ -826,7 +878,9 @@ function collectPreceding(
               </Button>
             </div>
             <span class="text-muted-foreground text-xs">
-              支持用户 id、role:、dept:、post:、${initiator} 与 SpEL 表达式。
+              支持用户
+              id、role:、dept:、post:、manager、deptLeader、level:dept:1..3、${initiator}
+              与 SpEL 表达式。
             </span>
           </div>
 
@@ -870,5 +924,43 @@ function collectPreceding(
     </div>
 
     <SelectModal @finish="handleUserSelect" />
+
+    <Modal
+      v-model:open="levelOpen"
+      title="逐级审批"
+      ok-text="添加"
+      cancel-text="取消"
+      @ok="confirmLevel"
+    >
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-col gap-1">
+          <span class="text-muted-foreground text-xs">层级来源</span>
+          <RadioGroup
+            v-model:value="levelSource"
+            option-type="button"
+            button-style="solid"
+            :options="[
+              { label: '部门层级', value: 'dept' },
+              { label: '汇报线', value: 'manager' },
+            ]"
+          />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-muted-foreground text-xs">起始层级</span>
+          <InputNumber v-model:value="levelStart" :min="1" :max="99" />
+          <span class="text-muted-foreground text-xs">结束层级</span>
+          <InputNumber
+            v-model:value="levelEnd"
+            :disabled="levelUnbounded"
+            :min="levelStart"
+            :max="99"
+          />
+          <Checkbox v-model:checked="levelUnbounded">直到最高层级</Checkbox>
+        </div>
+        <span class="text-muted-foreground text-xs">
+          部门层级：发起人部门向上第 N 级负责人；汇报线：沿直属上级向上第 N 级。
+        </span>
+      </div>
+    </Modal>
   </div>
 </template>

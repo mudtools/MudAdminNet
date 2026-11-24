@@ -199,6 +199,9 @@ public static class WorkflowConstants
     /// <summary>节点扩展属性：审批按钮权限多选键（ext 中的 code）</summary>
     public const string ExtButtonPermission = "ButtonPermissionEnum";
 
+    /// <summary>节点扩展属性：允许自审（manager/deptLeader/level:* 解析时保留发起人本人；值为 true/1 生效）</summary>
+    public const string ExtAllowSelfApprove = "AllowSelfApprove";
+
     /// <summary>
     /// 审批节点未配置 <see cref="ExtButtonPermission"/> 时的回退默认集
     /// （与设计器「权限」页签默认勾选项一致，见 GetNodeExtQueryHandler）。

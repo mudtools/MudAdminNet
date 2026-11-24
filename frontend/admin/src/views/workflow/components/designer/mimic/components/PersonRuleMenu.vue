@@ -14,11 +14,15 @@ const props = withDefaults(
   { disabled: false, selected: () => [] },
 );
 
-const emit = defineEmits<{ add: [flag: string]; pick: [tab: string] }>();
+const emit = defineEmits<{
+  add: [flag: string];
+  level: [];
+  pick: [tab: string];
+}>();
 
 const GROUPS: { kinds: PersonRule['kind'][]; label: string }[] = [
   { label: '常用审批人', kinds: ['user', 'initiator'] },
-  { label: '主管', kinds: ['dept-leader'] },
+  { label: '主管', kinds: ['manager', 'dept-leader', 'level'] },
   { label: '其他', kinds: ['role', 'dept', 'post', 'spel'] },
 ];
 
@@ -36,6 +40,10 @@ function isPicked(rule: PersonRule): boolean {
 
 function handlePick(rule: PersonRule) {
   if (props.disabled) return;
+  if (rule.needsLevel) {
+    emit('level');
+    return;
+  }
   if (rule.flag) {
     if (isPicked(rule)) return;
     emit('add', rule.flag);

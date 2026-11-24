@@ -48,6 +48,10 @@ export interface Role {
 export interface User {
   userId: string;
   deptId: number;
+  /** 直属上级用户 id（工作流汇报线逐级审批来源） */
+  managerId?: string;
+  /** 直属上级昵称（翻译回填） */
+  managerName?: string;
   userName: string;
   nickName: string;
   userType: string;

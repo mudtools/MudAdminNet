@@ -73,6 +73,7 @@ public sealed class GetSysUserPageQueryHandler(
             {
                 UserId = a.UserId,
                 DeptId = a.DeptId,
+                ManagerId = a.ManagerId,
                 UserName = a.UserName,
                 NickName = a.NickName,
                 UserType = a.UserType,
@@ -172,6 +173,7 @@ public sealed class GetSysUserOptionsQueryHandler(
         {
             UserId = a.UserId,
             DeptId = a.DeptId,
+            ManagerId = a.ManagerId,
             UserName = a.UserName,
             NickName = a.NickName,
             UserType = a.UserType,
@@ -197,6 +199,7 @@ public sealed class GetSysUserListByDeptQueryHandler(
         {
             UserId = a.UserId,
             DeptId = a.DeptId,
+            ManagerId = a.ManagerId,
             UserName = a.UserName,
             NickName = a.NickName,
             UserType = a.UserType,
@@ -439,6 +442,7 @@ internal static class UserQueries
             {
                 UserId = a.UserId,
                 DeptId = a.DeptId,
+                ManagerId = a.ManagerId,
                 UserName = a.UserName,
                 NickName = a.NickName,
                 UserType = a.UserType,
@@ -531,6 +535,7 @@ internal static class UserQueries
             {
                 UserId = a.UserId,
                 DeptId = a.DeptId,
+                ManagerId = a.ManagerId,
                 UserName = a.UserName,
                 NickName = a.NickName,
                 UserType = a.UserType,

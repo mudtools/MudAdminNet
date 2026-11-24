@@ -640,6 +640,20 @@ public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IRea
                             new DictItemVo("挂起（等待改派）", "suspend", false),
                             new DictItemVo("指定人员", "__static", false)
                         ]
+                    },
+                    new ChildNodeVo
+                    {
+                        Code = WorkflowConstants.ExtAllowSelfApprove,
+                        Label = "发起人自审",
+                        Type = 3,
+                        Must = false,
+                        Multiple = false,
+                        Desc = "直属上级/部门负责人/逐级审批默认剔除发起人本人；需要发起人审批自己时改为「允许」",
+                        Dict =
+                        [
+                            new DictItemVo("不允许", string.Empty, true),
+                            new DictItemVo("允许", "true", false)
+                        ]
                     }
                 ]
             },

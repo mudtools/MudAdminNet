@@ -196,6 +196,27 @@ public static class FlowDefinitionRules
 
         EnsureJoinTopology(nodes, skips);
         EnsureExpressionsValid(nodes, skips);
+        EnsureAssigneesValid(nodes);
+    }
+
+    /// <summary>办理人语法保存期校验：非法 ID/未知标识/逐级范围错误在保存时前移，避免运行期才暴露</summary>
+    private static void EnsureAssigneesValid(IReadOnlyList<FlowNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (string.IsNullOrWhiteSpace(node.PermissionFlag))
+            {
+                continue;
+            }
+            try
+            {
+                WorkflowAssigneeStorage.Validate(node.PermissionFlag);
+            }
+            catch (DomainException ex)
+            {
+                throw new DomainException($"节点[{node.NodeName ?? node.NodeCode}]办理人校验失败：{ex.Message}");
+            }
+        }
     }
 
     /// <summary>

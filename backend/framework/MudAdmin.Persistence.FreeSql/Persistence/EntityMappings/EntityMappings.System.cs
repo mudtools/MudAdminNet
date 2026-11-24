@@ -18,28 +18,30 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
         {
             a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DeptId).Name("dept_id").IsNullable(true).Position(2);
-            a.Property(p => p.UserName).Name("user_name").IsNullable(false).StringLength(30).Position(3);
-            a.Property(p => p.NickName).Name("nick_name").IsNullable(false).StringLength(30).Position(4);
-            a.Property(p => p.UserType).Name("user_type").IsNullable(true).StringLength(10).Position(5);
-            a.Property(p => p.Email).Name("email").IsNullable(true).StringLength(50).Position(6);
-            a.Property(p => p.PhoneNumber).Name("phone_number").IsNullable(true).StringLength(11).Position(7);
-            a.Property(p => p.Gender).Name("gender").IsNullable(true).StringLength(1).Position(8);
-            a.Property(p => p.Avatar).Name("avatar").IsNullable(true).Position(9);
-            a.Property(p => p.Password).Name("password").IsNullable(true).StringLength(100).Position(10);
-            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(11);
-            a.Property(p => p.LoginIp).Name("login_ip").IsNullable(true).StringLength(128).Position(12);
-            a.Property(p => p.LoginDate).Name("login_date").IsNullable(true).Position(13);
-            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(14);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
-            a.Property(p => p.Version).Name("version").IsNullable(false).Position(21);
+            a.Property(p => p.ManagerId).Name("manager_id").IsNullable(true).Position(3);
+            a.Property(p => p.UserName).Name("user_name").IsNullable(false).StringLength(30).Position(4);
+            a.Property(p => p.NickName).Name("nick_name").IsNullable(false).StringLength(30).Position(5);
+            a.Property(p => p.UserType).Name("user_type").IsNullable(true).StringLength(10).Position(6);
+            a.Property(p => p.Email).Name("email").IsNullable(true).StringLength(50).Position(7);
+            a.Property(p => p.PhoneNumber).Name("phone_number").IsNullable(true).StringLength(11).Position(8);
+            a.Property(p => p.Gender).Name("gender").IsNullable(true).StringLength(1).Position(9);
+            a.Property(p => p.Avatar).Name("avatar").IsNullable(true).Position(10);
+            a.Property(p => p.Password).Name("password").IsNullable(true).StringLength(100).Position(11);
+            a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(12);
+            a.Property(p => p.LoginIp).Name("login_ip").IsNullable(true).StringLength(128).Position(13);
+            a.Property(p => p.LoginDate).Name("login_date").IsNullable(true).Position(14);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(15);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(21);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(22);
 
             a.Index("idx_sys_user_user_name", "user_name");
             a.Index("idx_sys_user_dept_id", "dept_id");
+            a.Index("idx_sys_user_manager", "manager_id");
         });
 
         // ── 角色 ─────────────────────────────────────────────

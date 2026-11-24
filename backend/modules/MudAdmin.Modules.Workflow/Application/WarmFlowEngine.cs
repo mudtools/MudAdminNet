@@ -2626,8 +2626,10 @@ public sealed partial class WarmFlowEngine(
             }
         }
 
-        return await assignees.ResolveAsync(nextNode.PermissionFlag, initiatorId, variables, ct);
+        return await assignees.ResolveAsync(nextNode.PermissionFlag, initiatorId, variables,
+            WorkflowNodeEventConfig.AllowsSelfApproval(nextNode), ct);
     }
+
 
     /// <summary>
     /// 委托代理替换：把当前时刻生效的委托人替换为代理人（只替换一跳，不递归代理人的委托）。

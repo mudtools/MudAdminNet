@@ -77,6 +77,16 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             CancellationToken ct = default)
             => throw new NotSupportedException();
 
+        public Task<long?> GetUserManagerIdAsync(long userId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<long>> GetDeptChainAsync(long deptId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<long>> GetDeptLeaderIdsAsync(IReadOnlyCollection<long> deptIds,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public long? GetDeptLeaderId(long deptId) => throw new NotSupportedException();
     }
 

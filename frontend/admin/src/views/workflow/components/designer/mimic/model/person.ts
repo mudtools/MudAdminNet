@@ -3,7 +3,10 @@
  *
  * 存储值必须与后端 WorkflowAssigneeService 解析口径保持一致：
  * - 发起人自己：`${initiator}`
- * - 发起人部门负责人：后端已注册的 SpEL Bean
+ * - 直属上级：`manager`（未配置直属上级时回退部门负责人）
+ * - 部门负责人：`deptLeader`
+ * - 逐级审批：`level:dept:起..止|*` / `level:manager:起..止|*`
+ * - 发起人部门负责人（SpEL 兼容写法）
  * - 角色/部门/岗位：`role:{id}` / `dept:{id}` / `post:{id}`
  */
 export const INITIATOR_FLAG = '${initiator}';
@@ -12,7 +15,16 @@ export const DEPT_LEADER_FLAG =
   '#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}';
 
 export type PersonRuleKind =
-  'dept' | 'dept-leader' | 'initiator' | 'post' | 'role' | 'spel' | 'user';
+  | 'dept'
+  | 'dept-leader'
+  | 'initiator'
+  | 'level'
+  | 'level-manager'
+  | 'manager'
+  | 'post'
+  | 'role'
+  | 'spel'
+  | 'user';
 
 export interface PersonRule {
   /** 规则标识 */
@@ -23,6 +35,8 @@ export interface PersonRule {
   tab?: string;
   /** 一键写入的存储值；为空表示需要打开人员弹窗 */
   flag?: string;
+  /** 需要配置层级范围时由面板弹窗生成标识 */
+  needsLevel?: boolean;
   /** 悬停说明 */
   hint: string;
 }
@@ -60,10 +74,22 @@ export const PERSON_RULES: PersonRule[] = [
     hint: '该岗位上的人员均可办理',
   },
   {
+    kind: 'manager',
+    label: '直属上级',
+    flag: 'manager',
+    hint: '按用户汇报线取直属上级；未配置时回退所属部门负责人',
+  },
+  {
     kind: 'dept-leader',
-    label: '发起人部门负责人',
-    flag: DEPT_LEADER_FLAG,
+    label: '部门负责人',
+    flag: 'deptLeader',
     hint: '运行时按发起人所属部门解析负责人',
+  },
+  {
+    kind: 'level',
+    label: '逐级审批',
+    needsLevel: true,
+    hint: '按部门层级或汇报线逐级向上，可限定起止层级',
   },
   {
     kind: 'spel',

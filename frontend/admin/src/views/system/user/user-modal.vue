@@ -12,6 +12,7 @@ import {
   findUserInfo,
   getDeptTree,
   userAdd,
+  userList,
   userUpdate,
 } from '@/api/system/user';
 import { useVbenModal } from '@/components';
@@ -51,6 +52,7 @@ function getDefaultValues(): FormData {
     avatar: undefined,
     deptId: undefined,
     email: undefined,
+    managerId: undefined,
     nickName: '',
     password: '',
     phoneNumber: undefined,
@@ -97,6 +99,8 @@ const formInstance = ref<FormInstance>();
 const deptTreeData = ref<DeptTree[]>([]);
 const postOptions = ref<SelectOptions>([]);
 const roleOptions = ref<SelectOptions>([]);
+const managerOptions = ref<SelectOptions>([]);
+const managerLoading = ref(false);
 const postPlaceholder = ref('请先选择部门');
 const formRules = computed<AntdFormRules<FormData>>(() => ({
   deptId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
@@ -164,6 +168,26 @@ async function handleDeptSelect(deptId: number | string) {
   formData.value.postIds = [];
 }
 
+/** 直属上级候选：正常状态用户，排除当前编辑用户本人 */
+async function setupManagerOptions() {
+  managerLoading.value = true;
+  try {
+    const page = await userList({ pageNum: 1, pageSize: 1000 });
+    managerOptions.value = page.rows
+      .filter(
+        (item) =>
+          item.status === '0' &&
+          (!formData.value.userId || item.userId !== formData.value.userId),
+      )
+      .map((item) => ({
+        label: `${item.nickName}（${item.userName}）`,
+        value: item.userId,
+      }));
+  } finally {
+    managerLoading.value = false;
+  }
+}
+
 const defaultPassword = ref('');
 onMounted(async () => {
   const password = await configInfoByKey('sys.user.initPassword');
@@ -221,9 +245,9 @@ const [BasicModal, modalApi] = useVbenModal({
     }));
 
     // 部门选择、初始密码及用户相关操作并行处理
-    const promises = [
-      await setupDeptSelect(),
-      await loadDefaultPassword(isUpdate.value),
+    const promises: Promise<unknown>[] = [
+      setupDeptSelect(),
+      loadDefaultPassword(isUpdate.value),
     ];
     if (user) {
       currentAvatarUrl.value = user.avatarUrl ?? '';
@@ -236,8 +260,9 @@ const [BasicModal, modalApi] = useVbenModal({
         roleIds: roleIds ?? [],
       };
       // 更新时不会触发onSelect 需要手动调用
-      promises.push(await setupPostOptions(user.deptId));
+      promises.push(setupPostOptions(user.deptId));
     }
+    promises.push(setupManagerOptions());
     // 并行处理 重构后会带来10-50ms的优化
     await Promise.all(promises);
     await markInitialized();
@@ -268,6 +293,7 @@ function handleClosed() {
   formInstance.value?.resetFields();
   postOptions.value = [];
   roleOptions.value = [];
+  managerOptions.value = [];
   postPlaceholder.value = '请先选择部门';
   resetInitialized();
 }
@@ -371,6 +397,24 @@ function handleClosed() {
           :options="postOptions"
           :placeholder="postPlaceholder"
           v-model:value="formData.postIds"
+        />
+      </FormItem>
+      <FormItem
+        extra="工作流「直属上级/逐级审批」按此汇报线解析；留空则回退所属部门负责人"
+        label="直属上级"
+        name="managerId"
+      >
+        <Select
+          allow-clear
+          class="w-full"
+          :get-popup-container="getPopupContainer"
+          :loading="managerLoading"
+          option-filter-prop="label"
+          option-label-prop="label"
+          :options="managerOptions"
+          placeholder="请选择直属上级（可选）"
+          show-search
+          v-model:value="formData.managerId"
         />
       </FormItem>
       <div class="grid grid-cols-1 gap-2 lg:grid-cols-2">

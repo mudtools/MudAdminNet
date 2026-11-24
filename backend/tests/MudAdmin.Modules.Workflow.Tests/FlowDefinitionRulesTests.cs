@@ -66,7 +66,7 @@ public class FlowDefinitionRulesTests
         var nodes = new List<FlowNode>
         {
             Node(WorkflowNodeType.Start, "start"),
-            Node(WorkflowNodeType.Between, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
             Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip>
@@ -569,7 +569,7 @@ public class FlowDefinitionRulesTests
         var nodes = new List<FlowNode>
         {
             Node(WorkflowNodeType.Start, "start"),
-            Node(WorkflowNodeType.Between, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
             Node(WorkflowNodeType.End, "end")
         };
         var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "end") };
@@ -584,7 +584,7 @@ public class FlowDefinitionRulesTests
         var nodes = new List<FlowNode>
         {
             Node(WorkflowNodeType.Start, "start"),
-            Node(WorkflowNodeType.Between, "apply", "申请人", "initiator"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
             Node(WorkflowNodeType.End, "end")
         };
 

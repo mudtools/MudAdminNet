@@ -16,6 +16,9 @@ public class SysUserVo
     /// <summary>部门ID</summary>
     public long? DeptId { get; set; }
 
+    /// <summary>直属上级用户 id（工作流汇报线逐级审批的数据来源）</summary>
+    public long? ManagerId { get; set; }
+
     /// <summary>用户账号</summary>
     public string? UserName { get; set; }
 
@@ -68,6 +71,10 @@ public class SysUserVo
     [Translation(TranslationType.DeptIdToName, Mapper = nameof(DeptId))]
     public string? DeptName { get; set; }
 
+    /// <summary>直属上级昵称（翻译回填）</summary>
+    [Translation(TranslationType.UserIdToNickname, Mapper = nameof(ManagerId))]
+    public string? ManagerName { get; set; }
+
     /// <summary>角色对象（详情接口回填）</summary>
     public List<SysRoleVo>? Roles { get; set; }
 
@@ -92,6 +99,9 @@ public class SysUserBo
 
     /// <summary>部门ID</summary>
     public long? DeptId { get; set; }
+
+    /// <summary>直属上级用户 id（空表示无直属上级/清空）</summary>
+    public long? ManagerId { get; set; }
 
     /// <summary>用户账号</summary>
     public string? UserName { get; set; }
