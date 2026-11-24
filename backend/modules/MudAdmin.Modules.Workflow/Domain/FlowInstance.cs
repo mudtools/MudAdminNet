@@ -31,6 +31,12 @@ public class FlowInstance : LogicalDeleteEntity
     /// <summary>流程变量（json 字符串，引擎合并写入）</summary>
     public string? Variable { get; set; }
 
+    /// <summary>父实例id（子流程实例回指父实例；普通发起为空）</summary>
+    public long? ParentInstanceId { get; set; }
+
+    /// <summary>父令牌id（子流程节点上的 WAITING_SUB 令牌，子实例结束时据此恢复父流程）</summary>
+    public long? ParentTokenId { get; set; }
+
     /// <summary>流程状态（draft/waiting/back/cancel/finish/invalid/termination）</summary>
     public string FlowStatus { get; set; } = WorkflowStatus.Draft;
 

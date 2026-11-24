@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 
 import {
   ApartmentOutlined,
+  PartitionOutlined,
   RobotOutlined,
   SearchOutlined,
   SendOutlined,
@@ -53,6 +54,7 @@ function readRecent(): InsertKind[] {
             'parallel',
             'recipient',
             'serial',
+            'subProcess',
           ].includes(item),
         )
       : [];
@@ -137,6 +139,13 @@ const groups = computed<PaletteGroup[]>(() => [
         label: '自动化',
         icon: RobotOutlined,
         tip: 'HTTP 连接器 / 设置变量 / 发消息',
+      },
+      {
+        key: 'subProcess',
+        kind: 'subProcess',
+        label: '子流程',
+        icon: PartitionOutlined,
+        tip: '启动子流程并等待其完成后继续',
       },
     ],
   },

@@ -343,7 +343,8 @@ public sealed class ActivateFlowDefinitionCommandHandler(
 }
 
 /// <summary>导入 Handler（移植源 importJson → importDef：结构校验通过后一次性落定义/节点/跳转）</summary>
-public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository repository,
+    WorkflowSubProcessGraphValidator subProcessGraph)
     : ICommandHandler<ImportFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(ImportFlowDefinitionCommand command, CancellationToken cancellationToken)
@@ -363,6 +364,7 @@ public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository
 
         // 结构校验先于落库（源 structureFlow 语义）：单开始节点、节点编码唯一、跳转合法性等
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        await subProcessGraph.ValidateAsync(definition, nodes, cancellationToken);
 
         await repository.AddAsync(definition, cancellationToken);
 

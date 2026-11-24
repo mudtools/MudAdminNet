@@ -488,10 +488,12 @@ function parseExt(raw?: string): Record<string, unknown> | undefined {
 
 function readNodeKind(ext?: Record<string, unknown>): NodeKind {
   const raw = ext?.NodeKindEnum;
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  return value === 'cc' || value === 'recipient' || value === 'automation'
-    ? value
-    : 'approval';
+  const text = (Array.isArray(raw) ? raw[0] : raw) ?? '';
+  const value = String(text).trim().toLowerCase();
+  if (value === 'cc' || value === 'recipient' || value === 'automation') {
+    return value;
+  }
+  return value === 'subprocess' ? 'subProcess' : 'approval';
 }
 
 function parseAutomation(raw: unknown): AutomationAction[] {

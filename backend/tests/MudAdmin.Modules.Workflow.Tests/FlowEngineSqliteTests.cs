@@ -51,7 +51,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             {
                 ["FreeSql:Provider"] = "sqlite",
                 ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
-                ["Encryption:Enabled"] = "false"
+                ["Encryption:Enabled"] = "false",
+                // Webhook 限流依赖 Redis；离线用例关闭限流，其余安全校验照常
+                ["Workflow:Integration:WebhookRateLimitPerMinute"] = "0"
             })
             .Build();
 
@@ -91,6 +93,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowFormData>();
         // 待办/抄送通知经 SysMessageService 落消息盒子
         raw.CodeFirst.SyncStructure<SysMessage>();
+        // P7 集成子系统：触发器 / 执行记录 / 连接器
+        raw.CodeFirst.SyncStructure<FlowTrigger>();
+        raw.CodeFirst.SyncStructure<FlowTriggerRecord>();
+        raw.CodeFirst.SyncStructure<FlowConnector>();
 
         Seed(raw);
         return Task.CompletedTask;
@@ -497,6 +503,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         SeedJoinDefinitions(raw);
         SeedFallbackDefinitions(raw);
         SeedInterventionDefinitions(raw);
+        SeedSubProcessDefinitions(raw);
+        SeedIntegrationDefinitions(raw);
     }
 
     [Fact]

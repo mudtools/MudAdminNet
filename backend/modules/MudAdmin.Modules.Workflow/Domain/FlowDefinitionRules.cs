@@ -306,6 +306,7 @@ public static class FlowDefinitionRules
                            && node.NodeCode != applyNodeCode
                            && string.IsNullOrWhiteSpace(node.EventType)
                            && !WorkflowNodeKind.IsAutomation(node.Ext)
+                           && !WorkflowNodeKind.IsSubProcess(node.Ext)
                            && string.IsNullOrWhiteSpace(node.PermissionFlag))
             .Select(node => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!)
             .ToList();

@@ -32,13 +32,12 @@ describe('节点种类与自动化扩展', () => {
 
     const parsed = parseDefinition(serializeDocument(doc));
 
-    expect(parsed.steps.map((step) => step.kind === 'approval' && step.nodeKind)).toEqual([
-      'cc',
-      'recipient',
-      'automation',
-    ]);
+    expect(
+      parsed.steps.map((step) => step.kind === 'approval' && step.nodeKind),
+    ).toEqual(['cc', 'recipient', 'automation']);
     const parsedAutomation = parsed.steps[2];
-    if (parsedAutomation?.kind !== 'approval') throw new Error('自动化节点缺失');
+    if (parsedAutomation?.kind !== 'approval')
+      throw new Error('自动化节点缺失');
     expect(parsedAutomation.automation).toHaveLength(3);
     expect(parsedAutomation.automation?.[1]).toMatchObject({
       content: '已完成',
@@ -62,10 +61,57 @@ describe('节点种类与自动化扩展', () => {
 
     const def = serializeDocument(doc);
     const node = def.nodeList?.find((item) => item.nodeCode === automation.id);
-    const ext = JSON.parse(node?.ext ?? '[]') as { code: string; value: string }[];
+    const ext = JSON.parse(node?.ext ?? '[]') as {
+      code: string;
+      value: string;
+    }[];
     const raw = ext.find((item) => item.code === 'AutomationEnum')?.value ?? '';
     expect(() => JSON.parse(raw)).not.toThrow();
     expect(JSON.parse(raw)[0].content).toBe('甲,乙');
+  });
+
+  it('subProcess 往返保持 nodeKind 与配置项', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '子流程流程';
+    doc.flowCode = 'sub-flow';
+    const node = createNodeStep('subProcess');
+    node.ext = {
+      SubProcessCode: 'leave_sub',
+      SubProcessVersionPolicy: 'fixed',
+      SubProcessVersion: '1.0.0',
+      SubProcessInput: 'childDays=leaveDays,childUser=initiator',
+      SubProcessOutput: 'leaveResult=childResult',
+      SubProcessCompleteRatio: '0.5',
+    };
+    doc.steps = [node];
+
+    const def = serializeDocument(doc);
+    const nodeJson = def.nodeList?.find((item) => item.nodeCode === node.id);
+    const ext = JSON.parse(nodeJson?.ext ?? '[]') as {
+      code: string;
+      value: string;
+    }[];
+    expect(ext.find((item) => item.code === 'NodeKindEnum')?.value).toBe(
+      'subProcess',
+    );
+
+    const parsed = parseDefinition(def);
+    const step = parsed.steps[0];
+    if (step?.kind !== 'approval') throw new Error('子流程节点缺失');
+    expect(step.nodeKind).toBe('subProcess');
+    const text = (key: string) => {
+      const value = step.ext?.[key];
+      return Array.isArray(value) ? value.join(',') : String(value ?? '');
+    };
+    expect(text('SubProcessCode')).toBe('leave_sub');
+    expect(text('SubProcessVersionPolicy')).toBe('fixed');
+    expect(text('SubProcessVersion')).toBe('1.0.0');
+    // 映射值里的逗号不是数组拆分边界，往返后必须还原为同一文本
+    expect(text('SubProcessInput')).toBe(
+      'childDays=leaveDays,childUser=initiator',
+    );
+    expect(text('SubProcessOutput')).toBe('leaveResult=childResult');
+    expect(text('SubProcessCompleteRatio')).toBe('0.5');
   });
 
   it('审批节点不写 NodeKindEnum', () => {

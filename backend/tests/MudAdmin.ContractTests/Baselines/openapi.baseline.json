@@ -283,6 +283,15 @@
         "200"
       ]
     },
+    "DELETE /workflow/connectors/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /workflow/definition/{ids}": {
       "parameters": [
         "path:ids"
@@ -347,6 +356,15 @@
       ]
     },
     "DELETE /workflow/spel/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "DELETE /workflow/triggers/{ids}": {
       "parameters": [
         "path:ids"
       ],
@@ -1698,6 +1716,37 @@
         "200"
       ]
     },
+    "GET /workflow/connectors/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:credentialType",
+        "query:enabled",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/connectors/options": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/connectors/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/definition/getHisListByKey/{flowCode}": {
       "parameters": [
         "path:flowCode"
@@ -2279,6 +2328,45 @@
         "query:PageSize",
         "query:params[beginTime]",
         "query:params[endTime]"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/triggers/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:definitionId",
+        "query:enabled",
+        "query:keyword",
+        "query:sourceType"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/triggers/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/triggers/{id}/records": {
+      "parameters": [
+        "path:id",
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:status"
       ],
       "requestBodies": [],
       "responses": [
@@ -2961,6 +3049,30 @@
         "200"
       ]
     },
+    "POST /workflow/connectors": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/connectors/{id}/test": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /workflow/definition": {
       "parameters": [],
       "requestBodies": [
@@ -3115,6 +3227,15 @@
         "query:EndTime",
         "query:Keyword",
         "query:Status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/hooks/{code}": {
+      "parameters": [
+        "path:code"
       ],
       "requestBodies": [],
       "responses": [
@@ -3322,6 +3443,17 @@
       ]
     },
     "POST /workflow/task/urgeTask": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/triggers": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -3662,6 +3794,17 @@
         "200"
       ]
     },
+    "PUT /workflow/connectors": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /workflow/definition": {
       "parameters": [],
       "requestBodies": [
@@ -3812,6 +3955,17 @@
       "parameters": [
         "path:userId"
       ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /workflow/triggers": {
+      "parameters": [],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -4012,6 +4166,53 @@
       "assigneeMap": "object?",
       "messageType": "array<string>?",
       "notice": "string?"
+    },
+    "FlowConnectorBo": {
+      "id": "any",
+      "code": "string?",
+      "name": "string?",
+      "baseUrl": "string?",
+      "method": "string?",
+      "headers": "string?",
+      "timeoutMs": "union(integer|string)?",
+      "retryCount": "union(integer|string)?",
+      "credentialType": "string?",
+      "credentialSecret": "string?",
+      "signature": "string?",
+      "enabled": "union(integer|string)?",
+      "remark": "string?"
+    },
+    "FlowConnectorOptionVo": {
+      "code": "string",
+      "name": "string",
+      "method": "string",
+      "baseUrl": "string"
+    },
+    "FlowConnectorTestBo": {
+      "path": "string?",
+      "body": "string?"
+    },
+    "FlowConnectorTestVo": {
+      "success": "boolean",
+      "statusCode": "union(integer|string)?",
+      "body": "string?",
+      "message": "string?"
+    },
+    "FlowConnectorVo": {
+      "id": "any",
+      "code": "string",
+      "name": "string",
+      "baseUrl": "string",
+      "method": "string",
+      "headers": "string?",
+      "timeoutMs": "union(integer|string)",
+      "retryCount": "union(integer|string)",
+      "credentialType": "string",
+      "hasCredentialSecret": "boolean",
+      "signature": "string?",
+      "enabled": "union(integer|string)",
+      "remark": "string?",
+      "createTime": "any"
     },
     "FlowCopyUserBo": {
       "userId": "string?",
@@ -4399,6 +4600,59 @@
       "businessId": "string?",
       "variables": "object?"
     },
+    "FlowTriggerBo": {
+      "id": "any",
+      "code": "string?",
+      "name": "string?",
+      "sourceType": "string?",
+      "eventKey": "string?",
+      "filter": "string?",
+      "definitionId": "any",
+      "versionPolicy": "string?",
+      "definitionVersion": "string?",
+      "inputMapping": "string?",
+      "dedupeKey": "string?",
+      "webhookSecret": "string?",
+      "timerCron": "string?",
+      "timerTimezone": "string?",
+      "enabled": "union(integer|string)?",
+      "remark": "string?"
+    },
+    "FlowTriggerRecordVo": {
+      "id": "any",
+      "triggerId": "any",
+      "sourceType": "string",
+      "dedupeKey": "string",
+      "status": "string",
+      "instanceId": "any",
+      "error": "string?",
+      "retryCount": "union(integer|string)",
+      "nextRetryAt": "any",
+      "payload": "string?",
+      "createTime": "any"
+    },
+    "FlowTriggerVo": {
+      "id": "any",
+      "code": "string",
+      "name": "string",
+      "sourceType": "string",
+      "eventKey": "string?",
+      "filter": "string?",
+      "definitionId": "any",
+      "flowCode": "string?",
+      "flowName": "string?",
+      "versionPolicy": "string",
+      "definitionVersion": "string?",
+      "inputMapping": "string?",
+      "dedupeKey": "string?",
+      "hasWebhookSecret": "boolean",
+      "timerCron": "string?",
+      "timerTimezone": "string?",
+      "nextFireAt": "any",
+      "enabled": "union(integer|string)",
+      "remark": "string?",
+      "createTime": "any"
+    },
     "FlowUrgeTaskBo": {
       "taskIdList": "array<any>?",
       "messageType": "array<string>?",
@@ -4408,6 +4662,12 @@
       "instanceId": "any",
       "key": "string?",
       "value": "any"
+    },
+    "FlowWebhookResultVo": {
+      "recordId": "any",
+      "duplicate": "boolean",
+      "status": "string",
+      "instanceId": "any"
     },
     "GenTableColumnVo": {
       "columnId": "any",
@@ -4727,6 +4987,10 @@
       "fileId": "string?",
       "flowCopyList": "array<$ref:FlowCopyUserBo>?"
     },
+    "PageResultOfFlowConnectorVo": {
+      "total": "any",
+      "rows": "array<$ref:FlowConnectorVo>?"
+    },
     "PageResultOfFlowDefinitionVo": {
       "total": "any",
       "rows": "array<$ref:FlowDefinitionVo>?"
@@ -4758,6 +5022,14 @@
     "PageResultOfFlowTaskVo": {
       "total": "any",
       "rows": "array<$ref:FlowTaskVo>?"
+    },
+    "PageResultOfFlowTriggerRecordVo": {
+      "total": "any",
+      "rows": "array<$ref:FlowTriggerRecordVo>?"
+    },
+    "PageResultOfFlowTriggerVo": {
+      "total": "any",
+      "rows": "array<$ref:FlowTriggerVo>?"
     },
     "PageResultOfGenTableColumnVo": {
       "total": "any",
@@ -4896,6 +5168,16 @@
       "msg": "string?",
       "data": "oneOf($ref:FlowCategoryVo|null)"
     },
+    "ROfFlowConnectorTestVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowConnectorTestVo|null)"
+    },
+    "ROfFlowConnectorVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowConnectorVo|null)"
+    },
     "ROfFlowDefinitionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -4956,6 +5238,16 @@
       "msg": "string?",
       "data": "oneOf($ref:FlowTaskVo|null)"
     },
+    "ROfFlowTriggerVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowTriggerVo|null)"
+    },
+    "ROfFlowWebhookResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowWebhookResultVo|null)"
+    },
     "ROfGenTableInfoVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -4995,6 +5287,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:FlowCategoryVo>?"
+    },
+    "ROfIReadOnlyListOfFlowConnectorOptionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:FlowConnectorOptionVo>?"
     },
     "ROfIReadOnlyListOfFlowDefinitionVo": {
       "code": "union(integer|string)",
@@ -5171,6 +5468,11 @@
       "msg": "string?",
       "data": "any"
     },
+    "ROfPageResultOfFlowConnectorVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfFlowConnectorVo|null)"
+    },
     "ROfPageResultOfFlowDefinitionVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -5210,6 +5512,16 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfFlowTaskVo|null)"
+    },
+    "ROfPageResultOfFlowTriggerRecordVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfFlowTriggerRecordVo|null)"
+    },
+    "ROfPageResultOfFlowTriggerVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfFlowTriggerVo|null)"
     },
     "ROfPageResultOfGenTableColumnVo": {
       "code": "union(integer|string)",

@@ -1,6 +1,11 @@
 <script setup lang="ts">
+import type { FlowConnectorOption } from '@/api/workflow/connector/model';
+
 import type { AutomationAction } from '../model/types';
 
+import { computed, onMounted, ref } from 'vue';
+
+import { flowConnectorOptions } from '@/api/workflow/connector';
 import { Button, Input, Select, TextArea } from 'antdv-next';
 
 type HttpAction = Extract<AutomationAction, { type: 'http' }>;
@@ -20,6 +25,25 @@ const emit = defineEmits<{
   remove: [];
 }>();
 
+const connectors = ref<FlowConnectorOption[]>([]);
+
+// 设计器可能没有连接器查看权限：拉取失败时退化为直连地址输入，不影响节点编辑
+onMounted(async () => {
+  try {
+    connectors.value = await flowConnectorOptions();
+  } catch {
+    connectors.value = [];
+  }
+});
+
+const connectorSelectOptions = computed(() => [
+  { label: '直连地址', value: '' },
+  ...connectors.value.map((item) => ({
+    label: `${item.name} (${item.method} ${item.code})`,
+    value: item.code,
+  })),
+]);
+
 const asHttp = (action: AutomationAction) => action as HttpAction;
 const asVariable = (action: AutomationAction) => action as VariableAction;
 const asMessage = (action: AutomationAction) => action as MessageAction;
@@ -28,7 +52,13 @@ const headerEntries = (action: AutomationAction): [string, string][] =>
 
 function changeType(value: string) {
   if (value === 'http') {
-    emit('patch', { body: '', method: 'POST', type: value, url: '' });
+    emit('patch', {
+      body: '',
+      connectorCode: undefined,
+      method: 'POST',
+      type: value,
+      url: '',
+    });
   } else if (value === 'variable') {
     emit('patch', { key: '', type: value, value: '' });
   } else {
@@ -107,6 +137,17 @@ function removeHeader(headerIndex: number) {
     <template v-if="action.type === 'http'">
       <div class="flex gap-2">
         <Select
+          :value="asHttp(action).connectorCode ?? ''"
+          size="small"
+          class="w-52"
+          :disabled="disabled"
+          :options="connectorSelectOptions"
+          @update:value="
+            (value: any) => emit('patch', { connectorCode: value || undefined })
+          "
+        />
+        <Select
+          v-if="!asHttp(action).connectorCode"
           :value="action.method"
           size="small"
           class="w-24"
@@ -122,7 +163,11 @@ function removeHeader(headerIndex: number) {
         <Input
           :value="asHttp(action).url"
           size="small"
-          placeholder="https://example.com/hook"
+          :placeholder="
+            asHttp(action).connectorCode
+              ? '相对路径，留空调用连接器基础地址'
+              : 'https://example.com/hook'
+          "
           :disabled="disabled"
           @update:value="(value: string) => emit('patch', { url: value })"
         />

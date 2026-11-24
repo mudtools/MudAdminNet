@@ -12,8 +12,11 @@ public class WorkflowAutomationAction
     /// <summary>HTTP 方法（GET/POST/PUT/DELETE，type=http 时有效）</summary>
     public string? Method { get; set; }
 
-    /// <summary>HTTP 地址（type=http 时必填）</summary>
+    /// <summary>HTTP 地址（type=http 时与 ConnectorCode 二选一；连接器模式下作为相对路径/完整 https 地址）</summary>
     public string? Url { get; set; }
+
+    /// <summary>连接器编码（type=http 时可选：复用连接器的地址/凭据/Header/重试配置）</summary>
+    public string? ConnectorCode { get; set; }
 
     /// <summary>HTTP 请求头</summary>
     public Dictionary<string, string>? Headers { get; set; }

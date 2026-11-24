@@ -80,6 +80,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011671L, WorkflowDirId, "表单设计", 9, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
             new(1761400000000011684L, WorkflowDirId, "表单详情", 10, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
             new(1761400000000011685L, WorkflowDirId, "表单数据", 11, "C", "formData", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular"),
+            new(1761400000000011810L, WorkflowDirId, "流程触发器", 12, "C", "trigger", "workflow/trigger/index", "workflow:trigger:list", "material-symbols:webhook"),
+            new(1761400000000011820L, WorkflowDirId, "流程连接器", 13, "C", "connector", "workflow/connector/index", "workflow:connector:list", "material-symbols:api"),
 
             // 我的任务
             new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
@@ -150,7 +152,19 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),
             Button(1761400000000011641L, 1761400000000011638L, "请假修改", "workflow:leave:edit", 3),
             Button(1761400000000011642L, 1761400000000011638L, "请假删除", "workflow:leave:remove", 4),
-            Button(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5)
+            Button(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5),
+            // 流程触发器
+            Button(1761400000000011811L, 1761400000000011810L, "触发器查询", "workflow:trigger:query", 1),
+            Button(1761400000000011812L, 1761400000000011810L, "触发器新增", "workflow:trigger:add", 2),
+            Button(1761400000000011813L, 1761400000000011810L, "触发器修改", "workflow:trigger:edit", 3),
+            Button(1761400000000011814L, 1761400000000011810L, "触发器删除", "workflow:trigger:remove", 4),
+            Button(1761400000000011815L, 1761400000000011810L, "触发记录查询", "workflow:trigger:records", 5),
+            // 流程连接器
+            Button(1761400000000011821L, 1761400000000011820L, "连接器查询", "workflow:connector:query", 1),
+            Button(1761400000000011822L, 1761400000000011820L, "连接器新增", "workflow:connector:add", 2),
+            Button(1761400000000011823L, 1761400000000011820L, "连接器修改", "workflow:connector:edit", 3),
+            Button(1761400000000011824L, 1761400000000011820L, "连接器删除", "workflow:connector:remove", 4),
+            Button(1761400000000011825L, 1761400000000011820L, "连接器测试", "workflow:connector:test", 5)
         ]);
 
         return menus;
@@ -162,7 +176,10 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2101, "流程任务状态", "wf_task_status"),
         new(2102, "请假类型", "leave_type"),
         new(2103, "表单类型", "wf_form_type"),
-        new(2104, "表单发布状态", "wf_form_publish_status")
+        new(2104, "表单发布状态", "wf_form_publish_status"),
+        new(2105, "触发器来源类型", "wf_trigger_source"),
+        new(2106, "连接器凭据类型", "wf_connector_credential"),
+        new(2107, "触发器执行状态", "wf_trigger_record_status")
     ];
 
     private static List<DictDataSeed> BuildDictData() =>
@@ -199,7 +216,19 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2151, "wf_form_type", "业务表单", "1", 2, "info"),
         new(2152, "wf_form_publish_status", "未发布", "0", 1, "info", Default: true),
         new(2153, "wf_form_publish_status", "已发布", "1", 2, "success"),
-        new(2154, "wf_form_publish_status", "已失效", "9", 3, "danger")
+        new(2154, "wf_form_publish_status", "已失效", "9", 3, "danger"),
+        new(2160, "wf_trigger_source", "Webhook", "WEBHOOK", 1, "primary", Default: true),
+        new(2161, "wf_trigger_source", "定时器", "TIMER", 2, "info"),
+        new(2162, "wf_trigger_source", "领域事件", "EVENT", 3, "success"),
+        new(2170, "wf_connector_credential", "无凭据", "NONE", 1, "info", Default: true),
+        new(2171, "wf_connector_credential", "API Key", "API_KEY", 2, "primary"),
+        new(2172, "wf_connector_credential", "Bearer", "BEARER", 3, "primary"),
+        new(2173, "wf_connector_credential", "Basic", "BASIC", 4, "warning"),
+        new(2174, "wf_connector_credential", "HMAC-SHA256", "HMAC", 5, "danger"),
+        new(2180, "wf_trigger_record_status", "等待发起", "PENDING", 1, "info", Default: true),
+        new(2181, "wf_trigger_record_status", "发起成功", "SUCCESS", 2, "success"),
+        new(2182, "wf_trigger_record_status", "已忽略", "IGNORED", 3, "warning"),
+        new(2183, "wf_trigger_record_status", "发起失败", "FAILED", 4, "danger")
     ];
 
     private const long DemoDefinitionId = 900001L;

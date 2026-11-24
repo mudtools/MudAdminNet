@@ -26,6 +26,11 @@ internal static partial class UniqueIndexInstaller
         ("flow_form_data", "uk_flow_form_data_instance", "instance_id"),
         // 流程令牌：同一汇聚组内一条分支最多一条等待令牌；完成/取消置 NULL 后自动退出约束
         ("flow_token", "uk_flow_token_join", "instance_id, join_group, branch_key"),
+        // 触发器/连接器：编码在存活行内唯一（墓碑行由仓储插入前清理）
+        ("flow_trigger", "uk_flow_trigger_code_del_flag", "code, del_flag"),
+        ("flow_connector", "uk_flow_connector_code_del_flag", "code, del_flag"),
+        // 触发器执行记录：同一触发器的幂等键唯一，并发/重放由数据库收敛
+        ("flow_trigger_record", "uk_flow_trigger_record_dedupe", "trigger_id, dedupe_key"),
     ];
 
     public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct)

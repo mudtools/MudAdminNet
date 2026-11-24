@@ -144,6 +144,27 @@
     "FlowCategoryController.Remove": [
       "workflow:category:remove"
     ],
+    "FlowConnectorController.Add": [
+      "workflow:connector:add"
+    ],
+    "FlowConnectorController.Edit": [
+      "workflow:connector:edit"
+    ],
+    "FlowConnectorController.GetInfo": [
+      "workflow:connector:query"
+    ],
+    "FlowConnectorController.List": [
+      "workflow:connector:list"
+    ],
+    "FlowConnectorController.Options": [
+      "workflow:connector:list"
+    ],
+    "FlowConnectorController.Remove": [
+      "workflow:connector:remove"
+    ],
+    "FlowConnectorController.Test": [
+      "workflow:connector:test"
+    ],
     "FlowDefinitionController.Active": [
       "workflow:definition:active"
     ],
@@ -418,6 +439,24 @@
     ],
     "FlowTaskController.UrgeTask": [
       "workflow:task:edit"
+    ],
+    "FlowTriggerController.Add": [
+      "workflow:trigger:add"
+    ],
+    "FlowTriggerController.Edit": [
+      "workflow:trigger:edit"
+    ],
+    "FlowTriggerController.GetInfo": [
+      "workflow:trigger:query"
+    ],
+    "FlowTriggerController.List": [
+      "workflow:trigger:list"
+    ],
+    "FlowTriggerController.Records": [
+      "workflow:trigger:records"
+    ],
+    "FlowTriggerController.Remove": [
+      "workflow:trigger:remove"
     ],
     "GenController.BatchGenCode": [
       "tool:gen:code"
@@ -994,6 +1033,9 @@
     ],
     "WorkflowFormUploadController.Upload": [
       "<authenticated>"
+    ],
+    "WorkflowWebhookController.Receive": [
+      "<anonymous>"
     ]
   },
   "codes": [
@@ -1098,6 +1140,12 @@
     "workflow:category:list",
     "workflow:category:query",
     "workflow:category:remove",
+    "workflow:connector:add",
+    "workflow:connector:edit",
+    "workflow:connector:list",
+    "workflow:connector:query",
+    "workflow:connector:remove",
+    "workflow:connector:test",
     "workflow:definition:active",
     "workflow:definition:add",
     "workflow:definition:copy",
@@ -1149,6 +1197,12 @@
     "workflow:spel:remove",
     "workflow:task:all",
     "workflow:task:edit",
-    "workflow:task:list"
+    "workflow:task:list",
+    "workflow:trigger:add",
+    "workflow:trigger:edit",
+    "workflow:trigger:list",
+    "workflow:trigger:query",
+    "workflow:trigger:records",
+    "workflow:trigger:remove"
   ]
 }

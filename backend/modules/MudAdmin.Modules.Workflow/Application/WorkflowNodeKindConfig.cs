@@ -19,6 +19,9 @@ public static class WorkflowNodeKindConstants
 
     /// <summary>自动化/连接器（穿透节点，执行动作后继续）</summary>
     public const string Automation = WorkflowNodeKind.Automation;
+
+    /// <summary>子流程（启动子实例并阻塞，子实例完成后恢复父流程）</summary>
+    public const string SubProcess = WorkflowNodeKind.SubProcess;
 }
 
 /// <summary>
@@ -38,6 +41,9 @@ public sealed record WorkflowNodeKindConfig(string Kind)
 
     /// <summary>是否为自动化节点</summary>
     public bool IsAutomation => Kind == WorkflowNodeKindConstants.Automation;
+
+    /// <summary>是否为子流程节点</summary>
+    public bool IsSubProcess => Kind == WorkflowNodeKindConstants.SubProcess;
 
     /// <summary>解析节点种类</summary>
     public static WorkflowNodeKindConfig Parse(FlowNode node)

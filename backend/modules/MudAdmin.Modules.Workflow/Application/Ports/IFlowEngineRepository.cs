@@ -19,8 +19,12 @@ public interface IFlowEngineRepository
     Task<IReadOnlyList<FlowInstance>> GetInstancesByBusinessIdsAsync(IReadOnlyCollection<string> businessIds,
         CancellationToken ct = default);
 
-    /// <summary>级联逻辑删除实例及其待办/办理人/历史任务</summary>
+    /// <summary>级联逻辑删除实例及其待办/办理人/历史任务（子流程实例一并递归删除）</summary>
     Task<int> DeleteInstancesCascadeAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct = default);
+
+    /// <summary>父实例派生的子流程实例（按父实例 id，未删除）</summary>
+    Task<IReadOnlyList<FlowInstance>> GetChildInstancesAsync(long parentInstanceId,
+        CancellationToken ct = default);
 
     /// <summary>新增实例（主键由雪花算法回填）</summary>
     Task AddInstanceAsync(FlowInstance instance, CancellationToken ct = default);

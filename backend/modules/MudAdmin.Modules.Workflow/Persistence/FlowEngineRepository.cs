@@ -35,14 +35,34 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<FlowInstance>> GetChildInstancesAsync(long parentInstanceId,
+        CancellationToken ct = default)
+        => await fsql.Select<FlowInstance>()
+            .Where(a => a.ParentInstanceId == parentInstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+
     public async Task<int> DeleteInstancesCascadeAsync(IReadOnlyCollection<long> instanceIds,
         CancellationToken ct = default)
     {
-        var idArray = instanceIds as long[] ?? [.. instanceIds];
+        var idArray = instanceIds as long[] ?? instanceIds.ToArray();
         if (idArray.Length == 0)
         {
             return 0;
         }
+
+        // 子流程实例递归展开：业务单据删除后子实例不应残留成孤儿
+        var expanded = new HashSet<long>(idArray);
+        var frontier = idArray.ToList();
+        while (frontier.Count > 0)
+        {
+            var children = await fsql.Select<FlowInstance>()
+                .Where(a => a.ParentInstanceId != null && frontier.Contains(a.ParentInstanceId.Value)
+                                                                  && (a.DelFlag == null || a.DelFlag != "1"))
+                .ToListAsync(a => a.Id, ct);
+            frontier = children.Where(id => expanded.Add(id)).ToList();
+        }
+        idArray = [.. expanded];
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var taskIds = await fsql.Select<FlowTask>()

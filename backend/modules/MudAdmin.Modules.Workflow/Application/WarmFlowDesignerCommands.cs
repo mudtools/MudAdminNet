@@ -15,7 +15,8 @@ public sealed record SaveWarmFlowDefinitionCommand(DefJson Definition, bool Only
 /// <summary>设计器保存 Handler（移植源 DefServiceImpl.saveDef / checkFlowLegal）</summary>
 public sealed class SaveWarmFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
-    IFlowFormRepository forms)
+    IFlowFormRepository forms,
+    WorkflowSubProcessGraphValidator subProcessGraph)
     : ICommandHandler<SaveWarmFlowDefinitionCommand, object?>
 {
     public async ValueTask<object?> Handle(SaveWarmFlowDefinitionCommand command, CancellationToken ct)
@@ -54,6 +55,7 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(
 
         // 结构校验先于任何写操作（源 checkFlowLegal）
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        await subProcessGraph.ValidateAsync(definition, nodes, ct);
         await ValidateFieldPermissionsAsync(nodes, skips, ct);
 
         if (isNew)

@@ -18,18 +18,33 @@ const NODE_KIND_LABEL: Record<NodeKind, string> = {
   automation: '自动化',
   cc: '抄送人',
   recipient: '办理人',
+  subProcess: '子流程',
 };
+
+/** 读取扩展属性文本：数组按逗号拼回，与 serializeExt 的落库形式一致 */
+export function extText(
+  ext: Record<string, unknown> | undefined,
+  code: string,
+): string {
+  const raw = ext?.[code];
+  if (Array.isArray(raw)) return raw.join(',');
+  return raw === undefined || raw === null ? '' : String(raw);
+}
 
 /** 节点种类标题 */
 export function nodeKindLabel(kind?: NodeKind): string {
   return NODE_KIND_LABEL[kind ?? 'approval'];
 }
 
-/** 非审批节点摘要：抄送/办理人显示人数，自动化显示动作数 */
+/** 非审批节点摘要：抄送/办理人显示人数，自动化显示动作数，子流程显示子流程编码 */
 export function nodeKindSummary(step: ApprovalStep): string {
   const kind = step.nodeKind ?? 'approval';
   if (kind === 'automation') {
     return `${step.automation?.length ?? 0} 个动作`;
+  }
+  if (kind === 'subProcess') {
+    const code = extText(step.ext, 'SubProcessCode').trim();
+    return code ? `子流程 ${code}` : '未选择子流程';
   }
   const count = (step.permissionFlag ?? []).filter(Boolean).length;
   if (kind === 'cc') return count > 0 ? `抄送 ${count} 人` : '未配置抄送人';

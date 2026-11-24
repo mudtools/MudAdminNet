@@ -11,6 +11,7 @@ import type {
  */
 import { validateConditionDsl } from './condition';
 import { branchEndCode, branchStartCode } from './layout';
+import { extText } from './summary';
 
 export function validateDocument(document: FlowDocument): FlowIssue[] {
   const issues: FlowIssue[] = [];
@@ -119,6 +120,12 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         stepId: step.id,
         field: 'name',
       });
+    }
+    // 子流程节点不挂办理人/表单：配置项全部在 node.ext，独占一套规则
+    if (nodeKindOf(step) === 'subProcess') {
+      validateSubProcess(step, issues);
+      context.preceding.push(step.id);
+      return;
     }
     if (step.formCustom === 'Y' && !/^\d+$/.test(step.formPath ?? '')) {
       issues.push({
@@ -282,7 +289,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
 
 function nodeKindOf(
   step: ApprovalStep,
-): 'approval' | 'automation' | 'cc' | 'recipient' {
+): 'approval' | 'automation' | 'cc' | 'recipient' | 'subProcess' {
   return step.nodeKind ?? 'approval';
 }
 
@@ -301,6 +308,82 @@ function nodeKindLabel(step: ApprovalStep): string {
       return '审批节点';
     }
   }
+}
+
+function validateSubProcess(step: ApprovalStep, issues: FlowIssue[]): void {
+  const label = step.name || step.id;
+  const code = extText(step.ext, 'SubProcessCode').trim();
+  if (!code) {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」必须选择子流程`,
+      stepId: step.id,
+      field: 'subProcessCode',
+    });
+  }
+  const policy = (
+    extText(step.ext, 'SubProcessVersionPolicy').trim() || 'latest'
+  ).toLowerCase();
+  if (policy !== 'latest' && policy !== 'fixed') {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」版本策略无效，仅支持 latest / fixed`,
+      stepId: step.id,
+      field: 'subProcessVersion',
+    });
+  } else if (
+    policy === 'fixed' &&
+    !extText(step.ext, 'SubProcessVersion').trim()
+  ) {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」固定版本策略必须填写版本号`,
+      stepId: step.id,
+      field: 'subProcessVersion',
+    });
+  }
+  const ratio = extText(step.ext, 'SubProcessCompleteRatio').trim();
+  if (ratio) {
+    const num = Number(ratio);
+    if (Number.isNaN(num) || num <= 0 || num > 1) {
+      issues.push({
+        level: 'error',
+        message: `子流程节点「${label}」完成比例必须在 0~1 之间`,
+        stepId: step.id,
+        field: 'subProcessRatio',
+      });
+    }
+  }
+  const inputError = mappingError(extText(step.ext, 'SubProcessInput'));
+  if (inputError) {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」输入映射格式错误：${inputError}（应为 目标=来源）`,
+      stepId: step.id,
+      field: 'subProcessInput',
+    });
+  }
+  const outputError = mappingError(extText(step.ext, 'SubProcessOutput'));
+  if (outputError) {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」输出映射格式错误：${outputError}（应为 目标=来源）`,
+      stepId: step.id,
+      field: 'subProcessOutput',
+    });
+  }
+}
+
+/** 与后端 ParseMapping 同口径：逗号/分号分隔，每段必须是 目标=来源 */
+function mappingError(mapping: string): null | string {
+  if (!mapping.trim()) return null;
+  for (const pair of mapping.split(/[,;]/)) {
+    const text = pair.trim();
+    if (!text) continue;
+    const index = text.indexOf('=');
+    if (index <= 0 || index === text.length - 1) return text;
+  }
+  return null;
 }
 
 function validateAutomation(step: ApprovalStep, issues: FlowIssue[]): void {

@@ -23,6 +23,9 @@ public static class WorkflowNodeKind
     /// <summary>自动化/连接器（穿透节点，执行动作后继续）</summary>
     public const string Automation = "automation";
 
+    /// <summary>子流程（启动子实例并阻塞，子实例完成后恢复父流程）</summary>
+    public const string SubProcess = "subProcess";
+
     /// <summary>解析节点种类；空值、非法 JSON 或未知值统一归一为审批人</summary>
     public static string Resolve(string? ext)
     {
@@ -68,12 +71,16 @@ public static class WorkflowNodeKind
     /// <summary>是否自动化节点</summary>
     public static bool IsAutomation(string? ext) => Resolve(ext) == Automation;
 
+    /// <summary>是否子流程节点</summary>
+    public static bool IsSubProcess(string? ext) => Resolve(ext) == SubProcess;
+
     private static string Normalize(string? value)
         => value?.Trim().ToLowerInvariant() switch
         {
             Cc => Cc,
             Recipient => Recipient,
             Automation => Automation,
+            "subprocess" => SubProcess,
             _ => Approval
         };
 }

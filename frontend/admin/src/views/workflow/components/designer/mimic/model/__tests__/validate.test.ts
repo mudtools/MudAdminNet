@@ -217,4 +217,102 @@ describe('validateDocument', () => {
       true,
     );
   });
+
+  it('子流程节点不要求办理人，但必须配置子流程编码', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'sub',
+        name: '调用子流程',
+        nodeKind: 'subProcess',
+        permissionFlag: [],
+        collaborativeWay: 'or',
+        formCustom: '',
+        ext: {},
+      },
+    ];
+    const issues = validateDocument(doc);
+    expect(
+      issues.some(
+        (issue) =>
+          issue.stepId === 'sub' &&
+          issue.message === '子流程节点「调用子流程」必须选择子流程',
+      ),
+    ).toBe(true);
+    expect(
+      issues.some(
+        (issue) => issue.stepId === 'sub' && issue.field === 'permissionFlag',
+      ),
+    ).toBe(false);
+  });
+
+  it('子流程节点校验固定版本、完成比例与映射格式', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'sub',
+        name: '调用子流程',
+        nodeKind: 'subProcess',
+        permissionFlag: [],
+        collaborativeWay: 'or',
+        formCustom: '',
+        ext: {
+          SubProcessCode: 'leave_sub',
+          SubProcessVersionPolicy: 'fixed',
+          SubProcessCompleteRatio: '1.5',
+          SubProcessInput: 'childDays:leaveDays',
+        },
+      },
+    ];
+    const messages = validateDocument(doc)
+      .filter((issue) => issue.stepId === 'sub')
+      .map((issue) => issue.message);
+    expect(messages).toContain(
+      '子流程节点「调用子流程」固定版本策略必须填写版本号',
+    );
+    expect(messages).toContain(
+      '子流程节点「调用子流程」完成比例必须在 0~1 之间',
+    );
+    expect(
+      messages.some((message) =>
+        message.startsWith('子流程节点「调用子流程」输入映射格式错误'),
+      ),
+    ).toBe(true);
+  });
+
+  it('子流程节点配置完整时无错误', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '请假';
+    doc.flowCode = 'leave';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 'sub',
+        name: '调用子流程',
+        nodeKind: 'subProcess',
+        permissionFlag: [],
+        collaborativeWay: 'or',
+        formCustom: '',
+        ext: {
+          SubProcessCode: 'leave_sub',
+          SubProcessVersionPolicy: 'latest',
+          SubProcessInput: 'childDays=leaveDays',
+          SubProcessOutput: 'leaveResult=childResult',
+          SubProcessCompleteRatio: '0.5',
+        },
+      },
+    ];
+    const issues = validateDocument(doc);
+    expect(
+      issues.filter(
+        (issue) => issue.level === 'error' && issue.stepId === 'sub',
+      ),
+    ).toHaveLength(0);
+  });
 });

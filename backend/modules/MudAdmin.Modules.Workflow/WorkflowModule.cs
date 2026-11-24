@@ -8,6 +8,7 @@ using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Completion;
 using MudAdmin.Modules.Workflow.Application.Engine;
+using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -34,6 +35,14 @@ public static class WorkflowModule
     {
         services.AddHttpClient(AutomationHttpClient, client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        // 连接器出站：禁用重定向与 Cookie，超时由每次调用的连接器配置控制（默认 10s 兜底）
+        services.AddHttpClient(WorkflowConnectorExecutor.HttpClientName,
+                client => client.Timeout = TimeSpan.FromSeconds(60))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            });
 
         services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
         services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();
@@ -59,6 +68,12 @@ public static class WorkflowModule
         services.AddScoped<WorkflowNodeHandlerRegistry>();
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();
+        services.AddScoped<WorkflowSubProcessGraphValidator>();
+
+        // 集成子系统：触发器（事件/Webhook/定时）与连接器
+        services.AddScoped<IWorkflowIntegrationRepository, WorkflowIntegrationRepository>();
+        services.AddScoped<WorkflowTriggerDispatcher>();
+        services.AddScoped<WorkflowConnectorExecutor>();
 
         services.AddScoped<IWorkflowSpelBeanResolver, WorkflowSpelBeanResolver>();
         services.AddScoped<IWorkflowSpelBean, SpelRuleComponentBean>();

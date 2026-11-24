@@ -270,9 +270,12 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(16);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
+            a.Property(p => p.ParentInstanceId).Name("parent_instance_id").IsNullable(true).Position(19);
+            a.Property(p => p.ParentTokenId).Name("parent_token_id").IsNullable(true).Position(20);
 
             a.Index("idx_flow_instance_definition", "definition_id");
             a.Index("idx_flow_instance_business", "business_id");
+            a.Index("idx_flow_instance_parent", "parent_instance_id");
         });
 
         EntityMappings.Map<FlowHisTask>(fsql, "flow_his_task", ["DomainEvents"], a =>
@@ -425,6 +428,84 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
 
             a.Index("idx_test_leave_status", "status");
+        });
+
+        // 触发器：code 唯一（含 del_flag 的复合唯一索引由 UniqueIndexInstaller 安装）；
+        // TIMER 扫描按 (source_type, enabled, next_fire_at) 过滤，EVENT 匹配按 (source_type, event_key) 过滤
+        EntityMappings.Map<FlowTrigger>(fsql, "flow_trigger", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Code).Name("code").IsNullable(false).StringLength(64).Position(2);
+            a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(100).Position(3);
+            a.Property(p => p.SourceType).Name("source_type").IsNullable(false).StringLength(20).Position(4);
+            a.Property(p => p.EventKey).Name("event_key").IsNullable(true).StringLength(200).Position(5);
+            a.Property(p => p.Filter).Name("filter").IsNullable(true).StringLength(-1).Position(6);
+            a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(7);
+            a.Property(p => p.VersionPolicy).Name("version_policy").IsNullable(false).StringLength(10).Position(8);
+            a.Property(p => p.DefinitionVersion).Name("definition_version").IsNullable(true).StringLength(20).Position(9);
+            a.Property(p => p.InputMapping).Name("input_mapping").IsNullable(true).StringLength(-1).Position(10);
+            a.Property(p => p.DedupeKey).Name("dedupe_key").IsNullable(true).StringLength(200).Position(11);
+            a.Property(p => p.WebhookSecret).Name("webhook_secret").IsNullable(true).StringLength(1000).Position(12);
+            a.Property(p => p.TimerCron).Name("timer_cron").IsNullable(true).StringLength(100).Position(13);
+            a.Property(p => p.TimerTimezone).Name("timer_timezone").IsNullable(true).StringLength(64).Position(14);
+            a.Property(p => p.NextFireAt).Name("next_fire_at").IsNullable(true).Position(15);
+            a.Property(p => p.Enabled).Name("enabled").IsNullable(false).Position(16);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(255).Position(17);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(19);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(20);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(21);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(22);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(23);
+
+            a.Index("idx_flow_trigger_source_event", "source_type,event_key");
+            a.Index("idx_flow_trigger_timer", "source_type,enabled,next_fire_at");
+            // code 唯一索引由 UniqueIndexInstaller 安装（FreeSql FluentApi 不支持唯一索引声明）
+        });
+
+        // 触发器执行记录：追加型轨迹，不继承审计基类；90 天保留由清理作业负责
+        EntityMappings.Map<FlowTriggerRecord>(fsql, "flow_trigger_record", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.TriggerId).Name("trigger_id").IsNullable(false).Position(2);
+            a.Property(p => p.SourceType).Name("source_type").IsNullable(false).StringLength(20).Position(3);
+            a.Property(p => p.DedupeKey).Name("dedupe_key").IsNullable(false).StringLength(200).Position(4);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(20).Position(5);
+            a.Property(p => p.Payload).Name("payload").IsNullable(true).StringLength(-1).Position(6);
+            a.Property(p => p.InstanceId).Name("instance_id").IsNullable(true).Position(7);
+            a.Property(p => p.Error).Name("error").IsNullable(true).StringLength(2000).Position(8);
+            a.Property(p => p.RetryCount).Name("retry_count").IsNullable(false).Position(9);
+            a.Property(p => p.NextRetryAt).Name("next_retry_at").IsNullable(true).Position(10);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(false).Position(11);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(false).Position(12);
+
+            a.Index("idx_flow_trigger_record_trigger_time", "trigger_id,create_time");
+            a.Index("idx_flow_trigger_record_retry", "status,next_retry_at");
+            // (trigger_id, dedupe_key) 唯一索引由 UniqueIndexInstaller 安装
+        });
+
+        // 连接器：出站 HTTP 调用的受控配置；code 唯一索引由 UniqueIndexInstaller 安装
+        EntityMappings.Map<FlowConnector>(fsql, "flow_connector", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Code).Name("code").IsNullable(false).StringLength(64).Position(2);
+            a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(100).Position(3);
+            a.Property(p => p.BaseUrl).Name("base_url").IsNullable(false).StringLength(500).Position(4);
+            a.Property(p => p.Method).Name("method").IsNullable(false).StringLength(10).Position(5);
+            a.Property(p => p.Headers).Name("headers").IsNullable(true).StringLength(-1).Position(6);
+            a.Property(p => p.TimeoutMs).Name("timeout_ms").IsNullable(false).Position(7);
+            a.Property(p => p.RetryCount).Name("retry_count").IsNullable(false).Position(8);
+            a.Property(p => p.CredentialType).Name("credential_type").IsNullable(false).StringLength(20).Position(9);
+            a.Property(p => p.CredentialSecret).Name("credential_secret").IsNullable(true).StringLength(1000).Position(10);
+            a.Property(p => p.Signature).Name("signature").IsNullable(true).StringLength(-1).Position(11);
+            a.Property(p => p.Enabled).Name("enabled").IsNullable(false).Position(12);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(255).Position(13);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(14);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(15);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(16);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(18);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(19);
         });
     }
 }

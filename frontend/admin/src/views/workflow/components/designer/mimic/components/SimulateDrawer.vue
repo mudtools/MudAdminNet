@@ -37,6 +37,7 @@ const KIND_COLOR: Record<string, string> = {
   cc: 'blue',
   recipient: 'cyan',
   automation: 'purple',
+  subProcess: 'geekblue',
 };
 
 const ACTION_LABEL: Record<string, string> = {
@@ -58,6 +59,9 @@ const kindLabel = computed(() => (kind?: null | string) => {
     }
     case 'recipient': {
       return '办理人';
+    }
+    case 'subProcess': {
+      return '子流程';
     }
     default: {
       return '审批人';
@@ -201,12 +205,13 @@ function approverText(step: {
                 size="small"
                 placeholder="变量名"
               />
-              <Input
-                v-model:value="row.value"
+              <Input v-model:value="row.value" size="small" placeholder="值" />
+              <Button
                 size="small"
-                placeholder="值"
-              />
-              <Button size="small" type="text" danger @click="removeVariable(index)">
+                type="text"
+                danger
+                @click="removeVariable(index)"
+              >
                 ×
               </Button>
             </div>
@@ -218,7 +223,10 @@ function approverText(step: {
 
         <div class="border-border min-h-0 flex-1 overflow-y-auto border-l pl-4">
           <Spin :spinning="loading">
-            <div v-if="!result" class="text-muted-foreground py-8 text-center text-xs">
+            <div
+              v-if="!result"
+              class="text-muted-foreground py-8 text-center text-xs"
+            >
               填写变量后点击“运行模拟”
             </div>
             <template v-else>
@@ -236,7 +244,9 @@ function approverText(step: {
                       {{ index + 1 }}
                     </span>
                     <Tag
-                      :color="KIND_COLOR[step.nodeKind ?? 'approval'] ?? 'orange'"
+                      :color="
+                        KIND_COLOR[step.nodeKind ?? 'approval'] ?? 'orange'
+                      "
                     >
                       {{ kindLabel(step.nodeKind) }}
                     </Tag>
