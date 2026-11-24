@@ -205,6 +205,25 @@ public class SensitiveTermMiddlewareTests : IDisposable
         Assert.DoesNotContain("#TXGC#", body);
     }
 
+    [Theory]
+    [InlineData("/auth/login")]
+    [InlineData("/health")]
+    [InlineData("/system/sensitive-term/list")]
+    [InlineData("/demo/template/download")]
+    [InlineData("//demo//exportPdf//data")]
+    public async Task 跳过路径应保持原文(string path)
+    {
+        SetUser(5);
+        var context = NewContext();
+        context.Request.Path = path;
+
+        var body = await InvokeAsync(context, SensitiveTermRuleSet.FromRules([ActiveRule]),
+            ctx => ctx.Response.WriteAsync("{\"projectName\":\"通信工程一期\"}"));
+
+        Assert.Contains("通信工程", body);
+        Assert.DoesNotContain("#TXGC#", body);
+    }
+
     [Fact]
     public async Task SSE端点应跳过改写()
     {

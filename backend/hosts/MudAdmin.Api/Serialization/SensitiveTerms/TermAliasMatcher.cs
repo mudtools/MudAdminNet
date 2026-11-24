@@ -17,6 +17,8 @@ public sealed class TermAliasMatcher
 
     private readonly Entry[] _entries;
     private readonly Dictionary<char, Entry[]> _byFirstChar;
+    private readonly Dictionary<byte, Entry[]> _byFirstByte;
+    private readonly byte[] _candidateFirstBytes;
 
     private TermAliasMatcher(Entry[] entries)
     {
@@ -24,6 +26,35 @@ public sealed class TermAliasMatcher
         _byFirstChar = entries
             .GroupBy(static entry => entry.From[0])
             .ToDictionary(static group => group.Key, static group => group.ToArray());
+
+        var firstBytes = new HashSet<byte> { (byte)'\\' };
+        var byteGroups = new Dictionary<byte, List<Entry>>();
+        foreach (var entry in entries)
+        {
+            AddByteCandidate(entry.RawBytes[0], entry);
+            if (entry.EscapedBytes is not null)
+            {
+                AddByteCandidate(entry.EscapedBytes[0], entry);
+            }
+        }
+
+        _candidateFirstBytes = firstBytes.ToArray();
+        _byFirstByte = byteGroups.ToDictionary(static pair => pair.Key, static pair => pair.Value.ToArray());
+
+        void AddByteCandidate(byte firstByte, Entry entry)
+        {
+            firstBytes.Add(firstByte);
+            if (!byteGroups.TryGetValue(firstByte, out var group))
+            {
+                group = [];
+                byteGroups.Add(firstByte, group);
+            }
+
+            if (group.Count == 0 || !ReferenceEquals(group[^1], entry))
+            {
+                group.Add(entry);
+            }
+        }
     }
 
     public bool IsEmpty => _entries.Length == 0;
@@ -94,6 +125,7 @@ public sealed class TermAliasMatcher
         }
 
         long length = value.Length;
+        var matched = false;
         for (var index = 0; index < value.Length;)
         {
             var entry = FindAt(value, index);
@@ -103,6 +135,7 @@ public sealed class TermAliasMatcher
                 continue;
             }
 
+            matched = true;
             length += entry.To.Length - entry.From.Length;
             if (length > maxResultLength)
             {
@@ -111,7 +144,11 @@ public sealed class TermAliasMatcher
             index += entry.From.Length;
         }
 
-        result = Replace(value);
+        if (matched)
+        {
+            result = Replace(value);
+        }
+
         return true;
     }
 
@@ -136,19 +173,39 @@ public sealed class TermAliasMatcher
     /// <summary>字节级快速探测：命中已知形式，或报文含 JSON 转义时保守进入令牌解析</summary>
     public bool MayMatch(ReadOnlySpan<byte> payload)
     {
-        foreach (var entry in _entries)
+        var remaining = payload;
+        while (!remaining.IsEmpty)
         {
-            if (payload.IndexOf(entry.RawBytes) >= 0)
+            var relativeIndex = remaining.IndexOfAny(_candidateFirstBytes);
+            if (relativeIndex < 0)
+            {
+                return false;
+            }
+
+            var index = payload.Length - remaining.Length + relativeIndex;
+            if (payload[index] == (byte)'\\')
             {
                 return true;
             }
-            if (entry.EscapedBytes is not null && payload.IndexOf(entry.EscapedBytes) >= 0)
+
+            remaining = remaining.Slice(relativeIndex + 1);
+            if (!_byFirstByte.TryGetValue(payload[index], out var candidates))
             {
-                return true;
+                continue;
+            }
+
+            foreach (var candidate in candidates)
+            {
+                if (payload.Slice(index).StartsWith(candidate.RawBytes)
+                    || (candidate.EscapedBytes is not null
+                        && payload.Slice(index).StartsWith(candidate.EscapedBytes)))
+                {
+                    return true;
+                }
             }
         }
 
-        return payload.IndexOf((byte)'\\') >= 0;
+        return false;
     }
 
     private Entry? FindAt(string value, int index)

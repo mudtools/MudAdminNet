@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 using Microsoft.AspNetCore.WebUtilities;
@@ -33,12 +34,6 @@ public sealed partial class SensitiveTermMiddleware(
 
     internal const string RequestRejectedItemKey = "SensitiveTerm.RequestRejected";
 
-    private static readonly HashSet<string> SkippedRootSegments = new(
-        ["auth", "install", "mcp", "openapi", "scalar", "health"], StringComparer.OrdinalIgnoreCase);
-
-    private static readonly HashSet<string> SkippedSegments = new(
-        ["export", "exportPdf", "download", "template", "importTemplate", "sse"], StringComparer.OrdinalIgnoreCase);
-
     private static readonly HashSet<string> SensitiveFormKeys =
         new(SensitiveFieldMasker.DefaultFields, StringComparer.OrdinalIgnoreCase);
 
@@ -58,29 +53,46 @@ public sealed partial class SensitiveTermMiddleware(
             return;
         }
 
-        var now = timeProvider.GetUtcNow().UtcDateTime;
         var user = CurrentUserAmbient.Current;
-
-        var activeOutputRules = new List<SensitiveTermRule>();
-        var restorePairs = new List<(string From, string To)>();
-        foreach (var rule in ruleSet.AllRules)
+        if (!ruleSet.HasConditionalRules && user?.IsSuperAdmin == true)
         {
-            var exempt = rule.IsExemptFor(user);
-            if (!exempt)
-            {
-                restorePairs.Add((rule.Alias, rule.Term));
-                if (rule.IsEffectiveAt(now))
-                {
-                    activeOutputRules.Add(rule);
-                }
-            }
+            await next(context);
+            return;
         }
 
-        var outputMatcher = TermAliasMatcher.Create(
-            activeOutputRules.Select(static rule => (rule.Term, rule.Alias)));
-        var guardMatcher = TermAliasMatcher.Create(
-            activeOutputRules.Select(static rule => (rule.Term, rule.Term)));
-        var restoreMatcher = TermAliasMatcher.Create(restorePairs);
+        TermAliasMatcher outputMatcher;
+        TermAliasMatcher guardMatcher;
+        TermAliasMatcher restoreMatcher;
+        if (!ruleSet.HasConditionalRules)
+        {
+            outputMatcher = ruleSet.DefaultOutputMatcher;
+            guardMatcher = ruleSet.DefaultGuardMatcher;
+            restoreMatcher = ruleSet.DefaultRestoreMatcher;
+        }
+        else
+        {
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var activeOutputRules = new List<SensitiveTermRule>();
+            var restorePairs = new List<(string From, string To)>();
+            foreach (var rule in ruleSet.AllRules)
+            {
+                var exempt = rule.IsExemptFor(user);
+                if (!exempt)
+                {
+                    restorePairs.Add((rule.Alias, rule.Term));
+                    if (rule.IsEffectiveAt(now))
+                    {
+                        activeOutputRules.Add(rule);
+                    }
+                }
+            }
+
+            outputMatcher = TermAliasMatcher.Create(
+                activeOutputRules.Select(static rule => (rule.Term, rule.Alias)));
+            guardMatcher = TermAliasMatcher.Create(
+                activeOutputRules.Select(static rule => (rule.Term, rule.Term)));
+            restoreMatcher = TermAliasMatcher.Create(restorePairs);
+        }
 
         if (outputMatcher.IsEmpty && restoreMatcher.IsEmpty)
         {
@@ -130,12 +142,12 @@ public sealed partial class SensitiveTermMiddleware(
             await RejectAsync(context, RequestTooLargeMessage);
             return true;
         }
-        if (body is null or { Length: 0 })
+        if (body.IsEmpty)
         {
             return false;
         }
 
-        var restored = SensitiveTermJsonRewriter.TryRestoreJson(body, restoreMatcher, guardMatcher,
+        var restored = SensitiveTermJsonRewriter.TryRestoreJson(body.Span, restoreMatcher, guardMatcher,
             out var rewritten, out var guardHit);
         if (guardHit)
         {
@@ -167,12 +179,12 @@ public sealed partial class SensitiveTermMiddleware(
             await RejectAsync(context, RequestTooLargeMessage);
             return true;
         }
-        if (body is null or { Length: 0 })
+        if (body.IsEmpty)
         {
             return false;
         }
 
-        var form = new FormCollection(QueryHelpers.ParseQuery(Encoding.UTF8.GetString(body)));
+        var form = new FormCollection(QueryHelpers.ParseQuery(Encoding.UTF8.GetString(body.Span)));
         var values = new Dictionary<string, StringValues>(StringComparer.OrdinalIgnoreCase);
         var changed = false;
 
@@ -309,32 +321,43 @@ public sealed partial class SensitiveTermMiddleware(
         await originalBody.FlushAsync(context.RequestAborted);
     }
 
-    private static async Task<(byte[]? Body, bool TooLarge)> ReadBodyAsync(HttpRequest request)
+    private static async Task<(ReadOnlyMemory<byte> Body, bool TooLarge)> ReadBodyAsync(HttpRequest request)
     {
         if (request.ContentLength is > MaxRequestBytes)
         {
-            return (null, true);
+            return (ReadOnlyMemory<byte>.Empty, true);
         }
 
         request.EnableBuffering(MaxRequestBytes);
-        using var memory = new MemoryStream();
-        var chunk = new byte[8192];
-        while (true)
+        var initialCapacity = request.ContentLength is > 0 and <= MaxRequestBytes
+            ? (int)request.ContentLength.Value
+            : 8192;
+        var buffer = new ArrayBufferWriter<byte>(initialCapacity);
+        var chunk = ArrayPool<byte>.Shared.Rent(8192);
+        try
         {
-            var read = await request.Body.ReadAsync(chunk.AsMemory(), request.HttpContext.RequestAborted);
-            if (read == 0)
+            while (true)
             {
-                break;
+                var read = await request.Body.ReadAsync(chunk.AsMemory(), request.HttpContext.RequestAborted);
+                if (read == 0)
+                {
+                    break;
+                }
+                if (buffer.WrittenCount + read > MaxRequestBytes)
+                {
+                    request.Body.Position = 0;
+                    return (ReadOnlyMemory<byte>.Empty, true);
+                }
+                buffer.Write(chunk.AsSpan(0, read));
             }
-            if (memory.Length + read > MaxRequestBytes)
-            {
-                request.Body.Position = 0;
-                return (null, true);
-            }
-            memory.Write(chunk, 0, read);
         }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
+        }
+
         request.Body.Position = 0;
-        return (memory.ToArray(), false);
+        return (buffer.WrittenMemory, false);
     }
 
     private static async Task ReplaceBodyAsync(HttpRequest request, byte[] body)
@@ -388,31 +411,54 @@ public sealed partial class SensitiveTermMiddleware(
 
     private static bool ShouldSkip(PathString path)
     {
-        var value = path.Value;
-        if (string.IsNullOrEmpty(value))
+        var value = path.Value.AsSpan();
+        var segmentIndex = 0;
+        var previousWasSystem = false;
+        while (!value.IsEmpty)
         {
-            return false;
+            while (!value.IsEmpty && value[0] == '/')
+            {
+                value = value[1..];
+            }
+
+            if (value.IsEmpty)
+            {
+                break;
+            }
+
+            var separator = value.IndexOf('/');
+            var segment = separator < 0 ? value : value[..separator];
+            if ((segmentIndex == 0 && IsSkippedRootSegment(segment))
+                || (segmentIndex == 1 && previousWasSystem
+                    && segment.Equals("sensitive-term", StringComparison.OrdinalIgnoreCase))
+                || IsSkippedSegment(segment))
+            {
+                return true;
+            }
+
+            previousWasSystem = segment.Equals("system", StringComparison.OrdinalIgnoreCase);
+            segmentIndex++;
+            value = separator < 0 ? default : value[(separator + 1)..];
         }
 
-        var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length == 0)
-        {
-            return false;
-        }
-        if (SkippedRootSegments.Contains(segments[0]) || SkippedSegments.Contains(segments[0]))
-        {
-            return true;
-        }
-
-        if (segments.Length >= 2
-            && segments[0].Equals("system", StringComparison.OrdinalIgnoreCase)
-            && segments[1].Equals("sensitive-term", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return segments.Any(SkippedSegments.Contains);
+        return false;
     }
+
+    private static bool IsSkippedRootSegment(ReadOnlySpan<char> segment)
+        => segment.Equals("auth", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("install", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("mcp", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("openapi", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("scalar", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("health", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSkippedSegment(ReadOnlySpan<char> segment)
+        => segment.Equals("export", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("exportPdf", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("download", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("template", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("importTemplate", StringComparison.OrdinalIgnoreCase)
+           || segment.Equals("sse", StringComparison.OrdinalIgnoreCase);
 
     private static partial class Log
     {
