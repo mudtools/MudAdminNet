@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
@@ -72,12 +73,11 @@ public sealed class TestLeaveRepository(IFreeSql fsql, TimeProvider timeProvider
 }
 
 /// <summary>
-/// 请假单流程状态回调（对应源 TestLeaveServiceImpl.processHandler 的 ProcessEvent 监听）：
-/// 流程进入草稿/待审/退回/完成/撤销/终止/作废时把状态回写到 test_leave.status。
-/// 非请假业务（businessId 不是请假单 id）静默跳过。
+/// 请假单业务状态回写（对应源 TestLeaveServiceImpl.processHandler）：实现 Contracts 端口，
+/// 流程状态变化时把 test_leave.status 同步为流程状态；非请假单号由仓储解析失败后静默跳过。
 /// </summary>
-public sealed class TestLeaveProcessListener(ITestLeaveRepository repository) : IFlowProcessListener
+public sealed class TestLeaveStatusSink(ITestLeaveRepository repository) : IBusinessStatusSink
 {
-    public async Task OnStatusChangedAsync(string businessId, string status, CancellationToken ct = default)
-        => await repository.UpdateStatusByBusinessIdAsync(businessId, status, ct);
+    public async Task OnStatusChangedAsync(BusinessStatusChange change, CancellationToken ct = default)
+        => await repository.UpdateStatusByBusinessIdAsync(change.BusinessId, change.FlowStatus, ct);
 }

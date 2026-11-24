@@ -240,6 +240,23 @@ public sealed class FormControlManifestTests
             new Dictionary<string, object?> { ["total"] = "很多" }));
     }
 
+    [Fact]
+    public void 公式词表与清单一致()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(ManifestPath()));
+        var calculate = document.RootElement.GetProperty("calculate");
+
+        var keys = calculate.GetProperty("keys").EnumerateArray()
+            .Select(item => item.GetString()!)
+            .OrderBy(item => item);
+        var functions = calculate.GetProperty("functions").EnumerateArray()
+            .Select(item => item.GetString()!)
+            .OrderBy(item => item);
+
+        Assert.Equal(keys, WorkflowFormRuleValidator.AllowedCalculationKeys.OrderBy(item => item));
+        Assert.Equal(functions, WorkflowFormRuleValidator.AllowedFormulaFunctions.OrderBy(item => item));
+    }
+
     private static string Envelope(string rule) =>
         $"{{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":{rule},\"option\":{{}}}}";
 

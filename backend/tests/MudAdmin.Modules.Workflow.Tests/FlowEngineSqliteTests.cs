@@ -348,7 +348,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         }).ExecuteAffrows();
 
         // 表单库（published=1 的 1/3 进下拉；2 为草稿用于内容保存用例）；结构在版本行，表头固定当前版本
-        const string formRule = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"input\",\"field\":\"reason\",\"title\":\"事由\"},{\"type\":\"inputNumber\",\"field\":\"days\",\"title\":\"天数\"}],\"option\":{}}";
+        const string formRule = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"input\",\"field\":\"reason\",\"title\":\"事由\"},{\"type\":\"inputNumber\",\"field\":\"days\",\"title\":\"天数\"},{\"type\":\"inputNumber\",\"field\":\"total\",\"title\":\"合计\",\"calculate\":{\"expr\":\"days * 2\"}}],\"option\":{}}";
         raw.Insert(new List<FlowForm>
         {
             new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, CurrentVersionId = 11, DelFlag = "0" },
@@ -1733,6 +1733,33 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var projected = JsonDocument.Parse(projection.Data!);
         Assert.Equal("事假", projected.RootElement.GetProperty("reason").GetString());
         Assert.Equal(2, projected.RootElement.GetProperty("days").GetDecimal());
+        // 公式字段由服务端按 days 重算（客户端未提交也能落值）
+        Assert.Equal(4, projected.RootElement.GetProperty("total").GetDecimal());
+    }
+
+    [Fact]
+    public async Task 在线表单发起_服务端按公式覆盖客户端值()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var start = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+        {
+            DefinitionId = 7,
+            BusinessTitle = "请假申请",
+            FormData = new Dictionary<string, object?>
+            {
+                ["reason"] = "事假", ["days"] = 3, ["total"] = 999
+            }
+        }), default);
+
+        var projection = Assert.Single(await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
+        using var projected = JsonDocument.Parse(projection.Data!);
+        Assert.Equal(6, projected.RootElement.GetProperty("total").GetDecimal());
     }
 
     [Fact]

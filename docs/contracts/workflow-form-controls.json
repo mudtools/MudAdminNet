@@ -4,70 +4,408 @@
   "description": "在线表单控件清单（双端共享契约）。menu 为设计器面板项名，types 为该面板实际产出的 rule.type；open=false 的项面板隐藏且保存被拒，designerHidden=true 的项保存放行但设计器内置面板项隐藏（由受控替代控件提供）。",
   "menus": ["main", "subform", "aide", "layout"],
   "controls": [
-    { "menu": "input", "label": "输入框", "types": ["input"], "value": "string", "open": true },
-    { "menu": "textarea", "label": "多行输入框", "types": ["input"], "value": "string", "open": true },
-    { "menu": "password", "label": "密码输入框", "types": ["input"], "value": "string", "open": false },
-    { "menu": "number", "label": "数字", "types": ["inputNumber"], "value": "number", "open": true },
-    { "menu": "radio", "label": "单选框", "types": ["radio"], "value": "scalar", "open": true },
-    { "menu": "checkbox", "label": "多选框", "types": ["checkbox"], "value": "array", "open": true },
-    { "menu": "select", "label": "选择器", "types": ["select"], "value": "scalarOrArray", "open": true },
-    { "menu": "switch", "label": "开关", "types": ["switch"], "value": "boolean", "open": true },
-    { "menu": "slider", "label": "滑块", "types": ["slider"], "value": "numberOrArray", "open": true },
-    { "menu": "rate", "label": "评分", "types": ["rate"], "value": "number", "open": true },
-    { "menu": "time", "label": "时间", "types": ["timePicker"], "value": "stringOrArray", "valueFormat": "HH:mm:ss", "open": true },
-    { "menu": "timeRange", "label": "时间区间", "types": ["timePicker"], "value": "stringOrArray", "valueFormat": "HH:mm:ss", "open": true },
-    { "menu": "date", "label": "日期", "types": ["datePicker"], "value": "stringOrArray", "valueFormat": "YYYY-MM-DD", "open": true },
-    { "menu": "dateRange", "label": "日期区间", "types": ["datePicker"], "value": "stringOrArray", "valueFormat": "YYYY-MM-DD", "open": true },
-    { "menu": "cascader", "label": "级联选择器", "types": ["cascader"], "value": "scalarOrArray", "open": true },
-    { "menu": "treeSelect", "label": "树形选择", "types": ["aTreeSelect"], "value": "scalarOrArray", "open": true },
-    { "menu": "userSelect", "label": "人员选择", "types": ["userSelect"], "value": "scalarOrArray", "open": true },
-    { "menu": "deptSelect", "label": "部门选择", "types": ["deptSelect"], "value": "scalarOrArray", "open": true },
-    { "menu": "dictSelect", "label": "字典选择", "types": ["dictSelect"], "value": "scalarOrArray", "open": true },
-    { "menu": "amount", "label": "金额", "types": ["inputNumber"], "value": "number", "open": true },
-    { "menu": "upload", "label": "附件上传", "types": ["upload"], "value": "array", "designerHidden": true, "open": true },
-    { "menu": "transfer", "label": "穿梭框", "types": ["aTransfer"], "value": "array", "open": false },
-    { "menu": "tree", "label": "树形控件", "types": ["tree"], "value": "scalarOrArray", "open": false },
-    { "menu": "editor", "label": "富文本框", "types": ["fcEditor"], "value": "string", "open": false },
-    { "menu": "signaturePad", "label": "手写签名", "types": ["signaturePad"], "value": "string", "open": false },
-    { "menu": "group", "label": "子表单", "types": ["group"], "value": "array", "container": true, "open": true },
-    { "menu": "subForm", "label": "分组", "types": ["subForm"], "value": "object", "container": true, "open": true },
-    { "menu": "tableForm", "label": "表格表单", "types": ["tableForm"], "value": "array", "open": false },
-    { "menu": "alert", "label": "提示", "types": ["aAlert"], "value": "any", "open": true },
-    { "menu": "text", "label": "文字", "types": ["div"], "value": "any", "open": true },
-    { "menu": "title", "label": "标题", "types": ["fcTitle"], "value": "any", "open": true },
-    { "menu": "divider", "label": "分割线", "types": ["aDivider"], "value": "any", "open": true },
-    { "menu": "html", "label": "HTML", "types": ["html"], "value": "any", "open": false },
-    { "menu": "button", "label": "按钮", "types": ["aButton"], "value": "any", "open": false },
-    { "menu": "tag", "label": "标签", "types": ["aTag"], "value": "any", "open": false },
-    { "menu": "image", "label": "图片", "types": ["aImage"], "value": "any", "open": false },
-    { "menu": "row", "label": "栅格布局", "types": ["fcRow"], "value": "any", "container": true, "open": true },
-    { "menu": "col", "label": "列", "types": ["col"], "value": "any", "container": true, "open": true },
-    { "menu": "space", "label": "间距", "types": ["div"], "value": "any", "container": true, "open": true },
-    { "menu": "table", "label": "表格布局", "types": ["fcTable"], "value": "any", "container": true, "open": false },
-    { "menu": "card", "label": "卡片", "types": ["card"], "value": "any", "container": true, "open": false },
-    { "menu": "tabs", "label": "选项卡", "types": ["tabs"], "value": "any", "container": true, "open": false },
-    { "menu": "collapse", "label": "折叠面板", "types": ["collapse"], "value": "any", "container": true, "open": false }
+    {
+      "menu": "input",
+      "label": "输入框",
+      "types": ["input"],
+      "value": "string",
+      "open": true
+    },
+    {
+      "menu": "textarea",
+      "label": "多行输入框",
+      "types": ["input"],
+      "value": "string",
+      "open": true
+    },
+    {
+      "menu": "password",
+      "label": "密码输入框",
+      "types": ["input"],
+      "value": "string",
+      "open": false
+    },
+    {
+      "menu": "number",
+      "label": "数字",
+      "types": ["inputNumber"],
+      "value": "number",
+      "open": true
+    },
+    {
+      "menu": "radio",
+      "label": "单选框",
+      "types": ["radio"],
+      "value": "scalar",
+      "open": true
+    },
+    {
+      "menu": "checkbox",
+      "label": "多选框",
+      "types": ["checkbox"],
+      "value": "array",
+      "open": true
+    },
+    {
+      "menu": "select",
+      "label": "选择器",
+      "types": ["select"],
+      "value": "scalarOrArray",
+      "open": true
+    },
+    {
+      "menu": "switch",
+      "label": "开关",
+      "types": ["switch"],
+      "value": "boolean",
+      "open": true
+    },
+    {
+      "menu": "slider",
+      "label": "滑块",
+      "types": ["slider"],
+      "value": "numberOrArray",
+      "open": true
+    },
+    {
+      "menu": "rate",
+      "label": "评分",
+      "types": ["rate"],
+      "value": "number",
+      "open": true
+    },
+    {
+      "menu": "time",
+      "label": "时间",
+      "types": ["timePicker"],
+      "value": "stringOrArray",
+      "valueFormat": "HH:mm:ss",
+      "open": true
+    },
+    {
+      "menu": "timeRange",
+      "label": "时间区间",
+      "types": ["timePicker"],
+      "value": "stringOrArray",
+      "valueFormat": "HH:mm:ss",
+      "open": true
+    },
+    {
+      "menu": "date",
+      "label": "日期",
+      "types": ["datePicker"],
+      "value": "stringOrArray",
+      "valueFormat": "YYYY-MM-DD",
+      "open": true
+    },
+    {
+      "menu": "dateRange",
+      "label": "日期区间",
+      "types": ["datePicker"],
+      "value": "stringOrArray",
+      "valueFormat": "YYYY-MM-DD",
+      "open": true
+    },
+    {
+      "menu": "cascader",
+      "label": "级联选择器",
+      "types": ["cascader"],
+      "value": "scalarOrArray",
+      "open": true
+    },
+    {
+      "menu": "treeSelect",
+      "label": "树形选择",
+      "types": ["aTreeSelect"],
+      "value": "scalarOrArray",
+      "open": true
+    },
+    {
+      "menu": "userSelect",
+      "label": "人员选择",
+      "types": ["userSelect"],
+      "value": "scalarOrArray",
+      "open": true
+    },
+    {
+      "menu": "deptSelect",
+      "label": "部门选择",
+      "types": ["deptSelect"],
+      "value": "scalarOrArray",
+      "open": true
+    },
+    {
+      "menu": "dictSelect",
+      "label": "字典选择",
+      "types": ["dictSelect"],
+      "value": "scalarOrArray",
+      "open": true
+    },
+    {
+      "menu": "amount",
+      "label": "金额",
+      "types": ["inputNumber"],
+      "value": "number",
+      "open": true
+    },
+    {
+      "menu": "upload",
+      "label": "附件上传",
+      "types": ["upload"],
+      "value": "array",
+      "designerHidden": true,
+      "open": true
+    },
+    {
+      "menu": "transfer",
+      "label": "穿梭框",
+      "types": ["aTransfer"],
+      "value": "array",
+      "open": false
+    },
+    {
+      "menu": "tree",
+      "label": "树形控件",
+      "types": ["tree"],
+      "value": "scalarOrArray",
+      "open": false
+    },
+    {
+      "menu": "editor",
+      "label": "富文本框",
+      "types": ["fcEditor"],
+      "value": "string",
+      "open": false
+    },
+    {
+      "menu": "signaturePad",
+      "label": "手写签名",
+      "types": ["signaturePad"],
+      "value": "string",
+      "open": false
+    },
+    {
+      "menu": "group",
+      "label": "子表单",
+      "types": ["group"],
+      "value": "array",
+      "container": true,
+      "open": true
+    },
+    {
+      "menu": "subForm",
+      "label": "分组",
+      "types": ["subForm"],
+      "value": "object",
+      "container": true,
+      "open": true
+    },
+    {
+      "menu": "tableForm",
+      "label": "表格表单",
+      "types": ["tableForm"],
+      "value": "array",
+      "open": false
+    },
+    {
+      "menu": "alert",
+      "label": "提示",
+      "types": ["aAlert"],
+      "value": "any",
+      "open": true
+    },
+    {
+      "menu": "text",
+      "label": "文字",
+      "types": ["div"],
+      "value": "any",
+      "open": true
+    },
+    {
+      "menu": "title",
+      "label": "标题",
+      "types": ["fcTitle"],
+      "value": "any",
+      "open": true
+    },
+    {
+      "menu": "divider",
+      "label": "分割线",
+      "types": ["aDivider"],
+      "value": "any",
+      "open": true
+    },
+    {
+      "menu": "html",
+      "label": "HTML",
+      "types": ["html"],
+      "value": "any",
+      "open": false
+    },
+    {
+      "menu": "button",
+      "label": "按钮",
+      "types": ["aButton"],
+      "value": "any",
+      "open": false
+    },
+    {
+      "menu": "tag",
+      "label": "标签",
+      "types": ["aTag"],
+      "value": "any",
+      "open": false
+    },
+    {
+      "menu": "image",
+      "label": "图片",
+      "types": ["aImage"],
+      "value": "any",
+      "open": false
+    },
+    {
+      "menu": "row",
+      "label": "栅格布局",
+      "types": ["fcRow"],
+      "value": "any",
+      "container": true,
+      "open": true
+    },
+    {
+      "menu": "col",
+      "label": "列",
+      "types": ["col"],
+      "value": "any",
+      "container": true,
+      "open": true
+    },
+    {
+      "menu": "space",
+      "label": "间距",
+      "types": ["div"],
+      "value": "any",
+      "container": true,
+      "open": true
+    },
+    {
+      "menu": "table",
+      "label": "表格布局",
+      "types": ["fcTable"],
+      "value": "any",
+      "container": true,
+      "open": false
+    },
+    {
+      "menu": "card",
+      "label": "卡片",
+      "types": ["card"],
+      "value": "any",
+      "container": true,
+      "open": false
+    },
+    {
+      "menu": "tabs",
+      "label": "选项卡",
+      "types": ["tabs"],
+      "value": "any",
+      "container": true,
+      "open": false
+    },
+    {
+      "menu": "collapse",
+      "label": "折叠面板",
+      "types": ["collapse"],
+      "value": "any",
+      "container": true,
+      "open": false
+    }
   ],
   "allowedKeys": [
-    "type", "field", "title", "value", "props", "validate", "options", "children",
-    "col", "class", "className", "id", "style", "display", "hidden", "control",
-    "prefix", "suffix", "info", "native", "wrap"
+    "type",
+    "field",
+    "title",
+    "value",
+    "props",
+    "validate",
+    "options",
+    "children",
+    "col",
+    "class",
+    "className",
+    "id",
+    "style",
+    "display",
+    "hidden",
+    "control",
+    "prefix",
+    "suffix",
+    "info",
+    "native",
+    "wrap",
+    "calculate"
   ],
   "forbiddenKeys": [
-    "html", "raw", "v-html", "script", "iframe", "hook", "computed", "update",
-    "emit", "innerHTML", "dangerouslySetInnerHTML"
+    "html",
+    "raw",
+    "v-html",
+    "script",
+    "iframe",
+    "hook",
+    "computed",
+    "update",
+    "emit",
+    "innerHTML",
+    "dangerouslySetInnerHTML"
   ],
   "control": {
     "description": "声明式联动（rule.control）白名单：条目仅允许 value/rule/method/condition；method 缺省表示显隐切换（条件不满足即隐藏），服务端按同语义兜底。",
     "keys": ["condition", "method", "rule", "value"],
     "methods": ["disabled", "display", "required"],
-    "conditions": ["==", "!=", ">", ">=", "<", "<=", "in", "notIn", "empty", "notEmpty"]
+    "conditions": [
+      "==",
+      "!=",
+      ">",
+      ">=",
+      "<",
+      "<=",
+      "in",
+      "notIn",
+      "empty",
+      "notEmpty"
+    ]
   },
   "validate": {
     "description": "字段校验（rule.validate）白名单：required/pattern/min/max 由服务端兜底求值（数字按数值、文本按长度、数组按元素数），adapter/message/trigger/type 只影响运行时提示、触发时机与校验器适配；设计器 mode 写法在保存前归一化为对应键。",
-    "keys": ["adapter", "max", "message", "min", "mode", "pattern", "required", "trigger", "type"],
+    "keys": [
+      "adapter",
+      "max",
+      "message",
+      "min",
+      "mode",
+      "pattern",
+      "required",
+      "trigger",
+      "type"
+    ],
     "modes": ["max", "min", "notRequired", "pattern", "required"],
     "types": ["array", "boolean", "float", "integer", "number", "string"],
     "triggers": ["blur", "change", "submit"]
+  },
+  "calculate": {
+    "description": "表单公式（rule.calculate）：服务端在发起/办理时按与条件相同的表达式 AST 重算并覆盖提交值；strict=true 时提交值与重算值不一致直接拒绝。引用字段缺失时清除目标值，隐藏字段不参与重算。",
+    "keys": ["expr", "strict"],
+    "functions": [
+      "abs",
+      "concat",
+      "dateDiff",
+      "length",
+      "lower",
+      "max",
+      "min",
+      "round",
+      "sum",
+      "trim",
+      "upper"
+    ]
   }
 }

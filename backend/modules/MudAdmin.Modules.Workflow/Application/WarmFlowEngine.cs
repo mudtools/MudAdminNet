@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application.Completion;
 using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Listeners;
@@ -29,7 +30,7 @@ public sealed partial class WarmFlowEngine(
     WorkflowAssigneeService assignees,
     IWorkflowSpelBeanResolver spelBeans,
     ICurrentUser currentUser,
-    IEnumerable<IFlowProcessListener> processListeners,
+    IEnumerable<IBusinessStatusSink> statusSinks,
     WorkflowListenerDispatcher listeners,
     IMessageService messages,
     WorkflowCompletionChain completionChain,
@@ -155,7 +156,7 @@ public sealed partial class WarmFlowEngine(
             }, ct);
         }
 
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         WorkflowTelemetry.RecordInstanceStarted();
         return instance.Id;
     }
@@ -185,13 +186,24 @@ public sealed partial class WarmFlowEngine(
     }
 
     /// <summary>
-    /// 广播流程状态变化（对应源 ProcessEvent 发布）：进程内业务回写（IFlowProcessListener，如请假单状态）。
+    /// 广播流程状态变化：业务回写端口在流程事务内同步执行（如请假单状态），
+    /// 任一实现失败都会回滚本次流转。
     /// </summary>
-    private async Task NotifyListenersAsync(FlowInstance instance, CancellationToken ct)
+    private async Task NotifyBusinessStatusAsync(FlowInstance instance, CancellationToken ct)
     {
-        foreach (var listener in processListeners)
+        var change = new BusinessStatusChange(
+            instance.Id,
+            instance.DefinitionId,
+            instance.DefinitionVersion,
+            instance.BusinessId,
+            instance.FlowStatus,
+            instance.NodeCode,
+            instance.NodeName,
+            instance.ActivityStatus,
+            currentUser.UserId);
+        foreach (var sink in statusSinks)
         {
-            await listener.OnStatusChangedAsync(instance.BusinessId, instance.FlowStatus, ct);
+            await sink.OnStatusChangedAsync(change, ct);
         }
     }
 
@@ -282,7 +294,7 @@ public sealed partial class WarmFlowEngine(
                 instance.NodeName = joinNode.NodeName;
                 instance.Variable = WorkflowVariables.Serialize(variableMap);
                 await runtime.UpdateInstanceAsync(instance, ct);
-                await NotifyListenersAsync(instance, ct);
+                await NotifyBusinessStatusAsync(instance, ct);
                 return true;
             }
 
@@ -389,7 +401,7 @@ public sealed partial class WarmFlowEngine(
             await NotifyNextHandlersAsync(instance, definition, plan, bo, ct);
         }
 
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         if (instance.FlowStatus == WorkflowStatus.Finish)
         {
             WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Finish, instance.CreateTime);
@@ -459,7 +471,7 @@ public sealed partial class WarmFlowEngine(
         instance.FlowStatus = WorkflowStatus.Termination;
         await runtime.UpdateInstanceAsync(instance, ct);
         WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Termination, instance.CreateTime);
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         return true;
     }
 
@@ -494,7 +506,7 @@ public sealed partial class WarmFlowEngine(
         instance.FlowStatus = WorkflowStatus.Cancel;
         await runtime.UpdateInstanceAsync(instance, ct);
         WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Cancel, instance.CreateTime);
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         return true;
     }
 
@@ -532,7 +544,7 @@ public sealed partial class WarmFlowEngine(
         instance.FlowStatus = WorkflowStatus.Invalid;
         await runtime.UpdateInstanceAsync(instance, ct);
         WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Invalid, instance.CreateTime);
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         return true;
     }
 
@@ -565,7 +577,7 @@ public sealed partial class WarmFlowEngine(
 
         instance.ActivityStatus = target;
         var updated = await runtime.UpdateInstanceAsync(instance, ct);
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         Log.LogInformation1(logger, instance.Id, active, userId);
         return updated;
     }
@@ -674,7 +686,7 @@ public sealed partial class WarmFlowEngine(
         // 等待行一次性消耗：任务已关闭，后续重复触发无对应待办（重复型定时事件应在节点再次进入时重新建行）
         await ConsumeEventWaitAsync(wait, payload, ct);
 
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         return true;
     }
 
@@ -710,7 +722,7 @@ public sealed partial class WarmFlowEngine(
                 if (await TransferOnTimeoutAsync(task, instance, node, plan!.TransferFlag!, ct))
                 {
                     await ConsumeEventWaitAsync(wait, payload, ct);
-                    await NotifyListenersAsync(instance, ct);
+                    await NotifyBusinessStatusAsync(instance, ct);
                     return true;
                 }
                 // 转办找人失败：按节点审批人兜底处理（静态人员改派 / 候选池留空 / 挂起实例）
@@ -727,7 +739,7 @@ public sealed partial class WarmFlowEngine(
         }
 
         await ConsumeEventWaitAsync(wait, payload, ct);
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         return true;
     }
 
@@ -1031,7 +1043,7 @@ public sealed partial class WarmFlowEngine(
         ClearEventLock(wait);
         await runtime.UpdateEventWaitAsync(wait, ct);
 
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         return true;
     }
 
@@ -1281,7 +1293,7 @@ public sealed partial class WarmFlowEngine(
             $"{sourceLabel}自动通过申请节点", instance.Variable, ct);
         await AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, applyTask, ct);
 
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         WorkflowTelemetry.RecordInstanceStarted();
         return instance.Id;
     }
@@ -1388,7 +1400,7 @@ public sealed partial class WarmFlowEngine(
             instance.NodeName = joinNode.NodeName;
             instance.Variable = WorkflowVariables.Serialize(variableMap);
             await runtime.UpdateInstanceAsync(instance, ct);
-            await NotifyListenersAsync(instance, ct);
+            await NotifyBusinessStatusAsync(instance, ct);
             return;
         }
 
@@ -2072,7 +2084,7 @@ public sealed partial class WarmFlowEngine(
         var variables = WorkflowVariables.ToMap(instance.Variable);
         await DispatchCreateAsync(definition, instance, [node], [task], variables, applyNodeCode,
             userId.ToString(CultureInfo.CurrentCulture), message, WorkflowSkipType.None, ct);
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         return true;
     }
 
@@ -2143,7 +2155,7 @@ public sealed partial class WarmFlowEngine(
             await DispatchCreateAsync(definition, instance, [target], plan.Tasks, variables, applyNodeCode,
                 operatorText, message, WorkflowSkipType.Jump, ct);
         }
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         Log.LogJumped(logger, instance.Id, taskId, target.NodeCode);
         return true;
     }
@@ -2204,7 +2216,7 @@ public sealed partial class WarmFlowEngine(
             await DispatchCreateAsync(definition, instance, [node], plan.Tasks, variables, applyNodeCode,
                 operatorText, message, WorkflowSkipType.None, ct);
         }
-        await NotifyListenersAsync(instance, ct);
+        await NotifyBusinessStatusAsync(instance, ct);
         Log.LogRevived(logger, instance.Id, node.NodeCode);
         return true;
     }

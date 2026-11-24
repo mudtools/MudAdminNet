@@ -122,8 +122,8 @@ public class DiSmokeTests
 
         // 示例业务：请假单 + 流程状态回调
         Assert.NotNull(sp.GetRequiredService<ITestLeaveRepository>());
-        Assert.Contains(sp.GetServices<IFlowProcessListener>(),
-            listener => listener is TestLeaveProcessListener);
+        Assert.Contains(sp.GetServices<MudAdmin.Api.Contracts.Workflow.IBusinessStatusSink>(),
+            sink => sink is TestLeaveStatusSink);
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<AddTestLeaveCommand, TestLeaveVo>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<SubmitTestLeaveCommand, TestLeaveVo>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetTestLeavePageQuery,

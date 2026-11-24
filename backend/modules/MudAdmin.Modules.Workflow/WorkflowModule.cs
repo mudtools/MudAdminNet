@@ -92,7 +92,7 @@ public static class WorkflowModule
 
         // 示例业务：请假单 + 流程状态回调（业务状态回写）
         services.AddScoped<ITestLeaveRepository, TestLeaveRepository>();
-        services.AddScoped<IFlowProcessListener, TestLeaveProcessListener>();
+        services.AddScoped<MudAdmin.Api.Contracts.Workflow.IBusinessStatusSink, TestLeaveStatusSink>();
 
         // 模块翻译类型（分类 id → 名称）由模块注册，共享内核只负责按类型键派发
         services.AddScoped<MudAdmin.Api.Contracts.Translation.ITranslationProvider, FlowCategoryNameTranslationProvider>();

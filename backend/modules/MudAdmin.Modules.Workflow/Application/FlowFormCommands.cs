@@ -334,6 +334,10 @@ public sealed class ExecuteFlowFormCommandHandler(
                 // 声明式联动先于数据校验：隐藏字段剥离、required 追加、disabled 回填历史值
                 var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(onlineVersion.FormContent,
                     formData, previous);
+                // 公式先于数据校验：服务端重算覆盖客户端值（strict 模式反向校验客户端口径）
+                WorkflowFormRuleValidator.ApplyCalculations(onlineVersion.FormContent, formData,
+                    WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden)
+                        .Concat(controls.Hidden).ToArray());
                 WorkflowFormRuleValidator.ValidateData(onlineVersion.FormContent, formData,
                     WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden)
                         .Concat(controls.Hidden).ToArray(),
@@ -451,6 +455,10 @@ public sealed class StartOnlineFormFlowCommandHandler(
             ? WorkflowFormRuleValidator.ApplyFieldPermissions(body.FormData, applyPermissions, null)
             : body.FormData;
         var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(formVersion.FormContent, formData, null);
+        // 发起与办理同口径：服务端按 calculate 重算公式字段
+        WorkflowFormRuleValidator.ApplyCalculations(formVersion.FormContent, formData,
+            WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden)
+                .Concat(controls.Hidden).ToArray());
         WorkflowFormRuleValidator.ValidateData(formVersion.FormContent, formData,
             WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden)
                 .Concat(controls.Hidden).ToArray(),

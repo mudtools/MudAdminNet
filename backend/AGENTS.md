@@ -155,7 +155,7 @@ CORS（`Cors:Enabled`）→ Serilog 请求日志 → `UseRouting()`（显式提�
   （DB 由 Persistence.FreeSql、Redis 由 Caching.Redis、MQTT/RabbitMQ 由 Platform 注册），依赖故障返回 503 + 明细 JSON。
 - 调度日志落库：`MudAdminJob.Execute` 在 finally 写 `sys_job_log`（成功/失败/取消三路），`JobAuditTriggerListener` 补 misfire 痕迹，
   `JobLogCleanJob` 按保留期清理；查询/清理经 `/monitor/jobLog/*`（权限 `monitor:jobLog:list`/`remove`，菜单“调度日志”）。
-- 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`ProcessNotificationHandler`、`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Platform/Notifications）。
+- 纯日志消费者标 `[SkipInbox]` 自保幂等（跳过收件箱事务）：`OperLogNotificationHandler`、`LoginInfoNotificationHandler`（Platform/Notifications）。
 
 ## 横切关注点
 

@@ -9,6 +9,11 @@
  * 设计器保存、JSON 模式、运行时渲染共用本模块；任何一方不得绕过校验直接落库。
  */
 
+import {
+  CALCULATE_KEYS,
+  collectFormulaDefinitions,
+  validateFormulaExpression,
+} from './formula';
 import controlsManifest from './workflow-form-controls.json';
 
 export const SCHEMA_VERSION = 1;
@@ -114,6 +119,7 @@ export const VALIDATE_TRIGGERS: readonly string[] =
 const MAX_PATTERN_LENGTH = 512;
 
 const ALLOWED_KEYS = new Set([
+  'calculate',
   'children',
   'class',
   'className',
@@ -155,6 +161,21 @@ const FIELD_PATTERN = /^[A-Za-z_]\w{0,63}$/;
 
 /** 子表单/分组：子规则存放在 props.rule（form-create 运行时组件契约） */
 const SUBFORM_TYPES = new Set(['group', 'subForm']);
+
+/** 不支持公式计算的目标类型（与后端 NonCalculableTypes 一致） */
+const NON_CALCULABLE_TYPES = new Set([
+  'aAlert',
+  'aDivider',
+  'checkbox',
+  'col',
+  'div',
+  'fcRow',
+  'fcTitle',
+  'group',
+  'slider',
+  'subForm',
+  'upload',
+]);
 
 /** 取子表单子规则（props.rule），非数组返回 undefined */
 function subRulesOf(node: any): any[] | undefined {
@@ -539,6 +560,7 @@ export function validateFormRule(schema: FormRuleSchema): string[] {
     () => count,
     () => count++,
   );
+  validateCalculationGraph(schema.rule, errors);
   return errors;
 }
 
@@ -769,6 +791,7 @@ function validateNodes(
   _getCount: () => number,
   increment: () => void,
   allowPrimitives = true,
+  allowCalculate = true,
 ) {
   if (depth > MAX_DEPTH) {
     errors.push(`表单嵌套层级超过 ${MAX_DEPTH} 层限制`);
@@ -843,10 +866,21 @@ function validateNodes(
       } else if (key === 'props') {
         validateForbiddenDeep(node.props, node.field ?? node.type, errors);
       } else if (
-        !['control', 'info', 'validate'].includes(key) &&
+        !['calculate', 'control', 'info', 'validate'].includes(key) &&
         !ALLOWED_KEYS.has(key)
       ) {
         errors.push(`字段 ${node.field ?? node.type} 包含未允许的键 ${key}`);
+      }
+    }
+    if (node.calculate !== undefined) {
+      if (!allowCalculate) {
+        errors.push(`字段 ${label} 所在子表单不支持公式计算`);
+      } else if (typeof node.field !== 'string') {
+        errors.push('公式只能配置在绑定字段的控件上');
+      } else if (NON_CALCULABLE_TYPES.has(node.type)) {
+        errors.push(`字段 ${node.field} 的类型 ${node.type} 不支持公式计算`);
+      } else {
+        validateCalculate(node.calculate, label, errors);
       }
     }
     if (node.field !== undefined) {
@@ -867,12 +901,111 @@ function validateNodes(
       validateValidate(node.validate, label, errors);
     }
     if (Array.isArray(node.children)) {
-      validateNodes(node.children, depth + 1, errors, _getCount, increment);
+      validateNodes(
+        node.children,
+        depth + 1,
+        errors,
+        _getCount,
+        increment,
+        true,
+        allowCalculate,
+      );
     }
     if (isSubForm && subRules) {
-      validateNodes(subRules, depth + 1, errors, _getCount, increment, false);
+      validateNodes(
+        subRules,
+        depth + 1,
+        errors,
+        _getCount,
+        increment,
+        false,
+        false,
+      );
     }
   }
+}
+
+/**
+ * 公式配置形状校验：只允许共享词表内的 expr/strict；
+ * 表达式走与后端相同的语法子集（不支持 Bean 调用）。
+ */
+function validateCalculate(calculate: any, label: string, errors: string[]) {
+  if (!calculate || typeof calculate !== 'object' || Array.isArray(calculate)) {
+    errors.push(`字段 ${label} 的 calculate 必须是对象`);
+    return;
+  }
+  for (const key of Object.keys(calculate)) {
+    if (!CALCULATE_KEYS.includes(key)) {
+      errors.push(`字段 ${label} 的 calculate 包含未允许的键 ${key}`);
+    }
+  }
+  if (typeof calculate.expr !== 'string' || !calculate.expr.trim()) {
+    errors.push(`字段 ${label} 的公式表达式不能为空`);
+  } else {
+    const message = validateFormulaExpression(calculate.expr);
+    if (message) {
+      errors.push(`字段 ${label} 的公式表达式非法：${message}`);
+    }
+  }
+  if (calculate.strict !== undefined && typeof calculate.strict !== 'boolean') {
+    errors.push(`字段 ${label} 的 calculate.strict 必须是布尔值`);
+  }
+}
+
+/** 公式引用与循环校验（根层字段；布局容器 children 同层展开） */
+function validateCalculationGraph(nodes: any[], errors: string[]) {
+  const fields = new Set<string>();
+  const collectFields = (items: any[]) => {
+    for (const node of Array.isArray(items) ? items : []) {
+      if (!node || typeof node !== 'object') {
+        continue;
+      }
+      if (Array.isArray(node.children)) {
+        collectFields(node.children);
+      }
+      if (typeof node.field === 'string') {
+        fields.add(node.field);
+      }
+    }
+  };
+  collectFields(nodes);
+
+  const definitions = collectFormulaDefinitions(nodes);
+  if (definitions.length === 0) {
+    return;
+  }
+  const byField = new Map(definitions.map((item) => [item.field, item]));
+  for (const definition of definitions) {
+    for (const reference of definition.references) {
+      if (reference === definition.field) {
+        errors.push(`字段 ${definition.field} 的公式不能引用自身`);
+      } else if (!fields.has(reference)) {
+        errors.push(
+          `字段 ${definition.field} 的公式引用了不存在的字段 ${reference}`,
+        );
+      }
+    }
+  }
+
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const visit = (field: string) => {
+    const definition = byField.get(field);
+    if (!definition || visited.has(field)) {
+      return;
+    }
+    if (visiting.has(field)) {
+      errors.push(`字段 ${field} 的公式存在循环引用`);
+      return;
+    }
+    visiting.add(field);
+    for (const reference of definition.references) {
+      visit(reference);
+    }
+    visiting.delete(field);
+    visited.add(field);
+  };
+  definitions.forEach((definition) => visit(definition.field));
 }
 
 /**
