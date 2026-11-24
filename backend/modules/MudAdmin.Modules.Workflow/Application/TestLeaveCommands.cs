@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -27,15 +28,28 @@ internal static class TestLeaveMapper
         => TestLeaveProjection.Map(leave, flowCode);
 }
 
-/// <summary>新增 Handler（源 insertByBo：天数按起止日计算，状态缺省草稿）</summary>
-public sealed class AddTestLeaveCommandHandler(ITestLeaveRepository repository)
+/// <summary>
+/// 请假示例的取号入口：规则编码在系统「单据规则」页维护（建议日期 + 流水段）；
+/// 规则不存在/停用/模板非法时由生成器抛业务异常，提示先配置规则。
+/// </summary>
+public static class TestLeaveCodes
+{
+    /// <summary>请假申请编号规则编码</summary>
+    public const string LeaveApplyRuleCode = "LEAVE_APPLY";
+
+    public static async Task<string> NextAsync(IBillCodeGenerator billCodes, CancellationToken cancellationToken)
+        => (await billCodes.NextAsync(new BillCodeRequest(LeaveApplyRuleCode), cancellationToken)).Code;
+}
+
+/// <summary>新增 Handler（源 insertByBo：天数按起止日计算，状态缺省草稿；编号服务端取号）</summary>
+public sealed class AddTestLeaveCommandHandler(ITestLeaveRepository repository, IBillCodeGenerator billCodes)
     : ICommandHandler<AddTestLeaveCommand, TestLeaveVo>
 {
     public async ValueTask<TestLeaveVo> Handle(AddTestLeaveCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        var leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status,
-            body.ApplyCode);
+        var leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status);
+        leave.ApplyCode = await TestLeaveCodes.NextAsync(billCodes, cancellationToken);
         await repository.AddAsync(leave, cancellationToken);
         return TestLeaveMapper.ToVo(leave);
     }
@@ -86,7 +100,8 @@ public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repositor
 /// 提交并起流程 Handler（源 submitAndFlowStart）：落库 → 调引擎发起（缺省流程编码见 <see cref="DefaultFlowCode"/>）→
 /// 状态由流程回调回写。已有实例（撤回/退回后再提交）沿用同一 businessId，引擎按业务 id 幂等定位。
 /// </summary>
-public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine)
+public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine,
+    IBillCodeGenerator billCodes)
     : ICommandHandler<SubmitTestLeaveCommand, TestLeaveVo>
 {
     /// <summary>缺省流程编码，与安装种子写入的请假示例流程 flow_code 一致（见 <c>WorkflowInstallSeedContributor</c>）</summary>
@@ -104,8 +119,8 @@ public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repositor
         }
         else
         {
-            leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status,
-                body.ApplyCode);
+            leave = TestLeave.Create(body.LeaveType, body.StartDate, body.EndDate, body.Remark, body.Status);
+            leave.ApplyCode = await TestLeaveCodes.NextAsync(billCodes, cancellationToken);
             await repository.AddAsync(leave, cancellationToken);
         }
 

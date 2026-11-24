@@ -110,6 +110,21 @@ export const VALIDATE_TYPES: readonly string[] = validateManifest?.types ?? [
 export const VALIDATE_TRIGGERS: readonly string[] =
   validateManifest?.triggers ?? ['blur', 'change', 'submit'];
 
+/** 单据编号控件属性白名单（与后端 BillCodePropKeys 及共享清单 billCode 段一致） */
+interface BillCodeManifest {
+  keys?: string[];
+}
+const billCodeManifest = (controlsManifest as { billCode?: BillCodeManifest })
+  .billCode;
+export const BILL_CODE_PROP_KEYS: readonly string[] = billCodeManifest?.keys ?? [
+  'disabled',
+  'placeholder',
+  'ruleCode',
+];
+
+/** 单据编号规则编码格式（与系统域编码规则校验一致） */
+const BILL_RULE_CODE_PATTERN = /^[A-Za-z][A-Za-z0-9_]{2,63}$/;
+
 /** 正则长度上限与后端一致 */
 const MAX_PATTERN_LENGTH = 512;
 
@@ -175,6 +190,8 @@ export interface FormFieldMeta {
   title: string;
   type: string;
   path: string;
+  /** 服务端托管字段（单据编号）：值由发起/办理流程生成，客户端不可编辑 */
+  serverOwned?: boolean;
 }
 
 export type FieldPermission = 'editable' | 'hidden' | 'readonly' | 'required';
@@ -349,6 +366,25 @@ function normalizeRuleNode(node: any): any {
     next.props = normalizeUploadProps(next.props);
   }
 
+  // 单据编号只保留受控属性：编号由服务端生成并覆盖，客户端配置不参与取号
+  if (next.type === 'billCode') {
+    next.props = normalizeBillCodeProps(next.props);
+    // 必填对客户端无意义：取号发生在服务端提交之后，保留必填会误拦前端提交
+    if (Array.isArray(next.validate)) {
+      next.validate = next.validate.filter(
+        (item: any) =>
+          !(
+            item &&
+            typeof item === 'object' &&
+            (item.required === true || item.mode === 'required')
+          ),
+      );
+      if (next.validate.length === 0) {
+        delete next.validate;
+      }
+    }
+  }
+
   if (Array.isArray(next.children)) {
     next.children = next.children.map(normalizeRuleNode);
   }
@@ -402,6 +438,21 @@ function normalizeUploadProps(props: any): Record<string, any> {
   };
   if (typeof source.placeholder === 'string' && source.placeholder.trim()) {
     next.placeholder = source.placeholder.slice(0, 100);
+  }
+  return next;
+}
+
+/** 单据编号属性归一化：只保留 ruleCode/placeholder/disabled，规则编码草稿可空 */
+function normalizeBillCodeProps(props: any): Record<string, any> {
+  const source =
+    props && typeof props === 'object' && !Array.isArray(props) ? props : {};
+  const next: Record<string, any> = {
+    ruleCode:
+      typeof source.ruleCode === 'string' ? source.ruleCode.trim() : '',
+    disabled: source.disabled === true,
+  };
+  if (typeof source.placeholder === 'string' && source.placeholder.trim()) {
+    next.placeholder = source.placeholder.trim().slice(0, 100);
   }
   return next;
 }
@@ -633,6 +684,7 @@ export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
           title: typeof node.title === 'string' ? node.title : node.field,
           type: typeof node.type === 'string' ? node.type : 'input',
           path: parent ? `${parent}.${node.field}` : node.field,
+          serverOwned: node.type === 'billCode',
         });
       }
       // 布局容器的 children 与子表单的 props.rule 都继承当前累积路径
@@ -769,6 +821,7 @@ function validateNodes(
   _getCount: () => number,
   increment: () => void,
   allowPrimitives = true,
+  insideSubForm = false,
 ) {
   if (depth > MAX_DEPTH) {
     errors.push(`表单嵌套层级超过 ${MAX_DEPTH} 层限制`);
@@ -837,6 +890,48 @@ function validateNodes(
         }
       }
     }
+    if (node.type === 'billCode') {
+      if (insideSubForm) {
+        errors.push(`字段 ${label} 是单据编号控件，不能放在子表单或分组内`);
+      }
+      if (node.children !== undefined) {
+        errors.push(`字段 ${label} 是单据编号控件，不能包含子节点`);
+      }
+      if (typeof node.field !== 'string') {
+        errors.push(`字段 ${label} 必须声明 field`);
+      }
+      if (
+        node.props &&
+        typeof node.props === 'object' &&
+        !Array.isArray(node.props)
+      ) {
+        for (const [key, value] of Object.entries(node.props)) {
+          if (!BILL_CODE_PROP_KEYS.includes(key)) {
+            errors.push(`字段 ${label} 的单据编号属性 ${key} 不允许`);
+            continue;
+          }
+          if (key === 'ruleCode') {
+            const code = typeof value === 'string' ? value.trim() : null;
+            if (code === null) {
+              errors.push(`字段 ${label} 的规则编码必须是字符串`);
+            } else if (code.length > 0 && !BILL_RULE_CODE_PATTERN.test(code)) {
+              errors.push(
+                `字段 ${label} 的规则编码非法：仅允许字母/数字/下划线，以字母开头，长度 3~64`,
+              );
+            }
+          }
+          if (key === 'placeholder' && typeof value !== 'string') {
+            errors.push(`字段 ${label} 的占位提示必须是字符串`);
+          }
+          if (key === 'placeholder' && typeof value === 'string' && value.length > 100) {
+            errors.push(`字段 ${label} 的占位提示必须是 100 字以内的字符串`);
+          }
+          if (key === 'disabled' && typeof value !== 'boolean') {
+            errors.push(`字段 ${label} 的 disabled 必须是布尔值`);
+          }
+        }
+      }
+    }
     for (const key of Object.keys(node)) {
       if (isForbidden(key)) {
         errors.push(`字段 ${node.field ?? node.type} 不允许使用 ${key} 属性`);
@@ -867,10 +962,26 @@ function validateNodes(
       validateValidate(node.validate, label, errors);
     }
     if (Array.isArray(node.children)) {
-      validateNodes(node.children, depth + 1, errors, _getCount, increment);
+      validateNodes(
+        node.children,
+        depth + 1,
+        errors,
+        _getCount,
+        increment,
+        allowPrimitives,
+        insideSubForm,
+      );
     }
     if (isSubForm && subRules) {
-      validateNodes(subRules, depth + 1, errors, _getCount, increment, false);
+      validateNodes(
+        subRules,
+        depth + 1,
+        errors,
+        _getCount,
+        increment,
+        false,
+        true,
+      );
     }
   }
 }

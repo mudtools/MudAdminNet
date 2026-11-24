@@ -527,6 +527,39 @@
     "SysAboutController.Info": [
       "<authenticated>"
     ],
+    "SysBillRuleController.Add": [
+      "system:billRule:add"
+    ],
+    "SysBillRuleController.ChangeStatus": [
+      "system:billRule:edit"
+    ],
+    "SysBillRuleController.Edit": [
+      "system:billRule:edit"
+    ],
+    "SysBillRuleController.Export": [
+      "system:billRule:export"
+    ],
+    "SysBillRuleController.GetInfo": [
+      "system:billRule:query"
+    ],
+    "SysBillRuleController.List": [
+      "system:billRule:list"
+    ],
+    "SysBillRuleController.Options": [
+      "system:billRule:query"
+    ],
+    "SysBillRuleController.Preview": [
+      "system:billRule:query"
+    ],
+    "SysBillRuleController.Remove": [
+      "system:billRule:remove"
+    ],
+    "SysBillRuleController.ResetSequence": [
+      "system:billRule:reset"
+    ],
+    "SysBillRuleController.Sequence": [
+      "system:billRule:query"
+    ],
     "SysClientController.Add": [
       "system:client:add"
     ],
@@ -1008,6 +1041,13 @@
     "monitor:operlog:export",
     "monitor:operlog:list",
     "monitor:operlog:remove",
+    "system:billRule:add",
+    "system:billRule:edit",
+    "system:billRule:export",
+    "system:billRule:list",
+    "system:billRule:query",
+    "system:billRule:remove",
+    "system:billRule:reset",
     "system:client:add",
     "system:client:edit",
     "system:client:export",

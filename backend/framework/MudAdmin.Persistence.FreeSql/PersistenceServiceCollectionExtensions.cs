@@ -67,6 +67,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ISysOssRepository, SysOssRepository>();
         services.AddScoped<ISysOssConfigRepository, SysOssConfigRepository>();
         services.AddScoped<ISysSocialRepository, SysSocialRepository>();
+        services.AddScoped<ISysBillRuleRepository, SysBillRuleRepository>();
+        services.AddScoped<ISysBillRuleSequenceRepository, SysBillRuleSequenceRepository>();
 
         // 系统目录只读端口（跨模块读用户/角色/岗位/部门；工作流设计器办理人选择）
         services.AddScoped<ISystemDirectory, SystemDirectory>();

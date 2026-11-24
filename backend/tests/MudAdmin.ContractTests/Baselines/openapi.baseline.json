@@ -152,6 +152,15 @@
         "200"
       ]
     },
+    "DELETE /system/billRule/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /system/client/{ids}": {
       "parameters": [
         "path:ids"
@@ -713,6 +722,7 @@
     },
     "GET /monitor/operlog/list": {
       "parameters": [
+        "query:Action",
         "query:BusinessType",
         "query:BusinessTypes",
         "query:IsAsc",
@@ -724,6 +734,7 @@
         "query:PageSize",
         "query:Status",
         "query:Title",
+        "query:TraceId",
         "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
@@ -859,6 +870,55 @@
     },
     "GET /system/about": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/billRule/list": {
+      "parameters": [
+        "query:Category",
+        "query:Id",
+        "query:IsAsc",
+        "query:Keyword",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Remark",
+        "query:RuleCode",
+        "query:RuleName",
+        "query:Segments",
+        "query:Sort",
+        "query:Status",
+        "query:TimeZone",
+        "query:UniqueFlag",
+        "query:Version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/billRule/options": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/billRule/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /system/billRule/{id}/sequence": {
+      "parameters": [
+        "path:id"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -2062,7 +2122,6 @@
     },
     "GET /workflow/leave/list": {
       "parameters": [
-        "query:ApplyCode",
         "query:EndDate",
         "query:EndLeaveDays",
         "query:FlowCode",
@@ -2510,6 +2569,7 @@
     },
     "POST /monitor/operlog/export": {
       "parameters": [
+        "query:Action",
         "query:BusinessType",
         "query:BusinessTypes",
         "query:OperId",
@@ -2517,6 +2577,7 @@
         "query:OperName",
         "query:Status",
         "query:Title",
+        "query:TraceId",
         "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
@@ -2550,6 +2611,48 @@
       "parameters": [],
       "requestBodies": [
         "application/x-www-form-urlencoded"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/billRule": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/billRule/export": {
+      "parameters": [
+        "query:Category",
+        "query:Id",
+        "query:Keyword",
+        "query:Remark",
+        "query:RuleCode",
+        "query:RuleName",
+        "query:Segments",
+        "query:Sort",
+        "query:Status",
+        "query:TimeZone",
+        "query:UniqueFlag",
+        "query:Version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /system/billRule/preview": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
       ],
       "responses": [
         "200"
@@ -3074,6 +3177,15 @@
         "200"
       ]
     },
+    "POST /workflow/form/upload": {
+      "parameters": [],
+      "requestBodies": [
+        "application/x-www-form-urlencoded"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /workflow/form/{id}/data/export": {
       "parameters": [
         "path:id",
@@ -3120,6 +3232,7 @@
         "query:FlowCode",
         "query:FlowName",
         "query:FormPath",
+        "query:Keyword",
         "query:NodeName",
         "query:type"
       ],
@@ -3152,7 +3265,6 @@
     },
     "POST /workflow/leave/export": {
       "parameters": [
-        "query:ApplyCode",
         "query:EndDate",
         "query:EndLeaveDays",
         "query:FlowCode",
@@ -3338,6 +3450,39 @@
       ]
     },
     "PUT /resource/oss/config/changeStatus": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/billRule": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/billRule/changeStatus": {
+      "parameters": [
+        "query:id",
+        "query:status",
+        "query:version"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /system/billRule/resetSequence": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -3854,6 +3999,31 @@
       "avgDurationMs": "union(integer|string)",
       "items": "array<$ref:AiUsageItem>"
     },
+    "BillCodePreviewBo": {
+      "ruleCode": "string?",
+      "variables": "object?"
+    },
+    "BillCodePreviewVo": {
+      "code": "string?",
+      "ruleCode": "string?",
+      "period": "string?",
+      "serial": "any",
+      "missingVariables": "array<string>"
+    },
+    "BillCodeSegment": {
+      "kind": "string",
+      "value": "string?",
+      "format": "string?",
+      "variable": "string?",
+      "maxLength": "union(integer|string)?",
+      "case": "string?",
+      "width": "union(integer|string)?",
+      "start": "any",
+      "step": "union(integer|string)?",
+      "reset": "string?",
+      "length": "union(integer|string)?",
+      "charset": "string?"
+    },
     "CacheCommandStatVo": {
       "name": "string?",
       "value": "string?"
@@ -4114,7 +4284,8 @@
       "field": "string?",
       "title": "string?",
       "type": "string?",
-      "path": "string?"
+      "path": "string?",
+      "serverOwned": "boolean"
     },
     "FlowFormOptionVo": {
       "formPath": "string?",
@@ -4753,6 +4924,10 @@
       "total": "any",
       "rows": "array<$ref:SysAiModelVo>?"
     },
+    "PageResultOfSysBillRuleVo": {
+      "total": "any",
+      "rows": "array<$ref:SysBillRuleVo>?"
+    },
     "PageResultOfSysClientVo": {
       "total": "any",
       "rows": "array<$ref:SysClientVo>?"
@@ -4848,6 +5023,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiUsageOverview|null)"
+    },
+    "ROfBillCodePreviewVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:BillCodePreviewVo|null)"
     },
     "ROfCacheInfoVo": {
       "code": "union(integer|string)",
@@ -5044,6 +5224,11 @@
       "msg": "string?",
       "data": "array<$ref:StartableDefinitionVo>?"
     },
+    "ROfIReadOnlyListOfSysBillRuleOptionVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:SysBillRuleOptionVo>?"
+    },
     "ROfIReadOnlyListOfSysDeptTreeVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -5219,6 +5404,11 @@
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfSysAiModelVo|null)"
     },
+    "ROfPageResultOfSysBillRuleVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfSysBillRuleVo|null)"
+    },
     "ROfPageResultOfSysClientVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -5313,6 +5503,16 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:SysAiModelVo|null)"
+    },
+    "ROfSysBillRuleSequenceVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysBillRuleSequenceVo|null)"
+    },
+    "ROfSysBillRuleVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysBillRuleVo|null)"
     },
     "ROfSysClientVo": {
       "code": "union(integer|string)",
@@ -5579,6 +5779,60 @@
       "createTime": "any",
       "updateTime": "any"
     },
+    "SysBillRuleBo": {
+      "id": "any",
+      "ruleCode": "string?",
+      "ruleName": "string?",
+      "category": "string?",
+      "segments": "array<$ref:BillCodeSegment>?",
+      "uniqueFlag": "string?",
+      "timeZone": "string?",
+      "status": "string?",
+      "sort": "union(integer|string)?",
+      "remark": "string?",
+      "version": "union(integer|string)?",
+      "keyword": "string?"
+    },
+    "SysBillRuleOptionVo": {
+      "id": "any",
+      "ruleCode": "string?",
+      "ruleName": "string?",
+      "category": "string?",
+      "example": "string?",
+      "status": "string?"
+    },
+    "SysBillRuleResetBo": {
+      "id": "any",
+      "reason": "string?"
+    },
+    "SysBillRuleSequenceVo": {
+      "ruleId": "any",
+      "ruleCode": "string?",
+      "ruleName": "string?",
+      "serialWidth": "union(integer|string)",
+      "start": "any",
+      "step": "any",
+      "currentValue": "any",
+      "currentPeriod": "string?",
+      "maxSerial": "any",
+      "lastIssuedTime": "any"
+    },
+    "SysBillRuleVo": {
+      "id": "any",
+      "ruleCode": "string?",
+      "ruleName": "string?",
+      "category": "string?",
+      "segments": "array<$ref:BillCodeSegment>",
+      "uniqueFlag": "string?",
+      "timeZone": "string?",
+      "status": "string?",
+      "sort": "union(integer|string)",
+      "remark": "string?",
+      "example": "string?",
+      "createTime": "any",
+      "updateTime": "any",
+      "version": "union(integer|string)?"
+    },
     "SysClientBo": {
       "id": "any",
       "clientId": "string?",
@@ -5839,7 +6093,11 @@
       "status": "union(integer|string)",
       "errorMsg": "string?",
       "operTime": "any",
-      "costTime": "any"
+      "costTime": "any",
+      "action": "string?",
+      "targetType": "string?",
+      "targetId": "string?",
+      "traceId": "string?"
     },
     "SysOssConfigBo": {
       "ossConfigId": "any",
@@ -6097,7 +6355,6 @@
     },
     "TestLeaveBo": {
       "id": "any",
-      "applyCode": "string?",
       "leaveType": "string?",
       "startDate": "any",
       "endDate": "any",

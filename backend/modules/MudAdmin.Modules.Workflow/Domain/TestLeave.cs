@@ -1,10 +1,9 @@
-using System.Globalization;
-
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
 /// 请假单（test_leave，示例业务表：演示业务单据与流程引擎联动的典型用法）。
-/// 领域规则：请假天数 = 起止日期相差天数 + 1（截止日算一天）；申请编号取申请时刻毫秒值；
+/// 领域规则：请假天数 = 起止日期相差天数 + 1（截止日算一天）；申请编号由应用层经
+/// <c>IBillCodeGenerator</c> 取号后写入（领域不自行造号，客户端也不能传号）；
 /// 表无 del_flag（源端物理删除），故继承 <see cref="AuditableEntity"/>。
 /// </summary>
 public class TestLeave : AuditableEntity, IAggregateRoot
@@ -40,13 +39,12 @@ public class TestLeave : AuditableEntity, IAggregateRoot
 
     /// <summary>新增请假单（对应源 insertByBo：天数按起止日计算，状态缺省草稿）</summary>
     public static TestLeave Create(string? leaveType, DateTime? startDate, DateTime? endDate, string? remark,
-        string? status, string? applyCode)
+        string? status)
     {
         Validate(leaveType, startDate, endDate, remark);
 
         return new TestLeave
         {
-            ApplyCode = string.IsNullOrWhiteSpace(applyCode) ? CurrentApplyCode() : applyCode!,
             LeaveType = leaveType!,
             StartDate = startDate,
             EndDate = endDate,
@@ -72,9 +70,6 @@ public class TestLeave : AuditableEntity, IAggregateRoot
             Status = status!;
         }
     }
-
-    /// <summary>申请编号（源 System.currentTimeMillis()，雪花 id 保证唯一，取时间戳毫秒）</summary>
-    public static string CurrentApplyCode() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.CurrentCulture);
 
     /// <summary>请假天数 = 日期差 + 1（截止日算一天）</summary>
     public static int CalcLeaveDays(DateTime? startDate, DateTime? endDate)

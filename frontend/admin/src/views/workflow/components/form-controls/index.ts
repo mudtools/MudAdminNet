@@ -1,10 +1,11 @@
 import type { Component } from 'vue';
 
+import BillCodeField from './bill-code-field.vue';
 import DictSelect from './dict-select.vue';
 import HandlerSelect from './handler-select.vue';
 import UploadField from './upload-field.vue';
 
-export { DictSelect, HandlerSelect, UploadField };
+export { BillCodeField, DictSelect, HandlerSelect, UploadField };
 
 /**
  * 注册在线表单的自定义运行期控件。
@@ -20,5 +21,6 @@ export function registerFormControls(formCreate: {
   formCreate.component('deptSelect', HandlerSelect);
   formCreate.component('dictSelect', DictSelect);
   formCreate.component('upload', UploadField);
+  formCreate.component('billCode', BillCodeField);
 }
 /* eslint-enable vue/component-definition-name-casing */

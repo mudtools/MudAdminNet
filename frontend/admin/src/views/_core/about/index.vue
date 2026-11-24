@@ -84,7 +84,7 @@ const baseInfoItems = computed<AboutDescriptionItem>(() => [
     label: '文档地址',
   },
   {
-    content: renderLink(repositoryUrl, 'mudtools/RuoYiPlusNet'),
+    content: renderLink(repositoryUrl, '查看源码'),
     label: '代码仓库',
   },
   {

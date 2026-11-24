@@ -98,6 +98,8 @@ export interface FlowFormFieldVo {
   title?: string;
   type?: string;
   path?: string;
+  /** 服务端托管字段（单据编号）：值由发起/办理流程生成，客户端不可编辑 */
+  serverOwned?: boolean;
 }
 
 /** 版本升级影响面：引用定义的处理方式 */

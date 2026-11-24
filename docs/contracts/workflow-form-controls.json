@@ -25,6 +25,7 @@
     { "menu": "dictSelect", "label": "字典选择", "types": ["dictSelect"], "value": "scalarOrArray", "open": true },
     { "menu": "amount", "label": "金额", "types": ["inputNumber"], "value": "number", "open": true },
     { "menu": "upload", "label": "附件上传", "types": ["upload"], "value": "array", "designerHidden": true, "open": true },
+    { "menu": "billCode", "label": "单据编号", "types": ["billCode"], "value": "string", "open": true },
     { "menu": "transfer", "label": "穿梭框", "types": ["aTransfer"], "value": "array", "open": false },
     { "menu": "tree", "label": "树形控件", "types": ["tree"], "value": "scalarOrArray", "open": false },
     { "menu": "editor", "label": "富文本框", "types": ["fcEditor"], "value": "string", "open": false },
@@ -69,5 +70,9 @@
     "modes": ["max", "min", "notRequired", "pattern", "required"],
     "types": ["array", "boolean", "float", "integer", "number", "string"],
     "triggers": ["blur", "change", "submit"]
+  },
+  "billCode": {
+    "description": "单据编号控件（billCode）属性白名单：编号由服务端取号生成并覆盖，客户端值无效；ruleCode 草稿可空、发布时必须可用；控件不能包含子节点，也不能放在子表单/分组内。",
+    "keys": ["disabled", "placeholder", "ruleCode"]
   }
 }

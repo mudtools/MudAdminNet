@@ -564,6 +564,44 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Index("idx_sys_social_auth_id", "auth_id");
         });
 
+        // ── 单据编号规则 ─────────────────────────────────────
+        Map<SysBillRule>(fsql, "sys_bill_rule", ["IsUnique", "IsDisabled", "Template", "DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.RuleCode).Name("rule_code").IsNullable(false).StringLength(64).Position(2);
+            a.Property(p => p.RuleName).Name("rule_name").IsNullable(false).StringLength(100).Position(3);
+            a.Property(p => p.Category).Name("category").IsNullable(true).StringLength(64).Position(4);
+            a.Property(p => p.SegmentsJson).Name("segments").IsNullable(false).StringLength(-1).Position(5);
+            a.Property(p => p.UniqueFlag).Name("unique_flag").IsNullable(false).StringLength(1).Position(6);
+            a.Property(p => p.TimeZone).Name("time_zone").IsNullable(true).StringLength(64).Position(7);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(8);
+            a.Property(p => p.Sort).Name("sort").IsNullable(false).Position(9);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(10);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(17);
+
+            a.Index("idx_sys_bill_rule_status", "status");
+        });
+
+        // ── 单据编号计数器（物理删除，无逻辑删除列）──────────
+        Map<SysBillRuleSequence>(fsql, "sys_bill_rule_sequence", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.RuleId).Name("rule_id").IsNullable(false).Position(2);
+            a.Property(p => p.CurrentValue).Name("current_value").IsNullable(false).Position(3);
+            a.Property(p => p.CurrentPeriod).Name("current_period").IsNullable(false).StringLength(20).Position(4);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(5);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(6);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(7);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(8);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(9);
+        });
+
         // ── 模块种子注册表（模块裁剪治理与版本报告）───────────
         Map<SysModuleSeed>(fsql, "sys_module_seed", [], a =>
         {
