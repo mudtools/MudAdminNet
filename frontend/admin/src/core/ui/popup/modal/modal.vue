@@ -72,12 +72,14 @@ const modalStylesComputed = computed(() => {
       '--ant-modal-content-padding': '0',
     },
     header: {
-      padding: '12px 16px',
+      padding:
+        '12px var(--vben-popup-padding-right) 12px var(--vben-popup-padding-left)',
       borderBottom: '1px solid var(--ant-color-border)',
       '--ant-modal-header-margin-bottom': '0',
     },
     footer: {
-      padding: '8px',
+      padding:
+        '8px var(--vben-popup-padding-right) 8px var(--vben-popup-padding-left)',
       borderTop: '1px solid var(--ant-color-border)',
       '--ant-modal-footer-margin-top': '0',
     },
@@ -204,15 +206,11 @@ function handleClosed() {
         :class="
           fullscreen
             ? showFooter
-              ? cn(
-                  'relative h-[90vh] min-h-40 overflow-y-auto p-3',
-                  contentClass,
-                  {
-                    'pointer-events-none': showLoading || submitting,
-                  },
-                )
+              ? cn('relative h-[90vh] min-h-40 overflow-y-auto', contentClass, {
+                  'pointer-events-none': showLoading || submitting,
+                })
               : cn(
-                  'relative h-[100vh] min-h-40 overflow-y-auto p-3',
+                  'relative h-[100vh] min-h-40 overflow-y-auto',
                   contentClass,
                   {
                     'pointer-events-none': showLoading || submitting,
@@ -220,14 +218,14 @@ function handleClosed() {
                 )
             : showFooter
               ? cn(
-                  'relative max-h-[70vh] min-h-40 overflow-y-auto p-3',
+                  'relative max-h-[70vh] min-h-40 overflow-y-auto',
                   contentClass,
                   {
                     'pointer-events-none': showLoading || submitting,
                   },
                 )
               : cn(
-                  'relative max-h-[80vh] min-h-40 overflow-y-auto p-3',
+                  'relative max-h-[80vh] min-h-40 overflow-y-auto',
                   contentClass,
                   {
                     'pointer-events-none': showLoading || submitting,
@@ -235,7 +233,10 @@ function handleClosed() {
                 )
         "
       >
-        <slot></slot>
+        <!-- 内边距放在滚动区域内部，滚动条出现时不会吃掉右侧留白 -->
+        <div class="vben-modal-content">
+          <slot></slot>
+        </div>
       </div>
     </Spin>
 
@@ -274,8 +275,26 @@ function handleClosed() {
 </template>
 
 <style>
+.vben-modal {
+  /* 弹窗统一内边距基线：左 24px、右 32px（左侧标签列右对齐，右侧需光学补偿）、上下 24px */
+  --vben-popup-padding-left: 24px;
+  --vben-popup-padding-right: 32px;
+  --vben-popup-padding-y: 24px;
+}
+
 .vben-modal .ant-modal-body {
   padding: 0;
+}
+
+.vben-modal-content {
+  padding: var(--vben-popup-padding-y) var(--vben-popup-padding-right)
+    var(--vben-popup-padding-y) var(--vben-popup-padding-left);
+}
+
+/* 表单末项不再叠加 antd 的 24px 下间距，底部留白只由内容区内边距决定；
+   只匹配表单直接子级，避免栅格内最后一项被误伤。 */
+.vben-modal .ant-form > .ant-form-item:last-child {
+  --ant-form-item-margin-bottom: 0px;
 }
 
 /** 临时解决modal-fullscreen全屏body超出滚动 **/

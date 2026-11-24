@@ -224,7 +224,21 @@ function onAfterOpenChange(open: boolean) {
 </template>
 
 <style>
+.vben-drawer {
+  /* 与弹窗共用同一套内边距基线：左 24px、右 32px、上下 24px */
+  --vben-popup-padding-left: 24px;
+  --vben-popup-padding-right: 32px;
+  --vben-popup-padding-y: 24px;
+}
+
+/* 纵向内边距沿用 antd 默认值，只统一左右方向 */
+.vben-drawer .ant-drawer-footer,
+.vben-drawer .ant-drawer-header {
+  padding-inline: var(--vben-popup-padding-left) var(--vben-popup-padding-right);
+}
+
 .vben-drawer .ant-drawer-body {
-  padding: 12px;
+  padding: var(--vben-popup-padding-y) var(--vben-popup-padding-right)
+    var(--vben-popup-padding-y) var(--vben-popup-padding-left);
 }
 </style>
