@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Modules.Workflow.Application.Completion;
 using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Listeners;
+using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -39,6 +40,7 @@ public sealed partial class WarmFlowEngine(
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
     public async Task<long> StartAsync(FlowStartBo bo, CancellationToken ct)
     {
+        using var activity = WorkflowTelemetry.StartActivity("workflow.instance.start", bo.BusinessId);
         if (string.IsNullOrWhiteSpace(bo.BusinessId))
         {
             throw new DomainException("业务id不能为空");
@@ -153,6 +155,7 @@ public sealed partial class WarmFlowEngine(
         }
 
         await NotifyListenersAsync(instance, ct);
+        WorkflowTelemetry.RecordInstanceStarted();
         return instance.Id;
     }
 
@@ -194,6 +197,7 @@ public sealed partial class WarmFlowEngine(
     /// <summary>办理任务（源 TaskService.skip）：关闭当前待办 → 写历史 → 生成下一节点待办/结束流程</summary>
     public async Task<bool> CompleteAsync(FlowCompleteBo bo, CancellationToken ct)
     {
+        using var activity = WorkflowTelemetry.StartActivity("workflow.task.complete", bo.TaskId?.ToString(CultureInfo.InvariantCulture));
         // 办理前置链路（docs §5.6：LiteFlow 办理链 → 显式责任链）：
         // 步骤 1 加载与权限校验、步骤 2 变量归一 + START 监听器；步骤 3（下一节点解析）
         // 必须在委派/会签短路判定之后执行，保持与源端 skip 的时序一致。
@@ -385,6 +389,10 @@ public sealed partial class WarmFlowEngine(
         }
 
         await NotifyListenersAsync(instance, ct);
+        if (instance.FlowStatus == WorkflowStatus.Finish)
+        {
+            WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Finish, instance.CreateTime);
+        }
         return true;
     }
 
@@ -449,6 +457,7 @@ public sealed partial class WarmFlowEngine(
 
         instance.FlowStatus = WorkflowStatus.Termination;
         await runtime.UpdateInstanceAsync(instance, ct);
+        WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Termination, instance.CreateTime);
         await NotifyListenersAsync(instance, ct);
         return true;
     }
@@ -483,6 +492,7 @@ public sealed partial class WarmFlowEngine(
 
         instance.FlowStatus = WorkflowStatus.Cancel;
         await runtime.UpdateInstanceAsync(instance, ct);
+        WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Cancel, instance.CreateTime);
         await NotifyListenersAsync(instance, ct);
         return true;
     }
@@ -520,6 +530,7 @@ public sealed partial class WarmFlowEngine(
 
         instance.FlowStatus = WorkflowStatus.Invalid;
         await runtime.UpdateInstanceAsync(instance, ct);
+        WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Invalid, instance.CreateTime);
         await NotifyListenersAsync(instance, ct);
         return true;
     }
@@ -603,6 +614,7 @@ public sealed partial class WarmFlowEngine(
     /// </summary>
     public async Task<bool> FireEventAsync(long eventWaitId, string? payload, CancellationToken ct)
     {
+        using var activity = WorkflowTelemetry.StartActivity("workflow.event.fire");
         var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
                    ?? throw new DomainException("事件等待记录不存在!");
         // RUNNING 表示已被扫描侧抢占（lock_owner 持有租约），同样允许执行
@@ -1184,6 +1196,7 @@ public sealed partial class WarmFlowEngine(
     public async Task<long> StartFromTriggerAsync(FlowDefinition definition, string businessId,
         IReadOnlyDictionary<string, object?>? variables, long initiatorId, string sourceLabel, CancellationToken ct)
     {
+        using var activity = WorkflowTelemetry.StartActivity("workflow.instance.trigger_start", businessId);
         if (definition.IsPublish != WorkflowPublishStatus.Published
             || definition.ActivityStatus != WorkflowActivityStatus.Active)
         {
@@ -1265,6 +1278,7 @@ public sealed partial class WarmFlowEngine(
         await AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, applyTask, ct);
 
         await NotifyListenersAsync(instance, ct);
+        WorkflowTelemetry.RecordInstanceStarted();
         return instance.Id;
     }
 
@@ -1837,6 +1851,7 @@ public sealed partial class WarmFlowEngine(
             await AddBoundaryWaitsAsync(allNodes, node, instance, newTask.Id, ct);
             await AddTaskTimeoutWaitAsync(node, instance, newTask.Id, ct);
         }
+        WorkflowTelemetry.RecordTasksCreated(plan.Tasks.Count);
         return plan;
     }
 
@@ -2894,6 +2909,8 @@ public sealed partial class WarmFlowEngine(
             return;
         }
 
+        WorkflowTelemetry.RecordTasksCompleted(tasks.Count,
+            taskStatus == WorkflowTaskStatus.AutoPass ? tasks.Count : 0);
         var taskIds = tasks.Select(task => task.Id).ToArray();
         if (requireAllClosed)
         {

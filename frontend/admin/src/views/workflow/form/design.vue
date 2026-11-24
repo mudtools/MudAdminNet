@@ -17,12 +17,13 @@ import {
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
 import {
+  flowFormAiSchema,
   flowFormInfo,
   flowFormPublish,
   flowFormSaveContent,
 } from '@/api/workflow/form';
 import { useAccess } from '@/components/access';
-import { Button, message, Modal, Space, Spin, Tag } from 'antdv-next';
+import { Button, message, Modal, Space, Spin, Tag, TextArea } from 'antdv-next';
 import JsonEditorVue from 'json-editor-vue';
 
 import { loadFormRuntime } from '../components/form-runtime';
@@ -208,6 +209,62 @@ function back() {
   router.push('/workflow/form');
 }
 
+/* ---------------- AI 生成 ---------------- */
+const aiOpen = ref(false);
+const aiPrompt = ref('');
+const aiLoading = ref(false);
+
+function openAi() {
+  aiPrompt.value = '';
+  aiOpen.value = true;
+}
+
+async function generateByAi() {
+  const prompt = aiPrompt.value.trim();
+  if (prompt.length < 5) {
+    message.warning('请至少输入 5 个字符的表单需求描述');
+    return;
+  }
+  if (prompt.length > 2000) {
+    message.warning('表单需求描述不能超过 2000 个字符');
+    return;
+  }
+  aiLoading.value = true;
+  try {
+    const current = currentSchema();
+    const result = await flowFormAiSchema(formId, {
+      prompt,
+      // 当前画布内容作为增量基线，避免覆盖尚未保存的调整
+      existingSchema: current.rule?.length
+        ? stringifyFormRule(current)
+        : undefined,
+    });
+    if (!result.success || !result.schema) {
+      message.error(result.message || 'AI 未返回可用的表单结构');
+      return;
+    }
+    let parsed: FormRuleSchema;
+    try {
+      parsed = JSON.parse(result.schema);
+    } catch {
+      message.error('AI 返回的内容不是合法 JSON，请调整描述后重试');
+      return;
+    }
+    aiOpen.value = false;
+    jsonText.value = JSON.stringify(parsed, null, 2);
+    jsonOpen.value = true;
+    message.success(
+      result.modelKey
+        ? `已生成（模型 ${result.modelKey}），请检查后应用`
+        : '已生成，请检查后应用',
+    );
+  } catch (error) {
+    console.error(error);
+  } finally {
+    aiLoading.value = false;
+  }
+}
+
 function beforeUnload(event: BeforeUnloadEvent) {
   if (dirty.value) {
     event.preventDefault();
@@ -263,6 +320,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
       <Space>
         <Button @click="openJson">JSON 模式</Button>
         <template v-if="!readonly">
+          <Button
+            v-if="hasAccessByCodes(['workflow:form:edit'])"
+            @click="openAi"
+          >
+            AI 生成
+          </Button>
           <Button :loading="saving" @click="save()">保存草稿</Button>
           <Button
             v-if="hasAccessByCodes(['workflow:form:publish'])"
@@ -305,6 +368,27 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
           :status-bar="false"
         />
       </div>
+    </Modal>
+
+    <Modal
+      v-model:open="aiOpen"
+      title="AI 生成表单结构"
+      width="640px"
+      ok-text="生成"
+      :confirm-loading="aiLoading"
+      @ok="generateByAi"
+    >
+      <div class="text-muted-foreground mb-2 text-xs">
+        描述业务表单的字段与校验，生成结果会先放入 JSON
+        审查弹窗，确认后再应用到设计器； 当前画布内容会作为增量调整基线。
+      </div>
+      <TextArea
+        v-model:value="aiPrompt"
+        :rows="8"
+        :maxlength="2000"
+        show-count
+        placeholder="例如：请假申请单，包含申请人、部门、请假类型（事假/病假/年假）、开始时间、结束时间、请假天数、请假事由；天数必填且大于 0"
+      />
     </Modal>
   </div>
 </template>

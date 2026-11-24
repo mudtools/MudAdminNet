@@ -125,6 +125,15 @@ public class DiSmokeTests
             .ToList();
         foreach (var handler in moduleCommandHandlers)
         {
+            // 仅依赖宿主契约端口（如 IFreeSql + IFormSchemaGenerator）的 Handler 在本组合下可解析，
+            // 属 P8 端口化后的预期；依赖缺席模块端口的 Handler 必须解析失败而非构造残缺实例。
+            var constructor = handler.GetConstructors().Single();
+            var hasMissingDependency = constructor.GetParameters()
+                .Any(parameter => scope.ServiceProvider.GetService(parameter.ParameterType) is null);
+            if (!hasMissingDependency)
+            {
+                continue;
+            }
             Assert.ThrowsAny<InvalidOperationException>(() => scope.ServiceProvider.GetService(handler));
         }
     }

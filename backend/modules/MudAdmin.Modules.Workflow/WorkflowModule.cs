@@ -75,6 +75,9 @@ public static class WorkflowModule
         services.AddScoped<WorkflowTriggerDispatcher>();
         services.AddScoped<WorkflowConnectorExecutor>();
 
+        // 打印模板（绑定表单版本，渲染端口由 Documents 适配器实现）
+        services.AddScoped<IFlowPrintTemplateRepository, FlowPrintTemplateRepository>();
+
         services.AddScoped<IWorkflowSpelBeanResolver, WorkflowSpelBeanResolver>();
         services.AddScoped<IWorkflowSpelBean, SpelRuleComponentBean>();
 

@@ -507,5 +507,27 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(18);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(19);
         });
+
+        // 打印模板：绑定表单版本，模板文件在 sys_oss；字段映射 JSON 保存占位符 → 数据路径
+        EntityMappings.Map<FlowPrintTemplate>(fsql, "flow_print_template", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(100).Position(2);
+            a.Property(p => p.FormId).Name("form_id").IsNullable(false).Position(3);
+            a.Property(p => p.FormVersionId).Name("form_version_id").IsNullable(false).Position(4);
+            a.Property(p => p.Engine).Name("engine").IsNullable(false).StringLength(10).Position(5);
+            a.Property(p => p.TemplateOssId).Name("template_oss_id").IsNullable(false).Position(6);
+            a.Property(p => p.FieldMapping).Name("field_mapping").IsNullable(false).StringLength(-1).Position(7);
+            a.Property(p => p.Enabled).Name("enabled").IsNullable(false).Position(8);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(255).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
+
+            a.Index("idx_flow_print_template_form", "form_id,form_version_id");
+        });
     }
 }

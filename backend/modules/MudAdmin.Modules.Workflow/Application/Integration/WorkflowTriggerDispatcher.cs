@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.RateLimiting;
+using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
@@ -259,6 +260,7 @@ public sealed partial class WorkflowTriggerDispatcher(
             record.Error = null;
             record.NextRetryAt = null;
             await repository.UpdateRecordAsync(record, ct);
+            WorkflowTelemetry.RecordTriggerFired(trigger.SourceType, true);
             Log.LogInformation4(logger, trigger.Code, sourceLabel, instanceId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -270,6 +272,7 @@ public sealed partial class WorkflowTriggerDispatcher(
                 ? null
                 : DateTime.UtcNow + ComputeRetryDelay(record.RetryCount);
             await repository.UpdateRecordAsync(record, ct);
+            WorkflowTelemetry.RecordTriggerFired(trigger.SourceType, false);
             Log.LogWarning5(logger, ex, trigger.Code, record.DedupeKey);
         }
     }

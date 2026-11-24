@@ -70,6 +70,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011620L, WorkflowDirId, "流程定义", 3, "C", "processDefinition", "workflow/processDefinition/index", "workflow:definition:list", "fluent-mdl2:build-definition"),
             new(WorkflowMonitorDirId, WorkflowDirId, "流程监控", 4, "M", "processMonitor", null, null, "icon-park-outline:monitor"),
             new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "processInstance", "workflow/processInstance/index", "workflow:instance:list", "ri:instance-line"),
+            new(1761400000000011840L, WorkflowMonitorDirId, "监控看板", 3, "C", "monitor", "workflow/monitor/index", "workflow:monitor:overview", "mdi:chart-box-outline"),
             // 范围隔离码：与个人待办 workflow:task:list 分离，避免普通员工翻看全公司审批
             new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部待办", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:all", "ri:todo-line"),
             new(1761400000000011700L, WorkflowDirId, "流程设计", 5, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
@@ -82,6 +83,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011685L, WorkflowDirId, "表单数据", 11, "C", "formData", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular"),
             new(1761400000000011810L, WorkflowDirId, "流程触发器", 12, "C", "trigger", "workflow/trigger/index", "workflow:trigger:list", "material-symbols:webhook"),
             new(1761400000000011820L, WorkflowDirId, "流程连接器", 13, "C", "connector", "workflow/connector/index", "workflow:connector:list", "material-symbols:api"),
+            new(1761400000000011830L, WorkflowDirId, "打印模板", 14, "C", "print", "workflow/print/index", "workflow:print:list", "mdi:printer-outline"),
 
             // 我的任务
             new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
@@ -164,7 +166,13 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011822L, 1761400000000011820L, "连接器新增", "workflow:connector:add", 2),
             Button(1761400000000011823L, 1761400000000011820L, "连接器修改", "workflow:connector:edit", 3),
             Button(1761400000000011824L, 1761400000000011820L, "连接器删除", "workflow:connector:remove", 4),
-            Button(1761400000000011825L, 1761400000000011820L, "连接器测试", "workflow:connector:test", 5)
+            Button(1761400000000011825L, 1761400000000011820L, "连接器测试", "workflow:connector:test", 5),
+            // 打印模板
+            Button(1761400000000011831L, 1761400000000011830L, "模板查询", "workflow:print:query", 1),
+            Button(1761400000000011832L, 1761400000000011830L, "模板新增", "workflow:print:add", 2),
+            Button(1761400000000011833L, 1761400000000011830L, "模板修改", "workflow:print:edit", 3),
+            Button(1761400000000011834L, 1761400000000011830L, "模板删除", "workflow:print:remove", 4),
+            Button(1761400000000011835L, 1761400000000011830L, "模板打印", "workflow:print:render", 5)
         ]);
 
         return menus;
@@ -179,7 +187,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2104, "表单发布状态", "wf_form_publish_status"),
         new(2105, "触发器来源类型", "wf_trigger_source"),
         new(2106, "连接器凭据类型", "wf_connector_credential"),
-        new(2107, "触发器执行状态", "wf_trigger_record_status")
+        new(2107, "触发器执行状态", "wf_trigger_record_status"),
+        new(2108, "打印模板引擎", "wf_print_engine")
     ];
 
     private static List<DictDataSeed> BuildDictData() =>
@@ -228,7 +237,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2180, "wf_trigger_record_status", "等待发起", "PENDING", 1, "info", Default: true),
         new(2181, "wf_trigger_record_status", "发起成功", "SUCCESS", 2, "success"),
         new(2182, "wf_trigger_record_status", "已忽略", "IGNORED", 3, "warning"),
-        new(2183, "wf_trigger_record_status", "发起失败", "FAILED", 4, "danger")
+        new(2183, "wf_trigger_record_status", "发起失败", "FAILED", 4, "danger"),
+        new(2190, "wf_print_engine", "Word 模板", "WORD", 1, "primary", Default: true),
+        new(2191, "wf_print_engine", "HTML 模板", "HTML", 2, "info")
     ];
 
     private const long DemoDefinitionId = 900001L;

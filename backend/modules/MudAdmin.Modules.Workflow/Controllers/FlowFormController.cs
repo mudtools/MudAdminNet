@@ -143,6 +143,15 @@ public sealed class FlowFormController(
     public async Task<R<FlowFormVo?>> GetInfo(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormQuery(id), ct));
 
+    /// <summary>表单结构 AI 生成（POST /workflow/form/ai/schema；结果需前端确认后保存）</summary>
+    [HttpPost("ai/schema")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:form:edit")]
+    [OperLog("表单库", BusinessType.Other, Action = "AI生成表单结构", Target = "表单", IsSaveResponseData = false)]
+    public async Task<R<FlowFormAiSchemaVo>> AiSchema([FromQuery] long? formId,
+        [FromBody] FlowFormAiSchemaBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GenerateFormSchemaCommand(formId, body), ct));
+
     /// <summary>读取表单内容（GET /workflow/form/{id}/content）</summary>
     [OperLog("表单库", BusinessType.Other, Action = "查询表单内容", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}/content")]

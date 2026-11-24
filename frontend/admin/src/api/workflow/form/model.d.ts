@@ -128,6 +128,14 @@ export interface OnlineFormStartBo {
   flowCopyList?: { userId: string; userName?: string }[];
 }
 
+/** 表单结构 AI 生成结果（schema 为包装后的 rule JSON 文本，仍需二次校验） */
+export interface FlowFormAiSchemaVo {
+  success: boolean;
+  schema?: null | string;
+  message?: null | string;
+  modelKey?: null | string;
+}
+
 /** 发起结果 */
 export interface FlowStartVo {
   processInstanceId: number;

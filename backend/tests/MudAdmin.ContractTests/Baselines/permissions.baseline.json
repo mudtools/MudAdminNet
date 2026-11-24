@@ -240,6 +240,9 @@
     "FlowFormController.AddCategory": [
       "workflow:form:category:add"
     ],
+    "FlowFormController.AiSchema": [
+      "workflow:form:edit"
+    ],
     "FlowFormController.CategoryTree": [
       "workflow:form:list"
     ],
@@ -361,6 +364,27 @@
     ],
     "FlowInstanceController.UpdateVariable": [
       "workflow:instance:variable"
+    ],
+    "FlowPrintTemplateController.Add": [
+      "workflow:print:add"
+    ],
+    "FlowPrintTemplateController.Edit": [
+      "workflow:print:edit"
+    ],
+    "FlowPrintTemplateController.Engines": [
+      "workflow:print:list"
+    ],
+    "FlowPrintTemplateController.GetInfo": [
+      "workflow:print:query"
+    ],
+    "FlowPrintTemplateController.List": [
+      "workflow:print:list"
+    ],
+    "FlowPrintTemplateController.Remove": [
+      "workflow:print:remove"
+    ],
+    "FlowPrintTemplateController.Render": [
+      "workflow:print:render"
     ],
     "FlowSpelController.Add": [
       "workflow:spel:add"
@@ -1034,6 +1058,9 @@
     "WorkflowFormUploadController.Upload": [
       "<authenticated>"
     ],
+    "WorkflowMonitorController.Overview": [
+      "workflow:monitor:overview"
+    ],
     "WorkflowWebhookController.Receive": [
       "<anonymous>"
     ]
@@ -1190,6 +1217,13 @@
     "workflow:leave:list",
     "workflow:leave:query",
     "workflow:leave:remove",
+    "workflow:monitor:overview",
+    "workflow:print:add",
+    "workflow:print:edit",
+    "workflow:print:list",
+    "workflow:print:query",
+    "workflow:print:remove",
+    "workflow:print:render",
     "workflow:spel:add",
     "workflow:spel:edit",
     "workflow:spel:list",

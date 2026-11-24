@@ -355,6 +355,15 @@
         "200"
       ]
     },
+    "DELETE /workflow/print-templates/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /workflow/spel/{ids}": {
       "parameters": [
         "path:ids"
@@ -2153,6 +2162,47 @@
         "200"
       ]
     },
+    "GET /workflow/monitor/overview": {
+      "parameters": [
+        "query:trendDays"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/print-templates/engines": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/print-templates/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:enabled",
+        "query:formId",
+        "query:formVersionId",
+        "query:keyword"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/print-templates/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/spel/list": {
       "parameters": [
         "query:ComponentName",
@@ -3177,6 +3227,19 @@
         "200"
       ]
     },
+    "POST /workflow/form/ai/schema": {
+      "parameters": [
+        "query:formId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /workflow/form/category": {
       "parameters": [],
       "requestBodies": [
@@ -3314,6 +3377,30 @@
     },
     "POST /workflow/leave/submitAndFlowStart": {
       "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/print-templates": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/print-templates/{id}/render": {
+      "parameters": [
+        "path:id"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -3940,6 +4027,17 @@
         "200"
       ]
     },
+    "PUT /workflow/print-templates": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /workflow/spel": {
       "parameters": [],
       "requestBodies": [
@@ -4299,6 +4397,16 @@
       "nodeKind": "string?",
       "fieldPermissions": "object?"
     },
+    "FlowFormAiSchemaBo": {
+      "prompt": "string?",
+      "existingSchema": "string?"
+    },
+    "FlowFormAiSchemaVo": {
+      "success": "boolean",
+      "schema": "string?",
+      "message": "string?",
+      "modelKey": "string?"
+    },
     "FlowFormBo": {
       "id": "any",
       "formCode": "string?",
@@ -4506,6 +4614,36 @@
     "FlowPageVoOfHandlerAuthVo": {
       "total": "any",
       "rows": "array<$ref:HandlerAuthVo>"
+    },
+    "FlowPrintRenderBo": {
+      "dataId": "any",
+      "outputFormat": "string?"
+    },
+    "FlowPrintTemplateBo": {
+      "id": "any",
+      "name": "string?",
+      "formId": "any",
+      "formVersionId": "any",
+      "engine": "string?",
+      "templateOssId": "any",
+      "fieldMapping": "string?",
+      "enabled": "union(integer|string)?",
+      "remark": "string?"
+    },
+    "FlowPrintTemplateVo": {
+      "id": "any",
+      "name": "string",
+      "formId": "any",
+      "formCode": "string?",
+      "formName": "string?",
+      "formVersionId": "any",
+      "formVersion": "union(integer|string)",
+      "engine": "string",
+      "templateOssId": "any",
+      "fieldMapping": "string",
+      "enabled": "union(integer|string)",
+      "remark": "string?",
+      "createTime": "any"
     },
     "FlowReviveBo": {
       "instanceId": "any",
@@ -5015,6 +5153,10 @@
       "total": "any",
       "rows": "array<$ref:FlowInstanceVo>?"
     },
+    "PageResultOfFlowPrintTemplateVo": {
+      "total": "any",
+      "rows": "array<$ref:FlowPrintTemplateVo>?"
+    },
     "PageResultOfFlowSpelVo": {
       "total": "any",
       "rows": "array<$ref:FlowSpelVo>?"
@@ -5193,6 +5335,11 @@
       "msg": "string?",
       "data": "oneOf($ref:FlowExecuteVo|null)"
     },
+    "ROfFlowFormAiSchemaVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowFormAiSchemaVo|null)"
+    },
     "ROfFlowFormDataDetailVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -5222,6 +5369,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:FlowInstanceVo|null)"
+    },
+    "ROfFlowPrintTemplateVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowPrintTemplateVo|null)"
     },
     "ROfFlowSpelVo": {
       "code": "union(integer|string)",
@@ -5503,6 +5655,11 @@
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfFlowInstanceVo|null)"
     },
+    "ROfPageResultOfFlowPrintTemplateVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfFlowPrintTemplateVo|null)"
+    },
     "ROfPageResultOfFlowSpelVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -5737,6 +5894,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:WarmFlowConfigVo|null)"
+    },
+    "ROfWorkflowMonitorOverviewVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:WorkflowMonitorOverviewVo|null)"
     },
     "ROfWorkflowSimulationVo": {
       "code": "union(integer|string)",
@@ -6468,6 +6630,30 @@
     "WarmFlowConfigVo": {
       "framework": "string?",
       "tokenNameList": "array<string>"
+    },
+    "WorkflowMonitorOverviewVo": {
+      "generatedAt": "any",
+      "totalInstances": "union(integer|string)",
+      "activeInstances": "union(integer|string)",
+      "finishedInstances": "union(integer|string)",
+      "pendingTasks": "union(integer|string)",
+      "dueEventWaits": "union(integer|string)",
+      "todayStarted": "union(integer|string)",
+      "todayFinished": "union(integer|string)",
+      "avgDurationMinutes": "union(number|string)",
+      "autoPassRate": "union(number|string)",
+      "statusDistribution": "array<$ref:WorkflowMonitorStatusItemVo>",
+      "dailyTrend": "array<$ref:WorkflowMonitorTrendItemVo>"
+    },
+    "WorkflowMonitorStatusItemVo": {
+      "status": "string",
+      "label": "string",
+      "count": "union(integer|string)"
+    },
+    "WorkflowMonitorTrendItemVo": {
+      "date": "string",
+      "started": "union(integer|string)",
+      "finished": "union(integer|string)"
     },
     "WorkflowNodeVo": {
       "nodeCode": "string?",

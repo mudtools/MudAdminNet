@@ -1,6 +1,7 @@
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Messaging;
 using MudAdmin.Api.Contracts.Mqtt;
 using MudAdmin.Api.Contracts.Notifications;
@@ -46,6 +47,7 @@ public static class PlatformServiceCollectionExtensions
         services.AddSingleton<LocalOssStorageProvider>();
         services.AddSingleton<IOssStorageProvider>(sp => sp.GetRequiredService<LocalOssStorageProvider>());
         services.AddScoped<IOssProviderResolver, OssProviderResolver>();
+        services.AddScoped<IStoredFileReader, StoredFileReader>();
 
         // 通知类发送：邮件（SMTP）+ 短信聚合层（logging 兜底 / aliyun 真实发送）
         services.Configure<MailOptions>(configuration.GetSection("Mail"));

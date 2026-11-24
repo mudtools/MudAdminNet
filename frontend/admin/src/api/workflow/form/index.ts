@@ -1,6 +1,7 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type {
+  FlowFormAiSchemaVo,
   FlowFormBo,
   FlowFormCategoryBo,
   FlowFormCategoryTreeVo,
@@ -158,6 +159,23 @@ export function flowFormInvalid(id: ID) {
  */
 export function flowFormCopy(id: ID) {
   return alovaInstance.postWithMsg<number>(`/workflow/form/copy/${id}`);
+}
+
+/**
+ * 表单结构 AI 生成（自然语言描述 → 包装后的 rule JSON；结果仍需前端确认后保存）
+ * @param formId 表单主键（后端据此取当前版本作为增量基线，可空）
+ * @param data 需求描述与可选已有结构
+ */
+export function flowFormAiSchema(
+  formId: ID | undefined,
+  data: { existingSchema?: string; prompt: string },
+) {
+  const url = formId
+    ? `/workflow/form/ai/schema?formId=${encodeURIComponent(formId)}`
+    : '/workflow/form/ai/schema';
+  return alovaInstance.post<FlowFormAiSchemaVo>(url, data, {
+    timeout: 120_000,
+  });
 }
 
 /**

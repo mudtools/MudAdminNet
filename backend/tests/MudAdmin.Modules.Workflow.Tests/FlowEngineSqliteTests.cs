@@ -97,6 +97,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowTrigger>();
         raw.CodeFirst.SyncStructure<FlowTriggerRecord>();
         raw.CodeFirst.SyncStructure<FlowConnector>();
+        // P8 打印模板（绑定表单版本）
+        raw.CodeFirst.SyncStructure<FlowPrintTemplate>();
 
         Seed(raw);
         return Task.CompletedTask;
