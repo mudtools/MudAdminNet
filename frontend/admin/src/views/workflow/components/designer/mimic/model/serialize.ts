@@ -205,6 +205,7 @@ export function serializeDocument(document: FlowDocument): DefJson {
   }
 
   function buildBranch(step: BranchStep): BuiltUnit {
+    if (step.decision) return buildDecision(step);
     const gwStart = branchStartCode(step);
     const gwEnd = branchEndCode(step);
     // 分支块后还要继续流转时必须落一个同类型汇聚网关，运行时按到达计数放行下游；
@@ -248,6 +249,76 @@ export function serializeDocument(document: FlowDocument): DefJson {
     }
 
     return { first: gwStart, last: terminal ? null : gwEnd };
+  }
+
+  /**
+   * 规则集：单个 between 节点承载 ext.DecisionEnum（when/target/then），
+   * 规则自身就是出边；分支体汇聚到同类型（串行）汇聚网关后继续。
+   */
+  function buildDecision(step: BranchStep): BuiltUnit {
+    const decisionCode = branchStartCode(step);
+    const gwEnd = branchEndCode(step);
+    const terminal = gwEnd === endCode;
+    const mergeCode = terminal ? endCode : gwEnd;
+    const bodies = step.branches.map((branch) => buildSequence(branch.steps));
+
+    const rules = step.branches.map((branch, index) => {
+      const when = (branch.condition ?? '').trim();
+      const assignments = (branch.assignments ?? []).filter(
+        (item) => item.variable.trim() || item.expression.trim(),
+      );
+      return {
+        ...(when ? { when } : {}),
+        target: bodies[index]?.first ?? mergeCode,
+        ...(assignments.length > 0
+          ? {
+              then: assignments.map((item) => ({
+                variable: item.variable.trim(),
+                expression: item.expression,
+              })),
+            }
+          : {}),
+      };
+    });
+
+    addNode({
+      nodeType: 1,
+      nodeCode: decisionCode,
+      nodeName: step.name?.trim() || '规则集',
+      nodeRatio: '0',
+      ext: serializeExt({
+        NodeKindEnum: 'decision',
+        DecisionEnum: JSON.stringify(rules),
+      }),
+      coordinate: nodeCoordinate(
+        coordinates.get(decisionCode) ?? { x: 600, y: 300 },
+      ),
+      skipList: [],
+    });
+    if (!terminal) {
+      addNode({
+        nodeType: GATEWAY_NODE_TYPE.serial,
+        nodeCode: gwEnd,
+        nodeName: '规则集结束',
+        nodeRatio: '0',
+        coordinate: nodeCoordinate(
+          coordinates.get(gwEnd) ?? { x: 600, y: 420 },
+        ),
+        skipList: [],
+      });
+    }
+
+    step.branches.forEach((_, index) => {
+      const body = bodies[index];
+      if (!body) {
+        edge(decisionCode, mergeCode);
+        return;
+      }
+      edge(decisionCode, body.first);
+      if (body.last) edge(body.last, mergeCode);
+    });
+
+    return { first: decisionCode, last: terminal ? null : gwEnd };
   }
 }
 

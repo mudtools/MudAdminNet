@@ -957,7 +957,10 @@ public sealed partial class WarmFlowEngine(
 
         var variableMap = WorkflowVariables.ToMap(instance.Variable);
         var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, boundaryNode.NodeCode, WorkflowSkipType.Pass, null);
-        var nextNodes = WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList();
+        // 边界事件落点同样穿透抄送/自动化/规则集，避免把穿透节点当待办创建
+        var nextNodes = (await ResolveBlockingNodesAsync(definition, instance, nodes, skips,
+            WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList(),
+            variableMap, ct)).ToList();
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.Between).ToList();
         var targetNode = nextNodes.FirstOrDefault() ?? nextNode;
         var eventLabel = WorkflowEventNames.EventTypeName(wait.EventType);
@@ -2983,19 +2986,25 @@ public sealed partial class WarmFlowEngine(
             }
 
             var handler = nodeHandlers.Resolve(WorkflowNodeKindConfig.Parse(node).Kind);
-            if (handler is not null
-                && await handler.TryExecuteAsync(new WorkflowNodeContext(definition, instance, node, variables), ct))
+            if (handler is not null)
             {
-                EnqueueNext(node.NodeCode);
-                continue;
+                var outcome = await handler.TryExecuteAsync(
+                    new WorkflowNodeContext(definition, instance, node, variables), ct);
+                if (outcome.Consumed)
+                {
+                    EnqueueNext(node.NodeCode, outcome.NextNodeCode);
+                    continue;
+                }
             }
             result.Add(node);
         }
         return result;
 
-        void EnqueueNext(string nodeCode)
+        void EnqueueNext(string nodeCode, string? nextNodeCode)
         {
-            var next = WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.Pass, null);
+            var next = nextNodeCode is null
+                ? WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.Pass, null)
+                : WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.Pass, nextNodeCode);
             foreach (var item in WorkflowPath.ExpandGateway(nodes, skips, next, variables, spelBeans))
             {
                 queue.Enqueue(item);

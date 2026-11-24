@@ -153,7 +153,16 @@ export function approvalStepSummary(
 }
 
 export function branchTypeLabel(step: BranchStep): string {
+  if (step.decision) return step.name?.trim() || '规则集';
   return gatewayLabel(step.gateway);
+}
+
+/** 规则集规则标题：条件规则按序号，else 单独标注 */
+export function decisionRuleLabel(branch: Branch, index: number): string {
+  if (branch.condition !== undefined && !branch.condition.trim()) {
+    return 'else 规则';
+  }
+  return `规则${index + 1}`;
 }
 
 export function branchSummary(branch: Branch): string {

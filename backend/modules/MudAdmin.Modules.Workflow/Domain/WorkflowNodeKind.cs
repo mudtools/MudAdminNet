@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
@@ -26,53 +24,20 @@ public static class WorkflowNodeKind
     /// <summary>子流程（启动子实例并阻塞，子实例完成后恢复父流程）</summary>
     public const string SubProcess = "subProcess";
 
-    /// <summary>解析节点种类；空值、非法 JSON 或未知值统一归一为审批人</summary>
-    public static string Resolve(string? ext)
-    {
-        if (string.IsNullOrWhiteSpace(ext))
-        {
-            return Approval;
-        }
+    /// <summary>规则集（穿透节点，按规则命中写变量并选择分支）</summary>
+    public const string Decision = "decision";
 
-        try
-        {
-            using var document = JsonDocument.Parse(ext!);
-            var root = document.RootElement;
-            if (root.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in root.EnumerateArray())
-                {
-                    if (!item.TryGetProperty("code", out var code)
-                        || !string.Equals(code.GetString(), ExtCode, StringComparison.OrdinalIgnoreCase)
-                        || !item.TryGetProperty("value", out var value))
-                    {
-                        continue;
-                    }
-                    return Normalize(value.ValueKind == JsonValueKind.String
-                        ? value.GetString()
-                        : value.ToString());
-                }
-            }
-            else if (root.ValueKind == JsonValueKind.Object
-                     && root.TryGetProperty(ExtCode, out var property))
-            {
-                return Normalize(property.ValueKind == JsonValueKind.String
-                    ? property.GetString()
-                    : property.ToString());
-            }
-        }
-        catch (JsonException)
-        {
-            // ext 非法视为未配置节点种类（与事件配置的容错口径一致）
-        }
-        return Approval;
-    }
+    /// <summary>解析节点种类；空值、非法 JSON 或未知值统一归一为审批人</summary>
+    public static string Resolve(string? ext) => Normalize(WorkflowNodeExt.ReadValue(ext, ExtCode));
 
     /// <summary>是否自动化节点</summary>
     public static bool IsAutomation(string? ext) => Resolve(ext) == Automation;
 
     /// <summary>是否子流程节点</summary>
     public static bool IsSubProcess(string? ext) => Resolve(ext) == SubProcess;
+
+    /// <summary>是否规则集节点</summary>
+    public static bool IsDecision(string? ext) => Resolve(ext) == Decision;
 
     private static string Normalize(string? value)
         => value?.Trim().ToLowerInvariant() switch
@@ -81,6 +46,7 @@ public static class WorkflowNodeKind
             Recipient => Recipient,
             Automation => Automation,
             "subprocess" => SubProcess,
+            Decision => Decision,
             _ => Approval
         };
 }

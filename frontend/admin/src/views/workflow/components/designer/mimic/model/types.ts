@@ -79,23 +79,35 @@ export interface ApprovalStep {
   event?: NodeEventFields;
 }
 
-/** 分支节点（条件/并行/包含） */
+/** 分支节点（条件/并行/包含；decision 为规则集） */
 export interface BranchStep {
   kind: 'branch';
   id: string;
   gateway: GatewayKind;
   branches: Branch[];
+  /** 规则集：命中规则写变量后按规则目标路由，无命中走 else */
+  decision?: boolean;
+  /** 规则集节点名称（序列化为 nodeName） */
+  name?: string;
   /** 仅用于往返稳定的网关开始/结束编码 */
   startCode?: string;
   endCode?: string;
 }
 
-/** 单条分支 */
+/** 规则命中后的变量赋值 */
+export interface DecisionAssignment {
+  variable: string;
+  expression: string;
+}
+
+/** 单条分支（规则集下即一条规则，else 的 condition 为空串） */
 export interface Branch {
   id: string;
   name: string;
-  /** eq@@leaveDays|3 / spel@@#leaveDays > 2；空串表示“其他情况” */
+  /** eq@@leaveDays|3 / spel@@#leaveDays > 2；空串表示“其他情况”/else */
   condition?: string;
+  /** 规则集命中后的赋值动作 */
+  assignments?: DecisionAssignment[];
   steps: FlowStep[];
 }
 
@@ -134,7 +146,13 @@ export type Selection =
 
 /** 插入类型 */
 export type InsertKind =
-  'approval' | 'automation' | 'cc' | 'recipient' | 'subProcess' | GatewayKind;
+  | 'approval'
+  | 'automation'
+  | 'cc'
+  | 'decision'
+  | 'recipient'
+  | 'subProcess'
+  | GatewayKind;
 
 /** 字段级表单权限 */
 export type FieldPermissionMode =
@@ -213,6 +231,21 @@ export function createBranchStep(gateway: GatewayKind): BranchStep {
     id: newNodeCode(),
     gateway,
     branches: [createBranch(gateway, 0), createBranch(gateway, 1)],
+  };
+}
+
+/** 规则集：默认一条待填条件规则 + 一条 else，规则顺序即匹配顺序 */
+export function createDecisionBranchStep(): BranchStep {
+  return {
+    kind: 'branch',
+    id: newNodeCode(),
+    gateway: 'serial',
+    decision: true,
+    name: '规则集',
+    branches: [
+      { ...createBranch('serial', 0), name: '规则1', condition: 'eq@@|' },
+      { ...createBranch('serial', 1), name: 'else', condition: '' },
+    ],
   };
 }
 

@@ -678,6 +678,114 @@ public class FlowDefinitionRulesTests
         Assert.Contains("票签表达式校验失败", ex.Message);
     }
 
+    private static string DecisionExt(string rulesJson)
+        => "[{\"code\":\"NodeKindEnum\",\"value\":\"decision\"},"
+           + "{\"code\":\"DecisionEnum\",\"value\":"
+           + System.Text.Json.JsonSerializer.Serialize(rulesJson) + "}]";
+
+    private const string TwoRuleJson = "[{\"when\":\"#{amount > 1000}\",\"target\":\"a1\","
+                                       + "\"then\":[{\"variable\":\"level\",\"expression\":\"'high'\"}]},"
+                                       + "{\"when\":\"\",\"target\":\"a2\"}]";
+
+    private static List<FlowNode> DecisionNodes(string rulesJson, string? decisionExt = null)
+        => new()
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
+            new()
+            {
+                NodeType = WorkflowNodeType.Between,
+                NodeCode = "decide",
+                NodeName = "金额分级",
+                Ext = decisionExt ?? DecisionExt(rulesJson)
+            },
+            Node(WorkflowNodeType.Between, "a1", "高额审批", "${initiator}"),
+            Node(WorkflowNodeType.Between, "a2", "普通审批", "${initiator}"),
+            Node(WorkflowNodeType.End, "end")
+        };
+
+    private static List<FlowSkip> DecisionSkips()
+        => new()
+        {
+            Skip("start", "apply"), Skip("apply", "decide"),
+            Skip("decide", "a1"), Skip("decide", "a2"),
+            Skip("a1", "end"), Skip("a2", "end")
+        };
+
+    [Fact]
+    public void 结构校验_规则集多出线可用且不要求办理人()
+    {
+        var nodes = DecisionNodes(TwoRuleJson);
+        var skips = DecisionSkips();
+
+        FlowDefinitionRules.Structure(Definition(), nodes, skips);
+
+        Assert.Empty(FlowDefinitionRules.FindNodesMissingAssignee(nodes, "apply"));
+    }
+
+    [Fact]
+    public void 结构校验_规则集未声明的出线应拒绝()
+    {
+        var nodes = DecisionNodes(TwoRuleJson);
+        var skips = DecisionSkips();
+        skips.Add(Skip("decide", "end"));
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("未在规则中声明", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_规则集目标缺少出线应拒绝()
+    {
+        var nodes = DecisionNodes(TwoRuleJson);
+        var skips = DecisionSkips();
+        skips.RemoveAll(skip => skip.NowNodeCode == "decide" && skip.NextNodeCode == "a2");
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("缺少通过跳转线", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_规则集目标指向自身应拒绝()
+    {
+        var nodes = DecisionNodes(
+            "[{\"when\":\"#{amount > 1000}\",\"target\":\"decide\"},{\"when\":\"\",\"target\":\"a2\"}]");
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, DecisionSkips()));
+        Assert.Contains("不能指向自身", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_规则集放在网关节点上应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
+            new()
+            {
+                NodeType = WorkflowNodeType.Serial,
+                NodeCode = "gw",
+                NodeName = "互斥网关",
+                Ext = DecisionExt(TwoRuleJson)
+            },
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip> { Skip("start", "apply"), Skip("apply", "gw"), Skip("gw", "end") };
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+        Assert.Contains("必须是普通流转节点", ex.Message);
+    }
+
+    [Fact]
+    public void 结构校验_规则集缺少else应拒绝()
+    {
+        var nodes = DecisionNodes("[{\"when\":\"#{amount > 1000}\",\"target\":\"a1\"}]");
+
+        var ex = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, DecisionSkips()));
+        Assert.Contains("至少需要一条条件规则与一条 else 规则", ex.Message);
+    }
+
     [Fact]
     public void 版本计算_空历史应为初始版本()
         => Assert.Equal("1", FlowDefinitionRules.NextVersion([]));

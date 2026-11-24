@@ -143,6 +143,45 @@ public class WorkflowConditionTests
         WorkflowCondition.Validate("spel@@#{@rule.pass(#passNum, #todoNum)} && #allNum >= 3");
         WorkflowCondition.ValidateExpression("(#a > 1 || #b == 'x') && !#c");
     }
+
+    [Fact]
+    public void 表达式支持算术运算()
+    {
+        Assert.True(WorkflowCondition.EvaluateExpression("#{leaveDays * 2 + 1} > 10", Variables()));
+        Assert.True(WorkflowCondition.EvaluateExpression("#{amount - 20.5} == 100", Variables()));
+        Assert.True(WorkflowCondition.EvaluateExpression("#{(leaveDays + 1) % 3} == 0", Variables()));
+        Assert.True(WorkflowCondition.EvaluateExpression("leaveDays > 2 + 1", Variables()));
+    }
+
+    [Fact]
+    public void 表达式支持字符串函数()
+    {
+        Assert.True(WorkflowCondition.EvaluateExpression("length(remark) == 4", Variables()));
+        Assert.True(WorkflowCondition.EvaluateExpression("concat(remark, '-x') == '家中有事-x'", Variables()));
+        Assert.True(WorkflowCondition.EvaluateExpression("upper('abc') == 'ABC'", Variables()));
+        Assert.True(WorkflowCondition.EvaluateExpression("trim(' 事假 ') == '事假'", Variables()));
+    }
+
+    [Fact]
+    public void 表达式非法算术与未知函数应拒绝()
+    {
+        Assert.Throws<DomainException>(() => WorkflowCondition.EvaluateExpression("#{amount / 0} > 1", Variables()));
+        Assert.Throws<DomainException>(() => WorkflowCondition.EvaluateExpression("now() == 1", Variables()));
+        Assert.Throws<DomainException>(() => WorkflowCondition.ValidateExpression("#{amount *}"));
+    }
+
+    [Fact]
+    public void 赋值模板校验()
+    {
+        WorkflowCondition.ValidateTemplate("${amount}");
+        WorkflowCondition.ValidateTemplate("#{amount * 2}");
+        WorkflowCondition.ValidateTemplate("'固定值'");
+        WorkflowCondition.ValidateTemplate("前缀-${remark}");
+        Assert.Throws<DomainException>(() => WorkflowCondition.ValidateTemplate(" "));
+        Assert.Throws<DomainException>(() => WorkflowCondition.ValidateTemplate("#{amount *}"));
+        Assert.Throws<DomainException>(() => WorkflowCondition.ValidateTemplate("${}"));
+        Assert.Throws<DomainException>(() => WorkflowCondition.ValidateTemplate("#{}"));
+    }
 }
 
 /// <summary>网关分支展开（对应源 NodeServiceImpl.getNextByCheckGateway）</summary>

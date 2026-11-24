@@ -510,6 +510,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         SeedSubProcessDefinitions(raw);
         SeedIntegrationDefinitions(raw);
         SeedDelegateDefinitions(raw);
+        SeedDecisionDefinitions(raw);
     }
 
     [Fact]

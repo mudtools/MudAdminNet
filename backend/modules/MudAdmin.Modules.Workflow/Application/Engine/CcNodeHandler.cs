@@ -26,7 +26,7 @@ public sealed partial class CcNodeHandler(
 {
     public string Kind => WorkflowNodeKind.Cc;
 
-    public async Task<bool> TryExecuteAsync(WorkflowNodeContext context, CancellationToken ct)
+    public async Task<WorkflowNodeResult> TryExecuteAsync(WorkflowNodeContext context, CancellationToken ct)
     {
         var initiatorId = context.Instance.CreateBy ?? currentUser.UserId ?? 0;
         IReadOnlyList<long> users;
@@ -37,7 +37,7 @@ public sealed partial class CcNodeHandler(
         catch (DomainException ex)
         {
             Log.LogWarning3(logger, ex, context.Node.NodeCode);
-            return true;
+            return WorkflowNodeResult.Continue;
         }
 
         var namesMap = await directory.GetUserNamesAsync(users, ct);
@@ -72,7 +72,7 @@ public sealed partial class CcNodeHandler(
         var payload = PushPayload.Of(PushType.Message, PushSource.Workflow,
             "您收到一条新的流程抄送，请及时查看。", null, WorkflowConstants.TaskCopyPath);
         await messages.PublishMessageAsync(users, payload, ct);
-        return true;
+        return WorkflowNodeResult.Continue;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

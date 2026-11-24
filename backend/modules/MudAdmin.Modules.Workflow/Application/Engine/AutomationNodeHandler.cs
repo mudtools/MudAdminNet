@@ -7,9 +7,9 @@ public sealed class AutomationNodeHandler(WorkflowAutomationExecutor automation)
 {
     public string Kind => WorkflowNodeKind.Automation;
 
-    public async Task<bool> TryExecuteAsync(WorkflowNodeContext context, CancellationToken ct)
+    public async Task<WorkflowNodeResult> TryExecuteAsync(WorkflowNodeContext context, CancellationToken ct)
     {
         await automation.ExecuteAsync(context.Node, context.Variables, ct);
-        return true;
+        return WorkflowNodeResult.Continue;
     }
 }

@@ -8,7 +8,7 @@ import type {
 
 import { computed } from 'vue';
 
-import { gatewayLabel } from '../model/summary';
+import { branchTypeLabel } from '../model/summary';
 
 defineOptions({ name: 'FlowOutline' });
 
@@ -96,7 +96,7 @@ function walk(steps: FlowStep[], depth: number, list: OutlineRow[]) {
     }
     list.push({
       key: `branch:${step.id}`,
-      label: gatewayLabel(step.gateway),
+      label: branchTypeLabel(step),
       depth,
       kind: 'branch',
       selection: { type: 'branch', id: step.id },
@@ -107,8 +107,11 @@ function walk(steps: FlowStep[], depth: number, list: OutlineRow[]) {
         branch.condition !== undefined && !branch.condition.trim();
       list.push({
         key: `condition:${branch.id}`,
-        label:
-          step.gateway === 'parallel'
+        label: step.decision
+          ? isDefault
+            ? `else 规则（匹配顺序${index + 1}）`
+            : `规则${index + 1}（匹配顺序${index + 1}）`
+          : step.gateway === 'parallel'
             ? `分支${index + 1}`
             : isDefault
               ? `默认条件（优先级${index + 1}）`

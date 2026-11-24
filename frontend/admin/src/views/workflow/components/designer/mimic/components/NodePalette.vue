@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 
 import {
   ApartmentOutlined,
+  BranchesOutlined,
   PartitionOutlined,
   RobotOutlined,
   SearchOutlined,
@@ -50,6 +51,7 @@ function readRecent(): InsertKind[] {
             'approval',
             'automation',
             'cc',
+            'decision',
             'inclusive',
             'parallel',
             'recipient',
@@ -127,6 +129,13 @@ const groups = computed<PaletteGroup[]>(() => [
         label: '包含分支',
         icon: ApartmentOutlined,
         tip: '满足条件的分支执行',
+      },
+      {
+        key: 'decision',
+        kind: 'decision',
+        label: '规则集',
+        icon: BranchesOutlined,
+        tip: '按规则顺序命中首条并赋值，无命中走 else',
       },
     ],
   },

@@ -64,6 +64,7 @@ import {
 import {
   createBranch,
   createBranchStep,
+  createDecisionBranchStep,
   findApprovalStep,
   findBranchParent,
   findParentSteps,
@@ -332,9 +333,11 @@ function normalizeContinuation(
 function insert(parentId: string, index: number, kind: InsertKind) {
   if (disabled.value) return;
   const step: FlowStep =
-    kind === 'serial' || kind === 'parallel' || kind === 'inclusive'
-      ? createBranchStep(kind)
-      : createNodeStep(kind);
+    kind === 'decision'
+      ? createDecisionBranchStep()
+      : kind === 'serial' || kind === 'parallel' || kind === 'inclusive'
+        ? createBranchStep(kind)
+        : createNodeStep(kind);
   commit((draft) => {
     const list = resolveSteps(draft, parentId);
     if (!list) return;
@@ -446,12 +449,13 @@ function addBranch(stepId: string) {
     if (!step || step.kind !== 'branch') return;
     const branch = createBranch(step.gateway, step.branches.length);
     if (step.gateway === 'serial') {
-      // 新条件默认插在默认条件之前，并给出待填条件，触发字段级校验
+      // 新条件默认插在默认条件/else 之前，并给出待填条件，触发字段级校验
       branch.condition = 'eq@@|';
       const defaultIndex = step.branches.findIndex(
         (item) => item.condition !== undefined && !item.condition.trim(),
       );
       const insertAt = defaultIndex >= 0 ? defaultIndex : step.branches.length;
+      if (step.decision) branch.name = `规则${insertAt + 1}`;
       step.branches.splice(insertAt, 0, branch);
       newBranchIndex = insertAt;
     } else {

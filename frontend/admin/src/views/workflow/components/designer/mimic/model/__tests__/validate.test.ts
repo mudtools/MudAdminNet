@@ -315,4 +315,113 @@ describe('validateDocument', () => {
       ),
     ).toHaveLength(0);
   });
+
+  it('规则集缺少 else、else 不在末尾、赋值缺字段时报错', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '规则集';
+    doc.flowCode = 'decision';
+    doc.steps = [
+      {
+        kind: 'branch',
+        id: 'd',
+        gateway: 'serial',
+        decision: true,
+        name: '规则集',
+        branches: [
+          {
+            id: 'd__rule_0',
+            name: '规则1',
+            condition: 'gt@@amount|1000',
+            assignments: [{ variable: '', expression: '' }],
+            steps: [
+              {
+                kind: 'approval',
+                id: 'm',
+                name: '经理',
+                permissionFlag: ['role:2'],
+                collaborativeWay: 'or',
+                formCustom: 'N',
+              },
+            ],
+          },
+          {
+            id: 'd__rule_1',
+            name: '规则2',
+            condition: 'gt@@amount|500',
+            steps: [
+              {
+                kind: 'approval',
+                id: 'n',
+                name: '财务',
+                permissionFlag: ['role:3'],
+                collaborativeWay: 'or',
+                formCustom: 'N',
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const messages = validateDocument(doc).map((issue) => issue.message);
+    expect(messages).toContain(
+      '规则集「规则集」必须且只能配置一条 else 规则（条件留空）',
+    );
+    expect(messages).toContain(
+      '规则集「规则集」第 1 条规则第 1 个赋值缺少变量名',
+    );
+    expect(messages).toContain(
+      '规则集「规则集」第 1 条规则第 1 个赋值缺少表达式',
+    );
+  });
+
+  it('规则集 else 有且居末、赋值完整时无错误', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '规则集';
+    doc.flowCode = 'decision';
+    doc.steps = [
+      {
+        kind: 'branch',
+        id: 'd',
+        gateway: 'serial',
+        decision: true,
+        branches: [
+          {
+            id: 'd__rule_0',
+            name: '规则1',
+            condition: 'gt@@amount|1000',
+            assignments: [{ variable: 'level', expression: '1' }],
+            steps: [
+              {
+                kind: 'approval',
+                id: 'm',
+                name: '经理',
+                permissionFlag: ['role:2'],
+                collaborativeWay: 'or',
+                formCustom: 'N',
+              },
+            ],
+          },
+          {
+            id: 'd__rule_1',
+            name: 'else',
+            condition: '',
+            steps: [
+              {
+                kind: 'approval',
+                id: 'n',
+                name: '财务',
+                permissionFlag: ['role:3'],
+                collaborativeWay: 'or',
+                formCustom: 'N',
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const errors = validateDocument(doc).filter(
+      (issue) => issue.level === 'error',
+    );
+    expect(errors).toHaveLength(0);
+  });
 });

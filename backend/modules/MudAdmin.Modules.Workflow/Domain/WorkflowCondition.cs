@@ -147,6 +147,62 @@ public static class WorkflowCondition
         _ = new ExpressionParser(Unwrap(expression.Trim()), null, null, validateOnly: true).Parse();
     }
 
+    /// <summary>
+    /// 校验赋值模板语法（<see cref="EvaluateTemplate"/> 的保存期口径）：
+    /// <c>${变量}</c>、<c>#{表达式}</c>、混合模板与纯表达式均需非空且语法合法。
+    /// </summary>
+    public static void ValidateTemplate(string? expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression))
+        {
+            throw new DomainException("赋值表达式不能为空");
+        }
+
+        var text = expression.Trim();
+        if (IsWrapped(text, "${") || IsWrapped(text, "#{"))
+        {
+            ValidateTemplateSegment(text[0], text[2..^1], text);
+            return;
+        }
+
+        if (!text.Contains("${", StringComparison.Ordinal) && !text.Contains("#{", StringComparison.Ordinal))
+        {
+            ValidateExpression(text);
+            return;
+        }
+
+        var index = 0;
+        while (index < text.Length)
+        {
+            var current = text[index];
+            if ((current == '#' || current == '$') && index + 1 < text.Length && text[index + 1] == '{')
+            {
+                var end = FindTemplateEnd(text, index + 2);
+                if (end < 0)
+                {
+                    throw new DomainException($"表达式模板缺少右括号[{text}]");
+                }
+                ValidateTemplateSegment(current, text[(index + 2)..end], text);
+                index = end + 1;
+                continue;
+            }
+            index++;
+        }
+    }
+
+    private static void ValidateTemplateSegment(char prefix, string inner, string expression)
+    {
+        var body = inner.Trim();
+        if (body.Length == 0)
+        {
+            throw new DomainException($"表达式模板内容不能为空[{expression}]");
+        }
+        if (prefix == '#')
+        {
+            ValidateExpression(body);
+        }
+    }
+
     /// <summary>剥离 ${...} / #{...} 包裹（源端 default 策略即 ${flag == 5} 形式）</summary>
     public static string Unwrap(string expression)
     {
@@ -421,7 +477,7 @@ public static class WorkflowCondition
 
         private Value ParseComparison()
         {
-            var left = ParsePrimary();
+            var left = ParseAdditive();
             if (Current.Kind is not (TokenKind.Equal or TokenKind.NotEqual or TokenKind.Greater
                 or TokenKind.GreaterOrEqual or TokenKind.Less or TokenKind.LessOrEqual))
             {
@@ -429,8 +485,60 @@ public static class WorkflowCondition
             }
 
             var op = Next().Kind;
-            var right = ParsePrimary();
+            var right = ParseAdditive();
             return new Value(Compare(op, left, right));
+        }
+
+        /// <summary>加减（规则集赋值/票签表达式复用；字符串参与 + 时按拼接处理）</summary>
+        private Value ParseAdditive()
+        {
+            var left = ParseMultiplicative();
+            while (Current.Kind is TokenKind.Plus or TokenKind.Minus)
+            {
+                var op = Next().Kind;
+                var right = ParseMultiplicative();
+                left = new Value(Arithmetic(op, left, right));
+            }
+            return left;
+        }
+
+        /// <summary>乘除取余</summary>
+        private Value ParseMultiplicative()
+        {
+            var left = ParsePrimary();
+            while (Current.Kind is TokenKind.Star or TokenKind.Slash or TokenKind.Percent)
+            {
+                var op = Next().Kind;
+                var right = ParsePrimary();
+                left = new Value(Arithmetic(op, left, right));
+            }
+            return left;
+        }
+
+        private object? Arithmetic(TokenKind op, Value left, Value right)
+        {
+            if (Suppressed)
+            {
+                return 0m;
+            }
+            if (op == TokenKind.Plus && (left.Raw is string || right.Raw is string))
+            {
+                return string.Concat(Text(left.Raw), Text(right.Raw));
+            }
+            if (!TryNumber(left.Raw, out var leftNumber) || !TryNumber(right.Raw, out var rightNumber))
+            {
+                throw new DomainException("算术运算两侧必须为数字");
+            }
+            return op switch
+            {
+                TokenKind.Plus => leftNumber + rightNumber,
+                TokenKind.Minus => leftNumber - rightNumber,
+                TokenKind.Star => leftNumber * rightNumber,
+                TokenKind.Slash when rightNumber == 0 => throw new DomainException("算术表达式不能除以零"),
+                TokenKind.Slash => leftNumber / rightNumber,
+                _ when rightNumber == 0 => throw new DomainException("算术表达式不能对零取余"),
+                _ => leftNumber % rightNumber
+            };
         }
 
         private Value ParsePrimary()
@@ -470,9 +578,52 @@ public static class WorkflowCondition
                 : ParseValue(inner, _variables, _beans);
         }
 
-        /// <summary>标识符求值：@ 开头为 Bean 调用，其余为流程变量</summary>
+        /// <summary>标识符求值：@ 开头为 Bean 调用，后接括号为内置函数，其余为流程变量</summary>
         private object? ResolveIdentifier(string text)
-            => text.StartsWith('@') ? InvokeBean(text) : Lookup(text);
+            => text.StartsWith('@') ? InvokeBean(text)
+                : Current.Kind == TokenKind.LeftParen ? InvokeFunction(text)
+                : Lookup(text);
+
+        /// <summary>内置字符串函数：upper/lower/trim/length/concat（保存期同样校验名称与参数语法）</summary>
+        private object? InvokeFunction(string text)
+        {
+            var name = text.Trim().ToLowerInvariant();
+            if (name is not ("upper" or "lower" or "trim" or "length" or "concat"))
+            {
+                throw new DomainException($"不支持的函数[{text}]");
+            }
+
+            var arguments = new List<object?>();
+            Expect(TokenKind.LeftParen);
+            if (!Match(TokenKind.RightParen))
+            {
+                do
+                {
+                    arguments.Add(ParseOr().Raw);
+                }
+                while (Match(TokenKind.Comma));
+                Expect(TokenKind.RightParen);
+            }
+
+            if (Suppressed)
+            {
+                return null;
+            }
+            if (name != "concat" && arguments.Count != 1)
+            {
+                throw new DomainException($"函数[{text}]需要且只接受一个参数");
+            }
+
+            var first = arguments.Count > 0 ? Text(arguments[0]) ?? string.Empty : string.Empty;
+            return name switch
+            {
+                "concat" => string.Concat(arguments.Select(argument => Text(argument) ?? string.Empty)),
+                "length" => (decimal)first.Length,
+                "trim" => first.Trim(),
+                "upper" => first.ToUpperInvariant(),
+                _ => first.ToLowerInvariant()
+            };
+        }
 
         /// <summary>解析 <c>@bean.method(args)</c> / <c>@bean</c>（源 SpEL BeanResolver）</summary>
         private object? InvokeBean(string text)
@@ -720,14 +871,17 @@ public static class WorkflowCondition
             (">=", TokenKind.GreaterOrEqual), ("<=", TokenKind.LessOrEqual),
             ("!", TokenKind.Not), (">", TokenKind.Greater), ("<", TokenKind.Less),
             ("(", TokenKind.LeftParen), (")", TokenKind.RightParen), (",", TokenKind.Comma),
-            ("=", TokenKind.Equal)
+            ("=", TokenKind.Equal),
+            ("+", TokenKind.Plus), ("-", TokenKind.Minus), ("*", TokenKind.Star),
+            ("/", TokenKind.Slash), ("%", TokenKind.Percent)
         ];
 
         private enum TokenKind
         {
             End, Number, String, True, False, Null, Identifier, Template,
             Equal, NotEqual, Greater, GreaterOrEqual, Less, LessOrEqual,
-            And, Or, Not, LeftParen, RightParen, Comma
+            And, Or, Not, LeftParen, RightParen, Comma,
+            Plus, Minus, Star, Slash, Percent
         }
 
         private readonly record struct Token(TokenKind Kind, string Text);

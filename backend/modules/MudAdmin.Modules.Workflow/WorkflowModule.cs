@@ -65,6 +65,7 @@ public static class WorkflowModule
         // 可穿透节点处理器（按 NodeKind 解析）：新增种类只需注册处理器，不改推进核心
         services.AddScoped<IWorkflowNodeHandler, CcNodeHandler>();
         services.AddScoped<IWorkflowNodeHandler, AutomationNodeHandler>();
+        services.AddScoped<IWorkflowNodeHandler, DecisionNodeHandler>();
         services.AddScoped<WorkflowNodeHandlerRegistry>();
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();

@@ -219,11 +219,14 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
     if (step.branches.length < 2) {
       issues.push({
         level: 'error',
-        message: '分支至少需要 2 条',
+        message: step.decision
+          ? '规则集至少需要一条条件规则与一条 else 规则'
+          : '分支至少需要 2 条',
         stepId: step.id,
         field: 'branch',
       });
     }
+    if (step.decision) validateDecision(step, issues);
     if (mergedToEnd && index < length - 1) {
       issues.push({
         level: 'error',
@@ -234,6 +237,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
     }
     if (
       step.gateway === 'serial' &&
+      !step.decision &&
       !step.branches.some((branch) => !(branch.condition ?? '').trim())
     ) {
       issues.push({
@@ -285,6 +289,53 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
       });
     });
   }
+}
+
+/** 规则集：else 唯一且居末，赋值动作变量/表达式非空 */
+function validateDecision(step: BranchStep, issues: FlowIssue[]): void {
+  const label = step.name?.trim() || '规则集';
+  const elseIndexes = step.branches
+    .map((branch, index) => ((branch.condition ?? '').trim() ? -1 : index))
+    .filter((index) => index >= 0);
+  if (elseIndexes.length !== 1) {
+    issues.push({
+      level: 'error',
+      message: `规则集「${label}」必须且只能配置一条 else 规则（条件留空）`,
+      stepId: step.id,
+      field: 'branch',
+    });
+  } else if (elseIndexes[0] !== step.branches.length - 1) {
+    issues.push({
+      level: 'error',
+      message: `规则集「${label}」else 规则必须位于最后`,
+      stepId: step.id,
+      field: 'branch',
+    });
+  }
+
+  step.branches.forEach((branch, index) => {
+    (branch.assignments ?? []).forEach((item, assignmentIndex) => {
+      const position = `第 ${index + 1} 条规则第 ${assignmentIndex + 1} 个赋值`;
+      if (!item.variable.trim()) {
+        issues.push({
+          level: 'error',
+          message: `规则集「${label}」${position}缺少变量名`,
+          stepId: step.id,
+          branchId: branch.id,
+          field: 'assignments',
+        });
+      }
+      if (!item.expression.trim()) {
+        issues.push({
+          level: 'error',
+          message: `规则集「${label}」${position}缺少表达式`,
+          stepId: step.id,
+          branchId: branch.id,
+          field: 'assignments',
+        });
+      }
+    });
+  });
 }
 
 function nodeKindOf(

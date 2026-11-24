@@ -54,6 +54,17 @@ describe('NodePalette', () => {
     expect(wrapper.emitted('close')).toHaveLength(1);
   });
 
+  it('规则集节点可插入并带提示', async () => {
+    const wrapper = mount(NodePalette);
+    const item = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('规则集'));
+    if (!item) throw new Error('未找到规则集节点');
+    expect(item.text()).toContain('无命中走 else');
+    await item.trigger('click');
+    expect(wrapper.emitted('select')).toEqual([['decision']]);
+  });
+
   it('搜索只保留匹配项', async () => {
     const wrapper = mount(NodePalette);
     await wrapper.get('input').setValue('并行');

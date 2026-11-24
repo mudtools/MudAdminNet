@@ -41,6 +41,7 @@ public static class FlowDefinitionRules
         var skipByNow = skips.GroupBy(skip => skip.NowNodeCode)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
         var nodeCodes = new HashSet<string>(StringComparer.Ordinal);
+        var nodeByCode = new Dictionary<string, FlowNode>(StringComparer.Ordinal);
         var nodeTypeByCode = new Dictionary<string, int>(StringComparer.Ordinal);
         var startCount = 0;
 
@@ -110,6 +111,7 @@ public static class FlowDefinitionRules
             {
                 throw new DomainException($"【{flowName}】{WorkflowMessages.SameNodeCode}");
             }
+            nodeByCode[node.NodeCode] = node;
             nodeTypeByCode[node.NodeCode] = node.NodeType;
         }
 
@@ -146,10 +148,13 @@ public static class FlowDefinitionRules
             }
         }
 
-        // 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）
+        // 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）；
+        // 规则集本身按规则路由，出线天然一对一映射到目标，不受该约束
         foreach (var (nowNodeCode, group) in skipByNow)
         {
-            if (!nodeTypeByCode.TryGetValue(nowNodeCode, out var nowType) || nowType != WorkflowNodeType.Between)
+            if (!nodeByCode.TryGetValue(nowNodeCode, out var nowNode)
+                || nowNode.NodeType != WorkflowNodeType.Between
+                || WorkflowNodeKind.IsDecision(nowNode.Ext))
             {
                 continue;
             }
@@ -195,8 +200,70 @@ public static class FlowDefinitionRules
         }
 
         EnsureJoinTopology(nodes, skips);
+        EnsureDecisionConfigsValid(nodes, skips);
         EnsureExpressionsValid(nodes, skips);
         EnsureAssigneesValid(nodes);
+    }
+
+    /// <summary>
+    /// 规则集配置保存期校验：规则语法、else 位置、目标节点存在且与 PASS 出线一一对应。
+    /// 规则即路由，缺少出线或多出未声明出线都会在运行期选错分支，故一并前移。
+    /// </summary>
+    private static void EnsureDecisionConfigsValid(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+    {
+        var nodeCodes = nodes.Select(node => node.NodeCode).ToHashSet(StringComparer.Ordinal);
+        foreach (var node in nodes)
+        {
+            if (!WorkflowNodeKind.IsDecision(node.Ext))
+            {
+                continue;
+            }
+
+            var label = string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!;
+            if (node.NodeType != WorkflowNodeType.Between)
+            {
+                throw new DomainException($"规则集节点【{label}】必须是普通流转节点，不能放在网关/开始/结束节点上");
+            }
+
+            var config = WorkflowDecisionConfig.Parse(node) ?? throw new DomainException(
+                $"规则集节点【{label}】未配置规则({WorkflowDecisionConfig.ExtCode})");
+            config.Validate(label);
+
+            var passTargets = skips
+                .Where(skip => skip.NowNodeCode == node.NodeCode && skip.SkipType == WorkflowSkipType.Pass)
+                .Select(skip => skip.NextNodeCode)
+                .ToList();
+            foreach (var rule in config.Rules)
+            {
+                if (string.Equals(rule.Target, node.NodeCode, StringComparison.Ordinal))
+                {
+                    throw new DomainException($"规则集节点【{label}】目标节点不能指向自身");
+                }
+                if (!nodeCodes.Contains(rule.Target))
+                {
+                    throw new DomainException($"规则集节点【{label}】目标节点[{rule.Target}]不存在");
+                }
+                var edges = passTargets.Count(target => string.Equals(target, rule.Target, StringComparison.Ordinal));
+                if (edges == 0)
+                {
+                    throw new DomainException($"规则集节点【{label}】目标节点[{rule.Target}]缺少通过跳转线");
+                }
+                if (edges > 1)
+                {
+                    throw new DomainException($"规则集节点【{label}】目标节点[{rule.Target}]存在重复通过跳转线");
+                }
+            }
+
+            var undeclared = passTargets
+                .Where(target => !config.Rules.Any(rule =>
+                    string.Equals(rule.Target, target, StringComparison.Ordinal)))
+                .Distinct(StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (undeclared is not null)
+            {
+                throw new DomainException($"规则集节点【{label}】通过跳转线目标[{undeclared}]未在规则中声明");
+            }
+        }
     }
 
     /// <summary>办理人语法保存期校验：非法 ID/未知标识/逐级范围错误在保存时前移，避免运行期才暴露</summary>
@@ -328,6 +395,7 @@ public static class FlowDefinitionRules
                            && string.IsNullOrWhiteSpace(node.EventType)
                            && !WorkflowNodeKind.IsAutomation(node.Ext)
                            && !WorkflowNodeKind.IsSubProcess(node.Ext)
+                           && !WorkflowNodeKind.IsDecision(node.Ext)
                            && string.IsNullOrWhiteSpace(node.PermissionFlag))
             .Select(node => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!)
             .ToList();
