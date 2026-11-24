@@ -4,7 +4,7 @@
 
 - 版本：v2.1（2026-11-19，评审修订并已实施；替代 v1.0）
 - 适用范围：`backend/`（Api / JobWorker / Infrastructure / Application / Domain / modules）、`frontend/admin/`
-- 关联文档：`dotnet10-migration-plan.md` §报文精确复刻、`transaction-refactor-plan.md`、`aggregate-event-registry-plan.md`、`workflow-remediation-plan.md` §8
+- 关联文档：`dotnet10-migration-plan.md` §报文精确复刻、`transaction-refactor-plan.md`、`aggregate-event-registry-plan.md`
 - 修订基调：**项目未发布，无存量数据兼容义务**。删除 v1.0 的数据迁移、旧格式兼容与双跑分支，一步到位重构。
 
 ---
@@ -407,7 +407,7 @@ public static FlowEventWait Create(..., DateTime nowUtc)
 ### 9.3 文档同步
 
 - `backend/AGENTS.md`：新增「时间与时钟」小节（§7 门禁文案），并把全局 JSON 描述中的 `yyyy-MM-dd HH:mm:ss` 改为 ISO 8601。
-- `workflow-remediation-plan.md` §8：改为「按节点 `Timezone` 换算，未配置回退 `Scheduling:TimeZone`」。
+- 工作流模块时区口径：按节点 `Timezone` 换算，未配置回退 `Scheduling:TimeZone`。
 - `dotnet10-migration-plan.md`：补充「日期时区契约已升级为 ISO 8601」。
 - `install-wizard-prd.md`：时钟校验口径改为「浏览器与服务器 UTC 偏差」。
 
@@ -455,7 +455,7 @@ public static FlowEventWait Create(..., DateTime nowUtc)
 | 前端单测 | `date.test.ts` 固定 `Asia/Shanghai`，新增 UTC→+8 展示、`America/New_York` 不串天、区间显式 UTC 断言 |
 | 工作流单测 | 新增 `POINT_IN_TIME` 时区换算、`Scheduling:TimeZone` 回退、夏令时/冬令时换算用例 |
 | 配置 | `appsettings.json` 显式落地 `Display:TimeZone` 与 `Scheduling:TimeZone` |
-| 文档同步 | `backend/AGENTS.md` 全局 JSON 描述改 ISO 8601；`workflow-remediation-plan.md` §6/§8 时区口径；`dotnet10-migration-plan.md` §5.4；`install-wizard-prd.md` 时钟校验口径 |
+| 文档同步 | `backend/AGENTS.md` 全局 JSON 描述改 ISO 8601；工作流模块时区口径；`dotnet10-migration-plan.md` §5.4；`install-wizard-prd.md` 时钟校验口径 |
 
 ### 11.5 合并新代码后复核（2026-11-19 第三轮）
 

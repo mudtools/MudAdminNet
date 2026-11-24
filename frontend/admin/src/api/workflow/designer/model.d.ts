@@ -1,6 +1,6 @@
 /**
  * 设计器数据契约：与后端 MudAdmin.Modules.Workflow/Dtos 的 DefJson / WarmFlowDesignerDtos 1:1（camelCase）。
- * 契约红线见 docs/workflow-frontend-migration-plan.md §4：coordinate / ext / @@ 分隔符等格式不可破坏。
+ * 契约红线见 docs/specs/workflow-dingtalk-refactor/spec.md §2：coordinate / ext / @@ 分隔符等格式不可破坏。
  */
 
 /** 流程定义 JSON（源 warm-flow DefJson） */

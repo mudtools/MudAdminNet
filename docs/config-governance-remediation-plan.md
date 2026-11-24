@@ -5,7 +5,7 @@
 > 来源：`appsettings.json` / `appsettings.Development.json` / `appsettings.Install.json` / `appsettings.Shared.json` 与 `RuoYi.SharedKernel/Options` 全量配置审查（2026-11-21）
 > 参考硬约束：`backend/AGENTS.md`（分层/依赖方向、CQRS、事务、种子数据规范、交付门禁）
 >
-> **第二轮增量**：`config-audit-remediation-plan.md` 已在此基础上继续加固（CORS 危险组合升级为 Error、`Workflow:TimerEnabled` 删除、`sys.account.captchaEnabled` 种子行删除、共享节增加 `Scheduling:Broadcast` 等）。两文冲突时以第二轮为准。
+> **第二轮增量（已并入本文）**：CORS 危险组合升级为 Error、删除 `Workflow:TimerEnabled`、删除 `sys.account.captchaEnabled` 种子行、共享节增加 `Scheduling:Broadcast` 等，落地口径见 §4 与 §5。
 
 ---
 

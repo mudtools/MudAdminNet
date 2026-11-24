@@ -741,7 +741,7 @@ app.Run();
 
 ## 附录 A：执行状态与偏差登记（2026-11-19）
 
-> 本节记录实施过程中与正文不同的现实选择，**正文条款以本节为准**。Gate 复核见 `docs/gates/m0-m4-gate-review.md`、`docs/gates/m5-workflow-cutover-drill.md`。
+> 本节记录实施过程中与正文不同的现实选择，**正文条款以本节为准**。
 
 ### A.1 已完成（本端代码 + 门禁）
 
@@ -754,13 +754,13 @@ app.Run();
 | P4 调度 | 执行器 11 个（Demo 10 + `workflowEventTimer`）；静态分片改 **Redis 心跳实例注册表**（`Scheduling:InstanceRegistry=Redis`） |
 | P4 AI/MCP | **Microsoft Agent Framework**（NuGet 1.25.0）：`/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）、**`/snail-ai/chat/stream`（`RunStreamingAsync` + SSE）**、`/snail-ai/config`；`/mcp` 用 **ModelContextProtocol 2.2.0** 的 `McpServer` + Streamable HTTP 传输（initialize/tools/list/tools/call），支持 `Mcp-Session-Id` 有状态会话（30 分钟空闲回收、DELETE 终止）；并对接**外部 MCP 服务**（`McpClientToolSource`，工具并入 Agent）；`Ai:UseMultiAgent=true` 时走 **MAF Workflows 顺序编排**（规划 Agent → 回答 Agent，`Workflow.AsAIAgent`）；`Ai:UseSpecialistRouting=true` 时按关键词路由到运维/通用专家（确定性、省 token）；详见 `docs/ai-maf-integration.md` |
 | P5 工作流 | 责任链拆分（`Application/Completion`）、拿回（`POST /workflow/task/takeBack`）、跨栈回调（出站 `IProcessEventPublisher` + 入站 `/workflow/callback/processEvent`） |
-| 切流 | `tools/cutover-drill.ps1` + `docs/cutover-runbook.md` |
+| 切流 | `tools/cutover-drill.ps1`（切流/回切演练脚本） |
 | OSS 实端点 | 对真实 MinIO 验证上传/存在性/读回/**预签名直链下载**/删除闭环；修复 HTTP 端点载荷签名与预签名协议两处缺陷（`OssS3EndpointTests` 环境变量驱动，密钥不入库） |
 | 性能基线 | `tools/LoadSmoke` 零依赖执行器（登录 → N 并发 → RPS/P50/P95/P99，同一参数可指向 Java/.NET）；本端首测 16 并发：57.4 RPS / P95 1225ms（SQLite + 本地 Redis 开发栈），Java 对照待双跑 |
 | 本地门禁 | `tools/gate.ps1` 一条命令执行构建 + Arch/Contract/Unit/Demo/Workflow/离线集成 |
 | 密钥治理 | 启动守卫 `SecretGovernance`：非 Development 环境使用仓库示例 JWT/Redis/DB/加密口令或 1024 位 RSA 私钥即拒绝启动（`Security:AllowInsecureSecrets` 仅供离线演示） |
 | 读写分离 | `FreeSql:SlaveEnabled` + `SlaveConnectionString`：从库原始实例按 keyed 注册（从库不执行 DDL），`ReadOnlyDatabase` 无事务走从库、事务中回退主库；日志/登录日志读模型已切换，默认关闭零行为变化 |
-| 权限点比对 | `tools/permission-diff.ps1` 与本地 Java 源端逐码比对：197 处注解 / 142 个码，剔除 demo（22 处 / 25 码）后 **120/120 = 100% 覆盖**；.NET 239 个受保护动作 / 142 个码，新增 22 个码已补核心/工作流类实例种子，见 `docs/permission-matrix.md` |
+| 权限点比对 | `tools/permission-diff.ps1` 与本地 Java 源端逐码比对：197 处注解 / 142 个码，剔除 demo（22 处 / 25 码）后 **120/120 = 100% 覆盖**；.NET 239 个受保护动作 / 142 个码，新增 22 个码已补核心/工作流类实例种子（现行基线由 `ContractTests` 权限目录守护） |
 
 ### A.2 偏差（与正文不一致之处）
 
@@ -772,8 +772,8 @@ app.Run();
 | 4 | OpenAPI 5 分组 | **已补 5 分组**：`/openapi/{auth,system,resource,workflow,tool}.json` 按路由前缀裁剪，全量 `v1` 文档保留（契约基线不变）；Scalar 文档下拉含 6 项 | 分组覆盖由 `OpenApiGroupContractTests` 守护（存在未归属分组的路径即门禁红） |
 | 5 | Elasticsearch（Easy-Es 替代） | 未实现（仅包引用） | 源端默认关闭，判为可选项 |
 | 6 | 代码生成用 Scriban（§9 P4 表述） | 自研 `PlaceholderTemplateRenderer` | 与 §3.1 一致；零模板引擎依赖 |
-| 7 | Excel 大文件备选 MiniExcel | 不启用，阈值与触发条件见 `docs/miniexcel-decision.md` | 现有数据规模远低于阈值 |
-| 8 | hutool 210 文件销项清单 | **已逐文件销项**：`docs/hutool-inventory.md`（主源码 193 文件 / 386 import / 74 类，全部有 .NET 替代，0 未映射；`tools/hutool-inventory.ps1 -Check` 已入 gate） | 210 为含 `src/test` 的全量口径（17 个测试文件不参与迁移）；4 处语义差异已列明 |
+| 7 | Excel 大文件备选 MiniExcel | 不启用；单次超过 10 万行再立项流式（SXSSF/Stream）通道 | 现有数据规模远低于阈值 |
+| 8 | hutool 210 文件销项清单 | **已逐文件销项**：主源码 193 文件 / 386 import / 74 类，全部有 .NET 替代，0 未映射；`tools/hutool-inventory.ps1 -Check` 已入 gate | 210 为含 `src/test` 的全量口径（17 个测试文件不参与迁移）；4 处语义差异已列明 |
 | 10 | 性能基线用 NBomber | 自研零依赖 `tools/LoadSmoke`（登录 → N 并发 → RPS/P50/P95/P99），同一参数可指向 Java 与 .NET | 本机无 NBomber 包缓存；后续接 CI 时可替换为 NBomber 场景，指标口径不变 |
 | 9 | 日期出站格式 `yyyy-MM-dd HH:mm:ss`（§5.4/§6.3 与源 JacksonConfig 对齐） | **ISO 8601**：Utc 带 `Z`、浮空值无后缀、`DateTimeOffset` 保留偏移（`DateTimeFormatConverter`） | 实现与 `DateTimePipelineTests`/`JsonPipelineTests` 已固化；如需回到源格式须同步前端与全部契约测试 |
 | 11 | 前端 plus-ui 零改动（接口签名保持一致即可复用） | **前端按 Vben 5.7 单仓版重写**（antdv-next + alova + vxe-table），请求统一走 `src/utils/http`；仅后端路由/报文保持源端契约 | 新前端补齐了源端缺失的服务监控原生页、调度中心四 Tab 与工作流表单；后端契约不变，因此“接口零改动”仍成立，但“plus-ui 代码零改动”不再适用 |
@@ -781,7 +781,7 @@ app.Run();
 ### A.3 尚未完成（GA 阻塞项）
 
 1. M6 全量回归/压测/安全测试/灰度/回滚演练/Java 退役；
-2. ~~LoginUser 跨栈序列化一致性实测~~（已决策：不做跨栈会话互认，切流/回切一律重新登录，见 `docs/cutover-runbook.md`）；
-3. 前端 E2E（Vben 管理端；权限点静态比对已完成：Java 120/120 覆盖，.NET 239 个受保护动作，见 `docs/permission-matrix.md`）；
-4. 生产双跑环境下的真实切流演练（脚本已就绪，见 `docs/cutover-runbook.md` §8）；
+2. ~~LoginUser 跨栈序列化一致性实测~~（已决策：不做跨栈会话互认，切流/回切一律重新登录）；
+3. 前端 E2E（Vben 管理端；权限点静态比对已完成：Java 120/120 覆盖，.NET 239 个受保护动作，脚本 `tools/permission-diff.ps1`）；
+4. 生产双跑环境下的真实切流演练（`tools/cutover-drill.ps1` 已就绪）；
 5. 性能基线 Java 对照（`tools/LoadSmoke` 已可复用同一参数，需 Java 端可压测环境）。

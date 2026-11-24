@@ -4,7 +4,7 @@
 
 - 版本：v2.0（2026-11-22，评审后重写；v1.0 的"文件兜底 + 两阶段删键"已整体撤销）
 - 对应评审：`AiOptions` 配置评审（模型参数应从 `appsettings.json` 迁至数据库、支持前端切换模型）
-- 关联文档：`docs/ai-maf-integration.md`（MAF 集成现状）、`docs/scheduling-and-ai-console-refactor-plan.md`（§4.3 一期不做多模型）
+- 关联文档：`docs/ai-maf-integration.md`（MAF 集成现状与能力边界）
 - 落地范围：后端 `backend/`（Domain/Application/Infrastructure/Api + 种子 + 测试）、前端 `frontend/admin/`（管理页 + 对话页）
 - 门禁影响：配置清单、权限基线、OpenAPI 基线、种子 ID 段（详见 §11）
 - **前提**：项目未发布，不承担存量数据兼容；v1.0 的双轨/兜底/两阶段删键**全部删除**，一次到位。
@@ -98,7 +98,7 @@ POST /ai/chat(.stream) → IAiChatClient(StreamClient) → MafAiChatClient
 - **业务链完整性**：v1.0 缺一段——"管理员停用全部模型后，用户看到什么、怎么办"只在回滚场景里出现。本版补齐：`/ai/config` 返回 `models=[]` 且 `enabled=false`，前端引导"请联系管理员在《AI 模型配置》中启用模型"，并给有 `ai:model:list` 权限的人一个「前往 AI 模型配置」直达按钮（该菜单是隐藏入口，侧边栏没有路径）。
   - 实现口径修正：`enabled = Ai:Enabled && 模型数 > 0`（§7.2）**不再区分**"总开关关闭"与"没有启用模型"——两者在契约上同形（`enabled=false` + `models=[]`），故共用同一段文案（文案同时覆盖"没有可用模型/需管理员启用"），而不是 v1.0 设想的"两种文案"。
 - **非最优设计**：文件兜底模型（已删）。它让"AI 能力是否可用"有三个判定源（`Ai:Enabled`、文件三元组、DB 启用行），排障成本高于收益。
-- **范围裁剪**：用户默认偏好、按模型配额、故障自动降级（fallback 链）留 P3；**P3 与 `scheduling-and-ai-console-refactor-plan.md` §6 P4（`sys_ai_session`/`sys_ai_message` 持久化、历史会话列表、多模型选择）范围重叠**——本方案承接"多模型选择"，§6 P4 只保留"会话持久化 + 历史列表"，须在该文档同步标注，避免两套实现。
+- **范围裁剪**：用户默认偏好、按模型配额、故障自动降级（fallback 链）列为 P3（已由 §15 落地）；会话持久化（`sys_ai_session`/`sys_ai_message`）与历史会话列表不在本方案范围。
 
 ### 3.2 系统架构师：链路与冲突
 
@@ -561,7 +561,7 @@ $env:RUOYI_CONTRACT_UPDATE=1; dotnet test tests/RuoYi.ContractTests
 | 前端 | 抽屉「治理策略」分组（配额/降级）、列表两列、工具栏「用量统计」弹窗、对话页降级 Tag + 偏好记忆 |
 | 单测 | `AiModelTests`（降级自环/清除/夹取/目标存在且启用/改标识与删除清理降级链）、`AiTests`（用量成功/失败/流式、配额拒绝与放行、非流式与流式首帧前降级、已产出不降级）、`AiUsageStoreTests`（sqlite：真实映射列名、隔离用户/模型、昨日不计入今日） |
 | 契约基线 | `permissions.baseline.json` 仅多 `AiChatController.SavePreference`、`AiUsageController.Overview`（复用既有权限码，**无新增权限码**）；`openapi.baseline.json` 多 2 个路径与相关 schema 字段 |
-| 未做（仍留 P4 待评审） | `sys_ai_session`/`sys_ai_message` 会话持久化与历史列表（属 `scheduling-and-ai-console-refactor-plan.md` §6 P4，与本方案无重叠） |
+| 未做（不在本方案范围） | `sys_ai_session`/`sys_ai_message` 会话持久化与历史列表 |
 
 
 > 已修（原"非本次引入"的偶发）：`RuoYi.UnitTests.SnowflakeIdTests.单实例生成应单调递增` 曾与并行集合里经 DI 构建 FreeSql 的用例竞争
@@ -717,5 +717,5 @@ public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Mes
 ## 17. 与既有文档的关系
 
 - `docs/ai-maf-integration.md`：§4 配置表删除 `BaseUrl`/`ApiKey`/`Model` 并指向 `sys_ai_model`；§5.3 能力表补"多模型选择（`/ai/model`）"。
-- `docs/scheduling-and-ai-console-refactor-plan.md`：§4.3"一期不做多模型切换"标注"已由本方案承接并落地"；§6 P4 仅保留"会话持久化 + 历史列表"，删除其中"多模型选择"条目（避免重复实现）。
+- 与调度/AI 助手相关的历史方案文档已并入本方案与 `ai-maf-integration.md`，不再单独维护。
 - `AGENTS.md`：不新增模块工程、不新增配置键（只删键）、不写 DDL 脚本，符合现有硬约束。

@@ -5,7 +5,7 @@ using StackExchange.Redis;
 namespace MudAdmin.Caching.Redis;
 
 /// <summary>
-/// Redis 连接参数构造的唯一入口（docs/config-audit-remediation-plan.md T-10）：
+/// Redis 连接参数构造的唯一入口（docs/config-governance-remediation-plan.md）：
 /// 库号只认 <see cref="RedisOptions.Database"/>，即使连接串里带了 <c>defaultDatabase</c> 也以配置为准，
 /// 避免"业务缓存与 HybridCache L2 落在不同库"这类静默分裂。
 /// </summary>

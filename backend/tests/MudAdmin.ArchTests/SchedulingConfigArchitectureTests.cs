@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Attributes;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 调度注册配置门禁（docs/config-audit-remediation-plan.md T-03/T-04）：
+/// 调度注册配置门禁（docs/config-governance-remediation-plan.md）：
 /// 1) 两宿主 <c>Scheduling:Jobs</c> 的每一项必须指到真实存在的 <c>[JobExecutor]</c>，Cron 必须合法（否则启动期才崩）；
 /// 2) Demo 演示执行器不得出现在宿主默认调度清单（生产每 60s 跑一次演示任务并写调度日志）。
 /// 合并为一处解析，避免两个测试类各读一遍同一份配置。

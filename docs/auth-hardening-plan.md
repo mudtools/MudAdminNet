@@ -350,4 +350,4 @@ dotnet run --project hosts/RuoYi.Api   # 或 dotnet run --project hosts/RuoYi.Ap
 | S3 clientid 必传 | §3.1 的 clientid 一致性比对保留为纵深防御第二层，单点强制收敛到 `ClientIdCheckMiddleware`（缺失即 403，对齐源端"必传"语义） |
 | S4 低危加固 | `RevokeAsync` 改为先删 refresh 再删会话（fail-closed 顺序）；策略读取失败按 `ClientCheck:FailOpen` 可配置；§3.1 注释失实同步修正 |
 
-新增回归测试：`ForwardedHeadersTests`、`ClientIdCheckMiddlewareTests`（离线 IntegrationTests，已入 `tools/gate.ps1` 清单）；`TokenServiceTests`/`UserSessionManagerTests` 扩展 user 维度索引用例。双跑期边界（`refresh_tokens:*` 为 .NET 侧私有键，Java 端不互操作）见 `cutover-runbook.md`。
+新增回归测试：`ForwardedHeadersTests`、`ClientIdCheckMiddlewareTests`（离线 IntegrationTests，已入 `tools/gate.ps1` 清单）；`TokenServiceTests`/`UserSessionManagerTests` 扩展 user 维度索引用例。双跑期边界：`refresh_tokens:*` 为 .NET 侧私有键，Java 端不互操作。

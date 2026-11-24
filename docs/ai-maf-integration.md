@@ -6,9 +6,9 @@
 - 上一版：v1.2（2026-11-22，随 `ai-config-remediation-plan.md` v2.0 落地：模型清单迁至 `sys_ai_model`、
   新增 `AiModelRegistry`（TTL 快照 + 广播失效）与 `/ai/model/*` 管理端点、Provider 按 `model_key` 缓存、
   会话快照带模型绑定、`Ai:BaseUrl/ApiKey/Model` 三键删除）
-- 上一版：v1.1（2026-11-21，随 `scheduling-and-ai-console-refactor-plan.md` v2.0 同步：路由 `/snail-ai/*` → `/ai/*`、
+- 上一版：v1.1（2026-11-21：路由 `/snail-ai/*` → `/ai/*`、
   会话键按用户分区、权限收紧 `ai:chat:use`、新增 `/ai/config` 扩展字段与 `DELETE /ai/session/{id}`）
-- 对应：`docs/dotnet10-migration-plan.md` §5.8（AI）/ §7（工程规范）、`docs/scheduling-and-ai-console-refactor-plan.md` §D4
+- 对应：`docs/dotnet10-migration-plan.md` §5.8（AI）/ §7（工程规范）
 - 前置：无（MAF 走 NuGet 发行版，随 `dotnet restore` 还原）
 - 依赖版本统一由 `backend/Directory.Packages.props` 管理；不再需要本地 `agent-framework` 源码仓库
 

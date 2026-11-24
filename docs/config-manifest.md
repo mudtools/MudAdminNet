@@ -1,7 +1,7 @@
 # 配置清单（config.manifest.json）
 
 > 配套门禁：`backend/tests/RuoYi.ArchTests/ConfigManifestArchitectureTests.cs`
-> 来源：`docs/config-audit-remediation-plan.md` F-01
+> 来源：配置治理硬约束（`docs/config-governance-remediation-plan.md`）
 
 ## 它解决什么问题
 

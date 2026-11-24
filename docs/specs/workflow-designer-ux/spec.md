@@ -1,7 +1,7 @@
 # Spec：仿钉钉工作流设计器 UX 优化（P0 全量 + P1 全量）
 
 > 状态：待批准
-> 上级方案（SSOT）：`docs/workflow-designer-ux-gap-and-optimization-plan.md`（v1.0）
+> 定位：仿钉钉工作流设计器 UX 的最终设计规格（P0 + P1），本文为唯一口径。
 > 范围：`frontend/admin/src/views/workflow`，重点 `components/designer/mimic/**` 与 `processDefinition/**`
 > 交付口径：P0 全部 + P1 全部；P2 只做前端类型/禁用占位/说明，**不实现抄送人、办理人、自动化/连接器、模拟运行、字段级权限**；后端零改动。
 
@@ -394,4 +394,4 @@ pnpm vitest run --dom src/views/workflow/components/designer/mimic/components
 
 ## 9. 批准
 
-本 Spec 与 `tasks.md` 经确认后进入实施；实施顺序按 `tasks.md`，每完成一组跑 typecheck/test，最后统一跑 lint/typecheck/test:unit/build。
+本 Spec 确认后进入实施；每完成一组跑 typecheck/test，最后统一跑 lint/typecheck/test:unit/build。

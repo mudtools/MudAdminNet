@@ -1,7 +1,7 @@
 # 条件分支横向泳道改造方案
 
 > 状态：已实施并验证（2026-11-21）
-> 关联：`docs/specs/workflow-dingtalk-refactor/spec.md`、`docs/workflow-dingtalk-refactor-plan.md`
+> 关联：`docs/specs/workflow-dingtalk-refactor/spec.md`
 
 ## 1. 背景与目标
 

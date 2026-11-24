@@ -341,15 +341,26 @@ Validators / Ports）、`Persistence/`、`ReadModels/`、`Notifications/`、`Job
 
 ## 文档
 
-本文档在仓库根 [../docs/](../docs)（共 53 篇）。按序阅读，冲突时取后者细则：
+本文档在仓库根 [../docs/](../docs)（共 30 篇）。按序阅读，冲突时取后者细则：
 
 1. [dotnet10-migration-plan.md](../docs/dotnet10-migration-plan.md) — 迁移总纲（§5.6 为工作流移植方案）
 2. [layering-refactor-plan.md](../docs/layering-refactor-plan.md) — 分层
 3. [ddd-refactor-plan.md](../docs/ddd-refactor-plan.md) — DDD
 4. [module-refactor-plan.md](../docs/module-refactor-plan.md) — 模块范式 / 契约归位 / 代码生成（最高优先）
-5. [transaction-refactor-plan.md](../docs/transaction-refactor-plan.md) — 事务与生命周期
-6. [aggregate-event-registry-plan.md](../docs/aggregate-event-registry-plan.md) — 聚合事件登记（仓储零 `IUnitOfWork` 注入）
-7. [config-manifest.md](../docs/config-manifest.md) — 配置清单说明
-8. [install-wizard-prd.md](../docs/install-wizard-prd.md) — 首次安装向导 PRD
-9. [ai-maf-integration.md](../docs/ai-maf-integration.md) — AI 能力（MAF / MCP / 会话 / 工具扩展）
-10. [hutool-inventory.md](../docs/hutool-inventory.md) — hutool 逐文件销项清单
+5. [infrastructure-decomposition-plan.md](../docs/infrastructure-decomposition-plan.md) — 基础设施拆分与适配器边界（最高优先）
+6. [transaction-refactor-plan.md](../docs/transaction-refactor-plan.md) — 事务与生命周期
+7. [aggregate-event-registry-plan.md](../docs/aggregate-event-registry-plan.md) — 聚合事件 / 发件箱 / 跨进程集成事件
+8. [config-manifest.md](../docs/config-manifest.md) — 配置清单与配置治理门禁
+9. [install-wizard-prd.md](../docs/install-wizard-prd.md) — 首次安装向导 PRD
+10. [ai-maf-integration.md](../docs/ai-maf-integration.md) — AI 能力（MAF / MCP / 会话 / 工具扩展）
+
+横切能力设计（按需查阅）：`auth-hardening-plan.md`（鉴权授权）、`auth-security-remediation-plan.md`（登录会话加固）、
+`datetime-utc-remediation-plan.md`（时间与时钟）、`translation-remediation-plan.md`（字段翻译）、`operlog-remediation-plan.md`（操作日志）、
+`observability-remediation-plan.md`（可观测）、`sse-push-remediation-plan.md`（SSE 通道）、`login-welcome-push-plan.md`（登录欢迎消息）、
+`excel-import-export-remediation-plan.md`（Excel 导入导出）、`ai-config-remediation-plan.md`（AI 配置与多模型）、
+`module-seed-refactor-plan.md`（种子数据）、`config-governance-remediation-plan.md`（配置治理）、`idgen-migration-plan.md`（雪花 ID 位结构）。
+
+目录与品牌：`framework-directory-rename-plan.md`、`rename-to-mudadmin-plan.md`。
+
+工作流（`specs/`）：`workflow-designer-ux/spec.md`（设计器 UX）、`workflow-dingtalk-refactor/spec.md` + `branch-horizontal-layout.md`（流程编辑与预览）、
+`workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）；契约夹具在 `contracts/`（`workflow-form-controls.json`、`workflow-form-validation-cases.json`）。

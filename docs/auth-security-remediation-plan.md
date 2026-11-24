@@ -3,7 +3,7 @@
 > 文档性质：技术设计（TDD）｜优先级：高
 > 前置审查：基于对 `CurrentUserScopeMiddleware` / `CurrentUserAmbient` / `AuthenticationExtensions` / `TokenService` / `UserSessionManager` / `ClientIdCheckMiddleware` / `LoginUserBuilder` 等全链条代码审查（2026-11）。
 > 复核修订（2026-11-20）：逐条比对当前代码后修正——S2 的 access 维度反向索引**已实现且有测试**（`TokenService.cs` `access_refresh:` 前缀 + `TokenServiceTests.cs`），S2 缺口收窄为仅 user 维度；S3 前端已全局携带 clientid（header + SSE query），删除 SkipPaths 豁免通道；S4.4 对应 ArchTests 规则**已存在**（`AuthorizationArchitectureTests`），从实施清单移除。
-> 关联文档：`auth-hardening-plan.md`（会话治理既有设计）、`cutover-runbook.md`（双跑期约束）、`docs/§7.3`（密钥治理）。
+> 关联文档：`auth-hardening-plan.md`（会话治理既有设计）；密钥治理见 `backend/AGENTS.md` 配置治理小节。
 
 ---
 
@@ -122,7 +122,7 @@ YARP 网关转发时将真实客户端 IP **追加**到 XFF 尾部，取首段�
 
 **键成本**：每个活跃 refresh 新增 1 个 Redis 集合成员，量级 = 活跃会话数，可忽略。
 
-**双跑期说明**：反向键为 .NET 侧私有键，Java 端（Redisson）不识别、不互操作，不影响双跑；相应地，Java 端签发会话的 refresh 不在本索引内，切流完成前 `RevokeByUserAsync` 对 Java 会话的清理语义与现状一致（由 Java 端自行治理），`cutover-runbook.md` 补充一行说明即可。
+**双跑期说明**：反向键为 .NET 侧私有键，Java 端（Redisson）不识别、不互操作，不影响双跑；相应地，Java 端签发会话的 refresh 不在本索引内，切流完成前 `RevokeByUserAsync` 对 Java 会话的清理语义与现状一致（由 Java 端自行治理），切流说明中补一行注明即可。
 
 **refresh 轮换一致性核对**：`RefreshTokenCommandHandler` 轮换时旧 refresh 经 Redeem 出索引、新 refresh 经 Store 入索引，快照内 `RefreshToken` 字段同步更新（`AuthHandlers.cs:86-97`），`RefreshByUserAsync` 保留令牌三元组（`UserSessionManager.cs:75-77`）不触碰索引——各路径已闭环，无需额外改动。
 
@@ -204,7 +204,7 @@ YARP 网关转发时将真实客户端 IP **追加**到 XFF 尾部，取首段�
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| P0：`Web:KnownProxies` 配置遗漏 | 生产经网关时 IP 显示为网关地址，限流按网关聚合（可用性退化，安全不退化） | 部署文档/`cutover-runbook.md` 明确配置项；配置错误不引入漏洞 |
+| P0：`Web:KnownProxies` 配置遗漏 | 生产经网关时 IP 显示为网关地址，限流按网关聚合（可用性退化，安全不退化） | 部署文档明确配置项；配置错误不引入漏洞 |
 | P1(S2)：Redis 键量增加 | 每活跃 refresh +1 集合成员 | 量级=活跃会话数，可忽略；TTL 自动回收 |
 | P1(S3)：个别客户端不带 clientid | 升级后 403 | 前端已全局携带（header + SSE query）；MCP 客户端接入时配置 clientid header |
 | P1(S2)：`ITokenService` 新增方法 | Contracts 接口变更 | 纯新增方法，所有既有实现（TokenService、测试替身）同步补充，无破坏性 |

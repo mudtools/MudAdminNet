@@ -24,7 +24,7 @@ bell-plus 本身基于 [Vben 5.7](https://github.com/vbenjs/vue-vben-admin) 重�
 - 详细改动记录见 [changelog.md](changelog.md) 与 [`.docs/`](.docs/)（含 `packages迁移方案.md`、`首屏体积相关.md`）。
 - **工作流设计器**：前端流程设计器与流程图预览由 warm-flow 的 `warm-flow-vue-designer` / `warm-flow-ui` 原生化迁移而来
   （antdv-next 重写、移除 iframe 与 URL-token 透传），后端 `/warm-flow/**` 契约 1:1 对齐 warm-flow 上游。
-  详见 [../../docs/workflow-frontend-migration-plan.md](../../docs/workflow-frontend-migration-plan.md)。
+  详见 [../../docs/specs/workflow-dingtalk-refactor/spec.md](../../docs/specs/workflow-dingtalk-refactor/spec.md)。
 
 ---
 

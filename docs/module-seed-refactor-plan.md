@@ -5,7 +5,7 @@
 > 视角：产品经理 + 系统架构师
 > 状态：P0 / P1 / P2 已实施（跨方言冒烟工具已交付，SQL Server/PostgreSQL/Oracle 实库执行需对应测试环境）
 > 已定决策（不再讨论）：种子数据**单一数据源**，全部以 C# 类实例声明；**不采用、不交付种子 SQL 语句**；种子数据须与源端 Java 项目保持**数据语义与 SQL 落库兼容**。
-> 关联文档：[install-wizard-prd.md](./install-wizard-prd.md)、[module-refactor-plan.md](./module-refactor-plan.md)、[dotnet10-migration-plan.md](./dotnet10-migration-plan.md)、[permission-matrix.md](./permission-matrix.md)
+> 关联文档：[install-wizard-prd.md](./install-wizard-prd.md)、[module-refactor-plan.md](./module-refactor-plan.md)、[dotnet10-migration-plan.md](./dotnet10-migration-plan.md)
 
 ---
 
@@ -32,7 +32,7 @@
 | B6 | 安装完成后启用模块不会补种子 | 种子只在安装步骤执行，`ModuleAssemblies` 变化不触发补种 | 存量库新增模块后菜单/字典/参数永久缺失 |
 | B7 | 无模块级种子版本与升级语义 | 仅有全局 `sys.install.version` | 升级包无法判断“哪些模块种子需要补”，也无法输出分模块报告 |
 | B8 | 工作流字典沿用 `2100` 小号段且无冲突保护 | `WorkflowDictTypes` ID 为 `2100~2103`，与核心 `17616...` 段无统一分配表 | 未来模块若复用同段会主键冲突 |
-| B9 | 文档仍把 SQL 种子当作交付物 | `AGENTS.md`、`permission-matrix.md`、`dotnet10-migration-plan.md`、`cutover-runbook.md`、`workflow-frontend-migration-plan.md` 等 | 运维/实施按文档执行 SQL，违背单一数据源 |
+| B9 | 文档仍把 SQL 种子当作交付物 | `AGENTS.md`、`dotnet10-migration-plan.md` 等历史计划文档 | 运维/实施按文档执行 SQL，违背单一数据源 |
 | B10 | 模块启用判定靠程序集名子串匹配 | `IsModuleEnabled` 使用 `Name.Contains(moduleName)` | 命名相近的模块可能误判，属于健壮性缺陷 |
 
 ---
@@ -266,7 +266,7 @@ ID 段分配表（本方案冻结，新增模块按此登记）：
 1. 调度菜单/按钮类实例化进核心种子（修复 B1）。
 2. 删除 `menu_job.sql`、`menu_permission_extras_mysql.sql`（后者内容已在核心种子中）。
 3. 安装自检补充调度权限点断言（修复 B5 的核心部分）。
-4. 更新 `AGENTS.md`、`permission-matrix.md`、`dotnet10-migration-plan.md` 中对应 SQL 引用（B9 的 P0 部分）。
+4. 更新 `AGENTS.md`、`dotnet10-migration-plan.md` 中对应 SQL 引用（B9 的 P0 部分）。
 
 **交付门禁**：ArchTests / UnitTests / 离线 IntegrationTests 全绿；SQLite 全新安装后调度菜单与权限完整。
 
@@ -342,7 +342,7 @@ ID 段分配表（本方案冻结，新增模块按此登记）：
 **数据与文档**
 
 - 删除：`db/seeds/menu_job.sql`、`menu_permission_extras_mysql.sql`、`workflow_dict_mysql.sql`、`workflow_demo_leave_mysql.sql`。
-- 更新：`AGENTS.md`、`docs/install-wizard-prd.md`、`docs/permission-matrix.md`、`docs/dotnet10-migration-plan.md`、`docs/cutover-runbook.md`、`docs/workflow-frontend-migration-plan.md`、`docs/ga-blockers-remediation-plan.md`。
+- 更新：`AGENTS.md`、`docs/install-wizard-prd.md`、`docs/dotnet10-migration-plan.md`。
 
 **测试**
 

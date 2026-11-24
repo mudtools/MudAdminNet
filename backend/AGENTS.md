@@ -272,7 +272,7 @@ dotnet run --project workers/MudAdmin.JobWorker
 `ddd-refactor-plan.md`（DDD）→ **`module-refactor-plan.md`（模块范式/契约归位/代码生成，最高优先）** →
 **`infrastructure-decomposition-plan.md`（基础设施拆分：模块可引用面 + 适配器边界，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
-里程碑演练记录：`gates/m5-workflow-cutover-drill.md`、`gates/m0-m4-gate-review.md`；
+工作流设计：`specs/workflow-designer-ux/spec.md`（设计器 UX）、`specs/workflow-dingtalk-refactor/spec.md`（流程编辑与预览）、`specs/workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
 目录布局：`framework-directory-rename-plan.md`（`backend/framework` 命名依据与防回退守卫）；

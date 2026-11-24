@@ -299,7 +299,7 @@ public Task BeginAsync(CancellationToken ct = default)
 ## 10. 跨进程集成事件（v1.3，2026-11-20）
 
 §9 的发件箱只解决"提交后可靠地派发到**本进程**的 Mediator 消费者"；消息本身不出进程。本章补上跨进程这一维，
-决策与取舍见 `docs/ga-blockers-remediation-plan.md` WP-E（方案 C：保留自研发件箱/收件箱，不引入 CAP）。
+取舍：保留自研发件箱/收件箱，不引入 CAP 等第三方框架——发件箱与业务同库同事务，订阅侧幂等由 Inbox 统一承担，避免为一份能力再引入一个基础设施依赖。
 
 | 组件 | 落点 | 职责 |
 |---|---|---|

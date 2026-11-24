@@ -241,7 +241,7 @@ public sealed class ExcelOptions
    - **第二层在 importer**：`stream.CanSeek && stream.Length > MaxImportBytes` 再挡一次（防非 HTTP 调用方）。
    - 行数：`WorkbookFactory.Create` 之后、行循环之前 `if (lastRow > MaxImportRows)`（`lastRow` 为 0 基最大行号，数据行数即 `lastRow`，修掉 `lastRow - 1` 的 off-by-one；边界值 `== MaxRows` 允许）。
 3. 导出侧：`rows.Count > MaxExportRows` → `ServiceException($"本次导出 {rows.Count} 行，超过单次上限 {MaxExportRows} 行，请缩小筛选范围后重试")`。
-4. 与 `docs/miniexcel-decision.md` 的关系：该文档 §2 的 100,000 行是"切流式"阈值，本方案 50,000 是"保护闸门"，两者互补；配置可上调，调到 10 万以上前必须先落地流式通道。
+4. 两层阈值的关系：100,000 行是"切流式"阈值（触发换 Stream/SXSSF 通道），本方案 50,000 是"保护闸门"；配置可上调，调到 10 万以上前必须先落地流式通道。
 5. 不做宿主级 `MultipartBodyLengthLimit` 全局收紧：会误伤头像/OSS 上传，逐端点判断更精确。
 
 ## 12. WP-8 文件名时区与命名端口（E10，P3）
@@ -355,7 +355,7 @@ pnpm lint; pnpm typecheck; pnpm test:unit
 
 ## 17. 不做清单（明确边界）
 
-1. **不切 MiniExcel、不新增流式导出通道**：沿用 `docs/miniexcel-decision.md`；超过 10 万行再立项（先做 `Stream` 通道）。
+1. **不切 MiniExcel、不新增流式导出通道**：沿用 NPOI；单次超过 10 万行再立项（先做 `Stream` 通道）。
 2. **不做 `DictType` 的通用导入反查**：`DictType` 语义保持"仅导出"；导入字典反查仍由用例层（`SysUserImport.ResolveDictValueAsync`）负责。
 3. **不改导出为 GET**：保留 POST（与源端、网关分流、操作日志业务类型推导一致）。
 4. **不支持多 sheet / 模板样式 / 合并单元格 / 图片**：现有入口无诉求。

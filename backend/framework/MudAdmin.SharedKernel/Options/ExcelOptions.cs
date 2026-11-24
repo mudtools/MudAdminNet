@@ -3,7 +3,7 @@ namespace MudAdmin.SharedKernel.Options;
 /// <summary>
 /// Excel 导入/导出资源闸门（配置节 <c>Excel</c>）：
 /// 缺省即启用默认上限，超限返回中文业务错误而非 OOM。
-/// 与 <c>docs/miniexcel-decision.md</c> 的"切流式阈值"互补：本配置是保护闸门，不是性能阈值。
+/// 本配置是保护闸门而非性能阈值：单次导出超过 10 万行才立项切流式（SXSSF/Stream）通道。
 /// </summary>
 public sealed class ExcelOptions
 {
