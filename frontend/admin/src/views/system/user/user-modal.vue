@@ -31,6 +31,7 @@ import { addFullName, buildUUID, cloneDeep, getPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { authScopeOptions } from '@/views/system/role/data';
+import { ApartmentOutlined, TeamOutlined } from '@antdv-next/icons';
 import { Form, FormItem, RadioGroup, Tag } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
@@ -166,6 +167,30 @@ async function handleDeptSelect(deptId: number | string) {
   await setupPostOptions(deptId);
   /** 变化后需要重新选择岗位 */
   formData.value.postIds = [];
+}
+
+/**
+ * 部门树节点渲染：有子节点显示组织图标，叶子节点显示部门图标
+ * （与左侧部门树 dept-tree.vue 的视觉保持一致）
+ */
+function renderDeptTreeNode(node: DeptTree) {
+  const iconClass = 'text-[var(--ant-color-text-tertiary)]';
+  return h('span', { class: 'inline-flex items-center gap-1' }, [
+    node.children && node.children.length > 0
+      ? h(ApartmentOutlined, { class: iconClass })
+      : h(TeamOutlined, { class: iconClass }),
+    h('span', null, node.label),
+  ]);
+}
+
+/**
+ * 部门树弹层挂到 body
+ * 默认的 getPopupContainer 会把弹层挂到最近的 form 上，而 form 位于可滚动的
+ * 模态框内容区内，部门树较长时弹层下半部分会被内容区裁掉（最后一行错位）；
+ * 挂到 body 后可完整展示，antd 会在滚动 / 尺寸变化时重新对齐。
+ */
+function getDeptTreePopupContainer() {
+  return document.body;
 }
 
 /** 直属上级候选：正常状态用户，排除当前编辑用户本人 */
@@ -365,36 +390,40 @@ function handleClosed() {
           <Input allow-clear class="w-full" v-model:value="formData.email" />
         </FormItem>
       </div>
-      <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
-        <TreeSelect
-          allow-clear
-          class="w-full"
-          :field-names="{ value: 'id', children: 'children' }"
-          :get-popup-container="getPopupContainer"
-          placeholder="选择部门后, 将自动加载该部门下所有的岗位"
-          show-search
-          :tree-data="deptTreeData"
-          tree-default-expand-all
-          :tree-line="{ showLeafIcon: false }"
-          tree-node-filter-prop="label"
-          tree-node-label-prop="fullName"
-          v-model:value="formData.deptId"
-          @select="handleDeptSelect"
-        />
-      </FormItem>
-      <FormItem extra="" label="所属岗位" name="postIds">
-        <Select
-          allow-clear
-          class="w-full"
-          :get-popup-container="getPopupContainer"
-          mode="multiple"
-          option-filter-prop="label"
-          option-label-prop="label"
-          :options="postOptions"
-          :placeholder="postPlaceholder"
-          v-model:value="formData.postIds"
-        />
-      </FormItem>
+
+      <div class="grid grid-cols-1 gap-2 lg:grid-cols-2">
+        <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
+          <TreeSelect
+            allow-clear
+            class="w-full"
+            :field-names="{ value: 'id', children: 'children' }"
+            :get-popup-container="getDeptTreePopupContainer"
+            placeholder="选择部门后, 将自动加载该部门下所有的岗位"
+            show-search
+            :tree-data="deptTreeData"
+            :tree-title-render="renderDeptTreeNode"
+            tree-default-expand-all
+            :tree-line="{ showLeafIcon: false }"
+            tree-node-filter-prop="label"
+            tree-node-label-prop="fullName"
+            v-model:value="formData.deptId"
+            @select="handleDeptSelect"
+          />
+        </FormItem>
+        <FormItem extra="" label="所属岗位" name="postIds">
+          <Select
+            allow-clear
+            class="w-full"
+            :get-popup-container="getPopupContainer"
+            mode="multiple"
+            option-filter-prop="label"
+            option-label-prop="label"
+            :options="postOptions"
+            :placeholder="postPlaceholder"
+            v-model:value="formData.postIds"
+          />
+        </FormItem>
+      </div>
       <FormItem
         extra="工作流「直属上级/逐级审批」按此汇报线解析；留空则回退所属部门负责人"
         label="直属上级"
