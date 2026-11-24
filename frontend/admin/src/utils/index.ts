@@ -65,6 +65,7 @@ export {
   generateMenus,
   generateRoutesByBackend,
   generateRoutesByFrontend,
+  getBodyPopupContainer,
   getPopupContainer,
   type Handler,
   hasAuthority,

@@ -20,7 +20,7 @@ import {
 import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
-import { buildUUID, cloneDeep, getPopupContainer } from '@/utils';
+import { buildUUID, cloneDeep, getBodyPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { authScopeOptions } from '@/views/system/role/data';
@@ -336,7 +336,7 @@ function handleClosed() {
           <Select
             allow-clear
             class="w-full"
-            :get-popup-container="getPopupContainer"
+            :get-popup-container="getBodyPopupContainer"
             mode="multiple"
             option-filter-prop="title"
             option-label-prop="title"
@@ -363,7 +363,7 @@ function handleClosed() {
           <Select
             allow-clear
             class="w-full"
-            :get-popup-container="getPopupContainer"
+            :get-popup-container="getBodyPopupContainer"
             mode="multiple"
             option-filter-prop="label"
             option-label-prop="label"
@@ -381,7 +381,7 @@ function handleClosed() {
         <Select
           allow-clear
           class="w-full"
-          :get-popup-container="getPopupContainer"
+          :get-popup-container="getBodyPopupContainer"
           :loading="managerLoading"
           option-filter-prop="label"
           option-label-prop="label"

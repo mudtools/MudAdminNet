@@ -14,7 +14,7 @@ import { h, onMounted, ref } from 'vue';
 
 import { getDeptTree } from '@/api/system/user';
 import { $t } from '@/locales';
-import { getPopupContainer } from '@/utils';
+import { getBodyPopupContainer, getPopupContainer } from '@/utils';
 import { ApartmentOutlined, TeamOutlined } from '@antdv-next/icons';
 import { TreeSelect } from 'antdv-next';
 
@@ -76,7 +76,9 @@ function renderNode(node: DeptTreeNode) {
 }
 
 function getPopupContainerByMode(triggerNode?: HTMLElement) {
-  return props.popupToBody ? document.body : getPopupContainer(triggerNode);
+  return props.popupToBody
+    ? getBodyPopupContainer()
+    : getPopupContainer(triggerNode);
 }
 
 /** 拉取并归一化树数据；父级在参数变化（如新增 / 编辑切换）后可再次调用 */

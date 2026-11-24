@@ -5,7 +5,10 @@ export {
   generateRoutesByFrontend,
   hasAuthority,
 } from './generate-routes-frontend';
-export { getPopupContainer } from './get-popup-container';
+export {
+  getBodyPopupContainer,
+  getPopupContainer,
+} from './get-popup-container';
 export { mergeRouteModules, type RouteModuleType } from './merge-route-modules';
 export {
   type Emitter,
