@@ -454,14 +454,16 @@ throw new ConcurrencyConflictException("取号并发冲突，请重试");
 | 前端 | `frontend/admin/src/views/workflow/components/form-controls/bill-code-field.vue` + `index.ts` | 新增运行期控件 |
 | 前端 | `frontend/admin/src/views/workflow/form/components/{designer-controls.ts,rule-schema.ts}` | 设计器 + 校验 |
 | 测试 | `backend/tests/MudAdmin.UnitTests/BillCodeTemplateTests.cs`、`BillCodeGeneratorTests.cs`、`BillCodeSegmentManifestTests.cs` | 新增 |
+| 测试 | `backend/tests/MudAdmin.UnitTests/BillRuleUpdateTimeSqliteTests.cs`、`BillCodeSequenceTransactionSqliteTests.cs` | 新增（Sqlite：update_time 显式写入 + 事务回滚） |
 | 测试 | `backend/tests/MudAdmin.IntegrationTests/BillRuleConcurrencyTests.cs` | 新增（MySQL） |
 | 测试 | `backend/tests/MudAdmin.Modules.Workflow.Tests/WorkflowFormBillCodeTests.cs` | 新增 |
+| 测试 | `backend/tests/MudAdmin.ContractTests/GoldenPayloadTests.cs` + `Baselines/golden-payloads.json` | 追加规则/计数器/试算黄金报文 |
 | 测试 | `frontend/admin/src/views/workflow/form/components/__tests__/rule-schema.test.ts`、`frontend/admin/src/views/system/bill-rule/__tests__/segments-manifest.test.ts` | 追加/新增 |
 
 ### 4.2 Domain
 
 ```csharp
-public sealed class SysBillRule : ConcurrencyEntity, IAggregateRoot
+public class SysBillRule : ConcurrencyEntity, IAggregateRoot
 {
     public const int MaxCodeLength = 64;
     public const int MaxNameLength = 100;
@@ -790,6 +792,7 @@ var code = await billCodes.NextAsync(new BillCodeRequest("LEAVE_APPLY"));
   - CAS 首次 0 行、重试成功；5 次失败抛 `ConcurrencyConflictException`；
   - 无流水段（UUID/随机）不读写计数器；
   - 事务回滚语义（用 Sqlite + `UnitOfWork` 验证计数器不前进）。
+  - Sqlite 仓储用例（`BillRuleUpdateTimeSqliteTests`）锁定逐列 `Set` 更新时 `update_time` 仍被显式写入（取号即“最后发号时间”、编辑刷新列表“更新时间”）。
 
 ### 6.2 集成（`tests/MudAdmin.IntegrationTests`，MySQL）
 
@@ -934,11 +937,18 @@ public sealed class BillCodeSegmentBo
 | `dotnet build MudAdmin.slnx` | 0 error（既有 warning 未处理） |
 | `ArchTests` | 71 通过 |
 | `ContractTests`（普通模式） | 81 通过 |
-| `UnitTests` | 890 通过 |
+| `UnitTests` | 898 通过（复审补充 8 例：update_time 显式写入 2、事务回滚 1、模板校验 3、生成器异常 2） |
 | `Modules.Workflow.Tests` | 423 通过 |
 | `Modules.Demo.Tests` | 23 通过 |
 | `IntegrationTests`（AGENTS.md 离线过滤集） | 210 通过 |
 | 前端 `typecheck` / `test:unit` | 通过（60 文件 / 443 用例） |
-| 前端 `lint` | 本方案触及文件 0 error；仓库既有 37 个 error 不在本次范围 |
+| 前端 `lint` | 本方案触及文件 0 error（复审修复 `bill-rule/index.ts` 联合类型排序 1 处）；仓库既有 36 个 error 不在本次范围 |
 
 > `BillRuleConcurrencyTests` 属于在线集成用例，需 Docker 或 `MUDADMIN_TEST_MYSQL`，未包含在离线过滤集内；无环境时自动跳过。手工验收（§6.5）需可运行的 Api + MySQL + 前端环境，未在本轮执行。
+
+#### 10.3.1 复审修复（2026-11-24 全链路验收）
+
+- **缺陷**：`fsql.Update<T>().Set(...)` 逐列更新不触发 AuditAop，导致取号推进与规则编辑不刷新 `update_time`（计数器视图“最后发号时间”恒为空）。已在 `SysBillRuleRepository` / `SysBillRuleSequenceRepository` 注入 `TimeProvider` 并显式 `Set(a => a.UpdateTime, ...)`；`ResetAsync` 保持不写（重置不改变“最后发号时间”语义）。
+- **加固**：`WorkflowFormBillCodes.EnsurePublishableAsync` 同时捕获 `DomainException` 与 `ServiceException`，规则被停用（ServiceException）时也能给出带字段名的中文发布拦截提示；日志改用 `[LoggerMessage]` 源生成。
+- **测试补齐**：`BillRuleUpdateTimeSqliteTests`、`BillCodeSequenceTransactionSqliteTests` 新增；模板白名单/起值位数/十八位上限/大小写、生成器计数器缺失/连续五次冲突、`bill-rule`/`bill-rule-sequence`/`bill-code-preview` 黄金报文补入。
+- **说明**：前端 prettier 漂移（含本功能新增的契约 JSON 等 36 文件）在功能提交时即存在，属仓库存量，本轮不扩大 diff。

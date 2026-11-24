@@ -140,18 +140,24 @@ public sealed class WorkflowFormBillCodeTests
         await Assert.ThrowsAsync<DomainException>(() => WorkflowFormBillCodes.EnsurePublishableAsync(
             Envelope("[{\"type\":\"billCode\",\"field\":\"applyNo\"}]"), generator, CancellationToken.None));
 
-        var disabled = new FakeGenerator { EnsureError = "编码规则[请假单]已停用" };
-        var error = await Assert.ThrowsAsync<DomainException>(() => WorkflowFormBillCodes.EnsurePublishableAsync(
+        var disabled = new FakeGenerator { EnsureError = new ServiceException("单据规则[请假单]已停用") };
+        var error = await Assert.ThrowsAsync<ServiceException>(() => WorkflowFormBillCodes.EnsurePublishableAsync(
             Form, disabled, CancellationToken.None));
         Assert.Contains("applyNo", error.Message);
         Assert.Contains("已停用", error.Message);
+
+        var broken = new FakeGenerator { EnsureError = new DomainException("模板缺少流水段") };
+        var domainError = await Assert.ThrowsAsync<DomainException>(() => WorkflowFormBillCodes.EnsurePublishableAsync(
+            Form, broken, CancellationToken.None));
+        Assert.Contains("applyNo", domainError.Message);
+        Assert.Contains("模板缺少流水段", domainError.Message);
     }
 
     private sealed class FakeGenerator : IBillCodeGenerator
     {
         public List<BillCodeRequest> Requests { get; } = [];
         public List<string> Ensured { get; } = [];
-        public string? EnsureError { get; init; }
+        public Exception? EnsureError { get; init; }
 
         public Task<BillCodeResult> NextAsync(BillCodeRequest request, CancellationToken ct = default)
         {
@@ -169,7 +175,7 @@ public sealed class WorkflowFormBillCodeTests
         {
             if (EnsureError is not null)
             {
-                throw new DomainException(EnsureError);
+                throw EnsureError;
             }
             Ensured.Add(ruleCode);
             return Task.CompletedTask;

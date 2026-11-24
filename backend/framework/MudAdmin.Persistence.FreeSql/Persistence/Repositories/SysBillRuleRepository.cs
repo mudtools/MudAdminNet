@@ -9,7 +9,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// 单据编号规则仓储实现。规则为全平台共享字典，不叠加数据权限；
 /// 逻辑删除改 del_flag，更新按 Version 乐观锁 CAS。
 /// </summary>
-public sealed class SysBillRuleRepository(IFreeSql fsql) : ISysBillRuleRepository
+public sealed class SysBillRuleRepository(IFreeSql fsql, TimeProvider timeProvider) : ISysBillRuleRepository
 {
     public async Task<SysBillRule?> GetAsync(long id, CancellationToken ct = default)
         => await fsql.Select<SysBillRule>().Where(a => a.Id == id).FirstAsync(ct);
@@ -83,6 +83,7 @@ public sealed class SysBillRuleRepository(IFreeSql fsql) : ISysBillRuleRepositor
             .Set(a => a.Sort, entity.Sort)
             .Set(a => a.Remark, entity.Remark)
             .Set(a => a.Version, nextVersion)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == entity.Id && a.Version == currentVersion)
             .ExecuteAffrowsAsync(ct);
 

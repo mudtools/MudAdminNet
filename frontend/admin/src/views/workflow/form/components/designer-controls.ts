@@ -240,7 +240,7 @@ const dragRules: DragRule[] = [
         type: 'select',
         field: 'ruleCode',
         title: '编码规则',
-        info: '规则维护在「系统管理 > 编码规则」；草稿可暂不选择，发布前必须可用',
+        info: '规则维护在「系统管理 > 单据规则」；草稿可暂不选择，发布前必须可用',
         options: billRuleOptionCache,
         props: { allowClear: true, placeholder: '请选择编码规则' },
       },

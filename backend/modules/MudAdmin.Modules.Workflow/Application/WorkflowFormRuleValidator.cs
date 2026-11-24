@@ -804,7 +804,7 @@ public static class WorkflowFormRuleValidator
                 throw new DomainException("表单控件节点必须是 JSON 对象");
             }
 
-            ValidateKeys(node, "rule");
+            ValidateKeys(node);
 
             if (!node.TryGetProperty("type", out var typeElement) || typeElement.ValueKind != JsonValueKind.String)
             {
@@ -973,7 +973,8 @@ public static class WorkflowFormRuleValidator
         }
     }
 
-    private static void ValidateKeys(JsonElement node, string path)    {
+    private static void ValidateKeys(JsonElement node)
+    {
         foreach (var property in node.EnumerateObject())
         {
             if (IsForbidden(property.Name))

@@ -12,7 +12,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 在线表单单据编号填充：发起时取号覆盖客户端值，办理时沿用历史值。
 /// 隐藏字段不取号（避免空耗号），客户端提交的编号一律丢弃。
 /// </summary>
-public static class WorkflowFormBillCodes
+public static partial class WorkflowFormBillCodes
 {
     /// <summary>发布前校验：每个单据编号字段都必须选择可用的编码规则</summary>
     public static async Task EnsurePublishableAsync(string? formContent, IBillCodeGenerator generator,
@@ -28,6 +28,11 @@ public static class WorkflowFormBillCodes
             catch (DomainException error)
             {
                 throw new DomainException($"单据编号字段 {field.Field} 的编码规则不可用：{error.Message}");
+            }
+            catch (ServiceException error)
+            {
+                throw new ServiceException(error.Code,
+                    $"单据编号字段 {field.Field} 的编码规则不可用：{error.Message}");
             }
         }
     }
@@ -86,7 +91,7 @@ public static class WorkflowFormBillCodes
                 continue;
             }
 
-            logger.LogWarning("单据编号字段 {Field} 在历史表单数据中缺失，办理时补生成一次", field.Field);
+            Log.LogWarning1(logger, field.Field);
             var result = await generator.NextAsync(new BillCodeRequest(RequireRuleCode(field), variables),
                 cancellationToken);
             data[field.Field] = result.Code;
@@ -150,4 +155,12 @@ public static class WorkflowFormBillCodes
             || (element.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(element.GetString())),
         _ => false
     };
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "单据编号字段 {Field} 在历史表单数据中缺失，办理时补生成一次")]
+        public static partial void LogWarning1(ILogger logger, string field);
+    }
 }

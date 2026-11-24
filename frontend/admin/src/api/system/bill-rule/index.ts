@@ -51,7 +51,7 @@ export function billRuleOptions() {
  * @param id 规则 id
  */
 export function billRuleSequence(id: ID) {
-  return alovaInstance.get<SysBillRuleSequence | null>(
+  return alovaInstance.get<null | SysBillRuleSequence>(
     `${Api.root}/${id}/sequence`,
   );
 }

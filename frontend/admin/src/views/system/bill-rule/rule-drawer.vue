@@ -79,7 +79,17 @@ const formRules = ref<AntdFormRules<FormData>>({
 });
 
 const previewCode = ref<string>();
+const previewMissing = ref<string[]>([]);
 const previewLoading = ref(false);
+const previewMessage = computed(() => {
+  if (!previewCode.value) {
+    return '保存后可在列表中查看示例值';
+  }
+  const missing = previewMissing.value.length
+    ? `；缺失变量：${previewMissing.value.join('、')}`
+    : '';
+  return `示例值（不占用号）：${previewCode.value}${missing}`;
+});
 
 function customFormValueGetter() {
   return JSON.stringify(formData.value);
@@ -104,6 +114,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     const { id } = drawerApi.getData() as { id?: number | string };
     isUpdate.value = !!id;
     previewCode.value = undefined;
+    previewMissing.value = [];
     if (isUpdate.value && id) {
       const record = await billRuleInfo(id);
       formData.value = {
@@ -132,6 +143,7 @@ async function handlePreview() {
       variables: {},
     });
     previewCode.value = result.code ?? '';
+    previewMissing.value = result.missingVariables ?? [];
   } finally {
     previewLoading.value = false;
   }
@@ -156,6 +168,7 @@ async function handleConfirm() {
 async function handleClosed() {
   formData.value = getDefaultValues();
   previewCode.value = undefined;
+  previewMissing.value = [];
   formInstance.value?.resetFields();
   resetInitialized();
 }
@@ -231,11 +244,7 @@ async function handleClosed() {
 
       <FormItem label="示例值">
         <div class="flex w-full flex-col gap-2">
-          <Alert
-            :message="previewCode || '保存后可在列表中查看示例值'"
-            type="info"
-            show-icon
-          />
+          <Alert :message="previewMessage" type="info" show-icon />
           <a-button
             :disabled="!isUpdate || !formData.ruleCode"
             :loading="previewLoading"
