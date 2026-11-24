@@ -15,7 +15,7 @@ import {
   listenerList,
   nodeExt,
 } from '@/api/workflow/designer';
-import { Button, Input, Modal, Tag } from 'antdv-next';
+import { Button, Input, Modal, Select, Tag } from 'antdv-next';
 
 import ListenerRows from '../../property/listener-rows.vue';
 import NodeExtList from '../../property/node-ext-list.vue';
@@ -36,7 +36,7 @@ import {
   parseFieldPermissions,
 } from '../model/field-permission';
 import { firstFieldError } from '../model/issues';
-import { nodeKindLabel, permissionFlagLabel } from '../model/summary';
+import { extText, nodeKindLabel, permissionFlagLabel } from '../model/summary';
 import AutomationActionEditor from './AutomationActionEditor.vue';
 import FieldPermissionEditor from './FieldPermissionEditor.vue';
 
@@ -75,6 +75,21 @@ const nameError = computed(() =>
 const permissionError = computed(() =>
   firstFieldError(editor.issues.value, stepId.value, 'permissionFlag'),
 );
+const subProcessCodeError = computed(() =>
+  firstFieldError(editor.issues.value, stepId.value, 'subProcessCode'),
+);
+const subProcessVersionError = computed(() =>
+  firstFieldError(editor.issues.value, stepId.value, 'subProcessVersion'),
+);
+const subProcessRatioError = computed(() =>
+  firstFieldError(editor.issues.value, stepId.value, 'subProcessRatio'),
+);
+const subProcessInputError = computed(() =>
+  firstFieldError(editor.issues.value, stepId.value, 'subProcessInput'),
+);
+const subProcessOutputError = computed(() =>
+  firstFieldError(editor.issues.value, stepId.value, 'subProcessOutput'),
+);
 
 const name = computed({
   get: () => step.value?.name ?? '',
@@ -93,6 +108,45 @@ const ext = ref<Record<string, any>>({});
 const extList = ref<ChildNodeVo[]>([]);
 const fieldPermissions = ref<FieldPermissionRow[]>([]);
 let initialized = false;
+
+function patchExt(code: string, value: string) {
+  const next = { ...ext.value };
+  if (value) next[code] = value;
+  else delete next[code];
+  ext.value = next;
+}
+
+function subProcessField(code: string, fallback = '') {
+  return computed({
+    get: () => extText(ext.value, code) || fallback,
+    set: (value: string) => patchExt(code, value.trim()),
+  });
+}
+
+const subProcessCode = subProcessField('SubProcessCode');
+const subProcessVersionPolicy = subProcessField(
+  'SubProcessVersionPolicy',
+  'latest',
+);
+const subProcessVersion = subProcessField('SubProcessVersion');
+const subProcessInput = subProcessField('SubProcessInput');
+const subProcessOutput = subProcessField('SubProcessOutput');
+const subProcessRatio = computed({
+  get: () => extText(ext.value, 'SubProcessCompleteRatio').trim() || '1',
+  set: (value: string) => patchExt('SubProcessCompleteRatio', value.trim()),
+});
+
+const VERSION_POLICY_OPTIONS = [
+  { label: '最新已发布版本', value: 'latest' },
+  { label: '固定版本', value: 'fixed' },
+];
+
+function changeVersionPolicy(value: unknown) {
+  const policy = String(value ?? '');
+  if (policy !== 'latest' && policy !== 'fixed') return;
+  patchExt('SubProcessVersionPolicy', policy);
+  if (policy !== 'fixed') patchExt('SubProcessVersion', '');
+}
 
 function commitStep(mutator: (target: ApprovalStep) => void) {
   const id = stepId.value;
@@ -356,6 +410,100 @@ onMounted(async () => {
         </div>
       </template>
 
+      <template v-if="kind === 'subProcess'">
+        <div class="flex flex-col gap-2">
+          <span class="text-muted-foreground text-xs">
+            经过该节点时启动子流程，子流程办结后按完成比例继续
+          </span>
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">子流程编码</span>
+            <Input
+              v-model:value="subProcessCode"
+              size="small"
+              placeholder="填写已发布的子流程编码"
+              :disabled="editor.disabled"
+              :status="subProcessCodeError ? 'error' : undefined"
+            />
+            <span v-if="subProcessCodeError" class="text-xs text-red-500">
+              {{ subProcessCodeError }}
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="flex flex-col gap-1">
+              <span class="text-muted-foreground text-xs">版本策略</span>
+              <Select
+                :value="subProcessVersionPolicy"
+                size="small"
+                :options="VERSION_POLICY_OPTIONS"
+                :disabled="editor.disabled"
+                @change="changeVersionPolicy"
+              />
+            </div>
+            <div
+              v-if="subProcessVersionPolicy === 'fixed'"
+              class="flex flex-col gap-1"
+            >
+              <span class="text-muted-foreground text-xs">版本号</span>
+              <Input
+                v-model:value="subProcessVersion"
+                size="small"
+                placeholder="如 1.0.0"
+                :disabled="editor.disabled"
+                :status="subProcessVersionError ? 'error' : undefined"
+              />
+              <span v-if="subProcessVersionError" class="text-xs text-red-500">
+                {{ subProcessVersionError }}
+              </span>
+            </div>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">
+              输入映射（子变量=父变量，逗号分隔）
+            </span>
+            <Input
+              v-model:value="subProcessInput"
+              size="small"
+              placeholder="childDays=leaveDays"
+              :disabled="editor.disabled"
+              :status="subProcessInputError ? 'error' : undefined"
+            />
+            <span v-if="subProcessInputError" class="text-xs text-red-500">
+              {{ subProcessInputError }}
+            </span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">
+              输出映射（父变量=子变量，逗号分隔）
+            </span>
+            <Input
+              v-model:value="subProcessOutput"
+              size="small"
+              placeholder="leaveResult=childResult"
+              :disabled="editor.disabled"
+              :status="subProcessOutputError ? 'error' : undefined"
+            />
+            <span v-if="subProcessOutputError" class="text-xs text-red-500">
+              {{ subProcessOutputError }}
+            </span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-muted-foreground text-xs">
+              完成比例（0~1，默认 1）
+            </span>
+            <Input
+              v-model:value="subProcessRatio"
+              size="small"
+              placeholder="1"
+              :disabled="editor.disabled"
+              :status="subProcessRatioError ? 'error' : undefined"
+            />
+            <span v-if="subProcessRatioError" class="text-xs text-red-500">
+              {{ subProcessRatioError }}
+            </span>
+          </div>
+        </div>
+      </template>
+
       <template v-if="kind === 'automation'">
         <div class="flex items-center justify-between">
           <span class="text-muted-foreground text-xs">
@@ -392,7 +540,7 @@ onMounted(async () => {
             @blur="handleCodeBlur"
           />
         </div>
-        <div class="flex flex-col gap-1">
+        <div v-if="kind !== 'subProcess'" class="flex flex-col gap-1">
           <span class="text-muted-foreground text-xs">表单路径</span>
           <Input
             v-model:value="formPath"

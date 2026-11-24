@@ -106,6 +106,42 @@ internal static class SysUserGuards
         return roles.ToArray();
     }
 
+    /// <summary>
+    /// 直属上级校验：存在性 + 不能是本人 + 不能形成汇报环（沿 manager_id 向上遍历，遇既有环即停）。
+    /// 工作流「直属上级/逐级审批」依赖该链路，脏环会让解析器死循环。
+    /// </summary>
+    public static async Task EnsureManagerAsync(ISysUserRepository repository, long? targetUserId, long? managerId,
+        CancellationToken ct)
+    {
+        if (managerId is not { } manager)
+        {
+            return;
+        }
+        if (targetUserId is { } target && manager == target)
+        {
+            throw new ServiceException("直属上级不能是本人");
+        }
+        if (await repository.GetAsync(manager, ct) is null)
+        {
+            throw new ServiceException("直属上级不存在");
+        }
+        if (targetUserId is not { } self)
+        {
+            return;
+        }
+
+        var seen = new HashSet<long>();
+        var cursor = manager;
+        while (cursor > 0 && seen.Add(cursor))
+        {
+            if (cursor == self)
+            {
+                throw new ServiceException("直属上级不能形成循环汇报关系");
+            }
+            cursor = await repository.GetManagerIdAsync(cursor, ct) ?? 0;
+        }
+    }
+
     /// <summary>岗位授权校验（源 insertUserPost：岗位数量须与可见数量一致）</summary>
     public static async Task<long[]> EnsurePostsAsync(ISysPostReader postReader, long[]? postIds,
         CancellationToken ct)
@@ -158,6 +194,7 @@ public sealed class AddSysUserCommandHandler(
 
         var roles = await SysUserGuards.FilterRolesAsync(roleRepository, null, body.RoleIds, cancellationToken);
         var posts = await SysUserGuards.EnsurePostsAsync(postReader, body.PostIds, cancellationToken);
+        await SysUserGuards.EnsureManagerAsync(repository, null, body.ManagerId, cancellationToken);
 
         // W5/B6：插入前清理同名墓碑行，避免唯一索引 (user_name, del_flag) 被已删数据占用
         if (body.UserName is not null)
@@ -173,7 +210,7 @@ public sealed class AddSysUserCommandHandler(
         }
         var passwordHash = passwordVerifier.Hash(password);
         var entity = SysUser.Create(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
-            body.PhoneNumber, body.Gender, body.Avatar, passwordHash, body.Status, body.Remark);
+            body.PhoneNumber, body.Gender, body.Avatar, passwordHash, body.Status, body.Remark, body.ManagerId);
         await repository.AddAsync(entity, cancellationToken);
 
         await repository.ReplacePostsAsync(entity.UserId, posts, cancellationToken);
@@ -236,8 +273,10 @@ public sealed class UpdateSysUserCommandHandler(
 
         var entity = await repository.GetAsync(userId, cancellationToken)
                      ?? throw new ServiceException($"修改用户{body.UserName}信息失败");
+        await SysUserGuards.EnsureManagerAsync(repository, userId, body.ManagerId, cancellationToken);
         // W8：编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
         entity.MarkExpectedVersion(body.Version);
+        entity.ChangeManager(body.ManagerId);
         entity.UpdateDetails(body.UserName, body.NickName, body.DeptId, body.UserType, body.Email,
             body.PhoneNumber, body.Gender, body.Avatar, body.Status, body.Remark);
 

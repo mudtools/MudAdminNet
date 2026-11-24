@@ -142,6 +142,39 @@ public sealed class SimulateFlowDefinitionQueryHandler(
                 }
 
                 var kind = WorkflowNodeKindConfig.Parse(node);
+                if (kind.IsDecision)
+                {
+                    try
+                    {
+                        var config = WorkflowDecisionConfig.Parse(node)
+                                     ?? throw new DomainException($"规则集节点【{node.NodeName}】未配置规则");
+                        var rule = config.Match(variables, spelBeans);
+                        result.Steps.Add(new WorkflowSimulationStepVo
+                        {
+                            NodeCode = node.NodeCode,
+                            NodeName = node.NodeName,
+                            NodeKind = kind.Kind,
+                            Action = "branch",
+                            Condition = rule.IsElse ? "其他条件（else）" : rule.When!
+                        });
+                        WorkflowDecisionConfig.ApplyAssignments(rule, variables, spelBeans);
+                        code = rule.Target;
+                    }
+                    catch (DomainException ex)
+                    {
+                        result.Steps.Add(new WorkflowSimulationStepVo
+                        {
+                            NodeCode = node.NodeCode,
+                            NodeName = node.NodeName,
+                            NodeKind = kind.Kind,
+                            Action = "branch",
+                            Warning = ex.Message
+                        });
+                        return;
+                    }
+                    continue;
+                }
+
                 if (kind.IsAutomation)
                 {
                     result.Steps.Add(new WorkflowSimulationStepVo
@@ -263,7 +296,8 @@ public sealed class SimulateFlowDefinitionQueryHandler(
             }
             else
             {
-                ids = await assignees.ResolveAsync(node.PermissionFlag, initiatorId, variables, ct);
+                ids = await assignees.ResolveAsync(node.PermissionFlag, initiatorId, variables,
+                    WorkflowNodeEventConfig.AllowsSelfApproval(node), ct);
             }
             if (ids.Count > 0)
             {

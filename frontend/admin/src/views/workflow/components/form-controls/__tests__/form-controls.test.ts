@@ -4,6 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DictSelect from '../dict-select.vue';
 import HandlerSelect from '../handler-select.vue';
+import RemoteSelect from '../remote-select.vue';
+
+const { flowFormOptions } = vi.hoisted(() => ({
+  flowFormOptions: vi.fn(async () => [
+    { label: '杭州', value: '330100' },
+    { label: '宁波', value: '330200' },
+  ]),
+}));
 
 const { handlerFeedback, handlerResult } = vi.hoisted(() => ({
   handlerFeedback: vi.fn(async (storageIds: string[]) =>
@@ -23,6 +31,8 @@ const { handlerFeedback, handlerResult } = vi.hoisted(() => ({
 
 vi.mock('@/api/workflow/designer', () => ({ handlerFeedback, handlerResult }));
 
+vi.mock('@/api/workflow/form', () => ({ flowFormOptions }));
+
 vi.mock('@/utils/dict', () => ({
   getDictOptions: (dictType: string) =>
     dictType === 'sys_normal_disable'
@@ -39,6 +49,7 @@ const select = { name: 'ASelect' };
 beforeEach(() => {
   handlerResult.mockClear();
   handlerFeedback.mockClear();
+  flowFormOptions.mockClear();
 });
 
 describe('人员/部门选择控件', () => {
@@ -126,6 +137,36 @@ describe('字典选择控件', () => {
 
     expect(wrapper.findComponent(select).props('placeholder')).toBe(
       '未配置字典类型',
+    );
+  });
+});
+
+describe('远程选择控件', () => {
+  it('按 sourceKey 拉取选项并回传字符串值', async () => {
+    const wrapper = shallowMount(RemoteSelect, {
+      props: { sourceKey: 'city-list', modelValue: '330100' },
+    });
+    await flushPromises();
+
+    expect(flowFormOptions).toHaveBeenCalledWith('city-list');
+    expect(wrapper.findComponent(select).props('options')).toEqual([
+      { label: '杭州', value: '330100' },
+      { label: '宁波', value: '330200' },
+    ]);
+
+    wrapper.findComponent(select).vm.$emit('update:value', '330200');
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['330200']);
+  });
+
+  it('非法 sourceKey 不发起请求并给出占位提示', async () => {
+    const wrapper = shallowMount(RemoteSelect, {
+      props: { sourceKey: 'https://evil.example/a' },
+    });
+    await flushPromises();
+
+    expect(flowFormOptions).not.toHaveBeenCalled();
+    expect(wrapper.findComponent(select).props('placeholder')).toBe(
+      '未配置数据源',
     );
   });
 });

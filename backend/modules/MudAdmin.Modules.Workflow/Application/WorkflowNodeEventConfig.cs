@@ -154,6 +154,14 @@ public sealed record WorkflowNodeEventConfig(
     /// <summary>读取节点 ext（[{code,value}] 数组或对象）为字典；供事件配置与任务详情复用</summary>
     public static Dictionary<string, string> ReadExt(string? ext) => ParseExt(ext);
 
+    /// <summary>节点是否允许自审（ext.AllowSelfApprove）：组织类办理人默认剔除发起人本人</summary>
+    public static bool AllowsSelfApproval(FlowNode node)
+    {
+        var value = ReadExt(node.Ext).GetValueOrDefault(WorkflowConstants.ExtAllowSelfApprove)?.Trim();
+        return string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(value, "1", StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// 解析时区：节点配置优先；未配置回退宿主 <c>Display:TimeZone</c>；
     /// 非法 IANA 标识直接报错，避免「存而不用」或静默回退。

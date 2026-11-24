@@ -57,8 +57,6 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
             Category = body.Category,
             Version = FlowDefinitionRules.NextVersion(siblings.Select(d => ((string?)d.Version, d.CreateTime))),
             IsPublish = WorkflowPublishStatus.Unpublished,
-            FormCustom = body.FormCustom,
-            FormPath = body.FormPath,
             ListenerType = body.ListenerType,
             ListenerPath = body.ListenerPath,
             Ext = body.Ext,
@@ -71,6 +69,7 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
         // 仅有定义主表时 query-def 返回空 nodeList，前端会把该定义降级成空白草稿甚至保存成新版本。
         var (nodes, skips) = FlowSkeleton.Build(definition.Id);
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        FlowDefinitionBinding.ApplyDefaultBinding(nodes, skips, body.FormCustom, body.FormPath);
         await repository.AddNodesAsync(nodes, cancellationToken);
         await repository.AddSkipsAsync(skips, cancellationToken);
         return definition.Id;
@@ -106,14 +105,6 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
         {
             definition.Category = body.Category;
         }
-        if (body.FormCustom is not null)
-        {
-            definition.FormCustom = body.FormCustom;
-        }
-        if (body.FormPath is not null)
-        {
-            definition.FormPath = body.FormPath;
-        }
         if (body.ListenerType is not null)
         {
             definition.ListenerType = body.ListenerType;
@@ -131,7 +122,41 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
             definition.DefConfig = body.DefConfig;
         }
 
-        return await repository.UpdateAsync(definition, cancellationToken);
+        var updated = await repository.UpdateAsync(definition, cancellationToken);
+        if (body.FormCustom is not null || body.FormPath is not null)
+        {
+            var nodes = await repository.GetNodesAsync(definition.Id, cancellationToken);
+            var skips = await repository.GetSkipsAsync(definition.Id, cancellationToken);
+            if (FlowDefinitionBinding.ApplyDefaultBinding(nodes, skips, body.FormCustom, body.FormPath) is { } applyNode)
+            {
+                await repository.UpdateNodeFormBindingAsync([applyNode], cancellationToken);
+            }
+        }
+        return updated;
+    }
+}
+
+/// <summary>定义级绑定写入口：定义表不再存表单列，默认绑定落在开始节点的申请人节点</summary>
+internal static class FlowDefinitionBinding
+{
+    public static FlowNode? ApplyDefaultBinding(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        string? formCustom, string? formPath)
+    {
+        if (formCustom is null && formPath is null)
+        {
+            return null;
+        }
+        FlowNode applyNode;
+        try
+        {
+            applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
+        }
+        catch (DomainException)
+        {
+            return null;
+        }
+        applyNode.FormBinding = WorkflowFormBinding.FromParts(formCustom, formPath).ToStorageJson();
+        return applyNode;
     }
 }
 
@@ -318,7 +343,8 @@ public sealed class ActivateFlowDefinitionCommandHandler(
 }
 
 /// <summary>导入 Handler（移植源 importJson → importDef：结构校验通过后一次性落定义/节点/跳转）</summary>
-public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
+public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository repository,
+    WorkflowSubProcessGraphValidator subProcessGraph)
     : ICommandHandler<ImportFlowDefinitionCommand, bool>
 {
     public async ValueTask<bool> Handle(ImportFlowDefinitionCommand command, CancellationToken cancellationToken)
@@ -338,6 +364,7 @@ public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository
 
         // 结构校验先于落库（源 structureFlow 语义）：单开始节点、节点编码唯一、跳转合法性等
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        await subProcessGraph.ValidateAsync(definition, nodes, cancellationToken);
 
         await repository.AddAsync(definition, cancellationToken);
 

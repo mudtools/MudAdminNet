@@ -2,53 +2,96 @@ using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
-/// <summary>绑定解析唯一入口：任务快照 → 节点 → 定义级，显式设置即阻断回落</summary>
+/// <summary>绑定解析唯一入口：任务快照 → 节点 → 空；某一级显式设置即阻断回落</summary>
 public sealed class WorkflowFormBindingTests
 {
-    [Theory]
-    // 仅定义级
-    [InlineData(null, null, null, null, "Y", "12", WorkflowFormBindingKind.Online, 12L, null)]
-    // 节点为空串则回退定义级
-    [InlineData(null, null, "", null, "Y", "12", WorkflowFormBindingKind.Online, 12L, null)]
-    // 节点显式覆盖定义级
-    [InlineData(null, null, "Y", "8", "Y", "12", WorkflowFormBindingKind.Online, 8L, null)]
-    // 节点显式 N 阻断定义级，返回业务表单路由
-    [InlineData(null, null, "N", "/workflow/leave", "Y", "12", WorkflowFormBindingKind.Business, null, "/workflow/leave")]
-    // 定义级业务表单
-    [InlineData(null, null, null, null, "N", "/workflow/leave", WorkflowFormBindingKind.Business, null, "/workflow/leave")]
-    // 任务快照优先于节点与定义
-    [InlineData("Y", "99", "Y", "8", "Y", "12", WorkflowFormBindingKind.Online, 99L, null)]
-    // 任务快照为业务表单时不再看节点
-    [InlineData("N", "/workflow/leave", "Y", "8", "Y", "12", WorkflowFormBindingKind.Business, null, "/workflow/leave")]
-    // 已建任务快照为空（历史数据）才回落到节点
-    [InlineData("", null, "Y", "8", "Y", "12", WorkflowFormBindingKind.Online, 8L, null)]
-    // 显式 Y 但路径非法：阻断回退，避免串到定义级另一张表单
-    [InlineData(null, null, "Y", "abc", "Y", "12", WorkflowFormBindingKind.None, null, null)]
-    // 全都未设置
-    [InlineData(null, null, null, null, null, null, WorkflowFormBindingKind.None, null, null)]
-    public void 解析_快照节点定义三级且显式设置阻断回落(
-        string? snapshotCustom, string? snapshotPath,
-        string? nodeCustom, string? nodePath,
-        string? definitionCustom, string? definitionPath,
-        WorkflowFormBindingKind kind, long? formId, string? route)
-    {
-        var binding = WorkflowFormBinding.Resolve(snapshotCustom, snapshotPath,
-            nodeCustom, nodePath, definitionCustom, definitionPath);
+    private static string Online(long id)
+        => new WorkflowFormBinding(WorkflowFormBindingKind.Online, id, null).ToStorageJson()!;
 
-        Assert.Equal(kind, binding.Kind);
-        Assert.Equal(formId, binding.FormId);
-        Assert.Equal(route, binding.Route);
+    private static string Business(string route)
+        => new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, route).ToStorageJson()!;
+
+    [Fact]
+    public void 解析_快照优先于节点()
+    {
+        var binding = WorkflowFormBinding.Resolve(Online(99), Online(8));
+
+        Assert.Equal(WorkflowFormBindingKind.Online, binding.Kind);
+        Assert.Equal(99L, binding.FormId);
     }
 
     [Fact]
-    public void 发起解析_申请节点优先于定义级()
+    public void 解析_快照为空回退节点()
     {
-        var definition = new FlowDefinition { FormCustom = "Y", FormPath = "12" };
-        var applyNode = new FlowNode { FormCustom = "Y", FormPath = "8" };
+        var binding = WorkflowFormBinding.Resolve("", Online(8));
 
-        var binding = WorkflowFormBinding.ResolveForStart(applyNode, definition);
+        Assert.Equal(WorkflowFormBindingKind.Online, binding.Kind);
+        Assert.Equal(8L, binding.FormId);
+    }
+
+    [Fact]
+    public void 解析_快照非法时阻断回落节点()
+    {
+        var binding = WorkflowFormBinding.Resolve("{\"kind\":\"ONLINE\"}", Online(8));
+
+        Assert.Equal(WorkflowFormBindingKind.None, binding.Kind);
+    }
+
+    [Fact]
+    public void 解析_业务表单快照不回落节点()
+    {
+        var binding = WorkflowFormBinding.Resolve(Business("/workflow/leave"), Online(8));
+
+        Assert.Equal(WorkflowFormBindingKind.Business, binding.Kind);
+        Assert.Equal("/workflow/leave", binding.Route);
+    }
+
+    [Fact]
+    public void 解析_两级都为空返回未绑定()
+    {
+        var binding = WorkflowFormBinding.Resolve(null, null);
+
+        Assert.Equal(WorkflowFormBindingKind.None, binding.Kind);
+    }
+
+    [Fact]
+    public void 发起解析_取开始节点绑定()
+    {
+        var applyNode = new FlowNode { FormBinding = Online(8) };
+
+        var binding = WorkflowFormBinding.ResolveForStart(applyNode);
 
         Assert.True(binding.IsOnline);
         Assert.Equal(8L, binding.FormId);
+    }
+
+    [Fact]
+    public void 发起解析_开始节点无绑定时返回未绑定()
+    {
+        var binding = WorkflowFormBinding.ResolveForStart(new FlowNode());
+
+        Assert.Equal(WorkflowFormBindingKind.None, binding.Kind);
+    }
+
+    [Fact]
+    public void 节点解析_未配置时沿用默认绑定()
+    {
+        var defaultBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 12, null);
+
+        var binding = WorkflowFormBinding.ResolveForNode(new FlowNode(), defaultBinding);
+
+        Assert.Equal(12L, binding.FormId);
+    }
+
+    [Fact]
+    public void 节点解析_节点显式绑定覆盖默认绑定()
+    {
+        var defaultBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 12, null);
+        var node = new FlowNode { FormBinding = Business("/workflow/leave") };
+
+        var binding = WorkflowFormBinding.ResolveForNode(node, defaultBinding);
+
+        Assert.Equal(WorkflowFormBindingKind.Business, binding.Kind);
+        Assert.Equal("/workflow/leave", binding.Route);
     }
 }

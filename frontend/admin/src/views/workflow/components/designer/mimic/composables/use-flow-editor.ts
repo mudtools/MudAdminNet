@@ -19,6 +19,7 @@ import {
   createApprovalStep,
   createBranch,
   createBranchStep,
+  createDecisionBranchStep,
 } from '../model/types';
 
 export interface FlowEditorContext {
@@ -157,4 +158,9 @@ export function findBranchParent(
   return null;
 }
 
-export { createApprovalStep, createBranch, createBranchStep };
+export {
+  createApprovalStep,
+  createBranch,
+  createBranchStep,
+  createDecisionBranchStep,
+};

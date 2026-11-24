@@ -129,6 +129,39 @@ public sealed class FlowInstanceController(
     public async Task<R<bool>> Active(long instanceId, [FromQuery] bool active, CancellationToken ct)
         => R.Ok(await mediator.Send(new ActivateFlowCommand(instanceId, active), ct));
 
+    /// <summary>
+    /// 复活已结束流程（POST /workflow/instance/revive；本端新增）：
+    /// 已结束（完成/终止/作废）实例按指定节点或原节点重建待办，实例回到运行中。
+    /// </summary>
+    [HttpPost("revive")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:instance:active")]
+    [OperLog("流程实例", BusinessType.Update, Action = "复活流程实例", Target = "流程实例", TargetRouteKey = "instanceId")]
+    public async Task<R<bool>> Revive([FromBody] FlowReviveBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ReviveFlowInstanceCommand(body), ct));
+
+    /// <summary>复活候选节点（GET /workflow/instance/getReviveNode/{instanceId}；实例所在定义的中间节点）</summary>
+    [OperLog("流程实例", BusinessType.Other, Action = "查询复活节点", Target = "流程实例", TargetRouteKey = "instanceId")]
+    [HttpGet("getReviveNode/{instanceId:long}")]
+    [RequirePermission("workflow:instance:list")]
+    public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetReviveNode(long instanceId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetReviveTargetNodesQuery(instanceId), ct));
+
+    /// <summary>实例版本迁移选项（GET /workflow/instance/getMigrateInfo/{instanceId}；当前待办节点 + 同编码已发布版本）</summary>
+    [OperLog("流程实例", BusinessType.Other, Action = "查询迁移选项", Target = "流程实例", TargetRouteKey = "instanceId")]
+    [HttpGet("getMigrateInfo/{instanceId:long}")]
+    [RequirePermission("workflow:instance:intervene")]
+    public async Task<R<FlowMigrateInfoVo>> GetMigrateInfo(long instanceId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowMigrateInfoQuery(instanceId), ct));
+
+    /// <summary>迁移实例版本（POST /workflow/instance/migrate；在途待办迁到同流程编码的已发布版本）</summary>
+    [HttpPost("migrate")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:instance:intervene")]
+    [OperLog("流程实例", BusinessType.Update, Action = "迁移流程版本", Target = "流程实例", TargetRouteKey = "instanceId")]
+    public async Task<R<bool>> Migrate([FromBody] FlowMigrateBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new MigrateFlowInstanceCommand(body), ct));
+
     /// <summary>更新流程变量（PUT /workflow/instance/updateVariable）</summary>
     [HttpPut("updateVariable")]
     [RepeatSubmit]

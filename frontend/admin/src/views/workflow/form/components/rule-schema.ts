@@ -9,6 +9,11 @@
  * 设计器保存、JSON 模式、运行时渲染共用本模块；任何一方不得绕过校验直接落库。
  */
 
+import {
+  CALCULATE_KEYS,
+  collectFormulaDefinitions,
+  validateFormulaExpression,
+} from './formula';
 import controlsManifest from './workflow-form-controls.json';
 
 export const SCHEMA_VERSION = 1;
@@ -116,11 +121,8 @@ interface BillCodeManifest {
 }
 const billCodeManifest = (controlsManifest as { billCode?: BillCodeManifest })
   .billCode;
-export const BILL_CODE_PROP_KEYS: readonly string[] = billCodeManifest?.keys ?? [
-  'disabled',
-  'placeholder',
-  'ruleCode',
-];
+export const BILL_CODE_PROP_KEYS: readonly string[] =
+  billCodeManifest?.keys ?? ['disabled', 'placeholder', 'ruleCode'];
 
 /** 单据编号规则编码格式（与系统域编码规则校验一致） */
 const BILL_RULE_CODE_PATTERN = /^[A-Za-z][A-Za-z0-9_]{2,63}$/;
@@ -129,6 +131,7 @@ const BILL_RULE_CODE_PATTERN = /^[A-Za-z][A-Za-z0-9_]{2,63}$/;
 const MAX_PATTERN_LENGTH = 512;
 
 const ALLOWED_KEYS = new Set([
+  'calculate',
   'children',
   'class',
   'className',
@@ -170,6 +173,21 @@ const FIELD_PATTERN = /^[A-Za-z_]\w{0,63}$/;
 
 /** 子表单/分组：子规则存放在 props.rule（form-create 运行时组件契约） */
 const SUBFORM_TYPES = new Set(['group', 'subForm']);
+
+/** 不支持公式计算的目标类型（与后端 NonCalculableTypes 一致） */
+const NON_CALCULABLE_TYPES = new Set([
+  'aAlert',
+  'aDivider',
+  'checkbox',
+  'col',
+  'div',
+  'fcRow',
+  'fcTitle',
+  'group',
+  'slider',
+  'subForm',
+  'upload',
+]);
 
 /** 取子表单子规则（props.rule），非数组返回 undefined */
 function subRulesOf(node: any): any[] | undefined {
@@ -366,6 +384,11 @@ function normalizeRuleNode(node: any): any {
     next.props = normalizeUploadProps(next.props);
   }
 
+  // 远程选择只保留受控属性：sourceKey 是后台登记键，URL/请求头一律不入库
+  if (next.type === 'remoteSelect') {
+    next.props = normalizeRemoteSelectProps(next.props);
+  }
+
   // 单据编号只保留受控属性：编号由服务端生成并覆盖，客户端配置不参与取号
   if (next.type === 'billCode') {
     next.props = normalizeBillCodeProps(next.props);
@@ -442,13 +465,37 @@ function normalizeUploadProps(props: any): Record<string, any> {
   return next;
 }
 
+/** 远程选择属性白名单（与运行期 RemoteSelect 及后端校验一致） */
+const REMOTE_SELECT_PROP_KEYS = new Set([
+  'clearable',
+  'disabled',
+  'placeholder',
+  'sourceKey',
+]);
+
+const REMOTE_SOURCE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+function normalizeRemoteSelectProps(props: any): Record<string, any> {
+  const source =
+    props && typeof props === 'object' && !Array.isArray(props) ? props : {};
+  const next: Record<string, any> = {
+    sourceKey:
+      typeof source.sourceKey === 'string' ? source.sourceKey.trim() : '',
+    clearable: source.clearable !== false,
+    disabled: source.disabled === true,
+  };
+  if (typeof source.placeholder === 'string' && source.placeholder.trim()) {
+    next.placeholder = source.placeholder.slice(0, 100);
+  }
+  return next;
+}
+
 /** 单据编号属性归一化：只保留 ruleCode/placeholder/disabled，规则编码草稿可空 */
 function normalizeBillCodeProps(props: any): Record<string, any> {
   const source =
     props && typeof props === 'object' && !Array.isArray(props) ? props : {};
   const next: Record<string, any> = {
-    ruleCode:
-      typeof source.ruleCode === 'string' ? source.ruleCode.trim() : '',
+    ruleCode: typeof source.ruleCode === 'string' ? source.ruleCode.trim() : '',
     disabled: source.disabled === true,
   };
   if (typeof source.placeholder === 'string' && source.placeholder.trim()) {
@@ -590,6 +637,7 @@ export function validateFormRule(schema: FormRuleSchema): string[] {
     () => count,
     () => count++,
   );
+  validateCalculationGraph(schema.rule, errors);
   return errors;
 }
 
@@ -821,6 +869,7 @@ function validateNodes(
   _getCount: () => number,
   increment: () => void,
   allowPrimitives = true,
+  allowCalculate = true,
   insideSubForm = false,
 ) {
   if (depth > MAX_DEPTH) {
@@ -890,6 +939,29 @@ function validateNodes(
         }
       }
     }
+    if (node.type === 'remoteSelect') {
+      if (
+        !node.props ||
+        typeof node.props !== 'object' ||
+        Array.isArray(node.props)
+      ) {
+        errors.push(`字段 ${label} 的远程选择控件必须配置 props.sourceKey`);
+      } else {
+        for (const key of Object.keys(node.props)) {
+          if (!REMOTE_SELECT_PROP_KEYS.has(key)) {
+            errors.push(`字段 ${label} 的远程选择属性 ${key} 不允许`);
+          }
+        }
+        if (
+          typeof node.props.sourceKey !== 'string' ||
+          !REMOTE_SOURCE_KEY_PATTERN.test(node.props.sourceKey)
+        ) {
+          errors.push(
+            `字段 ${label} 的远程数据源 sourceKey 非法：只允许字母开头、字母/数字/下划线/短横线`,
+          );
+        }
+      }
+    }
     if (node.type === 'billCode') {
       if (insideSubForm) {
         errors.push(`字段 ${label} 是单据编号控件，不能放在子表单或分组内`);
@@ -923,7 +995,11 @@ function validateNodes(
           if (key === 'placeholder' && typeof value !== 'string') {
             errors.push(`字段 ${label} 的占位提示必须是字符串`);
           }
-          if (key === 'placeholder' && typeof value === 'string' && value.length > 100) {
+          if (
+            key === 'placeholder' &&
+            typeof value === 'string' &&
+            value.length > 100
+          ) {
             errors.push(`字段 ${label} 的占位提示必须是 100 字以内的字符串`);
           }
           if (key === 'disabled' && typeof value !== 'boolean') {
@@ -938,10 +1014,21 @@ function validateNodes(
       } else if (key === 'props') {
         validateForbiddenDeep(node.props, node.field ?? node.type, errors);
       } else if (
-        !['control', 'info', 'validate'].includes(key) &&
+        !['calculate', 'control', 'info', 'validate'].includes(key) &&
         !ALLOWED_KEYS.has(key)
       ) {
         errors.push(`字段 ${node.field ?? node.type} 包含未允许的键 ${key}`);
+      }
+    }
+    if (node.calculate !== undefined) {
+      if (!allowCalculate) {
+        errors.push(`字段 ${label} 所在子表单不支持公式计算`);
+      } else if (typeof node.field !== 'string') {
+        errors.push('公式只能配置在绑定字段的控件上');
+      } else if (NON_CALCULABLE_TYPES.has(node.type)) {
+        errors.push(`字段 ${node.field} 的类型 ${node.type} 不支持公式计算`);
+      } else {
+        validateCalculate(node.calculate, label, errors);
       }
     }
     if (node.field !== undefined) {
@@ -968,7 +1055,8 @@ function validateNodes(
         errors,
         _getCount,
         increment,
-        allowPrimitives,
+        true,
+        allowCalculate,
         insideSubForm,
       );
     }
@@ -980,10 +1068,94 @@ function validateNodes(
         _getCount,
         increment,
         false,
+        false,
         true,
       );
     }
   }
+}
+
+/**
+ * 公式配置形状校验：只允许共享词表内的 expr/strict；
+ * 表达式走与后端相同的语法子集（不支持 Bean 调用）。
+ */
+function validateCalculate(calculate: any, label: string, errors: string[]) {
+  if (!calculate || typeof calculate !== 'object' || Array.isArray(calculate)) {
+    errors.push(`字段 ${label} 的 calculate 必须是对象`);
+    return;
+  }
+  for (const key of Object.keys(calculate)) {
+    if (!CALCULATE_KEYS.includes(key)) {
+      errors.push(`字段 ${label} 的 calculate 包含未允许的键 ${key}`);
+    }
+  }
+  if (typeof calculate.expr !== 'string' || !calculate.expr.trim()) {
+    errors.push(`字段 ${label} 的公式表达式不能为空`);
+  } else {
+    const message = validateFormulaExpression(calculate.expr);
+    if (message) {
+      errors.push(`字段 ${label} 的公式表达式非法：${message}`);
+    }
+  }
+  if (calculate.strict !== undefined && typeof calculate.strict !== 'boolean') {
+    errors.push(`字段 ${label} 的 calculate.strict 必须是布尔值`);
+  }
+}
+
+/** 公式引用与循环校验（根层字段；布局容器 children 同层展开） */
+function validateCalculationGraph(nodes: any[], errors: string[]) {
+  const fields = new Set<string>();
+  const collectFields = (items: any[]) => {
+    for (const node of Array.isArray(items) ? items : []) {
+      if (!node || typeof node !== 'object') {
+        continue;
+      }
+      if (Array.isArray(node.children)) {
+        collectFields(node.children);
+      }
+      if (typeof node.field === 'string') {
+        fields.add(node.field);
+      }
+    }
+  };
+  collectFields(nodes);
+
+  const definitions = collectFormulaDefinitions(nodes);
+  if (definitions.length === 0) {
+    return;
+  }
+  const byField = new Map(definitions.map((item) => [item.field, item]));
+  for (const definition of definitions) {
+    for (const reference of definition.references) {
+      if (reference === definition.field) {
+        errors.push(`字段 ${definition.field} 的公式不能引用自身`);
+      } else if (!fields.has(reference)) {
+        errors.push(
+          `字段 ${definition.field} 的公式引用了不存在的字段 ${reference}`,
+        );
+      }
+    }
+  }
+
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const visit = (field: string) => {
+    const definition = byField.get(field);
+    if (!definition || visited.has(field)) {
+      return;
+    }
+    if (visiting.has(field)) {
+      errors.push(`字段 ${field} 的公式存在循环引用`);
+      return;
+    }
+    visiting.add(field);
+    for (const reference of definition.references) {
+      visit(reference);
+    }
+    visiting.delete(field);
+    visited.add(field);
+  };
+  definitions.forEach((definition) => visit(definition.field));
 }
 
 /**

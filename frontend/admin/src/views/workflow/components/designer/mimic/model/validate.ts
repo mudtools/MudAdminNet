@@ -11,6 +11,7 @@ import type {
  */
 import { validateConditionDsl } from './condition';
 import { branchEndCode, branchStartCode } from './layout';
+import { extText } from './summary';
 
 export function validateDocument(document: FlowDocument): FlowIssue[] {
   const issues: FlowIssue[] = [];
@@ -120,6 +121,12 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
         field: 'name',
       });
     }
+    // 子流程节点不挂办理人/表单：配置项全部在 node.ext，独占一套规则
+    if (nodeKindOf(step) === 'subProcess') {
+      validateSubProcess(step, issues);
+      context.preceding.push(step.id);
+      return;
+    }
     if (step.formCustom === 'Y' && !/^\d+$/.test(step.formPath ?? '')) {
       issues.push({
         level: 'error',
@@ -193,17 +200,9 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
     if (!step.id) {
       issues.push({ level: 'error', message: '分支节点编码不能为空' });
     }
-    if (step.gateway !== 'serial' && context.depth > 0) {
-      issues.push({
-        level: 'error',
-        message: `${step.gateway === 'parallel' ? '并行' : '包含'}分支不能嵌套在其它分支内，否则无法汇聚到结束节点`,
-        stepId: step.id,
-      });
-    }
     // 网关开始/结束本身也是节点，参与编码唯一性校验；
-    // 并行/包含分支以及汇聚到全局结束的串行分支不会生成结束网关。
-    const mergedToEnd =
-      step.gateway !== 'serial' || branchEndCode(step) === document.endCode;
+    // 直接汇聚到流程结束节点的分支块不会生成结束网关。
+    const mergedToEnd = branchEndCode(step) === (document.endCode || 'end');
     const gatewayCodes = [branchStartCode(step)];
     if (!mergedToEnd) gatewayCodes.push(branchEndCode(step));
     for (const code of gatewayCodes) {
@@ -220,11 +219,14 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
     if (step.branches.length < 2) {
       issues.push({
         level: 'error',
-        message: '分支至少需要 2 条',
+        message: step.decision
+          ? '规则集至少需要一条条件规则与一条 else 规则'
+          : '分支至少需要 2 条',
         stepId: step.id,
         field: 'branch',
       });
     }
+    if (step.decision) validateDecision(step, issues);
     if (mergedToEnd && index < length - 1) {
       issues.push({
         level: 'error',
@@ -235,6 +237,7 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
     }
     if (
       step.gateway === 'serial' &&
+      !step.decision &&
       !step.branches.some((branch) => !(branch.condition ?? '').trim())
     ) {
       issues.push({
@@ -288,9 +291,56 @@ export function validateDocument(document: FlowDocument): FlowIssue[] {
   }
 }
 
+/** 规则集：else 唯一且居末，赋值动作变量/表达式非空 */
+function validateDecision(step: BranchStep, issues: FlowIssue[]): void {
+  const label = step.name?.trim() || '规则集';
+  const elseIndexes = step.branches
+    .map((branch, index) => ((branch.condition ?? '').trim() ? -1 : index))
+    .filter((index) => index >= 0);
+  if (elseIndexes.length !== 1) {
+    issues.push({
+      level: 'error',
+      message: `规则集「${label}」必须且只能配置一条 else 规则（条件留空）`,
+      stepId: step.id,
+      field: 'branch',
+    });
+  } else if (elseIndexes[0] !== step.branches.length - 1) {
+    issues.push({
+      level: 'error',
+      message: `规则集「${label}」else 规则必须位于最后`,
+      stepId: step.id,
+      field: 'branch',
+    });
+  }
+
+  step.branches.forEach((branch, index) => {
+    (branch.assignments ?? []).forEach((item, assignmentIndex) => {
+      const position = `第 ${index + 1} 条规则第 ${assignmentIndex + 1} 个赋值`;
+      if (!item.variable.trim()) {
+        issues.push({
+          level: 'error',
+          message: `规则集「${label}」${position}缺少变量名`,
+          stepId: step.id,
+          branchId: branch.id,
+          field: 'assignments',
+        });
+      }
+      if (!item.expression.trim()) {
+        issues.push({
+          level: 'error',
+          message: `规则集「${label}」${position}缺少表达式`,
+          stepId: step.id,
+          branchId: branch.id,
+          field: 'assignments',
+        });
+      }
+    });
+  });
+}
+
 function nodeKindOf(
   step: ApprovalStep,
-): 'approval' | 'automation' | 'cc' | 'recipient' {
+): 'approval' | 'automation' | 'cc' | 'recipient' | 'subProcess' {
   return step.nodeKind ?? 'approval';
 }
 
@@ -309,6 +359,82 @@ function nodeKindLabel(step: ApprovalStep): string {
       return '审批节点';
     }
   }
+}
+
+function validateSubProcess(step: ApprovalStep, issues: FlowIssue[]): void {
+  const label = step.name || step.id;
+  const code = extText(step.ext, 'SubProcessCode').trim();
+  if (!code) {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」必须选择子流程`,
+      stepId: step.id,
+      field: 'subProcessCode',
+    });
+  }
+  const policy = (
+    extText(step.ext, 'SubProcessVersionPolicy').trim() || 'latest'
+  ).toLowerCase();
+  if (policy !== 'latest' && policy !== 'fixed') {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」版本策略无效，仅支持 latest / fixed`,
+      stepId: step.id,
+      field: 'subProcessVersion',
+    });
+  } else if (
+    policy === 'fixed' &&
+    !extText(step.ext, 'SubProcessVersion').trim()
+  ) {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」固定版本策略必须填写版本号`,
+      stepId: step.id,
+      field: 'subProcessVersion',
+    });
+  }
+  const ratio = extText(step.ext, 'SubProcessCompleteRatio').trim();
+  if (ratio) {
+    const num = Number(ratio);
+    if (Number.isNaN(num) || num <= 0 || num > 1) {
+      issues.push({
+        level: 'error',
+        message: `子流程节点「${label}」完成比例必须在 0~1 之间`,
+        stepId: step.id,
+        field: 'subProcessRatio',
+      });
+    }
+  }
+  const inputError = mappingError(extText(step.ext, 'SubProcessInput'));
+  if (inputError) {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」输入映射格式错误：${inputError}（应为 目标=来源）`,
+      stepId: step.id,
+      field: 'subProcessInput',
+    });
+  }
+  const outputError = mappingError(extText(step.ext, 'SubProcessOutput'));
+  if (outputError) {
+    issues.push({
+      level: 'error',
+      message: `子流程节点「${label}」输出映射格式错误：${outputError}（应为 目标=来源）`,
+      stepId: step.id,
+      field: 'subProcessOutput',
+    });
+  }
+}
+
+/** 与后端 ParseMapping 同口径：逗号/分号分隔，每段必须是 目标=来源 */
+function mappingError(mapping: string): null | string {
+  if (!mapping.trim()) return null;
+  for (const pair of mapping.split(/[,;]/)) {
+    const text = pair.trim();
+    if (!text) continue;
+    const index = text.indexOf('=');
+    if (index <= 0 || index === text.length - 1) return text;
+  }
+  return null;
 }
 
 function validateAutomation(step: ApprovalStep, issues: FlowIssue[]): void {

@@ -5,6 +5,8 @@ import type {
   FlowFormOption,
   FlowInfoResponse,
   FlowInstanceVariableResp,
+  FlowMigrateInfo,
+  FlowMigrateReqData,
 } from './model';
 
 import { commonExport } from '@/api/helper';
@@ -140,6 +142,46 @@ export function instanceVariable(instanceId: string) {
   return alovaInstance.get<FlowInstanceVariableResp>(
     `/workflow/instance/instanceVariable/${instanceId}`,
   );
+}
+
+/**
+ * 获取复活流程的目标节点（已结束实例所属定义内的审批节点）
+ * @param instanceId 实例ID
+ */
+export function getReviveNode(instanceId: ID) {
+  return alovaInstance.get<{ nodeCode: string; nodeName: string }[]>(
+    `/workflow/instance/getReviveNode/${instanceId}`,
+  );
+}
+
+/**
+ * 复活已结束流程实例：按指定审批节点重建待办
+ * @param data instanceId 实例ID；nodeCode 目标节点（缺省按实例当前节点或首个审批节点）；message 复活原因
+ */
+export function reviveInstance(data: {
+  instanceId: ID;
+  message?: string;
+  nodeCode?: string;
+}) {
+  return alovaInstance.postWithMsg<boolean>('/workflow/instance/revive', data);
+}
+
+/**
+ * 获取实例版本迁移选项（当前待办节点 + 同编码已发布版本）
+ * @param instanceId 实例ID
+ */
+export function getMigrateInfo(instanceId: ID) {
+  return alovaInstance.get<FlowMigrateInfo>(
+    `/workflow/instance/getMigrateInfo/${instanceId}`,
+  );
+}
+
+/**
+ * 迁移在途实例到同一流程编码的另一个已发布版本
+ * @param data 实例ID、目标版本、节点映射与迁移说明
+ */
+export function migrateInstance(data: FlowMigrateReqData) {
+  return alovaInstance.postWithMsg<boolean>('/workflow/instance/migrate', data);
 }
 
 /**

@@ -615,6 +615,48 @@ describe('附件字段受控', () => {
   });
 });
 
+describe('远程选择', () => {
+  const remoteRule = (props: any) =>
+    ({
+      schemaVersion: 1,
+      engine: 'form-create',
+      engineVersion: '3.3.6',
+      rule: [{ type: 'remoteSelect', field: 'city', title: '城市', props }],
+      option: {},
+    }) as any;
+
+  it('归一化只保留受控属性并校验登记键格式', () => {
+    const schema = normalizeFormRule(
+      remoteRule({
+        sourceKey: ' city-list ',
+        url: 'https://evil.example/a',
+        disabled: true,
+        clearable: false,
+        placeholder: '请选择城市',
+      }),
+    );
+    expect(schema.rule[0].props).toEqual({
+      sourceKey: 'city-list',
+      clearable: false,
+      disabled: true,
+      placeholder: '请选择城市',
+    });
+    expect(validateFormRule(schema)).toEqual([]);
+  });
+
+  it('拒绝 URL/未知属性/缺失 sourceKey', () => {
+    const cases = [
+      remoteRule({ sourceKey: 'https://evil.example/a' }),
+      remoteRule({ sourceKey: 'city-list', url: 'https://evil.example/a' }),
+      remoteRule({}),
+      remoteRule(undefined),
+    ];
+    for (const item of cases) {
+      expect(validateFormRule(item).length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('单据编号字段受控', () => {
   const billCodeRule = (props?: Record<string, any>) =>
     ({
@@ -668,14 +710,10 @@ describe('单据编号字段受控', () => {
   });
 
   it('子节点、子表单内、未知属性与非法取值被拒绝', () => {
-    expect(
-      validateFormRule(
-        billCodeRule({ action: '/take' }),
-      ),
-    ).toContain('字段 applyNo 的单据编号属性 action 不允许');
-    expect(
-      validateFormRule(billCodeRule({ ruleCode: '1 bad' })),
-    ).toContain(
+    expect(validateFormRule(billCodeRule({ action: '/take' }))).toContain(
+      '字段 applyNo 的单据编号属性 action 不允许',
+    );
+    expect(validateFormRule(billCodeRule({ ruleCode: '1 bad' }))).toContain(
       '字段 applyNo 的规则编码非法：仅允许字母/数字/下划线，以字母开头，长度 3~64',
     );
     expect(validateFormRule(billCodeRule({ disabled: 'yes' }))).toContain(

@@ -1,20 +1,19 @@
-using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
-/// <summary>表单库领域不变量：生命周期、草稿限定、类型与路径组合、复制新版本。</summary>
+/// <summary>表单领域不变量：表头生命周期、版本草稿限定、类型与路径组合、版本号递增。</summary>
 public sealed class FlowFormDomainTests
 {
     private static FlowForm NewDraft() => FlowForm.Create("leave_form", "请假表单", FlowForm.TypeInternal, null, null);
 
     [Fact]
-    public void 创建_默认草稿且版本为一()
+    public void 创建_表头默认草稿且无当前版本()
     {
         var form = NewDraft();
         Assert.Equal(FlowForm.Draft, form.IsPublish);
-        Assert.Equal("v1", form.Version);
+        Assert.Null(form.CurrentVersionId);
         Assert.True(form.IsDraft());
     }
 
@@ -26,63 +25,73 @@ public sealed class FlowFormDomainTests
     }
 
     [Fact]
-    public void 创建_内置表单不允许路径_外挂表单必须有路径()
+    public void 创建_内置表单不允许路径_业务表单必须有路径()
     {
         Assert.Throws<DomainException>(() => FlowForm.Create("a1", "表单", FlowForm.TypeInternal, "/x", null));
-        Assert.Throws<DomainException>(() => FlowForm.Create("a2", "表单", FlowForm.TypeExternal, null, null));
-        var external = FlowForm.Create("a3", "表单", FlowForm.TypeExternal, "/workflow/leave", null);
-        Assert.Equal("/workflow/leave", external.FormPath);
+        Assert.Throws<DomainException>(() => FlowForm.Create("a2", "表单", FlowForm.TypeBusiness, null, null));
+        var business = FlowForm.Create("a3", "表单", FlowForm.TypeBusiness, "/workflow/leave", null);
+        Assert.Equal("/workflow/leave", business.FormPath);
     }
 
     [Fact]
-    public void 发布_必须有内容且不可重复发布()
+    public void 版本发布_发布后不可改内容且不可重复发布()
+    {
+        var version = FlowFormVersionRecord.CreateDraft(1, 1, ValidRule);
+        Assert.True(version.IsDraft());
+
+        version.Publish(DateTime.UtcNow);
+        Assert.Equal(FlowFormVersionRecord.Published, version.IsPublish);
+        Assert.NotNull(version.PublishedAt);
+        Assert.Throws<DomainException>(() => version.SaveContent(ValidRule));
+        Assert.Throws<DomainException>(() => version.Publish(DateTime.UtcNow));
+
+        version.Invalidate();
+        Assert.Equal(FlowFormVersionRecord.Invalid, version.IsPublish);
+        Assert.Throws<DomainException>(() => version.Publish(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void 表头发布_固定当前版本且已发布不可改基础信息()
     {
         var form = NewDraft();
-        Assert.Throws<DomainException>(form.Publish);
-
-        form.SaveContent(ValidRule);
-        form.Publish();
+        form.MarkPublished(1001);
         Assert.Equal(FlowForm.Published, form.IsPublish);
-        Assert.Throws<DomainException>(form.Publish);
-    }
+        Assert.Equal(1001, form.CurrentVersionId);
 
-    [Fact]
-    public void 已发布与已失效_均不可修改内容或基础信息()
-    {
-        var form = NewDraft();
-        form.SaveContent(ValidRule);
-        form.Publish();
-        Assert.Throws<DomainException>(() => form.SaveContent(ValidRule));
-        Assert.Throws<DomainException>(() => form.UpdateBasicInfo("改名", FlowForm.TypeInternal, null, null));
+        // 已发布表头发布新版本：仅切换当前版本（旧版本失效由仓储同一事务处理）；名称/分类等基础信息仍可调整
+        form.UpdateBasicInfo("改名", FlowForm.TypeInternal, null, null);
+        Assert.Equal("改名", form.FormName);
+        form.MarkPublished(1002);
+        Assert.Equal(1002, form.CurrentVersionId);
 
         form.Invalidate();
-        Assert.Throws<DomainException>(() => form.SaveContent(ValidRule));
+        Assert.Equal(FlowForm.Invalid, form.IsPublish);
         Assert.Throws<DomainException>(() => form.UpdateBasicInfo("改名", FlowForm.TypeInternal, null, null));
-        Assert.Throws<DomainException>(form.Publish);
-    }
-
-    [Fact]
-    public void 复制_生成同编码新版本草稿并保留内容()
-    {
-        var form = NewDraft();
-        form.SaveContent(ValidRule);
-        form.Publish();
-
-        var copy = form.CopyAsNewVersion("v2");
-        Assert.Equal(form.FormCode, copy.FormCode);
-        Assert.Equal("v2", copy.Version);
-        Assert.Equal(FlowForm.Draft, copy.IsPublish);
-        Assert.Equal(ValidRule, copy.FormContent);
-        Assert.Contains("副本", copy.FormName);
+        Assert.Throws<DomainException>(() => form.MarkPublished(1003));
     }
 
     [Theory]
-    [InlineData("v1", "v2")]
-    [InlineData("V3", "v4")]
-    [InlineData("draft", "v1")]
-    public void 新版本号_按可解析的最大版本递增(string existing, string expected)
+    [InlineData(new int[0], 1)]
+    [InlineData(new[] { 1 }, 2)]
+    [InlineData(new[] { 1, 3, 2 }, 4)]
+    public void 新版本号_按最大版本递增(int[] existing, int expected)
     {
-        Assert.Equal(expected, FlowFormVersion.Next([existing]));
+        Assert.Equal(expected, FlowFormVersion.Next(existing));
+    }
+
+    [Theory]
+    [InlineData("v1", 1)]
+    [InlineData("V3", 3)]
+    [InlineData("7", 7)]
+    [InlineData("draft", null)]
+    [InlineData(null, null)]
+    public void 展示版本号_解析与格式化(string? display, int? expected)
+    {
+        Assert.Equal(expected, FlowFormVersion.Parse(display));
+        if (expected is { } value)
+        {
+            Assert.Equal($"v{value}", FlowFormVersion.Format(value));
+        }
     }
 
     private const string ValidRule =

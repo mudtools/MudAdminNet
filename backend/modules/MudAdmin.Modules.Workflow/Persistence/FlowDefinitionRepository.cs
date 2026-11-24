@@ -112,8 +112,6 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             .Set(a => a.Category, definition.Category)
             .Set(a => a.Version, definition.Version)
             .Set(a => a.IsPublish, definition.IsPublish)
-            .Set(a => a.FormCustom, definition.FormCustom)
-            .Set(a => a.FormPath, definition.FormPath)
             .Set(a => a.ActivityStatus, definition.ActivityStatus)
             .Set(a => a.ListenerType, definition.ListenerType)
             .Set(a => a.ListenerPath, definition.ListenerPath)
@@ -167,34 +165,22 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
         await fsql.Insert(skips as List<FlowSkip> ?? skips.ToList()).ExecuteAffrowsAsync(ct);
     }
 
-    public async Task<int> RebindFormIdAsync(IReadOnlyCollection<long> definitionIds, string oldFormPath,
-        string newFormPath, CancellationToken ct = default)
+    public async Task<int> UpdateNodeFormBindingAsync(IReadOnlyList<FlowNode> nodes, CancellationToken ct = default)
     {
-        var idArray = definitionIds as long[] ?? definitionIds.ToArray();
-        if (idArray.Length == 0 || string.Equals(oldFormPath, newFormPath, StringComparison.Ordinal))
+        if (nodes.Count == 0)
         {
             return 0;
         }
-
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var affected = await fsql.Update<FlowDefinition>()
-            .Set(a => a.FormPath, newFormPath)
-            .Set(a => a.UpdateTime, now)
-            .Where(a => idArray.Contains(a.Id)
-                        && a.FormCustom == WorkflowFormRules.FormCustomY
-                        && a.FormPath == oldFormPath
-                        && (a.DelFlag == null || a.DelFlag != "1"))
-            .ExecuteAffrowsAsync(ct);
-
-        // 只改显式绑定库内表单的节点；FormCustom=N（业务路由）与继承节点保持原状
-        affected += await fsql.Update<FlowNode>()
-            .Set(a => a.FormPath, newFormPath)
-            .Set(a => a.UpdateTime, now)
-            .Where(a => idArray.Contains(a.DefinitionId)
-                        && a.FormCustom == WorkflowFormRules.FormCustomY
-                        && a.FormPath == oldFormPath
-                        && (a.DelFlag == null || a.DelFlag != "1"))
-            .ExecuteAffrowsAsync(ct);
+        var affected = 0;
+        foreach (var node in nodes)
+        {
+            affected += await fsql.Update<FlowNode>()
+                .Set(a => a.FormBinding, node.FormBinding)
+                .Set(a => a.UpdateTime, now)
+                .Where(a => a.Id == node.Id && (a.DelFlag == null || a.DelFlag != "1"))
+                .ExecuteAffrowsAsync(ct);
+        }
         return affected;
     }
 

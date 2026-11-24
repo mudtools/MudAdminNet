@@ -18,13 +18,22 @@ internal static partial class UniqueIndexInstaller
         ("sys_role", "uk_sys_role_role_key_del_flag", "role_key, del_flag"),
         ("sys_post", "uk_sys_post_post_code_del_flag", "post_code, del_flag"),
         ("sys_dept", "uk_sys_dept_parent_name_del_flag", "parent_id, dept_name, del_flag"),
+        // 流程表单：一表一义后表头按编码唯一、版本按 (form_id, version) 唯一；
+        // 草稿删除为物理删除，唯一键无需带 del_flag
+        ("flow_form", "uk_flow_form_code", "form_code"),
+        ("flow_form_version", "uk_flow_form_version", "form_id, version"),
+        // 单据投影：一个流程实例至多一张单据（发起/办理 upsert 的并发兜底）
+        ("flow_form_data", "uk_flow_form_data_instance", "instance_id"),
+        // 流程令牌：同一汇聚组内一条分支最多一条等待令牌；完成/取消置 NULL 后自动退出约束
+        ("flow_token", "uk_flow_token_join", "instance_id, join_group, branch_key"),
+        // 触发器/连接器：编码在存活行内唯一（墓碑行由仓储插入前清理）
+        ("flow_trigger", "uk_flow_trigger_code_del_flag", "code, del_flag"),
+        ("flow_connector", "uk_flow_connector_code_del_flag", "code, del_flag"),
+        // 触发器执行记录：同一触发器的幂等键唯一，并发/重放由数据库收敛
+        ("flow_trigger_record", "uk_flow_trigger_record_dedupe", "trigger_id, dedupe_key"),
         // 单据规则：编码逻辑删除后墓碑清理 + 唯一键兜底；计数器一规则一行
         ("sys_bill_rule", "uk_sys_bill_rule_code_del_flag", "rule_code, del_flag"),
         ("sys_bill_rule_sequence", "uk_sys_bill_rule_sequence_rule", "rule_id"),
-        // 流程表单草稿删除为物理删除，唯一键无需带 del_flag；并发创建同编码同版本由该索引兜底
-        ("flow_form", "uk_flow_form_code_version", "form_code, version"),
-        // 单据投影：一个流程实例至多一张单据（发起/办理 upsert 的并发兜底）
-        ("flow_form_data", "uk_flow_form_data_instance", "instance_id"),
         // 业务敏感词：术语/别名各自唯一；规则只停用不删除，del_flag 恒为 0，等价于全表唯一
         ("sys_sensitive_term_rule", "uk_sys_sensitive_term_rule_term_del_flag", "term, del_flag"),
         ("sys_sensitive_term_rule", "uk_sys_sensitive_term_rule_alias_del_flag", "alias, del_flag"),

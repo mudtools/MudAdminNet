@@ -51,7 +51,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             {
                 ["FreeSql:Provider"] = "sqlite",
                 ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
-                ["Encryption:Enabled"] = "false"
+                ["Encryption:Enabled"] = "false",
+                // Webhook 限流依赖 Redis；离线用例关闭限流，其余安全校验照常
+                ["Workflow:Integration:WebhookRateLimitPerMinute"] = "0"
             })
             .Build();
 
@@ -77,18 +79,28 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowSkip>();
         raw.CodeFirst.SyncStructure<FlowInstance>();
         raw.CodeFirst.SyncStructure<FlowTask>();
-        raw.CodeFirst.SyncStructure<FlowUser>();
+        raw.CodeFirst.SyncStructure<FlowTaskUser>();
         raw.CodeFirst.SyncStructure<FlowHisTask>();
         raw.CodeFirst.SyncStructure<FlowInstanceBizExt>();
         raw.CodeFirst.SyncStructure<FlowEventWait>();
+        raw.CodeFirst.SyncStructure<FlowToken>();
         raw.CodeFirst.SyncStructure<TestLeave>();
         // 流程图悬浮提示经 ISystemDirectory 取用户昵称
         raw.CodeFirst.SyncStructure<MudAdmin.Domain.System.SysUser>();
         raw.CodeFirst.SyncStructure<SysDept>();
         raw.CodeFirst.SyncStructure<FlowForm>();
+        raw.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         raw.CodeFirst.SyncStructure<FlowFormData>();
         // 待办/抄送通知经 SysMessageService 落消息盒子
         raw.CodeFirst.SyncStructure<SysMessage>();
+        // P7 集成子系统：触发器 / 执行记录 / 连接器
+        raw.CodeFirst.SyncStructure<FlowTrigger>();
+        raw.CodeFirst.SyncStructure<FlowTriggerRecord>();
+        raw.CodeFirst.SyncStructure<FlowConnector>();
+        // P8 打印模板（绑定表单版本）
+        raw.CodeFirst.SyncStructure<FlowPrintTemplate>();
+        // P9 委托代理
+        raw.CodeFirst.SyncStructure<FlowDelegate>();
 
         Seed(raw);
         return Task.CompletedTask;
@@ -335,16 +347,22 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 132, DefinitionId = 6, NowNodeCode = "leader", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
-        // 表单库（published=1 的 1/3 进下拉；2 为草稿用于内容保存用例）
-        const string formRule = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"input\",\"field\":\"reason\",\"title\":\"事由\"},{\"type\":\"inputNumber\",\"field\":\"days\",\"title\":\"天数\"}],\"option\":{}}";
+        // 表单库（published=1 的 1/3 进下拉；2 为草稿用于内容保存用例）；结构在版本行，表头固定当前版本
+        const string formRule = "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[{\"type\":\"input\",\"field\":\"reason\",\"title\":\"事由\"},{\"type\":\"inputNumber\",\"field\":\"days\",\"title\":\"天数\"},{\"type\":\"inputNumber\",\"field\":\"total\",\"title\":\"合计\",\"calculate\":{\"expr\":\"days * 2\"}}],\"option\":{}}";
         raw.Insert(new List<FlowForm>
         {
-            new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", Version = "1", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, FormContent = formRule, DelFlag = "0" },
-            new() { Id = 2, FormCode = "f_draft", FormName = "草稿表单", Version = "1", IsPublish = 0, FormType = FlowForm.TypeInternal, FormContent = formRule, DelFlag = "0" },
-            new() { Id = 3, FormCode = "f_def", FormName = "定义级表单", Version = "1", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, FormContent = formRule, DelFlag = "0" }
+            new() { Id = 1, FormCode = "f_demo", FormName = "请假表单", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, CurrentVersionId = 11, DelFlag = "0" },
+            new() { Id = 2, FormCode = "f_draft", FormName = "草稿表单", IsPublish = 0, FormType = FlowForm.TypeInternal, DelFlag = "0" },
+            new() { Id = 3, FormCode = "f_def", FormName = "定义级表单", IsPublish = FlowForm.Published, FormType = FlowForm.TypeInternal, CurrentVersionId = 13, DelFlag = "0" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowFormVersionRecord>
+        {
+            new() { Id = 11, FormId = 1, Version = 1, IsPublish = FlowFormVersionRecord.Published, FormContent = formRule, PublishedAt = DateTime.UtcNow },
+            new() { Id = 12, FormId = 2, Version = 1, IsPublish = FlowFormVersionRecord.Draft, FormContent = formRule },
+            new() { Id = 13, FormId = 3, Version = 1, IsPublish = FlowFormVersionRecord.Published, FormContent = formRule, PublishedAt = DateTime.UtcNow }
         }).ExecuteAffrows();
 
-        // 表单流程：定义级表单 3；apply 节点自定义表单 1；approve 节点未设置 → 回落定义级表单 3
+        // 表单流程：apply 节点绑定表单 1（实例默认绑定快照来源）；approve 节点显式绑定表单 3
         raw.Insert(new FlowDefinition
         {
             Id = 7,
@@ -354,8 +372,6 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             Version = "1",
             IsPublish = WorkflowPublishStatus.Published,
             ActivityStatus = WorkflowActivityStatus.Active,
-            FormCustom = WorkflowFormRules.FormCustomY,
-            FormPath = "3",
             CreateBy = Initiator
         }).ExecuteAffrows();
         raw.Insert(new List<FlowNode>
@@ -365,9 +381,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             {
                 Id = 141, DefinitionId = 7, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人",
                 NodeRatio = "0", PermissionFlag = "${initiator}",
-                FormCustom = WorkflowFormRules.FormCustomY, FormPath = "1"
+                FormBinding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson()
             },
-            new() { Id = 142, DefinitionId = 7, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "部门负责人", NodeRatio = "0", PermissionFlag = SpelLeader.ToString() },
+            new()
+            {
+                Id = 142, DefinitionId = 7, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "部门负责人",
+                NodeRatio = "0", PermissionFlag = SpelLeader.ToString(),
+                FormBinding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "3").ToStorageJson()
+            },
             new() { Id = 143, DefinitionId = 7, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
@@ -457,6 +478,39 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 195, DefinitionId = 10, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
             new() { Id = 196, DefinitionId = 10, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
+
+        // 顺签定义：start → apply → seq(三人顺签) → end
+        raw.Insert(new FlowDefinition
+        {
+            Id = 11,
+            FlowCode = "demo_sequence",
+            FlowName = "顺签流程",
+            ModelValue = "MIMIC",
+            Version = "1",
+            IsPublish = WorkflowPublishStatus.Published,
+            ActivityStatus = WorkflowActivityStatus.Active
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowNode>
+        {
+            new() { Id = 200, DefinitionId = 11, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
+            new() { Id = 201, DefinitionId = 11, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
+            new() { Id = 202, DefinitionId = 11, NodeType = WorkflowNodeType.Between, NodeCode = "seq", NodeName = "顺签审批", NodeRatio = "0@sequence", PermissionFlag = $"{CounterSign1},{CounterSign2},{ParallelApprover}" },
+            new() { Id = 203, DefinitionId = 11, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        raw.Insert(new List<FlowSkip>
+        {
+            new() { Id = 205, DefinitionId = 11, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 206, DefinitionId = 11, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "seq", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 207, DefinitionId = 11, NowNodeCode = "seq", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
+        }).ExecuteAffrows();
+
+        SeedJoinDefinitions(raw);
+        SeedFallbackDefinitions(raw);
+        SeedInterventionDefinitions(raw);
+        SeedSubProcessDefinitions(raw);
+        SeedIntegrationDefinitions(raw);
+        SeedDelegateDefinitions(raw);
+        SeedDecisionDefinitions(raw);
     }
 
     [Fact]
@@ -521,10 +575,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             .ToListAsync();
         Assert.Single(countersignHis);
         Assert.Equal("countersign", countersignHis[0].CooperateType);
-        var remainingUsers = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == c1Task.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var remainingUsers = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == c1Task.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal([CounterSign2.ToString()], remainingUsers.Select(user => user.ProcessedBy));
+        Assert.Equal([CounterSign2], remainingUsers.Select(user => user.UserId));
 
         // 6) 会签第二人通过 → 全部通过，流程结束
         _currentUser.LoginUser = User(CounterSign2);
@@ -588,8 +642,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal(WorkflowEventWaitStatus.Waiting, wait.Status);
         Assert.Equal(timerTask.Id, wait.AttachedTaskId);
         Assert.NotNull(wait.NextTriggerAt);
-        Assert.Empty(await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == timerTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        Assert.Empty(await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == timerTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
 
         // 手动把触发时间提前，执行到期扫描 → 事件触发并流转到结束节点
@@ -664,10 +718,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         const long newAssignee = 200;
 
         Assert.True(await engine.UpdateAssigneeAsync([applyTask.Id], newAssignee.ToString(), default));
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal([newAssignee.ToString()], users.Select(user => user.ProcessedBy));
+        Assert.Equal([newAssignee], users.Select(user => user.UserId));
 
         // 原办理人已无权限
         _currentUser.LoginUser = User(Initiator);
@@ -978,8 +1032,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Empty(await fsql.Select<FlowHisTask>()
             .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
-        Assert.Empty(await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        Assert.Empty(await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
     }
 
@@ -1055,10 +1109,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal("system", applyHis.Approver);
 
         var approveTask = await SingleTaskAsync(fsql, instance.Id, "approve");
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal(["106"], users.Select(user => user.ProcessedBy));
+        Assert.Equal([106], users.Select(user => user.UserId));
 
         // 等待行按 FIXED 推进：已触发 1 次，仍待触发
         var advanced = await repository.GetEventWaitAsync(wait.Id, default);
@@ -1297,10 +1351,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Equal("system", applyHis.Approver);
 
         var approveTask = await SingleTaskAsync(fsql, instance.Id, "approve");
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == approveTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal(["107"], users.Select(user => user.ProcessedBy));
+        Assert.Equal([107], users.Select(user => user.UserId));
 
         // 订阅行常驻：已触发 1 次仍待触发，载荷留档
         var afterFirst = await repository.GetEventWaitAsync(wait.Id, default);
@@ -1401,10 +1455,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync());
         var escalateTask = await SingleTaskAsync(fsql, instanceId, "escalate");
-        var escalateUsers = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == escalateTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var escalateUsers = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == escalateTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal(["109"], escalateUsers.Select(user => user.ProcessedBy));
+        Assert.Equal([109], escalateUsers.Select(user => user.UserId));
 
         var instance = await InstanceAsync(fsql, instanceId);
         Assert.Equal(WorkflowStatus.Waiting, instance!.FlowStatus);
@@ -1534,8 +1588,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         }, default);
 
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
-        Assert.Contains(await repository.GetUsersAsync([applyTask.Id], default),
-            user => user.ProcessedBy == Initiator.ToString());
+        Assert.Contains(await repository.GetTaskUsersAsync([applyTask.Id], default),
+            user => user.UserId == Initiator);
 
         // 办理人取自 #{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}
         await engine.CompleteAsync(new FlowCompleteBo
@@ -1544,8 +1598,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         }, default);
 
         var leaderTask = await SingleTaskAsync(fsql, instanceId, "leader");
-        var approver = Assert.Single(await repository.GetUsersAsync([leaderTask.Id], default));
-        Assert.Equal(SpelLeader.ToString(), approver.ProcessedBy);
+        var approver = Assert.Single(await repository.GetTaskUsersAsync([leaderTask.Id], default));
+        Assert.Equal(SpelLeader, approver.UserId);
     }
 
     [Fact]
@@ -1644,7 +1698,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var projection = Assert.Single(await fsql.Select<FlowFormData>()
             .Where(a => a.InstanceId == instanceId).ToListAsync());
         Assert.Equal(1L, projection.FormId);
-        Assert.Equal("f_demo", projection.FormCode);
+        Assert.Equal(11L, projection.FormVersionId);
         Assert.Equal("9501", projection.BusinessId);
         using var projected = JsonDocument.Parse(projection.Data!);
         Assert.Equal("事假", projected.RootElement.GetProperty("reason").GetString());
@@ -1672,14 +1726,40 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var projection = Assert.Single(await fsql.Select<FlowFormData>()
             .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
         Assert.Equal(1L, projection.FormId);
-        Assert.Equal("f_demo", projection.FormCode);
-        Assert.Equal("1", projection.FormVersion);
+        Assert.Equal(11L, projection.FormVersionId);
         Assert.Equal(7L, projection.DefinitionId);
         Assert.Equal("请假申请", projection.BusinessTitle);
         Assert.Equal(instance.BusinessId, projection.BusinessId);
         using var projected = JsonDocument.Parse(projection.Data!);
         Assert.Equal("事假", projected.RootElement.GetProperty("reason").GetString());
         Assert.Equal(2, projected.RootElement.GetProperty("days").GetDecimal());
+        // 公式字段由服务端按 days 重算（客户端未提交也能落值）
+        Assert.Equal(4, projected.RootElement.GetProperty("total").GetDecimal());
+    }
+
+    [Fact]
+    public async Task 在线表单发起_服务端按公式覆盖客户端值()
+    {
+        using var scope = _provider!.CreateScope();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var start = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+        {
+            DefinitionId = 7,
+            BusinessTitle = "请假申请",
+            FormData = new Dictionary<string, object?>
+            {
+                ["reason"] = "事假", ["days"] = 3, ["total"] = 999
+            }
+        }), default);
+
+        var projection = Assert.Single(await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
+        using var projected = JsonDocument.Parse(projection.Data!);
+        Assert.Equal(6, projected.RootElement.GetProperty("total").GetDecimal());
     }
 
     [Fact]
@@ -1840,10 +1920,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 弹窗指定下一节点办理人：写入待办办理人，变量按源 setPopAssigneeMap 一次性消费
         var shortTask = await SingleTaskAsync(fsql, instanceId, "short");
-        var shortUsers = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == shortTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var shortUsers = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == shortTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal([nextApprover.ToString()], shortUsers.Select(user => user.ProcessedBy));
+        Assert.Equal([nextApprover], shortUsers.Select(user => user.UserId));
 
         // 附件写入历史任务 ext；一次性的抄送/通知配置不残留在实例变量里
         var hisTask = Assert.Single(await fsql.Select<FlowHisTask>()
@@ -1899,10 +1979,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new FlowTaskOperationBo { TaskId = applyTask.Id, UserId = newHandler.ToString(), Message = "转办" }),
             default));
 
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal([newHandler.ToString()], users.Select(user => user.ProcessedBy));
+        Assert.Equal([newHandler], users.Select(user => user.UserId));
 
         // 未知操作类型直接拒绝，避免静默不生效
         await Assert.ThrowsAsync<DomainException>(async () => await operation.Handle(
@@ -1955,10 +2035,10 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 原节点重建待办，办理人还原为原办理人
         var restored = await SingleTaskAsync(fsql, instanceId, "apply");
-        var users = await fsql.Select<FlowUser>()
-            .Where(a => a.Associated == restored.Id && (a.DelFlag == null || a.DelFlag != "1"))
+        var users = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == restored.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
-        Assert.Equal([Initiator.ToString()], users.Select(user => user.ProcessedBy));
+        Assert.Equal([Initiator], users.Select(user => user.UserId));
 
         // 拿回后的待办可以正常再次办理
         Assert.True(await engine.CompleteAsync(new FlowCompleteBo
@@ -2074,6 +2154,118 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var ex = await Assert.ThrowsAsync<DomainException>(async () =>
             await engine.TakeBackAsync(backHis.Id, null, default));
         Assert.Contains("仅已通过的办理记录", ex.Message);
+    }
+
+    [Fact]
+    public async Task 顺签_按配置顺序依次放行且不可越位办理()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_sequence",
+            BusinessId = "9901"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass, Message = "提交"
+        }, default);
+
+        // 首签待办只落在第一位办理人名下，其余进 pending_handlers 队列
+        var seqTask = await SingleTaskAsync(fsql, instanceId, "seq");
+        Assert.Equal($"{CounterSign2},{ParallelApprover}", seqTask.PendingHandlers);
+        var firstUsers = await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == seqTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync();
+        Assert.Equal([CounterSign1], firstUsers.Select(user => user.UserId));
+
+        // 越位办理被拒（后位办理人尚无待办权限）
+        _currentUser.LoginUser = User(CounterSign2);
+        await Assert.ThrowsAsync<ServiceException>(async () => await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = seqTask.Id, SkipType = WorkflowSkipType.Pass
+        }, default));
+
+        // 第一位通过：任务保留，队列推进到第二位
+        _currentUser.LoginUser = User(CounterSign1);
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = seqTask.Id, SkipType = WorkflowSkipType.Pass, Message = "顺签一"
+        }, default);
+        seqTask = await SingleTaskAsync(fsql, instanceId, "seq");
+        Assert.Equal(ParallelApprover.ToString(), seqTask.PendingHandlers);
+        Assert.Equal(WorkflowStatus.Waiting, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+        Assert.Equal([CounterSign2], (await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == seqTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync()).Select(user => user.UserId));
+        Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.TaskId == seqTask.Id && a.CooperateType == "sequence"
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+
+        // 第二、三位依次通过 → 最后一位办结后流程结束
+        _currentUser.LoginUser = User(CounterSign2);
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = seqTask.Id, SkipType = WorkflowSkipType.Pass, Message = "顺签二"
+        }, default);
+        seqTask = await SingleTaskAsync(fsql, instanceId, "seq");
+        Assert.Null(seqTask.PendingHandlers);
+
+        _currentUser.LoginUser = User(ParallelApprover);
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = seqTask.Id, SkipType = WorkflowSkipType.Pass, Message = "顺签三"
+        }, default);
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal(WorkflowStatus.Finish, instance!.FlowStatus);
+        Assert.Equal("end", instance.NodeCode);
+        Assert.Empty(await fsql.Select<FlowTask>()
+            .Where(a => a.InstanceId == instanceId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
+    }
+
+    [Fact]
+    public async Task 顺签_中途驳回即终止串行链路()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_sequence",
+            BusinessId = "9902"
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id, SkipType = WorkflowSkipType.Pass
+        }, default);
+        var seqTask = await SingleTaskAsync(fsql, instanceId, "seq");
+
+        _currentUser.LoginUser = User(CounterSign1);
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = seqTask.Id,
+            SkipType = WorkflowSkipType.Reject,
+            TargetNodeCode = "apply",
+            Message = "驳回"
+        }, default);
+
+        var instance = await InstanceAsync(fsql, instanceId);
+        Assert.Equal(WorkflowStatus.Back, instance!.FlowStatus);
+        Assert.Equal("apply", instance.NodeCode);
+        // 退回后其余顺签人不再持有待办权限
+        Assert.Empty(await fsql.Select<FlowTaskUser>()
+            .Where(a => a.TaskId == seqTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync());
     }
 
     /// <summary>办理责任链：三个内置步骤按 Order 升序装配（docs §5.6）</summary>

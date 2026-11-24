@@ -16,6 +16,7 @@ import {
   BillCodeField,
   DictSelect,
   HandlerSelect,
+  RemoteSelect,
   UploadField,
 } from '../../components/form-controls';
 
@@ -186,6 +187,34 @@ const dragRules: DragRule[] = [
     ],
   },
   {
+    // 受控远程数据源：只允许后台登记的 sourceKey，不接受任意 URL/请求头
+    menu: 'main',
+    icon: 'icon-data-select',
+    label: '远程选择',
+    name: 'remoteSelect',
+    input: true,
+    validate: ['string'],
+    rule: () => ({
+      type: 'remoteSelect',
+      field: nextField('remote'),
+      title: '远程选择',
+      info: '',
+      $required: false,
+      props: { sourceKey: '', placeholder: '请选择' },
+    }),
+    props: () => [
+      {
+        type: 'input',
+        field: 'sourceKey',
+        title: '数据源键',
+        info: '服务端登记的表单数据源 sourceKey（不接受 URL）',
+      },
+      { type: 'switch', field: 'clearable', title: '允许清空' },
+      { type: 'switch', field: 'disabled', title: '禁用' },
+      { type: 'input', field: 'placeholder', title: '占位提示' },
+    ],
+  },
+  {
     // 受控附件上传：内置 upload 面板项已隐藏（默认规则含 onSuccess 脚本串），
     // 这里提供清洗后的替代项，属性只保留 multiple/maxCount/accept/disabled
     menu: 'main',
@@ -281,6 +310,7 @@ export function installDesignerControls(designer: DesignerInstance) {
   designer.component('userSelect', HandlerSelect, createPreview('人员选择'));
   designer.component('deptSelect', HandlerSelect, createPreview('部门选择'));
   designer.component('dictSelect', DictSelect, createPreview('字典选择'));
+  designer.component('remoteSelect', RemoteSelect, createPreview('远程选择'));
   designer.component('upload', UploadField, createUploadPreview());
   designer.component('billCode', BillCodeField, createBillCodePreview());
   designer.addDragRule(dragRules);

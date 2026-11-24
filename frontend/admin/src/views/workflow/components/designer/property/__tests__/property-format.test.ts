@@ -131,6 +131,8 @@ describe('nodeRatio 解析/组装（契约 §4.2）', () => {
     expect(collaborativeWayFromRatio('50')).toBe('2');
     expect(collaborativeWayFromRatio('passCount=2')).toBe('2');
     expect(collaborativeWayFromRatio('spel@@#{x}')).toBe('2');
+    expect(collaborativeWayFromRatio('0@sequence')).toBe('4');
+    expect(collaborativeWayFromRatio('100@sequence')).toBe('4');
     expect(collaborativeWayFromRatio()).toBe('1');
     expect(collaborativeWayFromRatio('')).toBe('1');
   });

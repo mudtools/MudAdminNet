@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Modules.Workflow.Dtos;
@@ -64,7 +66,7 @@ public class FlowTaskVo
     [Translation(Domain.WorkflowConstants.CategoryIdToName, Mapper = nameof(Category))]
     public string? CategoryName { get; set; }
 
-    /// <summary>办理人类型（flow_user.type）</summary>
+    /// <summary>办理人类型（flow_task_user.type）</summary>
     public string? Type { get; set; }
 
     /// <summary>办理人 id 串（逗号分隔）</summary>
@@ -108,6 +110,16 @@ public class FlowTaskVo
 
     /// <summary>是否申请人节点（申请人节点不校验办理人）</summary>
     public bool ApplyNode { get; set; }
+
+    /// <summary>是否可认领（节点为候选池兜底且当前无办理人）</summary>
+    public bool Claimable { get; set; }
+
+    /// <summary>抄送是否未读（仅「我的抄送」列表回填）</summary>
+    public bool CcUnread { get; set; }
+
+    /// <summary>绑定快照原文（读模型内部回填 FormCustom/FormPath，不对外输出）</summary>
+    [JsonIgnore]
+    public string? FormBindingSnapshot { get; set; }
 }
 
 /// <summary>流程任务查询条件（对应源 FlowTaskBo；beginTime/endTime 由 params[beginTime] 绑定）</summary>
@@ -255,6 +267,10 @@ public class FlowHisTaskVo
 
     /// <summary>字段变更明细（本次留痕与上一条带快照的留痕对比；首次留痕为空）</summary>
     public IReadOnlyList<FlowHisTaskFieldChangeVo> FieldChanges { get; set; } = [];
+
+    /// <summary>绑定快照原文（读模型内部回填 FormCustom/FormPath，不对外输出）</summary>
+    [JsonIgnore]
+    public string? FormBindingSnapshot { get; set; }
 }
 
 /// <summary>办理留痕字段变更（按表单字段路径展示旧值/新值，值已格式化为展示文本）</summary>

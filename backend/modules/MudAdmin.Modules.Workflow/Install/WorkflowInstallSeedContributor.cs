@@ -70,6 +70,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011620L, WorkflowDirId, "流程定义", 3, "C", "processDefinition", "workflow/processDefinition/index", "workflow:definition:list", "fluent-mdl2:build-definition"),
             new(WorkflowMonitorDirId, WorkflowDirId, "流程监控", 4, "M", "processMonitor", null, null, "icon-park-outline:monitor"),
             new(1761400000000011621L, WorkflowMonitorDirId, "流程实例", 1, "C", "processInstance", "workflow/processInstance/index", "workflow:instance:list", "ri:instance-line"),
+            new(1761400000000011840L, WorkflowMonitorDirId, "监控看板", 3, "C", "monitor", "workflow/monitor/index", "workflow:monitor:overview", "mdi:chart-box-outline"),
             // 范围隔离码：与个人待办 workflow:task:list 分离，避免普通员工翻看全公司审批
             new(TaskWaitingMenuId, WorkflowMonitorDirId, "全部待办", 2, "C", "allTaskWaiting", "workflow/task/allTaskWaiting", "workflow:task:all", "ri:todo-line"),
             new(1761400000000011700L, WorkflowDirId, "流程设计", 5, "C", "design/index", "workflow/processDefinition/design", "workflow:definition:edit", "fluent-mdl2:flow", Hidden: true),
@@ -80,6 +81,10 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011671L, WorkflowDirId, "表单设计", 9, "C", "formDesign/index", "workflow/form/design", "workflow:form:edit", "#", Hidden: true),
             new(1761400000000011684L, WorkflowDirId, "表单详情", 10, "C", "formDetail/index", "workflow/form/detail", "workflow:form:query", "#", Hidden: true),
             new(1761400000000011685L, WorkflowDirId, "表单数据", 11, "C", "formData", "workflow/form/data", "workflow:form:data:list", "fluent:data-bar-vertical-ascending-24-regular"),
+            new(1761400000000011810L, WorkflowDirId, "流程触发器", 12, "C", "trigger", "workflow/trigger/index", "workflow:trigger:list", "material-symbols:webhook"),
+            new(1761400000000011820L, WorkflowDirId, "流程连接器", 13, "C", "connector", "workflow/connector/index", "workflow:connector:list", "material-symbols:api"),
+            new(1761400000000011830L, WorkflowDirId, "打印模板", 14, "C", "print", "workflow/print/index", "workflow:print:list", "mdi:printer-outline"),
+            new(1761400000000011850L, WorkflowDirId, "委托代理", 15, "C", "delegate", "workflow/delegate/index", "workflow:delegate:list", "mdi:account-switch-outline"),
 
             // 我的任务
             new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
@@ -119,6 +124,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011658L, 1761400000000011621L, "流程实例作废", "workflow:instance:invalid", 6),
             Button(1761400000000011659L, 1761400000000011621L, "流程实例撤销", "workflow:instance:cancel", 7),
             Button(1761400000000011667L, 1761400000000011621L, "流程实例导出", "workflow:instance:export", 8),
+            Button(1761400000000011669L, 1761400000000011621L, "流程实例迁移", "workflow:instance:intervene", 9),
             // 流程表达式
             Button(1761400000000011802L, 1761400000000011801L, "流程表达式查询", "workflow:spel:query", 1),
             Button(1761400000000011803L, 1761400000000011801L, "流程表达式新增", "workflow:spel:add", 2),
@@ -127,6 +133,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             // 待办任务（管理端）
             Button(1761400000000011660L, TaskWaitingMenuId, "待办任务修改", "workflow:task:edit", 1),
             Button(1761400000000011664L, TaskWaitingMenuId, "全部待办查看", "workflow:task:all", 2),
+            Button(1761400000000011668L, TaskWaitingMenuId, "批量审批", "workflow:task:batch", 3),
             // 事件等待（运维）：投递/扫描同样挂在运维菜单下，避免按钮挂在一级目录上导致授权树层级混乱
             Button(1761400000000011662L, 1761400000000011661L, "事件等待查询", "workflow:eventWait:query", 1),
             Button(1761400000000011663L, 1761400000000011661L, "事件手动触发", "workflow:eventWait:trigger", 2),
@@ -150,7 +157,30 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011640L, 1761400000000011638L, "请假新增", "workflow:leave:add", 2),
             Button(1761400000000011641L, 1761400000000011638L, "请假修改", "workflow:leave:edit", 3),
             Button(1761400000000011642L, 1761400000000011638L, "请假删除", "workflow:leave:remove", 4),
-            Button(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5)
+            Button(1761400000000011643L, 1761400000000011638L, "请假导出", "workflow:leave:export", 5),
+            // 流程触发器
+            Button(1761400000000011811L, 1761400000000011810L, "触发器查询", "workflow:trigger:query", 1),
+            Button(1761400000000011812L, 1761400000000011810L, "触发器新增", "workflow:trigger:add", 2),
+            Button(1761400000000011813L, 1761400000000011810L, "触发器修改", "workflow:trigger:edit", 3),
+            Button(1761400000000011814L, 1761400000000011810L, "触发器删除", "workflow:trigger:remove", 4),
+            Button(1761400000000011815L, 1761400000000011810L, "触发记录查询", "workflow:trigger:records", 5),
+            // 流程连接器
+            Button(1761400000000011821L, 1761400000000011820L, "连接器查询", "workflow:connector:query", 1),
+            Button(1761400000000011822L, 1761400000000011820L, "连接器新增", "workflow:connector:add", 2),
+            Button(1761400000000011823L, 1761400000000011820L, "连接器修改", "workflow:connector:edit", 3),
+            Button(1761400000000011824L, 1761400000000011820L, "连接器删除", "workflow:connector:remove", 4),
+            Button(1761400000000011825L, 1761400000000011820L, "连接器测试", "workflow:connector:test", 5),
+            // 打印模板
+            Button(1761400000000011831L, 1761400000000011830L, "模板查询", "workflow:print:query", 1),
+            Button(1761400000000011832L, 1761400000000011830L, "模板新增", "workflow:print:add", 2),
+            Button(1761400000000011833L, 1761400000000011830L, "模板修改", "workflow:print:edit", 3),
+            Button(1761400000000011834L, 1761400000000011830L, "模板删除", "workflow:print:remove", 4),
+            Button(1761400000000011835L, 1761400000000011830L, "模板打印", "workflow:print:render", 5),
+            // 委托代理
+            Button(1761400000000011851L, 1761400000000011850L, "委托查询", "workflow:delegate:query", 1),
+            Button(1761400000000011852L, 1761400000000011850L, "委托新增", "workflow:delegate:add", 2),
+            Button(1761400000000011853L, 1761400000000011850L, "委托修改", "workflow:delegate:edit", 3),
+            Button(1761400000000011854L, 1761400000000011850L, "委托删除", "workflow:delegate:remove", 4)
         ]);
 
         return menus;
@@ -162,7 +192,11 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2101, "流程任务状态", "wf_task_status"),
         new(2102, "请假类型", "leave_type"),
         new(2103, "表单类型", "wf_form_type"),
-        new(2104, "表单发布状态", "wf_form_publish_status")
+        new(2104, "表单发布状态", "wf_form_publish_status"),
+        new(2105, "触发器来源类型", "wf_trigger_source"),
+        new(2106, "连接器凭据类型", "wf_connector_credential"),
+        new(2107, "触发器执行状态", "wf_trigger_record_status"),
+        new(2108, "打印模板引擎", "wf_print_engine")
     ];
 
     private static List<DictDataSeed> BuildDictData() =>
@@ -187,6 +221,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2130, "wf_task_status", "已减签", "reduction_signature", 11, "info"),
         new(2131, "wf_task_status", "已终止", "termination", 12, "danger"),
         new(2132, "wf_task_status", "审批中", "approval", 13, "primary"),
+        new(2133, "wf_task_status", "已跳转", "jump", 14, "info"),
         new(2140, "leave_type", "事假", "1", 1, "info", Default: true),
         new(2141, "leave_type", "病假", "2", 2, "info"),
         new(2142, "leave_type", "年假", "3", 3, "info"),
@@ -195,10 +230,24 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         new(2145, "leave_type", "产假", "6", 6, "info"),
         new(2146, "leave_type", "丧假", "7", 7, "info"),
         new(2150, "wf_form_type", "内置表单", "0", 1, "primary", Default: true),
-        new(2151, "wf_form_type", "外挂表单", "1", 2, "info"),
+        new(2151, "wf_form_type", "业务表单", "1", 2, "info"),
         new(2152, "wf_form_publish_status", "未发布", "0", 1, "info", Default: true),
         new(2153, "wf_form_publish_status", "已发布", "1", 2, "success"),
-        new(2154, "wf_form_publish_status", "已失效", "9", 3, "danger")
+        new(2154, "wf_form_publish_status", "已失效", "9", 3, "danger"),
+        new(2160, "wf_trigger_source", "Webhook", "WEBHOOK", 1, "primary", Default: true),
+        new(2161, "wf_trigger_source", "定时器", "TIMER", 2, "info"),
+        new(2162, "wf_trigger_source", "领域事件", "EVENT", 3, "success"),
+        new(2170, "wf_connector_credential", "无凭据", "NONE", 1, "info", Default: true),
+        new(2171, "wf_connector_credential", "API Key", "API_KEY", 2, "primary"),
+        new(2172, "wf_connector_credential", "Bearer", "BEARER", 3, "primary"),
+        new(2173, "wf_connector_credential", "Basic", "BASIC", 4, "warning"),
+        new(2174, "wf_connector_credential", "HMAC-SHA256", "HMAC", 5, "danger"),
+        new(2180, "wf_trigger_record_status", "等待发起", "PENDING", 1, "info", Default: true),
+        new(2181, "wf_trigger_record_status", "发起成功", "SUCCESS", 2, "success"),
+        new(2182, "wf_trigger_record_status", "已忽略", "IGNORED", 3, "warning"),
+        new(2183, "wf_trigger_record_status", "发起失败", "FAILED", 4, "danger"),
+        new(2190, "wf_print_engine", "Word 模板", "WORD", 1, "primary", Default: true),
+        new(2191, "wf_print_engine", "HTML 模板", "HTML", 2, "info")
     ];
 
     private const long DemoDefinitionId = 900001L;
@@ -324,9 +373,6 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
                 Category = LeaveCategoryId,
                 Version = WorkflowConstants.InitialVersion,
                 IsPublish = WorkflowPublishStatus.Published,
-                FormCustom = "N",
-                // 业务页面真实路由（菜单 工作流/请假申请 拼出），前端 register.ts 的 flowComponentsMap 用同一字符串作 key
-                FormPath = "/workflow/leave",
                 ActivityStatus = WorkflowActivityStatus.Active,
                 DelFlag = "0",
                 CreateDept = createDept,
@@ -375,6 +421,8 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
     [
         Node(900011L, WorkflowNodeType.Start, definitionId, "start", "开始", "150,200|150,200|0,0|0,0", "0", now, createBy, createDept,
             nodeRatio: "0"),
+        // 业务页面真实路由（菜单 工作流/请假申请 拼出），前端 register.ts 的 flowComponentsMap 用同一字符串作 key；
+        // 定义级默认绑定落在申请人节点（开始节点的 PASS 后继）
         Node(900012L, WorkflowNodeType.Between, definitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", "0", now, createBy, createDept,
             permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0", formPath: "/workflow/leave"),
         Node(900013L, WorkflowNodeType.Between, definitionId, "manager", "部门主管审批", "450,200|450,200|0,0|0,0", "0", now, createBy, createDept,
@@ -407,8 +455,9 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         PermissionFlag = permissionFlag,
         NodeRatio = nodeRatio,
         Coordinate = coordinate,
-        FormCustom = formPath is null ? null : "N",
-        FormPath = formPath,
+        FormBinding = formPath is null
+            ? null
+            : new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, formPath).ToStorageJson(),
         Ext = ext,
         DelFlag = delFlag,
         CreateDept = createDept,

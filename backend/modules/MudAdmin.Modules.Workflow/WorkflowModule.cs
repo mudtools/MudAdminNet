@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Completion;
+using MudAdmin.Modules.Workflow.Application.Engine;
+using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -33,6 +35,14 @@ public static class WorkflowModule
     {
         services.AddHttpClient(AutomationHttpClient, client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        // 连接器出站：禁用重定向与 Cookie，超时由每次调用的连接器配置控制（默认 10s 兜底）
+        services.AddHttpClient(WorkflowConnectorExecutor.HttpClientName,
+                client => client.Timeout = TimeSpan.FromSeconds(60))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            });
 
         services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
         services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();
@@ -52,8 +62,25 @@ public static class WorkflowModule
         services.AddScoped<WorkflowCompletionChain>();
         services.AddScoped<WarmFlowEngine>();
         services.AddScoped<WorkflowAutomationExecutor>();
+        // 可穿透节点处理器（按 NodeKind 解析）：新增种类只需注册处理器，不改推进核心
+        services.AddScoped<IWorkflowNodeHandler, CcNodeHandler>();
+        services.AddScoped<IWorkflowNodeHandler, AutomationNodeHandler>();
+        services.AddScoped<IWorkflowNodeHandler, DecisionNodeHandler>();
+        services.AddScoped<WorkflowNodeHandlerRegistry>();
         services.AddScoped<WorkflowUrgeService>();
         services.AddScoped<WorkflowTimerStartService>();
+        services.AddScoped<WorkflowSubProcessGraphValidator>();
+
+        // 集成子系统：触发器（事件/Webhook/定时）与连接器
+        services.AddScoped<IWorkflowIntegrationRepository, WorkflowIntegrationRepository>();
+        services.AddScoped<WorkflowTriggerDispatcher>();
+        services.AddScoped<WorkflowConnectorExecutor>();
+
+        // 打印模板（绑定表单版本，渲染端口由 Documents 适配器实现）
+        services.AddScoped<IFlowPrintTemplateRepository, FlowPrintTemplateRepository>();
+
+        // 委托代理（有效期内任务创建时把委托人替换为代理人）
+        services.AddScoped<IFlowDelegateRepository, FlowDelegateRepository>();
 
         services.AddScoped<IWorkflowSpelBeanResolver, WorkflowSpelBeanResolver>();
         services.AddScoped<IWorkflowSpelBean, SpelRuleComponentBean>();
@@ -65,7 +92,7 @@ public static class WorkflowModule
 
         // 示例业务：请假单 + 流程状态回调（业务状态回写）
         services.AddScoped<ITestLeaveRepository, TestLeaveRepository>();
-        services.AddScoped<IFlowProcessListener, TestLeaveProcessListener>();
+        services.AddScoped<MudAdmin.Api.Contracts.Workflow.IBusinessStatusSink, TestLeaveStatusSink>();
 
         // 模块翻译类型（分类 id → 名称）由模块注册，共享内核只负责按类型键派发
         services.AddScoped<MudAdmin.Api.Contracts.Translation.ITranslationProvider, FlowCategoryNameTranslationProvider>();

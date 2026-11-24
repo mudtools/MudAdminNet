@@ -33,7 +33,6 @@ import {
   Form,
   FormItem,
   Input,
-  InputNumber,
   message,
   Modal,
   Popconfirm,
@@ -235,6 +234,11 @@ async function handleCopy(row: FlowFormVo) {
   await query();
 }
 
+/** 工作版本为草稿：表头从未发布，或已发布后复制出了新草稿 */
+function isWorkingDraft(row: FlowFormVo) {
+  return row.isPublish === 0 || !!row.hasDraft;
+}
+
 async function handleDelete(row: FlowFormVo) {
   await flowFormRemove([row.id]);
   message.success('删除成功');
@@ -293,11 +297,11 @@ async function handleDelete(row: FlowFormVo) {
                   <a-button
                     size="small"
                     type="link"
-                    @click="openDesign(row, row.isPublish !== 0)"
+                    @click="openDesign(row, !isWorkingDraft(row))"
                   >
-                    {{ row.isPublish === 0 ? '设计' : '查看' }}
+                    {{ isWorkingDraft(row) ? '设计' : '查看' }}
                   </a-button>
-                  <template v-if="row.isPublish === 0">
+                  <template v-if="isWorkingDraft(row)">
                     <a-button
                       v-if="hasAccessByCodes(['workflow:form:edit'])"
                       size="small"
@@ -335,12 +339,16 @@ async function handleDelete(row: FlowFormVo) {
                     失效
                   </a-button>
                   <a-button
-                    v-if="hasAccessByCodes(['workflow:form:copy'])"
+                    v-if="
+                      row.isPublish === 1 &&
+                      !isWorkingDraft(row) &&
+                      hasAccessByCodes(['workflow:form:copy'])
+                    "
                     size="small"
                     type="link"
                     @click="handleCopy(row)"
                   >
-                    复制
+                    复制新版本
                   </a-button>
                 </Space>
               </template>
@@ -380,7 +388,7 @@ async function handleDelete(row: FlowFormVo) {
             :options="formTypeOptions"
           />
         </FormItem>
-        <FormItem v-if="formModel.formType === 1" label="外挂路径" required>
+        <FormItem v-if="formModel.formType === 1" label="业务表单路由" required>
           <Input
             v-model:value="formModel.formPath"
             placeholder="/workflow/xxx"
@@ -401,12 +409,6 @@ async function handleDelete(row: FlowFormVo) {
         </FormItem>
         <FormItem label="扩展">
           <Input v-model:value="formModel.ext" placeholder="可选" />
-        </FormItem>
-        <FormItem v-if="!editingId" label="初始版本">
-          <InputNumber
-            v-model:value="(formModel as any).version"
-            placeholder="默认 v1"
-          />
         </FormItem>
       </Form>
     </Modal>

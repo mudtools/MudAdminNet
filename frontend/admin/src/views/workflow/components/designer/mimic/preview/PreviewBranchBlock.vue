@@ -10,7 +10,7 @@ import { Tag } from 'antdv-next';
 
 import { branchStatus } from '../composables/use-preview-model';
 import { conditionSummary } from '../model/condition';
-import { gatewayLabel } from '../model/summary';
+import { branchTypeLabel } from '../model/summary';
 
 defineOptions({ name: 'PreviewBranchBlock' });
 
@@ -33,7 +33,23 @@ function branchHit(branch: Branch): boolean {
   return branchStatus(branch.steps, props.runtime) > 0;
 }
 
-const title = computed(() => gatewayLabel(props.step.gateway));
+const title = computed(() => branchTypeLabel(props.step));
+const branchLabel = (branch: Branch, index: number) => {
+  if (!props.step.decision) return branch.name || `分支${index + 1}`;
+  return branch.condition !== undefined && !branch.condition.trim()
+    ? 'else 规则'
+    : `规则${index + 1}`;
+};
+const branchSummary = (branch: Branch) => {
+  if (props.step.decision) {
+    if (branch.condition !== undefined && !branch.condition.trim()) {
+      return '未命中任何规则时进入此分支';
+    }
+  }
+  return branch.condition === undefined
+    ? '并行执行'
+    : conditionSummary(branch.condition);
+};
 </script>
 
 <template>
@@ -46,7 +62,7 @@ const title = computed(() => gatewayLabel(props.step.gateway));
       </span>
       <span class="text-sm font-medium">{{ title }}</span>
       <span class="text-muted-foreground text-xs">
-        {{ step.branches.length }} 条分支
+        {{ step.branches.length }} {{ step.decision ? '条规则' : '条分支' }}
       </span>
     </div>
 
@@ -70,7 +86,7 @@ const title = computed(() => gatewayLabel(props.step.gateway));
               <div class="flex flex-col gap-1 px-2 py-1.5">
                 <div class="flex items-center gap-2">
                   <span class="min-w-0 truncate text-xs font-medium">
-                    {{ branch.name || `分支${index + 1}` }}
+                    {{ branchLabel(branch, index) }}
                   </span>
                   <div class="flex-1" />
                   <Tag v-if="branchHit(branch)" color="green" class="!m-0">
@@ -80,11 +96,7 @@ const title = computed(() => gatewayLabel(props.step.gateway));
                 <span
                   class="text-muted-foreground min-w-0 flex-1 truncate text-xs"
                 >
-                  {{
-                    branch.condition === undefined
-                      ? '并行执行'
-                      : conditionSummary(branch.condition)
-                  }}
+                  {{ branchSummary(branch) }}
                 </span>
               </div>
               <div
@@ -108,14 +120,10 @@ const title = computed(() => gatewayLabel(props.step.gateway));
       >
         <div class="flex items-center gap-2 px-2 py-1.5">
           <span class="text-xs font-medium">
-            {{ branch.name || `分支${index + 1}` }}
+            {{ branchLabel(branch, index) }}
           </span>
           <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
-            {{
-              branch.condition === undefined
-                ? '并行执行'
-                : conditionSummary(branch.condition)
-            }}
+            {{ branchSummary(branch) }}
           </span>
           <Tag v-if="branchHit(branch)" color="green" class="!m-0">已执行</Tag>
         </div>

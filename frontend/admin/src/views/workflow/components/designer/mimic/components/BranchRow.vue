@@ -21,13 +21,15 @@ defineOptions({ name: 'BranchRow' });
 const props = withDefaults(
   defineProps<{
     branch: Branch;
+    /** 所属块为规则集时按规则语义展示 */
+    decision?: boolean;
     index: number;
     length: number;
     /** lane：横向泳道列；row：纵向优先级行 */
     mode?: 'lane' | 'row';
     nextDefault?: boolean;
   }>(),
-  { mode: 'row', nextDefault: false },
+  { decision: false, mode: 'row', nextDefault: false },
 );
 
 const editor = useFlowEditor();
@@ -45,14 +47,20 @@ const isDefault = computed(
   () => props.branch.condition !== undefined && !props.branch.condition.trim(),
 );
 const title = computed(() => {
+  if (props.decision) {
+    return isDefault.value ? 'else 规则' : `规则${props.index + 1}`;
+  }
   if (isParallel.value) return `分支${props.index + 1}`;
   if (isDefault.value) return '默认条件';
   return `条件${props.index + 1}`;
 });
 const summary = computed(() => {
+  if (props.decision && isDefault.value) return '未命中任何规则时进入此分支';
   if (isParallel.value) return '所有分支同时执行';
   if (isDefault.value) return '其他条件进入此分支';
-  return conditionSummary(props.branch.condition);
+  const text = conditionSummary(props.branch.condition);
+  const count = (props.branch.assignments ?? []).length;
+  return count > 0 ? `${text} · 赋值 ${count} 项` : text;
 });
 const error = computed(() =>
   firstBranchError(editor.issues.value, props.branch.id),
@@ -80,8 +88,10 @@ function handleRemove() {
   if (editor.disabled) return;
   if (isDefault.value) {
     Modal.confirm({
-      title: '删除默认条件',
-      content: '删除后未命中任何条件时将无分支可走，确认删除？',
+      title: props.decision ? '删除 else 规则' : '删除默认条件',
+      content: props.decision
+        ? '删除后规则全部未命中时将无兜底分支，确认删除？'
+        : '删除后未命中任何条件时将无分支可走，确认删除？',
       okText: '删除',
       okType: 'danger',
       cancelText: '取消',
@@ -136,7 +146,7 @@ function handleMove(delta: number) {
         <span
           class="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[11px] leading-4"
         >
-          优先级{{ index + 1 }}
+          {{ decision ? `匹配${index + 1}` : `优先级${index + 1}` }}
         </span>
         <div class="flex-1" />
         <Tooltip v-if="error" :title="error">
@@ -219,7 +229,7 @@ function handleMove(delta: number) {
       <span
         class="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[11px] leading-4"
       >
-        优先级{{ index + 1 }}
+        {{ decision ? `匹配${index + 1}` : `优先级${index + 1}` }}
       </span>
       <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
         {{ summary }}

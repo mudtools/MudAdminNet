@@ -34,8 +34,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             Id = id,
             FormId = 1,
-            FormCode = "f_demo",
-            FormVersion = "1",
+            FormVersionId = 11,
             DefinitionId = 7,
             InstanceId = instanceId,
             BusinessId = businessId,
@@ -201,7 +200,7 @@ public sealed partial class FlowEngineSqliteTests
         // 全部数据权限：表头 = 业务列 + 表单字段列 + 固定尾列；值来自投影 json 与实例派生
         _currentUser.LoginUser = ScopedUser(100, 10, "1");
         var result = await Handler().Handle(new GetFlowFormDataExportQuery(1, new FlowFormDataQueryBo()), default);
-        Assert.Equal(["业务单号", "业务标题", "事由", "天数", "申请人", "流程状态", "当前节点", "提交时间"],
+        Assert.Equal(["业务单号", "业务标题", "事由", "天数", "合计", "申请人", "流程状态", "当前节点", "提交时间"],
             result.Headers);
         Assert.Equal(3, result.Rows.Count);
         var latest = result.Rows[0];
@@ -209,8 +208,8 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal("已完", latest[1]);
         Assert.Equal("事假", latest[2]);
         Assert.Equal(2L, latest[3]);
-        Assert.Equal("已完成", latest[5]);
-        Assert.Equal("部门负责人", latest[6]);
+        Assert.Equal("已完成", latest[6]);
+        Assert.Equal("部门负责人", latest[7]);
 
         // 本人数据权限：仅本人两行
         _currentUser.LoginUser = ScopedUser(100, 10, "5");
@@ -249,8 +248,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             Id = 9401,
             FormId = 1,
-            FormCode = "f_demo",
-            FormVersion = "1",
+            FormVersionId = 11,
             DefinitionId = 7,
             InstanceId = 8401,
             BusinessId = "f_demo-8401",

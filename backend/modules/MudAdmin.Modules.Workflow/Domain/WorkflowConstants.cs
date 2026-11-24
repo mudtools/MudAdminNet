@@ -78,6 +78,9 @@ public static class WorkflowTaskStatus
 
     /// <summary>终止</summary>
     public const string Termination = "termination";
+
+    /// <summary>强制跳转（管理员干预：当前待办被跳过，流程落到指定节点）</summary>
+    public const string Jump = "jump";
 }
 
 /// <summary>节点类型（对应源 NodeType：0开始 1中间 2结束 3互斥网关 4并行网关 5包容网关）</summary>
@@ -113,6 +116,9 @@ public static class WorkflowSkipType
 
     /// <summary>无动作</summary>
     public const string None = "NONE";
+
+    /// <summary>强制跳转（管理员干预）</summary>
+    public const string Jump = "JUMP";
 }
 
 /// <summary>发布状态（对应源 PublishStatus：0未发布 1已发布 9已失效）</summary>
@@ -138,20 +144,17 @@ public static class WorkflowActivityStatus
     public const int Active = 1;
 }
 
-/// <summary>任务办理人类型（flow_user.type，对应源 UserType：1审批人 2转办人 3委托人 4抄送人）</summary>
+/// <summary>任务办理人类型（flow_task_user.type：1审批人 2转办人 3委托人；抄送人统一落 flow_cc）</summary>
 public static class WorkflowUserType
 {
     /// <summary>待办任务的审批人</summary>
-    public const string Approver = "1";
+    public const string Approver = "APPROVER";
 
     /// <summary>待办任务的转办人</summary>
-    public const string Transfer = "2";
+    public const string Transfer = "TRANSFER";
 
     /// <summary>待办任务的委托人</summary>
-    public const string Depute = "3";
-
-    /// <summary>待办任务的抄送人</summary>
-    public const string Copy = "4";
+    public const string Delegate = "DELEGATE";
 }
 
 /// <summary>工作流模块常量（翻译类型键、字典类型、流程变量名）</summary>
@@ -195,6 +198,9 @@ public static class WorkflowConstants
 
     /// <summary>节点扩展属性：审批按钮权限多选键（ext 中的 code）</summary>
     public const string ExtButtonPermission = "ButtonPermissionEnum";
+
+    /// <summary>节点扩展属性：允许自审（manager/deptLeader/level:* 解析时保留发起人本人；值为 true/1 生效）</summary>
+    public const string ExtAllowSelfApprove = "AllowSelfApprove";
 
     /// <summary>
     /// 审批节点未配置 <see cref="ExtButtonPermission"/> 时的回退默认集
@@ -279,15 +285,21 @@ public static class WorkflowMessages
     /// <summary>定义已被实例使用，需复制为新版本</summary>
     public const string DefinitionInUse = "该版本已被流程实例使用，请复制为新版本后修改";
 
-    /// <summary>并行/包容分支汇聚到非结束节点</summary>
+    /// <summary>并行/包容分支汇聚拓扑非法（分散汇聚、汇入互斥网关或未汇聚）</summary>
     public const string ParallelJoinUnsupported =
-        "并行/包容网关的分支只能各自收敛到结束节点，不能汇聚到中间节点；如需统一审批请改为串行网关";
+        "并行/包容网关的各分支必须汇聚到同一个结束节点或同一个并行/包容网关，不能分散汇聚或汇入互斥网关";
+
+    /// <summary>分支存在环路或未汇聚</summary>
+    public const string JoinCycleUnsupported = "并行/包容分支存在环路或没有汇聚到同一节点";
+
+    /// <summary>分支不能为空（分支起点直接就是汇聚点）</summary>
+    public const string EmptyBranchUnsupported = "并行/包容分支不能为空，至少需要一个审批节点";
 
     /// <summary>流程已结束不可再操作</summary>
     public const string InstanceFinished = "流程已结束，不可再操作";
 
-    /// <summary>顺签配置不支持</summary>
-    public const string SequenceUnsupported = "暂不支持顺签(@sequence)配置，请改用或签/会签/票签";
+    /// <summary>顺签只允许配置在审批节点</summary>
+    public const string SequenceNodeUnsupported = "顺签(@sequence)只能配置在审批节点上，不能用于开始/结束/网关节点";
 
     /// <summary>设计器模型不支持（经典画布已移除）</summary>
     public const string DesignerModelUnsupported = "仅支持仿钉钉设计器（MIMIC），经典画布（CLASSICS）已移除";

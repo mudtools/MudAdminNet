@@ -42,8 +42,8 @@ public static class FlowDefinitionJson
                 AnyNodeSkip = node.AnyNodeSkip,
                 ListenerType = node.ListenerType,
                 ListenerPath = node.ListenerPath,
-                FormCustom = node.FormCustom,
-                FormPath = node.FormPath,
+                FormCustom = WorkflowFormBinding.FromStorage(node.FormBinding).FormCustomText,
+                FormPath = WorkflowFormBinding.FromStorage(node.FormBinding).FormPathText,
                 Ext = node.Ext,
                 EventType = node.EventType,
                 EventName = node.EventName,
@@ -74,6 +74,9 @@ public static class FlowDefinitionJson
             nodeList.Add(nodeJson);
         }
 
+        // 定义级绑定只是开始节点绑定的视图投影（一表一义：绑定只存节点/任务快照）
+        var defaultBinding = ResolveDefaultBinding(nodes, skips);
+
         return new DefJson
         {
             Id = definition.Id == 0 ? null : definition.Id,
@@ -83,8 +86,8 @@ public static class FlowDefinitionJson
             Category = definition.Category,
             Version = definition.Version,
             IsPublish = definition.IsPublish,
-            FormCustom = definition.FormCustom,
-            FormPath = definition.FormPath,
+            FormCustom = defaultBinding.FormCustomText,
+            FormPath = defaultBinding.FormPathText,
             ListenerType = definition.ListenerType,
             ListenerPath = definition.ListenerPath,
             Ext = definition.Ext,
@@ -108,8 +111,6 @@ public static class FlowDefinitionJson
                 : defJson.ModelValue!,
             Category = defJson.Category,
             Version = defJson.Version ?? WorkflowConstants.InitialVersion,
-            FormCustom = defJson.FormCustom,
-            FormPath = defJson.FormPath,
             ListenerType = defJson.ListenerType,
             ListenerPath = defJson.ListenerPath,
             Ext = defJson.Ext
@@ -130,8 +131,7 @@ public static class FlowDefinitionJson
                 AnyNodeSkip = nodeJson.AnyNodeSkip,
                 ListenerType = nodeJson.ListenerType,
                 ListenerPath = nodeJson.ListenerPath,
-                FormCustom = nodeJson.FormCustom,
-                FormPath = nodeJson.FormPath,
+                FormBinding = WorkflowFormBinding.FromParts(nodeJson.FormCustom, nodeJson.FormPath).ToStorageJson(),
                 Ext = nodeJson.Ext,
                 EventType = nodeJson.EventType,
                 EventName = nodeJson.EventName,
@@ -155,7 +155,38 @@ public static class FlowDefinitionJson
             }
         }
 
+        // 定义级绑定（源导出文件可能只写定义级）= 开始节点的默认绑定
+        var defaultBinding = WorkflowFormBinding.FromParts(defJson.FormCustom, defJson.FormPath);
+        if (defaultBinding.Kind != WorkflowFormBindingKind.None)
+        {
+            var applyNode = TryResolveApplyNode(nodes, skips);
+            if (applyNode is not null && string.IsNullOrWhiteSpace(applyNode.FormBinding))
+            {
+                applyNode.FormBinding = defaultBinding.ToStorageJson();
+            }
+        }
+
         return (definition, nodes, skips);
+    }
+
+    /// <summary>导出视图：开始节点绑定作为定义级默认绑定</summary>
+    private static WorkflowFormBinding ResolveDefaultBinding(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+        => WorkflowFormBinding.ResolveForStart(TryResolveApplyNode(nodes, skips));
+
+    private static FlowNode? TryResolveApplyNode(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+    {
+        if (nodes.Count == 0)
+        {
+            return null;
+        }
+        try
+        {
+            return WorkflowPath.ResolveApplyNode(nodes, skips);
+        }
+        catch (DomainException)
+        {
+            return null;
+        }
     }
 
     /// <summary>序列化为设计器/导入文件格式（源 exportJson）</summary>

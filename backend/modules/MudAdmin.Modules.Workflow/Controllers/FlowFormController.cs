@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -71,6 +72,26 @@ public sealed class FlowFormController(
     public async Task<R<IReadOnlyList<FlowFormVo>>> Published(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetPublishedFlowFormQuery(), ct));
 
+    /// <summary>已登记的表单远程数据源（GET /workflow/form/options；设计器只显示 sourceKey）</summary>
+    [OperLog("表单库", BusinessType.Other, Action = "查询表单数据源", Target = "表单数据源")]
+    [HttpGet("options")]
+    [RequirePermission("workflow:form:list", "workflow:form:query")]
+    public async Task<R<IReadOnlyList<RemoteOptionSourceInfo>>> OptionSources(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetRemoteFormOptionSourcesQuery(), ct));
+
+    /// <summary>读取远程数据源选项（GET /workflow/form/options/{sourceKey}；设计器预览与运行期共用）</summary>
+    [OperLog("表单库", BusinessType.Other, Action = "读取表单数据源选项", Target = "表单数据源",
+        IsSaveResponseData = false)]
+    [HttpGet("options/{sourceKey}")]
+    [RequirePermission("workflow:form:query", "workflow:form:data:list", "workflow:task:list", "workflow:task:edit")]
+    public async Task<R<IReadOnlyList<RemoteOptionItem>>> Options(string sourceKey, CancellationToken ct)
+    {
+        var parameters = Request.Query
+            .Where(pair => !string.IsNullOrEmpty(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+        return R.Ok(await mediator.Send(new GetRemoteFormOptionsQuery(sourceKey, parameters), ct));
+    }
+
     /// <summary>可发起的在线表单流程（GET /workflow/form/startable）</summary>
     [OperLog("表单库", BusinessType.Other, Action = "查询可发起表单", Target = "表单")]
     [HttpGet("startable")]
@@ -136,29 +157,21 @@ public sealed class FlowFormController(
     public async Task<R<IReadOnlyList<FlowFormVersionVo>>> Versions(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormVersionHistoryQuery(id), ct));
 
-    /// <summary>版本升级影响面预览（POST /workflow/form/{id}/upgrade/preview）</summary>
-    [HttpPost("{id:long}/upgrade/preview")]
-    [OperLog("表单库", BusinessType.Other, Action = "预览表单升级", Target = "表单", TargetRouteKey = "id",
-        IsSaveResponseData = false)]
-    [RequirePermission("workflow:form:publish")]
-    public async Task<R<FlowFormUpgradePreviewVo>> UpgradePreview(long id, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetFlowFormUpgradePreviewQuery(id), ct));
-
-    /// <summary>版本升级执行（POST /workflow/form/{id}/upgrade/apply；有实例复制新版本，不自动发布）</summary>
-    [HttpPost("{id:long}/upgrade/apply")]
-    [OperLog("表单库", BusinessType.Update, Action = "应用表单升级", Target = "表单", TargetRouteKey = "id")]
-    [RepeatSubmit]
-    [RequirePermission("workflow:form:publish")]
-    public async Task<R<FlowFormUpgradeApplyVo>> UpgradeApply(long id, [FromBody] FlowFormUpgradeApplyBo body,
-        CancellationToken ct)
-        => R.Ok(await mediator.Send(new ApplyFlowFormUpgradeCommand(id, body), ct));
-
     /// <summary>表单详情（GET /workflow/form/{id}）</summary>
     [OperLog("表单库", BusinessType.Other, Action = "查询表单详情", Target = "表单", TargetRouteKey = "id")]
     [HttpGet("{id:long}")]
     [RequirePermission("workflow:form:query")]
     public async Task<R<FlowFormVo?>> GetInfo(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetFlowFormQuery(id), ct));
+
+    /// <summary>表单结构 AI 生成（POST /workflow/form/ai/schema；结果需前端确认后保存）</summary>
+    [HttpPost("ai/schema")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:form:edit")]
+    [OperLog("表单库", BusinessType.Other, Action = "AI生成表单结构", Target = "表单", IsSaveResponseData = false)]
+    public async Task<R<FlowFormAiSchemaVo>> AiSchema([FromQuery] long? formId,
+        [FromBody] FlowFormAiSchemaBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GenerateFormSchemaCommand(formId, body), ct));
 
     /// <summary>读取表单内容（GET /workflow/form/{id}/content）</summary>
     [OperLog("表单库", BusinessType.Other, Action = "查询表单内容", Target = "表单", TargetRouteKey = "id")]

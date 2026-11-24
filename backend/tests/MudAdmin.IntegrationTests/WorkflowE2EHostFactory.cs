@@ -203,14 +203,20 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
             Version = "1",
             IsPublish = WorkflowPublishStatus.Published,
             ActivityStatus = WorkflowActivityStatus.Active,
-            FormPath = formPath,
         }).ExecuteAffrows();
 
         var nodeBase = definitionId * 100;
         raw.Insert(new List<FlowNode>
         {
             new() { Id = nodeBase + 1, DefinitionId = definitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
-            new() { Id = nodeBase + 2, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new()
+            {
+                Id = nodeBase + 2, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply",
+                NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0",
+                FormBinding = formPath is null
+                    ? null
+                    : new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, formPath).ToStorageJson()
+            },
             new() { Id = nodeBase + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "主管审批", PermissionFlag = approverId.ToString(), NodeRatio = "0" },
             new() { Id = nodeBase + 4, DefinitionId = definitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
         }).ExecuteAffrows();

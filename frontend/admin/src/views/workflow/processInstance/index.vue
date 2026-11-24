@@ -29,6 +29,8 @@ import { flowInfoModal } from '../components';
 import { columns } from './data';
 import instanceDetailModal from './instance-detail-modal.vue';
 import instanceInvalidModal from './instance-invalid-modal.vue';
+import instanceMigrateModal from './instance-migrate-modal.vue';
+import instanceReviveModal from './instance-revive-modal.vue';
 import instanceVariableModal from './instance-variable-modal.vue';
 import ProcessInstanceSearchForm from './process-instance-search.vue';
 
@@ -164,6 +166,24 @@ async function handleDelete(row: Recordable<any>) {
 async function handleActive(row: Recordable<any>) {
   await workflowInstanceActive(row.id, row.activityStatus !== 1);
   await query();
+}
+
+/** 复活已结束实例：按指定审批节点重建待办（与挂起/恢复共用 active 权限） */
+const [InstanceReviveModal, instanceReviveModalApi] = useVbenModal({
+  connectedComponent: instanceReviveModal,
+});
+function handleRevive(row: Recordable<any>) {
+  instanceReviveModalApi.setData({ id: row.id });
+  instanceReviveModalApi.open();
+}
+
+/** 迁移在途实例到同一流程编码的另一个已发布版本 */
+const [InstanceMigrateModal, instanceMigrateModalApi] = useVbenModal({
+  connectedComponent: instanceMigrateModal,
+});
+function handleMigrate(row: Recordable<any>) {
+  instanceMigrateModalApi.setData({ id: row.id });
+  instanceMigrateModalApi.open();
 }
 
 function handleMultiDelete() {
@@ -335,6 +355,24 @@ function syncCheckedRows() {
                         {{ row.activityStatus === 1 ? '挂起' : '恢复' }}
                       </a-button>
                     </Popconfirm>
+                    <a-button
+                      v-if="hasAccessByCodes(['workflow:instance:intervene'])"
+                      size="small"
+                      type="link"
+                      @click.stop="handleMigrate(row)"
+                    >
+                      迁移版本
+                    </a-button>
+                  </div>
+                  <div v-if="currentType === 'process_completed'">
+                    <a-button
+                      v-if="hasAccessByCodes(['workflow:instance:active'])"
+                      size="small"
+                      type="link"
+                      @click.stop="handleRevive(row)"
+                    >
+                      复活流程
+                    </a-button>
                   </div>
                   <div>
                     <a-button
@@ -375,6 +413,8 @@ function syncCheckedRows() {
       </div>
     </Spin>
     <InstanceInvalidModal @reload="() => reload()" />
+    <InstanceReviveModal @reload="() => reload()" />
+    <InstanceMigrateModal @reload="() => reload()" />
     <InstanceVariableModal />
     <InstanceDetailModal />
     <FlowInfoModal />

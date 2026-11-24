@@ -9,9 +9,11 @@ export interface FlowFormVo {
   formCode?: string;
   formName?: string;
   version?: string;
-  /** 0未发布 1已发布 9已失效 */
+  /** 0未发布 1已发布 9已失效（表头生命周期状态） */
   isPublish: number;
-  /** 0内置表单 1外挂表单 */
+  /** 是否存在未发布草稿版本（工作版本为草稿） */
+  hasDraft?: boolean;
+  /** 0内置表单 1业务表单 */
   formType: number;
   formPath?: null | string;
   formContent?: null | string;
@@ -24,7 +26,7 @@ export interface FlowFormVo {
   categoryId?: null | number;
 }
 
-/** 表单版本历史行（同编码全部版本） */
+/** 表单版本历史行（同一表头全部版本） */
 export interface FlowFormVersionVo {
   id: number;
   version?: null | string;
@@ -33,6 +35,8 @@ export interface FlowFormVersionVo {
   isPublish: number;
   /** 该版本被多少个活流程定义引用 */
   referenceCount?: number;
+  /** 发布时间 */
+  publishedAt?: null | string;
   updateTime?: null | string;
 }
 
@@ -53,16 +57,26 @@ export interface FlowFormReferenceDefinitionVo {
   nodeCodes: string[];
 }
 
-/** 表单新增/修改入参 */
+/** 表单新增/修改入参（版本号由服务端在表头内递增，新增固定从 v1 开始） */
 export interface FlowFormBo {
   id?: null | number;
   formCode?: string;
   formName?: string;
-  version?: null | string;
   formType?: number;
   formPath?: null | string;
   ext?: null | string;
   categoryId?: null | number;
+}
+
+/** 远程数据源选项（服务端已按登记键出网并统一为字符串 label/value） */
+export interface RemoteOptionItem {
+  label: string;
+  value: string;
+}
+
+/** 已登记的远程数据源（设计器只暴露 sourceKey，真实地址不出现在前端） */
+export interface RemoteOptionSourceInfo {
+  sourceKey: string;
 }
 
 /** 表单分页查询条件 */
@@ -102,63 +116,6 @@ export interface FlowFormFieldVo {
   serverOwned?: boolean;
 }
 
-/** 版本升级影响面：引用定义的处理方式 */
-export type FlowFormUpgradeStrategy = 'copy' | 'inplace';
-
-/** 版本升级目标版本（同编码已发布表单） */
-export interface FlowFormUpgradeTargetVo {
-  id: number;
-  version?: null | string;
-  formName?: null | string;
-  updateTime?: null | string;
-}
-
-/** 版本升级影响面中的单个引用定义 */
-export interface FlowFormUpgradeDefinitionVo {
-  definitionId: number;
-  flowCode?: null | string;
-  flowName?: null | string;
-  version?: null | string;
-  isPublish: number;
-  instanceCount: number;
-  /** 绑定节点编码（空表示定义级绑定） */
-  nodeCodes: string[];
-  strategy: FlowFormUpgradeStrategy;
-}
-
-/** 版本升级影响面预览 */
-export interface FlowFormUpgradePreviewVo {
-  formId: number;
-  formCode?: null | string;
-  formName?: null | string;
-  version?: null | string;
-  isPublish: number;
-  targets: FlowFormUpgradeTargetVo[];
-  definitions: FlowFormUpgradeDefinitionVo[];
-}
-
-/** 版本升级执行入参 */
-export interface FlowFormUpgradeApplyBo {
-  targetFormId?: null | number;
-}
-
-/** 单个定义的升级结果（copy 时 definitionId 为新版本主键，草稿待发布） */
-export interface FlowFormUpgradeResultVo {
-  sourceDefinitionId: number;
-  definitionId: number;
-  flowCode?: null | string;
-  flowName?: null | string;
-  version?: null | string;
-  mode: FlowFormUpgradeStrategy;
-  instanceCount: number;
-  isPublish: number;
-}
-
-/** 版本升级执行结果 */
-export interface FlowFormUpgradeApplyVo {
-  results: FlowFormUpgradeResultVo[];
-}
-
 /** 可发起的在线表单流程 */
 export interface StartableDefinitionVo {
   definitionId: number;
@@ -182,6 +139,14 @@ export interface OnlineFormStartBo {
   formData?: Record<string, any>;
   fileId?: string;
   flowCopyList?: { userId: string; userName?: string }[];
+}
+
+/** 表单结构 AI 生成结果（schema 为包装后的 rule JSON 文本，仍需二次校验） */
+export interface FlowFormAiSchemaVo {
+  success: boolean;
+  schema?: null | string;
+  message?: null | string;
+  modelKey?: null | string;
 }
 
 /** 发起结果 */

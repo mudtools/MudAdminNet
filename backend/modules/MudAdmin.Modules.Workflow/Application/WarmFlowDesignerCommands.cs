@@ -15,7 +15,8 @@ public sealed record SaveWarmFlowDefinitionCommand(DefJson Definition, bool Only
 /// <summary>设计器保存 Handler（移植源 DefServiceImpl.saveDef / checkFlowLegal）</summary>
 public sealed class SaveWarmFlowDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
-    IFlowFormRepository forms)
+    IFlowFormRepository forms,
+    WorkflowSubProcessGraphValidator subProcessGraph)
     : ICommandHandler<SaveWarmFlowDefinitionCommand, object?>
 {
     public async ValueTask<object?> Handle(SaveWarmFlowDefinitionCommand command, CancellationToken ct)
@@ -54,7 +55,8 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(
 
         // 结构校验先于任何写操作（源 checkFlowLegal）
         FlowDefinitionRules.Structure(definition, nodes, skips);
-        await ValidateFieldPermissionsAsync(definition, nodes, ct);
+        await subProcessGraph.ValidateAsync(definition, nodes, ct);
+        await ValidateFieldPermissionsAsync(nodes, skips, ct);
 
         if (isNew)
         {
@@ -92,9 +94,10 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(
     /// 字段权限保存校验：节点必须绑定在线表单，键必须是该表单的真实字段路径，取值必须在四态内。
     /// 悬空键在保存阶段拦截，避免运行期静默失效（源端无此校验，属本端补强）。
     /// </summary>
-    private async Task ValidateFieldPermissionsAsync(FlowDefinition definition, IReadOnlyList<FlowNode> nodes,
-        CancellationToken ct)
+    private async Task ValidateFieldPermissionsAsync(IReadOnlyList<FlowNode> nodes,
+        IReadOnlyList<FlowSkip> skips, CancellationToken ct)
     {
+        var defaultBinding = WorkflowFormBinding.ResolveForStart(WorkflowPath.ResolveApplyNode(nodes, skips));
         foreach (var node in nodes)
         {
             var raw = WorkflowNodeEventConfig.ReadExt(node.Ext)
@@ -104,7 +107,7 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(
                 continue;
             }
             var label = string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName;
-            var binding = WorkflowFormBinding.ResolveForStart(node, definition);
+            var binding = WorkflowFormBinding.ResolveForNode(node, defaultBinding);
             if (!binding.IsOnline || binding.FormId is not { } formId)
             {
                 throw new DomainException($"节点「{label}」配置了字段权限，但未绑定在线表单");
@@ -113,9 +116,12 @@ public sealed class SaveWarmFlowDefinitionCommandHandler(
                        ?? throw new DomainException($"节点「{label}」绑定的表单不存在");
             if (form.FormType != FlowForm.TypeInternal)
             {
-                throw new DomainException($"节点「{label}」绑定的表单是外挂表单，在线表单链路只支持内置表单");
+                throw new DomainException($"节点「{label}」绑定的表单是业务表单，在线表单链路只支持内置表单");
             }
-            var paths = WorkflowFormRuleValidator.ExtractFields(form.FormContent)
+            // 字段元数据取当前发布版本（运行期发起使用的即为该版本结构）
+            var version = await forms.GetCurrentVersionAsync(form, ct)
+                          ?? await forms.GetWorkingVersionAsync(form.Id, ct);
+            var paths = WorkflowFormRuleValidator.ExtractFields(version?.FormContent)
                 .Select(field => field.Path)
                 .Where(path => !string.IsNullOrWhiteSpace(path))
                 .Select(path => path!)

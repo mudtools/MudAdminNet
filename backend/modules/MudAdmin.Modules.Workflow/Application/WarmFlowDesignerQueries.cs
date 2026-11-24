@@ -11,7 +11,7 @@ public sealed record GetWarmFlowConfigQuery : IQuery<WarmFlowConfigVo>;
 /// <summary>设计器读取流程定义（源 GET /warm-flow/query-def[/{id}]；id 为空返回新建草稿）</summary>
 public sealed record GetWarmFlowDesignQuery(long? Id) : IQuery<DefJson>;
 
-/// <summary>流程图（源 GET /warm-flow/query-flow-chart/{instanceId}：用实例快照 def_json 渲染）</summary>
+/// <summary>流程图（源 GET /warm-flow/query-flow-chart/{instanceId}：按实例固定的定义版本渲染）</summary>
 public sealed record GetWarmFlowChartQuery(long InstanceId) : IQuery<DefJson>;
 
 /// <summary>办理人页签（源 GET /warm-flow/handler-type）</summary>

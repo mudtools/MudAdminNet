@@ -3,9 +3,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Caching.Redis;
@@ -42,6 +44,8 @@ public static partial class InfrastructureExtensions
         services.TryAddSingleton<IAiModelRegistry, NullAiModelRegistry>();
         services.TryAddScoped<IAiSessionStore, NullAiSessionStore>();
         services.TryAddSingleton<IExcelImporter, NullExcelImporter>();
+        services.TryAddSingleton<IDocumentRenderer, NullDocumentRenderer>();
+        services.TryAddScoped<IFormSchemaGenerator, NullFormSchemaGenerator>();
 
         // 系统时区（唯一来源）：Excel 单元格/导出文件名与 Cron 解释共用；接口 JSON 一律 ISO 8601
         services.Configure<DisplayOptions>(configuration.GetSection(DisplayOptions.SectionName));

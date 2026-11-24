@@ -40,6 +40,157 @@ public static class WorkflowPath
     public static bool IsGateway(int nodeType)
         => nodeType is WorkflowNodeType.Serial or WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive;
 
+    /// <summary>是否汇聚网关：并行/包容网关且有多条 PASS 入边（互斥网关是排他选择，无需等待）</summary>
+    public static bool IsJoinGateway(FlowNode node, IReadOnlyList<FlowSkip> skips)
+        => node.NodeType is WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive
+           && skips.Count(skip => skip.NextNodeCode == node.NodeCode
+                                  && skip.SkipType == WorkflowSkipType.Pass) > 1;
+
+    /// <summary>按运行期条件求值，返回本次分裂实际命中的分支起点（并行=全部，包容=空条件或命中）</summary>
+    public static IReadOnlyList<string> MatchedBranchTargets(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        FlowNode gateway, IReadOnlyDictionary<string, object?>? variables, IWorkflowSpelBeanResolver? beans = null)
+    {
+        var outgoing = skips
+            .Where(skip => skip.NowNodeCode == gateway.NodeCode && skip.SkipType == WorkflowSkipType.Pass)
+            .ToList();
+        var matched = gateway.NodeType == WorkflowNodeType.Inclusive
+            ? outgoing.Where(skip => string.IsNullOrWhiteSpace(skip.SkipCondition)
+                                     || WorkflowCondition.Evaluate(skip.SkipCondition, variables, beans))
+            : outgoing;
+        return matched
+            .Select(skip => skip.NextNodeCode)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 分裂网关的静态汇聚点：各分支沿 PASS 前进首次交汇的同一个并行/包容网关。
+    /// 分支直接汇入结束、各分支汇聚点不一致或成环时返回 null（不启用等待，保持原推进语义）。
+    /// </summary>
+    public static FlowNode? ResolveSplitJoin(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        FlowNode split)
+    {
+        if (split.NodeType is not (WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive))
+        {
+            return null;
+        }
+
+        var branchStarts = skips
+            .Where(skip => skip.NowNodeCode == split.NodeCode && skip.SkipType == WorkflowSkipType.Pass)
+            .Select(skip => skip.NextNodeCode)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (branchStarts.Count < 2)
+        {
+            return null;
+        }
+
+        var sharedMerge = SharedMergeNodes(nodes, skips, branchStarts);
+        sharedMerge.Remove(split.NodeCode);
+        string? joinCode = null;
+        foreach (var branchStart in branchStarts)
+        {
+            var convergence = FirstConvergence(nodes, skips, branchStart, sharedMerge);
+            // 空分支（分支起点即汇聚点）没有待办，计入期望值会导致永久等待
+            if (convergence is null || convergence == branchStart
+                || (joinCode is not null && joinCode != convergence))
+            {
+                return null;
+            }
+            joinCode = convergence;
+        }
+
+        var joinNode = nodes.FirstOrDefault(node => node.NodeCode == joinCode);
+        return joinNode is { NodeType: WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive }
+            && !string.Equals(joinNode.NodeCode, split.NodeCode, StringComparison.Ordinal)
+            ? joinNode
+            : null;
+    }
+
+    /// <summary>
+    /// 分裂各分支的交汇节点集合：同时被 ≥2 条分支到达且入度 ≥2 的节点。
+    /// 单条分支内部的互斥小菱形（如分支内的条件网关结束点）只被该分支到达，不在此列。
+    /// </summary>
+    public static HashSet<string> SharedMergeNodes(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        IReadOnlyList<string> branchStarts)
+    {
+        var inDegree = skips
+            .Where(skip => skip.SkipType == WorkflowSkipType.Pass)
+            .GroupBy(skip => skip.NextNodeCode, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Select(skip => skip.NowNodeCode)
+                .Distinct(StringComparer.Ordinal).Count(), StringComparer.Ordinal);
+
+        var hitCount = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var branchStart in branchStarts)
+        {
+            foreach (var code in ReachableNodes(skips, branchStart))
+            {
+                hitCount[code] = hitCount.GetValueOrDefault(code) + 1;
+            }
+        }
+
+        return hitCount
+            .Where(pair => pair.Value > 1 && inDegree.GetValueOrDefault(pair.Key) > 1)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>沿 PASS 跳转可达的节点编码（含起点，防环；忽略定义外目标）</summary>
+    public static HashSet<string> ReachableNodes(IReadOnlyList<FlowSkip> skips, string startCode)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+        queue.Enqueue(startCode);
+        while (queue.Count > 0)
+        {
+            var code = queue.Dequeue();
+            if (!visited.Add(code))
+            {
+                continue;
+            }
+            foreach (var next in skips
+                         .Where(skip => skip.NowNodeCode == code && skip.SkipType == WorkflowSkipType.Pass)
+                         .Select(skip => skip.NextNodeCode))
+            {
+                queue.Enqueue(next);
+            }
+        }
+        return visited;
+    }
+
+    /// <summary>
+    /// 从分支起点沿 PASS 前进，首次遇到的结束节点或 <paramref name="sharedMergeCodes"/> 交汇节点。
+    /// 与 <see cref="ResolveSplitJoin"/> 共用同一遍历口径，保证规则校验与运行期判定一致。
+    /// </summary>
+    public static string? FirstConvergence(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        string branchStartCode, IReadOnlySet<string> sharedMergeCodes)
+    {
+        var nodeTypeByCode = nodes.ToDictionary(node => node.NodeCode, node => node.NodeType, StringComparer.Ordinal);
+
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+        queue.Enqueue(branchStartCode);
+        while (queue.Count > 0)
+        {
+            var code = queue.Dequeue();
+            if (!visited.Add(code) || !nodeTypeByCode.TryGetValue(code, out var nodeType))
+            {
+                continue;
+            }
+            if (nodeType == WorkflowNodeType.End || sharedMergeCodes.Contains(code))
+            {
+                return code;
+            }
+            foreach (var next in skips
+                         .Where(skip => skip.NowNodeCode == code && skip.SkipType == WorkflowSkipType.Pass)
+                         .Select(skip => skip.NextNodeCode))
+            {
+                queue.Enqueue(next);
+            }
+        }
+        return null;
+    }
+
     /// <summary>
     /// 展开网关分支（对应源 <c>NodeServiceImpl.getNextByCheckGateway</c>）：
     /// 互斥网关取首个条件命中的分支（无命中时取首个空条件分支），并行网关取全部分支，
@@ -62,6 +213,47 @@ public static class WorkflowPath
             return [];
         }
 
+        var result = new List<FlowNode>();
+        foreach (var next in ResolveGatewayTargets(nodes, skips, node, variables, beans))
+        {
+            result.AddRange(ExpandGateway(nodes, skips, next, variables, beans, visited));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 展开网关链，但在首个汇聚网关（并行/包容且多入边）处停下：
+    /// 分支内的互斥小菱形会继续穿透，汇聚到达由调用方登记，避免每条分支各自展开一次汇聚点。
+    /// </summary>
+    public static IReadOnlyList<FlowNode> ExpandUntilJoin(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        FlowNode node, IReadOnlyDictionary<string, object?>? variables, IWorkflowSpelBeanResolver? beans = null)
+        => ExpandUntilJoin(nodes, skips, node, variables, beans, new HashSet<string>(StringComparer.Ordinal));
+
+    private static List<FlowNode> ExpandUntilJoin(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        FlowNode node, IReadOnlyDictionary<string, object?>? variables, IWorkflowSpelBeanResolver? beans,
+        HashSet<string> visited)
+    {
+        if (IsJoinGateway(node, skips) || !IsGateway(node.NodeType))
+        {
+            return [node];
+        }
+        if (!visited.Add(node.NodeCode))
+        {
+            return [];
+        }
+
+        var result = new List<FlowNode>();
+        foreach (var next in ResolveGatewayTargets(nodes, skips, node, variables, beans))
+        {
+            result.AddRange(ExpandUntilJoin(nodes, skips, next, variables, beans, visited));
+        }
+        return result;
+    }
+
+    /// <summary>网关出线按类型求值：互斥取首个命中（空条件兜底）、并行全取、包容取空条件+命中</summary>
+    private static List<FlowNode> ResolveGatewayTargets(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
+        FlowNode node, IReadOnlyDictionary<string, object?>? variables, IWorkflowSpelBeanResolver? beans)
+    {
         var outgoing = skips.Where(skip => skip.NowNodeCode == node.NodeCode).ToList();
         var nodeLabel = node.NodeName ?? node.NodeCode;
         if (outgoing.Count == 0)
@@ -108,12 +300,7 @@ public static class WorkflowPath
             throw new DomainException($"网关节点【{nodeLabel}】未匹配到跳转条件，请检查流程变量!");
         }
 
-        var result = new List<FlowNode>();
-        foreach (var skip in matched)
-        {
-            result.AddRange(ExpandGateway(nodes, skips, FindNode(nodes, skip.NextNodeCode), variables, beans, visited));
-        }
-        return result;
+        return matched.Select(skip => FindNode(nodes, skip.NextNodeCode)).ToList();
     }
 
     /// <summary>

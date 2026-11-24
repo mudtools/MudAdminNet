@@ -18,18 +18,33 @@ const NODE_KIND_LABEL: Record<NodeKind, string> = {
   automation: '自动化',
   cc: '抄送人',
   recipient: '办理人',
+  subProcess: '子流程',
 };
+
+/** 读取扩展属性文本：数组按逗号拼回，与 serializeExt 的落库形式一致 */
+export function extText(
+  ext: Record<string, unknown> | undefined,
+  code: string,
+): string {
+  const raw = ext?.[code];
+  if (Array.isArray(raw)) return raw.join(',');
+  return raw === undefined || raw === null ? '' : String(raw);
+}
 
 /** 节点种类标题 */
 export function nodeKindLabel(kind?: NodeKind): string {
   return NODE_KIND_LABEL[kind ?? 'approval'];
 }
 
-/** 非审批节点摘要：抄送/办理人显示人数，自动化显示动作数 */
+/** 非审批节点摘要：抄送/办理人显示人数，自动化显示动作数，子流程显示子流程编码 */
 export function nodeKindSummary(step: ApprovalStep): string {
   const kind = step.nodeKind ?? 'approval';
   if (kind === 'automation') {
     return `${step.automation?.length ?? 0} 个动作`;
+  }
+  if (kind === 'subProcess') {
+    const code = extText(step.ext, 'SubProcessCode').trim();
+    return code ? `子流程 ${code}` : '未选择子流程';
   }
   const count = (step.permissionFlag ?? []).filter(Boolean).length;
   if (kind === 'cc') return count > 0 ? `抄送 ${count} 人` : '未配置抄送人';
@@ -43,6 +58,7 @@ const WAY_LABEL: Record<CollaborativeWay, string> = {
   or: '或签',
   countersign: '会签',
   vote: '票签',
+  sequence: '顺签',
 };
 
 const GATEWAY_LABEL: Record<GatewayKind, string> = {
@@ -67,6 +83,14 @@ export function permissionFlagLabel(
   if (!flag) return '未设置';
   if (flag === '${initiator}' || flag === '$initiator') return '发起人';
   if (flag === DEPT_LEADER_FLAG) return '发起人部门负责人';
+  if (flag === 'manager') return '直属上级';
+  if (flag === 'deptLeader') return '部门负责人';
+  if (flag.startsWith('level:dept:')) {
+    return `部门逐级(${flag.slice('level:dept:'.length)})`;
+  }
+  if (flag.startsWith('level:manager:')) {
+    return `汇报线逐级(${flag.slice('level:manager:'.length)})`;
+  }
   const named = nameMap?.[flag];
   if (named) return named;
   if (flag.startsWith('role:')) return `角色(${flag.slice(5)})`;
@@ -129,7 +153,16 @@ export function approvalStepSummary(
 }
 
 export function branchTypeLabel(step: BranchStep): string {
+  if (step.decision) return step.name?.trim() || '规则集';
   return gatewayLabel(step.gateway);
+}
+
+/** 规则集规则标题：条件规则按序号，else 单独标注 */
+export function decisionRuleLabel(branch: Branch, index: number): string {
+  if (branch.condition !== undefined && !branch.condition.trim()) {
+    return 'else 规则';
+  }
+  return `规则${index + 1}`;
 }
 
 export function branchSummary(branch: Branch): string {

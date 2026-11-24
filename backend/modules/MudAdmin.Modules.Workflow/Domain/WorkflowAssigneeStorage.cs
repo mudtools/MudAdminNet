@@ -20,7 +20,26 @@ public enum WorkflowAssigneeType
     Post,
 
     /// <summary>SpEL 表达式（以 $ 或 # 开头）</summary>
-    Spel
+    Spel,
+
+    /// <summary>直属上级（本级 manager_id，空则回退所属部门负责人）</summary>
+    Manager,
+
+    /// <summary>发起人部门负责人</summary>
+    DeptLeader,
+
+    /// <summary>部门逐级负责人（level:dept:起..止|*）</summary>
+    LevelDept,
+
+    /// <summary>汇报线逐级上级（level:manager:起..止|*）</summary>
+    LevelManager
+}
+
+/// <summary>逐级审批层级范围（起止均为 1 基；End 为 null 表示直到链路尽头）</summary>
+public readonly record struct WorkflowLevelRange(int Start, int? End)
+{
+    /// <summary>不限层级（语法里的 *）</summary>
+    public bool Unbounded => End is null;
 }
 
 /// <summary>
@@ -41,6 +60,21 @@ public static class WorkflowAssigneeStorage
 
     /// <summary>岗位前缀</summary>
     public const string PostPrefix = "post:";
+
+    /// <summary>直属上级标记（无参数，整词匹配）</summary>
+    public const string ManagerFlag = "manager";
+
+    /// <summary>发起人部门负责人标记（无参数，整词匹配）</summary>
+    public const string DeptLeaderFlag = "deptLeader";
+
+    /// <summary>部门逐级负责人前缀（后接 起..止 或 起..*）</summary>
+    public const string LevelDeptPrefix = "level:dept:";
+
+    /// <summary>汇报线逐级上级前缀（后接 起..止 或 起..*）</summary>
+    public const string LevelManagerPrefix = "level:manager:";
+
+    /// <summary>层级上限（防误配超长链路）</summary>
+    public const int MaxLevel = 99;
 
     /// <summary>设计器办理人页签（源 TaskAssigneeEnum.getAssigneeTypeList）</summary>
     public static readonly string[] HandlerTypes = ["用户", "角色", "部门", "岗位", "SpEL表达式"];
@@ -72,7 +106,168 @@ public static class WorkflowAssigneeStorage
         {
             return (WorkflowAssigneeType.Post, storageId[PostPrefix.Length..]);
         }
+        if (string.Equals(storageId, ManagerFlag, StringComparison.OrdinalIgnoreCase))
+        {
+            return (WorkflowAssigneeType.Manager, storageId);
+        }
+        if (string.Equals(storageId, DeptLeaderFlag, StringComparison.OrdinalIgnoreCase))
+        {
+            return (WorkflowAssigneeType.DeptLeader, storageId);
+        }
+        if (storageId.StartsWith(LevelDeptPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return (WorkflowAssigneeType.LevelDept, storageId[LevelDeptPrefix.Length..]);
+        }
+        if (storageId.StartsWith(LevelManagerPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return (WorkflowAssigneeType.LevelManager, storageId[LevelManagerPrefix.Length..]);
+        }
         return (WorkflowAssigneeType.User, storageId);
+    }
+
+    /// <summary>
+    /// 解析逐级范围（key 形如 <c>1..3</c> / <c>1..*</c> / <c>1</c>）：起点 ≥1、终点 ≥起点、上限 <see cref="MaxLevel"/>。
+    /// 非法直接抛业务异常，保存期即可拦截。
+    /// </summary>
+    public static WorkflowLevelRange ParseLevel(string? key)
+    {
+        var text = key?.Trim() ?? string.Empty;
+        if (text.Length == 0)
+        {
+            throw new DomainException("逐级审批缺少层级范围（示例：1..3 或 1..*）");
+        }
+        if (text == "*")
+        {
+            return new WorkflowLevelRange(1, null);
+        }
+
+        var parts = text.Split("..", StringSplitOptions.TrimEntries);
+        if (parts.Length > 2 || !int.TryParse(parts[0], out var start))
+        {
+            throw new DomainException($"逐级审批层级范围[{text}]非法，示例：1..3 或 1..*");
+        }
+        if (start < 1 || start > MaxLevel)
+        {
+            throw new DomainException($"逐级审批起始层级[{start}]超出范围（1-{MaxLevel}）");
+        }
+        if (parts.Length == 1)
+        {
+            return new WorkflowLevelRange(start, start);
+        }
+        if (parts[1] == "*")
+        {
+            return new WorkflowLevelRange(start, null);
+        }
+        if (!int.TryParse(parts[1], out var end) || end < start || end > MaxLevel)
+        {
+            throw new DomainException($"逐级审批结束层级[{parts[1]}]非法，须不小于起始层级且不超过 {MaxLevel}");
+        }
+        return new WorkflowLevelRange(start, end);
+    }
+
+    /// <summary>保存期校验：逐个标识检查按逗号/@@ 拆分后的语法，非法即抛业务异常（含节点名由调用方补充）</summary>
+    public static void Validate(string? permissionFlag)
+    {
+        if (string.IsNullOrWhiteSpace(permissionFlag))
+        {
+            return;
+        }
+
+        foreach (var token in Split(permissionFlag))
+        {
+            var parsed = Parse(token);
+            if (parsed is not { } assignee)
+            {
+                throw new DomainException($"办理人标识[{token}]为空");
+            }
+
+            switch (assignee.Type)
+            {
+                case WorkflowAssigneeType.Spel:
+                    break;
+                case WorkflowAssigneeType.Manager:
+                case WorkflowAssigneeType.DeptLeader:
+                    break;
+                case WorkflowAssigneeType.LevelDept:
+                case WorkflowAssigneeType.LevelManager:
+                    ParseLevel(assignee.Key);
+                    break;
+                default:
+                    if (!long.TryParse(assignee.Key, out var id) || id <= 0)
+                    {
+                        throw new DomainException($"办理人标识[{token}]不是有效的用户/角色/部门/岗位 ID");
+                    }
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 拆分办理人标识：逗号与源端 "@@" 为分隔符；<c>${...}</c>/<c>#{...}</c> 与括号内部不拆分。
+    /// </summary>
+    public static List<string> Split(string permissionFlag)
+    {
+        var tokens = new List<string>();
+        var start = 0;
+        var depth = 0;
+        char quote = '\0';
+        for (var index = 0; index < permissionFlag.Length; index++)
+        {
+            var current = permissionFlag[index];
+            if (quote != '\0')
+            {
+                if (current == quote)
+                {
+                    quote = '\0';
+                }
+                continue;
+            }
+            if (current is '\'' or '"')
+            {
+                quote = current;
+                continue;
+            }
+            if (current is '{' or '(')
+            {
+                depth++;
+                continue;
+            }
+            if (current is '}' or ')')
+            {
+                if (depth > 0)
+                {
+                    depth--;
+                }
+                continue;
+            }
+            if (depth > 0)
+            {
+                continue;
+            }
+            if (current == ',')
+            {
+                AddToken(tokens, permissionFlag[start..index]);
+                start = index + 1;
+                continue;
+            }
+            if (current == '@' && index + 1 < permissionFlag.Length && permissionFlag[index + 1] == '@')
+            {
+                AddToken(tokens, permissionFlag[start..index]);
+                index++;
+                start = index + 1;
+            }
+        }
+        AddToken(tokens, permissionFlag[start..]);
+        return tokens;
+    }
+
+    private static void AddToken(List<string> tokens, string text)
+    {
+        var token = text.Trim();
+        if (token.Length > 0)
+        {
+            tokens.Add(token);
+        }
     }
 
     /// <summary>拼装存储标识（源 HandlerFunDto.setStorageId：type.getCode() + storageId）</summary>

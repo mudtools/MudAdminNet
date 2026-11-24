@@ -44,11 +44,8 @@ public class FlowNode : LogicalDeleteEntity
     /// <summary>监听器路径</summary>
     public string? ListenerPath { get; set; }
 
-    /// <summary>审批表单是否自定义（Y是 N否）</summary>
-    public string? FormCustom { get; set; }
-
-    /// <summary>审批表单路径</summary>
-    public string? FormPath { get; set; }
+    /// <summary>表单绑定 JSON（见 <see cref="WorkflowFormBinding"/>；空表示沿用开始节点的默认绑定）</summary>
+    public string? FormBinding { get; set; }
 
     /// <summary>节点扩展属性（json）</summary>
     public string? Ext { get; set; }

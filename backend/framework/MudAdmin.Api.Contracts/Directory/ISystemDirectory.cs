@@ -59,6 +59,16 @@ public interface ISystemDirectory
     Task<IReadOnlyList<long>> GetUserIdsByPostIdsAsync(IReadOnlyCollection<long> postIds,
         CancellationToken ct = default);
 
+    /// <summary>用户直属上级 id（流程办理人 manager 标记与 level:manager 逐级解析；未配置返回 null）</summary>
+    Task<long?> GetUserManagerIdAsync(long userId, CancellationToken ct = default);
+
+    /// <summary>部门链路（自身 → 根，按层级升序；逐级审批 level:dept 的来源）</summary>
+    Task<IReadOnlyList<long>> GetDeptChainAsync(long deptId, CancellationToken ct = default);
+
+    /// <summary>部门负责人 id（按传入顺序返回，未配置负责人的部门跳过；逐级审批 level:dept 解析）</summary>
+    Task<IReadOnlyList<long>> GetDeptLeaderIdsAsync(IReadOnlyCollection<long> deptIds,
+        CancellationToken ct = default);
+
     /// <summary>
     /// 部门负责人 id（源 <c>DeptService.selectDeptLeaderById</c>）：SpEL 内置 Bean
     /// <c>#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}</c> 走同步表达式求值，故此处保持同步契约。

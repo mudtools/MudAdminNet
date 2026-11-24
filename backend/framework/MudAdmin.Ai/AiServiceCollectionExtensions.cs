@@ -1,5 +1,7 @@
 using MudAdmin.Ai;
+using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
@@ -34,6 +36,8 @@ public static class AiServiceCollectionExtensions
         // 运行时信息（/ai/config）与会话清理（DELETE /ai/session/{id}）
         services.AddScoped<IAiRuntimeInfoProvider, AiRuntimeInfoProvider>();
         services.AddScoped<IAiSessionStore, AiSessionStore>();
+        // 工作流表单结构生成（设计器「AI 生成」）：复用对话端口，只产出 JSON 文本
+        services.AddScoped<IFormSchemaGenerator, WorkflowFormSchemaGenerator>();
 
         return services;
     }

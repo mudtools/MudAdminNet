@@ -60,6 +60,7 @@ const personSummary = computed(() =>
 );
 const badge = computed(() => {
   if (kind.value === 'automation') return nodeKindSummary(props.step);
+  if (kind.value === 'subProcess') return '';
   if (!hasFlags.value) return '未配置';
   if (kind.value === 'cc') return `${flags.value.length} 人`;
   if (kind.value === 'recipient') return `${flags.value.length} 人`;
@@ -179,7 +180,7 @@ function handleAction(action: 'down' | 'duplicate' | 'remove' | 'up') {
           {{ step.name || '未命名节点' }}
         </div>
         <div
-          v-if="kind === 'automation'"
+          v-if="kind === 'automation' || kind === 'subProcess'"
           class="text-muted-foreground truncate text-xs"
         >
           {{ nodeKindSummary(step) }}

@@ -191,6 +191,52 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
         return rows.Distinct().ToArray();
     }
 
+    public async Task<long?> GetUserManagerIdAsync(long userId, CancellationToken ct = default)
+        => await fsql.Select<SysUser>().Where(a => a.UserId == userId).FirstAsync(a => a.ManagerId, ct);
+
+    public async Task<IReadOnlyList<long>> GetDeptChainAsync(long deptId, CancellationToken ct = default)
+    {
+        if (deptId <= 0)
+        {
+            return [];
+        }
+
+        var chain = new List<long>();
+        var seen = new HashSet<long>();
+        var cursor = deptId;
+        // 既有脏环时按已访问集合截断，避免解析器死循环
+        while (cursor > 0 && seen.Add(cursor))
+        {
+            var dept = await fsql.Select<SysDept>().Where(a => a.DeptId == cursor)
+                .FirstAsync(a => new { a.DeptId, a.ParentId }, ct);
+            if (dept is null)
+            {
+                break;
+            }
+            chain.Add(dept.DeptId);
+            cursor = dept.ParentId;
+        }
+        return chain;
+    }
+
+    public async Task<IReadOnlyList<long>> GetDeptLeaderIdsAsync(IReadOnlyCollection<long> deptIds,
+        CancellationToken ct = default)
+    {
+        var idArray = deptIds as long[] ?? [.. deptIds];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        var rows = await fsql.Select<SysDept>()
+            .Where(a => idArray.Contains(a.DeptId) && a.Leader != null)
+            .ToListAsync(a => new { a.DeptId, a.Leader }, ct);
+        var byDept = rows.Where(row => row.Leader is > 0)
+            .ToDictionary(row => row.DeptId, row => row.Leader!.Value);
+        // 保持调用方传入的层级顺序（level:dept 的 1..N 语义依赖顺序）
+        return idArray.Where(byDept.ContainsKey).Select(id => byDept[id]).Distinct().ToArray();
+    }
+
     public long? GetDeptLeaderId(long deptId)
         => fsql.Select<SysDept>()
             .Where(a => a.DeptId == deptId)

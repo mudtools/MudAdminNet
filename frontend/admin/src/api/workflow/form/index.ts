@@ -1,19 +1,19 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type {
+  FlowFormAiSchemaVo,
   FlowFormBo,
   FlowFormCategoryBo,
   FlowFormCategoryTreeVo,
   FlowFormFieldVo,
   FlowFormQueryBo,
   FlowFormReferencesVo,
-  FlowFormUpgradeApplyBo,
-  FlowFormUpgradeApplyVo,
-  FlowFormUpgradePreviewVo,
   FlowFormVersionVo,
   FlowFormVo,
   FlowStartVo,
   OnlineFormStartBo,
+  RemoteOptionItem,
+  RemoteOptionSourceInfo,
   StartableDefinitionVo,
 } from './model';
 
@@ -91,33 +91,27 @@ export function flowFormVersions(id: ID) {
 }
 
 /**
- * 版本升级影响面预览（引用定义 + 实例数 + 可选目标版本）
- * @param id 源表单主键
- */
-export function flowFormUpgradePreview(id: ID) {
-  return alovaInstance.post<FlowFormUpgradePreviewVo>(
-    `/workflow/form/${id}/upgrade/preview`,
-    {},
-  );
-}
-
-/**
- * 版本升级执行（有实例复制定义新版本并改绑，不自动发布）
- * @param id 源表单主键
- * @param data 目标表单版本
- */
-export function flowFormUpgradeApply(id: ID, data: FlowFormUpgradeApplyBo) {
-  return alovaInstance.postWithMsg<FlowFormUpgradeApplyVo>(
-    `/workflow/form/${id}/upgrade/apply`,
-    data,
-  );
-}
-
-/**
  * 已发布表单（设计器/选择场景）
  */
 export function flowFormPublished() {
   return alovaInstance.get<FlowFormVo[]>('/workflow/form/published');
+}
+
+/**
+ * 已登记的远程数据源（设计器只显示 sourceKey）
+ */
+export function flowFormOptionSources() {
+  return alovaInstance.get<RemoteOptionSourceInfo[]>('/workflow/form/options');
+}
+
+/**
+ * 读取远程数据源选项（仅按后台登记的 sourceKey 出网）
+ * @param sourceKey 后台登记的远程数据源键
+ */
+export function flowFormOptions(sourceKey: string) {
+  return alovaInstance.get<RemoteOptionItem[]>(
+    `/workflow/form/options/${encodeURIComponent(sourceKey)}`,
+  );
 }
 
 /**
@@ -184,6 +178,23 @@ export function flowFormInvalid(id: ID) {
  */
 export function flowFormCopy(id: ID) {
   return alovaInstance.postWithMsg<number>(`/workflow/form/copy/${id}`);
+}
+
+/**
+ * 表单结构 AI 生成（自然语言描述 → 包装后的 rule JSON；结果仍需前端确认后保存）
+ * @param formId 表单主键（后端据此取当前版本作为增量基线，可空）
+ * @param data 需求描述与可选已有结构
+ */
+export function flowFormAiSchema(
+  formId: ID | undefined,
+  data: { existingSchema?: string; prompt: string },
+) {
+  const url = formId
+    ? `/workflow/form/ai/schema?formId=${encodeURIComponent(formId)}`
+    : '/workflow/form/ai/schema';
+  return alovaInstance.post<FlowFormAiSchemaVo>(url, data, {
+    timeout: 120_000,
+  });
 }
 
 /**

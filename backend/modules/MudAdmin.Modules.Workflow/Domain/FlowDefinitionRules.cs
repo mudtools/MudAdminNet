@@ -41,6 +41,7 @@ public static class FlowDefinitionRules
         var skipByNow = skips.GroupBy(skip => skip.NowNodeCode)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
         var nodeCodes = new HashSet<string>(StringComparer.Ordinal);
+        var nodeByCode = new Dictionary<string, FlowNode>(StringComparer.Ordinal);
         var nodeTypeByCode = new Dictionary<string, int>(StringComparer.Ordinal);
         var startCount = 0;
 
@@ -56,9 +57,10 @@ public static class FlowDefinitionRules
             {
                 throw new DomainException(WorkflowMessages.MustSkip);
             }
-            if (WorkflowCooperate.IsSequence(node.NodeRatio))
+            // 顺签后缀只对审批节点有意义：网关/开始/结束节点没有办理人队列，配了会被静默忽略
+            if (WorkflowCooperate.IsSequence(node.NodeRatio) && node.NodeType != WorkflowNodeType.Between)
             {
-                throw new DomainException($"[{node.NodeName ?? node.NodeCode}]{WorkflowMessages.SequenceUnsupported}");
+                throw new DomainException($"[{node.NodeName ?? node.NodeCode}]{WorkflowMessages.SequenceNodeUnsupported}");
             }
 
             var betweenSet = new HashSet<string>(StringComparer.Ordinal);
@@ -109,6 +111,7 @@ public static class FlowDefinitionRules
             {
                 throw new DomainException($"【{flowName}】{WorkflowMessages.SameNodeCode}");
             }
+            nodeByCode[node.NodeCode] = node;
             nodeTypeByCode[node.NodeCode] = node.NodeType;
         }
 
@@ -145,10 +148,13 @@ public static class FlowDefinitionRules
             }
         }
 
-        // 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）
+        // 同一节点不可同时通过/退回到多个中间节点（必须先流转到网关节点）；
+        // 规则集本身按规则路由，出线天然一对一映射到目标，不受该约束
         foreach (var (nowNodeCode, group) in skipByNow)
         {
-            if (!nodeTypeByCode.TryGetValue(nowNodeCode, out var nowType) || nowType != WorkflowNodeType.Between)
+            if (!nodeByCode.TryGetValue(nowNodeCode, out var nowNode)
+                || nowNode.NodeType != WorkflowNodeType.Between
+                || WorkflowNodeKind.IsDecision(nowNode.Ext))
             {
                 continue;
             }
@@ -193,17 +199,103 @@ public static class FlowDefinitionRules
             throw new DomainException($"[{flowName}]{WorkflowMessages.UselessSkip}");
         }
 
-        EnsureParallelSplitOnly(nodes, skips, nodeTypeByCode);
+        EnsureJoinTopology(nodes, skips);
+        EnsureDecisionConfigsValid(nodes, skips);
         EnsureExpressionsValid(nodes, skips);
+        EnsureAssigneesValid(nodes);
     }
 
     /// <summary>
-    /// 并行/包容网关只支持"分裂后各自收敛到结束节点"：两条分支若在结束节点之前还有公共下游节点，
-    /// 引擎会为同一节点重复派办（静默多次审批），因此在保存/发布期直接拒绝。
+    /// 规则集配置保存期校验：规则语法、else 位置、目标节点存在且与 PASS 出线一一对应。
+    /// 规则即路由，缺少出线或多出未声明出线都会在运行期选错分支，故一并前移。
     /// </summary>
-    private static void EnsureParallelSplitOnly(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
-        IReadOnlyDictionary<string, int> nodeTypeByCode)
+    private static void EnsureDecisionConfigsValid(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
     {
+        var nodeCodes = nodes.Select(node => node.NodeCode).ToHashSet(StringComparer.Ordinal);
+        foreach (var node in nodes)
+        {
+            if (!WorkflowNodeKind.IsDecision(node.Ext))
+            {
+                continue;
+            }
+
+            var label = string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!;
+            if (node.NodeType != WorkflowNodeType.Between)
+            {
+                throw new DomainException($"规则集节点【{label}】必须是普通流转节点，不能放在网关/开始/结束节点上");
+            }
+
+            var config = WorkflowDecisionConfig.Parse(node) ?? throw new DomainException(
+                $"规则集节点【{label}】未配置规则({WorkflowDecisionConfig.ExtCode})");
+            config.Validate(label);
+
+            var passTargets = skips
+                .Where(skip => skip.NowNodeCode == node.NodeCode && skip.SkipType == WorkflowSkipType.Pass)
+                .Select(skip => skip.NextNodeCode)
+                .ToList();
+            foreach (var rule in config.Rules)
+            {
+                if (string.Equals(rule.Target, node.NodeCode, StringComparison.Ordinal))
+                {
+                    throw new DomainException($"规则集节点【{label}】目标节点不能指向自身");
+                }
+                if (!nodeCodes.Contains(rule.Target))
+                {
+                    throw new DomainException($"规则集节点【{label}】目标节点[{rule.Target}]不存在");
+                }
+                var edges = passTargets.Count(target => string.Equals(target, rule.Target, StringComparison.Ordinal));
+                if (edges == 0)
+                {
+                    throw new DomainException($"规则集节点【{label}】目标节点[{rule.Target}]缺少通过跳转线");
+                }
+                if (edges > 1)
+                {
+                    throw new DomainException($"规则集节点【{label}】目标节点[{rule.Target}]存在重复通过跳转线");
+                }
+            }
+
+            var undeclared = passTargets
+                .Where(target => !config.Rules.Any(rule =>
+                    string.Equals(rule.Target, target, StringComparison.Ordinal)))
+                .Distinct(StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (undeclared is not null)
+            {
+                throw new DomainException($"规则集节点【{label}】通过跳转线目标[{undeclared}]未在规则中声明");
+            }
+        }
+    }
+
+    /// <summary>办理人语法保存期校验：非法 ID/未知标识/逐级范围错误在保存时前移，避免运行期才暴露</summary>
+    private static void EnsureAssigneesValid(IReadOnlyList<FlowNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (string.IsNullOrWhiteSpace(node.PermissionFlag))
+            {
+                continue;
+            }
+            try
+            {
+                WorkflowAssigneeStorage.Validate(node.PermissionFlag);
+            }
+            catch (DomainException ex)
+            {
+                throw new DomainException($"节点[{node.NodeName ?? node.NodeCode}]办理人校验失败：{ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 并行/包容分支的汇聚拓扑（替代原「只允许各自收敛到结束节点」的硬阻断）：
+    /// 各分支必须汇聚到同一个节点，且汇聚点只能是结束节点或同族的并行/包容网关；
+    /// 分散汇聚、汇入互斥/普通节点或成环都会导致下游重复派办或永久等待，保存/发布期直接拒绝。
+    /// 只在被 ≥2 条分支共同到达的节点处判汇聚，分支内部的互斥小菱形与嵌套分裂不受影响。
+    /// </summary>
+    private static void EnsureJoinTopology(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+    {
+        var nodeTypeByCode = nodes.ToDictionary(node => node.NodeCode, node => node.NodeType, StringComparer.Ordinal);
+
         foreach (var gateway in nodes.Where(node =>
                      node.NodeType is WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive))
         {
@@ -217,43 +309,32 @@ public static class FlowDefinitionRules
                 continue;
             }
 
-            var reachable = branches.Select(branch => ReachableFrom(skips, branch)).ToList();
-            for (var i = 0; i < reachable.Count; i++)
+            var label = $"[{gateway.NodeName ?? gateway.NodeCode}]";
+            var sharedMerge = WorkflowPath.SharedMergeNodes(nodes, skips, branches);
+            sharedMerge.Remove(gateway.NodeCode);
+            string? convergence = null;
+            foreach (var branchStart in branches)
             {
-                for (var j = i + 1; j < reachable.Count; j++)
+                var current = WorkflowPath.FirstConvergence(nodes, skips, branchStart, sharedMerge)
+                              ?? throw new DomainException($"{label}{WorkflowMessages.JoinCycleUnsupported}");
+                if (string.Equals(current, branchStart, StringComparison.Ordinal))
                 {
-                    var converged = reachable[i].Intersect(reachable[j], StringComparer.Ordinal)
-                        .Any(code => nodeTypeByCode.GetValueOrDefault(code) != WorkflowNodeType.End);
-                    if (converged)
-                    {
-                        throw new DomainException(
-                            $"[{gateway.NodeName ?? gateway.NodeCode}]{WorkflowMessages.ParallelJoinUnsupported}");
-                    }
+                    throw new DomainException($"{label}{WorkflowMessages.EmptyBranchUnsupported}");
                 }
+                if (convergence is not null && !string.Equals(convergence, current, StringComparison.Ordinal))
+                {
+                    throw new DomainException($"{label}{WorkflowMessages.ParallelJoinUnsupported}");
+                }
+                convergence = current;
             }
-        }
-    }
 
-    /// <summary>沿 PASS 跳转可达的节点编码集合（含起点，防环）</summary>
-    private static HashSet<string> ReachableFrom(IReadOnlyList<FlowSkip> skips, string startCode)
-    {
-        var result = new HashSet<string>(StringComparer.Ordinal);
-        var queue = new Queue<string>();
-        queue.Enqueue(startCode);
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            if (!result.Add(current))
+            var convergenceType = nodeTypeByCode.GetValueOrDefault(convergence!);
+            if (convergenceType != WorkflowNodeType.End
+                && convergenceType is not (WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive))
             {
-                continue;
-            }
-            foreach (var skip in skips.Where(item => item.NowNodeCode == current
-                                                     && item.SkipType == WorkflowSkipType.Pass))
-            {
-                queue.Enqueue(skip.NextNodeCode);
+                throw new DomainException($"{label}{WorkflowMessages.ParallelJoinUnsupported}");
             }
         }
-        return result;
     }
 
     /// <summary>跳转条件与票签表达式在保存期做语法试解析（不要求变量齐全），把运行期异常前移</summary>
@@ -313,6 +394,8 @@ public static class FlowDefinitionRules
                            && node.NodeCode != applyNodeCode
                            && string.IsNullOrWhiteSpace(node.EventType)
                            && !WorkflowNodeKind.IsAutomation(node.Ext)
+                           && !WorkflowNodeKind.IsSubProcess(node.Ext)
+                           && !WorkflowNodeKind.IsDecision(node.Ext)
                            && string.IsNullOrWhiteSpace(node.PermissionFlag))
             .Select(node => string.IsNullOrWhiteSpace(node.NodeName) ? node.NodeCode : node.NodeName!)
             .ToList();

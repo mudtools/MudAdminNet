@@ -1,9 +1,12 @@
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Documents.Pdf;
+using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Documents.Common;
 using MudAdmin.Documents.Excel;
 using MudAdmin.Documents.Pdf;
+using MudAdmin.Documents.Print;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Documents;
 
@@ -24,6 +27,8 @@ public static class DocumentsServiceCollectionExtensions
         services.AddScoped<IExcelExporter, ExcelExporter>();
         services.AddSingleton<IExcelImporter, ExcelImporter>();
         services.AddScoped<IPdfExporter, PdfExporter>();
+        // 打印模板渲染（Word/HTML → PDF）：模块经 Contracts 端口调用，适配器不泄漏 NPOI/PDFsharp 类型
+        services.AddSingleton<IDocumentRenderer, PrintDocumentRenderer>();
         // 导出文件名（展示时区时间戳）：模块控制器与宿主控制器共用
         services.AddScoped<IExportNaming, ExportNaming>();
 

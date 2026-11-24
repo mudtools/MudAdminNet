@@ -1,5 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents.Excel;
+using MudAdmin.Api.Contracts.Documents.Print;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Excel;
 using MudAdmin.SharedKernel.Exceptions;
@@ -40,4 +42,19 @@ internal sealed class NullExcelImporter : IExcelImporter
 {
     public ExcelReadResult<T> Import<T>(Stream stream, CancellationToken ct = default) where T : new()
         => throw new ServiceException("当前宿主未启用文档导入能力，请在 Api 宿主中执行该操作");
+}
+
+/// <summary>非 Web 宿主的文档渲染兜底（执行端不处理打印模板渲染）。</summary>
+internal sealed class NullDocumentRenderer : IDocumentRenderer
+{
+    public Task<DocumentRenderResult> RenderAsync(DocumentRenderRequest request, CancellationToken ct = default)
+        => throw new ServiceException("当前宿主未启用文档渲染能力，请在 Api 宿主中执行该操作");
+}
+
+/// <summary>非 Web 宿主的表单 AI 生成兜底（执行端不处理 AI 设计请求）。</summary>
+internal sealed class NullFormSchemaGenerator : IFormSchemaGenerator
+{
+    public Task<FormSchemaGenerationResult> GenerateAsync(FormSchemaGenerationRequest request,
+        CancellationToken ct = default)
+        => throw new ServiceException("当前宿主未启用 AI 能力，请在 Api 宿主中执行该操作");
 }

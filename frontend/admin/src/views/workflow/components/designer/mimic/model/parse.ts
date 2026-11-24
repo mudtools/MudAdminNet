@@ -221,6 +221,15 @@ function parseSequence(
     }
 
     if (node.nodeType === 1) {
+      if (isDecisionNode(node)) {
+        const decision = parseDecision(node, context, depth);
+        steps.push(decision.step);
+        if (decision.stopCode) {
+          return { steps, stopCode: decision.stopCode };
+        }
+        code = decision.nextCode;
+        continue;
+      }
       assertNotConsumed(node, context);
       context.consumed.add(code);
       steps.push(parseApproval(node));
@@ -397,6 +406,206 @@ function parseGateway(
   };
 }
 
+interface DecisionRuleJson {
+  target?: string;
+  then?: { expression?: string; variable?: string }[];
+  when?: string;
+}
+
+/** 规则集：单个 between 节点 + 每条规则一条出边，分支体汇聚到串行网关结束节点 */
+function parseDecision(
+  node: NodeJson,
+  context: ParseContext,
+  depth: number,
+): GatewayResult {
+  const code = node.nodeCode!;
+  assertNotConsumed(node, context);
+  context.consumed.add(code);
+  const label = node.nodeName ?? code;
+  const out = passSkips(node);
+  const rules = readDecisionRules(node);
+  if (rules.length < 2) {
+    throw new FlowParseError([
+      {
+        message: `规则集节点「${label}」至少需要一条条件规则与一条 else 规则`,
+        nodeCode: code,
+      },
+    ]);
+  }
+  if (out.length !== rules.length) {
+    throw new FlowParseError([
+      {
+        message: `规则集节点「${label}」规则数与审批通过跳转数不一致`,
+        nodeCode: code,
+      },
+    ]);
+  }
+  const edgeTargets = new Set<string>();
+  for (const skip of out) {
+    const target = skip.nextNodeCode!;
+    if (edgeTargets.has(target)) {
+      throw new FlowParseError([
+        {
+          message: `规则集节点「${label}」存在重复的出边目标：${target}`,
+          nodeCode: code,
+        },
+      ]);
+    }
+    edgeTargets.add(target);
+  }
+
+  const branches: Branch[] = [];
+  let joinCode: null | string = null;
+
+  rules.forEach((rule, index) => {
+    const target = (rule.target ?? '').trim();
+    if (!target || !edgeTargets.has(target)) {
+      throw new FlowParseError([
+        {
+          message: `规则集节点「${label}」第 ${index + 1} 条规则的跳转目标不存在`,
+          nodeCode: code,
+        },
+      ]);
+    }
+    const body = parseSequence(target, context, depth + 1);
+    if (!body.stopCode) {
+      throw new FlowParseError([
+        {
+          message: `规则集节点「${label}」第 ${index + 1} 条规则未汇聚到网关结束节点或流程结束`,
+          nodeCode: code,
+        },
+      ]);
+    }
+    if (joinCode && joinCode !== body.stopCode) {
+      throw new FlowParseError([
+        {
+          message: '规则集各规则未在唯一节点汇聚，旧结构不受支持',
+          nodeCode: code,
+        },
+      ]);
+    }
+    joinCode = body.stopCode;
+    const when = (rule.when ?? '').trim();
+    const assignments = (rule.then ?? [])
+      .map((item) => ({
+        variable: (item.variable ?? '').trim(),
+        expression: item.expression ?? '',
+      }))
+      .filter((item) => item.variable || item.expression);
+    branches.push({
+      id: `${code}__rule_${index}`,
+      name: when ? `规则${index + 1}` : 'else',
+      condition: rule.when ?? '',
+      ...(assignments.length > 0 ? { assignments } : {}),
+      steps: body.steps,
+    });
+  });
+
+  const declared = new Set(rules.map((rule) => (rule.target ?? '').trim()));
+  for (const skip of out) {
+    const target = skip.nextNodeCode!;
+    if (!declared.has(target)) {
+      throw new FlowParseError([
+        {
+          message: `规则集节点「${label}」存在未声明的跳转：${target}`,
+          nodeCode: code,
+        },
+      ]);
+    }
+  }
+
+  const joinNode = context.nodes.get(joinCode!);
+  if (!joinNode) {
+    throw new FlowParseError([
+      {
+        message: `规则集汇聚节点不存在：${joinCode}`,
+        nodeCode: joinCode ?? undefined,
+      },
+    ]);
+  }
+
+  const step = (endCode: string): BranchStep => ({
+    kind: 'branch',
+    id: code,
+    gateway: 'serial',
+    decision: true,
+    name: node.nodeName || '规则集',
+    branches,
+    startCode: code,
+    endCode,
+  });
+
+  if (joinNode.nodeType === 2) {
+    return { nextCode: null, stopCode: joinCode, step: step(joinCode!) };
+  }
+
+  if (joinNode.nodeType !== 3 || !isGatewayEnd(joinNode, context)) {
+    throw new FlowParseError([
+      {
+        message: '规则集汇聚节点必须是串行网关结束节点，旧结构不受支持',
+        nodeCode: joinNode.nodeCode,
+      },
+    ]);
+  }
+  context.consumed.add(joinCode!);
+  const joinOut = passSkips(joinNode);
+  if (joinOut.length !== 1 || !joinOut[0]!.nextNodeCode) {
+    throw new FlowParseError([
+      {
+        message: `规则集汇聚节点「${joinNode.nodeName ?? joinCode}」必须且只能有一条审批通过跳转`,
+        nodeCode: joinCode!,
+      },
+    ]);
+  }
+
+  return {
+    nextCode: joinOut[0]!.nextNodeCode!,
+    stopCode: null,
+    step: step(joinCode!),
+  };
+}
+
+function isDecisionNode(node: NodeJson): boolean {
+  const raw = parseExt(node.ext)?.NodeKindEnum;
+  const text = String((Array.isArray(raw) ? raw[0] : raw) ?? '')
+    .trim()
+    .toLowerCase();
+  return text === 'decision';
+}
+
+function readDecisionRules(node: NodeJson): DecisionRuleJson[] {
+  const label = node.nodeName ?? node.nodeCode;
+  const raw = parseExt(node.ext)?.DecisionEnum;
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new FlowParseError([
+      {
+        message: `规则集节点「${label}」缺少规则配置`,
+        nodeCode: node.nodeCode,
+      },
+    ]);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new FlowParseError([
+      {
+        message: `规则集节点「${label}」规则配置不是合法 JSON`,
+        nodeCode: node.nodeCode,
+      },
+    ]);
+  }
+  if (!Array.isArray(parsed)) {
+    throw new FlowParseError([
+      {
+        message: `规则集节点「${label}」规则配置必须是数组`,
+        nodeCode: node.nodeCode,
+      },
+    ]);
+  }
+  return parsed as DecisionRuleJson[];
+}
+
 function parseApproval(node: NodeJson): ApprovalStep {
   const ratio = node.nodeRatio;
   const way = wayFromRatio(ratio);
@@ -432,6 +641,7 @@ function parseApproval(node: NodeJson): ApprovalStep {
 
 function wayFromRatio(nodeRatio?: string): CollaborativeWay {
   const way = collaborativeWayFromRatio(nodeRatio);
+  if (way === '4') return 'sequence';
   if (way === '3') return 'countersign';
   if (way === '2') return 'vote';
   return 'or';
@@ -462,7 +672,11 @@ function parseVote(nodeRatio?: string): undefined | VoteRule {
 }
 
 /** 这些扩展值本身就是 JSON 字符串，不能按逗号拆分 */
-const JSON_EXT_CODES = new Set(['AutomationEnum', 'FormFieldPermissionEnum']);
+const JSON_EXT_CODES = new Set([
+  'AutomationEnum',
+  'DecisionEnum',
+  'FormFieldPermissionEnum',
+]);
 
 function parseExt(raw?: string): Record<string, unknown> | undefined {
   if (!raw) return undefined;
@@ -487,10 +701,12 @@ function parseExt(raw?: string): Record<string, unknown> | undefined {
 
 function readNodeKind(ext?: Record<string, unknown>): NodeKind {
   const raw = ext?.NodeKindEnum;
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  return value === 'cc' || value === 'recipient' || value === 'automation'
-    ? value
-    : 'approval';
+  const text = (Array.isArray(raw) ? raw[0] : raw) ?? '';
+  const value = String(text).trim().toLowerCase();
+  if (value === 'cc' || value === 'recipient' || value === 'automation') {
+    return value;
+  }
+  return value === 'subprocess' ? 'subProcess' : 'approval';
 }
 
 function parseAutomation(raw: unknown): AutomationAction[] {

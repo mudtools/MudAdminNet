@@ -117,6 +117,42 @@ function parallelAtEndDocument(): FlowDocument {
   return doc;
 }
 
+function decisionDocument(terminal = false): FlowDocument {
+  const doc = createEmptyDocument();
+  doc.flowName = '规则集流程';
+  doc.flowCode = 'decision';
+  doc.steps = [
+    approval('a', '初审', ['role:1']),
+    {
+      kind: 'branch',
+      id: 'd',
+      gateway: 'serial',
+      decision: true,
+      name: '规则集',
+      startCode: 'd',
+      endCode: terminal ? 'end' : 'gw_d_end',
+      branches: [
+        {
+          id: 'd__rule_0',
+          name: '规则1',
+          condition: 'gt@@amount|1000',
+          assignments: [{ variable: 'level', expression: '#{amount * 2}' }],
+          steps: [approval('m', '经理', ['role:2'])],
+        },
+        {
+          id: 'd__rule_1',
+          name: 'else',
+          condition: '',
+          assignments: [{ variable: 'level', expression: '${amount}' }],
+          steps: [approval('n', '财务', ['role:3'])],
+        },
+      ],
+    },
+    ...(terminal ? [] : [approval('z', '归档', ['role:8'])]),
+  ];
+  return doc;
+}
+
 describe('serializeDocument 分支结构', () => {
   it('串行分支可嵌套并重新解析', () => {
     const doc = documentWithNestedBranch();
@@ -148,6 +184,52 @@ describe('serializeDocument 分支结构', () => {
         .find((node) => node.nodeCode === 'f')!
         .skipList.map((skip) => skip.nextNodeCode),
     ).toEqual(['end']);
+
+    expect(parseDefinition(output).steps).toEqual(doc.steps);
+  });
+
+  it('并行分支后继续流转时生成同类型汇聚网关', () => {
+    const doc = createEmptyDocument();
+    doc.flowName = '并行汇聚';
+    doc.flowCode = 'parallel_join';
+    doc.steps = [
+      {
+        kind: 'branch',
+        id: 'p',
+        gateway: 'parallel',
+        startCode: 'p',
+        endCode: 'gw_p_end',
+        branches: [
+          {
+            id: 'p__branch_0',
+            name: '并行A',
+            condition: '',
+            steps: [approval('e', '财务', ['dept:9'])],
+          },
+          {
+            id: 'p__branch_1',
+            name: '并行B',
+            condition: '',
+            steps: [approval('f', '法务', ['post:3'])],
+          },
+        ],
+      },
+      approval('g', '归档', ['role:8']),
+    ];
+    const output = serializeDocument(doc);
+    const join = output.nodeList.find((node) => node.nodeCode === 'gw_p_end')!;
+    expect(join.nodeType).toBe(4);
+    expect(join.skipList.map((skip) => skip.nextNodeCode)).toEqual(['g']);
+    expect(
+      output.nodeList
+        .find((node) => node.nodeCode === 'e')!
+        .skipList.map((skip) => skip.nextNodeCode),
+    ).toEqual(['gw_p_end']);
+    expect(
+      output.nodeList
+        .find((node) => node.nodeCode === 'f')!
+        .skipList.map((skip) => skip.nextNodeCode),
+    ).toEqual(['gw_p_end']);
 
     expect(parseDefinition(output).steps).toEqual(doc.steps);
   });
@@ -192,6 +274,47 @@ describe('serializeDocument 分支结构', () => {
     expect(parseDefinition(output).steps).toEqual(doc.steps);
   });
 
+  it('规则集按规则顺序序列化并在合并网关后继续', () => {
+    const doc = decisionDocument();
+    const output = serializeDocument(doc);
+
+    const decision = output.nodeList.find((node) => node.nodeCode === 'd')!;
+    expect(decision.nodeType).toBe(1);
+    const ext = JSON.parse(decision.ext!) as { code: string; value: string }[];
+    expect(ext.find((item) => item.code === 'NodeKindEnum')?.value).toBe(
+      'decision',
+    );
+    const rules = JSON.parse(
+      ext.find((item) => item.code === 'DecisionEnum')!.value,
+    ) as { target: string; then?: unknown; when?: string }[];
+    expect(rules.map((rule) => rule.target)).toEqual(['m', 'n']);
+    expect(
+      output.nodeList
+        .find((node) => node.nodeCode === 'n')!
+        .skipList.map((skip) => skip.nextNodeCode),
+    ).toEqual(['gw_d_end']);
+    expect(rules[0]!.when).toBe('gt@@amount|1000');
+    expect(rules[0]!.then).toEqual([
+      { variable: 'level', expression: '#{amount * 2}' },
+    ]);
+    expect(rules[1]!.when).toBeUndefined();
+
+    const merge = output.nodeList.find((node) => node.nodeCode === 'gw_d_end')!;
+    expect(merge.nodeType).toBe(3);
+    expect(merge.skipList.map((skip) => skip.nextNodeCode)).toEqual(['z']);
+
+    expect(parseDefinition(output).steps).toEqual(doc.steps);
+  });
+
+  it('规则集直接汇聚到结束节点时不生成合并网关', () => {
+    const doc = decisionDocument(true);
+    const output = serializeDocument(doc);
+    expect(output.nodeList.some((node) => node.nodeCode === 'gw_d_end')).toBe(
+      false,
+    );
+    expect(parseDefinition(output).steps).toEqual(doc.steps);
+  });
+
   it('办理人/表单/监听器/扩展属性/驳回目标往返保真', () => {
     const doc = createEmptyDocument();
     doc.flowName = '完整节点';
@@ -217,6 +340,25 @@ describe('serializeDocument 分支结构', () => {
     doc.flowName = '请假';
     const output = serializeDocument(doc);
     expect(output.id).toBe('1866123456789012345');
+  });
+
+  it('顺签序列化为 0@sequence', () => {
+    const doc = createEmptyDocument();
+    doc.flowCode = 'sequence';
+    doc.flowName = '顺签';
+    doc.steps = [
+      {
+        kind: 'approval',
+        id: 's',
+        name: '顺签节点',
+        permissionFlag: ['role:1', 'role:2'],
+        collaborativeWay: 'sequence',
+        formCustom: 'N',
+      },
+    ];
+    const output = serializeDocument(doc);
+    const node = output.nodeList.find((item) => item.nodeCode === 's')!;
+    expect(node.nodeRatio).toBe('0@sequence');
   });
 
   it('票签表达式缺少前缀时补 spel@@', () => {

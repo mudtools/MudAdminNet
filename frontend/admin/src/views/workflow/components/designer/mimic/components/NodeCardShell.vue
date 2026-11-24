@@ -46,7 +46,8 @@ type NodeCardTone =
   | 'automation'
   | 'cc'
   | 'condition'
-  | 'recipient';
+  | 'recipient'
+  | 'subProcess';
 
 const TONE_COLOR: Record<NodeCardTone, string> = {
   applicant: '#3B5B9A',
@@ -55,6 +56,7 @@ const TONE_COLOR: Record<NodeCardTone, string> = {
   condition: '#6B7280',
   automation: '#8B5CF6',
   recipient: '#0EA5E9',
+  subProcess: '#0D9488',
 };
 
 const toneColor = computed(() => TONE_COLOR[props.tone]);

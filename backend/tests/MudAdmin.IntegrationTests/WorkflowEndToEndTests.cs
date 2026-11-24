@@ -341,11 +341,11 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
             .ToList().Select(item => item.Id).ToArray();
         var tasks = factory.Raw.Select<FlowTask>().Where(item => instanceIds.Contains(item.InstanceId)).ToList();
         var taskIds = tasks.Select(item => item.Id).ToArray();
-        var users = factory.Raw.Select<FlowUser>().Where(item => taskIds.Contains(item.Associated)).ToList();
+        var users = factory.Raw.Select<FlowTaskUser>().Where(item => taskIds.Contains(item.TaskId)).ToList();
         return string.Join(" | ", tasks.Select(task =>
             $"{task.Id}/{task.NodeCode}/type={task.NodeType}/status={task.FlowStatus}" +
-            $"/users=[{string.Join(",", users.Where(user => user.Associated == task.Id)
-                .Select(user => $"{user.Type}:{user.ProcessedBy}:del={user.DelFlag}"))}]"));
+            $"/users=[{string.Join(",", users.Where(user => user.TaskId == task.Id)
+                .Select(user => $"{user.Type}:{user.UserId}"))}]"));
     }
 
     /// <summary>办理申请节点（${initiator}），把流程推进到 review</summary>

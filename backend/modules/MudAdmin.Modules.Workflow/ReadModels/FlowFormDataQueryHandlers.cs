@@ -61,6 +61,7 @@ public sealed class GetFlowFormDataPageQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
     IDataScopeService dataScope,
+    IFlowFormRepository forms,
     ISystemDirectory directory)
     : IQueryHandler<GetFlowFormDataPageQuery, PageResult<FlowFormDataVo>>
 {
@@ -107,6 +108,11 @@ public sealed class GetFlowFormDataPageQueryHandler(
             ? new Dictionary<long, string>()
             : new Dictionary<long, string>(await directory.GetUserNamesAsync(creatorIds, cancellationToken));
 
+        // 表单编码取表头；版本号按各行固化的 form_version_id 批量回填（历史单据按发起时版本展示）
+        var form = await forms.GetAsync(query.FormId, cancellationToken);
+        var versionMap = await forms.GetVersionMapAsync(
+            rows.Select(row => row.FormVersionId).Distinct().ToList(), cancellationToken);
+
         var list = rows.Select(row =>
         {
             instanceMap.TryGetValue(row.InstanceId, out var instance);
@@ -114,8 +120,10 @@ public sealed class GetFlowFormDataPageQueryHandler(
             {
                 Id = row.Id,
                 FormId = row.FormId,
-                FormCode = row.FormCode,
-                FormVersion = row.FormVersion,
+                FormCode = form?.FormCode,
+                FormVersion = versionMap.TryGetValue(row.FormVersionId, out var version)
+                    ? FlowFormVersion.Format(version.Version)
+                    : null,
                 DefinitionId = row.DefinitionId,
                 InstanceId = row.InstanceId,
                 BusinessId = row.BusinessId,
@@ -140,6 +148,7 @@ public sealed class GetFlowFormDataDetailQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
     IDataScopeService dataScope,
+    IFlowFormRepository forms,
     ISystemDirectory directory)
     : IQueryHandler<GetFlowFormDataDetailQuery, FlowFormDataDetailVo>
 {
@@ -158,9 +167,8 @@ public sealed class GetFlowFormDataDetailQueryHandler(
                        ?? throw new DomainException("单据不存在");
         await WorkflowParticipantGuard.EnsureAsync(fsql, currentUser, instance, "无权查看该单据", cancellationToken);
 
-        var form = await fsql.Select<FlowForm>()
-            .Where(a => a.Id == data.FormId && (a.DelFlag == null || a.DelFlag != "1"))
-            .FirstAsync(cancellationToken);
+        var form = await forms.GetAsync(data.FormId, cancellationToken);
+        var version = await forms.GetVersionAsync(data.FormVersionId, cancellationToken);
         var names = data.CreateBy is { } creator
             ? await directory.GetUserNamesAsync([creator], cancellationToken)
             : new Dictionary<long, string>();
@@ -169,8 +177,8 @@ public sealed class GetFlowFormDataDetailQueryHandler(
         {
             Id = data.Id,
             FormId = data.FormId,
-            FormCode = data.FormCode,
-            FormVersion = data.FormVersion,
+            FormCode = form?.FormCode,
+            FormVersion = version is null ? null : FlowFormVersion.Format(version.Version),
             DefinitionId = data.DefinitionId,
             InstanceId = data.InstanceId,
             BusinessId = data.BusinessId,
@@ -181,7 +189,7 @@ public sealed class GetFlowFormDataDetailQueryHandler(
             CreateByName = data.CreateBy is { } id ? names.GetValueOrDefault(id) : null,
             CreateTime = data.CreateTime,
             Data = WorkflowVariables.DeserializeFormData(data.Data),
-            Form = form is null ? null : DesignerDefaults.MapForm(form)
+            Form = form is null ? null : DesignerDefaults.MapForm(form, version)
         };
     }
 }
@@ -280,9 +288,22 @@ public sealed class GetFlowFormDataExportQueryHandler(
             .OrderByDescending(a => a.Id)
             .ToListAsync(cancellationToken);
 
-        var form = await forms.GetAsync(query.FormId, cancellationToken)
-                   ?? throw new ServiceException("表单不存在");
-        var fields = WorkflowFormRuleValidator.ExtractFields(form.FormContent)
+        // 动态表头按结果集实际使用的各版本取字段并集（历史单据跨版本时列不丢失），同路径只保留首次出现
+        var versionMap = await forms.GetVersionMapAsync(
+            rows.Select(row => row.FormVersionId).Distinct().ToList(), cancellationToken);
+        var fieldMap = new Dictionary<string, FlowFormFieldVo>(StringComparer.Ordinal);
+        foreach (var version in versionMap.Values.OrderBy(version => version.Version))
+        {
+            foreach (var field in WorkflowFormRuleValidator.ExtractFields(version.FormContent))
+            {
+                var path = field.Path ?? field.Field;
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    fieldMap.TryAdd(path, field);
+                }
+            }
+        }
+        var fields = fieldMap.Values
             .Where(field => !string.IsNullOrWhiteSpace(field.Path ?? field.Field))
             .ToList();
 

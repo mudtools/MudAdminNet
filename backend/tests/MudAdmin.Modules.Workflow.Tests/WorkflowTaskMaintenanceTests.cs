@@ -17,12 +17,11 @@ public class WorkflowUrgeServiceTests
     {
         var repository = Substitute.For<IFlowEngineRepository>();
         var messages = Substitute.For<IMessageService>();
-        repository.GetUsersAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        repository.GetTaskUsersAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(
             [
-                new FlowUser { Type = WorkflowUserType.Approver, ProcessedBy = "101", Associated = 7 },
-                new FlowUser { Type = WorkflowUserType.Transfer, ProcessedBy = "102", Associated = 7 },
-                new FlowUser { Type = WorkflowUserType.Copy, ProcessedBy = "103", Associated = 7 }
+                new FlowTaskUser { Type = WorkflowUserType.Approver, UserId = 101, TaskId = 7 },
+                new FlowTaskUser { Type = WorkflowUserType.Transfer, UserId = 102, TaskId = 7 }
             ]);
 
         var service = new WorkflowUrgeService(repository, messages);
@@ -42,7 +41,7 @@ public class WorkflowUrgeServiceTests
     {
         var repository = Substitute.For<IFlowEngineRepository>();
         var messages = Substitute.For<IMessageService>();
-        repository.GetUsersAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+        repository.GetTaskUsersAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns([]);
 
         var sent = await new WorkflowUrgeService(repository, messages).UrgeAsync([7L], null, default);

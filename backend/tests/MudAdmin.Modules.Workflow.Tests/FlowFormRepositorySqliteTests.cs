@@ -9,12 +9,13 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 表单仓储唯一键语义（Sqlite 临时库）：
-/// (form_code, version) 唯一索引拦截并发重复创建；草稿删除为物理删除，可重建同版本。
-/// 版本历史查询按更新时间倒序并回填引用数。
+/// 表单仓储语义（Sqlite 临时库）：表头 form_code 唯一、版本 (form_id, version) 唯一；
+/// 草稿删除为物理删除（版本行随表头删除，可重建同编码）；版本历史按更新时间倒序。
 /// </summary>
 public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
 {
+    private const string ValidRule = "{\"schemaVersion\":1,\"rule\":[]}";
+
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_wf_form_{Guid.NewGuid():N}.db");
     private IFreeSql _fsql = null!;
     private FlowFormRepository _repository = null!;
@@ -26,12 +27,14 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
             .Build();
         new WorkflowEntityMappings().Configure(_fsql);
         _fsql.CodeFirst.SyncStructure<FlowForm>();
+        _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();
         _fsql.CodeFirst.SyncStructure<FlowNode>();
         _fsql.CodeFirst.SyncStructure<FlowInstance>();
         // 与 Infrastructure/Install/UniqueIndexInstaller 安装的索引一致
+        _fsql.Ado.ExecuteNonQuery("CREATE UNIQUE INDEX uk_flow_form_code ON flow_form (form_code)");
         _fsql.Ado.ExecuteNonQuery(
-            "CREATE UNIQUE INDEX uk_flow_form_code_version ON flow_form (form_code, version)");
+            "CREATE UNIQUE INDEX uk_flow_form_version ON flow_form_version (form_id, version)");
         _repository = new FlowFormRepository(_fsql, TimeProvider.System);
         return Task.CompletedTask;
     }
@@ -46,73 +49,143 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    private static FlowForm NewForm(long id, int publishState = FlowForm.Draft, string formCode = "leave",
-        string version = "v1")
+    private static FlowForm NewHeader(long id, string formCode = "leave", int formType = FlowForm.TypeInternal,
+        long? currentVersionId = null)
     {
-        var form = FlowForm.Create(formCode, "请假表单", FlowForm.TypeInternal, null, null, version);
+        var form = FlowForm.Create(formCode, "请假表单", formType,
+            formType == FlowForm.TypeBusiness ? "/business/leave" : null, null);
         form.Id = id;
-        if (publishState != FlowForm.Draft)
-        {
-            form.SaveContent("{\"schemaVersion\":1}");
-            form.Publish();
-        }
+        form.CurrentVersionId = currentVersionId;
         return form;
     }
 
-    [Fact]
-    public async Task 并发创建同编码同版本_仅一条成功()
+    private static FlowFormVersionRecord NewVersion(long id, long formId, int version,
+        int publishState = FlowFormVersionRecord.Draft)
     {
-        await _repository.AddAsync(NewForm(1));
+        var record = FlowFormVersionRecord.CreateDraft(formId, version, ValidRule);
+        record.Id = id;
+        record.IsPublish = publishState;
+        return record;
+    }
 
-        await Assert.ThrowsAnyAsync<Exception>(() => _repository.AddAsync(NewForm(2)));
-        Assert.Equal(1, await _fsql.Select<FlowForm>().CountAsync());
+    private static (FlowForm Form, FlowFormVersionRecord Version) NewDraft(long formId, long versionId,
+        string formCode = "leave", int version = 1)
+        => (NewHeader(formId, formCode), NewVersion(versionId, formId, version));
+
+    private static (FlowForm Form, FlowFormVersionRecord Version) NewPublished(long formId, long versionId,
+        string formCode = "leave", int version = 1, int formType = FlowForm.TypeInternal)
+    {
+        var version1 = NewVersion(versionId, formId, version, FlowFormVersionRecord.Published);
+        var form = NewHeader(formId, formCode, formType, versionId);
+        form.IsPublish = FlowForm.Published;
+        return (form, version1);
     }
 
     [Fact]
-    public async Task 删除草稿为物理删除_可重建同版本()
+    public async Task 并发创建同编码_仅一条成功()
     {
-        await _repository.AddAsync(NewForm(1));
+        var (form, version) = NewDraft(1, 1001);
+        await _repository.AddAsync(form, version);
+
+        var (duplicate, duplicateVersion) = NewDraft(2, 1002);
+        await Assert.ThrowsAnyAsync<Exception>(() => _repository.AddAsync(duplicate, duplicateVersion));
+        Assert.Equal(1, await _fsql.Select<FlowForm>().CountAsync());
+        Assert.Equal(1, await _fsql.Select<FlowFormVersionRecord>().CountAsync());
+    }
+
+    [Fact]
+    public async Task 删除草稿为物理删除_版本行同时清理且可重建同编码()
+    {
+        var (form, version) = NewDraft(1, 1001);
+        await _repository.AddAsync(form, version);
 
         Assert.Equal(1, await _repository.DeleteDraftsAsync([1]));
         Assert.Equal(0, await _fsql.Select<FlowForm>().CountAsync());
+        Assert.Equal(0, await _fsql.Select<FlowFormVersionRecord>().CountAsync());
 
-        await _repository.AddAsync(NewForm(2));
+        var (rebuilt, rebuiltVersion) = NewDraft(2, 1002);
+        await _repository.AddAsync(rebuilt, rebuiltVersion);
         Assert.Equal(1, await _fsql.Select<FlowForm>().CountAsync());
     }
 
     [Fact]
     public async Task 已发布列表只返回内置表单()
     {
-        var external = FlowForm.Create("outer", "外挂表单", FlowForm.TypeExternal, "system/approve", null, "v1");
-        external.Id = 10;
-        external.Publish();
-        await _repository.AddAsync(external);
-        await _repository.AddAsync(NewForm(1, FlowForm.Published));
+        var (business, businessVersion) = NewPublished(10, 1010, "outer", formType: FlowForm.TypeBusiness);
+        await _repository.AddAsync(business, businessVersion);
+        var (internalForm, internalVersion) = NewPublished(1, 1001);
+        await _repository.AddAsync(internalForm, internalVersion);
 
         var published = await _repository.GetPublishedAsync();
         Assert.Equal([1L], published.Select(form => form.Id));
     }
 
     [Fact]
-    public async Task 引用口径_定义级与节点级合并且统计实例()
+    public async Task 发布新版本_旧发布版本失效且表头固定当前版本()
     {
-        await _repository.AddAsync(NewForm(1));
-        await _repository.AddAsync(NewForm(2, formCode: "leave2"));
+        var (form, current) = NewPublished(1, 1001);
+        await _repository.AddAsync(form, current);
+        var draft = NewVersion(1002, 1, 2);
+        await _repository.AddVersionAsync(draft);
+
+        draft.Publish(DateTime.UtcNow);
+        form.MarkPublished(draft.Id);
+        Assert.True(await _repository.PublishAsync(form, draft));
+
+        var versions = await _repository.GetVersionsAsync(1);
+        Assert.Equal(FlowFormVersionRecord.Invalid,
+            versions.Single(item => item.Id == 1001).IsPublish);
+        Assert.Equal(FlowFormVersionRecord.Published,
+            versions.Single(item => item.Id == 1002).IsPublish);
+        var updated = await _repository.GetAsync(1);
+        Assert.Equal(FlowForm.Published, updated!.IsPublish);
+        Assert.Equal(1002, updated.CurrentVersionId);
+    }
+
+    [Fact]
+    public async Task 删除草稿版本_已发布表头与当前版本保留()
+    {
+        var (form, current) = NewPublished(1, 1001);
+        await _repository.AddAsync(form, current);
+        await _repository.AddVersionAsync(NewVersion(1002, 1, 2));
+
+        Assert.Equal(1, await _repository.DeleteDraftVersionsAsync(1));
+
+        var versions = await _repository.GetVersionsAsync(1);
+        Assert.Equal([1001L], versions.Select(item => item.Id));
+        var remain = await _repository.GetAsync(1);
+        Assert.Equal(FlowForm.Published, remain!.IsPublish);
+        Assert.Equal(1001, remain.CurrentVersionId);
+    }
+
+    [Fact]
+    public async Task 引用口径_节点绑定合并且统计实例()
+    {
+        var (form1, version1) = NewDraft(1, 1001);
+        var (form2, version2) = NewDraft(2, 1002, "leave2");
+        await _repository.AddAsync(form1, version1);
+        await _repository.AddAsync(form2, version2);
 
         _fsql.Insert(new FlowDefinition
         {
             Id = 100, FlowCode = "def_level", FlowName = "定义级", Version = "1",
-            IsPublish = FlowForm.Published, FormCustom = WorkflowFormRules.FormCustomY, FormPath = "1"
+            IsPublish = FlowForm.Published
         }).ExecuteAffrows();
         _fsql.Insert(new FlowDefinition
         {
             Id = 101, FlowCode = "node_level", FlowName = "节点级", Version = "1",
             IsPublish = FlowForm.Published
         }).ExecuteAffrows();
+        // 定义级默认绑定同样落在申请人节点上（一表一义：绑定只存节点）
+        _fsql.Insert(new FlowNode
+        {
+            Id = 1000, DefinitionId = 100, NodeCode = "apply", NodeName = "申请",
+            FormBinding = Online(1)
+        }).ExecuteAffrows();
         _fsql.Insert(new FlowNode
         {
             Id = 1001, DefinitionId = 101, NodeCode = "apply", NodeName = "申请",
-            FormCustom = WorkflowFormRules.FormCustomY, FormPath = "1"
+            FormBinding = Online(1)
         }).ExecuteAffrows();
         _fsql.Insert(new FlowInstance
         {
@@ -133,47 +206,36 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 删除草稿不影响已发布同编码版本()
+    public async Task 版本历史_按更新时间倒序并回填表头引用数()
     {
-        await _repository.AddAsync(NewForm(1));
-        var published = FlowForm.Create("leave", "请假表单", FlowForm.TypeInternal, null, null, "v2");
-        published.Id = 2;
-        published.SaveContent("{\"schemaVersion\":1}");
-        published.Publish();
-        await _repository.AddAsync(published);
-
-        Assert.Equal(1, await _repository.DeleteDraftsAsync([1, 2]));
-        var remain = await _fsql.Select<FlowForm>().ToListAsync();
-        Assert.Single(remain);
-        Assert.Equal("v2", remain[0].Version);
-        Assert.Equal(FlowForm.Published, remain[0].IsPublish);
-    }
-
-    [Fact]
-    public async Task 版本历史_按更新时间倒序并回填引用数()
-    {
-        var v1 = NewForm(1);
+        var (form, v1) = NewDraft(1, 1001);
         v1.UpdateTime = new DateTime(2026, 1, 1, 8, 0, 0, DateTimeKind.Utc);
-        var v2 = NewForm(2, version: "v2");
-        v2.FormName = "请假表单V2";
+        var v2 = NewVersion(1002, 1, 2);
         v2.UpdateTime = new DateTime(2026, 2, 1, 8, 0, 0, DateTimeKind.Utc);
-        var other = NewForm(3, formCode: "overtime");
-        await _repository.AddAsync(v1);
-        await _repository.AddAsync(v2);
-        await _repository.AddAsync(other);
+        await _repository.AddAsync(form, v1);
+        await _repository.AddVersionAsync(v2);
+        var (other, otherVersion) = NewDraft(2, 1003, "overtime");
+        await _repository.AddAsync(other, otherVersion);
 
         _fsql.Insert(new FlowDefinition
         {
             Id = 100, FlowCode = "leave_def", FlowName = "请假流程", Version = "1",
-            IsPublish = FlowForm.Published, FormCustom = WorkflowFormRules.FormCustomY, FormPath = "2"
+            IsPublish = FlowForm.Published
+        }).ExecuteAffrows();
+        _fsql.Insert(new FlowNode
+        {
+            Id = 1001, DefinitionId = 100, NodeCode = "apply", NodeName = "申请",
+            FormBinding = Online(1)
         }).ExecuteAffrows();
 
         var versions = await new GetFlowFormVersionHistoryQueryHandler(_repository)
             .Handle(new GetFlowFormVersionHistoryQuery(1), CancellationToken.None);
 
-        Assert.Equal([2L, 1L], versions.Select(item => item.Id));
-        Assert.Equal(["请假表单V2", "请假表单"], versions.Select(item => item.FormName));
-        Assert.Equal([1, 0], versions.Select(item => item.ReferenceCount));
+        Assert.Equal([1002L, 1001L], versions.Select(item => item.Id));
+        Assert.Equal(["v2", "v1"], versions.Select(item => item.Version));
+        Assert.Equal(["请假表单", "请假表单"], versions.Select(item => item.FormName));
+        // 绑定点指向表头，版本行的引用数为表头口径
+        Assert.Equal([1, 1], versions.Select(item => item.ReferenceCount));
     }
 
     [Fact]
@@ -184,4 +246,7 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new GetFlowFormVersionHistoryQuery(999), CancellationToken.None));
     }
+
+    private static string Online(long formId)
+        => new WorkflowFormBinding(WorkflowFormBindingKind.Online, formId, null).ToStorageJson()!;
 }

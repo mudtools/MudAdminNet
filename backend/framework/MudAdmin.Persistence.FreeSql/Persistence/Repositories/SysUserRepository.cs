@@ -56,6 +56,9 @@ public sealed class SysUserRepository(
         return await select.CountAsync(ct);
     }
 
+    public async Task<long?> GetManagerIdAsync(long userId, CancellationToken ct = default)
+        => await ScopedSelect().Where(a => a.UserId == userId).FirstAsync(a => a.ManagerId, ct);
+
     public async Task<bool> ExistsByUserNameAsync(string userName, long? excludeId = null,
         CancellationToken ct = default)
         => await ExistsAsync(a => a.UserName == userName, excludeId, ct);

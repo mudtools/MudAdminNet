@@ -6,8 +6,8 @@
  */
 import type { NodeEventFields } from '../../property/property-format';
 
-/** 多人审批方式 */
-export type CollaborativeWay = 'countersign' | 'or' | 'vote';
+/** 多人审批方式（sequence 为顺签：按配置顺序依次办理） */
+export type CollaborativeWay = 'countersign' | 'or' | 'sequence' | 'vote';
 
 /** 票签策略类型（expression 的 value 为完整表达式，如 `spel@@#{...}`） */
 export type VoteType = 'expression' | 'passCount' | 'ratio' | 'rejectCount';
@@ -29,12 +29,15 @@ export interface FlowApplicant {
 }
 
 /** 节点业务种类（存放在节点 ext.NodeKindEnum；缺省为审批人） */
-export type NodeKind = 'approval' | 'automation' | 'cc' | 'recipient';
+export type NodeKind =
+  'approval' | 'automation' | 'cc' | 'recipient' | 'subProcess';
 
 /** 自动化动作（node.ext.AutomationEnum 的 JSON 数组元素） */
 export type AutomationAction =
   | {
       body?: string;
+      /** 可选：引用连接器编码（配置了则忽略 method，由连接器决定；url 作为相对路径） */
+      connectorCode?: string;
       headers?: Record<string, string>;
       method: 'DELETE' | 'GET' | 'POST' | 'PUT';
       type: 'http';
@@ -76,23 +79,35 @@ export interface ApprovalStep {
   event?: NodeEventFields;
 }
 
-/** 分支节点（条件/并行/包含） */
+/** 分支节点（条件/并行/包含；decision 为规则集） */
 export interface BranchStep {
   kind: 'branch';
   id: string;
   gateway: GatewayKind;
   branches: Branch[];
+  /** 规则集：命中规则写变量后按规则目标路由，无命中走 else */
+  decision?: boolean;
+  /** 规则集节点名称（序列化为 nodeName） */
+  name?: string;
   /** 仅用于往返稳定的网关开始/结束编码 */
   startCode?: string;
   endCode?: string;
 }
 
-/** 单条分支 */
+/** 规则命中后的变量赋值 */
+export interface DecisionAssignment {
+  variable: string;
+  expression: string;
+}
+
+/** 单条分支（规则集下即一条规则，else 的 condition 为空串） */
 export interface Branch {
   id: string;
   name: string;
-  /** eq@@leaveDays|3 / spel@@#leaveDays > 2；空串表示“其他情况” */
+  /** eq@@leaveDays|3 / spel@@#leaveDays > 2；空串表示“其他情况”/else */
   condition?: string;
+  /** 规则集命中后的赋值动作 */
+  assignments?: DecisionAssignment[];
   steps: FlowStep[];
 }
 
@@ -131,14 +146,17 @@ export type Selection =
 
 /** 插入类型 */
 export type InsertKind =
-  'approval' | 'automation' | 'cc' | 'recipient' | GatewayKind;
+  | 'approval'
+  | 'automation'
+  | 'cc'
+  | 'decision'
+  | 'recipient'
+  | 'subProcess'
+  | GatewayKind;
 
 /** 字段级表单权限 */
 export type FieldPermissionMode =
-  | 'editable'
-  | 'hidden'
-  | 'readonly'
-  | 'required';
+  'editable' | 'hidden' | 'readonly' | 'required';
 
 /** 字段权限编辑行 */
 export interface FieldPermissionRow {
@@ -184,13 +202,17 @@ const NODE_KIND_NAME: Record<NodeKind, string> = {
   automation: '自动化',
   cc: '抄送人',
   recipient: '办理人',
+  subProcess: '子流程',
 };
 
-/** 按业务种类创建节点（cc/recipient/automation 复用审批节点结构，靠 ext 区分） */
+/** 按业务种类创建节点（cc/recipient/automation/subProcess 复用审批节点结构，靠 ext 区分） */
 export function createNodeStep(kind: NodeKind): ApprovalStep {
   const step = createApprovalStep(NODE_KIND_NAME[kind]);
   if (kind !== 'approval') step.nodeKind = kind;
   if (kind === 'automation') step.automation = [];
+  if (kind === 'subProcess') {
+    step.ext = { SubProcessVersionPolicy: 'latest' };
+  }
   return step;
 }
 
@@ -209,6 +231,21 @@ export function createBranchStep(gateway: GatewayKind): BranchStep {
     id: newNodeCode(),
     gateway,
     branches: [createBranch(gateway, 0), createBranch(gateway, 1)],
+  };
+}
+
+/** 规则集：默认一条待填条件规则 + 一条 else，规则顺序即匹配顺序 */
+export function createDecisionBranchStep(): BranchStep {
+  return {
+    kind: 'branch',
+    id: newNodeCode(),
+    gateway: 'serial',
+    decision: true,
+    name: '规则集',
+    branches: [
+      { ...createBranch('serial', 0), name: '规则1', condition: 'eq@@|' },
+      { ...createBranch('serial', 1), name: 'else', condition: '' },
+    ],
   };
 }
 

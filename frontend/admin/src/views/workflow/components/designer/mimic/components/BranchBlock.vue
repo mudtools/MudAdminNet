@@ -8,7 +8,8 @@ import { useMediaQuery } from '@vueuse/core';
 import { Button } from 'antdv-next';
 
 import { useFlowEditor } from '../composables/use-flow-editor';
-import { gatewayLabel } from '../model/summary';
+import { branchEndCode } from '../model/layout';
+import { branchTypeLabel } from '../model/summary';
 import BranchRow from './BranchRow.vue';
 import NodeCardShell from './NodeCardShell.vue';
 
@@ -39,19 +40,34 @@ const isDefaultBranch = (branch?: Branch) =>
 const hasDefault = computed(() =>
   props.step.branches.some((branch) => isDefaultBranch(branch)),
 );
-const badge = computed(() =>
-  props.step.gateway === 'serial'
+const badge = computed(() => {
+  if (props.step.decision) {
+    return `${props.step.branches.length} 条规则 · else${hasDefault.value ? '已设置' : '未设置'}`;
+  }
+  return props.step.gateway === 'serial'
     ? `${props.step.branches.length} 条条件 · 默认条件${hasDefault.value ? '已设置' : '未设置'}`
-    : `${props.step.branches.length} 条分支`,
-);
-const addLabel = computed(() =>
-  props.step.gateway === 'serial' ? '添加条件' : '添加分支',
-);
-const matchHint = computed(() =>
-  lane.value
+    : `${props.step.branches.length} 条分支`;
+});
+const addLabel = computed(() => {
+  if (props.step.decision) return '添加规则';
+  return props.step.gateway === 'serial' ? '添加条件' : '添加分支';
+});
+const matchHint = computed(() => {
+  if (props.step.decision) {
+    return lane.value
+      ? '从左到右匹配，首个命中写变量并生效；未命中走 else'
+      : '自上而下匹配，首个命中写变量并生效；未命中走 else';
+  }
+  return lane.value
     ? '从左到右匹配，第一个命中生效'
-    : '自上而下匹配，第一个命中生效',
-);
+    : '自上而下匹配，第一个命中生效';
+});
+const convergeHint = computed(() => {
+  if (props.step.decision || props.step.gateway === 'serial') return '';
+  return branchEndCode(props.step) === (editor.document.value.endCode || 'end')
+    ? '所有分支汇聚到结束节点，分支块之后不能再插入步骤'
+    : '所有分支将在分支块结束后汇聚，可继续添加后续步骤';
+});
 
 function handleSelect() {
   editor.select({ type: 'branch', id: props.step.id });
@@ -70,7 +86,7 @@ function branchSlotProps(branch: Branch, index: number) {
 <template>
   <NodeCardShell
     tone="condition"
-    :title="gatewayLabel(step.gateway)"
+    :title="branchTypeLabel(step)"
     :badge="depth > 0 ? '' : badge"
     :error="errorText"
     :selected="selected"
@@ -101,6 +117,7 @@ function branchSlotProps(branch: Branch, index: number) {
       >
         {{ matchHint }}
       </div>
+
       <div
         class="branch-lanes overflow-x-auto"
         role="group"
@@ -121,6 +138,7 @@ function branchSlotProps(branch: Branch, index: number) {
             <BranchRow
               mode="lane"
               :branch="branch"
+              :decision="step.decision"
               :index="index"
               :length="step.branches.length"
               :next-default="isDefaultBranch(step.branches[index + 1])"
@@ -131,11 +149,8 @@ function branchSlotProps(branch: Branch, index: number) {
           <span class="branch-bus branch-bus--bottom" aria-hidden="true" />
         </div>
       </div>
-      <div
-        v-if="step.gateway !== 'serial'"
-        class="text-muted-foreground mt-1 text-xs"
-      >
-        所有分支将在结束节点汇聚，分支块之后不能再插入步骤
+      <div v-if="convergeHint" class="text-muted-foreground mt-1 text-xs">
+        {{ convergeHint }}
       </div>
     </div>
 
@@ -151,17 +166,15 @@ function branchSlotProps(branch: Branch, index: number) {
         v-for="(branch, index) in step.branches"
         :key="branch.id"
         :branch="branch"
+        :decision="step.decision"
         :index="index"
         :length="step.branches.length"
         :next-default="isDefaultBranch(step.branches[index + 1])"
       >
         <slot name="branch" v-bind="branchSlotProps(branch, index)" />
       </BranchRow>
-      <div
-        v-if="step.gateway !== 'serial'"
-        class="text-muted-foreground text-xs"
-      >
-        所有分支将在结束节点汇聚，分支块之后不能再插入步骤
+      <div v-if="convergeHint" class="text-muted-foreground text-xs">
+        {{ convergeHint }}
       </div>
     </div>
   </NodeCardShell>

@@ -39,3 +39,9 @@ public sealed record GetFlowHisTaskTimelineQuery(long? InstanceId, string? Busin
 
 /// <summary>流程变量（对应源 GET /workflow/instance/instanceVariable/{instanceId}）</summary>
 public sealed record GetInstanceVariableQuery(long InstanceId) : IQuery<InstanceVariableVo>;
+
+/// <summary>复活候选节点（已结束实例所在定义的中间节点）</summary>
+public sealed record GetReviveTargetNodesQuery(long InstanceId) : IQuery<IReadOnlyList<WorkflowNodeVo>>;
+
+/// <summary>实例版本迁移选项（当前待办节点 + 同流程编码的已发布版本及其审批节点）</summary>
+public sealed record GetFlowMigrateInfoQuery(long InstanceId) : IQuery<FlowMigrateInfoVo>;

@@ -124,6 +124,17 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     public async Task<R<bool>> CompleteTask([FromBody] FlowCompleteBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CompleteFlowTaskCommand(body), ct));
 
+    /// <summary>
+    /// 批量审批（POST /workflow/task/batchApprove；本端新增）：
+    /// 逐条独立事务通过，返回成功条数与失败明细（部分失败不影响成功项）。
+    /// </summary>
+    [HttpPost("batchApprove")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:task:batch")]
+    [OperLog("流程任务", BusinessType.Update, Action = "批量审批", Target = "流程任务")]
+    public async Task<R<FlowBatchApproveVo>> BatchApprove([FromBody] FlowBatchApproveBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new BatchApproveFlowTasksCommand(body), ct));
+
     /// <summary>终止流程（POST /workflow/task/terminationTask）</summary>
     [HttpPost("terminationTask")]
     [RepeatSubmit]
@@ -173,6 +184,45 @@ public sealed class FlowTaskController(IMediator mediator) : ControllerBase
     [OperLog("流程任务", BusinessType.Update, Action = "撤回任务", Target = "流程任务")]
     public async Task<R<bool>> TakeBack([FromBody] FlowTakeBackBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new TakeBackFlowTaskCommand(body), ct));
+
+    /// <summary>
+    /// 认领候选任务（POST /workflow/task/claimTask/{taskId}；本端新增）：
+    /// 仅节点「无人可审」兜底为 candidate 且尚无办理人的待办可认领，认领后按普通待办办理。
+    /// </summary>
+    [HttpPost("claimTask/{taskId:long}")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "认领任务", Target = "流程任务", TargetRouteKey = "taskId")]
+    public async Task<R<bool>> ClaimTask(long taskId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ClaimFlowTaskCommand(taskId), ct));
+
+    /// <summary>
+    /// 标记抄送已读（POST /workflow/task/ccRead/{hisTaskId}；本端新增）：
+    /// 仅本人的抄送行可标记，重复标记幂等。
+    /// </summary>
+    [HttpPost("ccRead/{hisTaskId:long}")]
+    [RequirePermission("workflow:task:list")]
+    [OperLog("流程任务", BusinessType.Other, Action = "标记抄送已读", Target = "流程任务", TargetRouteKey = "hisTaskId")]
+    public async Task<R<bool>> MarkCcRead(long hisTaskId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new MarkFlowCcReadCommand(hisTaskId), ct));
+
+    /// <summary>
+    /// 强制跳转（POST /workflow/task/jump；本端新增）：
+    /// 管理员跳过当前待办直接落到指定审批节点，目标节点白名单与状态合法性由引擎判定。
+    /// </summary>
+    [HttpPost("jump")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:task:edit")]
+    [OperLog("流程任务", BusinessType.Update, Action = "强制跳转", Target = "流程实例")]
+    public async Task<R<bool>> Jump([FromBody] FlowJumpBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new JumpFlowTaskCommand(body), ct));
+
+    /// <summary>强制跳转候选节点（GET /workflow/task/getJumpTaskNode/{taskId}；当前定义的中间节点）</summary>
+    [OperLog("流程任务", BusinessType.Other, Action = "查询跳转节点", Target = "流程任务", TargetRouteKey = "taskId")]
+    [HttpGet("getJumpTaskNode/{taskId:long}")]
+    [RequirePermission("workflow:task:list")]
+    public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetJumpTaskNode(long taskId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetJumpTargetNodesQuery(taskId), ct));
 
     /// <summary>批量改派（PUT /workflow/task/updateAssignee/{userId}）</summary>
     [HttpPut("updateAssignee/{userId}")]

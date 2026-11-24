@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BranchStep } from '../model/types';
+import type { BranchStep, DecisionAssignment } from '../model/types';
 
 import { computed } from 'vue';
 
@@ -35,6 +35,49 @@ function updateCondition(branchId: string, condition: string) {
   editor.updateBranch(branchId, { condition });
 }
 
+function updateBlockName(name: string) {
+  if (!block.value) return;
+  const stepId = block.value.id;
+  editor.commit(
+    (draft) => {
+      const step = findStep(draft.steps, stepId);
+      if (step && step.kind === 'branch') step.name = name;
+    },
+    { historyKey: `branch.block.name.${stepId}` },
+  );
+}
+
+function updateAssignments(branchId: string, rows: DecisionAssignment[]) {
+  editor.updateBranch(branchId, { assignments: rows });
+}
+
+function addAssignment(branchId: string) {
+  const rows = conditionRow.value?.branch.assignments ?? [];
+  updateAssignments(branchId, [...rows, { variable: '', expression: '' }]);
+}
+
+function patchAssignment(
+  branchId: string,
+  index: number,
+  patch: Partial<DecisionAssignment>,
+) {
+  const rows = conditionRow.value?.branch.assignments ?? [];
+  updateAssignments(
+    branchId,
+    rows.map((row, rowIndex) =>
+      rowIndex === index ? { ...row, ...patch } : row,
+    ),
+  );
+}
+
+function removeAssignment(branchId: string, index: number) {
+  const rows = conditionRow.value?.branch.assignments ?? [];
+  updateAssignments(
+    branchId,
+    rows.filter((_, rowIndex) => rowIndex !== index),
+  );
+}
+
 function updateName(branchId: string, name: string) {
   editor.commit(
     (draft) => {
@@ -57,9 +100,12 @@ function handleRemove(branchId: string) {
   const branch = block.value?.branches.find((item) => item.id === branchId);
   const isDefault = branch?.condition !== undefined && !branch.condition.trim();
   if (isDefault) {
+    const decision = Boolean(block.value?.decision);
     Modal.confirm({
-      title: '删除默认条件',
-      content: '删除后未命中任何条件时将无分支可走，确认删除？',
+      title: decision ? '删除 else 规则' : '删除默认条件',
+      content: decision
+        ? '删除后规则全部未命中时将无兜底分支，确认删除？'
+        : '删除后未命中任何条件时将无分支可走，确认删除？',
       okText: '删除',
       okType: 'danger',
       cancelText: '取消',
@@ -81,12 +127,31 @@ function handleRemoveBlock() {
 
 <template>
   <div v-if="block" class="flex flex-col gap-3">
-    <h3 class="text-sm font-semibold">{{ gatewayLabel(block.gateway) }}</h3>
+    <h3 class="text-sm font-semibold">
+      {{
+        block.decision ? block.name || '规则集' : gatewayLabel(block.gateway)
+      }}
+    </h3>
     <div class="flex flex-wrap items-center gap-2">
-      <Tag color="orange">{{ block.branches.length }} 条分支</Tag>
+      <Tag color="orange">
+        {{ block.branches.length }}
+        {{ block.decision ? ' 条规则' : ' 条分支' }}
+      </Tag>
       <span class="text-muted-foreground text-xs">
-        自上而下匹配，第一个命中生效
+        {{
+          block.decision
+            ? '自上而下匹配，首个命中写变量并生效；未命中走 else'
+            : '自上而下匹配，第一个命中生效'
+        }}
       </span>
+    </div>
+    <div v-if="block.decision" class="flex flex-col gap-1">
+      <span class="text-muted-foreground text-xs">规则集名称</span>
+      <Input
+        :value="block.name"
+        :disabled="editor.disabled"
+        @update:value="updateBlockName"
+      />
     </div>
     <div class="flex flex-col gap-2">
       <button
@@ -101,16 +166,24 @@ function handleRemoveBlock() {
       >
         <span class="text-xs font-medium">
           {{
-            isDefaultBranch(branch.condition) ? '默认条件' : `条件${index + 1}`
+            block.decision
+              ? isDefaultBranch(branch.condition)
+                ? 'else 规则'
+                : `规则${index + 1}`
+              : isDefaultBranch(branch.condition)
+                ? '默认条件'
+                : `条件${index + 1}`
           }}
         </span>
         <span class="bg-muted text-muted-foreground rounded px-1 text-[11px]">
-          优先级{{ index + 1 }}
+          {{ block.decision ? `匹配${index + 1}` : `优先级${index + 1}` }}
         </span>
         <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
           {{
             isDefaultBranch(branch.condition)
-              ? '其他条件进入此分支'
+              ? block.decision
+                ? '未命中任何规则时进入此分支'
+                : '其他条件进入此分支'
               : conditionSummary(branch.condition)
           }}
         </span>
@@ -120,7 +193,7 @@ function handleRemoveBlock() {
       </button>
     </div>
     <Button v-if="!editor.disabled" dashed block @click="handleAdd">
-      添加条件
+      {{ block.decision ? '添加规则' : '添加条件' }}
     </Button>
     <Button v-if="!editor.disabled" danger block @click="handleRemoveBlock">
       删除分支块
@@ -128,17 +201,29 @@ function handleRemoveBlock() {
   </div>
 
   <div v-else-if="conditionRow" class="flex flex-col gap-4">
-    <h3 class="text-sm font-semibold">分支条件</h3>
+    <h3 class="text-sm font-semibold">
+      {{ conditionRow.host.decision ? '规则配置' : '分支条件' }}
+    </h3>
     <div class="flex flex-wrap items-center gap-2">
-      <Tag color="orange">优先级{{ conditionRow.index + 1 }}</Tag>
+      <Tag color="orange">
+        {{
+          conditionRow.host.decision
+            ? `匹配顺序${conditionRow.index + 1}`
+            : `优先级${conditionRow.index + 1}`
+        }}
+      </Tag>
       <Tag v-if="isDefaultBranch(conditionRow.branch.condition)">
-        默认条件
+        {{ conditionRow.host.decision ? 'else 规则' : '默认条件' }}
       </Tag>
       <span
         v-if="isDefaultBranch(conditionRow.branch.condition)"
         class="text-muted-foreground text-xs"
       >
-        其他条件进入此分支
+        {{
+          conditionRow.host.decision
+            ? '未命中任何规则时进入此分支'
+            : '其他条件进入此分支'
+        }}
       </span>
     </div>
     <div class="flex flex-col gap-1">
@@ -153,7 +238,13 @@ function handleRemoveBlock() {
     </div>
     <div class="flex flex-col gap-1">
       <span class="text-muted-foreground text-xs">所属分支类型</span>
-      <Tag color="orange">{{ gatewayLabel(conditionRow.host.gateway) }}</Tag>
+      <Tag color="orange">
+        {{
+          conditionRow.host.decision
+            ? '规则集'
+            : gatewayLabel(conditionRow.host.gateway)
+        }}
+      </Tag>
     </div>
     <ConditionEditor
       v-if="conditionRow.host.gateway !== 'parallel'"
@@ -166,13 +257,72 @@ function handleRemoveBlock() {
     <div v-else class="text-muted-foreground text-xs">
       并行分支不区分条件，所有分支同时执行。
     </div>
+    <div
+      v-if="conditionRow.host.decision"
+      class="flex flex-col gap-2 border-t pt-3"
+    >
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium">命中后赋值</span>
+        <Button
+          v-if="!editor.disabled"
+          type="link"
+          size="small"
+          @click="addAssignment(conditionRow!.branch.id)"
+        >
+          添加赋值
+        </Button>
+      </div>
+      <span class="text-muted-foreground text-xs">
+        变量 = 表达式；表达式支持 ${变量} 取值、#{...} 计算与纯文本
+      </span>
+      <div
+        v-for="(assignment, assignmentIndex) in conditionRow.branch
+          .assignments ?? []"
+        :key="assignmentIndex"
+        class="flex items-center gap-1"
+      >
+        <Input
+          :value="assignment.variable"
+          :disabled="editor.disabled"
+          placeholder="变量名"
+          class="!w-28"
+          @update:value="
+            (value: string) =>
+              patchAssignment(conditionRow!.branch.id, assignmentIndex, {
+                variable: value,
+              })
+          "
+        />
+        <span class="text-muted-foreground text-xs">=</span>
+        <Input
+          :value="assignment.expression"
+          :disabled="editor.disabled"
+          placeholder="${amount} * 0.1"
+          @update:value="
+            (value: string) =>
+              patchAssignment(conditionRow!.branch.id, assignmentIndex, {
+                expression: value,
+              })
+          "
+        />
+        <Button
+          v-if="!editor.disabled"
+          type="text"
+          size="small"
+          danger
+          @click="removeAssignment(conditionRow!.branch.id, assignmentIndex)"
+        >
+          删除
+        </Button>
+      </div>
+    </div>
     <Button
       v-if="!editor.disabled"
       danger
       block
       @click="handleRemove(conditionRow.branch.id)"
     >
-      删除该分支
+      {{ conditionRow.host.decision ? '删除该规则' : '删除该分支' }}
     </Button>
   </div>
 </template>

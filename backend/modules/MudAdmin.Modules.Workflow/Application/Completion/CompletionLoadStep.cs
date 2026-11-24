@@ -39,8 +39,8 @@ public sealed class CompletionLoadStep(
         }
 
         var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
-        var users = await runtime.GetUsersAsync([taskId], ct);
-        if (!users.Any(user => user.ProcessedBy == userId.ToString(CultureInfo.CurrentCulture)))
+        var users = await runtime.GetTaskUsersAsync([taskId], ct);
+        if (!users.Any(user => user.UserId == userId))
         {
             throw new ServiceException("当前用户不是该任务的办理人!");
         }

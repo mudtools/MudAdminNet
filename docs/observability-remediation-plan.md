@@ -74,7 +74,7 @@
 
 ### 3.4 O4 纯日志消费者豁免 Inbox
 
-`OperLogNotificationHandler` / `LoginInfoNotificationHandler` 标注 `[SkipInbox]`：重复投递仅多一行日志、无业务副作用，符合 `backend/AGENTS.md`"纯日志消费者标 `[SkipInbox]` 并自行保证幂等"的约定，省去每条日志一次收件箱事务与去重行膨胀。`ProcessNotificationHandler` 已标注，现状保持。
+`OperLogNotificationHandler` / `LoginInfoNotificationHandler` 标注 `[SkipInbox]`：重复投递仅多一行日志、无业务副作用，符合 `backend/AGENTS.md`"纯日志消费者标 `[SkipInbox]` 并自行保证幂等"的约定，省去每条日志一次收件箱事务与去重行膨胀。原 `ProcessNotificationHandler` 占位消费者已随 `IBusinessStatusSink` 业务回写端口落地移除。
 
 ### 3.5 O5 ExcludeParamNames 落地
 

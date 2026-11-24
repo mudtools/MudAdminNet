@@ -33,6 +33,17 @@
           ]
         },
         {
+          "section": "Workflow",
+          "consumer": "Workflow:Integration → WorkflowTriggerDispatcher（Webhook 签名窗口/限流）与 WorkflowConnectorExecutor（出站域名白名单）；Workflow:Form → HttpRemoteOptionSource（表单远程数据源白名单与登记表）",
+          "keys": [
+            "Integration:AllowedHosts",
+            "Integration:WebhookMaxSkewSeconds",
+            "Integration:WebhookRateLimitPerMinute",
+            "Form:AllowedHosts"
+          ],
+          "dynamic": "Form:OptionSources"
+        },
+        {
           "section": "Observability",
           "consumer": "ObservabilityOptions → OTel 装配",
           "keys": [

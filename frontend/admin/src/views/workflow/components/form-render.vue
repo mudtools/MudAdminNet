@@ -11,6 +11,7 @@ import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 
 import { Alert } from 'antdv-next';
 
+import { applyFormulaValues } from '../form/components/formula';
 import {
   applyFieldPermissions,
   parseFormRule,
@@ -43,6 +44,8 @@ const container = useTemplateRef<HTMLDivElement>('container');
 const error = ref('');
 let fapi: any = null;
 let generation = 0;
+/** 公式回写触发 onChange 时避免递归重算 */
+let applyingFormula = false;
 
 /** 创建/重建表单实例（内容或权限变化时销毁重来，避免引擎内部状态残留） */
 async function rebuild() {
@@ -69,15 +72,40 @@ async function rebuild() {
       submitBtn: false,
       resetBtn: false,
       onChange: (...args: any[]) => {
-        const api = args[2]?.api;
-        emit(
-          'change',
-          typeof api?.formData === 'function' ? api.formData() : getData(),
-        );
+        if (applyingFormula) {
+          return;
+        }
+        const api = args[2]?.api ?? fapi;
+        const data =
+          (typeof api?.formData === 'function' ? api.formData() : getData()) ??
+          {};
+        const formula = applyFormulaValues(schema.rule, data);
+        if (formula.changed) {
+          applyingFormula = true;
+          try {
+            api?.setValue?.(formula.values);
+          } finally {
+            applyingFormula = false;
+          }
+        }
+        emit('change', {
+          ...data,
+          ...(formula.changed ? formula.values : {}),
+        });
       },
     });
     if (props.disabled && typeof fapi?.disabled === 'function') {
       fapi.disabled(true);
+    }
+    // 初始数据同样按公式重算（前端只影响交互，服务端发起/办理时再次覆盖）
+    const initial = applyFormulaValues(schema.rule, props.modelValue ?? {});
+    if (initial.changed && typeof fapi?.setValue === 'function') {
+      applyingFormula = true;
+      try {
+        fapi.setValue(initial.values);
+      } finally {
+        applyingFormula = false;
+      }
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '表单内容解析失败';

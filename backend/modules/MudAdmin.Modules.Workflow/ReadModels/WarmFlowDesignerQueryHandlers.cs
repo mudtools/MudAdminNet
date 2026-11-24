@@ -28,19 +28,22 @@ internal static class DesignerDefaults
     public static string? FormatTime(DateTime? time)
         => time?.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture);
 
-    /// <summary>表单实体 → 设计器视图（源端直接把 Form 实体序列化返回）</summary>
-    public static FlowFormVo MapForm(FlowForm form) => new()
+    /// <summary>表单表头 + 版本行 → 设计器视图（Version/FormContent 取传入版本；IsPublish 始终为表头状态，HasDraft 标识传入版本是否为草稿）</summary>
+    public static FlowFormVo MapForm(FlowForm form, FlowFormVersionRecord? version) => new()
     {
         Id = form.Id,
         FormCode = form.FormCode,
         FormName = form.FormName,
-        Version = form.Version,
+        Version = version is null ? null : FlowFormVersion.Format(version.Version),
         IsPublish = form.IsPublish,
+        HasDraft = version?.IsDraft() ?? false,
         FormType = form.FormType,
         CategoryId = form.CategoryId,
         FormPath = form.FormPath,
-        FormContent = form.FormContent,
-        Ext = form.Ext
+        FormContent = version?.FormContent,
+        Ext = form.Ext,
+        CreateTime = form.CreateTime,
+        UpdateTime = form.UpdateTime ?? version?.UpdateTime
     };
 
     /// <summary>扁平节点 → 多根树（父节点不在集合中的作为根）</summary>
@@ -158,7 +161,7 @@ public sealed class GetWarmFlowDesignQueryHandler(
 }
 
 /// <summary>
-/// 流程图 Handler（源 queryFlowChart）：取实例 def_json 快照 + 三原色 + 顶部文字开关。
+/// 流程图 Handler（源 queryFlowChart）：按实例固定的定义版本读取定义/节点/跳转渲染 + 三原色 + 顶部文字开关。
 /// 节点着色/悬浮提示（ChartExtService）随后续办理引擎切片补齐。
 /// </summary>
 public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration configuration, ISystemDirectory directory)
@@ -171,9 +174,8 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
                            .FirstAsync(cancellationToken)
                        ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
 
-        var defJson = string.IsNullOrWhiteSpace(instance.DefJson)
-            ? new DefJson()
-            : FlowDefinitionJson.Deserialize(instance.DefJson!);
+        // 实例固定 definition_id（一版本一行），直接读取定义三表；定义已删时退回空图
+        var defJson = await LoadSnapshotAsync(instance.DefinitionId, cancellationToken);
 
         defJson.Instance = new
         {
@@ -202,6 +204,27 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
         return defJson;
     }
 
+    /// <summary>按定义 id 组装设计器 JSON（定义缺失时返回空图，流程实例仍可查看轨迹）</summary>
+    private async Task<DefJson> LoadSnapshotAsync(long definitionId, CancellationToken ct)
+    {
+        var definition = await fsql.Select<FlowDefinition>()
+            .Where(a => a.Id == definitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .FirstAsync(ct);
+        if (definition is null)
+        {
+            return new DefJson();
+        }
+        var nodes = await fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == definitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+        var skips = await fsql.Select<FlowSkip>()
+            .Where(a => a.DefinitionId == definitionId && (a.DelFlag == null || a.DelFlag != "1"))
+            .ToListAsync(ct);
+        var snapshot = FlowDefinitionJson.FromEntities(definition, nodes, skips);
+        snapshot.IsPublish = null;
+        return snapshot;
+    }
+
     /// <summary>
     /// 节点状态：历史任务节点 → 已办理；当前待办节点 → 待办理；其余未办理；流程结束后结束节点置已办理。
     /// 悬浮提示：每个节点附任务名称；历史按审批人聚合（状态/耗时/时间/意见）；待办附待办人。
@@ -220,16 +243,16 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
         var taskIds = tasks.Select(task => task.Id).ToArray();
         var pendingUsers = taskIds.Length == 0
             ? []
-            : await fsql.Select<FlowUser>()
-                .Where(a => taskIds.Contains(a.Associated)
+            : await fsql.Select<FlowTaskUser>()
+                .Where(a => taskIds.Contains(a.TaskId)
                             && (a.Type == WorkflowUserType.Approver
                                 || a.Type == WorkflowUserType.Transfer
-                                || a.Type == WorkflowUserType.Depute)
+                                || a.Type == WorkflowUserType.Delegate)
                             && (a.DelFlag == null || a.DelFlag != "1"))
                 .ToListAsync(ct);
 
         var userIds = hisTasks.Select(his => long.TryParse(his.Approver, out var id) ? id : 0L)
-            .Concat(pendingUsers.Select(user => long.TryParse(user.ProcessedBy, out var id) ? id : 0L))
+            .Concat(pendingUsers.Select(user => user.UserId))
             .Where(id => id > 0)
             .Distinct()
             .ToArray();
@@ -243,7 +266,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
         var hisByNode = hisTasks.GroupBy(his => his.NodeCode ?? string.Empty)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
         var pendingByNode = pendingUsers
-            .Join(tasks, user => user.Associated, task => task.Id, (user, task) => new { user, task })
+            .Join(tasks, user => user.TaskId, task => task.Id, (user, task) => new { user, task })
             .GroupBy(pair => pair.task.NodeCode)
             .ToDictionary(group => group.Key, group => group.Select(pair => pair.user).ToList(),
                 StringComparer.Ordinal);
@@ -307,7 +330,7 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
                     node.PromptContent.Info.Add(new PromptInfoItemVo
                     {
                         Prefix = "👥 ",
-                        Content = NameOf(user.ProcessedBy)
+                        Content = NameOf(user.UserId.ToString(CultureInfo.InvariantCulture))
                     });
                     node.PromptContent.Info.Add(new PromptInfoItemVo
                     {
@@ -601,6 +624,36 @@ public sealed class GetNodeExtQueryHandler : IQueryHandler<GetNodeExtQuery, IRea
                         Multiple = false,
                         Desc = "节点执行时可设置自定义参数，多个参数以逗号分隔，如：key1=value1,key2=value2",
                         Dict = []
+                    },
+                    new ChildNodeVo
+                    {
+                        Code = "ApproverFallback",
+                        Label = "无人可审时",
+                        Type = 3,
+                        Must = false,
+                        Multiple = false,
+                        Desc = "办理人解析为空时的兜底：候选池由用户认领、挂起等待管理员改派、指定人员直接派给所选人",
+                        Dict =
+                        [
+                            new DictItemVo("不兜底", string.Empty, false),
+                            new DictItemVo("候选池（用户认领）", "candidate", false),
+                            new DictItemVo("挂起（等待改派）", "suspend", false),
+                            new DictItemVo("指定人员", "__static", false)
+                        ]
+                    },
+                    new ChildNodeVo
+                    {
+                        Code = WorkflowConstants.ExtAllowSelfApprove,
+                        Label = "发起人自审",
+                        Type = 3,
+                        Must = false,
+                        Multiple = false,
+                        Desc = "直属上级/部门负责人/逐级审批默认剔除发起人本人；需要发起人审批自己时改为「允许」",
+                        Dict =
+                        [
+                            new DictItemVo("不允许", string.Empty, true),
+                            new DictItemVo("允许", "true", false)
+                        ]
                     }
                 ]
             },
@@ -651,6 +704,7 @@ public sealed class GetTaskFormQueryHandler(
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
+    IFlowFormDataRepository formDataRepository,
     WorkflowListenerDispatcher listeners,
     ICurrentUser currentUser)
     : IQueryHandler<GetTaskFormQuery, FlowExecuteVo>
@@ -667,8 +721,8 @@ public sealed class GetTaskFormQueryHandler(
                    .FirstOrDefault(item => item.NodeCode == task.NodeCode)
                    ?? throw new DomainException($"当前节点[{task.NodeCode}]不存在");
 
-        var binding = WorkflowFormBinding.Resolve(task.FormCustom, task.FormPath,
-            node.FormCustom, node.FormPath, definition.FormCustom, definition.FormPath);
+        // 任务行绑定快照即生效绑定（发起时已把定义级默认落到开始节点）
+        var binding = WorkflowFormBinding.FromStorage(task.FormBinding);
         if (binding.IsOnline)
         {
             await listeners.NotifyAsync(WorkflowListenerTypes.FormLoad, new WorkflowListenerContext
@@ -686,9 +740,13 @@ public sealed class GetTaskFormQueryHandler(
         var form = binding.IsOnline && binding.FormId is { } formId
             ? await forms.GetAsync(formId, cancellationToken)
             : null;
+        var version = form is null
+            ? null
+            : await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository, form, task.InstanceId,
+                cancellationToken);
         return new FlowExecuteVo
         {
-            Form = form is null ? null : DesignerDefaults.MapForm(form),
+            Form = form is null ? null : DesignerDefaults.MapForm(form, version),
             Data = WorkflowVariables.ReadFormData(instance.Variable),
             NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind,
             FieldPermissions = WorkflowFormFieldPermissionConfig.Parse(node)
@@ -703,7 +761,8 @@ public sealed class GetTaskFormQueryHandler(
 public sealed class GetHisTaskFormQueryHandler(
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
-    IFlowFormRepository forms)
+    IFlowFormRepository forms,
+    IFlowFormDataRepository formDataRepository)
     : IQueryHandler<GetHisTaskFormQuery, FlowExecuteVo>
 {
     public async ValueTask<FlowExecuteVo> Handle(GetHisTaskFormQuery query, CancellationToken cancellationToken)
@@ -716,14 +775,18 @@ public sealed class GetHisTaskFormQueryHandler(
                    .FirstOrDefault(item => item.NodeCode == hisTask.NodeCode)
                    ?? throw new DomainException($"当前节点[{hisTask.NodeCode}]不存在");
 
-        var binding = WorkflowFormBinding.Resolve(hisTask.FormCustom, hisTask.FormPath,
-            node.FormCustom, node.FormPath, definition.FormCustom, definition.FormPath);
+        // 历史任务行绑定快照即当时生效绑定（不受后续定义绑定调整影响）
+        var binding = WorkflowFormBinding.FromStorage(hisTask.FormBinding);
         var form = binding.IsOnline && binding.FormId is { } formId
             ? await forms.GetAsync(formId, cancellationToken)
             : null;
+        var version = form is null
+            ? null
+            : await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository, form, hisTask.InstanceId,
+                cancellationToken);
         return new FlowExecuteVo
         {
-            Form = form is null ? null : DesignerDefaults.MapForm(form),
+            Form = form is null ? null : DesignerDefaults.MapForm(form, version),
             Data = WorkflowVariables.ReadFormData(hisTask.Variable),
             NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind,
             FieldPermissions = WorkflowFormFieldPermissionConfig.Parse(node)

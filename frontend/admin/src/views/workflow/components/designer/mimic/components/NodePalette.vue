@@ -5,6 +5,8 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 
 import {
   ApartmentOutlined,
+  BranchesOutlined,
+  PartitionOutlined,
   RobotOutlined,
   SearchOutlined,
   SendOutlined,
@@ -14,10 +16,9 @@ import { Input, Tooltip } from 'antdv-next';
 
 defineOptions({ name: 'NodePalette' });
 
-const props = withDefaults(
-  defineProps<{ allowParallelBranch?: boolean; disabled?: boolean }>(),
-  { allowParallelBranch: false, disabled: false },
-);
+const props = withDefaults(defineProps<{ disabled?: boolean }>(), {
+  disabled: false,
+});
 
 const emit = defineEmits<{ close: []; select: [InsertKind] }>();
 
@@ -28,7 +29,6 @@ interface PaletteItem {
   label: string;
   icon: any;
   kind?: InsertKind;
-  disabled?: boolean;
   tip?: string;
 }
 
@@ -47,7 +47,17 @@ function readRecent(): InsertKind[] {
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
       ? parsed.filter((item): item is InsertKind =>
-          ['approval', 'automation', 'cc', 'inclusive', 'parallel', 'recipient', 'serial'].includes(item),
+          [
+            'approval',
+            'automation',
+            'cc',
+            'decision',
+            'inclusive',
+            'parallel',
+            'recipient',
+            'serial',
+            'subProcess',
+          ].includes(item),
         )
       : [];
   } catch {
@@ -111,20 +121,21 @@ const groups = computed<PaletteGroup[]>(() => [
         kind: 'parallel',
         label: '并行分支',
         icon: ApartmentOutlined,
-        disabled: !props.allowParallelBranch,
-        tip: props.allowParallelBranch
-          ? '所有分支同时执行'
-          : '仅支持添加到流程末尾',
+        tip: '所有分支同时执行',
       },
       {
         key: 'inclusive',
         kind: 'inclusive',
         label: '包含分支',
         icon: ApartmentOutlined,
-        disabled: !props.allowParallelBranch,
-        tip: props.allowParallelBranch
-          ? '满足条件的分支执行'
-          : '仅支持添加到流程末尾',
+        tip: '满足条件的分支执行',
+      },
+      {
+        key: 'decision',
+        kind: 'decision',
+        label: '规则集',
+        icon: BranchesOutlined,
+        tip: '按规则顺序命中首条并赋值，无命中走 else',
       },
     ],
   },
@@ -137,6 +148,13 @@ const groups = computed<PaletteGroup[]>(() => [
         label: '自动化',
         icon: RobotOutlined,
         tip: 'HTTP 连接器 / 设置变量 / 发消息',
+      },
+      {
+        key: 'subProcess',
+        kind: 'subProcess',
+        label: '子流程',
+        icon: PartitionOutlined,
+        tip: '启动子流程并等待其完成后继续',
       },
     ],
   },
@@ -161,17 +179,17 @@ const recentItems = computed<PaletteItem[]>(() => {
   const all = groups.value.flatMap((group) => group.items);
   return recentKinds.value
     .map((kind) => all.find((item) => item.kind === kind))
-    .filter((item): item is PaletteItem => Boolean(item && !item.disabled));
+    .filter((item): item is PaletteItem => Boolean(item));
 });
 
 const enabledItems = computed<PaletteItem[]>(() =>
   filteredGroups.value
     .flatMap((group) => group.items)
-    .filter((item) => !item.disabled && item.kind),
+    .filter((item) => item.kind),
 );
 
 function choose(item: PaletteItem) {
-  if (props.disabled || item.disabled || !item.kind) return;
+  if (props.disabled || !item.kind) return;
   writeRecent(item.kind);
   recentKinds.value = readRecent();
   emit('select', item.kind);
@@ -247,23 +265,19 @@ onMounted(() => {
     >
       <span class="text-muted-foreground px-1 text-xs">{{ group.label }}</span>
       <div class="grid grid-cols-2 gap-1">
-        <Tooltip
-          v-for="item in group.items"
-          :key="item.key"
-          :title="item.disabled ? item.tip : undefined"
-        >
+        <Tooltip v-for="item in group.items" :key="item.key" :title="item.tip">
           <button
             type="button"
             class="border-border flex flex-col items-start gap-0.5 rounded-md border px-2 py-1.5 text-left transition"
             :class="[
-              item.disabled || disabled
+              disabled
                 ? 'cursor-not-allowed opacity-50'
                 : 'hover:border-primary hover:bg-primary/5',
-              itemIndex(item) === activeIndex && !item.disabled
+              itemIndex(item) === activeIndex
                 ? 'border-primary bg-primary/5'
                 : '',
             ]"
-            :disabled="disabled || item.disabled"
+            :disabled="disabled"
             @click="choose(item)"
           >
             <span class="flex items-center gap-1 text-xs font-medium">
@@ -271,7 +285,7 @@ onMounted(() => {
               {{ item.label }}
             </span>
             <span class="text-muted-foreground line-clamp-2 text-[11px]">
-              {{ item.disabled ? '未启用' : item.tip }}
+              {{ item.tip }}
             </span>
           </button>
         </Tooltip>

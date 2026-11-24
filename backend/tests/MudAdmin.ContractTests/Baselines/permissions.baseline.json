@@ -144,6 +144,27 @@
     "FlowCategoryController.Remove": [
       "workflow:category:remove"
     ],
+    "FlowConnectorController.Add": [
+      "workflow:connector:add"
+    ],
+    "FlowConnectorController.Edit": [
+      "workflow:connector:edit"
+    ],
+    "FlowConnectorController.GetInfo": [
+      "workflow:connector:query"
+    ],
+    "FlowConnectorController.List": [
+      "workflow:connector:list"
+    ],
+    "FlowConnectorController.Options": [
+      "workflow:connector:list"
+    ],
+    "FlowConnectorController.Remove": [
+      "workflow:connector:remove"
+    ],
+    "FlowConnectorController.Test": [
+      "workflow:connector:test"
+    ],
     "FlowDefinitionController.Active": [
       "workflow:definition:active"
     ],
@@ -189,6 +210,21 @@
     "FlowDefinitionController.XmlString": [
       "workflow:definition:query"
     ],
+    "FlowDelegateController.Add": [
+      "workflow:delegate:add"
+    ],
+    "FlowDelegateController.Edit": [
+      "workflow:delegate:edit"
+    ],
+    "FlowDelegateController.GetInfo": [
+      "workflow:delegate:query"
+    ],
+    "FlowDelegateController.List": [
+      "workflow:delegate:list"
+    ],
+    "FlowDelegateController.Remove": [
+      "workflow:delegate:remove"
+    ],
     "FlowEventController.List": [
       "workflow:eventWait:list"
     ],
@@ -218,6 +254,9 @@
     ],
     "FlowFormController.AddCategory": [
       "workflow:form:category:add"
+    ],
+    "FlowFormController.AiSchema": [
+      "workflow:form:edit"
     ],
     "FlowFormController.CategoryTree": [
       "workflow:form:list"
@@ -259,6 +298,16 @@
     "FlowFormController.List": [
       "workflow:form:list"
     ],
+    "FlowFormController.OptionSources": [
+      "workflow:form:list",
+      "workflow:form:query"
+    ],
+    "FlowFormController.Options": [
+      "workflow:form:data:list",
+      "workflow:form:query",
+      "workflow:task:edit",
+      "workflow:task:list"
+    ],
     "FlowFormController.Publish": [
       "workflow:form:publish"
     ],
@@ -283,12 +332,6 @@
     ],
     "FlowFormController.Startable": [
       "workflow:task:edit"
-    ],
-    "FlowFormController.UpgradeApply": [
-      "workflow:form:publish"
-    ],
-    "FlowFormController.UpgradePreview": [
-      "workflow:form:publish"
     ],
     "FlowFormController.Versions": [
       "workflow:form:query"
@@ -317,6 +360,12 @@
     "FlowInstanceController.GetInfo": [
       "workflow:instance:query"
     ],
+    "FlowInstanceController.GetMigrateInfo": [
+      "workflow:instance:intervene"
+    ],
+    "FlowInstanceController.GetReviveNode": [
+      "workflow:instance:list"
+    ],
     "FlowInstanceController.HisTaskList": [
       "workflow:instance:query"
     ],
@@ -329,6 +378,9 @@
     "FlowInstanceController.Invalid": [
       "workflow:instance:invalid"
     ],
+    "FlowInstanceController.Migrate": [
+      "workflow:instance:intervene"
+    ],
     "FlowInstanceController.PageByCurrent": [
       "workflow:instance:currentList"
     ],
@@ -338,8 +390,32 @@
     "FlowInstanceController.PageByRunning": [
       "workflow:instance:list"
     ],
+    "FlowInstanceController.Revive": [
+      "workflow:instance:active"
+    ],
     "FlowInstanceController.UpdateVariable": [
       "workflow:instance:variable"
+    ],
+    "FlowPrintTemplateController.Add": [
+      "workflow:print:add"
+    ],
+    "FlowPrintTemplateController.Edit": [
+      "workflow:print:edit"
+    ],
+    "FlowPrintTemplateController.Engines": [
+      "workflow:print:list"
+    ],
+    "FlowPrintTemplateController.GetInfo": [
+      "workflow:print:query"
+    ],
+    "FlowPrintTemplateController.List": [
+      "workflow:print:list"
+    ],
+    "FlowPrintTemplateController.Remove": [
+      "workflow:print:remove"
+    ],
+    "FlowPrintTemplateController.Render": [
+      "workflow:print:render"
     ],
     "FlowSpelController.Add": [
       "workflow:spel:add"
@@ -359,6 +435,12 @@
     "FlowTaskController.BackProcess": [
       "workflow:task:edit"
     ],
+    "FlowTaskController.BatchApprove": [
+      "workflow:task:batch"
+    ],
+    "FlowTaskController.ClaimTask": [
+      "workflow:task:edit"
+    ],
     "FlowTaskController.CompleteTask": [
       "workflow:task:edit"
     ],
@@ -368,10 +450,19 @@
     "FlowTaskController.GetBackTaskNode": [
       "workflow:task:list"
     ],
+    "FlowTaskController.GetJumpTaskNode": [
+      "workflow:task:list"
+    ],
     "FlowTaskController.GetNextNodeList": [
       "workflow:task:list"
     ],
     "FlowTaskController.GetTask": [
+      "workflow:task:list"
+    ],
+    "FlowTaskController.Jump": [
+      "workflow:task:edit"
+    ],
+    "FlowTaskController.MarkCcRead": [
       "workflow:task:list"
     ],
     "FlowTaskController.PageByAllTaskFinish": [
@@ -406,6 +497,24 @@
     ],
     "FlowTaskController.UrgeTask": [
       "workflow:task:edit"
+    ],
+    "FlowTriggerController.Add": [
+      "workflow:trigger:add"
+    ],
+    "FlowTriggerController.Edit": [
+      "workflow:trigger:edit"
+    ],
+    "FlowTriggerController.GetInfo": [
+      "workflow:trigger:query"
+    ],
+    "FlowTriggerController.List": [
+      "workflow:trigger:list"
+    ],
+    "FlowTriggerController.Records": [
+      "workflow:trigger:records"
+    ],
+    "FlowTriggerController.Remove": [
+      "workflow:trigger:remove"
     ],
     "GenController.BatchGenCode": [
       "tool:gen:code"
@@ -1051,6 +1160,12 @@
     ],
     "WorkflowFormUploadController.Upload": [
       "<authenticated>"
+    ],
+    "WorkflowMonitorController.Overview": [
+      "workflow:monitor:overview"
+    ],
+    "WorkflowWebhookController.Receive": [
+      "<anonymous>"
     ]
   },
   "codes": [
@@ -1167,6 +1282,12 @@
     "workflow:category:list",
     "workflow:category:query",
     "workflow:category:remove",
+    "workflow:connector:add",
+    "workflow:connector:edit",
+    "workflow:connector:list",
+    "workflow:connector:query",
+    "workflow:connector:remove",
+    "workflow:connector:test",
     "workflow:definition:active",
     "workflow:definition:add",
     "workflow:definition:copy",
@@ -1177,6 +1298,11 @@
     "workflow:definition:publish",
     "workflow:definition:query",
     "workflow:definition:remove",
+    "workflow:delegate:add",
+    "workflow:delegate:edit",
+    "workflow:delegate:list",
+    "workflow:delegate:query",
+    "workflow:delegate:remove",
     "workflow:event:message",
     "workflow:event:scan",
     "workflow:eventWait:list",
@@ -1199,6 +1325,7 @@
     "workflow:instance:cancel",
     "workflow:instance:currentList",
     "workflow:instance:export",
+    "workflow:instance:intervene",
     "workflow:instance:invalid",
     "workflow:instance:list",
     "workflow:instance:query",
@@ -1211,13 +1338,27 @@
     "workflow:leave:list",
     "workflow:leave:query",
     "workflow:leave:remove",
+    "workflow:monitor:overview",
+    "workflow:print:add",
+    "workflow:print:edit",
+    "workflow:print:list",
+    "workflow:print:query",
+    "workflow:print:remove",
+    "workflow:print:render",
     "workflow:spel:add",
     "workflow:spel:edit",
     "workflow:spel:list",
     "workflow:spel:query",
     "workflow:spel:remove",
     "workflow:task:all",
+    "workflow:task:batch",
     "workflow:task:edit",
-    "workflow:task:list"
+    "workflow:task:list",
+    "workflow:trigger:add",
+    "workflow:trigger:edit",
+    "workflow:trigger:list",
+    "workflow:trigger:query",
+    "workflow:trigger:records",
+    "workflow:trigger:remove"
   ]
 }

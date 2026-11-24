@@ -43,7 +43,9 @@ public static class ObservabilityExtensions
             .ConfigureResource(resource => resource.AddService(serviceName))
             .WithTracing(tracing =>
             {
-                tracing.AddSource(ActivitySourceName).AddHttpClientInstrumentation();
+                tracing.AddSource(ActivitySourceName)
+                    .AddSource(MudAdmin.SharedKernel.Diagnostics.WorkflowTelemetryNames.ActivitySourceName)
+                    .AddHttpClientInstrumentation();
                 configureTracing?.Invoke(tracing);
                 if (options.ConsoleExporter)
                 {
@@ -59,6 +61,7 @@ public static class ObservabilityExtensions
                 // 自定义 Meter 全量订阅：MudAdmin（业务挂载点）+ MudAdmin.Persistence（聚合事件/Outbox 指标）
                 metrics.AddMeter(MeterName)
                     .AddMeter(MudAdmin.SharedKernel.Diagnostics.AggregateEventMetrics.MeterName)
+                    .AddMeter(MudAdmin.SharedKernel.Diagnostics.WorkflowTelemetryNames.MeterName)
                     .AddHttpClientInstrumentation().AddRuntimeInstrumentation();
                 configureMetrics?.Invoke(metrics);
                 if (options.ConsoleExporter)

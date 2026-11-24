@@ -48,11 +48,8 @@ public class FlowHisTask : LogicalDeleteEntity
     /// <summary>任务状态（见 <see cref="WorkflowTaskStatus"/>）</summary>
     public string FlowStatus { get; set; } = WorkflowTaskStatus.Pending;
 
-    /// <summary>审批表单是否自定义（Y是 N否）</summary>
-    public string? FormCustom { get; set; }
-
-    /// <summary>审批表单路径</summary>
-    public string? FormPath { get; set; }
+    /// <summary>表单绑定快照 JSON（办理时的生效绑定，见 <see cref="WorkflowFormBinding"/>）</summary>
+    public string? FormBinding { get; set; }
 
     /// <summary>审批意见</summary>
     public string? Message { get; set; }

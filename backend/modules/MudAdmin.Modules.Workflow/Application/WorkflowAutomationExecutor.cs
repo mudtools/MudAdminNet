@@ -1,12 +1,13 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.Modules.Workflow.Application.Integration;
+using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -18,6 +19,8 @@ namespace MudAdmin.Modules.Workflow.Application;
 public sealed partial class WorkflowAutomationExecutor(
     IHttpClientFactory httpClientFactory,
     IMessageService messages,
+    IWorkflowIntegrationRepository integrationRepository,
+    WorkflowConnectorExecutor connectors,
     ILogger<WorkflowAutomationExecutor> logger)
 {
 
@@ -45,6 +48,12 @@ public sealed partial class WorkflowAutomationExecutor(
     private async Task ExecuteHttpAsync(FlowNode node, WorkflowAutomationAction action,
         IReadOnlyDictionary<string, object?> variables, CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(action.ConnectorCode))
+        {
+            await ExecuteConnectorAsync(node, action, variables, ct);
+            return;
+        }
+
         var url = ReplaceVariables(action.Url!, variables);
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -76,6 +85,22 @@ public sealed partial class WorkflowAutomationExecutor(
             throw new DomainException(
                 $"节点【{node.DisplayName}】自动化 HTTP 调用失败：{(int)response.StatusCode}");
         }
+    }
+
+    /// <summary>连接器模式：地址/凭据/Header/重试全部取自连接器配置，节点只提供相对路径与请求体</summary>
+    private async Task ExecuteConnectorAsync(FlowNode node, WorkflowAutomationAction action,
+        IReadOnlyDictionary<string, object?> variables, CancellationToken ct)
+    {
+        var code = action.ConnectorCode!.Trim();
+        var connector = await integrationRepository.GetConnectorByCodeAsync(code, ct)
+                        ?? throw new DomainException($"节点【{node.DisplayName}】引用的连接器[{code}]不存在");
+        if (connector.Enabled != 1)
+        {
+            throw new DomainException($"节点【{node.DisplayName}】引用的连接器[{code}]已停用");
+        }
+
+        var body = string.IsNullOrWhiteSpace(action.Body) ? null : ReplaceVariables(action.Body, variables);
+        await connectors.CallAsync(connector, action.Url, body, variables, action.Headers, ct);
     }
 
     private async Task SendMessageAsync(FlowNode node, WorkflowAutomationAction action, CancellationToken ct)
@@ -119,67 +144,8 @@ public sealed partial class WorkflowAutomationExecutor(
     }
 
     /// <summary>拒绝回环/私网/链路本地地址（防 SSRF）</summary>
-    internal static async Task EnsurePublicAddressAsync(Uri uri)
-    {
-        if (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new DomainException($"自动化 HTTP 地址禁止访问本机：{uri.Host}");
-        }
-
-        if (IPAddress.TryParse(uri.Host, out var literal))
-        {
-            EnsurePublic(uri.Host, literal);
-            return;
-        }
-
-        IPAddress[] addresses;
-        try
-        {
-            addresses = await Dns.GetHostAddressesAsync(uri.Host);
-        }
-        catch (SocketException)
-        {
-            throw new DomainException($"自动化 HTTP 地址无法解析：{uri.Host}");
-        }
-
-        foreach (var address in addresses)
-        {
-            EnsurePublic(uri.Host, address);
-        }
-    }
-
-    private static void EnsurePublic(string host, IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address) || IsPrivate(address))
-        {
-            throw new DomainException($"自动化 HTTP 地址禁止访问内网：{host}");
-        }
-    }
-
-    private static bool IsPrivate(IPAddress address)
-    {
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal)
-            {
-                return true;
-            }
-            var bytes = address.GetAddressBytes();
-            // fc00::/7 唯一本地地址
-            return (bytes[0] & 0xFE) == 0xFC;
-        }
-
-        var parts = address.GetAddressBytes();
-        return parts[0] switch
-        {
-            10 => true,
-            127 => true,
-            169 when parts[1] == 254 => true,
-            172 when parts[1] is >= 16 and <= 31 => true,
-            192 when parts[1] == 168 => true,
-            _ => false
-        };
-    }
+    internal static Task EnsurePublicAddressAsync(Uri uri)
+        => PublicAddressGuard.EnsurePublicAsync(uri, "自动化 HTTP ");
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log

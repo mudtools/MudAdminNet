@@ -57,6 +57,9 @@ public sealed class WorkflowCompletionContext(FlowCompleteBo request)
     /// <summary>主目标节点（首条分支）</summary>
     public FlowNode TargetNode { get; set; } = null!;
 
+    /// <summary>候选节点是并行/包容汇聚网关时停止展开，交由引擎做到达计数</summary>
+    public FlowNode? JoinNode { get; set; }
+
     /// <summary>退回时的上一办理历史（用于定位退回节点办理人）</summary>
     public FlowHisTask? LastHis { get; set; }
 }

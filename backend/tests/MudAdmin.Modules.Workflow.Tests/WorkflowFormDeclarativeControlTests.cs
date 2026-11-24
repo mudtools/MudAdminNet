@@ -143,6 +143,170 @@ public sealed class WorkflowFormDeclarativeControlTests
         Assert.Empty(missed.Required);
     }
 
+    private const string RowForm =
+        "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+        "{\"type\":\"select\",\"field\":\"kind\",\"title\":\"根类型\"}," +
+        "{\"type\":\"group\",\"field\":\"items\",\"title\":\"明细\",\"props\":{\"rule\":[" +
+        "{\"type\":\"select\",\"field\":\"kind\",\"title\":\"行类型\",\"control\":[" +
+        "{\"value\":\"plain\",\"rule\":[\"remark\"]}," +
+        "{\"value\":\"mustRemark\",\"rule\":[\"remark\"]}," +
+        "{\"value\":\"mustRemark\",\"rule\":[\"remark\"],\"method\":\"required\"}," +
+        "{\"value\":\"lock\",\"rule\":[\"remark\"]}," +
+        "{\"value\":\"lock\",\"rule\":[\"amount\"],\"method\":\"disabled\"}," +
+        "{\"value\":\"detail\",\"rule\":[\"memo\"]}]}," +
+        "{\"type\":\"input\",\"field\":\"remark\",\"title\":\"行备注\",\"validate\":[{\"required\":true}]}," +
+        "{\"type\":\"inputNumber\",\"field\":\"amount\",\"title\":\"金额\"}," +
+        "{\"type\":\"input\",\"field\":\"memo\",\"title\":\"行说明\",\"validate\":[{\"required\":true}]}]}}]}";
+
+    private static List<object?> Rows(params Dictionary<string, object?>[] rows)
+        => rows.Select(row => (object?)row).ToList();
+
+    [Fact]
+    public void 子表行内显隐与必填按行求值()
+    {
+        var data = Data(
+            ("kind", "plain"),
+            ("items", Rows(
+                Data(("kind", "plain"), ("remark", "r0")),
+                Data(("kind", "mustRemark")))));
+
+        var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(RowForm, data, null);
+
+        var rows = Assert.IsType<List<object?>>(data["items"]);
+        Assert.Equal("r0", Assert.IsType<Dictionary<string, object?>>(rows[0])["remark"]);
+        // 非 detail 行 memo 被剥离；memo 的静态必填随之跳过
+        Assert.Equal(("items.memo", "0"), (result.Rows![0].Path, result.Rows[0].RowPath));
+        Assert.Contains(result.Rows, rule => rule is { Path: "items.memo", RowPath: "1", Hidden: true });
+        Assert.Contains(result.Rows, rule => rule is { Path: "items.remark", RowPath: "1", Required: true });
+        Assert.DoesNotContain(result.Rows, rule => rule.Path == "items.remark" && rule.RowPath == "0"
+                                                   && rule.Hidden);
+
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(RowForm, data,
+            result.Hidden, result.Required, result.Rows));
+
+        Assert.IsType<Dictionary<string, object?>>(rows[1])["remark"] = "补填";
+        WorkflowFormRuleValidator.ValidateData(RowForm, data, result.Hidden, result.Required, result.Rows);
+    }
+
+    [Fact]
+    public void 子表行内禁用回填同索引历史行值()
+    {
+        var data = Data(
+            ("kind", "plain"),
+            ("items", Rows(
+                Data(("kind", "plain"), ("remark", "r0"), ("amount", 10L)),
+                Data(("kind", "lock"), ("remark", "r1"), ("amount", 999L)),
+                Data(("kind", "plain"), ("remark", "r2"), ("amount", 30L)))));
+        var previous = Data(
+            ("items", Rows(
+                Data(("amount", 100L)),
+                Data(("amount", 200L)),
+                Data(("amount", 300L)))));
+
+        var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(RowForm, data, previous);
+
+        var rows = Assert.IsType<List<object?>>(data["items"]);
+        Assert.Equal(10L, Assert.IsType<Dictionary<string, object?>>(rows[0])["amount"]);
+        Assert.Equal(200L, Assert.IsType<Dictionary<string, object?>>(rows[1])["amount"]);
+        Assert.Equal(30L, Assert.IsType<Dictionary<string, object?>>(rows[2])["amount"]);
+        WorkflowFormRuleValidator.ValidateData(RowForm, data, result.Hidden, result.Required, result.Rows);
+    }
+
+    [Fact]
+    public void 子表行内条件缺省回退根层字段()
+    {
+        var data = Data(
+            ("kind", "detail"),
+            ("items", Rows(
+                Data(("memo", "m0")),
+                Data(("kind", "plain"), ("remark", "r1"), ("memo", "m1")))));
+
+        var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(RowForm, data, null);
+
+        var rows = Assert.IsType<List<object?>>(data["items"]);
+        // 首行无 kind：条件读取根层 kind=detail，memo 保留
+        Assert.Equal("m0", Assert.IsType<Dictionary<string, object?>>(rows[0])["memo"]);
+        // 次行自带 kind=plain：行内值优先，memo 被剥离
+        Assert.Null(Assert.IsType<Dictionary<string, object?>>(rows[1]).GetValueOrDefault("memo"));
+        Assert.Contains(result.Rows!, rule => rule is { Path: "items.memo", RowPath: "1", Hidden: true });
+        WorkflowFormRuleValidator.ValidateData(RowForm, data, result.Hidden, result.Required, result.Rows);
+    }
+
+    private const string NestedRowForm =
+        "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+        "{\"type\":\"group\",\"field\":\"items\",\"props\":{\"rule\":[" +
+        "{\"type\":\"input\",\"field\":\"remark\"}," +
+        "{\"type\":\"group\",\"field\":\"children\",\"props\":{\"rule\":[" +
+        "{\"type\":\"select\",\"field\":\"innerKind\",\"control\":[" +
+        "{\"value\":\"show\",\"rule\":[\"innerNote\"]}]}," +
+        "{\"type\":\"input\",\"field\":\"innerNote\",\"validate\":[{\"required\":true}]}]}}]}}]}";
+
+    [Fact]
+    public void 嵌套子表行内联动按层级行号求值()
+    {
+        var data = Data(
+            ("items", Rows(
+                Data(("remark", "r0"), ("children", Rows(
+                    Data(("innerKind", "hide"), ("innerNote", "n0")),
+                    Data(("innerKind", "show"))))),
+                Data(("remark", "r1"), ("children", Rows(
+                    Data(("innerKind", "hide"), ("innerNote", "n1"))))))));
+
+        var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(NestedRowForm, data, null);
+
+        Assert.Contains(result.Rows, rule => rule is
+        {
+            Path: "items.children.innerNote", RowPath: "0.0", Hidden: true
+        });
+        Assert.Contains(result.Rows, rule => rule is
+        {
+            Path: "items.children.innerNote", RowPath: "1.0", Hidden: true
+        });
+        Assert.DoesNotContain(result.Rows, rule => rule is
+        {
+            Path: "items.children.innerNote", RowPath: "0.1"
+        });
+
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(NestedRowForm, data,
+            result.Hidden, result.Required, result.Rows));
+
+        var outer = Assert.IsType<List<object?>>(data["items"]);
+        var secondRow = Assert.IsType<Dictionary<string, object?>>(outer[0]);
+        var children = Assert.IsType<List<object?>>(secondRow["children"]);
+        Assert.IsType<Dictionary<string, object?>>(children[1])["innerNote"] = "补填";
+        WorkflowFormRuleValidator.ValidateData(NestedRowForm, data, result.Hidden, result.Required, result.Rows);
+    }
+
+    private const string SingleSubForm =
+        "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+        "{\"type\":\"subForm\",\"field\":\"meta\",\"props\":{\"rule\":[" +
+        "{\"type\":\"select\",\"field\":\"level\",\"control\":[" +
+        "{\"value\":\"brief\",\"rule\":[\"detail\"]}]}," +
+        "{\"type\":\"input\",\"field\":\"detail\",\"validate\":[{\"required\":true}]}]}}]}";
+
+    [Fact]
+    public void 单对象子表单行内联动沿用父级行上下文()
+    {
+        var brief = Data(("meta", Data(("level", "brief"), ("detail", "有值"))));
+        var briefResult = WorkflowFormRuleValidator.ApplyDeclarativeControls(SingleSubForm, brief, null);
+        Assert.DoesNotContain(briefResult.Rows ?? [], rule => rule.Hidden);
+        WorkflowFormRuleValidator.ValidateData(SingleSubForm, brief, briefResult.Hidden, briefResult.Required,
+            briefResult.Rows);
+
+        // 条件不满足：detail 被剥离，静态必填跳过
+        var full = Data(("meta", Data(("level", "full"))));
+        var fullResult = WorkflowFormRuleValidator.ApplyDeclarativeControls(SingleSubForm, full, null);
+        Assert.Contains(fullResult.Rows!, rule => rule is { Path: "meta.detail", RowPath: "", Hidden: true });
+        WorkflowFormRuleValidator.ValidateData(SingleSubForm, full, fullResult.Hidden, fullResult.Required,
+            fullResult.Rows);
+
+        // 条件满足但缺值：必填拦截
+        var missing = Data(("meta", Data(("level", "brief"))));
+        var missingResult = WorkflowFormRuleValidator.ApplyDeclarativeControls(SingleSubForm, missing, null);
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(SingleSubForm, missing,
+            missingResult.Hidden, missingResult.Required, missingResult.Rows));
+    }
+
     private static string Envelope(string rule) =>
         $"{{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":{rule},\"option\":{{}}}}";
 

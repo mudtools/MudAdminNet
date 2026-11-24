@@ -46,7 +46,7 @@ public class FlowCompleteBo
     /// <summary>附件 id（源 CompleteTaskBo.fileId，落历史任务 ext）</summary>
     public string? FileId { get; set; }
 
-    /// <summary>抄送人（源 flowCopyList；办理/退回后写入抄送历史与 flow_user type=4）</summary>
+    /// <summary>抄送人（源 flowCopyList；办理/退回后写入抄送历史与 flow_cc 接收行）</summary>
     public List<FlowCopyUserBo>? FlowCopyList { get; set; }
 
     /// <summary>下一步办理人（key=节点编码，value=用户 id 逗号串；转成 pass:/back: 变量）</summary>
@@ -57,6 +57,39 @@ public class FlowCompleteBo
 
     /// <summary>通知内容（源 notice，随流程变量透出给监听器）</summary>
     public string? Notice { get; set; }
+}
+
+/// <summary>批量审批入参：逐条通过，消息统一写入各条历史任务意见</summary>
+public class FlowBatchApproveBo
+{
+    /// <summary>待办任务 id 集合</summary>
+    public List<long>? TaskIds { get; set; }
+
+    /// <summary>审批意见（可选，统一写入每条办理记录）</summary>
+    public string? Message { get; set; }
+}
+
+/// <summary>批量审批结果：成功条数 + 失败明细（失败项已回滚，成功项已提交）</summary>
+public class FlowBatchApproveVo
+{
+    /// <summary>成功办理条数</summary>
+    public int SuccessCount { get; set; }
+
+    /// <summary>失败明细（含任务 id、节点名称与原因）</summary>
+    public List<FlowBatchApproveFailureVo> Failures { get; set; } = [];
+}
+
+/// <summary>批量审批单条失败明细</summary>
+public class FlowBatchApproveFailureVo
+{
+    /// <summary>任务 id</summary>
+    public long TaskId { get; set; }
+
+    /// <summary>节点名称（任务已不存在时为空）</summary>
+    public string? NodeName { get; set; }
+
+    /// <summary>失败原因（用户可见中文）</summary>
+    public string Reason { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -172,6 +205,32 @@ public class FlowUrgeTaskBo
     public List<string>? MessageType { get; set; }
 
     /// <summary>催办内容（缺省"单据审批提醒"）</summary>
+    public string? Message { get; set; }
+}
+
+/// <summary>强制跳转入参（本端新增端点 POST /workflow/task/jump）：管理员把当前待办直接推到指定审批节点</summary>
+public class FlowJumpBo
+{
+    /// <summary>任务 id</summary>
+    public long? TaskId { get; set; }
+
+    /// <summary>目标节点编码（必须是当前流程定义中的中间节点，且不能是当前节点）</summary>
+    public string? NodeCode { get; set; }
+
+    /// <summary>跳转说明（写入历史轨迹）</summary>
+    public string? Message { get; set; }
+}
+
+/// <summary>复活已结束实例入参（本端新增端点 POST /workflow/instance/revive）</summary>
+public class FlowReviveBo
+{
+    /// <summary>流程实例 id</summary>
+    public long? InstanceId { get; set; }
+
+    /// <summary>复活落点节点编码（为空时回到实例结束前所在节点，非审批节点则回退到申请人节点）</summary>
+    public string? NodeCode { get; set; }
+
+    /// <summary>复活说明</summary>
     public string? Message { get; set; }
 }
 

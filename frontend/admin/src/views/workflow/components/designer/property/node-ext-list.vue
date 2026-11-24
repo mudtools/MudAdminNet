@@ -2,7 +2,7 @@
 import type { ChildNodeVo, HandlerAuthVo } from '@/api/workflow/designer/model';
 import type { FormInstance } from 'antdv-next';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import { handlerFeedback } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
@@ -43,6 +43,38 @@ const props = withDefaults(
 
 const formRef = ref<FormInstance>();
 const form = computed(() => props.modelValue ?? {});
+
+/** 兜底扩展项：候选池/挂起为关键字，指定人员存 storageId 列表（逗号串落库） */
+const APPROVER_FALLBACK_CODE = 'ApproverFallback';
+const fallbackModeOptions = [
+  { label: '不兜底', value: '' },
+  { label: '候选池（用户认领）', value: 'candidate' },
+  { label: '挂起（等待改派）', value: 'suspend' },
+  { label: '指定人员', value: 'static' },
+];
+
+const fallbackMode = computed(() => {
+  const raw = form.value[APPROVER_FALLBACK_CODE];
+  const text = Array.isArray(raw) ? raw[0] : raw;
+  if (text === 'candidate' || text === 'suspend') return text;
+  return text ? 'static' : '';
+});
+
+function applyFallbackMode(mode: unknown) {
+  const value = String(mode ?? '');
+  const code = APPROVER_FALLBACK_CODE;
+  permissionRows.value[code] = [];
+  if (value === 'candidate' || value === 'suspend') {
+    form.value[code] = value;
+    return;
+  }
+  if (value === 'static') {
+    form.value[code] = [];
+    openSelectDialog(code);
+    return;
+  }
+  delete form.value[code];
+}
 
 /** 类型5（人员选择）已选回显行 */
 const permissionRows = ref<Record<string, HandlerAuthVo[]>>({});
@@ -97,10 +129,13 @@ function initFormData() {
   }
 }
 
-/** 类型5 已选 storageId 名称回显 */
+/** 类型5 已选 storageId 名称回显（兜底「指定人员」复用同一行展示） */
 async function loadHandlerNames() {
   for (const item of props.formList) {
-    if (item.type !== 5 || !item.code) continue;
+    if (!item.code) continue;
+    const isHandlerItem =
+      item.type === 5 || item.code === APPROVER_FALLBACK_CODE;
+    if (!isHandlerItem) continue;
     const value = form.value[item.code];
     if (Array.isArray(value) && value.length > 0) {
       permissionRows.value[item.code] = await handlerFeedback(value);
@@ -119,8 +154,16 @@ async function validate(): Promise<boolean> {
 
 onMounted(() => {
   initFormData();
-  loadHandlerNames();
 });
+
+// 切换节点或改选兜底人员时重新回显已选人员名称（面板不随节点重建）
+watch(
+  () => form.value[APPROVER_FALLBACK_CODE],
+  () => {
+    void loadHandlerNames();
+  },
+  { immediate: true },
+);
 
 defineExpose({ validate });
 </script>
@@ -156,8 +199,41 @@ defineExpose({ validate });
             <QuestionCircleOutlined class="ml-1 opacity-60" />
           </Tooltip>
         </template>
+        <div
+          v-if="item.code === APPROVER_FALLBACK_CODE"
+          class="flex flex-col gap-2"
+        >
+          <Select
+            :value="fallbackMode"
+            :options="fallbackModeOptions"
+            :placeholder="item.desc"
+            :disabled="disabled"
+            @update:value="applyFallbackMode"
+          />
+          <div
+            v-if="fallbackMode === 'static'"
+            class="flex flex-wrap items-center gap-2"
+          >
+            <Tag
+              v-for="row in permissionRows[APPROVER_FALLBACK_CODE] ?? []"
+              :key="row.storageId"
+              :closable="!disabled"
+              @close="delPermission(APPROVER_FALLBACK_CODE, row)"
+            >
+              {{ row.handlerName || row.storageId }}
+            </Tag>
+            <Button
+              v-if="!disabled"
+              type="primary"
+              size="small"
+              @click="openSelectDialog(APPROVER_FALLBACK_CODE)"
+            >
+              选择兜底人员
+            </Button>
+          </div>
+        </div>
         <Input
-          v-if="item.type === 1"
+          v-else-if="item.type === 1"
           v-model:value="form[item.code!]"
           :placeholder="item.desc"
         />

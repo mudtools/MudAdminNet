@@ -37,9 +37,33 @@ public sealed class FormControlManifestTests
 
         foreach (var type in openTypes)
         {
+            // 远程选择必须声明已登记的数据源键；其余类型最小规则只含 type/field
+            var props = type == "remoteSelect" ? ",\"props\":{\"sourceKey\":\"demo\"}" : string.Empty;
             WorkflowFormRuleValidator.ValidateSchema(Envelope(
-                $"[{{\"type\":\"{type}\",\"field\":\"sampleField\"}}]"));
+                $"[{{\"type\":\"{type}\",\"field\":\"sampleField\"{props}}}]"));
         }
+    }
+
+    [Fact]
+    public void 远程选择只接受登记的sourceKey与受控属性()
+    {
+        const string form =
+            "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
+            "{\"type\":\"remoteSelect\",\"field\":\"city\",\"props\":{\"sourceKey\":\"city-list\",\"placeholder\":\"请选择\"}}]}";
+
+        WorkflowFormRuleValidator.ValidateSchema(form, ["city-list"]);
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(form, ["other"]));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"remoteSelect\",\"field\":\"city\",\"props\":{\"sourceKey\":\"https://evil.example/a\"}}]")));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"remoteSelect\",\"field\":\"city\",\"props\":{\"sourceKey\":\"city-list\",\"url\":\"https://evil\"}}]")));
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateSchema(Envelope(
+            "[{\"type\":\"remoteSelect\",\"field\":\"city\"}]")));
+
+        WorkflowFormRuleValidator.ValidateData(form,
+            new Dictionary<string, object?> { ["city"] = "330100" });
+        Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(form,
+            new Dictionary<string, object?> { ["city"] = new[] { "330100", "330200" } }));
     }
 
     [Fact]
@@ -238,6 +262,23 @@ public sealed class FormControlManifestTests
             new Dictionary<string, object?> { ["total"] = 12.5m });
         Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(form,
             new Dictionary<string, object?> { ["total"] = "很多" }));
+    }
+
+    [Fact]
+    public void 公式词表与清单一致()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(ManifestPath()));
+        var calculate = document.RootElement.GetProperty("calculate");
+
+        var keys = calculate.GetProperty("keys").EnumerateArray()
+            .Select(item => item.GetString()!)
+            .OrderBy(item => item);
+        var functions = calculate.GetProperty("functions").EnumerateArray()
+            .Select(item => item.GetString()!)
+            .OrderBy(item => item);
+
+        Assert.Equal(keys, WorkflowFormRuleValidator.AllowedCalculationKeys.OrderBy(item => item));
+        Assert.Equal(functions, WorkflowFormRuleValidator.AllowedFormulaFunctions.OrderBy(item => item));
     }
 
     private static string Envelope(string rule) =>

@@ -28,6 +28,9 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     /// <summary>部门ID</summary>
     public long? DeptId { get; set; }
 
+    /// <summary>直属上级用户 id（可空；工作流「直属上级/逐级审批」按汇报线解析，空则回退所属部门负责人）</summary>
+    public long? ManagerId { get; set; }
+
     /// <summary>用户账号</summary>
     public string UserName { get; set; } = string.Empty;
 
@@ -76,7 +79,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
     /// </summary>
     public static SysUser Create(string? userName, string? nickName, long? deptId, string? userType,
         string? email, string? phoneNumber, string? gender, long? avatar, string? passwordHash, string? status,
-        string? remark)
+        string? remark, long? managerId = null)
     {
         ValidateUserName(userName);
         ValidateNickName(nickName);
@@ -87,6 +90,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
             UserName = userName!,
             NickName = nickName!,
             DeptId = deptId,
+            ManagerId = managerId,
             UserType = userType ?? "sys_user",
             Email = email,
             PhoneNumber = phoneNumber,
@@ -149,6 +153,16 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         {
             Remark = remark;
         }
+    }
+
+    /// <summary>设置直属上级（null 表示清空）；汇报环由用例层沿仓储链路校验</summary>
+    public void ChangeManager(long? managerId)
+    {
+        if (managerId == UserId)
+        {
+            throw new DomainException("直属上级不能是本人");
+        }
+        ManagerId = managerId;
     }
 
     /// <summary>修改个人资料（对应源 updateUserProfile：昵称/头像/手机/邮箱/性别）</summary>

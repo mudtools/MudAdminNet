@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
@@ -21,9 +22,6 @@ public sealed record GetFlowFormReferencesQuery(long Id) : IQuery<FlowFormRefere
 /// <summary>表单版本历史（GET /workflow/form/{id}/versions；同编码全部版本，按更新时间倒序）</summary>
 public sealed record GetFlowFormVersionHistoryQuery(long Id) : IQuery<IReadOnlyList<FlowFormVersionVo>>;
 
-/// <summary>版本升级影响面预览（POST /workflow/form/{id}/upgrade/preview）</summary>
-public sealed record GetFlowFormUpgradePreviewQuery(long Id) : IQuery<FlowFormUpgradePreviewVo>;
-
 /// <summary>已发布表单（GET /workflow/form/published；设计器/选择场景）</summary>
 public sealed record GetPublishedFlowFormQuery : IQuery<IReadOnlyList<FlowFormVo>>;
 
@@ -32,3 +30,10 @@ public sealed record GetStartableFormDefinitionsQuery : IQuery<IReadOnlyList<Sta
 
 /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树/设计器/发起页分组）</summary>
 public sealed record GetFlowFormCategoryTreeQuery : IQuery<IReadOnlyList<FlowCategoryTreeVo>>;
+
+/// <summary>已登记的远程数据源（GET /workflow/form/options；设计器下拉只显示 sourceKey）</summary>
+public sealed record GetRemoteFormOptionSourcesQuery : IQuery<IReadOnlyList<RemoteOptionSourceInfo>>;
+
+/// <summary>读取远程数据源选项（GET /workflow/form/options/{sourceKey}；只按登记键出网）</summary>
+public sealed record GetRemoteFormOptionsQuery(string SourceKey,
+    IReadOnlyDictionary<string, string>? Parameters) : IQuery<IReadOnlyList<RemoteOptionItem>>;

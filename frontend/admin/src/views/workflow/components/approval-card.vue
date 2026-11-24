@@ -7,7 +7,7 @@ import { computed } from 'vue';
 import { VbenAvatar } from '@/components';
 import { DictEnum } from '@/constants';
 import { renderDict } from '@/utils/render';
-import { Descriptions, Tooltip } from 'antdv-next';
+import { Checkbox, Descriptions, Tooltip } from 'antdv-next';
 
 import { getDiffTimeString } from './helper';
 
@@ -15,11 +15,26 @@ interface Props extends TaskInfo {
   active: boolean;
 }
 
-const props = withDefaults(defineProps<{ info: Props; rowKey?: string }>(), {
-  rowKey: 'id',
-});
+const props = withDefaults(
+  defineProps<{
+    info: Props;
+    rowKey?: string;
+    /** 批量模式：标题前展示选择框 */
+    selectable?: boolean;
+    /** 禁止勾选（如在线表单节点必须逐单办理） */
+    selectDisabled?: boolean;
+    /** 批量模式下的选中态 */
+    selected?: boolean;
+  }>(),
+  {
+    rowKey: 'id',
+    selectable: false,
+    selected: false,
+    selectDisabled: false,
+  },
+);
 
-const emit = defineEmits<{ click: [string] }>();
+const emit = defineEmits<{ click: [string]; toggle: [] }>();
 
 /** 卡片点击：把行主键（默认 id，流程监控页传 randomId）抛给列表页做选中 */
 function handleClick() {
@@ -51,15 +66,34 @@ const items = computed<DescriptionsProps['items']>(() => {
     :class="{
       'border-primary': info.active,
     }"
-    class="cursor-pointer rounded-lg border-[1px] border-solid p-3 transition-shadow duration-300 ease-in-out hover:shadow-lg"
+    class="relative cursor-pointer rounded-lg border-[1px] border-solid p-3 transition-shadow duration-300 ease-in-out hover:shadow-lg"
     @click.stop="handleClick"
   >
-    <Descriptions
-      :column="1"
-      :items="items"
-      :title="info.businessTitle ?? info.flowName"
-      size="middle"
-    >
+    <span
+      v-if="info.ccUnread"
+      class="absolute top-2 right-2 size-2 rounded-full bg-[var(--ant-color-error)]"
+      title="未读抄送"
+    ></span>
+    <Descriptions :column="1" :items="items" size="middle">
+      <template #title>
+        <span class="inline-flex items-center gap-2">
+          <Tooltip
+            v-if="selectable && selectDisabled"
+            title="在线表单节点需逐单办理，不能批量审批"
+          >
+            <span class="inline-flex" @click.stop>
+              <Checkbox disabled @click.stop />
+            </span>
+          </Tooltip>
+          <Checkbox
+            v-else-if="selectable"
+            :checked="selected"
+            @change="emit('toggle')"
+            @click.stop
+          />
+          <span>{{ info.businessTitle ?? info.flowName }}</span>
+        </span>
+      </template>
       <template #extra>
         <component
           :is="renderDict(info.flowStatus, DictEnum.WF_BUSINESS_STATUS)"

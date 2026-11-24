@@ -13,7 +13,8 @@ namespace MudAdmin.Modules.Workflow.Application.Listeners;
 /// </list>
 /// 抄送与待办通知（源 WorkflowGlobalListener 发布的 WorkflowCopyEvent / WorkflowTaskMessageEvent）
 /// 由引擎在办理落库阶段直接执行（见 <c>WarmFlowEngine.AddCopyRecordsAsync</c> /
-/// <c>NotifyNextHandlersAsync</c>），业务状态回调由 <see cref="IFlowProcessListener"/> 承担。
+/// <c>NotifyNextHandlersAsync</c>），业务状态回写由 Contracts 端口
+/// <see cref="MudAdmin.Api.Contracts.Workflow.IBusinessStatusSink"/> 承担。
 /// </summary>
 public sealed partial class MudAdminGlobalListener(ILogger<MudAdminGlobalListener> logger) : IWorkflowGlobalListener
 {

@@ -57,6 +57,38 @@ export interface FlowFormOption {
   formName?: string;
 }
 
+/** 实例版本迁移选项（当前待办节点 + 同编码已发布版本） */
+export interface FlowMigrateInfo {
+  definitionId: number;
+  definitionVersion?: string;
+  flowCode?: string;
+  instanceId: number;
+  nodes: FlowMigrateNode[];
+  versions: FlowMigrateVersion[];
+}
+
+/** 迁移节点（编码 + 名称） */
+export interface FlowMigrateNode {
+  nodeCode: string;
+  nodeName?: string;
+}
+
+/** 可迁移的目标版本及其审批/办理节点 */
+export interface FlowMigrateVersion {
+  definitionId: number;
+  flowName?: string;
+  nodes: FlowMigrateNode[];
+  version?: string;
+}
+
+/** 实例版本迁移入参（nodeMapping：当前待办节点编码 → 目标版本节点编码） */
+export interface FlowMigrateReqData {
+  instanceId: number | string;
+  message?: string;
+  nodeMapping?: Record<string, string>;
+  targetDefinitionId: number | string;
+}
+
 export interface FlowInstanceVariableResp {
   /**
    * json字符串 流程变量

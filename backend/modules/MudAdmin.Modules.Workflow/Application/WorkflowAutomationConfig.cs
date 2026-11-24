@@ -69,9 +69,9 @@ public static class WorkflowAutomationConfig
         switch (action.Type?.Trim().ToLowerInvariant())
         {
             case ActionTypes.Http:
-                if (string.IsNullOrWhiteSpace(action.Url))
+                if (string.IsNullOrWhiteSpace(action.Url) && string.IsNullOrWhiteSpace(action.ConnectorCode))
                 {
-                    throw new DomainException($"节点【{label}】自动化 HTTP 动作缺少 url");
+                    throw new DomainException($"节点【{label}】自动化 HTTP 动作缺少 url 或 connectorCode");
                 }
                 break;
             case ActionTypes.Variable:

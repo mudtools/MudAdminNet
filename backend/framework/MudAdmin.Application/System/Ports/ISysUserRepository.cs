@@ -24,6 +24,9 @@ public interface ISysUserRepository
     /// <summary>目标用户集合在当前用户数据范围内的可见数量（authUser 系列批量校验）</summary>
     Task<long> CountVisibleAsync(IReadOnlyCollection<long> userIds, CancellationToken ct = default);
 
+    /// <summary>读取用户直属上级 id（汇报线闭环校验用；不叠加数据权限）</summary>
+    Task<long?> GetManagerIdAsync(long userId, CancellationToken ct = default);
+
     /// <summary>登录账号是否已存在</summary>
     Task<bool> ExistsByUserNameAsync(string userName, long? excludeId = null, CancellationToken ct = default);
 
