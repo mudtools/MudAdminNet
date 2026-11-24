@@ -40,9 +40,10 @@ public sealed class TermAliasMatcher
                 continue;
             }
 
-            var escaped = from.Any(static c => c > 127)
-                ? Encoding.UTF8.GetBytes(JavaScriptEncoder.Default.Encode(from))
-                : null;
+            var encoded = JavaScriptEncoder.Default.Encode(from);
+            var escaped = encoded.Equals(from, StringComparison.Ordinal)
+                ? null
+                : Encoding.UTF8.GetBytes(encoded);
             entries.Add(new Entry(from, to, Encoding.UTF8.GetBytes(from), escaped));
         }
 
@@ -84,6 +85,36 @@ public sealed class TermAliasMatcher
         return builder is null ? value : builder.Append(value, last, value.Length - last).ToString();
     }
 
+    public bool TryReplace(string value, int maxResultLength, out string result)
+    {
+        result = value;
+        if (_entries.Length == 0 || value.Length == 0)
+        {
+            return true;
+        }
+
+        long length = value.Length;
+        for (var index = 0; index < value.Length;)
+        {
+            var entry = FindAt(value, index);
+            if (entry is null)
+            {
+                index++;
+                continue;
+            }
+
+            length += entry.To.Length - entry.From.Length;
+            if (length > maxResultLength)
+            {
+                return false;
+            }
+            index += entry.From.Length;
+        }
+
+        result = Replace(value);
+        return true;
+    }
+
     /// <summary>文本是否包含任一来来源串</summary>
     public bool Contains(string value)
     {
@@ -102,7 +133,7 @@ public sealed class TermAliasMatcher
         return false;
     }
 
-    /// <summary>字节级快速探测：原文或默认编码器的转义形式任一存在即可能命中</summary>
+    /// <summary>字节级快速探测：命中已知形式，或报文含 JSON 转义时保守进入令牌解析</summary>
     public bool MayMatch(ReadOnlySpan<byte> payload)
     {
         foreach (var entry in _entries)
@@ -116,7 +147,8 @@ public sealed class TermAliasMatcher
                 return true;
             }
         }
-        return false;
+
+        return payload.IndexOf((byte)'\\') >= 0;
     }
 
     private Entry? FindAt(string value, int index)

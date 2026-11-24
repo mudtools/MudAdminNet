@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import { ref } from "vue"
+import { ref } from 'vue';
 
-import { sensitiveTermPreview } from "@/api/system/sensitive-term"
-import { useVbenModal } from "@/components"
-import { TextArea } from "antdv-next"
+import { sensitiveTermPreview } from '@/api/system/sensitive-term';
+import { useVbenModal } from '@/components';
+import { TextArea } from 'antdv-next';
 
-const source = ref("")
-const result = ref("")
-const running = ref(false)
+const source = ref('');
+const result = ref('');
+const running = ref(false);
 
 async function handlePreview() {
-  running.value = true
+  running.value = true;
   try {
-    result.value = await sensitiveTermPreview(source.value)
+    result.value = await sensitiveTermPreview(source.value);
   } finally {
-    running.value = false
+    running.value = false;
   }
 }
 
@@ -23,29 +23,36 @@ const [BasicModal, modalApi] = useVbenModal({
   footer: false,
   onOpenChange(isOpen) {
     if (!isOpen) {
-      return null
+      return null;
     }
-    const { text } = modalApi.getData() as { text?: string }
-    source.value = text ?? ""
-    result.value = ""
+    const { text } = modalApi.getData() as { text?: string };
+    source.value = text ?? '';
+    result.value = '';
     if (source.value) {
-      void handlePreview()
+      void handlePreview();
     }
   },
   onClosed() {
-    source.value = ""
-    result.value = ""
+    source.value = '';
+    result.value = '';
   },
-})
+});
 </script>
 
 <template>
   <BasicModal title="脱敏效果预览">
     <div class="flex flex-col gap-3">
       <div class="text-xs text-gray-400">
-        仅演示当前生效规则（忽略豁免角色/权限，模拟普通用户）；输入侧同样会把别名还原为真实文本。
+        仅演示当前生效规则（忽略豁免角色/权限，模拟普通用户）；停用或时间窗外的规则不参与预览。
       </div>
-      <TextArea :rows="5" :maxlength="2000" show-count allow-clear placeholder="输入包含敏感词的文本，例如：通信工程一期" v-model:value="source" />
+      <TextArea
+        :rows="5"
+        :maxlength="2000"
+        show-count
+        allow-clear
+        placeholder="输入包含敏感词的文本，例如：通信工程一期"
+        v-model:value="source"
+      />
       <div class="flex justify-end">
         <a-button type="primary" :loading="running" @click="handlePreview">
           预览

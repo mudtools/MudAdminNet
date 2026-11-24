@@ -120,6 +120,11 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             var maxResultChars = Math.Clamp(
                 status == 1 ? options.MaxFailureResultChars : options.MaxResultChars, 1, MaxColumnChars);
 
+            if (context.Items.ContainsKey(SensitiveTermMiddleware.RequestRejectedItemKey))
+            {
+                requestParam = null;
+            }
+
             var evt = new OperLogEvent(
                 attribute.Title,
                 (int)businessType,

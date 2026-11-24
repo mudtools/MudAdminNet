@@ -1,8 +1,13 @@
+using System.Text;
+
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Push;
 using MudAdmin.Api.Serialization.SensitiveTerms;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 
@@ -22,13 +27,17 @@ public sealed partial class SensitiveTermMiddleware(
 {
     private const int MaxRequestBytes = 256 * 1024;
     private const int MaxResponseBytes = 2 * 1024 * 1024;
+    private const string GuardRejectedMessage = "请求包含受保护的敏感内容，已拒绝";
+    private const string RequestTooLargeMessage = "请求体超过敏感词处理上限，已拒绝";
+    private const string ResponseTooLargeMessage = "响应内容超过敏感词改写上限，已拒绝";
 
-    /// <summary>路径片段命中即跳过（登录/安装/MCP/文档/健康检查/导出下载/SSE/规则管理自身）</summary>
-    private static readonly string[] SkipPathFragments =
-    [
-        "/auth", "/install", "/mcp", "/openapi", "/scalar", "/health",
-        "/export", "/download", "/template", "/sse", "/sensitive-term"
-    ];
+    internal const string RequestRejectedItemKey = "SensitiveTerm.RequestRejected";
+
+    private static readonly HashSet<string> SkippedRootSegments = new(
+        ["auth", "install", "mcp", "openapi", "scalar", "health"], StringComparer.OrdinalIgnoreCase);
+
+    private static readonly HashSet<string> SkippedSegments = new(
+        ["export", "exportPdf", "download", "template", "importTemplate", "sse"], StringComparer.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> SensitiveFormKeys =
         new(SensitiveFieldMasker.DefaultFields, StringComparer.OrdinalIgnoreCase);
@@ -99,7 +108,7 @@ public sealed partial class SensitiveTermMiddleware(
     {
         RewriteQuery(context.Request, restoreMatcher);
 
-        if (!IsWriteMethod(context.Request.Method) || context.Request.ContentLength is null or 0)
+        if (!IsWriteMethod(context.Request.Method) || context.Request.ContentLength == 0)
         {
             return false;
         }
@@ -114,13 +123,14 @@ public sealed partial class SensitiveTermMiddleware(
             return false;
         }
 
-        var body = await ReadBodyAsync(context.Request);
-        if (body is null or { Length: 0 })
+        var (body, tooLarge) = await ReadBodyAsync(context.Request);
+        if (tooLarge)
         {
-            return false;
+            Log.RequestTooLarge(logger, MaxRequestBytes, context.Request.Path.Value ?? string.Empty);
+            await RejectAsync(context, RequestTooLargeMessage);
+            return true;
         }
-
-        if (!restoreMatcher.MayMatch(body) && (guardMatcher.IsEmpty || !guardMatcher.MayMatch(body)))
+        if (body is null or { Length: 0 })
         {
             return false;
         }
@@ -131,13 +141,13 @@ public sealed partial class SensitiveTermMiddleware(
         {
             Log.WriteGuardRejectedJson(logger, context.Request.Path.Value ?? string.Empty,
                 CurrentUserAmbient.Current?.UserId);
-            await RejectAsync(context);
+            await RejectAsync(context, GuardRejectedMessage);
             return true;
         }
 
         if (restored && rewritten is not null)
         {
-            ReplaceBody(context.Request, rewritten);
+            await ReplaceBodyAsync(context.Request, rewritten);
         }
         return false;
     }
@@ -150,7 +160,19 @@ public sealed partial class SensitiveTermMiddleware(
             return false;
         }
 
-        var form = await context.Request.ReadFormAsync(context.RequestAborted);
+        var (body, tooLarge) = await ReadBodyAsync(context.Request);
+        if (tooLarge)
+        {
+            Log.RequestTooLarge(logger, MaxRequestBytes, context.Request.Path.Value ?? string.Empty);
+            await RejectAsync(context, RequestTooLargeMessage);
+            return true;
+        }
+        if (body is null or { Length: 0 })
+        {
+            return false;
+        }
+
+        var form = new FormCollection(QueryHelpers.ParseQuery(Encoding.UTF8.GetString(body)));
         var values = new Dictionary<string, StringValues>(StringComparer.OrdinalIgnoreCase);
         var changed = false;
 
@@ -173,7 +195,7 @@ public sealed partial class SensitiveTermMiddleware(
                 if (!guardMatcher.IsEmpty && guardMatcher.Contains(text))
                 {
                     Log.WriteGuardRejectedForm(logger, context.Request.Path.Value ?? string.Empty);
-                    await RejectAsync(context);
+                    await RejectAsync(context, GuardRejectedMessage);
                     return true;
                 }
 
@@ -187,10 +209,7 @@ public sealed partial class SensitiveTermMiddleware(
             values[key] = items;
         }
 
-        if (changed)
-        {
-            context.Request.Form = new FormCollection(values, form.Files);
-        }
+        context.Request.Form = changed ? new FormCollection(values, form.Files) : form;
         return false;
     }
 
@@ -205,6 +224,12 @@ public sealed partial class SensitiveTermMiddleware(
         var values = new Dictionary<string, StringValues>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, value) in request.Query)
         {
+            if (SensitiveFormKeys.Contains(key))
+            {
+                values[key] = value;
+                continue;
+            }
+
             var items = value.ToArray();
             for (var index = 0; index < items.Length; index++)
             {
@@ -232,7 +257,7 @@ public sealed partial class SensitiveTermMiddleware(
     private async Task InvokeWithResponseRewriteAsync(HttpContext context, TermAliasMatcher matcher)
     {
         var originalBody = context.Response.Body;
-        var buffer = new BufferedResponseStream(originalBody, MaxResponseBytes);
+        using var buffer = new BufferedResponseStream(originalBody, MaxResponseBytes);
         context.Response.Body = buffer;
         try
         {
@@ -245,7 +270,7 @@ public sealed partial class SensitiveTermMiddleware(
 
         if (buffer.Overflowed)
         {
-            if (context.Response.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
+            if (IsJsonContentType(context.Response.ContentType))
             {
                 Log.ResponseOverflowed(logger, MaxResponseBytes, context.Request.Path.Value ?? string.Empty);
             }
@@ -253,17 +278,25 @@ public sealed partial class SensitiveTermMiddleware(
             return;
         }
 
-        var bytes = buffer.WrittenSpan;
-        if (bytes.Length == 0 || !ShouldRewriteResponse(context.Response) || !matcher.MayMatch(bytes))
+        var bytes = buffer.WrittenMemory;
+        if (bytes.Length == 0 || !ShouldRewriteResponse(context.Response) || !matcher.MayMatch(bytes.Span))
         {
-            await originalBody.WriteAsync(bytes.ToArray(), context.RequestAborted);
+            await originalBody.WriteAsync(bytes, context.RequestAborted);
             await originalBody.FlushAsync(context.RequestAborted);
             return;
         }
 
-        if (!SensitiveTermJsonRewriter.TryRewriteJson(bytes, matcher, out var rewritten))
+        if (!SensitiveTermJsonRewriter.TryRewriteJson(bytes.Span, matcher, MaxResponseBytes,
+                out var rewritten, out var outputTooLarge))
         {
-            await originalBody.WriteAsync(bytes.ToArray(), context.RequestAborted);
+            if (outputTooLarge)
+            {
+                Log.ResponseRewriteTooLarge(logger, MaxResponseBytes, context.Request.Path.Value ?? string.Empty);
+                await RejectResponseAsync(context);
+                return;
+            }
+
+            await originalBody.WriteAsync(bytes, context.RequestAborted);
             await originalBody.FlushAsync(context.RequestAborted);
             return;
         }
@@ -276,11 +309,11 @@ public sealed partial class SensitiveTermMiddleware(
         await originalBody.FlushAsync(context.RequestAborted);
     }
 
-    private static async Task<byte[]?> ReadBodyAsync(HttpRequest request)
+    private static async Task<(byte[]? Body, bool TooLarge)> ReadBodyAsync(HttpRequest request)
     {
         if (request.ContentLength is > MaxRequestBytes)
         {
-            return null;
+            return (null, true);
         }
 
         request.EnableBuffering(MaxRequestBytes);
@@ -296,25 +329,38 @@ public sealed partial class SensitiveTermMiddleware(
             if (memory.Length + read > MaxRequestBytes)
             {
                 request.Body.Position = 0;
-                return null;
+                return (null, true);
             }
             memory.Write(chunk, 0, read);
         }
         request.Body.Position = 0;
-        return memory.ToArray();
+        return (memory.ToArray(), false);
     }
 
-    private static void ReplaceBody(HttpRequest request, byte[] body)
+    private static async Task ReplaceBodyAsync(HttpRequest request, byte[] body)
     {
+        var previous = request.Body;
         request.Body = new MemoryStream(body, writable: false);
         request.ContentLength = body.Length;
+        await previous.DisposeAsync();
     }
 
-    private static async Task RejectAsync(HttpContext context)
+    private static async Task RejectAsync(HttpContext context, string message)
     {
+        context.Items[RequestRejectedItemKey] = true;
+        context.Items[OperLogConstants.ErrorItemKey] = message;
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
-        await context.Response.WriteAsJsonAsync(R.Fail(HttpStatus.BadRequest, "请求包含受保护的敏感内容，已拒绝"),
+        await context.Response.WriteAsJsonAsync(R.Fail(HttpStatus.BadRequest, message), context.RequestAborted);
+    }
+
+    private static async Task RejectResponseAsync(HttpContext context)
+    {
+        context.Items[OperLogConstants.ErrorItemKey] = ResponseTooLargeMessage;
+        context.Response.StatusCode = StatusCodes.Status200OK;
+        context.Response.ContentType = "application/json; charset=utf-8";
+        context.Response.ContentLength = null;
+        await context.Response.WriteAsJsonAsync(R.Fail(HttpStatus.Error, ResponseTooLargeMessage),
             context.RequestAborted);
     }
 
@@ -322,7 +368,9 @@ public sealed partial class SensitiveTermMiddleware(
         => HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method);
 
     private static bool IsJsonContentType(string? contentType)
-        => contentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true;
+        => MediaTypeHeaderValue.TryParse(contentType, out var mediaType)
+           && (mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+               || mediaType.MediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase));
 
     private static bool ShouldRewriteResponse(HttpResponse response)
     {
@@ -335,7 +383,7 @@ public sealed partial class SensitiveTermMiddleware(
         {
             return false;
         }
-        return response.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true;
+        return IsJsonContentType(response.ContentType);
     }
 
     private static bool ShouldSkip(PathString path)
@@ -346,14 +394,24 @@ public sealed partial class SensitiveTermMiddleware(
             return false;
         }
 
-        foreach (var fragment in SkipPathFragments)
+        var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
         {
-            if (value.Contains(fragment, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
+            return false;
         }
-        return false;
+        if (SkippedRootSegments.Contains(segments[0]) || SkippedSegments.Contains(segments[0]))
+        {
+            return true;
+        }
+
+        if (segments.Length >= 2
+            && segments[0].Equals("system", StringComparison.OrdinalIgnoreCase)
+            && segments[1].Equals("sensitive-term", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return segments.Any(SkippedSegments.Contains);
     }
 
     private static partial class Log
@@ -367,6 +425,14 @@ public sealed partial class SensitiveTermMiddleware(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "敏感词改写跳过：JSON 响应超过 {Limit} 字节，已原样透传（{Path}）")]
         public static partial void ResponseOverflowed(ILogger logger, int limit, string path);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "敏感词处理拒绝：请求体超过 {Limit} 字节（{Path}）")]
+        public static partial void RequestTooLarge(ILogger logger, int limit, string path);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "敏感词处理拒绝：改写结果超过 {Limit} 字节（{Path}）")]
+        public static partial void ResponseRewriteTooLarge(ILogger logger, int limit, string path);
     }
 
     /// <summary>
@@ -379,7 +445,7 @@ public sealed partial class SensitiveTermMiddleware(
 
         public bool Overflowed { get; private set; }
 
-        public ReadOnlySpan<byte> WrittenSpan => _buffer.GetBuffer().AsSpan(0, (int)_buffer.Length);
+        public ReadOnlyMemory<byte> WrittenMemory => _buffer.GetBuffer().AsMemory(0, (int)_buffer.Length);
 
         public override bool CanRead => false;
 

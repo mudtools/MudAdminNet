@@ -1,8 +1,10 @@
+import type { ID } from '@/api/common';
+
 /**
  * @description: 业务敏感词规则
  */
 export interface SysSensitiveTermRule {
-  ruleId: number;
+  ruleId: ID;
   /** 真实敏感词 */
   term: string;
   /** 展示别名（须含非字母数字符号，如 #TXGC#） */
@@ -25,7 +27,7 @@ export interface SysSensitiveTermRule {
 
 /** 新增/修改入参 */
 export interface SysSensitiveTermRuleBo {
-  ruleId?: null | number;
+  ruleId?: ID | null;
   term: string;
   alias: string;
   enabled: boolean;

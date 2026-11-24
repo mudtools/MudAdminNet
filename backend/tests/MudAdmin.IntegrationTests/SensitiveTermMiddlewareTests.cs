@@ -12,6 +12,7 @@ using MudAdmin.Api.Push;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.IntegrationTests;
 
@@ -221,6 +222,217 @@ public class SensitiveTermMiddlewareTests : IDisposable
     }
 
     [Fact]
+    public async Task 无内容长度的JSON写请求仍应执行守卫()
+    {
+        SetUser(5);
+        var context = NewContext();
+        context.Request.Method = HttpMethods.Post;
+        context.Request.ContentType = "application/json";
+        SetBody(context.Request, "{\"projectName\":\"通信工程\"}", withContentLength: false);
+
+        var called = false;
+        var body = await InvokeAsync(context, SensitiveTermRuleSet.FromRules([ActiveRule]), _ =>
+        {
+            called = true;
+            return Task.CompletedTask;
+        });
+
+        Assert.False(called);
+        Assert.Contains("400", body);
+    }
+
+    [Fact]
+    public async Task 无内容长度的JSON写请求仍应还原别名()
+    {
+        SetUser(5);
+        var context = NewContext();
+        context.Request.Method = HttpMethods.Put;
+        context.Request.ContentType = "application/json";
+        SetBody(context.Request, "{\"projectName\":\"#TXGC#\"}", withContentLength: false);
+
+        string? captured = null;
+        await InvokeAsync(context, SensitiveTermRuleSet.FromRules([ActiveRule]), async ctx =>
+        {
+            using var reader = new StreamReader(ctx.Request.Body);
+            captured = await reader.ReadToEndAsync();
+            await ctx.Response.WriteAsync("{}");
+        });
+
+        Assert.Contains("通信工程", captured);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task 超过请求上限的写请求应拒绝而非放行(bool withContentLength)
+    {
+        SetUser(5);
+        var context = NewContext();
+        context.Request.Method = HttpMethods.Post;
+        context.Request.ContentType = "application/json";
+        SetBody(context.Request, "{\"projectName\":\"通信工程\",\"padding\":\"" + new string('x', 256 * 1024) + "\"}",
+            withContentLength);
+
+        var called = false;
+        var body = await InvokeAsync(context, SensitiveTermRuleSet.FromRules([ActiveRule]), _ =>
+        {
+            called = true;
+            return Task.CompletedTask;
+        });
+
+        Assert.False(called);
+        Assert.Contains("上限", body);
+        Assert.True(context.Items.ContainsKey(SensitiveTermMiddleware.RequestRejectedItemKey));
+    }
+
+    [Fact]
+    public async Task URL编码表单应还原别名并跳过凭证字段()
+    {
+        SetUser(5);
+        var context = NewContext();
+        context.Request.Method = HttpMethods.Post;
+        context.Request.ContentType = "application/x-www-form-urlencoded";
+        SetBody(context.Request, "projectName=%23TXGC%23&password=%23TXGC%23");
+
+        await InvokeAsync(context, SensitiveTermRuleSet.FromRules([ActiveRule]),
+            ctx => ctx.Response.WriteAsync("{}"));
+
+        Assert.Equal("通信工程", context.Request.Form["projectName"].ToString());
+        Assert.Equal("#TXGC#", context.Request.Form["password"].ToString());
+    }
+
+    [Fact]
+    public async Task URL编码表单中的真实术语应被拒绝()
+    {
+        SetUser(5);
+        var context = NewContext();
+        context.Request.Method = HttpMethods.Post;
+        context.Request.ContentType = "application/x-www-form-urlencoded";
+        SetBody(context.Request, "projectName=%E9%80%9A%E4%BF%A1%E5%B7%A5%E7%A8%8B");
+
+        var called = false;
+        var body = await InvokeAsync(context, SensitiveTermRuleSet.FromRules([ActiveRule]), _ =>
+        {
+            called = true;
+            return Task.CompletedTask;
+        });
+
+        Assert.False(called);
+        Assert.Contains("400", body);
+    }
+
+    [Fact]
+    public async Task 查询串还原应跳过凭证字段()
+    {
+        SetUser(5);
+        var context = NewContext();
+        context.Request.Method = HttpMethods.Get;
+        context.Request.QueryString = new QueryString("?keyword=%23TXGC%23&newPassword=%23TXGC%23");
+
+        await InvokeAsync(context, SensitiveTermRuleSet.FromRules([ActiveRule]),
+            ctx => ctx.Response.WriteAsync("{}"));
+
+        Assert.Equal("通信工程", context.Request.Query["keyword"].ToString());
+        Assert.Equal("#TXGC#", context.Request.Query["newPassword"].ToString());
+    }
+
+    [Fact]
+    public async Task 角色授权路径不应被误判为认证端点()
+    {
+        SetUser(5);
+        var context = NewContext();
+        context.Request.Path = "/system/user/authRole/1";
+
+        var body = await InvokeAsync(context, SensitiveTermRuleSet.FromRules([ActiveRule]),
+            ctx => ctx.Response.WriteAsync("{\"userName\":\"通信工程\"}"));
+
+        Assert.Contains("#TXGC#", body);
+        Assert.DoesNotContain("通信工程", body);
+    }
+
+    [Fact]
+    public async Task 豁免角色应同时跳过输出脱敏和输入还原()
+    {
+        SetUser(5, roles: ["auditor"]);
+        var rule = new SensitiveTermRule(new SensitiveTermRuleSnapshot(1, "通信工程", "#TXGC#", true,
+            null, null, "auditor", null));
+        var context = NewContext();
+        context.Request.Method = HttpMethods.Put;
+        context.Request.ContentType = "application/json";
+        SetBody(context.Request, "{\"projectName\":\"#TXGC#\"}");
+
+        string? captured = null;
+        var output = await InvokeAsync(context, SensitiveTermRuleSet.FromRules([rule]), async ctx =>
+        {
+            captured = await new StreamReader(ctx.Request.Body).ReadToEndAsync();
+            await ctx.Response.WriteAsync("{\"projectName\":\"通信工程\"}");
+        });
+
+        Assert.Contains("#TXGC#", captured);
+        Assert.Contains("通信工程", output);
+    }
+
+    [Fact]
+    public void 同时配置角色与权限时应全部命中才豁免()
+    {
+        var rule = new SensitiveTermRule(new SensitiveTermRuleSnapshot(1, "通信工程", "#TXGC#", true,
+            null, null, "auditor", "sensitive:view"));
+        var roleOnly = new LoginUser
+        {
+            UserId = 5,
+            RolePermission = new HashSet<string>(["auditor"]),
+            MenuPermission = new HashSet<string>(["other:view"])
+        };
+        var permissionOnly = new LoginUser
+        {
+            UserId = 5,
+            RolePermission = new HashSet<string>(["other"]),
+            MenuPermission = new HashSet<string>(["sensitive:view"])
+        };
+        var both = new LoginUser
+        {
+            UserId = 5,
+            RolePermission = new HashSet<string>(["auditor"]),
+            MenuPermission = new HashSet<string>(["sensitive:view"])
+        };
+
+        Assert.False(rule.IsExemptFor(roleOnly));
+        Assert.False(rule.IsExemptFor(permissionOnly));
+        Assert.True(rule.IsExemptFor(both));
+    }
+
+    [Fact]
+    public void 权限通配符应满足豁免权限条件()
+    {
+        var rule = new SensitiveTermRule(new SensitiveTermRuleSnapshot(1, "通信工程", "#TXGC#", true,
+            null, null, null, "sensitive:view"));
+        var user = new LoginUser
+        {
+            UserId = 5,
+            RolePermission = new HashSet<string>(),
+            MenuPermission = new HashSet<string>([PermissionConstants.AllPermission])
+        };
+
+        Assert.True(rule.IsExemptFor(user));
+    }
+
+    [Fact]
+    public async Task 改写结果超限应拒绝且不回传明文()
+    {
+        SetUser(5);
+        var rule = new SensitiveTermRule(new SensitiveTermRuleSnapshot(1, "a", new string('b', 100), true,
+            null, null, null, null));
+        var context = NewContext();
+
+        var body = await InvokeAsync(context, SensitiveTermRuleSet.FromRules([rule]),
+            ctx => ctx.Response.WriteAsync("{\"value\":\"" + new string('a', 100_000) + "\"}"));
+
+        Assert.Contains("500", body);
+        Assert.Contains("上限", body);
+        Assert.DoesNotContain("bbbb", body);
+    }
+
+    [Fact]
     public async Task 超过响应上限应原样透传()
     {
         SetUser(5);
@@ -256,20 +468,20 @@ public class SensitiveTermMiddlewareTests : IDisposable
         return await new StreamReader(stream, Encoding.UTF8).ReadToEndAsync();
     }
 
-    private static void SetBody(HttpRequest request, string json)
+    private static void SetBody(HttpRequest request, string json, bool withContentLength = true)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
         request.Body = new MemoryStream(bytes);
-        request.ContentLength = bytes.Length;
+        request.ContentLength = withContentLength ? bytes.Length : null;
     }
 
-    private static void SetUser(long userId)
+    private static void SetUser(long userId, string[]? roles = null, string[]? permissions = null)
     {
         CurrentUserAmbient.Set(new LoginUser
         {
             UserId = userId,
-            RolePermission = new HashSet<string>(),
-            MenuPermission = new HashSet<string>()
+            RolePermission = new HashSet<string>(roles ?? []),
+            MenuPermission = new HashSet<string>(permissions ?? [])
         });
     }
 

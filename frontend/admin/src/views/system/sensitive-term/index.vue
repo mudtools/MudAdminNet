@@ -188,11 +188,11 @@ function handleSearchReset() {
               <span>{{ windowText(row) }}</span>
             </template>
             <template #exemptRoleKeys="{ row }">
-              <Tag v-if="!row.exemptRoleKeys" color="success">全部用户</Tag>
+              <Tag v-if="!row.exemptRoleKeys">未配置</Tag>
               <Tag v-else color="processing">{{ row.exemptRoleKeys }}</Tag>
             </template>
             <template #exemptPerms="{ row }">
-              <Tag v-if="!row.exemptPerms" color="success">全部用户</Tag>
+              <Tag v-if="!row.exemptPerms">未配置</Tag>
               <Tag v-else color="processing">{{ row.exemptPerms }}</Tag>
             </template>
             <template #action="{ row }">
@@ -203,7 +203,10 @@ function handleSearchReset() {
                 >
                   {{ $t('pages.common.edit') }}
                 </action-button>
-                <action-button @click.stop="handlePreview(row.term)">
+                <action-button
+                  v-access:code="['system:sensitiveTerm:list']"
+                  @click.stop="handlePreview(row.term)"
+                >
                   预览
                 </action-button>
               </Space>
