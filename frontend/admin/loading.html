@@ -1,265 +1,532 @@
 <style data-app-loading="inject-css">
-    html {
-        /* same as antdv-next/dist/reset.css setting, avoid the title line-height changed */
-        line-height: 1.15;
+  :root {
+    --app-loading-bg: #f5f8fc;
+    --app-loading-title: #091b68;
+    --app-loading-text: #64748b;
+    --app-loading-track: rgb(9 27 104 / 9%);
+    --app-loading-line: rgb(9 27 104 / 5%);
+    --mud-cyan: #00c9e7;
+    --mud-blue: #0071f1;
+  }
+
+  html {
+    /* 与 antdv-next 的 reset.css 保持一致，避免标题行高跳变 */
+    line-height: 1.15;
+  }
+
+  .dark {
+    --app-loading-bg: #090e1a;
+    --app-loading-title: #f2f7ff;
+    --app-loading-text: #94a3b8;
+    --app-loading-track: rgb(255 255 255 / 9%);
+    --app-loading-line: rgb(148 163 184 / 5%);
+  }
+
+  .loading {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 50% 40%, rgb(0 201 231 / 9%), transparent 32%),
+      radial-gradient(circle at 12% 8%, rgb(0 113 241 / 7%), transparent 30%),
+      radial-gradient(circle at 90% 92%, rgb(0 41 162 / 6%), transparent 32%),
+      var(--app-loading-bg);
+  }
+
+  .dark .loading {
+    background:
+      radial-gradient(circle at 50% 40%, rgb(0 201 231 / 11%), transparent 30%),
+      radial-gradient(circle at 12% 8%, rgb(0 113 241 / 10%), transparent 28%),
+      radial-gradient(circle at 90% 92%, rgb(9 27 104 / 22%), transparent 34%),
+      var(--app-loading-bg);
+  }
+
+  .loading::before {
+    position: absolute;
+    inset: 0;
+    content: '';
+    background-image:
+      linear-gradient(var(--app-loading-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--app-loading-line) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(circle at center, #000, transparent 68%);
+  }
+
+  .loading__content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px;
+    text-align: center;
+    animation: loading-content-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition:
+      opacity 0.3s ease,
+      transform 0.42s cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  .mud {
+    --mud-size: clamp(164px, 22vw, 196px);
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--mud-size);
+    height: var(--mud-size);
+  }
+
+  .mud__halo {
+    position: absolute;
+    width: 78%;
+    height: 78%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(0 113 241 / 20%), transparent 70%);
+    filter: blur(16px);
+    animation: mud-halo 4s ease-in-out infinite;
+  }
+
+  .dark .mud__halo {
+    background: radial-gradient(circle, rgb(0 201 231 / 24%), transparent 70%);
+  }
+
+  .mud__orbit {
+    position: absolute;
+    inset: 4%;
+    border: 1px solid rgb(0 113 241 / 12%);
+    border-radius: 50%;
+    animation: mud-orbit 7s linear infinite;
+  }
+
+  .mud__orbit::before {
+    position: absolute;
+    top: -3px;
+    left: calc(50% - 3px);
+    width: 6px;
+    height: 6px;
+    content: '';
+    background: var(--mud-cyan);
+    border-radius: 50%;
+    box-shadow: 0 0 12px rgb(0 201 231 / 70%);
+  }
+
+  .mud__orbit--inner {
+    inset: 15%;
+    border-color: rgb(0 113 241 / 8%);
+    animation-duration: 5s;
+    animation-direction: reverse;
+  }
+
+  .mud__orbit--inner::before {
+    top: auto;
+    bottom: -2px;
+    left: calc(50% - 2px);
+    width: 4px;
+    height: 4px;
+    background: var(--mud-blue);
+    box-shadow: 0 0 10px rgb(0 113 241 / 55%);
+  }
+
+  .dark .mud__orbit {
+    border-color: rgb(0 201 231 / 16%);
+  }
+
+  .dark .mud__orbit--inner {
+    border-color: rgb(0 113 241 / 14%);
+  }
+
+  .mud__stage {
+    position: relative;
+    width: 54%;
+    animation: mud-float 4s ease-in-out infinite;
+  }
+
+  .mud__svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    filter: drop-shadow(0 12px 22px rgb(0 41 162 / 18%));
+  }
+
+  .dark .mud__svg {
+    filter: drop-shadow(0 10px 28px rgb(0 201 231 / 25%)) brightness(1.15);
+  }
+
+  .mud__piece {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: mud-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .mud__piece--left {
+    animation-delay: 0.08s;
+  }
+
+  .mud__piece--core {
+    animation-delay: 0.18s;
+  }
+
+  .mud__piece--right {
+    animation-delay: 0.28s;
+  }
+
+  .mud__sheen {
+    transform-box: fill-box;
+    animation: mud-sheen 4s cubic-bezier(0.4, 0, 0.2, 1) 1.1s infinite;
+  }
+
+  .title {
+    margin-top: 24px;
+    font-family:
+      -apple-system, blinkmacsystemfont, 'Segoe UI', roboto, 'Helvetica Neue',
+      arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+      'Segoe UI Symbol', 'Noto Color Emoji';
+    font-size: clamp(24px, 4vw, 30px);
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    color: var(--app-loading-title);
+  }
+
+  .loading__subtitle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 20px;
+    margin-top: 10px;
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+    color: var(--app-loading-text);
+  }
+
+  .loading__dots {
+    display: inline-flex;
+    width: 16px;
+    padding-left: 3px;
+  }
+
+  .loading__dots i {
+    width: 3px;
+    height: 3px;
+    margin-right: 3px;
+    background: currentcolor;
+    border-radius: 50%;
+    animation: loading-dot 1.4s ease-in-out infinite;
+  }
+
+  .loading__dots i:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+
+  .loading__dots i:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+
+  .mud-bar {
+    position: relative;
+    width: 196px;
+    height: 4px;
+    margin-top: 26px;
+    overflow: hidden;
+    background: var(--app-loading-track);
+    border-radius: 9999px;
+  }
+
+  .mud-bar span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 44%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--mud-blue) 35%,
+      var(--mud-cyan) 88%
+    );
+    border-radius: inherit;
+    box-shadow: 0 0 12px rgb(0 201 231 / 35%);
+    animation: mud-slide 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+
+  .loading.hidden {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 0.38s ease,
+      visibility 0s 0.38s;
+  }
+
+  .loading.hidden .loading__content {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+    animation: none;
+  }
+
+  @keyframes loading-content-in {
+    from {
+      opacity: 0;
+      transform: translateY(16px) scale(0.97);
     }
 
-    /** 品牌色取自 public/mud.svg（系统图标）：青 → 蓝 → 深蓝 **/
-    :root {
-        --mud-cyan: #00c9e7;
-        --mud-blue: #0071f1;
-        --mud-deep: #091b68;
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes mud-in {
+    from {
+      opacity: 0;
+      transform: translateY(34px) scale(0.9);
     }
 
-    .loading {
-        position: fixed;
-        top: 0;
-        left: 0;
-        z-index: 9999;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        pointer-events: none;
-        background-color: #f4f7f9;
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes mud-float {
+    0%,
+    100% {
+      transform: translateY(2px);
     }
 
-    /** M 标志：入场 → 呼吸 → 高光掠过 **/
+    50% {
+      transform: translateY(-5px);
+    }
+  }
+
+  @keyframes mud-orbit {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes mud-halo {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(0.92);
+    }
+
+    50% {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+  }
+
+  @keyframes mud-sheen {
+    0% {
+      transform: translateX(-130%);
+    }
+
+    65%,
+    100% {
+      transform: translateX(430%);
+    }
+  }
+
+  @keyframes mud-slide {
+    0% {
+      transform: translateX(-105%);
+    }
+
+    100% {
+      transform: translateX(235%);
+    }
+  }
+
+  @keyframes loading-dot {
+    0%,
+    70%,
+    100% {
+      opacity: 0.25;
+      transform: translateY(0);
+    }
+
+    35% {
+      opacity: 1;
+      transform: translateY(-2px);
+    }
+  }
+
+  @media (max-width: 480px) {
+    .loading__content {
+      padding: 24px;
+    }
+
     .mud {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        height: 168px;
-        animation: mud-breathe 5.2s ease-in-out infinite;
+      --mud-size: 164px;
     }
 
-    .mud__svg {
-        position: relative;
-        width: auto;
-        height: 100%;
-        overflow: visible;
-        filter: drop-shadow(0 10px 28px rgb(0 41 162 / 16%));
+    .title {
+      margin-top: 20px;
     }
 
-    .mud__piece {
-        transform-box: fill-box;
-        transform-origin: 50% 100%;
-        animation: mud-in 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
-
-    .mud__piece--left {
-        animation-delay: 0.05s;
-    }
-
-    .mud__piece--core {
-        animation-delay: 0.16s;
-    }
-
-    .mud__piece--right {
-        animation-delay: 0.27s;
-    }
-
-    .mud__sheen {
-        animation: mud-sheen 3.6s cubic-bezier(0.4, 0, 0.2, 1) 1s infinite;
-    }
-
-    .mud__halo {
-        position: absolute;
-        width: 290px;
-        height: 290px;
-        border-radius: 50%;
-        background: radial-gradient(circle,
-                rgb(0 113 241 / 16%) 0%,
-                transparent 72%);
-        filter: blur(24px);
-        animation: mud-halo 5.2s ease-in-out infinite;
-    }
-
-    .loading .title {
-        margin-top: 32px;
-        font-family:
-            -apple-system, blinkmacsystemfont, 'Segoe UI', roboto, 'Helvetica Neue',
-            arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-            'Segoe UI Symbol', 'Noto Color Emoji';
-        font-size: 28px;
-        font-weight: 600;
-        letter-spacing: -0.02em;
-        color: rgb(9 27 104 / 88%);
-    }
-
-    /** 不确定进度的滑动光条，比转圈更贴合“正在准备数据”的语义 **/
     .mud-bar {
-        position: relative;
-        width: 200px;
-        height: 4px;
-        margin-top: 20px;
-        overflow: hidden;
-        background-color: rgb(9 27 104 / 10%);
-        border-radius: 9999px;
+      width: 168px;
+      margin-top: 22px;
+    }
+  }
+
+  @media (max-height: 520px) {
+    .mud {
+      --mud-size: 128px;
+    }
+
+    .title {
+      margin-top: 14px;
+      font-size: 22px;
+    }
+
+    .loading__subtitle {
+      margin-top: 7px;
+    }
+
+    .mud-bar {
+      margin-top: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .loading__content,
+    .mud__halo,
+    .mud__orbit,
+    .mud__stage,
+    .mud__piece,
+    .mud__sheen,
+    .mud-bar span,
+    .loading__dots i {
+      animation: none;
+    }
+
+    .loading__content,
+    .mud__piece {
+      opacity: 1;
+      transform: none;
+    }
+
+    .loading.hidden {
+      transition:
+        opacity 0.18s ease,
+        visibility 0s 0.18s;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .loading::before,
+    .mud__halo,
+    .mud__orbit {
+      display: none;
     }
 
     .mud-bar span {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 46%;
-        height: 100%;
-        /* 彗星式光条：尾部渐隐、头部实色，任何时刻都有明确的高光点 */
-        background: linear-gradient(90deg,
-                transparent,
-                var(--mud-blue) 32%,
-                var(--mud-cyan) 86%);
-        border-radius: 9999px;
-        animation: mud-slide 1.5s ease-in-out infinite;
+      background: canvastext;
+      box-shadow: none;
     }
-
-    .dark .loading {
-        background-color: #0b0d12;
-    }
-
-    .dark .loading .title {
-        color: rgb(255 255 255 / 88%);
-    }
-
-    /** 暗色下纯深蓝几乎不可见，提亮 + 冷色外发光 **/
-    .dark .mud__svg {
-        filter: drop-shadow(0 8px 30px rgb(0 201 231 / 28%)) brightness(1.18);
-    }
-
-    .dark .mud__halo {
-        background: radial-gradient(circle,
-                rgb(0 201 231 / 22%) 0%,
-                transparent 70%);
-    }
-
-    .dark .mud-bar {
-        background-color: rgb(255 255 255 / 10%);
-    }
-
-    #__app-loading__.hidden {
-        pointer-events: none;
-        visibility: hidden;
-        opacity: 0;
-        transition: all 0.6s ease-out;
-    }
-
-    @keyframes mud-in {
-        from {
-            opacity: 0;
-            transform: translateY(60px) scale(0.9);
-        }
-
-        to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-        }
-    }
-
-    @keyframes mud-breathe {
-
-        0%,
-        100% {
-            transform: scale(1);
-        }
-
-        50% {
-            transform: scale(1.02);
-        }
-    }
-
-    @keyframes mud-halo {
-
-        0%,
-        100% {
-            opacity: 0.5;
-            transform: scale(0.92);
-        }
-
-        50% {
-            opacity: 1;
-            transform: scale(1.08);
-        }
-    }
-
-    @keyframes mud-sheen {
-        0% {
-            transform: translateX(-460px);
-        }
-
-        32%,
-        100% {
-            transform: translateX(1360px);
-        }
-    }
-
-    @keyframes mud-slide {
-        0% {
-            transform: translateX(-100%);
-        }
-
-        100% {
-            transform: translateX(230%);
-        }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-
-        .mud,
-        .mud__halo,
-        .mud__piece,
-        .mud__sheen,
-        .mud-bar span {
-            animation: none;
-        }
-    }
+  }
 </style>
 <div class="loading" id="__app-loading__">
-    <div class="mud">
-        <span class="mud__halo"></span>
-        <svg class="mud__svg" viewBox="0 0 1180 1024" aria-hidden="true">
-            <defs>
-                <linearGradient id="mud-g-radiant" gradientUnits="userSpaceOnUse" x1="1015" y1="0" x2="1015" y2="1024">
-                    <stop offset="0" stop-color="#00c9e7"></stop>
-                    <stop offset="0.148" stop-color="#00c3e4"></stop>
-                    <stop offset="1" stop-color="#0029a2"></stop>
-                </linearGradient>
-                <linearGradient id="mud-g-solid" gradientUnits="userSpaceOnUse" x1="161.4" y1="1053.2" x2="161.4"
-                    y2="29.2">
-                    <stop offset="0.2346" stop-color="#0071f1"></stop>
-                    <stop offset="1" stop-color="#000037"></stop>
-                </linearGradient>
-                <linearGradient id="mud-g-sheen" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0" stop-color="#fff" stop-opacity="0"></stop>
-                    <stop offset="0.5" stop-color="#fff" stop-opacity="0.6"></stop>
-                    <stop offset="1" stop-color="#fff" stop-opacity="0"></stop>
-                </linearGradient>
-                <clipPath id="mud-clip">
-                    <path d="M849.3 1024h7.8c178.5 0 323.6-145 323.6-323.6V0H849.3z"></path>
-                    <path d="M586.1 454.5 849.3 0h331.3L586.1 1024 0 0h322.9z"></path>
-                    <path d="M322.9 1024V0H0v700.8C0 879.3 144.7 1024 322.9 1024z"></path>
-                </clipPath>
-            </defs>
+  <div
+    class="loading__content"
+    role="status"
+    aria-live="polite"
+    aria-label="%VITE_APP_TITLE% 正在加载"
+  >
+    <div class="mud" aria-hidden="true">
+      <span class="mud__halo"></span>
+      <span class="mud__orbit"></span>
+      <span class="mud__orbit mud__orbit--inner"></span>
+      <div class="mud__stage">
+        <svg class="mud__svg" viewBox="0 0 1180 1024">
+          <defs>
+            <linearGradient
+              id="mud-g-radiant"
+              gradientUnits="userSpaceOnUse"
+              x1="1015"
+              y1="0"
+              x2="1015"
+              y2="1024"
+            >
+              <stop offset="0" stop-color="#00c9e7"></stop>
+              <stop offset="0.148" stop-color="#00c3e4"></stop>
+              <stop offset="1" stop-color="#0029a2"></stop>
+            </linearGradient>
+            <linearGradient
+              id="mud-g-solid"
+              gradientUnits="userSpaceOnUse"
+              x1="161.4"
+              y1="1053.2"
+              x2="161.4"
+              y2="29.2"
+            >
+              <stop offset="0.2346" stop-color="#0071f1"></stop>
+              <stop offset="1" stop-color="#000037"></stop>
+            </linearGradient>
+            <linearGradient id="mud-g-sheen" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#fff" stop-opacity="0"></stop>
+              <stop offset="0.5" stop-color="#fff" stop-opacity="0.6"></stop>
+              <stop offset="1" stop-color="#fff" stop-opacity="0"></stop>
+            </linearGradient>
+            <clipPath id="mud-clip">
+              <path
+                d="M849.3 1024h7.8c178.5 0 323.6-145 323.6-323.6V0H849.3z"
+              ></path>
+              <path d="M586.1 454.5 849.3 0h331.3L586.1 1024 0 0h322.9z"></path>
+              <path
+                d="M322.9 1024V0H0v700.8C0 879.3 144.7 1024 322.9 1024z"
+              ></path>
+            </clipPath>
+          </defs>
 
-            <g class="mud__piece mud__piece--left">
-                <path fill="url(#mud-g-solid)" d="M322.9 1024V0H0v700.8C0 879.3 144.7 1024 322.9 1024z"></path>
-            </g>
-            <g class="mud__piece mud__piece--core">
-                <path fill="#091b68" d="M586.1 454.5 849.3 0h331.3L586.1 1024 0 0h322.9z"></path>
-            </g>
-            <g class="mud__piece mud__piece--right">
-                <path fill="url(#mud-g-radiant)" d="M849.3 1024h7.8c178.5 0 323.6-145 323.6-323.6V0H849.3z"></path>
-            </g>
+          <g class="mud__piece mud__piece--left">
+            <path
+              fill="url(#mud-g-solid)"
+              d="M322.9 1024V0H0v700.8C0 879.3 144.7 1024 322.9 1024z"
+            ></path>
+          </g>
+          <g class="mud__piece mud__piece--core">
+            <path
+              fill="#091b68"
+              d="M586.1 454.5 849.3 0h331.3L586.1 1024 0 0h322.9z"
+            ></path>
+          </g>
+          <g class="mud__piece mud__piece--right">
+            <path
+              fill="url(#mud-g-radiant)"
+              d="M849.3 1024h7.8c178.5 0 323.6-145 323.6-323.6V0H849.3z"
+            ></path>
+          </g>
 
-            <g clip-path="url(#mud-clip)">
-                <rect class="mud__sheen" x="0" y="0" width="360" height="1024" fill="url(#mud-g-sheen)"></rect>
-            </g>
+          <g clip-path="url(#mud-clip)">
+            <rect
+              class="mud__sheen"
+              x="0"
+              y="0"
+              width="360"
+              height="1024"
+              fill="url(#mud-g-sheen)"
+            ></rect>
+          </g>
         </svg>
+      </div>
     </div>
 
     <div class="title">%VITE_APP_TITLE%</div>
-    <div class="mud-bar"><span></span></div>
+    <div class="loading__subtitle">
+      正在为您准备工作空间
+      <span class="loading__dots" aria-hidden="true"
+        ><i></i><i></i><i></i
+      ></span>
+    </div>
+    <div class="mud-bar" role="progressbar" aria-label="应用加载中">
+      <span></span>
+    </div>
+  </div>
 </div>

@@ -18,14 +18,20 @@ export function unmountGlobalLoading() {
       '[data-app-loading^="inject"]',
     );
 
-    // 当过渡动画结束时，移除 loading 元素和所有注入的 loading 元素
-    loadingElement.addEventListener(
-      'transitionend',
-      () => {
-        loadingElement.remove(); // 移除 loading 元素
-        injectLoadingElements.forEach((el) => el.remove()); // 移除所有注入的 loading 元素
-      },
-      { once: true },
-    ); // 确保事件只触发一次
+    // 忽略内容层冒泡上来的过渡事件，等待 loading 本体淡出完成
+    const handleTransitionEnd = (event: Event) => {
+      if (
+        event.target !== loadingElement ||
+        (event as TransitionEvent).propertyName !== 'opacity'
+      ) {
+        return;
+      }
+
+      loadingElement.removeEventListener('transitionend', handleTransitionEnd);
+      loadingElement.remove();
+      injectLoadingElements.forEach((el) => el.remove());
+    };
+
+    loadingElement.addEventListener('transitionend', handleTransitionEnd);
   }
 }
