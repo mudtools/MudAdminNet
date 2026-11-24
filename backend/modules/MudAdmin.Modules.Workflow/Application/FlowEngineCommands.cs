@@ -73,6 +73,9 @@ public sealed record JumpFlowTaskCommand(FlowJumpBo Body) : ICommand<bool>, ITra
 /// <summary>复活已结束实例（本端新增端点 POST /workflow/instance/revive）</summary>
 public sealed record ReviveFlowInstanceCommand(FlowReviveBo Body) : ICommand<bool>, ITransactionalCommand;
 
+/// <summary>实例版本迁移（在途待办迁到同流程编码的另一个已发布版本，按节点映射改写）</summary>
+public sealed record MigrateFlowInstanceCommand(FlowMigrateBo Body) : ICommand<bool>, ITransactionalCommand;
+
 /// <summary>标记抄送已读（本端新增端点 POST /workflow/task/ccRead/{hisTaskId}）：仅本人的抄送行可标记</summary>
 public sealed record MarkFlowCcReadCommand(long HisTaskId) : ICommand<bool>, ITransactionalCommand;
 
@@ -316,6 +319,20 @@ public sealed class ReviveFlowInstanceCommandHandler(WarmFlowEngine engine)
     {
         var instanceId = command.Body.InstanceId ?? throw new DomainException("流程实例id不能为空");
         return await engine.ReviveInstanceAsync(instanceId, command.Body.NodeCode, command.Body.Message,
+            cancellationToken);
+    }
+}
+
+/// <summary>实例版本迁移 Handler</summary>
+public sealed class MigrateFlowInstanceCommandHandler(WarmFlowEngine engine)
+    : ICommandHandler<MigrateFlowInstanceCommand, bool>
+{
+    public async ValueTask<bool> Handle(MigrateFlowInstanceCommand command, CancellationToken cancellationToken)
+    {
+        var instanceId = command.Body.InstanceId ?? throw new DomainException("流程实例id不能为空");
+        var targetDefinitionId = command.Body.TargetDefinitionId
+                                 ?? throw new DomainException("目标流程版本不能为空");
+        return await engine.MigrateInstanceAsync(instanceId, targetDefinitionId, command.Body.NodeMapping,
             cancellationToken);
     }
 }

@@ -350,6 +350,9 @@
     "FlowInstanceController.GetInfo": [
       "workflow:instance:query"
     ],
+    "FlowInstanceController.GetMigrateInfo": [
+      "workflow:instance:intervene"
+    ],
     "FlowInstanceController.GetReviveNode": [
       "workflow:instance:list"
     ],
@@ -364,6 +367,9 @@
     ],
     "FlowInstanceController.Invalid": [
       "workflow:instance:invalid"
+    ],
+    "FlowInstanceController.Migrate": [
+      "workflow:instance:intervene"
     ],
     "FlowInstanceController.PageByCurrent": [
       "workflow:instance:currentList"
@@ -1228,6 +1234,7 @@
     "workflow:instance:cancel",
     "workflow:instance:currentList",
     "workflow:instance:export",
+    "workflow:instance:intervene",
     "workflow:instance:invalid",
     "workflow:instance:list",
     "workflow:instance:query",

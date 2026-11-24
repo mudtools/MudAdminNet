@@ -2089,6 +2089,15 @@
         "200"
       ]
     },
+    "GET /workflow/instance/getMigrateInfo/{instanceId}": {
+      "parameters": [
+        "path:instanceId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/instance/getReviveNode/{instanceId}": {
       "parameters": [
         "path:instanceId"
@@ -3374,6 +3383,17 @@
       ]
     },
     "POST /workflow/instance/invalid": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/instance/migrate": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -4720,6 +4740,30 @@
       "nodeCode": "string?",
       "message": "string?"
     },
+    "FlowMigrateBo": {
+      "instanceId": "any",
+      "targetDefinitionId": "any",
+      "nodeMapping": "object?",
+      "message": "string?"
+    },
+    "FlowMigrateInfoVo": {
+      "instanceId": "any",
+      "definitionId": "any",
+      "flowCode": "string?",
+      "definitionVersion": "string?",
+      "nodes": "array<$ref:FlowMigrateNodeVo>",
+      "versions": "array<$ref:FlowMigrateVersionVo>"
+    },
+    "FlowMigrateNodeVo": {
+      "nodeCode": "string",
+      "nodeName": "string?"
+    },
+    "FlowMigrateVersionVo": {
+      "definitionId": "any",
+      "version": "string?",
+      "flowName": "string?",
+      "nodes": "array<$ref:FlowMigrateNodeVo>"
+    },
     "FlowNextNodeBo": {
       "taskId": "any",
       "variables": "object?"
@@ -5496,6 +5540,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:FlowInstanceVo|null)"
+    },
+    "ROfFlowMigrateInfoVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowMigrateInfoVo|null)"
     },
     "ROfFlowPrintTemplateVo": {
       "code": "union(integer|string)",

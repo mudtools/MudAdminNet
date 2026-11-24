@@ -147,6 +147,21 @@ public sealed class FlowInstanceController(
     public async Task<R<IReadOnlyList<WorkflowNodeVo>>> GetReviveNode(long instanceId, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetReviveTargetNodesQuery(instanceId), ct));
 
+    /// <summary>实例版本迁移选项（GET /workflow/instance/getMigrateInfo/{instanceId}；当前待办节点 + 同编码已发布版本）</summary>
+    [OperLog("流程实例", BusinessType.Other, Action = "查询迁移选项", Target = "流程实例", TargetRouteKey = "instanceId")]
+    [HttpGet("getMigrateInfo/{instanceId:long}")]
+    [RequirePermission("workflow:instance:intervene")]
+    public async Task<R<FlowMigrateInfoVo>> GetMigrateInfo(long instanceId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetFlowMigrateInfoQuery(instanceId), ct));
+
+    /// <summary>迁移实例版本（POST /workflow/instance/migrate；在途待办迁到同流程编码的已发布版本）</summary>
+    [HttpPost("migrate")]
+    [RepeatSubmit]
+    [RequirePermission("workflow:instance:intervene")]
+    [OperLog("流程实例", BusinessType.Update, Action = "迁移流程版本", Target = "流程实例", TargetRouteKey = "instanceId")]
+    public async Task<R<bool>> Migrate([FromBody] FlowMigrateBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new MigrateFlowInstanceCommand(body), ct));
+
     /// <summary>更新流程变量（PUT /workflow/instance/updateVariable）</summary>
     [HttpPut("updateVariable")]
     [RepeatSubmit]

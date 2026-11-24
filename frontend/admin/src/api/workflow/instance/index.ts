@@ -5,6 +5,8 @@ import type {
   FlowFormOption,
   FlowInfoResponse,
   FlowInstanceVariableResp,
+  FlowMigrateInfo,
+  FlowMigrateReqData,
 } from './model';
 
 import { commonExport } from '@/api/helper';
@@ -162,6 +164,24 @@ export function reviveInstance(data: {
   nodeCode?: string;
 }) {
   return alovaInstance.postWithMsg<boolean>('/workflow/instance/revive', data);
+}
+
+/**
+ * 获取实例版本迁移选项（当前待办节点 + 同编码已发布版本）
+ * @param instanceId 实例ID
+ */
+export function getMigrateInfo(instanceId: ID) {
+  return alovaInstance.get<FlowMigrateInfo>(
+    `/workflow/instance/getMigrateInfo/${instanceId}`,
+  );
+}
+
+/**
+ * 迁移在途实例到同一流程编码的另一个已发布版本
+ * @param data 实例ID、目标版本、节点映射与迁移说明
+ */
+export function migrateInstance(data: FlowMigrateReqData) {
+  return alovaInstance.postWithMsg<boolean>('/workflow/instance/migrate', data);
 }
 
 /**

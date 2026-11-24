@@ -124,6 +124,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011658L, 1761400000000011621L, "流程实例作废", "workflow:instance:invalid", 6),
             Button(1761400000000011659L, 1761400000000011621L, "流程实例撤销", "workflow:instance:cancel", 7),
             Button(1761400000000011667L, 1761400000000011621L, "流程实例导出", "workflow:instance:export", 8),
+            Button(1761400000000011669L, 1761400000000011621L, "流程实例迁移", "workflow:instance:intervene", 9),
             // 流程表达式
             Button(1761400000000011802L, 1761400000000011801L, "流程表达式查询", "workflow:spel:query", 1),
             Button(1761400000000011803L, 1761400000000011801L, "流程表达式新增", "workflow:spel:add", 2),

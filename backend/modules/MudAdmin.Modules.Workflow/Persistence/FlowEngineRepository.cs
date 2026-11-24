@@ -129,6 +129,8 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
     public async Task<bool> UpdateInstanceAsync(FlowInstance instance, CancellationToken ct = default)
     {
         var affected = await fsql.Update<FlowInstance>()
+            .Set(a => a.DefinitionId, instance.DefinitionId)
+            .Set(a => a.DefinitionVersion, instance.DefinitionVersion)
             .Set(a => a.NodeType, instance.NodeType)
             .Set(a => a.NodeCode, instance.NodeCode)
             .Set(a => a.NodeName, instance.NodeName)
@@ -168,6 +170,10 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
     public async Task<bool> UpdateTaskAsync(FlowTask task, CancellationToken ct = default)
     {
         var affected = await fsql.Update<FlowTask>()
+            .Set(a => a.DefinitionId, task.DefinitionId)
+            .Set(a => a.NodeCode, task.NodeCode)
+            .Set(a => a.NodeName, task.NodeName)
+            .Set(a => a.NodeType, task.NodeType)
             .Set(a => a.PendingHandlers, task.PendingHandlers)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == task.Id && (a.DelFlag == null || a.DelFlag != "1"))
@@ -558,6 +564,9 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
     public async Task<bool> UpdateTokenAsync(FlowToken token, CancellationToken ct = default)
     {
         var affected = await fsql.Update<FlowToken>()
+            .Set(a => a.NodeCode, token.NodeCode)
+            .Set(a => a.NodeType, token.NodeType)
+            .Set(a => a.NodeKind, token.NodeKind)
             .Set(a => a.Status, token.Status)
             .Set(a => a.JoinGroup, token.JoinGroup)
             .Set(a => a.JoinExpect, token.JoinExpect)
