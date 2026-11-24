@@ -1,4 +1,4 @@
-# AGENTS.md — MudAdmin
+# AGENTS.md — MudAdmin.Net
 
 Java **RuoYi-Vue-Plus** 的 .NET 10 + Vue 3 重写。后端硬约束（分层 / CQRS / 事务 / 模块范式）先读 **`backend/AGENTS.md`**，改后端前必读；本文只覆盖跨目录导航与易踩的坑。
 
