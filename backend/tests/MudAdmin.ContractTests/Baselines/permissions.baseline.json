@@ -298,6 +298,16 @@
     "FlowFormController.List": [
       "workflow:form:list"
     ],
+    "FlowFormController.OptionSources": [
+      "workflow:form:list",
+      "workflow:form:query"
+    ],
+    "FlowFormController.Options": [
+      "workflow:form:data:list",
+      "workflow:form:query",
+      "workflow:task:edit",
+      "workflow:task:list"
+    ],
     "FlowFormController.Publish": [
       "workflow:form:publish"
     ],

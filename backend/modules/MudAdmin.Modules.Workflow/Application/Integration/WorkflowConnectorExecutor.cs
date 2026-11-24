@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Modules.Workflow.Application.Integration;
 
@@ -121,7 +122,7 @@ public sealed partial class WorkflowConnectorExecutor(
             return;
         }
         if (!string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
-            && IPAddress.TryParse(uri.Host, out var literal) && IsPrivate(literal))
+            && IPAddress.TryParse(uri.Host, out var literal) && PublicAddressGuard.IsPrivate(literal))
         {
             errors.Add("基础地址不允许指向内网地址");
             return;
@@ -146,7 +147,7 @@ public sealed partial class WorkflowConnectorExecutor(
         }
 
         var uri = ComposeUri(connector, path, variables);
-        await WorkflowAutomationExecutor.EnsurePublicAddressAsync(uri);
+        await PublicAddressGuard.EnsurePublicAsync(uri, "自动化 HTTP ", ct);
 
         var method = new HttpMethod((connector.Method ?? "POST").Trim().ToUpperInvariant());
         var attempts = Math.Max(0, connector.RetryCount) + 1;
@@ -423,30 +424,6 @@ public sealed partial class WorkflowConnectorExecutor(
                 StringComparison.OrdinalIgnoreCase);
         }
         return result;
-    }
-
-    private static bool IsPrivate(IPAddress address)
-    {
-        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
-        {
-            if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal)
-            {
-                return true;
-            }
-            var bytes = address.GetAddressBytes();
-            return (bytes[0] & 0xFE) == 0xFC;
-        }
-
-        var parts = address.GetAddressBytes();
-        return parts[0] switch
-        {
-            10 => true,
-            127 => true,
-            169 when parts[1] == 254 => true,
-            172 when parts[1] is >= 16 and <= 31 => true,
-            192 when parts[1] == 168 => true,
-            _ => false
-        };
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

@@ -370,6 +370,11 @@ function normalizeRuleNode(node: any): any {
     next.props = normalizeUploadProps(next.props);
   }
 
+  // 远程选择只保留受控属性：sourceKey 是后台登记键，URL/请求头一律不入库
+  if (next.type === 'remoteSelect') {
+    next.props = normalizeRemoteSelectProps(next.props);
+  }
+
   if (Array.isArray(next.children)) {
     next.children = next.children.map(normalizeRuleNode);
   }
@@ -419,6 +424,31 @@ function normalizeUploadProps(props: any): Record<string, any> {
       : 5,
     accept:
       typeof source.accept === 'string' ? source.accept.slice(0, 200) : '',
+    disabled: source.disabled === true,
+  };
+  if (typeof source.placeholder === 'string' && source.placeholder.trim()) {
+    next.placeholder = source.placeholder.slice(0, 100);
+  }
+  return next;
+}
+
+/** 远程选择属性白名单（与运行期 RemoteSelect 及后端校验一致） */
+const REMOTE_SELECT_PROP_KEYS = new Set([
+  'clearable',
+  'disabled',
+  'placeholder',
+  'sourceKey',
+]);
+
+const REMOTE_SOURCE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+function normalizeRemoteSelectProps(props: any): Record<string, any> {
+  const source =
+    props && typeof props === 'object' && !Array.isArray(props) ? props : {};
+  const next: Record<string, any> = {
+    sourceKey:
+      typeof source.sourceKey === 'string' ? source.sourceKey.trim() : '',
+    clearable: source.clearable !== false,
     disabled: source.disabled === true,
   };
   if (typeof source.placeholder === 'string' && source.placeholder.trim()) {
@@ -857,6 +887,29 @@ function validateNodes(
           if (!UPLOAD_PROP_KEYS.has(key)) {
             errors.push(`字段 ${label} 的附件属性 ${key} 不允许`);
           }
+        }
+      }
+    }
+    if (node.type === 'remoteSelect') {
+      if (
+        !node.props ||
+        typeof node.props !== 'object' ||
+        Array.isArray(node.props)
+      ) {
+        errors.push(`字段 ${label} 的远程选择控件必须配置 props.sourceKey`);
+      } else {
+        for (const key of Object.keys(node.props)) {
+          if (!REMOTE_SELECT_PROP_KEYS.has(key)) {
+            errors.push(`字段 ${label} 的远程选择属性 ${key} 不允许`);
+          }
+        }
+        if (
+          typeof node.props.sourceKey !== 'string' ||
+          !REMOTE_SOURCE_KEY_PATTERN.test(node.props.sourceKey)
+        ) {
+          errors.push(
+            `字段 ${label} 的远程数据源 sourceKey 非法：只允许字母开头、字母/数字/下划线/短横线`,
+          );
         }
       }
     }

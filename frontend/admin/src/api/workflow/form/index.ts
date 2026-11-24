@@ -12,6 +12,8 @@ import type {
   FlowFormVo,
   FlowStartVo,
   OnlineFormStartBo,
+  RemoteOptionItem,
+  RemoteOptionSourceInfo,
   StartableDefinitionVo,
 } from './model';
 
@@ -93,6 +95,23 @@ export function flowFormVersions(id: ID) {
  */
 export function flowFormPublished() {
   return alovaInstance.get<FlowFormVo[]>('/workflow/form/published');
+}
+
+/**
+ * 已登记的远程数据源（设计器只显示 sourceKey）
+ */
+export function flowFormOptionSources() {
+  return alovaInstance.get<RemoteOptionSourceInfo[]>('/workflow/form/options');
+}
+
+/**
+ * 读取远程数据源选项（仅按后台登记的 sourceKey 出网）
+ * @param sourceKey 后台登记的远程数据源键
+ */
+export function flowFormOptions(sourceKey: string) {
+  return alovaInstance.get<RemoteOptionItem[]>(
+    `/workflow/form/options/${encodeURIComponent(sourceKey)}`,
+  );
 }
 
 /**

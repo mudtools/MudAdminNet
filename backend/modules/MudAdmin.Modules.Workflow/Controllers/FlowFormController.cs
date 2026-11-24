@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -70,6 +71,26 @@ public sealed class FlowFormController(
     [RequirePermission("workflow:form:list", "workflow:form:data:list")]
     public async Task<R<IReadOnlyList<FlowFormVo>>> Published(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetPublishedFlowFormQuery(), ct));
+
+    /// <summary>已登记的表单远程数据源（GET /workflow/form/options；设计器只显示 sourceKey）</summary>
+    [OperLog("表单库", BusinessType.Other, Action = "查询表单数据源", Target = "表单数据源")]
+    [HttpGet("options")]
+    [RequirePermission("workflow:form:list", "workflow:form:query")]
+    public async Task<R<IReadOnlyList<RemoteOptionSourceInfo>>> OptionSources(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetRemoteFormOptionSourcesQuery(), ct));
+
+    /// <summary>读取远程数据源选项（GET /workflow/form/options/{sourceKey}；设计器预览与运行期共用）</summary>
+    [OperLog("表单库", BusinessType.Other, Action = "读取表单数据源选项", Target = "表单数据源",
+        IsSaveResponseData = false)]
+    [HttpGet("options/{sourceKey}")]
+    [RequirePermission("workflow:form:query", "workflow:form:data:list", "workflow:task:list", "workflow:task:edit")]
+    public async Task<R<IReadOnlyList<RemoteOptionItem>>> Options(string sourceKey, CancellationToken ct)
+    {
+        var parameters = Request.Query
+            .Where(pair => !string.IsNullOrEmpty(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+        return R.Ok(await mediator.Send(new GetRemoteFormOptionsQuery(sourceKey, parameters), ct));
+    }
 
     /// <summary>可发起的在线表单流程（GET /workflow/form/startable）</summary>
     [OperLog("表单库", BusinessType.Other, Action = "查询可发起表单", Target = "表单")]

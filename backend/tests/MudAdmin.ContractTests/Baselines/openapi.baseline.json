@@ -1975,6 +1975,22 @@
         "200"
       ]
     },
+    "GET /workflow/form/options": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/options/{sourceKey}": {
+      "parameters": [
+        "path:sourceKey"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/form/published": {
       "parameters": [],
       "requestBodies": [],
@@ -5671,6 +5687,16 @@
       "msg": "string?",
       "data": "array<$ref:NodeExtVo>?"
     },
+    "ROfIReadOnlyListOfRemoteOptionItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:RemoteOptionItem>?"
+    },
+    "ROfIReadOnlyListOfRemoteOptionSourceInfo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:RemoteOptionSourceInfo>?"
+    },
     "ROfIReadOnlyListOfRouterVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -6115,6 +6141,13 @@
       "userType": "string?",
       "code": "string?",
       "uuid": "string?"
+    },
+    "RemoteOptionItem": {
+      "label": "string",
+      "value": "string"
+    },
+    "RemoteOptionSourceInfo": {
+      "sourceKey": "string"
     },
     "RouterMetaVo": {
       "title": "string?",

@@ -7,9 +7,11 @@ using MudAdmin.Api.Contracts.Mqtt;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Api.Contracts.Translation;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Platform.Health;
 using MudAdmin.Platform.Integration.IpLocation;
 using MudAdmin.Platform.Integration.Mqtt;
+using MudAdmin.Platform.Integration.RemoteOptions;
 using MudAdmin.Platform.Messaging;
 using MudAdmin.Platform.Notifications;
 using MudAdmin.Platform.Notifications.Sms;
@@ -81,6 +83,16 @@ public static class PlatformServiceCollectionExtensions
 
         // 调度日志落库（执行器基类只依赖 IJobLogWriter 端口）
         services.AddScoped<IJobLogWriter, SysJobLogWriter>();
+
+        // 表单远程数据源：只接受后台登记的 sourceKey；禁重定向/Cookie，出网校验在实现内完成
+        services.Configure<RemoteOptionSourceOptions>(configuration.GetSection(RemoteOptionSourceOptions.SectionName));
+        services.AddHttpClient(HttpRemoteOptionSource.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            });
+        services.AddSingleton<IRemoteOptionSource, HttpRemoteOptionSource>();
 
         // 跨进程集成事件默认空实现：接入真实投递时由部署侧覆盖
         services.TryAddSingleton<IIntegrationEventTransport, NullIntegrationEventTransport>();

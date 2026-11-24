@@ -68,6 +68,17 @@ export interface FlowFormBo {
   categoryId?: null | number;
 }
 
+/** 远程数据源选项（服务端已按登记键出网并统一为字符串 label/value） */
+export interface RemoteOptionItem {
+  label: string;
+  value: string;
+}
+
+/** 已登记的远程数据源（设计器只暴露 sourceKey，真实地址不出现在前端） */
+export interface RemoteOptionSourceInfo {
+  sourceKey: string;
+}
+
 /** 表单分页查询条件 */
 export interface FlowFormQueryBo {
   formName?: string;

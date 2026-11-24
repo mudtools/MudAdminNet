@@ -1,9 +1,11 @@
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
@@ -298,5 +300,32 @@ public sealed class GetInstanceFormQueryHandler(
             NodeKind = WorkflowNodeKindConfig.Parse(node?.Ext).Kind,
             FieldPermissions = permissions
         };
+    }
+}
+
+/// <summary>已登记远程数据源 Handler：合并所有适配器的清单并按 sourceKey 去重</summary>
+public sealed class GetRemoteFormOptionSourcesQueryHandler(IEnumerable<IRemoteOptionSource> sources)
+    : IQueryHandler<GetRemoteFormOptionSourcesQuery, IReadOnlyList<RemoteOptionSourceInfo>>
+{
+    public ValueTask<IReadOnlyList<RemoteOptionSourceInfo>> Handle(GetRemoteFormOptionSourcesQuery query,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult<IReadOnlyList<RemoteOptionSourceInfo>>(
+            sources.SelectMany(source => source.Sources)
+                .GroupBy(info => info.SourceKey, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .OrderBy(info => info.SourceKey, StringComparer.OrdinalIgnoreCase)
+                .ToList());
+}
+
+/// <summary>远程数据源选项 Handler：只转发 sourceKey 与查询参数，地址与凭据留在服务端配置</summary>
+public sealed class GetRemoteFormOptionsQueryHandler(IEnumerable<IRemoteOptionSource> sources)
+    : IQueryHandler<GetRemoteFormOptionsQuery, IReadOnlyList<RemoteOptionItem>>
+{
+    public async ValueTask<IReadOnlyList<RemoteOptionItem>> Handle(GetRemoteFormOptionsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var source = sources.FirstOrDefault(item => item.IsRegistered(query.SourceKey))
+                     ?? throw new DomainException($"表单数据源[{query.SourceKey}]未登记");
+        return await source.FetchAsync(query.SourceKey, query.Parameters, cancellationToken);
     }
 }

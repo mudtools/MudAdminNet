@@ -142,6 +142,14 @@
       "open": true
     },
     {
+      "menu": "remoteSelect",
+      "label": "远程选择",
+      "types": ["remoteSelect"],
+      "value": "scalar",
+      "props": ["sourceKey"],
+      "open": true
+    },
+    {
       "menu": "amount",
       "label": "金额",
       "types": ["inputNumber"],

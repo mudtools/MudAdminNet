@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
@@ -9,6 +7,7 @@ using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -145,67 +144,8 @@ public sealed partial class WorkflowAutomationExecutor(
     }
 
     /// <summary>拒绝回环/私网/链路本地地址（防 SSRF）</summary>
-    internal static async Task EnsurePublicAddressAsync(Uri uri)
-    {
-        if (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new DomainException($"自动化 HTTP 地址禁止访问本机：{uri.Host}");
-        }
-
-        if (IPAddress.TryParse(uri.Host, out var literal))
-        {
-            EnsurePublic(uri.Host, literal);
-            return;
-        }
-
-        IPAddress[] addresses;
-        try
-        {
-            addresses = await Dns.GetHostAddressesAsync(uri.Host);
-        }
-        catch (SocketException)
-        {
-            throw new DomainException($"自动化 HTTP 地址无法解析：{uri.Host}");
-        }
-
-        foreach (var address in addresses)
-        {
-            EnsurePublic(uri.Host, address);
-        }
-    }
-
-    private static void EnsurePublic(string host, IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address) || IsPrivate(address))
-        {
-            throw new DomainException($"自动化 HTTP 地址禁止访问内网：{host}");
-        }
-    }
-
-    private static bool IsPrivate(IPAddress address)
-    {
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal)
-            {
-                return true;
-            }
-            var bytes = address.GetAddressBytes();
-            // fc00::/7 唯一本地地址
-            return (bytes[0] & 0xFE) == 0xFC;
-        }
-
-        var parts = address.GetAddressBytes();
-        return parts[0] switch
-        {
-            10 => true,
-            127 => true,
-            169 when parts[1] == 254 => true,
-            172 when parts[1] is >= 16 and <= 31 => true,
-            192 when parts[1] == 168 => true,
-            _ => false
-        };
-    }
+    internal static Task EnsurePublicAddressAsync(Uri uri)
+        => PublicAddressGuard.EnsurePublicAsync(uri, "自动化 HTTP ");
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log

@@ -1,4 +1,5 @@
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
@@ -29,3 +30,10 @@ public sealed record GetStartableFormDefinitionsQuery : IQuery<IReadOnlyList<Sta
 
 /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树/设计器/发起页分组）</summary>
 public sealed record GetFlowFormCategoryTreeQuery : IQuery<IReadOnlyList<FlowCategoryTreeVo>>;
+
+/// <summary>已登记的远程数据源（GET /workflow/form/options；设计器下拉只显示 sourceKey）</summary>
+public sealed record GetRemoteFormOptionSourcesQuery : IQuery<IReadOnlyList<RemoteOptionSourceInfo>>;
+
+/// <summary>读取远程数据源选项（GET /workflow/form/options/{sourceKey}；只按登记键出网）</summary>
+public sealed record GetRemoteFormOptionsQuery(string SourceKey,
+    IReadOnlyDictionary<string, string>? Parameters) : IQuery<IReadOnlyList<RemoteOptionItem>>;

@@ -614,6 +614,48 @@ describe('附件字段受控', () => {
   });
 });
 
+describe('远程选择', () => {
+  const remoteRule = (props: any) =>
+    ({
+      schemaVersion: 1,
+      engine: 'form-create',
+      engineVersion: '3.3.6',
+      rule: [{ type: 'remoteSelect', field: 'city', title: '城市', props }],
+      option: {},
+    }) as any;
+
+  it('归一化只保留受控属性并校验登记键格式', () => {
+    const schema = normalizeFormRule(
+      remoteRule({
+        sourceKey: ' city-list ',
+        url: 'https://evil.example/a',
+        disabled: true,
+        clearable: false,
+        placeholder: '请选择城市',
+      }),
+    );
+    expect(schema.rule[0].props).toEqual({
+      sourceKey: 'city-list',
+      clearable: false,
+      disabled: true,
+      placeholder: '请选择城市',
+    });
+    expect(validateFormRule(schema)).toEqual([]);
+  });
+
+  it('拒绝 URL/未知属性/缺失 sourceKey', () => {
+    const cases = [
+      remoteRule({ sourceKey: 'https://evil.example/a' }),
+      remoteRule({ sourceKey: 'city-list', url: 'https://evil.example/a' }),
+      remoteRule({}),
+      remoteRule(undefined),
+    ];
+    for (const item of cases) {
+      expect(validateFormRule(item).length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('声明式联动', () => {
   const controlRule = (control: any) =>
     ({

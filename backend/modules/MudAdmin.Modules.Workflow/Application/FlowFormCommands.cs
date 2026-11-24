@@ -5,6 +5,7 @@ using FluentValidation;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -48,8 +49,9 @@ public sealed record StartOnlineFormFlowCommand(OnlineFormStartBo Body) : IComma
 public sealed record ExecuteFlowFormCommand(long TaskId, string? SkipType, string? Message, string? NodeCode,
     FlowExecuteHandleBo Body) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>保存表单内容处理器：领域方法做状态校验，保存前校验 rule 结构白名单</summary>
-public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms)
+/// <summary>保存表单内容处理器：领域方法做状态校验，保存前校验 rule 结构白名单与远程数据源登记</summary>
+public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms,
+    IEnumerable<IRemoteOptionSource> remoteSources)
     : ICommandHandler<SaveFormContentCommand, object?>
 {
     public async ValueTask<object?> Handle(SaveFormContentCommand command, CancellationToken cancellationToken)
@@ -66,7 +68,7 @@ public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms)
         version.SaveContent(command.Body.FormContent);
         if (form.FormType == FlowForm.TypeInternal)
         {
-            WorkflowFormRuleValidator.ValidateSchema(command.Body.FormContent);
+            WorkflowFormRuleValidator.ValidateSchema(command.Body.FormContent, RemoteOptionSources.Registered(remoteSources));
         }
         await forms.SaveVersionContentAsync(version.Id, version.FormContent, cancellationToken);
         return null;
@@ -74,7 +76,8 @@ public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms)
 }
 
 /// <summary>新增表单草稿：编码唯一，初始草稿版本号为 1</summary>
-public sealed class AddFlowFormCommandHandler(IFlowFormRepository forms)
+public sealed class AddFlowFormCommandHandler(IFlowFormRepository forms,
+    IEnumerable<IRemoteOptionSource> remoteSources)
     : ICommandHandler<AddFlowFormCommand, long>
 {
     public async ValueTask<long> Handle(AddFlowFormCommand command, CancellationToken cancellationToken)
@@ -89,7 +92,7 @@ public sealed class AddFlowFormCommandHandler(IFlowFormRepository forms)
         var version = FlowFormVersionRecord.CreateDraft(0, 1, null);
         if (form.FormType == FlowForm.TypeInternal && !string.IsNullOrWhiteSpace(body.FormContent))
         {
-            WorkflowFormRuleValidator.ValidateSchema(body.FormContent);
+            WorkflowFormRuleValidator.ValidateSchema(body.FormContent, RemoteOptionSources.Registered(remoteSources));
             version.SaveContent(body.FormContent);
         }
         await forms.AddAsync(form, version, cancellationToken);
@@ -168,7 +171,8 @@ public sealed class DeleteFlowFormCommandHandler(IFlowFormRepository forms)
 }
 
 /// <summary>发布表单：先校验 rule 结构，再发布最新草稿版本并固定为当前版本</summary>
-public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, TimeProvider timeProvider)
+public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, TimeProvider timeProvider,
+    IEnumerable<IRemoteOptionSource> remoteSources)
     : ICommandHandler<PublishFlowFormCommand, bool>
 {
     public async ValueTask<bool> Handle(PublishFlowFormCommand command, CancellationToken cancellationToken)
@@ -187,7 +191,7 @@ public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, Tim
         }
         if (form.FormType == FlowForm.TypeInternal)
         {
-            WorkflowFormRuleValidator.ValidateSchema(draft.FormContent);
+            WorkflowFormRuleValidator.ValidateSchema(draft.FormContent, RemoteOptionSources.Registered(remoteSources));
             if (string.IsNullOrWhiteSpace(draft.FormContent))
             {
                 throw new DomainException("表单内容为空，不能发布");
@@ -252,6 +256,15 @@ public sealed class CopyFlowFormCommandHandler(IFlowFormRepository forms)
         AggregateEvents.MarkSaved(form);
         return form.Id;
     }
+}
+
+/// <summary>已登记的可引用远程数据源键（保存/发布时校验 sourceKey，运行时由适配器再次兜底）</summary>
+internal static class RemoteOptionSources
+{
+    public static IReadOnlyCollection<string> Registered(IEnumerable<IRemoteOptionSource> sources)
+        => sources.SelectMany(source => source.Sources)
+            .Select(info => info.SourceKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>保存表单内容校验：主键必填</summary>
@@ -342,7 +355,8 @@ public sealed class ExecuteFlowFormCommandHandler(
                     WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Hidden)
                         .Concat(controls.Hidden).ToArray(),
                     WorkflowFormFieldPermissionConfig.FieldsWithMode(node, WorkflowFormFieldPermissionConfig.Required)
-                        .Concat(controls.Required).ToArray());
+                        .Concat(controls.Required).ToArray(),
+                    controls.Rows);
                 await attachmentGuard.ValidateAsync(onlineVersion.FormContent, formData, previous, cancellationToken);
             }
         }
@@ -463,7 +477,8 @@ public sealed class StartOnlineFormFlowCommandHandler(
             WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Hidden)
                 .Concat(controls.Hidden).ToArray(),
             WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode, WorkflowFormFieldPermissionConfig.Required)
-                .Concat(controls.Required).ToArray());
+                .Concat(controls.Required).ToArray(),
+            controls.Rows);
         await attachmentGuard.ValidateAsync(formVersion.FormContent, formData, null, cancellationToken);
 
         // 可读业务单号：{form_code}-{雪花}，同时作为实例 business_id 与单据投影主键关联字段

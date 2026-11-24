@@ -2,9 +2,10 @@ import type { Component } from 'vue';
 
 import DictSelect from './dict-select.vue';
 import HandlerSelect from './handler-select.vue';
+import RemoteSelect from './remote-select.vue';
 import UploadField from './upload-field.vue';
 
-export { DictSelect, HandlerSelect, UploadField };
+export { DictSelect, HandlerSelect, RemoteSelect, UploadField };
 
 /**
  * 注册在线表单的自定义运行期控件。
@@ -19,6 +20,7 @@ export function registerFormControls(formCreate: {
   formCreate.component('userSelect', HandlerSelect);
   formCreate.component('deptSelect', HandlerSelect);
   formCreate.component('dictSelect', DictSelect);
+  formCreate.component('remoteSelect', RemoteSelect);
   formCreate.component('upload', UploadField);
 }
 /* eslint-enable vue/component-definition-name-casing */
