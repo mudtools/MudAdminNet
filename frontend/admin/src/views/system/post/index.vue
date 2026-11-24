@@ -10,7 +10,7 @@ import {
   postList,
   postRemove,
 } from '@/api/system/post';
-import { Page, useVbenDrawer } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -27,7 +27,7 @@ import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
-import postDrawer from './post-drawer.vue';
+import postModal from './post-modal.vue';
 import PostSearchForm from './post-search.vue';
 
 // 左边部门用
@@ -100,18 +100,18 @@ const gridEvents: VxeGridListeners = {
   checkboxChange: syncCheckedRows,
 };
 
-const [PostDrawer, drawerApi] = useVbenDrawer({
-  connectedComponent: postDrawer,
+const [PostModal, modalApi] = useVbenModal({
+  connectedComponent: postModal,
 });
 
 function handleAdd() {
-  drawerApi.setData({});
-  drawerApi.open();
+  modalApi.setData({});
+  modalApi.open();
 }
 
 async function handleEdit(record: Post) {
-  drawerApi.setData({ id: record.postId });
-  drawerApi.open();
+  modalApi.setData({ id: record.postId });
+  modalApi.open();
 }
 
 async function handleDelete(row: Post) {
@@ -275,6 +275,6 @@ function syncCheckedRows() {
         </div>
       </div>
     </Spin>
-    <PostDrawer @reload="() => query()" />
+    <PostModal @reload="() => query()" />
   </Page>
 </template>

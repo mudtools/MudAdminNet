@@ -10,7 +10,7 @@ import {
   FormInput as Input,
   FormTextArea as Textarea,
 } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -136,7 +136,7 @@ function genSpel(
     <Form
       ref="formInstance"
       :model="formData"
-      :label-col="{ style: { width: '100px' } }"
+      :label-col="FORM_LABEL_COL"
       @values-change="genSpel"
     >
       <FormItem label="组件名称" name="componentName">

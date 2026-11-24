@@ -15,6 +15,7 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep, getPopupContainer } from '@/utils';
 import { CheckboxGroup, Form, FormItem } from 'antdv-next';
@@ -73,8 +74,11 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     modalApi.modalLoading(true);
 
-    const { taskId, nodeCode, onlineForm: formHandle } =
-      modalApi.getData() as ModalProps;
+    const {
+      taskId,
+      nodeCode,
+      onlineForm: formHandle,
+    } = modalApi.getData() as ModalProps;
     formData.value.taskId = taskId;
     onlineForm.value = formHandle;
 
@@ -143,11 +147,7 @@ function handleReset() {
 
 <template>
   <BasicModal>
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '100px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="通知方式" name="messageType">
         <CheckboxGroup
           :options="messageTypeOptions"

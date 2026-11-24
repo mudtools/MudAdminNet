@@ -12,7 +12,7 @@ import { noticeAdd, noticeInfo, noticeUpdate } from '@/api/system/notice';
 import { useVbenModal } from '@/components';
 import { FormInput } from '@/components/global/form';
 import { contentWithOssIdTransform, Tiptap } from '@/components/tiptap';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -136,7 +136,7 @@ async function handleClosed() {
 
 <template>
   <BasicModal :title="title">
-    <Form layout="vertical" ref="formInstance" :model="formData">
+    <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
       <FormItem
         label="公告标题"
         name="noticeTitle"

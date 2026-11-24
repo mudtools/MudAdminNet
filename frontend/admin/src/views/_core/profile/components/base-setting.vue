@@ -7,7 +7,7 @@ import { onMounted, ref } from 'vue';
 
 import { userProfileUpdate } from '@/api/system/profile';
 import { FormInput as Input } from '@/components/global/form';
-import { DictEnum } from '@/constants';
+import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { useAuthStore, useUserStore } from '@/stores';
 import { getDictOptions } from '@/utils/dict';
 import { Button, Form, FormItem, RadioGroup } from 'antdv-next';
@@ -91,11 +91,7 @@ const options = getDictOptions(DictEnum.SYS_USER_GENDER);
 
 <template>
   <div class="mt-4 w-full max-w-[560px] px-4">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem name="userId" hidden>
         <Input v-model:value="formData.userId" />
       </FormItem>

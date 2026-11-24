@@ -10,6 +10,7 @@ import {
   FormInput as Input,
   FormSelect as Select,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cn, getPopupContainer } from '@/utils';
 import { Button, Form, FormItem, Tag } from 'antdv-next';
@@ -185,7 +186,7 @@ async function handleSubmit(values: any) {
       ref="formInstance"
       class="mt-2"
       :model="formData"
-      :label-col="{ style: { width: '80px' } }"
+      :label-col="FORM_LABEL_COL"
     >
       <FormItem label="变量名称" name="key" :rules="formRules.key">
         <Select

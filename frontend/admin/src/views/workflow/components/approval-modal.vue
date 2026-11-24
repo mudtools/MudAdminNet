@@ -16,6 +16,7 @@ import { completeTask, getNextNodeList } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FormTextArea as TextArea } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
+import { FORM_LABEL_COL } from '@/constants';
 import { cloneDeep } from '@/utils';
 import { CheckboxGroup, Form, FormItem } from 'antdv-next';
 import { omit } from 'lodash-es';
@@ -180,11 +181,7 @@ function handleReset() {
 
 <template>
   <BasicModal>
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '100px' } }"
-    >
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="通知方式" name="messageType">
         <CheckboxGroup
           :options="messageTypeOptions"

@@ -15,6 +15,7 @@ import {
 } from '@/api/system/bill-rule';
 import { useVbenModal } from '@/components';
 import { FormTextArea as TextArea } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { formatDateTime } from '@/utils';
 import { Alert, Form, FormItem } from 'antdv-next';
@@ -122,11 +123,7 @@ async function handleClosed() {
       <div v-else-if="!sequenceLoading" class="text-secondary text-sm">
         该规则暂无计数器记录，重置后按起始值取号。
       </div>
-      <Form
-        ref="formInstance"
-        :model="{ reason }"
-        :label-col="{ style: { width: '70px' } }"
-      >
+      <Form ref="formInstance" :model="{ reason }" :label-col="FORM_LABEL_COL">
         <FormItem label="重置原因" name="reason" :rules="formRules.reason">
           <TextArea
             allow-clear

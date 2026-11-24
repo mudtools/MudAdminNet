@@ -6,7 +6,7 @@ import type { LeaveForm } from './api/model';
 import { h, ref, useTemplateRef } from 'vue';
 
 import { cancelProcessApply } from '@/api/workflow/instance';
-import { Page, useVbenDrawer, useVbenModal } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
@@ -26,7 +26,7 @@ import { applyModal, flowInfoModal } from '../components';
 import { leaveExport, leaveList, leaveRemove } from './api';
 import { columns } from './data';
 import { useRouteIdEdit } from './hook';
-import leaveDrawer from './leave-drawer.vue';
+import leaveModal from './leave-modal.vue';
 import LeaveSearchForm from './leave-search.vue';
 
 const searchFormRef = ref<InstanceType<typeof LeaveSearchForm>>();
@@ -114,25 +114,25 @@ const checkedRows = ref<Required<LeaveForm>[]>([]);
 const [ApplyModal, applyModalApi] = useVbenModal({
   connectedComponent: applyModal,
 });
-const [LeaveDrawer, leaveDrawerApi] = useVbenDrawer({
-  connectedComponent: leaveDrawer,
+const [LeaveModal, leaveModalApi] = useVbenModal({
+  connectedComponent: leaveModal,
 });
 
 function handleAdd() {
-  leaveDrawerApi.setData({ applyModalApi }).open();
+  leaveModalApi.setData({ applyModalApi }).open();
 }
 
 async function handleEdit(row: Required<LeaveForm>) {
-  leaveDrawerApi.setData({ id: row.id, applyModalApi }).open();
+  leaveModalApi.setData({ id: row.id, applyModalApi }).open();
 }
 
 useRouteIdEdit((id) => {
   // 打开编辑
-  leaveDrawerApi.setData({ id, applyModalApi }).open();
+  leaveModalApi.setData({ id, applyModalApi }).open();
 });
 
 async function handleCompleteOrCancel() {
-  leaveDrawerApi.close();
+  leaveModalApi.close();
   query();
 }
 
@@ -332,6 +332,6 @@ function syncCheckedRows() {
       @complete="handleCompleteOrCancel"
       @cancel="handleCompleteOrCancel"
     />
-    <LeaveDrawer @reload="() => query()" />
+    <LeaveModal @reload="() => query()" />
   </Page>
 </template>

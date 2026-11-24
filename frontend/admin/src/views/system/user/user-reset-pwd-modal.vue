@@ -7,6 +7,7 @@ import { computed, ref } from 'vue';
 
 import { userResetPassword } from '@/api/system/user';
 import { useVbenModal } from '@/components';
+import { FORM_LABEL_COL } from '@/constants';
 import { Descriptions, Form, FormItem, InputPassword } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
@@ -85,7 +86,7 @@ const items = computed<DescriptionsProps['items']>(() => {
   >
     <div class="flex flex-col gap-[12px]">
       <Descriptions size="small" :column="1" bordered :items="items" />
-      <Form layout="vertical" ref="formInstance" :model="formData">
+      <Form ref="formInstance" :label-col="FORM_LABEL_COL" :model="formData">
         <FormItem label="新的密码" name="password" :rules="formRules.password">
           <InputPassword
             allow-clear

@@ -11,7 +11,7 @@ import {
   billRuleList,
   billRuleRemove,
 } from '@/api/system/bill-rule';
-import { Page, useVbenDrawer, useVbenModal } from '@/components';
+import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
 import {
@@ -31,7 +31,7 @@ import { VxeGrid } from 'vxe-table';
 import BillRuleSearchForm from './bill-rule-search.vue';
 import { columns } from './data';
 import ResetModal from './reset-modal.vue';
-import ruleDrawer from './rule-drawer.vue';
+import ruleModal from './rule-modal.vue';
 
 const searchFormRef = ref<InstanceType<typeof BillRuleSearchForm>>();
 const tableLoading = ref(false);
@@ -80,8 +80,8 @@ const gridEvents: VxeGridListeners = {
   checkboxChange: syncCheckedRows,
 };
 
-const [RuleDrawer, drawerApi] = useVbenDrawer({
-  connectedComponent: ruleDrawer,
+const [RuleModal, modalApi] = useVbenModal({
+  connectedComponent: ruleModal,
 });
 
 const [ResetSequenceModal, resetModalApi] = useVbenModal({
@@ -91,13 +91,13 @@ const [ResetSequenceModal, resetModalApi] = useVbenModal({
 const { hasAccessByCodes } = useAccess();
 
 function handleAdd() {
-  drawerApi.setData({});
-  drawerApi.open();
+  modalApi.setData({});
+  modalApi.open();
 }
 
 function handleEdit(record: SysBillRule) {
-  drawerApi.setData({ id: record.id });
-  drawerApi.open();
+  modalApi.setData({ id: record.id });
+  modalApi.open();
 }
 
 async function handleChangeStatus(
@@ -281,7 +281,7 @@ function syncCheckedRows() {
       </div>
     </Spin>
 
-    <RuleDrawer @reload="() => query()" />
+    <RuleModal @reload="() => query()" />
     <ResetSequenceModal @reload="() => query()" />
   </Page>
 </template>

@@ -10,13 +10,14 @@ import {
   dictDataUpdate,
   dictDetailInfo,
 } from '@/api/system/dict/dict-data';
-import { useVbenDrawer } from '@/components';
+import { useVbenModal } from '@/components';
 import { tagTypes } from '@/components/dict';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
@@ -26,7 +27,7 @@ import TagStylePicker from './tag-style-picker.vue';
 
 const emit = defineEmits<{ reload: [] }>();
 
-interface DrawerProps {
+interface ModalProps {
   dictCode?: number | string;
   dictType: string;
 }
@@ -92,7 +93,7 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
-const [BasicDrawer, drawerApi] = useVbenDrawer({
+const [BasicModal, modalApi] = useVbenModal({
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
@@ -100,9 +101,9 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     if (!isOpen) {
       return null;
     }
-    drawerApi.drawerLoading(true);
+    modalApi.modalLoading(true);
 
-    const { dictCode, dictType } = drawerApi.getData() as DrawerProps;
+    const { dictCode, dictType } = modalApi.getData() as ModalProps;
     isUpdate.value = !!dictCode;
     formData.value.dictType = dictType;
 
@@ -119,13 +120,13 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
     }
     await markInitialized();
 
-    drawerApi.drawerLoading(false);
+    modalApi.modalLoading(false);
   },
 });
 
 async function handleConfirm() {
   try {
-    drawerApi.lock(true);
+    modalApi.lock(true);
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
     // 需要置空的情况 undefined不会提交给后端 需要改为空字符串
@@ -135,11 +136,11 @@ async function handleConfirm() {
     await (isUpdate.value ? dictDataUpdate(data) : dictDataAdd(data));
     resetInitialized();
     emit('reload');
-    drawerApi.close();
+    modalApi.close();
   } catch (error) {
     console.error(error);
   } finally {
-    drawerApi.lock(false);
+    modalApi.lock(false);
   }
 }
 
@@ -159,12 +160,8 @@ function handleDeSelect() {
 </script>
 
 <template>
-  <BasicDrawer :title="title" :size="600">
-    <Form
-      ref="formInstance"
-      :model="formData"
-      :label-col="{ style: { width: '80px' } }"
-    >
+  <BasicModal :title="title" :width="600">
+    <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="字典类型" name="dictType">
         <Input disabled class="w-full" v-model:value="formData.dictType" />
       </FormItem>
@@ -200,5 +197,5 @@ function handleDeSelect() {
         <TextArea allow-clear class="w-full" v-model:value="formData.remark" />
       </FormItem>
     </Form>
-  </BasicDrawer>
+  </BasicModal>
 </template>
