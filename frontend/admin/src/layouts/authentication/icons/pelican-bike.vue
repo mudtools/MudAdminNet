@@ -417,7 +417,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 @media (prefers-reduced-motion: reduce) {
   .pelican-bike * {
-    animation: none;
+    animation: none !important;
   }
 }
 
