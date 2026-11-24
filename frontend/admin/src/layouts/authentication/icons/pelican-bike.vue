@@ -3,17 +3,22 @@ interface Props {
   /**
    * @zh_CN 无障碍标签
    */
-  alt?: string
+  alt?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  alt: "鹈鹕骑车动画",
-})
+  alt: '鹈鹕骑车动画',
+});
 </script>
 
 <template>
   <div class="pelican-bike" role="img" :aria-label="props.alt">
-    <svg aria-hidden="true" class="pelican-bike__svg" focusable="false" viewBox="0 0 320 200">
+    <svg
+      aria-hidden="true"
+      class="pelican-bike__svg"
+      focusable="false"
+      viewBox="0 0 320 200"
+    >
       <!-- 地面 -->
       <ellipse class="pb-shadow" cx="164" cy="172" rx="92" ry="5" />
       <line class="pb-ground" x1="10" x2="310" y1="170" y2="170" />
@@ -21,9 +26,27 @@ const props = withDefaults(defineProps<Props>(), {
 
       <!-- 速度线 -->
       <g class="pb-streaks">
-        <line class="pb-streak pb-streak--1" x1="286" x2="312" y1="62" y2="62" />
-        <line class="pb-streak pb-streak--2" x1="278" x2="304" y1="44" y2="44" />
-        <line class="pb-streak pb-streak--3" x1="290" x2="312" y1="80" y2="80" />
+        <line
+          class="pb-streak pb-streak--1"
+          x1="286"
+          x2="312"
+          y1="62"
+          y2="62"
+        />
+        <line
+          class="pb-streak pb-streak--2"
+          x1="278"
+          x2="304"
+          y1="44"
+          y2="44"
+        />
+        <line
+          class="pb-streak pb-streak--3"
+          x1="290"
+          x2="312"
+          y1="80"
+          y2="80"
+        />
       </g>
 
       <!-- 后轮 -->
@@ -89,10 +112,20 @@ const props = withDefaults(defineProps<Props>(), {
         <path class="pb-body" d="M132 84 L112 90 Q122 96 134 90 Z" />
 
         <!-- 身体 -->
-        <ellipse class="pb-body" cx="150" cy="70" rx="25" ry="24" transform="rotate(-12 150 70)" />
+        <ellipse
+          class="pb-body"
+          cx="150"
+          cy="70"
+          rx="25"
+          ry="24"
+          transform="rotate(-12 150 70)"
+        />
 
         <!-- 翅膀 -->
-        <path class="pb-body" d="M138 60 Q156 54 168 64 Q174 76 160 82 Q142 84 134 72 Z" />
+        <path
+          class="pb-body"
+          d="M138 60 Q156 54 168 64 Q174 76 160 82 Q142 84 134 72 Z"
+        />
         <path class="pb-wing-lines" d="M142 68 Q152 66 160 70" />
 
         <!-- 搭在车把上的翅膀 -->
@@ -105,7 +138,10 @@ const props = withDefaults(defineProps<Props>(), {
           <circle class="pb-body" cx="212" cy="36" r="11" />
           <path class="pb-beak" d="M220 31 L264 42 L261 47 L220 40 Z" />
           <path class="pb-nostril" d="M229 35 Q234 36 238 38" />
-          <path class="pb-pouch" d="M220 40 L261 47 Q262 56 246 59 Q231 59 220 45 Z" />
+          <path
+            class="pb-pouch"
+            d="M220 40 L261 47 Q262 56 246 59 Q231 59 220 45 Z"
+          />
           <circle class="pb-eye" cx="218" cy="32" r="2.2" />
           <circle class="pb-glint" cx="219" cy="31" r="0.8" />
         </g>
@@ -131,8 +167,8 @@ const props = withDefaults(defineProps<Props>(), {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18vmax;
-  height: 11.25vmax;
+  width: clamp(280px, 24vw, 420px);
+  aspect-ratio: 8 / 5;
 }
 
 .pelican-bike__svg {
