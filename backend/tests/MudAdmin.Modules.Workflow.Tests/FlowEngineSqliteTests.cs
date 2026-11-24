@@ -99,6 +99,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         raw.CodeFirst.SyncStructure<FlowConnector>();
         // P8 打印模板（绑定表单版本）
         raw.CodeFirst.SyncStructure<FlowPrintTemplate>();
+        // P9 委托代理
+        raw.CodeFirst.SyncStructure<FlowDelegate>();
 
         Seed(raw);
         return Task.CompletedTask;
@@ -507,6 +509,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         SeedInterventionDefinitions(raw);
         SeedSubProcessDefinitions(raw);
         SeedIntegrationDefinitions(raw);
+        SeedDelegateDefinitions(raw);
     }
 
     [Fact]

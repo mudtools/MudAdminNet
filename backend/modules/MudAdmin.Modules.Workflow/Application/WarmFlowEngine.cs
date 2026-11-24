@@ -25,6 +25,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 public sealed partial class WarmFlowEngine(
     IFlowDefinitionRepository definitions,
     IFlowEngineRepository runtime,
+    IFlowDelegateRepository delegations,
     WorkflowAssigneeService assignees,
     IWorkflowSpelBeanResolver spelBeans,
     ICurrentUser currentUser,
@@ -1825,6 +1826,9 @@ public sealed partial class WarmFlowEngine(
             var unassigned = approvers.Count == 0
                              && fallback.Mode is WorkflowFallbackMode.Candidate or WorkflowFallbackMode.Suspend;
 
+            // 委托代理：有效期内把委托人收到的待办替换为代理人（退回原办理人不替换，避免回退错位）
+            approvers = await ApplyDelegationAsync(approvers, definition, reject, ct);
+
             var sequence = WorkflowCooperate.IsSequence(node.NodeRatio);
             if (sequence && approvers.Count > 1)
             {
@@ -2625,6 +2629,31 @@ public sealed partial class WarmFlowEngine(
         return await assignees.ResolveAsync(nextNode.PermissionFlag, initiatorId, variables, ct);
     }
 
+    /// <summary>
+    /// 委托代理替换：把当前时刻生效的委托人替换为代理人（只替换一跳，不递归代理人的委托）。
+    /// 退回原办理人不替换，避免「退回给申请人却落到代理人」的错位。
+    /// </summary>
+    private async Task<IReadOnlyList<long>> ApplyDelegationAsync(IReadOnlyList<long> approvers,
+        FlowDefinition definition, bool reject, CancellationToken ct)
+    {
+        if (reject || approvers.Count == 0)
+        {
+            return approvers;
+        }
+
+        var categoryId = long.TryParse(definition.Category, out var parsed) ? parsed : (long?)null;
+        var mappings = await delegations.GetActiveMappingsAsync(approvers, definition.Id, categoryId,
+            timeProvider.GetUtcNow().UtcDateTime, ct);
+        if (mappings.Count == 0)
+        {
+            return approvers;
+        }
+
+        var replaced = approvers.Select(userId => mappings.GetValueOrDefault(userId, userId)).Distinct().ToArray();
+        Log.LogDelegationApplied(logger, definition.FlowCode, approvers.Count, replaced.Length);
+        return replaced;
+    }
+
     /// <summary>静态兜底：按 ext.ApproverFallback 的标识再解析一次；仍为空则留给落库前校验拒绝</summary>
     private async Task<IReadOnlyList<long>> TryResolveStaticFallbackAsync(string flag, FlowInstance instance,
         IReadOnlyDictionary<string, object?>? variables, CancellationToken ct)
@@ -3104,5 +3133,9 @@ public sealed partial class WarmFlowEngine(
         [LoggerMessage(Level = LogLevel.Warning, Message = "子流程非正常结束，父流程保持等待：childInstanceId={ChildInstanceId} parentInstanceId={ParentInstanceId} status={Status}")]
         public static partial void LogSubProcessNotResumed(ILogger logger, long childInstanceId,
             long parentInstanceId, string status);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "委托代理替换办理人：flowCode={FlowCode} 原 {OriginCount} 人，替换后 {FinalCount} 人")]
+        public static partial void LogDelegationApplied(ILogger logger, string flowCode, int originCount,
+            int finalCount);
     }
 }

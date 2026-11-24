@@ -301,6 +301,15 @@
         "200"
       ]
     },
+    "DELETE /workflow/delegate/{ids}": {
+      "parameters": [
+        "path:ids"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /workflow/form/category/{id}": {
       "parameters": [
         "path:id"
@@ -1831,6 +1840,32 @@
         "200"
       ]
     },
+    "GET /workflow/delegate/list": {
+      "parameters": [
+        "query:IsAsc",
+        "query:OrderByColumn",
+        "query:PageNum",
+        "query:PageSize",
+        "query:delegateId",
+        "query:delegatorId",
+        "query:enabled",
+        "query:keyword",
+        "query:scopeType"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/delegate/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /workflow/event/wait/list": {
       "parameters": [
         "query:IsAsc",
@@ -3174,6 +3209,17 @@
         "200"
       ]
     },
+    "POST /workflow/delegate": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /workflow/event/message/{eventName}": {
       "parameters": [
         "path:eventName"
@@ -3931,6 +3977,17 @@
         "200"
       ]
     },
+    "PUT /workflow/delegate": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /workflow/form": {
       "parameters": [],
       "requestBodies": [
@@ -4350,6 +4407,33 @@
       "listenerType": "string?",
       "listenerPath": "string?",
       "ext": "string?"
+    },
+    "FlowDelegateBo": {
+      "id": "any",
+      "delegatorId": "any",
+      "delegateId": "any",
+      "scopeType": "string?",
+      "scopeId": "any",
+      "startAt": "any",
+      "endAt": "any",
+      "enabled": "union(integer|string)?",
+      "remark": "string?"
+    },
+    "FlowDelegateVo": {
+      "id": "any",
+      "delegatorId": "any",
+      "delegatorName": "string?",
+      "delegateId": "any",
+      "delegateName": "string?",
+      "scopeType": "string",
+      "scopeId": "any",
+      "scopeName": "string?",
+      "startAt": "any",
+      "endAt": "any",
+      "enabled": "union(integer|string)",
+      "active": "boolean",
+      "remark": "string?",
+      "createTime": "any"
     },
     "FlowEventMessageBo": {
       "instanceId": "any",
@@ -5133,6 +5217,10 @@
       "total": "any",
       "rows": "array<$ref:FlowDefinitionVo>?"
     },
+    "PageResultOfFlowDelegateVo": {
+      "total": "any",
+      "rows": "array<$ref:FlowDelegateVo>?"
+    },
     "PageResultOfFlowEventWaitVo": {
       "total": "any",
       "rows": "array<$ref:FlowEventWaitVo>?"
@@ -5324,6 +5412,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:FlowDefinitionVo|null)"
+    },
+    "ROfFlowDelegateVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:FlowDelegateVo|null)"
     },
     "ROfFlowEventWaitVo": {
       "code": "union(integer|string)",
@@ -5629,6 +5722,11 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfFlowDefinitionVo|null)"
+    },
+    "ROfPageResultOfFlowDelegateVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfFlowDelegateVo|null)"
     },
     "ROfPageResultOfFlowEventWaitVo": {
       "code": "union(integer|string)",

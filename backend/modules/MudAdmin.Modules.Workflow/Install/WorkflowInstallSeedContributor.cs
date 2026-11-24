@@ -84,6 +84,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             new(1761400000000011810L, WorkflowDirId, "流程触发器", 12, "C", "trigger", "workflow/trigger/index", "workflow:trigger:list", "material-symbols:webhook"),
             new(1761400000000011820L, WorkflowDirId, "流程连接器", 13, "C", "connector", "workflow/connector/index", "workflow:connector:list", "material-symbols:api"),
             new(1761400000000011830L, WorkflowDirId, "打印模板", 14, "C", "print", "workflow/print/index", "workflow:print:list", "mdi:printer-outline"),
+            new(1761400000000011850L, WorkflowDirId, "委托代理", 15, "C", "delegate", "workflow/delegate/index", "workflow:delegate:list", "mdi:account-switch-outline"),
 
             // 我的任务
             new(1761400000000011629L, TaskDirId, "我发起的", 1, "C", "myDocument", "workflow/task/myDocument", "workflow:instance:currentList", "ic:round-launch"),
@@ -172,7 +173,12 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
             Button(1761400000000011832L, 1761400000000011830L, "模板新增", "workflow:print:add", 2),
             Button(1761400000000011833L, 1761400000000011830L, "模板修改", "workflow:print:edit", 3),
             Button(1761400000000011834L, 1761400000000011830L, "模板删除", "workflow:print:remove", 4),
-            Button(1761400000000011835L, 1761400000000011830L, "模板打印", "workflow:print:render", 5)
+            Button(1761400000000011835L, 1761400000000011830L, "模板打印", "workflow:print:render", 5),
+            // 委托代理
+            Button(1761400000000011851L, 1761400000000011850L, "委托查询", "workflow:delegate:query", 1),
+            Button(1761400000000011852L, 1761400000000011850L, "委托新增", "workflow:delegate:add", 2),
+            Button(1761400000000011853L, 1761400000000011850L, "委托修改", "workflow:delegate:edit", 3),
+            Button(1761400000000011854L, 1761400000000011850L, "委托删除", "workflow:delegate:remove", 4)
         ]);
 
         return menus;

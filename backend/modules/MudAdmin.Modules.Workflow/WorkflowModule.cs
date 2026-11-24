@@ -78,6 +78,9 @@ public static class WorkflowModule
         // 打印模板（绑定表单版本，渲染端口由 Documents 适配器实现）
         services.AddScoped<IFlowPrintTemplateRepository, FlowPrintTemplateRepository>();
 
+        // 委托代理（有效期内任务创建时把委托人替换为代理人）
+        services.AddScoped<IFlowDelegateRepository, FlowDelegateRepository>();
+
         services.AddScoped<IWorkflowSpelBeanResolver, WorkflowSpelBeanResolver>();
         services.AddScoped<IWorkflowSpelBean, SpelRuleComponentBean>();
 

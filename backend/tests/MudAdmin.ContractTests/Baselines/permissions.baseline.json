@@ -210,6 +210,21 @@
     "FlowDefinitionController.XmlString": [
       "workflow:definition:query"
     ],
+    "FlowDelegateController.Add": [
+      "workflow:delegate:add"
+    ],
+    "FlowDelegateController.Edit": [
+      "workflow:delegate:edit"
+    ],
+    "FlowDelegateController.GetInfo": [
+      "workflow:delegate:query"
+    ],
+    "FlowDelegateController.List": [
+      "workflow:delegate:list"
+    ],
+    "FlowDelegateController.Remove": [
+      "workflow:delegate:remove"
+    ],
     "FlowEventController.List": [
       "workflow:eventWait:list"
     ],
@@ -1183,6 +1198,11 @@
     "workflow:definition:publish",
     "workflow:definition:query",
     "workflow:definition:remove",
+    "workflow:delegate:add",
+    "workflow:delegate:edit",
+    "workflow:delegate:list",
+    "workflow:delegate:query",
+    "workflow:delegate:remove",
     "workflow:event:message",
     "workflow:event:scan",
     "workflow:eventWait:list",

@@ -529,5 +529,28 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
 
             a.Index("idx_flow_print_template_form", "form_id,form_version_id");
         });
+
+        // 委托代理：有效期内按范围把委托人的待办转给代理人
+        EntityMappings.Map<FlowDelegate>(fsql, "flow_delegate", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DelegatorId).Name("delegator_id").IsNullable(false).Position(2);
+            a.Property(p => p.DelegateId).Name("delegate_id").IsNullable(false).Position(3);
+            a.Property(p => p.ScopeType).Name("scope_type").IsNullable(false).StringLength(16).Position(4);
+            a.Property(p => p.ScopeId).Name("scope_id").IsNullable(true).Position(5);
+            a.Property(p => p.StartAt).Name("start_at").IsNullable(false).Position(6);
+            a.Property(p => p.EndAt).Name("end_at").IsNullable(false).Position(7);
+            a.Property(p => p.Enabled).Name("enabled").IsNullable(false).Position(8);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(200).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
+
+            a.Index("idx_flow_delegate_delegator", "delegator_id,start_at,end_at");
+            a.Index("idx_flow_delegate_delegate", "delegate_id");
+        });
     }
 }
