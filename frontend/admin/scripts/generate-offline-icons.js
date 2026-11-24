@@ -174,8 +174,25 @@ const outputPath = path.join(
   'src/icons/iconify-offline',
   'offline-icons.ts',
 );
-fs.writeFileSync(outputPath, `${outputLines.join('\n')}\n`);
+const output = `${outputLines.join('\n')}\n`;
 
-console.log(
-  `Successfully generated ${outputPath} with ${uniqueIcons.length} icons`,
-);
+if (process.argv.includes('--check')) {
+  // 兼容 Windows 检出的 CRLF，避免把换行差异误判为图标过期
+  const current = fs.existsSync(outputPath)
+    ? fs.readFileSync(outputPath, 'utf8').replaceAll('\r\n', '\n')
+    : undefined;
+
+  if (current !== output) {
+    console.error(
+      '离线图标已过期，请先运行 pnpm generate-offline-icons 并提交生成结果。',
+    );
+    process.exitCode = 1;
+  } else {
+    console.log(`离线图标已同步，共 ${uniqueIcons.length} 个图标。`);
+  }
+} else {
+  fs.writeFileSync(outputPath, output);
+  console.log(
+    `Successfully generated ${outputPath} with ${uniqueIcons.length} icons`,
+  );
+}

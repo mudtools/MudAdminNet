@@ -86,6 +86,7 @@ const displayedList = computed(() => {
     <a-button size="small" @click="handleOpen">选择人员</a-button>
     <UserSelectModal
       :allow-user-ids="allowUserIds"
+      modal-title="选择抄送人"
       @cancel="$emit('cancel')"
       @finish="handleFinish"
     />

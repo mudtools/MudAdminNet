@@ -531,10 +531,24 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         </Dropdown>
         <ApprovalModal @complete="$emit('reload')" />
         <RejectionModal @complete="$emit('reload')" />
-        <DelegationModal mode="single" @finish="handleDelegation" />
-        <TransferModal mode="single" @finish="handleTransfer" />
-        <AddSignatureModal mode="multiple" @finish="handleAddSignature" />
+        <DelegationModal
+          modal-title="选择委托人"
+          mode="single"
+          @finish="handleDelegation"
+        />
+        <TransferModal
+          modal-title="选择转办人"
+          mode="single"
+          @finish="handleTransfer"
+        />
+        <AddSignatureModal
+          modal-title="选择加签人员"
+          mode="multiple"
+          @finish="handleAddSignature"
+        />
         <ReductionSignatureModal
+          :allow-user-ids="task?.assigneeIds ?? ''"
+          modal-title="选择减签人员"
           mode="multiple"
           @finish="handleReductionSignature"
         />
@@ -551,7 +565,11 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           催办
         </a-button>
         <FlowInterfereModal @complete="$emit('reload')" />
-        <UpdateAssigneeModal mode="single" @finish="handleUpdateAssignee" />
+        <UpdateAssigneeModal
+          modal-title="修改办理人"
+          mode="single"
+          @finish="handleUpdateAssignee"
+        />
       </Space>
     </div>
   </div>
