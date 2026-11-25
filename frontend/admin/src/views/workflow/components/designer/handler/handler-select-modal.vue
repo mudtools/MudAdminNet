@@ -2,12 +2,21 @@
 import type { HandlerAuthVo, TreeVo } from '@/api/workflow/designer/model';
 import type { TableProps } from 'antdv-next';
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 
 import { handlerResult, handlerType } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
 import { formatDateTime } from '@/utils';
-import { Button, Empty, Input, Table, TabPane, Tabs, Tag } from 'antdv-next';
+import {
+  Button,
+  Empty,
+  Input,
+  Table,
+  TabPane,
+  Tabs,
+  Tag,
+  Tree,
+} from 'antdv-next';
 
 import { isNodeRuleFlag } from '../mimic/model/person';
 import { permissionFlagLabel } from '../mimic/model/summary';
@@ -224,40 +233,6 @@ const pagination = computed<TableProps['pagination']>(() => ({
 }));
 
 const treeFieldNames = { key: 'id', title: 'name', children: 'children' };
-
-/** 表格可视高度：按容器实测，避免已选区增高或小屏时把分页挤出弹窗 */
-const tableRegionRef = ref<HTMLDivElement>();
-const tableScrollY = ref(280);
-/** 预留表头（约 39px）+ 分页（约 56px）+ 横向滚动条余量 */
-const TABLE_CHROME_HEIGHT = 112;
-let regionObserver: ResizeObserver | undefined;
-
-function measureTableRegion() {
-  const region = tableRegionRef.value;
-  if (!region) return;
-  const height = region.clientHeight;
-  if (height > 0) {
-    tableScrollY.value = Math.max(120, height - TABLE_CHROME_HEIGHT);
-  }
-}
-
-watch(
-  tableRegionRef,
-  (region) => {
-    regionObserver?.disconnect();
-    regionObserver = undefined;
-    measureTableRegion();
-    if (!region || typeof ResizeObserver === 'undefined') return;
-    regionObserver = new ResizeObserver(measureTableRegion);
-    regionObserver.observe(region);
-  },
-  { flush: 'post' },
-);
-
-onBeforeUnmount(() => {
-  regionObserver?.disconnect();
-  regionObserver = undefined;
-});
 
 function findTreeNode(nodes: TreeVo[], id: string): TreeVo | undefined {
   for (const node of nodes) {
@@ -619,7 +594,8 @@ function handleSubmit() {
               <Button :disabled="!hasFilter" @click="handleReset">重置</Button>
             </div>
 
-            <div ref="tableRegionRef" class="min-h-0 flex-1">
+            <!-- 表格区铺满剩余高度：表头固定、表体滚动、分页贴底（样式见文末） -->
+            <div class="handler-table-region min-h-0 flex-1">
               <Table
                 :columns="columns"
                 :data-source="tableList"
@@ -627,7 +603,7 @@ function handleSubmit() {
                 :pagination="pagination"
                 :row-selection="rowSelection"
                 :on-row="rowProps"
-                :scroll="{ y: tableScrollY }"
+                :scroll="{ y: '100%' }"
                 row-key="storageId"
                 size="small"
               >
@@ -703,3 +679,36 @@ function handleSubmit() {
     </div>
   </BasicModal>
 </template>
+
+<style scoped>
+/*
+ * 表格自适应高度：antd 的 scroll.y 只是表体的 max-height，行数少时表格会缩到内容高度，
+ * 分页上方留白。这里把 wrapper/spin/table 全部改为纵向 flex，由表体吃掉剩余空间，
+ * 页签切换、空数据、小屏都保持「表头固定 + 分页贴底」。
+ */
+.handler-table-region :deep(.ant-table-wrapper) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.handler-table-region :deep(.ant-spin),
+.handler-table-region :deep(.ant-spin-container),
+.handler-table-region :deep(.ant-table),
+.handler-table-region :deep(.ant-table-container) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.handler-table-region :deep(.ant-table-header),
+.handler-table-region :deep(.ant-table-pagination) {
+  flex: none;
+}
+
+.handler-table-region :deep(.ant-table-body) {
+  flex: 1;
+  min-height: 0;
+}
+</style>
