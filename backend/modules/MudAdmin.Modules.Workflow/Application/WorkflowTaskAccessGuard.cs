@@ -30,11 +30,12 @@ public sealed class WorkflowTaskAccessGuard(IFlowEngineRepository runtime, ICurr
             throw new DomainException("流程已挂起，暂不能办理!");
         }
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         var users = await runtime.GetTaskUsersAsync([taskId], ct);
         if (!users.Any(user => user.UserId == userId))
         {
-            throw new ServiceException("当前用户不是该任务的办理人!");
+            // 与办理主链口径一致：非办理人是权限拒绝（403），不是系统故障（500）
+            throw new NotPermissionException("当前用户不是该任务的办理人!");
         }
         return (task, instance, userId);
     }

@@ -318,7 +318,7 @@ public sealed partial class WorkflowTaskMutationService(
             throw new DomainException("该任务不支持认领");
         }
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         var text = userId.ToString(CultureInfo.CurrentCulture);
         var users = await runtime.GetTaskUsersAsync([taskId], ct);
         if (users.Any(user => user.UserId == userId))
@@ -379,7 +379,7 @@ public sealed partial class WorkflowTaskMutationService(
                    ?? throw new DomainException("任务不存在或已办理!");
         var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
                        ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         await EnsureAssigneeAsync(taskId, userId, ct);
         if (!await runtime.TryReserveTaskAsync(task, ct))
         {

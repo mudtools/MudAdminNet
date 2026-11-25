@@ -77,7 +77,7 @@ internal static class TestLeaveWriteAccess
         {
             if (currentUser.UserId is not { } userId)
             {
-                throw new ServiceException("当前用户未登录");
+                throw new NotLoginException();
             }
             if (leave.CreateBy != userId)
             {

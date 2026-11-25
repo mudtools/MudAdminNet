@@ -256,7 +256,7 @@ public sealed class GetStartableDefinitionFormQueryHandler(
                            && item.ActivityStatus == WorkflowActivityStatus.Active
                            && (item.DelFlag == null || item.DelFlag != "1"))
             .FirstAsync(cancellationToken)
-            ?? throw new ServiceException("流程不存在或当前不可发起");
+            ?? throw new DomainException("流程不存在或当前不可发起");
         var nodes = await fsql.Select<FlowNode>()
             .Where(item => item.DefinitionId == definition.Id
                            && (item.DelFlag == null || item.DelFlag != "1"))
@@ -269,18 +269,18 @@ public sealed class GetStartableDefinitionFormQueryHandler(
         var binding = WorkflowFormBinding.ResolveForStart(applyNode);
         if (!binding.IsOnline)
         {
-            throw new ServiceException("该流程未绑定在线表单");
+            throw new DomainException("该流程未绑定在线表单");
         }
 
         var form = await forms.GetAsync(binding.FormId!.Value, cancellationToken)
-                   ?? throw new ServiceException("流程绑定的表单不存在");
+                   ?? throw new DomainException("流程绑定的表单不存在");
         if (form.IsPublish != FlowForm.Published || form.FormType != FlowForm.TypeInternal)
         {
-            throw new ServiceException("流程绑定的表单未发布");
+            throw new DomainException("流程绑定的表单未发布");
         }
 
         var version = await forms.GetCurrentVersionAsync(form, cancellationToken)
-                      ?? throw new ServiceException("流程绑定的表单没有发布版本");
+                      ?? throw new DomainException("流程绑定的表单没有发布版本");
         return DesignerDefaults.MapForm(form, version);
     }
 }

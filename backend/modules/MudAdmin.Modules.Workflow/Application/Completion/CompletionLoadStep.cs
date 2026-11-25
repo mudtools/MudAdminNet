@@ -42,11 +42,12 @@ public sealed class CompletionLoadStep(
             throw new DomainException("流程已挂起，暂不能办理!");
         }
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         var users = await runtime.GetTaskUsersAsync([taskId], ct);
         if (!users.Any(user => user.UserId == userId))
         {
-            throw new ServiceException("当前用户不是该任务的办理人!");
+            // 非办理人是权限拒绝（403），与 WorkflowTaskMutationService/存取守卫同口径
+            throw new NotPermissionException("当前用户不是该任务的办理人!");
         }
 
         context.UserId = userId;

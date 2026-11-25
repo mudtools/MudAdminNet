@@ -105,12 +105,12 @@
 | 表单实体 | `flow_form` 已映射，字段齐全；仅有 `SaveContent` 一个领域行为（且只拦已发布，见 D1） | `modules/RuoYi.Modules.Workflow/Domain/FlowForm.cs` |
 | 仓储 | 仅 `GetAsync / GetPublishedAsync / SaveContentAsync` | `Application/Ports/IFlowFormRepository.cs`、`Persistence/FlowFormRepository.cs` |
 | 内容保存 | 已实现，含“已发布不可改”领域断言 | `Application/FlowFormCommands.cs` |
-| 运行时 | `execute/load`、`execute/hisLoad`、`execute/handle` 已实现，返回 `form + data + nodeKind + fieldPermissions` | `Controllers/WarmFlowDesignerController.cs`、`ReadModels/WarmFlowDesignerQueryHandlers.cs` |
+| 运行时 | `execute/load`、`execute/hisLoad`、`execute/handle` 已实现，返回 `form + data + nodeKind + fieldPermissions` | `Controllers/FlowDesignerController.cs`、`ReadModels/GetDesignerDefinitionQueryHandler.cs`（原设计器读侧，已按 Handler 拆文件） |
 | 表单解析规则 | 节点优先、节点为空回退定义级已实现 | `Domain/FlowForm.cs` 的 `WorkflowFormRules.ResolveFormId` |
 | 字段权限 | `node.ext.FormFieldPermissionEnum` 解析已实现（非法值归一 `editable`） | `Application/WorkflowFormFieldPermissionConfig.cs` |
-| 设计器表单树 | `defJson.FormPathList = []` 恒空 | `ReadModels/WarmFlowDesignerQueryHandlers.cs` |
+| 设计器表单树 | `defJson.FormPathList = []` 恒空 | `ReadModels/GetDesignerDefinitionQueryHandler.cs` |
 | 定义版本 | `AddFlowDefinitionCommand` / `CopyFlowDefinitionCommand` / 导入均按 `flowCode` 生成新版本 | `Application/FlowDefinitionCommands.cs`、`FlowDefinitionRules.NextVersion` |
-| 读模型表单回退 | 待办/已办/抄送列表均按 `FormCustom`+`FormPath` 双字段回退定义级 | `ReadModels/FlowTaskQueryHandlers.cs` |
+| 读模型表单回退 | 待办/已办/抄送列表均按 `FormCustom`+`FormPath` 双字段回退定义级 | `ReadModels/GetFlowTaskWaitPageQueryHandler.cs` / `GetFlowTaskFinishPageQueryHandler.cs` / `GetFlowTaskCopyPageQueryHandler.cs` |
 | 权限/菜单 | 无 `workflow:form:*`、无表单库菜单 | `Install/WorkflowInstallSeedContributor.cs` |
 | 端点权限 | `execute/*` 仅 `[Authorize]`，未挂任务权限码 | `Controllers/WarmFlowDesignerController.cs` |
 | 门禁 | `SeedPermissionCoverageTests` 双向校验“控制器声明的码必须在种子中 / 种子按钮码必须被控制器使用” | `tests/RuoYi.Modules.Workflow.Tests` |
@@ -834,7 +834,7 @@ defineExpose({
 | WF-F11 | P3 | 审批面板接入 | `approval-panel.vue`、`approval-details.vue`、`online-form-panel.vue` | 1.0 | F10 | 待办/已办 |
 | WF-F12 | P3 | 提交路径分流 + 服务端防绕过 | `flow-actions.vue`、`approval-modal.vue`、`CompleteFlowTaskCommandHandler` | 0.8 | F11 | 两条路径单测 |
 | WF-F13 | P3 | 实例只读/历史 | `GetInstanceFormQuery`、`approval-panel.vue` | 0.7 | F11 | 我发起的/已完成 |
-| WF-F14 | P4 | 定义/节点表单绑定 + `FormPathList` 填充 | `FlowPropertiesPanel.vue`、`FlowAdvancedPanel.vue`、`ApprovalNodePanel.vue`、`serialize.ts`、`WarmFlowDesignerQueryHandlers.cs` | 0.7 | F05 | 序列化单测 + 表单树可见 |
+| WF-F14 | P4 | 定义/节点表单绑定 + `FormPathList` 填充 | `FlowPropertiesPanel.vue`、`FlowAdvancedPanel.vue`、`ApprovalNodePanel.vue`、`serialize.ts`、`GetDesignerDefinitionQueryHandler.cs` | 0.7 | F05 | 序列化单测 + 表单树可见 |
 | WF-F15 | P4 | 字段权限字段来源 | `FieldPermissionEditor.vue`、`FormPermissionPanel.vue` | 0.4 | F14 | 权限 E2E |
 | WF-F16 | P4 | 发起流程页 | `views/workflow/start/index.vue`、`StartOnlineFormFlowCommand` | 0.4 | F05 | 发起 E2E |
 | WF-F17 | P5 | 安全加固 | 前后端校验器、上传适配 | 0.5 | F12/F15 | 安全用例 |
@@ -917,7 +917,7 @@ defineExpose({
 - `Application/WorkflowFormFieldPermissionConfig.cs`（复用）
 - `Application/FlowEngineCommands.cs`（`completeTask` 在线表单守卫）
 - `ReadModels/FlowFormQueryHandlers.cs`（新增）
-- `ReadModels/WarmFlowDesignerQueryHandlers.cs`（`FormPathList` 填充；删除 `GetFormContentQuery`/`GetPublishedFormQuery`）
+- `ReadModels/GetDesignerDefinitionQueryHandler.cs`（`FormPathList` 填充；删除 `GetFormContentQuery`/`GetPublishedFormQuery`）
 - `Controllers/FlowFormController.cs`（新增）
 - `Controllers/WarmFlowDesignerController.cs`
 - `Dtos/FlowFormDtos.cs`（新增，`FlowFormVo`/`FlowFormContentBo` 迁移到此）

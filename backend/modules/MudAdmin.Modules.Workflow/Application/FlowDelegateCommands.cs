@@ -25,13 +25,13 @@ internal static class FlowDelegateAccess
         {
             return requestedDelegatorId
                    ?? currentUser.UserId
-                   ?? throw new ServiceException("当前用户未登录");
+                   ?? throw new NotLoginException();
         }
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         if (requestedDelegatorId is { } requested && requested != userId)
         {
-            throw new ServiceException("无权为其他用户新增委托代理");
+            throw new NotPermissionException("无权为其他用户新增委托代理");
         }
         return userId;
     }
@@ -42,7 +42,7 @@ internal static class FlowDelegateAccess
         {
             return;
         }
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         if (entity.DelegatorId != userId)
         {
             throw new ServiceException("委托代理不存在或已删除");
@@ -60,7 +60,7 @@ internal static class FlowDelegateAccess
 
     /// <summary>返回读侧收窄的委托人；管理员返回 null 表示不限制，未登录用户直接拒绝。</summary>
     internal static long? ReadOwner(ICurrentUser currentUser)
-        => currentUser.IsAdmin ? null : currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        => currentUser.IsAdmin ? null : currentUser.UserId ?? throw new NotLoginException();
 }
 
 /// <summary>新增委托代理 Handler</summary>

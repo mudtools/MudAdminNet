@@ -19,7 +19,6 @@ namespace MudAdmin.Modules.Workflow.Application.Engine;
 /// </para>
 /// </summary>
 public sealed partial class WorkflowNextTaskPlanner(
-    IFlowDefinitionRepository definitions,
     IFlowEngineRepository runtime,
     WorkflowTaskWriter taskWriter,
     WorkflowAssigneeService assignees,

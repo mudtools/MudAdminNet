@@ -706,6 +706,64 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal("1", orphan!.DelFlag);
     }
 
+    // ── T-17/18 权限与登录语义（WF-BUG-04 / WF-BUG-06 回归） ────────────
+
+    [Fact]
+    public async Task T17_非办理人转办应抛无权限异常()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        var instanceId = await StartFormFlowToApproveAsync(engine, fsql, "T1700");
+        var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
+
+        // 与待办无关的第三人发起转办：403（NotPermissionException）而不是 500
+        _currentUser.LoginUser = User(999);
+        await Assert.ThrowsAsync<NotPermissionException>(() =>
+            engine.TransferAsync(approveTask.Id, ["231"], "越权转办", default));
+    }
+
+    [Fact]
+    public async Task T17b_办理前置守卫对非办理人应抛无权限异常()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var guard = scope.ServiceProvider.GetRequiredService<WorkflowTaskAccessGuard>();
+
+        var instanceId = await StartFormFlowToApproveAsync(engine, fsql, "T1701");
+        var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
+
+        _currentUser.LoginUser = User(999);
+        await Assert.ThrowsAsync<NotPermissionException>(() => guard.EnsureAsync(approveTask.Id));
+    }
+
+    [Fact]
+    public async Task T18_未登录办理应抛未登录异常()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        var instanceId = await StartFormFlowToApproveAsync(engine, fsql, "T1800");
+        var approveTask = await SingleTaskAsync(fsql, instanceId, "approve");
+
+        _currentUser.LoginUser = null;
+        try
+        {
+            // 未登录是 401（NotLoginException），不能被当成通用业务异常（500）
+            await Assert.ThrowsAsync<NotLoginException>(() => engine.CompleteAsync(new FlowCompleteBo
+            {
+                TaskId = approveTask.Id, SkipType = WorkflowSkipType.Pass
+            }, default));
+        }
+        finally
+        {
+            _currentUser.LoginUser = User(Initiator);
+        }
+    }
+
     // ── 用例内复用的编排辅助 ────────────────────────────────────────────
 
     /// <summary>发起 demo_leave（1 天）并推进到并行分支，返回实例 id</summary>

@@ -117,7 +117,8 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         Assert.Equal("v1", result.Version);
         Assert.Equal(version.FormContent, result.FormContent);
         Assert.DoesNotContain("draft", result.FormContent);
-        await Assert.ThrowsAsync<ServiceException>(() =>
+        // 用户可纠正的引用拒绝走领域异常（601），不是系统故障（500）
+        await Assert.ThrowsAsync<DomainException>(() =>
             handler.Handle(new GetStartableDefinitionFormQuery(999), CancellationToken.None).AsTask());
     }
 

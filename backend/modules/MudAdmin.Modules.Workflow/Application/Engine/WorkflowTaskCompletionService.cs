@@ -1,7 +1,5 @@
 using System.Globalization;
 
-using Microsoft.Extensions.Logging;
-
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.Workflow.Application.Completion;
 using MudAdmin.Modules.Workflow.Application.Listeners;
@@ -34,8 +32,7 @@ public sealed class WorkflowTaskCompletionService(
     IWorkflowSpelBeanResolver spelBeans,
     IWorkflowSubProcessLauncher subProcesses,
     ICurrentUser currentUser,
-    TimeProvider timeProvider,
-    ILogger<WorkflowTaskCompletionService> logger)
+    TimeProvider timeProvider)
 {
     /// <summary>办理任务（源 TaskService.skip）：关闭当前待办 → 写历史 → 生成下一节点待办/结束流程。</summary>
     public async Task<bool> CompleteAsync(FlowCompleteBo bo, CancellationToken ct)
@@ -301,12 +298,12 @@ public sealed class WorkflowTaskCompletionService(
             throw new DomainException("仅已通过的办理记录支持拿回!");
         }
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         var isSuperAdmin = currentUser.LoginUser?.IsSuperAdmin == true;
         if (!isSuperAdmin
             && !string.Equals(his.Approver, userId.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal))
         {
-            throw new ServiceException("只有原办理人可以拿回该任务!");
+            throw new NotPermissionException("只有原办理人可以拿回该任务!");
         }
 
         var instance = await runtime.GetInstanceAsync(his.InstanceId, ct)

@@ -249,7 +249,7 @@ public sealed class WorkflowInstanceStarter(
         }
         var startNode = nodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.Start)
                         ?? throw new DomainException(WorkflowMessages.LostStartNode);
-        var initiatorId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var initiatorId = currentUser.UserId ?? throw new NotLoginException();
 
         // 在线表单只采用准备管线归一化后的变量；业务表单沿用调用方变量。
         var variables = WorkflowVariables.CopyMap(preparation?.Variables ?? bo.Variables);

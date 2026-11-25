@@ -10,8 +10,8 @@ namespace MudAdmin.ArchTests;
 /// </summary>
 public sealed class WorkflowStructureArchitectureTests
 {
-    /// <summary>单文件行数上限（第一阶段棘轮：先卡 700，查询处理器拆分后再降到 600）。</summary>
-    private const int MaxFileLines = 700;
+    /// <summary>单文件行数上限（第二阶段棘轮：查询处理器/仓储/规则器拆分完成后由 700 降到 600）。</summary>
+    private const int MaxFileLines = 600;
 
     private const string ModuleName = "MudAdmin.Modules.Workflow";
 
@@ -21,13 +21,8 @@ public sealed class WorkflowStructureArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> SizeWhitelist = new(StringComparer.Ordinal)
     {
-        ["Application/WorkflowFormRuleValidator.cs"] = 2672,
         // 表达式内核：按设计保持单文件（拆分会把词法/语法/求值三态打散），登记为长期豁免而非待办
-        ["Domain/WorkflowCondition.cs"] = 1033,
-        ["ReadModels/FlowTaskQueryHandlers.cs"] = 808,
-        ["ReadModels/DesignerQueryHandlers.cs"] = 786,
-        ["ReadModels/FlowInstanceQueryHandlers.cs"] = 753,
-        ["Persistence/FlowEngineRepository.cs"] = 738
+        ["Domain/WorkflowCondition.cs"] = 1033
     };
 
     [Fact]

@@ -49,7 +49,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
             throw new DomainException("流程已结束，无法终止!");
         }
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         var isAssignee = await mutations.IsAssigneeAsync(taskId, userId, ct);
         var isInitiator = instance.CreateBy == userId;
         if (!isAssignee && !isInitiator && !currentUser.IsAdmin)
@@ -107,7 +107,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
 
         var instance = await runtime.GetInstanceByBusinessIdAsync(bo.BusinessId!, ct)
                        ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         if (instance.CreateBy != userId && !currentUser.IsAdmin)
         {
             throw new NotPermissionException("权限不足，无法撤销流程!");
@@ -149,7 +149,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
             throw new DomainException("流程已结束，无法作废!");
         }
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         // 与终止一致：当前待办办理人 / 发起人 / 管理员三选一（作废等同强制结束流程）
         var isAssignee = await mutations.IsInstanceAssigneeAsync(instance.Id, userId, ct);
         if (!isAssignee && instance.CreateBy != userId && !currentUser.IsAdmin)
@@ -185,7 +185,7 @@ public sealed partial class WorkflowInstanceLifecycleService(
             throw new DomainException(WorkflowMessages.InstanceFinished);
         }
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var userId = currentUser.UserId ?? throw new NotLoginException();
         if (instance.CreateBy != userId
             && !currentUser.IsAdmin
             && !await mutations.IsInstanceAssigneeAsync(instance.Id, userId, ct))

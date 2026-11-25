@@ -266,7 +266,7 @@ public class TestLeaveTests
         var definitions = new FlowDefinitionRepository(fsql, timeProvider);
         var taskWriter = new WorkflowTaskWriter(runtime, timeProvider, user);
         var notifier = new WorkflowNotifier(runtime, [], null!, user, timeProvider);
-        var planner = new WorkflowNextTaskPlanner(definitions, runtime, taskWriter, null!, null!, null!, null!, user,
+        var planner = new WorkflowNextTaskPlanner(runtime, taskWriter, null!, null!, null!, null!, user,
             timeProvider, displayOptions, NullLogger<WorkflowNextTaskPlanner>.Instance);
         var mutations = new WorkflowTaskMutationService(definitions, runtime, taskWriter, notifier, null!, user,
             timeProvider, NullLogger<WorkflowTaskMutationService>.Instance);
@@ -280,8 +280,7 @@ public class TestLeaveTests
                 user, timeProvider, NullLogger<WorkflowInstanceLifecycleService>.Instance),
             new WorkflowTaskCompletionService(definitions, runtime, taskWriter, mutations,
                 new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
-                planner, notifier, null!, null!, null!, null!, user, timeProvider,
-                NullLogger<WorkflowTaskCompletionService>.Instance),
+                planner, notifier, null!, null!, null!, null!, user, timeProvider),
             new WorkflowInstanceStarter(definitions, runtime, taskWriter, planner,
                 new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
                 notifier, null!, null!, null!, user, timeProvider));

@@ -66,7 +66,7 @@ public sealed partial class WorkflowInterventionService(
             throw new DomainException("目标节点与当前节点相同，无需跳转");
         }
 
-        var operatorId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
+        var operatorId = currentUser.UserId ?? throw new NotLoginException();
         var operatorText = operatorId.ToString(CultureInfo.CurrentCulture);
 
         // 1) 当前待办全部失效（JUMP 留痕；同步取消挂载其上的边界/超时等待行）
