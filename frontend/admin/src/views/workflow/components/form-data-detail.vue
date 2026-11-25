@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import type { FlowExecuteVo } from '@/api/workflow/designer/model';
+import type { FlowFormDataDetailVo } from '@/api/workflow/form-data/model';
 import type {
   Flow,
   FlowInfoResponse,
@@ -21,6 +22,7 @@ import { useRouter } from 'vue-router';
 
 import { ossInfo } from '@/api/system/oss';
 import { executeInstance } from '@/api/workflow/designer';
+import { flowFormDataDetail } from '@/api/workflow/form-data';
 import { flowInfo, getTaskByBusinessId } from '@/api/workflow/instance';
 import { DictTag } from '@/components/dict';
 import { DictEnum } from '@/constants';
@@ -36,8 +38,8 @@ import {
   Spin,
 } from 'antdv-next';
 
-import { ApprovalTimeline } from '.';
 import { flowComponentsMap } from '../register';
+import ApprovalTimeline from './approval-timeline.vue';
 import FormRender from './form-render.vue';
 
 defineOptions({
@@ -47,7 +49,11 @@ defineOptions({
 
 const props = defineProps<{
   /** 业务 id（实例 businessId，单据与流程实例的唯一关联键） */
-  businessId: string;
+  businessId?: string;
+  /** 单据投影 id（仅 formOnly 模式使用） */
+  dataId?: string;
+  /** 仅渲染单据投影：不调用实例接口，适用于只有表单数据权限的页面 */
+  formOnly?: boolean;
   /** 打印/无数据时的标题回退 */
   title?: string;
 }>();
@@ -58,6 +64,7 @@ const loading = ref(false);
 const error = ref('');
 const task = ref<FlowInstanceInfo | null>(null);
 const info = ref<FlowInfoResponse>();
+const formDetail = ref<FlowFormDataDetailVo>();
 
 const onlineForm = ref<FlowExecuteVo>();
 const onlineFormError = ref('');
@@ -96,11 +103,14 @@ const businessRoute = computed(() =>
 );
 
 function openBusinessPage() {
-  if (!businessRoute.value) {
+  if (!businessRoute.value || !props.businessId) {
     return;
   }
   router
-    .push({ path: `/${businessRoute.value}`, query: { id: props.businessId } })
+    .push({
+      path: `/${businessRoute.value}`,
+      query: { businessId: props.businessId },
+    })
     .catch(() => {
       window.message.warning(`业务页面不存在：/${businessRoute.value}`);
     });
@@ -168,8 +178,39 @@ async function loadAttachments(list: Flow[], requestSeq: number) {
   }
 }
 
+async function loadFormOnly(current: number) {
+  const dataId = props.dataId;
+  if (!dataId) {
+    loading.value = false;
+    error.value = '缺少单据 ID，无法加载详情';
+    return;
+  }
+  loading.value = true;
+  error.value = '';
+  formDetail.value = undefined;
+  try {
+    const result = await flowFormDataDetail(dataId);
+    if (current === loadRequestSeq) {
+      formDetail.value = result;
+    }
+  } catch (err) {
+    if (current === loadRequestSeq) {
+      error.value = err instanceof Error ? err.message : '单据详情加载失败';
+    }
+  } finally {
+    if (current === loadRequestSeq) {
+      loading.value = false;
+    }
+  }
+}
+
 async function load() {
   const current = ++loadRequestSeq;
+  if (props.formOnly) {
+    await loadFormOnly(current);
+    return;
+  }
+
   const businessId = props.businessId;
   if (!businessId) {
     loading.value = false;
@@ -179,6 +220,7 @@ async function load() {
   error.value = '';
   task.value = null;
   info.value = undefined;
+  formDetail.value = undefined;
   onlineForm.value = undefined;
   onlineFormLoading.value = false;
   onlineFormError.value = '';
@@ -223,7 +265,7 @@ async function load() {
   }
 }
 
-watch(() => props.businessId, load);
+watch([() => props.businessId, () => props.dataId], load);
 onMounted(load);
 onBeforeUnmount(() => {
   ++loadRequestSeq;
@@ -244,6 +286,7 @@ function formatChangeValue(value?: null | string) {
 
 const detailTitle = computed(
   () =>
+    formDetail.value?.businessTitle ||
     task.value?.businessTitle ||
     task.value?.flowName ||
     props.title ||
@@ -256,6 +299,35 @@ const basicItems = computed<DescriptionsProps['items']>(() => [
   { label: '流程分类', children: task.value?.categoryName || '-' },
   { label: '业务编号', children: task.value?.businessId || '-' },
 ]);
+
+const formOnlyItems = computed<DescriptionsProps['items']>(() => {
+  const detail = formDetail.value;
+  const form = detail?.form;
+  return [
+    {
+      label: '业务单号',
+      children: detail?.businessId || props.businessId || '-',
+    },
+    { label: '业务标题', children: detail?.businessTitle || '-' },
+    {
+      label: '归属表单',
+      children: form?.formName
+        ? `${form.formName}（${detail?.formCode ?? '-'} · ${detail?.formVersion ?? '-'}）`
+        : (detail?.formCode ?? '-'),
+    },
+    { label: '申请人', children: detail?.createByName || '-' },
+    {
+      label: '流程状态',
+      children:
+        statusOptions.find((item) => item.value === detail?.status)?.label ??
+        detail?.status ??
+        '-',
+    },
+    { label: '当前节点', children: detail?.nodeName || '-' },
+    { label: '提交时间', children: detail?.createTime || '-' },
+    { label: '实例编号', children: detail?.instanceId ?? '-' },
+  ];
+});
 
 const rootRef = ref<HTMLElement>();
 
@@ -365,128 +437,184 @@ async function handlePrint() {
 
 <template>
   <div>
-    <div v-if="loading" class="flex justify-center py-12">
-      <Spin />
-    </div>
-    <Alert
-      v-else-if="error"
-      type="error"
-      show-icon
-      :message="error"
-      class="m-4"
-    />
-    <Empty
-      v-else-if="!task"
-      class="py-12"
-      description="该业务尚未发起流程，暂无单据"
-    />
-    <div v-else ref="rootRef" class="wf-print-root flex flex-col gap-4 p-4">
-      <div class="wf-print-block flex items-start justify-between gap-3">
+    <template v-if="formOnly">
+      <div v-if="loading" class="flex justify-center py-12">
+        <Spin />
+      </div>
+      <Alert
+        v-else-if="error"
+        type="error"
+        show-icon
+        :message="error"
+        class="m-4"
+      />
+      <div v-else-if="formDetail" class="flex flex-col gap-4 p-4">
         <div class="flex flex-col gap-2">
           <div class="flex items-center gap-2">
             <span class="text-xl font-bold">{{ detailTitle }}</span>
-            <DictTag :value="task.flowStatus ?? ''" :dicts="statusOptions" />
+            <DictTag :value="formDetail.status ?? ''" :dicts="statusOptions" />
           </div>
           <span class="text-foreground/60 text-sm">
-            {{ task.flowName }}（{{ task.flowCode }} · V{{ task.version }}）
+            {{ formDetail.form?.formName || formDetail.formCode || '在线表单' }}
+            <template v-if="formDetail.formVersion">
+              （{{ formDetail.formVersion }}）
+            </template>
           </span>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
-          <Button @click="handlePrint">
-            <PrinterOutlined />
-            打印
-          </Button>
-          <Button @click="recordVisible = true">变更记录</Button>
+        <Descriptions
+          bordered
+          :column="2"
+          :items="formOnlyItems"
+          size="small"
+        />
+        <div class="flex flex-col gap-2">
+          <div class="text-base font-medium">表单内容</div>
+          <div
+            v-if="formDetail.form?.formContent"
+            class="rounded-md border p-3"
+          >
+            <FormRender
+              disabled
+              :content="formDetail.form.formContent"
+              :model-value="formDetail.data ?? {}"
+            />
+          </div>
+          <div
+            v-else
+            class="text-muted-foreground rounded-md border border-dashed px-4 py-6 text-center text-sm"
+          >
+            该单据没有在线表单内容
+          </div>
         </div>
       </div>
-
-      <Descriptions
-        size="small"
-        bordered
-        :column="2"
-        :items="basicItems"
-        class="wf-print-block"
+      <Empty v-else class="py-12" description="单据不存在或无权查看" />
+    </template>
+    <template v-else>
+      <div v-if="loading" class="flex justify-center py-12">
+        <Spin />
+      </div>
+      <Alert
+        v-else-if="error"
+        type="error"
+        show-icon
+        :message="error"
+        class="m-4"
       />
-
-      <section class="wf-print-section flex flex-col gap-2">
-        <div class="text-base font-medium">表单内容</div>
-        <div
-          v-if="task.formCustom === 'Y'"
-          class="wf-print-block rounded-md border p-3"
-        >
-          <div v-if="onlineFormLoading" class="flex justify-center py-6">
-            <Spin />
+      <Empty
+        v-else-if="!task"
+        class="py-12"
+        description="该业务尚未发起流程，暂无单据"
+      />
+      <div v-else ref="rootRef" class="wf-print-root flex flex-col gap-4 p-4">
+        <div class="wf-print-block flex items-start justify-between gap-3">
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xl font-bold">{{ detailTitle }}</span>
+              <DictTag :value="task.flowStatus ?? ''" :dicts="statusOptions" />
+            </div>
+            <span class="text-foreground/60 text-sm">
+              {{ task.flowName }}（{{ task.flowCode }} · V{{ task.version }}）
+            </span>
           </div>
-          <FormRender
-            v-else-if="onlineForm?.form?.formContent"
-            :key="task.id"
-            disabled
-            :content="onlineForm.form.formContent"
-            :field-permissions="onlineForm.fieldPermissions"
-            :model-value="onlineData"
-          />
-          <div v-else class="text-muted-foreground py-4 text-center text-sm">
-            {{ onlineFormError || '该流程节点绑定的在线表单不存在或已失效' }}
+          <div class="flex shrink-0 items-center gap-2">
+            <Button @click="handlePrint">
+              <PrinterOutlined />
+              打印
+            </Button>
+            <Button @click="recordVisible = true">变更记录</Button>
           </div>
         </div>
-        <component
-          :is="formComponent"
-          v-else-if="formComponent"
-          :business-id="task.businessId ?? ''"
+
+        <Descriptions
+          size="small"
+          bordered
+          :column="2"
+          :items="basicItems"
+          class="wf-print-block"
         />
-        <div
-          v-else
-          class="text-muted-foreground rounded-md border border-dashed px-4 py-6 text-center text-sm"
-        >
-          <div>
-            {{
-              task.formPath
-                ? `该表单由业务页面承载（路由：/${businessRoute}）`
-                : '该流程未绑定表单'
-            }}
-          </div>
-          <a v-if="businessRoute" @click="openBusinessPage">前往业务页面</a>
-        </div>
-      </section>
 
-      <section
-        v-if="attachments.length > 0"
-        class="wf-print-section flex flex-col gap-2"
-      >
-        <div class="text-base font-medium">附件</div>
-        <div
-          v-for="group in attachments"
-          :key="`${group.nodeName}-${group.time}`"
-          class="wf-print-block rounded-md border p-3"
-        >
-          <div class="text-foreground/70 mb-2 flex items-center gap-2 text-sm">
-            <span class="font-medium">{{ group.nodeName }}</span>
-            <span v-if="group.approver">{{ group.approver }}</span>
-            <span>{{ group.time }}</span>
+        <section class="wf-print-section flex flex-col gap-2">
+          <div class="text-base font-medium">表单内容</div>
+          <div
+            v-if="task.formCustom === 'Y'"
+            class="wf-print-block rounded-md border p-3"
+          >
+            <div v-if="onlineFormLoading" class="flex justify-center py-6">
+              <Spin />
+            </div>
+            <FormRender
+              v-else-if="onlineForm?.form?.formContent"
+              :key="task.id"
+              disabled
+              :content="onlineForm.form.formContent"
+              :field-permissions="onlineForm.fieldPermissions"
+              :model-value="onlineData"
+            />
+            <div v-else class="text-muted-foreground py-4 text-center text-sm">
+              {{ onlineFormError || '该流程节点绑定的在线表单不存在或已失效' }}
+            </div>
           </div>
-          <div class="flex flex-wrap gap-x-4 gap-y-2">
-            <a
-              v-for="file in group.files"
-              :key="file.ossId"
-              class="text-primary"
-              :href="file.url"
-              rel="noopener"
-              target="_blank"
+          <component
+            :is="formComponent"
+            v-else-if="formComponent"
+            :business-id="task.businessId ?? ''"
+          />
+          <div
+            v-else
+            class="text-muted-foreground rounded-md border border-dashed px-4 py-6 text-center text-sm"
+          >
+            <div>
+              {{
+                task.formPath
+                  ? `该表单由业务页面承载（路由：/${businessRoute}）`
+                  : '该流程未绑定表单'
+              }}
+            </div>
+            <a v-if="businessRoute" @click="openBusinessPage">前往业务页面</a>
+          </div>
+        </section>
+
+        <section
+          v-if="attachments.length > 0"
+          class="wf-print-section flex flex-col gap-2"
+        >
+          <div class="text-base font-medium">附件</div>
+          <div
+            v-for="group in attachments"
+            :key="`${group.nodeName}-${group.time}`"
+            class="wf-print-block rounded-md border p-3"
+          >
+            <div
+              class="text-foreground/70 mb-2 flex items-center gap-2 text-sm"
             >
-              <span
-                class="icon-[mingcute--attachment-line] mr-1 size-[16px]"
-              ></span>
-              {{ file.name }}
-            </a>
+              <span class="font-medium">{{ group.nodeName }}</span>
+              <span v-if="group.approver">{{ group.approver }}</span>
+              <span>{{ group.time }}</span>
+            </div>
+            <div class="flex flex-wrap gap-x-4 gap-y-2">
+              <a
+                v-for="file in group.files"
+                :key="file.ossId"
+                class="text-primary"
+                :href="file.url"
+                rel="noopener"
+                target="_blank"
+              >
+                <span
+                  class="icon-[mingcute--attachment-line] mr-1 size-[16px]"
+                ></span>
+                {{ file.name }}
+              </a>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="wf-print-section flex flex-col gap-2">
-        <div class="text-base font-medium">审批时间线</div>
-        <ApprovalTimeline :list="info?.list ?? []" />
-      </section>
-    </div>
+        <section class="wf-print-section flex flex-col gap-2">
+          <div class="text-base font-medium">审批时间线</div>
+          <ApprovalTimeline :list="info?.list ?? []" />
+        </section>
+      </div>
+    </template>
 
     <Drawer
       v-model:open="recordVisible"

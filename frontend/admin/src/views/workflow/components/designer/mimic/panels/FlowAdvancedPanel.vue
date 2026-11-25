@@ -43,7 +43,7 @@ const boundFormName = computed(() => {
 });
 
 function openFormLibrary() {
-  router.push('/workflow/form');
+  router.push('/workflow/formCenter/library');
 }
 
 function openFormDesigner() {

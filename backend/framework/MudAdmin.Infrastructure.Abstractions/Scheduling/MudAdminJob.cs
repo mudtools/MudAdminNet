@@ -132,9 +132,9 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
     private async Task<JobExecutionResult> ExecuteWithRetryAsync(IJobExecutionContext context, CancellationToken ct)
     {
         var data = context.MergedJobDataMap;
-        // Quartz GetInt 缺键即抛 InvalidCastException：注册表未写重试参数的任务按默认值执行
-        var maxRetries = GetIntOrDefault(data, MaxRetryTimesKey, 0);
-        var intervalSeconds = GetIntOrDefault(data, RetryIntervalKey, 5);
+        // 缺键/脏值回退缺省值；显式 0 表示不重试，必须原样生效（不能当作"未配置"）
+        var maxRetries = GetIntOrDefault(data, MaxRetryTimesKey, JobRetryDefaults.MaxRetryTimes);
+        var intervalSeconds = GetIntOrDefault(data, RetryIntervalKey, JobRetryDefaults.RetryInterval);
 
         return await RetryPolicy.ExecuteAsync(
             token => ExecuteCoreAsync(context, token),
@@ -149,8 +149,13 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
         {
             return fallback;
         }
-        var parsed = Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
-        return parsed > 0 ? parsed : fallback;
+
+        // AdoJobStore 的 StoreJobDataAsStrings 会把数字存成字符串；脏值不能抛异常打断任务执行
+        return int.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
+            System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture,
+            out var parsed) && parsed >= 0
+            ? parsed
+            : fallback;
     }
 
     /// <summary>子类实现：执行任务并返回结果</summary>

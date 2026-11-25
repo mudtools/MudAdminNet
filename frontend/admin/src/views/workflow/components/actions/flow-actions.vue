@@ -14,6 +14,7 @@ import {
 } from '@/api/workflow/instance';
 import {
   claimTask,
+  currentTaskAllUser,
   takeBack,
   taskOperation,
   terminationTask,
@@ -146,9 +147,24 @@ const editable = computed(
 );
 function handleEdit() {
   const path = props.task?.formPath;
-  if (path) {
-    router.push({ path, query: { id: props.task!.businessId ?? '' } });
+  const businessId = props.task?.businessId;
+  if (path && businessId) {
+    router.push({ path, query: { businessId } });
   }
+}
+
+async function handleCurrentUsers() {
+  const taskId = props.task?.id;
+  if (!taskId) {
+    return;
+  }
+  const users = await currentTaskAllUser(taskId);
+  window.modal.info({
+    title: '当前办理人',
+    content: users.length
+      ? users.map((user) => user.nickName || String(user.userId)).join('、')
+      : '当前任务没有办理人',
+  });
 }
 
 function handleRemove() {
@@ -582,6 +598,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           认领任务
         </a-button>
         <a-button @click="handleFlowInterfere"> 流程干预 </a-button>
+        <a-button @click="handleCurrentUsers"> 当前办理人 </a-button>
         <a-button @click="() => updateAssigneeModalApi.open()">
           修改办理人
         </a-button>

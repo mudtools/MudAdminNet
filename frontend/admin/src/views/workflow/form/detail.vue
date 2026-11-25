@@ -182,7 +182,7 @@ async function copyVersion() {
 }
 
 function back() {
-  router.push('/workflow/form');
+  router.push('/workflow/formCenter/library');
 }
 
 watch(

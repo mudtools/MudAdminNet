@@ -39,6 +39,7 @@ public sealed partial class ModuleSeedService(
                     module.Applied))
                 .ToList(),
             result.MenuInserted,
+            result.MenuUpdated,
             result.DictTypeInserted,
             result.DictDataInserted,
             result.ConfigInserted,

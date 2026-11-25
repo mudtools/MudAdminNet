@@ -40,6 +40,7 @@ public sealed record ModuleSeedSyncResult(
     string Trigger,
     IReadOnlyList<ModuleSeedSyncModule> Modules,
     int MenuInserted,
+    int MenuUpdated,
     int DictTypeInserted,
     int DictDataInserted,
     int ConfigInserted,
@@ -107,8 +108,8 @@ public sealed partial class ModuleSeedSynchronizer
         {
             stopwatch.Stop();
             Log.LogError2(_logger, options.Trigger, string.Join("；", errors));
-            return BuildResult(bundles, options, 0, 0, 0, 0, 0, warnings, errors, [], stopwatch.ElapsedMilliseconds,
-                moduleOutcomes: null, blocked: true);
+            return BuildResult(bundles, options, 0, 0, 0, 0, 0, 0, warnings, errors, [],
+                stopwatch.ElapsedMilliseconds, moduleOutcomes: null, blocked: true);
         }
 
         var now = DateTime.UtcNow;
@@ -118,7 +119,7 @@ public sealed partial class ModuleSeedSynchronizer
             .Distinct()
             .ToList();
 
-        var menuInserted = await InstallSeedWriter.EnsureMenusAsync(fsql, menus, now, cancellationToken);
+        var menuWrite = await InstallSeedWriter.EnsureMenusAsync(fsql, menus, now, cancellationToken);
         var roleMenuInserted = await InstallSeedWriter.EnsureRoleGrantsAsync(fsql, menus, selfServiceMenuIds, cancellationToken);
         var dictTypeInserted = await InstallSeedWriter.EnsureDictTypesAsync(fsql,
             bundles.SelectMany(bundle => bundle.Data.DictTypes).ToList(), now, cancellationToken);
@@ -181,9 +182,11 @@ public sealed partial class ModuleSeedSynchronizer
         }
 
         stopwatch.Stop();
-        var result = BuildResult(bundles, options, menuInserted, dictTypeInserted, dictDataInserted, configInserted,
-            roleMenuInserted, warnings, errors, disabledModules, stopwatch.ElapsedMilliseconds, moduleOutcomes, false);
-        Log.LogInformation5(_logger, options.Trigger, result.Modules.Count, menuInserted, dictTypeInserted, dictDataInserted, configInserted, roleMenuInserted, result.ElapsedMs);
+        var result = BuildResult(bundles, options, menuWrite.Inserted, menuWrite.Updated, dictTypeInserted,
+            dictDataInserted, configInserted, roleMenuInserted, warnings, errors, disabledModules,
+            stopwatch.ElapsedMilliseconds, moduleOutcomes, false);
+        Log.LogInformation5(_logger, options.Trigger, result.Modules.Count, menuWrite.Inserted, menuWrite.Updated,
+            dictTypeInserted, dictDataInserted, configInserted, roleMenuInserted, result.ElapsedMs);
         return result;
     }
 
@@ -337,9 +340,10 @@ public sealed partial class ModuleSeedSynchronizer
     }
 
     private ModuleSeedSyncResult BuildResult(IReadOnlyList<SeedBundle> bundles, ModuleSeedSyncOptions options,
-        int menuInserted, int dictTypeInserted, int dictDataInserted, int configInserted, int roleMenuInserted,
-        IReadOnlyList<string> warnings, IReadOnlyList<string> errors, IReadOnlyList<string> disabledModules,
-        long elapsedMs, IReadOnlyDictionary<string, ModuleSeedOutcome>? moduleOutcomes, bool blocked)
+        int menuInserted, int menuUpdated, int dictTypeInserted, int dictDataInserted, int configInserted,
+        int roleMenuInserted, IReadOnlyList<string> warnings, IReadOnlyList<string> errors,
+        IReadOnlyList<string> disabledModules, long elapsedMs,
+        IReadOnlyDictionary<string, ModuleSeedOutcome>? moduleOutcomes, bool blocked)
     {
         IReadOnlyDictionary<string, ModuleSeedOutcome> outcomes =
             moduleOutcomes ?? new Dictionary<string, ModuleSeedOutcome>(StringComparer.OrdinalIgnoreCase);
@@ -362,6 +366,7 @@ public sealed partial class ModuleSeedSynchronizer
             options.Trigger,
             modules,
             menuInserted,
+            menuUpdated,
             dictTypeInserted,
             dictDataInserted,
             configInserted,
@@ -390,8 +395,8 @@ public sealed partial class ModuleSeedSynchronizer
         [LoggerMessage(Level = LogLevel.Information, Message = "模块 {Module} 重新启用，恢复菜单 {Count} 项")]
         public static partial void LogInformation4(ILogger logger, string module, int count);
 
-        [LoggerMessage(Level = LogLevel.Information, Message = "种子同步完成（{Trigger}）：模块 {Modules} 个，新增菜单 {Menus}、字典类型 {DictTypes}、字典数据 {DictData}、参数 {Configs}、授权 {Grants}，耗时 {Elapsed} ms")]
-        public static partial void LogInformation5(ILogger logger, string trigger, int modules, int menus, int dictTypes, int dictData, int configs, int grants, long elapsed);
+        [LoggerMessage(Level = LogLevel.Information, Message = "种子同步完成（{Trigger}）：模块 {Modules} 个，新增菜单 {Menus}、更新菜单 {MenuUpdated}、字典类型 {DictTypes}、字典数据 {DictData}、参数 {Configs}、授权 {Grants}，耗时 {Elapsed} ms")]
+        public static partial void LogInformation5(ILogger logger, string trigger, int modules, int menus, int menuUpdated, int dictTypes, int dictData, int configs, int grants, long elapsed);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "模块 {Module} 未启用，已停用其菜单 {Count} 项（未删除）")]
         public static partial void LogWarning6(ILogger logger, string module, int count);

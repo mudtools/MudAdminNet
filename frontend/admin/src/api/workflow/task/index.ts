@@ -224,12 +224,20 @@ export function jumpTask(data: {
   return alovaInstance.postWithMsg<boolean>('/workflow/task/jump', data);
 }
 
+/** 任务办理人（后端 WorkflowTaskUserVo） */
+export interface WorkflowTaskUser {
+  userId: string;
+  nickName?: null | string;
+}
+
 /**
  * 获取当前任务的所有办理人
  * @param taskId 任务id
  */
 export function currentTaskAllUser(taskId: ID) {
-  return alovaInstance.get<any>(`/workflow/task/currentTaskAllUser/${taskId}`);
+  return alovaInstance.get<WorkflowTaskUser[]>(
+    `/workflow/task/currentTaskAllUser/${taskId}`,
+  );
 }
 
 /**

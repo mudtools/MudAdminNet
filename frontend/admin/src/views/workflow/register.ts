@@ -14,6 +14,9 @@ const LeaveDescription = defineAsyncComponent(
  * 约定：key = **业务页面真实路由路径**（由菜单种子拼出，见 router/access.ts 的路径拼接规则）。
  * 请假页菜单为 工作流(workflow) / 请假申请(leave)，故路由是 `/workflow/leave`；写成
  * `/workflow/leave/index` 会让「重新编辑」跳转到不存在的地址。
+ *
+ * 业务表单「重新编辑」统一携带 `?businessId=<实例 businessId>`；业务页面自行解析该值
+ * （请假示例的 businessId 形如 `leave:{id}`，见 leave/route-query.ts）。
  */
 export const flowComponentsMap = {
   /**

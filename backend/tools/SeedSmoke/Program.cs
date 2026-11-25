@@ -47,6 +47,7 @@ try
     Print("第二遍", second);
 
     var idempotent = second.MenuInserted == 0
+                     && second.MenuUpdated == 0
                      && second.DictTypeInserted == 0
                      && second.DictDataInserted == 0
                      && second.ConfigInserted == 0
@@ -109,6 +110,7 @@ static void EnsureRoles(IFreeSql fsql)
 static void Print(string stage, ModuleSeedSyncResult result)
 {
     Console.WriteLine($"{stage}：模块 {result.Modules.Count} 个，新增菜单 {result.MenuInserted}、"
+                      + $"更新菜单 {result.MenuUpdated}、"
                       + $"字典类型 {result.DictTypeInserted}、字典数据 {result.DictDataInserted}、"
                       + $"参数 {result.ConfigInserted}、授权 {result.RoleMenuInserted}，耗时 {result.ElapsedMs} ms");
     foreach (var error in result.Errors)

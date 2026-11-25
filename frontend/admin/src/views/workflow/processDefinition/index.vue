@@ -270,24 +270,20 @@ const [ProcessDefinitionDeployModal, deployModalApi] = useVbenModal({
 });
 
 /**
- * 部署流程xml
+ * 导入流程定义（JSON）；分类在弹窗内选择，页面已选分类仅作为默认值
  */
-function handleDeploy() {
-  if (selectedCode.value.length === 0) {
-    window.message.warning('请先选择流程分类');
-    return;
-  }
-  const selectedCategory = selectedCode.value[0];
-  if (selectedCategory === 0) {
-    window.message.warning('不可选择根目录进行部署, 请选择子分类');
-    return;
-  }
-  deployModalApi.setData({ category: selectedCategory });
+function handleImport() {
+  const selectedCategory = Number(selectedCode.value[0]);
+  deployModalApi.setData({
+    category:
+      Number.isFinite(selectedCategory) && selectedCategory !== 0
+        ? selectedCategory
+        : undefined,
+  });
   deployModalApi.open();
 }
 
-// 部署流程json
-async function handleDeploySuccess() {
+async function handleImportSuccess() {
   // 跳转到未发布
   currentStatus.value = 0;
   await reload();
@@ -374,9 +370,9 @@ function syncCheckedRows() {
                 <a-button
                   v-access:code="['workflow:definition:import']"
                   :icon="h(RocketOutlined)"
-                  @click="handleDeploy"
+                  @click="handleImport"
                 >
-                  部署
+                  导入流程定义
                 </a-button>
                 <a-button
                   :disabled="checkedRows.length === 0"
@@ -509,6 +505,6 @@ function syncCheckedRows() {
       </div>
     </Spin>
     <ProcessDefinitionModal @reload="handleReload" />
-    <ProcessDefinitionDeployModal @reload="handleDeploySuccess" />
+    <ProcessDefinitionDeployModal @reload="handleImportSuccess" />
   </Page>
 </template>

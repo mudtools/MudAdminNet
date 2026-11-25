@@ -2,7 +2,6 @@ import type { ID } from '@/api/common';
 
 import type {
   DefJson,
-  DictVo,
   ExecuteHandleBody,
   ExecuteHandleQuery,
   FlowExecuteVo,
@@ -24,13 +23,6 @@ export function saveDesignerJson(data: DefJson, onlyNodeSkip = false) {
   return alovaInstance.postWithMsg<void>('/workflow/designer/save-json', data, {
     headers: { onlyNodeSkip: String(onlyNodeSkip) },
   });
-}
-
-/**
- * 查询新建流程定义（含分类树/表单路径树）
- */
-export function queryDef() {
-  return alovaInstance.get<DefJson>('/workflow/designer/query-def');
 }
 
 /**
@@ -82,13 +74,6 @@ export function handlerFeedback(storageIds: string[]) {
       params: { storageIds },
     },
   );
-}
-
-/**
- * 办理人类型字典（含子项）
- */
-export function handlerDict() {
-  return alovaInstance.get<DictVo[]>('/workflow/designer/handler-dict');
 }
 
 /**

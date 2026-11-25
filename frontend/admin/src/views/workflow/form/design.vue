@@ -260,7 +260,7 @@ function applyJson() {
 }
 
 function back() {
-  router.push('/workflow/form');
+  router.push('/workflow/formCenter/library');
 }
 
 /* ---------------- 字段公式 ---------------- */

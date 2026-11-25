@@ -81,7 +81,7 @@ public sealed class GetRoutersQueryHandler(IFreeSql fsql, ICurrentUser currentUs
     public async ValueTask<IReadOnlyList<RouterVo>> Handle(GetRoutersQuery query, CancellationToken cancellationToken)
     {
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, true, null, null,
-            SystemConstants.Normal, null, null, cancellationToken);
+            SystemConstants.Normal, null, null, cancellationToken, includeAncestorDirs: true);
         if (menus.Count == 0)
         {
             return [];
@@ -97,7 +97,7 @@ internal static class MenuQueries
 {
     public static async Task<List<SysMenu>> LoadAsync(IFreeSql fsql, ICurrentUser currentUser, bool onlyDirAndMenu,
         string? menuName, string? visible, string? status, string? menuType, long? parentId, CancellationToken cancellationToken,
-        string? keyword = null)
+        string? keyword = null, bool includeAncestorDirs = false)
     {
         var select = fsql.Select<SysMenu>();
 
@@ -130,6 +130,21 @@ internal static class MenuQueries
             if (menuIds.Count == 0)
             {
                 return [];
+            }
+
+            if (includeAncestorDirs)
+            {
+                // 路由读侧闭包：只补正常状态的容器目录，不写 sys_role_menu，不扩大功能授权
+                var navigable = await fsql.Select<SysMenu>()
+                    .Where(a => a.Status == SystemConstants.Normal
+                                && (a.MenuType == SystemConstants.TypeDir || a.MenuType == SystemConstants.TypeMenu))
+                    .ToListAsync(cancellationToken);
+                var parentById = navigable.ToDictionary(menu => menu.MenuId, menu => menu.ParentId);
+                var containerIds = navigable
+                    .Where(menu => menu.MenuType == SystemConstants.TypeDir)
+                    .Select(menu => menu.MenuId)
+                    .ToHashSet();
+                menuIds = SysMenuPresentation.ExpandWithAncestors(menuIds, parentById, containerIds).ToList();
             }
 
             select = select.Where(a => menuIds.Contains(a.MenuId));

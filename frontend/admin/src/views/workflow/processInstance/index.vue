@@ -7,6 +7,7 @@ import { h, ref, useTemplateRef } from 'vue';
 
 import {
   deleteByInstanceIds,
+  deleteHisByInstanceIds,
   instanceExport,
   pageByFinish,
   pageByRunning,
@@ -26,8 +27,8 @@ import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { flowInfoModal } from '../components';
+import formDataDetailModal from '../components/form-data-detail-modal.vue';
 import { columns } from './data';
-import instanceDetailModal from './instance-detail-modal.vue';
 import instanceInvalidModal from './instance-invalid-modal.vue';
 import instanceMigrateModal from './instance-migrate-modal.vue';
 import instanceReviveModal from './instance-revive-modal.vue';
@@ -64,6 +65,10 @@ async function handleTypeChange(e: RadioChangeEvent) {
     }
   }
 
+  // 切换运行中/已完成时清空选择，避免批量删除跨状态命中
+  tableRef.value?.clearCheckboxRow();
+  tableRef.value?.clearCheckboxReserve();
+  checkedRows.value = [];
   await reload();
 }
 
@@ -162,6 +167,11 @@ async function handleDelete(row: Recordable<any>) {
   await query();
 }
 
+async function handleDeleteHistory(row: Recordable<any>) {
+  await deleteHisByInstanceIds(row.id);
+  await query();
+}
+
 /** 挂起/恢复实例（activityStatus：1=激活 0=挂起，与 flow_instance.activity_status 一致） */
 async function handleActive(row: Recordable<any>) {
   await workflowInstanceActive(row.id, row.activityStatus !== 1);
@@ -189,12 +199,19 @@ function handleMigrate(row: Recordable<any>) {
 function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: any) => row.id);
+  const history = currentType.value === 'process_completed';
   window.modal.confirm({
     title: '提示',
     okType: 'danger',
-    content: `确认删除选中的${ids.length}条记录吗？`,
+    content: history
+      ? `确认删除选中的${ids.length}条历史实例吗？仅清理已完成记录，不影响运行中实例。`
+      : `确认删除选中的${ids.length}条流程实例吗？将级联删除任务与办理轨迹。`,
     onOk: async () => {
-      await deleteByInstanceIds(ids);
+      if (history) {
+        await deleteHisByInstanceIds(ids);
+      } else {
+        await deleteByInstanceIds(ids);
+      }
       // 清除所有选中状态，避免 reserve 记录残留
       tableRef.value?.clearCheckboxRow();
       tableRef.value?.clearCheckboxReserve();
@@ -219,7 +236,7 @@ function handleInfo(row: any) {
 }
 
 const [InstanceDetailModal, instanceDetailModalApi] = useVbenModal({
-  connectedComponent: instanceDetailModal,
+  connectedComponent: formDataDetailModal,
 });
 function handleDetail(row: Recordable<any>) {
   instanceDetailModalApi.setData({
@@ -373,6 +390,16 @@ function syncCheckedRows() {
                     >
                       复活流程
                     </a-button>
+                    <Popconfirm
+                      v-if="hasAccessByCodes(['workflow:instance:remove'])"
+                      placement="left"
+                      title="确认删除该历史实例？仅清理已完成记录。"
+                      @confirm="handleDeleteHistory(row)"
+                    >
+                      <a-button danger size="small" type="link" @click.stop="">
+                        删除历史
+                      </a-button>
+                    </Popconfirm>
                   </div>
                   <div>
                     <a-button

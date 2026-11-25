@@ -27,6 +27,7 @@ public sealed record ModuleSeedSyncResultVo(
     string Trigger,
     IReadOnlyList<ModuleSeedSyncModuleVo> Modules,
     int MenuInserted,
+    int MenuUpdated,
     int DictTypeInserted,
     int DictDataInserted,
     int ConfigInserted,

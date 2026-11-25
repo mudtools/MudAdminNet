@@ -52,8 +52,22 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     { label: '下次触发', content: formatTime(job.nextFireTime) },
     {
+      label: '任务参数',
+      content: job.jobParams || '-',
+    },
+    {
+      label: '执行端注册',
+      content: job.registered ? '已注册' : '未注册（触发/暂停不生效）',
+    },
+    {
       label: '状态',
-      content: !job.scheduled ? '仅手动' : job.paused ? '已暂停' : '运行中',
+      content: !job.registered
+        ? '未注册'
+        : !job.scheduled
+          ? '仅手动'
+          : job.paused
+            ? '已暂停'
+            : '运行中',
     },
     { label: '已登记触发器', content: job.scheduled ? '是' : '否' },
     {

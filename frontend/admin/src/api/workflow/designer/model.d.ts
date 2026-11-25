@@ -139,13 +139,6 @@ export interface TreeVo {
   children: TreeVo[];
 }
 
-/** 下拉字典项 */
-export interface DictVo {
-  label?: string;
-  value?: string;
-  childList?: DictVo[];
-}
-
 /** 节点扩展属性页签 */
 export interface NodeExtVo {
   code?: string;

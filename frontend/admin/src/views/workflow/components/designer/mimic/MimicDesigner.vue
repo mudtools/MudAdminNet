@@ -33,7 +33,6 @@ import {
 } from '@/api/workflow/definition';
 import {
   handlerFeedback,
-  queryDef,
   queryDefById,
   saveDesignerJson,
 } from '@/api/workflow/designer';
@@ -95,12 +94,10 @@ const props = withDefaults(
   defineProps<{
     definitionId?: null | string;
     disabled?: boolean;
-    initial?: MimicInitial;
   }>(),
   {
     definitionId: null,
     disabled: false,
-    initial: () => ({}),
   },
 );
 
@@ -109,13 +106,6 @@ const emit = defineEmits<{
   openVersion: [id: string];
   saved: [payload: { id: null | string }];
 }>();
-
-interface MimicInitial {
-  category?: string;
-  flowCode?: string;
-  flowName?: string;
-  formPath?: string;
-}
 
 type DesignerTab = 'advanced' | 'basic' | 'flow';
 
@@ -609,19 +599,14 @@ async function loadDocument() {
   loading.value = true;
   loadError.value = '';
   try {
-    const def = props.definitionId
-      ? await queryDefById(props.definitionId)
-      : await queryDef();
+    if (!props.definitionId) {
+      throw new Error('缺少流程定义 ID');
+    }
+    const def = await queryDefById(props.definitionId);
     originalDef.value = def;
     categoryList.value = def.categoryList ?? [];
     formPathList.value = def.formPathList ?? [];
     const doc = parseDefinition(def);
-    if (!props.definitionId) {
-      if (props.initial.flowName) doc.flowName = props.initial.flowName;
-      if (props.initial.flowCode) doc.flowCode = props.initial.flowCode;
-      if (props.initial.category) doc.category = props.initial.category;
-      if (props.initial.formPath) doc.formPath = props.initial.formPath;
-    }
     load(doc);
     await refreshNameMap();
     initDraft();

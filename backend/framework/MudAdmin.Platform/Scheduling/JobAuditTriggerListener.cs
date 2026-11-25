@@ -37,6 +37,7 @@ public sealed partial class JobAuditTriggerListener(
                 JobGroup = trigger.JobKey.Group,
                 ExecutorName = trigger.JobDataMap.GetString(MudAdminJob.ExecutorNameKey) ?? trigger.JobKey.Name,
                 Status = "1",
+                LogType = JobLogTypes.Misfire,
                 JobMessage = "misfire 补偿",
                 StartTime = now,
                 StopTime = now,

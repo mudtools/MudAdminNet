@@ -21,6 +21,50 @@ public static class SysMenuPresentation
         return isMenuFrame ? string.Empty : StringUtils.UpperFirst(path);
     }
 
+    /// <summary>
+    /// 路由读侧祖先闭包：从已授权菜单沿父链补齐容器目录 ID。
+    /// 只补 <paramref name="containerIds"/> 内的目录；父链断链或遇到非目录即停止，避免把未知层级带上路由。
+    /// </summary>
+    public static IReadOnlyList<long> ExpandWithAncestors(IReadOnlyCollection<long> menuIds,
+        IReadOnlyDictionary<long, long> parentById, IReadOnlySet<long> containerIds, int maxDepth = 32)
+    {
+        if (menuIds.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<long>(menuIds.Count);
+        var seen = new HashSet<long>();
+        foreach (var menuId in menuIds)
+        {
+            if (seen.Add(menuId))
+            {
+                result.Add(menuId);
+            }
+        }
+
+        foreach (var menuId in menuIds)
+        {
+            var current = menuId;
+            for (var depth = 0; depth < maxDepth; depth++)
+            {
+                if (!parentById.TryGetValue(current, out var parentId)
+                    || parentId == SystemConstants.TopParentId
+                    || !containerIds.Contains(parentId))
+                {
+                    break;
+                }
+                if (seen.Add(parentId))
+                {
+                    result.Add(parentId);
+                }
+                current = parentId;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>构建前端路由（源 buildMenus：目录递归、一级菜单内部跳转、一级内链三种形态）</summary>
     public static IReadOnlyList<RouterVo> BuildRouters(IReadOnlyList<SysMenu> menus)
     {

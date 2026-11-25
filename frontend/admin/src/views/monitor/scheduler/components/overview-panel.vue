@@ -59,10 +59,9 @@ const metrics = computed(() => {
   ];
 });
 
-const isEmpty = computed(
+const noExecutions = computed(
   () => !loading.value && (data.value?.executions ?? 0) === 0,
 );
-
 async function load() {
   loading.value = true;
   failed.value = false;
@@ -130,92 +129,94 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
       />
 
       <div
-        v-else-if="isEmpty"
-        class="border-border bg-card/40 flex min-h-0 flex-1 items-center justify-center rounded-lg border border-dashed"
+        v-else
+        class="flex min-h-0 flex-1 flex-col gap-4"
+        :class="{ 'opacity-60': noExecutions }"
       >
-        <Empty
-          :image-size="100"
-          description="尚未产生执行记录，可在「任务」页手动触发验证"
-        />
-      </div>
-
-      <div v-else class="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card
-          size="small"
-          title="失败 Top5"
-          class="flex min-h-0 flex-col"
-          :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
+        <div
+          v-if="noExecutions"
+          class="border-border bg-card/40 text-muted-foreground rounded-lg border border-dashed px-3 py-2 text-xs"
         >
-          <template #extra>
-            <span class="text-muted-foreground text-xs">按失败次数排序</span>
-          </template>
-          <div
-            v-if="!data?.failureTop.length"
-            class="flex flex-1 items-center justify-center"
+          窗口内尚无执行记录，可在「任务」页手动触发验证；下方仍展示已调度触发器。
+        </div>
+        <div class="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card
+            size="small"
+            title="失败 Top5"
+            class="flex min-h-0 flex-col"
+            :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
           >
-            <Empty :image-size="60" description="窗口内无失败记录" />
-          </div>
-          <ul v-else class="flex flex-col">
-            <li
-              v-for="item of data.failureTop"
-              :key="`${item.jobGroup}-${item.jobName}`"
-              class="hover:bg-accent/60 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2"
-              @click="emit('filterJob', item.jobName)"
+            <template #extra>
+              <span class="text-muted-foreground text-xs">按失败次数排序</span>
+            </template>
+            <div
+              v-if="!data?.failureTop.length"
+              class="flex flex-1 items-center justify-center"
             >
-              <div class="flex min-w-0 items-center gap-2">
-                <span class="truncate font-medium">{{ item.jobName }}</span>
-                <Tag class="shrink-0">{{ item.jobGroup }}</Tag>
-              </div>
-              <div class="flex shrink-0 items-center gap-3 text-sm">
-                <span class="text-red-500 tabular-nums">
-                  {{ item.failures }} 次
-                </span>
-                <span class="text-muted-foreground tabular-nums">
-                  {{ formatTime(item.lastFailureAt) }}
-                </span>
-              </div>
-            </li>
-          </ul>
-        </Card>
+              <Empty :image-size="60" description="窗口内无失败记录" />
+            </div>
+            <ul v-else class="flex flex-col">
+              <li
+                v-for="item of data.failureTop"
+                :key="`${item.jobGroup}-${item.jobName}`"
+                class="hover:bg-accent/60 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2"
+                @click="emit('filterJob', item.jobName)"
+              >
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="truncate font-medium">{{ item.jobName }}</span>
+                  <Tag class="shrink-0">{{ item.jobGroup }}</Tag>
+                </div>
+                <div class="flex shrink-0 items-center gap-3 text-sm">
+                  <span class="text-red-500 tabular-nums">
+                    {{ item.failures }} 次
+                  </span>
+                  <span class="text-muted-foreground tabular-nums">
+                    {{ formatTime(item.lastFailureAt) }}
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </Card>
 
-        <Card
-          size="small"
-          title="即将触发 Top5"
-          class="flex min-h-0 flex-col"
-          :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
-        >
-          <template #extra>
-            <span class="text-muted-foreground text-xs"
-              >调度器下次触发时间</span
-            >
-          </template>
-          <div
-            v-if="!data?.upcoming.length"
-            class="flex flex-1 items-center justify-center"
+          <Card
+            size="small"
+            title="即将触发 Top5"
+            class="flex min-h-0 flex-col"
+            :classes="{ body: 'flex min-h-0 flex-1 flex-col overflow-y-auto' }"
           >
-            <Empty :image-size="60" description="暂无已调度的触发器" />
-          </div>
-          <ul v-else class="flex flex-col">
-            <li
-              v-for="item of data.upcoming"
-              :key="`${item.jobGroup}-${item.jobName}`"
-              class="flex items-center justify-between gap-3 rounded-md px-2 py-2"
+            <template #extra>
+              <span class="text-muted-foreground text-xs"
+                >调度器下次触发时间</span
+              >
+            </template>
+            <div
+              v-if="!data?.upcoming.length"
+              class="flex flex-1 items-center justify-center"
             >
-              <div class="flex min-w-0 items-center gap-2">
-                <span class="truncate font-medium">{{ item.jobName }}</span>
-                <Tag class="shrink-0">{{ item.jobGroup }}</Tag>
-              </div>
-              <div class="flex shrink-0 items-center gap-3 text-sm">
-                <code class="text-muted-foreground">
-                  {{ formatPlan(item.cron, item.intervalSeconds) }}
-                </code>
-                <span class="tabular-nums">
-                  {{ formatTime(item.nextFireTime) }}
-                </span>
-              </div>
-            </li>
-          </ul>
-        </Card>
+              <Empty :image-size="60" description="暂无已调度的触发器" />
+            </div>
+            <ul v-else class="flex flex-col">
+              <li
+                v-for="item of data.upcoming"
+                :key="`${item.jobGroup}-${item.jobName}`"
+                class="flex items-center justify-between gap-3 rounded-md px-2 py-2"
+              >
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="truncate font-medium">{{ item.jobName }}</span>
+                  <Tag class="shrink-0">{{ item.jobGroup }}</Tag>
+                </div>
+                <div class="flex shrink-0 items-center gap-3 text-sm">
+                  <code class="text-muted-foreground">
+                    {{ formatPlan(item.cron, item.intervalSeconds) }}
+                  </code>
+                  <span class="tabular-nums">
+                    {{ formatTime(item.nextFireTime) }}
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </Card>
+        </div>
       </div>
     </div>
   </Spin>
