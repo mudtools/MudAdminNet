@@ -270,7 +270,7 @@ public class TestLeaveTests
             timeProvider, displayOptions, NullLogger<WorkflowNextTaskPlanner>.Instance);
         var mutations = new WorkflowTaskMutationService(definitions, runtime, taskWriter, notifier, null!, user,
             timeProvider, NullLogger<WorkflowTaskMutationService>.Instance);
-        return new WorkflowEngine(definitions, runtime, null!, user, null!, null!, null!, timeProvider,
+        return new WorkflowEngine(definitions, runtime, user, null!, timeProvider,
             displayOptions, null!, null!, taskWriter, notifier,
             mutations,
             planner,
@@ -281,6 +281,10 @@ public class TestLeaveTests
                 null!, null!, timeProvider, NullLogger<WorkflowEventWaitService>.Instance),
             new WorkflowInstanceLifecycleService(definitions, runtime, taskWriter, mutations, notifier, null!, null!,
                 user, timeProvider, NullLogger<WorkflowInstanceLifecycleService>.Instance),
+            new WorkflowTaskCompletionService(definitions, runtime, taskWriter, mutations,
+                new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
+                planner, notifier, null!, null!, null!, null!, user, timeProvider,
+                NullLogger<WorkflowTaskCompletionService>.Instance),
             NullLogger<WorkflowEngine>.Instance);
     }
 
