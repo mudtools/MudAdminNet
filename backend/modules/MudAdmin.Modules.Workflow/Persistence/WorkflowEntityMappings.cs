@@ -125,13 +125,12 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.ListenerType).Name("listener_type").IsNullable(true).StringLength(100).Position(9);
             a.Property(p => p.ListenerPath).Name("listener_path").IsNullable(true).StringLength(400).Position(10);
             a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(11);
-            a.Property(p => p.DefConfig).Name("def_config").IsNullable(true).StringLength(-1).Position(12);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(14);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(16);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(17);
 
             a.Index("idx_flow_definition_category", "category");
             a.Index("idx_flow_definition_code", "flow_code");
@@ -256,22 +255,26 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(2);
             a.Property(p => p.DefinitionVersion).Name("definition_version").IsNullable(true).StringLength(20).Position(3);
             a.Property(p => p.BusinessId).Name("business_id").IsNullable(false).StringLength(64).Position(4);
-            a.Property(p => p.NodeType).Name("node_type").IsNullable(false).Position(5);
-            a.Property(p => p.NodeCode).Name("node_code").IsNullable(false).StringLength(100).Position(6);
-            a.Property(p => p.NodeName).Name("node_name").IsNullable(true).StringLength(100).Position(7);
-            a.Property(p => p.Variable).Name("variable").IsNullable(true).StringLength(-1).Position(8);
-            a.Property(p => p.FlowStatus).Name("flow_status").IsNullable(false).StringLength(20).Position(9);
-            a.Property(p => p.ActivityStatus).Name("activity_status").IsNullable(false).Position(10);
-            a.Property(p => p.FormBinding).Name("form_binding").IsNullable(true).StringLength(500).Position(11);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
-            a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(16);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
-            a.Property(p => p.ParentInstanceId).Name("parent_instance_id").IsNullable(true).Position(19);
-            a.Property(p => p.ParentTokenId).Name("parent_token_id").IsNullable(true).Position(20);
+            a.Property(p => p.BusinessCode).Name("business_code").IsNullable(true).StringLength(255).Position(5);
+            a.Property(p => p.BusinessTitle).Name("business_title").IsNullable(true).StringLength(1000).Position(6);
+            a.Property(p => p.ActiveBusinessKey).Name("active_business_key").IsNullable(true).StringLength(64).Position(7);
+            a.Property(p => p.NodeType).Name("node_type").IsNullable(false).Position(8);
+            a.Property(p => p.NodeCode).Name("node_code").IsNullable(false).StringLength(100).Position(9);
+            a.Property(p => p.NodeName).Name("node_name").IsNullable(true).StringLength(100).Position(10);
+            a.Property(p => p.Variable).Name("variable").IsNullable(true).StringLength(-1).Position(11);
+            a.Property(p => p.FlowStatus).Name("flow_status").IsNullable(false).StringLength(20).Position(12);
+            a.Property(p => p.ActivityStatus).Name("activity_status").IsNullable(false).Position(13);
+            a.Property(p => p.FormBinding).Name("form_binding").IsNullable(true).StringLength(500).Position(14);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(15);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(17);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
+            a.Property(p => p.Ext).Name("ext").IsNullable(true).StringLength(500).Position(19);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(21);
+            a.Property(p => p.ParentInstanceId).Name("parent_instance_id").IsNullable(true).Position(22);
+            a.Property(p => p.ParentTokenId).Name("parent_token_id").IsNullable(true).Position(23);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(24);
 
             a.Index("idx_flow_instance_definition", "definition_id");
             a.Index("idx_flow_instance_business", "business_id");
@@ -304,6 +307,7 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(22);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(23);
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(24);
+            a.Property(p => p.ApproverSnapshot).Name("approver_snapshot").IsNullable(true).StringLength(-1).Position(25);
 
             a.Index("idx_flow_his_task_instance", "instance_id");
         });
@@ -325,8 +329,10 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(13);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(14);
             a.Property(p => p.PendingHandlers).Name("pending_handlers").IsNullable(true).StringLength(500).Position(15);
+            a.Property(p => p.ApproverSnapshot).Name("approver_snapshot").IsNullable(true).StringLength(-1).Position(16);
             a.Property(p => p.ClaimedBy).Name("claimed_by").IsNullable(true).Position(17);
             a.Property(p => p.TokenId).Name("token_id").IsNullable(true).Position(18);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(19);
 
             a.Index("idx_flow_task_instance", "instance_id");
             // 按 (instance_id, node_code) 定位节点待办（事件唤醒、汇聚判定）
@@ -370,23 +376,6 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_cc_instance", "instance_id");
         });
 
-        EntityMappings.Map<FlowInstanceBizExt>(fsql, "flow_instance_biz_ext", ["DomainEvents"], a =>
-        {
-            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
-            a.Property(p => p.BusinessCode).Name("business_code").IsNullable(true).StringLength(255).Position(2);
-            a.Property(p => p.BusinessTitle).Name("business_title").IsNullable(true).StringLength(1000).Position(3);
-            a.Property(p => p.InstanceId).Name("instance_id").IsNullable(true).Position(4);
-            a.Property(p => p.BusinessId).Name("business_id").IsNullable(true).StringLength(255).Position(5);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(6);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(7);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(8);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(9);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(10);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(11);
-
-            a.Index("idx_flow_instance_biz_ext_instance", "instance_id");
-        });
-
         // 单据投影：只服务按表单查询/导出（状态 join 实例派生；历史复用 flow_his_task.variable）
         EntityMappings.Map<FlowFormData>(fsql, "flow_form_data", ["DomainEvents"], a =>
         {
@@ -396,7 +385,7 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.DefinitionId).Name("definition_id").IsNullable(false).Position(4);
             a.Property(p => p.InstanceId).Name("instance_id").IsNullable(false).Position(5);
             a.Property(p => p.BusinessId).Name("business_id").IsNullable(false).StringLength(64).Position(6);
-            a.Property(p => p.BusinessTitle).Name("business_title").IsNullable(true).StringLength(200).Position(7);
+            a.Property(p => p.BusinessTitle).Name("business_title").IsNullable(true).StringLength(1000).Position(7);
             a.Property(p => p.Data).Name("data").IsNullable(true).StringLength(-1).Position(8);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(9);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(10);
@@ -476,12 +465,42 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Property(p => p.Error).Name("error").IsNullable(true).StringLength(2000).Position(8);
             a.Property(p => p.RetryCount).Name("retry_count").IsNullable(false).Position(9);
             a.Property(p => p.NextRetryAt).Name("next_retry_at").IsNullable(true).Position(10);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(false).Position(11);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(false).Position(12);
+            a.Property(p => p.Context).Name("context").IsNullable(true).StringLength(-1).Position(11);
+            a.Property(p => p.LockOwner).Name("lock_owner").IsNullable(true).StringLength(200).Position(12);
+            a.Property(p => p.LockUntil).Name("lock_until").IsNullable(true).Position(13);
+            a.Property(p => p.LastAttemptAt).Name("last_attempt_at").IsNullable(true).Position(14);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(false).Position(15);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(false).Position(16);
 
             a.Index("idx_flow_trigger_record_trigger_time", "trigger_id,create_time");
-            a.Index("idx_flow_trigger_record_retry", "status,next_retry_at");
+            a.Index("idx_flow_trigger_record_retry", "status,next_retry_at,lock_until");
             // (trigger_id, dedupe_key) 唯一索引由 UniqueIndexInstaller 安装
+        });
+
+        // EVENT 持久化投递：观察通知先落快照再执行，原发件箱清理后仍可独立恢复
+        EntityMappings.Map<FlowTriggerDelivery>(fsql, "flow_trigger_delivery", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.OutboxId).Name("outbox_id").IsNullable(false).Position(2);
+            a.Property(p => p.TriggerId).Name("trigger_id").IsNullable(false).Position(3);
+            a.Property(p => p.EventName).Name("event_name").IsNullable(false).StringLength(200).Position(4);
+            a.Property(p => p.EventType).Name("event_type").IsNullable(false).StringLength(-1).Position(5);
+            a.Property(p => p.Payload).Name("payload").IsNullable(false).StringLength(-1).Position(6);
+            a.Property(p => p.OccurredAt).Name("occurred_at").IsNullable(false).Position(7);
+            a.Property(p => p.DedupeKey).Name("dedupe_key").IsNullable(false).StringLength(200).Position(8);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(20).Position(9);
+            a.Property(p => p.RecordId).Name("record_id").IsNullable(true).Position(10);
+            a.Property(p => p.RetryCount).Name("retry_count").IsNullable(false).Position(11);
+            a.Property(p => p.NextRetryAt).Name("next_retry_at").IsNullable(true).Position(12);
+            a.Property(p => p.LockOwner).Name("lock_owner").IsNullable(true).StringLength(200).Position(13);
+            a.Property(p => p.LockUntil).Name("lock_until").IsNullable(true).Position(14);
+            a.Property(p => p.LastError).Name("last_error").IsNullable(true).StringLength(2000).Position(15);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(false).Position(16);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(false).Position(17);
+
+            a.Index("idx_flow_trigger_delivery_due", "status,next_retry_at,lock_until");
+            a.Index("idx_flow_trigger_delivery_trigger", "trigger_id");
+            // (outbox_id, trigger_id) 唯一索引由 UniqueIndexInstaller 安装
         });
 
         // 连接器：出站 HTTP 调用的受控配置；code 唯一索引由 UniqueIndexInstaller 安装
@@ -530,8 +549,14 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_print_template_form", "form_id,form_version_id");
         });
 
+        // 委托写入互斥表：每个委托人一行，事务内先 Upsert 再排他读取。
+        EntityMappings.Map<FlowDelegateLock>(fsql, "flow_delegate_lock", [], a =>
+        {
+            a.Property(p => p.DelegatorId).Name("delegator_id").IsPrimary(true).IsNullable(false).Position(1);
+        });
+
         // 委托代理：有效期内按范围把委托人的待办转给代理人
-        EntityMappings.Map<FlowDelegate>(fsql, "flow_delegate", ["DomainEvents"], a =>
+        EntityMappings.Map<FlowDelegation>(fsql, "flow_delegate", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DelegatorId).Name("delegator_id").IsNullable(false).Position(2);

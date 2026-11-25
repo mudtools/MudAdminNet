@@ -83,6 +83,71 @@ public class FlowDefinitionRulesTests
     }
 
     [Fact]
+    public void 结构校验_同一流程绑定不同在线表单应拒绝()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            new()
+            {
+                NodeType = WorkflowNodeType.Between,
+                NodeCode = "apply",
+                NodeName = "申请人",
+                PermissionFlag = "${initiator}",
+                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 1, null).ToStorageJson()
+            },
+            new()
+            {
+                NodeType = WorkflowNodeType.Between,
+                NodeCode = "approve",
+                NodeName = "审批",
+                PermissionFlag = "1",
+                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 2, null).ToStorageJson()
+            },
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"),
+            Skip("apply", "approve"),
+            Skip("approve", "end")
+        };
+
+        var error = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+
+        Assert.Contains("同一流程只能使用一张在线表单", error.Message);
+    }
+
+    [Fact]
+    public void 结构校验_申请节点未绑定在线表单时后续节点不得单独引入()
+    {
+        var nodes = new List<FlowNode>
+        {
+            Node(WorkflowNodeType.Start, "start"),
+            Node(WorkflowNodeType.Between, "apply", "申请人", "${initiator}"),
+            new()
+            {
+                NodeType = WorkflowNodeType.Between,
+                NodeCode = "approve",
+                NodeName = "审批",
+                PermissionFlag = "1",
+                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 1, null).ToStorageJson()
+            },
+            Node(WorkflowNodeType.End, "end")
+        };
+        var skips = new List<FlowSkip>
+        {
+            Skip("start", "apply"),
+            Skip("apply", "approve"),
+            Skip("approve", "end")
+        };
+
+        var error = Assert.Throws<DomainException>(() => FlowDefinitionRules.Structure(Definition(), nodes, skips));
+
+        Assert.Contains("申请节点未绑定在线表单", error.Message);
+    }
+
+    [Fact]
     public void 结构校验_缺少开始节点应拒绝()
     {
         var nodes = new List<FlowNode> { Node(WorkflowNodeType.Between, "apply") };

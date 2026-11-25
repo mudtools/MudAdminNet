@@ -1,6 +1,6 @@
 # RuoYi-Vue-Plus → .NET 10 迁移实施方案
 
-> **修订（2026-11-23）**：基础设施拆分已落地，文中"模块引用 RuoYi.Infrastructure / 类型位于 Infrastructure 目录"等表述为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准。
+> **修订（2026-11-23）**：基础设施拆分已落地，文中"模块引用 RuoYi.Infrastructure / 类型位于 Infrastructure 目录"等表述为拆分前快照；现行程序集边界与类型归属以 [infrastructure-decomposition-plan.md](./infrastructure-decomposition-plan.md) 为准。工作流域的现行模型、能力边界与验收标准以 [workflow-system-completion-plan.md](./workflow-system-completion-plan.md) 为准；本文 §5.6 保留迁移约束，历史 P5 进度记录不作为当前完成依据。
 
 - 版本：v2.3（研发交付版，2026-11-17，纳入 DotNetCore.CAP 与 MiniExcel）
 - 源系统：RuoYi-Vue-Plus 6.1.0（Java 21 / Spring Boot 4.1.2，分支 6.X）
@@ -14,7 +14,7 @@
 1. 采用 DDD 分层架构，CQRS/中介者组件使用 **Mediator 全家桶**（Mediator.Abstractions + Mediator.SourceGenerator）。
 2. **WebAPI 接口签名保持一致**：路由、HTTP 方法、参数名、请求/响应体结构、Header 约定、错误码全部复刻，前端 plus-ui 零改动。
 3. 技术栈：ORM = **FreeSql**（多数据库）、缓存 = **StackExchange.Redis**、消息队列 = **RabbitMQ.Client**、计划任务 = **Quartz.NET**、OSS = **AWSSDK.S3**、Excel = **NPOI**、认证 = **ASP.NET Core Identity + JWT**、AI = **Microsoft.Agents.AI（Microsoft Agent Framework）**。
-4. warm-flow 工作流按 **12 表模型与办理语义自研移植**为 .NET 领域模块，**最后迁移**。
+4. 工作流已按 P5 落地为 .NET 原生领域模块：采用轻量令牌模型与显式办理链，不照搬 warm-flow 12 表结构，也不引入 Flowable、BPMN XML 或用户脚本。
 5. SnailJob 由 **Quartz.NET + 自研**重试/广播/分片/MapReduce 替代；hutool 被引用功能全部 **.NET 自研实现**（SharedKernel 工具集）。
 6. **数据库 Schema 由 FreeSql CodeFirst 自动同步**（`UseAutoSyncStructure(true)`，以显式实体映射为准，不再维护手写建表脚本），不做数据迁移。
 
@@ -22,7 +22,7 @@
 
 - 新建 .NET 解决方案，**YARP 网关**按路由前缀分流（配置驱动 + 热更新），逐模块灰度；Java 与 .NET 双跑共库，任一模块同一时刻只有一端可写。
 - **认证原子切流**：登录/令牌体系不跨栈拆分，随 P2 一次性切换；沿用源 jwt-secret-key 与 Redis 会话 key 规则，保证回切时登录态有效。
-- **工作流最后迁移**：其余模块切流后实施 P5；期间 Java 工作流侧车经 HTTP 回调适配器与 .NET 业务交互。
+- **工作流采用 .NET 原生切流**：P5 已在 `MudAdmin.Modules.Workflow` 实施，不保留 Java 流程侧车或跨栈 HTTP 回调链；业务状态通过 Contracts `IBusinessStatusSink` 在流程事务内同步回写，当前业务适配器仅覆盖请假示例。
 - 新增基础设施：RabbitMQ 集群（源端消息队列基于 Redis，无 MQ）、Quartz AdoJobStore 表（QRTZ_*）、CAP Outbox 表（cap.*），均备四方言脚本；snailjob-server / snailai-server / monitor-admin 随切流退役。
 - 回滚：网关按模块粒度秒级回切；Schema 未变，无数据迁移；若双栈会话序列化不兼容，回切后要求重新登录（需提前公告）。
 
@@ -74,7 +74,7 @@
 | 调度 | SnailJob 2.0.2（独立 server + 重试 + MapReduce/广播/分片） | Quartz.NET + 自研语义（§5.7） |
 | Excel | Fesod 2.1.0（EasyExcel 系），注解驱动（@ExcelDictFormat/@ExcelDynamicOptions/@CellMerge 等） | NPOI + 自研 Attribute 映射层 |
 | OSS | AWS SDK v2 S3AsyncClient，OssFactory 按 sys_oss_config 多配置 | AWSSDK.S3 v4 |
-| 工作流 | warm-flow 2.1.1（12 表）+ LiteFlow 办理链（16 组件）+ SpEL 办理人 + 内置设计器 /warm-flow-ui | 自研移植，最后迁移（§5.6） |
+| 工作流 | warm-flow 2.1.1（12 表）+ LiteFlow 办理链（16 组件）+ SpEL 办理人 + 内置设计器 /warm-flow-ui | .NET 原生轻量令牌模型与显式办理链；不保留 12 表映射或跨栈回调（§5.6） |
 | 日志 | @Log → 异步事件 → sys_oper_log / sys_login_info | Mediator Notification + 后台队列 |
 | 翻译/脱敏/加密 | Jackson JsonValueEnhancer；@EncryptField（AES/RSA/SM2/SM4） | System.Text.Json 转换器管线 + FreeSql AOP |
 | 三方集成 | JustAuth 16 平台、sms4j、hutool 邮件、mica-mqtt、Easy-Es（默认关）、ip2region | 逐项替代（§4） |
@@ -118,7 +118,7 @@ RuoYi.Net/
 │   └── RuoYi.Api.Contracts/              # 对应 ruoyi-api：跨模块契约接口 + DTO + LoginUser + 事件定义
 ├── modules/
 │   ├── RuoYi.Modules.Demo/               # 纵向切片演示模块（模块范式样板；扩展模块照此新建，见 module-refactor-plan §5）
-│   └── RuoYi.Modules.Workflow/           # 工作流模块（warm-flow 12 表移植：分类/表达式已落地，定义/实例/任务引擎待续）
+│   └── MudAdmin.Modules.Workflow/        # 工作流模块（WarmFlowEngine + Completion + flow_token；定义/实例/任务/事件/表单已落地）
 ├── workers/
 │   └── RuoYi.JobWorker/                  # Quartz 宿主（可独立部署，装 SourceGenerator）
 ├── tests/
@@ -139,215 +139,107 @@ RuoYi.Net/
 > 代码生成产物同步改模块范式（16 套：模块全切片 + csproj + 装配扩展 + 前端 + SQL），渲染器为自研
 > `PlaceholderTemplateRenderer`（零第三方依赖，非 Scriban）。细则见 `docs/module-refactor-plan.md`（最高优先）。
 
-> 进度（2026-11-18，P5 工作流）：
-> ① `RuoYi.Modules.Workflow` 模块已建立并接入双宿主；
-> ② `flow_category`（含 `categoryTree`、Excel 导出、分类名翻译实现）与 `flow_spel` 端点 1:1 对齐；
-> ③ `flow_definition` 定义管理全量落地（list/unPublishList/getHisListByKey/{id}/POST/PUT/publish/unPublish/
-> remove/copy/active/importDef/exportDef/xmlString），含 `DefJson` 导入导出、按 flowCode 递增版本、
-> 发布时旧版本"已用→失效(9)/未用→未发布(0)"、节点办理人前置校验、结构校验（移植 warm-flow
-> `FlowConfigUtil`/`checkFlowLegal`）；`flow_node`/`flow_skip`/`flow_instance`/`flow_his_task` 已映射。
-> ④ 设计器后端 `/warm-flow/**` 已落地：`save-json`（结构校验 + 版本/发布态保护 + 节点跳转整体替换）、
-> `query-def`（含分类树）、`query-flow-chart`（实例 def_json 快照 + 三原色/顶部文字）、
-> `handler-type/result/feedback/dict`（用户/角色/部门/岗位/SpEL 五页签，经新增 Contracts 只读端口
-> `ISystemDirectory` 读取系统目录）、`node-ext`、`listener-list`，以及 `/warm-flow-ui/config`。
-> ⑤ 实例/任务**查询侧**已落地：`flow_task`/`flow_user`/`flow_instance_biz_ext` 映射补齐，
-> `/workflow/instance`（pageByRunning/pageByFinish/pageByCurrent/getInfo/flowHisTaskList/instanceVariable）与
-> `/workflow/task`（pageByTaskWait/pageByTaskFinish/pageByAllTaskWait/pageByAllTaskFinish/pageByTaskCopy/
-> getTask/currentTaskAllUser）端点齐备，含状态名/分类名/办理人姓名翻译与办理时长格式化。
-> 已记录的实现偏差：待办/已办不 join `flow_user` 以避免一人多角色造成重复行（"我的"先解析任务 id 集合），
-> 因此"全部待办"包含未落办理人行（引擎未写出）的历史数据。
-> ⑥ 办理写侧（引擎最小闭环）已落地：`/workflow/task/startWorkFlow|completeTask|terminationTask`、
-> `/workflow/instance/cancelProcessApply|invalid|active/{id}|updateVariable`；引擎 `WarmFlowEngine` 实现
-> 实例创建（def_json 快照）、申请人节点待办、通过/退回/任意跳转、退回沿用原办理人、结束节点收尾、
-> 终止/撤销/作废清空待办并写历史留痕、变量合并、`flow_instance_biz_ext` 写入；
-> 办理人解析支持纯用户 id、`role:/dept:/post:`（新增目录端口 3 个方法）与 `${initiator}`。
-> ⑦ 请假单示例闭环已落地（`test_leave`）：`/workflow/leave` 的 list/export/{id}/POST/PUT/DELETE/
-> `submitAndFlowStart`；新增/修改按"起止日差 +1"重算天数、申请编号取时间戳、状态缺省 draft；
-> 提交内联调引擎发起（缺省流程编码 `leave1`，变量带 leaveDays/leaveType/remark）；
-> 新增 `IFlowProcessListener` 回调替代源端 `ProcessEvent` 监听，流程状态变化自动回写 `test_leave.status`；
-> 删除请假单同步级联逻辑删除实例/待办/办理人/历史任务。
-> ⑧ 跳转条件求值已落地：`WorkflowCondition` 实现源端条件 DSL（`eq/ne/gt/ge/lt/le/like/notLike`
-> 的 `type@@变量|值` 形式）与 `spel/snel/default` 前缀的基础布尔表达式（比较/逻辑/括号/字面量，
-> 无前缀条件亦按表达式求值）；`WorkflowPath.ExpandGateway` 复刻互斥（空条件兜底）/并行/包容（条件过滤）
-> 三类网关分支展开并递归嵌套网关；引擎按展开结果一次生成多分支待办；新增
-> `POST /workflow/task/getNextNodeList`（BFS + 条件试算，变量缺失分支跳过）与
-> `GET /workflow/task/getBackTaskNode/{taskId}/{nowNodeCode}`（固定驳回节点 > 受托人限制 > 历史可达节点）。
-> ⑨ 会签/票签已落地：`WorkflowCooperate` 移植源 `CooperateType` 的 nodeRatio 编码
-> （0 或签 / 100 会签 / 0~100 票签通过率 / `passCount=N` / `rejectCount=N`）与
-> `TaskServiceImpl.cooperate` 的比例、人数、驳回率公式；引擎在多办理人节点上先做协作判定——
-> 未达阈值只写一条办理留痕并移除该办理人待办权限（任务保持），达阈值/或签/会签驳回才关闭任务并流转。
-> ⑩ 票签表达式与协作动作已落地：
-> ① 票签表达式策略按源 `VoteSignStrategy{Default,Spel}` 实现——`default@@${...}` 剥离包裹、`spel@@...`
-> 直接求值，注入 `skipType/passNum/rejectNum/todoNum/allNum/isPass` + 流程变量；Bean 调用明确拒绝；
-> ② `POST /workflow/task/taskOperation/{taskId}` 支持 transfer 转办 / depute 委派 / addSignature 加签 /
-> reduceSignature 减签，全部走「校验权限 → 写协作留痕（skipType=NONE、状态 approval）→ 增删 flow_user」，
-> 委派办理完成自动回到委托人（源 handleDepute）。
-> 关于顺签：上游 core 仅定义了 `CooperateType.isSequenceSign` 而**无任何调用方**（`@sequence` 未被引擎使用），
-> 故本端同样只识别不串行，待上游实现后再跟。
-> ⑪ 主链路集成测试与并行汇合修正：新增 `FlowEngineSqliteTests`（Sqlite 临时库 + 真实映射 + 审计 AOP）覆盖
-> 「发起 → 条件网关分支 → 并行网关双分支 → 会签两人 → 汇合结束」与「大天数走另一分支」「未发布不可发起」；
-> 相应修正并行汇合语义——某分支到达结束节点但仍有其它待办时实例保持运行中，最后一条分支办结才结束。
-> 工程要点（坑）：FreeSql 3.5 批量插入传 `IReadOnlyList<T>` 会在 Sqlite/MySql 分片 SQL 生成阶段抛 NRE，
-> 仓储一律先转 `List<T>`。
-> ⑫ 流程图节点着色与 `flow_event_wait` 事件等待已落地：
-> ① 着色：`WorkflowChartStatus`（0未办理/1待办理/2已办理，三原色按源端 `getChartRgb` 顺序下发）、
-> `query-flow-chart` 按历史任务/当前待办计算节点状态，并输出悬浮提示（任务名称、审批人、状态、耗时、时间、意见）
-> 与顶部文字；
-> ② 事件等待：`flow_event_wait` 全列映射（含 status/next_trigger_at、retry、lock、version 等抢占字段），
-> `WorkflowEventTriggers` 支持 AFTER（ISO-8601/秒）、FIXED（`R{n}/时长` + 重复次数）、POINT_IN_TIME；
-> 定时/消息捕获节点（`node.event_type` + `node.ext` 的 eventTrigger* 参数）在生成待办时不派办理人而是落等待行；
-> `POST /workflow/event/timer/scan` 扫描到期行、`POST /workflow/event/message/{eventName}` 投递消息，
-> 均经引擎 `FireEventAsync` 以 system 身份留痕并继续流转；`GET /workflow/event/wait/list` 查询等待记录。
-> 等待行触发后一次性消耗（置 `DEAD`，`next_trigger_at` 清空）；重复型定时事件由节点再次进入时重新建行。
-> 上游此快照的 `flow_event_wait` 仅有表结构、无 Java 实现，上述语义按表注释与 BPMN 约定推定（已在此注明）。
-> ⑬ 调度与任务维护三件：① 定时事件扫描已注册为 JobWorker 作业 `workflowEventTimer`（`[JobExecutor]` +
-> `Scheduling:Jobs` 30 秒间隔，多实例按 status+next_trigger_at 抢占式扫描，`RETRY` 行到点重试）；
-> ② `PUT /workflow/task/updateAssignee/{userId}` 批量改派（清空原办理人 + 重建 type=1 权限）；
-> ③ `POST /workflow/task/urgeTask` 催办，经契约端口 `IMessageService` 落库 sys_message 并跨节点推送
-> （跳转待办页），发送人数为 0 时明确报错。
-> ⑭ 收尾补齐：① `getTask` 详情补全 `buttonList`（节点 ext 的 ButtonPermissionEnum）、`varList`（VariablesEnum，
-> key=value）、`copyList`（node_config 未启用时为空）、`applyNode` 标记，并按源 `checkTaskReadAccess`
-> 加读权限（管理员/发起人/当前办理人）；② `POST /workflow/task/backProcess` 驳回到申请人（当前已在申请人节点则拒绝）；
-> ③ 新增工作流字典种子（wf_business_status / wf_task_status 本端语义化取值 + leave_type，定义于 `WorkflowInstallSeedContributor.GetSeedData()`）
-> 与 demo_leave 演示流程种子（同一贡献者，可直接跑通请假单闭环）。
-> ⑮ 交付前核验与修复（本轮）：逐项核对源端路由与实现，修复 8 个缺陷 ——
-> ① 设计器保存/复制/导入导出丢失节点事件字段（DefJson 缺 eventType/eventName/attachedToNodeCode/interrupting，
-> 重新保存会静默把定时/消息节点变成普通审批节点）；② 设计器保存覆盖 `def_config` 与激活状态（挂起定义被改回激活）；
-> ③ 同一业务可重复发起多个运行中实例；④ 挂起实例仍可办理；⑤ 已结束实例仍可终止/作废；
-> ⑥ `getInfo/{businessId}` 未发起时抛 500（源端返回 null）；⑦ `RETRY` 等待行不再被扫描（失败永不重试）；
-> ⑧ FIXED 定时事件触发后遗留 `WAITING` 行（下次扫描因任务已关闭而空转）。同时补齐：
-> 实例删除端点（`deleteByInstanceIds`/`deleteByBusinessIds`）、任务/实例写端点权限码（`workflow:task:edit`、
-> `workflow:instance:cancel|invalid|active|variable|remove`）、抄送分页缺失的实例/申请人/分类过滤。
-> ⑯ 定时任务（事件等待）管理面与定时启动已落地：
-> ① `POST /workflow/task/startWorkflow` 之外的契约补齐——`/workflow/instance/cancelProcessApply` 方法由 POST 修正为 **PUT**
-> （源端 `@PutMapping`，此前方法不一致会让 plus-ui 收到 405）、新增 `DELETE /workflow/instance/deleteHisByInstanceIds/{ids}`
-> （只清理已结束实例，运行中实例原样保留）；
-> ② 新增源端 `FlwEventWaitController` 对应端点：`GET /workflow/eventWait/list`（statuses/eventTypes 多选、
-> timerOnly 默认只查定时类、flowCode/businessId/nodeCode/eventName、nextTriggerAt 区间、排序白名单）、
-> `GET /workflow/eventWait/summary`（waiting/retry/running/dead/cancelled 计数）、`GET /workflow/eventWait/{id}`、
-> `POST /workflow/eventWait/trigger`（定时启动手动补发）、`POST /workflow/eventWait/{id}/revive`（已死记录复活）；
-> 视图对象按源 `FlowEventWaitVo` 补全 flowName/businessId/eventTypeName/statusName/timezone/retry*；
-> ~~`timerEnabled`~~（第二轮配置审计 T-08 已删除该配置键与 DTO 字段：定时扫描是否开启由执行端
-> `Scheduling:Jobs → workflowEventTimer` 单一决定，不再返回"假绿灯"）；
-> ③ **定时启动（TIMER_START）**：定义发布/激活时按开始节点事件配置重建等待行（`definition_id + node_code`，
-> 无实例），下架/挂起/删除取消待触发行，旧发布版本一并取消；到期扫描区分 `TIMER_START`（新建实例）与
-> `TIMER_CATCH`（唤醒实例）；定时启动实例的申请节点按 `auto_pass` 自动通过（留痕 approver=system），
-> 首个待办落在后续节点配置的办理人上；`FIXED` 策略按 `R{n}/间隔` 推进并在达到上限后终结等待行；
-> 业务主键按源端约定生成 `T{waitId}_{计划时间}`，手动补发可指定业务主键且**不推进**等待行；
-> ④ 仍然保留的裁剪：消息启动（MESSAGE_START）只识别不建等待行（外部按事件名投递的启动链路未接）。
-> 测试：`FlowEngineSqliteTests` 新增 6 条（发布建行+扫描自动通过+`FIXED` 推进终结、手动补发不推进、
-> 下架取消、复活重排期、查询/统计/详情回填、已结束实例删除边界），模块测试 175 通过。
+> P5 工作流现行实现（以主文档为验收真源）：
+> ① `MudAdmin.Modules.Workflow` 已接入 Api 与 JobWorker，提供分类、表达式、定义、设计器、实例、任务、事件、表单、打印、触发器与连接器端点；
+> ② 定义真源为 `flow_definition/flow_node/flow_skip`；`DefJson` 只是设计器 DTO。实例固定 `definition_id/definition_version`，不保存 `flow_instance.def_json`；
+> ③ 运行态采用 `WarmFlowEngine + Application/Completion + Application/Engine 专项处理器 + Ports/IFlowEngineRepository`，不存在独立 `IFlowEngine` 或 `TokenScheduler` 层；
+> ④ 任务办理权限由 `flow_task_user` 承载，顺签队列由 `flow_task.pending_handlers` 承载；不存在 `flow_user`、`flow_instance_biz_ext`、`def_config` 或 `flow_join_wait` 现行表；
+> ⑤ 发起、办理、退回、终止、撤销、作废、拿回、跳转、复活、迁移、认领、改派、催办与批量审批按控制器权限和状态机执行；
+> ⑥ 条件 DSL 与受控命名 Bean 用于网关、办理人和票签求值；组织目录通过 Contracts `ISystemDirectory` 访问；
+> ⑦ 设计器流程图从定义关系与运行态任务重建，不使用实例 `def_json` 快照；`/warm-flow/*` 与 `/warm-flow-ui/config` 为现行设计器契约；
+> ⑧ 请假示例通过 `IBusinessStatusSink` 同事务回写业务状态；当前只注册该示例适配器，不代表其它业务已完成接入。
+> ⑨ 会签、票签与顺签：
+> ① 或签、会签、票签通过率、固定人数、驳回率与表达式策略由 `WorkflowCooperate` 按 `node_ratio` 计算；
+> ② 未达阈值时保留任务并移除已办理人权限，达到阈值后关闭任务并继续流转；
+> ③ 顺签队列真源为 `flow_task.pending_handlers`，当前办理权限在 `flow_task_user`，按队列逐人放行；不依赖已删除的 `flow_user`；
+> ④ 票签表达式可调用已登记的命名 Bean，不提供任意脚本或 Bean 自动发现。
+>
+> ⑩ 协作动作：
+> ① 路由为 `POST /workflow/task/taskOperation/{taskOperation}`，动作值为 `delegateTask/transferTask/addSignature/reductionSignature`；
+> ② 转办、委派、加减签修改任务办理范围并写历史留痕，不新增流程分支；顺签加减签只修改队列与当前办理人；
+> ③ 委派完成后按委托配置回到委托人，权限校验与历史记录同事务完成。
+>
+> ⑪ 分支展开与汇聚：
+> ① 互斥、并行与包容网关按条件展开，包容分支只等待实际命中分支；
+> ② 当前只实现基础并行 all 与包容 inclusive 汇聚，any/ratio join 和 join timeout 未实现；
+> ③ `flow_token` 承载分支谱系、join 作用域、到达计数与等待状态，join 通过原子条件更新竞争放行权；
+> ④ 无后续阻塞节点且无剩余待办时才结束实例，不要求所有令牌提前清空；测试数量与通过结论以最终门禁日志为准。
+> ⑫ 流程图与事件等待：
+> ① `/warm-flow/query-flow-chart/{id}` 按历史任务与当前待办计算节点状态，返回节点着色、悬浮提示与顶部文字；
+> ② `flow_event_wait` 承载定时、消息与任务超时等待，包含状态、下次触发时间、重试、租约与版本字段；
+> ③ 事件触发后按等待状态与任务条件继续流转或取消，不重复推进；等待查询入口为 `GET /workflow/event/wait/list`，管理面使用 `/workflow/eventWait/*`。
+>
+> ⑬ 调度与任务维护：
+> ① JobWorker `workflowEventTimer` 按 `Scheduling:Jobs` 执行事件扫描，多实例通过状态与触发时间条件抢占；
+> ② 改派使用 `PUT /workflow/task/updateAssignee/{userId}`，重建当前办理权限并保留任务与令牌；
+> ③ 催办使用 `POST /workflow/task/urgeTask`，经 Contracts `IMessageService` 落站内信并推送，接收人为空时明确失败。
+>
+> ⑭ 查询、退回与种子：
+> ① 任务详情返回按钮、变量、抄送与申请节点标记，读权限按当前用户、发起人及办理关系校验；
+> ② `POST /workflow/task/backProcess` 驳回至申请人，当前已在申请人节点时拒绝；
+> ③ 菜单、按钮权限、流程字典与演示流程由 C# 安装种子统一声明，不新增种子 SQL。
+> ⑮ 运行态保护与契约边界：
+> ① 设计器保存、复制与导入导出必须保留事件字段；定义状态由关系表与领域规则控制，不存在持久化的 `def_config` 双真源；
+> ② 同一业务通过唯一索引与发起预检查保证同时只有一条非终态实例；终态后允许重新发起；
+> ③ 挂起实例不可办理，定时任务不自动通过；已结束实例不可重复终止/作废；
+> ④ 事件等待的重试、扫描与任务关闭后的取消必须一致，不遗留可再次触发的 `WAITING` 行；
+> ⑤ 实例删除、任务与实例干预均按控制器权限与状态机执行，权限映射以主文档 §7.1 为准。
+> ⑯ 事件等待与定时启动：
+> ① 事件等待管理端点为 `GET /workflow/eventWait/list`、`GET /workflow/eventWait/summary`、`GET /workflow/eventWait/{id}`、`POST /workflow/eventWait/trigger` 与 `POST /workflow/eventWait/{id}/revive`；
+> ② 到点扫描入口为 `POST /workflow/event/timer/scan`，由 JobWorker `workflowEventTimer` 执行；消息投递入口为 `POST /workflow/event/message/{eventName}`；
+> ③ `TIMER_START` 在定义发布/激活时建立无实例等待，下架/挂起/删除时取消；`TIMER_CATCH` 唤醒实例；申请节点自动通过后由后续节点承接；
+> ④ 扫描是否启用由执行端 `Scheduling:Jobs` 决定，不再提供独立的 `timerEnabled` 配置；
+> ⑤ 消息启动与边界事件详见下一节；测试数量与通过结论以最终门禁日志为准。
 
-> ⑰ 监听器体系已接入（依据本地 warm-flow 源码 `ListenerUtil` / `ListenerVariable` / `InsServiceImpl.start` /
-> `TaskServiceImpl.skip`，本地源码为 1.8.9，监听器 SPI 与源端 2.1.1 调用面一致）：
-> ① 新增 `Application/Listeners`：`IWorkflowListener`（`Path` 对齐设计器 `listener_path`）、`IWorkflowGlobalListener`
-> （start/assignment/finish/create 四钩子）、`WorkflowListenerDispatcher` 与 `WorkflowListenerConfig`；
-> 派发顺序「节点 → 定义 → 全局」，`listener_type`（逗号）与 `listener_path`（`@@`）按下标对齐，
-> 路径 `path({"k":"v"})` 的括号原文经 `ListenerParams` 透出（等价源 `WarmListenerParam`）；未注册路径只记日志跳过。
-> ② 引擎挂钩：`StartAsync`（start→assignment→create）、`CompleteAsync`（start → assignment → finish → create）、
-> 自动推进（事件触发/定时启动，assignment→finish→create）、`TerminateAsync`（start）；
-> 监听器可读写流程变量（派发后按字典整体回写实例，支持删除被消费的键）与改写 `Approvers`（落库时重建办理人）。
-> ③ 内置 `RuoYiGlobalListener` 复刻源 `WorkflowGlobalListener` 的两条硬语义：start 合并节点 ext 的
-> `VariablesEnum` 变量；assignment 按 `{pass|back}:{节点编码}` 变量改派办理人（pass 只消费一次、back 保留），
-> 申请节点回落发起人。办理人解析失败先留空交给监听器补齐，派发后仍为空才拒绝。
-> ④ `/warm-flow/listener-list` 改为列出应用注册的 `IWorkflowListener`（源端由宿主实现 SPI，RuoYi 未提供即空）。
-> 测试：新增 `WorkflowListenerTests` 6 条（节点/定义派发与参数、未注册路径降级、ext 变量注入参与网关条件、
-> `pass:` 改派并消费、`back:` 改派并保留、监听器下拉），模块测试 181 通过。
+> ⑰ 监听器：
+> ① 节点、定义与全局监听器按固定顺序派发，支持 start/assignment/finish/create 等钩子；未注册路径记日志跳过；
+> ② 监听器可读写流程变量与调整办理人，调整结果在任务落库前重建 `flow_task_user`；
+> ③ `/warm-flow/listener-list` 返回应用注册的监听器目录；监听器不是用户脚本执行器；
+> ④ 测试数量与通过结论以最终门禁日志为准。
 
-> ⑱ 事件模型收口——消息启动与边界事件（本轮）：
-> ① **MESSAGE_START**：发布/激活时开始节点按 `event_name` 生成常驻订阅行（`definition_id + node_code`，无实例、
-> 无 `next_trigger_at`）；`POST /workflow/event/message/{eventName}` 在未指定实例（业务主键也未命中实例）时
-> 按事件名匹配订阅并新建实例（申请节点 `AUTO_PASS`，业务主键 `M{waitId}_{时间}`，可显式指定；同一事件可反复起流程，
-> 订阅行只累加 `repeat_count`）；`POST /workflow/eventWait/trigger` 手动补发同样支持消息启动且不推进订阅行。
-> ② **边界事件**：`TIMER_BOUNDARY`/`MESSAGE_BOUNDARY` 按节点 `attached_to_node_code`，在待办创建时落等待行
-> （定时边界计算排期、消息边界按 `event_name` 匹配）；触发时按 `interrupting`（空默认中断，兼容 Y/N、true/false、1/0）
-> 决定是否关闭附属待办：中断型以 `AUTO_PASS` + `system` 留痕并沿边界节点 PASS 跳转（含网关展开），非中断型保留待办、
-> 并行开出边界分支；同任务其它边界等待行随待办关闭统一置 `CANCELLED`。
-> ③ 结构校验：消息类事件必须有 `eventName`，边界事件必须挂载到流程内其它节点；发布办理人校验跳过所有事件节点
-> （此前定时/消息捕获节点会被误判"未配置办理人"而无法发布）。
-> 测试：`FlowEngineSqliteTests` 新增 5 条（消息启动发布建订阅+按事件名投递+重复投递、手动补发不推进、定时边界中断
-> 附属待办走 escalate、消息边界中断直达结束、正常办结取消边界），`FlowDefinitionRulesTests` 新增 3 条（消息事件缺名、
-> 边界未挂载、事件节点免办理人校验），模块测试 189 通过。
+> ⑱ 消息启动与边界事件：
+> ① `MESSAGE_START` 在发布/激活时建立常驻订阅，`POST /workflow/event/message/{eventName}` 可按事件名创建实例；手动补发使用 `POST /workflow/eventWait/trigger`；
+> ② `TIMER_BOUNDARY`/`MESSAGE_BOUNDARY` 挂接任务节点，中断型关闭附属待办并继续边界路径，非中断型保留原任务并开出分支；任务关闭时取消其它附属等待；
+> ③ 消息事件必须配置 `eventName`，边界事件必须挂载到流程内其它节点；
+> ④ 当前只实现启动、捕获与边界事件；`ERROR_*`、`TERMINATE_END`、`MESSAGE_THROW`、`MESSAGE_END` 仅为声明，不得计为可执行能力；
+> ⑤ 测试数量与通过结论以最终门禁日志为准。
 
-> ⑲ SpEL 命名 Bean（本轮，销项"完整 SpEL 的 bean 方法调用"）：
-> ① 新增 `IWorkflowSpelBean`（`Name` 对齐源 Spring bean 名）与 `IWorkflowSpelBeanResolver`
-> （实现 `WorkflowSpelBeanResolver`，模块装配时注入全部 Bean，缺名/重名在构造期失败）；
-> `WorkflowSpelBeanInvoker` 反射调用 public 实例方法，方法名不区分大小写（兼容定义里的 Java camelCase 与
-> C# PascalCase 实现），参数按目标类型转换（decimal→long/int、string→bool/枚举/Guid 等），异常转业务错误；
-> ② 表达式求值扩展（源 `SpelHelper` / `HandlerStrategySpel` / `ListenerStrategySpel` / `ConditionStrategySpel`）：
-> `WorkflowCondition.EvaluateTemplate` 实现模板语义（`${变量}` 取变量值、`#{表达式}` 求值、多段拼接）；
-> `Evaluate`/`EvaluateExpression` 支持 `#{...}` 内的 `@bean.method(args)` 与裸 `@bean`，条件内模板段落可作
-> 比较左值（如 `spel@@#{@vote.pass(#passNum,#todoNum)}`）；`WorkflowPath.ExpandGateway` 与
-> `WorkflowCooperate.ShouldFinish` 递增透传解析器（旧签名保留，无解析器时给出明确错误）；
-> ③ 三处落地：**办理人** `WorkflowAssigneeService` 支持 `${变量}` 取值与 `#{@bean.method(...)}`，结果按源
-> `HandlerStrategy.afterEval` 转用户 id（数字/逗号串/集合/JsonElement），分隔符兼容 "," 与源端 "@@"，
-> `#{}`/括号内的逗号不拆分，引擎把合并后的流程变量透传进来；**监听器** `listener_path` 为
-> `#{@bean.method(#listenerVariable)}` 时按表达式侧效执行（变量含 `listenerVariable` 与流程变量），
-> `WorkflowListenerConfig.Resolve` 不再把表达式括号当参数截断；**票签** `nodeRatio` 表达式同样可调 Bean；
-> ④ 内置 Bean `spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)`（源 RuoYi `SpelRuleComponent`），
-> 经 Contracts 新增同步读端口 `ISystemDirectory.GetDeptLeaderId`（FreeSql 同步查询 sys_dept.leader）；
-> 部门未设负责人时回源文案"当前部门未设置负责人，请联系管理员操作。"；`WorkflowAssigneeStorage.ToUserIds`
-> 统一表达式结果转换，内置全局监听器的变量改派复用该实现。
-> 测试：新增 `WorkflowSpelBeanTests` 12 条（注册表解析/重名、条件布尔与比较、未注册/无解析器拒绝、
-> 办理人 Bean 结果与变量取值、内置 `spelRuleComponent` 与缺负责人、监听器表达式执行与路径整体保留），
-> `WorkflowCooperateTests` 票签 Bean 用例改为经注册表求值，`FlowEngineSqliteTests` 新增 1 条端到端
-> （发起→申请人通过→`#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}` 落到部门负责人），
-> 模块测试 204 通过。
+> ⑲ 办理人表达式：
+> ① 办理人支持用户 ID、`role:/dept:/post:`、`${变量}`、`#{@bean}`、`manager`、`deptLeader` 与部门/汇报线 `level:*`；
+> ② 命名 Bean 通过 `IWorkflowSpelBean`/`IWorkflowSpelBeanResolver` 注册，未注册或重名在装配/求值阶段明确失败；只调用登记的 public 实例方法，不提供任意脚本执行；
+> ③ 组织目录经 Contracts `ISystemDirectory` 访问，工作流模块不直读系统表；部门负责人等解析结果统一转换为用户 ID；
+> ④ 测试数量与通过结论以最终门禁日志为准。
 
-> ⑳ 设计器表单与 execute 端点（本轮，销项"execute/* 与表单端点"）：
-> ① 新增 `flow_form` 表（由 `FlowForm` 显式映射经 CodeFirst 自动同步，列对齐 warm-flow Form：
-> form_code/form_name/version/is_publish/form_type/form_path/form_content/ext + 审计列；不改动源端既有表），
-> `FlowForm` 实体（发布态禁止改内容的领域断言）与显式映射、`IFlowFormRepository`/`FlowFormRepository`
-> （已发布列表 is_publish=1、内容落库按 del_flag 过滤）；
-> ② 设计器端点补齐（`/warm-flow/**`，响应沿用 R&lt;T&gt;）：`GET /published-form`（已发布表单下拉）、
-> `GET /form-content/{id}`、`POST /form-content`（FlowDto 的 id+formContent，已发布表单按源
-> FORM_ALREADY_PUBLISH 拒绝）、`GET /execute/load/{taskId}`、`GET /execute/hisLoad/{hisTaskId}`、
-> `POST /execute/handle?taskId&skipType&message&nodeCode`（表单数据以流程变量 `formData` 落实例/历史任务后复用引擎办理）；
-> ③ 表单解析复刻源 TaskServiceImpl.load/hisLoad：节点 `form_custom=Y` 取 `task.form_path`，节点未设置时回落
-> 定义级 `form_custom=Y`，未启用返回空表单；`data` 取变量 `formData` 原样返回；`load` 读取前派发
-> 节点/定义的 `formLoad` 监听器（`WorkflowListenerDispatcher` 引擎类型新增 FORM_LOAD）；
-> ④ `WorkflowVariables.ToMap` 保留对象/数组结构（此前嵌套值被拍平为字符串，formData 回写后无法按对象读取）；
-> 新增 `IFlowEngineRepository.GetHisTaskAsync` 支撑已办表单回显。
-> 测试：`FlowEngineSqliteTests` 新增 2 条（已发布列表与内容读写/发布态拒绝；发起→加载节点表单 1→表单办理写
-> formData→下一节点回落定义级表单 3→已办回显），模块测试 206 通过。
+> ⑳ 表单与设计器 execute 契约：
+> ① 表单真源为 `flow_form + flow_form_version + flow_form_data`，节点/实例/任务/历史统一保存 `form_binding` JSON 快照，不再依赖旧 `form_custom/form_path` 存储列；
+> ② 在线表单接口位于 `/workflow/form`，包括已发布表单、远程选项、发起、单据查询/导出、版本与 AI schema；设计器表单回显/办理沿用 `/warm-flow/execute/*`；
+> ③ 办理时 `formData` 与 `flow_form_data.data` 同事务写入；历史按绑定快照与固化版本渲染，显式非法快照不回落到节点；
+> ④ 远程选项统一使用 `remoteSelect.sourceKey`，由 `IRemoteOptionSource` 按登记配置出网，不接受任意 URL；
+> ⑤ 测试数量与通过结论以最终门禁日志为准。
 
-> ㉑ 超时自动审批（本轮，销项"超时自动审批"）：
-> ① 约定节点 ext 增加 `timeout`（ISO-8601 时长，如 `PT12H` / `P1D`，兼容纯秒数）：申请节点与后续待办创建时
-> 生成 `TIMER_TASK` 等待行（挂接 `attached_task_id`，`next_trigger_at = 创建时间 + timeout`）；
-> ② 到点由既有定时扫描（`POST /workflow/event/scan` 与 JobWorker `workflowEventTimer`）触发：以 `AUTO_PASS` +
-> `system` 留痕关闭待办，并沿 PASS 跳转（含网关展开）继续流转，与事件触发的自动推进共用同一路径；
-> ③ 待办关闭时统一取消挂接其上的等待行（`CancelBoundaryWaitsAsync` 纳入 TIMER_TASK），人工办理/退回/终止后
-> 超时不再触发；实例挂起期间不自动审批，等待行顺延一小时再扫描；`/workflow/eventWait` 的 timerOnly 范围
-> 纳入 TIMER_TASK（文案"任务超时"）；
-> ④ 说明：源端该能力由应用侧 create 监听器 + 外部调度实现（无内置实现），本端按事件等待模型统一承载，
-> 配置键 `timeout` 为本端约定。
-> 测试：`WorkflowTimeoutTests` 9 条（ISO 解析/非法值降级/等待行字段），`FlowEngineSqliteTests` 新增 2 条
-> （到点扫描自动通过并结束、人工办理后等待行取消），模块测试 218 通过。
+> ㉑ 任务超时与干预：
+> ① 任务超时由 `flow_event_wait` 的 `TIMER_TASK` 承载，到点扫描入口为 `POST /workflow/event/timer/scan`，执行端作业为 `workflowEventTimer`；
+> ② 最终动作仅支持 `autoPass`、`transferTo:<办理人标识>`、`suspend`，提前 `remind` 只通知；当前没有 `terminate` 动作；
+> ③ 人工办理通过任务条件关闭与等待取消收敛竞争；挂起实例不自动通过；
+> ④ 前端审批节点面板已提供三种最终动作与多个提前提醒，事件字段只读透传，不提供可视化事件编辑；
+> ⑤ 拿回、强制跳转、复活与实例版本迁移按主文档 §4.8～§4.9 的状态、权限、快照和并发边界验收，不扩大为任意在途结构均可迁移。
 
-> 已知裁剪（后续补齐）：顺签 `@sequence`（上游 `isSequenceSign` 无调用方）。
-> 另注：`flow_task/flow_his_task.flow_status` 本端使用语义化字符串（pending/pass/back/approval…），
-> 与源端数字键（1/2/9/13）不同，字典已由 `WorkflowInstallSeedContributor` 提供。
+> 顺签已实现：队列真源为 `flow_task.pending_handlers`，当前办理权限由 `flow_task_user` 承载；不得再将其列为待补裁剪。
+> `flow_task/flow_his_task.flow_status` 使用语义化字符串（pending/pass/back/approval…），与源端数字键不同；状态取值以代码与种子为准。
 
-> ㉒ 流程实体基类统一（工程收敛）：`flow_definition/node/skip/instance/task/user/his_task/flow_form` 统一继承
-> `LogicalDeleteEntity`（移除专用 `WarmFlowEntity`）；源核心表缺 `create_dept`（`flow_his_task` 另缺
-> `create_by/update_by`），已补齐映射，缺失列由 CodeFirst 自动同步补列
-> （`flow_form` 映射同步含 `create_dept`）。
+> ㉒ 表单、打印与业务回写：
+> ① 表单采用表头、版本行、实例/任务/历史绑定快照与 `flow_form_data` 投影；发布后版本不可变，新版本只影响新实例；
+> ② 字段权限、公式、子表联动与远程选项均有服务端复核；远程选项只使用登记的 `remoteSelect.sourceKey`；
+> ③ AI 表单只生成 schema，经校验与用户确认后保存，不生成流程定义；
+> ④ 打印模板按固化的 `form_version_id` 校验表单、单据与实例参与关系，WORD/HTML 模板输出 PDF，WORD 可输出 DOCX；
+> ⑤ 业务状态经 Contracts `IBusinessStatusSink` 在流程事务内同步回写，当前仅注册请假示例适配器，其它业务接入不得推定已完成。
 
-> ㉓ 前后端契约核对与副作用收口（本轮，验收/修复）：
-> ① 发起返回补齐 `taskId`（前端办理弹窗直接使用，源 `StartProcessReturnDTO.taskId`）：`FlowStartVo`
-> 承载实例 id + 申请节点待办 id，`StartFlowCommand` 返回类型由 `long` 改为 `FlowStartVo`；
-> ② 办理入参补齐 `fileId`、`flowCopyList`、`assigneeMap`、`messageType`、`notice`：附件落历史任务 `ext`；
-> 弹窗指定办理人合并实例既有候选（`pass:/back:{node}` 变量，源 `setPopAssigneeMap`）；抄送写历史
-> （`flow_status=copy`）+ `flow_user(type=4)`；这些一次性办理上下文在落库前从实例变量移除（源 `removeVariables`）；
-> ③ 站内信通知落地（源 `WorkflowTaskMessageEvent` → `FlwCommonService.sendMessage`）：`messageType` 含 `"1"`
-> 时向本次新待办办理人推送「我的待办」消息（未填 `notice` 用源默认文案）；回退到申请人时只保留结果事件不重复提醒；
-> 邮件/短信通道属平台 P3 能力，未接入时忽略；抄送/催办推送来源统一 `PushSource.Workflow`；
-> ④ 任务协作操作按路由取类型（`/workflow/task/taskOperation/{taskOperation}`），未知类型直接拒绝，避免静默不生效；
-> ⑤ 实例契约对齐：作废入参改 `id`（源 `FlowInvalidBo`），`updateVariable` 改 `key/value` 单键覆盖（源 `FlowVariableBo`），
-> 前端 `deleteByBusinessIds` 路径补齐斜杠；
-> ⑥ 删除无消费方的 `submit` 变量与重复的待办路径常量（统一 `WorkflowConstants.TASK_WAITING_PATH`）。
-> 测试：`FlowEngineSqliteTests` 新增 3 条（发起命令返回实例+待办、办理时指定办理人/抄送/附件/站内信/变量不残留、
-> 操作命令按路由转办与未知类型拒绝），模块测试 221 通过。
+> ㉓ 任务协作与权限契约：
+> ① 协作路由为 `POST /workflow/task/taskOperation/{taskOperation}`，动作值为 `delegateTask/transferTask/addSignature/reductionSignature`，未知动作拒绝；
+> ② 加减签修改 `flow_task.pending_handlers` 与 `flow_task_user`，不新增分支；顺签逐人放行，不依赖已删除的 `flow_user`；
+> ③ 办理、拿回、催办、改派、干预等操作由 `workflow:task:edit` 保护，批量审批使用 `workflow:task:batch`；
+> ④ 实例撤销、作废、复活、迁移分别使用 `workflow:instance:cancel/invalid/active/intervene`，权限与业务校验不得由引擎角色判断替代；
+> ⑤ 测试数量与通过结论以最终门禁日志为准，不引用历史进度中的数字。
 
 > ㉔ P3 集成能力收尾（本轮，销项 MQTT / ip2region）：
 > ① **IP 归属地**：新增 `IIpLocationService`（`Infrastructure/Integration/IpLocation`），移植源 `AddressUtils.getRealAddressByIP`
@@ -462,7 +354,7 @@ app.Run();
 | OSS | AWS SDK v2 | AWSSDK.S3 4.x | S3 兼容端点需设 RequestChecksumCalculation=WHEN_REQUIRED |
 | Excel | Fesod 2.1.0 | NPOI 2.7.x + 自研 Attribute 映射层；大文件备选 MiniExcel | 导出 SXSSF 流式；导入行数限制（§5.5） |
 | 认证鉴权 | sa-token 1.46 | ASP.NET Core Identity + JwtBearer + 自研会话/令牌层 | §5.1；BCrypt 兼容 |
-| 工作流 | warm-flow 2.1.1 + LiteFlow | 自研移植 12 表模型（RuoYi.Domain.Workflow） | §5.6；最后迁移 |
+| 工作流 | warm-flow 2.1.1 + LiteFlow | .NET 原生 `MudAdmin.Modules.Workflow`：轻量令牌 + 显式 Completion/专项处理器 | §5.6；不使用 12 表映射或跨栈回调 |
 | AI | snail-ai + Spring AI | Microsoft.Agents.AI（Agent Framework）1.x + Microsoft.Extensions.AI + 模型连接器 | §5.8；锁定版本 |
 | MCP | spring-ai MCP | ModelContextProtocol C# SDK | /mcp Streamable HTTP |
 | 对象映射 | MapStruct-Plus | Mapperly 4.x | 源生成器 |
@@ -531,17 +423,19 @@ app.Run();
 - **大文件备选路径**：P0 对 NPOI 导入导出做内存实测，不达标的路径启用 MiniExcel 流式读写（低内存、无注解模型，映射层为其适配同一套 Attribute）；其余路径保持 NPOI。
 - 以源端 TestExcel 用例为验收样本。
 
-### 5.6 工作流（自研移植，最后迁移）
+### 5.6 工作流（.NET 原生轻量令牌模型）
 
-- **移植基准**：warm-flow 上游源码（本地仓库 `D:\Repos\warm-flow`，含 `DefServiceImpl`/`TaskServiceImpl`/
-  `InsServiceImpl`/`UserServiceImpl`/`FlowConfigUtil`、`DefJson` 契约与 `sql/mysql/warm-flow-all.sql`；
-  RuoYi 侧 `ruoyi-workflow` 的 7 个控制器与 Mapper 内联 SQL 是接口契约基准）。
-- warm-flow 12 表映射为 FlowDefinition/FlowInstance/FlowTask 聚合 + 办理状态机领域服务。
-- 办理语义全覆盖：通过/退回/驳回/撤销/拿回/任意跳转/转办/终止/会签/票签/委派/加减签/互斥并行网关/超时自动审批。
-- SpEL 办理人规则 → C# 表达式（FlwSpel 契约保留）；LiteFlow 办理链（16 组件）→ 显式责任链。
-- 设计器：静态资源保留，后端按 warm-flow UI 的 HTTP 契约实现；定义 JSON/XML 导入 + publish。
-- **过渡期跨栈回调**：业务模块先切 .NET 后，Java 流程引擎的 ProcessEvent 回写改为 HTTP 回调适配器 → .NET 内部回调 API（幂等 + CAP Outbox）；test_leave 等耦合业务随 P5 切流。
-- 以源端流程用例集做行为回归。
+- **架构真源**：沿用 `WarmFlowEngine`、`Application/Completion`、`Application/Engine` 专项处理器与 `Application/Ports/IFlowEngineRepository`；不新增独立 `IFlowEngine`、`TokenScheduler`、`SubProcessNodeHandler` 或任意用户脚本层。
+- **定义与实例**：`flow_definition/flow_node/flow_skip` 是定义真源，`DefJson` 仅为设计器 DTO；实例固定 `definition_id/definition_version`，不保存 `flow_instance.def_json`，不使用 `flow_instance_biz_ext` 或 `def_config`。
+- **运行态**：`flow_token` 承载分支谱系、join 作用域、到达计数与等待状态；任务办理权限在 `flow_task_user`，顺签队列在 `flow_task.pending_handlers`，不使用 `flow_user` 或 `flow_join_wait`。
+- **已实现能力**：串行/或签/会签/票签/顺签、抄送、转办、委托、加减签、基础并行 all 与包容 inclusive 汇聚、拿回、跳转、复活、迁移、认领、事件、任务超时、子流程、在线表单、打印、触发器、Webhook 与受控连接器。
+- **子流程边界**：输入/输出映射方向为“子变量=父变量”和“父变量=子变量”，仅子实例 `finish` 后恢复父流程；无完成比例，子实例终止/作废/撤销需人工干预。
+- **未实现路线**：any/ratio join、join timeout、错误/终止/消息抛出事件、compensation 与超时 `terminate` 不得写成已完成，也不得作为当前 E2E 必过项。
+- **并发语义**：实例、任务、令牌与事件等待的常规更新使用各自 Version CAS；人工办理先按 `pending + 未逻辑删除 + Version` 单赢预留，任务关闭只按 `pending + 未逻辑删除` 条件更新；候选认领按 `pending + claimed_by IS NULL` 抢占；事件租约与 join 分别按状态/租约和到达计数条件竞争，不能统称为 Version CAS。
+- **拿回与迁移**：拿回仅原办理人或超管可执行，按历史时间基准拒绝后续有效记录，并从 `approver_snapshot` 恢复完整范围；迁移只接纳 `waiting/back` 实例，拒绝顺签队列、非 ACTIVE 令牌、RUNNING 等待与非法落点，同事务改写任务、表单绑定、活动令牌、实例版本、等待、历史与业务通知。挂起实例当前会进入校验链，但不作为推荐验收场景。
+- **超时**：提前提醒不推进；最终动作只支持 `autoPass/transferTo/suspend`，未知动作按 `autoPass`；前端已提供三种动作与多个提醒配置，事件配置只读透传。
+- **业务回写**：状态变化通过 Contracts `IBusinessStatusSink` 在流程事务内同步通知，异常回滚流程事务；当前只注册请假示例适配器，其它业务需独立实现、幂等与回滚测试。
+- **验收真源**：能力边界、真实路由、权限和场景验收以 [workflow-system-completion-plan.md](./workflow-system-completion-plan.md) 为准；测试数量与结论以最终门禁日志为准，不引用历史通过数字。
 
 ### 5.7 调度（Quartz + 自研）
 
@@ -604,7 +498,7 @@ app.Run();
 | 权限 | 197 权限点 + getRouters 一致 + 5 种数据范围 | P2 |
 | 消息推送 | EventSource(Query token)→SSE→跨节点→收件箱 | P1 |
 | 文件 | 上传→sys_oss 多配置→预签名 URL 回显 | P3 |
-| 工作流 | 定义导入/发布→发起→办理→事件回写（过渡期跨栈回调） | P5 |
+| 工作流 | 定义导入/发布→在线表单发起→办理/事件/子流程→业务状态同事务回写→打印 | P5 |
 | 调度 | Quartz 管理 API + 执行器 | P4 |
 | 代码生成 | db/list→importTable→preview→download→生成物可运行 | P4 |
 
@@ -638,7 +532,7 @@ app.Run();
 | 开发编排与可观测基座 | **.NET Aspire** | AppHost 一键编排 MySQL/Redis/RabbitMQ（Testcontainers 同源）；OTel 经 `AddRuoYiObservability`（Api/JobWorker 共享、Gateway 内联）、健康检查在 Infrastructure 按 tag `ready` 注册，AppHost `WithHttpHealthCheck` 指 `/health/ready`；Dashboard 替代 Spring Boot Admin 开发态视图 |
 | 二级缓存 | **HybridCache**（Microsoft.Extensions.Caching.Hybrid，GA） | L1 内存 + L2 Redis、stampede 保护、tag 失效（映射源 cache names 语义）、内建 metrics；替代自研二级缓存与失效广播 |
 | 分布式锁 | **DistributedLock**（madelson，MIT）+ Redis provider | 内建看门狗续期/可重入/超时语义，基于 StackExchange.Redis；替代手写 Lua 锁（限流令牌桶仍自研 Lua） |
-| 出站 HTTP 弹性 | **Microsoft.Extensions.Http.Resilience**（Polly v8 官方集成） | SMS/OAuth/Java 侧车回调等出站调用统一标准弹性管道（重试/熔断/超时/对冲），替代散落的手写重试 |
+| 出站 HTTP 弹性 | **Microsoft.Extensions.Http.Resilience**（Polly v8 官方集成） | SMS/OAuth/远程选项/受控连接器等出站调用按各自安全边界使用标准弹性管道（重试/熔断/超时/对冲），替代散落的手写重试 |
 | 结构化日志 | **Serilog.AspNetCore** | 请求日志中间件基于 Serilog RequestLogging；`TraceIdEnricher` 注入 TraceId、请求日志补 UserName；独立 error 文件 sink（api/worker/gateway）+ 常规滚动文件 |
 | 契约快照测试 | **Verify** | 黄金报文/导出文件/OpenAPI 文档以快照断言承载，diff 即失败，替代手写 JSON 比对脚本 |
 | 消息可靠性/Outbox | **DotNetCore.CAP**（MIT） | 事务 Outbox（cap.published/received 表）、自动重试、内置仪表盘；底层 RabbitMQ.Client；替代自研 Outbox 与投递可靠性代码。不选 Wolverine（其自带 mediator 与 Mediator 职责重叠）；MassTransit v9 商业许可，排除 |
@@ -673,7 +567,7 @@ app.Run();
 
 | # | 风险 | 等级 | 缓解措施 |
 |---|---|---|---|
-| R1 | warm-flow 办理语义复杂（会签/票签/委派/加减签/跳转/退回/超时/SpEL） | 高 | P0 spike 提前暴露语义差距；源端流程用例集行为回归；过渡期 Java 侧车 + HTTP 回调适配器，不阻塞其他模块 |
+| R1 | 自研工作流与上游办理语义存在差异，且部分高级路线尚未实现 | 高 | 以主文档能力矩阵与场景回归为验收真源；并发、汇聚、顺签、子流程、超时和迁移逐项测试；未实现路线不得计入已交付能力 |
 | R2 | Identity 默认 PBKDF2 与存量 BCrypt 不兼容；JWT 无状态无法踢人/续期 | 高 | 自定义 IPasswordHasher（BouncyCastle BCrypt）P0 样本验证；JwtBearer + Redis 会话双重校验；认证原子切流；197 权限点自动扫描比对 |
 | R3 | 双跑期数据一致性（共库双写、ID 冲突、缓存串扰） | 高 | 按模块切流；同模块单端可写；雪花 workerId 分段；缓存 key 前缀隔离（共享会话除外） |
 | R4 | Redisson 高级特性缺口（看门狗锁/二级缓存失效/延迟队列语义） | 中-高 | 锁用 DistributedLock 库（内建续期）+ 续期测试；HybridCache tag 失效混沌测试；RabbitMQ TTL+DLX 队头阻塞验证（必要时延迟插件） |
@@ -688,7 +582,7 @@ app.Run();
 | R13 | AWSSDK v4 默认 checksum 对 S3 兼容存储的行为变化 | 低 | WHEN_REQUIRED 配置；P0 实际端点验证 |
 | R14 | Mediator SourceGenerator 误装多层 | 低 | NetArchTest 守护；CI 模板固化 |
 | R15 | Mediator Singleton 捕获 Scoped 依赖 | 中 | ServiceLifetime.Scoped；并发压测验证 |
-| R16 | 工作流最后迁移期间跨栈事件回写 | 中-高 | Java 侧车 HTTP 回调适配器 → .NET 回调 API（幂等 + CAP Outbox）；耦合业务随 P5 切流 |
+| R16 | 业务状态回写端口已实现，但业务适配器覆盖不足 | 中-高 | 每个接入业务实现 `IBusinessStatusSink`，补充幂等、异常回滚与状态映射测试；当前仅请假示例，不得以端口存在推定全量接入 |
 | R17 | Identity 语义错配（SecurityStamp/锁定/双因子默认行为） | 中 | 仅启用所需 Store 接口；锁定映射 sys_user.status + Redis 失败计数；SecurityStamp 映射会话版本号 |
 
 ---
@@ -697,13 +591,13 @@ app.Run();
 
 | 阶段 | 内容 | 出口准则（Gate） | 预估 |
 |---|---|---|---|
-| **P0 技术验证** | ① Mediator+FreeSql+DDD 骨架跑通 CRUD（数据权限/自动填充/逻辑删除/分页契约）；② Identity+JWT 复刻 /auth/login（**存量 BCrypt 样本验证**）+ Redis 会话 + 权限 Filter + clientid 校验；③ NPOI 映射层导出/导入 TestExcel 样本；④ AWSSDK.S3 对接实际 OSS（预签名/上传/checksum）；⑤ RabbitMQ 延迟/优先队列 + CAP Outbox/重试/延迟发布验证；⑥ Quartz 持久化集群验证；⑦ warm-flow 移植 spike（定义导入+单节点办理+会签/退回语义差距清单）；⑧ OpenAPI 契约 diff 工具链 | 8 项 PoC 通过并产出纪要；另完成：LoginUser Redis 序列化跨栈可读性验证、FreeSql 联表数据权限验证、SSE Query token+跨节点验证、HybridCache+Redis backplane 集成验证、Mediator Scoped 并发压测 | 2–3 周 |
+| **P0 技术验证** | ① Mediator+FreeSql+DDD 骨架跑通 CRUD（数据权限/自动填充/逻辑删除/分页契约）；② Identity+JWT 复刻 /auth/login（**存量 BCrypt 样本验证**）+ Redis 会话 + 权限 Filter + clientid 校验；③ NPOI 映射层导出/导入 TestExcel 样本；④ AWSSDK.S3 对接实际 OSS（预签名/上传/checksum）；⑤ RabbitMQ 延迟/优先队列 + CAP Outbox/重试/延迟发布验证；⑥ Quartz 持久化集群验证；⑦ 工作流语义差距清单（定义导入+单节点办理+会签/退回，按现行轻量令牌模型验收）；⑧ OpenAPI 契约 diff 工具链 | 8 项 PoC 通过并产出纪要；另完成：LoginUser Redis 序列化跨栈可读性验证、FreeSql 联表数据权限验证、SSE Query token+跨节点验证、HybridCache+Redis backplane 集成验证、Mediator Scoped 并发压测 | 2–3 周 |
 | **P1 基础框架** | SharedKernel（R/PageResult/错误码/异常/hutool 自研工具集）、序列化管线、**中间件管道（§3.4 全链路）**、**YARP 分流网关 + Aspire 编排**、认证完整（Identity Store/BCrypt/5 登录策略/refresh_token/注册/登出/验证码/第三方登录）、FreeSql 基础设施（四方言/多数据源/加密字段）、Redis 全套（HybridCache/DistributedLock/限流）、RabbitMQ+CAP 封装、Quartz 宿主、SSE/WebSocket 推送、@Log 管线、API 加解密、XSS/CORS/I18n、OpenAPI 分组、工程规范落地（§7） | /auth/*、/resource/message、/monitor/online 契约通过；存量 BCrypt 登录通过；hutool 清单销项 ≥90% | 3–4 周 |
 | **P2 系统核心** | system 15 + monitor 4 Controller，Api.Contracts 契约层，数据权限全场景；**认证原子切流** | plus-ui 系统管理全功能 E2E；OpenAPI diff 零差异；切流 /system/*、/monitor/*、/auth/* | 3–4 周 |
 | **P3 资源与集成** | OSS（/resource/oss*）、短信、邮件、消息收件箱、MQTT、ip2region、ES（如启用） | 上传/下载/预签名/短信验证码 E2E；切流 /resource/* | 2 周 |
 | **P4 调度/生成/AI/演示** | Quartz 迁移（11 执行器）+ 自研重试/广播/分片/MapReduce + 管理 API；gen（FreeSql 元数据 + Scriban 模板产 C#/Vue）；AI（Microsoft.Agents.AI 重实现 /snail-ai）+ MCP C# SDK；demo 裁剪（仅保留验收样本） | /tool/gen 生成物可编译运行；/mcp、/snail-ai 契约通过；调度双跑对比；snailai-server 退役 | 3–4 周 |
-| **P5 工作流（最后迁移）** | 12 表模型自研移植：定义导入/发布/设计器后端契约、办理全语义、SpEL→C# 表达式、LiteFlow 链→责任链、事件回写；**Java 侧车 HTTP 回调适配器联调**；test_leave 随本阶段切流 | 源端流程用例集行为回归通过；跨栈回调幂等验证；切流 /workflow/*，Java 工作流侧车退役 | 4–6 周 |
-| **P6 回归与切换** | 全量契约回归、双跑报文 diff、性能压测（对比 Java 基线）、安全测试（越权/脱敏/加密）、灰度切流、Java 端与 snailjob/monitor 侧车退役、文档与运维交接 | 生产灰度 ≥2 周无 P1/P2 缺陷；回滚预案演练通过 | 2–3 周 |
+| **P5 工作流（.NET 原生模块）** | 已落地定义/版本、轻量令牌、Completion 办理链、基础 all/inclusive 汇聚、顺签、子流程、事件、超时、干预、在线表单、打印、触发器、Webhook 与受控连接器；业务状态同事务回写 | 按主文档 §9 验收；any/ratio join、join timeout、错误/终止/消息抛出事件、compensation、超时 terminate 保持未实现；门禁结果以最终日志为准 | 已实施；剩余路线单独立项 |
+| **P6 回归与切换** | 全量契约回归、双跑报文 diff、性能压测（对比 Java 基线）、安全测试（越权/脱敏/加密）、灰度切流、Java 端与 snailjob/monitor 服务退役、文档与运维交接 | 生产灰度 ≥2 周无 P1/P2 缺陷；回滚预案演练通过；工作流域门禁数据按主文档 §10.5 回填 | 2–3 周 |
 
 **总量级：约 5–7 个月（2–3 名全职 .NET 工程师 + 1 名 Java 端配合），合计约 12–18 人月。**
 
@@ -753,7 +647,7 @@ app.Run();
 | P3 资源与集成 | OSS 预签名 + 流式上传；短信聚合层（阿里云 + logging 兜底 + 多配置）；邮件/收件箱/SSE/MQTT/ip2region |
 | P4 调度 | 执行器 11 个（Demo 10 + `workflowEventTimer`）；静态分片改 **Redis 心跳实例注册表**（`Scheduling:InstanceRegistry=Redis`） |
 | P4 AI/MCP | **Microsoft Agent Framework**（NuGet 1.25.0）：`/snail-ai/chat`（`ChatClientAgent` + `AIFunction` 工具 + Redis 会话快照）、**`/snail-ai/chat/stream`（`RunStreamingAsync` + SSE）**、`/snail-ai/config`；`/mcp` 用 **ModelContextProtocol 2.2.0** 的 `McpServer` + Streamable HTTP 传输（initialize/tools/list/tools/call），支持 `Mcp-Session-Id` 有状态会话（30 分钟空闲回收、DELETE 终止）；并对接**外部 MCP 服务**（`McpClientToolSource`，工具并入 Agent）；`Ai:UseMultiAgent=true` 时走 **MAF Workflows 顺序编排**（规划 Agent → 回答 Agent，`Workflow.AsAIAgent`）；`Ai:UseSpecialistRouting=true` 时按关键词路由到运维/通用专家（确定性、省 token）；详见 `docs/ai-maf-integration.md` |
-| P5 工作流 | 责任链拆分（`Application/Completion`）、拿回（`POST /workflow/task/takeBack`）、跨栈回调（出站 `IProcessEventPublisher` + 入站 `/workflow/callback/processEvent`） |
+| P5 工作流 | `WarmFlowEngine + Application/Completion + Ports/IFlowEngineRepository`；定义关系表与 `flow_token` 为真源，顺签使用 `flow_task.pending_handlers`；基础 all/inclusive 汇聚、子流程、事件、超时、干预、表单、打印、触发器与连接器已落地；业务回写仅请假示例；未实现路线与最终门禁结果见主文档 |
 | 切流 | `tools/cutover-drill.ps1`（切流/回切演练脚本） |
 | OSS 实端点 | 对真实 MinIO 验证上传/存在性/读回/**预签名直链下载**/删除闭环；修复 HTTP 端点载荷签名与预签名协议两处缺陷（`OssS3EndpointTests` 环境变量驱动，密钥不入库） |
 | 性能基线 | `tools/LoadSmoke` 零依赖执行器（登录 → N 并发 → RPS/P50/P95/P99，同一参数可指向 Java/.NET）；本端首测 16 并发：57.4 RPS / P95 1225ms（SQLite + 本地 Redis 开发栈），Java 对照待双跑 |
@@ -777,6 +671,7 @@ app.Run();
 | 10 | 性能基线用 NBomber | 自研零依赖 `tools/LoadSmoke`（登录 → N 并发 → RPS/P50/P95/P99），同一参数可指向 Java 与 .NET | 本机无 NBomber 包缓存；后续接 CI 时可替换为 NBomber 场景，指标口径不变 |
 | 9 | 日期出站格式 `yyyy-MM-dd HH:mm:ss`（§5.4/§6.3 与源 JacksonConfig 对齐） | **ISO 8601**：Utc 带 `Z`、浮空值无后缀、`DateTimeOffset` 保留偏移（`DateTimeFormatConverter`） | 实现与 `DateTimePipelineTests`/`JsonPipelineTests` 已固化；如需回到源格式须同步前端与全部契约测试 |
 | 11 | 前端 plus-ui 零改动（接口签名保持一致即可复用） | **前端按 Vben 5.7 单仓版重写**（antdv-next + alova + vxe-table），请求统一走 `src/utils/http`；仅后端路由/报文保持源端契约 | 新前端补齐了源端缺失的服务监控原生页、调度中心四 Tab 与工作流表单；后端契约不变，因此“接口零改动”仍成立，但“plus-ui 代码零改动”不再适用 |
+| 12 | 原方案按 warm-flow 12 表移植，并通过 Java 侧车 HTTP 回调回写业务状态 | 已采用 .NET 原生轻量令牌模型；定义关系表与 `flow_token` 为真源，业务状态经 `IBusinessStatusSink` 同事务回写，当前仅请假示例 | 不保留 `flow_user`、`flow_instance_biz_ext`、`def_config`、实例 `def_json` 或 `/workflow/callback/processEvent`；高级未实现路线以主文档能力矩阵为准 |
 
 ### A.3 尚未完成（GA 阻塞项）
 
@@ -784,4 +679,5 @@ app.Run();
 2. ~~LoginUser 跨栈序列化一致性实测~~（已决策：不做跨栈会话互认，切流/回切一律重新登录）；
 3. 前端 E2E（Vben 管理端；权限点静态比对已完成：Java 120/120 覆盖，.NET 239 个受保护动作，脚本 `tools/permission-diff.ps1`）；
 4. 生产双跑环境下的真实切流演练（`tools/cutover-drill.ps1` 已就绪）；
-5. 性能基线 Java 对照（`tools/LoadSmoke` 已可复用同一参数，需 Java 端可压测环境）。
+5. 性能基线 Java 对照（`tools/LoadSmoke` 已可复用同一参数，需 Java 端可压测环境）；
+6. 工作流域最终门禁结果与验收结论按 [workflow-system-completion-plan.md](./workflow-system-completion-plan.md) §10.5 回填，未实现路线不得计入已交付能力。

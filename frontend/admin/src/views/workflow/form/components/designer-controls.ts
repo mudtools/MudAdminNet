@@ -7,9 +7,10 @@
  */
 import type { Component } from 'vue';
 
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, reactive } from 'vue';
 
 import { billRuleOptions } from '@/api/system/bill-rule';
+import { flowFormOptionSources } from '@/api/workflow/form';
 import { Button, Input, Select, Upload } from 'antdv-next';
 
 import {
@@ -80,14 +81,29 @@ function createBillCodePreview() {
   return defineComponent({
     name: 'BillCodePreview',
     setup() {
-      return () =>
-        h(Input, { disabled: true, placeholder: '提交后自动生成' });
+      return () => h(Input, { disabled: true, placeholder: '提交后自动生成' });
     },
   });
 }
 
 /** 编码规则下拉缓存：设计器面板打开前预取一次，失败（未登录/无权限）忽略 */
 const billRuleOptionCache: { label: string; value: string }[] = [];
+const remoteOptionCache = reactive<{ label: string; value: string }[]>([]);
+
+async function loadRemoteOptionSources() {
+  try {
+    const sources = await flowFormOptionSources();
+    remoteOptionCache.splice(
+      0,
+      remoteOptionCache.length,
+      ...(sources ?? [])
+        .filter((item) => item.sourceKey)
+        .map((item) => ({ label: item.sourceKey, value: item.sourceKey })),
+    );
+  } catch {
+    // 数据源不可用时不阻断设计器，运行期仍会校验登记状态
+  }
+}
 
 async function loadBillRuleOptions() {
   try {
@@ -204,10 +220,16 @@ const dragRules: DragRule[] = [
     }),
     props: () => [
       {
-        type: 'input',
+        type: 'select',
         field: 'sourceKey',
-        title: '数据源键',
-        info: '服务端登记的表单数据源 sourceKey（不接受 URL）',
+        title: '数据源',
+        info: '仅可选择服务端已登记的表单数据源',
+        options: remoteOptionCache,
+        props: {
+          allowClear: true,
+          showSearch: true,
+          placeholder: '请选择数据源',
+        },
       },
       { type: 'switch', field: 'clearable', title: '允许清空' },
       { type: 'switch', field: 'disabled', title: '禁用' },
@@ -314,5 +336,5 @@ export function installDesignerControls(designer: DesignerInstance) {
   designer.component('upload', UploadField, createUploadPreview());
   designer.component('billCode', BillCodeField, createBillCodePreview());
   designer.addDragRule(dragRules);
-  void loadBillRuleOptions();
+  void Promise.all([loadBillRuleOptions(), loadRemoteOptionSources()]);
 }

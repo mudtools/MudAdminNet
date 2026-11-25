@@ -1,39 +1,40 @@
 <script setup lang="ts">
-import type { AiRuntimeInfo } from '@/api/ai/chat/model';
+import type {
+  AiChatAttachment,
+  AiRuntimeInfo,
+  AiSessionSummaryItem,
+} from '@/api/ai/chat/model';
 
-import {
-  computed,
-  defineAsyncComponent,
-  nextTick,
-  onMounted,
-  ref,
-  watch,
-} from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { getAiConfig } from '@/api/ai/chat';
+import { getAiConfig, grantAiConsent, revokeAiConsent } from '@/api/ai/chat';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
-import { Alert, Button, Empty, Select, Spin, Tag, TextArea } from 'antdv-next';
+import { Alert, Button, Empty, message, Spin } from 'antdv-next';
 
+import ChatComposer from './components/chat-composer.vue';
+import ChatHeader from './components/chat-header.vue';
+import ChatMessageList from './components/chat-message-list.vue';
+import ConsentDialog from './components/consent-dialog.vue';
+import SessionSidebar from './components/session-sidebar.vue';
+import ToolStatusTimeline from './components/tool-status-timeline.vue';
+import {
+  resolveAttachmentKind,
+  useAiAttachments,
+} from './hooks/use-ai-attachments';
 import { useAiChat } from './hooks/use-ai-chat';
+import { useAiSessions } from './hooks/use-ai-sessions';
 
 import '@antdv-next/x-markdown/themes/index.css';
 import '@antdv-next/x-markdown/themes/light.css';
 import '@antdv-next/x-markdown/themes/dark.css';
 
-const XMarkdown = defineAsyncComponent(async () => {
-  const mod = await import('@antdv-next/x-markdown');
-  return mod.XMarkdown;
-});
-
 const config = ref<AiRuntimeInfo>();
 const configLoading = ref(true);
 const configError = ref('');
 const draft = ref('');
-const scrollRef = ref<HTMLElement>();
-/** 用户上滚后暂停自动跟随，回到底部附近再恢复（docs v2.0 §4.3） */
-const autoFollow = ref(true);
+const messageListRef = ref<InstanceType<typeof ChatMessageList>>();
 
 const {
   messages,
@@ -41,6 +42,8 @@ const {
   sessionId,
   modelKey,
   error,
+  notice,
+  phases,
   degradedFrom,
   activeModelKey,
   send,
@@ -49,21 +52,61 @@ const {
   setModel,
   switchModel,
   regenerate,
+  editResend,
+  openSession,
+  clearNotice,
 } = useAiChat();
 
+const {
+  sessions,
+  loading: sessionsLoading,
+  hasMore: sessionsHasMore,
+  refresh: refreshSessions,
+  loadMore: loadMoreSessions,
+  remove: removeSession,
+  loadTurns,
+} = useAiSessions();
+
+const {
+  items: pendingAttachments,
+  uploading: attachmentsUploading,
+  add: addAttachment,
+  remove: removeAttachment,
+  clear: clearAttachments,
+  toRequestAttachments,
+} = useAiAttachments();
+
+const consentOpen = ref(false);
+const consentSaving = ref(false);
+/** 等用户确认条款后再发送的内容（同意后自动续发） */
+const pendingSend = ref<null | {
+  attachments: AiChatAttachment[];
+  text: string;
+}>(null);
+
 const enabled = computed(() => config.value?.enabled === true);
-const markdownClass = computed(() =>
-  document.documentElement.classList.contains('dark')
-    ? 'x-markdown-dark'
-    : 'x-markdown-light',
+/** 附件入口：总开关 + 管理员附件开关同时打开 */
+const attachmentEnabled = computed(
+  () => enabled.value && config.value?.attachmentEnabled === true,
 );
+
+const router = useRouter();
+const { hasAccessByCodes } = useAccess();
+const canManageModels = computed(() => hasAccessByCodes(['ai:model:list']));
+/** 上传走 /resource/oss/upload：无该权限时禁用入口（服务端仍会二次校验） */
+const canUpload = computed(() => hasAccessByCodes(['system:oss:upload']));
 
 /** 模型下拉：后端按"默认项优先"返回，默认项带（默认）后缀便于识别 */
 const modelOptions = computed(() =>
-  (config.value?.models ?? []).map((item) => ({
-    label: item.isDefault ? `${item.displayName}（默认）` : item.displayName,
-    value: item.modelKey,
-  })),
+  (config.value?.models ?? []).map((item) => {
+    const name = item.isDefault
+      ? `${item.displayName}（默认）`
+      : item.displayName;
+    return {
+      label: item.supportsVision ? `${name} · 视觉` : name,
+      value: item.modelKey,
+    };
+  }),
 );
 
 /** 选中项：本地已选 > 用户上次选择 > 系统默认 > 列表首个（与后端"无默认时取首个启用项"一致） */
@@ -76,31 +119,18 @@ const selectedModelKey = computed(
     undefined,
 );
 
-/** 模型标识 → 展示名（降级提示用；找不到时回落标识本身） */
-function modelLabel(key?: null | string) {
-  if (!key) {
-    return '';
-  }
-  return (
-    config.value?.models.find((item) => item.modelKey === key)?.displayName ?? key
-  );
+/** 当前模型是否支持图片输入（不支持时选图直接拦下，避免上传后才被服务端拒绝） */
+const currentModelSupportsVision = computed(
+  () =>
+    config.value?.models.find(
+      (item) => item.modelKey === selectedModelKey.value,
+    )?.supportsVision === true,
+);
+
+/** 图片附件缩略图：仅本次会话上传过的图片有本地 url，历史图片回退为文件标签 */
+function attachmentUrl(ossId: string) {
+  return pendingAttachments.value.find((item) => item.ossId === ossId)?.url;
 }
-
-/** 当前模型是否挂工具（不支持时提示，避免用户困惑于"为什么不查数据"） */
-const currentModelSupportsTools = computed(() => {
-  const current = config.value?.models.find(
-    (item) => item.modelKey === selectedModelKey.value,
-  );
-  return current?.supportsTools !== false;
-});
-
-/**
- * 「AI 模型配置」是隐藏菜单（与「文件配置管理」同款），侧边栏没有入口，
- * 因此引导态给有权限的人一个直达按钮，否则只能靠手输 URL（docs §6.3）。
- */
-const router = useRouter();
-const { hasAccessByCodes } = useAccess();
-const canManageModels = computed(() => hasAccessByCodes(['ai:model:list']));
 
 function goModelConfig() {
   router.push('/system/ai-model');
@@ -120,6 +150,9 @@ async function loadConfig() {
           '',
       );
     }
+    if (config.value?.enabled) {
+      void refreshSessions();
+    }
   } catch (caught) {
     configError.value =
       caught instanceof Error ? caught.message : 'AI 能力信息加载失败';
@@ -128,7 +161,39 @@ async function loadConfig() {
   }
 }
 
-/** 切换模型 = 开始新会话（服务端快照与本地消息一起清空） */
+/** 打开历史会话：按服务端轮次重建消息，并沿用会话绑定的模型 */
+async function handleSelectSession(session: AiSessionSummaryItem) {
+  if (streaming.value || session.sessionId === sessionId.value) {
+    return;
+  }
+  try {
+    const bubbles = await loadTurns(session.sessionId);
+    openSession(session.sessionId, session.modelKey, bubbles);
+    await messageListRef.value?.scrollToBottom();
+  } catch (caught) {
+    error.value = caught instanceof Error ? caught.message : '历史会话加载失败';
+  }
+}
+
+/** 删除会话；若删的是当前会话，本地上下文一并丢弃 */
+async function handleRemoveSession(targetSessionId: string) {
+  const removed = await removeSession(targetSessionId);
+  if (!removed) {
+    return;
+  }
+  if (sessionId.value === targetSessionId) {
+    sessionId.value = '';
+    messages.value = [];
+    clearNotice();
+  }
+}
+
+async function handleNewSession() {
+  await clear();
+  await refreshSessions();
+}
+
+/** 切换模型 = 开始新会话（服务端会话与本地消息一起清空） */
 function handleModelChange(value: string) {
   if (!value || value === selectedModelKey.value) {
     return;
@@ -140,116 +205,153 @@ function handleModelChange(value: string) {
     cancelText: '取消',
     onOk: async () => {
       await switchModel(value);
+      await refreshSessions();
     },
   });
 }
 
-async function scrollToBottom() {
-  await nextTick();
-  const el = scrollRef.value;
-  if (el) {
-    el.scrollTop = el.scrollHeight;
+/** 选择文件后逐个上传；图片在非视觉模型下直接拦下 */
+async function handleFilesPicked(files: File[]) {
+  if (!attachmentEnabled.value) {
+    return;
+  }
+  const maxFiles = config.value?.attachmentMaxFiles ?? 5;
+  for (const file of files) {
+    if (
+      resolveAttachmentKind(file.name) === 'image' &&
+      !currentModelSupportsVision.value
+    ) {
+      message.warning('当前模型不支持图片输入，请切换支持视觉的模型或改传文档');
+      continue;
+    }
+    await addAttachment(file, maxFiles);
   }
 }
 
-/** 距底部 40px 内视为"跟随中"，用户上滚即暂停自动跟随 */
-function handleScroll() {
-  const el = scrollRef.value;
-  if (!el) {
-    return;
-  }
-  autoFollow.value = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-}
-
-async function handleSend() {
-  const text = draft.value;
-  if (!text.trim() || streaming.value) {
-    return;
-  }
+/** 真正投递一轮：清空草稿与附件 → 发送 → 失败时还原输入 */
+async function deliver(text: string, attachments: AiChatAttachment[]) {
   draft.value = '';
-  autoFollow.value = true;
-  await scrollToBottom();
-  const delivered = await send(text);
+  void messageListRef.value?.scrollToBottom();
+  const delivered = await send(text, attachments);
   if (!delivered) {
-    // 限流 / AI 未启用：首字都没产出，把输入还原，避免用户重打
+    // 限流 / AI 未启用：首字都没产出，把输入与附件还原，避免用户重选重传
     draft.value = text;
     return;
   }
-  if (autoFollow.value) {
-    void scrollToBottom();
+  clearAttachments();
+  void refreshSessions();
+  void messageListRef.value?.scrollToBottom();
+}
+
+async function handleSend() {
+  if (streaming.value || attachmentsUploading.value) {
+    return;
+  }
+  const text = draft.value;
+  const attachments = toRequestAttachments();
+  if (!text.trim() && attachments.length === 0) {
+    return;
+  }
+
+  // 合规：首次带附件需显式同意"内容会发送给第三方模型"，同意后自动续发
+  if (
+    attachments.length > 0 &&
+    config.value?.attachmentRequireConsent &&
+    !config.value.attachmentConsented
+  ) {
+    pendingSend.value = { text, attachments };
+    consentOpen.value = true;
+    return;
+  }
+
+  await deliver(text, attachments);
+}
+
+async function handleConsentConfirm() {
+  consentSaving.value = true;
+  try {
+    await grantAiConsent();
+    if (config.value) {
+      config.value.attachmentConsented = true;
+    }
+    consentOpen.value = false;
+    const pending = pendingSend.value;
+    pendingSend.value = null;
+    if (pending) {
+      await deliver(pending.text, pending.attachments);
+    }
+  } catch (caught) {
+    message.error(
+      caught instanceof Error ? caught.message : '保存同意状态失败',
+    );
+  } finally {
+    consentSaving.value = false;
   }
 }
 
-function handleKeydown(event: KeyboardEvent) {
-  if (event.shiftKey) {
-    return;
+function handleConsentCancel() {
+  consentOpen.value = false;
+  pendingSend.value = null;
+}
+
+async function handleRevokeConsent() {
+  try {
+    await revokeAiConsent();
+    if (config.value) {
+      config.value.attachmentConsented = false;
+    }
+    message.success('已撤回附件使用同意');
+  } catch (caught) {
+    message.error(caught instanceof Error ? caught.message : '撤回失败');
   }
-  event.preventDefault();
-  void handleSend();
 }
 
 async function handleClear() {
   await clear();
-  autoFollow.value = true;
+  await refreshSessions();
+}
+
+async function handleRegenerate() {
+  await regenerate();
+  void refreshSessions();
+}
+
+async function handleEditResend(id: string, content: string) {
+  await editResend(id, content);
+  void refreshSessions();
 }
 
 onMounted(loadConfig);
 
-// 流式输出期间跟随到底部（用户上滚后暂停，回到底部附近自动恢复）
-watch(
-  () => [messages.value.length, messages.value.at(-1)?.content],
-  () => {
-    if (streaming.value && autoFollow.value) {
-      void scrollToBottom();
-    }
-  },
-);
+// 离开页面必须中止在途流，避免后台继续消费 token 并写入已卸载组件的响应式状态
+onBeforeUnmount(stop);
 </script>
 
 <template>
   <Page :auto-content-height="true">
     <div class="flex h-full flex-col gap-3">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="text-[16px] font-medium">AI 助手</span>
-          <Select
-            v-if="enabled && modelOptions.length"
-            :disabled="streaming"
-            :options="modelOptions"
-            :value="selectedModelKey"
-            class="min-w-[180px]"
-            size="small"
-            @change="handleModelChange"
-          />
-          <Tag v-if="config?.multiAgent" color="purple">多智能体</Tag>
-          <Tag v-if="enabled && !currentModelSupportsTools" color="orange">
-            该模型不支持工具调用
-          </Tag>
-          <!-- 降级必须显式可见：用户不能"以为在用 A 模型，其实用的是 B" -->
-          <Tag v-if="degradedFrom" color="red">
-            已降级至 {{ modelLabel(activeModelKey) }}（原
-            {{ modelLabel(degradedFrom) }} 不可用）
-          </Tag>
-        </div>
-        <div class="flex items-center gap-2">
-          <span
-            v-if="config?.sessionTtlMinutes"
-            class="text-muted-foreground text-xs"
-          >
-            会话最长保留 {{ config.sessionTtlMinutes }} 分钟
-          </span>
-          <Button
-            :disabled="streaming || messages.length === 0"
-            @click="handleClear"
-          >
-            清空会话
-          </Button>
-        </div>
-      </div>
+      <ChatHeader
+        v-if="enabled"
+        :active-model-key="activeModelKey"
+        :config="config"
+        :degraded-from="degradedFrom"
+        :message-count="messages.length"
+        :model-options="modelOptions"
+        :selected-model-key="selectedModelKey"
+        :streaming="streaming"
+        @clear="handleClear"
+        @revoke-consent="handleRevokeConsent"
+        @switch-model="handleModelChange"
+      />
 
-      <Spin :spinning="configLoading" size="large">
+      <Spin
+        :spinning="configLoading"
+        :styles="{ container: { height: '100%' } }"
+        class="min-h-0 flex-1"
+        size="large"
+      >
         <div v-if="configError" class="py-10">
-          <Alert type="error" :message="configError" show-icon>
+          <Alert :message="configError" show-icon type="error">
             <template #action>
               <Button size="small" @click="loadConfig">重试</Button>
             </template>
@@ -279,93 +381,61 @@ watch(
           </Empty>
         </div>
 
-        <div v-else class="flex h-full min-h-0 flex-col gap-3">
-          <div
-            ref="scrollRef"
-            class="bg-card min-h-0 flex-1 overflow-y-auto rounded-lg p-4"
-            @scroll.passive="handleScroll"
-          >
-            <div v-if="messages.length === 0" class="py-16">
-              <Empty description="开始一段对话吧">
-                <div
-                  v-if="config?.tools.length"
-                  class="mt-2 flex flex-wrap justify-center gap-1"
-                >
-                  <Tag v-for="tool of config.tools" :key="tool">{{ tool }}</Tag>
-                </div>
-              </Empty>
-            </div>
+        <div v-else class="flex h-full min-h-0 flex-col gap-3 md:flex-row">
+          <SessionSidebar
+            :active-session-id="sessionId"
+            :has-more="sessionsHasMore"
+            :loading="sessionsLoading"
+            :sessions="sessions"
+            @load-more="loadMoreSessions"
+            @new="handleNewSession"
+            @remove="handleRemoveSession"
+            @select="handleSelectSession"
+          />
 
-            <div v-else class="flex flex-col gap-4">
-              <div
-                v-for="item of messages"
-                :key="item.id"
-                class="flex gap-3"
-                :class="item.role === 'user' ? 'justify-end' : 'justify-start'"
-              >
-                <div
-                  class="max-w-[78%] rounded-lg px-3 py-2 text-sm leading-6 break-words"
-                  :class="
-                    item.role === 'user'
-                      ? 'bg-primary text-white'
-                      : 'bg-accent text-default'
-                  "
-                >
-                  <div v-if="item.role === 'user'" class="whitespace-pre-wrap">
-                    {{ item.content }}
-                  </div>
-                  <XMarkdown
-                    v-else
-                    :content="item.content || (item.error ? '' : '…')"
-                    :class="markdownClass"
-                  />
-                  <div v-if="item.error" class="mt-2">
-                    <Alert type="error" :message="item.error" show-icon />
-                    <Button
-                      class="mt-2"
-                      size="small"
-                      :disabled="streaming"
-                      @click="regenerate"
-                    >
-                      重试
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="error && !streaming" class="text-xs text-red-500">
-            {{ error }}
-          </div>
-
-          <div class="bg-card rounded-lg p-3">
-            <TextArea
-              v-model:value="draft"
-              :auto-size="{ minRows: 2, maxRows: 6 }"
-              :disabled="streaming"
-              placeholder="输入问题，Enter 发送，Shift+Enter 换行"
-              @keydown.enter.exact.prevent="handleKeydown"
+          <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+            <Alert
+              v-if="notice"
+              closable
+              show-icon
+              type="info"
+              :message="notice"
+              @close="clearNotice"
             />
-            <div class="mt-2 flex items-center justify-between">
-              <span class="text-muted-foreground text-xs">
-                <template v-if="sessionId">会话已建立</template>
-                <template v-else>首次发送将创建新会话</template>
-              </span>
-              <div class="flex items-center gap-2">
-                <Button v-if="streaming" danger @click="stop">停止生成</Button>
-                <Button
-                  type="primary"
-                  :disabled="streaming || !draft.trim()"
-                  @click="handleSend"
-                >
-                  发送
-                </Button>
-              </div>
-            </div>
+            <ToolStatusTimeline :phases="phases" :streaming="streaming" />
+            <ChatMessageList
+              ref="messageListRef"
+              :attachment-url="attachmentUrl"
+              :can-manage-models="canManageModels"
+              :messages="messages"
+              :streaming="streaming"
+              :tools="config?.tools ?? []"
+              @configure="goModelConfig"
+              @edit-resend="handleEditResend"
+              @regenerate="handleRegenerate"
+            />
+            <ChatComposer
+              v-model="draft"
+              :attachment-enabled="attachmentEnabled"
+              :attachments="pendingAttachments"
+              :can-upload="canUpload"
+              :streaming="streaming"
+              :uploading="attachmentsUploading"
+              @files="handleFilesPicked"
+              @remove-attachment="removeAttachment"
+              @send="handleSend"
+              @stop="stop"
+            />
           </div>
         </div>
       </Spin>
+
+      <ConsentDialog
+        :loading="consentSaving"
+        :open="consentOpen"
+        @cancel="handleConsentCancel"
+        @confirm="handleConsentConfirm"
+      />
     </div>
   </Page>
 </template>

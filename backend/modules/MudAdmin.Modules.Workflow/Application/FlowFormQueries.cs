@@ -4,7 +4,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-// 表单库读侧：列表/详情/字段元数据/已发布下拉/可发起流程；运行时表单读取仍在 /warm-flow/execute/*。
+// 表单库读侧：列表/详情/字段元数据/已发布下拉/可发起流程；运行时表单读取仍在 /workflow/designer/execute/*。
 
 /// <summary>表单库分页（GET /workflow/form/list）</summary>
 public sealed record GetFlowFormPageQuery(PageQuery Page, FlowFormQueryBo Query)
@@ -27,6 +27,9 @@ public sealed record GetPublishedFlowFormQuery : IQuery<IReadOnlyList<FlowFormVo
 
 /// <summary>可发起的在线表单流程（GET /workflow/form/startable）</summary>
 public sealed record GetStartableFormDefinitionsQuery : IQuery<IReadOnlyList<StartableDefinitionVo>>;
+
+/// <summary>按已发布定义读取发起表单（GET /workflow/form/startable/{definitionId}；只返回当前发布版本）</summary>
+public sealed record GetStartableDefinitionFormQuery(long DefinitionId) : IQuery<FlowFormVo>;
 
 /// <summary>表单分类树（GET /workflow/form/category/tree；表单库左侧树/设计器/发起页分组）</summary>
 public sealed record GetFlowFormCategoryTreeQuery : IQuery<IReadOnlyList<FlowCategoryTreeVo>>;

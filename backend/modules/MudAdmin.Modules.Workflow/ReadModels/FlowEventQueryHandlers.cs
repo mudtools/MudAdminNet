@@ -274,12 +274,11 @@ public sealed class GetFlowEventWaitPageQueryHandler(IFreeSql fsql)
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var keyword = query.Keyword.Trim();
-            var instanceIds = await fsql.Select<FlowInstance, FlowInstanceBizExt>()
-                .LeftJoin((fi, biz) => biz.InstanceId == fi.Id)
-                .Where((fi, biz) => (fi.DelFlag == null || fi.DelFlag != "1")
-                                    && (fi.BusinessId.Contains(keyword)
-                                        || (biz.BusinessTitle != null && biz.BusinessTitle.Contains(keyword))))
-                .ToListAsync((fi, biz) => fi.Id, cancellationToken);
+            var instanceIds = await fsql.Select<FlowInstance>()
+                .Where(fi => (fi.DelFlag == null || fi.DelFlag != "1")
+                             && (fi.BusinessId.Contains(keyword)
+                                 || (fi.BusinessTitle != null && fi.BusinessTitle.Contains(keyword))))
+                .ToListAsync(fi => fi.Id, cancellationToken);
 
             select = instanceIds.Count > 0
                 ? select.Where(a =>

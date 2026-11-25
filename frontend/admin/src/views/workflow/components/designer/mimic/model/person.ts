@@ -14,6 +14,26 @@ export const INITIATOR_FLAG = '${initiator}';
 export const DEPT_LEADER_FLAG =
   '#{@spelRuleComponent.selectDeptLeaderById(#initiatorDeptId)}';
 
+/**
+ * 是否为「节点面板直接写入、人员选择弹窗无法选到」的规则标识。
+ *
+ * 这些标识只能由 {@link PERSON_RULES} 快捷入口或逐级审批弹窗生成，人员弹窗的
+ * handler-result 任何页签都不会返回它们。人员弹窗必须把它们与本页可选的人员/角色/
+ * 部门/岗位区分开：只读展示，且不能被“清空”误删。
+ */
+export function isNodeRuleFlag(flag?: string): boolean {
+  if (!flag) return false;
+  return (
+    flag === INITIATOR_FLAG ||
+    flag === '$initiator' ||
+    flag === DEPT_LEADER_FLAG ||
+    flag === 'manager' ||
+    flag === 'deptLeader' ||
+    flag.startsWith('level:dept:') ||
+    flag.startsWith('level:manager:')
+  );
+}
+
 export type PersonRuleKind =
   | 'dept'
   | 'dept-leader'

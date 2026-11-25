@@ -5,7 +5,7 @@ namespace MudAdmin.Modules.Workflow.Domain;
 /// 与单任务「委派」不同，本表按时间段与流程范围批量生效，任务创建时替换办理人并保留委托关系可追溯。
 /// 表由 FreeSql CodeFirst 按显式映射自动同步创建。
 /// </summary>
-public class FlowDelegate : LogicalDeleteEntity, IAggregateRoot
+public class FlowDelegation : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>主键id</summary>
     public long Id { get; set; }
@@ -55,6 +55,16 @@ public static class WorkflowDelegateScope
         => string.IsNullOrWhiteSpace(value) ? All : value.Trim().ToUpperInvariant();
 }
 
+/// <summary>
+/// 委托人写入互斥行（flow_delegate_lock）：同一委托人的委托新增/启用/改期在事务内串行，
+/// 用于消除时间窗“先查后插”竞态，同时保留同一委托人允许配置多个不重叠时间窗的语义。
+/// </summary>
+public sealed class FlowDelegateLock
+{
+    /// <summary>委托人用户 id</summary>
+    public long DelegatorId { get; set; }
+}
+
 /// <summary>委托代理规则：委托人/代理人、范围与时间窗的形状校验</summary>
 public static class FlowDelegateRules
 {
@@ -62,7 +72,7 @@ public static class FlowDelegateRules
     public const int MaxRemarkLength = 200;
 
     /// <summary>校验实体，失败抛业务异常（中文文案）</summary>
-    public static void EnsureValid(FlowDelegate entity)
+    public static void EnsureValid(FlowDelegation entity)
     {
         if (entity.DelegatorId <= 0)
         {

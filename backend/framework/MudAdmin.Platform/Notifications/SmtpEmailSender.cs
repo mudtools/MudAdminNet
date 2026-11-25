@@ -18,7 +18,8 @@ public sealed partial class SmtpEmailSender(IOptions<MailOptions> options, ILogg
 
     public bool Enabled => _options.Enabled;
 
-    public async Task SendAsync(string to, string subject, string body, CancellationToken ct = default)
+    public async Task SendAsync(string recipientAddress, string subject, string body,
+        CancellationToken cancellationToken = default)
     {
         if (!_options.Enabled)
         {
@@ -34,7 +35,7 @@ public sealed partial class SmtpEmailSender(IOptions<MailOptions> options, ILogg
                 Body = body,
                 IsBodyHtml = false
             };
-            message.To.Add(to);
+            message.To.Add(recipientAddress);
 
             using var client = new SmtpClient(_options.Host, _options.Port)
             {
@@ -46,11 +47,11 @@ public sealed partial class SmtpEmailSender(IOptions<MailOptions> options, ILogg
                 client.Credentials = new NetworkCredential(_options.UserName, _options.Password);
             }
 
-            await client.SendMailAsync(message, ct);
+            await client.SendMailAsync(message, cancellationToken);
         }
         catch (Exception ex) when (ex is SmtpException or InvalidOperationException or FormatException)
         {
-            Log.LogError1(logger, ex, to);
+            Log.LogError1(logger, ex, recipientAddress);
             throw new ServiceException(ex.Message);
         }
     }

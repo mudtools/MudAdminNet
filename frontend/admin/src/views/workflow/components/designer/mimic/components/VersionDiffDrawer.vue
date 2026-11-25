@@ -59,7 +59,10 @@ function entryText(entry: DiffEntry): string {
     <div v-if="!diff" class="text-muted-foreground py-8 text-center text-xs">
       请选择要对比的历史版本
     </div>
-    <div v-else-if="!diff.hasChanges" class="text-muted-foreground py-8 text-center text-xs">
+    <div
+      v-else-if="!diff.hasChanges"
+      class="text-muted-foreground py-8 text-center text-xs"
+    >
       两个版本没有结构差异
     </div>
     <div v-else class="flex flex-col gap-4">
@@ -105,7 +108,9 @@ function entryText(entry: DiffEntry): string {
       </section>
 
       <section v-if="diff.branches.length > 0" class="flex flex-col gap-2">
-        <span class="text-sm font-medium">分支条件（{{ diff.branches.length }}）</span>
+        <span class="text-sm font-medium"
+          >分支条件（{{ diff.branches.length }}）</span
+        >
         <div
           v-for="(entry, index) in diff.branches"
           :key="`branch-${index}`"

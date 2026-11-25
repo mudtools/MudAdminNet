@@ -333,6 +333,35 @@ describe('serializeDocument 分支结构', () => {
     expect(again.steps).toEqual(doc.steps);
   });
 
+  it('开始与发起人节点监听器、事件和扩展配置往返保真', () => {
+    const doc = createEmptyDocument();
+    doc.flowCode = 'events';
+    doc.flowName = '事件流程';
+    doc.startExt = {
+      eventTimezone: 'Asia/Shanghai',
+      VariablesEnum: 'source=timer',
+    };
+    doc.startListenerType = 'startListener';
+    doc.startListenerPath = 'com.demo.StartListener';
+    doc.startEvent = {
+      eventType: 'TIMER_START',
+      eventName: 'daily',
+    };
+    doc.applicant.ext = { AllowSelfApprove: 'true' };
+    doc.applicant.listenerType = 'taskListener';
+    doc.applicant.listenerPath = 'com.demo.ApplyListener';
+
+    const output = serializeDocument(doc);
+    const again = parseDefinition(output);
+    expect(again.startExt).toEqual(doc.startExt);
+    expect(again.startListenerType).toBe(doc.startListenerType);
+    expect(again.startListenerPath).toBe(doc.startListenerPath);
+    expect(again.startEvent).toEqual(doc.startEvent);
+    expect(again.applicant.ext).toEqual(doc.applicant.ext);
+    expect(again.applicant.listenerType).toBe(doc.applicant.listenerType);
+    expect(again.applicant.listenerPath).toBe(doc.applicant.listenerPath);
+  });
+
   it('雪花 ID 按字符串原样回传，避免精度丢失', () => {
     const doc = createEmptyDocument();
     doc.id = '1866123456789012345';
@@ -427,6 +456,31 @@ describe('serializeDocument 分支结构', () => {
       )!;
       expect(applicant.formCustom).toBe('Y');
       expect(applicant.formPath).toBe('88');
+    });
+
+    it('非审批节点在线表单沿用流程默认表单', () => {
+      const doc = createEmptyDocument();
+      doc.flowCode = 'cc_online';
+      doc.flowName = '抄送在线表单';
+      doc.formCustom = 'Y';
+      doc.formPath = '88';
+      doc.steps = [
+        {
+          kind: 'approval',
+          id: 'cc',
+          name: '抄送',
+          nodeKind: 'cc',
+          permissionFlag: ['role:1'],
+          collaborativeWay: 'or',
+          formCustom: 'Y',
+          formPath: '88',
+        },
+      ];
+      const node = serializeDocument(doc).nodeList.find(
+        (item) => item.nodeCode === 'cc',
+      )!;
+      expect(node.formCustom).toBe('Y');
+      expect(node.formPath).toBe('88');
     });
 
     it('业务表单：显式 N + 路由，不回退定义级', () => {

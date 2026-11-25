@@ -65,9 +65,12 @@ const tableLoading = ref(false);
 
 function buildQuery() {
   return {
-    statuses: statusFilter.value.length > 0 ? statusFilter.value.join(',') : undefined,
+    statuses:
+      statusFilter.value.length > 0 ? statusFilter.value.join(',') : undefined,
     eventTypes:
-      eventTypeFilter.value.length > 0 ? eventTypeFilter.value.join(',') : undefined,
+      eventTypeFilter.value.length > 0
+        ? eventTypeFilter.value.join(',')
+        : undefined,
     // 后端默认 timerOnly=true 只返回定时类；运维页要能看到消息类等待行（含 DEAD），
     // 故显式关闭该默认，筛选交给事件类型多选。
     timerOnly: false,
@@ -102,14 +105,18 @@ const columns: VxeGridProps['columns'] = [
     field: 'retryCount',
     minWidth: 120,
     slots: {
-      default: ({ row }) =>
-        `${row.retryCount ?? 0}/${row.maxRetryCount ?? 0}`,
+      default: ({ row }) => `${row.retryCount ?? 0}/${row.maxRetryCount ?? 0}`,
     },
     title: '重试',
   },
   { field: 'nodeCode', minWidth: 120, title: '事件节点' },
   { field: 'flowName', minWidth: 140, title: '流程' },
-  { field: 'lastError', minWidth: 220, showOverflow: 'tooltip', title: '最后错误' },
+  {
+    field: 'lastError',
+    minWidth: 220,
+    showOverflow: 'tooltip',
+    title: '最后错误',
+  },
   {
     field: 'action',
     fixed: 'right',
@@ -238,11 +245,7 @@ onMounted(loadSummary);
       </div>
 
       <div class="bg-card flex-1 overflow-hidden rounded-lg">
-        <VxeGrid
-          ref="tableRef"
-          class="pt-0 pb-2"
-          v-bind="gridOptions"
-        >
+        <VxeGrid ref="tableRef" class="pt-0 pb-2" v-bind="gridOptions">
           <template #toolbar-left>
             <Space>
               <Select
@@ -269,7 +272,10 @@ onMounted(loadSummary);
           </template>
           <template #toolbar-right>
             <Space>
-              <a-button v-access:code="['workflow:eventWait:list']" @click="reload">
+              <a-button
+                v-access:code="['workflow:eventWait:list']"
+                @click="reload"
+              >
                 <ReloadOutlined />
                 刷新
               </a-button>
@@ -332,15 +338,25 @@ onMounted(loadSummary);
         <DescriptionsItem label="事件类型">
           {{ detail.eventTypeName ?? detail.eventType }}
         </DescriptionsItem>
-        <DescriptionsItem label="事件名称">{{ detail.eventName }}</DescriptionsItem>
+        <DescriptionsItem label="事件名称">{{
+          detail.eventName
+        }}</DescriptionsItem>
         <DescriptionsItem label="流程">{{ detail.flowName }}</DescriptionsItem>
-        <DescriptionsItem label="事件节点">{{ detail.nodeCode }}</DescriptionsItem>
-        <DescriptionsItem label="关联实例">{{ detail.instanceId }}</DescriptionsItem>
-        <DescriptionsItem label="业务主键">{{ detail.businessId }}</DescriptionsItem>
+        <DescriptionsItem label="事件节点">{{
+          detail.nodeCode
+        }}</DescriptionsItem>
+        <DescriptionsItem label="关联实例">{{
+          detail.instanceId
+        }}</DescriptionsItem>
+        <DescriptionsItem label="业务主键">{{
+          detail.businessId
+        }}</DescriptionsItem>
         <DescriptionsItem label="触发策略">
           {{ detail.triggerType }} / {{ detail.triggerInterval }}
         </DescriptionsItem>
-        <DescriptionsItem label="下次触发">{{ detail.nextTriggerAt }}</DescriptionsItem>
+        <DescriptionsItem label="下次触发">{{
+          detail.nextTriggerAt
+        }}</DescriptionsItem>
         <DescriptionsItem label="重试次数">
           {{ detail.retryCount ?? 0 }}/{{ detail.maxRetryCount ?? 0 }}
         </DescriptionsItem>
@@ -351,7 +367,9 @@ onMounted(loadSummary);
           <pre class="break-all whitespace-pre-wrap">{{ detail.payload }}</pre>
         </DescriptionsItem>
         <DescriptionsItem :span="2" label="最后错误">
-          <pre class="break-all whitespace-pre-wrap">{{ detail.lastError }}</pre>
+          <pre class="break-all whitespace-pre-wrap">{{
+            detail.lastError
+          }}</pre>
         </DescriptionsItem>
       </Descriptions>
     </Modal>

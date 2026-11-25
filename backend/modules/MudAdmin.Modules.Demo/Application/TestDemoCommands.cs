@@ -19,12 +19,12 @@ public sealed record DeleteTestDemoCommand(long[] Ids) : ICommand<int>, ITransac
 /// </summary>
 public sealed class AddTestDemoCommandHandler(ITestDemoRepository repository) : ICommandHandler<AddTestDemoCommand, long>
 {
-    public async ValueTask<long> Handle(AddTestDemoCommand command, CancellationToken ct)
+    public async ValueTask<long> Handle(AddTestDemoCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         var entity = TestDemo.Create(body.DeptId, body.UserId, body.OrderNum, body.TestKey, body.Value,
             body.Remark, body.Version);
-        await repository.AddAsync(entity, ct);
+        await repository.AddAsync(entity, cancellationToken);
         return entity.Id;
     }
 }
@@ -35,7 +35,7 @@ public sealed class AddTestDemoCommandHandler(ITestDemoRepository repository) : 
 /// </summary>
 public sealed class UpdateTestDemoCommandHandler(ITestDemoRepository repository) : ICommandHandler<UpdateTestDemoCommand, long?>
 {
-    public async ValueTask<long?> Handle(UpdateTestDemoCommand command, CancellationToken ct)
+    public async ValueTask<long?> Handle(UpdateTestDemoCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
         if (body.Id is not { } id)
@@ -43,7 +43,7 @@ public sealed class UpdateTestDemoCommandHandler(ITestDemoRepository repository)
             throw new ServiceException("主键不能为空");
         }
 
-        var entity = await repository.GetAsync(id, ct);
+        var entity = await repository.GetAsync(id, cancellationToken);
         if (entity is null)
         {
             return null;
@@ -51,7 +51,7 @@ public sealed class UpdateTestDemoCommandHandler(ITestDemoRepository repository)
 
         entity.UpdateDetails(body.DeptId, body.UserId, body.OrderNum, body.TestKey, body.Value, body.Remark);
 
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
@@ -62,6 +62,6 @@ public sealed class UpdateTestDemoCommandHandler(ITestDemoRepository repository)
 /// <summary>删除 Handler：批量逻辑删除（仅影响当前用户数据权限内可见的行）</summary>
 public sealed class DeleteTestDemoCommandHandler(ITestDemoRepository repository) : ICommandHandler<DeleteTestDemoCommand, int>
 {
-    public async ValueTask<int> Handle(DeleteTestDemoCommand command, CancellationToken ct)
-        => command.Ids.Length == 0 ? 0 : await repository.DeleteAsync(command.Ids, ct);
+    public async ValueTask<int> Handle(DeleteTestDemoCommand command, CancellationToken cancellationToken)
+        => command.Ids.Length == 0 ? 0 : await repository.DeleteAsync(command.Ids, cancellationToken);
 }

@@ -247,6 +247,39 @@ describe('serializeDocument', () => {
     );
     expect(types.every((type) => type === 'PASS')).toBe(true);
   });
+
+  it('损坏的 AutomationEnum 未编辑时原文透传，编辑后才替换', () => {
+    const def = serialDef();
+    const raw = '[{"type":"http","url":';
+    def.nodeList.find((node) => node.nodeCode === 'big')!.ext = JSON.stringify([
+      { code: 'NodeKindEnum', value: 'automation' },
+      { code: 'AutomationEnum', value: raw },
+    ]);
+    const doc = parseDefinition(def);
+    const step = doc.steps[0];
+    if (step?.kind !== 'branch') throw new Error('分支缺失');
+    const automation = step.branches[0]!.steps[0];
+    if (automation?.kind !== 'approval') throw new Error('自动化节点缺失');
+    expect(automation.automation).toBeUndefined();
+    expect(automation.ext?.AutomationEnum).toBe(raw);
+
+    const output = serializeDocument(doc);
+    const ext = JSON.parse(
+      output.nodeList.find((node) => node.nodeCode === 'big')!.ext!,
+    ) as { code: string; value: string }[];
+    expect(ext.find((item) => item.code === 'AutomationEnum')?.value).toBe(raw);
+
+    automation.automation = [{ method: 'GET', type: 'http', url: '/health' }];
+    const editedExt = JSON.parse(
+      serializeDocument(doc).nodeList.find((node) => node.nodeCode === 'big')!
+        .ext!,
+    ) as { code: string; value: string }[];
+    expect(
+      JSON.parse(
+        editedExt.find((item) => item.code === 'AutomationEnum')!.value,
+      ),
+    ).toEqual(automation.automation);
+  });
 });
 
 /**

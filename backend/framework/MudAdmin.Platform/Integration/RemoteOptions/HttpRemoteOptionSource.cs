@@ -31,6 +31,21 @@ public sealed class HttpRemoteOptionSource(
     /// <summary>单次最多返回选项条数</summary>
     public const int MaxOptions = 500;
 
+    /// <summary>单次请求允许的查询参数总数（含数据源地址已有参数）</summary>
+    public const int MaxParameters = 32;
+
+    /// <summary>规范化后查询串最大字符数（不含前导问号）</summary>
+    public const int MaxQueryLength = 8192;
+
+    /// <summary>单个查询参数名最大字符数（解码后）</summary>
+    public const int MaxParameterNameLength = 256;
+
+    /// <summary>单个查询参数值最大字符数（解码后）</summary>
+    public const int MaxParameterValueLength = 2048;
+
+    /// <summary>后台登记的数据源地址最大字符数（去除首尾空白前）</summary>
+    public const int MaxConfiguredUrlLength = 16 * 1024;
+
     public IReadOnlyCollection<RemoteOptionSourceInfo> Sources
         => options.CurrentValue.OptionSources.Keys
             .Select(key => new RemoteOptionSourceInfo(key))
@@ -47,17 +62,19 @@ public sealed class HttpRemoteOptionSource(
         var key = entry.Key;
         var config = entry.Config;
 
-        if (string.IsNullOrWhiteSpace(config.Url)
+        if (config.Url is null
+            || config.Url.Length > MaxConfiguredUrlLength
+            || string.IsNullOrWhiteSpace(config.Url)
             || !Uri.TryCreate(config.Url.Trim(), UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
             || !string.IsNullOrEmpty(uri.UserInfo))
         {
             throw new DomainException($"表单数据源[{key}]地址必须是合法的 https 地址");
         }
-        EnsureWhitelisted(key, uri.Host);
-        await PublicAddressGuard.EnsurePublicAsync(uri, "表单数据源 ", ct);
+        var requestUri = AppendParameters(uri, parameters, key);
+        EnsureWhitelisted(key, requestUri.Host);
+        await PublicAddressGuard.EnsurePublicAsync(requestUri, "表单数据源 ", ct);
 
-        var requestUri = AppendParameters(uri, parameters);
         var cacheSeconds = Math.Clamp(config.CacheSeconds, 0, 3600);
         var cacheKey = BuildCacheKey(key, requestUri);
         if (cacheSeconds > 0 && await cache.GetAsync<List<RemoteOptionItem>>(cacheKey, ct) is { } cached)
@@ -85,12 +102,29 @@ public sealed class HttpRemoteOptionSource(
 
         using (response)
         {
+            if ((int)response.StatusCode is >= 300 and <= 399)
+            {
+                // 连接层必须禁用自动重定向；实现层拒绝最终返回到这里的 3xx，不读取其响应体。
+                throw new DomainException($"表单数据源[{key}]禁止重定向");
+            }
             if (!response.IsSuccessStatusCode)
             {
                 throw new DomainException($"表单数据源[{key}]返回 HTTP {(int)response.StatusCode}");
             }
 
-            var text = await ReadLimitedAsync(response, key, timeout.Token);
+            string text;
+            try
+            {
+                text = await ReadLimitedAsync(response, key, timeout.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new DomainException($"表单数据源[{key}]读取响应超时");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException)
+            {
+                throw new DomainException($"表单数据源[{key}]网络错误");
+            }
             var items = ParseOptions(text, key);
             if (items.Count > MaxOptions)
             {
@@ -135,29 +169,90 @@ public sealed class HttpRemoteOptionSource(
         return string.Equals(host, rule, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static Uri AppendParameters(Uri uri, IReadOnlyDictionary<string, string>? parameters)
+    private static Uri AppendParameters(Uri uri, IReadOnlyDictionary<string, string>? parameters, string sourceKey)
     {
-        if (parameters is not { Count: > 0 })
+        if (parameters is { Count: > MaxParameters })
         {
-            return uri;
+            throw new DomainException($"表单数据源[{sourceKey}]查询参数超过 {MaxParameters} 个上限");
         }
 
-        var builder = new UriBuilder(uri);
-        var query = new List<string>();
-        if (!string.IsNullOrEmpty(builder.Query))
+        var rawQuery = uri.Query.TrimStart('?');
+        if (rawQuery.Length > MaxQueryLength)
         {
-            query.Add(builder.Query.TrimStart('?'));
+            throw new DomainException($"表单数据源[{sourceKey}]查询串超过 {MaxQueryLength} 字符上限");
         }
-        foreach (var (name, value) in parameters)
+
+        var pairs = new List<(string Name, string Value)>();
+        foreach (var segment in rawQuery.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrEmpty(value))
+            var separator = segment.IndexOf('=');
+            var rawName = separator < 0 ? segment : segment[..separator];
+            var rawValue = separator < 0 ? string.Empty : segment[(separator + 1)..];
+            var pair = (Name: DecodeQueryPart(rawName).Trim(), Value: DecodeQueryPart(rawValue));
+            if (pair.Name.Length == 0 || pair.Value.Length == 0)
             {
                 continue;
             }
-            query.Add($"{Uri.EscapeDataString(name)}={Uri.EscapeDataString(value)}");
+            EnsureNameLength(pair.Name, sourceKey);
+            EnsureValueLength(pair.Value, sourceKey);
+            pairs.Add(pair);
         }
-        builder.Query = string.Join('&', query);
+
+        if (parameters is not null)
+        {
+            foreach (var (name, value) in parameters)
+            {
+                var normalizedName = name.Trim();
+                if (normalizedName.Length == 0 || string.IsNullOrEmpty(value))
+                {
+                    continue;
+                }
+                EnsureNameLength(normalizedName, sourceKey);
+                EnsureValueLength(value, sourceKey);
+                pairs.Add((normalizedName, value));
+            }
+        }
+
+        if (pairs.Count > MaxParameters)
+        {
+            throw new DomainException($"表单数据源[{sourceKey}]查询参数超过 {MaxParameters} 个上限");
+        }
+
+        var query = string.Join('&', pairs
+            .OrderBy(pair => pair.Name, StringComparer.Ordinal)
+            .ThenBy(pair => pair.Value, StringComparer.Ordinal)
+            .Select(pair => $"{Uri.EscapeDataString(pair.Name)}={Uri.EscapeDataString(pair.Value)}"));
+        if (query.Length > MaxQueryLength)
+        {
+            throw new DomainException($"表单数据源[{sourceKey}]查询串超过 {MaxQueryLength} 字符上限");
+        }
+
+        var builder = new UriBuilder(uri)
+        {
+            Query = query,
+            // HTTP 不发送片段；缓存键与出网请求均忽略它，避免等价请求产生多份缓存。
+            Fragment = string.Empty
+        };
         return builder.Uri;
+    }
+
+    private static string DecodeQueryPart(string value)
+        => Uri.UnescapeDataString(value.Replace("+", " ", StringComparison.Ordinal));
+
+    private static void EnsureNameLength(string value, string sourceKey)
+    {
+        if (value.Length > MaxParameterNameLength)
+        {
+            throw new DomainException($"表单数据源[{sourceKey}]单个查询参数名超过 {MaxParameterNameLength} 字符上限");
+        }
+    }
+
+    private static void EnsureValueLength(string value, string sourceKey)
+    {
+        if (value.Length > MaxParameterValueLength)
+        {
+            throw new DomainException($"表单数据源[{sourceKey}]单个查询参数值超过 {MaxParameterValueLength} 字符上限");
+        }
     }
 
     private static string BuildCacheKey(string sourceKey, Uri requestUri)

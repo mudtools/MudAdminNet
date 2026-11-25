@@ -32,12 +32,12 @@ public sealed class ImportSysUserCommandHandler(
     ICurrentUser currentUser) : ICommandHandler<ImportSysUserCommand, ExcelImportResult<SysUserImportVo>>
 {
     public async ValueTask<ExcelImportResult<SysUserImportVo>> Handle(ImportSysUserCommand command,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream(command.Content);
-        var parsed = importer.Import<SysUserImportVo>(stream, ct);
+        var parsed = importer.Import<SysUserImportVo>(stream, cancellationToken);
 
-        var initPassword = await SysUserPasswordDefaults.GetInitPasswordAsync(configRepository, ct);
+        var initPassword = await SysUserPasswordDefaults.GetInitPasswordAsync(configRepository, cancellationToken);
         var passwordHash = passwordVerifier.Hash(initPassword);
 
         // Excel 行级错误（必填为空/格式错误/类型不支持）与业务校验失败统一汇总，不再"首错中断"
@@ -52,7 +52,7 @@ public sealed class ImportSysUserCommandHandler(
         {
             try
             {
-                await ImportRowAsync(row, command.UpdateSupport, passwordHash, ct);
+                await ImportRowAsync(row, command.UpdateSupport, passwordHash, cancellationToken);
                 result.SuccessNum++;
                 result.SuccessMessages.Add($"{result.SuccessNum}、账号 {row.UserName} 导入成功");
             }

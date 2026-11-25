@@ -9,7 +9,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
 /// 附件归属兜底（发起/办理提交前）：
-/// 收集 upload 字段的 ossId 引用（含子表单行），历史值之外的新引用必须真实存在且由当前用户上传；
+/// 按 upload 字段与子表行路径收集 ossId 引用，作用域内历史值之外的新引用必须真实存在且由当前用户上传；
 /// 超级管理员跳过上传人校验。结构校验由 <see cref="WorkflowFormRuleValidator.ValidateData"/> 负责。
 /// </summary>
 public sealed class WorkflowFormAttachmentGuard(
@@ -19,6 +19,20 @@ public sealed class WorkflowFormAttachmentGuard(
         IReadOnlyDictionary<string, object?>? submitted,
         IReadOnlyDictionary<string, object?>? previous,
         CancellationToken ct = default)
+        => await ValidateCoreAsync(formContent, submitted, previous, currentUser.UserId ?? 0,
+            currentUser.IsAdmin, ct);
+
+    /// <summary>按明确发起人校验附件归属，供无登录上下文的触发器发起复用。</summary>
+    public Task ValidateForUserAsync(string? formContent,
+        IReadOnlyDictionary<string, object?>? submitted,
+        IReadOnlyDictionary<string, object?>? previous,
+        long userId, bool isAdmin, CancellationToken ct = default)
+        => ValidateCoreAsync(formContent, submitted, previous, userId, isAdmin, ct);
+
+    private async Task ValidateCoreAsync(string? formContent,
+        IReadOnlyDictionary<string, object?>? submitted,
+        IReadOnlyDictionary<string, object?>? previous,
+        long userId, bool isAdmin, CancellationToken ct)
     {
         var fields = WorkflowFormRuleValidator.ExtractFields(formContent)
             .Where(field => string.Equals(field.Type, "upload", StringComparison.Ordinal)
@@ -29,67 +43,77 @@ public sealed class WorkflowFormAttachmentGuard(
             return;
         }
 
-        var previousIds = new HashSet<long>();
+        // 历史引用按“字段 + 子表行路径”对齐，不能把 A 字段/首行附件移到 B 字段/其他行后
+        // 仅因 ossId 曾出现就跳过归属校验。
+        var previousIds = new HashSet<(string Path, long OssId)>();
         foreach (var field in fields)
         {
-            CollectIds(field, previous, strict: false, ossId => previousIds.Add(ossId));
+            CollectIds(field, previous, strict: false, (path, ossId) => previousIds.Add((path, ossId)));
         }
 
-        var submittedIds = new Dictionary<long, string>();
+        var submittedIds = new List<(string Path, long OssId)>();
         foreach (var field in fields)
         {
-            CollectIds(field, submitted, strict: true, ossId => submittedIds.TryAdd(ossId, field.Path!));
+            CollectIds(field, submitted, strict: true, (path, ossId) => submittedIds.Add((path, ossId)));
         }
 
-        var newIds = submittedIds.Keys.Where(ossId => !previousIds.Contains(ossId)).ToHashSet();
+        var newReferences = submittedIds.Where(reference => !previousIds.Contains(reference)).ToArray();
+        var newIds = newReferences.Select(reference => reference.OssId).ToHashSet();
         if (newIds.Count == 0)
         {
             return;
         }
 
-        var ownership = await lookup.GetOwnershipAsync(newIds, currentUser.UserId ?? 0, ct);
-        foreach (var ossId in newIds)
+        var ownership = await lookup.GetOwnershipAsync(newIds, userId, ct);
+        foreach (var group in newReferences.GroupBy(reference => reference.Path))
         {
-            var path = submittedIds[ossId];
-            if (!ownership.TryGetValue(ossId, out var state) || !state.Exists)
+            var path = group.Key;
+            foreach (var ossId in group.Select(reference => reference.OssId).Distinct())
             {
-                throw new DomainException($"字段 {path} 的附件 {ossId} 不存在或已删除，请重新上传");
-            }
-            if (!currentUser.IsAdmin && !state.OwnedByUser)
-            {
-                throw new DomainException($"字段 {path} 的附件 {ossId} 不是本人上传，无法提交");
+                if (!ownership.TryGetValue(ossId, out var state) || !state.Exists)
+                {
+                    throw new DomainException($"字段 {path} 的附件 {ossId} 不存在或已删除，请重新上传");
+                }
+                if (!isAdmin && !state.OwnedByUser)
+                {
+                    throw new DomainException($"字段 {path} 的附件 {ossId} 不是本人上传，无法提交");
+                }
             }
         }
     }
 
     private static void CollectIds(FlowFormFieldVo field, IReadOnlyDictionary<string, object?>? data,
-        bool strict, Action<long> collect)
+        bool strict, Action<string, long> collect)
     {
         if (data is null || string.IsNullOrWhiteSpace(field.Path))
         {
             return;
         }
-        var values = new List<object?>();
-        CollectPath(data, field.Path.Split('.', StringSplitOptions.RemoveEmptyEntries), 0, values);
-        foreach (var item in values.SelectMany(EnumerateItems))
+        var values = new List<(string Path, object? Value)>();
+        CollectPath(data, field.Path.Split('.', StringSplitOptions.RemoveEmptyEntries), 0, field.Path!, values);
+        foreach (var (path, value) in values)
         {
-            if (TryReadId(item, out var ossId))
+            foreach (var item in EnumerateItems(value))
             {
-                collect(ossId);
-            }
-            else if (strict)
-            {
-                throw new DomainException($"字段 {field.Path} 的附件数据非法，请重新上传");
+                if (TryReadId(item, out var ossId))
+                {
+                    collect(path, ossId);
+                }
+                else if (strict)
+                {
+                    throw new DomainException($"字段 {field.Path} 的附件数据非法，请重新上传");
+                }
             }
         }
     }
 
-    /// <summary>路径取值：数组（子表单行）不消耗路径段，逐行处理</summary>
-    private static void CollectPath(object? node, string[] segments, int index, ICollection<object?> values)
+    /// <summary>路径取值：数组（子表单行）不消耗路径段，并把行号写入归属作用域。</summary>
+    private static void CollectPath(object? node, string[] segments, int index, string path,
+        ICollection<(string Path, object? Value)> values)
     {
         if (index >= segments.Length)
         {
-            values.Add(node);
+            values.Add((path, node));
             return;
         }
         switch (node)
@@ -97,19 +121,21 @@ public sealed class WorkflowFormAttachmentGuard(
             case IReadOnlyDictionary<string, object?> map:
                 if (map.TryGetValue(segments[index], out var next))
                 {
-                    CollectPath(next, segments, index + 1, values);
+                    CollectPath(next, segments, index + 1, path, values);
                 }
                 return;
             case JsonElement element when element.ValueKind == JsonValueKind.Object:
                 if (element.TryGetProperty(segments[index], out var property))
                 {
-                    CollectPath(property, segments, index + 1, values);
+                    CollectPath(property, segments, index + 1, path, values);
                 }
                 return;
             case IEnumerable items when node is not string:
+                var rowIndex = 0;
                 foreach (var item in items)
                 {
-                    CollectPath(item, segments, index, values);
+                    CollectPath(item, segments, index, $"{path}[{rowIndex}]", values);
+                    rowIndex++;
                 }
                 return;
         }

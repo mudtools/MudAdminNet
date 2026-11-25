@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import type { AiChatBubble } from '../hooks/use-ai-chat';
+
+import { nextTick, ref } from 'vue';
+
+import { Alert, Button, Image, Tag, TextArea } from 'antdv-next';
+
+import ChatMarkdown from './chat-markdown.vue';
+
+const props = defineProps<{
+  /** 图片附件缩略图地址（本次会话内上传过的图片才有） */
+  attachmentUrl?: (ossId: string) => string | undefined;
+  /** 只有最后一条 user 消息可编辑重发（服务端仅支持回滚最后一轮） */
+  editable?: boolean;
+  item: AiChatBubble;
+  streaming: boolean;
+}>();
+
+const emit = defineEmits<{
+  editResend: [id: string, content: string];
+  regenerate: [];
+}>();
+
+const copied = ref(false);
+const editing = ref(false);
+const editDraft = ref('');
+const editRef = ref<{ focus: () => void }>();
+
+async function copyContent() {
+  try {
+    await navigator.clipboard.writeText(props.item.content);
+    copied.value = true;
+    window.setTimeout(() => {
+      copied.value = false;
+    }, 1500);
+  } catch {
+    copied.value = false;
+  }
+}
+
+async function startEdit() {
+  editDraft.value = props.item.content;
+  editing.value = true;
+  await nextTick();
+  editRef.value?.focus();
+}
+
+function cancelEdit() {
+  editing.value = false;
+}
+
+function submitEdit() {
+  editing.value = false;
+  emit('editResend', props.item.id, editDraft.value);
+}
+</script>
+
+<template>
+  <div
+    class="group flex gap-3"
+    :class="item.role === 'user' ? 'justify-end' : 'justify-start'"
+  >
+    <div
+      class="flex max-w-[78%] flex-col"
+      :class="item.role === 'user' ? 'items-end' : 'items-start'"
+    >
+      <div
+        class="max-w-full rounded-lg px-3 py-2 text-sm leading-6 break-words"
+        :class="
+          item.role === 'user'
+            ? 'bg-primary text-white'
+            : 'bg-accent text-default'
+        "
+      >
+        <!-- 用户消息编辑态 -->
+        <div v-if="editing" class="w-[min(60vw,520px)]">
+          <TextArea
+            ref="editRef"
+            v-model:value="editDraft"
+            :auto-size="{ minRows: 2, maxRows: 6 }"
+            @keydown.enter.exact.prevent="submitEdit"
+          />
+          <div class="mt-2 flex justify-end gap-2">
+            <Button size="small" @click="cancelEdit">取消</Button>
+            <Button size="small" type="primary" @click="submitEdit">
+              保存并重发
+            </Button>
+          </div>
+        </div>
+
+        <template v-else>
+          <div v-if="item.role === 'user'" class="whitespace-pre-wrap">
+            {{ item.content }}
+          </div>
+          <!-- 附件回显：历史与实时气泡共用（只展示元数据，不加载字节） -->
+          <div
+            v-if="item.role === 'user' && item.attachments?.length"
+            class="mt-1 flex flex-wrap justify-end gap-1"
+          >
+            <template
+              v-for="file of item.attachments"
+              :key="`${file.kind}-${file.ossId}`"
+            >
+              <Image
+                v-if="file.kind === 'image' && attachmentUrl?.(file.ossId)"
+                :src="attachmentUrl?.(file.ossId)"
+                :width="96"
+                class="rounded border"
+              />
+              <Tag
+                v-else
+                :color="file.kind === 'image' ? 'blue' : 'default'"
+                class="max-w-[200px] truncate"
+              >
+                {{ file.name || '附件' }}
+              </Tag>
+            </template>
+          </div>
+          <ChatMarkdown
+            v-else
+            :content="item.content || (item.error ? '' : '…')"
+            :streaming="streaming"
+          />
+        </template>
+
+        <div v-if="item.error" class="mt-2">
+          <Alert :message="item.error" show-icon type="error" />
+          <Button
+            class="mt-2"
+            :disabled="streaming"
+            size="small"
+            @click="emit('regenerate')"
+          >
+            重试
+          </Button>
+        </div>
+      </div>
+
+      <!-- 操作条：hover / 键盘聚焦时出现；流式中不打断 -->
+      <div
+        v-if="!editing && item.content"
+        class="mt-1 flex gap-2 text-xs opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+      >
+        <Button size="small" type="link" @click="copyContent">
+          {{ copied ? '已复制' : '复制' }}
+        </Button>
+        <Button
+          v-if="item.role === 'assistant'"
+          :disabled="streaming"
+          size="small"
+          type="link"
+          @click="emit('regenerate')"
+        >
+          重新生成
+        </Button>
+        <Button
+          v-if="item.role === 'user' && editable"
+          :disabled="streaming"
+          size="small"
+          type="link"
+          @click="startEdit"
+        >
+          编辑
+        </Button>
+      </div>
+    </div>
+  </div>
+</template>

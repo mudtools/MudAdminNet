@@ -25,9 +25,9 @@ public sealed class GetSysDeptListQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysDeptListQuery, IReadOnlyList<SysDeptVo>>
 {
-    public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptListQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptListQuery query, CancellationToken cancellationToken)
         => await SysDeptQueries.Query(fsql, currentUser, dataScope, query.DeptId, query.ParentId, query.DeptName,
-            query.DeptCategory, query.Status, query.BelongDeptId, query.BeginTime, query.EndTime, query.Keyword, ct);
+            query.DeptCategory, query.Status, query.BelongDeptId, query.BeginTime, query.EndTime, query.Keyword, cancellationToken);
 }
 
 /// <summary>
@@ -40,10 +40,10 @@ public sealed class GetSysDeptExcludeChildQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysDeptExcludeChildQuery, IReadOnlyList<SysDeptVo>>
 {
-    public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptExcludeChildQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptExcludeChildQuery query, CancellationToken cancellationToken)
     {
         var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, null, null, null, null, null, null,
-            null, null, null, ct);
+            null, null, null, cancellationToken);
 
         return depts
             .Where(d => d.DeptId != query.DeptId
@@ -62,14 +62,14 @@ public sealed class GetSysDeptQueryHandler(
     ISysDeptRepository repository)
     : IQueryHandler<GetSysDeptQuery, SysDeptVo?>
 {
-    public async ValueTask<SysDeptVo?> Handle(GetSysDeptQuery query, CancellationToken ct)
+    public async ValueTask<SysDeptVo?> Handle(GetSysDeptQuery query, CancellationToken cancellationToken)
     {
-        if (!currentUser.IsAdmin && !await repository.IsVisibleAsync(query.DeptId, ct))
+        if (!currentUser.IsAdmin && !await repository.IsVisibleAsync(query.DeptId, cancellationToken))
         {
             throw new ServiceException("没有权限访问部门数据！");
         }
 
-        var entity = await fsql.Select<SysDept>().Where(a => a.DeptId == query.DeptId).FirstAsync(ct);
+        var entity = await fsql.Select<SysDept>().Where(a => a.DeptId == query.DeptId).FirstAsync(cancellationToken);
         if (entity is null)
         {
             return null;
@@ -82,7 +82,7 @@ public sealed class GetSysDeptQueryHandler(
         {
             vo.ParentName = await fsql.Select<SysDept>()
                 .Where(a => a.DeptId == entity.ParentId)
-                .ToOneAsync(a => a.DeptName);
+                .ToOneAsync(a => a.DeptName, cancellationToken);
         }
         return vo;
     }
@@ -98,7 +98,7 @@ public sealed class GetSysDeptOptionsQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysDeptOptionsQuery, IReadOnlyList<SysDeptVo>>
 {
-    public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptOptionsQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysDeptVo>> Handle(GetSysDeptOptionsQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysDept>().Where(a => a.Status == SystemConstants.Normal);
         if (query.DeptIds is { Length: > 0 } deptIds)
@@ -107,14 +107,14 @@ public sealed class GetSysDeptOptionsQueryHandler(
         }
 
         select = await select.ApplyDeptDataPermissionAsync(currentUser, dataScope, a => a.DeptId,
-            "system:dept:list", ct);
+            "system:dept:list", cancellationToken);
 
         var rows = await select
             .OrderBy(a => a.Ancestors)
             .OrderBy(a => a.ParentId)
             .OrderBy(a => a.OrderNum)
             .OrderBy(a => a.DeptId)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return rows.Select(SysDeptQueries.Map).ToList();
     }
@@ -130,10 +130,10 @@ public sealed class GetSysDeptTreeQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysDeptTreeQuery, IReadOnlyList<SysDeptTreeVo>>
 {
-    public async ValueTask<IReadOnlyList<SysDeptTreeVo>> Handle(GetSysDeptTreeQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysDeptTreeVo>> Handle(GetSysDeptTreeQuery query, CancellationToken cancellationToken)
     {
         var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, query.DeptId, query.ParentId,
-            query.DeptName, query.DeptCategory, query.Status, query.BelongDeptId, null, null, null, ct);
+            query.DeptName, query.DeptCategory, query.Status, query.BelongDeptId, null, null, null, cancellationToken);
         return SysDeptQueries.BuildTree(depts);
     }
 }
@@ -154,7 +154,7 @@ internal static class SysDeptQueries
         DateTime? beginTime,
         DateTime? endTime,
         string? keyword,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysDept>()
             .WhereIf(deptId.HasValue, a => a.DeptId == deptId)
@@ -171,19 +171,19 @@ internal static class SysDeptQueries
 
         if (belongDeptId.HasValue)
         {
-            var ids = await DeptTree.GetSelfAndChildIdsAsync(fsql, belongDeptId.Value, ct);
+            var ids = await DeptTree.GetSelfAndChildIdsAsync(fsql, belongDeptId.Value, cancellationToken);
             select = select.Where(a => ids.Contains(a.DeptId));
         }
 
         select = await select.ApplyDeptDataPermissionAsync(currentUser, dataScope, a => a.DeptId,
-            "system:dept:list", ct);
+            "system:dept:list", cancellationToken);
 
         var rows = await select
             .OrderBy(a => a.Ancestors)
             .OrderBy(a => a.ParentId)
             .OrderBy(a => a.OrderNum)
             .OrderBy(a => a.DeptId)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return rows.Select(Map).ToList();
     }

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
@@ -78,7 +80,7 @@ public sealed class GetWorkflowMonitorOverviewQueryHandler(IFreeSql fsql, TimePr
             var date = today.AddDays(-offset);
             trend.Add(new WorkflowMonitorTrendItemVo
             {
-                Date = date.ToString("yyyy-MM-dd"),
+                Date = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 Started = instances.Count(item => item.CreateTime is { } created && created.Date == date),
                 Finished = finishedInstances.Count(item => item.UpdateTime is { } updated && updated.Date == date)
             });

@@ -11,6 +11,10 @@
     裁剪：宿主删除本项目引用 + AddMudAdminWorkflowModule 一行即可。
   -->
   <ItemGroup>
+    <InternalsVisibleTo Include="MudAdmin.Modules.Workflow.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

@@ -1,6 +1,8 @@
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -214,7 +216,7 @@ public sealed class GetStartableFormDefinitionsQueryHandler(IFreeSql fsql)
     /// 同时返回申请节点字段权限，供发起页按同一契约渲染。
     /// </summary>
     private static (long? FormId, Dictionary<string, string> Permissions) ResolveStartForm(
-        IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+        List<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
     {
         var permissions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (nodes.Count == 0)
@@ -239,6 +241,50 @@ public sealed class GetStartableFormDefinitionsQueryHandler(IFreeSql fsql)
     }
 }
 
+/// <summary>按指定已发布定义读取发起表单，内容始终取表单当前发布版本。</summary>
+public sealed class GetStartableDefinitionFormQueryHandler(
+    IFreeSql fsql,
+    IFlowFormRepository forms)
+    : IQueryHandler<GetStartableDefinitionFormQuery, FlowFormVo>
+{
+    public async ValueTask<FlowFormVo> Handle(GetStartableDefinitionFormQuery query,
+        CancellationToken cancellationToken)
+    {
+        var definition = await fsql.Select<FlowDefinition>()
+            .Where(item => item.Id == query.DefinitionId
+                           && item.IsPublish == WorkflowPublishStatus.Published
+                           && item.ActivityStatus == WorkflowActivityStatus.Active
+                           && (item.DelFlag == null || item.DelFlag != "1"))
+            .FirstAsync(cancellationToken)
+            ?? throw new ServiceException("流程不存在或当前不可发起");
+        var nodes = await fsql.Select<FlowNode>()
+            .Where(item => item.DefinitionId == definition.Id
+                           && (item.DelFlag == null || item.DelFlag != "1"))
+            .ToListAsync(cancellationToken);
+        var skips = await fsql.Select<FlowSkip>()
+            .Where(item => item.DefinitionId == definition.Id
+                           && (item.DelFlag == null || item.DelFlag != "1"))
+            .ToListAsync(cancellationToken);
+        var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
+        var binding = WorkflowFormBinding.ResolveForStart(applyNode);
+        if (!binding.IsOnline)
+        {
+            throw new ServiceException("该流程未绑定在线表单");
+        }
+
+        var form = await forms.GetAsync(binding.FormId!.Value, cancellationToken)
+                   ?? throw new ServiceException("流程绑定的表单不存在");
+        if (form.IsPublish != FlowForm.Published || form.FormType != FlowForm.TypeInternal)
+        {
+            throw new ServiceException("流程绑定的表单未发布");
+        }
+
+        var version = await forms.GetCurrentVersionAsync(form, cancellationToken)
+                      ?? throw new ServiceException("流程绑定的表单没有发布版本");
+        return DesignerDefaults.MapForm(form, version);
+    }
+}
+
 /// <summary>
 /// 实例只读表单 Handler（"我发起的"/实例详情）：仅发起人、历史办理人、抄送人可查看；
 /// 字段权限取当前待办节点，已结束实例不限制字段；表单结构按实例固化版本渲染。
@@ -248,17 +294,14 @@ public sealed class GetInstanceFormQueryHandler(
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
     IFlowFormDataRepository formDataRepository,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
     : IQueryHandler<GetInstanceFormQuery, FlowExecuteVo>
 {
     public async ValueTask<FlowExecuteVo> Handle(GetInstanceFormQuery query, CancellationToken cancellationToken)
     {
-        var instance = await fsql.Select<FlowInstance>()
-                           .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
-                           .FirstAsync(cancellationToken)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        await WorkflowParticipantGuard.EnsureAsync(fsql, currentUser, instance, "无权查看该流程表单",
-            cancellationToken);
+        var instance = await WorkflowParticipantGuard.LoadVisibleAsync(fsql, currentUser, dataScope,
+            query.InstanceId, "workflow:instance:list", "无权查看该流程表单", cancellationToken);
 
         var definition = await definitions.GetAsync(instance.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
@@ -272,21 +315,19 @@ public sealed class GetInstanceFormQueryHandler(
             node = nodes.FirstOrDefault(item => item.NodeCode == currentNodeCode) ?? node;
         }
 
-        // 实例表单按发起时快照渲染；快照缺失（异常数据）才回退开始节点当前绑定
+        // 实例表单以发起快照和单据投影为准；快照缺失时只使用已固化的投影绑定，
+        // 不回退到定义当前节点，避免历史实例被套用后来调整的表单。
         var binding = WorkflowFormBinding.FromStorage(instance.FormBinding);
-        if (!binding.IsOnline && node is not null && !ReferenceEquals(node, applyNode))
-        {
-            binding = WorkflowFormBinding.ResolveForStart(node);
-        }
-        FlowForm? form = null;
-        if (binding.IsOnline && binding.FormId is { } formId)
-        {
-            form = await forms.GetAsync(formId, cancellationToken);
-        }
+        var projection = await formDataRepository.GetByInstanceAsync(instance.Id, cancellationToken);
+        var frozenFormId = binding.IsOnline ? binding.FormId : projection?.FormId;
+        FlowForm? form = frozenFormId is { } formId
+            ? await forms.GetAsync(formId, cancellationToken)
+            : null;
         var version = form is null
             ? null
             : await ExecuteFlowFormCommandHandler.ResolveInstanceVersionAsync(forms, formDataRepository, form, instance.Id,
-                cancellationToken);
+                cancellationToken)
+              ?? throw new ServiceException("表单版本不存在");
 
         var permissions = WorkflowStatus.Finished.Contains(instance.FlowStatus)
             ? new Dictionary<string, string>()

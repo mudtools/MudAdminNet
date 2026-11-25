@@ -17,7 +17,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 
 // 表单库写侧：表头只做生命周期，结构在版本行；Handler 只做加载、端口编排与事务边界（ITransactionalCommand）。
 
-/// <summary>保存表单内容（源 POST /warm-flow/form-content；仅草稿版本可改结构）</summary>
+/// <summary>保存表单内容（源 POST /workflow/designer/form-content；仅草稿版本可改结构）</summary>
 public sealed record SaveFormContentCommand(FlowFormContentBo Body) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>新增表单草稿（POST /workflow/form）</summary>
@@ -40,12 +40,12 @@ public sealed record CopyFlowFormCommand(long Id) : ICommand<long>, ITransaction
 
 /// <summary>
 /// 在线表单发起（POST /workflow/form/start）：校验表单 → 生成业务 id → 启动实例 → 完成申请任务。
-/// 复用 <see cref="WarmFlowEngine.StartAsync"/>，不新写引擎逻辑。
+/// 复用 <see cref="WorkflowEngine.StartAsync"/>，不新写引擎逻辑。
 /// </summary>
 public sealed record StartOnlineFormFlowCommand(OnlineFormStartBo Body) : ICommand<FlowStartVo>, ITransactionalCommand;
 
 /// <summary>
-/// 通用表单办理（源 POST /warm-flow/execute/handle）：
+/// 通用表单办理（源 POST /workflow/designer/execute/handle）：
 /// 表单数据以流程变量 <c>formData</c> 写入实例与历史任务，随后按 skipType 流转；
 /// 返回办理后的实例（源端返回 Instance）。
 /// </summary>
@@ -68,12 +68,15 @@ public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms,
         // 工作版本 = 最新草稿（若有），否则当前发布版本（已发布会被领域方法拒绝）
         var version = await forms.GetWorkingVersionAsync(id, cancellationToken)
                       ?? throw new ServiceException("表单版本不存在");
-        version.SaveContent(command.Body.FormContent);
         if (form.FormType == FlowForm.TypeInternal)
         {
             WorkflowFormRuleValidator.ValidateSchema(command.Body.FormContent, RemoteOptionSources.Registered(remoteSources));
         }
-        await forms.SaveVersionContentAsync(version.Id, version.FormContent, cancellationToken);
+        version.SaveContent(command.Body.FormContent);
+        if (!await forms.SaveVersionContentAsync(version, version.FormContent, cancellationToken))
+        {
+            throw new ConcurrencyConflictException("表单草稿已被其他操作修改，请刷新后重试");
+        }
         return null;
     }
 }
@@ -198,9 +201,10 @@ public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, Tim
             // 单据编号规则在草稿阶段允许为空，发布前必须可用（停用/不存在的规则直接拒绝）
             await WorkflowFormBillCodes.EnsurePublishableAsync(draft.FormContent, billCodes, cancellationToken);
         }
+        var expected = new FlowFormPublishExpected(form.IsPublish, form.CurrentVersionId, form.UpdateTime);
         draft.Publish(timeProvider.GetUtcNow().UtcDateTime);
         form.MarkPublished(draft.Id);
-        var updated = await forms.PublishAsync(form, draft, cancellationToken);
+        var updated = await forms.PublishAsync(form, draft, expected, cancellationToken);
         if (updated)
         {
             AggregateEvents.MarkSaved(form);
@@ -304,11 +308,12 @@ public sealed class UpdateFlowFormCommandValidator : AbstractValidator<UpdateFlo
 /// 表单结构按实例固化的 form_version_id 加载，历史单据不受后续表单升级影响。
 /// </summary>
 public sealed class ExecuteFlowFormCommandHandler(
-    WarmFlowEngine engine,
+    WorkflowEngine engine,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
     IFlowFormDataRepository formDataRepository,
+    WorkflowTaskAccessGuard taskGuard,
     WorkflowFormAttachmentGuard attachmentGuard,
     IBillCodeGenerator billCodes,
     ILogger<ExecuteFlowFormCommandHandler> logger)
@@ -316,10 +321,8 @@ public sealed class ExecuteFlowFormCommandHandler(
 {
     public async ValueTask<object?> Handle(ExecuteFlowFormCommand command, CancellationToken cancellationToken)
     {
-        var task = await runtime.GetTaskAsync(command.TaskId, cancellationToken)
-                   ?? throw new DomainException("任务不存在或已办理!");
-        var instance = await runtime.GetInstanceAsync(task.InstanceId, cancellationToken)
-                       ?? throw new ServiceException(WorkflowMessages.InstanceNotFound);
+        // 先做只读授权与运行态守卫，确保非办理人不会触发取号、附件查询、公式或投影写入
+        var (task, instance, _) = await taskGuard.EnsureAsync(command.TaskId, cancellationToken);
         var definition = await definitions.GetAsync(instance.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
         var node = (await definitions.GetNodesAsync(definition.Id, cancellationToken))
@@ -396,24 +399,24 @@ public sealed class ExecuteFlowFormCommandHandler(
                 DefinitionId = definition.Id,
                 InstanceId = task.InstanceId,
                 BusinessId = updated.BusinessId,
-                BusinessTitle = null,
+                BusinessTitle = updated.BusinessTitle,
                 Data = WorkflowVariables.SerializeFormData(updated.Variable)
             }, cancellationToken);
         }
         return updated;
     }
 
-    /// <summary>实例固化版本优先（历史按版本渲染），缺失时退回当前发布版本；两者皆无返回 null</summary>
+    /// <summary>只加载实例固化的表单版本；投影或版本缺失时拒绝，不回退到当前发布版/草稿</summary>
     internal static async Task<FlowFormVersionRecord?> ResolveInstanceVersionAsync(IFlowFormRepository forms,
         IFlowFormDataRepository formDataRepository, FlowForm form, long instanceId, CancellationToken ct)
     {
         var data = await formDataRepository.GetByInstanceAsync(instanceId, ct);
-        if (data is not null && await forms.GetVersionAsync(data.FormVersionId, ct) is { } frozen)
+        if (data is null || data.FormId != form.Id)
         {
-            return frozen;
+            return null;
         }
-        return await forms.GetCurrentVersionAsync(form, ct)
-               ?? await forms.GetWorkingVersionAsync(form.Id, ct);
+        var frozen = await forms.GetVersionAsync(data.FormVersionId, ct);
+        return frozen?.FormId == form.Id ? frozen : null;
     }
 }
 
@@ -422,14 +425,11 @@ public sealed class ExecuteFlowFormCommandHandler(
 /// 业务 id 由服务端生成，避免前端传重复值造成实例冲突；发起时固化当前发布版本到单据投影。
 /// </summary>
 public sealed class StartOnlineFormFlowCommandHandler(
-    WarmFlowEngine engine,
+    WorkflowEngine engine,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
-    IFlowFormRepository forms,
-    IFlowFormDataRepository formDataRepository,
     IIdGenerator idGenerator,
-    WorkflowFormAttachmentGuard attachmentGuard,
-    IBillCodeGenerator billCodes)
+    WorkflowFormStartService formStarts)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
 {
     public async ValueTask<FlowStartVo> Handle(StartOnlineFormFlowCommand command,
@@ -453,57 +453,29 @@ public sealed class StartOnlineFormFlowCommandHandler(
         var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
 
         var binding = WorkflowFormBinding.ResolveForStart(applyNode);
-        if (!binding.IsOnline || binding.FormId is not { } formId)
+        if (!binding.IsOnline || binding.FormId is not { })
         {
             throw new DomainException(binding.IsBusiness
                 ? "该流程绑定的是业务表单，请使用业务页面发起"
                 : "该流程未绑定在线表单，请使用业务页面发起");
         }
-        var form = await forms.GetAsync(formId, cancellationToken) ?? throw new ServiceException("表单不存在");
-        if (form.IsPublish != FlowForm.Published)
-        {
-            throw new DomainException("表单未发布，不能发起");
-        }
-        if (form.FormType != FlowForm.TypeInternal)
-        {
-            throw new DomainException("业务表单不支持在线发起");
-        }
-        var formVersion = await forms.GetCurrentVersionAsync(form, cancellationToken)
-                          ?? throw new ServiceException("表单未发布，不能发起");
-        // 申请节点同样执行字段权限：hidden 剥离、required 追加必填（只读字段无历史值，按提交值放行）
-        var applyPermissions = WorkflowFormFieldPermissionConfig.Parse(applyNode);
-        var formData = applyPermissions.Count > 0
-            ? WorkflowFormRuleValidator.ApplyFieldPermissions(body.FormData, applyPermissions, null)
-            : body.FormData;
-        var controls = WorkflowFormRuleValidator.ApplyDeclarativeControls(formVersion.FormContent, formData, null);
-        var hiddenFields = WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode,
-                WorkflowFormFieldPermissionConfig.Hidden)
-            .Concat(controls.Hidden).ToArray();
-        var requiredFields = WorkflowFormFieldPermissionConfig.FieldsWithMode(applyNode,
-                WorkflowFormFieldPermissionConfig.Required)
-            .Concat(controls.Required).ToArray();
-        // 发起与办理同口径：服务端按 calculate 重算公式字段
-        WorkflowFormRuleValidator.ApplyCalculations(formVersion.FormContent, formData, hiddenFields);
-        // 取号在字段权限与联动之后：隐藏字段不取号，客户端提交的单号一律丢弃
-        formData = await WorkflowFormBillCodes.IssueAsync(formVersion.FormContent, formData, hiddenFields,
-            billCodes, cancellationToken);
-        WorkflowFormRuleValidator.ValidateData(formVersion.FormContent, formData, hiddenFields, requiredFields,
-            controls.Rows);
-        await attachmentGuard.ValidateAsync(formVersion.FormContent, formData, null, cancellationToken);
+        var preparation = await formStarts.PrepareAsync(definition, applyNode,
+            new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                [WorkflowVariables.FormData] = body.FormData
+            }, ct: cancellationToken)
+            ?? throw new DomainException("该流程未绑定在线表单，请使用业务页面发起");
 
         // 可读业务单号：{form_code}-{雪花}，同时作为实例 business_id 与单据投影主键关联字段
-        var businessId = $"{form.FormCode}-{idGenerator.NextId().ToString(CultureInfo.InvariantCulture)}";
-        var variables = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
-        {
-            [WorkflowVariables.FormData] = formData ?? new Dictionary<string, object?>()
-        };
-        var instanceId = await engine.StartAsync(new FlowStartBo
+        var businessId = $"{preparation.Form.FormCode}-{idGenerator.NextId().ToString(CultureInfo.InvariantCulture)}";
+        var variables = preparation.Variables;
+        var instanceId = await engine.StartPreparedAsync(new FlowStartBo
         {
             DefinitionId = definition.Id,
             BusinessId = businessId,
             BusinessTitle = body.BusinessTitle,
             Variables = variables
-        }, cancellationToken);
+        }, preparation, cancellationToken);
 
         var tasks = await runtime.GetTasksAsync(instanceId, cancellationToken);
         var applyTask = tasks.OrderBy(task => task.CreateTime).FirstOrDefault();
@@ -518,21 +490,7 @@ public sealed class StartOnlineFormFlowCommandHandler(
             }, cancellationToken);
         }
 
-        // 单据投影与实例同事务落库：data 直接取实例变量 formData，版本取发起时固化的发布版本
-        var instance = await runtime.GetInstanceAsync(instanceId, cancellationToken);
-        if (instance is not null)
-        {
-            await formDataRepository.UpsertAsync(new FlowFormData
-            {
-                FormId = form.Id,
-                FormVersionId = formVersion.Id,
-                DefinitionId = definition.Id,
-                InstanceId = instanceId,
-                BusinessId = businessId,
-                BusinessTitle = body.BusinessTitle,
-                Data = WorkflowVariables.SerializeFormData(instance.Variable)
-            }, cancellationToken);
-        }
+        await formStarts.ProjectAsync(definition, instanceId, businessId, preparation, cancellationToken);
 
         return new FlowStartVo
         {

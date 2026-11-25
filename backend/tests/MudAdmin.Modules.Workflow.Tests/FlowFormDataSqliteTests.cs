@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -54,17 +56,44 @@ public sealed class FlowFormDataSqliteTests : IAsyncLifetime
     public void 映射建表_生成唯一索引且不设状态列()
     {
         var tableCount = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
-            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_form_data'"));
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_form_data'"),
+            CultureInfo.InvariantCulture);
         Assert.Equal(1, tableCount);
 
         var uniqueIndex = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
-            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_form_data_instance'"));
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_form_data_instance'"),
+            CultureInfo.InvariantCulture);
         Assert.Equal(1, uniqueIndex);
 
         // 状态是实例的真源（join 派生），单据表不得再冗余一份
         var statusColumn = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
-            "SELECT COUNT(1) FROM pragma_table_info('flow_form_data') WHERE name = 'status'"));
+            "SELECT COUNT(1) FROM pragma_table_info('flow_form_data') WHERE name = 'status'"),
+            CultureInfo.InvariantCulture);
         Assert.Equal(0, statusColumn);
+    }
+
+    [Fact]
+    public async Task 同实例更新_同步业务信息并保留固化表单版本()
+    {
+        await _fsql.Insert(NewData(1)).ExecuteAffrowsAsync();
+        var updated = NewData(2);
+        updated.DefinitionId = 101;
+        updated.BusinessId = "leave-updated";
+        updated.BusinessTitle = "李四的请假";
+        updated.FormId = 9002;
+        updated.FormVersionId = 7002;
+        updated.Data = "{\"days\":2}";
+        var repository = new FlowFormDataRepository(_fsql, TimeProvider.System);
+
+        await repository.UpsertAsync(updated);
+
+        var row = Assert.Single(await _fsql.Select<FlowFormData>().ToListAsync());
+        Assert.Equal(101, row.DefinitionId);
+        Assert.Equal("leave-updated", row.BusinessId);
+        Assert.Equal("李四的请假", row.BusinessTitle);
+        Assert.Equal(9001, row.FormId);
+        Assert.Equal(7001, row.FormVersionId);
+        Assert.Equal("{\"days\":2}", row.Data);
     }
 
     [Fact]

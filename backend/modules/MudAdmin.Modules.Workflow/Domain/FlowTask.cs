@@ -2,9 +2,8 @@ namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
 /// 待办任务（flow_task，warm-flow 核心表）：运行中的审批任务，办理完成即迁出（历史记录落 flow_his_task）。
-/// 表无 create_dept 列，故继承 <see cref="WarmFlowEntity"/>。
 /// </summary>
-public class FlowTask : LogicalDeleteEntity
+public class FlowTask : ConcurrencyEntity
 {
     /// <summary>主键id</summary>
     public long Id { get; set; }
@@ -39,6 +38,9 @@ public class FlowTask : LogicalDeleteEntity
     /// </summary>
     public string? PendingHandlers { get; set; }
 
+    /// <summary>办理人集合快照（逗号分隔用户 id），用于拿回时恢复会签、票签与顺签的完整办理范围。</summary>
+    public string? ApproverSnapshot { get; set; }
+
     /// <summary>
     /// 候选池任务的认领人：节点无人可审且兜底为 candidate 时无办理人，由用户认领后写入；
     /// 条件更新保证并发认领只有一方成功。非候选任务恒为空。
@@ -64,26 +66,4 @@ public class FlowTaskUser : LogicalDeleteEntity
 
     /// <summary>关联任务 id（待办为 flow_task.id，历史还原为 flow_his_task.id）</summary>
     public long TaskId { get; set; }
-}
-
-/// <summary>
-/// 流程实例业务扩展（flow_instance_biz_ext）：业务编码/业务标题等展示字段，列表页 join 输出。
-/// 该表带 create_dept，故继承 <see cref="LogicalDeleteEntity"/>。
-/// </summary>
-public class FlowInstanceBizExt : LogicalDeleteEntity
-{
-    /// <summary>主键id</summary>
-    public long Id { get; set; }
-
-    /// <summary>业务编码</summary>
-    public string? BusinessCode { get; set; }
-
-    /// <summary>业务标题</summary>
-    public string? BusinessTitle { get; set; }
-
-    /// <summary>流程实例id</summary>
-    public long? InstanceId { get; set; }
-
-    /// <summary>业务id</summary>
-    public string? BusinessId { get; set; }
 }

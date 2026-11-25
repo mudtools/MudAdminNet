@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 
 using FreeSql;
 
@@ -50,8 +51,7 @@ public sealed class BillRuleConcurrencyTests : IAsyncLifetime
         {
             if (string.IsNullOrWhiteSpace(connectionString))
             {
-                _mysql = new MySqlBuilder()
-                    .WithImage("mysql:8.0")
+                _mysql = new MySqlBuilder("mysql:8.0")
                     .WithName($"mudadmin-billrule-{Guid.NewGuid():N}")
                     .WithDatabase("mudadmin_billrule_test")
                     .Build();
@@ -163,7 +163,8 @@ public sealed class BillRuleConcurrencyTests : IAsyncLifetime
 
         var ordered = issued.OrderBy(value => value, StringComparer.Ordinal).ToArray();
         Assert.Equal(total, ordered.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(Enumerable.Range(1, total).Select(serial => serial.ToString("D6")), ordered);
+        Assert.Equal(Enumerable.Range(1, total)
+            .Select(serial => serial.ToString("D6", CultureInfo.InvariantCulture)), ordered);
     }
 
     [Fact]

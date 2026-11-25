@@ -63,6 +63,32 @@ public static class WorkflowNodeTimeout
         }
     }
 
+    /// <summary>保存期校验超时处理策略；未知动作与空转办目标不得静默降级为自动通过。</summary>
+    public static void EnsureValid(FlowNode node)
+    {
+        var rawAction = WorkflowNodeEventConfig.ReadExt(node.Ext).GetValueOrDefault(ActionExtCode)?.Trim();
+        if (string.IsNullOrWhiteSpace(rawAction)
+            || string.Equals(rawAction, "autoPass", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(rawAction, "suspend", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        if (rawAction.StartsWith("transferTo:", StringComparison.OrdinalIgnoreCase)
+            && rawAction["transferTo:".Length..].Trim().Length > 0)
+        {
+            return;
+        }
+        throw new DomainException($"节点「{node.NodeName ?? node.NodeCode}」的超时处理策略非法，转办必须指定办理人");
+    }
+
+    public static void EnsureNodesValid(IReadOnlyList<FlowNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            EnsureValid(node);
+        }
+    }
+
     /// <summary>解析完整超时计划；未配置 timeout 返回 null（提醒/策略离开 timeout 无意义）</summary>
     public static WorkflowTimeoutPlan? ParsePlan(FlowNode node)
     {
@@ -71,6 +97,7 @@ public static class WorkflowNodeTimeout
             return null;
         }
 
+        EnsureValid(node);
         var ext = WorkflowNodeEventConfig.ReadExt(node.Ext);
         var action = WorkflowTimeoutAction.AutoPass;
         string? transferFlag = null;
@@ -79,18 +106,13 @@ public static class WorkflowNodeTimeout
         {
             if (rawAction.StartsWith("transferTo:", StringComparison.OrdinalIgnoreCase))
             {
-                var flag = rawAction["transferTo:".Length..].Trim();
-                if (flag.Length > 0)
-                {
-                    action = WorkflowTimeoutAction.TransferTo;
-                    transferFlag = flag;
-                }
+                action = WorkflowTimeoutAction.TransferTo;
+                transferFlag = rawAction["transferTo:".Length..].Trim();
             }
             else if (string.Equals(rawAction, "suspend", StringComparison.OrdinalIgnoreCase))
             {
                 action = WorkflowTimeoutAction.Suspend;
             }
-            // autoPass 与未知取值一律按默认自动通过处理（配置错误不阻断流转）
         }
 
         var reminders = new List<TimeSpan>();

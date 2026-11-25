@@ -74,7 +74,9 @@ public sealed class HealthCheckTests
     public async Task RedisPing失败应返回不健康()
     {
         var database = Substitute.For<IDatabase>();
-        database.PingAsync().Returns(Task.FromException<TimeSpan>(new RedisConnectionException(ConnectionFailureType.UnableToConnect, "不可达")));
+        database.PingAsync().Returns(Task.FromException<TimeSpan>(
+            new RedisConnectionException(ConnectionFailureType.UnableToConnect, CommandFlags.None,
+                "不可达", null, CommandStatus.Unknown)));
         var multiplexer = Substitute.For<IConnectionMultiplexer>();
         multiplexer.GetDatabase().Returns(database);
 

@@ -81,7 +81,6 @@ describe('节点种类与自动化扩展', () => {
       SubProcessVersion: '1.0.0',
       SubProcessInput: 'childDays=leaveDays,childUser=initiator',
       SubProcessOutput: 'leaveResult=childResult',
-      SubProcessCompleteRatio: '0.5',
     };
     doc.steps = [node];
 
@@ -111,7 +110,7 @@ describe('节点种类与自动化扩展', () => {
       'childDays=leaveDays,childUser=initiator',
     );
     expect(text('SubProcessOutput')).toBe('leaveResult=childResult');
-    expect(text('SubProcessCompleteRatio')).toBe('0.5');
+    expect(text('SubProcessCompleteRatio')).toBe('');
   });
 
   it('审批节点不写 NodeKindEnum', () => {

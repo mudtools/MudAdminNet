@@ -16,13 +16,15 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// </summary>
 public sealed partial class FlowEngineSqliteTests
 {
+    private static readonly string[] BackButtonPermissions = ["back"];
+
     // ── W-01 审批按钮权限默认兜底 ────────────────────────────────────────
 
     [Fact]
     public async Task W01_节点未配置按钮权限_应回退设计器默认集()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
@@ -55,7 +57,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W01_节点配置按钮权限_应以配置为准()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
@@ -81,14 +83,17 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         var vo = await handler.Handle(new GetFlowTaskQuery(applyTask.Id), default);
 
-        Assert.Equal(new[] { "back" }, vo!.ButtonList!.ToArray());
+        Assert.NotNull(vo);
+        var buttonList = vo.ButtonList;
+        Assert.NotNull(buttonList);
+        Assert.Equal(BackButtonPermissions, buttonList.ToArray());
     }
 
     [Fact]
     public async Task W01_配置空按钮权限_与未配置等价回退默认集()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
@@ -130,7 +135,9 @@ public sealed partial class FlowEngineSqliteTests
             .SelectMany(tab => tab.Childs)
             .Single(child => child.Code == WorkflowConstants.ExtButtonPermission);
 
-        var selected = buttonExt.Dict
+        var dict = buttonExt.Dict;
+        Assert.NotNull(dict);
+        var selected = dict
             .Where(item => item.Selected)
             .Select(item => item.Value)
             .OrderBy(value => value, StringComparer.Ordinal)
@@ -146,12 +153,22 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W05_任务详情_申请人节点绑定的表单应快照到待办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
 
         // 定义级默认绑定落在申请人节点（在线表单 123），发起时快照到实例与任务行
+        fsql.Insert(new FlowForm
+        {
+            Id = 123, FormCode = "f_w05", FormName = "申请人节点表单", IsPublish = FlowForm.Published,
+            FormType = FlowForm.TypeInternal, CurrentVersionId = 124
+        }).ExecuteAffrows();
+        fsql.Insert(new FlowFormVersionRecord
+        {
+            Id = 124, FormId = 123, Version = 1, IsPublish = FlowFormVersionRecord.Published,
+            FormContent = "{\"schemaVersion\":1,\"rule\":[]}"
+        }).ExecuteAffrows();
         await fsql.Update<FlowNode>()
             .Set(a => a.FormBinding,
                 new WorkflowFormBinding(WorkflowFormBindingKind.Online, 123, null).ToStorageJson())
@@ -159,12 +176,7 @@ public sealed partial class FlowEngineSqliteTests
             .ExecuteAffrowsAsync();
 
         _currentUser.LoginUser = User(Initiator);
-        var instanceId = await engine.StartAsync(new FlowStartBo
-        {
-            FlowCode = "demo_leave",
-            BusinessId = "W0501",
-            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
-        }, default);
+        var instanceId = await StartFormFlowAsync(engine, fsql, "W0501", DefinitionId);
         await fsql.Update<FlowInstance>()
             .Set(a => a.CreateBy, Initiator)
             .Where(a => a.Id == instanceId)
@@ -192,7 +204,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W07_我发起的_运行态实例应回填当前待办任务id()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var instancePage = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowInstancePageQuery, PageResult<FlowInstanceVo>>>();
@@ -222,7 +234,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W07_我发起的_已结束实例不应回填当前待办任务id()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var instancePage = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowInstancePageQuery, PageResult<FlowInstanceVo>>>();

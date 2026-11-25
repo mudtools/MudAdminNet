@@ -20,4 +20,5 @@ publish/
 __pycache__/
 .DS_Store
 .trae-html-share-packages
+.docs
 Thumbs.db

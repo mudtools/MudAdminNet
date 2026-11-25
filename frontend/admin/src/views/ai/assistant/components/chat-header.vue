@@ -1,0 +1,98 @@
+<script setup lang="ts">
+import type { AiRuntimeInfo } from '@/api/ai/chat/model';
+
+import { computed } from 'vue';
+
+import { Button, Select, Tag } from 'antdv-next';
+
+const props = defineProps<{
+  activeModelKey: string;
+  config?: AiRuntimeInfo;
+  degradedFrom: string;
+  messageCount: number;
+  modelOptions: { label: string; value: string }[];
+  selectedModelKey?: string;
+  streaming: boolean;
+}>();
+
+const emit = defineEmits<{
+  clear: [];
+  revokeConsent: [];
+  switchModel: [key: string];
+}>();
+
+const modelLabel = computed(() => {
+  const key = props.activeModelKey;
+  if (!key) {
+    return '';
+  }
+  return (
+    props.config?.models.find((item) => item.modelKey === key)?.displayName ??
+    key
+  );
+});
+
+const selectedModel = computed(() =>
+  props.config?.models.find((item) => item.modelKey === props.selectedModelKey),
+);
+</script>
+
+<template>
+  <div
+    class="bg-card border-border flex shrink-0 flex-col gap-2 rounded-lg border px-4 py-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <span class="text-base font-medium">AI 助手</span>
+        <Tag v-if="config?.multiAgent" color="purple">多智能体</Tag>
+        <Tag
+          v-if="selectedModel && !selectedModel.supportsTools"
+          color="orange"
+        >
+          当前模型不调用工具
+        </Tag>
+        <Tag v-if="config?.tools.length">{{ config.tools.length }} 个工具</Tag>
+        <Tag v-if="selectedModel?.supportsVision" color="blue">支持图片</Tag>
+        <span
+          v-if="config?.maxMessages"
+          class="text-muted-foreground text-xs whitespace-nowrap"
+        >
+          上下文最多 {{ config.maxMessages }} 条消息
+        </span>
+      </div>
+      <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+        <span
+          v-if="config?.sessionTtlMinutes"
+          class="text-muted-foreground text-xs whitespace-nowrap"
+          :title="`上下文活跃 ${config.sessionTtlMinutes} 分钟后自动开始新上下文`"
+        >
+          活跃窗口 {{ config.sessionTtlMinutes }} 分钟
+        </span>
+        <Button
+          v-if="config?.attachmentRequireConsent && config.attachmentConsented"
+          size="small"
+          type="link"
+          @click="emit('revokeConsent')"
+        >
+          撤回附件同意
+        </Button>
+        <Button
+          :disabled="streaming || messageCount === 0"
+          @click="emit('clear')"
+        >
+          清空对话
+        </Button>
+        <Select
+          :disabled="streaming || modelOptions.length === 0"
+          :options="modelOptions"
+          :value="selectedModelKey"
+          class="w-56"
+          @change="(value) => emit('switchModel', value as string)"
+        />
+      </div>
+    </div>
+    <div v-if="degradedFrom" class="text-xs text-orange-500">
+      模型调用失败，已降级到 {{ modelLabel }}
+    </div>
+  </div>
+</template>

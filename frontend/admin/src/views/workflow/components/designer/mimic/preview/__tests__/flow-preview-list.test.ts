@@ -94,7 +94,7 @@ describe('FlowPreviewList', () => {
     });
     const text = wrapper.text();
     expect(text).toContain('请假审批');
-    expect(text).toContain('1/2 已完成');
+    expect(text).toContain('执行节点 1/2 已完成');
     expect(text).toContain('已完成');
     expect(text).toContain('审批中');
     expect(text).toContain('李四');

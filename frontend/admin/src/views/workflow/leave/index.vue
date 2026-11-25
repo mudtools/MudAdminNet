@@ -13,10 +13,7 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import {
-  DeleteOutlined,
-  PlusOutlined,
-} from '@antdv-next/icons';
+import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

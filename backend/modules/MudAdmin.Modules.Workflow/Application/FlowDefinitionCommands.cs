@@ -59,8 +59,7 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
             IsPublish = WorkflowPublishStatus.Unpublished,
             ListenerType = body.ListenerType,
             ListenerPath = body.ListenerPath,
-            Ext = body.Ext,
-            DefConfig = body.DefConfig
+            Ext = body.Ext
         };
 
         await repository.AddAsync(definition, cancellationToken);
@@ -69,6 +68,7 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
         // 仅有定义主表时 query-def 返回空 nodeList，前端会把该定义降级成空白草稿甚至保存成新版本。
         var (nodes, skips) = FlowSkeleton.Build(definition.Id);
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        WorkflowNodeTimeout.EnsureNodesValid(nodes);
         FlowDefinitionBinding.ApplyDefaultBinding(nodes, skips, body.FormCustom, body.FormPath);
         await repository.AddNodesAsync(nodes, cancellationToken);
         await repository.AddSkipsAsync(skips, cancellationToken);
@@ -117,11 +117,6 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
         {
             definition.Ext = body.Ext;
         }
-        if (body.DefConfig is not null)
-        {
-            definition.DefConfig = body.DefConfig;
-        }
-
         var updated = await repository.UpdateAsync(definition, cancellationToken);
         if (body.FormCustom is not null || body.FormPath is not null)
         {
@@ -187,6 +182,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
 
         // 经典画布已移除：发布同样过结构校验（模型归一/拒绝），避免历史 CLASSICS 定义被原样发布回写
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        WorkflowNodeTimeout.EnsureNodesValid(nodes);
 
         // 同编码的其他已发布版本：被实例使用过 → 已失效(9)；未使用 → 回退未发布(0)
         var siblings = await repository.GetByFlowCodeAsync(definition.FlowCode, cancellationToken);
@@ -364,6 +360,7 @@ public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository
 
         // 结构校验先于落库（源 structureFlow 语义）：单开始节点、节点编码唯一、跳转合法性等
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        WorkflowNodeTimeout.EnsureNodesValid(nodes);
         await subProcessGraph.ValidateAsync(definition, nodes, cancellationToken);
 
         await repository.AddAsync(definition, cancellationToken);

@@ -1,6 +1,9 @@
 using System.Globalization;
 
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security;
+using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
@@ -14,6 +17,16 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 /// </summary>
 internal static class TestLeaveProjection
 {
+    internal const string DataPermissionKey = "workflow:leave:list";
+
+    internal static async Task<ISelect<TestLeave>> BuildScopedAsync(IFreeSql fsql, TestLeaveBo filter,
+        ICurrentUser currentUser, IDataScopeService dataScope, CancellationToken cancellationToken)
+    {
+        var select = Build(fsql, filter);
+        return await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.CreateDept, a => a.CreateBy, DataPermissionKey, cancellationToken);
+    }
+
     public static ISelect<TestLeave> Build(IFreeSql fsql, TestLeaveBo filter)
         => fsql.Select<TestLeave>()
             .WhereIf(!string.IsNullOrWhiteSpace(filter.LeaveType), a => a.LeaveType == filter.LeaveType)
@@ -40,12 +53,16 @@ internal static class TestLeaveProjection
 }
 
 /// <summary>请假单分页 Handler</summary>
-public sealed class GetTestLeavePageQueryHandler(IFreeSql fsql)
+public sealed class GetTestLeavePageQueryHandler(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
     : IQueryHandler<GetTestLeavePageQuery, PageResult<TestLeaveVo>>
 {
     public async ValueTask<PageResult<TestLeaveVo>> Handle(GetTestLeavePageQuery query, CancellationToken cancellationToken)
     {
-        var select = TestLeaveProjection.Build(fsql, query.Filter);
+        var select = await TestLeaveProjection.BuildScopedAsync(fsql, query.Filter, currentUser, dataScope,
+            cancellationToken);
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
 
@@ -61,24 +78,33 @@ public sealed class GetTestLeavePageQueryHandler(IFreeSql fsql)
 }
 
 /// <summary>请假单列表 Handler（导出复用）</summary>
-public sealed class GetTestLeaveListQueryHandler(IFreeSql fsql)
+public sealed class GetTestLeaveListQueryHandler(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
     : IQueryHandler<GetTestLeaveListQuery, IReadOnlyList<TestLeaveVo>>
 {
     public async ValueTask<IReadOnlyList<TestLeaveVo>> Handle(GetTestLeaveListQuery query, CancellationToken cancellationToken)
     {
-        var rows = await TestLeaveProjection.Build(fsql, query.Filter)
-            .OrderByDescending(a => a.CreateTime)
-            .ToListAsync(cancellationToken);
+        var select = await TestLeaveProjection.BuildScopedAsync(fsql, query.Filter, currentUser, dataScope,
+            cancellationToken);
+        var rows = await select.OrderByDescending(a => a.CreateTime).ToListAsync(cancellationToken);
         return rows.Select(leave => TestLeaveProjection.Map(leave)).ToList();
     }
 }
 
-/// <summary>请假单详情 Handler（回填已发起流程的编码）</summary>
-public sealed class GetTestLeaveQueryHandler(IFreeSql fsql) : IQueryHandler<GetTestLeaveQuery, TestLeaveVo?>
+/// <summary>请假单详情 Handler（数据范围不可见等价不存在；回填已发起流程的编码）</summary>
+public sealed class GetTestLeaveQueryHandler(
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope) : IQueryHandler<GetTestLeaveQuery, TestLeaveVo?>
 {
     public async ValueTask<TestLeaveVo?> Handle(GetTestLeaveQuery query, CancellationToken cancellationToken)
     {
-        var leave = await fsql.Select<TestLeave>().Where(a => a.Id == query.Id).FirstAsync(cancellationToken);
+        var select = fsql.Select<TestLeave>().Where(a => a.Id == query.Id);
+        select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
+            a => a.CreateDept, a => a.CreateBy, TestLeaveProjection.DataPermissionKey, cancellationToken);
+        var leave = await select.FirstAsync(cancellationToken);
         if (leave is null)
         {
             return null;

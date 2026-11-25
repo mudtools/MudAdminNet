@@ -69,7 +69,7 @@ const kindLabel = computed(() => (kind?: null | string) => {
   }
 });
 
-function collectKeys(steps: FlowStep[], target: Set<string>) {
+function collectExpressionKeys(expression: string, target: Set<string>) {
   const keywords = new Set([
     'and',
     'default',
@@ -81,22 +81,48 @@ function collectKeys(steps: FlowStep[], target: Set<string>) {
     'lt',
     'ne',
     'not',
+    'null',
     'or',
     'snel',
     'spel',
     'true',
   ]);
+  const withoutStrings = expression.replace(
+    /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g,
+    ' ',
+  );
+  for (const match of withoutStrings.matchAll(
+    /[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/g,
+  )) {
+    const word = match[0];
+    const rest = withoutStrings.slice(match.index + word.length);
+    if (!keywords.has(word.toLowerCase()) && !/^\s*\(/.test(rest)) {
+      target.add(word);
+    }
+  }
+}
+
+function collectKeys(steps: FlowStep[], target: Set<string>) {
   const scan = (condition?: string) => {
     if (!condition) return;
-    for (const match of condition.matchAll(/[A-Za-z_]\w*/g)) {
-      const word = match[0];
-      if (!keywords.has(word.toLowerCase())) target.add(word);
+    const comparison = condition.match(/^(?:eq|ne|gt|ge|lt|le)@@([^|]+)\|/);
+    if (comparison) {
+      target.add(comparison[1]!.trim());
+      return;
     }
+    if (condition.startsWith('default@@')) {
+      target.add(condition.slice('default@@'.length).trim());
+      return;
+    }
+    collectExpressionKeys(condition.replace(/^(?:spel|snel)@@/, ''), target);
   };
   for (const step of steps) {
     if (step.kind === 'branch') {
       for (const branch of step.branches) {
         scan(branch.condition);
+        for (const assignment of branch.assignments ?? []) {
+          collectExpressionKeys(assignment.expression, target);
+        }
         collectKeys(branch.steps, target);
       }
     }
@@ -112,7 +138,7 @@ function resetVariables() {
       (item) => item.value,
     ),
   ];
-  variables.value = ordered.slice(0, 12).map((key) => ({ key, value: '' }));
+  variables.value = ordered.map((key) => ({ key, value: '' }));
 }
 
 watch(
@@ -120,7 +146,8 @@ watch(
   (open) => {
     if (!open) return;
     result.value = null;
-    if (variables.value.length === 0) resetVariables();
+    // 每次打开都按最新流程重建，避免沿用上一版或上次填写的变量。
+    resetVariables();
   },
   { immediate: true },
 );

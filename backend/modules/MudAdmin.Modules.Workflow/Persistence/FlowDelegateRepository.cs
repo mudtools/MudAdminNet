@@ -4,12 +4,12 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.Persistence;
 
 /// <summary>委托代理仓储实现；事务随工作单元传递，生效映射按时间窗与范围在内存收敛</summary>
-public sealed class FlowDelegateRepository(IFreeSql fsql) : IFlowDelegateRepository
+public sealed class FlowDelegateRepository(IFreeSql fsql, TimeProvider timeProvider) : IFlowDelegateRepository
 {
-    private static ISelect<FlowDelegate> LiveDelegates(IFreeSql fsql)
-        => fsql.Select<FlowDelegate>().Where(a => a.DelFlag == null || a.DelFlag != "1");
+    private static ISelect<FlowDelegation> LiveDelegates(IFreeSql fsql)
+        => fsql.Select<FlowDelegation>().Where(a => a.DelFlag == null || a.DelFlag != "1");
 
-    public async Task<FlowDelegate?> GetAsync(long id, CancellationToken ct = default)
+    public async Task<FlowDelegation?> GetAsync(long id, CancellationToken ct = default)
         => await LiveDelegates(fsql).Where(a => a.Id == id).FirstAsync(ct);
 
     public async Task<bool> OverlapsAsync(long delegatorId, DateTime startAt, DateTime endAt, long? excludeId = null,
@@ -25,6 +25,25 @@ public sealed class FlowDelegateRepository(IFreeSql fsql) : IFlowDelegateReposit
         return await select.AnyAsync(ct);
     }
 
+    public async Task AcquireDelegatorLockAsync(long delegatorId, CancellationToken ct = default)
+    {
+        if (fsql.Ado.TransactionCurrentThread is null)
+        {
+            throw new InvalidOperationException("委托写入必须在事务内执行，才能串行化时间窗校验");
+        }
+
+        // 原子 Upsert 同时解决首次并发插入互斥行的问题；IF NOTHING 避免 PostgreSQL 唯一键冲突中止事务。
+        await fsql.InsertOrUpdate<FlowDelegateLock>()
+            .SetSource(new FlowDelegateLock { DelegatorId = delegatorId })
+            .IfExistsDoNothing()
+            .ExecuteAffrowsAsync(ct);
+        // MySQL/PostgreSQL/SQL Server/Oracle 排他锁；SQLite 由上面的 INSERT OR IGNORE 写语句取得库级写锁。
+        await fsql.Select<FlowDelegateLock>()
+            .Where(a => a.DelegatorId == delegatorId)
+            .ForUpdate()
+            .FirstAsync(ct);
+    }
+
     public async Task<bool> CategoryExistsAsync(long categoryId, CancellationToken ct = default)
         => await fsql.Select<FlowCategory>()
             .Where(a => a.CategoryId == categoryId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -35,15 +54,17 @@ public sealed class FlowDelegateRepository(IFreeSql fsql) : IFlowDelegateReposit
             .Where(a => a.Id == definitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .AnyAsync(ct);
 
-    public async Task AddAsync(FlowDelegate entity, CancellationToken ct = default)
+    public async Task AddAsync(FlowDelegation entity, CancellationToken ct = default)
     {
         await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
         AggregateEvents.MarkSaved(entity);
     }
 
-    public async Task<bool> UpdateAsync(FlowDelegate entity, CancellationToken ct = default)
+    public async Task<bool> UpdateIfOwnedAsync(FlowDelegation entity, long expectedDelegatorId, long? ownerId,
+        CancellationToken ct = default)
     {
-        var affected = await fsql.Update<FlowDelegate>()
+        var updateTime = timeProvider.GetUtcNow().UtcDateTime;
+        var update = fsql.Update<FlowDelegation>()
             .Set(a => a.DelegatorId, entity.DelegatorId)
             .Set(a => a.DelegateId, entity.DelegateId)
             .Set(a => a.ScopeType, entity.ScopeType)
@@ -52,20 +73,29 @@ public sealed class FlowDelegateRepository(IFreeSql fsql) : IFlowDelegateReposit
             .Set(a => a.EndAt, entity.EndAt)
             .Set(a => a.Enabled, entity.Enabled)
             .Set(a => a.Remark, entity.Remark)
-            .Set(a => a.UpdateTime, DateTime.UtcNow)
-            .Where(a => a.Id == entity.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .ExecuteAffrowsAsync(ct);
+            .Set(a => a.UpdateTime, updateTime)
+            .Where(a => a.Id == entity.Id
+                        && a.DelegatorId == expectedDelegatorId
+                        && a.UpdateTime == entity.UpdateTime
+                        && (a.DelFlag == null || a.DelFlag != "1"));
+        if (ownerId is { } currentOwner)
+        {
+            update = update.Where(a => a.DelegatorId == currentOwner);
+        }
 
+        var affected = await update.ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {
             return false;
         }
 
+        entity.UpdateTime = updateTime;
         AggregateEvents.MarkSaved(entity);
         return true;
     }
 
-    public async Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    public async Task<int> DeleteIfOwnedAsync(IReadOnlyCollection<long> ids, long? ownerId,
+        CancellationToken ct = default)
     {
         var idArray = ids as long[] ?? ids.ToArray();
         if (idArray.Length == 0)
@@ -73,10 +103,15 @@ public sealed class FlowDelegateRepository(IFreeSql fsql) : IFlowDelegateReposit
             return 0;
         }
 
-        return await fsql.Update<FlowDelegate>()
+        var update = fsql.Update<FlowDelegation>()
             .Set(a => a.DelFlag, "1")
-            .Where(a => idArray.Contains(a.Id) && (a.DelFlag == null || a.DelFlag != "1"))
-            .ExecuteAffrowsAsync(ct);
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
+            .Where(a => idArray.Contains(a.Id) && (a.DelFlag == null || a.DelFlag != "1"));
+        if (ownerId is { } currentOwner)
+        {
+            update = update.Where(a => a.DelegatorId == currentOwner);
+        }
+        return await update.ExecuteAffrowsAsync(ct);
     }
 
     public async Task<IReadOnlyDictionary<long, long>> GetActiveMappingsAsync(IReadOnlyCollection<long> delegatorIds,

@@ -30,13 +30,6 @@ internal sealed class NullAiModelRegistry : IAiModelRegistry
     }
 }
 
-/// <summary>非 Web 宿主的 AI 会话删除兜底（执行端没有 AI 会话）。</summary>
-internal sealed class NullAiSessionStore : IAiSessionStore
-{
-    public Task<bool> DeleteAsync(string sessionId, CancellationToken ct = default)
-        => Task.FromResult(false);
-}
-
 /// <summary>非 Web 宿主的 Excel 导入兜底（执行端不处理用户导入）。</summary>
 internal sealed class NullExcelImporter : IExcelImporter
 {

@@ -2,6 +2,7 @@ using System.Reflection;
 
 using FluentValidation;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Infrastructure.Abstractions.Install;
@@ -14,6 +15,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Install;
 using MudAdmin.Modules.Workflow.Persistence;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Modules.Workflow;
 
@@ -31,18 +33,17 @@ public static class WorkflowModule
 
     public static Assembly Assembly => typeof(WorkflowModule).Assembly;
 
-    public static IServiceCollection AddMudAdminWorkflowModule(this IServiceCollection services)
+    public static IServiceCollection AddMudAdminWorkflowModule(this IServiceCollection services,
+        IConfiguration configuration)
     {
+        services.Configure<WorkflowDesignerOptions>(configuration.GetSection(WorkflowDesignerOptions.SectionName));
+
         services.AddHttpClient(AutomationHttpClient, client => client.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-        // 连接器出站：禁用重定向与 Cookie，超时由每次调用的连接器配置控制（默认 10s 兜底）
+            .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("自动化 HTTP "));
+        // 连接器出站：禁用重定向与 Cookie，连接层固定已验证 IP，超时由每次调用的连接器配置控制
         services.AddHttpClient(WorkflowConnectorExecutor.HttpClientName,
                 client => client.Timeout = TimeSpan.FromSeconds(60))
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-            {
-                AllowAutoRedirect = false,
-                UseCookies = false
-            });
+            .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("自动化 HTTP "));
 
         services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
         services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();
@@ -52,15 +53,17 @@ public static class WorkflowModule
         services.AddScoped<IFlowFormDataRepository, FlowFormDataRepository>();
         services.AddScoped<IFlowFormAttachmentOwnerLookup, FlowFormAttachmentOwnerLookup>();
         services.AddScoped<WorkflowFormAttachmentGuard>();
+        services.AddScoped<WorkflowFormStartService>();
 
         // 引擎运行时（实例/任务/办理人/历史任务）与流转引擎
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();
+        services.AddScoped<WorkflowTaskAccessGuard>();
         services.AddScoped<WorkflowAssigneeService>();
         services.AddScoped<IWorkflowCompletionStep, CompletionLoadStep>();
         services.AddScoped<IWorkflowCompletionStep, CompletionVariablesStep>();
         services.AddScoped<IWorkflowCompletionStep, CompletionTargetStep>();
         services.AddScoped<WorkflowCompletionChain>();
-        services.AddScoped<WarmFlowEngine>();
+        services.AddScoped<WorkflowEngine>();
         services.AddScoped<WorkflowAutomationExecutor>();
         // 可穿透节点处理器（按 NodeKind 解析）：新增种类只需注册处理器，不改推进核心
         services.AddScoped<IWorkflowNodeHandler, CcNodeHandler>();
@@ -72,7 +75,17 @@ public static class WorkflowModule
         services.AddScoped<WorkflowSubProcessGraphValidator>();
 
         // 集成子系统：触发器（事件/Webhook/定时）与连接器
+        services.AddOptions<WorkflowIntegrationOptions>()
+            .Configure<IConfiguration>((options, configuration) =>
+                configuration.GetSection("Workflow:Integration").Bind(options))
+            .Validate(options =>
+                    options.TriggerRecordRetentionDays is >= WorkflowIntegrationOptions.MinRetentionDays
+                        and <= WorkflowIntegrationOptions.MaxRetentionDays
+                    && options.EventWaitRetentionDays is >= WorkflowIntegrationOptions.MinRetentionDays
+                        and <= WorkflowIntegrationOptions.MaxRetentionDays,
+                "工作流历史保留天数必须为 1~3650 天");
         services.AddScoped<IWorkflowIntegrationRepository, WorkflowIntegrationRepository>();
+        services.AddScoped<WorkflowTriggerInitiatorDirectory>();
         services.AddScoped<WorkflowTriggerDispatcher>();
         services.AddScoped<WorkflowConnectorExecutor>();
 

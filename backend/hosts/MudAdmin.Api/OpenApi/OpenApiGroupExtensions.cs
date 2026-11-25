@@ -22,8 +22,8 @@ public static class OpenApiGroupExtensions
             ["/system", "/monitor", "/install", "/health"]),
         new("resource", "资源与演示", "对象存储、消息、验证码、AI 与演示端点（源 /resource/*、/demo/*）",
             ["/resource", "/demo", "/swagger", "/ai", "/mcp"]),
-        new("workflow", "工作流", "流程定义/实例/任务与设计器后端（源 /workflow/*、/warm-flow*）",
-            ["/workflow", "/warm-flow", "/warm-flow-ui"]),
+        new("workflow", "工作流", "流程定义/实例/任务与设计器后端（/workflow/*）",
+            ["/workflow"]),
         new("tool", "系统工具", "代码生成（源 /tool/*）", ["/tool"])
     ];
 

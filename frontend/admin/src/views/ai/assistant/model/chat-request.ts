@@ -1,36 +1,29 @@
-import type { AiChatMessage, AiChatRequest } from '@/api/ai/chat/model';
-
-/** 页面气泡的最小形状（只取构造请求需要的字段） */
-export interface ChatBubbleLike {
-  content: string;
-  error?: string;
-  role: 'assistant' | 'user';
-}
+import type { AiChatAttachment, AiChatRequest } from '@/api/ai/chat/model';
 
 /**
- * 构造 /ai/chat/stream 的请求体（纯函数，便于单测）：
- * - 失败/空的助手消息不下发（后端也会按 MaxMessages 截断）；
- * - 服务端已按 sessionId 保存会话快照，有会话时只发送本轮用户消息，
- *   否则模型会看到两份同样的对话；
- * - `modelKey` 为空表示交给后端用默认模型。
+ * 构造 /ai/chat/stream 的请求体（纯函数，便于单测）。
+ *
+ * 服务端会话库是历史的唯一真相（ADR-01/ADR-02）：每轮只提交本轮的一条 user 消息，
+ * sessionId 为空表示新会话；`modelKey` 为空表示交给后端用默认模型。
+ * 客户端不再拼历史——否则服务端历史 + 客户端历史会重复，且无法保证顺序与截断口径。
+ * 附件只传元数据（kind/ossId/name/mimeType），字节由服务端按归属校验后重取（ADR-08）。
  */
 export function buildChatRequest(
-  bubbles: ChatBubbleLike[],
+  text: string,
   sessionId: string,
   modelKey: string,
+  attachments: AiChatAttachment[] = [],
 ): AiChatRequest {
-  const history = bubbles
-    .filter((item) => (item.role === 'user' || !item.error) && item.content)
-    .map(
-      (item) => ({ content: item.content, role: item.role }) as AiChatMessage,
-    );
-
-  const lastUser = [...history].reverse().find((item) => item.role === 'user');
-  const messages = sessionId && lastUser ? [lastUser] : history;
-
+  const message: AiChatRequest['messages'][number] = {
+    role: 'user',
+    content: text,
+  };
+  if (attachments.length > 0) {
+    message.attachments = attachments;
+  }
   return {
     sessionId: sessionId || null,
-    messages,
+    messages: [message],
     modelKey: modelKey || null,
   };
 }

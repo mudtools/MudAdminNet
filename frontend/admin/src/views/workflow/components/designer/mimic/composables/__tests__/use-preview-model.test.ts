@@ -63,12 +63,44 @@ describe('usePreviewModel', () => {
     expect(branchStatus([], runtime)).toBe(0);
   });
 
-  it('进度统计审批节点', () => {
+  it('进度统计全部执行节点（含非审批节点与分支）', () => {
     const runtime = buildPreviewRuntime(def);
     expect(documentProgress(steps, runtime)).toEqual({
       done: 1,
       running: 1,
       total: 2,
+    });
+  });
+
+  it('进度包含抄送、办理、自动化与子流程节点', () => {
+    const runtime = buildPreviewRuntime({
+      nodeList: [
+        { nodeType: 1, nodeCode: 'approval', status: 2, skipList: [] },
+        { nodeType: 1, nodeCode: 'cc', status: 2, skipList: [] },
+        { nodeType: 1, nodeCode: 'recipient', status: 1, skipList: [] },
+        { nodeType: 1, nodeCode: 'automation', status: 0, skipList: [] },
+        { nodeType: 1, nodeCode: 'subProcess', status: 2, skipList: [] },
+        { nodeType: 2, nodeCode: 'gateway', status: 2, skipList: [] },
+      ],
+    } as any);
+    const executionSteps = [
+      'approval',
+      'cc',
+      'recipient',
+      'automation',
+      'subProcess',
+    ].map((nodeKind) => ({
+      kind: 'approval',
+      id: nodeKind,
+      nodeKind,
+      name: nodeKind,
+      permissionFlag: [],
+      collaborativeWay: 'or',
+    })) as any;
+    expect(documentProgress(executionSteps, runtime)).toEqual({
+      done: 3,
+      running: 1,
+      total: 5,
     });
   });
 });

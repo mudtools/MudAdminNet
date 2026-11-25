@@ -137,9 +137,88 @@ public class FlowTriggerRecord : EntityBase
     /// <summary>下次重试时间（UTC；空表示不再重试）</summary>
     public DateTime? NextRetryAt { get; set; }
 
+    /// <summary>完整触发上下文 JSON（重试时恢复 nonce、请求头、事件元数据与映射变量）。</summary>
+    public string? Context { get; set; }
+
+    /// <summary>当前执行租约持有者。</summary>
+    public string? LockOwner { get; set; }
+
+    /// <summary>当前执行租约到期时间（UTC）。</summary>
+    public DateTime? LockUntil { get; set; }
+
+    /// <summary>最近一次执行开始时间（UTC）。</summary>
+    public DateTime? LastAttemptAt { get; set; }
+
     /// <summary>创建时间（UTC）</summary>
     public DateTime CreateTime { get; set; } = DateTime.UtcNow;
 
     /// <summary>更新时间（UTC）</summary>
+    public DateTime UpdateTime { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// EVENT 观察到触发器的持久化投递记录：唯一 (outbox_id, trigger_id) 防止重复入队，
+/// 独立租约与重试保证原发件箱已清理后仍可恢复，执行结果与流程实例在同一事务提交。
+/// </summary>
+public class FlowTriggerDelivery : EntityBase
+{
+    /// <summary>待执行。</summary>
+    public const string StatusPending = "PENDING";
+
+    /// <summary>已执行（流程成功或被明确忽略）。</summary>
+    public const string StatusSuccess = "SUCCESS";
+
+    /// <summary>重试耗尽。</summary>
+    public const string StatusFailed = "FAILED";
+
+    /// <summary>主键 id。</summary>
+    public long Id { get; set; }
+
+    /// <summary>领域事件发件箱 id。</summary>
+    public long OutboxId { get; set; }
+
+    /// <summary>目标触发器 id。</summary>
+    public long TriggerId { get; set; }
+
+    /// <summary>事件名快照。</summary>
+    public string EventName { get; set; } = string.Empty;
+
+    /// <summary>事件类型快照。</summary>
+    public string EventType { get; set; } = string.Empty;
+
+    /// <summary>事件完整载荷快照。</summary>
+    public string Payload { get; set; } = string.Empty;
+
+    /// <summary>事件发生时间（UTC）。</summary>
+    public DateTime OccurredAt { get; set; }
+
+    /// <summary>渲染后的触发器幂等键。</summary>
+    public string DedupeKey { get; set; } = string.Empty;
+
+    /// <summary>状态。</summary>
+    public string Status { get; set; } = StatusPending;
+
+    /// <summary>关联执行记录 id。</summary>
+    public long? RecordId { get; set; }
+
+    /// <summary>已重试次数。</summary>
+    public int RetryCount { get; set; }
+
+    /// <summary>下次重试时间（UTC）。</summary>
+    public DateTime? NextRetryAt { get; set; }
+
+    /// <summary>执行租约持有者。</summary>
+    public string? LockOwner { get; set; }
+
+    /// <summary>执行租约到期时间（UTC）。</summary>
+    public DateTime? LockUntil { get; set; }
+
+    /// <summary>最近一次错误摘要。</summary>
+    public string? LastError { get; set; }
+
+    /// <summary>创建时间（UTC）。</summary>
+    public DateTime CreateTime { get; set; } = DateTime.UtcNow;
+
+    /// <summary>更新时间（UTC）。</summary>
     public DateTime UpdateTime { get; set; } = DateTime.UtcNow;
 }

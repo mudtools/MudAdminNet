@@ -41,6 +41,9 @@ public class SysAiModelVo
     /// <summary>是否支持工具调用（Y/N）</summary>
     public string? SupportsTools { get; set; }
 
+    /// <summary>是否支持图片输入（Y/N；对话页据此允许图片附件）</summary>
+    public string? SupportsVision { get; set; }
+
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }
 
@@ -103,6 +106,9 @@ public class SysAiModelBo
 
     /// <summary>是否支持工具调用（Y/N，默认 Y）</summary>
     public string? SupportsTools { get; set; }
+
+    /// <summary>是否支持图片输入（Y/N，默认 N；开启后对话页才允许图片附件）</summary>
+    public string? SupportsVision { get; set; }
 
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }

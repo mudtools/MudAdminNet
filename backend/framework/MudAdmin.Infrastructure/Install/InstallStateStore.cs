@@ -127,7 +127,7 @@ public sealed class InstallState
 /// <summary>
 /// 安装状态文件存储：原子替换写入，避免安装过程中断电导致文件损坏。
 /// </summary>
-public sealed class InstallStateStore : IInstallStateReader
+public sealed class InstallStateStore : IInstallStateReader, IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -139,10 +139,20 @@ public sealed class InstallStateStore : IInstallStateReader
 
     private readonly InstallOptions _options;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private int _disposed;
 
     public InstallStateStore(InstallOptions options)
     {
         _options = options;
+    }
+
+    /// <summary>释放本实例创建的状态文件写入锁。</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _writeLock.Dispose();
+        }
     }
 
     /// <summary>状态文件路径</summary>

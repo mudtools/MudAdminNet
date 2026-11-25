@@ -79,8 +79,9 @@ public sealed partial class McpClientToolSource(
                     tools.AddRange(serverTools);
                     Log.LogInformation1(_logger, server.Name, serverTools.Count);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
+                    // 调用方未取消时的取消异常来自 HttpClient 超时，按远端不可用降级；调用方取消照常上抛
                     Log.LogWarning2(_logger, ex, server.Name, server.Endpoint);
                 }
             }

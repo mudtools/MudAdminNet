@@ -18,10 +18,10 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
     /// <summary>系统前缀表（源 GenTableServiceImpl.TABLE_IGNORE），代码生成场景默认不可见</summary>
     private static readonly string[] IgnoredPrefixes = ["sai_", "sj_", "flow_", "gen_"];
 
-    public async ValueTask<PageResult<GenTableDbVo>> Handle(GetGenDbTableListQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<GenTableDbVo>> Handle(GetGenDbTableListQuery query, CancellationToken cancellationToken)
     {
         // 已导入表清单（单数据源；避免重复导入入口仍可见）
-        var importedTables = await fsql.Select<GenTable>().ToListAsync(ct);
+        var importedTables = await fsql.Select<GenTable>().ToListAsync(cancellationToken);
         var importedNames = importedTables.Select(a => a.TableName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -59,7 +59,7 @@ public sealed class GetGenDbTableListQueryHandler(IFreeSql fsql)
 public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetGenTablePageQuery, PageResult<GenTableVo>>
 {
-    public async ValueTask<PageResult<GenTableVo>> Handle(GetGenTablePageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<GenTableVo>> Handle(GetGenTablePageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<GenTable>()
             .WhereIf(!string.IsNullOrEmpty(query.TableName), a => a.TableName!.Contains(query.TableName!))
@@ -73,14 +73,14 @@ public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         // 源端 order by update_time desc；更新时间缺失时回落创建时间
         var entities = await select
             .OrderByDescending(a => a.UpdateTime)
             .OrderByDescending(a => a.CreateTime)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return PageResult.Build(entities.Select(a => GenTableMapper.Map(a, includeColumns: false)).ToList(),
             total);
@@ -90,9 +90,9 @@ public sealed class GetGenTablePageQueryHandler(IFreeSql fsql)
 /// <summary>表与字段详情 Handler（对应源 selectGenTableById：返回 {info, rows} 包装）</summary>
 public sealed class GetGenTableQueryHandler(IFreeSql fsql) : IQueryHandler<GetGenTableQuery, GenTableInfoVo?>
 {
-    public async ValueTask<GenTableInfoVo?> Handle(GetGenTableQuery query, CancellationToken ct)
+    public async ValueTask<GenTableInfoVo?> Handle(GetGenTableQuery query, CancellationToken cancellationToken)
     {
-        var table = await fsql.Select<GenTable>().Where(a => a.TableId == query.TableId).FirstAsync(ct);
+        var table = await fsql.Select<GenTable>().Where(a => a.TableId == query.TableId).FirstAsync(cancellationToken);
         if (table is null)
         {
             return null;
@@ -101,7 +101,7 @@ public sealed class GetGenTableQueryHandler(IFreeSql fsql) : IQueryHandler<GetGe
         var columns = await fsql.Select<GenTableColumn>()
             .Where(a => a.TableId == query.TableId)
             .OrderBy(a => a.Sort)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         table.SetColumns(columns);
 
         return new GenTableInfoVo
@@ -116,12 +116,12 @@ public sealed class GetGenTableQueryHandler(IFreeSql fsql) : IQueryHandler<GetGe
 public sealed class GetGenTableColumnListQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetGenTableColumnListQuery, PageResult<GenTableColumnVo>>
 {
-    public async ValueTask<PageResult<GenTableColumnVo>> Handle(GetGenTableColumnListQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<GenTableColumnVo>> Handle(GetGenTableColumnListQuery query, CancellationToken cancellationToken)
     {
         var columns = await fsql.Select<GenTableColumn>()
             .Where(a => a.TableId == query.TableId)
             .OrderBy(a => a.Sort)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return PageResult.Build(columns.Select(GenTableMapper.MapColumn).ToList());
     }
@@ -133,7 +133,7 @@ public sealed class GetGenTableColumnListQueryHandler(IFreeSql fsql)
 /// </summary>
 public sealed class GetGenDataNamesQueryHandler : IQueryHandler<GetGenDataNamesQuery, IReadOnlyList<string>>
 {
-    public ValueTask<IReadOnlyList<string>> Handle(GetGenDataNamesQuery query, CancellationToken ct)
+    public ValueTask<IReadOnlyList<string>> Handle(GetGenDataNamesQuery query, CancellationToken cancellationToken)
         => ValueTask.FromResult<IReadOnlyList<string>>(["master"]);
 }
 

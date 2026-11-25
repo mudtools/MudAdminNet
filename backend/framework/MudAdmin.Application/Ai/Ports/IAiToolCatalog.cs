@@ -1,0 +1,18 @@
+namespace MudAdmin.Application.Ai.Ports;
+
+/// <summary>
+/// AI 工具元数据（docs/ai-assistant-remediation-plan.md ADR-13）：
+/// <see cref="RequiresGrant"/>=true 表示业务工具，默认不授权、超管始终可见；
+/// false 表示内置无害工具（当前用户、服务端时间）与外部 MCP 工具，对所有登录用户可见。
+/// </summary>
+public sealed record AiToolDescriptor(string Name, string Description, string Source, bool RequiresGrant);
+
+/// <summary>
+/// 工具目录（元数据侧）：把内置 AIFunction、业务只读工具与外部 MCP 工具归一为同一份清单，
+/// 供管理端列表与运行时过滤共用（唯一口径）。实现见 <c>MudAdmin.Ai.AiToolCatalog</c>。
+/// </summary>
+public interface IAiToolCatalog
+{
+    /// <summary>列出全部工具（含需授权工具，供管理端展示）</summary>
+    Task<IReadOnlyList<AiToolDescriptor>> ListAsync(CancellationToken ct = default);
+}

@@ -151,7 +151,7 @@ public sealed class SchedulingConfigArchitectureTests
         yield return ("MudAdmin.JobWorker", Path.Combine(root, "backend", "workers", "MudAdmin.JobWorker", "appsettings.json"));
     }
 
-    private static IReadOnlyList<(string Name, string Type, string? Cron)> ReadJobs(string path)
+    private static List<(string Name, string Type, string? Cron)> ReadJobs(string path)
     {
         var options = new JsonDocumentOptions
         {

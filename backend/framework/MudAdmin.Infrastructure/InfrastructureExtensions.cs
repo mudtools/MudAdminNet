@@ -42,7 +42,6 @@ public static partial class InfrastructureExtensions
         // 执行端不装配真实 AI/文档适配器时保留空实现，避免容器构建期校验失败；
         // 真正调用这些命令会抛“当前宿主未启用”，不静默降级。Web 宿主随后用真实实现覆盖。
         services.TryAddSingleton<IAiModelRegistry, NullAiModelRegistry>();
-        services.TryAddScoped<IAiSessionStore, NullAiSessionStore>();
         services.TryAddSingleton<IExcelImporter, NullExcelImporter>();
         services.TryAddSingleton<IDocumentRenderer, NullDocumentRenderer>();
         services.TryAddScoped<IFormSchemaGenerator, NullFormSchemaGenerator>();

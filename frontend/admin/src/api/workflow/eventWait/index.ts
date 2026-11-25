@@ -4,11 +4,7 @@ import { alovaInstance } from '@/utils/http';
 
 /** 事件等待状态码（后端 flow_event_wait.status 大写常量） */
 export type EventWaitStatus =
-  | 'CANCELLED'
-  | 'DEAD'
-  | 'RETRY'
-  | 'RUNNING'
-  | 'WAITING';
+  'CANCELLED' | 'DEAD' | 'RETRY' | 'RUNNING' | 'WAITING';
 
 /** 事件类型（定时启动/定时捕获/定时边界/消息启动/消息捕获/消息边界） */
 export type EventWaitType =
@@ -64,9 +60,12 @@ export interface EventWaitQuery extends PageQuery {
 
 /** 分页查询事件等待记录 */
 export function eventWaitList(params?: EventWaitQuery) {
-  return alovaInstance.get<PageResult<EventWaitItem>>('/workflow/eventWait/list', {
-    params,
-  });
+  return alovaInstance.get<PageResult<EventWaitItem>>(
+    '/workflow/eventWait/list',
+    {
+      params,
+    },
+  );
 }
 
 /**

@@ -1,3 +1,5 @@
+using System.Text;
+
 using Microsoft.Extensions.Configuration;
 
 using MudAdmin.SharedKernel.Attributes;
@@ -147,7 +149,8 @@ public static class ConfigConsistencyValidator
                 "FreeSql:SlaveEnabled=true 但 FreeSql:SlaveConnectionString 为空：从库不会被创建，读流量仍走主库"));
         }
 
-        // 8) 字段加密：启用了但算法仍是 BASE64（仅编码，无机密性）
+        // 8) 字段加密：Api/JobWorker 共用同一配置；只按默认算法校验其必需密钥，避免 RSA/SM2 被误要求 AES 密钥。
+        //    显式 AES 标注字段在写入时另做 fail-closed 校验，防止 Encryption:Enabled=false 时明文落库。
         if (configuration.GetValue("Encryption:Enabled", false))
         {
             var algorithm = configuration.GetValue<EncryptAlgorithm?>("Encryption:Algorithm")
@@ -157,6 +160,52 @@ public static class ConfigConsistencyValidator
                 issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
                     "Encryption:Enabled=true 但默认算法为 Base64（仅编码，无机密性）：敏感字段请改用 AES/SM4 并注入 Encryption:Password"));
             }
+
+            if (algorithm is EncryptAlgorithm.Rsa or EncryptAlgorithm.Sm2)
+            {
+                if (string.IsNullOrWhiteSpace(configuration["Encryption:PublicKey"])
+                    || string.IsNullOrWhiteSpace(configuration["Encryption:PrivateKey"]))
+                {
+                    issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                        $"Encryption:Algorithm={algorithm} 时必须同时配置 Encryption:PublicKey 与 Encryption:PrivateKey"));
+                }
+            }
+            else
+            {
+                var password = configuration["Encryption:Password"];
+                if (string.IsNullOrWhiteSpace(password))
+                {
+                    issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                        "Encryption:Enabled=true 但 Encryption:Password 为空：当前对称算法或 AES 标注字段无法加解密，请由 Api/JobWorker 同时注入 Encryption__Password"));
+                }
+                else
+                {
+                    var keyBytes = Encoding.UTF8.GetByteCount(password);
+                    var validLength = algorithm == EncryptAlgorithm.Sm4
+                        ? keyBytes == 16
+                        : keyBytes is 16 or 24 or 32;
+                    if (!validLength)
+                    {
+                        var requirement = algorithm == EncryptAlgorithm.Sm4
+                            ? "16 字节"
+                            : "16/24/32 字节";
+                        issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                            $"Encryption:Password 的 UTF-8 长度必须为 {requirement}（当前 {keyBytes} 字节），否则对称字段会在首次使用时失败"));
+                    }
+                }
+            }
+        }
+
+        // 8.1) 字段加密启用但未提供对称秘钥：仓库内已有字段级 AES 加密（sys_ai_model.api_key、
+        //      workflow 连接器/触发器密钥），AesEncryptor 缺 Password 会在首次写入抛
+        //      "AES 需要传入秘钥信息"（曾表现为保存 AI 模型 500）。默认算法为 AES/SM4 时
+        //      EncryptionOptions.Validate 也会拦截；这里补上默认算法为 BASE64/RSA/SM2 的盲区。
+        if (configuration.GetValue("Encryption:Enabled", false)
+            && string.IsNullOrWhiteSpace(configuration["Encryption:Password"]))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Encryption:Enabled=true 但 Encryption:Password 为空：sys_ai_model.api_key 等 [EncryptField(Aes)] 字段无法加密（首次写入抛\"AES 需要传入秘钥信息\"）；" +
+                "本地请使用 appsettings.Development.json 的开发口令，生产由环境变量 Encryption__Password 注入（16/24/32 位）"));
         }
 
         // 9) XSS 清洗上限：不在此处与 Excel:MaxImportBytes 比较——导入是 multipart（本就不清洗），
@@ -222,7 +271,7 @@ public static class ConfigConsistencyValidator
     /// <summary>按 <c>Deployment:Profile</c> 追加形态一致性规则</summary>
     private static IEnumerable<ConfigIssue> FindProfileIssues(IConfiguration configuration, string environmentName)
     {
-        var profile = configuration.GetValue<string>($"{DeploymentOptions.SectionName}:Profile") ?? DeploymentOptions.Single;
+        var profile = configuration.GetValue<string>($"{DeploymentOptions.SectionName}:Profile") ?? DeploymentOptions.SingleProfile;
         if (!DeploymentOptions.IsKnownProfile(profile))
         {
             yield return new ConfigIssue(ConfigIssueLevel.Warning,

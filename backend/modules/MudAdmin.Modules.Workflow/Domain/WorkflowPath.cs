@@ -254,7 +254,8 @@ public static class WorkflowPath
     private static List<FlowNode> ResolveGatewayTargets(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
         FlowNode node, IReadOnlyDictionary<string, object?>? variables, IWorkflowSpelBeanResolver? beans)
     {
-        var outgoing = skips.Where(skip => skip.NowNodeCode == node.NodeCode).ToList();
+        var outgoing = skips.Where(skip => skip.NowNodeCode == node.NodeCode
+                                           && skip.SkipType == WorkflowSkipType.Pass).ToList();
         var nodeLabel = node.NodeName ?? node.NodeCode;
         if (outgoing.Count == 0)
         {
@@ -266,13 +267,14 @@ public static class WorkflowPath
         {
             case WorkflowNodeType.Serial:
             {
-                // 源端语义：顺序扫描，空条件分支作为兜底候选，命中条件的立即采用
+                // 条件分支优先于默认分支，默认线仅在没有任何条件命中时使用
                 FlowSkip? picked = null;
+                FlowSkip? fallback = null;
                 foreach (var skip in outgoing)
                 {
                     if (string.IsNullOrWhiteSpace(skip.SkipCondition))
                     {
-                        picked = skip;
+                        fallback ??= skip;
                         continue;
                     }
                     if (WorkflowCondition.Evaluate(skip.SkipCondition, variables, beans))
@@ -281,7 +283,7 @@ public static class WorkflowPath
                         break;
                     }
                 }
-                matched = picked is null ? [] : [picked];
+                matched = picked is not null ? [picked] : fallback is not null ? [fallback] : [];
                 break;
             }
             case WorkflowNodeType.Inclusive:

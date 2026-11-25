@@ -5,7 +5,7 @@ namespace MudAdmin.Modules.Workflow.Domain;
 /// flow_status 取 <see cref="WorkflowStatus"/>；definition_id 固定执行版本（一版本一行），
 /// 流程图与追溯直接读定义三表，不再冗余 def_json 快照。
 /// </summary>
-public class FlowInstance : LogicalDeleteEntity
+public class FlowInstance : ConcurrencyEntity
 {
     /// <summary>主键id</summary>
     public long Id { get; set; }
@@ -18,6 +18,15 @@ public class FlowInstance : LogicalDeleteEntity
 
     /// <summary>业务id（业务表主键字符串）</summary>
     public string BusinessId { get; set; } = string.Empty;
+
+    /// <summary>业务编码（列表展示与业务检索）</summary>
+    public string? BusinessCode { get; set; }
+
+    /// <summary>业务标题（列表展示）</summary>
+    public string? BusinessTitle { get; set; }
+
+    /// <summary>活跃业务号唯一键：运行态等于业务id，终态置空以允许同一业务重新发起。</summary>
+    public string? ActiveBusinessKey { get; set; }
 
     /// <summary>当前节点类型</summary>
     public int NodeType { get; set; }
@@ -51,4 +60,23 @@ public class FlowInstance : LogicalDeleteEntity
 
     /// <summary>扩展字段，预留给业务系统使用</summary>
     public string? Ext { get; set; }
+
+    public void TransitionTo(string status)
+    {
+        WorkflowInstanceState.EnsureTransition(FlowStatus, status);
+        FlowStatus = status;
+        SyncActiveBusinessKey();
+    }
+
+    public void SetActivityStatus(int status)
+    {
+        if (WorkflowInstanceState.IsTerminal(FlowStatus))
+        {
+            throw new DomainException(WorkflowMessages.InstanceFinished);
+        }
+        ActivityStatus = status;
+    }
+
+    public void SyncActiveBusinessKey()
+        => ActiveBusinessKey = WorkflowInstanceState.IsTerminal(FlowStatus) ? null : BusinessId;
 }

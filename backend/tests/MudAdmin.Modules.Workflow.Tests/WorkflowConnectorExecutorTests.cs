@@ -1,8 +1,12 @@
-using Microsoft.Extensions.Configuration;
+using System.Net;
+using System.Text;
+
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -17,17 +21,37 @@ public sealed class WorkflowConnectorExecutorTests
         public HttpClient CreateClient(string name) => new();
     }
 
-    private static WorkflowConnectorExecutor Executor(params string[] allowedHosts)
+    private sealed class StubHandler(HttpStatusCode status, string body) : HttpMessageHandler
     {
-        var settings = new Dictionary<string, string?>();
-        for (var index = 0; index < allowedHosts.Length; index++)
+        public int Hits { get; private set; }
+
+        public string? LastAuthorization { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
-            settings[$"Workflow:Integration:AllowedHosts:{index}"] = allowedHosts[index];
+            Hits++;
+            LastAuthorization = request.Headers.TryGetValues("Authorization", out var values)
+                ? string.Join(',', values)
+                : null;
+            return Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
         }
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        return new WorkflowConnectorExecutor(new NoopHttpClientFactory(), configuration,
-            NullLogger<WorkflowConnectorExecutor>.Instance);
     }
+
+    private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private static WorkflowConnectorExecutor Executor(params string[] allowedHosts)
+        => Executor(new NoopHttpClientFactory(), allowedHosts);
+
+    private static WorkflowConnectorExecutor Executor(IHttpClientFactory factory, params string[] allowedHosts)
+        => new(factory, Options.Create(new WorkflowIntegrationOptions { AllowedHosts = allowedHosts }),
+            NullLogger<WorkflowConnectorExecutor>.Instance);
 
     private static FlowConnector Connector(Action<FlowConnector>? mutate = null)
     {
@@ -79,7 +103,7 @@ public sealed class WorkflowConnectorExecutorTests
         AssertError(Executor().Validate(Connector(connector => connector.Headers = headers)), "不允许自定义");
 
         var crlf = "[{\"name\":\"X-A\",\"value\":\"a\\r\\nb\"}]";
-        AssertError(Executor().Validate(Connector(connector => connector.Headers = crlf)), "不允许包含换行");
+        AssertError(Executor().Validate(Connector(connector => connector.Headers = crlf)), "控制字符或换行");
 
         AssertError(Executor().Validate(Connector(connector => connector.Headers = "[{\"name\":\"X A\",\"value\":\"v\"}]")),
             "不合法");
@@ -113,16 +137,148 @@ public sealed class WorkflowConnectorExecutorTests
     }
 
     [Fact]
-    public void 签名参数只允许HMAC与完整头名()
+    public void 签名Header同样禁止禁名单和控制字符()
     {
-        AssertError(Executor().Validate(Connector(connector => connector.Signature = "{\"algorithm\":\"RSA\"}")),
-            "仅允许 HMAC-SHA256");
-        AssertError(
-            Executor().Validate(Connector(connector =>
-                connector.Signature = "{\"algorithm\":\"HMAC-SHA256\",\"header\":\"X-Signature\"}")),
-            "签名 Header 名称不能为空");
-        Assert.Empty(Executor().Validate(Connector(connector =>
-            connector.Signature =
-                "{\"algorithm\":\"HMAC-SHA256\",\"header\":\"X-Signature\",\"timestampHeader\":\"X-Timestamp\",\"nonceHeader\":\"X-Nonce\"}")));
+        AssertError(Executor().Validate(Connector(connector => connector.Signature =
+            "{\"algorithm\":\"HMAC-SHA256\",\"header\":\"Host\"}")), "不允许自定义");
+        AssertError(Executor().Validate(Connector(connector => connector.Signature =
+            "{\"algorithm\":\"HMAC-SHA256\",\"header\":\"X-Signature\\r\\nInjected\"}")), "不合法");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task 瞬时状态码应重试(HttpStatusCode status)
+    {
+        var handler = new StubHandler(status, "{}");
+        var connector = Connector(connector =>
+        {
+            connector.BaseUrl = "https://93.184.215.14/hooks";
+            connector.Method = "GET";
+            connector.RetryCount = 1;
+        });
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            Executor(new StubFactory(handler)).CallAsync(connector, null, null,
+                new Dictionary<string, object?>(), null, default));
+        Assert.Contains($"HTTP {(int)status}", ex.Message);
+        Assert.Equal(2, handler.Hits);
+    }
+
+    [Fact]
+    public async Task 非瞬时错误不应重试()
+    {
+        var handler = new StubHandler(HttpStatusCode.BadRequest, "{}");
+        var connector = Connector(connector =>
+        {
+            connector.BaseUrl = "https://93.184.215.14/hooks";
+            connector.Method = "GET";
+            connector.RetryCount = 3;
+        });
+        await Assert.ThrowsAsync<DomainException>(() =>
+            Executor(new StubFactory(handler)).CallAsync(connector, null, null,
+                new Dictionary<string, object?>(), null, default));
+        Assert.Equal(1, handler.Hits);
+    }
+
+    [Fact]
+    public async Task POST无幂等键不得自动重试()
+    {
+        var handler = new StubHandler(HttpStatusCode.ServiceUnavailable, "{}");
+        var connector = Connector(connector =>
+        {
+            connector.BaseUrl = "https://93.184.215.14/hooks";
+            connector.Method = "POST";
+            connector.RetryCount = 2;
+        });
+        await Assert.ThrowsAsync<DomainException>(() =>
+            Executor(new StubFactory(handler)).CallAsync(connector, null, "{}",
+                new Dictionary<string, object?>(), null, default));
+        Assert.Equal(1, handler.Hits);
+    }
+
+    [Fact]
+    public async Task POST配置幂等键后可重试()
+    {
+        var handler = new StubHandler(HttpStatusCode.ServiceUnavailable, "{}");
+        var connector = Connector(connector =>
+        {
+            connector.BaseUrl = "https://93.184.215.14/hooks";
+            connector.Method = "POST";
+            connector.RetryCount = 1;
+            connector.Headers = "[{\"name\":\"Idempotency-Key\",\"value\":\"order-1\"}]";
+        });
+        await Assert.ThrowsAsync<DomainException>(() =>
+            Executor(new StubFactory(handler)).CallAsync(connector, null, "{}",
+                new Dictionary<string, object?>(), null, default));
+        Assert.Equal(2, handler.Hits);
+    }
+
+    [Fact]
+    public async Task 响应超过64KB应失败且不重试()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, new string('x', WorkflowConnectorExecutor.MaxResponseBytes + 1));
+        var connector = Connector(connector =>
+        {
+            connector.BaseUrl = "https://93.184.215.14/hooks";
+            connector.Method = "GET";
+            connector.RetryCount = 3;
+        });
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            Executor(new StubFactory(handler)).CallAsync(connector, null, null,
+                new Dictionary<string, object?>(), null, default));
+        Assert.Contains("超过 65536 字节上限", ex.Message);
+        Assert.Equal(1, handler.Hits);
+    }
+
+    [Fact]
+    public async Task 变量替换后的Header仍须校验且不得发出请求()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, "{}");
+        var connector = Connector(connector =>
+        {
+            connector.BaseUrl = "https://93.184.215.14/hooks";
+            connector.Headers = "[{\"name\":\"X-Test\",\"value\":\"${value}\"}]";
+        });
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            Executor(new StubFactory(handler)).CallAsync(connector, null, null,
+                new Dictionary<string, object?> { ["value"] = "ok\r\nInjected: true" }, null, default));
+        Assert.Contains("不允许包含控制字符或换行", ex.Message);
+        Assert.Equal(0, handler.Hits);
+    }
+
+    [Fact]
+    public async Task 绝对路径携带用户信息应拒绝()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, "{}");
+        var connector = Connector(connector => connector.BaseUrl = "https://93.184.215.14/hooks");
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            Executor(new StubFactory(handler)).CallAsync(connector, "https://user:pass@93.184.215.14/x",
+                null, new Dictionary<string, object?>(), null, default));
+        Assert.Contains("用户信息", ex.Message);
+        Assert.Equal(0, handler.Hits);
+    }
+
+    [Fact]
+    public async Task 内置Bearer凭据应保留且非法密钥不得发出请求()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, "{}");
+        var connector = Connector(connector =>
+        {
+            connector.BaseUrl = "https://93.184.215.14/hooks";
+            connector.Method = "GET";
+            connector.CredentialType = WorkflowConnectorCredentialType.Bearer;
+            connector.CredentialSecret = "token";
+        });
+        await Executor(new StubFactory(handler)).CallAsync(connector, null, null,
+            new Dictionary<string, object?>(), null, default);
+        Assert.Equal("Bearer token", handler.LastAuthorization);
+
+        connector.CredentialSecret = "bad\r\nInjected: true";
+        await Assert.ThrowsAsync<DomainException>(() =>
+            Executor(new StubFactory(handler)).CallAsync(connector, null, null,
+                new Dictionary<string, object?>(), null, default));
+        Assert.Equal(1, handler.Hits);
     }
 }

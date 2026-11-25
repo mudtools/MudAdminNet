@@ -53,8 +53,12 @@ public sealed partial class AiChatController(
     public async Task ChatStream([FromBody] AiChatRequest body, CancellationToken ct)
     {
         // 请求内短流：不登记推送会话，仅复用 SSE 帧写出（写失败不抛异常，转为结束本次流）
-        var sse = await SseClient.BeginStreamAsync(Response, ct, ct);
+        await using var sse = await SseClient.BeginStreamAsync(Response, ct, ct);
         var serializerOptions = jsonOptions.Value.JsonSerializerOptions;
+
+        // 心跳与业务帧共用 SseClient 内部信号量串行化；finally 中必须取消并等待后台任务收敛，避免写已释放的响应
+        using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var heartbeat = HeartbeatAsync(sse, heartbeatCts.Token);
 
         try
         {
@@ -74,6 +78,9 @@ public sealed partial class AiChatController(
             // 业务异常（模型不可用/密钥缺失等）文案本身已脱敏，可直接回传；
             // 其余异常（上游 HTTP 错误、SDK 内部异常）可能与端点/账号/配额相关，只写日志。
             var known = ex is ServiceException or DomainException;
+            var code = ex is AiChatException aiException
+                ? aiException.ErrorCode
+                : AiChatErrorCodes.UpstreamError;
             var message = known ? ex.Message : UpstreamErrorMessage;
             if (!known)
             {
@@ -81,12 +88,41 @@ public sealed partial class AiChatController(
             }
 
             await sse.SendEventAsync("error",
-                JsonSerializer.Serialize(new { message }, serializerOptions));
+                JsonSerializer.Serialize(new { code, message }, serializerOptions));
+        }
+        finally
+        {
+            await heartbeatCts.CancelAsync();
+            await heartbeat;
+        }
+    }
+
+    /// <summary>
+    /// SSE 心跳（ADR-03）：每 15s 写一行注释帧 <c>: ping</c>，防止网关/代理在首字节前因空闲超时断开长流。
+    /// 解析器已按 WHATWG 规范忽略注释帧，前端无需改动。
+    /// </summary>
+    private static async Task HeartbeatAsync(SseClient sse, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (!await sse.SendCommentAsync("ping"))
+                {
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常收敛
         }
     }
 
     /// <summary>AI 能力信息（GET /ai/config；前端据此决定是否展示对话区）</summary>
-    [OperLog("AI 助手", BusinessType.Other, Action = "查询 AI 能力", Target = "AI 助手")]
+    [OperLog("AI 助手", BusinessType.Other, Action = "查询 AI 能力", Target = "AI 助手",
+        IsSaveResponseData = false)]
     [HttpGet("config")]
     public async Task<R<AiRuntimeInfo>> Config(CancellationToken ct)
         => R.Ok(await runtimeInfo.GetAsync(ct));
@@ -102,10 +138,27 @@ public sealed partial class AiChatController(
         return R.Ok();
     }
 
-    /// <summary>清空当前用户的会话（DELETE /ai/session/{sessionId}；仅清缓存，不涉及推送会话）</summary>
-    [HttpDelete("session/{sessionId}")]
-    public async Task<R<bool>> DeleteSession([FromRoute] string sessionId, CancellationToken ct)
-        => R.Ok(await mediator.Send(new DeleteAiSessionCommand(sessionId), ct));
+    /// <summary>
+    /// 确认"上传内容将发送给第三方模型"（POST /ai/consent；ADR-12，幂等）。
+    /// 与 ai:chat:use 同权限：这是"个人使用前置条件"，不是模型运营配置。
+    /// </summary>
+    [HttpPost("consent")]
+    [RepeatSubmit]
+    [OperLog("AI 助手", BusinessType.Insert, Action = "确认附件使用条款", Target = "AI 助手")]
+    public async Task<R<object?>> GrantConsent(CancellationToken ct)
+    {
+        await mediator.Send(new SetAiAttachmentConsentCommand(true), ct);
+        return R.Ok();
+    }
+
+    /// <summary>撤回附件使用同意（DELETE /ai/consent；撤回后再次发送附件需重新确认）</summary>
+    [HttpDelete("consent")]
+    [OperLog("AI 助手", BusinessType.Delete, Action = "撤回附件使用同意", Target = "AI 助手")]
+    public async Task<R<object?>> RevokeConsent(CancellationToken ct)
+    {
+        await mediator.Send(new SetAiAttachmentConsentCommand(false), ct);
+        return R.Ok();
+    }
 
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

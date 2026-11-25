@@ -161,7 +161,7 @@ function removeHeader(headerIndex: number) {
           @update:value="(value: any) => emit('patch', { method: value })"
         />
         <Input
-          :value="asHttp(action).url"
+          :value="asHttp(action).url ?? ''"
           size="small"
           :placeholder="
             asHttp(action).connectorCode

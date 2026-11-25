@@ -1,5 +1,8 @@
+using System.Data.Common;
+
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Persistence;
 
@@ -115,6 +118,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             .ExecuteAffrowsAsync(ct);
         return await fsql.Update<FlowInstance>()
             .Set(a => a.DelFlag, "1")
+            .Set(a => a.ActiveBusinessKey, (string?)null)
             .Set(a => a.UpdateTime, now)
             .Where(a => idArray.Contains(a.Id))
             .ExecuteAffrowsAsync(ct);
@@ -122,12 +126,34 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
 
     public async Task AddInstanceAsync(FlowInstance instance, CancellationToken ct = default)
     {
+        instance.SyncActiveBusinessKey();
         // 引擎实体不承载领域事件，故无需 MarkSaved（IAggregateRoot 仅用于业务聚合）
-        await fsql.Insert(instance).ExecuteAffrowsAsync(ct);
+        try
+        {
+            await fsql.Insert(instance).ExecuteAffrowsAsync(ct);
+        }
+        catch (Exception ex) when (IsActiveBusinessConflict(ex))
+        {
+            throw new DomainException("该业务已存在进行中的流程实例，请勿重复发起!");
+        }
+    }
+
+    private static bool IsActiveBusinessConflict(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current.Message.Contains("uk_flow_instance_active_business", StringComparison.OrdinalIgnoreCase)
+                || current.Message.Contains("active_business_key", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public async Task<bool> UpdateInstanceAsync(FlowInstance instance, CancellationToken ct = default)
     {
+        instance.SyncActiveBusinessKey();
         var affected = await fsql.Update<FlowInstance>()
             .Set(a => a.DefinitionId, instance.DefinitionId)
             .Set(a => a.DefinitionVersion, instance.DefinitionVersion)
@@ -139,11 +165,20 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             .Set(a => a.ActivityStatus, instance.ActivityStatus)
             .Set(a => a.FormBinding, instance.FormBinding)
             .Set(a => a.Ext, instance.Ext)
+            .Set(a => a.ActiveBusinessKey, instance.ActiveBusinessKey)
+            .Set(a => a.Version, (instance.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == instance.Id)
+            .Where(a => a.Id == instance.Id
+                        && a.Version == instance.Version
+                        && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            throw new ConcurrencyConflictException("流程实例已被其他操作变更，请刷新后重试");
+        }
 
-        return affected > 0;
+        instance.Version = (instance.Version ?? 1) + 1;
+        return true;
     }
 
     public async Task<FlowTask?> GetTaskAsync(long taskId, CancellationToken ct = default)
@@ -174,24 +209,64 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             .Set(a => a.NodeCode, task.NodeCode)
             .Set(a => a.NodeName, task.NodeName)
             .Set(a => a.NodeType, task.NodeType)
+            .Set(a => a.FlowStatus, task.FlowStatus)
+            .Set(a => a.FormBinding, task.FormBinding)
             .Set(a => a.PendingHandlers, task.PendingHandlers)
+            .Set(a => a.ApproverSnapshot, task.ApproverSnapshot)
+            .Set(a => a.ClaimedBy, task.ClaimedBy)
+            .Set(a => a.Version, (task.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == task.Id && (a.DelFlag == null || a.DelFlag != "1"))
+            .Where(a => a.Id == task.Id
+                        && a.Version == task.Version
+                        && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
-        return affected > 0;
+        if (affected == 0)
+        {
+            throw new ConcurrencyConflictException("待办任务已被其他操作变更，请刷新后重试");
+        }
+
+        task.Version = (task.Version ?? 1) + 1;
+        return true;
+    }
+
+    public async Task<bool> TryReserveTaskAsync(FlowTask task, CancellationToken ct = default)
+    {
+        var expected = task.Version ?? 1;
+        var affected = await fsql.Update<FlowTask>()
+            .Set(a => a.Version, expected + 1)
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
+            .Where(a => a.Id == task.Id
+                        && a.Version == expected
+                        && a.FlowStatus == WorkflowTaskStatus.Pending
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
+        if (affected == 0)
+        {
+            return false;
+        }
+
+        task.Version = expected + 1;
+        return true;
     }
 
     public async Task<bool> TryClaimTaskAsync(long taskId, long userId, CancellationToken ct = default)
     {
         var affected = await fsql.Update<FlowTask>()
             .Set(a => a.ClaimedBy, userId)
+            .Set(a => a.ApproverSnapshot, userId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .SetRaw("version = version + 1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == taskId && a.ClaimedBy == null && (a.DelFlag == null || a.DelFlag != "1"))
+            .Where(a => a.Id == taskId
+                        && a.FlowStatus == WorkflowTaskStatus.Pending
+                        && a.ClaimedBy == null
+                        && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
         return affected == 1;
     }
 
-    public async Task<int> DeleteTasksAsync(IReadOnlyCollection<long> taskIds, CancellationToken ct = default)    {        var idArray = taskIds as long[] ?? [.. taskIds];
+    public async Task<int> DeleteTasksAsync(IReadOnlyCollection<long> taskIds, CancellationToken ct = default)
+    {
+        var idArray = taskIds as long[] ?? [.. taskIds];
         if (idArray.Length == 0)
         {
             return 0;
@@ -200,7 +275,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
         return await fsql.Update<FlowTask>()
             .Set(a => a.DelFlag, "1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => idArray.Contains(a.Id))
+            .Where(a => idArray.Contains(a.Id) && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
     }
 
@@ -209,7 +284,9 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
         var affected = await fsql.Update<FlowTask>()
             .Set(a => a.DelFlag, "1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == taskId && (a.DelFlag == null || a.DelFlag != "1"))
+            .Where(a => a.Id == taskId
+                        && a.FlowStatus == WorkflowTaskStatus.Pending
+                        && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
         return affected > 0;
     }
@@ -324,18 +401,15 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
         => await fsql.Select<FlowHisTask>()
             .Where(a => a.Id == hisTaskId && (a.DelFlag == null || a.DelFlag != "1"))
             .FirstAsync(ct);
-    public Task<long> CountApprovalHisTasksAfterAsync(long instanceId, long excludeHisTaskId, DateTime time,
+    public Task<long> CountHandledHisTasksAfterAsync(long instanceId, long excludeHisTaskId,
         CancellationToken ct = default)
         => fsql.Select<FlowHisTask>()
-            .Where(a => a.InstanceId == instanceId && a.Id != excludeHisTaskId
+            .Where(a => a.InstanceId == instanceId && a.Id > excludeHisTaskId
                         && (a.DelFlag == null || a.DelFlag != "1"))
-            // 办理时间优先用 UpdateTime（完成时刻），历史数据缺失时回退 CreateTime（任务创建时刻）；
-            // 用 >= 而非 >：数据库时间精度截断到秒时，同秒内的后续办理也必须算"已办理"
-            .Where(a => (a.UpdateTime != null && a.UpdateTime >= time)
-                        || (a.UpdateTime == null && a.CreateTime >= time))
             .Where(a => a.FlowStatus == WorkflowTaskStatus.Pass
                         || a.FlowStatus == WorkflowTaskStatus.Back
-                        || a.FlowStatus == WorkflowTaskStatus.AutoPass)
+                        || a.FlowStatus == WorkflowTaskStatus.AutoPass
+                        || a.FlowStatus == WorkflowTaskStatus.TakeBack)
             .CountAsync(ct);
 
     public async Task<IReadOnlyList<FlowHisTask>> GetHisTasksByTaskAsync(long taskId, CancellationToken ct = default)
@@ -351,9 +425,6 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
                         && a.UserId == userId
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
-
-    public async Task AddBizExtAsync(FlowInstanceBizExt bizExt, CancellationToken ct = default)
-        => await fsql.Insert(bizExt).ExecuteAffrowsAsync(ct);
 
     public async Task AddEventWaitAsync(FlowEventWait wait, CancellationToken ct = default)
         => await fsql.Insert(wait).ExecuteAffrowsAsync(ct);
@@ -461,11 +532,19 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             .Set(a => a.LastError, wait.LastError)
             .Set(a => a.LockOwner, wait.LockOwner)
             .Set(a => a.LockUntil, wait.LockUntil)
-            .Set(a => a.Version, (wait.Version ?? 0) + 1)
+            .Set(a => a.Version, (wait.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
-            .Where(a => a.Id == wait.Id)
+            .Where(a => a.Id == wait.Id
+                        && a.Version == wait.Version
+                        && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);
-        return affected > 0;
+        if (affected == 0)
+        {
+            throw new ConcurrencyConflictException("事件等待记录已被其他执行方处理，请勿重复提交");
+        }
+
+        wait.Version = (wait.Version ?? 1) + 1;
+        return true;
     }
 
     public async Task<bool> TryLockEventWaitAsync(long eventWaitId, string lockOwner, DateTime lockUntil,
@@ -478,6 +557,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             .Set(a => a.Status, running)
             .Set(a => a.LockOwner, lockOwner)
             .Set(a => a.LockUntil, lockUntil)
+            .SetRaw("version = version + 1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
             .Where(a => a.Id == eventWaitId
                         && (a.DelFlag == null || a.DelFlag != "1")
@@ -494,6 +574,7 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
             .Set(a => a.Status, waiting)
             .Set(a => a.LockOwner, (string?)null)
             .Set(a => a.LockUntil, (DateTime?)null)
+            .SetRaw("version = version + 1")
             .Set(a => a.UpdateTime, now)
             .Where(a => a.Status == running
                         && a.LockUntil != null
@@ -536,19 +617,6 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
                         && (a.DelFlag == null || a.DelFlag != "1"))
             .OrderByDescending(a => a.Id)
             .FirstAsync(ct);
-    }
-
-    public async Task<IReadOnlyList<FlowToken>> GetJoinWaitTokensAsync(long instanceId, string joinGroup,
-        CancellationToken ct = default)
-    {
-        var waitingJoin = WorkflowTokenStatus.WaitingJoin;
-        return await fsql.Select<FlowToken>()
-            .Where(a => a.InstanceId == instanceId
-                        && a.JoinGroup == joinGroup
-                        && a.Status == waitingJoin
-                        && (a.DelFlag == null || a.DelFlag != "1"))
-            .OrderBy(a => a.Id)
-            .ToListAsync(ct);
     }
 
     public async Task AddTokensAsync(IReadOnlyList<FlowToken> tokens, CancellationToken ct = default)
@@ -615,6 +683,23 @@ public sealed class FlowEngineRepository(IFreeSql fsql, TimeProvider timeProvide
                         && a.JoinArrived >= a.JoinExpect)
             .ExecuteAffrowsAsync(ct);
         return affected > 0;
+    }
+
+    public async Task<int> CompleteJoinWaitTokensAsync(long instanceId, string joinGroup,
+        CancellationToken ct = default)
+    {
+        var waitingJoin = WorkflowTokenStatus.WaitingJoin;
+        var completed = WorkflowTokenStatus.Completed;
+        return await fsql.Update<FlowToken>()
+            .Set(a => a.Status, completed)
+            .Set(a => a.JoinGroup, (string?)null)
+            .SetRaw("version = version + 1")
+            .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
+            .Where(a => a.InstanceId == instanceId
+                        && a.JoinGroup == joinGroup
+                        && a.Status == waitingJoin
+                        && (a.DelFlag == null || a.DelFlag != "1"))
+            .ExecuteAffrowsAsync(ct);
     }
 
     public async Task<int> CancelInstanceTokensAsync(long instanceId, CancellationToken ct = default)

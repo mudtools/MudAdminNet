@@ -35,7 +35,7 @@ public sealed record ReviveEventWaitCommand(long Id) : ICommand<bool>, ITransact
 /// ② 两者均未命中 → 视为消息启动：按事件名匹配 MESSAGE_START 订阅行，逐条新建实例
 /// （业务主键显式传入时只允许命中唯一订阅，避免同一业务重复起流程）。
 /// </summary>
-public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine,
+public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineRepository repository, WorkflowEngine engine,
     IMediator mediator, TimeProvider timeProvider, ILogger<DeliverEventMessageCommandHandler> logger)
     : ICommandHandler<DeliverEventMessageCommand, int>
 {
@@ -61,13 +61,14 @@ public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineReposit
             foreach (var wait in waits)
             {
                 // 同一条等待行只允许一个投递方处理（多节点重复投递幂等）
-                if (!await repository.TryLockEventWaitAsync(wait.Id, EventWaitLock.Owner(),
+                var lockOwner = EventWaitLock.Owner();
+                if (!await repository.TryLockEventWaitAsync(wait.Id, lockOwner,
                         timeProvider.GetUtcNow().UtcDateTime.AddMinutes(EventWaitLock.LeaseMinutes), cancellationToken))
                 {
                     continue;
                 }
 
-                if (await mediator.Send(new FireDueEventCommand(wait.Id, EventWaitLock.Owner()), cancellationToken))
+                if (await mediator.Send(new FireDueEventCommand(wait.Id, lockOwner), cancellationToken))
                 {
                     fired++;
                 }
@@ -138,7 +139,8 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
         foreach (var wait in waits)
         {
             // 抢占成功才处理：多实例并发扫描同一条到期行时只有一方继续
-            if (!await repository.TryLockEventWaitAsync(wait.Id, EventWaitLock.Owner(),
+            var lockOwner = EventWaitLock.Owner();
+            if (!await repository.TryLockEventWaitAsync(wait.Id, lockOwner,
                     now.AddMinutes(EventWaitLock.LeaseMinutes), cancellationToken))
             {
                 continue;
@@ -146,7 +148,7 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
 
             try
             {
-                if (await mediator.Send(new FireDueEventCommand(wait.Id, EventWaitLock.Owner()), cancellationToken))
+                if (await mediator.Send(new FireDueEventCommand(wait.Id, lockOwner), cancellationToken))
                 {
                     fired++;
                 }
@@ -154,22 +156,26 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
             catch (Exception ex)
             {
                 failed++;
-                await MarkFailureAsync(wait.Id, ex, cancellationToken);
+                await MarkFailureAsync(wait.Id, lockOwner, ex, cancellationToken);
             }
         }
 
-        if (waits.Count > 0 || released > 0 || failed > 0)
+        if ((waits.Count > 0 || released > 0 || failed > 0) && logger.IsEnabled(LogLevel.Information))
         {
-            Log.LogInformation2(logger, waits.Count, fired, failed, released, await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Retry, cancellationToken), await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Dead, cancellationToken));
+            var retryPending = await repository.CountEventWaitsAsync(
+                WorkflowEventWaitStatus.Retry, cancellationToken);
+            var dead = await repository.CountEventWaitsAsync(
+                WorkflowEventWaitStatus.Dead, cancellationToken);
+            Log.LogInformation2(logger, waits.Count, fired, failed, released, retryPending, dead);
         }
         return fired;
     }
 
     /// <summary>失败登记（独立于已回滚的业务事务）：累加重试次数，超过上限置 DEAD 并留档错误摘要</summary>
-    private async Task MarkFailureAsync(long eventWaitId, Exception exception, CancellationToken ct)
+    private async Task MarkFailureAsync(long eventWaitId, string lockOwner, Exception exception, CancellationToken ct)
     {
         var wait = await repository.GetEventWaitAsync(eventWaitId, ct);
-        if (wait is null)
+        if (wait is null || wait.Status != WorkflowEventWaitStatus.Running || wait.LockOwner != lockOwner)
         {
             return;
         }
@@ -211,7 +217,7 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
 }
 
 /// <summary>触发单条已抢占的等待行 Handler（持锁校验 → 调引擎 → 成功后清零重试计数）</summary>
-public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine)
+public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository, WorkflowEngine engine)
     : ICommandHandler<FireDueEventCommand, bool>
 {
     public async ValueTask<bool> Handle(FireDueEventCommand command, CancellationToken cancellationToken)
@@ -242,7 +248,7 @@ public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository,
 }
 
 /// <summary>手动补发 Handler（不推进等待行；定时启动与消息启动订阅均可用）</summary>
-public sealed class TriggerTimerStartCommandHandler(WarmFlowEngine engine)
+public sealed class TriggerTimerStartCommandHandler(WorkflowEngine engine)
     : ICommandHandler<TriggerTimerStartCommand, long>
 {
     public async ValueTask<long> Handle(TriggerTimerStartCommand command, CancellationToken cancellationToken)
@@ -259,27 +265,18 @@ public sealed class TriggerTimerStartCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>复活 Handler</summary>
-public sealed class ReviveEventWaitCommandHandler(WarmFlowEngine engine)
+public sealed class ReviveEventWaitCommandHandler(WorkflowEngine engine)
     : ICommandHandler<ReviveEventWaitCommand, bool>
 {
     public async ValueTask<bool> Handle(ReviveEventWaitCommand command, CancellationToken cancellationToken)
         => await engine.ReviveEventAsync(command.Id, cancellationToken);
 }
 
-/// <summary>等待行抢占标识（机器名:进程号，长度受 lock_owner 列限制）</summary>
+/// <summary>等待行抢占标识：每次获取租约生成独立 fencing token，防止同进程并发处理互相覆盖。</summary>
 internal static class EventWaitLock
 {
     /// <summary>抢占租约时长（分钟）：进程崩溃后由扫描侧回收</summary>
     public const int LeaseMinutes = 5;
 
-    private static readonly string OwnerText = BuildOwner();
-
-    /// <summary>当前进程的抢占标识</summary>
-    public static string Owner() => OwnerText;
-
-    private static string BuildOwner()
-    {
-        var text = $"{Environment.MachineName}:{Environment.ProcessId}";
-        return text.Length > 64 ? text[..64] : text;
-    }
+    public static string Owner() => $"{Environment.ProcessId}:{Guid.NewGuid():N}";
 }

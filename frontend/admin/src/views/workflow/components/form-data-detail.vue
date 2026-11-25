@@ -7,13 +7,16 @@
 -->
 <script setup lang="ts">
 import type { FlowExecuteVo } from '@/api/workflow/designer/model';
-import type { Flow, FlowInfoResponse } from '@/api/workflow/instance/model';
-import type { TaskInfo } from '@/api/workflow/task/model';
+import type {
+  Flow,
+  FlowInfoResponse,
+  FlowInstanceInfo,
+} from '@/api/workflow/instance/model';
 import type { DescriptionsProps } from 'antdv-next';
 
 import type { FlowComponentsMapMapKey } from '../register';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { ossInfo } from '@/api/system/oss';
@@ -53,12 +56,13 @@ const router = useRouter();
 
 const loading = ref(false);
 const error = ref('');
-const task = ref<null | TaskInfo>(null);
+const task = ref<FlowInstanceInfo | null>(null);
 const info = ref<FlowInfoResponse>();
 
 const onlineForm = ref<FlowExecuteVo>();
 const onlineFormError = ref('');
 const onlineFormLoading = ref(false);
+let loadRequestSeq = 0;
 
 const statusOptions = getDictOptions(DictEnum.WF_BUSINESS_STATUS);
 
@@ -95,9 +99,11 @@ function openBusinessPage() {
   if (!businessRoute.value) {
     return;
   }
-  router.push(`/${businessRoute.value}`).catch(() => {
-    window.message.warning(`业务页面不存在：/${businessRoute.value}`);
-  });
+  router
+    .push({ path: `/${businessRoute.value}`, query: { id: props.businessId } })
+    .catch(() => {
+      window.message.warning(`业务页面不存在：/${businessRoute.value}`);
+    });
 }
 
 interface AttachmentFile {
@@ -116,24 +122,29 @@ interface AttachmentGroup {
 /** 按办理节点聚合附件（同一节点多次办理合并为一条） */
 const attachments = ref<AttachmentGroup[]>([]);
 
-async function loadAttachments(list: Flow[]) {
+async function loadAttachments(list: Flow[], requestSeq: number) {
   const groups = list
     .filter((item) => item.ext)
     .map((item) => ({
-      approver: item.approveName || item.approver || '',
-      nodeName: item.nodeName,
+      approver: item.approverName || item.approver || '系统',
+      nodeName: item.nodeName ?? '',
       ossIds: (item.ext ?? '').split(',').filter(Boolean),
-      time: item.updateTime || item.createTime,
+      time: item.updateTime || item.createTime || '',
     }))
     .filter((group) => group.ossIds.length > 0);
   if (groups.length === 0) {
-    attachments.value = [];
+    if (requestSeq === loadRequestSeq) {
+      attachments.value = [];
+    }
     return;
   }
 
   try {
     const ids = [...new Set(groups.flatMap((group) => group.ossIds))];
     const files = await ossInfo(ids);
+    if (requestSeq !== loadRequestSeq) {
+      return;
+    }
     const byId = new Map(files.map((file) => [file.ossId, file]));
     attachments.value = groups.map((group) => ({
       approver: group.approver,
@@ -151,12 +162,17 @@ async function loadAttachments(list: Flow[]) {
   } catch (err) {
     // 无 system:oss:query 权限或文件已被清理时静默降级，不阻断详情
     console.error(err);
-    attachments.value = [];
+    if (requestSeq === loadRequestSeq) {
+      attachments.value = [];
+    }
   }
 }
 
 async function load() {
-  if (!props.businessId) {
+  const current = ++loadRequestSeq;
+  const businessId = props.businessId;
+  if (!businessId) {
+    loading.value = false;
     return;
   }
   loading.value = true;
@@ -164,36 +180,54 @@ async function load() {
   task.value = null;
   info.value = undefined;
   onlineForm.value = undefined;
+  onlineFormLoading.value = false;
   onlineFormError.value = '';
   attachments.value = [];
   try {
     const [taskResp, flowResp] = await Promise.all([
-      getTaskByBusinessId(props.businessId),
-      flowInfo(props.businessId),
+      getTaskByBusinessId(businessId),
+      flowInfo(businessId),
     ]);
+    if (current !== loadRequestSeq) {
+      return;
+    }
     task.value = taskResp ?? null;
     info.value = flowResp;
     if (taskResp?.formCustom === 'Y') {
       onlineFormLoading.value = true;
       try {
-        onlineForm.value = await executeInstance(taskResp.id);
+        const result = await executeInstance(taskResp.id);
+        if (current === loadRequestSeq) {
+          onlineForm.value = result;
+        }
       } catch (err) {
-        onlineFormError.value =
-          err instanceof Error ? err.message : '在线表单加载失败';
+        if (current === loadRequestSeq) {
+          onlineFormError.value =
+            err instanceof Error ? err.message : '在线表单加载失败';
+        }
       } finally {
-        onlineFormLoading.value = false;
+        if (current === loadRequestSeq) {
+          onlineFormLoading.value = false;
+        }
       }
     }
-    await loadAttachments(flowResp?.list ?? []);
+    await loadAttachments(flowResp?.list ?? [], current);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '单据详情加载失败';
+    if (current === loadRequestSeq) {
+      error.value = err instanceof Error ? err.message : '单据详情加载失败';
+    }
   } finally {
-    loading.value = false;
+    if (current === loadRequestSeq) {
+      loading.value = false;
+    }
   }
 }
 
 watch(() => props.businessId, load);
 onMounted(load);
+onBeforeUnmount(() => {
+  ++loadRequestSeq;
+});
 
 /** 变更记录抽屉：节点级办理留痕 + 字段级 diff（对比实例上一条带数据的留痕） */
 const recordVisible = ref(false);
@@ -239,8 +273,43 @@ const PRINT_STYLE = `
   .ant-timeline { margin: 0; }
 `;
 
+/** 等待克隆文档中的图片、样式与字体就绪，避免打印内容空白或布局抖动 */
+async function waitForPrintResources(frameDoc: Document, frameWindow: Window) {
+  const pending: Promise<void>[] = [];
+  for (const image of Array.from(frameDoc.images)) {
+    image.loading = 'eager';
+    if (!image.complete) {
+      pending.push(
+        new Promise<void>((resolve) => {
+          image.addEventListener('load', () => resolve(), { once: true });
+          image.addEventListener('error', () => resolve(), { once: true });
+        }),
+      );
+    }
+  }
+  for (const link of Array.from(
+    frameDoc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+  )) {
+    if (!link.sheet) {
+      pending.push(
+        new Promise<void>((resolve) => {
+          link.addEventListener('load', () => resolve(), { once: true });
+          link.addEventListener('error', () => resolve(), { once: true });
+        }),
+      );
+    }
+  }
+  pending.push(
+    frameDoc.fonts?.ready.then(() => undefined) ?? Promise.resolve(),
+  );
+  await Promise.race([
+    Promise.all(pending),
+    new Promise<void>((resolve) => frameWindow.setTimeout(resolve, 5000)),
+  ]);
+}
+
 /** 打印：克隆详情 DOM 到 iframe，复制当前页面样式，保证 A4 下与屏幕一致且不横向溢出 */
-function handlePrint() {
+async function handlePrint() {
   const root = rootRef.value;
   if (!root) {
     return;
@@ -281,12 +350,16 @@ function handlePrint() {
     iframe.remove();
   };
   frameWindow.addEventListener('afterprint', cleanup, { once: true });
-  setTimeout(() => {
+  try {
+    await waitForPrintResources(frameDoc, frameWindow);
     frameWindow.focus();
     frameWindow.print();
     // 部分浏览器不派发 afterprint（或被拦截），兜底清理（打印对话框可能长时间停留）
-    setTimeout(cleanup, 60_000);
-  }, 120);
+    frameWindow.setTimeout(cleanup, 60_000);
+  } catch (error) {
+    console.error(error);
+    cleanup();
+  }
 }
 </script>
 
@@ -312,7 +385,7 @@ function handlePrint() {
         <div class="flex flex-col gap-2">
           <div class="flex items-center gap-2">
             <span class="text-xl font-bold">{{ detailTitle }}</span>
-            <DictTag :value="task.flowStatus" :dicts="statusOptions" />
+            <DictTag :value="task.flowStatus ?? ''" :dicts="statusOptions" />
           </div>
           <span class="text-foreground/60 text-sm">
             {{ task.flowName }}（{{ task.flowCode }} · V{{ task.version }}）
@@ -346,6 +419,7 @@ function handlePrint() {
           </div>
           <FormRender
             v-else-if="onlineForm?.form?.formContent"
+            :key="task.id"
             disabled
             :content="onlineForm.form.formContent"
             :field-permissions="onlineForm.fieldPermissions"
@@ -358,7 +432,7 @@ function handlePrint() {
         <component
           :is="formComponent"
           v-else-if="formComponent"
-          :business-id="task.businessId"
+          :business-id="task.businessId ?? ''"
         />
         <div
           v-else
@@ -438,12 +512,12 @@ function handlePrint() {
           <div class="mb-1 flex items-center justify-between gap-2">
             <span class="font-medium">{{ record.nodeName }}</span>
             <DictTag
-              :value="record.flowStatus"
+              :value="record.flowStatus ?? ''"
               :dicts="getDictOptions(DictEnum.WF_TASK_STATUS)"
             />
           </div>
           <div class="text-foreground/60 text-sm">
-            {{ record.approveName || record.approver || '系统' }}
+            {{ record.approverName || record.approver || '系统' }}
             <Divider type="vertical" />
             {{ record.updateTime || record.createTime }}
           </div>

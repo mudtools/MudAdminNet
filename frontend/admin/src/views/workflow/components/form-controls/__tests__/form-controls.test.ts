@@ -6,7 +6,11 @@ import DictSelect from '../dict-select.vue';
 import HandlerSelect from '../handler-select.vue';
 import RemoteSelect from '../remote-select.vue';
 
-const { flowFormOptions } = vi.hoisted(() => ({
+const { flowFormOptionSources, flowFormOptions } = vi.hoisted(() => ({
+  flowFormOptionSources: vi.fn(async () => [
+    { sourceKey: 'city-list' },
+    { sourceKey: 'department-list' },
+  ]),
   flowFormOptions: vi.fn(async () => [
     { label: '杭州', value: '330100' },
     { label: '宁波', value: '330200' },
@@ -31,7 +35,10 @@ const { handlerFeedback, handlerResult } = vi.hoisted(() => ({
 
 vi.mock('@/api/workflow/designer', () => ({ handlerFeedback, handlerResult }));
 
-vi.mock('@/api/workflow/form', () => ({ flowFormOptions }));
+vi.mock('@/api/workflow/form', () => ({
+  flowFormOptionSources,
+  flowFormOptions,
+}));
 
 vi.mock('@/utils/dict', () => ({
   getDictOptions: (dictType: string) =>
@@ -49,7 +56,12 @@ const select = { name: 'ASelect' };
 beforeEach(() => {
   handlerResult.mockClear();
   handlerFeedback.mockClear();
+  flowFormOptionSources.mockClear();
   flowFormOptions.mockClear();
+  flowFormOptionSources.mockResolvedValue([
+    { sourceKey: 'city-list' },
+    { sourceKey: 'department-list' },
+  ]);
 });
 
 describe('人员/部门选择控件', () => {
@@ -158,7 +170,7 @@ describe('远程选择控件', () => {
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['330200']);
   });
 
-  it('非法 sourceKey 不发起请求并给出占位提示', async () => {
+  it('非法或未登记的 sourceKey 不发起请求并给出占位提示', async () => {
     const wrapper = shallowMount(RemoteSelect, {
       props: { sourceKey: 'https://evil.example/a' },
     });
@@ -168,5 +180,50 @@ describe('远程选择控件', () => {
     expect(wrapper.findComponent(select).props('placeholder')).toBe(
       '未配置数据源',
     );
+
+    await wrapper.setProps({ sourceKey: 'unknown-source' });
+    await flushPromises();
+    expect(flowFormOptions).not.toHaveBeenCalled();
+    expect(wrapper.findComponent(select).props('loading')).toBe(false);
+  });
+
+  it('切换 sourceKey 时立即清空旧选项并忽略旧请求', async () => {
+    let resolveOld!: (rows: { label: string; value: string }[]) => void;
+    const oldRequest = new Promise<{ label: string; value: string }[]>(
+      (resolve) => {
+        resolveOld = resolve;
+      },
+    );
+    let resolveNew!: (rows: { label: string; value: string }[]) => void;
+    const newRequest = new Promise<{ label: string; value: string }[]>(
+      (resolve) => {
+        resolveNew = resolve;
+      },
+    );
+    flowFormOptions
+      .mockReturnValueOnce(oldRequest)
+      .mockReturnValueOnce(newRequest);
+    const wrapper = shallowMount(RemoteSelect, {
+      props: { sourceKey: 'city-list' },
+    });
+    await flushPromises();
+    await wrapper.setProps({ sourceKey: 'department-list' });
+    await flushPromises();
+
+    expect(wrapper.findComponent(select).props('options')).toEqual([]);
+    expect(flowFormOptions).toHaveBeenLastCalledWith('department-list');
+
+    resolveNew([{ label: '新数据', value: 'new' }]);
+    await flushPromises();
+    expect(wrapper.findComponent(select).props('options')).toEqual([
+      { label: '新数据', value: 'new' },
+    ]);
+
+    resolveOld([{ label: '旧数据', value: 'old' }]);
+    await flushPromises();
+    expect(wrapper.findComponent(select).props('options')).toEqual([
+      { label: '新数据', value: 'new' },
+    ]);
+    expect(wrapper.findComponent(select).props('loading')).toBe(false);
   });
 });

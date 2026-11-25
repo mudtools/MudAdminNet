@@ -61,7 +61,11 @@ public sealed partial class CompletionVariablesStep(
         if (string.Equals(instance.FlowStatus, WorkflowStatus.Back, StringComparison.Ordinal)
             && instance.UpdateTime is { } backSince)
         {
-            Log.LogInformation1(logger, instance.Id, context.Task.NodeCode, (int)(timeProvider.GetUtcNow().UtcDateTime - backSince).TotalMinutes);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                var backPendingMinutes = (int)(timeProvider.GetUtcNow().UtcDateTime - backSince).TotalMinutes;
+                Log.LogInformation1(logger, instance.Id, context.Task.NodeCode, backPendingMinutes);
+            }
         }
 
         // 开始监听器（源 TaskServiceImpl.skip：办理前执行，可注入节点参数、改写变量）

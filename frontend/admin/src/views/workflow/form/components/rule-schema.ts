@@ -236,16 +236,38 @@ export function parseFormRule(content?: null | string): FormRuleSchema {
   } catch {
     throw new Error('表单内容不是合法 JSON');
   }
-  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.rule)) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('表单内容必须是 JSON 对象');
+  }
+  if (parsed.schemaVersion !== SCHEMA_VERSION) {
+    throw new Error(`表单内容 schemaVersion 必须为 ${SCHEMA_VERSION}`);
+  }
+  if (parsed.engine !== ENGINE) {
+    throw new Error(`表单内容 engine 必须为 ${ENGINE}`);
+  }
+  if (!Array.isArray(parsed.rule)) {
     throw new Error('表单内容缺少 rule 数组');
   }
+  if (
+    parsed.engineVersion !== undefined &&
+    typeof parsed.engineVersion !== 'string'
+  ) {
+    throw new Error('表单内容 engineVersion 必须是字符串');
+  }
+  if (
+    parsed.option !== undefined &&
+    (!parsed.option ||
+      typeof parsed.option !== 'object' ||
+      Array.isArray(parsed.option))
+  ) {
+    throw new Error('表单内容 option 必须是对象');
+  }
   return {
-    schemaVersion: Number(parsed.schemaVersion ?? SCHEMA_VERSION),
-    engine: String(parsed.engine ?? ENGINE),
-    engineVersion: String(parsed.engineVersion ?? '3.3.6'),
+    schemaVersion: parsed.schemaVersion,
+    engine: parsed.engine,
+    engineVersion: parsed.engineVersion ?? '3.3.6',
     rule: parsed.rule,
-    option:
-      parsed.option && typeof parsed.option === 'object' ? parsed.option : {},
+    option: parsed.option ?? {},
   };
 }
 
@@ -348,25 +370,9 @@ function normalizeRuleNode(node: any): any {
   const requiredRule =
     buildRequiredRule(required, next) ??
     buildRequiredRule(effect?.required, next);
-  if (requiredRule) {
-    const index = validate.findIndex(
-      (item: any) => item && typeof item === 'object' && 'required' in item,
-    );
-    if (index >= 0) {
-      // 已有必填规则时保留原有文案，只补齐缺失项，不重复追加
-      const merged: any = {
-        ...requiredRule,
-        ...validate[index],
-        required: true,
-      };
-      if (!merged.message) {
-        merged.message = requiredRule.message;
-      }
-      validate[index] = merged;
-    } else {
-      validate.unshift(requiredRule);
-    }
-    next.validate = validate;
+  next.validate = mergeRequiredRule(validate, requiredRule);
+  if (next.validate.length === 0) {
+    delete next.validate;
   }
 
   // 日期/时间统一以字符串提交：设计器面板默认不带 valueFormat，运行时会产出 dayjs 对象
@@ -527,22 +533,21 @@ function toDesignerRuleNode(node: any): any {
     return node;
   }
   const next: any = { ...node };
+  if (next.validate !== undefined && !Array.isArray(next.validate)) {
+    return next;
+  }
   const validate = Array.isArray(next.validate) ? [...next.validate] : [];
-  const index = validate.findIndex(
-    (item: any) => item && typeof item === 'object' && item.required === true,
-  );
-  if (index >= 0) {
-    const rule = validate[index];
-    validate.splice(index, 1);
+  const requiredRules = validate.filter(isRequiredRule);
+  if (next.type !== 'billCode' && requiredRules.length > 0) {
+    const message = requiredRules[0]?.message;
     next.$required =
-      typeof rule.message === 'string' && rule.message.trim()
-        ? rule.message.trim()
-        : true;
-    if (validate.length > 0) {
-      next.validate = validate;
-    } else {
-      delete next.validate;
-    }
+      typeof message === 'string' && message.trim() ? message.trim() : true;
+  }
+  const remaining = validate.filter((item: any) => !isRequiredRule(item));
+  if (remaining.length > 0) {
+    next.validate = remaining;
+  } else {
+    delete next.validate;
   }
   if (Array.isArray(next.children)) {
     next.children = next.children.map(toDesignerRuleNode);
@@ -554,6 +559,55 @@ function toDesignerRuleNode(node: any): any {
     };
   }
   return next;
+}
+
+function isRequiredRule(item: any): boolean {
+  return Boolean(
+    item &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    (item.required === true || item.mode === 'required'),
+  );
+}
+
+/** 必填只保留一条真值；设计器标记与字段权限都通过此入口合并。 */
+function mergeRequiredRule(
+  validate: any[],
+  requiredRule?: null | { message: string; required: true },
+): any[] {
+  const result = [...validate];
+  const indexes = result.flatMap((item, index) =>
+    isRequiredRule(item) ||
+    (item && typeof item === 'object' && 'required' in item)
+      ? [index]
+      : [],
+  );
+  if (requiredRule) {
+    if (indexes.length === 0) {
+      result.unshift(requiredRule);
+    } else {
+      const [first] = indexes;
+      // 已有必填条目自成口径（含自定义提示），只收敛真值与重复项，不再注入默认提示。
+      if (first !== undefined) {
+        result[first] = { ...result[first], required: true };
+      }
+      for (const index of indexes.slice(1).reverse()) {
+        result.splice(index, 1);
+      }
+    }
+    return result;
+  }
+  let found = false;
+  return result.filter((item) => {
+    if (!isRequiredRule(item)) {
+      return true;
+    }
+    if (found) {
+      return false;
+    }
+    found = true;
+    return true;
+  });
 }
 
 /**
@@ -638,6 +692,7 @@ export function validateFormRule(schema: FormRuleSchema): string[] {
     () => count++,
   );
   validateCalculationGraph(schema.rule, errors);
+  validateControlGraph(schema.rule, errors);
   return errors;
 }
 
@@ -780,10 +835,10 @@ export function applyFieldPermissions(
         next.props = { ...(node.props ?? {}), disabled: true };
       } else if (mode === 'required') {
         const validate = Array.isArray(node.validate) ? node.validate : [];
-        next.validate = [
-          ...validate,
-          { required: true, message: `请填写${node.title ?? node.field}` },
-        ];
+        next.validate = mergeRequiredRule(validate, {
+          message: `请填写${node.title ?? node.field}`,
+          required: true,
+        });
       }
     }
     const childParent =
@@ -1042,9 +1097,6 @@ function validateNodes(
         fields.add(node.field);
       }
     }
-    if (node.control !== undefined) {
-      validateControl(node.control, label, errors);
-    }
     if (node.validate !== undefined) {
       validateValidate(node.validate, label, errors);
     }
@@ -1158,11 +1210,46 @@ function validateCalculationGraph(nodes: any[], errors: string[]) {
   definitions.forEach((definition) => visit(definition.field));
 }
 
+/** 联动目标按同一数据作用域校验：布局 children 展开，子表 props.rule 独立成层 */
+function validateControlGraph(nodes: any[], errors: string[]) {
+  const scopeNodes: any[] = [];
+  const fields = new Set<string>();
+  const collectScope = (items: any[]) => {
+    for (const node of Array.isArray(items) ? items : []) {
+      if (!node || typeof node !== 'object' || Array.isArray(node)) {
+        continue;
+      }
+      scopeNodes.push(node);
+      if (typeof node.field === 'string') {
+        fields.add(node.field);
+      }
+      if (Array.isArray(node.children)) {
+        collectScope(node.children);
+      }
+    }
+  };
+  collectScope(nodes);
+  for (const node of scopeNodes) {
+    if (node.control !== undefined) {
+      validateControl(node.control, node.field ?? node.type, errors, fields);
+    }
+    const subRules = subRulesOf(node);
+    if (subRules) {
+      validateControlGraph(subRules, errors);
+    }
+  }
+}
+
 /**
  * 声明式联动形状校验：条目仅允许共享词表内的 value/rule/method/condition，
  * 目标字段为非空字段名数组；handle/prepend/child 等运行期回调一律报错。
  */
-function validateControl(control: any, label: string, errors: string[]) {
+function validateControl(
+  control: any,
+  label: string,
+  errors: string[],
+  fields: Set<string>,
+) {
   if (!Array.isArray(control)) {
     errors.push(`字段 ${label} 的 control 必须是数组`);
     return;
@@ -1180,11 +1267,40 @@ function validateControl(control: any, label: string, errors: string[]) {
     if (!Array.isArray(entry.rule) || entry.rule.length === 0) {
       errors.push(`字段 ${label} 的 control 条目 rule 必须是非空字段数组`);
     } else {
+      const targets = new Set<string>();
       for (const target of entry.rule) {
         if (typeof target !== 'string' || !FIELD_PATTERN.test(target)) {
           errors.push(`字段 ${label} 的 control 目标字段名非法`);
+        } else if (!fields.has(target)) {
+          errors.push(
+            `字段 ${label} 的 control 目标字段 ${target} 在同层不存在`,
+          );
+        } else if (target === label) {
+          errors.push(`字段 ${label} 的 control 目标不能是源字段自身`);
+        } else if (targets.has(target)) {
+          errors.push(`字段 ${label} 的 control 目标字段 ${target} 重复`);
+        } else {
+          targets.add(target);
         }
       }
+    }
+    if (entry.condition === 'empty' || entry.condition === 'notEmpty') {
+      if (entry.value !== undefined) {
+        errors.push(`字段 ${label} 的空值联动不需要配置 value`);
+      }
+    } else if (entry.value === undefined) {
+      errors.push(`字段 ${label} 的 control 比较条件必须配置 value`);
+    } else if (
+      ['in', 'notIn'].includes(entry.condition) &&
+      !Array.isArray(entry.value)
+    ) {
+      errors.push(`字段 ${label} 的 in/notIn 联动 value 必须是数组`);
+    } else if (
+      !['in', 'notIn'].includes(entry.condition) &&
+      entry.value !== null &&
+      typeof entry.value === 'object'
+    ) {
+      errors.push(`字段 ${label} 的比较联动 value 必须是标量`);
     }
     if (entry.method !== undefined && !CONTROL_METHODS.includes(entry.method)) {
       errors.push(

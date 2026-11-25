@@ -1,13 +1,14 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
 import type {
+  BackProcessReqData,
   BatchApproveReqData,
   BatchApproveResult,
-  ButtonWithPermission,
   CompleteTaskReqData,
+  FlowHisTaskInfo,
+  FlowTaskInfo,
   NextNodeInfo,
   StartWorkFlowReqData,
-  TaskInfo,
   TaskOperationData,
   TaskOperationType,
 } from './model';
@@ -49,7 +50,7 @@ export function batchApprove(data: BatchApproveReqData) {
  * @param params
  */
 export function pageByTaskWait(params?: PageQuery) {
-  return alovaInstance.get<PageResult<TaskInfo>>(
+  return alovaInstance.get<PageResult<FlowTaskInfo>>(
     '/workflow/task/pageByTaskWait',
     { params },
   );
@@ -60,7 +61,7 @@ export function pageByTaskWait(params?: PageQuery) {
  * @param params
  */
 export function pageByTaskFinish(params?: PageQuery) {
-  return alovaInstance.get<PageResult<TaskInfo>>(
+  return alovaInstance.get<PageResult<FlowHisTaskInfo>>(
     '/workflow/task/pageByTaskFinish',
     { params },
   );
@@ -71,7 +72,7 @@ export function pageByTaskFinish(params?: PageQuery) {
  * @param params
  */
 export function pageByAllTaskWait(params?: PageQuery) {
-  return alovaInstance.get<PageResult<TaskInfo>>(
+  return alovaInstance.get<PageResult<FlowTaskInfo>>(
     '/workflow/task/pageByAllTaskWait',
     { params },
   );
@@ -82,7 +83,7 @@ export function pageByAllTaskWait(params?: PageQuery) {
  * @param params
  */
 export function pageByAllTaskFinish(params?: PageQuery) {
-  return alovaInstance.get<PageResult<TaskInfo>>(
+  return alovaInstance.get<PageResult<FlowHisTaskInfo>>(
     '/workflow/task/pageByAllTaskFinish',
     { params },
   );
@@ -93,7 +94,7 @@ export function pageByAllTaskFinish(params?: PageQuery) {
  * @param params
  */
 export function pageByTaskCopy(params?: PageQuery) {
-  return alovaInstance.get<PageResult<TaskInfo>>(
+  return alovaInstance.get<PageResult<FlowTaskInfo>>(
     '/workflow/task/pageByTaskCopy',
     { params },
   );
@@ -105,22 +106,7 @@ export function pageByTaskCopy(params?: PageQuery) {
  * @returns info
  */
 export function getTaskByTaskId(taskId: string) {
-  return alovaInstance.get<TaskInfo>(`/workflow/task/getTask/${taskId}`, {
-    // .NET 端 buttonList 为权限码字符串数组，归一化为前端 {code, show} 结构
-    transform: (data) => {
-      const info = data as TaskInfo;
-      const list = info.buttonList as
-        (ButtonWithPermission | string)[] | undefined;
-      if (Array.isArray(list)) {
-        info.buttonList = list.map((item) =>
-          typeof item === 'string'
-            ? { code: item, show: true, value: null }
-            : item,
-        );
-      }
-      return info;
-    },
-  });
+  return alovaInstance.get<FlowTaskInfo>(`/workflow/task/getTask/${taskId}`);
 }
 
 /**
@@ -164,7 +150,7 @@ export function updateAssignee(taskIdList: IDS, userId: ID) {
  * 驳回审批
  * @param data 参数
  */
-export function backProcess(data: any) {
+export function backProcess(data: BackProcessReqData) {
   return alovaInstance.postWithMsg<void>('/workflow/task/backProcess', data);
 }
 
@@ -252,7 +238,10 @@ export function currentTaskAllUser(taskId: ID) {
  * @param data.taskId taskId
  * @returns NextNodeInfo
  */
-export function getNextNodeList(data: { taskId: string }) {
+export function getNextNodeList(data: {
+  taskId: string;
+  variables?: Record<string, any>;
+}) {
   return alovaInstance.post<NextNodeInfo[]>(
     '/workflow/task/getNextNodeList',
     data,

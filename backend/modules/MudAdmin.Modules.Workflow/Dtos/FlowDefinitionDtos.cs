@@ -57,7 +57,7 @@ public class FlowDefinitionVo
 
 /// <summary>
 /// 流程定义业务对象（对应源 POST/PUT /workflow/definition 绑定的 FlowDefinition 实体字段）。
-/// 新增/修改只操作定义主表；节点与跳转由设计器保存（/warm-flow/**）或导入 JSON 维护。
+/// 新增/修改只操作定义主表；节点与跳转由设计器保存（/workflow/designer/**）或导入 JSON 维护。
 /// </summary>
 public class FlowDefinitionBo
 {
@@ -90,7 +90,4 @@ public class FlowDefinitionBo
 
     /// <summary>扩展字段，预留给业务系统使用</summary>
     public string? Ext { get; set; }
-
-    /// <summary>流程定义配置（自动审批等引擎配置 json）</summary>
-    public string? DefConfig { get; set; }
 }

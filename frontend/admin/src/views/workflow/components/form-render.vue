@@ -15,8 +15,9 @@ import { applyFormulaValues } from '../form/components/formula';
 import {
   applyFieldPermissions,
   parseFormRule,
+  stripHiddenFields,
 } from '../form/components/rule-schema';
-import { loadFormRuntime } from './form-runtime';
+import { loadFormRuntime, waitForFormUploadTasks } from './form-runtime';
 
 const props = withDefaults(
   defineProps<{
@@ -72,7 +73,7 @@ async function rebuild() {
       submitBtn: false,
       resetBtn: false,
       onChange: (...args: any[]) => {
-        if (applyingFormula) {
+        if (current !== generation || applyingFormula) {
           return;
         }
         const api = args[2]?.api ?? fapi;
@@ -88,10 +89,16 @@ async function rebuild() {
             applyingFormula = false;
           }
         }
-        emit('change', {
-          ...data,
-          ...(formula.changed ? formula.values : {}),
-        });
+        emit(
+          'change',
+          stripHiddenFields(
+            {
+              ...data,
+              ...(formula.changed ? formula.values : {}),
+            },
+            props.fieldPermissions,
+          ),
+        );
       },
     });
     if (props.disabled && typeof fapi?.disabled === 'function') {
@@ -108,7 +115,9 @@ async function rebuild() {
       }
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '表单内容解析失败';
+    if (current === generation) {
+      error.value = cause instanceof Error ? cause.message : '表单内容解析失败';
+    }
   }
 }
 
@@ -135,10 +144,13 @@ async function validate(): Promise<boolean> {
 }
 
 function getData(): Record<string, any> {
-  if (!fapi) {
-    return {};
-  }
-  return typeof fapi.formData === 'function' ? fapi.formData() : {};
+  const data =
+    fapi && typeof fapi.formData === 'function' ? fapi.formData() : {};
+  return stripHiddenFields(data, props.fieldPermissions);
+}
+
+async function waitForUploads() {
+  await waitForFormUploadTasks(container.value);
 }
 
 function setData(data: Record<string, any>) {
@@ -148,24 +160,43 @@ function setData(data: Record<string, any>) {
 }
 
 function reset() {
-  if (fapi && typeof fapi.resetFields === 'function') {
+  if (!fapi) {
+    return;
+  }
+  if (typeof fapi.coverValue === 'function') {
+    fapi.coverValue({});
+  } else if (typeof fapi.resetFields === 'function') {
     fapi.resetFields();
   }
+  fapi.clearValidateState?.();
 }
 
 onMounted(rebuild);
-onBeforeUnmount(destroy);
+onBeforeUnmount(() => {
+  ++generation;
+  destroy();
+});
 watch(
-  () => [props.content, props.fieldPermissions, props.disabled],
+  () => [
+    props.content,
+    props.fieldPermissions,
+    props.disabled,
+    props.modelValue,
+  ],
   () => rebuild(),
 );
 
-defineExpose({ validate, getData, setData, reset });
+defineExpose({ validate, getData, setData, reset, waitForUploads });
 </script>
 
 <template>
   <div class="w-full">
     <Alert v-if="error" type="error" show-icon :message="error" />
-    <div v-show="!error" ref="container" class="w-full" />
+    <div
+      v-show="!error"
+      ref="container"
+      class="w-full"
+      data-workflow-form-root
+    />
   </div>
 </template>

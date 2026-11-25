@@ -61,6 +61,10 @@ public static class PersistenceServiceCollectionExtensions
         // AI 数据面（用量/偏好）随持久化：Ai 适配器不再依赖 FreeSql
         services.AddScoped<IAiUsageStore, AiUsageStore>();
         services.AddScoped<IAiUserPreferenceStore, AiUserPreferenceStore>();
+        // AI 会话（服务端历史唯一真相）：轮次/会话读写都在持久化侧，Ai 适配器只依赖端口
+        services.AddScoped<IAiChatSessionStore, AiChatSessionStore>();
+        // AI 工具授权（ADR-13）：按角色读取白名单，默认拒绝
+        services.AddScoped<IAiToolGrantProvider, AiToolGrantRepository>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();
         services.AddScoped<ISysLogRepository, SysLogRepository>();
         services.AddScoped<ISysClientRepository, SysClientRepository>();
@@ -78,7 +82,6 @@ public static class PersistenceServiceCollectionExtensions
         // 代码生成数据访问
         services.AddScoped<IGenTableRepository, GenTableRepository>();
         services.AddScoped<IGenDbTableReader, GenDbTableReader>();
-        services.AddSingleton<MudAdmin.Application.Tool.GenCodeRenderer>();
 
         // 读侧端口与写仓储分离：缓存回填/字典服务只读 VO，不触碰写仓储
         services.AddScoped<ISysDictDataReader, SysDictDataReader>();

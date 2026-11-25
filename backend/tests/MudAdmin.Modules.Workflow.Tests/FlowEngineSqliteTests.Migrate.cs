@@ -1,8 +1,11 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -24,7 +27,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_按映射改写待办并继续办理()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         SeedMigrateVersions(fsql);
 
@@ -67,10 +70,71 @@ public sealed partial class FlowEngineSqliteTests
     }
 
     [Fact]
+    public async Task 迁移_应改写表单绑定并按目标版本重建边界与超时等待()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
+        SeedMigrateVersions(fsql);
+        await fsql.Update<FlowNode>().Where(a => a.Id == 7720)
+            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomN, "/v1/apply").ToStorageJson())
+            .ExecuteAffrowsAsync();
+        await fsql.Update<FlowNode>().Where(a => a.Id == 7721)
+            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomN, "/v2/apply").ToStorageJson())
+            .ExecuteAffrowsAsync();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            DefinitionId = DefinitionId,
+            BusinessId = "T1804",
+            Variables = new Dictionary<string, object?> { ["leaveDays"] = 1 }
+        }, default);
+        var task = await SingleTaskAsync(fsql, instanceId, "apply");
+        var oldWait = new FlowEventWait
+        {
+            DefinitionId = DefinitionId,
+            InstanceId = instanceId,
+            NodeCode = "apply",
+            EventType = WorkflowEventType.TimerTask,
+            AttachedTaskId = task.Id,
+            TriggerType = WorkflowEventTriggerType.After,
+            TriggerInterval = "PT1H",
+            NextTriggerAt = DateTime.UtcNow.AddHours(1),
+            Status = WorkflowEventWaitStatus.Waiting,
+            Version = 1
+        };
+        await repository.AddEventWaitAsync(oldWait, default);
+
+        Assert.True(await engine.MigrateInstanceAsync(instanceId, MigrateTargetDefinitionId,
+            new Dictionary<string, string> { ["apply"] = "apply_new" }, default));
+
+        var migrated = await fsql.Select<FlowTask>().Where(a => a.Id == task.Id).FirstAsync();
+        Assert.Equal(WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomN, "/v2/apply").ToStorageJson(),
+            migrated!.FormBinding);
+        Assert.Equal(WorkflowEventWaitStatus.Cancelled,
+            (await repository.GetEventWaitAsync(oldWait.Id, default))!.Status);
+
+        var waits = await repository.GetEventWaitsByInstanceAsync(instanceId, default);
+        var active = waits.Where(wait => wait.Status == WorkflowEventWaitStatus.Waiting).ToList();
+        Assert.Equal(2, active.Count);
+        Assert.All(active, wait => Assert.Equal(MigrateTargetDefinitionId, wait.DefinitionId));
+        Assert.Contains(active, wait => wait.EventType == WorkflowEventType.TimerTask
+                                        && wait.NodeCode == "apply_new");
+        Assert.Contains(active, wait => wait.EventType == WorkflowEventType.MessageBoundary
+                                        && wait.NodeCode == "apply_boundary");
+        var audit = Assert.Single(await fsql.Select<FlowHisTask>()
+            .Where(a => a.InstanceId == instanceId && a.CooperateType == "migrate")
+            .ToListAsync());
+        Assert.Equal("apply_new", audit.NodeCode);
+    }
+
+    [Fact]
     public async Task 迁移_目标版本缺少待办节点时拒绝且不产生写入()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         SeedMigrateVersions(fsql);
 
@@ -102,10 +166,127 @@ public sealed partial class FlowEngineSqliteTests
     }
 
     [Fact]
+    public async Task 迁移_目标版本新引入在线表单时拒绝且不产生写入()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        SeedMigrateVersions(fsql);
+        await fsql.Update<FlowNode>().Where(a => a.Id == 7721)
+            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson())
+            .ExecuteAffrowsAsync();
+
+        _currentUser.LoginUser = User(Initiator);
+        var instanceId = await engine.StartAsync(new FlowStartBo
+        {
+            DefinitionId = DefinitionId,
+            BusinessId = "T1805"
+        }, default);
+        var task = await SingleTaskAsync(fsql, instanceId, "apply");
+        var originalBinding = task.FormBinding;
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.MigrateInstanceAsync(instanceId, MigrateTargetDefinitionId,
+                new Dictionary<string, string> { ["apply"] = "apply_new" }, default));
+        Assert.Contains("不支持在途切换表单", ex.Message);
+        Assert.Equal(DefinitionId, (await InstanceAsync(fsql, instanceId))!.DefinitionId);
+        var unchanged = await fsql.Select<FlowTask>().Where(a => a.Id == task.Id).FirstAsync();
+        Assert.Equal(DefinitionId, unchanged!.DefinitionId);
+        Assert.Equal(originalBinding, unchanged.FormBinding);
+    }
+
+    [Fact]
+    public async Task 迁移_目标在线表单与实例固化表单不同时拒绝()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var start = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
+        SeedMigrateVersions(fsql);
+        await fsql.Update<FlowDefinition>().Where(a => a.Id == MigrateTargetDefinitionId)
+            .Set(a => a.FlowCode, "demo_form")
+            .ExecuteAffrowsAsync();
+        await fsql.Update<FlowNode>().Where(a => a.Id == 7721)
+            .Set(a => a.FormBinding, WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "3").ToStorageJson())
+            .ExecuteAffrowsAsync();
+
+        _currentUser.LoginUser = User(Initiator);
+        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+        {
+            DefinitionId = 7,
+            BusinessTitle = "固化表单一",
+            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+        }), default);
+        var task = await SingleTaskAsync(fsql, result.ProcessInstanceId, "approve");
+        var projection = Assert.Single(await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
+        Assert.Equal(1L, projection.FormId);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.MigrateInstanceAsync(result.ProcessInstanceId, MigrateTargetDefinitionId,
+                new Dictionary<string, string> { ["approve"] = "apply_new" }, default));
+        Assert.Contains("不支持在途切换表单", ex.Message);
+        Assert.Equal(7L, (await InstanceAsync(fsql, result.ProcessInstanceId))!.DefinitionId);
+        var unchanged = await fsql.Select<FlowTask>().Where(a => a.Id == task.Id).FirstAsync();
+        Assert.Equal(7L, unchanged!.DefinitionId);
+        Assert.Equal("approve", unchanged.NodeCode);
+        Assert.Equal(1L, (await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == result.ProcessInstanceId).FirstAsync())!.FormId);
+    }
+
+    [Fact]
+    public async Task 迁移_同一在线表单保留固化版本并可继续办理()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var start = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
+        var handle = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
+        var binding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson();
+        SeedMigrateVersions(fsql);
+        await fsql.Update<FlowDefinition>().Where(a => a.Id == MigrateTargetDefinitionId)
+            .Set(a => a.FlowCode, "demo_form")
+            .ExecuteAffrowsAsync();
+        await fsql.Update<FlowNode>().Where(a => a.Id == 7721 || a.Id == 142)
+            .Set(a => a.FormBinding, binding)
+            .ExecuteAffrowsAsync();
+
+        _currentUser.LoginUser = User(Initiator);
+        var result = await start.Handle(new StartOnlineFormFlowCommand(new OnlineFormStartBo
+        {
+            DefinitionId = 7,
+            BusinessTitle = "迁移后继续办理",
+            FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+        }), default);
+        var task = await SingleTaskAsync(fsql, result.ProcessInstanceId, "approve");
+
+        Assert.True(await engine.MigrateInstanceAsync(result.ProcessInstanceId, MigrateTargetDefinitionId,
+            new Dictionary<string, string> { ["approve"] = "apply_new" }, default));
+        var projection = Assert.Single(await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == result.ProcessInstanceId).ToListAsync());
+        Assert.Equal(1L, projection.FormId);
+        Assert.Equal(11L, projection.FormVersionId);
+        Assert.Equal(MigrateTargetDefinitionId, projection.DefinitionId);
+
+        _currentUser.LoginUser = User(SpelLeader);
+        await handle.Handle(new ExecuteFlowFormCommand(task.Id, WorkflowSkipType.Pass, "迁移后同意", null,
+            new FlowExecuteHandleBo
+            {
+                FormData = new Dictionary<string, object?> { ["reason"] = "事假", ["days"] = 2 }
+            }), default);
+        Assert.NotNull(await SingleTaskAsync(fsql, result.ProcessInstanceId, "short"));
+        Assert.Equal("迁移后继续办理", (await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == result.ProcessInstanceId).FirstAsync())!.BusinessTitle);
+    }
+
+    [Fact]
     public async Task 迁移选项_仅返回已发布版本与当前待办节点()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider.GetRequiredService<
             Mediator.IQueryHandler<GetFlowMigrateInfoQuery, FlowMigrateInfoVo>>();
@@ -148,15 +329,17 @@ public sealed partial class FlowEngineSqliteTests
         fsql.Insert(new List<FlowNode>
         {
             new() { Id = 7720, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 7721, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply_new", NodeName = "申请人V2", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 7722, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批V2", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 7723, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
+            new() { Id = 7721, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply_new", NodeName = "申请人V2", PermissionFlag = "${initiator}", NodeRatio = "0", Ext = "[{\"code\":\"timeout\",\"value\":\"PT2H\"}]" },
+            new() { Id = 7722, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批V2", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
+            new() { Id = 7723, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
+            new() { Id = 7724, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply_boundary", NodeName = "消息边界", AttachedToNodeCode = "apply_new", EventType = WorkflowEventType.MessageBoundary, EventName = "apply_changed" }
         }).ExecuteAffrows();
         fsql.Insert(new List<FlowSkip>
         {
             new() { Id = 7740, DefinitionId = MigrateTargetDefinitionId, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply_new", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
             new() { Id = 7741, DefinitionId = MigrateTargetDefinitionId, NowNodeCode = "apply_new", NowNodeType = 1, NextNodeCode = "short", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
-            new() { Id = 7742, DefinitionId = MigrateTargetDefinitionId, NowNodeCode = "short", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
+            new() { Id = 7742, DefinitionId = MigrateTargetDefinitionId, NowNodeCode = "short", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 7743, DefinitionId = MigrateTargetDefinitionId, NowNodeCode = "apply_boundary", NowNodeType = 1, NextNodeCode = "short", NextNodeType = 1, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         fsql.Insert(new FlowDefinition
@@ -172,8 +355,15 @@ public sealed partial class FlowEngineSqliteTests
         fsql.Insert(new List<FlowNode>
         {
             new() { Id = 7730, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 7731, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 7731, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply_new", NodeName = "申请人V3", PermissionFlag = "${initiator}", NodeRatio = "0" },
+            new() { Id = 7733, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 7732, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
+        }).ExecuteAffrows();
+        fsql.Insert(new List<FlowSkip>
+        {
+            new() { Id = 7750, DefinitionId = MigrateMissingNodeDefinitionId, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply_new", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 7751, DefinitionId = MigrateMissingNodeDefinitionId, NowNodeCode = "apply_new", NowNodeType = 1, NextNodeCode = "approve", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
+            new() { Id = 7752, DefinitionId = MigrateMissingNodeDefinitionId, NowNodeCode = "approve", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
         fsql.Insert(new FlowDefinition

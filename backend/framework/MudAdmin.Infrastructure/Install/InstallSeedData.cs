@@ -103,6 +103,8 @@ internal static class InstallSeedData
 
     /// <summary>AI 模型配置（隐藏入口，与「文件配置管理」同款；docs/ai-config-remediation-plan.md §11.2）</summary>
     private const long AiModelMenu = 1761400000000000134L;
+    /// <summary>AI 工具授权（隐藏入口；ADR-13，独立授权表不与菜单权限混用）</summary>
+    private const long AiToolMenu = 1761400000000000137L;
 
     /// <summary>单据规则（系统管理，sort 14）</summary>
     private const long BillRuleMenu = 1761400000000000135L;
@@ -147,6 +149,7 @@ internal static class InstallSeedData
                 new(AiModelMenu, SystemDirId, "AI 模型配置", 13, "C", "ai-model", "system/ai-model/index", "ai:model:list", "lucide:bot-message-square", Hidden: true),
                 new(BillRuleMenu, SystemDirId, "单据规则", 14, "C", "bill-rule", "system/bill-rule/index", "system:billRule:list", "lucide:hash"),
                 new(SensitiveTermMenu, SystemDirId, "敏感词规则", 15, "C", "sensitive-term", "system/sensitive-term/index", "system:sensitiveTerm:list", "lucide:eye-off"),
+                new(AiToolMenu, SystemDirId, "AI 工具授权", 16, "C", "ai-tool", "system/ai-tool/index", "ai:tool:list", "lucide:wrench", Hidden: true),
                 new(1761400000000000130L, SystemDirId, "分配用户", 2, "C", "role-auth/user/:roleId", "system/role/authUser", "system:role:edit", "eos-icons:role-binding-outlined", Hidden: true),
                 new(1761400000000000131L, SystemDirId, "分配角色", 1, "C", "user-auth/role/:userId", "system/user/authRole", "system:user:edit", "#", Hidden: true),
 
@@ -272,6 +275,9 @@ internal static class InstallSeedData
             Btn(1761400000000001631L, AiModelMenu, "模型新增", "ai:model:add", 2),
             Btn(1761400000000001632L, AiModelMenu, "模型修改", "ai:model:edit", 3),
             Btn(1761400000000001633L, AiModelMenu, "模型删除", "ai:model:remove", 4),
+            // AI 工具授权（工具清单 + 覆盖式授权；权限码与菜单同源，无孤儿权限点）
+            Btn(1761400000000001640L, AiToolMenu, "工具查询", "ai:tool:list", 1),
+            Btn(1761400000000001641L, AiToolMenu, "工具授权", "ai:tool:edit", 2),
             // 客户端管理
             Btn(1761400000000001061L, ClientMenu, "客户端管理查询", "system:client:query", 1),
             Btn(1761400000000001062L, ClientMenu, "客户端管理新增", "system:client:add", 2),

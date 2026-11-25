@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -61,10 +63,10 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = baseNodeId + 2, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review",
-                NodeName = "部门审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString(),
+                NodeName = "部门审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString(CultureInfo.InvariantCulture),
                 Ext = reviewExt.Length == 0 ? null : "[" + string.Join(',', reviewExt) + "]"
             },
-            new() { Id = baseNodeId + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "复核", NodeRatio = "0", PermissionFlag = SpelLeader.ToString() },
+            new() { Id = baseNodeId + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "复核", NodeRatio = "0", PermissionFlag = SpelLeader.ToString(CultureInfo.InvariantCulture) },
             new() { Id = baseNodeId + 4, DefinitionId = definitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
@@ -85,7 +87,7 @@ public sealed partial class FlowEngineSqliteTests
     private static string FallbackExt(string fallback) => $"{{\"code\":\"ApproverFallback\",\"value\":\"{fallback}\"}}";
 
     /// <summary>发起并提交申请节点，返回 (实例 id, review 待办)</summary>
-    private static async Task<(long InstanceId, FlowTask Review)> StartToReviewAsync(WarmFlowEngine engine,
+    private static async Task<(long InstanceId, FlowTask Review)> StartToReviewAsync(WorkflowEngine engine,
         IFreeSql fsql, string flowCode, string businessId)
     {
         var instanceId = await engine.StartAsync(new FlowStartBo
@@ -105,7 +107,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 发起实例_应冗余记录定义版本快照()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -122,7 +124,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 强制跳转_应跳过当前待办落到指定审批节点()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -161,7 +163,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 强制跳转_目标不在白名单应拒绝(string target)
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -172,10 +174,30 @@ public sealed partial class FlowEngineSqliteTests
     }
 
     [Fact]
+    public async Task 强制跳转_自动化节点不应产生待办或关闭原任务()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+
+        _currentUser.LoginUser = User(Initiator);
+        var (instanceId, reviewTask) = await StartToReviewAsync(engine, fsql, "demo_intervene", "P4JUMPAUTO");
+        await fsql.Update<FlowNode>().Where(a => a.DefinitionId == 18 && a.NodeCode == "final")
+            .Set(a => a.Ext, "[{\"code\":\"NodeKindEnum\",\"value\":\"automation\"}]")
+            .ExecuteAffrowsAsync();
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            engine.JumpAsync(reviewTask.Id, "final", null, default));
+        Assert.Contains("可产生待办", ex.Message);
+        await SingleTaskAsync(fsql, instanceId, "review");
+        Assert.Equal(WorkflowStatus.Waiting, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
+    }
+
+    [Fact]
     public async Task 复活_已结束实例应按指定节点重建待办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -212,7 +234,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 复活_未结束实例应拒绝()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -227,7 +249,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时提醒_到点应通知办理人且不流转()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
@@ -250,8 +272,9 @@ public sealed partial class FlowEngineSqliteTests
         await SingleTaskAsync(fsql, instanceId, "review");
 
         // 办理人收到站内提醒
+        var approverText = ParallelApprover.ToString(CultureInfo.InvariantCulture);
         var notices = await fsql.Select<SysMessage>()
-            .Where(a => a.SendUserIds == ParallelApprover.ToString())
+            .Where(a => a.SendUserIds == approverText)
             .ToListAsync();
         Assert.True(notices.Count >= 1);
         Assert.True(await fsql.Select<SysMessage>().CountAsync() > before);
@@ -262,7 +285,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时自动通过_到点应按系统身份办结并流转()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
@@ -291,7 +314,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时转办_找人成功应改派给目标人()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
@@ -321,7 +344,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时转办_找人失败应按审批人兜底转为候选池()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
@@ -350,7 +373,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时挂起_到点应挂起实例且保留待办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 

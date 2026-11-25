@@ -21,6 +21,7 @@ using MudAdmin.Platform.Serialization.Translation;
 using MudAdmin.Platform.Serialization.Translation.Providers;
 using MudAdmin.Platform.Storage;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Platform;
 
@@ -87,11 +88,7 @@ public static class PlatformServiceCollectionExtensions
         // 表单远程数据源：只接受后台登记的 sourceKey；禁重定向/Cookie，出网校验在实现内完成
         services.Configure<RemoteOptionSourceOptions>(configuration.GetSection(RemoteOptionSourceOptions.SectionName));
         services.AddHttpClient(HttpRemoteOptionSource.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-            {
-                AllowAutoRedirect = false,
-                UseCookies = false
-            });
+            .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("表单远程数据源 "));
         services.AddSingleton<IRemoteOptionSource, HttpRemoteOptionSource>();
 
         // 跨进程集成事件默认空实现：接入真实投递时由部署侧覆盖

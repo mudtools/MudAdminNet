@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using MudAdmin.Ai;
 using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
@@ -25,17 +27,29 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiModelProbe, AiModelProbe>();
         // 用量/偏好（sys_ai_usage / sys_ai_user_pref）的实现随 Persistence.FreeSql，由组合根统一注册
         services.AddScoped<IAiToolService, AiToolService>();
+        // 业务只读工具（部门树/用户搜索/字典项）：只依赖 Contracts 只读端口
+        services.AddScoped<IAiBusinessToolService, AiBusinessToolService>();
+        // 工具目录：内置 + 业务 + MCP 的唯一合并与可见性裁决点（MafAiChatClient/AiRuntimeInfo 共用）
+        services.AddScoped<AiToolCatalog>();
+        services.AddScoped<IAiToolCatalog>(provider => provider.GetRequiredService<AiToolCatalog>());
+        // 对话附件装载（ADR-08）：读原文件 + 归属校验 + 文档文本抽取；依赖 Documents 的抽取端口
+        services.AddScoped<IAiAttachmentContentLoader, AiAttachmentContentLoader>();
         // 外部 MCP 工具（MCP 客户端）：未配置 Ai:McpServers 时零开销；连接失败只告警
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<IMcpClientToolSource, McpClientToolSource>();
+        // E-7 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript）
+        services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
+        // E-6 内容掩码：默认直通；Web 宿主在 AddMudAdminSensitiveTerms 中覆盖为真实实现
+        services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
+        // E-5 上下文摘要器（内部调用：不走配额、不写用量）
+        services.AddScoped<IAiContextSummarizer, AiContextSummarizer>();
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:{userId}:{sessionId} 快照）
         services.AddScoped<MafAiChatClient>();
         services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<MafAiChatClient>());
         services.AddScoped<IAiChatStreamClient>(provider => provider.GetRequiredService<MafAiChatClient>());
-        // 运行时信息（/ai/config）与会话清理（DELETE /ai/session/{id}）
+        // 运行时信息（/ai/config）
         services.AddScoped<IAiRuntimeInfoProvider, AiRuntimeInfoProvider>();
-        services.AddScoped<IAiSessionStore, AiSessionStore>();
         // 工作流表单结构生成（设计器「AI 生成」）：复用对话端口，只产出 JSON 文本
         services.AddScoped<IFormSchemaGenerator, WorkflowFormSchemaGenerator>();
 

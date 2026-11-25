@@ -6,7 +6,7 @@ import { ref } from 'vue';
 import { workflowDefinitionImport } from '@/api/workflow/definition';
 import { useVbenModal } from '@/components';
 import { InboxOutlined } from '@antdv-next/icons';
-import { Upload } from 'antdv-next';
+import { message, Upload } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -23,7 +23,7 @@ async function handleSubmit() {
   try {
     modalApi.modalLoading(true);
     if (fileList.value.length !== 1) {
-      handleCancel();
+      message.warning('请选择一个 JSON 文件后再导入');
       return;
     }
     const data = {
@@ -35,7 +35,8 @@ async function handleSubmit() {
     handleCancel();
   } catch (error) {
     console.warn(error);
-    modalApi.close();
+    // 保留弹窗与已选文件，修正或更换文件后可直接重试。
+    message.error('流程导入失败，请检查 JSON 文件后重试');
   } finally {
     modalApi.modalLoading(false);
   }

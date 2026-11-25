@@ -22,8 +22,7 @@ public sealed class WorkflowSubProcessConfigTests
                                    + "{\"code\":\"SubProcessVersionPolicy\",\"value\":\"fixed\"},"
                                    + "{\"code\":\"SubProcessVersion\",\"value\":\"3\"},"
                                    + "{\"code\":\"SubProcessInput\",\"value\":\"days=leaveDays\"},"
-                                   + "{\"code\":\"SubProcessOutput\",\"value\":\"result=approved\"},"
-                                   + "{\"code\":\"SubProcessCompleteRatio\",\"value\":\"0.5\"}]";
+                                   + "{\"code\":\"SubProcessOutput\",\"value\":\"result=approved\"}]";
 
     [Fact]
     public void 非子流程节点解析为空()
@@ -41,18 +40,18 @@ public sealed class WorkflowSubProcessConfigTests
         Assert.Equal("3", config.Version);
         Assert.Equal("days=leaveDays", config.InputMapping);
         Assert.Equal("result=approved", config.OutputMapping);
-        Assert.Equal(0.5m, config.CompleteRatio);
         config.Validate("请假子流程");
     }
 
     [Fact]
-    public void 缺省值_最新版本与全部完成()
+    public void 缺省值_最新版本与空映射()
     {
         var config = WorkflowSubProcessConfig.Parse(
             Node("[{\"code\":\"NodeKindEnum\",\"value\":\"subprocess\"},{\"code\":\"SubProcessCode\",\"value\":\"demo_child\"}]"))!;
         Assert.Equal(WorkflowSubProcessConfig.VersionPolicyLatest, config.VersionPolicy);
         Assert.Null(config.Version);
-        Assert.Equal(1m, config.CompleteRatio);
+        Assert.Equal(string.Empty, config.InputMapping);
+        Assert.Equal(string.Empty, config.OutputMapping);
         config.Validate("请假子流程");
     }
 
@@ -88,7 +87,6 @@ public sealed class WorkflowSubProcessConfigTests
     [InlineData("[{\"code\":\"NodeKindEnum\",\"value\":\"subProcess\"}]", "必须配置子流程编码")]
     [InlineData("[{\"code\":\"NodeKindEnum\",\"value\":\"subProcess\"},{\"code\":\"SubProcessCode\",\"value\":\"c\"},{\"code\":\"SubProcessVersionPolicy\",\"value\":\"newest\"}]", "版本策略")]
     [InlineData("[{\"code\":\"NodeKindEnum\",\"value\":\"subProcess\"},{\"code\":\"SubProcessCode\",\"value\":\"c\"},{\"code\":\"SubProcessVersionPolicy\",\"value\":\"fixed\"}]", "必须填写版本号")]
-    [InlineData("[{\"code\":\"NodeKindEnum\",\"value\":\"subProcess\"},{\"code\":\"SubProcessCode\",\"value\":\"c\"},{\"code\":\"SubProcessCompleteRatio\",\"value\":\"0\"}]", "完成比例")]
     [InlineData("[{\"code\":\"NodeKindEnum\",\"value\":\"subProcess\"},{\"code\":\"SubProcessCode\",\"value\":\"c\"},{\"code\":\"SubProcessInput\",\"value\":\"bad\"}]", "格式错误")]
     public void 非法配置在校验期被拒绝(string ext, string expected)
     {

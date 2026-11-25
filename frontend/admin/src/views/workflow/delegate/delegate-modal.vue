@@ -44,7 +44,7 @@ interface FormData {
   delegateId?: string;
   delegateName?: string;
   scopeType?: string;
-  scopeId?: number | string;
+  scopeId?: string;
   dateRange?: [Dayjs, Dayjs];
   enabled?: number;
   remark?: string;
@@ -96,7 +96,17 @@ const formRules = ref<AntdFormRules<FormData>>({
       },
     },
   ],
-  dateRange: [{ required: true, message: $t('ui.formRules.selectRequired') }],
+  dateRange: [
+    { required: true, message: $t('ui.formRules.selectRequired') },
+    {
+      validator: () => {
+        const range = formData.value.dateRange;
+        return range?.[0] && range[1] && range[1].isAfter(range[0])
+          ? Promise.resolve()
+          : Promise.reject(new Error('结束时间必须晚于开始时间'));
+      },
+    },
+  ],
 });
 
 function formValueGetter() {

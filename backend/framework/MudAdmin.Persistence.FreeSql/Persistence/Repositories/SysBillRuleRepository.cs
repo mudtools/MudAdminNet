@@ -59,7 +59,7 @@ public sealed class SysBillRuleRepository(IFreeSql fsql, TimeProvider timeProvid
         var sql = fsql.Ado.DataType == DataType.Oracle
             ? $"SELECT COUNT(1) FROM \"flow_form\" WHERE \"is_publish\" = 1 AND \"form_content\" LIKE '{pattern}'"
             : $"SELECT COUNT(1) FROM flow_form WHERE is_publish = 1 AND form_content LIKE '{pattern}'";
-        var count = await fsql.Ado.ExecuteScalarAsync(sql, ct);
+        var count = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: ct);
         return Convert.ToInt64(count, System.Globalization.CultureInfo.InvariantCulture) > 0;
     }
 
@@ -125,7 +125,7 @@ public sealed class SysBillRuleRepository(IFreeSql fsql, TimeProvider timeProvid
         {
             return false;
         }
-        var count = await fsql.Ado.ExecuteScalarAsync(sql, ct);
+        var count = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: ct);
         return Convert.ToInt64(count, System.Globalization.CultureInfo.InvariantCulture) > 0;
     }
 }

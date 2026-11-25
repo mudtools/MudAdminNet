@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.Json;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -53,7 +56,7 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = 603, DefinitionId = SubParentDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "after",
-                NodeName = "归档审批", NodeRatio = "0", PermissionFlag = SubApprover.ToString()
+                NodeName = "归档审批", NodeRatio = "0", PermissionFlag = SubApprover.ToString(CultureInfo.InvariantCulture)
             },
             new() { Id = 604, DefinitionId = SubParentDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
@@ -88,7 +91,7 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = 622, DefinitionId = SubChildDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "check",
-                NodeName = "子流程审批", NodeRatio = "0", PermissionFlag = SubChildApprover.ToString()
+                NodeName = "子流程审批", NodeRatio = "0", PermissionFlag = SubChildApprover.ToString(CultureInfo.InvariantCulture)
             },
             new() { Id = 623, DefinitionId = SubChildDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
@@ -201,7 +204,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 子流程_父流程办理后启动子实例且子实例办结回写变量并恢复父流程()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
@@ -211,6 +214,8 @@ public sealed partial class FlowEngineSqliteTests
         {
             FlowCode = "demo_sub_parent",
             BusinessId = "8001",
+            BusinessCode = "SUB-8001",
+            BusinessTitle = "子流程业务单",
             Variables = new Dictionary<string, object?> { ["leaveDays"] = 2, ["leaveType"] = "annual" }
         }, default);
         var applyTask = await SingleTaskAsync(fsql, parentId, "apply");
@@ -244,9 +249,11 @@ public sealed partial class FlowEngineSqliteTests
             .ToListAsync());
 
         var childVariables = WorkflowVariables.ToMap(child.Variable);
-        Assert.Equal(2m, Convert.ToDecimal(childVariables["leaveDays"]));
+        Assert.Equal(2m, Convert.ToDecimal(childVariables["leaveDays"], CultureInfo.InvariantCulture));
         Assert.Equal("annual", childVariables["leaveType"]);
         Assert.Equal(parent.BusinessId, WorkflowVariables.ReadString(child.Variable, WorkflowConstants.BusinessId));
+        Assert.Equal(parent.BusinessCode, child.BusinessCode);
+        Assert.Equal(parent.BusinessTitle, child.BusinessTitle);
         Assert.NotEqual(parent.BusinessId, child.BusinessId);
 
         var checkTask = await SingleTaskAsync(fsql, child.Id, "check");
@@ -288,10 +295,80 @@ public sealed partial class FlowEngineSqliteTests
     }
 
     [Fact]
+    public async Task 子流程_在线表单应经过共享准备与投影并继续办理()
+    {
+        using var scope = _provider!.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
+        var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+        var binding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "1").ToStorageJson();
+        await fsql.Update<FlowNode>().Where(a => a.Id == 621 || a.Id == 622)
+            .Set(a => a.FormBinding, binding)
+            .ExecuteAffrowsAsync();
+        await fsql.Update<FlowNode>().Where(a => a.Id == 602)
+            .Set(a => a.Ext, SubProcessExt("demo_sub_child",
+                "leaveDays=leaveDays,leaveType=leaveType,formData=formData", "parentResult=result"))
+            .ExecuteAffrowsAsync();
+
+        _currentUser.LoginUser = User(Initiator);
+        var parentId = await engine.StartAsync(new FlowStartBo
+        {
+            FlowCode = "demo_sub_parent",
+            BusinessId = "8002",
+            BusinessTitle = "子流程在线表单",
+            Variables = new Dictionary<string, object?>
+            {
+                ["leaveDays"] = 2,
+                ["leaveType"] = "annual",
+                [WorkflowVariables.FormData] = new Dictionary<string, object?>
+                {
+                    ["reason"] = "子流程申请",
+                    ["days"] = 2
+                }
+            }
+        }, default);
+        var applyTask = await SingleTaskAsync(fsql, parentId, "apply");
+        await engine.CompleteAsync(new FlowCompleteBo
+        {
+            TaskId = applyTask.Id,
+            SkipType = WorkflowSkipType.Pass
+        }, default);
+
+        var child = Assert.Single(await ChildInstancesAsync(fsql, parentId));
+        var projection = Assert.Single(await fsql.Select<FlowFormData>()
+            .Where(a => a.InstanceId == child.Id)
+            .ToListAsync());
+        Assert.Equal(1L, projection.FormId);
+        Assert.Equal(11L, projection.FormVersionId);
+        Assert.Equal("子流程在线表单", projection.BusinessTitle);
+        using var data = JsonDocument.Parse(projection.Data!);
+        Assert.Equal("子流程申请", data.RootElement.GetProperty("reason").GetString());
+
+        var task = await SingleTaskAsync(fsql, child.Id, "check");
+        _currentUser.LoginUser = User(SubChildApprover);
+        var handle = scope.ServiceProvider.GetRequiredService<
+            Mediator.ICommandHandler<ExecuteFlowFormCommand, object?>>();
+        await handle.Handle(new ExecuteFlowFormCommand(task.Id, WorkflowSkipType.Pass, "子流程审批", null,
+            new FlowExecuteHandleBo
+            {
+                FormData = new Dictionary<string, object?>
+                {
+                    ["reason"] = "已核对",
+                    ["days"] = 2
+                }
+            }), default);
+
+        Assert.Equal(WorkflowStatus.Finish, (await InstanceAsync(fsql, child.Id))!.FlowStatus);
+        projection = await fsql.Select<FlowFormData>().Where(a => a.InstanceId == child.Id).FirstAsync();
+        using var updated = JsonDocument.Parse(projection!.Data!);
+        Assert.Equal("已核对", updated.RootElement.GetProperty("reason").GetString());
+        Assert.NotNull(await SingleTaskAsync(fsql, parentId, "after"));
+    }
+
+    [Fact]
     public async Task 子流程_父流程作废应级联终止子实例()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -337,7 +414,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 子流程_运行期父链路达到深度上限应拒绝启动()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

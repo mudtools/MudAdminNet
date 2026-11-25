@@ -24,22 +24,26 @@ public sealed class GetTestDemoPageQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetTestDemoPageQuery, PageResult<TestDemoVo>>
 {
-    public async ValueTask<PageResult<TestDemoVo>> Handle(GetTestDemoPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<TestDemoVo>> Handle(GetTestDemoPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<TestDemo>()
             .WhereIf(!string.IsNullOrEmpty(query.TestKey), a => a.TestKey == query.TestKey)
-            .WhereIf(!string.IsNullOrEmpty(query.Value), a => a.Value == query.Value)
-            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
-                a.TestKey.Contains(query.Keyword!) ||
-                a.Value.Contains(query.Keyword!) ||
-                a.Remark!.Contains(query.Keyword!));
+            .WhereIf(!string.IsNullOrEmpty(query.Value), a => a.Value == query.Value);
+        var keyword = query.Keyword;
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            select = select.Where(a =>
+                (a.TestKey != null && a.TestKey.Contains(keyword)) ||
+                (a.Value != null && a.Value.Contains(keyword)) ||
+                (a.Remark != null && a.Remark.Contains(keyword)));
+        }
 
         // 数据权限：按 dept_id/user_id 过滤（权限码 demo:testDemo:list；与源端 @DataPermission 一致）
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.UserId, "demo:testDemo:list", ct);
+            a => a.DeptId, a => a.UserId, "demo:testDemo:list", cancellationToken);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         // 排序字段按实体元数据白名单校验（防非法列名/拼写错误）
         foreach (var order in OrderByMapper.Map<TestDemo>(pageRequest))
@@ -59,7 +63,7 @@ public sealed class GetTestDemoPageQueryHandler(
                 Remark = a.Remark,
                 Version = a.Version,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -76,19 +80,23 @@ public sealed class GetTestDemoExportQueryHandler(
     : IQueryHandler<GetTestDemoExportQuery, IReadOnlyList<TestDemoExportVo>>
 {
     public async ValueTask<IReadOnlyList<TestDemoExportVo>> Handle(GetTestDemoExportQuery query,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         var select = fsql.Select<TestDemo>()
             .WhereIf(!string.IsNullOrEmpty(query.TestKey), a => a.TestKey == query.TestKey)
-            .WhereIf(!string.IsNullOrEmpty(query.Value), a => a.Value == query.Value)
-            .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
-                a.TestKey.Contains(query.Keyword!) ||
-                a.Value.Contains(query.Keyword!) ||
-                a.Remark!.Contains(query.Keyword!));
+            .WhereIf(!string.IsNullOrEmpty(query.Value), a => a.Value == query.Value);
+        var keyword = query.Keyword;
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            select = select.Where(a =>
+                (a.TestKey != null && a.TestKey.Contains(keyword)) ||
+                (a.Value != null && a.Value.Contains(keyword)) ||
+                (a.Remark != null && a.Remark.Contains(keyword)));
+        }
 
         // 数据权限与列表一致（权限码 demo:testDemo:list）
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.UserId, "demo:testDemo:list", ct);
+            a => a.DeptId, a => a.UserId, "demo:testDemo:list", cancellationToken);
 
         var rows = await select
             .OrderByDescending(a => a.Id)
@@ -102,7 +110,7 @@ public sealed class GetTestDemoExportQueryHandler(
                 UserId = a.UserId,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return rows;
     }
@@ -111,9 +119,9 @@ public sealed class GetTestDemoExportQueryHandler(
 /// <summary>单条详情 Handler（逻辑删除行由全局过滤器排除）</summary>
 public sealed class GetTestDemoQueryHandler(IFreeSql fsql) : IQueryHandler<GetTestDemoQuery, TestDemoVo?>
 {
-    public async ValueTask<TestDemoVo?> Handle(GetTestDemoQuery query, CancellationToken ct)
+    public async ValueTask<TestDemoVo?> Handle(GetTestDemoQuery query, CancellationToken cancellationToken)
     {
-        var entity = await fsql.Select<TestDemo>().Where(a => a.Id == query.Id).FirstAsync(ct);
+        var entity = await fsql.Select<TestDemo>().Where(a => a.Id == query.Id).FirstAsync(cancellationToken);
         if (entity is null)
         {
             return null;

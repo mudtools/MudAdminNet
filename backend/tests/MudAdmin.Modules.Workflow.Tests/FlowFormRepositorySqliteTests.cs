@@ -1,6 +1,7 @@
 using FreeSql;
 
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Persistence;
 using MudAdmin.Modules.Workflow.ReadModels;
@@ -30,6 +31,7 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();
         _fsql.CodeFirst.SyncStructure<FlowNode>();
+        _fsql.CodeFirst.SyncStructure<FlowSkip>();
         _fsql.CodeFirst.SyncStructure<FlowInstance>();
         // 与 Infrastructure/Install/UniqueIndexInstaller 安装的索引一致
         _fsql.Ado.ExecuteNonQuery("CREATE UNIQUE INDEX uk_flow_form_code ON flow_form (form_code)");
@@ -78,7 +80,45 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         var version1 = NewVersion(versionId, formId, version, FlowFormVersionRecord.Published);
         var form = NewHeader(formId, formCode, formType, versionId);
         form.IsPublish = FlowForm.Published;
+        form.UpdateTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         return (form, version1);
+    }
+
+    [Fact]
+    public async Task 按发布定义发起_只返回表单当前发布版本而非较新草稿()
+    {
+        var (form, version) = NewPublished(1, 1001);
+        await _repository.AddAsync(form, version);
+        var draft = NewVersion(1002, 1, 2);
+        draft.FormContent = "{\"schemaVersion\":1,\"rule\":[{\"field\":\"draft\"}]}";
+        await _fsql.Insert(draft).ExecuteAffrowsAsync();
+        _fsql.Insert(new FlowDefinition
+        {
+            Id = 10, FlowCode = "leave", FlowName = "请假", Version = "1",
+            IsPublish = WorkflowPublishStatus.Published,
+            ActivityStatus = WorkflowActivityStatus.Active
+        }).ExecuteAffrows();
+        _fsql.Insert(new List<FlowNode>
+        {
+            new() { Id = 11, DefinitionId = 10, NodeCode = "start", NodeType = WorkflowNodeType.Start },
+            new() { Id = 12, DefinitionId = 10, NodeCode = "apply", NodeType = WorkflowNodeType.Between,
+                FormBinding = new WorkflowFormBinding(WorkflowFormBindingKind.Online, 1, null).ToStorageJson() },
+            new() { Id = 13, DefinitionId = 10, NodeCode = "end", NodeType = WorkflowNodeType.End }
+        }).ExecuteAffrows();
+        _fsql.Insert(new List<FlowSkip>
+        {
+            new() { Id = 101, DefinitionId = 10, NowNodeCode = "start", NextNodeCode = "apply", SkipType = "PASS" },
+            new() { Id = 102, DefinitionId = 10, NowNodeCode = "apply", NextNodeCode = "end", SkipType = "PASS" }
+        }).ExecuteAffrows();
+
+        var handler = new GetStartableDefinitionFormQueryHandler(_fsql, _repository);
+        var result = await handler.Handle(new GetStartableDefinitionFormQuery(10), CancellationToken.None);
+
+        Assert.Equal("v1", result.Version);
+        Assert.Equal(version.FormContent, result.FormContent);
+        Assert.DoesNotContain("draft", result.FormContent);
+        await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new GetStartableDefinitionFormQuery(999), CancellationToken.None).AsTask());
     }
 
     [Fact]
@@ -128,9 +168,10 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         var draft = NewVersion(1002, 1, 2);
         await _repository.AddVersionAsync(draft);
 
+        var expected = new FlowFormPublishExpected(form.IsPublish, form.CurrentVersionId, form.UpdateTime);
         draft.Publish(DateTime.UtcNow);
         form.MarkPublished(draft.Id);
-        Assert.True(await _repository.PublishAsync(form, draft));
+        Assert.True(await _repository.PublishAsync(form, draft, expected));
 
         var versions = await _repository.GetVersionsAsync(1);
         Assert.Equal(FlowFormVersionRecord.Invalid,
@@ -140,6 +181,29 @@ public sealed class FlowFormRepositorySqliteTests : IAsyncLifetime
         var updated = await _repository.GetAsync(1);
         Assert.Equal(FlowForm.Published, updated!.IsPublish);
         Assert.Equal(1002, updated.CurrentVersionId);
+    }
+
+    [Fact]
+    public async Task 发布新版本_表头快照过期应拒绝()
+    {
+        var (form, current) = NewPublished(1, 1001);
+        await _repository.AddAsync(form, current);
+        var draft = NewVersion(1002, 1, 2);
+        await _repository.AddVersionAsync(draft);
+        var expected = new FlowFormPublishExpected(form.IsPublish, form.CurrentVersionId, form.UpdateTime);
+
+        _fsql.Update<FlowForm>()
+            .Set(a => a.UpdateTime, expected.UpdateTime!.Value.AddSeconds(1))
+            .Where(a => a.Id == form.Id)
+            .ExecuteAffrows();
+        draft.Publish(DateTime.UtcNow);
+        form.MarkPublished(draft.Id);
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+            _repository.PublishAsync(form, draft, expected));
+        var persisted = await _repository.GetAsync(1);
+        Assert.Equal(1001, persisted!.CurrentVersionId);
+        Assert.Equal(FlowForm.Published, persisted.IsPublish);
     }
 
     [Fact]

@@ -6,7 +6,10 @@ import type { FormInstance } from 'antdv-next';
 
 import { computed, ref, watch } from 'vue';
 
-import { workflowDefinitionList } from '@/api/workflow/definition';
+import {
+  workflowDefinitionInfo,
+  workflowDefinitionList,
+} from '@/api/workflow/definition';
 import {
   flowTriggerAdd,
   flowTriggerInfo,
@@ -28,6 +31,11 @@ import {
   sourceTypeOptions,
   versionPolicyOptions,
 } from './data';
+import {
+  isValidEventKey,
+  isValidQuartzCron,
+  normalizeInputMapping,
+} from './validation';
 
 const emit = defineEmits<{ reload: [] }>();
 const isUpdate = ref(false);
@@ -79,6 +87,9 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const hasWebhookSecret = ref(false);
 const definitions = ref<ProcessDefinition[]>([]);
+const definitionsLoading = ref(false);
+let definitionsRequestSeq = 0;
+let openRequestSeq = 0;
 
 const definitionOptions = computed(() =>
   definitions.value.map((item) => ({
@@ -99,6 +110,54 @@ const formRules = ref<AntdFormRules<FormData>>({
   sourceType: [{ required: true, message: $t('ui.formRules.selectRequired') }],
   definitionId: [
     { required: true, message: $t('ui.formRules.selectRequired') },
+  ],
+  definitionVersion: [
+    {
+      validator: () => {
+        if (formData.value.versionPolicy !== 'fixed') {
+          return Promise.resolve();
+        }
+        const definition = definitions.value.find(
+          (item) => String(item.id) === String(formData.value.definitionId),
+        );
+        return definition &&
+          formData.value.definitionVersion?.trim() === definition.version
+          ? Promise.resolve()
+          : Promise.reject(new Error('固定版本必须与所选定义的版本一致'));
+      },
+    },
+  ],
+  eventKey: [
+    { required: true, message: $t('ui.formRules.required') },
+    {
+      validator: () =>
+        isValidEventKey(formData.value.eventKey)
+          ? Promise.resolve()
+          : Promise.reject(
+              new Error('事件名只允许字母、数字、下划线、点、冒号与中划线'),
+            ),
+    },
+  ],
+  timerCron: [
+    { required: true, message: $t('ui.formRules.required') },
+    {
+      validator: () =>
+        isValidQuartzCron(formData.value.timerCron)
+          ? Promise.resolve()
+          : Promise.reject(
+              new Error('请输入合法的 Quartz cron（6 段或 7 段）'),
+            ),
+    },
+  ],
+  inputMapping: [
+    {
+      validator: () =>
+        normalizeInputMapping(formData.value.inputMapping) !== null
+          ? Promise.resolve()
+          : Promise.reject(
+              new Error('入参映射必须是 JSON 对象，且每个值都必须为字符串模板'),
+            ),
+    },
   ],
 });
 
@@ -121,33 +180,67 @@ const [BasicModal, modalApi] = useVbenModal({
     if (!isOpen) {
       return null;
     }
+    const currentOpen = ++openRequestSeq;
     modalApi.modalLoading(true);
     try {
       await loadDefinitions();
+      if (currentOpen !== openRequestSeq) {
+        return;
+      }
       const { id } = modalApi.getData() as { id?: string };
       isUpdate.value = !!id;
       if (isUpdate.value && id) {
         const record = await flowTriggerInfo(id);
+        if (currentOpen !== openRequestSeq) {
+          return;
+        }
         formData.value = {
           ...getDefaultValues(),
           ...record,
           webhookSecret: '',
         };
+        await ensureDefinitionVisible(formData.value.definitionId);
         hasWebhookSecret.value = !!record.hasWebhookSecret;
       }
     } finally {
-      await markInitialized();
-      modalApi.modalLoading(false);
+      if (currentOpen === openRequestSeq) {
+        await markInitialized();
+        modalApi.modalLoading(false);
+      }
     }
   },
 });
 
 async function loadDefinitions() {
-  if (definitions.value.length > 0) {
+  const current = ++definitionsRequestSeq;
+  definitionsLoading.value = true;
+  try {
+    const all: ProcessDefinition[] = [];
+    let pageNum = 1;
+    while (true) {
+      const result = await workflowDefinitionList({ pageNum, pageSize: 200 });
+      all.push(...(result.rows ?? []));
+      if (all.length >= result.total || (result.rows?.length ?? 0) === 0) break;
+      pageNum += 1;
+    }
+    if (current === definitionsRequestSeq) {
+      definitions.value = all;
+    }
+  } finally {
+    if (current === definitionsRequestSeq) {
+      definitionsLoading.value = false;
+    }
+  }
+}
+
+async function ensureDefinitionVisible(id?: string) {
+  if (!id || definitions.value.some((item) => String(item.id) === String(id))) {
     return;
   }
-  const result = await workflowDefinitionList({ pageNum: 1, pageSize: 200 });
-  definitions.value = result.rows ?? [];
+  const definition = await workflowDefinitionInfo(id);
+  if (definition) {
+    definitions.value = [...definitions.value, definition];
+  }
 }
 
 // 固定版本时，默认填入所选定义当前版本号，避免用户手动抄版本
@@ -185,6 +278,24 @@ async function handleConfirm() {
     modalApi.lock(true);
     await formInstance.value?.validate();
     const source = formData.value;
+    if (source.sourceType === 'WEBHOOK') {
+      const secret = source.webhookSecret?.trim() ?? '';
+      if (!secret && !hasWebhookSecret.value) {
+        window.message.warning('请配置 Webhook 签名密钥');
+        return;
+      }
+      if (secret && secret.length < 16) {
+        window.message.warning('Webhook 签名密钥长度不能少于 16 位');
+        return;
+      }
+    }
+    const mapping = normalizeInputMapping(source.inputMapping);
+    if (mapping === null) {
+      window.message.error(
+        '入参映射必须是 JSON 对象，且每个值都必须为字符串模板',
+      );
+      return;
+    }
     const payload: Partial<FlowTrigger> = {
       code: source.code?.trim(),
       definitionId: source.definitionId,
@@ -196,7 +307,7 @@ async function handleConfirm() {
         source.sourceType === 'EVENT' ? source.eventKey?.trim() : undefined,
       filter: source.filter?.trim(),
       id: isUpdate.value ? source.id : undefined,
-      inputMapping: source.inputMapping?.trim(),
+      inputMapping: mapping || undefined,
       name: source.name?.trim(),
       remark: source.remark?.trim(),
       sourceType: source.sourceType,
@@ -226,6 +337,9 @@ async function handleConfirm() {
 }
 
 function handleClosed() {
+  ++openRequestSeq;
+  ++definitionsRequestSeq;
+  definitionsLoading.value = false;
   formData.value = getDefaultValues();
   hasWebhookSecret.value = false;
   formInstance.value?.resetFields();
@@ -273,6 +387,7 @@ function handleClosed() {
             show-search
             class="w-full"
             option-filter-prop="label"
+            :loading="definitionsLoading"
             :options="definitionOptions"
             v-model:value="formData.definitionId"
           />
@@ -289,6 +404,7 @@ function handleClosed() {
           v-if="formData.versionPolicy === 'fixed'"
           label="固定版本"
           name="definitionVersion"
+          :rules="formRules.definitionVersion"
         >
           <Input
             allow-clear
@@ -300,7 +416,11 @@ function handleClosed() {
       </div>
 
       <template v-if="formData.sourceType === 'EVENT'">
-        <FormItem label="订阅事件名" name="eventKey">
+        <FormItem
+          label="订阅事件名"
+          name="eventKey"
+          :rules="formRules.eventKey"
+        >
           <Input
             allow-clear
             class="w-full"
@@ -312,7 +432,11 @@ function handleClosed() {
 
       <template v-else-if="formData.sourceType === 'TIMER'">
         <div class="grid grid-cols-2 gap-x-4">
-          <FormItem label="cron 表达式" name="timerCron">
+          <FormItem
+            label="cron 表达式"
+            name="timerCron"
+            :rules="formRules.timerCron"
+          >
             <Input
               allow-clear
               class="w-full"
@@ -354,7 +478,11 @@ function handleClosed() {
           v-model:value="formData.filter"
         />
       </FormItem>
-      <FormItem label="入参映射" name="inputMapping">
+      <FormItem
+        label="入参映射"
+        name="inputMapping"
+        :rules="formRules.inputMapping"
+      >
         <Textarea
           :rows="4"
           class="w-full"

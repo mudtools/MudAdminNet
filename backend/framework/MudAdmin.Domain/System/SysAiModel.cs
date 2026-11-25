@@ -86,6 +86,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否支持工具调用（Y/N；N 时不挂任何工具，避免上游报错）</summary>
     public string SupportsTools { get; set; } = SystemConstants.Yes;
 
+    /// <summary>
+    /// 是否支持图片输入（Y/N；Y 时才允许携带图片附件，否则请求阶段显式拒绝，避免上游 400）。
+    /// 文本类附件不受此开关限制（由服务端抽取为文本后按普通文本送入）。
+    /// </summary>
+    public string SupportsVision { get; set; } = SystemConstants.No;
+
     /// <summary>状态（0 启用 1 停用）</summary>
     public string Status { get; set; } = SystemConstants.Normal;
 
@@ -113,6 +119,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否允许挂载工具</summary>
     public bool SupportsToolCalls => SupportsTools == SystemConstants.Yes;
 
+    /// <summary>是否支持图片输入（视觉能力位）</summary>
+    public bool SupportsImageInput => SupportsVision == SystemConstants.Yes;
+
     /// <summary>是否配置了降级模型</summary>
     public bool HasFallback => !string.IsNullOrWhiteSpace(FallbackModelKey);
 
@@ -120,7 +129,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     public static SysAiModel Create(string? modelKey, string? displayName, string? provider, string? baseUrl,
         string? apiKey, string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
         string? supportsTools, string? status, string? isDefault, string? remark,
-        string? fallbackModelKey = null, int? dailyQuota = null)
+        string? fallbackModelKey = null, int? dailyQuota = null, string? supportsVision = null)
     {
         ValidateModelKey(modelKey);
         ValidateEndpoint(baseUrl, modelName);
@@ -138,6 +147,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             MaxContextMessages = ClampContextMessages(maxContextMessages),
             SystemPrompt = TrimToNull(systemPrompt),
             SupportsTools = NormalizeFlag(supportsTools, SystemConstants.Yes),
+            SupportsVision = NormalizeFlag(supportsVision, SystemConstants.No),
             Status = NormalizeStatus(status),
             IsDefault = NormalizeFlag(isDefault, SystemConstants.No),
             FallbackModelKey = NormalizeFallback(key, fallbackModelKey),
@@ -153,7 +163,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// </summary>
     public void UpdateDetails(string? displayName, string? provider, string? baseUrl, string? apiKey,
         string? modelName, int? timeoutSeconds, int? maxContextMessages, string? systemPrompt,
-        string? supportsTools, string? remark, string? fallbackModelKey = null, int? dailyQuota = null)
+        string? supportsTools, string? remark, string? fallbackModelKey = null, int? dailyQuota = null,
+        string? supportsVision = null)
     {
         var nextBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? BaseUrl : baseUrl.Trim();
         var nextModelName = string.IsNullOrWhiteSpace(modelName) ? ModelName : modelName.Trim();
@@ -189,6 +200,10 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         if (supportsTools is not null)
         {
             SupportsTools = NormalizeFlag(supportsTools, SystemConstants.Yes);
+        }
+        if (supportsVision is not null)
+        {
+            SupportsVision = NormalizeFlag(supportsVision, SystemConstants.No);
         }
         if (fallbackModelKey is not null)
         {

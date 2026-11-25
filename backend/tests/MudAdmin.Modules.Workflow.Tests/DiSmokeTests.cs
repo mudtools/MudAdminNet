@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using MudAdmin.Application;
 using MudAdmin.Infrastructure;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
@@ -22,7 +23,7 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// </summary>
 public class DiSmokeTests
 {
-    private static WebApplication BuildHost()
+    private static WebApplication BuildHost(IReadOnlyDictionary<string, string?>? configurationOverrides = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -36,8 +37,7 @@ public class DiSmokeTests
             o.ValidateScopes = true;
         });
 
-        // 自包含组合不依赖宿主 appsettings：给 FreeSql 一个占位连接串（Build/映射自检均不连库）
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        var configurationValues = new Dictionary<string, string?>
         {
             ["FreeSql:Provider"] = "mysql",
             ["FreeSql:ConnectionString"] = "Server=localhost;Database=mudadmin_workflow_smoke;Uid=root;Pwd=placeholder;",
@@ -46,7 +46,17 @@ public class DiSmokeTests
             ["Scheduling:UseAdoStore"] = "false",
             ["Scheduling:ManageOnly"] = "false",
             ["Scheduling:InstanceRegistry"] = "Single"
-        });
+        };
+        if (configurationOverrides is not null)
+        {
+            foreach (var (key, value) in configurationOverrides)
+            {
+                configurationValues[key] = value;
+            }
+        }
+
+        // 自包含组合不依赖宿主 appsettings：给 FreeSql 一个占位连接串（Build/映射自检均不连库）
+        builder.Configuration.AddInMemoryCollection(configurationValues);
 
         builder.Services.AddMudAdminApplication();
         builder.Services.AddMediator(o =>
@@ -56,7 +66,7 @@ public class DiSmokeTests
         });
         builder.Services.AddMudAdminInfrastructure(builder.Configuration, [WorkflowModule.Assembly]);
         builder.Services.AddMudAdminScheduling(builder.Configuration, WorkflowModule.Assembly);
-        builder.Services.AddMudAdminWorkflowModule();
+        builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
         builder.Services.AddControllers().AddApplicationPart(WorkflowModule.Assembly);
 
         return builder.Build();
@@ -92,11 +102,11 @@ public class DiSmokeTests
             MudAdmin.SharedKernel.Domain.PageResult<FlowDefinitionVo>>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowDefinitionJsonQuery, string>>());
 
-        // 设计器后端（/warm-flow/**）
+        // 设计器后端（/workflow/designer/**）
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Directory.ISystemDirectory>());
-        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<SaveWarmFlowDefinitionCommand, object?>>());
-        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetWarmFlowDesignQuery, DefJson>>());
-        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetWarmFlowChartQuery, DefJson>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<SaveDesignerDefinitionCommand, object?>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetDesignerDefinitionQuery, DefJson>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetFlowChartQuery, DefJson>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetHandlerResultQuery, HandlerSelectVo>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetNodeExtQuery,
             IReadOnlyList<NodeExtVo>>>());
@@ -114,7 +124,7 @@ public class DiSmokeTests
 
         // 办理写侧（引擎）
         Assert.NotNull(sp.GetRequiredService<IFlowEngineRepository>());
-        Assert.NotNull(sp.GetRequiredService<WarmFlowEngine>());
+        Assert.NotNull(sp.GetRequiredService<WorkflowEngine>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<StartFlowCommand, FlowStartVo>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<CompleteFlowTaskCommand, bool>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<TerminateFlowTaskCommand, bool>>());
@@ -142,6 +152,36 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<BackProcessCommand, bool>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<DeleteFlowInstancesCommand, bool>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.ICommandHandler<DeleteFlowInstancesByBusinessIdsCommand, bool>>());
+    }
+
+    [Fact]
+    public void 设计器Options应使用流程状态默认值()
+    {
+        var app = BuildHost();
+        var options = app.Services.GetRequiredService<IOptions<WorkflowDesignerOptions>>().Value;
+
+        Assert.Empty(options.ChartStatusColor);
+        Assert.Equal(WorkflowChartStatus.Colors, options.ResolveChartStatusColor().ToArray());
+        Assert.True(options.TopTextShow);
+    }
+
+    [Fact]
+    public void 设计器Options应绑定自定义配置并处理空颜色()
+    {
+        var app = BuildHost(new Dictionary<string, string?>
+        {
+            ["Workflow:Designer:ChartStatusColor:0"] = "1,2,3",
+            ["Workflow:Designer:ChartStatusColor:1"] = "4,5,6",
+            ["Workflow:Designer:ChartStatusColor:2"] = "7,8,9",
+            ["Workflow:Designer:TopTextShow"] = "false"
+        });
+        var options = app.Services.GetRequiredService<IOptions<WorkflowDesignerOptions>>().Value;
+
+        Assert.Equal(["1,2,3", "4,5,6", "7,8,9"], options.ResolveChartStatusColor().ToArray());
+        Assert.False(options.TopTextShow);
+
+        var empty = Options.Create(new WorkflowDesignerOptions { ChartStatusColor = [] }).Value;
+        Assert.Equal(WorkflowChartStatus.Colors, empty.ResolveChartStatusColor().ToArray());
     }
 
     [Fact]
@@ -194,7 +234,6 @@ public class DiSmokeTests
         Assert.Equal("flow_his_task", fsql.CodeFirst.GetTableByEntity(typeof(FlowHisTask))!.DbName);
         Assert.Equal("flow_task", fsql.CodeFirst.GetTableByEntity(typeof(FlowTask))!.DbName);
         Assert.Equal("flow_task_user", fsql.CodeFirst.GetTableByEntity(typeof(FlowTaskUser))!.DbName);
-        Assert.Equal("flow_instance_biz_ext", fsql.CodeFirst.GetTableByEntity(typeof(FlowInstanceBizExt))!.DbName);
         Assert.Equal("test_leave", fsql.CodeFirst.GetTableByEntity(typeof(TestLeave))!.DbName);
         Assert.Equal("flow_event_wait", fsql.CodeFirst.GetTableByEntity(typeof(FlowEventWait))!.DbName);
     }

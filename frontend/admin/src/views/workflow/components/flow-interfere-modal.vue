@@ -1,6 +1,6 @@
 <script setup lang="tsx">
 import type { User } from '@/api/system/user/model';
-import type { TaskInfo } from '@/api/workflow/task/model';
+import type { FlowTaskInfo } from '@/api/workflow/task/model';
 import type { DescriptionsProps } from 'antdv-next';
 
 import { computed, ref } from 'vue';
@@ -18,7 +18,7 @@ import FlowJumpModal from './flow-jump-modal.vue';
 
 const emit = defineEmits<{ complete: [] }>();
 
-const taskInfo = ref<TaskInfo>();
+const taskInfo = ref<FlowTaskInfo>();
 
 /**
  * 是否显示 加签/减签操作

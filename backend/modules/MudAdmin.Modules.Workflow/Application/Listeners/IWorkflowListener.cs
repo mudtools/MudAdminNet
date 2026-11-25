@@ -11,7 +11,7 @@ public interface IWorkflowListener
     /// <summary>监听器路径（设计器 <c>listener_path</c> 中配置的标识）</summary>
     string Path { get; }
 
-    /// <summary>设计器下拉说明（<c>/warm-flow/listener-list</c> 展示，可为空）</summary>
+    /// <summary>设计器下拉说明（<c>/workflow/designer/listener-list</c> 展示，可为空）</summary>
     string? Description => null;
 
     /// <summary>执行监听器（type 取 <see cref="WorkflowListenerTypes"/>）</summary>

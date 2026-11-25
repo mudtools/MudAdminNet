@@ -9,9 +9,8 @@ using MudAdmin.Modules.Workflow.Application;
 namespace MudAdmin.Modules.Workflow.Jobs;
 
 /// <summary>
-/// 流程触发器扫描作业（flow_trigger TIMER 到期 + flow_trigger_record 失败重试）：
-/// 由 JobWorker 的 <c>Scheduling:Jobs</c> 以固定间隔（默认 30s）调度。
-/// 多实例可同时运行：定时触发器以 next_fire_at 条件更新抢占，记录重试按 next_retry_at 退避。
+/// 流程触发器扫描作业（TIMER 到期 + EVENT 持久化投递 + PENDING 恢复/FAILED 重试）：
+/// 由 JobWorker 以 5 秒间隔调度。定时 CAS 与补发记录同事务，执行记录按租约抢占。
 /// </summary>
 [JobExecutor("workflowTrigger", Group = "workflow", Description = "流程触发器扫描（定时触发与失败重试）")]
 public sealed class WorkflowTriggerJob(

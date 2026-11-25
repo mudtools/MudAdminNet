@@ -9,7 +9,10 @@
     "AiChatController.Config": [
       "ai:chat:use"
     ],
-    "AiChatController.DeleteSession": [
+    "AiChatController.GrantConsent": [
+      "ai:chat:use"
+    ],
+    "AiChatController.RevokeConsent": [
       "ai:chat:use"
     ],
     "AiChatController.SavePreference": [
@@ -38,6 +41,24 @@
     ],
     "AiModelController.Test": [
       "ai:model:edit"
+    ],
+    "AiSessionController.Delete": [
+      "ai:chat:use"
+    ],
+    "AiSessionController.List": [
+      "ai:chat:use"
+    ],
+    "AiSessionController.Rollback": [
+      "ai:chat:use"
+    ],
+    "AiSessionController.Turns": [
+      "ai:chat:use"
+    ],
+    "AiToolController.Grant": [
+      "ai:tool:edit"
+    ],
+    "AiToolController.List": [
+      "ai:tool:list"
     ],
     "AiUsageController.Overview": [
       "ai:model:list"
@@ -225,6 +246,48 @@
     "FlowDelegateController.Remove": [
       "workflow:delegate:remove"
     ],
+    "FlowDesignerController.ExecuteHandle": [
+      "workflow:task:edit"
+    ],
+    "FlowDesignerController.ExecuteHisLoad": [
+      "workflow:task:list"
+    ],
+    "FlowDesignerController.ExecuteInstance": [
+      "workflow:task:list"
+    ],
+    "FlowDesignerController.ExecuteLoad": [
+      "workflow:task:list"
+    ],
+    "FlowDesignerController.HandlerDict": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.HandlerFeedback": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.HandlerResult": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.HandlerType": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.ListenerList": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.NodeExt": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.QueryDef": [
+      "workflow:definition:query"
+    ],
+    "FlowDesignerController.QueryDefById": [
+      "workflow:definition:query"
+    ],
+    "FlowDesignerController.QueryFlowChart": [
+      "workflow:instance:query"
+    ],
+    "FlowDesignerController.SaveJson": [
+      "workflow:definition:edit"
+    ],
     "FlowEventController.List": [
       "workflow:eventWait:list"
     ],
@@ -331,6 +394,9 @@
       "workflow:task:edit"
     ],
     "FlowFormController.Startable": [
+      "workflow:task:edit"
+    ],
+    "FlowFormController.StartableForm": [
       "workflow:task:edit"
     ],
     "FlowFormController.Versions": [
@@ -1113,51 +1179,6 @@
     "TestLeaveController.SubmitAndFlowStart": [
       "workflow:leave:add"
     ],
-    "WarmFlowDesignerController.ExecuteHandle": [
-      "workflow:task:edit"
-    ],
-    "WarmFlowDesignerController.ExecuteHisLoad": [
-      "workflow:task:list"
-    ],
-    "WarmFlowDesignerController.ExecuteInstance": [
-      "workflow:task:list"
-    ],
-    "WarmFlowDesignerController.ExecuteLoad": [
-      "workflow:task:list"
-    ],
-    "WarmFlowDesignerController.HandlerDict": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.HandlerFeedback": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.HandlerResult": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.HandlerType": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.ListenerList": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.NodeExt": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.QueryDef": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.QueryDefById": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.QueryFlowChart": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.SaveJson": [
-      "<authenticated>"
-    ],
-    "WarmFlowUiConfigController.Config": [
-      "<authenticated>"
-    ],
     "WorkflowFormUploadController.Upload": [
       "<authenticated>"
     ],
@@ -1174,6 +1195,8 @@
     "ai:model:edit",
     "ai:model:list",
     "ai:model:remove",
+    "ai:tool:edit",
+    "ai:tool:list",
     "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",

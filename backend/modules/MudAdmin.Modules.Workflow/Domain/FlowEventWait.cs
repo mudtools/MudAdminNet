@@ -143,7 +143,7 @@ public class FlowEventWait : EntityBase
     public DateTime? LockUntil { get; set; }
 
     /// <summary>乐观锁版本号</summary>
-    public int? Version { get; set; }
+    public int? Version { get; set; } = 1;
 
     /// <summary>消息事件接收的业务载荷</summary>
     public string? Payload { get; set; }

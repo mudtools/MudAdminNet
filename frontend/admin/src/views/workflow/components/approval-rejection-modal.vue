@@ -1,5 +1,6 @@
 <!-- 审批驳回窗口：在线表单节点走 execute/handle 携带表单，业务表单节点走 backProcess -->
 <script setup lang="ts">
+import type { BackProcessReqData } from '@/api/workflow/task/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
@@ -17,23 +18,20 @@ import {
 import { FileUpload } from '@/components/upload';
 import { FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
-import { cloneDeep, getPopupContainer } from '@/utils';
-import { CheckboxGroup, Form, FormItem } from 'antdv-next';
+import { getPopupContainer } from '@/utils';
+import { Alert, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ complete: [] }>();
 
 interface ModalProps {
   taskId: string;
-  definitionId: string;
   nodeCode: string;
-  /** 在线表单句柄（存在时驳回也提交表单数据） */
   onlineForm?: OnlineFormHandle;
 }
 
 interface FormData {
   attachment?: string;
   message?: string;
-  messageType: string[];
   nodeCode?: string;
   taskId: string;
 }
@@ -42,7 +40,6 @@ function getDefaultValues(): FormData {
   return {
     attachment: '',
     message: '',
-    messageType: ['1'],
     nodeCode: undefined,
     taskId: '',
   };
@@ -52,10 +49,7 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const nodeOptions = ref<{ label: string; value: string }[]>([]);
 const onlineForm = ref<OnlineFormHandle>();
-
-// 引擎当前只投递站内信；邮件/短信属平台 P3 通道能力，未接入前不展示选项
-const messageTypeOptions = [{ disabled: true, label: '站内信', value: '1' }];
-
+const openError = ref('');
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 
 const formRules = ref<AntdFormRules<FormData>>({
@@ -72,42 +66,44 @@ const [BasicModal, modalApi] = useVbenModal({
       handleReset();
       return null;
     }
+    handleReset();
     modalApi.modalLoading(true);
-
-    const {
-      taskId,
-      nodeCode,
-      onlineForm: formHandle,
-    } = modalApi.getData() as ModalProps;
-    formData.value.taskId = taskId;
-    onlineForm.value = formHandle;
-
-    const resp = await getBackTaskNode(taskId, nodeCode);
-    nodeOptions.value = resp.map((item) => ({
-      label: item.nodeName,
-      value: item.nodeCode,
-    }));
-    if (nodeOptions.value.length > 0) {
-      formData.value.nodeCode = nodeOptions.value[0]?.value;
+    try {
+      const {
+        taskId,
+        nodeCode,
+        onlineForm: formHandle,
+      } = modalApi.getData() as ModalProps;
+      formData.value.taskId = taskId;
+      onlineForm.value = formHandle;
+      const resp = await getBackTaskNode(taskId, nodeCode);
+      nodeOptions.value = resp.map((item) => ({
+        label: item.nodeName,
+        value: item.nodeCode,
+      }));
+      if (nodeOptions.value.length > 0) {
+        formData.value.nodeCode = nodeOptions.value[0]?.value;
+      }
+    } catch (error) {
+      openError.value =
+        error instanceof Error ? error.message : '可驳回节点加载失败';
+    } finally {
+      modalApi.modalLoading(false);
     }
-
-    modalApi.modalLoading(false);
   },
 });
 
 async function handleSubmit() {
+  if (openError.value) {
+    window.message.warning('可驳回节点加载失败，请重新打开后再驳回');
+    return;
+  }
   try {
     modalApi.modalLoading(true);
     await formInstance.value?.validate();
-    const data = cloneDeep(formData.value) as FormData & {
-      attachment?: string | undefined;
-      fileId?: string;
-    };
-    data.fileId = data.attachment;
-    data.attachment = undefined;
-
+    const data = formData.value;
     if (onlineForm.value) {
-      // 在线表单节点：驳回同样携带表单编辑结果，避免审批人修改被丢弃
+      await onlineForm.value.waitForUploads?.();
       const valid = await onlineForm.value.validate();
       if (!valid) {
         window.message.warning('请完善在线表单必填项');
@@ -122,16 +118,24 @@ async function handleSubmit() {
         },
         {
           formData: onlineForm.value.getData(),
-          fileId: data.fileId,
+          fileId: data.attachment || undefined,
         },
       );
     } else {
-      await backProcess(data);
+      const request: BackProcessReqData = {
+        taskId: data.taskId,
+        nodeCode: data.nodeCode,
+        message: data.message,
+        fileId: data.attachment || undefined,
+      };
+      await backProcess(request);
     }
     modalApi.close();
     emit('complete');
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error ? error.message : '驳回提交失败，请稍后重试',
+    );
   } finally {
     modalApi.modalLoading(false);
   }
@@ -141,24 +145,27 @@ function handleReset() {
   formData.value = getDefaultValues();
   nodeOptions.value = [];
   onlineForm.value = undefined;
+  openError.value = '';
   formInstance.value?.resetFields();
 }
 </script>
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem label="通知方式" name="messageType">
-        <CheckboxGroup
-          :options="messageTypeOptions"
-          v-model:value="formData.messageType"
-        />
-      </FormItem>
       <FormItem label="驳回节点" name="nodeCode" :rules="formRules.nodeCode">
         <Select
           class="w-full"
           :get-popup-container="getPopupContainer"
           :options="nodeOptions"
+          placeholder="选择要退回的节点"
           v-model:value="formData.nodeCode"
         />
       </FormItem>

@@ -13,6 +13,8 @@ namespace MudAdmin.IntegrationTests;
 /// </summary>
 public class TranslationWalkerTests
 {
+    private static readonly string[] InvariantSourceValues = ["1.5"];
+
     private sealed class RecordingTranslationService : ITranslationService
     {
         public List<(string TypeKey, string? Other, string[] Sources)> Batches { get; } = [];
@@ -77,7 +79,7 @@ public class TranslationWalkerTests
         public string? UserId { get; set; }
 
         [Translation(TranslationType.UserIdToNickname, Mapper = nameof(UserId))]
-        public string? UserIdTag => null;
+        public string? UserIdTag { get; } = null;
     }
 
     private sealed class DecimalVo
@@ -88,8 +90,14 @@ public class TranslationWalkerTests
         public string? AmountTag { get; set; }
     }
 
+    /// <summary>翻译遍历按实例读取的异常属性契约，避免静态化改变 getter 调用语义</summary>
+    private interface IThrowingSource
+    {
+        SampleVo Explodes { get; }
+    }
+
     /// <summary>下钻属性 getter 抛异常</summary>
-    private sealed class ThrowingChildVo
+    private sealed class ThrowingChildVo : IThrowingSource
     {
         public string? Code { get; set; } = "a";
 
@@ -102,7 +110,7 @@ public class TranslationWalkerTests
     }
 
     /// <summary>Mapper 属性 getter 抛异常</summary>
-    private sealed class ThrowingMapperVo
+    private sealed class ThrowingMapperVo : IThrowingSource
     {
         public SampleVo Explodes => throw new InvalidOperationException("Mapper getter 失败");
 
@@ -267,7 +275,7 @@ public class TranslationWalkerTests
             CultureInfo.CurrentCulture = original;
         }
 
-        Assert.Equal(new[] { "1.5" }, Assert.Single(service.Batches).Sources);
+        Assert.Equal(InvariantSourceValues, Assert.Single(service.Batches).Sources);
     }
 
     [Fact]

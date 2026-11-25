@@ -40,6 +40,36 @@ function findName(steps: FlowStep[], id: string): string {
 const approvers = computed(() =>
   props.step ? permissionSummary(props.step.permissionFlag, props.nameMap) : '',
 );
+const nodeKind = computed(() => props.step?.nodeKind ?? 'approval');
+const nodeKindLabel = computed(() => {
+  switch (nodeKind.value) {
+    case 'automation': {
+      return '自动化';
+    }
+    case 'cc': {
+      return '抄送人';
+    }
+    case 'recipient': {
+      return '办理人';
+    }
+    case 'subProcess': {
+      return '子流程';
+    }
+    default: {
+      return '审批人';
+    }
+  }
+});
+const personLabel = computed(() =>
+  nodeKind.value === 'cc'
+    ? '抄送人'
+    : nodeKind.value === 'recipient'
+      ? '办理人'
+      : '审批人',
+);
+const showPerson = computed(() =>
+  ['approval', 'cc', 'recipient'].includes(nodeKind.value),
+);
 const voteText = computed(() => {
   if (!props.step) return '';
   return voteSummary(props.step.vote);
@@ -60,23 +90,25 @@ const extKeys = computed(() =>
   <div class="bg-card border-border h-full overflow-y-auto border-l p-3">
     <template v-if="step">
       <div class="flex items-center gap-2">
-        <h3 class="text-sm font-semibold">{{ step.name || '审批节点' }}</h3>
-        <Tag color="orange" class="!m-0">审批人</Tag>
+        <h3 class="text-sm font-semibold">
+          {{ step.name || nodeKindLabel }}
+        </h3>
+        <Tag color="orange" class="!m-0">{{ nodeKindLabel }}</Tag>
       </div>
       <div class="mt-3 flex flex-col gap-2 text-xs">
-        <div>
-          <span class="text-muted-foreground">办理人：</span>
+        <div v-if="showPerson">
+          <span class="text-muted-foreground">{{ personLabel }}：</span>
           <span>{{ approvers }}</span>
         </div>
-        <div>
+        <div v-if="nodeKind === 'approval'">
           <span class="text-muted-foreground">多人审批：</span>
           <span>{{ collaborativeWayLabel(step.collaborativeWay) }}</span>
         </div>
-        <div v-if="step.collaborativeWay === 'vote'">
+        <div v-if="nodeKind === 'approval' && step.collaborativeWay === 'vote'">
           <span class="text-muted-foreground">票签策略：</span>
           <span>{{ voteText }}</span>
         </div>
-        <div>
+        <div v-if="nodeKind === 'approval'">
           <span class="text-muted-foreground">驳回：</span>
           <span>{{ rejectText }}</span>
         </div>

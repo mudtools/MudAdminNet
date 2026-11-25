@@ -1,9 +1,14 @@
+using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 
 using FreeSql;
 using Microsoft.Extensions.Options;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Print;
+using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Documents.Print;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
@@ -33,6 +38,11 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
     private FlowPrintTemplateRepository _repository = null!;
     private readonly FakeStoredFileReader _files = new();
     private PrintDocumentRenderer _renderer = null!;
+    private readonly FakeCurrentUser _currentUser = new();
+    private readonly IDataScopeService _dataScope = new FakeDataScope();
+
+    private RenderFlowPrintTemplateQueryHandler RenderHandler()
+        => new(_repository, _files, _renderer, _fsql, _currentUser, _dataScope);
 
     public async Task InitializeAsync()
     {
@@ -44,8 +54,14 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
         _fsql.CodeFirst.SyncStructure<FlowForm>();
         _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _fsql.CodeFirst.SyncStructure<FlowFormData>();
+        _fsql.CodeFirst.SyncStructure<FlowInstance>();
+        _fsql.CodeFirst.SyncStructure<FlowTask>();
+        _fsql.CodeFirst.SyncStructure<FlowHisTask>();
+        _fsql.CodeFirst.SyncStructure<FlowTaskUser>();
+        _fsql.CodeFirst.SyncStructure<FlowCc>();
         _repository = new FlowPrintTemplateRepository(_fsql);
         _renderer = new PrintDocumentRenderer(Options.Create(new PdfOptions()), TimeProvider.System);
+        _currentUser.LoginUser = User(100, "1");
 
         await _fsql.Insert(new FlowForm
         {
@@ -112,7 +128,8 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
     {
         var columns = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
             "SELECT COUNT(1) FROM pragma_table_info('flow_print_template') WHERE name IN " +
-            "('name','form_id','form_version_id','engine','template_oss_id','field_mapping','enabled')"));
+            "('name','form_id','form_version_id','engine','template_oss_id','field_mapping','enabled')"),
+            CultureInfo.InvariantCulture);
         Assert.Equal(7, columns);
     }
 
@@ -171,7 +188,7 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
             .Handle(new AddFlowPrintTemplateCommand(NewBody()), CancellationToken.None);
         await SeedFormDataAsync();
 
-        var handler = new RenderFlowPrintTemplateQueryHandler(_repository, _files, _renderer);
+        var handler = RenderHandler();
         var result = await handler.Handle(new RenderFlowPrintTemplateQuery(id, new FlowPrintRenderBo
         {
             DataId = DataId,
@@ -195,7 +212,7 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
             .Handle(new AddFlowPrintTemplateCommand(NewBody(engine: PrintTemplateEngine.Html)), CancellationToken.None);
         await SeedFormDataAsync();
 
-        var handler = new RenderFlowPrintTemplateQueryHandler(_repository, _files, _renderer);
+        var handler = RenderHandler();
         var result = await handler.Handle(new RenderFlowPrintTemplateQuery(id, new FlowPrintRenderBo
         {
             DataId = DataId
@@ -219,13 +236,158 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
             FormVersionId = VersionId,
             DefinitionId = 1,
             InstanceId = 1,
-            BusinessId = "other-1"
+            BusinessId = "other-1",
+            CreateBy = 100,
+            CreateDept = 10
         }).ExecuteAffrowsAsync();
+        await SeedInstanceAsync(FormId);
 
-        var handler = new RenderFlowPrintTemplateQueryHandler(_repository, _files, _renderer);
+        var handler = RenderHandler();
         await Assert.ThrowsAsync<ServiceException>(() => handler.Handle(
             new RenderFlowPrintTemplateQuery(id, new FlowPrintRenderBo { DataId = DataId }),
             CancellationToken.None).AsTask());
+    }
+
+    [Fact]
+    public async Task 渲染_非实例参与人拒绝且不读取模板()
+    {
+        _files.Put(TemplateOssId, BuildDocx("模板"), "leave.docx");
+        var id = await new AddFlowPrintTemplateCommandHandler(_repository, _files)
+            .Handle(new AddFlowPrintTemplateCommand(NewBody()), CancellationToken.None);
+        await SeedFormDataAsync();
+        _currentUser.LoginUser = User(300, "1");
+        var readCount = _files.ReadCount;
+
+        var error = await Assert.ThrowsAsync<DomainException>(() => RenderHandler().Handle(
+            new RenderFlowPrintTemplateQuery(id, new FlowPrintRenderBo { DataId = DataId }),
+            CancellationToken.None).AsTask());
+
+        Assert.Contains("无权查看", error.Message);
+        Assert.Equal(readCount, _files.ReadCount);
+    }
+
+    [Fact]
+    public async Task 渲染_数据范围不可见等价单据不存在()
+    {
+        _files.Put(TemplateOssId, BuildDocx("模板"), "leave.docx");
+        var id = await new AddFlowPrintTemplateCommandHandler(_repository, _files)
+            .Handle(new AddFlowPrintTemplateCommand(NewBody()), CancellationToken.None);
+        await SeedFormDataAsync();
+        _currentUser.LoginUser = User(300, "5");
+        var readCount = _files.ReadCount;
+
+        var error = await Assert.ThrowsAsync<DomainException>(() => RenderHandler().Handle(
+            new RenderFlowPrintTemplateQuery(id, new FlowPrintRenderBo { DataId = DataId }),
+            CancellationToken.None).AsTask());
+
+        Assert.Contains("单据不存在", error.Message);
+        Assert.Equal(readCount, _files.ReadCount);
+    }
+
+    [Fact]
+    public async Task 渲染_模板与单据固化版本不一致时拒绝()
+    {
+        _files.Put(TemplateOssId, BuildDocx("模板"), "leave.docx");
+        var id = await new AddFlowPrintTemplateCommandHandler(_repository, _files)
+            .Handle(new AddFlowPrintTemplateCommand(NewBody()), CancellationToken.None);
+        await _fsql.Insert(new FlowFormData
+        {
+            Id = DataId,
+            FormId = FormId,
+            FormVersionId = VersionId + 1,
+            DefinitionId = 1,
+            InstanceId = 1,
+            BusinessId = "leave-version",
+            CreateBy = 100,
+            CreateDept = 10
+        }).ExecuteAffrowsAsync();
+        await SeedInstanceAsync(FormId);
+
+        var error = await Assert.ThrowsAsync<ServiceException>(() => RenderHandler().Handle(
+            new RenderFlowPrintTemplateQuery(id, new FlowPrintRenderBo { DataId = DataId }),
+            CancellationToken.None).AsTask());
+
+        Assert.Contains("固化的表单版本不一致", error.Message);
+    }
+
+    [Fact]
+    public async Task 新增与渲染_Word模板统一10MB上限()
+    {
+        var oversized = new byte[PrintTemplateLimits.WordBytes + 1];
+        _files.Put(TemplateOssId, oversized, "leave.docx");
+        var saveError = await Assert.ThrowsAsync<ServiceException>(() =>
+            new AddFlowPrintTemplateCommandHandler(_repository, _files)
+                .Handle(new AddFlowPrintTemplateCommand(NewBody()), CancellationToken.None).AsTask());
+        Assert.Contains("10MB", saveError.Message);
+
+        var renderError = await Assert.ThrowsAsync<ServiceException>(() =>
+            _renderer.RenderAsync(new DocumentRenderRequest(PrintTemplateEngine.Word, oversized,
+                new Dictionary<string, string>(), new Dictionary<string, object?>(),
+                OutputFormat: DocumentOutputFormat.Docx), CancellationToken.None));
+        Assert.Contains("10MB", renderError.Message);
+    }
+
+    [Fact]
+    public async Task 新增_HTML模板统一2MB上限()
+    {
+        var oversized = Encoding.UTF8.GetBytes(new string('x', (int)PrintTemplateLimits.HtmlBytes + 1));
+        _files.Put(TemplateOssId, oversized, "leave.html");
+
+        var error = await Assert.ThrowsAsync<ServiceException>(() =>
+            new AddFlowPrintTemplateCommandHandler(_repository, _files)
+                .Handle(new AddFlowPrintTemplateCommand(NewBody(engine: PrintTemplateEngine.Html)),
+                    CancellationToken.None).AsTask());
+        Assert.Contains("2MB", error.Message);
+    }
+
+    [Fact]
+    public async Task 渲染_DOCX条目数超过1024拒绝()
+    {
+        var error = await Assert.ThrowsAsync<ServiceException>(() =>
+            RenderZipAsync(BuildZip(1025, 1)));
+        Assert.Contains("条目过多", error.Message);
+    }
+
+    [Fact]
+    public async Task 渲染_DOCX单条目解压超过32MB拒绝()
+    {
+        var error = await Assert.ThrowsAsync<ServiceException>(() =>
+            RenderZipAsync(BuildZip(1, 32L * 1024 * 1024 + 1)));
+        Assert.Contains("超过 32MB", error.Message);
+    }
+
+    [Fact]
+    public async Task 渲染_DOCX总解压超过64MB拒绝()
+    {
+        var error = await Assert.ThrowsAsync<ServiceException>(() =>
+            RenderZipAsync(BuildZip(3, 22L * 1024 * 1024)));
+        Assert.Contains("全部条目解压后超过 64MB", error.Message);
+    }
+
+    private Task<DocumentRenderResult> RenderZipAsync(byte[] template)
+        => _renderer.RenderAsync(new DocumentRenderRequest(PrintTemplateEngine.Word, template,
+            new Dictionary<string, string>(), new Dictionary<string, object?>(),
+            OutputFormat: DocumentOutputFormat.Docx), CancellationToken.None);
+
+    private static byte[] BuildZip(int entryCount, long entryBytes)
+    {
+        using var output = new MemoryStream();
+        using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var buffer = new byte[81920];
+            for (var index = 0; index < entryCount; index++)
+            {
+                using var entry = archive.CreateEntry($"part{index}.bin", CompressionLevel.Optimal).Open();
+                var remaining = entryBytes;
+                while (remaining > 0)
+                {
+                    var count = (int)Math.Min(buffer.Length, remaining);
+                    entry.Write(buffer, 0, count);
+                    remaining -= count;
+                }
+            }
+        }
+        return output.ToArray();
     }
 
     private async Task SeedFormDataAsync()
@@ -239,18 +401,65 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
             InstanceId = 1,
             BusinessId = "leave-1",
             BusinessTitle = "张三的请假单",
-            Data = "{\"applicant\":\"张三\",\"leaveDays\":3}"
+            Data = "{\"applicant\":\"张三\",\"leaveDays\":3}",
+            CreateBy = 100,
+            CreateDept = 10
         }).ExecuteAffrowsAsync();
+        await SeedInstanceAsync(FormId);
     }
+
+    private Task SeedInstanceAsync(long formId) => _fsql.Insert(new FlowInstance
+    {
+        Id = 1,
+        DefinitionId = 1,
+        BusinessId = formId == FormId ? "leave-1" : "other-1",
+        NodeType = WorkflowNodeType.Between,
+        NodeCode = "apply",
+        NodeName = "申请",
+        FlowStatus = WorkflowStatus.Finish,
+        ActivityStatus = WorkflowActivityStatus.Active,
+        CreateBy = 100,
+        CreateDept = 10
+    }).ExecuteAffrowsAsync();
 
     private sealed class FakeStoredFileReader : IStoredFileReader
     {
         private readonly Dictionary<long, StoredFileContent> _files = [];
+        public int ReadCount { get; private set; }
 
         public void Put(long ossId, byte[] content, string fileName)
             => _files[ossId] = new StoredFileContent(content, null, fileName);
 
         public Task<StoredFileContent?> ReadAsync(long ossId, CancellationToken ct = default)
-            => Task.FromResult(_files.TryGetValue(ossId, out var file) ? file : null);
+        {
+            ReadCount++;
+            return Task.FromResult(_files.TryGetValue(ossId, out var file) ? file : null);
+        }
+    }
+
+    private sealed class FakeCurrentUser : ICurrentUser
+    {
+        public LoginUser? LoginUser { get; set; }
+    }
+
+    private sealed class FakeDataScope : IDataScopeService
+    {
+        public Task<IReadOnlyList<long>> GetRoleCustomAsync(long roleId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<long>>([10]);
+
+        public Task<IReadOnlyList<long>> GetDeptAndChildAsync(long deptId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<long>>([deptId]);
+    }
+
+    private static LoginUser User(long userId, string dataScope)
+    {
+        var user = new LoginUser
+        {
+            UserId = userId,
+            Username = $"u{userId}",
+            DeptId = 10,
+            Roles = [new RoleDto(1, "角色", "role", dataScope, "0")]
+        };
+        return user;
     }
 }

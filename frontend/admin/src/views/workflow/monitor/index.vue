@@ -2,7 +2,7 @@
 import type { WorkflowMonitorOverview } from '@/api/workflow/monitor/model';
 import type { EChartsOption } from 'echarts';
 
-import { computed, h, onMounted, ref } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import { workflowMonitorOverview } from '@/api/workflow/monitor';
 import { Page } from '@/components';
@@ -17,6 +17,7 @@ defineOptions({ name: 'WorkflowMonitor' });
 const loading = ref(false);
 const trendDays = ref(14);
 const overview = ref<WorkflowMonitorOverview>();
+let loadRequestSeq = 0;
 
 const statCards = computed(() => {
   const data = overview.value;
@@ -175,13 +176,18 @@ function formatDuration(minutes: number) {
 }
 
 async function load() {
+  const current = ++loadRequestSeq;
+  const days = trendDays.value;
   loading.value = true;
   try {
-    overview.value = await workflowMonitorOverview({
-      trendDays: trendDays.value,
-    });
+    const result = await workflowMonitorOverview({ trendDays: days });
+    if (current === loadRequestSeq) {
+      overview.value = result;
+    }
   } finally {
-    loading.value = false;
+    if (current === loadRequestSeq) {
+      loading.value = false;
+    }
   }
 }
 
@@ -191,6 +197,9 @@ function handleTrendDaysChange(value: number | string) {
 }
 
 onMounted(load);
+onBeforeUnmount(() => {
+  ++loadRequestSeq;
+});
 </script>
 
 <template>

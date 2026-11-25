@@ -64,7 +64,9 @@ const badge = computed(() => {
   if (!hasFlags.value) return '未配置';
   if (kind.value === 'cc') return `${flags.value.length} 人`;
   if (kind.value === 'recipient') return `${flags.value.length} 人`;
-  return `${collaborativeWayLabel(props.step.collaborativeWay)} · ${flags.value.length} 人`;
+  return `${collaborativeWayLabel(props.step.collaborativeWay)} · ${
+    flags.value.length
+  } 人`;
 });
 const errors = computed(() => editor.errors.value.get(props.step.id) ?? []);
 const errorText = computed(() => errors.value.join('；'));
@@ -111,7 +113,9 @@ function handleRemove() {
   if (editor.disabled) return;
   Modal.confirm({
     title: '删除审批节点',
-    content: `确认删除「${props.step.name || '未命名节点'}」？删除后可通过撤销恢复。`,
+    content: `确认删除「${
+      props.step.name || '未命名节点'
+    }」？删除后可通过撤销恢复。`,
     okText: '删除',
     okType: 'danger',
     cancelText: '取消',

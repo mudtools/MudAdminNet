@@ -1,14 +1,19 @@
 using FreeSql;
+using Microsoft.Extensions.Configuration;
+using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.Modules.Workflow.Persistence;
 using MudAdmin.Modules.Workflow.ReadModels;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 
@@ -21,8 +26,15 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_wf_instance_{Guid.NewGuid():N}.db");
     private IFreeSql _fsql = null!;
     private FlowFormRepository _forms = null!;
+    private FakeCurrentUser _currentUser = null!;
+    private IDataScopeService _dataScope = null!;
     private GetFlowInstancePageQueryHandler _page = null!;
     private GetFlowInstanceExportQueryHandler _export = null!;
+    private GetFlowFormDataPageQueryHandler _dataPage = null!;
+    private GetFlowFormDataStatisticsQueryHandler _dataStatistics = null!;
+    private GetFlowFormDataDetailQueryHandler _dataDetail = null!;
+    private GetFlowFormDataExportQueryHandler _dataExport = null!;
+    private FakeDirectory _directory = null!;
 
     private sealed class FakeCurrentUser : ICurrentUser
     {
@@ -49,9 +61,13 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<DirectoryPage> ListPostsAsync(string? code, string? name, int pageNum, int pageSize,
-            CancellationToken ct = default)
+        public Task<DirectoryPage> ListPostsAsync(string? code, string? name, long? deptId, int pageNum,
+            int pageSize, CancellationToken ct = default)
             => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<long>> GetEnabledUserIdsAsync(IReadOnlyCollection<long> ids,
+            CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<long>>(ids.Distinct().ToArray());
 
         public Task<IReadOnlyDictionary<long, string>> GetRoleNamesAsync(IReadOnlyCollection<long> ids,
             CancellationToken ct = default)
@@ -80,6 +96,9 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         public Task<long?> GetUserManagerIdAsync(long userId, CancellationToken ct = default)
             => throw new NotSupportedException();
 
+        public Task<long?> GetUserDeptIdAsync(long userId, CancellationToken ct = default)
+            => Task.FromResult<long?>(userId == 7 ? 500 : null);
+
         public Task<IReadOnlyList<long>> GetDeptChainAsync(long deptId, CancellationToken ct = default)
             => throw new NotSupportedException();
 
@@ -100,13 +119,26 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         _fsql.CodeFirst.SyncStructure<FlowFormVersionRecord>();
         _fsql.CodeFirst.SyncStructure<FlowDefinition>();
         _fsql.CodeFirst.SyncStructure<FlowInstance>();
-        _fsql.CodeFirst.SyncStructure<FlowInstanceBizExt>();
         _fsql.CodeFirst.SyncStructure<FlowTask>();
+        _fsql.CodeFirst.SyncStructure<FlowTaskUser>();
+        _fsql.CodeFirst.SyncStructure<FlowHisTask>();
+        _fsql.CodeFirst.SyncStructure<FlowCc>();
+        _fsql.CodeFirst.SyncStructure<FlowFormData>();
 
         _forms = new FlowFormRepository(_fsql, TimeProvider.System);
-        var currentUser = new FakeCurrentUser();
-        _page = new GetFlowInstancePageQueryHandler(_fsql, currentUser);
-        _export = new GetFlowInstanceExportQueryHandler(_fsql, currentUser, new FakeDirectory());
+        _currentUser = new FakeCurrentUser();
+        _directory = new FakeDirectory();
+        _dataScope = Substitute.For<IDataScopeService>();
+        _page = new GetFlowInstancePageQueryHandler(_fsql, _currentUser, _dataScope);
+        _export = new GetFlowInstanceExportQueryHandler(_fsql, _currentUser, _dataScope, _directory);
+        _dataPage = new GetFlowFormDataPageQueryHandler(_fsql, _currentUser, _dataScope, _forms, _directory);
+        _dataStatistics = new GetFlowFormDataStatisticsQueryHandler(_fsql, _currentUser, _dataScope);
+        _dataDetail = new GetFlowFormDataDetailQueryHandler(_fsql, _currentUser, _dataScope, _forms, _directory);
+        var dictionaries = Substitute.For<IDictService>();
+        dictionaries.GetAllDictAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, string>());
+        _dataExport = new GetFlowFormDataExportQueryHandler(_fsql, _currentUser, _dataScope, _forms,
+            _directory, dictionaries, new ConfigurationBuilder().Build());
         return Task.CompletedTask;
     }
 
@@ -144,13 +176,15 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
     }
 
     private void SeedInstance(long id, long definitionId, long? createBy, string flowStatus, DateTime createTime,
-        WorkflowFormBinding? binding = null)
+        WorkflowFormBinding? binding = null, string? businessCode = null, string? businessTitle = null)
     {
         _fsql.Insert(new FlowInstance
         {
             Id = id,
             DefinitionId = definitionId,
             BusinessId = $"b{id}",
+            BusinessCode = businessCode,
+            BusinessTitle = businessTitle,
             NodeCode = "apply",
             NodeName = "申请",
             NodeType = WorkflowNodeType.Between,
@@ -158,6 +192,25 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             ActivityStatus = 1,
             FormBinding = binding?.ToStorageJson(),
             CreateBy = createBy,
+            CreateTime = createTime
+        }).ExecuteAffrows();
+    }
+
+    private void SeedFormData(long instanceId, long definitionId, long formId, long? createBy,
+        string businessId, string? businessTitle, DateTime createTime)
+    {
+        _fsql.Insert(new FlowFormData
+        {
+            Id = 600 + instanceId,
+            FormId = formId,
+            FormVersionId = 9_000_000 + formId,
+            DefinitionId = definitionId,
+            InstanceId = instanceId,
+            BusinessId = businessId,
+            BusinessTitle = businessTitle,
+            Data = "{\"amount\":10}",
+            CreateBy = createBy,
+            CreateDept = createBy == 7 ? 500 : null,
             CreateTime = createTime
         }).ExecuteAffrows();
     }
@@ -175,18 +228,37 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
 
         var business = new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, "biz/leave-edit");
         var baseTime = new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc);
-        SeedInstance(500, 100, 7, WorkflowStatus.Waiting, baseTime, Online(9001));
+        SeedInstance(500, 100, 7, WorkflowStatus.Waiting, baseTime, Online(9001), "L001", "张三的请假");
         SeedInstance(501, 101, 8, WorkflowStatus.Waiting, baseTime.AddMinutes(1), business);
+        _fsql.Insert(new FlowTask
+        {
+            Id = 8001, DefinitionId = 101, InstanceId = 501, NodeCode = "approve",
+            NodeType = WorkflowNodeType.Between
+        }).ExecuteAffrows();
+        _fsql.Insert(new FlowTaskUser { Id = 8101, TaskId = 8001, UserId = 7 }).ExecuteAffrows();
         SeedInstance(502, 102, 7, WorkflowStatus.Waiting, baseTime.AddMinutes(2));
         SeedInstance(503, 100, 7, WorkflowStatus.Finish, baseTime.AddMinutes(3), Online(9001));
-        _fsql.Insert(new FlowInstanceBizExt
+    }
+
+    private async Task SeedFormDataVisibilityScenarioAsync()
+    {
+        await SeedScenarioAsync();
+        var later = new DateTime(2026, 11, 20, 11, 0, 0, DateTimeKind.Utc);
+        SeedInstance(510, 102, 8, WorkflowStatus.Waiting, later, businessTitle: "非参与人");
+        SeedInstance(511, 102, 8, WorkflowStatus.Waiting, later, businessTitle: "历史办理人");
+        SeedInstance(512, 102, 8, WorkflowStatus.Waiting, later, businessTitle: "抄送接收人");
+        _fsql.Insert(new FlowHisTask
         {
-            Id = 700,
-            InstanceId = 500,
-            BusinessId = "b500",
-            BusinessCode = "L001",
-            BusinessTitle = "张三的请假"
+            Id = 8201, DefinitionId = 102, InstanceId = 511, TaskId = 8200,
+            Approver = "17,7", FlowStatus = WorkflowTaskStatus.Pass
         }).ExecuteAffrows();
+        _fsql.Insert(new FlowCc { Id = 8301, InstanceId = 512, HisTaskId = 8300, UserId = 7 })
+            .ExecuteAffrows();
+        SeedFormData(500, 100, 9001, 7, "b500", "张三的请假", later.AddHours(-2));
+        SeedFormData(503, 100, 9001, 7, "b503", "已结束请假", later.AddHours(-1));
+        SeedFormData(510, 102, 9001, 8, "b510", "非参与人", later);
+        SeedFormData(511, 102, 9001, 8, "b511", "历史办理人", later);
+        SeedFormData(512, 102, 9001, 8, "b512", "抄送接收人", later);
     }
 
     private static PageQuery FirstPage() => new() { PageNum = 1, PageSize = 10 };
@@ -203,7 +275,53 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         Assert.Equal("请假申请单", page.Rows.Single(row => row.Id == 500).FormName);
         Assert.Null(page.Rows.Single(row => row.Id == 501).FormName);
         Assert.Null(page.Rows.Single(row => row.Id == 502).FormName);
+        Assert.Equal("L001", page.Rows.Single(row => row.Id == 500).BusinessCode);
         Assert.Equal("张三的请假", page.Rows.Single(row => row.Id == 500).BusinessTitle);
+    }
+
+    [Fact]
+    public async Task 对象级可见性_仅发起人办理人历史办理人和抄送人可见()
+    {
+        await SeedScenarioAsync();
+        var later = new DateTime(2026, 11, 20, 11, 0, 0, DateTimeKind.Utc);
+        SeedInstance(510, 102, 8, WorkflowStatus.Waiting, later, businessTitle: "非参与人");
+        SeedInstance(511, 102, 8, WorkflowStatus.Waiting, later, businessTitle: "历史办理人");
+        SeedInstance(512, 102, 8, WorkflowStatus.Waiting, later, businessTitle: "抄送接收人");
+        _fsql.Insert(new FlowHisTask
+        {
+            Id = 8201, DefinitionId = 102, InstanceId = 511, TaskId = 8200,
+            Approver = "17,7", FlowStatus = WorkflowTaskStatus.Pass
+        }).ExecuteAffrows();
+        _fsql.Insert(new FlowCc { Id = 8301, InstanceId = 512, HisTaskId = 8300, UserId = 7 })
+            .ExecuteAffrows();
+
+        var denied = await _page.Handle(new GetFlowInstancePageQuery(FirstPage(),
+            new FlowInstanceBo { Keyword = "非参与人" }, FlowInstanceScope.Running), CancellationToken.None);
+        var handled = await _page.Handle(new GetFlowInstancePageQuery(FirstPage(),
+            new FlowInstanceBo { Keyword = "历史办理人" }, FlowInstanceScope.Running), CancellationToken.None);
+        var copied = await _page.Handle(new GetFlowInstancePageQuery(FirstPage(),
+            new FlowInstanceBo { Keyword = "抄送接收人" }, FlowInstanceScope.Running), CancellationToken.None);
+        var exported = await _export.Handle(new GetFlowInstanceExportQuery(
+            new FlowInstanceBo { Keyword = "非参与人" }, FlowInstanceScope.Running), CancellationToken.None);
+
+        Assert.Empty(denied.Rows);
+        Assert.Equal([511L], handled.Rows.Select(row => row.Id));
+        Assert.Equal([512L], copied.Rows.Select(row => row.Id));
+        Assert.Empty(exported);
+    }
+
+    [Fact]
+    public async Task 分页_关键字同时匹配实例业务编码与标题()
+    {
+        await SeedScenarioAsync();
+
+        var byCode = await _page.Handle(new GetFlowInstancePageQuery(FirstPage(),
+            new FlowInstanceBo { Keyword = "L001" }, FlowInstanceScope.Running), CancellationToken.None);
+        var byTitle = await _page.Handle(new GetFlowInstancePageQuery(FirstPage(),
+            new FlowInstanceBo { Keyword = "张三" }, FlowInstanceScope.Running), CancellationToken.None);
+
+        Assert.Equal([500L], byCode.Rows.Select(row => row.Id));
+        Assert.Equal([500L], byTitle.Rows.Select(row => row.Id));
     }
 
     [Fact]
@@ -231,7 +349,7 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         // 同表单多实例只出现一次
         SeedInstance(505, 100, 7, WorkflowStatus.Waiting, later.AddMinutes(1), Online(9001));
 
-        var handler = new GetFlowInstanceFormOptionsQueryHandler(_fsql);
+        var handler = new GetFlowInstanceFormOptionsQueryHandler(_fsql, _currentUser, _dataScope);
         var options = await handler.Handle(new GetFlowInstanceFormOptionsQuery(), CancellationToken.None);
 
         Assert.Equal(["加班申请单", "请假申请单"], options.Select(option => option.FormName));
@@ -255,6 +373,80 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
         Assert.Equal(WorkflowStatus.Waiting, online.FlowStatus);
         var business = rows.Single(row => row.CreateByName == "李四");
         Assert.Null(business.FormName);
+    }
+
+    [Fact]
+    public async Task 单据分页_表单筛选与对象可见性同时生效()
+    {
+        await SeedFormDataVisibilityScenarioAsync();
+
+        var page = await _dataPage.Handle(new GetFlowFormDataPageQuery(9001, FirstPage(),
+            new FlowFormDataQueryBo()), CancellationToken.None);
+
+        Assert.Equal(4, page.Total);
+        Assert.Equal([500L, 503L, 511L, 512L], page.Rows.Select(row => row.InstanceId).OrderBy(id => id));
+        Assert.Equal("v1", page.Rows.Single(row => row.InstanceId == 500).FormVersion);
+    }
+
+    [Fact]
+    public async Task 单据筛选_权限守卫不覆盖业务与时间状态创建人条件()
+    {
+        await SeedFormDataVisibilityScenarioAsync();
+        var filter = new FlowFormDataQueryBo
+        {
+            Keyword = "张三",
+            BusinessId = "b500",
+            BusinessTitle = "请假",
+            BeginTime = new DateTime(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc),
+            EndTime = new DateTime(2026, 11, 20, 10, 0, 0, DateTimeKind.Utc),
+            CreateByIds = [7],
+            Status = WorkflowStatus.Waiting
+        };
+
+        var page = await _dataPage.Handle(new GetFlowFormDataPageQuery(9001, FirstPage(), filter),
+            CancellationToken.None);
+        var exported = await _dataExport.Handle(new GetFlowFormDataExportQuery(9001, filter),
+            CancellationToken.None);
+
+        Assert.Equal([500L], page.Rows.Select(row => row.InstanceId));
+        Assert.Single(exported.Rows);
+        Assert.Contains("b500", exported.Rows[0].Select(cell => cell?.ToString()));
+    }
+
+    [Fact]
+    public async Task 单据统计与导出_排除非参与人()
+    {
+        await SeedFormDataVisibilityScenarioAsync();
+
+        var statistics = await _dataStatistics.Handle(new GetFlowFormDataStatisticsQuery(9001),
+            CancellationToken.None);
+        var denied = await _dataExport.Handle(new GetFlowFormDataExportQuery(9001,
+            new FlowFormDataQueryBo { Keyword = "非参与人" }), CancellationToken.None);
+        var handled = await _dataExport.Handle(new GetFlowFormDataExportQuery(9001,
+            new FlowFormDataQueryBo { Keyword = "历史办理人" }), CancellationToken.None);
+
+        Assert.Equal(4, statistics.Total);
+        Assert.Equal(3, statistics.Statuses.Single(item => item.Status == WorkflowStatus.Waiting).Count);
+        Assert.Equal(1, statistics.Statuses.Single(item => item.Status == WorkflowStatus.Finish).Count);
+        Assert.Empty(denied.Rows);
+        Assert.Single(handled.Rows);
+    }
+
+    [Fact]
+    public async Task 单据详情_参与人可读且非参与人不可读()
+    {
+        await SeedFormDataVisibilityScenarioAsync();
+
+        var creator = await _dataDetail.Handle(new GetFlowFormDataDetailQuery(1100), CancellationToken.None);
+        var handled = await _dataDetail.Handle(new GetFlowFormDataDetailQuery(1111), CancellationToken.None);
+        var copied = await _dataDetail.Handle(new GetFlowFormDataDetailQuery(1112), CancellationToken.None);
+
+        Assert.Equal(500L, creator.InstanceId);
+        Assert.Equal("张三", creator.CreateByName);
+        Assert.Equal(511L, handled.InstanceId);
+        Assert.Equal(512L, copied.InstanceId);
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _dataDetail.Handle(new GetFlowFormDataDetailQuery(1110), CancellationToken.None).AsTask());
     }
 
     [Fact]

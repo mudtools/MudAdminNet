@@ -24,6 +24,8 @@ internal static partial class UniqueIndexInstaller
         ("flow_form_version", "uk_flow_form_version", "form_id, version"),
         // 单据投影：一个流程实例至多一张单据（发起/办理 upsert 的并发兜底）
         ("flow_form_data", "uk_flow_form_data_instance", "instance_id"),
+        // 同一业务同时只允许一条运行中实例；终态清空 active_business_key 后可重新发起
+        ("flow_instance", "uk_flow_instance_active_business", "active_business_key"),
         // 流程令牌：同一汇聚组内一条分支最多一条等待令牌；完成/取消置 NULL 后自动退出约束
         ("flow_token", "uk_flow_token_join", "instance_id, join_group, branch_key"),
         // 触发器/连接器：编码在存活行内唯一（墓碑行由仓储插入前清理）
@@ -31,6 +33,8 @@ internal static partial class UniqueIndexInstaller
         ("flow_connector", "uk_flow_connector_code_del_flag", "code, del_flag"),
         // 触发器执行记录：同一触发器的幂等键唯一，并发/重放由数据库收敛
         ("flow_trigger_record", "uk_flow_trigger_record_dedupe", "trigger_id, dedupe_key"),
+        // EVENT 观察按发件箱 + 触发器唯一入队，重复观察不会产生第二条投递
+        ("flow_trigger_delivery", "uk_flow_trigger_delivery_outbox_trigger", "outbox_id, trigger_id"),
         // 单据规则：编码逻辑删除后墓碑清理 + 唯一键兜底；计数器一规则一行
         ("sys_bill_rule", "uk_sys_bill_rule_code_del_flag", "rule_code, del_flag"),
         ("sys_bill_rule_sequence", "uk_sys_bill_rule_sequence_rule", "rule_id"),
@@ -43,12 +47,13 @@ internal static partial class UniqueIndexInstaller
     {
         foreach (var (table, name, columns) in Indexes)
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
                 if (fsql.Ado.DataType == DataType.Sqlite)
                 {
                     await fsql.Ado.ExecuteNonQueryAsync(
-                        $"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})", ct);
+                        $"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})", cancellationToken: ct);
                     continue;
                 }
 
@@ -57,9 +62,10 @@ internal static partial class UniqueIndexInstaller
                     continue;
                 }
 
-                await fsql.Ado.ExecuteNonQueryAsync(BuildCreateIndexSql(fsql.Ado.DataType, table, name, columns), ct);
+                await fsql.Ado.ExecuteNonQueryAsync(BuildCreateIndexSql(fsql.Ado.DataType, table, name, columns),
+                    cancellationToken: ct);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // 单个索引失败不阻断其余索引与种子补种（重复脏数据导致的失败属期望 fail-fast，需人工清理）
                 Log.LogWarning1(logger, ex, name, table);
@@ -117,8 +123,8 @@ internal static partial class UniqueIndexInstaller
             return false;
         }
 
-        var count = await fsql.Ado.ExecuteScalarAsync(sql, ct);
-        return Convert.ToInt32(count ?? 0, CultureInfo.CurrentCulture) > 0;
+        var count = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: ct);
+        return Convert.ToInt32(count ?? 0, CultureInfo.InvariantCulture) > 0;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

@@ -11,7 +11,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetSysAiModelPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysAiModelPageQuery, PageResult<SysAiModelVo>>
 {
-    public async ValueTask<PageResult<SysAiModelVo>> Handle(GetSysAiModelPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysAiModelVo>> Handle(GetSysAiModelPageQuery query, CancellationToken cancellationToken)
     {
         var filter = query.Query;
         var select = fsql.Select<SysAiModel>()
@@ -25,13 +25,13 @@ public sealed class GetSysAiModelPageQueryHandler(IFreeSql fsql)
                 a.Provider!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         var entities = await select
             .OrderByDescending(a => a.IsDefault)
             .OrderBy(a => a.Id)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return PageResult.Build(entities.Select(SysAiModelMapper.ToVo).ToList(), total);
     }
@@ -41,9 +41,9 @@ public sealed class GetSysAiModelPageQueryHandler(IFreeSql fsql)
 public sealed class GetSysAiModelQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysAiModelQuery, SysAiModelVo?>
 {
-    public async ValueTask<SysAiModelVo?> Handle(GetSysAiModelQuery query, CancellationToken ct)
+    public async ValueTask<SysAiModelVo?> Handle(GetSysAiModelQuery query, CancellationToken cancellationToken)
     {
-        var entity = await fsql.Select<SysAiModel>().Where(a => a.Id == query.Id).FirstAsync(ct);
+        var entity = await fsql.Select<SysAiModel>().Where(a => a.Id == query.Id).FirstAsync(cancellationToken);
         return entity is null ? null : SysAiModelMapper.ToVo(entity);
     }
 }
@@ -65,6 +65,7 @@ internal static class SysAiModelMapper
         MaxContextMessages = entity.MaxContextMessages,
         SystemPrompt = entity.SystemPrompt,
         SupportsTools = entity.SupportsTools,
+        SupportsVision = entity.SupportsVision,
         Status = entity.Status,
         IsDefault = entity.IsDefault,
         FallbackModelKey = entity.FallbackModelKey,

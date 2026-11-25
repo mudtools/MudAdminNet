@@ -40,4 +40,5 @@ public sealed record AiModelDescriptor(
     bool SupportsTools,
     bool IsDefault,
     string? FallbackModelKey = null,
-    int DailyQuota = 0);
+    int DailyQuota = 0,
+    bool SupportsVision = false);

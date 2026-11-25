@@ -25,8 +25,7 @@ internal static class FlowDefinitionVersionCopy
             ActivityStatus = source.ActivityStatus,
             ListenerType = source.ListenerType,
             ListenerPath = source.ListenerPath,
-            Ext = source.Ext,
-            DefConfig = source.DefConfig
+            Ext = source.Ext
         };
         var nodes = (await repository.GetNodesAsync(source.Id, cancellationToken)).Select(node => new FlowNode
         {
@@ -60,6 +59,7 @@ internal static class FlowDefinitionVersionCopy
         }).ToList();
 
         FlowDefinitionRules.Structure(definition, nodes, skips);
+        WorkflowNodeTimeout.EnsureNodesValid(nodes);
 
         await repository.AddAsync(definition, cancellationToken);
 

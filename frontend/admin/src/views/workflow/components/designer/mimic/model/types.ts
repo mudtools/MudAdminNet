@@ -26,6 +26,10 @@ export interface FlowApplicant {
   name: string;
   permissionFlag?: string[];
   formPath?: string;
+  listenerType?: string;
+  listenerPath?: string;
+  ext?: Record<string, unknown>;
+  event?: NodeEventFields;
 }
 
 /** 节点业务种类（存放在节点 ext.NodeKindEnum；缺省为审批人） */
@@ -36,12 +40,13 @@ export type NodeKind =
 export type AutomationAction =
   | {
       body?: string;
-      /** 可选：引用连接器编码（配置了则忽略 method，由连接器决定；url 作为相对路径） */
+      /** 可选：引用连接器编码（配置了则忽略 method，由连接器决定） */
       connectorCode?: string;
       headers?: Record<string, string>;
       method: 'DELETE' | 'GET' | 'POST' | 'PUT';
       type: 'http';
-      url: string;
+      /** 连接器模式下为相对路径，留空使用基础地址；直连模式必须为 HTTP(S) 绝对地址 */
+      url?: string;
     }
   | { content: string; type: 'message'; userIds: string }
   | { key: string; type: 'variable'; value: string };
@@ -126,6 +131,12 @@ export interface FlowDocument {
   listenerPath?: string;
   /** 定义级扩展字段，原样透传 */
   ext?: string;
+  /** 开始节点扩展字段（定时策略、默认变量等） */
+  startExt?: Record<string, unknown>;
+  /** 开始节点监听器与事件配置 */
+  startListenerType?: string;
+  startListenerPath?: string;
+  startEvent?: NodeEventFields;
   version?: string;
   isPublish?: number;
   /** 隐式开始/结束节点编码（序列化用） */

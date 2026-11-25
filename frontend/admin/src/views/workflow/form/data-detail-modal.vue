@@ -15,12 +15,12 @@ import FormRender from '../components/form-render.vue';
 
 interface ModalProps {
   businessId: string;
-  dataId: number;
+  dataId: string;
 }
 
 const statusOptions = getDictOptions(DictEnum.WF_BUSINESS_STATUS);
 
-const dataId = ref(0);
+const dataId = ref('');
 const businessId = ref('');
 const loading = ref(false);
 const error = ref('');
@@ -53,16 +53,26 @@ const basicItems = computed<DescriptionsProps['items']>(() => [
   { label: '实例编号', children: detail.value?.instanceId ?? '-' },
 ]);
 
-async function load(id: number) {
+let loadToken = 0;
+
+async function load(id: string) {
+  const token = ++loadToken;
   loading.value = true;
   error.value = '';
   detail.value = undefined;
   try {
-    detail.value = await flowFormDataDetail(id);
+    const result = await flowFormDataDetail(id);
+    if (token === loadToken) {
+      detail.value = result;
+    }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '单据详情加载失败';
+    if (token === loadToken) {
+      error.value = err instanceof Error ? err.message : '单据详情加载失败';
+    }
   } finally {
-    loading.value = false;
+    if (token === loadToken) {
+      loading.value = false;
+    }
   }
 }
 
@@ -71,16 +81,17 @@ const [BasicModal, modalApi] = useVbenModal({
   fullscreenButton: true,
   onOpenChange(isOpen) {
     if (!isOpen) {
-      dataId.value = 0;
+      ++loadToken;
+      dataId.value = '';
       businessId.value = '';
       detail.value = undefined;
       error.value = '';
       return null;
     }
     const data = modalApi.getData() as ModalProps;
-    dataId.value = data.dataId;
+    dataId.value = String(data.dataId);
     businessId.value = data.businessId;
-    void load(data.dataId);
+    void load(String(data.dataId));
   },
   title: '单据详情',
   width: 960,

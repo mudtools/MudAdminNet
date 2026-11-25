@@ -241,7 +241,11 @@ public sealed partial class MqttConnection : IHostedService, IMqttPublisher, IAs
             }
 
             await _client.SubscribeAsync(builder.Build());
-            Log.LogInformation10(_logger, string.Join(", ", subscriptions.Select(s => $"{s.Topic}(QoS{s.Qos})")));
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                var topics = string.Join(", ", subscriptions.Select(s => $"{s.Topic}(QoS{s.Qos})"));
+                Log.LogInformation10(_logger, topics);
+            }
         }
         catch (Exception ex)
         {

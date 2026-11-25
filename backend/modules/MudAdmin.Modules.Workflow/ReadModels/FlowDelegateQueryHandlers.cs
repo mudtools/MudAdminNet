@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
@@ -11,13 +12,18 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 public sealed class GetFlowDelegatePageQueryHandler(
     IFreeSql fsql,
     ISystemDirectory directory,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ICurrentUser currentUser)
     : IQueryHandler<GetFlowDelegatePageQuery, PageResult<FlowDelegateVo>>
 {
     public async ValueTask<PageResult<FlowDelegateVo>> Handle(GetFlowDelegatePageQuery query,
         CancellationToken cancellationToken)
     {
-        var select = fsql.Select<FlowDelegate>().Where(a => a.DelFlag == null || a.DelFlag != "1");
+        var select = fsql.Select<FlowDelegation>().Where(a => a.DelFlag == null || a.DelFlag != "1");
+        if (FlowDelegateAccess.ReadOwner(currentUser) is { } ownerId)
+        {
+            select = select.Where(a => a.DelegatorId == ownerId);
+        }
         if (query.Enabled is { } enabled)
         {
             select = select.Where(a => a.Enabled == enabled);
@@ -45,7 +51,7 @@ public sealed class GetFlowDelegatePageQueryHandler(
         var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.StartAt).OrderByDescending(a => a.Id);
-        foreach (var order in OrderByMapper.Map<FlowDelegate>(pageRequest))
+        foreach (var order in OrderByMapper.Map<FlowDelegation>(pageRequest))
         {
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }
@@ -57,7 +63,7 @@ public sealed class GetFlowDelegatePageQueryHandler(
         return PageResult.Build(vos, total);
     }
 
-    internal static FlowDelegateVo ToVo(FlowDelegate entity) => new()
+    internal static FlowDelegateVo ToVo(FlowDelegation entity) => new()
     {
         Id = entity.Id,
         DelegatorId = entity.DelegatorId,
@@ -119,13 +125,17 @@ public sealed class GetFlowDelegatePageQueryHandler(
 
 /// <summary>委托代理详情 Handler</summary>
 public sealed class GetFlowDelegateQueryHandler(IFreeSql fsql, ISystemDirectory directory,
-    TimeProvider timeProvider) : IQueryHandler<GetFlowDelegateQuery, FlowDelegateVo?>
+    TimeProvider timeProvider, ICurrentUser currentUser) : IQueryHandler<GetFlowDelegateQuery, FlowDelegateVo?>
 {
     public async ValueTask<FlowDelegateVo?> Handle(GetFlowDelegateQuery query, CancellationToken cancellationToken)
     {
-        var entity = await fsql.Select<FlowDelegate>()
-            .Where(a => a.Id == query.Id && (a.DelFlag == null || a.DelFlag != "1"))
-            .FirstAsync(cancellationToken);
+        var select = fsql.Select<FlowDelegation>()
+            .Where(a => a.Id == query.Id && (a.DelFlag == null || a.DelFlag != "1"));
+        if (FlowDelegateAccess.ReadOwner(currentUser) is { } ownerId)
+        {
+            select = select.Where(a => a.DelegatorId == ownerId);
+        }
+        var entity = await select.FirstAsync(cancellationToken);
         if (entity is null)
         {
             return null;

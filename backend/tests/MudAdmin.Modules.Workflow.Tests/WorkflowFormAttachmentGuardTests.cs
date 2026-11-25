@@ -12,6 +12,8 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// </summary>
 public sealed class WorkflowFormAttachmentGuardTests
 {
+    private static readonly long[] ExpectedRequestedIds = [11L];
+
     private const string UploadForm =
         "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
         "{\"type\":\"upload\",\"field\":\"files\",\"title\":\"附件\",\"props\":{\"multiple\":true}}," +
@@ -62,7 +64,7 @@ public sealed class WorkflowFormAttachmentGuardTests
 
         // 22 是发起时已上传的历史值（即使不属于当前办理人也放行），11 是本次新增本人上传
         await CreateGuard(lookup).ValidateAsync(UploadForm, Data("files", 22, 11), Data("files", 22));
-        Assert.Equal(new[] { 11L }, lookup.Requested);
+        Assert.Equal(ExpectedRequestedIds, lookup.Requested);
     }
 
     [Fact]
@@ -83,6 +85,44 @@ public sealed class WorkflowFormAttachmentGuardTests
         await Assert.ThrowsAsync<DomainException>(() =>
             CreateGuard(lookup).ValidateAsync(UploadForm, data, null));
         Assert.Contains(44L, lookup.Requested);
+    }
+
+    [Fact]
+    public async Task 历史附件跨字段或跨子表行移动必须重新校验归属()
+    {
+        var lookup = new FakeLookup(new Dictionary<long, FlowFormAttachmentOwnership>
+        {
+            [22] = new(true, false)
+        });
+        var movedAcrossFields = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["files"] = new List<object?> { Attachment(22) } }
+            }
+        };
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAsync(UploadForm, movedAcrossFields, Data("files", 22)));
+
+        var movedAcrossRows = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?>(),
+                new Dictionary<string, object?> { ["files"] = new List<object?> { Attachment(22) } }
+            }
+        };
+        var previous = new Dictionary<string, object?>
+        {
+            ["items"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["files"] = new List<object?> { Attachment(22) } }
+            }
+        };
+        await Assert.ThrowsAsync<DomainException>(() =>
+            CreateGuard(lookup).ValidateAsync(UploadForm, movedAcrossRows, previous));
+
+        Assert.Equal(new[] { 22L, 22L }, lookup.Requested);
     }
 
     [Fact]

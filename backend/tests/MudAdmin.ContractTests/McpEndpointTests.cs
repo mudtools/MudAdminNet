@@ -42,10 +42,9 @@ public sealed class McpEndpointTests(ApiHostFactory factory) : IClassFixture<Api
             : null;
 
         var text = await response.Content.ReadAsStringAsync();
-        var data = text.Split('\n')
-            .FirstOrDefault(line => line.StartsWith("data: ", StringComparison.Ordinal));
-        Assert.NotNull(data);
-        return (JsonDocument.Parse(data!["data: ".Length..]).RootElement.Clone(), responseSession);
+        var data = Assert.IsType<string>(text.Split('\n')
+            .FirstOrDefault(line => line.StartsWith("data: ", StringComparison.Ordinal)));
+        return (JsonElement.Parse(data["data: ".Length..]).Clone(), responseSession);
     }
 
     private const string SessionHeader = "Mcp-Session-Id";

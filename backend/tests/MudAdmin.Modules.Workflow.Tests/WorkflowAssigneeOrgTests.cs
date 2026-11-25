@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Directory;
@@ -124,7 +126,7 @@ public class WorkflowAssigneeOrgTests
     {
         var service = new WorkflowAssigneeService(Directory());
 
-        var users = await service.ResolveAsync(Initiator.ToString(), Initiator, Variables());
+        var users = await service.ResolveAsync(Initiator.ToString(CultureInfo.InvariantCulture), Initiator, Variables());
 
         Assert.Equal<long>([Initiator], users);
     }

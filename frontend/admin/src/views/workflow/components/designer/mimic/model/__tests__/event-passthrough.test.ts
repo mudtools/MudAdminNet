@@ -2,7 +2,10 @@ import type { DefJson } from '@/api/workflow/designer/model';
 
 import { describe, expect, it } from 'vitest';
 
-import { mergeNodeEvents, pickNodeEvent } from '../../../property/property-format';
+import {
+  mergeNodeEvents,
+  pickNodeEvent,
+} from '../../../property/property-format';
 import { parseDefinition } from '../parse';
 import { serializeDocument } from '../serialize';
 import { createEmptyDocument } from '../types';

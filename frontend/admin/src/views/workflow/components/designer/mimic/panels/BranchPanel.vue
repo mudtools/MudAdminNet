@@ -31,6 +31,20 @@ const conditionRow = computed(() => {
   return findBranchParent(document.value.steps, selection.value.branchId);
 });
 
+const branchIssues = computed(() => {
+  const branchId = conditionRow.value?.branch.id;
+  if (!branchId) return [];
+  return editor.issues.value.filter(
+    (issue) => issue.level === 'error' && issue.branchId === branchId,
+  );
+});
+const conditionIssues = computed(() =>
+  branchIssues.value.filter((issue) => issue.field === 'condition'),
+);
+const assignmentIssues = computed(() =>
+  branchIssues.value.filter((issue) => issue.field === 'assignments'),
+);
+
 function updateCondition(branchId: string, condition: string) {
   editor.updateBranch(branchId, { condition });
 }
@@ -257,6 +271,15 @@ function handleRemoveBlock() {
     <div v-else class="text-muted-foreground text-xs">
       并行分支不区分条件，所有分支同时执行。
     </div>
+    <div v-if="conditionIssues.length > 0" class="flex flex-col gap-1">
+      <span
+        v-for="issue in conditionIssues"
+        :key="issue.message"
+        class="text-xs text-red-500"
+      >
+        {{ issue.message }}
+      </span>
+    </div>
     <div
       v-if="conditionRow.host.decision"
       class="flex flex-col gap-2 border-t pt-3"
@@ -284,6 +307,7 @@ function handleRemoveBlock() {
         <Input
           :value="assignment.variable"
           :disabled="editor.disabled"
+          :status="assignmentIssues.length > 0 ? 'error' : undefined"
           placeholder="变量名"
           class="!w-28"
           @update:value="
@@ -297,6 +321,7 @@ function handleRemoveBlock() {
         <Input
           :value="assignment.expression"
           :disabled="editor.disabled"
+          :status="assignmentIssues.length > 0 ? 'error' : undefined"
           placeholder="${amount} * 0.1"
           @update:value="
             (value: string) =>
@@ -314,6 +339,15 @@ function handleRemoveBlock() {
         >
           删除
         </Button>
+      </div>
+      <div v-if="assignmentIssues.length > 0" class="flex flex-col gap-1">
+        <span
+          v-for="issue in assignmentIssues"
+          :key="issue.message"
+          class="text-xs text-red-500"
+        >
+          {{ issue.message }}
+        </span>
       </div>
     </div>
     <Button

@@ -31,6 +31,8 @@ public sealed class FlowTokenSqliteTests : IAsyncLifetime
         // 与 Infrastructure/Install/UniqueIndexInstaller 安装的索引一致
         _fsql.Ado.ExecuteNonQuery(
             "CREATE UNIQUE INDEX uk_flow_token_join ON flow_token (instance_id, join_group, branch_key)");
+        _fsql.Ado.ExecuteNonQuery(
+            "CREATE UNIQUE INDEX uk_flow_instance_active_business ON flow_instance (active_business_key)");
         _repository = new FlowEngineRepository(_fsql, TimeProvider.System);
         return Task.CompletedTask;
     }
@@ -60,6 +62,11 @@ public sealed class FlowTokenSqliteTests : IAsyncLifetime
             JoinExpect = joinExpect
         };
 
+    private async Task<IReadOnlyList<FlowToken>> GetJoinWaitTokensAsync(long instanceId, string joinGroup)
+        => (await _repository.GetTokensAsync(instanceId))
+            .Where(token => token.JoinGroup == joinGroup && token.Status == WorkflowTokenStatus.WaitingJoin)
+            .ToList();
+
     [Fact]
     public async Task 同一汇聚组同一分支_唯一约束拒绝重复等待令牌()
     {
@@ -70,7 +77,7 @@ public sealed class FlowTokenSqliteTests : IAsyncLifetime
         await Assert.ThrowsAnyAsync<Exception>(async () => await _repository.AddTokensAsync([
             NewToken(2, 100, "join", WorkflowTokenStatus.WaitingJoin, "split#0", "join", 2)
         ]));
-        Assert.Single(await _repository.GetJoinWaitTokensAsync(100, "join"));
+        Assert.Single(await GetJoinWaitTokensAsync(100, "join"));
     }
 
     [Fact]
@@ -87,7 +94,7 @@ public sealed class FlowTokenSqliteTests : IAsyncLifetime
         await _repository.AddTokensAsync([
             NewToken(2, 100, "join", WorkflowTokenStatus.WaitingJoin, "split#0", "join", 2)
         ]);
-        Assert.Single(await _repository.GetJoinWaitTokensAsync(100, "join"));
+        Assert.Single(await GetJoinWaitTokensAsync(100, "join"));
     }
 
     [Fact]
@@ -106,6 +113,25 @@ public sealed class FlowTokenSqliteTests : IAsyncLifetime
         Assert.Equal(WorkflowTokenStatus.Completed, scope!.Status);
         Assert.Null(scope.JoinGroup);
         Assert.Equal(2, scope.JoinArrived);
+    }
+
+    [Fact]
+    public async Task 汇聚获胜_集合更新完成全部等待令牌并自增版本()
+    {
+        await _repository.AddTokensAsync([
+            NewToken(1, 100, "join", WorkflowTokenStatus.WaitingJoin, "split#0", "join", 2),
+            NewToken(2, 100, "join", WorkflowTokenStatus.WaitingJoin, "split#1", "join", 2)
+        ]);
+
+        Assert.Equal(2, await _repository.CompleteJoinWaitTokensAsync(100, "join"));
+        Assert.Empty(await GetJoinWaitTokensAsync(100, "join"));
+        Assert.All(await _repository.GetTokensAsync(100), token =>
+        {
+            Assert.Equal(WorkflowTokenStatus.Completed, token.Status);
+            Assert.Null(token.JoinGroup);
+            Assert.Equal(1, token.Version);
+        });
+        Assert.Equal(0, await _repository.CompleteJoinWaitTokensAsync(100, "join"));
     }
 
     [Fact]
@@ -133,7 +159,7 @@ public sealed class FlowTokenSqliteTests : IAsyncLifetime
         ]);
 
         Assert.Equal(2, await _repository.CancelJoinTokensAsync(100, "join"));
-        Assert.Empty(await _repository.GetJoinWaitTokensAsync(100, "join"));
+        Assert.Empty(await GetJoinWaitTokensAsync(100, "join"));
         Assert.Null(await _repository.GetJoinScopeTokenAsync(100, "join"));
         Assert.All(await _repository.GetTokensAsync(100),
             token => Assert.Equal(WorkflowTokenStatus.Cancelled, token.Status));
@@ -142,7 +168,25 @@ public sealed class FlowTokenSqliteTests : IAsyncLifetime
             NewToken(3, 100, "split", WorkflowTokenStatus.Active, null, "join", 2),
             NewToken(4, 100, "join", WorkflowTokenStatus.WaitingJoin, "split#0", "join", 2)
         ]);
-        Assert.Single(await _repository.GetJoinWaitTokensAsync(100, "join"));
+        Assert.Single(await GetJoinWaitTokensAsync(100, "join"));
+    }
+
+    [Fact]
+    public async Task 级联删除实例_释放活跃业务唯一键()
+    {
+        FlowInstance NewInstance(long id) => new()
+        {
+            Id = id,
+            DefinitionId = 1,
+            BusinessId = "deleted-business",
+            NodeCode = "apply",
+            FlowStatus = WorkflowStatus.Waiting
+        };
+        await _repository.AddInstanceAsync(NewInstance(100));
+        Assert.Equal(1, await _repository.DeleteInstancesCascadeAsync([100]));
+
+        await _repository.AddInstanceAsync(NewInstance(101));
+        Assert.Equal("deleted-business", (await _repository.GetInstanceAsync(101))!.BusinessId);
     }
 
     [Fact]

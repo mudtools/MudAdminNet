@@ -4,6 +4,7 @@ using MudAdmin.Api.Contracts.Documents.Pdf;
 using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Documents.Common;
 using MudAdmin.Documents.Excel;
+using MudAdmin.Documents.Extraction;
 using MudAdmin.Documents.Pdf;
 using MudAdmin.Documents.Print;
 using MudAdmin.SharedKernel.Options;
@@ -31,6 +32,8 @@ public static class DocumentsServiceCollectionExtensions
         services.AddSingleton<IDocumentRenderer, PrintDocumentRenderer>();
         // 导出文件名（展示时区时间戳）：模块控制器与宿主控制器共用
         services.AddScoped<IExportNaming, ExportNaming>();
+        // 对话附件文本抽取（txt/docx/xlsx/pdf）：无状态，限值随 AiOptions.Attachment
+        services.AddSingleton<IDocumentTextExtractor, DocumentTextExtractor>();
 
         return services;
     }

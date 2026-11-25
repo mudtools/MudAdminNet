@@ -76,8 +76,11 @@ public class FlowConnectorBo
     /// <summary>凭据类型（NONE/API_KEY/BEARER/BASIC/HMAC）</summary>
     public string? CredentialType { get; set; }
 
-    /// <summary>凭据密钥（编辑时留空表示保持原值）</summary>
+    /// <summary>凭据密钥；同类型编辑且未显式清空时留空表示保留，切换类型必须重新输入。</summary>
     public string? CredentialSecret { get; set; }
+
+    /// <summary>显式清空凭据密钥；非 NONE 类型清空后保存校验失败。</summary>
+    public bool ClearCredentialSecret { get; set; }
 
     /// <summary>签名参数（JSON）</summary>
     public string? Signature { get; set; }
@@ -108,7 +111,7 @@ public class FlowConnectorTestVo
     /// <summary>HTTP 状态码（失败且未拿到响应时为空）</summary>
     public int? StatusCode { get; set; }
 
-    /// <summary>响应体（截断 64KB）</summary>
+    /// <summary>响应体（超过 64KB 时测试失败，不截断）</summary>
     public string? Body { get; set; }
 
     /// <summary>失败原因</summary>

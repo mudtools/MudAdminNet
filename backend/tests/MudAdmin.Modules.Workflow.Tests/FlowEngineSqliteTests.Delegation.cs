@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -34,7 +36,7 @@ public sealed partial class FlowEngineSqliteTests
             FlowName = "委托代理流程",
             ModelValue = "MIMIC",
             Version = "1",
-            Category = DelegateCategoryId.ToString(),
+            Category = DelegateCategoryId.ToString(CultureInfo.InvariantCulture),
             IsPublish = WorkflowPublishStatus.Published,
             ActivityStatus = WorkflowActivityStatus.Active
         }).ExecuteAffrows();
@@ -42,8 +44,8 @@ public sealed partial class FlowEngineSqliteTests
         {
             new() { Id = 930, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 931, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 932, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "委托审批", PermissionFlag = Delegator.ToString(), NodeRatio = "0" },
-            new() { Id = 933, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "复核", PermissionFlag = FinalApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 932, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "委托审批", PermissionFlag = Delegator.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
+            new() { Id = 933, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "复核", PermissionFlag = FinalApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 934, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
@@ -55,7 +57,7 @@ public sealed partial class FlowEngineSqliteTests
         }).ExecuteAffrows();
     }
 
-    private static FlowDelegate DelegateRow(long delegatorId, long delegateId, string scopeType, long? scopeId,
+    private static FlowDelegation DelegateRow(long delegatorId, long delegateId, string scopeType, long? scopeId,
         DateTime startAt, DateTime endAt, int enabled = 1) => new()
     {
         Id = SnowflakeId.NextId(),
@@ -69,7 +71,7 @@ public sealed partial class FlowEngineSqliteTests
     };
 
     /// <summary>发起并提交申请节点，返回 review 待办</summary>
-    private async Task<(long InstanceId, FlowTask Review)> StartToReviewAsync(IFreeSql fsql, WarmFlowEngine engine,
+    private async Task<(long InstanceId, FlowTask Review)> StartToReviewAsync(IFreeSql fsql, WorkflowEngine engine,
         string businessId)
     {
         _currentUser.LoginUser = User(Initiator);
@@ -95,7 +97,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_有效窗口内待办转代理人且代理人可办理()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(DelegateRow(Delegator, Agent, WorkflowDelegateScope.All, null,
@@ -120,7 +122,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_窗口外或停用不替换(string state)
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         var row = state == "EXPIRED"
@@ -138,7 +140,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_范围匹配时替换(string scopeType, long scopeId)
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(DelegateRow(Delegator, Agent, scopeType, scopeId, now.AddHours(-1), now.AddHours(1)))
@@ -154,7 +156,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_范围不匹配不替换(string scopeType, long scopeId)
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(DelegateRow(Delegator, Agent, scopeType, scopeId, now.AddHours(-1), now.AddHours(1)))
@@ -168,10 +170,10 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_只替换一跳不级联()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
-        await fsql.Insert(new List<FlowDelegate>
+        await fsql.Insert(new List<FlowDelegation>
         {
             DelegateRow(Delegator, Agent, WorkflowDelegateScope.All, null, now.AddHours(-1), now.AddHours(1)),
             DelegateRow(Agent, SecondAgent, WorkflowDelegateScope.All, null, now.AddHours(-1), now.AddHours(1))
@@ -185,7 +187,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_退回原办理人时不替换()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(DelegateRow(Delegator, Agent, WorkflowDelegateScope.All, null,

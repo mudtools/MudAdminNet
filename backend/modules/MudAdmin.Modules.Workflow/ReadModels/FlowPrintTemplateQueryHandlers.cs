@@ -1,9 +1,14 @@
 using System.Text.Json;
 
+using FreeSql;
+
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Api.Contracts.Querying;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -137,7 +142,10 @@ public sealed class GetFlowPrintTemplateQueryHandler(IFreeSql fsql)
 public sealed class RenderFlowPrintTemplateQueryHandler(
     IFlowPrintTemplateRepository repository,
     IStoredFileReader storedFiles,
-    IDocumentRenderer documentRenderer) : IQueryHandler<RenderFlowPrintTemplateQuery, FlowPrintRenderResult>
+    IDocumentRenderer documentRenderer,
+    IFreeSql fsql,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope) : IQueryHandler<RenderFlowPrintTemplateQuery, FlowPrintRenderResult>
 {
     public async ValueTask<FlowPrintRenderResult> Handle(RenderFlowPrintTemplateQuery query,
         CancellationToken cancellationToken)
@@ -153,17 +161,41 @@ public sealed class RenderFlowPrintTemplateQueryHandler(
             throw new ServiceException("请选择要打印的单据");
         }
 
-        var formData = await repository.GetFormDataAsync(dataId, cancellationToken)
-                       ?? throw new ServiceException("单据不存在或已被删除");
+        // 与单据详情一致：先按数据范围收窄，再验证实例参与人，避免仅凭 dataId 越权读取明细
+        var select = await fsql.Select<FlowFormData>()
+            .Where(a => a.Id == dataId)
+            .ApplyDataPermissionAsync(currentUser, dataScope,
+                a => a.CreateDept, a => a.CreateBy, "workflow:form:data:list", cancellationToken);
+        var formData = await select.FirstAsync(cancellationToken)
+                       ?? throw new DomainException("单据不存在");
+        var instance = await fsql.Select<FlowInstance>()
+                           .Where(a => a.Id == formData.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
+                           .FirstAsync(cancellationToken)
+                       ?? throw new DomainException("单据不存在");
+        await WorkflowParticipantGuard.EnsureAsync(
+            fsql, currentUser, instance, "无权查看该单据", cancellationToken);
+
         if (formData.FormId != template.FormId)
         {
             throw new ServiceException("单据所属表单与模板绑定的表单不一致");
+        }
+        if (formData.FormVersionId != template.FormVersionId)
+        {
+            throw new ServiceException("模板与单据固化的表单版本不一致，无法渲染");
+        }
+        var frozenVersionExists = await fsql.Select<FlowFormVersionRecord>()
+            .Where(a => a.Id == formData.FormVersionId && a.FormId == template.FormId)
+            .AnyAsync(cancellationToken);
+        if (!frozenVersionExists)
+        {
+            throw new ServiceException("单据固化的表单版本不存在或不属于该表单，无法渲染");
         }
 
         var outputFormat = string.IsNullOrWhiteSpace(query.Body.OutputFormat)
             ? DocumentOutputFormat.Pdf
             : query.Body.OutputFormat.Trim().ToUpperInvariant();
-        if (outputFormat == DocumentOutputFormat.Docx && template.Engine != PrintTemplateEngine.Word)
+        if (outputFormat == DocumentOutputFormat.Docx
+            && !string.Equals(template.Engine, PrintTemplateEngine.Word, StringComparison.OrdinalIgnoreCase))
         {
             throw new ServiceException("仅 Word 模板支持导出 DOCX");
         }
@@ -172,10 +204,11 @@ public sealed class RenderFlowPrintTemplateQueryHandler(
             throw new ServiceException("不支持的输出格式");
         }
 
+        // 映射和单据数据先解析，损坏配置不得触发模板文件读取或渲染。
+        var mapping = FlowPrintTemplateRules.ParseMapping(template.FieldMapping);
+        var data = BuildData(formData);
         var file = await storedFiles.ReadAsync(template.TemplateOssId, cancellationToken)
                    ?? throw new ServiceException("模板文件不存在或已被删除，请重新上传");
-        var data = BuildData(formData);
-        var mapping = ParseMapping(template.FieldMapping);
         var result = await documentRenderer.RenderAsync(new DocumentRenderRequest(
             template.Engine,
             file.Content,
@@ -189,60 +222,33 @@ public sealed class RenderFlowPrintTemplateQueryHandler(
     /// <summary>单据数据 + 内置字段（占位符可直接引用 businessId/businessTitle/instanceId 等）</summary>
     private static Dictionary<string, object?> BuildData(FlowFormData formData)
     {
-        var data = new Dictionary<string, object?>(StringComparer.Ordinal)
+        var data = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(formData.Data))
         {
-            ["businessId"] = formData.BusinessId,
-            ["businessTitle"] = formData.BusinessTitle,
-            ["instanceId"] = formData.InstanceId,
-            ["formId"] = formData.FormId,
-            ["formVersionId"] = formData.FormVersionId
-        };
-        if (string.IsNullOrWhiteSpace(formData.Data))
-        {
-            return data;
+            try
+            {
+                using var document = JsonDocument.Parse(formData.Data);
+                if (document.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in document.RootElement.EnumerateObject())
+                    {
+                        data[property.Name] = property.Value.Clone();
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // 历史单据数据损坏时按空数据处理，模板仍可输出静态内容
+            }
         }
 
-        try
-        {
-            using var document = JsonDocument.Parse(formData.Data);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return data;
-            }
-            foreach (var property in document.RootElement.EnumerateObject())
-            {
-                data[property.Name] = property.Value.Clone();
-            }
-        }
-        catch (JsonException)
-        {
-            // 历史单据数据损坏时按空数据处理，模板仍可输出静态内容
-        }
+        // 内置字段最后写入，业务 JSON 不得伪造实例、表单或业务标识。
+        data["businessId"] = formData.BusinessId;
+        data["businessTitle"] = formData.BusinessTitle;
+        data["instanceId"] = formData.InstanceId;
+        data["formId"] = formData.FormId;
+        data["formVersionId"] = formData.FormVersionId;
         return data;
-    }
-
-    /// <summary>解析字段映射 JSON 对象（形状已在保存时校验）</summary>
-    private static Dictionary<string, string> ParseMapping(string? json)
-    {
-        var mapping = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return mapping;
-        }
-
-        using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Object)
-        {
-            return mapping;
-        }
-        foreach (var property in document.RootElement.EnumerateObject())
-        {
-            if (property.Value.ValueKind == JsonValueKind.String)
-            {
-                mapping[property.Name] = property.Value.GetString()!;
-            }
-        }
-        return mapping;
     }
 }
 
@@ -252,7 +258,8 @@ public sealed class RenderFlowPrintTemplateQueryHandler(
 /// </summary>
 public sealed class GenerateFormSchemaCommandHandler(
     IFreeSql fsql,
-    IFormSchemaGenerator generator) : ICommandHandler<GenerateFormSchemaCommand, FlowFormAiSchemaVo>
+    IFormSchemaGenerator generator,
+    IEnumerable<IRemoteOptionSource> remoteSources) : ICommandHandler<GenerateFormSchemaCommand, FlowFormAiSchemaVo>
 {
     public async ValueTask<FlowFormAiSchemaVo> Handle(GenerateFormSchemaCommand command,
         CancellationToken cancellationToken)
@@ -272,6 +279,11 @@ public sealed class GenerateFormSchemaCommandHandler(
         {
             existing = await LoadCurrentSchemaAsync(fsql, formId, cancellationToken);
         }
+        if (System.Text.Encoding.UTF8.GetByteCount(existing ?? string.Empty)
+            > FormSchemaGenerationLimits.MaxExistingSchemaBytes)
+        {
+            throw new ServiceException("已有表单结构超过 256KB 限制");
+        }
 
         var result = await generator.GenerateAsync(new FormSchemaGenerationRequest(
             prompt,
@@ -289,7 +301,7 @@ public sealed class GenerateFormSchemaCommandHandler(
 
         try
         {
-            WorkflowFormRuleValidator.ValidateSchema(result.Schema);
+            WorkflowFormRuleValidator.ValidateSchema(result.Schema, RemoteOptionSources.Registered(remoteSources));
         }
         catch (DomainException error)
         {

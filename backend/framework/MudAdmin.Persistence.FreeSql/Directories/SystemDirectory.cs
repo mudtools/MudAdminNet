@@ -2,6 +2,7 @@ using System.Globalization;
 
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Persistence.FreeSql.Directories;
 
@@ -52,12 +53,13 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
         return new DirectoryPage(total, items);
     }
 
-    public async Task<DirectoryPage> ListPostsAsync(string? code, string? name, int pageNum, int pageSize,
-        CancellationToken ct = default)
+    public async Task<DirectoryPage> ListPostsAsync(string? code, string? name, long? deptId, int pageNum,
+        int pageSize, CancellationToken ct = default)
     {
         var select = fsql.Select<SysPost>()
             .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.PostCode.Contains(code!))
-            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.PostName.Contains(name!));
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.PostName.Contains(name!))
+            .WhereIf(deptId.HasValue, a => a.DeptId == deptId!.Value);
 
         var total = await select.CountAsync(ct);
         var items = await select.OrderBy(a => a.PostSort)
@@ -80,6 +82,21 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
             .Where(a => idArray.Contains(a.UserId))
             .ToListAsync(a => new { a.UserId, a.NickName }, ct);
         return rows.ToDictionary(row => row.UserId, row => row.NickName);
+    }
+
+    public async Task<IReadOnlyList<long>> GetEnabledUserIdsAsync(IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        var idArray = ids as long[] ?? [.. ids];
+        if (idArray.Length == 0)
+        {
+            return [];
+        }
+
+        var rows = await fsql.Select<SysUser>()
+            .Where(a => idArray.Contains(a.UserId) && a.Status == SystemConstants.Normal)
+            .ToListAsync(a => a.UserId, ct);
+        return rows.Distinct().ToArray();
     }
 
     public async Task<IReadOnlyDictionary<long, string>> GetRoleNamesAsync(IReadOnlyCollection<long> ids,
@@ -190,6 +207,9 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
             .ToListAsync(a => a.UserId, ct);
         return rows.Distinct().ToArray();
     }
+
+    public async Task<long?> GetUserDeptIdAsync(long userId, CancellationToken ct = default)
+        => await fsql.Select<SysUser>().Where(a => a.UserId == userId).FirstAsync(a => a.DeptId, ct);
 
     public async Task<long?> GetUserManagerIdAsync(long userId, CancellationToken ct = default)
         => await fsql.Select<SysUser>().Where(a => a.UserId == userId).FirstAsync(a => a.ManagerId, ct);

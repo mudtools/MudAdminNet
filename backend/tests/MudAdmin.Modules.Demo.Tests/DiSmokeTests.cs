@@ -54,6 +54,7 @@ public class DiSmokeTests
         });
 
         builder.Services.AddMudAdminApplication();
+        builder.Services.AddSingleton<DomainEventObservedProbe>();
         builder.Services.AddMediator(o =>
         {
             o.ServiceLifetime = ServiceLifetime.Scoped;
@@ -79,6 +80,7 @@ public class DiSmokeTests
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetTestDemoPageQuery, PageResult<TestDemoVo>>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.IQueryHandler<GetTestDemoQuery, TestDemoVo?>>());
         Assert.NotNull(sp.GetRequiredService<Mediator.INotificationHandler<TestDemoValueChangedEvent>>());
+        Assert.NotNull(sp.GetRequiredService<Mediator.INotificationHandler<DomainEventObserved>>());
     }
 
     [Fact]

@@ -4,7 +4,6 @@ namespace MudAdmin.Modules.Workflow.Domain;
 /// 流程节点（flow_node，warm-flow 核心表）。
 /// 节点与跳转分离存放：<see cref="FlowSkip.NowNodeCode"/> 指向本节点编码；
 /// 节点类型决定校验规则（开始/中间/结束/网关），见 <see cref="FlowDefinitionRules"/>。
-/// 表无 create_dept 列，故继承 <see cref="WarmFlowEntity"/>。
 /// </summary>
 public class FlowNode : LogicalDeleteEntity
 {

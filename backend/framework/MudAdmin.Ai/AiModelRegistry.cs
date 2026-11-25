@@ -20,7 +20,7 @@ public sealed partial class AiModelRegistry(
     IServiceScopeFactory scopeFactory,
     IAiChatClientProvider clientProvider,
     IPubSubBus bus,
-    ILogger<AiModelRegistry> logger) : IAiModelRegistry
+    ILogger<AiModelRegistry> logger) : IAiModelRegistry, IDisposable
 {
     /// <summary>模型清单变更广播通道（订阅方只清本地快照，不再二次广播）</summary>
     public const string ChangedChannel = "ai:model:changed";
@@ -83,6 +83,9 @@ public sealed partial class AiModelRegistry(
 
     /// <summary>只清本机快照（订阅方调用，避免广播回声）</summary>
     public void InvalidateLocal() => _snapshot = null;
+
+    /// <summary>容器关闭时释放快照加载信号量。</summary>
+    public void Dispose() => _gate.Dispose();
 
     private async Task<ModelSnapshot> GetSnapshotAsync(CancellationToken ct)
     {
@@ -182,7 +185,8 @@ public sealed partial class AiModelRegistry(
         entity.SupportsToolCalls,
         entity.IsDefaultModel,
         entity.FallbackModelKey,
-        entity.DailyQuota);
+        entity.DailyQuota,
+        entity.SupportsImageInput);
 
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

@@ -22,6 +22,7 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { DictEnum, FORM_LABEL_COL } from '@/constants';
+import { IconifyIcon } from '@/icons';
 import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
@@ -68,6 +69,7 @@ function getDefaultValues(): FormData {
     remark: '',
     status: '0',
     supportsTools: 'Y',
+    supportsVision: 'N',
     systemPrompt: '',
     timeoutSeconds: 60,
   };
@@ -162,6 +164,24 @@ const providerOptions = PROVIDER_PRESETS.map((preset) => ({
 
 const activePreset = computed<ProviderPreset | undefined>(() =>
   findProviderPreset(presetKey.value),
+);
+
+/** 预设图标：按 value 反查，未知供应商返回 undefined（不显示图标） */
+function findPresetIcon(key?: unknown) {
+  return typeof key === 'string' ? findProviderPreset(key)?.icon : undefined;
+}
+
+/**
+ * 下拉项图标：兜底图标保证每个选项都有占位，避免有/无图标的行高不一致。
+ * 下拉项只来自预设，兜底实际不会命中，仅防御未来手写选项。
+ */
+function presetIcon(key?: unknown) {
+  return findPresetIcon(key) ?? 'lucide:box';
+}
+
+/** 供应商输入框左侧图标：手填的自建网关没有对应预设，此时不显示图标 */
+const providerPreset = computed(() =>
+  findProviderPreset(formData.value.provider),
 );
 
 const presetModelOptions = computed(() =>
@@ -369,7 +389,24 @@ async function handleClosed() {
             placeholder="选择供应商"
             show-search
             class="flex-1"
-          />
+          >
+            <template #prefix>
+              <IconifyIcon
+                v-if="activePreset"
+                :icon="activePreset.icon"
+                class="size-4"
+              />
+            </template>
+            <template #optionRender="{ option }">
+              <div class="flex items-center gap-2">
+                <IconifyIcon
+                  class="size-4 shrink-0"
+                  :icon="presetIcon(option.value)"
+                />
+                <span class="truncate">{{ option.label }}</span>
+              </div>
+            </template>
+          </Select>
           <a-button
             :disabled="!presetModelName"
             type="primary"
@@ -410,7 +447,7 @@ async function handleClosed() {
           v-model:value="formData.modelKey"
           allow-clear
           class="w-full"
-          placeholder="小写字母/数字/-/_，如 deepseek-chat"
+          placeholder="小写字母/数字/-/_，如 deepseek-v4-pro"
         />
       </FormItem>
       <div class="text-muted-foreground mb-4 pl-[110px] text-xs">
@@ -425,13 +462,31 @@ async function handleClosed() {
         />
       </FormItem>
       <FormItem label="供应商" name="provider">
+        <!-- 手输的自建网关没有预设，输入框内不显示图标 -->
         <FormAutoComplete
           v-model:value="formData.provider"
           allow-clear
           class="w-full"
           :options="providerOptions"
           placeholder="openai / deepseek / qwen / ollama（仅展示与统计）"
-        />
+        >
+          <template #prefix>
+            <IconifyIcon
+              v-if="providerPreset"
+              :icon="presetIcon(formData.provider)"
+              class="size-4"
+            />
+          </template>
+          <template #optionRender="{ option }">
+            <div class="flex items-center gap-2">
+              <IconifyIcon
+                class="size-4 shrink-0"
+                :icon="presetIcon(option.value)"
+              />
+              <span class="truncate">{{ option.label ?? option.value }}</span>
+            </div>
+          </template>
+        </FormAutoComplete>
       </FormItem>
       <FormItem label="端点" name="baseUrl" :rules="formRules.baseUrl">
         <FormInput
@@ -453,7 +508,7 @@ async function handleClosed() {
           v-model:value="formData.modelName"
           allow-clear
           class="w-full"
-          placeholder="deepseek-chat"
+          placeholder="deepseek-v4-pro"
         />
       </FormItem>
       <FormItem label="密钥" name="apiKey">
@@ -502,6 +557,14 @@ async function handleClosed() {
       <FormItem label="工具调用" name="supportsTools">
         <RadioGroup
           v-model:value="formData.supportsTools"
+          button-style="solid"
+          :options="yesNoOptions"
+          option-type="button"
+        />
+      </FormItem>
+      <FormItem label="图片输入" name="supportsVision">
+        <RadioGroup
+          v-model:value="formData.supportsVision"
           button-style="solid"
           :options="yesNoOptions"
           option-type="button"

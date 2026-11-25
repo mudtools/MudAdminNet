@@ -1,5 +1,12 @@
 {
   "operations": {
+    "DELETE /ai/consent": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/model/{ids}": {
       "parameters": [
         "path:ids"
@@ -427,6 +434,34 @@
       "parameters": [
         "path:id"
       ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/session/list": {
+      "parameters": [
+        "query:pageNum",
+        "query:pageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/session/{sessionId}/turns": {
+      "parameters": [
+        "path:sessionId",
+        "query:beforeSeq",
+        "query:limit"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/tool/list": {
+      "parameters": [],
       "requestBodies": [],
       "responses": [
         "200"
@@ -1676,116 +1711,6 @@
         "200"
       ]
     },
-    "GET /warm-flow-ui/config": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/execute/hisLoad/{hisTaskId}": {
-      "parameters": [
-        "path:hisTaskId"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/execute/instance/{instanceId}": {
-      "parameters": [
-        "path:instanceId"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/execute/load/{taskId}": {
-      "parameters": [
-        "path:taskId"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/handler-dict": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/handler-feedback": {
-      "parameters": [
-        "query:storageIds"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/handler-result": {
-      "parameters": [
-        "query:GroupId",
-        "query:HandlerCode",
-        "query:HandlerName",
-        "query:HandlerType",
-        "query:PageNum",
-        "query:PageSize"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/handler-type": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/listener-list": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/node-ext": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/query-def": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/query-def/{id}": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/query-flow-chart/{id}": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
     "GET /workflow/category/categoryTree": {
       "parameters": [
         "query:CategoryId",
@@ -1863,7 +1788,6 @@
     "GET /workflow/definition/list": {
       "parameters": [
         "query:Category",
-        "query:DefConfig",
         "query:Ext",
         "query:FlowCode",
         "query:FlowName",
@@ -1887,7 +1811,6 @@
     "GET /workflow/definition/unPublishList": {
       "parameters": [
         "query:Category",
-        "query:DefConfig",
         "query:Ext",
         "query:FlowCode",
         "query:FlowName",
@@ -1944,6 +1867,109 @@
       ]
     },
     "GET /workflow/delegate/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/execute/hisLoad/{hisTaskId}": {
+      "parameters": [
+        "path:hisTaskId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/execute/instance/{instanceId}": {
+      "parameters": [
+        "path:instanceId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/execute/load/{taskId}": {
+      "parameters": [
+        "path:taskId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/handler-dict": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/handler-feedback": {
+      "parameters": [
+        "query:storageIds"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/handler-result": {
+      "parameters": [
+        "query:GroupId",
+        "query:HandlerCode",
+        "query:HandlerName",
+        "query:HandlerType",
+        "query:PageNum",
+        "query:PageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/handler-type": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/listener-list": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/node-ext": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/query-def": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/query-def/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/query-flow-chart/{id}": {
       "parameters": [
         "path:id"
       ],
@@ -2083,6 +2109,15 @@
     },
     "GET /workflow/form/startable": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/form/startable/{definitionId}": {
+      "parameters": [
+        "path:definitionId"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -2279,7 +2314,6 @@
       "parameters": [
         "query:EndDate",
         "query:EndLeaveDays",
-        "query:FlowCode",
         "query:Id",
         "query:IsAsc",
         "query:Keyword",
@@ -2590,6 +2624,13 @@
         "200"
       ]
     },
+    "POST /ai/consent": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/model": {
       "parameters": [],
       "requestBodies": [
@@ -2619,6 +2660,15 @@
         "application/json",
         "text/json"
       ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/session/{sessionId}/rollback": {
+      "parameters": [
+        "path:sessionId"
+      ],
+      "requestBodies": [],
       "responses": [
         "200"
       ]
@@ -3375,35 +3425,6 @@
         "200"
       ]
     },
-    "POST /warm-flow/execute/handle": {
-      "parameters": [
-        "query:message",
-        "query:nodeCode",
-        "query:skipType",
-        "query:taskId"
-      ],
-      "requestBodies": [
-        "application/*+json",
-        "application/json",
-        "text/json"
-      ],
-      "responses": [
-        "200"
-      ]
-    },
-    "POST /warm-flow/save-json": {
-      "parameters": [
-        "header:onlyNodeSkip"
-      ],
-      "requestBodies": [
-        "application/*+json",
-        "application/json",
-        "text/json"
-      ],
-      "responses": [
-        "200"
-      ]
-    },
     "POST /workflow/category": {
       "parameters": [],
       "requestBodies": [
@@ -3505,6 +3526,35 @@
     },
     "POST /workflow/delegate": {
       "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/designer/execute/handle": {
+      "parameters": [
+        "query:message",
+        "query:nodeCode",
+        "query:skipType",
+        "query:taskId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/designer/save-json": {
+      "parameters": [
+        "header:onlyNodeSkip"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -3710,7 +3760,6 @@
       "parameters": [
         "query:EndDate",
         "query:EndLeaveDays",
-        "query:FlowCode",
         "query:Id",
         "query:Keyword",
         "query:LeaveDays",
@@ -3935,6 +3984,17 @@
       ]
     },
     "PUT /ai/model/setDefault": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/tool/grant": {
       "parameters": [],
       "requestBodies": [
         "application/*+json",
@@ -4511,9 +4571,16 @@
       "serverTime": "any",
       "components": "array<$ref:AboutComponentVo>"
     },
+    "AiChatAttachment": {
+      "kind": "string",
+      "ossId": "any",
+      "name": "string?",
+      "mimeType": "string?"
+    },
     "AiChatMessage": {
       "role": "string",
-      "content": "string"
+      "content": "string",
+      "attachments": "array<$ref:AiChatAttachment>?"
     },
     "AiChatReply": {
       "sessionId": "string",
@@ -4532,7 +4599,8 @@
       "displayName": "string",
       "provider": "string?",
       "supportsTools": "boolean",
-      "isDefault": "boolean"
+      "isDefault": "boolean",
+      "supportsVision": "boolean"
     },
     "AiModelTestRequest": {
       "id": "any",
@@ -4557,7 +4625,51 @@
       "multiAgent": "boolean",
       "tools": "array<string>",
       "models": "array<$ref:AiModelOption>",
-      "userDefaultModelKey": "string?"
+      "userDefaultModelKey": "string?",
+      "attachmentEnabled": "boolean",
+      "attachmentMaxFiles": "union(integer|string)",
+      "attachmentRequireConsent": "boolean",
+      "attachmentConsented": "boolean"
+    },
+    "AiSessionSummaryItem": {
+      "sessionId": "string",
+      "modelKey": "string",
+      "title": "string",
+      "turnCount": "union(integer|string)",
+      "lastMessageAt": "any"
+    },
+    "AiSessionTurnItem": {
+      "seq": "union(integer|string)",
+      "role": "string",
+      "content": "string",
+      "modelKey": "string?",
+      "degradedFrom": "string?",
+      "createTime": "any",
+      "attachments": "array<$ref:AiChatAttachment>?"
+    },
+    "AiSessionTurnsResult": {
+      "sessionId": "string",
+      "turns": "array<$ref:AiSessionTurnItem>",
+      "hasMore": "boolean"
+    },
+    "AiToolGrantRequest": {
+      "toolName": "string",
+      "roleIds": "array<any>?"
+    },
+    "AiToolItem": {
+      "name": "string",
+      "description": "string",
+      "source": "string",
+      "requiresGrant": "boolean",
+      "roleIds": "array<any>"
+    },
+    "AiToolListResult": {
+      "items": "array<$ref:AiToolItem>",
+      "roles": "array<$ref:AiToolRoleOption>"
+    },
+    "AiToolRoleOption": {
+      "id": "any",
+      "name": "string"
     },
     "AiUsageItem": {
       "modelKey": "string",
@@ -4737,6 +4849,7 @@
       "retryCount": "union(integer|string)?",
       "credentialType": "string?",
       "credentialSecret": "string?",
+      "clearCredentialSecret": "boolean",
       "signature": "string?",
       "enabled": "union(integer|string)?",
       "remark": "string?"
@@ -4791,8 +4904,7 @@
       "formPath": "string?",
       "listenerType": "string?",
       "listenerPath": "string?",
-      "ext": "string?",
-      "defConfig": "string?"
+      "ext": "string?"
     },
     "FlowDefinitionVo": {
       "id": "any",
@@ -5054,10 +5166,6 @@
       "businessTitle": "string?",
       "fieldChanges": "array<$ref:FlowHisTaskFieldChangeVo>"
     },
-    "FlowInstanceBizExtBo": {
-      "businessCode": "string?",
-      "businessTitle": "string?"
-    },
     "FlowInstanceVo": {
       "id": "any",
       "createTime": "any",
@@ -5188,7 +5296,6 @@
       "businessId": "string?",
       "businessCode": "string?",
       "businessTitle": "string?",
-      "flowInstanceBizExtBo": "oneOf($ref:FlowInstanceBizExtBo|null)",
       "variables": "object?"
     },
     "FlowStartVo": {
@@ -5638,6 +5745,10 @@
       "fileId": "string?",
       "flowCopyList": "array<$ref:FlowCopyUserBo>?"
     },
+    "PageResultOfAiSessionSummaryItem": {
+      "total": "any",
+      "rows": "array<$ref:AiSessionSummaryItem>?"
+    },
     "PageResultOfFlowConnectorVo": {
       "total": "any",
       "rows": "array<$ref:FlowConnectorVo>?"
@@ -5804,6 +5915,16 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiRuntimeInfo|null)"
+    },
+    "ROfAiSessionTurnsResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiSessionTurnsResult|null)"
+    },
+    "ROfAiToolListResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiToolListResult|null)"
     },
     "ROfAiUsageOverview": {
       "code": "union(integer|string)",
@@ -6180,6 +6301,11 @@
       "msg": "string?",
       "data": "any"
     },
+    "ROfPageResultOfAiSessionSummaryItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiSessionSummaryItem|null)"
+    },
     "ROfPageResultOfFlowConnectorVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -6480,11 +6606,6 @@
       "msg": "string?",
       "data": "oneOf($ref:UserInfoVo|null)"
     },
-    "ROfWarmFlowConfigVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "oneOf($ref:WarmFlowConfigVo|null)"
-    },
     "ROfWorkflowMonitorOverviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -6635,6 +6756,7 @@
       "maxContextMessages": "union(integer|string)?",
       "systemPrompt": "string?",
       "supportsTools": "string?",
+      "supportsVision": "string?",
       "status": "string?",
       "isDefault": "string?",
       "fallbackModelKey": "string?",
@@ -6654,6 +6776,7 @@
       "maxContextMessages": "union(integer|string)",
       "systemPrompt": "string?",
       "supportsTools": "string?",
+      "supportsVision": "string?",
       "status": "string?",
       "isDefault": "string?",
       "fallbackModelKey": "string?",
@@ -7276,7 +7399,6 @@
       "leaveDays": "union(integer|string)?",
       "remark": "string?",
       "status": "string?",
-      "flowCode": "string?",
       "startLeaveDays": "union(integer|string)?",
       "endLeaveDays": "union(integer|string)?",
       "keyword": "string?"
@@ -7308,10 +7430,6 @@
       "user": "any",
       "roles": "array<string>",
       "permissions": "array<string>"
-    },
-    "WarmFlowConfigVo": {
-      "framework": "string?",
-      "tokenNameList": "array<string>"
     },
     "WorkflowMonitorOverviewVo": {
       "generatedAt": "any",

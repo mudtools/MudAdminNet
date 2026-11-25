@@ -13,6 +13,89 @@ public static class PrintTemplateEngine
     public static readonly string[] All = [Word, Html];
 }
 
+/// <summary>打印模板保存与渲染共用的体积上限</summary>
+public static class PrintTemplateLimits
+{
+    /// <summary>Word 模板字节上限</summary>
+    public const long WordBytes = 10L * 1024 * 1024;
+
+    /// <summary>HTML 模板字节上限</summary>
+    public const long HtmlBytes = 2L * 1024 * 1024;
+
+    /// <summary>按引擎取得模板字节上限</summary>
+    public static long ForEngine(string? engine) =>
+        string.Equals(engine?.Trim(), PrintTemplateEngine.Html, StringComparison.OrdinalIgnoreCase)
+            ? HtmlBytes
+            : WordBytes;
+
+    /// <summary>字段映射 JSON 字节上限</summary>
+    public const int MaxFieldMappingBytes = 256 * 1024;
+
+    /// <summary>字段映射条目上限</summary>
+    public const int MaxFieldMappings = 500;
+}
+
+/// <summary>打印映射数据路径的共享语法：点分字段与连续 [非负整数] 下标。</summary>
+public static class PrintTemplatePath
+{
+    /// <summary>字段路径最大长度</summary>
+    public const int MaxLength = 128;
+
+    /// <summary>严格校验完整路径，拒绝空段、残缺下标和下标后的杂字符。</summary>
+    public static bool IsValid(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Length > MaxLength)
+        {
+            return false;
+        }
+        foreach (var segment in path.Split('.'))
+        {
+            if (segment.Length == 0)
+            {
+                return false;
+            }
+            var bracket = segment.IndexOf('[');
+            var name = bracket < 0 ? segment : segment[..bracket];
+            if (name.Length > 0 && !name.All(character =>
+                    char.IsAsciiLetterOrDigit(character) || character == '_'))
+            {
+                return false;
+            }
+            if (bracket < 0)
+            {
+                if (name.Length == 0)
+                {
+                    return false;
+                }
+                continue;
+            }
+
+            var remaining = segment.AsSpan(bracket);
+            while (!remaining.IsEmpty)
+            {
+                if (remaining[0] != '[')
+                {
+                    return false;
+                }
+                var close = remaining.IndexOf(']');
+                if (close <= 1)
+                {
+                    return false;
+                }
+                foreach (var digit in remaining[1..close])
+                {
+                    if (!char.IsAsciiDigit(digit))
+                    {
+                        return false;
+                    }
+                }
+                remaining = remaining[(close + 1)..];
+            }
+        }
+        return true;
+    }
+}
+
 /// <summary>渲染输出格式</summary>
 public static class DocumentOutputFormat
 {

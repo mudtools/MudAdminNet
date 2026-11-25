@@ -20,7 +20,7 @@ const props = defineProps<Props>();
 const items = computed<TimelineProps['items']>(() => {
   const { list } = props;
   return list.map((item) => {
-    const isMultiplePerson = item.approver?.split(',').length > 1;
+    const isMultiplePerson = (item.approver ?? '').split(',').length > 1;
 
     const result: TimelineItemProps = {
       dot: (
@@ -35,7 +35,7 @@ const items = computed<TimelineProps['items']>(() => {
 
           {!isMultiplePerson && (
             <VbenAvatar
-              alt={item?.approveName ?? 'unknown'}
+              alt={item.approverName ?? '系统'}
               class="bg-primary size-[36px] rounded-full text-white"
               src=""
             />

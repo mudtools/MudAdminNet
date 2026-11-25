@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { User } from '@/api/core/user';
-import type { TaskInfo } from '@/api/workflow/task/model';
+import type { WorkflowListItem } from '@/api/workflow/task/model';
 import type { DropdownEmits, MenuItemType } from 'antdv-next';
 
 import type { ApprovalType, OnlineFormHandle } from '../type';
@@ -45,7 +45,7 @@ interface Props {
   /**
    * 行数据的taskInfo?
    */
-  task?: TaskInfo;
+  task?: WorkflowListItem;
   /**
    * 审批类型 根据不同类型显示按钮
    */
@@ -94,8 +94,22 @@ const revocable = computed(() => props.task?.flowStatus === 'waiting');
 const urgeable = computed(
   () =>
     props.task?.flowStatus === 'waiting' &&
+    'currentTaskIds' in props.task &&
     (props.task.currentTaskIds?.length ?? 0) > 0,
 );
+/**
+ * 「全部待办」行（FlowTaskVo）才带认领标记；实例/历史行没有该字段。
+ */
+const claimable = computed(
+  () => !!props.task && 'claimable' in props.task && props.task.claimable,
+);
+/** 减签候选人来自待办行的 assigneeIds；其他行没有该字段，传空表示不限制。 */
+const reductionUserIds = computed(() =>
+  props.task && 'assigneeIds' in props.task
+    ? (props.task.assigneeIds ?? '')
+    : '',
+);
+
 async function handleCancel() {
   window.modal.confirm({
     title: '提示',
@@ -104,7 +118,7 @@ async function handleCancel() {
     okButtonProps: { danger: true },
     onOk: async () => {
       await cancelProcessApply({
-        businessId: props.task!.businessId,
+        businessId: props.task!.businessId ?? '',
         message: '申请人撤销流程！',
       });
       emit('reload');
@@ -119,14 +133,21 @@ const editableAndRemoveable = computed(() => {
   if (!props.task) {
     return false;
   }
-  return ['back', 'cancel', 'draft'].includes(props.task.flowStatus);
+  return ['back', 'cancel', 'draft'].includes(props.task.flowStatus ?? '');
 });
 
 const router = useRouter();
+/** 在线表单由发起页承载，不能把 formPath（flow_form.id）当成业务路由重新编辑。 */
+const editable = computed(
+  () =>
+    editableAndRemoveable.value &&
+    props.task?.formCustom !== 'Y' &&
+    Boolean(props.task?.formPath),
+);
 function handleEdit() {
   const path = props.task?.formPath;
   if (path) {
-    router.push({ path, query: { id: props.task!.businessId } });
+    router.push({ path, query: { id: props.task!.businessId ?? '' } });
   }
 }
 
@@ -196,7 +217,6 @@ const [RejectionModal, rejectionModalApi] = useVbenModal({
 function handleRejection() {
   rejectionModalApi.setData({
     taskId: props.task?.id,
-    definitionId: props.task?.definitionId,
     nodeCode: props.task?.nodeCode,
     onlineForm: props.onlineForm,
   });
@@ -365,7 +385,7 @@ function handleClaim() {
 
 /**
  * 是否显示 加签/减签操作
- * .NET 端任务 VO 不含 nodeRatio，改由节点按钮权限（addSign/subSign）判定
+ * 加签/减签由节点按钮权限（addSign/subSign）判定
  */
 const showMultiActions = computed(() => {
   const { buttonPermissions } = props;
@@ -455,7 +475,7 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         <a-button
           variant="outlined"
           color="primary"
-          v-if="editableAndRemoveable"
+          v-if="editable"
           :icon="h(EditOutlined)"
           @click="handleEdit"
         >
@@ -475,7 +495,11 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           variant="outlined"
           color="primary"
           :icon="h(BellOutlined)"
-          @click="handleUrge(task?.currentTaskIds ?? [])"
+          @click="
+            handleUrge(
+              task && 'currentTaskIds' in task ? task.currentTaskIds : [],
+            )
+          "
         >
           催办
         </a-button>
@@ -547,14 +571,14 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           @finish="handleAddSignature"
         />
         <ReductionSignatureModal
-          :allow-user-ids="task?.assigneeIds ?? ''"
+          :allow-user-ids="reductionUserIds"
           modal-title="选择减签人员"
           mode="multiple"
           @finish="handleReductionSignature"
         />
       </Space>
       <Space v-if="type === 'admin' && canEditTask">
-        <a-button v-if="task?.claimable" type="primary" @click="handleClaim">
+        <a-button v-if="claimable" type="primary" @click="handleClaim">
           认领任务
         </a-button>
         <a-button @click="handleFlowInterfere"> 流程干预 </a-button>

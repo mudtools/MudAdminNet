@@ -251,12 +251,12 @@ MVC 全局过滤器：`GlobalExceptionFilter` + `PermissionAuthorizationFilter` 
 | ------------------------- | ---------------------------------------------------------------------- |
 | 12 张流程表               | `FlowDefinition` / `FlowInstance` / `FlowTask` 等聚合 + 办理状态机领域服务 |
 | `DefJson` / `NodeJson` / `SkipJson` / `PromptContent` | 字段名 1:1 对应的 DTO（`FlowDefinitionJsonDtos.cs`），保证设计器与既有导入文件互通 |
-| `InsService` / `TaskService` / `UserService` / `HisTaskService` | `FlowEngineRepository` + `WarmFlowEngine`（对应源 DAO 与办理语义） |
+| `InsService` / `TaskService` / `UserService` / `HisTaskService` | `FlowEngineRepository` + `WorkflowEngine`（对应源 DAO 与办理语义） |
 | `WarmDao` / `FlowConfigUtil` | `FlowDefinitionRepository` + `FlowDefinitionRules`（结构校验 / `checkFlowLegal` 移植） |
 | `NodeService.getNextNode` | `WorkflowPath`（网关出线按条件求值展开）                                |
 | `Instance.getVariableMap` / `TaskServiceImpl.mergeVariable` | `WorkflowVariables`（旧变量保留，新变量覆盖同名键） |
 | LiteFlow 办理链（16 组件） | 显式责任链（`Application/Completion/` + `Listeners/`）                   |
-| warm-flow UI HTTP 契约    | `/warm-flow/**` 设计器端点（`WarmFlowDesignerController`）+ `/warm-flow-ui/config` |
+| warm-flow UI HTTP 契约    | `/workflow/designer/**` 原生化设计器端点（`FlowDesignerController`）               |
 
 办理语义全覆盖：通过 / 退回 / 驳回 / 撤销 / 拿回 / 任意跳转 / 转办 / 终止 / 会签 / 票签 / 委派 / 加减签 /
 互斥并行网关 / 超时自动审批；SpEL 办理人规则保留 `FlowSpel` 契约。

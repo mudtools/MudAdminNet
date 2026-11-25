@@ -78,10 +78,10 @@ public sealed record GenTemplateColumn(
 /// 代码生成渲染服务（对应源 VelocityUtils.prepareContext + generateCode）：
 /// 把聚合转换为模板上下文，再按模板字典逐份渲染；渲染结果以「产物路径 → 内容」返回。
 /// </summary>
-public sealed class GenCodeRenderer
+public static class GenCodeRenderer
 {
     /// <summary>渲染全部模板（preview / download 共用）</summary>
-    public IReadOnlyDictionary<string, string> RenderAll(GenTable table)
+    public static IReadOnlyDictionary<string, string> RenderAll(GenTable table)
     {
         var model = ToModel(table);
         // 模板统一以 {{Model.*}} 访问上下文；键同样参与渲染（支持按类名命名的产物路径）
@@ -92,7 +92,7 @@ public sealed class GenCodeRenderer
     }
 
     /// <summary>聚合 → 模板上下文（派生列分组/控件开关/字典/菜单等，供模板直接消费）</summary>
-    public GenTemplateModel ToModel(GenTable table)
+    public static GenTemplateModel ToModel(GenTable table)
     {
         var columns = table.Columns
             .OrderBy(c => c.Sort)

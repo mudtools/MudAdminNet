@@ -14,7 +14,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysNoticePageQuery, PageResult<SysNoticeVo>>
 {
-    public async ValueTask<PageResult<SysNoticeVo>> Handle(GetSysNoticePageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysNoticeVo>> Handle(GetSysNoticePageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysNotice>()
             .WhereIf(!string.IsNullOrEmpty(query.NoticeTitle), a => a.NoticeTitle.Contains(query.NoticeTitle!))
@@ -27,7 +27,7 @@ public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
                 a.Remark!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.CreateTime);
         foreach (var order in OrderByMapper.Map<SysNotice>(pageRequest))
@@ -46,7 +46,7 @@ public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
                 Remark = a.Remark,
                 CreateBy = a.CreateBy,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -55,7 +55,7 @@ public sealed class GetSysNoticePageQueryHandler(IFreeSql fsql)
 /// <summary>公告详情 Handler（对应源 selectNoticeById）</summary>
 public sealed class GetSysNoticeQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysNoticeQuery, SysNoticeVo?>
 {
-    public async ValueTask<SysNoticeVo?> Handle(GetSysNoticeQuery query, CancellationToken ct)
+    public async ValueTask<SysNoticeVo?> Handle(GetSysNoticeQuery query, CancellationToken cancellationToken)
         => await fsql.Select<SysNotice>()
             .Where(a => a.NoticeId == query.NoticeId)
             .FirstAsync(a => new SysNoticeVo
@@ -68,5 +68,5 @@ public sealed class GetSysNoticeQueryHandler(IFreeSql fsql) : IQueryHandler<GetS
                 Remark = a.Remark,
                 CreateBy = a.CreateBy,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 }

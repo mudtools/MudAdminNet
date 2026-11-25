@@ -76,6 +76,10 @@ export function serializeDocument(document: FlowDocument): DefJson {
     nodeCode: startCode,
     nodeName: '开始',
     nodeRatio: '0',
+    listenerType: document.startListenerType || undefined,
+    listenerPath: document.startListenerPath || undefined,
+    ext: serializeExt(document.startExt),
+    ...(document.startEvent ?? {}),
     coordinate: nodeCoordinate(coordinates.get(startCode) ?? { x: 600, y: 60 }),
     skipList: [],
   });
@@ -97,7 +101,10 @@ export function serializeDocument(document: FlowDocument): DefJson {
       document.formCustom === 'Y'
         ? document.formPath || undefined
         : document.applicant.formPath || undefined,
-    ext: '[]',
+    ext: serializeExt(document.applicant.ext),
+    listenerType: document.applicant.listenerType || undefined,
+    listenerPath: document.applicant.listenerPath || undefined,
+    ...(document.applicant.event ?? {}),
     coordinate: nodeCoordinate(
       coordinates.get(applicantCode) ?? { x: 600, y: 180 },
     ),
@@ -174,10 +181,13 @@ export function serializeDocument(document: FlowDocument): DefJson {
       delete ext.NodeKindEnum;
     }
     if (step.nodeKind === 'automation') {
-      if (step.automation && step.automation.length > 0) {
-        ext.AutomationEnum = JSON.stringify(step.automation);
-      } else {
-        delete ext.AutomationEnum;
+      // undefined 表示原文损坏或形状错误，尚未被用户编辑：保留 ext 原值，避免静默清空。
+      if (step.automation !== undefined) {
+        if (step.automation.length > 0) {
+          ext.AutomationEnum = JSON.stringify(step.automation);
+        } else {
+          delete ext.AutomationEnum;
+        }
       }
     } else {
       delete ext.AutomationEnum;
@@ -349,7 +359,7 @@ function ratioOf(step: ApprovalStep): string {
   }
 }
 
-function serializeExt(ext?: Record<string, unknown>): string {
+export function serializeExt(ext?: Record<string, unknown>): string {
   if (!ext) return '[]';
   const list: { code: string; value: unknown }[] = [];
   for (const [code, raw] of Object.entries(ext)) {

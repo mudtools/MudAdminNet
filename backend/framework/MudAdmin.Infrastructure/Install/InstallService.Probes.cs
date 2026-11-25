@@ -47,7 +47,7 @@ public sealed partial class InstallService
     /// <summary>安装步骤失败（携带面向客户的原因与建议）。</summary>
     private sealed class InstallStepException : Exception
     {
-        public InstallStepException(string category, string message, string advice, Exception? inner = null)
+        public InstallStepException(string category, string message, string? advice, Exception? inner = null)
             : base(message, inner)
         {
             Category = category;
@@ -56,7 +56,7 @@ public sealed partial class InstallService
 
         public string Category { get; }
 
-        public string Advice { get; }
+        public string? Advice { get; }
 
         public string StepKey { get; set; } = string.Empty;
     }
@@ -590,7 +590,7 @@ public sealed partial class InstallService
         };
 
         var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
-        return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture);
+        return Convert.ToInt32(value ?? 0, CultureInfo.InvariantCulture);
     }
 
     /// <summary>已安装状态校正的"库是否存在"探活上限：网络不可达时不让启动流程与状态接口长时间挂住。</summary>
@@ -617,7 +617,7 @@ public sealed partial class InstallService
             // 连接维护库（不带目标库）：MySQL 目标库不存在时也能连上并读 information_schema
             using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), database.Provider);
             var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: timeout.Token);
-            return Convert.ToInt32(value ?? 0, CultureInfo.CurrentCulture) > 0;
+            return Convert.ToInt32(value ?? 0, CultureInfo.InvariantCulture) > 0;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -715,7 +715,7 @@ public sealed partial class InstallService
                 ? $"SELECT COUNT(1) FROM \"sys_config\" WHERE \"config_key\" = {key}"
                 : $"SELECT COUNT(1) FROM sys_config WHERE config_key = {key}";
             var marker = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: cancellationToken);
-            return Convert.ToInt32(marker ?? 0, CultureInfo.CurrentCulture) > 0;
+            return Convert.ToInt32(marker ?? 0, CultureInfo.InvariantCulture) > 0;
         }
         catch
         {
@@ -760,8 +760,8 @@ public sealed partial class InstallService
         }
 
         using var fsql = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "sqlite");
-        var version = Convert.ToString(await fsql.Ado.ExecuteScalarAsync("SELECT sqlite_version()", cancellationToken))
-                      ?? string.Empty;
+        var version = Convert.ToString(await fsql.Ado.ExecuteScalarAsync("SELECT sqlite_version()",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) ?? string.Empty;
         var tableCount = await CountTablesAsync(fsql, "sqlite", database.Database, cancellationToken);
         var installed = tableCount > 0 && await HasInstallMarkerAsync(fsql, "sqlite", cancellationToken);
 
@@ -772,7 +772,8 @@ public sealed partial class InstallService
     private static async Task<DatabaseProbeResult> ProbeMySqlAsync(DbSpec database, CancellationToken cancellationToken)
     {
         using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "mysql");
-        var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SELECT VERSION()")) ?? string.Empty;
+        var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SELECT VERSION()",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) ?? string.Empty;
         if (!version.StartsWith("8.", StringComparison.Ordinal))
         {
             return new DatabaseProbeResult(false, "当前仅支持 MySQL 8，请升级或更换数据库实例",
@@ -781,7 +782,8 @@ public sealed partial class InstallService
 
         var name = SqlLiteral(database.Database);
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {name}")) > 0;
+            $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {name}",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) > 0;
 
         if (!exists && !database.AutoCreate)
         {
@@ -794,7 +796,8 @@ public sealed partial class InstallService
         if (exists)
         {
             var charset = Convert.ToString(await server.Ado.ExecuteScalarAsync(
-                $"SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {name}")) ?? string.Empty;
+                $"SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {name}",
+                cancellationToken: cancellationToken), CultureInfo.InvariantCulture) ?? string.Empty;
             if (!string.Equals(charset, "utf8mb4", StringComparison.OrdinalIgnoreCase))
             {
                 return new DatabaseProbeResult(false, "数据库字符集不是 utf8mb4",
@@ -814,10 +817,12 @@ public sealed partial class InstallService
     {
         using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "sqlserver");
         var version = Convert.ToString(await server.Ado.ExecuteScalarAsync(
-            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))"), CultureInfo.CurrentCulture) ?? string.Empty;
+            "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) ?? string.Empty;
 
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END"), CultureInfo.CurrentCulture) > 0;
+            $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) > 0;
 
         if (!exists && !database.AutoCreate)
         {
@@ -841,10 +846,12 @@ public sealed partial class InstallService
     private static async Task<DatabaseProbeResult> ProbePostgreSqlAsync(DbSpec database, CancellationToken cancellationToken)
     {
         using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "postgresql");
-        var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SHOW server_version")) ?? string.Empty;
+        var version = Convert.ToString(await server.Ado.ExecuteScalarAsync("SHOW server_version",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) ?? string.Empty;
 
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            $"SELECT COUNT(1) FROM pg_database WHERE datname = {SqlLiteral(database.Database)}")) > 0;
+            $"SELECT COUNT(1) FROM pg_database WHERE datname = {SqlLiteral(database.Database)}",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) > 0;
 
         if (!exists && !database.AutoCreate)
         {
@@ -870,7 +877,8 @@ public sealed partial class InstallService
     {
         using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "oracle");
         var version = Convert.ToString(await target.Ado.ExecuteScalarAsync(
-            "SELECT version FROM product_component_version WHERE product LIKE 'Oracle Database%'")) ?? string.Empty;
+            "SELECT version FROM product_component_version WHERE product LIKE 'Oracle Database%'",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) ?? string.Empty;
 
         var tableCount = await CountTablesAsync(target, "oracle", database.Database, cancellationToken);
         var installed = tableCount > 0 && await HasInstallMarkerAsync(target, "oracle", cancellationToken);
@@ -962,7 +970,7 @@ public sealed partial class InstallService
                 }
                 // 打开一次连接即完成文件创建（Microsoft.Data.Sqlite 默认 ReadWriteCreate）
                 using var probe = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "sqlite");
-                await probe.Ado.ExecuteScalarAsync("SELECT 1", cancellationToken);
+                await probe.Ado.ExecuteScalarAsync("SELECT 1", cancellationToken: cancellationToken);
             }
             catch (Exception ex) when (ex is not InstallStepException)
             {
@@ -978,7 +986,7 @@ public sealed partial class InstallService
             try
             {
                 using var target = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: true), "oracle");
-                await target.Ado.ExecuteScalarAsync("SELECT 1 FROM DUAL", cancellationToken);
+                await target.Ado.ExecuteScalarAsync("SELECT 1 FROM DUAL", cancellationToken: cancellationToken);
             }
             catch (Exception ex)
             {
@@ -992,7 +1000,8 @@ public sealed partial class InstallService
         {
             using var sqlServer = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "sqlserver");
             var sqlServerExists = Convert.ToInt32(await sqlServer.Ado.ExecuteScalarAsync(
-                $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END")) > 0;
+                $"SELECT CASE WHEN DB_ID({SqlLiteral(database.Database)}) IS NULL THEN 0 ELSE 1 END",
+                cancellationToken: cancellationToken), CultureInfo.InvariantCulture) > 0;
             if (sqlServerExists)
             {
                 return;
@@ -1020,7 +1029,8 @@ public sealed partial class InstallService
         {
             using var postgres = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "postgresql");
             var postgresExists = Convert.ToInt32(await postgres.Ado.ExecuteScalarAsync(
-                $"SELECT COUNT(1) FROM pg_database WHERE datname = {SqlLiteral(database.Database)}")) > 0;
+                $"SELECT COUNT(1) FROM pg_database WHERE datname = {SqlLiteral(database.Database)}",
+                cancellationToken: cancellationToken), CultureInfo.InvariantCulture) > 0;
             if (postgresExists)
             {
                 return;
@@ -1045,7 +1055,8 @@ public sealed partial class InstallService
 
         using var server = BuildProbeSql(BuildDatabaseConnectionString(database, includeDatabase: false), "mysql");
         var exists = Convert.ToInt32(await server.Ado.ExecuteScalarAsync(
-            $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {SqlLiteral(database.Database)}")) > 0;
+            $"SELECT COUNT(1) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = {SqlLiteral(database.Database)}",
+            cancellationToken: cancellationToken), CultureInfo.InvariantCulture) > 0;
 
         if (exists)
         {

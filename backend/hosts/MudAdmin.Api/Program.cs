@@ -1,6 +1,7 @@
 using Mediator;
 
 using System.Diagnostics;
+using System.Globalization;
 
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -71,12 +72,14 @@ builder.Host.UseDefaultServiceProvider((_, options) =>
 builder.Host.UseSerilog((context, services, cfg) => cfg
     .Enrich.FromLogContext()
     .Enrich.With<TraceIdEnricher>()
-    .WriteTo.Console()
-    .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
+    .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+    .WriteTo.File("logs/api-.log", formatProvider: CultureInfo.InvariantCulture,
+        rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
     // 独立错误日志（对应源端 logback 的 sys-error.log）：只收 Error/Fatal，与全量日志并存；
     // 无错误事件时不创建文件（Sink 惰性创建）。
     .WriteTo.File("logs/api-error-.log",
         restrictedToMinimumLevel: LogEventLevel.Error,
+        formatProvider: CultureInfo.InvariantCulture,
         rollingInterval: RollingInterval.Day,
         retainedFileCountLimit: 30));
 
@@ -117,7 +120,7 @@ builder.Services.AddMediator(options =>
 // —— 业务模块（可裁剪）：清单供实体映射/调度扫描共用；新增模块 = 清单加一项 + 一行装配 ——
 var moduleAssemblies = new[] { DemoModule.Assembly, WorkflowModule.Assembly };
 builder.Services.AddMudAdminDemoModule();
-builder.Services.AddMudAdminWorkflowModule();
+builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 
 // —— 基础设施：FreeSql / Redis 端口 / Identity+BCrypt / Token 服务 / 数据权限 / 仓储 / 翻译 / 加密 ——
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
@@ -211,8 +214,8 @@ var app = builder.Build();
 
 // 0. 可信代理链（auth-security-remediation-plan P0）：Web:KnownProxies 非空时启用 ForwardedHeaders，
 //    从右向左剥离已知代理还原真实客户端 IP；为空时不启用，XFF 头被完全忽略（不可伪造）。
-//    必须显式构造 options 并清空 KnownNetworks：默认注册含 loopback 与保留网段，本机调试会信任任意 XFF。
-//    （.NET 10 起 ForwardedHeadersOptions 位于 Microsoft.AspNetCore.Builder，网段类型为 HttpOverrides.IPNetwork）
+//    必须显式构造 options 并清空 KnownIPNetworks：默认注册含 loopback 与保留网段，本机调试会信任任意 XFF。
+//    （.NET 10 起 ForwardedHeadersOptions 位于 Microsoft.AspNetCore.Builder，网段类型为 System.Net.IPNetwork）
 var webOptions = builder.Configuration.GetSection(WebOptions.SectionName).Get<WebOptions>() ?? new WebOptions();
 var knownProxies = webOptions.KnownProxies;
 if (knownProxies.Length > 0)
@@ -222,12 +225,12 @@ if (knownProxies.Length > 0)
         ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
                            | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
     };
-    forwardedOptions.KnownNetworks.Clear();
+    forwardedOptions.KnownIPNetworks.Clear();
     foreach (var proxy in knownProxies)
     {
         if (proxy.Contains('/'))
         {
-            forwardedOptions.KnownNetworks.Add(Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(proxy));
+            forwardedOptions.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(proxy));
         }
         else
         {

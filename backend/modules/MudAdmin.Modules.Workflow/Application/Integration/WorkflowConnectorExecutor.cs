@@ -4,8 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Security;
@@ -14,44 +14,37 @@ namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 /// <summary>
 /// 连接器执行器：受控出站 HTTP 调用（ADR-08）。
-/// 约束：仅 https、域名白名单（配置 <c>Workflow:Integration:AllowedHosts</c>，为空表示仅做公网校验）、
-/// 禁回环/私网/重定向、Header 白名单 + 禁 CRLF、内置凭据枚举、超时与有限重试、响应大小上限；密钥不出现在日志与错误文案中。
+/// 仅 https、域名白名单、固定已验证 IP、禁重定向与 Cookie；Header 在保存期和变量替换后均校验。
+/// 仅网络错误、408、429、5xx 且请求幂等时重试；响应超过 64KB 直接失败，不静默截断。
 /// </summary>
 public sealed partial class WorkflowConnectorExecutor(
     IHttpClientFactory httpClientFactory,
-    IConfiguration configuration,
+    IOptions<WorkflowIntegrationOptions> options,
     ILogger<WorkflowConnectorExecutor> logger)
 {
-    /// <summary>连接器使用的命名 HttpClient（禁用自动重定向与 Cookie）</summary>
+    /// <summary>连接器使用的命名 HttpClient（禁用自动重定向与 Cookie）。</summary>
     public const string HttpClientName = "workflow-connector";
 
-    /// <summary>Header 名单一长度上限</summary>
-    public const int MaxHeaderNameLength = 64;
+    /// <summary>Header 名称最大长度。</summary>
+    public const int MaxHeaderNameLength = WorkflowOutboundHttpPolicy.MaxHeaderNameLength;
 
-    /// <summary>响应体最大读取字节数</summary>
+    /// <summary>响应体最大读取字节数。</summary>
     public const int MaxResponseBytes = 64 * 1024;
 
-    /// <summary>禁止设置的请求头（由 HttpClient 管理，或可被用于请求走私/凭据泄露）</summary>
-    public static readonly string[] ForbiddenHeaders =
-    [
-        "Host", "Content-Length", "Transfer-Encoding", "Connection", "Cookie", "Authorization",
-        "Proxy-Authorization", "Upgrade", "TE", "Trailer"
-    ];
-
     private static readonly string[] AllowedMethods = ["GET", "POST", "PUT", "PATCH"];
-
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private readonly WorkflowIntegrationOptions _options = options.Value;
 
-    /// <summary>连接器调用结果</summary>
+    /// <summary>连接器调用结果。</summary>
     public sealed record ConnectorCallResult(int StatusCode, string Body);
 
-    /// <summary>连接器 Header 配置项</summary>
     private sealed record HeaderSpec(string Name, string Value);
-
-    /// <summary>HMAC 签名参数（内置实现，不接受脚本）</summary>
     private sealed record SignatureSpec(string Algorithm, string Header, string TimestampHeader, string NonceHeader);
 
-    /// <summary>校验连接器配置（保存与执行前共用），返回错误列表</summary>
+    private sealed class TransientCallException(string message, Exception? innerException = null)
+        : Exception(message, innerException);
+
+    /// <summary>校验连接器配置（保存与执行前共用），返回错误列表。</summary>
     public IReadOnlyList<string> Validate(FlowConnector connector)
     {
         var errors = new List<string>();
@@ -69,7 +62,6 @@ public sealed partial class WorkflowConnectorExecutor(
         }
 
         ValidateUrl(connector, errors);
-
         var method = (connector.Method ?? string.Empty).Trim().ToUpperInvariant();
         if (!AllowedMethods.Contains(method))
         {
@@ -98,8 +90,21 @@ public sealed partial class WorkflowConnectorExecutor(
             errors.Add($"凭据类型[{connector.CredentialType}]必须配置密钥");
         }
 
-        errors.AddRange(ParseHeaders(connector.Headers, out _));
-        errors.AddRange(ParseSignature(connector, out _));
+        var headerErrors = ParseHeaders(connector.Headers, out var headers).ToList();
+        var signatureErrors = ParseSignature(connector, out var signature).ToList();
+        errors.AddRange(headerErrors);
+        errors.AddRange(signatureErrors);
+        if (headerErrors.Count == 0 && signatureErrors.Count == 0)
+        {
+            var credentialHeaders = CredentialHeaderNames(connector, signature).ToArray();
+            foreach (var header in headers)
+            {
+                if (credentialHeaders.Contains(header.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    errors.Add($"Header[{header.Name}]与内置凭据头重复");
+                }
+            }
+        }
         return errors;
     }
 
@@ -124,18 +129,13 @@ public sealed partial class WorkflowConnectorExecutor(
         if (!string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
             && IPAddress.TryParse(uri.Host, out var literal) && PublicAddressGuard.IsPrivate(literal))
         {
-            errors.Add("基础地址不允许指向内网地址");
+            errors.Add("基础地址不允许指向内网或保留地址");
             return;
         }
-
-        var allowed = configuration.GetSection("Workflow:Integration:AllowedHosts").Get<string[]>();
-        if (allowed is { Length: > 0 } && !allowed.Any(pattern => HostMatches(uri.Host, pattern)))
-        {
-            errors.Add($"基础地址域名[{uri.Host}]不在白名单内");
-        }
+        EnsureWhitelisted(uri.Host, errors);
     }
 
-    /// <summary>执行一次连接器调用；失败按重试次数退避重试，最终失败抛业务异常</summary>
+    /// <summary>执行连接器调用；仅对可重试的瞬时错误按退避重试。</summary>
     public async Task<ConnectorCallResult> CallAsync(FlowConnector connector, string? path, string? body,
         IReadOnlyDictionary<string, object?> variables, IReadOnlyDictionary<string, string>? extraHeaders,
         CancellationToken ct)
@@ -147,20 +147,32 @@ public sealed partial class WorkflowConnectorExecutor(
         }
 
         var uri = ComposeUri(connector, path, variables);
+        WorkflowOutboundHttpPolicy.EnsureNoUserInfo(uri);
         await PublicAddressGuard.EnsurePublicAsync(uri, "自动化 HTTP ", ct);
 
         var method = new HttpMethod((connector.Method ?? "POST").Trim().ToUpperInvariant());
         var attempts = Math.Max(0, connector.RetryCount) + 1;
-        for (var attempt = 1; ; attempt++)
+        // GET/PUT 才默认视为幂等；POST/PATCH 必须显式提供非空 Idempotency-Key 才允许重试。
+        var retryAllowed = string.Equals(method.Method, "GET", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(method.Method, "PUT", StringComparison.OrdinalIgnoreCase)
+                           || HasIdempotencyKey(connector, variables, extraHeaders);
+        try
         {
-            try
+            for (var attempt = 1; ; attempt++)
             {
-                return await SendOnceAsync(connector, uri, method, body, variables, extraHeaders, ct);
+                try
+                {
+                    return await SendOnceAsync(connector, uri, method, body, variables, extraHeaders, ct);
+                }
+                catch (TransientCallException) when (retryAllowed && attempt < attempts)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(200 * Math.Pow(2, attempt - 1)), ct);
+                }
             }
-            catch (DomainException) when (attempt < attempts)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(200 * Math.Pow(2, attempt - 1)), ct);
-            }
+        }
+        catch (TransientCallException ex)
+        {
+            throw new DomainException(ex.Message);
         }
     }
 
@@ -179,26 +191,37 @@ public sealed partial class WorkflowConnectorExecutor(
         }
 
         ParseHeaders(connector.Headers, out var headers);
+        var usedHeaderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var header in headers)
         {
-            request.Headers.TryAddWithoutValidation(header.Name, ReplaceVariables(header.Value, variables));
+            var value = ReplaceVariables(header.Value, variables);
+            WorkflowOutboundHttpPolicy.EnsureHeader(header.Name, value);
+            if (!usedHeaderNames.Add(header.Name)
+                || !WorkflowOutboundHttpPolicy.TryAddHeader(request, header.Name, value))
+            {
+                throw new DomainException($"连接器【{connector.Name}】请求头[{header.Name}]重复或不合法");
+            }
         }
         if (extraHeaders is not null)
         {
-            foreach (var (name, value) in extraHeaders)
+            foreach (var (name, template) in extraHeaders)
             {
-                if (ForbiddenHeaders.Any(forbidden => string.Equals(forbidden, name, StringComparison.OrdinalIgnoreCase)))
+                var normalizedName = name.Trim();
+                var value = ReplaceVariables(template, variables);
+                WorkflowOutboundHttpPolicy.EnsureHeader(normalizedName, value);
+                if (!usedHeaderNames.Add(normalizedName)
+                    || !WorkflowOutboundHttpPolicy.TryAddHeader(request, normalizedName, value))
                 {
-                    throw new DomainException($"连接器【{connector.Name}】不允许设置请求头[{name}]");
+                    throw new DomainException($"连接器【{connector.Name}】请求头[{normalizedName}]重复或不合法");
                 }
-                if (value.Contains('\r') || value.Contains('\n'))
-                {
-                    throw new DomainException($"连接器【{connector.Name}】请求头[{name}]的值不允许包含换行");
-                }
-                if (!request.Headers.TryAddWithoutValidation(name, ReplaceVariables(value, variables)))
-                {
-                    throw new DomainException($"连接器【{connector.Name}】请求头[{name}]不合法");
-                }
+            }
+        }
+        ParseSignature(connector, out var signature);
+        foreach (var credentialHeader in CredentialHeaderNames(connector, signature))
+        {
+            if (!usedHeaderNames.Add(credentialHeader))
+            {
+                throw new DomainException($"连接器【{connector.Name}】请求头[{credentialHeader}]与内置凭据头重复");
             }
         }
         ApplyCredential(connector, request, body, variables);
@@ -211,23 +234,43 @@ public sealed partial class WorkflowConnectorExecutor(
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new DomainException($"连接器【{connector.Name}】调用超时（{connector.TimeoutMs}ms）");
+            throw new TransientCallException($"连接器【{connector.Name}】调用超时（{connector.TimeoutMs}ms）");
         }
         catch (HttpRequestException ex)
         {
-            throw new DomainException($"连接器【{connector.Name}】网络错误：{ex.Message}");
+            throw new TransientCallException($"连接器【{connector.Name}】网络错误：{ex.Message}", ex);
         }
 
         using (response)
         {
-            var status = (int)response.StatusCode;
-            var text = await ReadLimitedAsync(response, timeout.Token);
-            if (!response.IsSuccessStatusCode)
+            try
             {
-                Log.LogWarning1(logger, connector.Code, status);
-                throw new DomainException($"连接器【{connector.Name}】调用失败：HTTP {status}");
+                var status = (int)response.StatusCode;
+                if (status is 408 or 429 or >= 500)
+                {
+                    throw new TransientCallException($"连接器【{connector.Name}】调用失败：HTTP {status}");
+                }
+
+                var text = await ReadLimitedAsync(response, timeout.Token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    Log.LogWarning1(logger, connector.Code, status);
+                    throw new DomainException($"连接器【{connector.Name}】调用失败：HTTP {status}");
+                }
+                return new ConnectorCallResult(status, text);
             }
-            return new ConnectorCallResult(status, text);
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new TransientCallException($"连接器【{connector.Name}】调用超时（{connector.TimeoutMs}ms）");
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new TransientCallException($"连接器【{connector.Name}】网络错误：{ex.Message}", ex);
+            }
+            catch (IOException ex)
+            {
+                throw new TransientCallException($"连接器【{connector.Name}】网络错误：{ex.Message}", ex);
+            }
         }
     }
 
@@ -241,19 +284,33 @@ public sealed partial class WorkflowConnectorExecutor(
             var read = await stream.ReadAsync(buffer, ct);
             if (read <= 0)
             {
-                break;
+                return Encoding.UTF8.GetString(memory.ToArray());
             }
             var take = (int)Math.Min(read, MaxResponseBytes - memory.Length);
             memory.Write(buffer, 0, take);
             if (take < read)
             {
-                break;
+                throw new DomainException($"连接器响应体超过 {MaxResponseBytes} 字节上限");
             }
+        }
+
+        if (await stream.ReadAsync(buffer, ct) > 0)
+        {
+            throw new DomainException($"连接器响应体超过 {MaxResponseBytes} 字节上限");
         }
         return Encoding.UTF8.GetString(memory.ToArray());
     }
 
-    private void ApplyCredential(FlowConnector connector, HttpRequestMessage request, string? body,
+    private static IEnumerable<string> CredentialHeaderNames(FlowConnector connector, SignatureSpec signature)
+        => connector.CredentialType switch
+        {
+            WorkflowConnectorCredentialType.ApiKey => ["X-Api-Key"],
+            WorkflowConnectorCredentialType.Bearer or WorkflowConnectorCredentialType.Basic => ["Authorization"],
+            WorkflowConnectorCredentialType.Hmac => [signature.Header, signature.TimestampHeader, signature.NonceHeader],
+            _ => []
+        };
+
+    private static void ApplyCredential(FlowConnector connector, HttpRequestMessage request, string? body,
         IReadOnlyDictionary<string, object?> variables)
     {
         var secret = connector.CredentialSecret ?? string.Empty;
@@ -262,14 +319,14 @@ public sealed partial class WorkflowConnectorExecutor(
             case WorkflowConnectorCredentialType.None:
                 break;
             case WorkflowConnectorCredentialType.ApiKey:
-                request.Headers.TryAddWithoutValidation("X-Api-Key", secret);
+                AddCredentialHeader(request, "X-Api-Key", secret);
                 break;
             case WorkflowConnectorCredentialType.Bearer:
-                request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {secret}");
+                AddCredentialHeader(request, "Authorization", $"Bearer {secret}");
                 break;
             case WorkflowConnectorCredentialType.Basic:
-                var token = Convert.ToBase64String(Encoding.UTF8.GetBytes(secret));
-                request.Headers.TryAddWithoutValidation("Authorization", $"Basic {token}");
+                AddCredentialHeader(request, "Authorization",
+                    $"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes(secret))}");
                 break;
             case WorkflowConnectorCredentialType.Hmac:
                 ParseSignature(connector, out var signature);
@@ -278,14 +335,23 @@ public sealed partial class WorkflowConnectorExecutor(
                 var message = $"{timestamp}\n{nonce}\n{ReplaceVariables(body ?? string.Empty, variables)}";
                 using (var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret)))
                 {
-                    request.Headers.TryAddWithoutValidation(signature.Header,
+                    AddCredentialHeader(request, signature.Header,
                         Convert.ToHexStringLower(hmac.ComputeHash(Encoding.UTF8.GetBytes(message))));
                 }
-                request.Headers.TryAddWithoutValidation(signature.TimestampHeader, timestamp);
-                request.Headers.TryAddWithoutValidation(signature.NonceHeader, nonce);
+                AddCredentialHeader(request, signature.TimestampHeader, timestamp);
+                AddCredentialHeader(request, signature.NonceHeader, nonce);
                 break;
             default:
                 throw new DomainException($"连接器【{connector.Name}】凭据类型[{connector.CredentialType}]不支持");
+        }
+    }
+
+    private static void AddCredentialHeader(HttpRequestMessage request, string name, string value)
+    {
+        WorkflowOutboundHttpPolicy.EnsureHeaderValue(name, value);
+        if (!request.Headers.TryAddWithoutValidation(name, value))
+        {
+            throw new DomainException($"请求头[{name}]不合法");
         }
     }
 
@@ -304,34 +370,38 @@ public sealed partial class WorkflowConnectorExecutor(
             {
                 throw new DomainException($"连接器【{connector.Name}】不允许调用非 https 地址");
             }
-            EnsureWhitelisted(connector, absolute.Host);
+            WorkflowOutboundHttpPolicy.EnsureNoUserInfo(absolute);
+            EnsureWhitelisted(absolute.Host);
             return absolute;
         }
 
-        var baseText = baseUri.ToString();
-        return new Uri(baseText.TrimEnd('/') + "/" + rendered.TrimStart('/'));
+        return new Uri(baseUri.ToString().TrimEnd('/') + "/" + rendered.TrimStart('/'));
     }
 
-    private void EnsureWhitelisted(FlowConnector connector, string host)
+    private void EnsureWhitelisted(string host, List<string>? errors = null)
     {
-        var allowed = configuration.GetSection("Workflow:Integration:AllowedHosts").Get<string[]>();
-        if (allowed is { Length: > 0 } && !allowed.Any(pattern => HostMatches(host, pattern)))
+        var allowed = _options.AllowedHosts;
+        if (allowed is not { Length: > 0 } || allowed.Any(pattern => HostMatches(host, pattern)))
         {
-            throw new DomainException($"连接器【{connector.Name}】域名[{host}]不在白名单内");
+            return;
         }
+        var message = $"域名[{host}]不在白名单内";
+        if (errors is null)
+        {
+            throw new DomainException(message);
+        }
+        errors.Add(message);
     }
 
     private static bool HostMatches(string host, string pattern)
     {
         var rule = pattern.Trim();
-        if (rule.StartsWith("*.", StringComparison.Ordinal))
-        {
-            return host.EndsWith(rule[1..], StringComparison.OrdinalIgnoreCase);
-        }
-        return string.Equals(host, rule, StringComparison.OrdinalIgnoreCase);
+        return rule.StartsWith("*.", StringComparison.Ordinal)
+            ? host.EndsWith(rule[1..], StringComparison.OrdinalIgnoreCase)
+            : string.Equals(host, rule, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static IEnumerable<string> ParseHeaders(string? headers, out List<HeaderSpec> parsed)
+    private static List<string> ParseHeaders(string? headers, out List<HeaderSpec> parsed)
     {
         parsed = [];
         if (string.IsNullOrWhiteSpace(headers))
@@ -354,20 +424,15 @@ public sealed partial class WorkflowConnectorExecutor(
         {
             var name = item.Name?.Trim() ?? string.Empty;
             var value = item.Value ?? string.Empty;
-            if (name.Length == 0 || name.Length > MaxHeaderNameLength
-                || !name.All(ch => char.IsLetterOrDigit(ch) || ch == '-'))
+            var error = WorkflowOutboundHttpPolicy.ValidateHeader(name, value);
+            if (error is not null)
             {
-                errors.Add($"Header 名称[{name}]不合法");
+                errors.Add(error);
                 continue;
             }
-            if (ForbiddenHeaders.Any(forbidden => string.Equals(forbidden, name, StringComparison.OrdinalIgnoreCase)))
+            if (parsed.Any(existing => string.Equals(existing.Name, name, StringComparison.OrdinalIgnoreCase)))
             {
-                errors.Add($"Header[{name}]不允许自定义");
-                continue;
-            }
-            if (value.Contains('\r') || value.Contains('\n'))
-            {
-                errors.Add($"Header[{name}]的值不允许包含换行");
+                errors.Add($"Header[{name}]重复");
                 continue;
             }
             parsed.Add(new HeaderSpec(name, value));
@@ -375,7 +440,7 @@ public sealed partial class WorkflowConnectorExecutor(
         return errors;
     }
 
-    private IEnumerable<string> ParseSignature(FlowConnector connector, out SignatureSpec signature)
+    private static List<string> ParseSignature(FlowConnector connector, out SignatureSpec signature)
     {
         signature = new SignatureSpec("HMAC-SHA256", "X-Signature", "X-Timestamp", "X-Nonce");
         if (string.IsNullOrWhiteSpace(connector.Signature))
@@ -402,10 +467,26 @@ public sealed partial class WorkflowConnectorExecutor(
         {
             errors.Add($"签名算法[{parsed.Algorithm}]不支持，仅允许 HMAC-SHA256");
         }
-        if (string.IsNullOrWhiteSpace(parsed.Header) || string.IsNullOrWhiteSpace(parsed.TimestampHeader)
-            || string.IsNullOrWhiteSpace(parsed.NonceHeader))
+        foreach (var name in new[] { parsed.Header, parsed.TimestampHeader, parsed.NonceHeader })
         {
-            errors.Add("签名 Header 名称不能为空");
+            var error = WorkflowOutboundHttpPolicy.ValidateHeader(name, string.Empty);
+            if (error is not null)
+            {
+                errors.Add(error);
+            }
+        }
+        var names = new[] { parsed.Header, parsed.TimestampHeader, parsed.NonceHeader };
+        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length)
+        {
+            errors.Add("签名 Header 名称不能重复");
+        }
+        foreach (var name in names)
+        {
+            if (string.Equals(name?.Trim(), "Idempotency-Key", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name?.Trim(), "Content-Type", StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("签名 Header 不能占用幂等键或 Content-Type");
+            }
         }
         if (errors.Count == 0)
         {
@@ -413,6 +494,17 @@ public sealed partial class WorkflowConnectorExecutor(
                 parsed.NonceHeader.Trim());
         }
         return errors;
+    }
+
+    private static bool HasIdempotencyKey(FlowConnector connector,
+        IReadOnlyDictionary<string, object?> variables, IReadOnlyDictionary<string, string>? extraHeaders)
+    {
+        ParseHeaders(connector.Headers, out var headers);
+        return headers.Any(header => string.Equals(header.Name, "Idempotency-Key", StringComparison.OrdinalIgnoreCase)
+                                     && !string.IsNullOrWhiteSpace(ReplaceVariables(header.Value, variables)))
+               || extraHeaders is not null && extraHeaders.Any(header =>
+                   string.Equals(header.Key, "Idempotency-Key", StringComparison.OrdinalIgnoreCase)
+                   && !string.IsNullOrWhiteSpace(ReplaceVariables(header.Value, variables)));
     }
 
     private static string ReplaceVariables(string text, IReadOnlyDictionary<string, object?> variables)
@@ -426,7 +518,6 @@ public sealed partial class WorkflowConnectorExecutor(
         return result;
     }
 
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "连接器 {Code} 调用失败：HTTP {Status}")]

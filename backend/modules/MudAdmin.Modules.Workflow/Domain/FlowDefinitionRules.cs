@@ -203,6 +203,7 @@ public static class FlowDefinitionRules
         EnsureDecisionConfigsValid(nodes, skips);
         EnsureExpressionsValid(nodes, skips);
         EnsureAssigneesValid(nodes);
+        WorkflowFormBinding.EnsureDefinitionOnlineForm(nodes, skips);
     }
 
     /// <summary>

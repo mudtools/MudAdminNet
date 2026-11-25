@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -36,6 +37,11 @@ public sealed partial class WorkflowFormSchemaGenerator(
         {
             return new FormSchemaGenerationResult(false, null, $"需求描述不能超过 {MaxPromptLength} 字", null);
         }
+        if (Encoding.UTF8.GetByteCount(request.ExistingSchema ?? string.Empty)
+            > FormSchemaGenerationLimits.MaxExistingSchemaBytes)
+        {
+            return new FormSchemaGenerationResult(false, null, "已有表单结构超过 256KB 限制", null);
+        }
         if (!options.Value.Enabled)
         {
             return new FormSchemaGenerationResult(false, null, "AI 能力未启用，请在系统配置中开启后重试", null);
@@ -55,12 +61,25 @@ public sealed partial class WorkflowFormSchemaGenerator(
                 new AiChatMessage("user", prompt)
             ], null), ct);
 
-            var json = ExtractJson(reply.Content);
+            var content = reply.Content ?? string.Empty;
+            if (content.Length > FormSchemaGenerationLimits.MaxReplyCharacters
+                || Encoding.UTF8.GetByteCount(content) > FormSchemaGenerationLimits.MaxReplyBytes)
+            {
+                Log.LogInvalidJson(logger, content.Length);
+                return new FormSchemaGenerationResult(false, null,
+                    "AI 返回内容超过大小限制，请调整描述后重试", reply.ModelKey);
+            }
+            var json = ExtractJson(content);
             if (json is null)
             {
-                Log.LogInvalidJson(logger, reply.Content.Length);
+                Log.LogInvalidJson(logger, content.Length);
                 return new FormSchemaGenerationResult(false, null,
                     "AI 未返回有效的 JSON 结构，请调整描述后重试", reply.ModelKey);
+            }
+            if (Encoding.UTF8.GetByteCount(json) > FormSchemaGenerationLimits.MaxSchemaBytes)
+            {
+                return new FormSchemaGenerationResult(false, null,
+                    "AI 生成的表单结构超过 1MB 限制，请调整描述后重试", reply.ModelKey);
             }
 
             return new FormSchemaGenerationResult(true, json, null, reply.ModelKey);
@@ -68,7 +87,8 @@ public sealed partial class WorkflowFormSchemaGenerator(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogGenerateFailed(logger, ex);
-            return new FormSchemaGenerationResult(false, null, $"AI 生成失败：{ex.Message}", null);
+            // 提供商异常可能包含地址、凭据或内部实现细节，只记录服务端日志，不对页面透传。
+            return new FormSchemaGenerationResult(false, null, "AI 生成失败，请稍后重试", null);
         }
     }
 
@@ -83,11 +103,12 @@ public sealed partial class WorkflowFormSchemaGenerator(
         builder.AppendLine("""
             {"schemaVersion":1,"engine":"form-create","engineVersion":"3.3.6","rule":[],"option":{}}
             """);
-        builder.AppendLine($"rule 是控件数组，最多 {Math.Clamp(request.MaxNodes, 1, 500)} 个控件；每个控件示例：");
+        builder.AppendLine(CultureInfo.InvariantCulture,
+            $"rule 是控件数组，最多 {Math.Clamp(request.MaxNodes, 1, 500)} 个控件；每个控件示例：");
         builder.AppendLine("""
             {"type":"input","field":"title","title":"标题","props":{"placeholder":"请输入标题"},"validate":[{"required":true,"message":"标题不能为空","trigger":"blur"}]}
             """);
-        builder.AppendLine($"type 只允许：{types}。");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"type 只允许：{types}。");
         builder.AppendLine("field 必须匹配 ^[A-Za-z_][A-Za-z0-9_]{0,63}$，同一层级不得重复；title 用中文。");
         builder.AppendLine("必填用 validate:[{required:true,message,trigger}]；不要输出函数、脚本、事件或 html 键。");
         builder.AppendLine("select/radio/checkbox 的选项把 [{label,value}] 放在 props.options 中。");

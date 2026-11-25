@@ -16,7 +16,7 @@ public sealed class GetSocialBindingUrlQueryHandler(
     // 对应源 AuthStateUtils.createState() + 前端 10 分钟窗口（源 JustAuth 默认 state 有效期）
     private static readonly TimeSpan StateExpiry = TimeSpan.FromMinutes(10);
 
-    public async ValueTask<string> Handle(GetSocialBindingUrlQuery query, CancellationToken ct)
+    public async ValueTask<string> Handle(GetSocialBindingUrlQuery query, CancellationToken cancellationToken)
     {
         var source = query.Source?.Trim();
         if (string.IsNullOrEmpty(source))
@@ -25,7 +25,7 @@ public sealed class GetSocialBindingUrlQueryHandler(
         }
 
         var state = Guid.NewGuid().ToString("N");
-        await cache.SetAsync(CacheConstants.SocialStateKey + state, source, StateExpiry, ct);
+        await cache.SetAsync(CacheConstants.SocialStateKey + state, source, StateExpiry, cancellationToken);
         return socialProvider.GetAuthorizeUrl(source, state);
     }
 }

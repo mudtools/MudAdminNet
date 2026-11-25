@@ -20,9 +20,9 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 public sealed class GetSysOnlineUserPageQueryHandler(ICacheAdmin cacheAdmin, ITokenService tokenService)
     : IQueryHandler<GetSysOnlineUserPageQuery, PageResult<SysUserOnlineVo>>
 {
-    public async ValueTask<PageResult<SysUserOnlineVo>> Handle(GetSysOnlineUserPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysUserOnlineVo>> Handle(GetSysOnlineUserPageQuery query, CancellationToken cancellationToken)
     {
-        var sessions = await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, ct);
+        var sessions = await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, cancellationToken);
 
         if (!string.IsNullOrEmpty(query.Ipaddr) && !string.IsNullOrEmpty(query.UserName))
         {
@@ -70,14 +70,14 @@ public sealed class GetSysOnlineSelfQueryHandler(
     ITokenService tokenService,
     ICurrentUser currentUser) : IQueryHandler<GetSysOnlineSelfQuery, PageResult<SysUserOnlineVo>>
 {
-    public async ValueTask<PageResult<SysUserOnlineVo>> Handle(GetSysOnlineSelfQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysUserOnlineVo>> Handle(GetSysOnlineSelfQuery query, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } userId)
         {
             throw new NotLoginException();
         }
 
-        var sessions = (await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, ct))
+        var sessions = (await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, cancellationToken))
             .Where(a => a.Session.UserId == userId)
             // 同一设备重复登录/关闭浏览器未登出会在 Redis 中留下多条历史会话；
             // 个人中心展示“设备”，每个设备只保留最近一次会话，避免几十条重复行。
@@ -95,9 +95,9 @@ public sealed class GetSysOnlineSelfQueryHandler(
 internal static class OnlineUserReader
 {
     public static async Task<List<(string Token, LoginUser Session)>> LoadAsync(ICacheAdmin cacheAdmin,
-        ITokenService tokenService, CancellationToken ct)
+        ITokenService tokenService, CancellationToken cancellationToken)
     {
-        var keys = await cacheAdmin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", ct: ct);
+        var keys = await cacheAdmin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", ct: cancellationToken);
         if (keys.Count == 0)
         {
             return [];
@@ -108,7 +108,7 @@ internal static class OnlineUserReader
         // global:: 前缀：同层存在 ReadModels.System 命名空间，会遮蔽 System.Collections。
         var sessions = new global::System.Collections.Concurrent.ConcurrentDictionary<string, LoginUser>();
         await Parallel.ForEachAsync(keys,
-            new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = ct },
+            new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = cancellationToken },
             async (key, token) =>
             {
                 var accessToken = key.StartsWith(TokenConstants.LoginTokenPrefix, StringComparison.Ordinal)

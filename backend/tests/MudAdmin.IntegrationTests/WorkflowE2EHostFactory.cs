@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 
 using FreeSql;
@@ -217,7 +218,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
                     ? null
                     : new WorkflowFormBinding(WorkflowFormBindingKind.Business, null, formPath).ToStorageJson()
             },
-            new() { Id = nodeBase + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "主管审批", PermissionFlag = approverId.ToString(), NodeRatio = "0" },
+            new() { Id = nodeBase + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "主管审批", PermissionFlag = approverId.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = nodeBase + 4, DefinitionId = definitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
         }).ExecuteAffrows();
 
