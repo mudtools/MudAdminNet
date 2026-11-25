@@ -57,4 +57,39 @@ public sealed class WorkflowInstallSeedContributorTests
 
         Assert.Empty(data.Configs);
     }
+
+    [Fact]
+    public void 菜单树_应按分组目录组织且隐藏页留在工作流根下()
+    {
+        var menus = new WorkflowInstallSeedContributor().GetSeedData().Menus;
+        long ParentOf(long id) => menus.Single(menu => menu.Id == id).ParentId;
+
+        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011701L));
+        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011702L));
+        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011630L));
+        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011703L));
+
+        Assert.Equal(1761400000000011701L, ParentOf(1761400000000011620L));
+        Assert.Equal(1761400000000011701L, ParentOf(1761400000000011622L));
+        Assert.Equal(1761400000000011702L, ParentOf(1761400000000011670L));
+        Assert.Equal(1761400000000011702L, ParentOf(1761400000000011685L));
+        Assert.Equal(1761400000000011630L, ParentOf(1761400000000011621L));
+        Assert.Equal(1761400000000011630L, ParentOf(1761400000000011631L));
+        Assert.Equal(1761400000000011630L, ParentOf(1761400000000011661L));
+        Assert.Equal(1761400000000011630L, ParentOf(1761400000000011840L));
+        Assert.Equal(1761400000000011703L, ParentOf(1761400000000011810L));
+        Assert.Equal(1761400000000011703L, ParentOf(1761400000000011801L));
+
+        // 隐藏页与请假示例不参与分组，保持原 URL
+        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011700L));
+        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011671L));
+        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011684L));
+        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011638L));
+        Assert.Equal("请假申请（示例）",
+            menus.Single(menu => menu.Id == 1761400000000011638L).Name);
+
+        var batch = menus.Single(menu => menu.Id == 1761400000000011668L);
+        Assert.Equal(1761400000000011619L, batch.ParentId);
+        Assert.Equal("workflow:task:batch", batch.Perms);
+    }
 }

@@ -611,6 +611,40 @@ public class SysMenuDomainTests
     }
 
     [Fact]
+    public void 路由祖先闭包应补齐目录且不重复()
+    {
+        var parentById = new Dictionary<long, long> { [3] = 2, [2] = 1, [1] = 0 };
+        var containers = new HashSet<long> { 1, 2 };
+
+        var expanded = SysMenuPresentation.ExpandWithAncestors([3, 2], parentById, containers);
+
+        Assert.Equal(new long[] { 3, 2, 1 }, expanded);
+        Assert.Equal(expanded.Count, expanded.Distinct().Count());
+    }
+
+    [Fact]
+    public void 路由祖先闭包遇到断链或非目录应停止()
+    {
+        var parentById = new Dictionary<long, long> { [3] = 2, [2] = 99 };
+        var containers = new HashSet<long> { 2 };
+
+        var expanded = SysMenuPresentation.ExpandWithAncestors([3], parentById, containers);
+
+        Assert.Equal(new long[] { 3, 2 }, expanded);
+    }
+
+    [Fact]
+    public void 路由祖先闭包应限制深度()
+    {
+        var parentById = Enumerable.Range(1, 40).ToDictionary(id => (long)id, id => (long)id - 1);
+        var containers = Enumerable.Range(1, 40).Select(id => (long)id).ToHashSet();
+
+        var expanded = SysMenuPresentation.ExpandWithAncestors([40], parentById, containers, maxDepth: 3);
+
+        Assert.Equal(new long[] { 40, 39, 38, 37 }, expanded);
+    }
+
+    [Fact]
     public void 内链地址应替换域名特殊字符()
     {
         Assert.Equal("mudadmin/vip/", SysMenu.InnerLinkReplaceEach("http://www.mudadmin.vip/"));

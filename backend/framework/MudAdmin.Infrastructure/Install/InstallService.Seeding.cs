@@ -199,7 +199,8 @@ public sealed partial class InstallService
             .Select(module => $"{module.ModuleName}：{module.Message}")
             .ToList();
         var summary = $"基础数据已初始化：部门 {depts.Count} 个、岗位 {posts.Count} 个、角色 {roles.Count} 个、"
-                      + $"菜单 {seedResult.MenuInserted} 项、角色权限 {seedResult.RoleMenuInserted} 条、"
+                      + $"菜单 {seedResult.MenuInserted} 项（更新 {seedResult.MenuUpdated} 项）、"
+                      + $"角色权限 {seedResult.RoleMenuInserted} 条、"
                       + $"字典类型 {seedResult.DictTypeInserted} 个、字典数据 {seedResult.DictDataInserted} 条、"
                       + $"参数 {seedResult.ConfigInserted + (markerInserted ? 1 : 0)} 个、登录客户端已就绪";
         return moduleMessages.Count == 0 ? summary : $"{summary}；{string.Join("；", moduleMessages)}";

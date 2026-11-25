@@ -482,28 +482,28 @@
 
 | 路由 | 页面 |
 |---|---|
-| `/workflow/category/index` | 流程分类 |
-| `/workflow/spel/index` | 表达式配置 |
-| `/workflow/processDefinition/index` | 流程定义 |
-| `/workflow/processDefinition/design` | MIMIC 流程设计器 |
-| `/workflow/processInstance/index` | 流程实例 |
-| `/workflow/monitor/index` | 监控看板 |
-| `/workflow/task/allTaskWaiting` | 全部待办 |
-| `/workflow/leave/index` | 请假示例 |
-| `/workflow/eventWait/index` | 事件等待 |
-| `/workflow/form/index` | 表单库 |
-| `/workflow/form/design` | 表单设计器 |
-| `/workflow/form/detail` | 表单详情 |
-| `/workflow/form/data` | 表单数据 |
-| `/workflow/trigger/index` | 触发器 |
-| `/workflow/connector/index` | 连接器 |
-| `/workflow/print/index` | 打印模板 |
-| `/workflow/delegate/index` | 委托代理 |
-| `/workflow/task/myDocument` | 我发起的 |
-| `/workflow/task/taskWaiting` | 我的待办 |
-| `/workflow/task/taskFinish` | 我的已办 |
-| `/workflow/task/taskCopyList` | 我的抄送 |
-| `/workflow/start/index` | 发起中心 |
+| `/workflow/process/category` | 流程分类 |
+| `/workflow/platform/spel` | 表达式配置 |
+| `/workflow/process/definition` | 流程定义 |
+| `/workflow/design/index` | MIMIC 流程设计器（隐藏页） |
+| `/workflow/runtime/instance` | 流程实例 |
+| `/workflow/runtime/dashboard` | 监控看板 |
+| `/workflow/runtime/allTask` | 全部任务 |
+| `/workflow/leave` | 请假示例 |
+| `/workflow/runtime/eventWait` | 事件等待 |
+| `/workflow/formCenter/library` | 表单库 |
+| `/workflow/formDesign/index` | 表单设计器（隐藏页） |
+| `/workflow/formDetail/index` | 表单详情（隐藏页） |
+| `/workflow/formCenter/data` | 表单数据 |
+| `/workflow/platform/trigger` | 触发器 |
+| `/workflow/platform/connector` | 连接器 |
+| `/workflow/platform/print` | 打印模板 |
+| `/workflow/platform/delegate` | 委托代理 |
+| `/task/myDocument` | 我发起的 |
+| `/task/taskWaiting` | 我的待办 |
+| `/task/taskFinish` | 我的已办 |
+| `/task/taskCopyList` | 我的抄送 |
+| `/task/start` | 发起中心 |
 
 不得使用 `/workflow/task/waiting`、`/workflow/task/finished`、`/workflow/task/copy`、`/workflow/instance`、`/workflow/event-wait`、`/workflow/print-template` 等不存在的页面路径。
 

@@ -83,6 +83,7 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
         Assert.Equal(2, first.MenuInserted);
         Assert.Equal(3, first.DictTypeInserted + first.DictDataInserted + first.ConfigInserted);
         Assert.Equal(0, second.MenuInserted);
+        Assert.Equal(0, second.MenuUpdated);
         Assert.Equal(0, second.DictTypeInserted);
         Assert.Equal(0, second.DictDataInserted);
         Assert.Equal(0, second.ConfigInserted);
@@ -98,6 +99,67 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
             .Where(roleMenu => roleMenu.RoleId == InstallSeedData.SelfScopeRoleId)
             .ToListAsync(roleMenu => roleMenu.MenuId);
         Assert.Equal(new[] { DemoMenuId }, selfScopeMenus);
+    }
+
+    [Fact]
+    public async Task 同步_已存在菜单按种子对账且保留权限与状态()
+    {
+        var synchronizer = CreateSynchronizer();
+        await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+
+        await _fsql.Update<SysMenu>()
+            .Set(menu => menu.MenuName, "旧名称")
+            .Set(menu => menu.ParentId, 99L)
+            .Set(menu => menu.OrderNum, 99)
+            .Set(menu => menu.Icon, "old-icon")
+            .Set(menu => menu.Perms, "custom:perm")
+            .Set(menu => menu.Status, "1")
+            .Where(menu => menu.MenuId == DemoMenuId)
+            .ExecuteAffrowsAsync();
+        await _fsql.Insert(new SysMenu
+        {
+            MenuId = 999L,
+            ParentId = 0,
+            MenuName = "用户自建菜单",
+            OrderNum = 9,
+            MenuType = "C",
+            Path = "custom",
+            Component = "custom/index",
+            IsFrame = SystemConstants.No,
+            IsCache = SystemConstants.No,
+            Visible = "0",
+            Status = SystemConstants.Normal,
+            Perms = "custom:list",
+            Icon = "#",
+            CreateDept = InstallSeedData.RootDeptId,
+            CreateBy = SystemConstants.SuperAdminUserId,
+            CreateTime = DateTime.UtcNow
+        }).ExecuteAffrowsAsync();
+
+        var result = await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+
+        var menu = await _fsql.Select<SysMenu>().Where(item => item.MenuId == DemoMenuId).FirstAsync();
+        Assert.NotNull(menu);
+        Assert.Equal("演示模块", menu.MenuName);
+        Assert.Equal(0, menu.ParentId);
+        Assert.Equal(3, menu.OrderNum);
+        Assert.Equal("#", menu.Icon);
+        // 权限码与停用状态不参与对账，避免契约漂移与模块治理被覆盖
+        Assert.Equal("custom:perm", menu.Perms);
+        Assert.Equal("1", menu.Status);
+        Assert.Equal(1, result.MenuUpdated);
+        Assert.Equal(0, result.MenuInserted);
+
+        var custom = await _fsql.Select<SysMenu>().Where(item => item.MenuId == 999L).FirstAsync();
+        Assert.NotNull(custom);
+        Assert.Equal("用户自建菜单", custom.MenuName);
+        Assert.Equal("custom", custom.Path);
+
+        var third = await synchronizer.SyncAsync(_fsql, BuildBundles(includeDemo: true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+        Assert.Equal(0, third.MenuUpdated);
     }
 
     [Fact]
