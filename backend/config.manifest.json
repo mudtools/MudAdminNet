@@ -396,6 +396,13 @@
           ]
         },
         {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager",
+          "keys": [
+            "Password"
+          ]
+        },
+        {
           "section": "ApiDecrypt",
           "consumer": "ApiDecryptOptions → ApiCryptoMiddleware",
           "keys": [
@@ -438,6 +445,13 @@
           "keys": [
             "AllowAnyOrigin",
             "AllowCredentials"
+          ]
+        },
+        {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager",
+          "keys": [
+            "Password"
           ]
         },
         {

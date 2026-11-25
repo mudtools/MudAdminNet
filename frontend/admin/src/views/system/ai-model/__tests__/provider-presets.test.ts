@@ -51,12 +51,16 @@ describe('供应商预设数据', () => {
     }
   });
 
-  it('除火山方舟占位项外模型清单非空', () => {
+  it('每个供应商的模型清单非空', () => {
     for (const preset of PROVIDER_PRESETS) {
-      if (preset.key === 'volces') {
-        continue;
-      }
       expect(preset.models.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('每个供应商都声明厂商图标且为合法 Iconify 名称', () => {
+    for (const preset of PROVIDER_PRESETS) {
+      // 图标走离线打包：名称需真实存在于本地图标集，否则界面只渲染空白
+      expect(preset.icon).toMatch(/^[a-z0-9-]+:[a-z0-9-]+$/);
     }
   });
 
@@ -99,11 +103,11 @@ describe('applyProviderPreset', () => {
     const { next, auto } = applyProviderPreset({}, deepseek, chat, emptyAuto);
 
     expect(next.baseUrl).toBe('https://api.deepseek.com/v1');
-    expect(next.modelName).toBe('deepseek-chat');
+    expect(next.modelName).toBe('deepseek-v4-pro');
     expect(next.provider).toBe('deepseek');
-    expect(next.modelKey).toBe('deepseek-chat');
-    expect(next.displayName).toBe('DeepSeek DeepSeek Chat（通用对话）');
-    expect(auto.modelKey).toBe('deepseek-chat');
+    expect(next.modelKey).toBe('deepseek-v4-pro');
+    expect(next.displayName).toBe('DeepSeek DeepSeek V4 Pro（旗舰）');
+    expect(auto.modelKey).toBe('deepseek-v4-pro');
   });
 
   it('用户已手改 modelKey 时不被覆盖', () => {
@@ -117,13 +121,13 @@ describe('applyProviderPreset', () => {
     );
 
     expect(next.modelKey).toBe('my-gateway');
-    expect(next.modelName).toBe('deepseek-chat');
+    expect(next.modelName).toBe('deepseek-v4-pro');
     expect(auto.modelKey).toBe('');
   });
 
   it('标识仍等于上次自动生成值时继续联动', () => {
-    const lastAuto = { displayName: '', modelKey: 'deepseek-chat' };
-    const current = { modelKey: 'deepseek-chat' };
+    const lastAuto = { displayName: '', modelKey: 'deepseek-v4-pro' };
+    const current = { modelKey: 'deepseek-v4-pro' };
 
     const { next } = applyProviderPreset(
       current,
@@ -132,7 +136,7 @@ describe('applyProviderPreset', () => {
       lastAuto,
     );
 
-    expect(next.modelKey).toBe('deepseek-reasoner');
+    expect(next.modelKey).toBe('deepseek-flash');
   });
 
   it('用户改过 timeoutSeconds 时不被预设改写', () => {

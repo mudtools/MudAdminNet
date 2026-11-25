@@ -23,8 +23,11 @@ public static class SecretGovernance
     public const string DevelopmentJwtKey =
         "dev-only-jwt-signing-key-do-not-use-in-production-0123456789";
 
-    /// <summary>仓库示例字段加密口令</summary>
-    public const string DevelopmentEncryptionPassword = "mudadmin-encrypt-key-0123456789abcd";
+    /// <summary>
+    /// 仓库示例字段加密口令（AES-256：UTF-8 恰好 32 字节；AES/SM4 对长度有强约束，
+    /// 示例口令本身必须是合法密钥，否则本地一启用加密就会在首次写入时炸）
+    /// </summary>
+    public const string DevelopmentEncryptionPassword = "mudadmin-encrypt-key-0123456789a";
 
     /// <summary>HS256 要求的最小密钥字节数（256 位）</summary>
     private const int MinimumJwtKeyBytes = 32;
