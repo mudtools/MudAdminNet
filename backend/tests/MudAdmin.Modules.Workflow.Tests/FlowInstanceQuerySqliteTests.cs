@@ -49,8 +49,8 @@ public sealed class FlowInstanceQuerySqliteTests : IAsyncLifetime
             CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<DirectoryPage> ListPostsAsync(string? code, string? name, int pageNum, int pageSize,
-            CancellationToken ct = default)
+        public Task<DirectoryPage> ListPostsAsync(string? code, string? name, long? deptId, int pageNum,
+            int pageSize, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task<IReadOnlyDictionary<long, string>> GetRoleNamesAsync(IReadOnlyCollection<long> ids,

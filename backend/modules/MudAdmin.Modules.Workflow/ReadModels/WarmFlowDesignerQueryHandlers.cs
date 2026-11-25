@@ -433,7 +433,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
                 {
                     needsDeptTree = true;
                     var page = await directory.ListPostsAsync(condition.HandlerCode, condition.HandlerName,
-                        pageNum, pageSize, cancellationToken);
+                        groupId, pageNum, pageSize, cancellationToken);
                     total = page.Total;
                     rows = page.Items.Select(item => new HandlerAuthVo
                     {
