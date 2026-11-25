@@ -1391,6 +1391,7 @@ onBeforeUnmount(stopPolling);
   flex-direction: column;
   gap: 16px;
   align-self: start;
+
   /* 窄屏横向步骤条会撑宽栅格，必须显式允许收缩，否则整页右侧被裁切 */
   min-width: 0;
 }
@@ -1511,8 +1512,8 @@ onBeforeUnmount(stopPolling);
 .nav-meta-value {
   font-size: 12px;
   font-weight: 600;
-  color: var(--foreground, #0f172a);
   font-variant-numeric: tabular-nums;
+  color: var(--foreground, #0f172a);
 }
 
 .wizard-main {
@@ -1520,6 +1521,7 @@ onBeforeUnmount(stopPolling);
   flex-direction: column;
   gap: 20px;
   min-width: 0;
+
   /* 内容较短时也把吸底操作栏压到卡片底部，避免步骤 1 出现大片空白 */
   min-height: 620px;
 }
@@ -1611,8 +1613,8 @@ onBeforeUnmount(stopPolling);
 /* 主机 / 端口 / 库名同一行：端口只需窄栏，两端等宽保证长主机名与库名可读 */
 .endpoint-row {
   display: grid;
-  grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 1.6fr);
+  grid-column: 1 / -1;
   gap: 16px 20px;
 }
 
@@ -1726,8 +1728,8 @@ onBeforeUnmount(stopPolling);
 
 .test-card-detail {
   margin-top: 4px;
-  opacity: 0.85;
   word-break: break-all;
+  opacity: 0.85;
 }
 
 .test-card-advice {
@@ -1857,8 +1859,8 @@ onBeforeUnmount(stopPolling);
 
 .progress-time {
   flex: none;
-  color: #94a3b8;
   font-variant-numeric: tabular-nums;
+  color: #94a3b8;
 }
 
 .error-box {
@@ -1903,6 +1905,7 @@ onBeforeUnmount(stopPolling);
   justify-content: space-between;
   padding: 14px 0 6px;
   margin-top: auto;
+
   /* 不透明底色：滚动时内容从下方穿过而不会被半透明遮住 */
   background: var(--card, #fff);
   border-top: 1px solid var(--border, #e5e7eb);
@@ -1918,8 +1921,8 @@ onBeforeUnmount(stopPolling);
 .actions-step {
   font-size: 12px;
   font-weight: 700;
-  color: var(--primary, #2563eb);
   font-variant-numeric: tabular-nums;
+  color: var(--primary, #2563eb);
 }
 
 .actions-name {
@@ -1960,8 +1963,8 @@ onBeforeUnmount(stopPolling);
   .step-list {
     flex-direction: row;
     gap: 8px;
-    overflow-x: auto;
     padding-bottom: 4px;
+    overflow-x: auto;
   }
 
   .step-item {

@@ -17,11 +17,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { YesNo } from '@/constants';
-import {
-  DeleteOutlined,
-  PlusOutlined,
-  SyncOutlined,
-} from '@antdv-next/icons';
+import { DeleteOutlined, PlusOutlined, SyncOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

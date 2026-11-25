@@ -7,7 +7,10 @@ import { parseSseFrames } from './parse';
  * 登录失效（401，交回全局登出）/ 限流 / 其他业务错误。
  */
 export class SseStreamError extends Error {
-  constructor(message: string, readonly code?: number) {
+  constructor(
+    message: string,
+    readonly code?: number,
+  ) {
     super(message);
     this.name = 'SseStreamError';
   }
@@ -36,7 +39,11 @@ function readBusinessError(raw: string): { code?: number; message?: string } {
   }
 
   try {
-    const value = JSON.parse(text) as { code?: number; message?: string; msg?: string };
+    const value = JSON.parse(text) as {
+      code?: number;
+      message?: string;
+      msg?: string;
+    };
     return { code: value?.code, message: value?.msg ?? value?.message };
   } catch {
     return {};

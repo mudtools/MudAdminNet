@@ -18,10 +18,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import DeptTree from '@/views/system/user/dept-tree.vue';
-import {
-  DeleteOutlined,
-  PlusOutlined,
-} from '@antdv-next/icons';
+import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 

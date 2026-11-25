@@ -62,7 +62,9 @@ function readBusinessMessage(raw: string): null | string {
  * HTTP 200 但非事件流（推送关闭 / clientid 校验失败 / 连接限流等业务错误体）不算连接成功：
  * 只告警一次，按退避继续重试（限流窗口过去或配置恢复后自愈，不要求用户刷新页面）。
  */
-export function createSseConnection(options: SseConnectionOptions): SseConnection {
+export function createSseConnection(
+  options: SseConnectionOptions,
+): SseConnection {
   const {
     url,
     headers = {},

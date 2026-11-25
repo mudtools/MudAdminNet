@@ -4,7 +4,12 @@ import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
 
-import { noticeExport, noticeExportPdf, noticeList, noticeRemove } from '@/api/system/notice';
+import {
+  noticeExport,
+  noticeExportPdf,
+  noticeList,
+  noticeRemove,
+} from '@/api/system/notice';
 import { ExportButton, Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,

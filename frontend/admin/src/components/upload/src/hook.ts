@@ -95,7 +95,7 @@ export function useUpload(
     }
     // 函数类型
     if (isFunction(props.acceptFormat)) {
-      return props.acceptFormat(props.accept!);
+      return props.acceptFormat(props.accept ?? '');
     }
     // 默认 会对拓展名做处理
     return props.accept
@@ -256,9 +256,10 @@ export function useUpload(
    * @returns file | false
    */
   const beforeUpload: UploadProps['beforeUpload'] = (file) => {
-    const isLtMax = file.size / 1024 / 1024 < props.maxSize!;
+    const maxSize = props.maxSize ?? Number.POSITIVE_INFINITY;
+    const isLtMax = file.size / 1024 / 1024 < maxSize;
     if (!isLtMax) {
-      window.message.error($t('component.upload.maxSize', [props.maxSize]));
+      window.message.error($t('component.upload.maxSize', [maxSize]));
       // 防止被加入文件列表 可以通过返回 Upload.LIST_IGNORE 实现。
       return Upload.LIST_IGNORE;
     }
@@ -283,19 +284,19 @@ export function useUpload(
       });
       // 进度条事件
       apiInstance.onUpload((e) => {
-        const percent = Math.trunc((e.loaded / e.total!) * 100);
-        info.onProgress!({ percent });
+        const percent = e.total ? Math.trunc((e.loaded / e.total) * 100) : 0;
+        info.onProgress?.({ percent });
       });
       abortList.push(apiInstance.abort);
       const res = await apiInstance;
-      info.onSuccess!(res);
+      info.onSuccess?.(res);
       if (props.showSuccessMsg) {
         window.message.success($t('component.upload.uploadSuccess'));
       }
       emit('success', info.file, res);
     } catch (error: any) {
       console.error(error);
-      info.onError!(error);
+      info.onError?.(error);
     }
   };
 

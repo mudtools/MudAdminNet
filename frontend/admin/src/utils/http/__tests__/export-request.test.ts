@@ -29,7 +29,8 @@ const probeAxios = axios.create({
       baseURL: config.baseURL,
       method: config.method,
       params: config.params as Record<string, unknown>,
-      paramsSerializer: config.paramsSerializer as CapturedConfig['paramsSerializer'],
+      paramsSerializer:
+        config.paramsSerializer as CapturedConfig['paramsSerializer'],
       timeout: config.timeout,
       url: config.url,
     });

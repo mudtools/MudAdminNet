@@ -199,7 +199,9 @@ const alovaInstance = createAlova({
             handleUnauthorizedLogout();
           }
           const message = resp?.msg ?? $t('http.apiRequestFailed');
-          if (!['none', undefined].includes(instance.config?.errorMessageMode)) {
+          if (
+            !['none', undefined].includes(instance.config?.errorMessageMode)
+          ) {
             showAntdMessage({
               meta: instance.config,
               message,

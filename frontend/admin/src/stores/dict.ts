@@ -54,7 +54,7 @@ export const useDictStore = defineStore('app-dict', () => {
       dictOptionsMap.set(dictName, []);
     }
     // 这里拿到的就不可能为空了
-    return dictOptionsMap.get(dictName)!;
+    return dictOptionsMap.get(dictName) ?? [];
   }
 
   function resetCache() {

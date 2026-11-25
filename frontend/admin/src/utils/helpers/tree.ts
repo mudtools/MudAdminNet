@@ -44,11 +44,11 @@ export function treeToList<T = any>(
   config: Partial<TreeHelperConfig> = {},
 ): T {
   config = getConfig(config);
-  const { children } = config;
+  const children = config.children as string;
   const result: any = [...tree];
   for (let i = 0; i < result.length; i++) {
-    if (!result[i][children!]) continue;
-    result.splice(i + 1, 0, ...result[i][children!]);
+    if (!result[i][children]) continue;
+    result.splice(i + 1, 0, ...result[i][children]);
   }
   return result;
 }
@@ -59,11 +59,11 @@ export function findNode<T = any>(
   config: Partial<TreeHelperConfig> = {},
 ): null | T {
   config = getConfig(config);
-  const { children } = config;
+  const children = config.children as string;
   const list = [...tree];
   for (const node of list) {
     if (func(node)) return node;
-    node[children!] && list.push(...node[children!]);
+    node[children] && list.push(...node[children]);
   }
   return null;
 }
@@ -74,12 +74,12 @@ export function findNodeAll<T = any>(
   config: Partial<TreeHelperConfig> = {},
 ): T[] {
   config = getConfig(config);
-  const { children } = config;
+  const children = config.children as string;
   const list = [...tree];
   const result: T[] = [];
   for (const node of list) {
     func(node) && result.push(node);
-    node[children!] && list.push(...node[children!]);
+    node[children] && list.push(...node[children]);
   }
   return result;
 }
@@ -93,7 +93,7 @@ export function findPath<T = any>(
   const path: T[] = [];
   const list = [...tree];
   const visitedSet = new Set();
-  const { children } = config;
+  const children = config.children as string;
   while (list.length > 0) {
     const node = list[0];
     if (visitedSet.has(node)) {
@@ -101,7 +101,7 @@ export function findPath<T = any>(
       list.shift();
     } else {
       visitedSet.add(node);
-      node[children!] && list.unshift(...node[children!]);
+      node[children] && list.unshift(...node[children]);
       path.push(node);
       if (func(node)) {
         return path;
@@ -120,7 +120,7 @@ export function findPathAll(
   const path: any[] = [];
   const list = [...tree];
   const result: any[] = [];
-  const { children } = config;
+  const children = config.children as string;
   const visitedSet = new Set();
   while (list.length > 0) {
     const node = list[0];
@@ -129,7 +129,7 @@ export function findPathAll(
       list.shift();
     } else {
       visitedSet.add(node);
-      node[children!] && list.unshift(...node[children!]);
+      node[children] && list.unshift(...node[children]);
       path.push(node);
       func(node) && result.push([...path]);
     }
@@ -357,8 +357,8 @@ export function findGroupParentIds(
   for (const nodeId of nodeIdSet) {
     let current = nodeId;
     while (parentMap.has(current)) {
-      const pid = parentMap.get(current)!;
-      if (result.has(pid)) {
+      const pid = parentMap.get(current);
+      if (pid === undefined || result.has(pid)) {
         break;
       }
       result.add(pid);

@@ -72,7 +72,9 @@ function parseBlock(block: string): null | SseEvent {
     }
   }
 
-  return dataLines.length > 0 ? { event: eventName, data: dataLines.join('\n'), id } : null;
+  return dataLines.length > 0
+    ? { event: eventName, data: dataLines.join('\n'), id }
+    : null;
 }
 
 /**

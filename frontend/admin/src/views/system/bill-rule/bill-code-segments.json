@@ -14,8 +14,16 @@
   "kinds": [
     { "kind": "literal", "label": "固定文本", "fields": ["value"] },
     { "kind": "date", "label": "日期", "fields": ["format"] },
-    { "kind": "field", "label": "表单字段", "fields": ["variable", "maxLength", "case"] },
-    { "kind": "serial", "label": "流水号", "fields": ["width", "start", "step", "reset"] },
+    {
+      "kind": "field",
+      "label": "表单字段",
+      "fields": ["variable", "maxLength", "case"]
+    },
+    {
+      "kind": "serial",
+      "label": "流水号",
+      "fields": ["width", "start", "step", "reset"]
+    },
     { "kind": "random", "label": "随机码", "fields": ["length", "charset"] },
     { "kind": "uuid", "label": "UUID", "fields": [] }
   ],
