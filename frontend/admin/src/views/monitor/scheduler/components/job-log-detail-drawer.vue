@@ -6,6 +6,7 @@ import { computed, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@/components';
 import { DictEnum } from '@/constants';
+import { formatDateTime } from '@/utils';
 import { renderDict } from '@/utils/render';
 import { Descriptions } from 'antdv-next';
 
@@ -48,6 +49,10 @@ const items = computed<DescriptionsProps['items']>(() => {
       content: data.executorName,
     },
     {
+      label: '日志类型',
+      content: data.logType === 'misfire' ? 'misfire 补偿' : '执行',
+    },
+    {
       label: '执行状态',
       content: renderDict(data.status, DictEnum.SYS_COMMON_STATUS),
     },
@@ -79,11 +84,11 @@ const items = computed<DescriptionsProps['items']>(() => {
       : undefined,
     {
       label: '开始时间',
-      content: data.startTime,
+      content: formatDateTime(data.startTime),
     },
     {
       label: '结束时间',
-      content: data.stopTime,
+      content: formatDateTime(data.stopTime),
     },
     {
       label: '执行耗时',

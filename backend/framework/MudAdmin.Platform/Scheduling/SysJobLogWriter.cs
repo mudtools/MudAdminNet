@@ -25,6 +25,7 @@ public sealed partial class SysJobLogWriter(IFreeSql fsql, ILogger<SysJobLogWrit
                 ExecutorName = LogFieldTruncator.Truncate(entry.ExecutorName, 128),
                 JobParams = LogFieldTruncator.Truncate(entry.JobParams, 2000),
                 Status = entry.Status,
+                LogType = JobLogTypes.Execution,
                 JobMessage = LogFieldTruncator.Truncate(entry.Message, 500),
                 ExceptionInfo = LogFieldTruncator.Truncate(entry.ExceptionInfo, 2000),
                 StartTime = entry.StartTimeUtc,

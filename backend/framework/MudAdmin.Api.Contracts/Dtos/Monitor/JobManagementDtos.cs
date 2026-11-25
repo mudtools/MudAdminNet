@@ -21,7 +21,9 @@ public sealed record JobInfoVo(
     int? IntervalSeconds,
     DateTimeOffset? NextFireTime,
     bool Paused,
-    bool Manageable);
+    bool Manageable,
+    string? JobParams = null,
+    bool Registered = true);
 
 /// <summary>调度任务导出模型（POST /monitor/job/export）</summary>
 public class JobInfoExportVo
@@ -63,6 +65,10 @@ public class JobInfoExportVo
     [ExcelColumn("可管理", Order = 9)]
     public string? Manageable { get; set; }
 
+    /// <summary>执行端是否已注册该任务（未注册时无法触发/暂停）</summary>
+    [ExcelColumn("已注册", Order = 10)]
+    public string? Registered { get; set; }
+
     /// <summary>列表行 → 导出行（状态区分“仅手动 / 已暂停 / 运行中”，与页面语义一致）</summary>
     public static JobInfoExportVo From(JobInfoVo job) => new()
     {
@@ -80,7 +86,8 @@ public class JobInfoExportVo
         NextFireTime = job.NextFireTime?.UtcDateTime,
         Status = !job.Scheduled ? "仅手动" : job.Paused ? "已暂停" : "运行中",
         Retry = $"{job.MaxRetryTimes} 次 / {job.RetryInterval}s",
-        Manageable = job.Manageable ? "是" : "否（仅观察）"
+        Manageable = job.Manageable ? "是" : "否（仅观察）",
+        Registered = job.Registered ? "是" : "否"
     };
 }
 
@@ -133,7 +140,8 @@ public sealed record SysJobLogVo(
     string? ExceptionInfo,
     DateTime? StartTime,
     DateTime? StopTime,
-    long CostTime);
+    long CostTime,
+    string? LogType = null);
 
 /// <summary>调度执行日志导出模型（POST /monitor/jobLog/export；异常摘要保留原文，便于排障）</summary>
 public class SysJobLogExportVo
@@ -181,6 +189,10 @@ public class SysJobLogExportVo
     /// <summary>耗时（毫秒）</summary>
     [ExcelColumn("耗时(毫秒)", Order = 11)]
     public long CostTime { get; set; }
+
+    /// <summary>日志类型（执行 / misfire 补偿）</summary>
+    [ExcelColumn("日志类型", Order = 12, ReadConverterExp = "execution=执行,misfire=misfire 补偿")]
+    public string? LogType { get; set; }
 }
 
 /// <summary>调度执行日志查询对象（jobName 模糊、jobGroup/executorName 等值、status 等值；时间区间走 params[beginTime/endTime]）</summary>
@@ -197,4 +209,7 @@ public class SysJobLogBo
 
     /// <summary>执行状态（0成功 1失败）</summary>
     public string? Status { get; set; }
+
+    /// <summary>日志类型（execution / misfire；空 = 全部）</summary>
+    public string? LogType { get; set; }
 }

@@ -143,8 +143,15 @@ public sealed class JobController(
             return R.Fail(NotManageableMessage);
         }
 
-        await jobScheduler.PauseJobAsync(name, group, ct);
-        return R.Ok();
+        try
+        {
+            await jobScheduler.PauseJobAsync(name, group, ct);
+            return R.Ok();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return R.Fail(ex.Message);
+        }
     }
 
     /// <summary>恢复单个任务（POST /monitor/job/{name}/resume?group=mudadmin）</summary>
@@ -164,8 +171,15 @@ public sealed class JobController(
             return R.Fail(NotManageableMessage);
         }
 
-        await jobScheduler.ResumeJobAsync(name, group, ct);
-        return R.Ok();
+        try
+        {
+            await jobScheduler.ResumeJobAsync(name, group, ct);
+            return R.Ok();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return R.Fail(ex.Message);
+        }
     }
 
     private async Task<List<JobInfoVo>> BuildJobInfosAsync(CancellationToken ct)
@@ -173,25 +187,37 @@ public sealed class JobController(
         var manageable = jobScheduler.Manageable;
         var jobs = await jobScheduler.GetJobsAsync(ct);
 
-        return jobs
-            .Select(job =>
-            {
-                var descriptor = registry.Resolve(job.ExecutorName);
-                return new JobInfoVo(
-                    job.Name,
-                    job.Group,
-                    job.ExecutorName,
-                    descriptor?.Description ?? job.Description,
-                    descriptor?.MaxRetryTimes ?? 3,
-                    descriptor?.RetryInterval ?? 5,
-                    job.Scheduled,
-                    job.TriggerType,
-                    job.Cron,
-                    job.IntervalSeconds,
-                    job.NextFireTimeUtc,
-                    job.Paused,
-                    manageable);
-            })
+        var items = new Dictionary<string, JobInfoVo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var job in jobs)
+        {
+            var descriptor = registry.Resolve(job.ExecutorName);
+            items[job.ExecutorName] = new JobInfoVo(
+                job.Name,
+                job.Group,
+                job.ExecutorName,
+                descriptor?.Description ?? job.Description,
+                job.MaxRetryTimes,
+                job.RetryInterval,
+                job.Scheduled,
+                job.TriggerType,
+                job.Cron,
+                job.IntervalSeconds,
+                job.NextFireTimeUtc,
+                job.Paused,
+                manageable,
+                job.JobParams,
+                descriptor is not null);
+        }
+
+        // 执行端尚未注册的执行器也要可见（Registered=false），否则管理面看不出"为什么触发/暂停不生效"
+        foreach (var descriptor in registry.All.Values.Where(item => !items.ContainsKey(item.Name)))
+        {
+            items[descriptor.Name] = new JobInfoVo(descriptor.Name, descriptor.Group, descriptor.Name,
+                descriptor.Description, descriptor.MaxRetryTimes, descriptor.RetryInterval,
+                false, "manual", null, null, null, false, manageable, null, false);
+        }
+
+        return items.Values
             .OrderBy(job => job.Group, StringComparer.OrdinalIgnoreCase)
             .ThenBy(job => job.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();

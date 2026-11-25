@@ -91,4 +91,10 @@ public sealed class JobScheduleOptions
 
     /// <summary>分组（默认 mudadmin）</summary>
     public string Group { get; set; } = "mudadmin";
+
+    /// <summary>最大重试次数覆盖（null = 用执行器特性/默认值；0 表示不重试）</summary>
+    public int? MaxRetryTimes { get; set; }
+
+    /// <summary>重试间隔秒数覆盖（null = 用执行器特性/默认值）</summary>
+    public int? RetryInterval { get; set; }
 }

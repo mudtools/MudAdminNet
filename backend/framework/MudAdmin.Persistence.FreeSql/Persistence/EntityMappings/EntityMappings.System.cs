@@ -496,6 +496,8 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.ExecutorName).Name("executor_name").IsNullable(true).StringLength(128).Position(4);
             a.Property(p => p.JobParams).Name("job_params").IsNullable(true).StringLength(2000).Position(5);
             a.Property(p => p.Status).Name("status").IsNullable(true).StringLength(1).Position(6);
+            // 可空：已存在的开发库加列时不会因存量行缺值阻塞（统计/筛选按 COALESCE 视为 execution）
+            a.Property(p => p.LogType).Name("log_type").IsNullable(true).StringLength(20).Position(12);
             a.Property(p => p.JobMessage).Name("job_message").IsNullable(true).StringLength(500).Position(7);
             a.Property(p => p.ExceptionInfo).Name("exception_info").IsNullable(true).StringLength(2000).Position(8);
             a.Property(p => p.StartTime).Name("start_time").IsNullable(true).Position(9);
@@ -507,6 +509,8 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             // 调度中心执行历史的两个筛选维度（分组/执行器 + 时间）
             a.Index("idx_sys_job_log_group_time", "job_group,start_time");
             a.Index("idx_sys_job_log_executor_time", "executor_name,start_time");
+            // 概览统计与日志类型筛选（时间窗口内只看真实执行）
+            a.Index("idx_sys_job_log_type_time", "log_type,start_time");
         });
 
         // ── 客户端 ───────────────────────────────────────────

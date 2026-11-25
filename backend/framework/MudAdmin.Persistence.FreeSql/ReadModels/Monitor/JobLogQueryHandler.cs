@@ -23,6 +23,7 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(!string.IsNullOrEmpty(query.JobGroup), a => a.JobGroup == query.JobGroup)
             .WhereIf(!string.IsNullOrEmpty(query.ExecutorName), a => a.ExecutorName == query.ExecutorName)
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrEmpty(query.LogType), a => a.LogType == query.LogType)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
                 a.JobName!.Contains(query.Keyword!) ||
                 a.ExecutorName!.Contains(query.Keyword!) ||
@@ -52,7 +53,8 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
                 a.ExceptionInfo,
                 a.StartTime,
                 a.StopTime,
-                a.CostTime), cancellationToken);
+                a.CostTime,
+                a.LogType), cancellationToken);
 
         return PageResult.Build(rows, total);
     }

@@ -27,8 +27,7 @@ public sealed class JobExecutorRegistry : IJobExecutorRegistry
                     continue;
                 }
 
-                if (!executors.TryAdd(attribute.Name,
-                        new JobExecutorDescriptor(attribute.Name, type, attribute.Group, attribute.Description)))
+                if (!executors.TryAdd(attribute.Name, CreateDescriptor(attribute, type)))
                 {
                     throw new InvalidOperationException(
                         $"执行器名冲突：{type.FullName} 与现有 {executors[attribute.Name].JobType.FullName} 均声明为 [{attribute.Name}]");
@@ -37,6 +36,14 @@ public sealed class JobExecutorRegistry : IJobExecutorRegistry
         }
         _executors = executors;
     }
+
+    /// <summary>特性元数据 → 注册表描述（-1 = 未声明，回退缺省值；0 是合法声明，不能被吞掉）</summary>
+    internal static JobExecutorDescriptor CreateDescriptor(JobExecutorAttribute attribute, Type type)
+        => new(attribute.Name, type, attribute.Group, attribute.Description)
+        {
+            MaxRetryTimes = attribute.MaxRetryTimes >= 0 ? attribute.MaxRetryTimes : JobRetryDefaults.MaxRetryTimes,
+            RetryInterval = attribute.RetryInterval >= 0 ? attribute.RetryInterval : JobRetryDefaults.RetryInterval
+        };
 
     public IReadOnlyDictionary<string, JobExecutorDescriptor> All => _executors;
 

@@ -52,6 +52,7 @@ public sealed class GetJobOverviewQueryHandler(
                                   SUM(CASE WHEN status = '0' THEN cost_time ELSE 0 END)
                            FROM sys_job_log
                            WHERE start_time >= @since
+                             AND COALESCE(log_type, 'execution') = 'execution'
                            """;
 
         var table = await QueryLogAsync(sql, since, cancellationToken);
@@ -76,6 +77,7 @@ public sealed class GetJobOverviewQueryHandler(
                            SELECT job_name, job_group, COUNT(*), MAX(start_time)
                            FROM sys_job_log
                            WHERE status = '1' AND start_time >= @since
+                             AND COALESCE(log_type, 'execution') = 'execution'
                            GROUP BY job_name, job_group
                            ORDER BY COUNT(*) DESC
                            """;

@@ -143,6 +143,9 @@ public class SysJobLog
     /// <summary>执行状态（0成功 1失败）</summary>
     public string? Status { get; set; } = "0";
 
+    /// <summary>日志类型（execution 执行终态 / misfire 错过触发的补偿留痕）</summary>
+    public string? LogType { get; set; } = JobLogTypes.Execution;
+
     /// <summary>结果消息</summary>
     public string? JobMessage { get; set; } = string.Empty;
 
@@ -157,4 +160,14 @@ public class SysJobLog
 
     /// <summary>消耗时间（毫秒）</summary>
     public long CostTime { get; set; }
+}
+
+/// <summary>调度日志类型（sys_job_log.log_type）</summary>
+public static class JobLogTypes
+{
+    /// <summary>执行终态（MudAdminJob 成功/失败/取消）</summary>
+    public const string Execution = "execution";
+
+    /// <summary>错过触发的补偿留痕（JobAuditTriggerListener）</summary>
+    public const string Misfire = "misfire";
 }

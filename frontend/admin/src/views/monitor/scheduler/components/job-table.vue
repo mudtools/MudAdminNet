@@ -15,9 +15,8 @@ import {
   pauseJobs,
   resumeJob,
   resumeJobs,
-  triggerJob,
 } from '@/api/monitor/job';
-import { ExportButton, useVbenDrawer } from '@/components';
+import { ExportButton, useVbenDrawer, useVbenModal } from '@/components';
 import { FormSelect } from '@/components/global/form';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { Alert, Button, Popconfirm, Tag } from 'antdv-next';
@@ -25,6 +24,7 @@ import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
 
 import JobDetailDrawer from './job-detail-drawer.vue';
+import TriggerJobModal from './trigger-job-modal.vue';
 
 const emit = defineEmits<{
   /** 查看某任务的执行历史 */
@@ -40,7 +40,14 @@ const triggerTypeLabel: Record<JobInfo['triggerType'], string> = {
 const columns: VxeGridProps['columns'] = [
   { field: 'name', title: '任务名称', minWidth: 180 },
   { field: 'group', title: '分组', width: 110 },
-  { field: 'description', title: '说明', minWidth: 200 },
+  { field: 'description', title: '说明', minWidth: 180 },
+  {
+    field: 'jobParams',
+    title: '任务参数',
+    minWidth: 160,
+    showOverflow: 'tooltip',
+    formatter: ({ cellValue }) => cellValue || '-',
+  },
   {
     field: 'triggerType',
     title: '触发方式',
@@ -107,6 +114,9 @@ const tableRef = useTemplateRef<VxeGridInstance<JobInfo>>('tableRef');
 const [JobDetailDrawerComp, jobDrawerApi] = useVbenDrawer({
   connectedComponent: JobDetailDrawer,
 });
+const [TriggerJobModalComp, triggerModalApi] = useVbenModal({
+  connectedComponent: TriggerJobModal,
+});
 const groupOptions = ref<{ label: string; value: string }[]>([]);
 const selectedGroup = ref<string>();
 const manageable = ref(true);
@@ -138,9 +148,9 @@ function openDetail(row: JobInfo) {
   jobDrawerApi.open();
 }
 
-async function handleTrigger(row: JobInfo) {
-  await triggerJob({ name: row.name });
-  window.message.success(`已触发执行器 ${row.name}`);
+function openTrigger(row: JobInfo) {
+  triggerModalApi.setData({ record: row });
+  triggerModalApi.open();
 }
 
 async function handlePauseGroup() {
@@ -223,20 +233,30 @@ async function handleToggleJob(row: JobInfo) {
               class="w-[160px]"
               placeholder="选择分组"
             />
-            <Button
-              v-access:code="['monitor:job:pause']"
+            <Popconfirm
+              :title="`确认暂停分组[${selectedGroup}]下的全部触发器?`"
               :disabled="!selectedGroup || !manageable || busy"
-              @click="handlePauseGroup"
+              @confirm="handlePauseGroup"
             >
-              暂停该分组
-            </Button>
-            <Button
-              v-access:code="['monitor:job:resume']"
+              <Button
+                v-access:code="['monitor:job:pause']"
+                :disabled="!selectedGroup || !manageable || busy"
+              >
+                暂停该分组
+              </Button>
+            </Popconfirm>
+            <Popconfirm
+              :title="`确认恢复分组[${selectedGroup}]下的全部触发器?`"
               :disabled="!selectedGroup || !manageable || busy"
-              @click="handleResumeGroup"
+              @confirm="handleResumeGroup"
             >
-              恢复该分组
-            </Button>
+              <Button
+                v-access:code="['monitor:job:resume']"
+                :disabled="!selectedGroup || !manageable || busy"
+              >
+                恢复该分组
+              </Button>
+            </Popconfirm>
             <ExportButton
               :api="jobExport"
               file-name="调度任务"
@@ -255,7 +275,8 @@ async function handleToggleJob(row: JobInfo) {
           {{ formatTime(row.nextFireTime) }}
         </template>
         <template #status="{ row }">
-          <Tag v-if="!row.manageable">仅观察</Tag>
+          <Tag v-if="!row.registered" color="red">未注册</Tag>
+          <Tag v-else-if="!row.manageable">仅观察</Tag>
           <Tag v-else-if="!row.scheduled">仅手动</Tag>
           <Tag v-else :color="row.paused ? 'orange' : 'green'">
             {{ row.paused ? '已暂停' : '运行中' }}
@@ -266,23 +287,20 @@ async function handleToggleJob(row: JobInfo) {
         </template>
         <template #action="{ row }">
           <div class="flex items-center gap-1">
-            <Popconfirm
-              :title="`确认立即触发执行器[${row.name}]?`"
-              placement="left"
-              @confirm="handleTrigger(row)"
+            <action-button
+              v-access:code="['monitor:job:trigger']"
+              :disabled="!manageable || !row.registered"
+              @click="openTrigger(row)"
             >
-              <action-button
-                v-access:code="['monitor:job:trigger']"
-                :disabled="!manageable"
-              >
-                触发
-              </action-button>
-            </Popconfirm>
+              触发
+            </action-button>
             <!-- 暂停/恢复是独立权限码：合并成一个按钮会让只有 resume 的角色看不到入口 -->
             <action-button
               v-if="row.paused"
               v-access:code="['monitor:job:resume']"
-              :disabled="!manageable || busy || !row.scheduled"
+              :disabled="
+                !manageable || busy || !row.scheduled || !row.registered
+              "
               @click="handleToggleJob(row)"
             >
               恢复
@@ -290,7 +308,9 @@ async function handleToggleJob(row: JobInfo) {
             <action-button
               v-else
               v-access:code="['monitor:job:pause']"
-              :disabled="!manageable || busy || !row.scheduled"
+              :disabled="
+                !manageable || busy || !row.scheduled || !row.registered
+              "
               @click="handleToggleJob(row)"
             >
               暂停
@@ -307,5 +327,6 @@ async function handleToggleJob(row: JobInfo) {
       </VxeGrid>
     </div>
     <JobDetailDrawerComp />
+    <TriggerJobModalComp />
   </div>
 </template>
