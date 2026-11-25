@@ -5,7 +5,6 @@ import type {
   FlowPrintTemplate,
   FlowPrintTemplateBo,
   FlowPrintTemplateQueryBo,
-  PrintTemplateEngine,
 } from './model';
 
 import { alovaInstance } from '@/utils/http';
@@ -56,15 +55,6 @@ export function flowPrintTemplateUpdate(data: FlowPrintTemplateBo) {
  */
 export function flowPrintTemplateRemove(ids: IDS) {
   return alovaInstance.deleteWithMsg<void>(`/workflow/print-templates/${ids}`);
-}
-
-/**
- * 模板引擎选项（上传页提示扩展名）
- */
-export function flowPrintTemplateEngines() {
-  return alovaInstance.get<PrintTemplateEngine[]>(
-    '/workflow/print-templates/engines',
-  );
 }
 
 /**

@@ -31,15 +31,33 @@
   },
   "workflow": {
     "root": "工作流",
-    "category": "流程分类",
-    "model": "模型管理",
-    "define": "流程定义",
-    "monitor": {
-      "root": "流程监控",
-      "instance": "流程实例",
-      "todo": "待办任务"
+    "process": {
+      "root": "流程管理",
+      "definition": "流程定义",
+      "category": "流程分类"
     },
-    "form": "表单管理"
+    "formCenter": {
+      "root": "表单中心",
+      "library": "表单库",
+      "data": "表单数据"
+    },
+    "runtime": {
+      "root": "运行监控",
+      "instance": "流程实例",
+      "allTask": "全部任务",
+      "eventWait": "事件等待",
+      "dashboard": "监控看板"
+    },
+    "platform": {
+      "root": "平台能力",
+      "trigger": "流程触发器",
+      "connector": "流程连接器",
+      "print": "打印模板",
+      "spel": "流程表达式",
+      "delegate": "委托代理"
+    },
+    "leave": "请假申请（示例）",
+    "design": "流程设计"
   },
   "task": {
     "root": "我的任务",

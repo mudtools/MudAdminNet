@@ -401,7 +401,7 @@ async function submit() {
     recordUsage(item);
     discardDraft(item);
     message.success('发起成功');
-    await router.push({ path: '/workflow/task/taskWaiting' });
+    await router.push({ path: '/task/taskWaiting' });
   } catch (error) {
     message.error(
       error instanceof Error ? error.message : '流程发起失败，请稍后重试',

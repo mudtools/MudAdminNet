@@ -48,6 +48,7 @@ export interface Role {
 export interface User {
   userId: string;
   deptId: number;
+  managerId?: null | string;
   userName: string;
   nickName: string;
   userType: string;

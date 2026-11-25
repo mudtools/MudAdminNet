@@ -151,5 +151,12 @@ function filterOption(
     <Button v-if="!disabled" dashed block @click="handleAddRow">
       增加行
     </Button>
+    <div
+      v-if="!disabled && pathMode === 'select' && listeners.length === 0"
+      class="text-muted-foreground text-xs"
+    >
+      当前没有注册的监听器 SPI：可直接输入类路径或 #{...} 表达式；宿主可通过
+      IWorkflowListener 注册下拉项。
+    </div>
   </div>
 </template>

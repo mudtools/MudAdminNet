@@ -134,15 +134,6 @@ export function workflowDefinitionExport(id: ID) {
 }
 
 /**
- * 获取流程定义xml字符串
- * @param id id
- * @returns xml
- */
-export function workflowDefinitionXml(id: ID) {
-  return alovaInstance.get<string>(`/workflow/definition/xmlString/${id}`);
-}
-
-/**
  * 设计态模拟运行（只读 dry-run）
  * @param id 定义 id
  * @param variables 模拟变量

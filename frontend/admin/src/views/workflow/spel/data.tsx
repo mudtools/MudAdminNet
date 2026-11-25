@@ -25,34 +25,32 @@ export const columns: VxeGridProps['columns'] = [
     minWidth: 240,
     slots: {
       default: ({ row }) => {
-        if (true) {
-          const prefix = row.viewSpel.slice(0, row.viewSpel.indexOf('{') + 1);
-          const componentName = row.viewSpel.slice(
-            row.viewSpel.indexOf('{') + 1,
-            row.viewSpel.indexOf('.'),
-          );
-          const methodName = row.viewSpel.slice(
-            row.viewSpel.indexOf('.'),
-            row.viewSpel.indexOf('('),
-          );
-          const methodParams = row.viewSpel.slice(
-            row.viewSpel.indexOf('('),
-            row.viewSpel.indexOf(')'),
-          );
-          const suffix = row.viewSpel.slice(
-            row.viewSpel.indexOf(')'),
-            row.viewSpel.indexOf('}') + 1,
-          );
-          return (
-            <div class="overflow-hidden font-bold text-ellipsis whitespace-nowrap">
-              {prefix}
-              <span class="text-blue-700">{componentName}</span>
-              <span class="text-purple-700">{methodName}</span>
-              <span class="text-red-700">{methodParams}</span>
-              {suffix}
-            </div>
-          );
-        }
+        const prefix = row.viewSpel.slice(0, row.viewSpel.indexOf('{') + 1);
+        const componentName = row.viewSpel.slice(
+          row.viewSpel.indexOf('{') + 1,
+          row.viewSpel.indexOf('.'),
+        );
+        const methodName = row.viewSpel.slice(
+          row.viewSpel.indexOf('.'),
+          row.viewSpel.indexOf('('),
+        );
+        const methodParams = row.viewSpel.slice(
+          row.viewSpel.indexOf('('),
+          row.viewSpel.indexOf(')'),
+        );
+        const suffix = row.viewSpel.slice(
+          row.viewSpel.indexOf(')'),
+          row.viewSpel.indexOf('}') + 1,
+        );
+        return (
+          <div class="overflow-hidden font-bold text-ellipsis whitespace-nowrap">
+            {prefix}
+            <span class="text-blue-700">{componentName}</span>
+            <span class="text-purple-700">{methodName}</span>
+            <span class="text-red-700">{methodParams}</span>
+            {suffix}
+          </div>
+        );
       },
     },
   },

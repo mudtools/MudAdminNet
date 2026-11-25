@@ -7,6 +7,7 @@
 import type { User } from '@/api/system/user/model';
 import type {
   FlowFormDataQueryBo,
+  FlowFormDataStatisticsVo,
   FlowFormDataVo,
 } from '@/api/workflow/form-data/model';
 import type { FlowFormFieldVo, FlowFormVo } from '@/api/workflow/form/model';
@@ -16,7 +17,11 @@ import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 import { computed, onMounted, ref } from 'vue';
 
 import { flowFormFields, flowFormPublished } from '@/api/workflow/form';
-import { flowFormDataExport, flowFormDataList } from '@/api/workflow/form-data';
+import {
+  flowFormDataExport,
+  flowFormDataList,
+  flowFormDataStatistics,
+} from '@/api/workflow/form-data';
 import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { DictTag } from '@/components/dict';
@@ -33,14 +38,62 @@ import { CopyComponent } from '@/views/workflow/components';
 import { Space } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import dataDetailModal from './data-detail-modal.vue';
+import formDataDetailModal from '../components/form-data-detail-modal.vue';
 
 const { hasAccessByCodes } = useAccess();
 
 const statusOptions = getDictOptions(DictEnum.WF_BUSINESS_STATUS);
 
+const canQueryData = computed(() =>
+  hasAccessByCodes(['workflow:form:data:list']),
+);
+
+const statistics = ref<FlowFormDataStatisticsVo>();
+let statisticsFormId: null | string = null;
+let statisticsToken = 0;
+
+const statisticsCards = computed(() => {
+  const countOf = (status: string) =>
+    statistics.value?.statuses.find((item) => item.status === status)?.count ??
+    0;
+  return [
+    {
+      color: 'text-primary',
+      label: '全部单据',
+      value: statistics.value?.total ?? 0,
+    },
+    { color: 'text-primary', label: '审批中', value: countOf('waiting') },
+    { color: 'text-green-600', label: '已完成', value: countOf('finish') },
+    {
+      color: 'text-muted-foreground',
+      label: '已作废',
+      value: countOf('invalid'),
+    },
+  ];
+});
+
+async function loadStatistics(formId: string) {
+  if (!canQueryData.value || !formId || statisticsFormId === formId) {
+    return;
+  }
+  statisticsFormId = formId;
+  const token = ++statisticsToken;
+  try {
+    const result = await flowFormDataStatistics({ formId });
+    if (token === statisticsToken) {
+      statistics.value = result;
+    }
+  } catch {
+    // 统计失败不阻断列表
+    if (token === statisticsToken) {
+      statistics.value = undefined;
+      statisticsFormId = null;
+    }
+  }
+}
+
 const [DataDetailModal, dataDetailModalApi] = useVbenModal({
-  connectedComponent: dataDetailModal,
+  connectedComponent: formDataDetailModal,
 });
 
 /* ---------------- 搜索区 ---------------- */
@@ -195,6 +248,7 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormDataVo>({
           return { rows: [], total: 0 };
         }
         await ensureColumns(formId);
+        void loadStatistics(formId);
         const params: FlowFormDataQueryBo & {
           pageNum: number;
           pageSize: number;
@@ -268,7 +322,11 @@ function handleReset() {
 }
 
 function openDetail(row: FlowFormDataVo) {
-  dataDetailModalApi.setData({ businessId: row.businessId, dataId: row.id });
+  dataDetailModalApi.setData({
+    businessId: row.businessId,
+    dataId: row.id,
+    formOnly: true,
+  });
   dataDetailModalApi.open();
 }
 
@@ -286,6 +344,21 @@ onMounted(async () => {
 <template>
   <Page :auto-content-height="true">
     <div class="flex h-full flex-col gap-4">
+      <div
+        v-if="canQueryData && statistics"
+        class="grid grid-cols-2 gap-3 md:grid-cols-4"
+      >
+        <div
+          v-for="card in statisticsCards"
+          :key="card.label"
+          class="bg-card rounded-lg p-4"
+        >
+          <div class="text-muted-foreground text-xs">{{ card.label }}</div>
+          <div class="mt-1 text-2xl font-semibold" :class="card.color">
+            {{ card.value }}
+          </div>
+        </div>
+      </div>
       <SearchForm
         ref="searchFormRef"
         :fields="searchFields"
