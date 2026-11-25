@@ -1,7 +1,7 @@
 # 工作流模块缺陷修复与代码整理方案（workflow-module-remediation-plan）
 
-- 版本：v2.4（2026-11-25 评审后重写 + S2b 四刀；v1.0 的缺陷台账、基线与部分技术方案被修正）
-- 状态：**S0 / S1 / S2a 已实施，S2b 的超时策略、任务变更、任务创建、管理员干预已落地，全部门禁绿**（§7 列出全部改动）；S2b 其余步骤 / S3 待实施（§4）
+- 版本：v2.5（2026-11-25 评审后重写 + S2b 五刀；v1.0 的缺陷台账、基线与部分技术方案被修正）
+- 状态：**S0 / S1 / S2a 已实施，S2b 的超时策略、任务变更、任务创建、管理员干预、流转推进已落地，全部门禁绿**（§7 列出全部改动）；S2b 剩余（事件等待/子流程、发起/生命周期/办理主链）与 S3 待实施（§4）
 - 适用范围：`backend/modules/MudAdmin.Modules.Workflow`（含 `tests/MudAdmin.Modules.Workflow.Tests`）；宿主接线面 `hosts/MudAdmin.Api`、`workers/MudAdmin.JobWorker`、`tests/MudAdmin.ArchTests`
 - 上位约定：`backend/AGENTS.md`（分层 / CQRS / 事务 / 门禁）、`docs/module-refactor-plan.md`（模块范式）、`docs/workflow-system-completion-plan.md`（能力事实基准）
 - 外部契约面：**路由、DTO 字段、权限码、菜单种子语义均未变更**（`ContractTests` 102 条全绿；前端 `views/workflow` 未改一行）
@@ -46,11 +46,11 @@ v1.0 的度量用 `Measure-Object -Line`，该 cmdlet **跳过空白行**，导�
 
 | 指标 | v1.0 记载 | 复测（改造前） | 现状（S2a 后） | 复现命令 |
 | --- | --- | --- | --- | --- |
-| 模块源文件 | 206 | **206** | **215**（+9 协作者/端口文件） | `Get-ChildItem modules\MudAdmin.Modules.Workflow -Recurse -Filter *.cs`（排除 bin/obj） |
-| 模块总行数 | 31,542 | **35,925** | **36,357**（净增 432：全部为协作类注释与门面委派，业务逻辑未增） | 逐文件 `.Count` 求和 |
+| 模块源文件 | 206 | **206** | **216**（+10 协作者/端口文件） | `Get-ChildItem modules\MudAdmin.Modules.Workflow -Recurse -Filter *.cs`（排除 bin/obj） |
+| 模块总行数 | 31,542 | **35,925** | **36,396**（净增 471：全部为协作类注释与门面委派，业务逻辑未增） | 逐文件 `.Count` 求和 |
 | > 400 行文件 | 15 | **16** | 16 | 同上 |
 | 控制器 / 端点 | 16 / 153 | **16 / 153**（准确） | 16 / 153 | `[Http*]` 计数 |
-| 模块测试 | 61 文件 / 14,077 行 | **61 / 16,193** | **62 / 16,450** | 同上 |
+| 模块测试 | 61 文件 / 14,077 行 | **61 / 16,193** | **62 / 16,451** | 同上 |
 | 前端 views/workflow | 180 文件 / 35,973 行 | **192 / 40,548** | 未变 | — |
 | 前端 api/workflow | 28 文件 / 2,405 行 | **28 / 2,691** | 未变 | — |
 
@@ -91,7 +91,7 @@ v1.0 的度量用 `Measure-Object -Line`，该 cmdlet **跳过空白行**，导�
 | --- | --- | --- | --- | --- |
 | WF-DEBT-01 | P0 | 成立（数字修正为 27 处 / 5 文件） | 表单侧 2 处已改走端口；示例业务 2 处保留具体类型（见 §3.3）；运行期/集成内部 23 处保留（同程序集内部调用，抽端口无收益） | 部分修复 |
 | WF-DEBT-02 | P0 | 成立（唯一硬阻塞） | `FlowFormCommands` 两个 Handler 改为注入 `IWorkflowInstanceFacade`；引擎显式实现该端口；`WorkflowModule` 注册别名 | 已修 |
-| WF-DEBT-03 | P0 | 成立（`NotifyBusinessStatus` 20 次 / `CloseTasks` 14 次调用） | 引擎 3,644 → **2,014** 行（-45%）；写入（206）、通知（167）、超时（227）、任务变更（525）、任务创建（336）、干预（416）六类协作者外移（§3.1）；顺带删掉引擎已成死参数的 `IMessageService`/`IFlowDelegateRepository`/`WorkflowAssigneeService`/`IFlowFormDataRepository` | 部分修复（继续按 §3.1 顺序推进） |
+| WF-DEBT-03 | P0 | 成立（`NotifyBusinessStatus` 20 次 / `CloseTasks` 14 次调用） | 引擎 3,644 → **1,782** 行（-51%）；写入（206）、通知（167）、超时（227）、任务变更（525）、任务创建（336）、干预（416）、推进（263）七类协作者外移（§3.1）；顺带删掉引擎已成死参数的 `IMessageService`/`IFlowDelegateRepository`/`WorkflowAssigneeService`/`IFlowFormDataRepository` | 部分修复（继续按 §3.1 顺序推进） |
 | WF-DEBT-04 | P1 | 成立（2,672 行、30 处引用） | 未动 | 待修（S2b） |
 | WF-DEBT-05 | P1 | 成立（三个读模型 808 / 786 / 753 行） | 未动（已入规模白名单，只减不增） | 待修（S2b） |
 | WF-DEBT-06 | P1 | 成立（`FlowEngineRepository` 738 行） | 未动（已入白名单） | 待修（S2b） |
@@ -138,8 +138,9 @@ v1.0 的 13 协作者映射方向正确，但把 `1015-2306`（约 1,300 行的�
 | 4+8 | `WorkflowNextTaskPlanner`（**合并原第 4、8 步**） | `CreateAsync` + `ResolveNextApprovers/ApplyDelegation/TryResolveStaticFallback`（作为私有助手内聚）+ `EnsureApprovers/EnsureApprovalTarget/ApplyApproverOverrides/DispatchCreate` + `AddWaitsForTaskAsync`（边界 + 超时等待行） | **已落地**（336 行）；成员全部 `internal`（`NextTaskPlan` 保持 internal 不被迫公开）；子流程启动经 `IWorkflowSubProcessLauncher` 端口 |
 | 5 | `WorkflowTaskMutationService` | 改派、转办/委派、加签/减签、认领、委派回退/会签阈值/顺签放行判定 | **已落地**（525 行）；为保持公共 API 不变，引擎保留 6 个一行委派（`UpdateAssignee/Transfer/Depute/AddSignature/ReduceSignature/ClaimTask`） |
 | 6 | `WorkflowInterventionService` | `Jump/Revive/Migrate` | **已落地**（416 行）；子流程级联终止经端口 |
-| 7 | `EventWaitService` / `SubProcessService` | 事件等待消费、边界事件、子流程启停 | 待做（子流程启动需回调式接缝） |
-| 9 | `InstanceStarter` / `InstanceLifecycleService` / `TaskCompletionService` | 发起、终止/撤销/作废/挂起、办理主链 | 待做（**最后动**） |
+| 8 | `WorkflowAdvancementService`（原第 8 步的推进核心，先落地这一半） | `AdvanceAfterAutoPass/AdvanceAfterClose`（网关展开、汇聚到达、穿透抄送与自动化、终点判定）+ `RegisterJoinScope/TryArriveJoin/IsConcurrentSplit/ResolveBlockingNodes`（后四者 `internal`，办理主链复用） | **已落地**（263 行）；子流程恢复经端口 `ResumeParentAsync` |
+| 7 | `WorkflowEventWaitService` / 子流程服务 | 事件等待消费与抢占、边界事件触发、定时/消息启动、子流程启动与恢复的引擎侧实现 | 待做（子流程恢复已抽到端口，仅剩引擎侧实现体） |
+| 9 | `WorkflowInstanceStarter` / `WorkflowInstanceLifecycleService` / `WorkflowTaskCompletionService` | 发起（`StartCoreAsync`）、终止/撤销/作废/挂起、办理主链（`CompleteAsync`） | 待做（**最后动**，`CompleteAsync` 仍在处理自己的下游编排） |
 
 **顺序修正（实测结论，覆盖 v2.0 的第 4~9 步排布）**：
 
@@ -147,6 +148,8 @@ v1.0 的 13 协作者映射方向正确，但把 `1015-2306`（约 1,300 行的�
 - `CreateAsync` 内部要启动子流程（`StartSubProcessAsync` → `StartCoreAsync`），后者又依赖任务创建 → **天然环**。落地破环方式：新增端口 `IWorkflowSubProcessLauncher`，引擎**显式实现**它（签名不出现在引擎公共面上），`WorkflowModule` 用 `DeferredSubProcessLauncher`（只持 `IServiceProvider`，调用期才解析引擎）注入——构造期不解析，因此不会出现"引擎 → planner → 引擎"的构造环；已由 39 处子流程相关用例覆盖验证。
 - 可见性经验：planner 的成员全部 `internal`（引擎同程序集可直接调），这样 `NextTaskPlan` 不必被迫公开；只有当成员要跨程序集/被测试直调时才升 `public`。
 - 干预服务本身只需再扩一个端口方法（`TerminateChildrenAsync`，跳转时级联结束子流程），已在同一轮落地。
+- **推进必须早于事件等待**：`FireEventAsync`/`FireBoundaryEventAsync`/`FireTaskTimeoutAsync` 都要在关闭待办后推进，若先抽事件等待，它会反向依赖引擎。本轮先把 `AdvanceAfterCloseAsync` 抽出，事件等待才有可依赖的稳定能力。
+- 办理主链（`CompleteAsync`）**不能**直接复用 `AdvanceAfterCloseAsync`：人工办理多了 reject 语义、`lastHis` 退回原办理人、`Assignment/Finish` 监听器的用户态 handler、以及"退回后其余并行待办失效"。因此 `CompleteAsync` 只复用四个 `internal` 原语，编排仍留在引擎，待第 9 步整体搬走。
 - 结论：下一轮做事件等待/子流程，最后才是发起/生命周期/办理主链（`StartCoreAsync` 与 `CompleteAsync` 是最后的纠缠点）。
 
 约束（v1.0 保留 + 实测补充）：
@@ -191,7 +194,7 @@ v1.0 的 13 协作者映射方向正确，但把 `1015-2306`（约 1,300 行的�
 ### 3.4 文件规模棘轮
 
 - 门禁：`WorkflowStructureArchitectureTests` 限制单文件 ≤ **700 行**（第一阶段）。
-- 白名单（只减不增，降到门槛内必须摘牌）：`WorkflowEngine.cs` 2014、`WorkflowFormRuleValidator.cs` 2672、`WorkflowCondition.cs` 1033、`FlowTaskQueryHandlers.cs` 808、`DesignerQueryHandlers.cs` 786、`FlowInstanceQueryHandlers.cs` 753、`FlowEngineRepository.cs` 738。
+- 白名单（只减不增，降到门槛内必须摘牌）：`WorkflowEngine.cs` 1782、`WorkflowFormRuleValidator.cs` 2672、`WorkflowCondition.cs` 1033、`FlowTaskQueryHandlers.cs` 808、`DesignerQueryHandlers.cs` 786、`FlowInstanceQueryHandlers.cs` 753、`FlowEngineRepository.cs` 738。
 - 第二阶段目标：查询处理器与仓储拆分后降到 **600 行**，白名单清零。
 - `WorkflowCondition.cs`（1,033 行表达式内核）**允许保持单文件**，但它必须留在白名单里；若长期保留，应在白名单注释中写明"内核类，按设计不再拆分"，避免误判为待办。
 
@@ -208,8 +211,9 @@ v1.0 的 13 协作者映射方向正确，但把 `1015-2306`（约 1,300 行的�
 | S2b-2 | 任务变更抽取（§3.1 第 5 步） | **完成** | `Workflow` 723 用例全绿；引擎再 -458 行（累计 3,644 → 2,656） |
 | S2b-3 | 任务创建 `WorkflowNextTaskPlanner`（含原第 4 步）+ 子流程端口 | **完成** | `Workflow` 723 用例全绿；引擎再 -286 行（累计 3,644 → 2,369） |
 | S2b-4 | 干预服务 `WorkflowInterventionService`（跳转/复活/迁移）+ 端口扩展 `TerminateChildrenAsync` | **完成** | `Workflow` 723 用例全绿；引擎再 -355 行（累计 3,644 → 2,014，-45%） |
-| S2b-5 | 事件等待/子流程 → 发起/生命周期/办理主链 | 待做（约 1 人日） | 每步单独提交；`Workflow` 全量用例断言不变 |
-| S2b-6 | 查询处理器（3 个）/ `FlowEngineRepository` / `WorkflowEntityMappings` 拆分 + 规则器 4 组件 | 待做（约 0.5 人日，机械拆分） | 拆完白名单只剩引擎、规则器、表达式内核 |
+| S2b-5 | 流转推进 `WorkflowAdvancementService`（网关展开/汇聚/穿透抄送/终点判定）+ 端口补 `ResumeParentAsync` | **完成** | `Workflow` 723 用例全绿；引擎再 -232 行（累计 3,644 → 1,782，-51%） |
+| S2b-6 | 事件等待/子流程（引擎侧实现）→ 发起/生命周期/办理主链 | 待做（约 1 人日） | 每步单独提交；`Workflow` 全量用例断言不变 |
+| S2b-7 | 查询处理器（3 个）/ `FlowEngineRepository` / `WorkflowEntityMappings` 拆分 + 规则器 4 组件 | 待做（约 0.5 人日，机械拆分） | 拆完白名单只剩引擎、规则器、表达式内核 |
 | S3 | 文档同步 + 白名单收敛到 600 + （可选）WF-BUG-06/07 | 待做（0.5 人日） | 白名单清零或仅剩内核类 |
 | S4 | 物理拆分 | **默认不执行** | 仅 §3.3(3) 触发条件命中 |
 
@@ -294,6 +298,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | `Application/Engine/WorkflowTaskMutationService.cs` | 改派、转办/委派、加签/减签、认领、委派回退/会签阈值/顺签放行（525 行） |
 | `Application/Engine/WorkflowNextTaskPlanner.cs` | 任务创建：待办/令牌/办理人权限、边界与超时等待行、监听器改写、创建监听器派发（336 行） |
 | `Application/Engine/WorkflowInterventionService.cs` | 管理员干预：强制跳转、复活已结束流程、实例版本迁移（416 行） |
+| `Application/Engine/WorkflowAdvancementService.cs` | 流转推进：网关展开、汇聚到达、穿透抄送/自动化、终点判定、监听器广播（263 行） |
 | `Application/Ports/IWorkflowSubProcessLauncher.cs` | 子流程端口（启动 + 级联终止），断开"创建 → 启动子流程 → 发起 → 创建"的构造环 |
 | `Application/Engine/NextTaskPlan.cs` | 跨协作者共享的流转中间结果（原引擎私有嵌套类） |
 | `tests/MudAdmin.ArchTests/WorkflowStructureArchitectureTests.cs` | 3 条结构门禁（规模棘轮 + 表单侧解耦 + 端口在用） |
@@ -303,7 +308,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 
 | 文件 | 变更 |
 | --- | --- |
-| `Application/WorkflowEngine.cs` | 3,644 → **2,014** 行；实现 `IWorkflowInstanceFacade` + `IWorkflowSubProcessLauncher`；构造去掉 `IEnumerable<IBusinessStatusSink>` 与已无用的 `IMessageService`/`IFlowDelegateRepository`/`WorkflowAssigneeService`/`IFlowFormDataRepository`、注入 6 个协作者（TaskWriter/Notifier/TimeoutPolicy/TaskMutationService/NextTaskPlanner/InterventionService）；跳转/复活/迁移改为一行委派；`FireTaskTimeoutAsync` 缩为编排（分流 + 自动通过则关闭推进）；6 个任务变更 API 改为一行委派（对外签名不变）；4 处遥测传时钟；5 处权限异常改 `NotPermissionException`；删除私有 `ToUserId`（与 `WorkflowVariables.ToUserId` 重复）；类注释写明 `partial` 的必要性 |
+| `Application/WorkflowEngine.cs` | 3,644 → **1,782** 行；实现 `IWorkflowInstanceFacade` + `IWorkflowSubProcessLauncher`（启动/级联终止/恢复父流程三方法）；构造去掉 `IEnumerable<IBusinessStatusSink>` 与已无用的 `IMessageService`/`IFlowDelegateRepository`/`WorkflowAssigneeService`/`IFlowFormDataRepository`、注入 7 个协作者（TaskWriter/Notifier/TimeoutPolicy/TaskMutationService/NextTaskPlanner/InterventionService/AdvancementService）；跳转/复活/迁移改为一行委派；`CompleteAsync` 复用推进协作者的四个 `internal` 原语；`FireTaskTimeoutAsync` 缩为编排（分流 + 自动通过则关闭推进）；6 个任务变更 API 改为一行委派（对外签名不变）；4 处遥测传时钟；5 处权限异常改 `NotPermissionException`；删除私有 `ToUserId`（与 `WorkflowVariables.ToUserId` 重复）；类注释写明 `partial` 的必要性 |
 | `Application/FlowFormCommands.cs` | 两个 Handler 改注入 `IWorkflowInstanceFacade`（不再依赖 `WorkflowEngine`） |
 | `Application/WorkflowFormStartService.cs` | "表单未发布"统一为 `DomainException` |
 | `Application/Observability/WorkflowTelemetry.cs` | 时钟注入、耗时换算抽出、新增 2 个计数器 |
@@ -358,7 +363,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | 事件等待 | `FireEventAsync / ConsumeEventWaitAsync / DeferSuspendedEvent / FireBoundaryEvent / AddBoundaryWaitsAsync` | 引擎（待抽 `EventWaitService`） |
 | 子流程 | `StartSubProcessAsync / ResumeParentSubProcessAsync / TerminateChildInstancesAsync` | 引擎（待抽 `SubProcessService`） |
 | 任务创建 | `CreateAsync / AddWaitsForTaskAsync / ApplyApproverOverridesAsync / EnsureApprovers / EnsureApprovalTarget / DispatchCreateAsync` | ✅ `WorkflowNextTaskPlanner`（成员 internal） |
-| 推进 | `AdvanceAfterAutoPassAsync / AdvanceAfterCloseAsync / TryArriveJoin` | 引擎（最后抽） |
+| 推进 | `AdvanceAfterAutoPassAsync / AdvanceAfterCloseAsync / RegisterJoinScopeAsync / TryArriveJoinAsync / ResolveBlockingNodesAsync` | ✅ `WorkflowAdvancementService`（后三者 `internal` 供办理主链复用） |
 | 干预 | `JumpAsync / ReviveAsync / MigrateAsync` | ✅ `WorkflowInterventionService`（引擎保留 3 个一行委派） |
 | 任务变更 | `ReassignAsync / TransferAsync / DeputeAsync / AddSignatureAsync / ReduceSignatureAsync / ChangeHandlersAsync / TryHandleDeputeAsync / TryHandleCooperateAsync / TryHandleSequenceAsync / ClaimAsync / IsAssigneeAsync / IsInstanceAssigneeAsync` | ✅ `WorkflowTaskMutationService`（引擎保留 6 个一行委派） |
 | 写入 | `NewTask / NewToken / CloseAsync / InvalidateRemainingAsync / SyncApproverSnapshotAsync` | ✅ `WorkflowTaskWriter` |
@@ -373,4 +378,5 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | v2.1 | 2026-11-25 | 落地 S2b-1：超时策略抽为 `WorkflowTimeoutPolicy`（227 行），引擎 3,309 → 3,114；补充"`partial` 由日志源生成强制""`AddTaskTimeoutWait` 留在引擎"两条约束；白名单同步收紧 |
 | v2.2 | 2026-11-25 | 落地 S2b-2：任务变更抽为 `WorkflowTaskMutationService`（525 行），引擎 3,114 → 2,656（累计 -27%）；**修正解构顺序**——`InterventionService` 依赖 `CreateNextTasks`，必须先抽 `WorkflowNextTaskPlanner`（且以端口/回调解子流程环）；`EnsureAssigneeAsync` 改 403 并记录其零覆盖缺口 |
 | v2.3 | 2026-11-25 | 落地 S2b-3：任务创建抽为 `WorkflowNextTaskPlanner`（336 行，成员 internal）+ 新增 `IWorkflowSubProcessLauncher` 端口与 `DeferredSubProcessLauncher` 装配；引擎 2,655 → 2,369（累计 -35%），再删两个死参数；记录"端口的按需解析装配"与"成员 internal 以免公开 NextTaskPlan"两条经验 |
+| v2.5 | 2026-11-25 | 落地 S2b-5：推进抽为 `WorkflowAdvancementService`（263 行），端口补 `ResumeParentAsync`，引擎 2,014 → 1,782（累计 -51%）；记录"推进必须早于事件等待""办理主链不能直接复用自动推进"两条结论，并说明四个原语为何以 `internal` 复用 |
 | v2.4 | 2026-11-25 | 落地 S2b-4：干预抽为 `WorkflowInterventionService`（416 行），端口补 `TerminateChildrenAsync`，引擎 2,369 → 2,014（累计 -45%），再删死参数 `IFlowFormDataRepository`；`TestLeaveTests` 的引擎装配收敛为单一 `CreateEngine` 助手（此前每抽一个协作者就要改一次位置参数） |

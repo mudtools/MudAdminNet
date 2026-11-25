@@ -47,6 +47,7 @@ public sealed partial class WorkflowEngine(
     WorkflowTaskMutationService mutations,
     WorkflowNextTaskPlanner planner,
     WorkflowInterventionService interventions,
+    WorkflowAdvancementService advancement,
     ILogger<WorkflowEngine> logger) : IWorkflowInstanceFacade, IWorkflowSubProcessLauncher
 {
     /// <summary>业务表单发起入口；在线表单必须先经过共享表单准备管线。</summary>
@@ -300,7 +301,7 @@ public sealed partial class WorkflowEngine(
         // 抄送/自动化节点就地执行并继续解析，返回真正需要阻塞的节点（退回不穿透）
         if (!reject && nextNodes.Count > 0)
         {
-            nextNodes = (await ResolveBlockingNodesAsync(definition, instance, nodes, completion.Skips,
+            nextNodes = (await advancement.ResolveBlockingNodesAsync(definition, instance, nodes, completion.Skips,
                 nextNodes, variableMap, ct)).ToList();
             targetNode = nextNodes.Count == 0 ? completion.TargetNode : nextNodes[0];
         }
@@ -322,7 +323,7 @@ public sealed partial class WorkflowEngine(
         // 并行/包容汇聚：登记到达；未集齐时保持实例运行中，最后一条分支到达后才展开下游
         if (!reject && joinNode is not null)
         {
-            if (!await TryArriveJoinAsync(instance, joinNode, token, ct))
+            if (!await advancement.TryArriveJoinAsync(instance, joinNode, token, ct))
             {
                 instance.TransitionTo(WorkflowStatus.Waiting);
                 instance.NodeType = joinNode.NodeType;
@@ -334,7 +335,7 @@ public sealed partial class WorkflowEngine(
                 return true;
             }
 
-            nextNodes = (await ResolveBlockingNodesAsync(definition, instance, nodes, completion.Skips,
+            nextNodes = (await advancement.ResolveBlockingNodesAsync(definition, instance, nodes, completion.Skips,
                 WorkflowPath.ExpandGateway(nodes, completion.Skips, joinNode, variableMap, spelBeans).ToList(),
                 variableMap, ct)).ToList();
             targetNode = nextNodes.Count == 0 ? joinNode : nextNodes[0];
@@ -367,14 +368,14 @@ public sealed partial class WorkflowEngine(
         {
             // 分裂登记：并行/包容网关展开出多条分支时，先登记汇聚作用域（同一事务，先于分支待办可见）
             var scopeToken = !reject && joinNode is null
-                ? await RegisterJoinScopeAsync(instance, nodes, completion.Skips, completion.NextNode, betweenNodes,
+                ? await advancement.RegisterJoinScopeAsync(instance, nodes, completion.Skips, completion.NextNode, betweenNodes,
                     variableMap, branchKey, token?.Id, ct)
                 : null;
 
             // 并行/包容网关会一次生成多条待办（每个分支一条）
             plan = await planner.CreateAsync(instance, definition, betweenNodes, nodes, lastHis, reject, variableMap, ct,
                 branchKey,
-                splitNodeCode: joinNode is null && IsConcurrentSplit(completion.NextNode) ? completion.NextNode!.NodeCode : null,
+                splitNodeCode: joinNode is null && WorkflowAdvancementService.IsConcurrentSplit(completion.NextNode) ? completion.NextNode!.NodeCode : null,
                 parentTokenId: scopeToken?.Id ?? (reject ? null : token?.Id));
 
             instance.TransitionTo(reject ? WorkflowStatus.Back : WorkflowStatus.Waiting);
@@ -737,7 +738,7 @@ public sealed partial class WorkflowEngine(
             return false;
         }
 
-        await AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, task, ct);
+        await advancement.AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, task, ct);
 
         // 等待行一次性消耗：任务已关闭，后续重复触发无对应待办（重复型定时事件应在节点再次进入时重新建行）
         await ConsumeEventWaitAsync(wait, payload, ct);
@@ -778,7 +779,7 @@ public sealed partial class WorkflowEngine(
             {
                 return false;
             }
-            await AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, task, ct);
+            await advancement.AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, task, ct);
         }
 
         await ConsumeEventWaitAsync(wait, payload, ct);
@@ -873,7 +874,7 @@ public sealed partial class WorkflowEngine(
         var variableMap = WorkflowVariables.ToMap(instance.Variable);
         var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, boundaryNode.NodeCode, WorkflowSkipType.Pass, null);
         // 边界事件落点同样穿透抄送/自动化/规则集，避免把穿透节点当待办创建
-        var nextNodes = (await ResolveBlockingNodesAsync(definition, instance, nodes, skips,
+        var nextNodes = (await advancement.ResolveBlockingNodesAsync(definition, instance, nodes, skips,
             WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList(),
             variableMap, ct)).ToList();
         var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.Between).ToList();
@@ -1224,7 +1225,7 @@ public sealed partial class WorkflowEngine(
         // 申请节点自动通过：无人工申请人，按源 TaskStatus.AUTO_PASS 留痕后继续流转
         await taskWriter.CloseAsync([applyTask], WorkflowSkipType.Pass, WorkflowTaskStatus.AutoPass, null, "system",
             $"{sourceLabel}自动通过申请节点", instance.Variable, ct);
-        await AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, applyTask, ct);
+        await advancement.AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, applyTask, ct);
 
         await notifier.NotifyBusinessStatusAsync(instance, ct);
         WorkflowTelemetry.RecordInstanceStarted();
@@ -1300,116 +1301,6 @@ public sealed partial class WorkflowEngine(
         return await runtime.DeleteInstancesCascadeAsync(finished, ct) > 0;
     }
 
-    /// <summary>
-    /// 自动通过（或事件触发）后的统一推进：按 PASS 定位下一节点 → 网关展开 → 生成待办/事件等待行与办理人 → 更新实例。
-    /// <paramref name="closedTask"/> 为已关闭并留痕的待办；<paramref name="instance"/> 的变量须已合并完成。
-    /// </summary>
-    private async Task AdvanceAfterAutoPassAsync(FlowInstance instance, FlowDefinition definition,
-        IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips, FlowTask closedTask, CancellationToken ct)
-        => await AdvanceAfterCloseAsync(instance, definition, nodes, skips, closedTask.NodeCode,
-            await taskWriter.GetTokenAsync(closedTask, ct), closedTask, ct);
-
-    /// <summary>
-    /// 统一推进（自动通过/事件触发/子流程恢复）：从 <paramref name="fromNodeCode"/> 按 PASS 展开下游并生成待办/等待行。
-    /// 子流程恢复时没有已关闭待办（<paramref name="closedTask"/> 为空），令牌即父流程的 WAITING_SUB 令牌。
-    /// </summary>
-    private async Task AdvanceAfterCloseAsync(FlowInstance instance, FlowDefinition definition,
-        IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips, string fromNodeCode, FlowToken? token,
-        FlowTask? closedTask, CancellationToken ct)
-    {
-        var variableMap = WorkflowVariables.ToMap(instance.Variable);
-        var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, fromNodeCode, WorkflowSkipType.Pass, null);
-        // 先展开到首个汇聚网关为止：分支内互斥小菱形穿透，汇聚到达统一登记
-        var untilJoin = WorkflowPath.ExpandUntilJoin(nodes, skips, nextNode, variableMap, spelBeans).ToList();
-        var joinNode = untilJoin.Count == 1 && WorkflowPath.IsJoinGateway(untilJoin[0], skips)
-            ? untilJoin[0]
-            : null;
-        if (joinNode is not null && !await TryArriveJoinAsync(instance, joinNode, token, ct))
-        {
-            // 并行/包容分支自动通过后到达汇聚点：等待其它分支，实例保持在汇聚网关
-            instance.TransitionTo(WorkflowStatus.Waiting);
-            instance.NodeType = joinNode.NodeType;
-            instance.NodeCode = joinNode.NodeCode;
-            instance.NodeName = joinNode.NodeName;
-            instance.Variable = WorkflowVariables.Serialize(variableMap);
-            await runtime.UpdateInstanceAsync(instance, ct);
-            await notifier.NotifyBusinessStatusAsync(instance, ct);
-            return;
-        }
-
-        // 自动推进同样穿透抄送/自动化节点，保证与人工办理路径一致
-        var expanded = joinNode is null
-            ? untilJoin
-            : WorkflowPath.ExpandGateway(nodes, skips, joinNode, variableMap, spelBeans).ToList();
-        var nextNodes = await ResolveBlockingNodesAsync(definition, instance, nodes, skips, expanded, variableMap, ct);
-        var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.Between).ToList();
-        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
-        string? branchKey = joinNode is null
-            ? token?.BranchKey
-            : WorkflowBranchKey.Parent(token?.BranchKey);
-
-        var plan = new NextTaskPlan();
-        if (betweenNodes.Count == 0)
-        {
-            var remaining = await runtime.GetTasksAsync(instance.Id, ct);
-            if (remaining.Count == 0)
-            {
-                var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.End) ?? nextNode;
-                instance.TransitionTo(WorkflowStatus.Finish);
-                instance.NodeType = endNode.NodeType;
-                instance.NodeCode = endNode.NodeCode;
-                instance.NodeName = endNode.NodeName;
-                await taskWriter.InvalidateRemainingAsync(instance.Id, WorkflowTaskStatus.Invalid, ct);
-                await runtime.CancelInstanceTokensAsync(instance.Id, ct);
-            }
-        }
-        else
-        {
-            // 分裂登记：并行/包容网关展开出多条分支时，先登记汇聚作用域（同一事务，先于分支待办可见）
-            var scopeToken = joinNode is null
-                ? await RegisterJoinScopeAsync(instance, nodes, skips, nextNode, betweenNodes, variableMap,
-                    branchKey, token?.Id, ct)
-                : null;
-
-            plan = await planner.CreateAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false,
-                variableMap, ct, branchKey,
-                splitNodeCode: joinNode is null && IsConcurrentSplit(nextNode) ? nextNode.NodeCode : null,
-                parentTokenId: scopeToken?.Id ?? token?.Id);
-
-            instance.TransitionTo(WorkflowStatus.Waiting);
-            instance.NodeType = betweenNodes[0].NodeType;
-            instance.NodeCode = betweenNodes[0].NodeCode;
-            instance.NodeName = betweenNodes[0].NodeName;
-        }
-
-        // 系统自动推进同样经过分派/完成/创建监听器（抄送、消息等扩展不区分人工/自动办理）
-        var desiredApprovers = new Dictionary<long, List<long>>(plan.Approvers);
-        var context = new WorkflowListenerContext
-        {
-            Definition = definition,
-            Instance = instance,
-            Node = nodes.FirstOrDefault(node => node.NodeCode == fromNodeCode),
-            Task = closedTask,
-            NextNodes = betweenNodes,
-            NextTasks = plan.Tasks,
-            Variables = variableMap,
-            Approvers = desiredApprovers,
-            ApplyNodeCode = applyNodeCode,
-            Handler = "system",
-            SkipType = WorkflowSkipType.Pass
-        };
-        await listeners.NotifyAsync(WorkflowListenerTypes.Assignment, context, ct);
-        await planner.ApplyApproverOverridesAsync(plan, desiredApprovers, ct);
-        WorkflowNextTaskPlanner.EnsureApprovers(plan);
-        await listeners.NotifyAsync(WorkflowListenerTypes.Finish, context, ct);
-        await planner.DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
-            "system", null, WorkflowSkipType.Pass, ct);
-
-        instance.Variable = WorkflowVariables.Serialize(variableMap);
-        await runtime.UpdateInstanceAsync(instance, ct);
-        await ResumeParentSubProcessAsync(instance, ct);
-    }
-
     /// <summary>子流程最大嵌套深度（父链路层数，超过即拒绝启动）</summary>
     private const int MaxSubProcessDepth = 5;
 
@@ -1423,6 +1314,10 @@ public sealed partial class WorkflowEngine(
     Task IWorkflowSubProcessLauncher.TerminateChildrenAsync(long parentInstanceId, string reason,
         CancellationToken ct)
         => TerminateChildInstancesAsync(parentInstanceId, reason, ct);
+
+    /// <summary>显式端口实现：推进协作者在终点/汇聚处经端口恢复父流程。</summary>
+    Task IWorkflowSubProcessLauncher.ResumeParentAsync(FlowInstance child, CancellationToken ct)
+        => ResumeParentSubProcessAsync(child, ct);
 
     /// <summary>
     /// 子流程节点启动子实例：解析子定义（latest/fixed）→ 按输入映射派生变量 → 落子实例与首节点待办。
@@ -1537,7 +1432,7 @@ public sealed partial class WorkflowEngine(
         await runtime.AddTaskUsersAsync([WorkflowTaskWriter.NewUser(applyTask.Id, operatorId)], ct);
         await taskWriter.CloseAsync([applyTask], WorkflowSkipType.Pass, WorkflowTaskStatus.AutoPass, null, "system",
             $"子流程【{label}】自动通过申请节点", child.Variable, ct, requireAllClosed: true);
-        await AdvanceAfterCloseAsync(child, childDefinition, childNodes, childSkips, applyNode.NodeCode,
+        await advancement.AdvanceAfterCloseAsync(child, childDefinition, childNodes, childSkips, applyNode.NodeCode,
             applyToken, applyTask, ct);
         await notifier.NotifyBusinessStatusAsync(child, ct);
         if (preparation is not null)
@@ -1616,7 +1511,7 @@ public sealed partial class WorkflowEngine(
 
         var skips = await definitions.GetSkipsAsync(parentDefinition.Id, ct);
         Log.LogSubProcessResumed(logger, parent.Id, child.Id, token.NodeCode);
-        await AdvanceAfterCloseAsync(parent, parentDefinition, nodes, skips, node.NodeCode, token,
+        await advancement.AdvanceAfterCloseAsync(parent, parentDefinition, nodes, skips, node.NodeCode, token,
             closedTask: null, ct);
         await notifier.NotifyBusinessStatusAsync(parent, ct);
     }
@@ -1640,76 +1535,6 @@ public sealed partial class WorkflowEngine(
             Log.LogSubProcessTerminated(logger, child.Id, parentInstanceId, reason);
             await TerminateChildInstancesAsync(child.Id, reason, ct);
         }
-    }
-
-    /// <summary>并行/包容分裂网关（一次展开多条分支）</summary>
-    private static bool IsConcurrentSplit(FlowNode? node)
-        => node is { NodeType: WorkflowNodeType.Parallel or WorkflowNodeType.Inclusive };
-
-    /// <summary>
-    /// 分裂时登记汇聚作用域令牌：期望值取本次实际命中的分支数（并行=全部分支，包容=空条件或命中分支），
-    /// 分支直接汇入结束节点或汇聚点不唯一时不登记，保持逐分支独立推进的原语义。
-    /// 作用域令牌同时是分裂网关的令牌（分支令牌以它为父令牌）。
-    /// 同一实例同一汇聚点重复分裂（退回后重走）先取消旧作用域，避免期望值叠加。
-    /// </summary>
-    private async Task<FlowToken?> RegisterJoinScopeAsync(FlowInstance instance, IReadOnlyList<FlowNode> nodes,
-        IReadOnlyList<FlowSkip> skips, FlowNode? splitNode, List<FlowNode> betweenNodes,
-        IReadOnlyDictionary<string, object?> variables, string? branchKey, long? parentTokenId,
-        CancellationToken ct)
-    {
-        if (!IsConcurrentSplit(splitNode) || betweenNodes.Count < 2)
-        {
-            return null;
-        }
-
-        var join = WorkflowPath.ResolveSplitJoin(nodes, skips, splitNode!);
-        if (join is null)
-        {
-            return null;
-        }
-
-        var matched = WorkflowPath.MatchedBranchTargets(nodes, skips, splitNode!, variables, spelBeans);
-        if (matched.Count < 2)
-        {
-            return null;
-        }
-
-        await runtime.CancelJoinTokensAsync(instance.Id, join.NodeCode, ct);
-        var scope = taskWriter.NewToken(instance, splitNode!, branchKey, parentTokenId);
-        scope.JoinGroup = join.NodeCode;
-        scope.JoinExpect = matched.Count;
-        await runtime.AddTokensAsync([scope], ct);
-        return scope;
-    }
-
-    /// <summary>
-    /// 到达汇聚网关：无作用域令牌（非分裂路径进入）直接放行；有作用域则登记等待令牌并原子累计，
-    /// 集齐时仅最后到达的一方返回 true，并把该汇聚组的等待令牌一并完成。
-    /// </summary>
-    private async Task<bool> TryArriveJoinAsync(FlowInstance instance, FlowNode joinNode, FlowToken? token,
-        CancellationToken ct)
-    {
-        var scope = await runtime.GetJoinScopeTokenAsync(instance.Id, joinNode.NodeCode, ct);
-        if (scope is null)
-        {
-            return true;
-        }
-
-        // 分支令牌在汇聚点停靠：分支谱系作唯一键，重复到达由唯一索引拦截
-        if (token is not null)
-        {
-            var parked = taskWriter.NewToken(instance, joinNode, token.BranchKey, token.Id, WorkflowTokenStatus.WaitingJoin);
-            parked.JoinGroup = joinNode.NodeCode;
-            await runtime.AddTokensAsync([parked], ct);
-        }
-
-        if (!await runtime.ArriveJoinTokenAsync(scope.Id, ct))
-        {
-            return false;
-        }
-
-        await runtime.CompleteJoinWaitTokensAsync(instance.Id, joinNode.NodeCode, ct);
-        return true;
     }
 
     /// <summary>
@@ -1924,63 +1749,6 @@ public sealed partial class WorkflowEngine(
     /// 一条抄送历史（flow_status=copy、collaborator 汇总）+ 每个抄送人一条 flow_cc 接收行，
     /// 并向抄送人推送站内消息（落 sys_message + 跨节点推送）。
     /// </summary>
-    /// <summary>
-    /// 把抄送/自动化节点就地执行并继续向后解析，返回真正需要阻塞的节点
-    /// （审批人/办理人/事件/结束）。抄送解析失败只记日志，不阻断主流程。
-    /// </summary>
-    private async Task<IReadOnlyList<FlowNode>> ResolveBlockingNodesAsync(FlowDefinition definition,
-        FlowInstance instance, IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips,
-        IReadOnlyList<FlowNode> candidates, Dictionary<string, object?> variables, CancellationToken ct)
-    {
-        if (skips.Count == 0 || candidates.Count == 0)
-        {
-            return candidates;
-        }
-
-        var result = new List<FlowNode>();
-        var queue = new Queue<FlowNode>(candidates);
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        var steps = 0;
-        while (queue.Count > 0)
-        {
-            if (++steps > 200)
-            {
-                throw new DomainException("流程存在环路，无法解析下一节点");
-            }
-
-            var node = queue.Dequeue();
-            if (!visited.Add(node.NodeCode))
-            {
-                continue;
-            }
-
-            var handler = nodeHandlers.Resolve(WorkflowNodeKindConfig.Parse(node).Kind);
-            if (handler is not null)
-            {
-                var outcome = await handler.TryExecuteAsync(
-                    new WorkflowNodeContext(definition, instance, node, variables), ct);
-                if (outcome.Consumed)
-                {
-                    EnqueueNext(node.NodeCode, outcome.NextNodeCode);
-                    continue;
-                }
-            }
-            result.Add(node);
-        }
-        return result;
-
-        void EnqueueNext(string nodeCode, string? nextNodeCode)
-        {
-            var next = nextNodeCode is null
-                ? WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.Pass, null)
-                : WorkflowPath.ResolveNextNode(nodes, skips, nodeCode, WorkflowSkipType.Pass, nextNodeCode);
-            foreach (var item in WorkflowPath.ExpandGateway(nodes, skips, next, variables, spelBeans))
-            {
-                queue.Enqueue(item);
-            }
-        }
-    }
-
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {

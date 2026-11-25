@@ -19,4 +19,7 @@ public interface IWorkflowSubProcessLauncher
 
     /// <summary>级联终止父实例下所有在途子实例（父流程终止/撤销/作废/退回/跳转时调用）。</summary>
     Task TerminateChildrenAsync(long parentInstanceId, string reason, CancellationToken ct);
+
+    /// <summary>子流程正常结束：恢复父流程的 WAITING_SUB 令牌并从子流程节点继续推进。</summary>
+    Task ResumeParentAsync(FlowInstance child, CancellationToken ct);
 }

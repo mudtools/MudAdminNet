@@ -277,6 +277,7 @@ public class TestLeaveTests
             planner,
             new WorkflowInterventionService(definitions, runtime, taskWriter, planner, notifier, null!, null!, user,
                 timeProvider, NullLogger<WorkflowInterventionService>.Instance),
+            new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
             NullLogger<WorkflowEngine>.Instance);
     }
 
