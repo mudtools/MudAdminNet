@@ -235,11 +235,33 @@ public sealed class ConfigConsistencyValidatorTests
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(
             ("Encryption:Enabled", "true"),
-            ("Encryption:Algorithm", "BASE64")), "Production");
+            ("Encryption:Algorithm", "BASE64"),
+            ("Encryption:Password", "0123456789abcdef")), "Production");
 
         var warning = Assert.Single(issues);
         Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
         Assert.Contains("Base64", warning.Message);
+    }
+
+    [Fact]
+    public void 字段加密启用但缺少秘钥应拒绝启动()
+    {
+        // sys_ai_model.api_key 等字段固定 [EncryptField(Aes)]，缺 Password 会拖到首次保存才抛
+        // "AES 需要传入秘钥信息"；必须提前到启动期拦截
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Encryption:Enabled", "true")), "Production");
+
+        Assert.Contains(issues,
+            issue => issue.Level == ConfigIssueLevel.Error && issue.Message.Contains("Encryption:Password"));
+    }
+
+    [Fact]
+    public void 字段加密未启用时不校验秘钥()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Encryption:Enabled", "false")), "Production");
+
+        Assert.Empty(issues);
     }
 
     [Fact]

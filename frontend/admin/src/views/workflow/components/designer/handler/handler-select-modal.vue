@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { HandlerAuthVo, TreeVo } from '@/api/workflow/designer/model';
-import type { TableProps } from 'antdv-next';
+import type { HandlerAuthVo, TreeVo } from "@/api/workflow/designer/model"
+import type { TableProps } from "antdv-next"
 
-import { computed, ref } from 'vue';
+import { computed, ref } from "vue"
 
-import { handlerResult, handlerType } from '@/api/workflow/designer';
-import { useVbenModal } from '@/components';
-import { formatDateTime } from '@/utils';
+import { handlerResult, handlerType } from "@/api/workflow/designer"
+import { useVbenModal } from "@/components"
+import { formatDateTime } from "@/utils"
 import {
   Button,
   Empty,
@@ -16,22 +16,22 @@ import {
   Tabs,
   Tag,
   Tree,
-} from 'antdv-next';
+} from "antdv-next"
 
-defineOptions({ name: 'HandlerSelectModal' });
+defineOptions({ name: "HandlerSelectModal" })
 
 const emit = defineEmits<{
   /** 选择完成：回传已选办理人行（storageId + handlerName） */
-  finish: [HandlerAuthVo[]];
-}>();
+  finish: [HandlerAuthVo[]]
+}>()
 
 const [BasicModal, modalApi] = useVbenModal({
-  title: '选择办理人',
+  title: "选择办理人",
   width: 1060,
   fullscreenButton: false,
   onConfirm: handleSubmit,
   onOpened: handleOpened,
-});
+})
 
 /**
  * 各办理人类型的展示口径。
@@ -43,171 +43,171 @@ const [BasicModal, modalApi] = useVbenModal({
  */
 interface TypeMeta {
   /** 名称列标题 / 搜索占位 */
-  name: string;
+  name: string
   /** 编码列标题 / 搜索占位 */
-  code: string;
+  code: string
   /** 分组列标题；null 表示该类型没有分组维度（角色、SpEL） */
-  group: null | string;
+  group: null | string
   /** 是否展示创建时间（部门数据无创建时间） */
-  time: boolean;
+  time: boolean
   /** 空状态里的业务对象名 */
-  entity: string;
+  entity: string
   /** 选择语义提示：让使用者知道选完以后谁真的能批 */
-  hint: string;
+  hint: string
 }
 
 const TYPE_META: Record<string, TypeMeta> = {
   用户: {
-    name: '姓名',
-    code: '账号',
-    group: '所属部门',
+    name: "姓名",
+    code: "账号",
+    group: "所属部门",
     time: true,
-    entity: '用户',
-    hint: '指定到具体人员：仅被选中的人可以办理该节点。',
+    entity: "用户",
+    hint: "指定到具体人员：仅被选中的人可以办理该节点。",
   },
   角色: {
-    name: '角色名称',
-    code: '角色标识',
+    name: "角色名称",
+    code: "角色标识",
     group: null,
     time: true,
-    entity: '角色',
-    hint: '指定到角色：该角色内的成员均可办理该节点。',
+    entity: "角色",
+    hint: "指定到角色：该角色内的成员均可办理该节点。",
   },
   部门: {
-    name: '部门名称',
-    code: '部门ID',
-    group: '上级部门',
+    name: "部门名称",
+    code: "部门ID",
+    group: "上级部门",
     time: false,
-    entity: '部门',
-    hint: '指定到部门：由引擎按部门解析实际办理人。',
+    entity: "部门",
+    hint: "指定到部门：由引擎按部门解析实际办理人。",
   },
   岗位: {
-    name: '岗位名称',
-    code: '岗位编码',
-    group: '所属部门',
+    name: "岗位名称",
+    code: "岗位编码",
+    group: "所属部门",
     time: true,
-    entity: '岗位',
-    hint: '指定到岗位：该岗位上的人员均可办理该节点。',
+    entity: "岗位",
+    hint: "指定到岗位：该岗位上的人员均可办理该节点。",
   },
   SpEL表达式: {
-    name: '表达式说明',
-    code: 'SpEL 表达式',
+    name: "表达式说明",
+    code: "SpEL 表达式",
     group: null,
     time: true,
-    entity: '表达式',
-    hint: '按表达式在运行期计算办理人，修改表达式会影响已在途流程，请谨慎调整。',
+    entity: "表达式",
+    hint: "按表达式在运行期计算办理人，修改表达式会影响已在途流程，请谨慎调整。",
   },
-};
+}
 
 const DEFAULT_META: TypeMeta = {
-  name: '名称',
-  code: '编码',
-  group: '分组',
+  name: "名称",
+  code: "编码",
+  group: "分组",
   time: true,
-  entity: '办理人',
-  hint: '',
-};
+  entity: "办理人",
+  hint: "",
+}
 
 /** 办理人类型页签（后端 handler-type 下发） */
-const tabsList = ref<string[]>([]);
-const tabsValue = ref('');
+const tabsList = ref<string[]>([])
+const tabsValue = ref("")
 
-const handlerCode = ref('');
-const handlerName = ref('');
-const groupId = ref<string | undefined>();
+const handlerCode = ref("")
+const handlerName = ref("")
+const groupId = ref<string | undefined>()
 
-const tableList = ref<HandlerAuthVo[]>([]);
-const treeData = ref<TreeVo[]>([]);
-const loading = ref(false);
-const total = ref(0);
-const pageNum = ref(1);
-const pageSize = ref(10);
+const tableList = ref<HandlerAuthVo[]>([])
+const treeData = ref<TreeVo[]>([])
+const loading = ref(false)
+const total = ref(0)
+const pageNum = ref(1)
+const pageSize = ref(10)
 
 /** 已选办理人（跨页、跨页签保留，storageId 唯一） */
-const selectedMap = ref<Map<string, HandlerAuthVo>>(new Map());
-const selectedRowKeys = computed(() => [...selectedMap.value.keys()]);
-const selectedRows = computed(() => [...selectedMap.value.values()]);
+const selectedMap = ref<Map<string, HandlerAuthVo>>(new Map())
+const selectedRowKeys = computed(() => [...selectedMap.value.keys()])
+const selectedRows = computed(() => [...selectedMap.value.values()])
 
 /** 左侧部门树受控选中项（清空筛选时同步取消高亮） */
-const selectedTreeKeys = ref<string[]>([]);
+const selectedTreeKeys = ref<string[]>([])
 
 const meta = computed<TypeMeta>(
-  () => TYPE_META[tabsValue.value] ?? DEFAULT_META,
-);
+  () => TYPE_META[tabsValue.value] ?? DEFAULT_META
+)
 
-const showTree = computed(() => treeData.value.length > 0);
+const showTree = computed(() => treeData.value.length > 0)
 
-const columns = computed<TableProps['columns']>(() => {
-  const current = meta.value;
-  const list: TableProps['columns'] = [
+const columns = computed<TableProps["columns"]>(() => {
+  const current = meta.value
+  const list: TableProps["columns"] = [
     {
       title: current.name,
-      dataIndex: 'handlerName',
+      dataIndex: "handlerName",
       width: 240,
       ellipsis: true,
     },
     {
       title: current.code,
-      dataIndex: 'handlerCode',
+      dataIndex: "handlerCode",
       ellipsis: true,
     },
-  ];
+  ]
   if (current.group) {
     list.push({
       title: current.group,
-      dataIndex: 'groupName',
+      dataIndex: "groupName",
       width: 150,
       ellipsis: true,
-      className: 'text-muted-foreground',
-    });
+      className: "text-muted-foreground",
+    })
   }
   if (current.time) {
     list.push({
-      title: '创建时间',
-      dataIndex: 'createTime',
+      title: "创建时间",
+      dataIndex: "createTime",
       width: 170,
-      render: (value) => formatDateTime(value) || '-',
-    });
+      render: (value) => formatDateTime(value) || "-",
+    })
   }
-  return list;
-});
+  return list
+})
 
-const rowSelection = computed<TableProps['rowSelection']>(() => ({
-  type: 'checkbox',
+const rowSelection = computed<TableProps["rowSelection"]>(() => ({
+  type: "checkbox",
   selectedRowKeys: selectedRowKeys.value,
   preserveSelectedRowKeys: true,
   onChange: handleSelectionChange,
-}));
+}))
 
-const treeFieldNames = { key: 'id', title: 'name', children: 'children' };
+const treeFieldNames = { key: "id", title: "name", children: "children" }
 
 async function handleOpened() {
   const { selected = [], tab } = (modalApi.getData() ?? {}) as {
-    selected?: HandlerAuthVo[];
-    tab?: string;
-  };
-  selectedMap.value = new Map(
-    selected.filter((row) => row.storageId).map((row) => [row.storageId!, row]),
-  );
-  handlerCode.value = '';
-  handlerName.value = '';
-  groupId.value = undefined;
-  selectedTreeKeys.value = [];
-  pageNum.value = 1;
-  if (tabsList.value.length === 0) {
-    const types = await handlerType();
-    tabsList.value = types ?? [];
-    tabsValue.value =
-      tab && tabsList.value.includes(tab) ? tab : (tabsList.value[0] ?? '');
-  } else if (tab && tabsList.value.includes(tab)) {
-    tabsValue.value = tab;
+    selected?: HandlerAuthVo[]
+    tab?: string
   }
-  await getList();
+  selectedMap.value = new Map(
+    selected.filter((row) => row.storageId).map((row) => [row.storageId!, row])
+  )
+  handlerCode.value = ""
+  handlerName.value = ""
+  groupId.value = undefined
+  selectedTreeKeys.value = []
+  pageNum.value = 1
+  if (tabsList.value.length === 0) {
+    const types = await handlerType()
+    tabsList.value = types ?? []
+    tabsValue.value =
+      tab && tabsList.value.includes(tab) ? tab : tabsList.value[0] ?? ""
+  } else if (tab && tabsList.value.includes(tab)) {
+    tabsValue.value = tab
+  }
+  await getList()
 }
 
 async function getList() {
-  if (!tabsValue.value) return;
-  loading.value = true;
+  if (!tabsValue.value) return
+  loading.value = true
   try {
     const result = await handlerResult({
       handlerType: tabsValue.value,
@@ -216,126 +216,126 @@ async function getList() {
       groupId: groupId.value,
       pageNum: pageNum.value,
       pageSize: pageSize.value,
-    });
-    tableList.value = result.handlerAuths.rows;
-    total.value = result.handlerAuths.total;
-    treeData.value = result.treeSelections ?? [];
+    })
+    tableList.value = result.handlerAuths.rows
+    total.value = result.handlerAuths.total
+    treeData.value = result.treeSelections ?? []
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
 function handleSelectionChange(
   keys: (number | string)[],
-  rows: HandlerAuthVo[],
+  rows: HandlerAuthVo[]
 ) {
-  const next = new Map<string, HandlerAuthVo>();
-  const keySet = new Set(keys.map(String));
+  const next = new Map<string, HandlerAuthVo>()
+  const keySet = new Set(keys.map(String))
   for (const [key, row] of selectedMap.value) {
-    if (keySet.has(key)) next.set(key, row);
+    if (keySet.has(key)) next.set(key, row)
   }
   for (const row of rows) {
     if (row?.storageId && keySet.has(row.storageId)) {
-      next.set(row.storageId, row);
+      next.set(row.storageId, row)
     }
   }
-  selectedMap.value = next;
+  selectedMap.value = next
 }
 
 /** 单行选中状态取反（点击行与勾选框共用） */
 function toggleRow(row: HandlerAuthVo) {
-  const storageId = row.storageId;
-  if (!storageId) return;
-  const next = new Map(selectedMap.value);
+  const storageId = row.storageId
+  if (!storageId) return
+  const next = new Map(selectedMap.value)
   if (next.has(storageId)) {
-    next.delete(storageId);
+    next.delete(storageId)
   } else {
-    next.set(storageId, row);
+    next.set(storageId, row)
   }
-  selectedMap.value = next;
+  selectedMap.value = next
 }
 
 /** 整行可点：勾选区域内交给 rowSelection，避免一次点击被处理两次 */
 function handleRowClick(row: HandlerAuthVo, event: MouseEvent) {
-  const target = event.target as HTMLElement | null;
-  if (target?.closest('.ant-table-selection-column, .ant-checkbox-wrapper')) {
-    return;
+  const target = event.target as HTMLElement | null
+  if (target?.closest(".ant-table-selection-column, .ant-checkbox-wrapper")) {
+    return
   }
-  toggleRow(row);
+  toggleRow(row)
 }
 
 function rowProps(row: Record<string, any>) {
   return {
-    class: 'cursor-pointer',
+    class: "cursor-pointer",
     onClick: (event: MouseEvent) => handleRowClick(row as HandlerAuthVo, event),
-  };
+  }
 }
 
 /** 已选标签的类型前缀：允许跨页签混选时区分来源 */
 function typeLabel(storageId?: string): string {
-  if (!storageId) return '';
-  if (storageId.startsWith('role:')) return '角色';
-  if (storageId.startsWith('dept:')) return '部门';
-  if (storageId.startsWith('post:')) return '岗位';
-  if (storageId.startsWith('$') || storageId.startsWith('#')) return 'SpEL';
-  return '用户';
+  if (!storageId) return ""
+  if (storageId.startsWith("role:")) return "角色"
+  if (storageId.startsWith("dept:")) return "部门"
+  if (storageId.startsWith("post:")) return "岗位"
+  if (storageId.startsWith("$") || storageId.startsWith("#")) return "SpEL"
+  return "用户"
 }
 
 function handleTabChange() {
-  groupId.value = undefined;
-  selectedTreeKeys.value = [];
-  handlerCode.value = '';
-  handlerName.value = '';
-  pageNum.value = 1;
-  getList();
+  groupId.value = undefined
+  selectedTreeKeys.value = []
+  handlerCode.value = ""
+  handlerName.value = ""
+  pageNum.value = 1
+  getList()
 }
 
 function handleQuery() {
-  pageNum.value = 1;
-  getList();
+  pageNum.value = 1
+  getList()
 }
 
 function handleReset() {
-  handlerCode.value = '';
-  handlerName.value = '';
-  groupId.value = undefined;
-  selectedTreeKeys.value = [];
-  pageNum.value = 1;
-  getList();
+  handlerCode.value = ""
+  handlerName.value = ""
+  groupId.value = undefined
+  selectedTreeKeys.value = []
+  pageNum.value = 1
+  getList()
 }
 
 /** 取消部门筛选（保留关键字） */
 function handleTreeReset() {
-  groupId.value = undefined;
-  selectedTreeKeys.value = [];
-  handleQuery();
+  groupId.value = undefined
+  selectedTreeKeys.value = []
+  handleQuery()
 }
 
 function handleTreeSelect(keys: (number | string)[]) {
-  selectedTreeKeys.value = keys.map(String);
-  groupId.value = keys.length > 0 ? String(keys[0]) : undefined;
-  handleQuery();
+  selectedTreeKeys.value = keys.map(String)
+  groupId.value = keys.length > 0 ? String(keys[0]) : undefined
+  handleQuery()
 }
 
 function handlePageChange(page: number, size: number) {
-  pageNum.value = page;
-  pageSize.value = size;
-  getList();
+  pageNum.value = page
+  pageSize.value = size
+  getList()
 }
 
 function handleRemove(storageId: string) {
-  const next = new Map(selectedMap.value);
-  next.delete(storageId);
-  selectedMap.value = next;
+  const next = new Map(selectedMap.value)
+  next.delete(storageId)
+  selectedMap.value = next
 }
 
 function handleClear() {
-  selectedMap.value = new Map();
+  selectedMap.value = new Map()
 }
 
 function handleSubmit() {
-  emit('finish', selectedRows.value);
-  modalApi.close();
+  emit("finish", selectedRows.value)
+  modalApi.close()
 }
 </script>
 
@@ -343,11 +343,7 @@ function handleSubmit() {
   <BasicModal>
     <div class="flex h-[600px] flex-col">
       <!-- 类型页签：切换类型即重置筛选条件与部门树选中 -->
-      <Tabs
-        v-model:active-key="tabsValue"
-        size="small"
-        @change="handleTabChange"
-      >
+      <Tabs v-model:active-key="tabsValue" size="small" @change="handleTabChange">
         <TabPane v-for="item in tabsList" :key="item" :tab="item" />
       </Tabs>
 
@@ -357,116 +353,57 @@ function handleSubmit() {
 
       <div class="flex min-h-0 flex-1 gap-3">
         <!-- 左侧部门树：仅用户/部门/岗位下由后端下发；切换页签重新挂载以恢复默认展开 -->
-        <aside
-          v-if="showTree"
-          :key="tabsValue"
-          class="border-border flex w-[210px] shrink-0 flex-col overflow-hidden rounded-lg border border-solid"
-        >
-          <div
-            class="border-border flex h-9 shrink-0 items-center justify-between border-b border-solid pr-1 pl-2.5"
-          >
+        <aside v-if="showTree" :key="tabsValue" class="border-border flex w-[210px] shrink-0 flex-col overflow-hidden rounded-lg border border-solid">
+          <div class="border-border flex h-9 shrink-0 items-center justify-between border-b border-solid pr-1 pl-2.5">
             <span class="text-xs font-medium">按部门筛选</span>
-            <Button
-              v-if="groupId"
-              type="link"
-              size="small"
-              class="px-1"
-              @click="handleTreeReset"
-            >
+            <Button v-if="groupId" type="link" size="small" class="px-1" @click="handleTreeReset">
               清除
             </Button>
           </div>
           <div class="min-h-0 flex-1 overflow-auto p-1">
-            <Tree
-              :tree-data="treeData"
-              :field-names="treeFieldNames"
-              :selected-keys="selectedTreeKeys"
-              block-node
-              default-expand-all
-              @select="handleTreeSelect"
-            />
+            <Tree :tree-data="treeData" :field-names="treeFieldNames" :selected-keys="selectedTreeKeys" block-node default-expand-all @select="handleTreeSelect" />
           </div>
         </aside>
 
         <div class="flex min-w-0 flex-1 flex-col gap-2">
           <!-- 筛选区：一行内联，宽度固定，避免被 antd 的 100% 宽度撑满换行 -->
           <div class="flex flex-wrap items-center gap-2">
-            <Input
-              v-model:value="handlerName"
-              :placeholder="`搜索${meta.name}`"
-              style="width: 200px"
-              allow-clear
-              @press-enter="handleQuery"
-            />
-            <Input
-              v-model:value="handlerCode"
-              :placeholder="`搜索${meta.code}`"
-              style="width: 200px"
-              allow-clear
-              @press-enter="handleQuery"
-            />
+            <Input v-model:value="handlerName" :placeholder="`搜索${meta.name}`" style="width: 200px" allow-clear @press-enter="handleQuery" />
+            <Input v-model:value="handlerCode" :placeholder="`搜索${meta.code}`" style="width: 200px" allow-clear @press-enter="handleQuery" />
             <Button type="primary" @click="handleQuery">查询</Button>
             <Button @click="handleReset">重置</Button>
           </div>
 
-          <Table
-            :columns="columns"
-            :data-source="tableList"
-            :loading="loading"
-            :row-selection="rowSelection"
-            :on-row="rowProps"
-            :pagination="{
+          <Table :columns="columns" :data-source="tableList" :loading="loading" :row-selection="rowSelection" :on-row="rowProps" :pagination="{
               current: pageNum,
               pageSize,
               total,
               showSizeChanger: true,
               showTotal: (t: number) => `共 ${t} 条`,
               onChange: handlePageChange,
-            }"
-            row-key="storageId"
-            size="small"
-            :scroll="{ y: 320 }"
-          >
+            }" row-key="storageId" size="small" :scroll="{ y: 320 }">
             <template #emptyText>
-              <Empty
-                :description="`暂无匹配的${meta.entity}，请调整筛选条件或切换页签`"
-              />
+              <Empty :description="`暂无匹配的${meta.entity}，请调整筛选条件或切换页签`" />
             </template>
           </Table>
         </div>
       </div>
 
       <!-- 已选区固定在底部：跨页/跨页签选择后始终可见、可移除 -->
-      <div
-        class="bg-muted/50 border-border mt-3 flex max-h-[104px] min-h-[52px] shrink-0 items-start gap-2 overflow-auto rounded-lg border border-solid px-3 py-2"
-      >
+      <div class="bg-muted/50 border-border mt-3 flex max-h-[104px] min-h-[52px] shrink-0 items-start gap-2 overflow-auto rounded-lg border border-solid px-3 py-2">
         <span class="text-muted-foreground shrink-0 text-xs leading-5">
           已选 {{ selectedRows.length }} 项
         </span>
         <div class="flex min-w-0 flex-1 flex-wrap gap-1">
-          <Tag
-            v-for="row in selectedRows"
-            :key="row.storageId"
-            closable
-            @close="handleRemove(row.storageId!)"
-          >
+          <Tag v-for="row in selectedRows" :key="row.storageId" closable @close="handleRemove(row.storageId!)">
             <span class="opacity-60">{{ typeLabel(row.storageId) }}</span>
             <span class="ml-1">{{ row.handlerName || row.storageId }}</span>
           </Tag>
-          <span
-            v-if="selectedRows.length === 0"
-            class="text-muted-foreground text-xs leading-5"
-          >
+          <span v-if="selectedRows.length === 0" class="text-muted-foreground text-xs leading-5">
             点击行或勾选复选框即可选择，支持跨页、跨类型多选
           </span>
         </div>
-        <Button
-          v-if="selectedRows.length > 0"
-          type="link"
-          size="small"
-          class="shrink-0 px-1"
-          @click="handleClear"
-        >
+        <Button v-if="selectedRows.length > 0" type="link" size="small" class="shrink-0 px-1" @click="handleClear">
           清空
         </Button>
       </div>

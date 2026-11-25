@@ -159,6 +159,18 @@ public static class ConfigConsistencyValidator
             }
         }
 
+        // 8.1) 字段加密启用但未提供对称秘钥：仓库内已有字段级 AES 加密（sys_ai_model.api_key、
+        //      workflow 连接器/触发器密钥），AesEncryptor 缺 Password 会在首次写入抛
+        //      "AES 需要传入秘钥信息"（曾表现为保存 AI 模型 500）。默认算法为 AES/SM4 时
+        //      EncryptionOptions.Validate 也会拦截；这里补上默认算法为 BASE64/RSA/SM2 的盲区。
+        if (configuration.GetValue("Encryption:Enabled", false)
+            && string.IsNullOrWhiteSpace(configuration["Encryption:Password"]))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Encryption:Enabled=true 但 Encryption:Password 为空：sys_ai_model.api_key 等 [EncryptField(Aes)] 字段无法加密（首次写入抛\"AES 需要传入秘钥信息\"）；" +
+                "本地请使用 appsettings.Development.json 的开发口令，生产由环境变量 Encryption__Password 注入（16/24/32 位）"));
+        }
+
         // 9) XSS 清洗上限：不在此处与 Excel:MaxImportBytes 比较——导入是 multipart（本就不清洗），
         //    两者比较会在默认配置下永久告警（误报）。超限行为由 XssMiddleware 的按路径采样告警揭示。
 
