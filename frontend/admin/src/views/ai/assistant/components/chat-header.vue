@@ -38,7 +38,7 @@ const selectedModel = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div class="flex shrink-0 flex-col gap-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-base font-medium">AI 助手</span>
