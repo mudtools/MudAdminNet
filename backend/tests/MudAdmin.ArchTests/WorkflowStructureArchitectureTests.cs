@@ -79,6 +79,29 @@ public sealed class WorkflowStructureArchitectureTests
             "工作流模块文件规模门禁未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 
+    /// <summary>
+    /// 流程引擎必须保持"纯门面"：只做委派，不承载流转逻辑。
+    /// 一旦这里开始增长或重新出现分支/异常处理，说明逻辑又回流到门面——应立即抽到 <c>Application/Engine/</c>。
+    /// </summary>
+    [Fact]
+    public void 流程引擎必须保持纯门面()
+    {
+        var engineFile = Path.Combine(LocateBackendRoot(), "modules", ModuleName, "Application", "WorkflowEngine.cs");
+        if (!File.Exists(engineFile))
+        {
+            return;
+        }
+
+        var source = File.ReadAllText(engineFile);
+        var lines = source.Split('\n').Length;
+        Assert.True(lines <= 300, $"WorkflowEngine.cs 已增至 {lines} 行（上限 300）：逻辑又回流到门面，请抽协作者");
+
+        string[] forbidden = ["catch (", "foreach (", "while (", "switch (", "for ("];
+        var hits = forbidden.Where(token => source.Contains(token, StringComparison.Ordinal)).ToList();
+        Assert.True(hits.Count == 0,
+            "WorkflowEngine 只能是委派门面，禁止出现流程控制结构：" + string.Join('、', hits));
+    }
+
     [Fact]
     public void 表单用例不得注入流程引擎具体类型()
     {

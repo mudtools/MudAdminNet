@@ -1,7 +1,7 @@
 # 工作流模块缺陷修复与代码整理方案（workflow-module-remediation-plan）
 
-- 版本：v3.0（2026-11-25 评审后重写 + S2b 全部完成；v1.0 的缺陷台账、基线与部分技术方案被修正）
-- 状态：**S0 / S1 / S2a / S2b 已全部实施**：缺陷收口、端口解耦、引擎解构（3,644 → **225** 行，**-94%**，纯门面）、文件规模白名单摘除引擎条目，全部门禁绿（§7 列出全部改动）；S3（规则器拆分 + 门槛降到 600）待实施（§4）
+- 版本：v3.1（2026-11-25 评审后重写 + S2b 全部完成 + 门面门禁；v1.0 的缺陷台账、基线与部分技术方案被修正）
+- 状态：**S0 / S1 / S2a / S2b 已全部实施**：缺陷收口、端口解耦、引擎解构（3,644 → **201** 行，**-94.5%**，纯门面且已由门禁锁死），全部门禁绿（§7 列出全部改动）；S3（规则器拆分 + 门槛降到 600）待实施（§4）
 - 适用范围：`backend/modules/MudAdmin.Modules.Workflow`（含 `tests/MudAdmin.Modules.Workflow.Tests`）；宿主接线面 `hosts/MudAdmin.Api`、`workers/MudAdmin.JobWorker`、`tests/MudAdmin.ArchTests`
 - 上位约定：`backend/AGENTS.md`（分层 / CQRS / 事务 / 门禁）、`docs/module-refactor-plan.md`（模块范式）、`docs/workflow-system-completion-plan.md`（能力事实基准）
 - 外部契约面：**路由、DTO 字段、权限码、菜单种子语义均未变更**（`ContractTests` 102 条全绿；前端 `views/workflow` 未改一行）
@@ -47,10 +47,10 @@ v1.0 的度量用 `Measure-Object -Line`，该 cmdlet **跳过空白行**，导�
 | 指标 | v1.0 记载 | 复测（改造前） | 现状（S2a 后） | 复现命令 |
 | --- | --- | --- | --- | --- |
 | 模块源文件 | 206 | **206** | **221**（+15 协作者/端口文件） | `Get-ChildItem modules\MudAdmin.Modules.Workflow -Recurse -Filter *.cs`（排除 bin/obj） |
-| 模块总行数 | 31,542 | **35,925** | **36,670**（净增 745：全部为协作类注释与门面委派，业务逻辑未增） | 逐文件 `.Count` 求和 |
+| 模块总行数 | 31,542 | **35,925** | **36,646**（净增 721：全部为协作类注释与门面委派，业务逻辑未增） | 逐文件 `.Count` 求和 |
 | > 400 行文件 | 15 | **16** | 16 | 同上 |
 | 控制器 / 端点 | 16 / 153 | **16 / 153**（准确） | 16 / 153 | `[Http*]` 计数 |
-| 模块测试 | 61 文件 / 14,077 行 | **61 / 16,193** | **62 / 16,460** | 同上 |
+| 模块测试 | 61 文件 / 14,077 行 | **61 / 16,193** | **62 / 16,457** | 同上 |
 | 前端 views/workflow | 180 文件 / 35,973 行 | **192 / 40,548** | 未变 | — |
 | 前端 api/workflow | 28 文件 / 2,405 行 | **28 / 2,691** | 未变 | — |
 
@@ -91,7 +91,7 @@ v1.0 的度量用 `Measure-Object -Line`，该 cmdlet **跳过空白行**，导�
 | --- | --- | --- | --- | --- |
 | WF-DEBT-01 | P0 | 成立（数字修正为 27 处 / 5 文件） | 表单侧 2 处已改走端口；示例业务 2 处保留具体类型（见 §3.3）；运行期/集成内部 23 处保留（同程序集内部调用，抽端口无收益） | 部分修复 |
 | WF-DEBT-02 | P0 | 成立（唯一硬阻塞） | `FlowFormCommands` 两个 Handler 改为注入 `IWorkflowInstanceFacade`；引擎显式实现该端口；`WorkflowModule` 注册别名 | 已修 |
-| WF-DEBT-03 | P0 | 成立（`NotifyBusinessStatus` 20 次 / `CloseTasks` 14 次调用） | 引擎 3,644 → **225** 行（**-94%**，纯门面），**已从文件规模白名单摘牌**；十二类协作者外移：写入 206 / 通知 167 / 超时 227 / 任务变更 525 / 任务创建 336 / 干预 416 / 推进 263 / 事件等待 384 / 生命周期 305 / 办理主链 408 / 发起 457 / 子流程 273（§3.1）；顺带删掉引擎 10 个已成死参数的依赖 | 已修复 |
+| WF-DEBT-03 | P0 | 成立（`NotifyBusinessStatus` 20 次 / `CloseTasks` 14 次调用） | 引擎 3,644 → **201** 行（**-94.5%**，纯门面，6 个委派依赖、零仓储依赖），**已从文件规模白名单摘牌**并由「纯门面」门禁锁死；十二类协作者外移：写入 206 / 通知 167 / 超时 227 / 任务变更 525 / 任务创建 336 / 干预 416 / 推进 263 / 事件等待 384 / 生命周期 305 / 办理主链 408 / 发起 457 / 子流程 273（§3.1）；顺带删掉引擎 10 个已成死参数的依赖 | 已修复 |
 | WF-DEBT-04 | P1 | 成立（2,672 行、30 处引用） | 未动 | 待修（S2b） |
 | WF-DEBT-05 | P1 | 成立（三个读模型 808 / 786 / 753 行） | 未动（已入规模白名单，只减不增） | 待修（S2b） |
 | WF-DEBT-06 | P1 | 成立（`FlowEngineRepository` 738 行） | 未动（已入白名单） | 待修（S2b） |
@@ -198,7 +198,8 @@ v1.0 的 13 协作者映射方向正确，但把 `1015-2306`（约 1,300 行的�
 
 - 门禁：`WorkflowStructureArchitectureTests` 限制单文件 ≤ **700 行**（第一阶段）。
 - 白名单（只减不增，降到门槛内必须摘牌）：`WorkflowFormRuleValidator.cs` 2672、`WorkflowCondition.cs` 1033、`FlowTaskQueryHandlers.cs` 808、`DesignerQueryHandlers.cs` 786、`FlowInstanceQueryHandlers.cs` 753、`FlowEngineRepository.cs` 738。
-- 已摘牌：`WorkflowEngine.cs`（3,644 → 570，降幅 84%，低于 700 门槛后按门禁规则从白名单移除）。
+- 已摘牌：`WorkflowEngine.cs`（3,644 → **201**，降幅 94.5%，低于 700 门槛后按门禁规则从白名单移除）。
+- 另加一条**门面棘轮** `流程引擎必须保持纯门面`：引擎文件 ≤300 行且不含 `catch/for/foreach/while/switch`。它是本次解构成果的唯一防回退手段——有人往门面里加逻辑，门禁立刻变红并提示"请抽到 `Application/Engine/`"。
 - 第二阶段目标：查询处理器与仓储拆分后降到 **600 行**，白名单清零。
 - `WorkflowCondition.cs`（1,033 行表达式内核）**允许保持单文件**，但它必须留在白名单里；若长期保留，应在白名单注释中写明"内核类，按设计不再拆分"，避免误判为待办。
 
@@ -249,7 +250,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | --- | --- | --- | --- |
 | 领域/纯函数单测 | 表达式、时长、绑定解析、规则校验、配置解析 | `WorkflowConditionTests`、`WorkflowForm*Tests`、**`WorkflowRemediationRegressionTests`** | `dotnet test tests/MudAdmin.Modules.Workflow.Tests` |
 | 引擎 SQLite 集成 | 发起/办理/退回/加减签/超时/事件等待/子流程/迁移/并发 | `FlowEngineSqliteTests*.cs`（18 个分部，715 用例） | 同上 |
-| 结构门禁 | 单文件规模棘轮、表单侧零引擎注入、端口确实被使用 | **`WorkflowStructureArchitectureTests`**（3 条） | `dotnet test tests/MudAdmin.ArchTests` |
+| 结构门禁 | 单文件规模棘轮、**引擎纯门面**、表单侧零引擎注入、端口确实被使用 | **`WorkflowStructureArchitectureTests`**（4 条） | `dotnet test tests/MudAdmin.ArchTests` |
 | 契约门禁 | OpenAPI schema diff + 权限目录 + 黄金报文 | `tests/MudAdmin.ContractTests`（102 条） | 同上 |
 | 装配冒烟 | Handler 注册数 / DI 可解析（新增端口与协作者后必跑） | `DiSmokeTests` | 同上 |
 
@@ -287,7 +288,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | --- | --- | --- |
 | 端点/权限/菜单 | `ContractTests` 基线零差异；权限目录双向通过 | ✅ 102 条全绿 |
 | 引擎语义 | 既有工作流用例**断言**零改动且全绿 | ✅ 723 条全绿（715 条存量 + 8 条新增；仅 `TestLeaveTests` 的引擎装配行随构造依赖变化） |
-| 结构 | 单文件 ≤700 行（白名单外）；表单侧零引擎注入；端口在用 | ✅ 3 条门禁全绿 |
+| 结构 | 单文件 ≤700 行（白名单外）；引擎 ≤300 行且无控制结构；表单侧零引擎注入；端口在用 | ✅ 4 条门禁全绿（ArchTests 共 79 条） |
 | 安装与种子 | `SeedDiff` 无新增差异；`SeedSmoke` 两遍幂等 | 未涉及种子变更 |
 | 操作日志 | `[OperLog]` 数量不减（166） | ✅ 未变 |
 | 性能/观测 | 实例发起/办理 P95 与基线偏差 ≤10%；单动作 SQL 条数不增加 | 解构为纯搬移，未新增查询；建议 S2b 前后各采一次 |
@@ -322,7 +323,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 
 | 文件 | 变更 |
 | --- | --- |
-| `Application/WorkflowEngine.cs` | 3,644 → **225** 行（纯门面：全部成员为一行委派）；实现 `IWorkflowInstanceFacade` + `IWorkflowSubProcessLauncher`（启动/级联终止/恢复父流程三方法）；构造去掉 `IEnumerable<IBusinessStatusSink>` 与已无用的 `IMessageService`/`IFlowDelegateRepository`/`WorkflowAssigneeService`/`IFlowFormDataRepository`/`WorkflowTimeoutPolicy`、注入 7 个协作者（TaskWriter/Notifier/TaskMutationService/NextTaskPlanner/InterventionService/AdvancementService/EventWaitService）；跳转/复活/迁移/事件触发改为一行委派；`CompleteAsync` 复用推进协作者的四个 `internal` 原语；`FireTaskTimeoutAsync` 缩为编排（分流 + 自动通过则关闭推进）；6 个任务变更 API 改为一行委派（对外签名不变）；4 处遥测传时钟；5 处权限异常改 `NotPermissionException`；删除私有 `ToUserId`（与 `WorkflowVariables.ToUserId` 重复）；类注释写明 `partial` 的必要性 |
+| `Application/WorkflowEngine.cs` | 3,644 → **201** 行（纯门面：全部成员为一行委派，6 个委派依赖，零仓储/监听器/时钟依赖）；实现 `IWorkflowInstanceFacade` + `IWorkflowSubProcessLauncher`（启动/级联终止/恢复父流程三方法）；构造去掉 `IEnumerable<IBusinessStatusSink>` 与已无用的 `IMessageService`/`IFlowDelegateRepository`/`WorkflowAssigneeService`/`IFlowFormDataRepository`/`WorkflowTimeoutPolicy`、注入 7 个协作者（TaskWriter/Notifier/TaskMutationService/NextTaskPlanner/InterventionService/AdvancementService/EventWaitService）；跳转/复活/迁移/事件触发改为一行委派；`CompleteAsync` 复用推进协作者的四个 `internal` 原语；`FireTaskTimeoutAsync` 缩为编排（分流 + 自动通过则关闭推进）；6 个任务变更 API 改为一行委派（对外签名不变）；4 处遥测传时钟；5 处权限异常改 `NotPermissionException`；删除私有 `ToUserId`（与 `WorkflowVariables.ToUserId` 重复）；类注释写明 `partial` 的必要性 |
 | `Application/FlowFormCommands.cs` | 两个 Handler 改注入 `IWorkflowInstanceFacade`（不再依赖 `WorkflowEngine`） |
 | `Application/WorkflowFormStartService.cs` | "表单未发布"统一为 `DomainException` |
 | `Application/Observability/WorkflowTelemetry.cs` | 时钟注入、耗时换算抽出、新增 2 个计数器 |
@@ -392,6 +393,7 @@ dotnet test tests/MudAdmin.Modules.Workflow.Tests
 | v2.1 | 2026-11-25 | 落地 S2b-1：超时策略抽为 `WorkflowTimeoutPolicy`（227 行），引擎 3,309 → 3,114；补充"`partial` 由日志源生成强制""`AddTaskTimeoutWait` 留在引擎"两条约束；白名单同步收紧 |
 | v2.2 | 2026-11-25 | 落地 S2b-2：任务变更抽为 `WorkflowTaskMutationService`（525 行），引擎 3,114 → 2,656（累计 -27%）；**修正解构顺序**——`InterventionService` 依赖 `CreateNextTasks`，必须先抽 `WorkflowNextTaskPlanner`（且以端口/回调解子流程环）；`EnsureAssigneeAsync` 改 403 并记录其零覆盖缺口 |
 | v2.3 | 2026-11-25 | 落地 S2b-3：任务创建抽为 `WorkflowNextTaskPlanner`（336 行，成员 internal）+ 新增 `IWorkflowSubProcessLauncher` 端口与 `DeferredSubProcessLauncher` 装配；引擎 2,655 → 2,369（累计 -35%），再删两个死参数；记录"端口的按需解析装配"与"成员 internal 以免公开 NextTaskPlan"两条经验 |
+| v3.1 | 2026-11-25 | 门面再瘦身：引擎构造从 18 个依赖降至 **6 个委派依赖**（清掉仓储/监听器/时钟/表单服务等 12 个死参数，201 行）；新增门禁 `流程引擎必须保持纯门面`（≤300 行 + 禁止控制结构），把解构成果锁死 |
 | v3.0 | 2026-11-25 | 落地 S2b-10 并收口 S2b：子流程抽为 `WorkflowSubProcessService`（273 行，端口实现随之迁移，`DeferredSubProcessLauncher` 改指向它），按实例删除并入生命周期、`ReviveEvent` 并入事件等待；引擎 570 → **225** 行（累计 3,644 → 225，-94%），`partial`/嵌套 `Log`/`ILogger` 依赖全部消失，成为纯门面 |
 | v2.9 | 2026-11-25 | 落地 S2b-9：发起抽为 `WorkflowInstanceStarter`（457 行，覆盖人工/自动/触发器/定时消息四条入口），引擎 961 → 570（累计 -84%），**低于 700 门槛并已从白名单摘牌**；剩余仅子流程引擎侧 |
 | v2.8 | 2026-11-25 | 落地 S2b-8：办理主链抽为 `WorkflowTaskCompletionService`（408 行，含退回与拿回），引擎 1,303 → 961（累计 -74%），并清掉 `WorkflowCompletionChain`/`IWorkflowSpelBeanResolver`/`WorkflowNodeHandlerRegistry` 三个死参数；剩余只有发起与子流程引擎侧 |
