@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useAiSessions } from '../use-ai-sessions';
+
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  turns: vi.fn(),
+  remove: vi.fn(),
+}));
+
+vi.mock('@/api/ai/chat', () => ({
+  listAiSessions: (...args: unknown[]) => mocks.list(...args),
+  getAiSessionTurns: (...args: unknown[]) => mocks.turns(...args),
+  deleteAiSession: (...args: unknown[]) => mocks.remove(...args),
+}));
+
+function summary(sessionId: string, title = sessionId) {
+  return {
+    sessionId,
+    modelKey: 'm1',
+    title,
+    turnCount: 1,
+    lastMessageAt: '2026-11-20T10:00:00Z',
+  };
+}
+
+describe('useAiSessions', () => {
+  beforeEach(() => {
+    mocks.list.mockReset();
+    mocks.turns.mockReset();
+    mocks.remove.mockReset();
+  });
+
+  it('刷新应写入首屏会话与总数', async () => {
+    mocks.list.mockResolvedValue({
+      rows: [summary('a'), summary('b')],
+      total: 5,
+    });
+
+    const session = useAiSessions();
+    await session.refresh();
+
+    expect(mocks.list).toHaveBeenCalledWith(1, 20);
+    expect(session.sessions.value.map((item) => item.sessionId)).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(session.total.value).toBe(5);
+    expect(session.hasMore.value).toBe(true);
+  });
+
+  it('翻页应按 sessionId 去重追加', async () => {
+    mocks.list
+      .mockResolvedValueOnce({ rows: [summary('a'), summary('b')], total: 3 })
+      .mockResolvedValueOnce({
+        rows: [summary('b'), summary('c')],
+        total: 3,
+      });
+
+    const session = useAiSessions();
+    await session.refresh();
+    await session.loadMore();
+
+    expect(mocks.list).toHaveBeenLastCalledWith(2, 20);
+    expect(session.sessions.value.map((item) => item.sessionId)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(session.hasMore.value).toBe(false);
+  });
+
+  it('删除成功后应移除会话并回退总数', async () => {
+    mocks.list.mockResolvedValue({
+      rows: [summary('a'), summary('b')],
+      total: 2,
+    });
+    mocks.remove.mockResolvedValue(true);
+
+    const session = useAiSessions();
+    await session.refresh();
+
+    expect(await session.remove('a')).toBe(true);
+    expect(mocks.remove).toHaveBeenCalledWith('a');
+    expect(session.sessions.value.map((item) => item.sessionId)).toEqual(['b']);
+    expect(session.total.value).toBe(1);
+  });
+
+  it('删除失败应保留列表并给出错误', async () => {
+    mocks.list.mockResolvedValue({ rows: [summary('a')], total: 1 });
+    mocks.remove.mockRejectedValue(new Error('无权限'));
+
+    const session = useAiSessions();
+    await session.refresh();
+
+    expect(await session.remove('a')).toBe(false);
+    expect(session.sessions.value).toHaveLength(1);
+    expect(session.error.value).toBe('无权限');
+  });
+
+  it('打开会话应把服务端轮次映射为气泡', async () => {
+    mocks.turns.mockResolvedValue({
+      sessionId: 'a',
+      hasMore: false,
+      turns: [
+        { seq: 1, role: 'user', content: '问题', createTime: '' },
+        { seq: 2, role: 'assistant', content: '回答', createTime: '' },
+      ],
+    });
+
+    const session = useAiSessions();
+    const bubbles = await session.loadTurns('a');
+
+    expect(mocks.turns).toHaveBeenCalledWith('a', null, 40);
+    expect(bubbles).toEqual([
+      { id: 'history-1', role: 'user', content: '问题' },
+      { id: 'history-2', role: 'assistant', content: '回答' },
+    ]);
+  });
+});

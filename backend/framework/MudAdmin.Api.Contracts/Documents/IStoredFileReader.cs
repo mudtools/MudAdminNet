@@ -1,7 +1,10 @@
 namespace MudAdmin.Api.Contracts.Documents;
 
-/// <summary>存储对象内容（缺失时返回 null）；只读语义，不暴露厂商 SDK 类型</summary>
-public sealed record StoredFileContent(byte[] Content, string? ContentType, string? FileName);
+/// <summary>
+/// 存储对象内容（缺失时返回 null）；只读语义，不暴露厂商 SDK 类型。
+/// <paramref name="OwnerId"/> 为上传者（sys_oss.create_by），供"按归属校验"的读取方使用。
+/// </summary>
+public sealed record StoredFileContent(byte[] Content, string? ContentType, string? FileName, long? OwnerId = null);
 
 /// <summary>
 /// 对象存储读取端口（按 sys_oss 主键读原文件）：

@@ -65,6 +65,7 @@ internal static class SysAiModelMapper
         MaxContextMessages = entity.MaxContextMessages,
         SystemPrompt = entity.SystemPrompt,
         SupportsTools = entity.SupportsTools,
+        SupportsVision = entity.SupportsVision,
         Status = entity.Status,
         IsDefault = entity.IsDefault,
         FallbackModelKey = entity.FallbackModelKey,

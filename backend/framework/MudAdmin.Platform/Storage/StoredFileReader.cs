@@ -24,6 +24,6 @@ public sealed class StoredFileReader(ISysOssRepository repository, IOssProviderR
             return null;
         }
 
-        return new StoredFileContent(result.Content, result.ContentType, entity.OriginalName);
+        return new StoredFileContent(result.Content, result.ContentType, entity.OriginalName, entity.CreateBy);
     }
 }

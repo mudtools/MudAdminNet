@@ -275,6 +275,7 @@ dotnet run --project workers/MudAdmin.JobWorker
 工作流设计：`specs/workflow-designer-ux/spec.md`（设计器 UX）、`specs/workflow-dingtalk-refactor/spec.md`（流程编辑与预览）、`specs/workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 AI 模型配置（供应商预设 / 保存前连通性测试 / 本地无鉴权端点）：`ai-model-config-ux-remediation-plan.md`（增量于 `ai-config-remediation-plan.md`）。
+AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式同意 / PDF 抽取 / 工具角色白名单 / 交互重建 / SSE 协议 v2）：`ai-assistant-remediation-plan.md`（增量于 `ai-config-remediation-plan.md` + `ai-maf-integration.md`）。
 推送与站内消息：`sse-push-remediation-plan.md`（通道本身）→ `login-welcome-push-plan.md`（登录欢迎消息，票据式一次性投递）。
 目录布局：`framework-directory-rename-plan.md`（`backend/framework` 命名依据与防回退守卫）；
 品牌重命名：`rename-to-mudadmin-plan.md`（RuoYi → MudAdmin 的改动面、运行期标识对照与验收口径）。

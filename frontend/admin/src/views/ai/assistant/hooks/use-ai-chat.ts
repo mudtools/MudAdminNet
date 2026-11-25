@@ -1,14 +1,19 @@
-import type { AiChatStreamChunk } from '@/api/ai/chat/model';
+import type { AiChatAttachment, AiChatStreamChunk } from '@/api/ai/chat/model';
 
 import { computed, ref } from 'vue';
 
-import { deleteAiSession, saveAiPreference } from '@/api/ai/chat';
+import {
+  deleteAiSession,
+  rollbackAiSessionTurn,
+  saveAiPreference,
+} from '@/api/ai/chat';
 import { handleUnauthorizedLogout } from '@/api/helper';
 import { UNAUTHORIZED_CODE } from '@/constants';
 import { useAppConfig } from '@/hooks/use-app-config';
 import { useAccessStore } from '@/stores';
 import { postSseStream, SseStreamError } from '@/utils/sse/post-stream';
 
+import { resolveChatError, resolveTransportError } from '../model/chat-error';
 import { buildChatRequest } from '../model/chat-request';
 
 /** 页面级消息（不回写 store：会话随页面生命周期销毁） */
@@ -18,6 +23,8 @@ export interface AiChatBubble {
   content: string;
   /** 失败原因（保留已生成内容，允许重试） */
   error?: string;
+  /** 本轮附件元数据（仅 user 消息；用于气泡回显与"重新生成"原样重发） */
+  attachments?: AiChatAttachment[];
 }
 
 let fallbackId = 0;
@@ -32,11 +39,13 @@ function isAbort(error: unknown) {
 }
 
 /**
- * AI 对话组合式函数（docs v2.0 §5.9 + ai-config-remediation-plan §6.3）：
+ * AI 对话组合式函数（docs v2.0 §5.9 + ai-assistant-remediation-plan §6.3）：
  * - 流式走 POST + fetch，不复用推送 SSE（推送会自动重连，对话不能重放请求）；
+ * - 历史唯一真相在服务端会话库：每轮只提交一条 user 消息（ADR-01），
+ *   `regenerate()` 先回滚服务端最后一轮再重发，避免历史出现重复轮次；
  * - `stop()` 中止底层请求并保留已生成内容；
- * - `clear()` 同时删除服务端会话快照，保证上下文真正丢失；
- * - `switchModel()` 切换模型即清空本地上下文与服务端会话（跨模型复用历史会上下文超限/工具调用失败）；
+ * - `clear()` 删除服务端会话（逻辑删会话 + 物理删轮次）；
+ * - `switchModel()` 切换模型即清空本地上下文并删除旧会话（跨模型复用历史会上下文超限/工具调用失败）；
  * - 登录失效交回全局 401 处理（不单独提示）。
  */
 export function useAiChat() {
@@ -55,32 +64,51 @@ export function useAiChat() {
   const degradedFrom = ref<string>('');
   /** 本轮实际服务的模型标识（流式首帧回传；未降级时与所选一致） */
   const activeModelKey = ref<string>('');
+  /** 一次性提示（上下文重置等阶段帧），发送下一轮时自动清除 */
+  const notice = ref<string>('');
+  /** 本轮处理时间线（消费 phase 帧；同一文案去重，一轮结束时保留供回看） */
+  const phases = ref<string[]>([]);
   let controller: AbortController | null = null;
+
+  function pushPhase(text: string) {
+    if (!text || phases.value.at(-1) === text) {
+      return;
+    }
+    phases.value.push(text);
+  }
 
   const canSend = computed(() => !streaming.value);
 
-  function lastUserContent() {
-    return [...messages.value].reverse().find((item) => item.role === 'user')
-      ?.content;
+  function lastUserMessage() {
+    return [...messages.value].reverse().find((item) => item.role === 'user');
   }
 
-  function buildRequest() {
-    return buildChatRequest(messages.value, sessionId.value, modelKey.value);
+  function buildRequest(text: string, attachments: AiChatAttachment[] = []) {
+    return buildChatRequest(text, sessionId.value, modelKey.value, attachments);
   }
 
   /**
    * 执行一轮对话；返回 false 表示"没有任何产出就失败了"（限流 / AI 未启用），
    * 页面据此把用户输入放回输入框（docs v2.0 §4.3：限流时保留已输入内容）。
    */
-  async function run(text: string, appendUser: boolean): Promise<boolean> {
+  async function run(
+    text: string,
+    appendUser: boolean,
+    attachments: AiChatAttachment[] = [],
+  ): Promise<boolean> {
     if (streaming.value) {
       return true;
     }
 
     if (appendUser) {
-      messages.value.push({ id: nextId(), role: 'user', content: text });
+      messages.value.push({
+        id: nextId(),
+        role: 'user',
+        content: text,
+        ...(attachments.length > 0 ? { attachments } : {}),
+      });
     }
-    const body = buildRequest();
+    const body = buildRequest(text, attachments);
 
     const assistant: AiChatBubble = {
       id: nextId(),
@@ -90,6 +118,8 @@ export function useAiChat() {
     messages.value.push(assistant);
     streaming.value = true;
     error.value = '';
+    notice.value = '';
+    phases.value = [];
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
     controller = new AbortController();
@@ -115,10 +145,23 @@ export function useAiChat() {
             if (chunk.modelKey) {
               activeModelKey.value = chunk.modelKey;
             }
+            // 阶段帧（模型变更/超过活跃窗口）：本轮不带历史，需显式告知用户
+            if (chunk.phase) {
+              const text =
+                chunk.phaseText ||
+                (chunk.phase === 'context_reset'
+                  ? '模型已切换或超过上下文活跃窗口，本轮从新上下文开始'
+                  : '');
+              notice.value = text;
+              pushPhase(text);
+            }
             assistant.content += chunk.delta ?? '';
           } else if (event.event === 'error') {
-            const payload = JSON.parse(event.data) as { message?: string };
-            assistant.error = payload.message ?? '生成失败';
+            const payload = JSON.parse(event.data) as {
+              code?: string;
+              message?: string;
+            };
+            assistant.error = resolveChatError(payload);
             error.value = assistant.error;
           }
         },
@@ -137,8 +180,7 @@ export function useAiChat() {
           // 全局登出已处理提示与跳转
         }
       } else {
-        const message =
-          caught instanceof Error ? caught.message : 'AI 服务暂不可用';
+        const message = resolveTransportError(caught);
         assistant.error = message;
         error.value = message;
       }
@@ -170,18 +212,21 @@ export function useAiChat() {
   }
 
   /** 发送新消息；返回 false 表示首字未产出即失败（输入内容需要还原） */
-  async function send(text: string) {
+  async function send(text: string, attachments: AiChatAttachment[] = []) {
     const content = text.trim();
-    if (!content || streaming.value) {
+    if ((!content && attachments.length === 0) || streaming.value) {
       return true;
     }
-    return await run(content, true);
+    return await run(content, true, attachments);
   }
 
-  /** 重新生成最后一条用户消息 */
+  /** 重新生成最后一条用户消息（连同附件原样重发） */
   async function regenerate() {
-    const content = lastUserContent();
-    if (!content || streaming.value) {
+    const last = lastUserMessage();
+    if (streaming.value || !last) {
+      return;
+    }
+    if (!last.content && !last.attachments?.length) {
       return;
     }
     // 去掉末尾助手消息（含失败的），复用原用户消息（不重复追加）
@@ -191,7 +236,15 @@ export function useAiChat() {
     ) {
       messages.value.pop();
     }
-    await run(content, false);
+    // 服务端丢弃最后一轮，避免重发后历史里出现重复的 user/assistant 对
+    if (sessionId.value) {
+      try {
+        await rollbackAiSessionTurn(sessionId.value);
+      } catch {
+        // 会话已过期/本轮未落库：服务端本来就没有可回滚的轮次
+      }
+    }
+    await run(last.content, false, last.attachments ?? []);
   }
 
   /** 中止生成 */
@@ -199,12 +252,49 @@ export function useAiChat() {
     controller?.abort();
   }
 
-  /** 清空页面上下文并删除服务端会话快照 */
+  /**
+   * 编辑最后一条用户消息并重发（D-3）：服务端只支持回滚最后一轮，
+   * 所以仅当目标就是最后一条 user 消息时可用；非最后一条忽略。
+   */
+  async function editResend(messageId: string, content: string) {
+    if (streaming.value) {
+      return;
+    }
+    const last = lastUserMessage();
+    if (!last || last.id !== messageId) {
+      return;
+    }
+    const text = content.trim();
+    if (!text && !last.attachments?.length) {
+      return;
+    }
+    last.content = text;
+    while (
+      messages.value.length > 0 &&
+      messages.value.at(-1)?.role === 'assistant'
+    ) {
+      messages.value.pop();
+    }
+    if (sessionId.value) {
+      try {
+        await rollbackAiSessionTurn(sessionId.value);
+      } catch {
+        // 本轮尚未落库：无需回滚
+      }
+    }
+    await run(text, false, last.attachments ?? []);
+  }
+
+  /** 清空页面上下文并删除服务端会话 */
   async function clear() {
     const id = sessionId.value;
     messages.value = [];
     error.value = '';
+    notice.value = '';
+    phases.value = [];
     sessionId.value = '';
+    degradedFrom.value = '';
+    activeModelKey.value = '';
     if (id) {
       try {
         await deleteAiSession(id);
@@ -212,6 +302,28 @@ export function useAiChat() {
         // 会话可能已过期：清理失败不影响前端重开
       }
     }
+  }
+
+  /**
+   * 打开历史会话：用服务端轮次重建消息列表，并沿用会话绑定的模型
+   * （否则下一轮会被判定为"模型变更"而重置上下文）。
+   */
+  function openSession(
+    id: string,
+    sessionModelKey: string,
+    bubbles: AiChatBubble[],
+  ) {
+    controller?.abort();
+    messages.value = bubbles;
+    sessionId.value = id;
+    if (sessionModelKey) {
+      modelKey.value = sessionModelKey;
+    }
+    error.value = '';
+    notice.value = '';
+    phases.value = [];
+    degradedFrom.value = '';
+    activeModelKey.value = modelKey.value;
   }
 
   /** 设置当前模型（引导态初始化默认模型用，不清会话） */
@@ -234,12 +346,19 @@ export function useAiChat() {
     }
   }
 
+  /** 关闭一次性提示（阶段帧提示） */
+  function clearNotice() {
+    notice.value = '';
+  }
+
   return {
     messages,
     streaming,
     sessionId,
     modelKey,
     error,
+    notice,
+    phases,
     degradedFrom,
     activeModelKey,
     canSend,
@@ -249,5 +368,8 @@ export function useAiChat() {
     setModel,
     switchModel,
     regenerate,
+    editResend,
+    openSession,
+    clearNotice,
   };
 }

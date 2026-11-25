@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="NPOI" />
     <PackageReference Include="PDFsharp-MigraDoc" />
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />

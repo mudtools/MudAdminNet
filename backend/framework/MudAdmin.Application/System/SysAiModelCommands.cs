@@ -42,7 +42,7 @@ public sealed class AddSysAiModelCommandHandler(
         var body = command.Body;
         var entity = SysAiModel.Create(body.ModelKey, body.DisplayName, body.Provider, body.BaseUrl, body.ApiKey,
             body.ModelName, body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools,
-            body.Status, body.IsDefault, body.Remark, body.FallbackModelKey, body.DailyQuota);
+            body.Status, body.IsDefault, body.Remark, body.FallbackModelKey, body.DailyQuota, body.SupportsVision);
 
         if (await repository.ExistsByKeyAsync(entity.ModelKey, null, cancellationToken))
         {
@@ -94,7 +94,7 @@ public sealed class UpdateSysAiModelCommandHandler(
 
         entity.UpdateDetails(body.DisplayName, body.Provider, body.BaseUrl, body.ApiKey, body.ModelName,
             body.TimeoutSeconds, body.MaxContextMessages, body.SystemPrompt, body.SupportsTools, body.Remark,
-            body.FallbackModelKey, body.DailyQuota);
+            body.FallbackModelKey, body.DailyQuota, body.SupportsVision);
 
         await SysAiModelFallback.EnsureTargetAsync(repository, entity, cancellationToken);
 

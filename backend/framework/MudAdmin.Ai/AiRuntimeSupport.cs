@@ -25,8 +25,7 @@ public sealed partial class AiRuntimeInfoProvider(
     IAiUserPreferenceStore preferenceStore,
     ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
-    IEnumerable<AIFunction> functions,
-    IMcpClientToolSource mcpToolSource,
+    AiToolCatalog toolCatalog,
     ILogger<AiRuntimeInfoProvider> logger) : IAiRuntimeInfoProvider
 {
     public async Task<AiRuntimeInfo> GetAsync(CancellationToken ct = default)
@@ -47,6 +46,9 @@ public sealed partial class AiRuntimeInfoProvider(
             ? new List<string>()
             : await CollectToolNamesAsync(ct);
 
+        var attachment = settings.Attachment;
+        var consented = await ResolveAttachmentConsentAsync(attachment, ct);
+
         return new AiRuntimeInfo(
             settings.Enabled && models.Count > 0,
             models.FirstOrDefault(model => model.IsDefault)?.ModelKey,
@@ -55,8 +57,34 @@ public sealed partial class AiRuntimeInfoProvider(
             settings.UseMultiAgent,
             tools,
             models.Select(model => new AiModelOption(model.ModelKey, model.DisplayName, model.Provider,
-                model.SupportsTools, model.IsDefault)).ToList(),
-            await ResolveUserDefaultAsync(models, ct));
+                model.SupportsTools, model.IsDefault, model.SupportsVision)).ToList(),
+            await ResolveUserDefaultAsync(models, ct),
+            AttachmentEnabled: attachment.Enabled,
+            AttachmentMaxFiles: attachment.MaxFiles,
+            AttachmentRequireConsent: attachment.RequireConsent,
+            AttachmentConsented: consented);
+    }
+
+    /// <summary>
+    /// 附件同意状态只读聚合：未开启或未要求同意时恒为 false（前端据 requireConsent 决定是否弹框）；
+    /// 读取失败按"未同意"处理，不能因为偏好表异常让对话页报错。
+    /// </summary>
+    private async Task<bool> ResolveAttachmentConsentAsync(AiAttachmentOptions attachment, CancellationToken ct)
+    {
+        if (!attachment.Enabled || !attachment.RequireConsent || currentUser.UserId is not { } userId)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await preferenceStore.HasAttachmentConsentAsync(userId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogPreferenceDegraded(logger, ex);
+            return false;
+        }
     }
 
     /// <summary>
@@ -88,15 +116,9 @@ public sealed partial class AiRuntimeInfoProvider(
 
     private async Task<List<string>> CollectToolNamesAsync(CancellationToken ct)
     {
-        var tools = functions.Select(function => function.Name).ToList();
-        foreach (var tool in await mcpToolSource.GetToolsAsync(ct))
-        {
-            if (!tools.Contains(tool.Name, StringComparer.OrdinalIgnoreCase))
-            {
-                tools.Add(tool.Name);
-            }
-        }
-        return tools;
+        var roleIds = currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
+        var names = await toolCatalog.GetVisibleNamesAsync(currentUser.IsAdmin, roleIds, ct);
+        return names.ToList();
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
@@ -216,23 +238,5 @@ public sealed partial class AiModelProbe(
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "AI 模型连通性测试失败：{ModelKey}（{ModelName} @ {BaseUrl}）")]
         public static partial void LogProbeFailed(ILogger logger, Exception exception, string? modelKey, string? modelName, string? baseUrl);
-    }
-}
-
-/// <summary>
-/// AI 会话存储（Redis）：只允许删除当前登录用户命名空间内的会话。
-/// 键格式由 <see cref="AiSessionKeys"/> 统一，写入侧见 <see cref="MafAiChatClient"/>。
-/// </summary>
-public sealed class AiSessionStore(ICacheStore cache, ICurrentUser currentUser) : IAiSessionStore
-{
-    public Task<bool> DeleteAsync(string sessionId, CancellationToken ct = default)
-    {
-        var userId = currentUser.UserId;
-        if (userId is null || !AiSessionKeys.IsValid(sessionId))
-        {
-            return Task.FromResult(false);
-        }
-
-        return cache.RemoveAsync(AiSessionKeys.Key(userId.Value, sessionId.Trim()), ct);
     }
 }

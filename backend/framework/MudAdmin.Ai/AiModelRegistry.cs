@@ -182,7 +182,8 @@ public sealed partial class AiModelRegistry(
         entity.SupportsToolCalls,
         entity.IsDefaultModel,
         entity.FallbackModelKey,
-        entity.DailyQuota);
+        entity.DailyQuota,
+        entity.SupportsImageInput);
 
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

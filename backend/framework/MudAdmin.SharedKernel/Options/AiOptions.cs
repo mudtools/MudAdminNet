@@ -65,6 +65,40 @@ public sealed class AiOptions
     /// <summary>通用助手指令（不挂工具）</summary>
     public string GeneralPrompt { get; set; } =
         "你是MudAdmin 系统的通用助手，回答简洁准确；涉及系统实时数据时提示用户改用运维类提问。";
+
+    /// <summary>附件能力（配置节 <c>Ai:Attachment</c>；关闭后对话页不显示上传入口）</summary>
+    public AiAttachmentOptions Attachment { get; set; } = new();
+}
+
+/// <summary>
+/// 对话附件护栏（docs/ai-assistant-remediation-plan.md ADR-08）：
+/// 附件字节不进会话库，只在装配本轮消息时按 ossId 读取；文本抽取有页数/字符上限。
+/// </summary>
+public sealed class AiAttachmentOptions
+{
+    /// <summary>是否允许上传附件（总开关；关闭时请求携带附件一律拒绝）</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>单轮最大附件数</summary>
+    public int MaxFiles { get; set; } = 5;
+
+    /// <summary>单轮最大图片数（含在 MaxFiles 内；视觉模型通常限制 4~8 张）</summary>
+    public int MaxImages { get; set; } = 4;
+
+    /// <summary>单个附件最大字节数（文本/图片统一；图片过大时模型也会失败）</summary>
+    public int MaxBytes { get; set; } = 10 * 1024 * 1024;
+
+    /// <summary>单个文本附件抽取后最大字符数（超出截断并提示）</summary>
+    public int MaxFileChars { get; set; } = 32000;
+
+    /// <summary>全部文本附件合计最大字符数（超出时从最早的开始丢弃）</summary>
+    public int MaxTotalChars { get; set; } = 64000;
+
+    /// <summary>PDF 最多解析页数（防止超长文档拖垮请求）</summary>
+    public int MaxPdfPages { get; set; } = 200;
+
+    /// <summary>是否要求用户先确认"内容将发送给第三方模型"（合规默认开启）</summary>
+    public bool RequireConsent { get; set; } = true;
 }
 
 /// <summary>外部 MCP 服务配置（Streamable HTTP 客户端）</summary>

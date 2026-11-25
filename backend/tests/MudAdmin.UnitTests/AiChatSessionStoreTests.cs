@@ -1,0 +1,259 @@
+using FreeSql;
+
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Domain.System;
+using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
+
+namespace MudAdmin.UnitTests;
+
+/// <summary>
+/// AI 会话存储测试（docs/ai-assistant-remediation-plan.md ADR-02/ADR-07/ADR-11，Sqlite 临时库）：
+/// 成对轮次写入、序号递增、标题生成、活跃窗口/模型变更重置、字符预算裁剪、
+/// 回滚/删除语义、列表分页与轮次翻页。
+/// </summary>
+[Collection(SnowflakeIdCollection.Name)]
+public sealed class AiChatSessionStoreTests : IDisposable
+{
+    private const long UserId = 7;
+    private const string ModelKey = "gpt-test";
+
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_ai_session_{Guid.NewGuid():N}.db");
+    private readonly IFreeSql _fsql;
+    private readonly AiChatSessionStore _store;
+
+    public AiChatSessionStoreTests()
+    {
+        _fsql = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+            .UseAutoSyncStructure(false)
+            .Build();
+        _fsql.ConfigureCoreEntityMappings();
+        // 与生产 FreeSqlConfigurator 同口径的全局逻辑删除过滤器，验证"越权/已删即不存在"
+        _fsql.GlobalFilter.Apply<MudAdmin.SharedKernel.Domain.LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
+        _fsql.CodeFirst.SyncStructure<SysAiChatSession>();
+        _fsql.CodeFirst.SyncStructure<SysAiChatTurn>();
+        SnowflakeId.Initialize();
+        AuditAop.Register(_fsql, TimeProvider.System);
+        _store = new AiChatSessionStore(_fsql);
+    }
+
+    public void Dispose()
+    {
+        _fsql.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { File.Delete(_dbPath); } catch (IOException) { }
+    }
+
+    private static AiChatTurnWrite Write(string sessionId, string user, string assistant,
+        DateTime? now = null, long userId = UserId, string modelKey = ModelKey)
+        => new(userId, sessionId, modelKey, user, null, assistant, null, 10, 20, 123, now ?? DateTime.UtcNow);
+
+    private Task<List<SysAiChatTurn>> TurnsAsync() => _fsql.Select<SysAiChatTurn>().OrderBy(a => a.Seq).ToListAsync();
+
+    [Fact]
+    public async Task 首次追加应创建会话并写入成对轮次()
+    {
+        await _store.AppendTurnAsync(Write("s1", "你好", "你好呀"));
+
+        var session = await _fsql.Select<SysAiChatSession>().FirstAsync();
+        Assert.NotNull(session);
+        Assert.Equal(UserId, session!.UserId);
+        Assert.Equal("你好", session.Title);
+        Assert.Equal(1, session.TurnCount);
+        Assert.Equal("0", session.DelFlag);
+
+        var turns = await TurnsAsync();
+        Assert.Equal(2, turns.Count);
+        Assert.Equal((SysAiChatTurn.RoleUser, 1), (turns[0].Role, turns[0].Seq));
+        Assert.Equal((SysAiChatTurn.RoleAssistant, 2), (turns[1].Role, turns[1].Seq));
+        Assert.Equal("你好", turns[0].Content);
+        Assert.Equal("你好呀", turns[1].Content);
+        Assert.Equal(ModelKey, turns[1].ModelKey);
+    }
+
+    [Fact]
+    public async Task 续聊应递增序号并累计轮次()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
+        await _store.AppendTurnAsync(Write("s1", "第二句", "回复二"));
+
+        var session = await _fsql.Select<SysAiChatSession>().FirstAsync();
+        Assert.Equal(2, session!.TurnCount);
+
+        var turns = await TurnsAsync();
+        Assert.Equal([1, 2, 3, 4], turns.Select(a => a.Seq).ToArray());
+        Assert.Equal("第二句", turns[2].Content);
+    }
+
+    [Fact]
+    public async Task 标题应压缩换行并截断三十字()
+    {
+        var longText = "第一行内容\n第二行内容" + new string('长', 40);
+
+        await _store.AppendTurnAsync(Write("s1", longText, "回复"));
+
+        var session = await _fsql.Select<SysAiChatSession>().FirstAsync();
+        Assert.Equal(30, session!.Title.Length);
+        Assert.DoesNotContain('\n', session.Title);
+        Assert.StartsWith("第一行内容 第二行内容", session.Title);
+    }
+
+    [Fact]
+    public async Task 空正文标题应回落为新会话()
+    {
+        await _store.AppendTurnAsync(Write("s1", "", "回复"));
+
+        var session = await _fsql.Select<SysAiChatSession>().FirstAsync();
+        Assert.Equal("新会话", session!.Title);
+    }
+
+    [Fact]
+    public async Task 超过活跃窗口应返回重置且不带历史()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一", DateTime.UtcNow.AddHours(-2)));
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 4000);
+
+        Assert.NotNull(context);
+        Assert.True(context!.ContextReset);
+        Assert.Empty(context.Messages);
+    }
+
+    [Fact]
+    public async Task 模型变更应返回重置且不带历史()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
+
+        var context = await _store.FindContextAsync(UserId, "s1", "another-model", DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 4000);
+
+        Assert.NotNull(context);
+        Assert.True(context!.ContextReset);
+        Assert.Empty(context.Messages);
+    }
+
+    [Fact]
+    public async Task 窗口内应返回按时间正序的历史()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
+        await _store.AppendTurnAsync(Write("s1", "第二句", "回复二"));
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 4000);
+
+        Assert.NotNull(context);
+        Assert.False(context!.ContextReset);
+        Assert.Equal(["user", "assistant", "user", "assistant"], context.Messages.Select(m => m.Role).ToArray());
+        Assert.Equal("第一句", context.Messages[0].Content);
+    }
+
+    [Fact]
+    public async Task 字符预算应从最新往旧裁剪且历史首条为user()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一轮问题内容很长", "第一轮回答内容很长"));
+        await _store.AppendTurnAsync(Write("s1", "第二轮问题", "第二轮回答"));
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 12);
+
+        Assert.NotNull(context);
+        Assert.Equal(2, context!.Messages.Count);
+        Assert.Equal(SysAiChatTurn.RoleUser, context.Messages[0].Role);
+        Assert.Equal("第二轮问题", context.Messages[0].Content);
+        Assert.Equal("第二轮回答", context.Messages[1].Content);
+    }
+
+    [Fact]
+    public async Task 回滚应删除最后一轮并回退计数()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
+        await _store.AppendTurnAsync(Write("s1", "第二句", "回复二"));
+
+        Assert.True(await _store.RollbackLastTurnAsync(UserId, "s1"));
+
+        var session = await _fsql.Select<SysAiChatSession>().FirstAsync();
+        Assert.Equal(1, session!.TurnCount);
+
+        var turns = await TurnsAsync();
+        Assert.Equal(["第一句", "回复一"], turns.Select(a => a.Content).ToArray());
+    }
+
+    [Fact]
+    public async Task 回滚不存在的会话应返回false()
+    {
+        Assert.False(await _store.RollbackLastTurnAsync(UserId, "missing"));
+    }
+
+    [Fact]
+    public async Task 删除会话应逻辑删会话并物理删轮次()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
+
+        Assert.True(await _store.DeleteAsync(UserId, "s1"));
+
+        // 逻辑删除：默认过滤器下不再可见，但行仍在（保留审计痕迹）
+        Assert.Equal(0, await _fsql.Select<SysAiChatSession>().CountAsync());
+        Assert.Equal(1, await _fsql.Select<SysAiChatSession>().DisableGlobalFilter().CountAsync());
+        // 轮次物理删除
+        Assert.Equal(0, await _fsql.Select<SysAiChatTurn>().CountAsync());
+    }
+
+    [Fact]
+    public async Task 删除与会话读写应按用户隔离()
+    {
+        await _store.AppendTurnAsync(Write("s1", "我的问题", "我的回答", userId: UserId));
+        await _store.AppendTurnAsync(Write("s1", "他的问题", "他的回答", userId: UserId + 1));
+
+        // 他人用同一 sessionId 读取/删除都不可见（越权与不存在同语义）；列表只返回自己的会话
+        Assert.Null(await _store.FindContextAsync(UserId + 1, "other", ModelKey, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 4000));
+        Assert.Equal("他的问题", Assert.Single((await _store.ListAsync(UserId + 1, 1, 10)).Rows).Title);
+        Assert.False(await _store.DeleteAsync(UserId + 9, "s1"));
+
+        Assert.True(await _store.DeleteAsync(UserId, "s1"));
+        Assert.Equal(1, await _fsql.Select<SysAiChatSession>().CountAsync());
+        Assert.Equal(2, await _fsql.Select<SysAiChatTurn>().CountAsync());
+    }
+
+    [Fact]
+    public async Task 会话列表应按最后消息时间倒序分页()
+    {
+        var now = DateTime.UtcNow;
+        await _store.AppendTurnAsync(Write("old", "旧会话", "回复", now.AddMinutes(-30)));
+        await _store.AppendTurnAsync(Write("new", "新会话", "回复", now));
+        await _store.AppendTurnAsync(Write("mid", "中间会话", "回复", now.AddMinutes(-10)));
+
+        var page = await _store.ListAsync(UserId, 1, 2);
+
+        Assert.Equal(3, page.Total);
+        Assert.Equal(["new", "mid"], page.Rows.Select(a => a.SessionId).ToArray());
+    }
+
+    [Fact]
+    public async Task 读取轮次应支持向前翻页()
+    {
+        for (var i = 1; i <= 3; i++)
+        {
+            await _store.AppendTurnAsync(Write("s1", $"问题{i}", $"回答{i}"));
+        }
+
+        var latest = await _store.GetTurnsAsync(UserId, "s1", null, 4);
+        Assert.True(latest.HasMore);
+        Assert.Equal([3, 4, 5, 6], latest.Turns.Select(a => a.Seq).ToArray());
+
+        var earlier = await _store.GetTurnsAsync(UserId, "s1", 3, 4);
+        Assert.False(earlier.HasMore);
+        Assert.Equal([1, 2], earlier.Turns.Select(a => a.Seq).ToArray());
+    }
+
+    [Fact]
+    public async Task 读取不存在会话的轮次应返回空()
+    {
+        var result = await _store.GetTurnsAsync(UserId, "missing", null, 10);
+
+        Assert.Empty(result.Turns);
+        Assert.False(result.HasMore);
+    }
+}

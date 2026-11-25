@@ -249,7 +249,7 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
 
         // ── AI 模型（运营层可热更清单；api_key 走 [EncryptField] 列加密）──
         Map<SysAiModel>(fsql, "sys_ai_model",
-            ["IsEnabled", "IsDefaultModel", "SupportsToolCalls", "HasFallback", "DomainEvents"], a =>
+            ["IsEnabled", "IsDefaultModel", "SupportsToolCalls", "SupportsImageInput", "HasFallback", "DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(2);
@@ -263,17 +263,18 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.MaxContextMessages).Name("max_context_messages").IsNullable(false).Position(9);
             a.Property(p => p.SystemPrompt).Name("system_prompt").IsNullable(true).StringLength(2000).Position(10);
             a.Property(p => p.SupportsTools).Name("supports_tools").IsNullable(false).StringLength(1).Position(11);
-            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(12);
-            a.Property(p => p.IsDefault).Name("is_default").IsNullable(false).StringLength(1).Position(13);
-            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(14);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(18);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(19);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(20);
+            a.Property(p => p.SupportsVision).Name("supports_vision").IsNullable(false).StringLength(1).Position(12);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(13);
+            a.Property(p => p.IsDefault).Name("is_default").IsNullable(false).StringLength(1).Position(14);
+            a.Property(p => p.Remark).Name("remark").IsNullable(true).StringLength(500).Position(15);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(16);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(17);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(18);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(19);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(20);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(21);
             a.Property(p => p.FallbackModelKey).Name("fallback_model_key").IsNullable(true).StringLength(50)
-                .Position(21);
+                .Position(22);
             a.Property(p => p.DailyQuota).Name("daily_quota").IsNullable(false).Position(22);
 
             // 唯一性由用例校验（逻辑删除后同一 key 仍需可重建，故不建唯一索引）
@@ -309,15 +310,86 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
         });
 
         // ── AI 用户偏好（一人一行：上次选择的模型）──
-        Map<SysAiUserPreference>(fsql, "sys_ai_user_pref", ["DomainEvents"], a =>
+        Map<SysAiUserPreference>(fsql, "sys_ai_user_pref", ["HasAttachmentConsent", "DomainEvents"], a =>
         {
             a.Property(p => p.UserId).Name("user_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DefaultModelKey).Name("default_model_key").IsNullable(true).StringLength(50).Position(2);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(3);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(4);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(5);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(6);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(7);
+            a.Property(p => p.AttachmentConsentTime).Name("attachment_consent_time").IsNullable(true).Position(3);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(4);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(5);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(6);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(7);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(8);
+        });
+
+        // ── AI 会话（服务端历史唯一真相；逻辑删除，轮次物理删除）──
+        Map<SysAiChatSession>(fsql, "sys_ai_chat_session", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.UserId).Name("user_id").IsNullable(false).Position(2);
+            a.Property(p => p.SessionId).Name("session_id").IsNullable(false).StringLength(64).Position(3);
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(4);
+            a.Property(p => p.Title).Name("title").IsNullable(false).StringLength(30).Position(5);
+            a.Property(p => p.Summary).Name("summary").IsNullable(true).StringLength(-1).Position(6);
+            a.Property(p => p.TurnCount).Name("turn_count").IsNullable(false).Position(7);
+            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(8);
+            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(9);
+            a.Property(p => p.LastMessageAt).Name("last_message_at").IsNullable(false).Position(10);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
+
+            // 会话标识按用户唯一：同一 sessionId 不能被两个用户持有
+            a.Index("uk_sys_ai_chat_session_user_session", "user_id,session_id", true);
+            // 列表：按用户 + 最后消息时间倒序
+            a.Index("idx_sys_ai_chat_session_user_time", "user_id,last_message_at");
+            // 保留期清理：按最后消息时间扫描
+            a.Index("idx_sys_ai_chat_session_last_message_at", "last_message_at");
+        });
+
+        // ── AI 会话轮次（user/assistant 各一行；物理删除，无 del_flag）──
+        Map<SysAiChatTurn>(fsql, "sys_ai_chat_turn", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.SessionPk).Name("session_pk").IsNullable(false).Position(2);
+            a.Property(p => p.Seq).Name("seq").IsNullable(false).Position(3);
+            a.Property(p => p.Role).Name("role").IsNullable(false).StringLength(16).Position(4);
+            a.Property(p => p.Content).Name("content").IsNullable(false).StringLength(-1).Position(5);
+            a.Property(p => p.AttachmentsJson).Name("attachments_json").IsNullable(true).StringLength(-1).Position(6);
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(true).StringLength(50).Position(7);
+            a.Property(p => p.DegradedFrom).Name("degraded_from").IsNullable(true).StringLength(50).Position(8);
+            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(9);
+            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(10);
+            a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(11);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
+
+            a.Index("uk_sys_ai_chat_turn_session_seq", "session_pk,seq", true);
+        });
+
+        // ── AI 工具授权（一行 = 工具 × 角色；ADR-13 默认不授权）──
+        Map<SysAiToolGrant>(fsql, "sys_ai_tool_grant", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.ToolName).Name("tool_name").IsNullable(false)
+                .StringLength(SysAiToolGrant.ToolNameMaxLength).Position(2);
+            a.Property(p => p.RoleId).Name("role_id").IsNullable(false).Position(3);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(4);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(5);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(6);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(7);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(8);
+
+            // 同一工具同一角色只能有一行（覆盖式保存的幂等前提）
+            a.Index("uk_sys_ai_tool_grant_tool_role", "tool_name,role_id", true);
+            // 按角色反查：登录时计算可见工具集合
+            a.Index("idx_sys_ai_tool_grant_role", "role_id");
         });
 
         // ── 公告 ─────────────────────────────────────────────

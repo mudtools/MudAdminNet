@@ -16,6 +16,8 @@ export interface AiModel {
   systemPrompt?: string;
   /** Y/N */
   supportsTools?: string;
+  /** Y/N：是否支持图片输入（视觉模型；对话附件据此放行图片） */
+  supportsVision?: string;
   /** 0 启用 1 停用 */
   status?: string;
   /** Y/N */

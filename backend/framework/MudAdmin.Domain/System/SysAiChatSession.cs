@@ -1,0 +1,75 @@
+using MudAdmin.SharedKernel.Domain;
+
+namespace MudAdmin.Domain.System;
+
+/// <summary>
+/// AI 会话（sys_ai_chat_session；docs/ai-assistant-remediation-plan.md ADR-02/ADR-11）：
+/// 服务端历史是<b>唯一真相</b>，Redis 不再保存会话快照。
+/// <para>
+/// 口径约定：
+/// <list type="bullet">
+/// <item><see cref="SessionId"/> 由服务端生成（GUID），与 <see cref="UserId"/> 唯一绑定，防止他人凭 sessionId 续聊；</item>
+/// <item><see cref="ModelKey"/> 绑定创建时的模型：切换模型视为新上下文，不跨模型复用历史；</item>
+/// <item><see cref="LastMessageAt"/> 同时用于"活跃窗口"判定与保留期清理，<b>不</b>复用 create_time；</item>
+/// <item>标题只做展示，取首条用户正文前 30 字，无正文时取首个附件名，再回落"新会话"。</item>
+/// </list>
+/// </para>
+/// </summary>
+public class SysAiChatSession : LogicalDeleteEntity
+{
+    /// <summary>标题最大长度</summary>
+    public const int TitleMaxLength = 30;
+
+    /// <summary>主键（应用侧雪花）</summary>
+    public long Id { get; set; }
+
+    /// <summary>归属用户（所有查询必须带上，越权按不存在处理）</summary>
+    public long UserId { get; set; }
+
+    /// <summary>对外会话标识（GUID，前端持有）</summary>
+    public string SessionId { get; set; } = string.Empty;
+
+    /// <summary>绑定的模型标识（切换模型即重置上下文）</summary>
+    public string ModelKey { get; set; } = string.Empty;
+
+    /// <summary>展示标题（首条用户正文前 30 字 / 首个附件名 / "新会话"）</summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>摘要（预留：后续如需列表摘要可回填，当前恒为 null）</summary>
+    public string? Summary { get; set; }
+
+    /// <summary>已完成轮次（一轮 = 1 条 user + 1 条 assistant）</summary>
+    public int TurnCount { get; set; }
+
+    /// <summary>累计输入 token（用于展示与会话级成本归因）</summary>
+    public int InputTokens { get; set; }
+
+    /// <summary>累计输出 token</summary>
+    public int OutputTokens { get; set; }
+
+    /// <summary>最后一条消息时间（活跃窗口与清理依据）</summary>
+    public DateTime LastMessageAt { get; set; }
+
+    /// <summary>
+    /// 生成会话标题：正文去换行并截断 30 字；正文为空时取首个附件名；仍为空回落到"新会话"。
+    /// </summary>
+    public static string BuildTitle(string? content, IEnumerable<string>? attachmentNames = null)
+    {
+        var text = Normalize(content);
+        if (text.Length > 0)
+        {
+            return text.Length <= TitleMaxLength ? text : text[..TitleMaxLength];
+        }
+
+        var attachmentName = attachmentNames?
+            .Select(Normalize)
+            .FirstOrDefault(name => name.Length > 0);
+        return string.IsNullOrEmpty(attachmentName) ? "新会话" : attachmentName;
+    }
+
+    /// <summary>把正文压成单行并去掉首尾空白</summary>
+    private static string Normalize(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : value.Trim().ReplaceLineEndings(" ").Trim();
+}

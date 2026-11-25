@@ -9,7 +9,10 @@
     "AiChatController.Config": [
       "ai:chat:use"
     ],
-    "AiChatController.DeleteSession": [
+    "AiChatController.GrantConsent": [
+      "ai:chat:use"
+    ],
+    "AiChatController.RevokeConsent": [
       "ai:chat:use"
     ],
     "AiChatController.SavePreference": [
@@ -38,6 +41,24 @@
     ],
     "AiModelController.Test": [
       "ai:model:edit"
+    ],
+    "AiSessionController.Delete": [
+      "ai:chat:use"
+    ],
+    "AiSessionController.List": [
+      "ai:chat:use"
+    ],
+    "AiSessionController.Rollback": [
+      "ai:chat:use"
+    ],
+    "AiSessionController.Turns": [
+      "ai:chat:use"
+    ],
+    "AiToolController.Grant": [
+      "ai:tool:edit"
+    ],
+    "AiToolController.List": [
+      "ai:tool:list"
     ],
     "AiUsageController.Overview": [
       "ai:model:list"
@@ -1174,6 +1195,8 @@
     "ai:model:edit",
     "ai:model:list",
     "ai:model:remove",
+    "ai:tool:edit",
+    "ai:tool:list",
     "monitor:admin:list",
     "monitor:cache:list",
     "monitor:cache:remove",
