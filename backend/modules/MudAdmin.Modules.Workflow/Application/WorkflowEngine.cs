@@ -43,11 +43,11 @@ public sealed partial class WorkflowEngine(
     WorkflowTriggerInitiatorDirectory initiatorDirectory,
     WorkflowTaskWriter taskWriter,
     WorkflowNotifier notifier,
-    WorkflowTimeoutPolicy timeouts,
     WorkflowTaskMutationService mutations,
     WorkflowNextTaskPlanner planner,
     WorkflowInterventionService interventions,
     WorkflowAdvancementService advancement,
+    WorkflowEventWaitService eventWaits,
     ILogger<WorkflowEngine> logger) : IWorkflowInstanceFacade, IWorkflowSubProcessLauncher
 {
     /// <summary>业务表单发起入口；在线表单必须先经过共享表单准备管线。</summary>
@@ -670,302 +670,8 @@ public sealed partial class WorkflowEngine(
     /// 触发事件等待（定时到点或收到消息）：关闭等待任务（系统留痕）→ 按 PASS 跳转继续流转。
     /// 重复型定时事件按 FIXED 间隔推进下一次触发时间；其余触发后置 DEAD。
     /// </summary>
-    public async Task<bool> FireEventAsync(long eventWaitId, string? payload, CancellationToken ct)
-    {
-        using var activity = WorkflowTelemetry.StartActivity("workflow.event.fire");
-        var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
-                   ?? throw new DomainException("事件等待记录不存在!");
-        // RUNNING 表示已被扫描侧抢占（lock_owner 持有租约），同样允许执行
-        if (wait.Status is not (WorkflowEventWaitStatus.Waiting or WorkflowEventWaitStatus.Running))
-        {
-            return false;
-        }
-
-        // 边界事件：挂载在待办上的定时/消息事件，触发后按是否中断处理附属待办并走边界分支
-        if (wait.EventType is WorkflowEventType.TimerBoundary or WorkflowEventType.MessageBoundary)
-        {
-            return await FireBoundaryEventAsync(wait, payload, ct);
-        }
-
-        var instance = await runtime.GetInstanceAsync(wait.InstanceId ?? 0, ct)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-
-        if (!WorkflowInstanceState.CanRun(instance.FlowStatus))
-        {
-            wait.Status = WorkflowEventWaitStatus.Dead;
-            wait.LastError = "流程实例已结束，事件不再执行";
-            ClearEventLock(wait);
-            await runtime.UpdateEventWaitAsync(wait, ct);
-            return false;
-        }
-
-        // 挂起期间不消费任何实例事件（定时/任务超时顺延，消息保持待触发）
-        if (instance.ActivityStatus != WorkflowActivityStatus.Active)
-        {
-            return await DeferSuspendedEventAsync(wait, instance, ct);
-        }
-
-        var task = wait.AttachedTaskId is { } attached
-            ? await runtime.GetTaskAsync(attached, ct)
-            : null;
-        if (task is null && !string.IsNullOrWhiteSpace(wait.NodeCode))
-        {
-            task = await runtime.GetTaskByNodeAsync(instance.Id, wait.NodeCode!, ct);
-        }
-        if (task is null)
-        {
-            wait.Status = WorkflowEventWaitStatus.Dead;
-            wait.LastError = "等待任务已不存在";
-            ClearEventLock(wait);
-            await runtime.UpdateEventWaitAsync(wait, ct);
-            return false;
-        }
-
-        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
-                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
-        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
-        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
-
-        // 任务超时：提前提醒行只发提醒不流转；最终行按节点 timeoutAction 处理（autoPass/transferTo/suspend）
-        if (wait.EventType == WorkflowEventType.TimerTask)
-        {
-            return await FireTaskTimeoutAsync(wait, instance, task, definition, nodes, skips, payload, ct);
-        }
-
-        if (!await taskWriter.CloseAsync([task], WorkflowSkipType.Pass, WorkflowTaskStatus.AutoPass, null, "system",
-                $"事件触发[{wait.EventType}]", instance.Variable, ct))
-        {
-            return false;
-        }
-
-        await advancement.AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, task, ct);
-
-        // 等待行一次性消耗：任务已关闭，后续重复触发无对应待办（重复型定时事件应在节点再次进入时重新建行）
-        await ConsumeEventWaitAsync(wait, payload, ct);
-
-        await notifier.NotifyBusinessStatusAsync(instance, ct);
-        return true;
-    }
-
-    /// <summary>
-    /// 任务超时到点处理：REMIND 行仅提醒办理人；最终行交给 <see cref="WorkflowTimeoutPolicy"/> 判定
-    /// （transferTo 转办/兜底、suspend 挂起，或返回"按自动通过推进"）。
-    /// </summary>
-    private async Task<bool> FireTaskTimeoutAsync(FlowEventWait wait, FlowInstance instance, FlowTask task,
-        FlowDefinition definition, IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips, string? payload,
-        CancellationToken ct)
-    {
-        var node = nodes.FirstOrDefault(item => item.NodeCode == task.NodeCode);
-        if (node is null)
-        {
-            wait.Status = WorkflowEventWaitStatus.Dead;
-            wait.LastError = $"超时节点[{task.NodeCode}]已不在流程定义中";
-            ClearEventLock(wait);
-            await runtime.UpdateEventWaitAsync(wait, ct);
-            return false;
-        }
-
-        if (wait.TriggerType == WorkflowEventTriggerType.Remind)
-        {
-            await timeouts.RemindAsync(task, node, instance, ct);
-            await ConsumeEventWaitAsync(wait, payload, ct);
-            return true;
-        }
-
-        if (await timeouts.ApplyAsync(task, instance, node, ct))
-        {
-            if (!await taskWriter.CloseAsync([task], WorkflowSkipType.Pass, WorkflowTaskStatus.AutoPass, null,
-                    "system", $"任务超时自动通过[{node.NodeName}]", instance.Variable, ct))
-            {
-                return false;
-            }
-            await advancement.AdvanceAfterAutoPassAsync(instance, definition, nodes, skips, task, ct);
-        }
-
-        await ConsumeEventWaitAsync(wait, payload, ct);
-        await notifier.NotifyBusinessStatusAsync(instance, ct);
-        return true;
-    }
-
-    /// <summary>一次性等待行消耗：累加触发次数、清空下次触发时间并置 DEAD（保留抢占释放）</summary>
-    private async Task ConsumeEventWaitAsync(FlowEventWait wait, string? payload, CancellationToken ct)
-    {
-        wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
-        if (!string.IsNullOrWhiteSpace(payload))
-        {
-            wait.Payload = payload;
-        }
-        wait.NextTriggerAt = null;
-        wait.Status = WorkflowEventWaitStatus.Dead;
-        ClearEventLock(wait);
-        await runtime.UpdateEventWaitAsync(wait, ct);
-    }
-
-    /// <summary>
-    /// 挂起期间的事件顺延：不流转、不消耗、不报错。
-    /// 定时类顺延一小时（避免每轮扫描重复命中），消息类保持待触发等激活后再投递；锁字段一并释放。
-    /// </summary>
-    private async Task<bool> DeferSuspendedEventAsync(FlowEventWait wait, FlowInstance instance,
-        CancellationToken ct)
-    {
-        wait.Status = WorkflowEventWaitStatus.Waiting;
-        if (wait.EventType.StartsWith("TIMER", StringComparison.Ordinal))
-        {
-            wait.NextTriggerAt = timeProvider.GetUtcNow().UtcDateTime.AddHours(1);
-        }
-        ClearEventLock(wait);
-        await runtime.UpdateEventWaitAsync(wait, ct);
-        Log.LogInformation2(logger, instance.Id, wait.EventType, wait.NodeCode);
-        return false;
-    }
-
-    /// <summary>释放事件等待行的抢占租约字段</summary>
-    private static void ClearEventLock(FlowEventWait wait)
-    {
-        wait.LockOwner = null;
-        wait.LockUntil = null;
-    }
-
-    /// <summary>
-    /// 边界事件触发（BPMN boundary event，对应 flow_event_wait 的 TIMER_BOUNDARY/MESSAGE_BOUNDARY）：
-    /// 按 <c>attached_to_node_code</c> 的附属待办定位 → 中断型关闭附属待办并按边界节点 PASS 跳转继续流转；
-    /// 非中断型保留附属待办，并行开出边界分支。同任务上的其它边界等待行由 <see cref="CloseTasksAsync"/> 一并取消。
-    /// </summary>
-    private async Task<bool> FireBoundaryEventAsync(FlowEventWait wait, string? payload, CancellationToken ct)
-    {
-        var instance = await runtime.GetInstanceAsync(wait.InstanceId ?? 0, ct)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        if (!WorkflowInstanceState.CanRun(instance.FlowStatus))
-        {
-            wait.Status = WorkflowEventWaitStatus.Dead;
-            wait.LastError = "流程实例已结束，边界事件不再执行";
-            ClearEventLock(wait);
-            await runtime.UpdateEventWaitAsync(wait, ct);
-            return false;
-        }
-        if (instance.ActivityStatus != WorkflowActivityStatus.Active)
-        {
-            return await DeferSuspendedEventAsync(wait, instance, ct);
-        }
-
-        var task = wait.AttachedTaskId is { } attached ? await runtime.GetTaskAsync(attached, ct) : null;
-        if (task is null)
-        {
-            wait.Status = WorkflowEventWaitStatus.Dead;
-            wait.NextTriggerAt = null;
-            wait.LastError = "边界事件附属待办已不存在";
-            ClearEventLock(wait);
-            await runtime.UpdateEventWaitAsync(wait, ct);
-            return false;
-        }
-
-        var definition = await definitions.GetAsync(instance.DefinitionId, ct)
-                         ?? throw new DomainException(WorkflowMessages.DefinitionNotFound);
-        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
-        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
-        var boundaryNode = nodes.FirstOrDefault(node => node.NodeCode == wait.NodeCode)
-                           ?? throw new DomainException($"边界事件节点【{wait.NodeCode}】不存在");
-
-        if (wait.EventType == WorkflowEventType.MessageBoundary && !string.IsNullOrWhiteSpace(payload))
-        {
-            wait.Payload = payload;
-        }
-
-        var variableMap = WorkflowVariables.ToMap(instance.Variable);
-        var nextNode = WorkflowPath.ResolveNextNode(nodes, skips, boundaryNode.NodeCode, WorkflowSkipType.Pass, null);
-        // 边界事件落点同样穿透抄送/自动化/规则集，避免把穿透节点当待办创建
-        var nextNodes = (await advancement.ResolveBlockingNodesAsync(definition, instance, nodes, skips,
-            WorkflowPath.ExpandGateway(nodes, skips, nextNode, variableMap, spelBeans).ToList(),
-            variableMap, ct)).ToList();
-        var betweenNodes = nextNodes.Where(node => node.NodeType == WorkflowNodeType.Between).ToList();
-        var targetNode = nextNodes.FirstOrDefault() ?? nextNode;
-        var eventLabel = WorkflowEventNames.EventTypeName(wait.EventType);
-        var taskToken = await taskWriter.GetTokenAsync(task, ct);
-        var interrupting = IsInterrupting(boundaryNode);
-
-        if (interrupting
-            && !await taskWriter.CloseAsync([task], WorkflowSkipType.Pass, WorkflowTaskStatus.AutoPass, targetNode, "system",
-                $"边界事件[{eventLabel}]触发", instance.Variable, ct))
-        {
-            return false;
-        }
-
-        var plan = new NextTaskPlan();
-        if (betweenNodes.Count == 0)
-        {
-            var remaining = await runtime.GetTasksAsync(instance.Id, ct);
-            if (remaining.Count == 0)
-            {
-                var endNode = nextNodes.FirstOrDefault(node => node.NodeType == WorkflowNodeType.End) ?? nextNode;
-                instance.TransitionTo(WorkflowStatus.Finish);
-                instance.NodeType = endNode.NodeType;
-                instance.NodeCode = endNode.NodeCode;
-                instance.NodeName = endNode.NodeName;
-                await taskWriter.InvalidateRemainingAsync(instance.Id, WorkflowTaskStatus.Invalid, ct);
-                await runtime.CancelInstanceTokensAsync(instance.Id, ct);
-            }
-        }
-        else
-        {
-            plan = await planner.CreateAsync(instance, definition, betweenNodes, nodes, lastHis: null, reject: false,
-                variableMap, ct, parentTokenId: taskToken?.Id);
-            instance.TransitionTo(WorkflowStatus.Waiting);
-            instance.NodeType = betweenNodes[0].NodeType;
-            instance.NodeCode = betweenNodes[0].NodeCode;
-            instance.NodeName = betweenNodes[0].NodeName;
-        }
-
-        var applyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode;
-        var desiredApprovers = new Dictionary<long, List<long>>(plan.Approvers);
-        var context = new WorkflowListenerContext
-        {
-            Definition = definition,
-            Instance = instance,
-            Node = boundaryNode,
-            Task = task,
-            NextNodes = betweenNodes,
-            NextTasks = plan.Tasks,
-            Variables = variableMap,
-            Approvers = desiredApprovers,
-            ApplyNodeCode = applyNodeCode,
-            Handler = "system",
-            SkipType = WorkflowSkipType.Pass
-        };
-        await listeners.NotifyAsync(WorkflowListenerTypes.Assignment, context, ct);
-        await planner.ApplyApproverOverridesAsync(plan, desiredApprovers, ct);
-        WorkflowNextTaskPlanner.EnsureApprovers(plan);
-        await listeners.NotifyAsync(WorkflowListenerTypes.Finish, context, ct);
-        await planner.DispatchCreateAsync(definition, instance, betweenNodes, plan.Tasks, variableMap, applyNodeCode,
-            "system", null, WorkflowSkipType.Pass, ct);
-
-        instance.Variable = WorkflowVariables.Serialize(variableMap);
-        await runtime.UpdateInstanceAsync(instance, ct);
-        await ResumeParentSubProcessAsync(instance, ct);
-
-        wait.RepeatCount = (wait.RepeatCount ?? 0) + 1;
-        wait.NextTriggerAt = null;
-        wait.Status = WorkflowEventWaitStatus.Dead;
-        ClearEventLock(wait);
-        await runtime.UpdateEventWaitAsync(wait, ct);
-
-        await notifier.NotifyBusinessStatusAsync(instance, ct);
-        return true;
-    }
-
-    /// <summary>边界事件是否中断（interrupting 为空默认中断，兼容 Y/N、true/false、1/0）</summary>
-    private static bool IsInterrupting(FlowNode node)
-    {
-        var text = node.Interrupting?.Trim();
-        if (string.IsNullOrEmpty(text))
-        {
-            return true;
-        }
-        if (text.Equals("N", StringComparison.OrdinalIgnoreCase) || text == "0")
-        {
-            return false;
-        }
-        return !bool.TryParse(text, out var flag) || flag;
-    }
+    public Task<bool> FireEventAsync(long eventWaitId, string? payload, CancellationToken ct)
+        => eventWaits.FireAsync(eventWaitId, payload, ct);
 
     /// <summary>
     /// 启动事件触发（对应源 <c>InsService.startByTimer</c>，定时启动与消息启动共用）：按等待行定位开始节点 →
@@ -1016,7 +722,7 @@ public sealed partial class WorkflowEngine(
             wait.Status = WorkflowEventWaitStatus.Dead;
             wait.NextTriggerAt = null;
             wait.LastError = "流程定义未发布或已挂起，停止定时启动";
-            ClearEventLock(wait);
+            WorkflowEventWaitService.ClearEventLock(wait);
             await runtime.UpdateEventWaitAsync(wait, ct);
             return null;
         }
@@ -1034,7 +740,7 @@ public sealed partial class WorkflowEngine(
             wait.Status = WorkflowEventWaitStatus.Dead;
             wait.NextTriggerAt = null;
             wait.LastError = $"事件节点【{wait.NodeCode}】不是开始节点";
-            ClearEventLock(wait);
+            WorkflowEventWaitService.ClearEventLock(wait);
             await runtime.UpdateEventWaitAsync(wait, ct);
             return null;
         }
@@ -1085,7 +791,7 @@ public sealed partial class WorkflowEngine(
                 wait.NextTriggerAt = next;
                 wait.Status = next is null ? WorkflowEventWaitStatus.Dead : WorkflowEventWaitStatus.Waiting;
             }
-            ClearEventLock(wait);
+            WorkflowEventWaitService.ClearEventLock(wait);
             await runtime.UpdateEventWaitAsync(wait, ct);
         }
 
@@ -1754,9 +1460,6 @@ public sealed partial class WorkflowEngine(
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "流程挂起状态变更：instanceId={InstanceId} active={Active} operator={Operator}")]
         public static partial void LogInformation1(ILogger logger, long instanceId, bool active, long @operator);
-
-        [LoggerMessage(Level = LogLevel.Information, Message = "流程已挂起，事件顺延：instanceId={InstanceId} eventType={EventType} nodeCode={NodeCode}")]
-        public static partial void LogInformation2(ILogger logger, long instanceId, string eventType, string? nodeCode);
 
         [LoggerMessage(Level = LogLevel.Information, Message = "子流程启动：parentInstanceId={ParentInstanceId} childInstanceId={ChildInstanceId} nodeCode={NodeCode} flowCode={FlowCode}")]
         public static partial void LogSubProcessStarted(ILogger logger, long parentInstanceId, long childInstanceId,

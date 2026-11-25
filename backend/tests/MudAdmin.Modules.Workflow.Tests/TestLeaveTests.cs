@@ -270,14 +270,14 @@ public class TestLeaveTests
             timeProvider, displayOptions, NullLogger<WorkflowNextTaskPlanner>.Instance);
         return new WorkflowEngine(definitions, runtime, null!, user, null!, null!, null!, timeProvider,
             displayOptions, null!, null!, taskWriter, notifier,
-            new WorkflowTimeoutPolicy(definitions, runtime, null!, taskWriter, null!, timeProvider,
-                NullLogger<WorkflowTimeoutPolicy>.Instance),
             new WorkflowTaskMutationService(definitions, runtime, taskWriter, notifier, null!, user, timeProvider,
                 NullLogger<WorkflowTaskMutationService>.Instance),
             planner,
             new WorkflowInterventionService(definitions, runtime, taskWriter, planner, notifier, null!, null!, user,
                 timeProvider, NullLogger<WorkflowInterventionService>.Instance),
             new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
+            new WorkflowEventWaitService(definitions, runtime, taskWriter, null!, null!, planner, notifier, null!,
+                null!, null!, timeProvider, NullLogger<WorkflowEventWaitService>.Instance),
             NullLogger<WorkflowEngine>.Instance);
     }
 
