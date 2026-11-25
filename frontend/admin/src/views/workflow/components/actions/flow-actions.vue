@@ -103,6 +103,12 @@ const urgeable = computed(
 const claimable = computed(
   () => !!props.task && 'claimable' in props.task && props.task.claimable,
 );
+/** 减签候选人来自待办行的 assigneeIds；其他行没有该字段，传空表示不限制。 */
+const reductionUserIds = computed(() =>
+  props.task && 'assigneeIds' in props.task
+    ? (props.task.assigneeIds ?? '')
+    : '',
+);
 
 async function handleCancel() {
   window.modal.confirm({
@@ -549,10 +555,24 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
         </Dropdown>
         <ApprovalModal @complete="$emit('reload')" />
         <RejectionModal @complete="$emit('reload')" />
-        <DelegationModal mode="single" @finish="handleDelegation" />
-        <TransferModal mode="single" @finish="handleTransfer" />
-        <AddSignatureModal mode="multiple" @finish="handleAddSignature" />
+        <DelegationModal
+          modal-title="选择委托人"
+          mode="single"
+          @finish="handleDelegation"
+        />
+        <TransferModal
+          modal-title="选择转办人"
+          mode="single"
+          @finish="handleTransfer"
+        />
+        <AddSignatureModal
+          modal-title="选择加签人员"
+          mode="multiple"
+          @finish="handleAddSignature"
+        />
         <ReductionSignatureModal
+          :allow-user-ids="reductionUserIds"
+          modal-title="选择减签人员"
           mode="multiple"
           @finish="handleReductionSignature"
         />
@@ -569,7 +589,11 @@ const handleMenuClick: DropdownEmits['menuClick'] = (e) => {
           催办
         </a-button>
         <FlowInterfereModal @complete="$emit('reload')" />
-        <UpdateAssigneeModal mode="single" @finish="handleUpdateAssignee" />
+        <UpdateAssigneeModal
+          modal-title="修改办理人"
+          mode="single"
+          @finish="handleUpdateAssignee"
+        />
       </Space>
     </div>
   </div>

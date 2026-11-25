@@ -65,8 +65,8 @@ public class DateTimeArchitectureTests
     private static bool IsComment(string line)
     {
         var trimmed = line.TrimStart();
-        return trimmed.StartsWith("//", StringComparison.Ordinal)
-            || trimmed.StartsWith("*", StringComparison.Ordinal)
+        return trimmed is ['/', '/', ..]
+            || trimmed.StartsWith('*')
             || trimmed.StartsWith("/*", StringComparison.Ordinal);
     }
 

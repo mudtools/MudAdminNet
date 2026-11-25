@@ -202,7 +202,7 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
                 : Task.FromResult(message);
     }
 
-    private static IReadOnlyList<SeedBundle> BuildBundles(bool includeDemo)
+    private static List<SeedBundle> BuildBundles(bool includeDemo)
     {
         var bundles = new List<SeedBundle>
         {

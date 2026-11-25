@@ -39,3 +39,24 @@ public sealed class SetAiUserPreferenceCommandHandler(
         return null;
     }
 }
+
+/// <summary>
+/// 记录/撤回"上传内容将发送给第三方模型"的显式同意（POST/DELETE /ai/consent；ADR-12）：
+/// 同意只存时间戳（一人一行），撤回置空；幂等，重复调用不改变已记录的首次同意时间之外的语义。
+/// </summary>
+public sealed record SetAiAttachmentConsentCommand(bool Consented) : ICommand<bool>;
+
+/// <summary>同意状态写入：复用偏好表 upsert（单行写入，无需跨聚合事务）</summary>
+public sealed class SetAiAttachmentConsentCommandHandler(
+    IAiUserPreferenceStore preferenceStore,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<SetAiAttachmentConsentCommand, bool>
+{
+    public async ValueTask<bool> Handle(SetAiAttachmentConsentCommand command, CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法保存附件使用同意");
+        await preferenceStore.SaveAttachmentConsentAsync(userId, command.Consented,
+            timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+        return true;
+    }
+}

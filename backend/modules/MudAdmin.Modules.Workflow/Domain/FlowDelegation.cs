@@ -5,7 +5,7 @@ namespace MudAdmin.Modules.Workflow.Domain;
 /// 与单任务「委派」不同，本表按时间段与流程范围批量生效，任务创建时替换办理人并保留委托关系可追溯。
 /// 表由 FreeSql CodeFirst 按显式映射自动同步创建。
 /// </summary>
-public class FlowDelegate : LogicalDeleteEntity, IAggregateRoot
+public class FlowDelegation : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>主键id</summary>
     public long Id { get; set; }
@@ -72,7 +72,7 @@ public static class FlowDelegateRules
     public const int MaxRemarkLength = 200;
 
     /// <summary>校验实体，失败抛业务异常（中文文案）</summary>
-    public static void EnsureValid(FlowDelegate entity)
+    public static void EnsureValid(FlowDelegation entity)
     {
         if (entity.DelegatorId <= 0)
         {

@@ -716,10 +716,10 @@ pnpm test:unit
 | 门禁 | 结果 | 日志/证据位置 | 执行时间 |
 |---|---|---|---|
 | 后端构建 | 成功，0 警告 / 0 错误 | `backend/` 下 `dotnet build MudAdmin.slnx` 本地输出 | 2026-11-25 |
-| ArchTests / ContractTests / UnitTests | 71/71、82/82、934/934 | 本地 `dotnet test`；ContractTests 以非 update 模式复验 | 2026-11-25 |
-| Modules.Demo.Tests / Modules.Workflow.Tests | 23/23、709/709 | 本地 `dotnet test` | 2026-11-25 |
+| ArchTests / ContractTests / UnitTests | 75/75、102/102、1021/1021 | 本地 `dotnet test`；ContractTests 以非 update 模式复验 | 2026-11-25 |
+| Modules.Demo.Tests / Modules.Workflow.Tests | 23/23、715/715 | 本地 `dotnet test` | 2026-11-25 |
 | 离线 IntegrationTests | 224/224 | 按 `backend/AGENTS.md` 过滤器本地执行 | 2026-11-25 |
-| 前端 lint / typecheck / test:unit | 本轮改动文件 lint 0 error、Prettier 0 差异；`vue-tsc` 0 error；Vitest 68 文件 / 519 用例全通过 | 本地 `prettier`/`eslint`/`stylelint`、`vue-tsc`、`vitest` 输出 | 2026-11-25 |
+| 前端 lint / typecheck / test:unit | 本轮改动文件 lint 0 error、Prettier 0 差异；`vue-tsc` 0 error；Vitest 75 文件 / 587 用例全通过 | 本地 `prettier`/`eslint`/`stylelint`、`vue-tsc`、`vitest` 输出 | 2026-11-25 |
 
 仓库既有的非工作流 lint 债（`cspell.json`、`pnpm-workspace.yaml`、`src/utils/**`、`src/components/**`、`src/stores`、`src/views/system` 等 12 个文件、34 个 ESLint error 及对应 Prettier 差异）不在本轮工作流改造范围，保持原状。
 

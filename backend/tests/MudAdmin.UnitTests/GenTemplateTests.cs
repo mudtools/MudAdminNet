@@ -8,6 +8,8 @@ namespace MudAdmin.UnitTests;
 /// <summary>代码生成模板测试（占位符/循环/条件渲染 + 实体产物内容 + 契约辅助）。</summary>
 public class GenTemplateTests
 {
+    private static readonly string[] ExpectedDataSources = ["master"];
+
     private sealed class LoopModel
     {
         public string Name { get; set; } = "demo";
@@ -93,7 +95,7 @@ public class GenTemplateTests
         var table = GenTable.FromDbTable("sys_user_role", "用户角色关联", "admin");
         table.SetColumns([GenTableColumn.FromDbColumn("id", "主键", "bigint", true, true, true, 1)]);
 
-        var rendered = new GenCodeRenderer().RenderAll(table);
+        var rendered = GenCodeRenderer.RenderAll(table);
 
         Assert.Equal(16, rendered.Count);
         Assert.Contains("modules/MudAdmin.Modules.System/Domain/UserRole.cs", rendered.Keys);
@@ -118,7 +120,7 @@ public class GenTemplateTests
             GenTableColumn.FromDbColumn("create_time", "创建时间", "datetime", false, false, false, 3)
         ]);
 
-        var rendered = new GenCodeRenderer().RenderAll(table);
+        var rendered = GenCodeRenderer.RenderAll(table);
         Assert.Equal(16, rendered.Count);
         var entity = rendered["modules/MudAdmin.Modules.System/Domain/Order.cs"];
 
@@ -143,9 +145,8 @@ public class GenTemplateTests
             GenTableColumn.FromDbColumn("del_flag", "删除标志", "char(1)", false, false, false, 5)
         ]);
 
-        var renderer = new GenCodeRenderer();
-        var model = renderer.ToModel(table);
-        var entity = renderer.RenderAll(table)["modules/MudAdmin.Modules.System/Domain/Order.cs"];
+        var model = GenCodeRenderer.ToModel(table);
+        var entity = GenCodeRenderer.RenderAll(table)["modules/MudAdmin.Modules.System/Domain/Order.cs"];
 
         Assert.True(model.HasDelFlag);
         Assert.Equal("LogicalDeleteEntity", model.EntityBaseClass);
@@ -171,7 +172,7 @@ public class GenTemplateTests
             GenTableColumn.FromDbColumn("paid_at", "支付时间", "datetime", false, false, false, 5)
         ]);
 
-        var model = new GenCodeRenderer().ToModel(table);
+        var model = GenCodeRenderer.ToModel(table);
 
         // status→radio→字典；order_type→select；paid_at→datetime+BETWEEN（query 列）
         Assert.True(model.NeedDict);
@@ -220,7 +221,7 @@ public class GenTemplateTests
             createTime
         ]);
 
-        var entity = new GenCodeRenderer().RenderAll(table)["modules/MudAdmin.Modules.System/Domain/Order.cs"];
+        var entity = GenCodeRenderer.RenderAll(table)["modules/MudAdmin.Modules.System/Domain/Order.cs"];
 
         Assert.Contains("Create(string orderNo, string remark)", entity);
         Assert.Contains("UpdateDetails(string orderNo, string remark)", entity);
@@ -238,7 +239,7 @@ public class GenTemplateTests
             GenTableColumn.FromDbColumn("order_no", "订单号", "varchar(64)", false, false, true, 2)
         ]);
 
-        var mapping = new GenCodeRenderer().RenderAll(
+        var mapping = GenCodeRenderer.RenderAll(
             table)["modules/MudAdmin.Modules.System/Persistence/SystemEntityMappings.cs"];
 
         Assert.Contains("class SystemEntityMappings : IEntityMappingContributor", mapping);
@@ -255,7 +256,7 @@ public class GenTemplateTests
         var table = GenTable.FromDbTable("sys_user_role", "用户角色关联", "admin");
         table.SetColumns([GenTableColumn.FromDbColumn("id", "主键", "bigint", true, true, true, 1)]);
 
-        var rendered = new GenCodeRenderer().RenderAll(table);
+        var rendered = GenCodeRenderer.RenderAll(table);
         var csproj = rendered["modules/MudAdmin.Modules.System/MudAdmin.Modules.System.csproj"];
         var module = rendered["modules/MudAdmin.Modules.System/SystemModule.cs"];
 
@@ -278,7 +279,7 @@ public class GenTemplateTests
 
         var result = await handler.Handle(new GetGenDataNamesQuery(), CancellationToken.None);
 
-        Assert.Equal(new[] { "master" }, result);
+        Assert.Equal(ExpectedDataSources, result);
     }
 
     /// <summary>
@@ -304,7 +305,7 @@ public class GenTemplateTests
             GenTableColumn.FromDbColumn("update_time", "更新时间", "datetime", false, false, false, 11)
         ]);
 
-        var rendered = new GenCodeRenderer().RenderAll(table);
+        var rendered = GenCodeRenderer.RenderAll(table);
         var dtos = rendered["modules/MudAdmin.Modules.System/Dtos/OrderDtos.cs"];
         var commands = rendered["modules/MudAdmin.Modules.System/Application/OrderCommands.cs"];
         var queries = rendered["modules/MudAdmin.Modules.System/Application/OrderQueries.cs"];

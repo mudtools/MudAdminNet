@@ -15,7 +15,8 @@ public interface ISysSensitiveTermRuleRepository
     Task<bool> ExistsTermAsync(string term, long? excludeId = null, CancellationToken ct = default);
 
     /// <summary>别名是否已存在（excludeId 用于修改场景排除自身）</summary>
-    Task<bool> ExistsAliasAsync(string alias, long? excludeId = null, CancellationToken ct = default);
+    Task<bool> ExistsAliasAsync(string aliasValue, long? excludeId = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>某一列是否已存在该值（术语列或别名列任一命中）</summary>
     Task<bool> ExistsTermOrAliasAsync(string value, long? excludeId = null, CancellationToken ct = default);

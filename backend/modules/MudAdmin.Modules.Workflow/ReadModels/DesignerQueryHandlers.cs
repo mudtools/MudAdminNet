@@ -1,6 +1,6 @@
 using System.Globalization;
 
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
@@ -16,17 +16,10 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 设计器读侧（对应源 warm-flow-plugin-ui 的 WarmFlowService 只读部分）：
-/// 配置、流程定义回显、流程图、办理人选择与回显、节点扩展属性、表单回显与任务表单加载。
+/// 设计器读侧：流程定义回显、流程图、办理人选择与回显、节点扩展属性、表单回显与任务表单加载。
 /// </summary>
 internal static class DesignerDefaults
 {
-    /// <summary>流程图三原色（源 warm-flow.chart-status-color：未办理/待办理/已办理）</summary>
-    public static readonly string[] ChartStatusColor = ["107,114,128", "245,158,11", "64,158,255"];
-
-    /// <summary>token 头名（源 warm-flow.token-name：Authorization + clientid）</summary>
-    public static readonly string[] TokenNames = ["Authorization", "clientid"];
-
     public static string? FormatTime(DateTime? time)
         => time?.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture);
 
@@ -70,32 +63,17 @@ internal static class DesignerDefaults
     }
 }
 
-/// <summary>设计器配置 Handler（源 WarmFlowService.config）</summary>
-public sealed class GetWarmFlowConfigQueryHandler(IConfiguration configuration)
-    : IQueryHandler<GetWarmFlowConfigQuery, WarmFlowConfigVo>
-{
-    public ValueTask<WarmFlowConfigVo> Handle(GetWarmFlowConfigQuery query, CancellationToken cancellationToken)
-    {
-        var configured = configuration.GetSection("WarmFlow:TokenName").Get<string[]>();
-        return new ValueTask<WarmFlowConfigVo>(new WarmFlowConfigVo
-        {
-            Framework = "SPRING_BOOT",
-            TokenNameList = configured is { Length: > 0 } ? configured : DesignerDefaults.TokenNames
-        });
-    }
-}
-
 /// <summary>
 /// 设计器读取定义 Handler（源 queryDef）：id 为空返回草稿（MIMIC + 非自定义表单），
 /// 存在时返回定义 + 节点 + skipList，并附流程分类树供分类选择。
 /// </summary>
-public sealed class GetWarmFlowDesignQueryHandler(
+public sealed class GetDesignerDefinitionQueryHandler(
     IFreeSql fsql,
     IFlowFormRepository forms,
     IFlowFormCategoryRepository formCategories)
-    : IQueryHandler<GetWarmFlowDesignQuery, DefJson>
+    : IQueryHandler<GetDesignerDefinitionQuery, DefJson>
 {
-    public async ValueTask<DefJson> Handle(GetWarmFlowDesignQuery query, CancellationToken cancellationToken)
+    public async ValueTask<DefJson> Handle(GetDesignerDefinitionQuery query, CancellationToken cancellationToken)
     {
         DefJson defJson;
         if (query.Id is not { } id)
@@ -132,7 +110,8 @@ public sealed class GetWarmFlowDesignQueryHandler(
             .OrderBy(a => a.OrderNum)
             .ToListAsync(a => new { a.CategoryId, a.CategoryName, a.ParentId }, cancellationToken);
         defJson.CategoryList = DesignerDefaults.BuildTree(categories
-            .Select(item => (item.CategoryId.ToString(), (string?)item.CategoryName, item.ParentId.ToString(CultureInfo.InvariantCulture)))
+            .Select(item => (item.CategoryId.ToString(CultureInfo.InvariantCulture), (string?)item.CategoryName,
+                (string?)item.ParentId.ToString(CultureInfo.InvariantCulture)))
             .ToList());
         // 已发布内置表单供设计器"在线表单"下拉；按表单分类分组（未分类表单挂根）
         var publishedForms = await forms.GetPublishedAsync(cancellationToken);
@@ -154,8 +133,8 @@ public sealed class GetWarmFlowDesignQueryHandler(
                 .Select(category => (
                     category.CategoryId.ToString(CultureInfo.InvariantCulture),
                     (string?)category.CategoryName,
-                    category.ParentId.ToString(CultureInfo.InvariantCulture)))
-                .Concat(formNodes.Select(node => (node.Id!, node.Name, node.ParentId ?? "0")))
+                    (string?)category.ParentId.ToString(CultureInfo.InvariantCulture)))
+                .Concat(formNodes.Select(node => (node.Id!, node.Name, (string?)(node.ParentId ?? "0"))))
                 .ToList());
 
         return defJson;
@@ -166,12 +145,15 @@ public sealed class GetWarmFlowDesignQueryHandler(
 /// 流程图 Handler（源 queryFlowChart）：按实例固定的定义版本读取定义/节点/跳转渲染 + 三原色 + 顶部文字开关。
 /// 节点着色/悬浮提示（ChartExtService）随后续办理引擎切片补齐。
 /// </summary>
-public sealed class GetWarmFlowChartQueryHandler(
-    IFreeSql fsql, IConfiguration configuration, ISystemDirectory directory,
-    ICurrentUser currentUser, IDataScopeService dataScope)
-    : IQueryHandler<GetWarmFlowChartQuery, DefJson>
+public sealed class GetFlowChartQueryHandler(
+    IFreeSql fsql,
+    IOptions<WorkflowDesignerOptions> options,
+    ISystemDirectory directory,
+    ICurrentUser currentUser,
+    IDataScopeService dataScope)
+    : IQueryHandler<GetFlowChartQuery, DefJson>
 {
-    public async ValueTask<DefJson> Handle(GetWarmFlowChartQuery query, CancellationToken cancellationToken)
+    public async ValueTask<DefJson> Handle(GetFlowChartQuery query, CancellationToken cancellationToken)
     {
         var instance = await WorkflowParticipantGuard.LoadVisibleAsync(fsql, currentUser, dataScope,
             query.InstanceId, "workflow:instance:list", WorkflowMessages.InstanceNotFound, cancellationToken);
@@ -198,10 +180,9 @@ public sealed class GetWarmFlowChartQueryHandler(
         // 节点着色 + 悬浮提示（源 ChartService.skipMetadata + FlwChartExtServiceImpl）
         await DecorateAsync(instance, defJson, cancellationToken);
 
-        defJson.ChartStatusColor = configuration.GetSection("WarmFlow:ChartStatusColor").Get<string[]>() is { Length: > 0 } colors
-            ? [.. colors]
-            : [.. WorkflowChartStatus.Colors];
-        defJson.TopTextShow = configuration.GetValue("WarmFlow:TopTextShow", true);
+        var settings = options.Value;
+        defJson.ChartStatusColor = [.. settings.ResolveChartStatusColor()];
+        defJson.TopTextShow = settings.TopTextShow;
         defJson.TopText = $"流程名称: {defJson.FlowName}";
         return defJson;
     }
@@ -435,7 +416,7 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
                 {
                     needsDeptTree = true;
                     var page = await directory.ListPostsAsync(condition.HandlerCode, condition.HandlerName,
-                        pageNum, pageSize, cancellationToken);
+                        groupId, pageNum, pageSize, cancellationToken);
                     total = page.Total;
                     rows = page.Items.Select(item => new HandlerAuthVo
                     {
@@ -493,7 +474,8 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
         {
             var depts = await directory.GetDeptsAsync(cancellationToken);
             tree = DesignerDefaults.BuildTree(depts
-                .Select(item => (item.Id.ToString(CultureInfo.InvariantCulture), item.Name, item.ParentId.ToString(CultureInfo.InvariantCulture)))
+                .Select(item => (item.Id.ToString(CultureInfo.InvariantCulture), item.Name,
+                    (string?)item.ParentId.ToString(CultureInfo.InvariantCulture)))
                 .ToList());
         }
 

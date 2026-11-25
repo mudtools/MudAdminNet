@@ -77,8 +77,9 @@
         },
         {
           "section": "Scheduling",
-          "consumer": "SchedulingOptions.Broadcast → RabbitMqBroadcastRouter / JobSchedulerBootstrap",
+          "consumer": "SchedulingOptions.Broadcast → RabbitMqBroadcastRouter / JobSchedulerBootstrap；SchedulingOptions → aiChatSessionClean",
           "keys": [
+            "AiChatSessionRetentionDays",
             "Broadcast:ExchangeName",
             "Broadcast:HostName",
             "Broadcast:Password",
@@ -181,6 +182,8 @@
           "section": "Ai",
           "consumer": "AiOptions → AI 部署层护栏与编排策略（模型清单在 sys_ai_model，由「AI 模型配置」页面维护）",
           "keys": [
+            "Attachment:Enabled",
+            "Attachment:RequireConsent",
             "Enabled",
             "MaxMessages",
             "McpAllowAnonymous",
@@ -195,8 +198,10 @@
         },
         {
           "section": "Workflow",
-          "consumer": "FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）",
+          "consumer": "Designer:ChartStatusColor/TopTextShow → 流程图展示（GetFlowChartQueryHandler）；FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）",
           "keys": [
+            "Designer:ChartStatusColor",
+            "Designer:TopTextShow",
             "FormData:ExportMaxRows"
           ]
         },
@@ -398,6 +403,13 @@
           ]
         },
         {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager",
+          "keys": [
+            "Password"
+          ]
+        },
+        {
           "section": "ApiDecrypt",
           "consumer": "ApiDecryptOptions → ApiCryptoMiddleware",
           "keys": [
@@ -440,6 +452,13 @@
           "keys": [
             "AllowAnyOrigin",
             "AllowCredentials"
+          ]
+        },
+        {
+          "section": "Encryption",
+          "consumer": "EncryptionOptions → EncryptorManager",
+          "keys": [
+            "Password"
           ]
         },
         {

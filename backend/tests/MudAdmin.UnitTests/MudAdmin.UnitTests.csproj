@@ -16,6 +16,8 @@
     <PackageReference Include="FreeSql.Provider.SqliteCore" />
     <!-- AI：IChatClient/AIFunction 的测试桩（MAF 的底层抽象） -->
     <PackageReference Include="Microsoft.Extensions.AI" />
+    <!-- NPOI 把 SkiaSharp 标为 exclude=Runtime：xlsx 抽取会加载它，测试与宿主保持一致显式引用 -->
+    <PackageReference Include="SkiaSharp" />
   </ItemGroup>
 
   <ItemGroup>

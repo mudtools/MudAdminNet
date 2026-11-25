@@ -12,4 +12,10 @@ public interface IAiUserPreferenceStore
 
     /// <summary>保存用户偏好（<paramref name="modelKey"/> 为空表示恢复跟随系统默认）</summary>
     Task SaveAsync(long userId, string? modelKey, CancellationToken ct = default);
+
+    /// <summary>是否已同意"附件内容将发送给第三方模型"（未同意返回 false）</summary>
+    Task<bool> HasAttachmentConsentAsync(long userId, CancellationToken ct = default);
+
+    /// <summary>记录或撤回附件同意（<paramref name="nowUtc"/> 用于记录同意时间）</summary>
+    Task SaveAttachmentConsentAsync(long userId, bool consented, DateTime nowUtc, CancellationToken ct = default);
 }

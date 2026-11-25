@@ -78,7 +78,7 @@ public class WebPipelineTests
 
     // —— XSS ——
 
-    private static HttpContext JsonContext(string json, bool skipXss = false)
+    private static DefaultHttpContext JsonContext(string json, bool skipXss = false)
     {
         var context = new DefaultHttpContext();
         context.Request.Method = "POST";
@@ -296,7 +296,7 @@ public class WebPipelineTests
     private static RateLimitMiddleware BuildRateLimit() =>
         new(_ => Task.CompletedTask, NullLogger<RateLimitMiddleware>.Instance);
 
-    private static HttpContext LimitContext(RateLimitAttribute? attribute, string path = "/auth/code")
+    private static DefaultHttpContext LimitContext(RateLimitAttribute? attribute, string path = "/auth/code")
     {
         var context = new DefaultHttpContext();
         context.Request.Method = "GET";
@@ -394,7 +394,7 @@ public class WebPipelineTests
 
     // —— clientid ——
 
-    private static HttpContext AuthedContext(string? headerClientId, string path = "/system/user/list")
+    private static DefaultHttpContext AuthedContext(string? headerClientId, string path = "/system/user/list")
     {
         var context = new DefaultHttpContext();
         context.Request.Path = path;

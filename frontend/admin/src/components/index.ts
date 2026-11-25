@@ -1,3 +1,9 @@
+export {
+  buildDeptTree,
+  type BuildDeptTreeOptions,
+  type DeptTreeNode,
+  DeptTreeSelect,
+} from './dept-tree-select';
 export { ExportButton } from './export-button';
 export { Fallback, type FallbackProps } from './fallback';
 export { JsonPreview } from './json-preview';

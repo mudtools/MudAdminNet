@@ -58,6 +58,12 @@ public sealed class SchedulingOptions
     /// </summary>
     public int OperLogRetentionDays { get; set; } = 180;
 
+    /// <summary>
+    /// AI 会话（sys_ai_chat_session / sys_ai_chat_turn）保留天数，超期由 aiChatSessionClean 任务分批清理；≤0 表示不清理。
+    /// 默认 90 天：既满足"历史会话可回溯"，又避免对话正文无限增长。
+    /// </summary>
+    public int AiChatSessionRetentionDays { get; set; } = 90;
+
     /// <summary>广播传输配置（嵌套节 Scheduling:Broadcast，与配置文件同构）</summary>
     public BroadcastRabbitMqOptions Broadcast { get; set; } = new();
 

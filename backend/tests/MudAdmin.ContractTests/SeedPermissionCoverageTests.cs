@@ -62,4 +62,17 @@ public sealed class SeedPermissionCoverageTests
         Assert.Equal("system/ai-model/index", menu.Component);
         Assert.True(menu.Hidden);
     }
+
+    [Fact]
+    public void AI工具授权权限点必须有对应按钮种子且菜单隐藏()
+    {
+        var seeded = SeededButtonPermissions();
+        Assert.Contains("ai:tool:list", seeded);
+        Assert.Contains("ai:tool:edit", seeded);
+
+        var menu = InstallSeedData.Menus.Single(item => item.Perms == "ai:tool:list" && item.Type == "C");
+        Assert.Equal(InstallSeedData.SystemDirId, menu.ParentId);
+        Assert.Equal("system/ai-tool/index", menu.Component);
+        Assert.True(menu.Hidden);
+    }
 }

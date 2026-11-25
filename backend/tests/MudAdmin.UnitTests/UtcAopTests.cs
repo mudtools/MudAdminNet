@@ -12,7 +12,7 @@ namespace MudAdmin.UnitTests;
 /// 持久化 UTC 基准 AOP 回归（docs/datetime-utc-remediation-plan.md §6 Phase 1）：
 /// 写入归一 UTC、读取标记 Kind=Utc（实体与 DTO 投影一致）；[CalendarDate] 日历字段两向不换算。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class UtcAopTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin-utc-{Guid.NewGuid():N}.db");

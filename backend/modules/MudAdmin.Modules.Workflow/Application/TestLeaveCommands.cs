@@ -137,7 +137,7 @@ public sealed class UpdateTestLeaveCommandHandler(ITestLeaveRepository repositor
 }
 
 /// <summary>删除 Handler（源 deleteWithValidByIds：物理删除 + 级联删除流程实例）</summary>
-public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine,
+public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repository, WorkflowEngine engine,
     ICurrentUser currentUser)
     : ICommandHandler<DeleteTestLeaveCommand, bool>
 {
@@ -181,7 +181,7 @@ public sealed class DeleteTestLeaveCommandHandler(ITestLeaveRepository repositor
 /// 提交并起流程 Handler（源 submitAndFlowStart）：落库 → 调引擎发起（缺省流程编码见 <see cref="TestLeaveCodes.DefaultFlowCode"/>）→
 /// 状态由流程回调回写。已有实例（撤回/退回后再提交）沿用同一 businessId，引擎按业务 id 幂等定位。
 /// </summary>
-public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repository, WarmFlowEngine engine,
+public sealed class SubmitTestLeaveCommandHandler(ITestLeaveRepository repository, WorkflowEngine engine,
     IBillCodeGenerator billCodes, ICurrentUser currentUser)
     : ICommandHandler<SubmitTestLeaveCommand, TestLeaveVo>
 {

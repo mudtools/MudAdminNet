@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 
@@ -127,7 +128,8 @@ public sealed class FlowPrintTemplateSqliteTests : IAsyncLifetime
     {
         var columns = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
             "SELECT COUNT(1) FROM pragma_table_info('flow_print_template') WHERE name IN " +
-            "('name','form_id','form_version_id','engine','template_oss_id','field_mapping','enabled')"));
+            "('name','form_id','form_version_id','engine','template_oss_id','field_mapping','enabled')"),
+            CultureInfo.InvariantCulture);
         Assert.Equal(7, columns);
     }
 

@@ -22,11 +22,12 @@ public sealed record SseConnectionIdentity(long UserId, string Token, string Con
 /// 心跳（后台循环）、主题推送（Redis 订阅线程）、关闭帧可能并发写同一连接，内部用信号量串行化。
 /// </para>
 /// </summary>
-public sealed class SseClient
+public sealed class SseClient : IAsyncDisposable
 {
     private readonly HttpResponse _response;
     private readonly CancellationToken _requestAborted;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _disposed;
 
     /// <summary>连接关闭令牌：取消即代表本连接不再写出任何帧</summary>
     private readonly CancellationTokenSource _lifetime = new();
@@ -117,8 +118,29 @@ public sealed class SseClient
             }
             catch (ObjectDisposedException)
             {
-                // 令牌源已随 GC 释放：无需处理
+                // 令牌源已释放：无需处理
             }
+        }
+    }
+
+    /// <summary>请求收口后等待在途写帧退出，再释放连接令牌与写帧信号量。</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        Close();
+        await _gate.WaitAsync();
+        try
+        {
+            _lifetime.Dispose();
+        }
+        finally
+        {
+            _gate.Release();
+            _gate.Dispose();
         }
     }
 
@@ -148,9 +170,9 @@ public sealed class SseClient
             return false;
         }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _requestAborted);
         try
         {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _requestAborted);
             await _gate.WaitAsync(linked.Token);
             try
             {

@@ -317,7 +317,8 @@ public sealed class GetFlowFormDataExportQueryHandler(
             var instances = await fsql.Select<FlowInstance>()
                 .Where(a => instanceIds.Contains(a.Id))
                 .ToListAsync(a => new { a.Id, a.FlowStatus, a.NodeName }, cancellationToken);
-            instanceMap = instances.ToDictionary(item => item.Id, item => (item.FlowStatus, item.NodeName));
+            instanceMap = instances.ToDictionary(item => item.Id,
+                item => ((string?)item.FlowStatus, item.NodeName));
         }
 
         var creatorIds = rows.Where(row => row.CreateBy is not null)

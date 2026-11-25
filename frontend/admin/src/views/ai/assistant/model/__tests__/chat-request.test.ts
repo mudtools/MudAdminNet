@@ -3,53 +3,30 @@ import { describe, expect, it } from 'vitest';
 import { buildChatRequest } from '../chat-request';
 
 describe('buildChatRequest', () => {
-  it('无会话时应下发全量历史并携带 modelKey', () => {
-    const request = buildChatRequest(
-      [
-        { content: '你好', role: 'user' },
-        { content: '你好呀', role: 'assistant' },
-      ],
-      '',
-      'deepseek-chat',
-    );
-
-    expect(request.sessionId).toBeNull();
-    expect(request.modelKey).toBe('deepseek-chat');
-    expect(request.messages).toHaveLength(2);
-  });
-
-  it('已有会话时只发送本轮用户消息（服务端已存快照）', () => {
-    const request = buildChatRequest(
-      [
-        { content: '第一问', role: 'user' },
-        { content: '第一答', role: 'assistant' },
-        { content: '第二问', role: 'user' },
-      ],
-      'abc123',
-      'qwen-plus',
-    );
+  it('每轮只提交一条 user 消息（历史由服务端提供）', () => {
+    const request = buildChatRequest('第二问', 'abc123', 'qwen-plus');
 
     expect(request.sessionId).toBe('abc123');
+    expect(request.modelKey).toBe('qwen-plus');
     expect(request.messages).toEqual([{ content: '第二问', role: 'user' }]);
   });
 
-  it('modelKey 为空时应传 null（由后端取默认模型）', () => {
-    const request = buildChatRequest([{ content: 'hi', role: 'user' }], '', '');
+  it('新会话 sessionId 与 modelKey 为空时应传 null', () => {
+    const request = buildChatRequest('你好', '', '');
 
+    expect(request.sessionId).toBeNull();
     expect(request.modelKey).toBeNull();
+    expect(request.messages).toEqual([{ content: '你好', role: 'user' }]);
   });
 
-  it('应过滤失败与空的助手消息', () => {
-    const request = buildChatRequest(
-      [
-        { content: '问题', role: 'user' },
-        { content: '', error: '限流', role: 'assistant' },
-        { content: '错误残留', error: '上游失败', role: 'assistant' },
-      ],
-      '',
-      'deepseek-chat',
-    );
+  it('有附件时只提交元数据（不含字节）', () => {
+    const request = buildChatRequest('看下这个', 'abc123', '', [
+      { kind: 'text', ossId: '1761400000000020000', name: '报告.docx' },
+    ]);
 
-    expect(request.messages).toEqual([{ content: '问题', role: 'user' }]);
+    expect(request.messages[0]?.attachments).toEqual([
+      { kind: 'text', ossId: '1761400000000020000', name: '报告.docx' },
+    ]);
+    expect(JSON.stringify(request)).not.toContain('base64');
   });
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DeptTree, Role, User } from '@/api/system/user/model';
+import type { Role, User } from '@/api/system/user/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
 
@@ -8,26 +8,19 @@ import { computed, h, onMounted, ref } from 'vue';
 import { uploadApi } from '@/api/core/upload';
 import { configInfoByKey } from '@/api/system/config';
 import { postOptionSelect } from '@/api/system/post';
-import {
-  findUserInfo,
-  getDeptTree,
-  userAdd,
-  userList,
-  userUpdate,
-} from '@/api/system/user';
-import { useVbenModal } from '@/components';
+import { findUserInfo, userAdd, userList, userUpdate } from '@/api/system/user';
+import { DeptTreeSelect, useVbenModal } from '@/components';
 import { CropperAvatar } from '@/components/cropper';
 import {
   FormInput as Input,
   FormInputPassword as InputPassword,
   FormSelect as Select,
   FormTextArea as TextArea,
-  FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
 import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { preferences } from '@/core/preferences';
 import { $t } from '@/locales';
-import { addFullName, buildUUID, cloneDeep, getPopupContainer } from '@/utils';
+import { buildUUID, cloneDeep, getBodyPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { authScopeOptions } from '@/views/system/role/data';
@@ -96,7 +89,7 @@ async function handleAvatarUpload({
 }
 
 const formInstance = ref<FormInstance>();
-const deptTreeData = ref<DeptTree[]>([]);
+const deptTreeSelectRef = ref<InstanceType<typeof DeptTreeSelect>>();
 const postOptions = ref<SelectOptions>([]);
 const roleOptions = ref<SelectOptions>([]);
 const managerOptions = ref<SelectOptions>([]);
@@ -149,16 +142,6 @@ async function setupPostOptions(deptId: number | string) {
   }));
   postPlaceholder.value =
     postOptions.value.length > 0 ? '请选择岗位' : '该部门下暂无岗位';
-}
-
-/**
- * 初始化部门选择
- */
-async function setupDeptSelect() {
-  const deptTree = await getDeptTree();
-  // 选中后显示在输入框的值 即父节点 / 子节点
-  addFullName(deptTree, 'label', ' / ');
-  deptTreeData.value = deptTree;
 }
 
 async function handleDeptSelect(deptId: number | string) {
@@ -244,11 +227,12 @@ const [BasicModal, modalApi] = useVbenModal({
       value: item.roleId,
     }));
 
-    // 部门选择、初始密码及用户相关操作并行处理
-    const promises: Promise<unknown>[] = [
-      setupDeptSelect(),
-      loadDefaultPassword(isUpdate.value),
-    ];
+    // 初始密码及用户相关操作并行处理
+    const promises: Promise<unknown>[] = [loadDefaultPassword(isUpdate.value)];
+    // 部门可能在其它页面被增删：模态框常驻时每次打开重新拉取（未挂载则由组件首选加载）
+    if (deptTreeSelectRef.value) {
+      promises.push(deptTreeSelectRef.value.reload());
+    }
     if (user) {
       currentAvatarUrl.value = user.avatarUrl ?? '';
       formData.value = {
@@ -352,7 +336,7 @@ function handleClosed() {
           <Select
             allow-clear
             class="w-full"
-            :get-popup-container="getPopupContainer"
+            :get-popup-container="getBodyPopupContainer"
             mode="multiple"
             option-filter-prop="title"
             option-label-prop="title"
@@ -365,36 +349,30 @@ function handleClosed() {
           <Input allow-clear class="w-full" v-model:value="formData.email" />
         </FormItem>
       </div>
-      <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
-        <TreeSelect
-          allow-clear
-          class="w-full"
-          :field-names="{ value: 'id', children: 'children' }"
-          :get-popup-container="getPopupContainer"
-          placeholder="选择部门后, 将自动加载该部门下所有的岗位"
-          show-search
-          :tree-data="deptTreeData"
-          tree-default-expand-all
-          :tree-line="{ showLeafIcon: false }"
-          tree-node-filter-prop="label"
-          tree-node-label-prop="fullName"
-          v-model:value="formData.deptId"
-          @select="handleDeptSelect"
-        />
-      </FormItem>
-      <FormItem extra="" label="所属岗位" name="postIds">
-        <Select
-          allow-clear
-          class="w-full"
-          :get-popup-container="getPopupContainer"
-          mode="multiple"
-          option-filter-prop="label"
-          option-label-prop="label"
-          :options="postOptions"
-          :placeholder="postPlaceholder"
-          v-model:value="formData.postIds"
-        />
-      </FormItem>
+
+      <div class="grid grid-cols-1 gap-2 lg:grid-cols-2">
+        <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
+          <DeptTreeSelect
+            ref="deptTreeSelectRef"
+            placeholder="选择部门后, 将自动加载该部门下所有的岗位"
+            v-model:value="formData.deptId"
+            @select="handleDeptSelect"
+          />
+        </FormItem>
+        <FormItem extra="" label="所属岗位" name="postIds">
+          <Select
+            allow-clear
+            class="w-full"
+            :get-popup-container="getBodyPopupContainer"
+            mode="multiple"
+            option-filter-prop="label"
+            option-label-prop="label"
+            :options="postOptions"
+            :placeholder="postPlaceholder"
+            v-model:value="formData.postIds"
+          />
+        </FormItem>
+      </div>
       <FormItem
         extra="工作流「直属上级/逐级审批」按此汇报线解析；留空则回退所属部门负责人"
         label="直属上级"
@@ -403,7 +381,7 @@ function handleClosed() {
         <Select
           allow-clear
           class="w-full"
-          :get-popup-container="getPopupContainer"
+          :get-popup-container="getBodyPopupContainer"
           :loading="managerLoading"
           option-filter-prop="label"
           option-label-prop="label"

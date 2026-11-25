@@ -45,6 +45,9 @@ const formInstance = ref<FormInstance>();
 const copyPermission = ref(false);
 const defaultVariables = ref<Record<string, string>>({});
 const openError = ref('');
+
+// 引擎当前只投递站内信（messageType 固定含 "1"）；邮件/短信属后续通道能力，
+// 未接入前不展示选项，避免"选了没效果"。
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 
 const [BasicModal, modalApi] = useVbenModal({

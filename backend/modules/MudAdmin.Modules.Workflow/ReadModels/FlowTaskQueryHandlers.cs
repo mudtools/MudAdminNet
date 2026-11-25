@@ -479,7 +479,7 @@ public sealed class GetFlowTaskQueryHandler(
         // 节点未配置按钮权限（ext 无该键或值为空）时回退设计器默认集：
         // MIMIC 新建节点不会写 ext，若不兜底审批页只剩「通过」，与设计期预期不一致。
         var configured = SplitList(ext.GetValueOrDefault(WorkflowConstants.ExtButtonPermission));
-        vo.ButtonList = configured.Count > 0 ? configured : WorkflowConstants.DefaultButtonPermissions;
+        vo.ButtonList = configured.Length > 0 ? configured : WorkflowConstants.DefaultButtonPermissions;
         vo.VarList = ParseKeyValues(ext.GetValueOrDefault("VariablesEnum"));
         vo.CopyList = [];
 
@@ -531,13 +531,13 @@ public sealed class GetFlowTaskQueryHandler(
     }
 
     /// <summary>逗号分隔的多值配置（ButtonPermissionEnum）</summary>
-    private static IReadOnlyList<string> SplitList(string? text)
+    private static string[] SplitList(string? text)
         => string.IsNullOrWhiteSpace(text)
             ? []
             : text.Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>key=value 形式的节点自定义参数（VariablesEnum）</summary>
-    private static IReadOnlyDictionary<string, string> ParseKeyValues(string? text)
+    private static Dictionary<string, string> ParseKeyValues(string? text)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(text))

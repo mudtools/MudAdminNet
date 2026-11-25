@@ -1,10 +1,14 @@
 import type { Router, RouteRecordRaw } from 'vue-router';
 
+import { mount } from '@vue/test-utils';
 import { createRouter, createWebHistory } from 'vue-router';
 
+import { Icon } from '@iconify/vue/offline';
 import { describe, expect, it, vi } from 'vitest';
 
 import { generateMenus } from '../generate-menus';
+
+import '../../../icons/iconify-offline/offline-icons';
 
 // Nested route setup to test child inclusion and hideChildrenInMenu functionality
 
@@ -229,5 +233,18 @@ describe('generateMenus', () => {
     const emptyRoutes: any[] = [];
     const menus = generateMenus(emptyRoutes, router);
     expect(menus).toEqual([]);
+  });
+});
+
+describe('offline workflow menu icons', () => {
+  it.each([
+    'material-symbols:webhook',
+    'material-symbols:api',
+    'mdi:printer-outline',
+    'mdi:account-switch-outline',
+  ])('renders %s from the local registry', (icon) => {
+    const wrapper = mount(Icon, { props: { icon } });
+
+    expect(wrapper.find('svg').exists()).toBe(true);
   });
 });

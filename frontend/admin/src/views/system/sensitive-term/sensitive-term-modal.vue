@@ -7,6 +7,8 @@ import type { Dayjs } from 'dayjs';
 
 import { computed, ref } from 'vue';
 
+import { menuList } from '@/api/system/menu';
+import { roleOptionSelect } from '@/api/system/role';
 import {
   sensitiveTermAdd,
   sensitiveTermInfo,
@@ -15,6 +17,7 @@ import {
 import { useVbenModal } from '@/components';
 import {
   FormInput as Input,
+  FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { FORM_LABEL_COL } from '@/constants';
@@ -60,6 +63,82 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 
+type ListOption = { label: string; value: string };
+
+const roleOptions = ref<ListOption[]>([]);
+const permOptions = ref<ListOption[]>([]);
+const exemptOptionsLoading = ref(false);
+let exemptOptionsLoaded = false;
+
+/** 逗号分隔的标识串与多选值互转（后端按逗号拆分并 trim） */
+function splitKeys(value?: string) {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function dedupeOptions(items: ListOption[]) {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (!item.value || seen.has(item.value)) {
+      return false;
+    }
+    seen.add(item.value);
+    return true;
+  });
+}
+
+const exemptRoleKeys = computed({
+  get: () => splitKeys(formData.value.exemptRoleKeys),
+  set: (keys: string[]) => {
+    formData.value.exemptRoleKeys = keys.join(',');
+  },
+});
+
+const exemptPerms = computed({
+  get: () => splitKeys(formData.value.exemptPerms),
+  set: (perms: string[]) => {
+    formData.value.exemptPerms = perms.join(',');
+  },
+});
+
+/**
+ * 豁免角色按 roleKey、豁免权限按菜单权限标识匹配（后端即按此判定）：
+ * 角色取角色下拉选项，权限取菜单列表里的 perms。
+ * 两个接口都受权限控制，取不到时选择器保留自由输入能力，不让字段变成不可用。
+ */
+async function loadExemptOptions() {
+  if (exemptOptionsLoaded) {
+    return;
+  }
+  exemptOptionsLoading.value = true;
+  const [roles, menus] = await Promise.allSettled([
+    roleOptionSelect(),
+    menuList(),
+  ]);
+  if (roles.status === 'fulfilled') {
+    roleOptions.value = dedupeOptions(
+      (roles.value ?? []).map((role) => ({
+        label: role.roleName || role.roleKey,
+        value: role.roleKey,
+      })),
+    );
+  }
+  if (menus.status === 'fulfilled') {
+    permOptions.value = dedupeOptions(
+      (menus.value ?? [])
+        .map((menu) => (menu.perms ?? '').trim())
+        .filter(Boolean)
+        .map((perms) => ({ label: perms, value: perms })),
+    );
+  }
+  // 任一接口失败则下次打开重试一次
+  exemptOptionsLoaded =
+    roles.status === 'fulfilled' && menus.status === 'fulfilled';
+  exemptOptionsLoading.value = false;
+}
+
 const formRules = ref<AntdFormRules<FormData>>({
   term: [
     { required: true, message: '请输入真实敏感词' },
@@ -94,6 +173,25 @@ const formRules = ref<AntdFormRules<FormData>>({
       },
     },
   ],
+  // 后端按 500 字符存这两个标识串，多选后仍需守住长度上限
+  exemptPerms: [
+    {
+      validator: async (_rule, value?: string) => {
+        if ((value ?? '').length > 500) {
+          throw new Error('豁免权限标识总长度不能超过 500 个字符');
+        }
+      },
+    },
+  ],
+  exemptRoleKeys: [
+    {
+      validator: async (_rule, value?: string) => {
+        if ((value ?? '').length > 500) {
+          throw new Error('豁免角色标识总长度不能超过 500 个字符');
+        }
+      },
+    },
+  ],
 });
 
 function customFormValueGetter() {
@@ -119,6 +217,7 @@ const [BasicModal, modalApi] = useVbenModal({
     try {
       const { id } = modalApi.getData() as { id?: ID };
       isUpdate.value = !!id;
+      void loadExemptOptions();
       if (isUpdate.value && id !== undefined) {
         const record = (await sensitiveTermInfo(id)) as SysSensitiveTermRule;
         formData.value = {
@@ -241,27 +340,37 @@ async function handleClosed() {
       <FormItem
         label="豁免角色"
         name="exemptRoleKeys"
-        extra="角色标识，逗号分隔；留空表示不按角色豁免"
+        extra="可下拉选择或直接输入角色标识；留空表示不按角色豁免"
+        :rules="formRules.exemptRoleKeys"
       >
-        <Input
+        <Select
+          v-model:value="exemptRoleKeys"
           allow-clear
-          :maxlength="500"
           class="w-full"
-          placeholder="如：admin,auditor"
-          v-model:value="formData.exemptRoleKeys"
+          mode="tags"
+          :token-separators="[',']"
+          :options="roleOptions"
+          :loading="exemptOptionsLoading"
+          option-filter-prop="label"
+          placeholder="选择或输入角色标识，如 admin"
         />
       </FormItem>
       <FormItem
         label="豁免权限"
         name="exemptPerms"
-        extra="权限标识，逗号分隔；与角色同时配置时须同时满足"
+        extra="可下拉选择或直接输入权限标识；与角色同时配置时须同时满足"
+        :rules="formRules.exemptPerms"
       >
-        <Input
+        <Select
+          v-model:value="exemptPerms"
           allow-clear
-          :maxlength="500"
           class="w-full"
-          placeholder="如：system:project:edit"
-          v-model:value="formData.exemptPerms"
+          mode="tags"
+          :token-separators="[',']"
+          :options="permOptions"
+          :loading="exemptOptionsLoading"
+          option-filter-prop="label"
+          placeholder="选择或输入权限标识，如 system:project:edit"
         />
       </FormItem>
       <FormItem label="备注" name="remark">

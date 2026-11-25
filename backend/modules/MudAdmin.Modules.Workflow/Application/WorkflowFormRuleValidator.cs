@@ -1998,7 +1998,7 @@ public static class WorkflowFormRuleValidator
         }
     }
 
-    private static IReadOnlyList<FormulaDefinition> OrderCalculations(
+    private static List<FormulaDefinition> OrderCalculations(
         Dictionary<string, FormulaDefinition> calculations)
     {
         var ordered = new List<FormulaDefinition>();
@@ -2289,7 +2289,7 @@ public static class WorkflowFormRuleValidator
     }
 
     /// <summary>解析可服务端兜底的校验规则（required 由 NodeRequired 单独处理，模式写法同样识别）</summary>
-    private static IReadOnlyList<ValidationRule> ValidationRulesOf(JsonElement node)
+    private static List<ValidationRule> ValidationRulesOf(JsonElement node)
     {
         if (!node.TryGetProperty("validate", out var validate) || validate.ValueKind != JsonValueKind.Array)
         {

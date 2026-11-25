@@ -40,7 +40,7 @@ public class OperLogDeclarationArchitectureTests
             ["AiChatController.Chat"] = "聊天内容属用户隐私，不写入操作日志",
             ["AiChatController.ChatStream"] = "流式响应无法采集，且内容属用户隐私",
             ["AiChatController.SavePreference"] = "个人 AI 偏好，非管理审计对象",
-            ["AiChatController.DeleteSession"] = "个人 AI 会话，非管理审计对象",
+            // 会话的删除/回滚已迁移到 AiSessionController 并显式写操作日志（会话与轮次被物理清理）。
             // 安装向导：仅首次安装可用，此时数据库/用户上下文尚未建立，日志无处落库；
             // 安装过程证据由安装报告（/install/report）单独留存。
             ["InstallController.VerifyToken"] = "安装期无数据库/用户上下文，证据由安装报告留存",

@@ -19,7 +19,7 @@ public sealed class GetFlowDelegatePageQueryHandler(
     public async ValueTask<PageResult<FlowDelegateVo>> Handle(GetFlowDelegatePageQuery query,
         CancellationToken cancellationToken)
     {
-        var select = fsql.Select<FlowDelegate>().Where(a => a.DelFlag == null || a.DelFlag != "1");
+        var select = fsql.Select<FlowDelegation>().Where(a => a.DelFlag == null || a.DelFlag != "1");
         if (FlowDelegateAccess.ReadOwner(currentUser) is { } ownerId)
         {
             select = select.Where(a => a.DelegatorId == ownerId);
@@ -51,7 +51,7 @@ public sealed class GetFlowDelegatePageQueryHandler(
         var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.StartAt).OrderByDescending(a => a.Id);
-        foreach (var order in OrderByMapper.Map<FlowDelegate>(pageRequest))
+        foreach (var order in OrderByMapper.Map<FlowDelegation>(pageRequest))
         {
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }
@@ -63,7 +63,7 @@ public sealed class GetFlowDelegatePageQueryHandler(
         return PageResult.Build(vos, total);
     }
 
-    internal static FlowDelegateVo ToVo(FlowDelegate entity) => new()
+    internal static FlowDelegateVo ToVo(FlowDelegation entity) => new()
     {
         Id = entity.Id,
         DelegatorId = entity.DelegatorId,
@@ -129,7 +129,7 @@ public sealed class GetFlowDelegateQueryHandler(IFreeSql fsql, ISystemDirectory 
 {
     public async ValueTask<FlowDelegateVo?> Handle(GetFlowDelegateQuery query, CancellationToken cancellationToken)
     {
-        var select = fsql.Select<FlowDelegate>()
+        var select = fsql.Select<FlowDelegation>()
             .Where(a => a.Id == query.Id && (a.DelFlag == null || a.DelFlag != "1"));
         if (FlowDelegateAccess.ReadOwner(currentUser) is { } ownerId)
         {

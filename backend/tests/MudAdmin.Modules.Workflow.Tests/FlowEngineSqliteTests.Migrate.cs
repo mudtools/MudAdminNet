@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +27,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_按映射改写待办并继续办理()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         SeedMigrateVersions(fsql);
 
@@ -71,7 +73,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_应改写表单绑定并按目标版本重建边界与超时等待()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         SeedMigrateVersions(fsql);
@@ -132,7 +134,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_目标版本缺少待办节点时拒绝且不产生写入()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         SeedMigrateVersions(fsql);
 
@@ -167,7 +169,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_目标版本新引入在线表单时拒绝且不产生写入()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         SeedMigrateVersions(fsql);
         await fsql.Update<FlowNode>().Where(a => a.Id == 7721)
@@ -197,7 +199,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_目标在线表单与实例固化表单不同时拒绝()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var start = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
@@ -237,7 +239,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_同一在线表单保留固化版本并可继续办理()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var start = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>>();
@@ -284,7 +286,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移选项_仅返回已发布版本与当前待办节点()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider.GetRequiredService<
             Mediator.IQueryHandler<GetFlowMigrateInfoQuery, FlowMigrateInfoVo>>();
@@ -328,7 +330,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             new() { Id = 7720, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 7721, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply_new", NodeName = "申请人V2", PermissionFlag = "${initiator}", NodeRatio = "0", Ext = "[{\"code\":\"timeout\",\"value\":\"PT2H\"}]" },
-            new() { Id = 7722, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批V2", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 7722, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批V2", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 7723, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
             new() { Id = 7724, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply_boundary", NodeName = "消息边界", AttachedToNodeCode = "apply_new", EventType = WorkflowEventType.MessageBoundary, EventName = "apply_changed" }
         }).ExecuteAffrows();
@@ -354,7 +356,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             new() { Id = 7730, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 7731, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply_new", NodeName = "申请人V3", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 7733, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 7733, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 7732, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         fsql.Insert(new List<FlowSkip>

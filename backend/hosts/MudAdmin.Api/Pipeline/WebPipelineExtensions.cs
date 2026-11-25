@@ -2,9 +2,11 @@ using System.Globalization;
 using System.IO.Compression;
 
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Middleware;
 using MudAdmin.Api.Serialization.SensitiveTerms;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Api.Pipeline;
@@ -159,6 +161,8 @@ public static class WebPipelineExtensions
         services.AddSingleton<SensitiveTermRuleCache>();
         services.AddSingleton<ISensitiveTermRuleSetProvider>(static provider =>
             provider.GetRequiredService<SensitiveTermRuleCache>());
+        // E-6：AI 对话内容掩码用真实实现覆盖 Ai 适配器的直通默认（SSE 流式在客户端内增量掩码）
+        services.Replace(ServiceDescriptor.Singleton<IAiContentMasker, SensitiveTermAiContentMasker>());
         return services;
     }
 

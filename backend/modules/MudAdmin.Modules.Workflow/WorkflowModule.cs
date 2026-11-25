@@ -33,8 +33,11 @@ public static class WorkflowModule
 
     public static Assembly Assembly => typeof(WorkflowModule).Assembly;
 
-    public static IServiceCollection AddMudAdminWorkflowModule(this IServiceCollection services)
+    public static IServiceCollection AddMudAdminWorkflowModule(this IServiceCollection services,
+        IConfiguration configuration)
     {
+        services.Configure<WorkflowDesignerOptions>(configuration.GetSection(WorkflowDesignerOptions.SectionName));
+
         services.AddHttpClient(AutomationHttpClient, client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("自动化 HTTP "));
         // 连接器出站：禁用重定向与 Cookie，连接层固定已验证 IP，超时由每次调用的连接器配置控制
@@ -60,7 +63,7 @@ public static class WorkflowModule
         services.AddScoped<IWorkflowCompletionStep, CompletionVariablesStep>();
         services.AddScoped<IWorkflowCompletionStep, CompletionTargetStep>();
         services.AddScoped<WorkflowCompletionChain>();
-        services.AddScoped<WarmFlowEngine>();
+        services.AddScoped<WorkflowEngine>();
         services.AddScoped<WorkflowAutomationExecutor>();
         // 可穿透节点处理器（按 NodeKind 解析）：新增种类只需注册处理器，不改推进核心
         services.AddScoped<IWorkflowNodeHandler, CcNodeHandler>();

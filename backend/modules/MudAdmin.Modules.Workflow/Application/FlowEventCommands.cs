@@ -35,7 +35,7 @@ public sealed record ReviveEventWaitCommand(long Id) : ICommand<bool>, ITransact
 /// ② 两者均未命中 → 视为消息启动：按事件名匹配 MESSAGE_START 订阅行，逐条新建实例
 /// （业务主键显式传入时只允许命中唯一订阅，避免同一业务重复起流程）。
 /// </summary>
-public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine,
+public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineRepository repository, WorkflowEngine engine,
     IMediator mediator, TimeProvider timeProvider, ILogger<DeliverEventMessageCommandHandler> logger)
     : ICommandHandler<DeliverEventMessageCommand, int>
 {
@@ -160,9 +160,13 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
             }
         }
 
-        if (waits.Count > 0 || released > 0 || failed > 0)
+        if ((waits.Count > 0 || released > 0 || failed > 0) && logger.IsEnabled(LogLevel.Information))
         {
-            Log.LogInformation2(logger, waits.Count, fired, failed, released, await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Retry, cancellationToken), await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Dead, cancellationToken));
+            var retryPending = await repository.CountEventWaitsAsync(
+                WorkflowEventWaitStatus.Retry, cancellationToken);
+            var dead = await repository.CountEventWaitsAsync(
+                WorkflowEventWaitStatus.Dead, cancellationToken);
+            Log.LogInformation2(logger, waits.Count, fired, failed, released, retryPending, dead);
         }
         return fired;
     }
@@ -213,7 +217,7 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
 }
 
 /// <summary>触发单条已抢占的等待行 Handler（持锁校验 → 调引擎 → 成功后清零重试计数）</summary>
-public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository, WarmFlowEngine engine)
+public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository, WorkflowEngine engine)
     : ICommandHandler<FireDueEventCommand, bool>
 {
     public async ValueTask<bool> Handle(FireDueEventCommand command, CancellationToken cancellationToken)
@@ -244,7 +248,7 @@ public sealed class FireDueEventCommandHandler(IFlowEngineRepository repository,
 }
 
 /// <summary>手动补发 Handler（不推进等待行；定时启动与消息启动订阅均可用）</summary>
-public sealed class TriggerTimerStartCommandHandler(WarmFlowEngine engine)
+public sealed class TriggerTimerStartCommandHandler(WorkflowEngine engine)
     : ICommandHandler<TriggerTimerStartCommand, long>
 {
     public async ValueTask<long> Handle(TriggerTimerStartCommand command, CancellationToken cancellationToken)
@@ -261,7 +265,7 @@ public sealed class TriggerTimerStartCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>复活 Handler</summary>
-public sealed class ReviveEventWaitCommandHandler(WarmFlowEngine engine)
+public sealed class ReviveEventWaitCommandHandler(WorkflowEngine engine)
     : ICommandHandler<ReviveEventWaitCommand, bool>
 {
     public async ValueTask<bool> Handle(ReviveEventWaitCommand command, CancellationToken cancellationToken)

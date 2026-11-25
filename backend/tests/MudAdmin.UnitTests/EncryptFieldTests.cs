@@ -150,16 +150,17 @@ public class EncryptFieldTests
     }
 
     [Fact]
-    public void AES秘钥长度非法应报错()
+    public void AES秘钥长度非法应在启动期报错()
     {
-        var manager = Manager(o =>
+        // 长度校验已前移到 EncryptionOptions.Validate：不再等到首次写入才由 AesEncryptor 抛
+        var exception = Assert.Throws<InvalidOperationException>(() => Manager(o =>
         {
+            o.Enabled = true;
             o.Algorithm = EncryptAlgorithm.Aes;
             o.Password = "too-short";
-        });
+        }));
 
-        Assert.Throws<ArgumentException>(() => manager.Encrypt("x", new EncryptContext(
-            EncryptAlgorithm.Aes, EncryptEncode.Base64, "too-short", null, null)));
+        Assert.Contains("Encryption:Password", exception.Message);
     }
 
     [Fact]
@@ -168,6 +169,21 @@ public class EncryptFieldTests
         var options = new EncryptionOptions { Enabled = true, Algorithm = EncryptAlgorithm.Aes };
 
         Assert.Throws<InvalidOperationException>(options.Validate);
+    }
+
+    [Fact]
+    public void 秘钥长度非法应在启动期校验失败()
+    {
+        // Development 示例口令曾为 35 位，能过"非空"校验却会在 AesEncryptor 构造时炸
+        var options = new EncryptionOptions
+        {
+            Enabled = true,
+            Algorithm = EncryptAlgorithm.Base64,
+            Password = "too-short"
+        };
+
+        var exception = Assert.Throws<InvalidOperationException>(options.Validate);
+        Assert.Contains("Encryption:Password", exception.Message);
     }
 
     [Fact]

@@ -220,7 +220,7 @@ public sealed class WorkflowAssigneeService
     /// 求值办理人表达式：<c>${变量}</c> 取变量、<c>#{@bean.method(...)}</c> 调 Bean，
     /// 结果按源 afterEval 语义转用户 id（数字/逗号串/集合均可）。
     /// </summary>
-    private IReadOnlyList<long> ResolveExpression(string expression, long initiatorId,
+    private List<long> ResolveExpression(string expression, long initiatorId,
         IReadOnlyDictionary<string, object?>? variables)
     {
         var scope = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);

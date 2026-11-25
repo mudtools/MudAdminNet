@@ -21,7 +21,7 @@ namespace MudAdmin.UnitTests;
 /// 操作日志清理任务测试（operlog-remediation-plan A9，Sqlite 临时库）：
 /// 保留期清理、≤0 跳过、分批删除不误伤未超期记录、重复执行幂等。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class OperLogCleanJobTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_operlog_{Guid.NewGuid():N}.db");

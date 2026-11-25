@@ -22,7 +22,7 @@ public sealed class GetSysUserPageQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysUserPageQuery, PageResult<SysUserVo>>
 {
-    public async ValueTask<PageResult<SysUserVo>> Handle(GetSysUserPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysUserVo>> Handle(GetSysUserPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysUser>()
             .WhereIf(query.UserId.HasValue, a => a.UserId == query.UserId)
@@ -52,15 +52,15 @@ public sealed class GetSysUserPageQueryHandler(
 
         if (query.DeptId.HasValue)
         {
-            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, query.DeptId.Value, ct);
+            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, query.DeptId.Value, cancellationToken);
             select = select.Where(a => deptIds.Contains(a.DeptId!.Value));
         }
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.CreateBy, "system:user:list", ct);
+            a => a.DeptId, a => a.CreateBy, "system:user:list", cancellationToken);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderBy(a => a.UserId);
         foreach (var order in OrderByMapper.Map<SysUser>(pageRequest))
@@ -87,7 +87,7 @@ public sealed class GetSysUserPageQueryHandler(
                 Remark = a.Remark,
                 CreateTime = a.CreateTime,
                 UpdateTime = a.UpdateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -104,14 +104,14 @@ public sealed class GetSysUserQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysUserQuery, SysUserInfoVo>
 {
-    public async ValueTask<SysUserInfoVo> Handle(GetSysUserQuery query, CancellationToken ct)
+    public async ValueTask<SysUserInfoVo> Handle(GetSysUserQuery query, CancellationToken cancellationToken)
     {
-        if (!currentUser.IsAdmin && !await repository.IsVisibleAsync(query.UserId, ct))
+        if (!currentUser.IsAdmin && !await repository.IsVisibleAsync(query.UserId, cancellationToken))
         {
             throw new ServiceException("没有权限访问用户数据！");
         }
 
-        var user = await UserQueries.LoadUserVoAsync(fsql, query.UserId, ct);
+        var user = await UserQueries.LoadUserVoAsync(fsql, query.UserId, cancellationToken);
         var info = new SysUserInfoVo { User = user };
         if (user is null)
         {
@@ -119,16 +119,16 @@ public sealed class GetSysUserQueryHandler(
         }
 
         // 用户自身角色（源 selectUserById → selectRolesByUserId，无数据权限过滤）
-        user.Roles = await UserQueries.LoadRolesByUserAsync(fsql, query.UserId, ct);
+        user.Roles = await UserQueries.LoadRolesByUserAsync(fsql, query.UserId, cancellationToken);
         info.RoleIds = user.Roles.Select(r => r.RoleId).ToList();
         // 可授权角色列表（源 selectRoleList(status=正常)，带数据权限）
-        info.Roles = await UserQueries.LoadAllRolesAsync(fsql, currentUser, dataScope, query.UserId, ct);
+        info.Roles = await UserQueries.LoadAllRolesAsync(fsql, currentUser, dataScope, query.UserId, cancellationToken);
 
         if (user.DeptId is { } deptId)
         {
             var postSelect = fsql.Select<SysPost>().Where(a => a.DeptId == deptId);
             postSelect = await postSelect.ApplyDataPermissionAsync(currentUser, dataScope,
-                a => a.DeptId, a => a.CreateBy, "system:post:list", ct);
+                a => a.DeptId, a => a.CreateBy, "system:post:list", cancellationToken);
             info.Posts = await postSelect.OrderBy(a => a.PostSort).ToListAsync(a => new SysPostVo
             {
                 PostId = a.PostId,
@@ -140,9 +140,9 @@ public sealed class GetSysUserQueryHandler(
                 Status = a.Status,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
-            info.PostIds = (await UserQueries.LoadPostIdsAsync(fsql, query.UserId, ct)).ToList();
+            info.PostIds = (await UserQueries.LoadPostIdsAsync(fsql, query.UserId, cancellationToken)).ToList();
         }
 
         return info;
@@ -156,7 +156,7 @@ public sealed class GetSysUserOptionsQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysUserOptionsQuery, IReadOnlyList<SysUserVo>>
 {
-    public async ValueTask<IReadOnlyList<SysUserVo>> Handle(GetSysUserOptionsQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysUserVo>> Handle(GetSysUserOptionsQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysUser>().Where(a => a.Status == SystemConstants.Normal)
             .WhereIf(query.DeptId.HasValue, a => a.DeptId == query.DeptId);
@@ -167,7 +167,7 @@ public sealed class GetSysUserOptionsQueryHandler(
         }
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.CreateBy, "system:user:list", ct);
+            a => a.DeptId, a => a.CreateBy, "system:user:list", cancellationToken);
 
         return await select.OrderBy(a => a.UserId).ToListAsync(a => new SysUserVo
         {
@@ -178,7 +178,7 @@ public sealed class GetSysUserOptionsQueryHandler(
             NickName = a.NickName,
             UserType = a.UserType,
             Status = a.Status
-        }, ct);
+        }, cancellationToken);
     }
 }
 
@@ -189,11 +189,11 @@ public sealed class GetSysUserListByDeptQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysUserListByDeptQuery, IReadOnlyList<SysUserVo>>
 {
-    public async ValueTask<IReadOnlyList<SysUserVo>> Handle(GetSysUserListByDeptQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysUserVo>> Handle(GetSysUserListByDeptQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysUser>().Where(a => a.DeptId == query.DeptId);
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.CreateBy, "system:user:list", ct);
+            a => a.DeptId, a => a.CreateBy, "system:user:list", cancellationToken);
 
         return await select.OrderBy(a => a.UserId).ToListAsync(a => new SysUserVo
         {
@@ -209,7 +209,7 @@ public sealed class GetSysUserListByDeptQueryHandler(
             Avatar = a.Avatar,
             Status = a.Status,
             CreateTime = a.CreateTime
-        }, ct);
+        }, cancellationToken);
     }
 }
 
@@ -221,16 +221,16 @@ public sealed class GetSysUserAuthRoleQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysUserAuthRoleQuery, SysUserInfoVo>
 {
-    public async ValueTask<SysUserInfoVo> Handle(GetSysUserAuthRoleQuery query, CancellationToken ct)
+    public async ValueTask<SysUserInfoVo> Handle(GetSysUserAuthRoleQuery query, CancellationToken cancellationToken)
     {
-        if (!currentUser.IsAdmin && !await repository.IsVisibleAsync(query.UserId, ct))
+        if (!currentUser.IsAdmin && !await repository.IsVisibleAsync(query.UserId, cancellationToken))
         {
             throw new ServiceException("没有权限访问用户数据！");
         }
 
-        var user = await UserQueries.LoadUserVoAsync(fsql, query.UserId, ct);
-        var roleIds = (await UserQueries.LoadRoleIdsAsync(fsql, query.UserId, ct)).ToHashSet();
-        var roles = await UserQueries.LoadAllRolesAsync(fsql, currentUser, dataScope, query.UserId, ct);
+        var user = await UserQueries.LoadUserVoAsync(fsql, query.UserId, cancellationToken);
+        var roleIds = (await UserQueries.LoadRoleIdsAsync(fsql, query.UserId, cancellationToken)).ToHashSet();
+        var roles = await UserQueries.LoadAllRolesAsync(fsql, currentUser, dataScope, query.UserId, cancellationToken);
 
         foreach (var role in roles)
         {
@@ -249,13 +249,13 @@ public sealed class GetSysUserAllocatedPageQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysUserAllocatedPageQuery, PageResult<SysUserVo>>
 {
-    public async ValueTask<PageResult<SysUserVo>> Handle(GetSysUserAllocatedPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysUserVo>> Handle(GetSysUserAllocatedPageQuery query, CancellationToken cancellationToken)
     {
         var userIds = query.RoleId.HasValue
-            ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, ct)
+            ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, cancellationToken)
             : [];
         return await UserQueries.PageAssignedAsync(fsql, currentUser, dataScope, query.Page, query.UserName,
-            query.Status, query.PhoneNumber, userIds, query.RoleId.HasValue, ct, keyword: query.Keyword);
+            query.Status, query.PhoneNumber, userIds, query.RoleId.HasValue, cancellationToken, keyword: query.Keyword);
     }
 }
 
@@ -267,13 +267,13 @@ public sealed class GetSysUserUnallocatedPageQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysUserUnallocatedPageQuery, PageResult<SysUserVo>>
 {
-    public async ValueTask<PageResult<SysUserVo>> Handle(GetSysUserUnallocatedPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysUserVo>> Handle(GetSysUserUnallocatedPageQuery query, CancellationToken cancellationToken)
     {
         var assigned = query.RoleId.HasValue
-            ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, ct)
+            ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, cancellationToken)
             : [];
         return await UserQueries.PageAssignedAsync(fsql, currentUser, dataScope, query.Page, query.UserName,
-            query.Status, query.PhoneNumber, assigned, query.RoleId.HasValue, ct, exclude: true,
+            query.Status, query.PhoneNumber, assigned, query.RoleId.HasValue, cancellationToken, exclude: true,
             keyword: query.Keyword);
     }
 }
@@ -285,22 +285,22 @@ public sealed class GetSysUserUnallocatedPageQueryHandler(
 public sealed class GetSysUserProfileQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetSysUserProfileQuery, SysProfileVo>
 {
-    public async ValueTask<SysProfileVo> Handle(GetSysUserProfileQuery query, CancellationToken ct)
+    public async ValueTask<SysProfileVo> Handle(GetSysUserProfileQuery query, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } userId)
         {
             throw new NotLoginException();
         }
 
-        var user = await UserQueries.LoadUserVoAsync(fsql, userId, ct)
+        var user = await UserQueries.LoadUserVoAsync(fsql, userId, cancellationToken)
                    ?? throw new ServiceException("用户不存在");
 
-        var roles = await UserQueries.LoadRolesByUserAsync(fsql, userId, ct);
+        var roles = await UserQueries.LoadRolesByUserAsync(fsql, userId, cancellationToken);
         var postNames = await fsql.Select<SysPost, SysUserPost>()
             .LeftJoin((p, up) => p.PostId == up.PostId)
             .Where((p, up) => up.UserId == userId)
             .OrderBy((p, up) => p.PostSort)
-            .ToListAsync((p, up) => p.PostName, ct);
+            .ToListAsync((p, up) => p.PostName, cancellationToken);
 
         return new SysProfileVo
         {
@@ -334,7 +334,7 @@ public sealed class GetSysUserExportQueryHandler(
     ICurrentUser currentUser,
     IDataScopeService dataScope) : IQueryHandler<GetSysUserExportQuery, IReadOnlyList<SysUserExportVo>>
 {
-    public async ValueTask<IReadOnlyList<SysUserExportVo>> Handle(GetSysUserExportQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysUserExportVo>> Handle(GetSysUserExportQuery query, CancellationToken cancellationToken)
     {
         var filter = query.Filter;
         var select = fsql.Select<SysUser>()
@@ -365,14 +365,14 @@ public sealed class GetSysUserExportQueryHandler(
 
         if (filter.DeptId.HasValue)
         {
-            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, filter.DeptId.Value, ct);
+            var deptIds = await DeptTree.GetSelfAndChildIdsAsync(fsql, filter.DeptId.Value, cancellationToken);
             select = select.Where(a => deptIds.Contains(a.DeptId!.Value));
         }
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.CreateBy, "system:user:list", ct);
+            a => a.DeptId, a => a.CreateBy, "system:user:list", cancellationToken);
 
-        var users = await select.OrderBy(a => a.UserId).ToListAsync(ct);
+        var users = await select.OrderBy(a => a.UserId).ToListAsync(cancellationToken);
         if (users.Count == 0)
         {
             return [];
@@ -381,14 +381,14 @@ public sealed class GetSysUserExportQueryHandler(
         var deptIdsOfUsers = users.Where(a => a.DeptId.HasValue).Select(a => a.DeptId!.Value).Distinct().ToArray();
         var depts = deptIdsOfUsers.Length == 0
             ? []
-            : await fsql.Select<SysDept>().Where(a => deptIdsOfUsers.Contains(a.DeptId)).ToListAsync(ct);
+            : await fsql.Select<SysDept>().Where(a => deptIdsOfUsers.Contains(a.DeptId)).ToListAsync(cancellationToken);
         var deptMap = depts.ToDictionary(a => a.DeptId);
 
         var leaderIds = depts.Where(a => a.Leader.HasValue).Select(a => a.Leader!.Value).Distinct().ToArray();
         var leaderNames = leaderIds.Length == 0
             ? []
             : (await fsql.Select<SysUser>().Where(a => leaderIds.Contains(a.UserId))
-                .ToListAsync(a => new { a.UserId, a.NickName }, ct))
+                .ToListAsync(a => new { a.UserId, a.NickName }, cancellationToken))
               .ToDictionary(a => a.UserId, a => a.NickName);
 
         return users.Select(user =>
@@ -435,7 +435,7 @@ internal static class UserQueries
         return list;
     }
 
-    public static async Task<SysUserVo?> LoadUserVoAsync(IFreeSql fsql, long userId, CancellationToken ct)
+    public static async Task<SysUserVo?> LoadUserVoAsync(IFreeSql fsql, long userId, CancellationToken cancellationToken)
         => await fsql.Select<SysUser>()
             .Where(a => a.UserId == userId)
             .FirstAsync(a => new SysUserVo
@@ -458,19 +458,19 @@ internal static class UserQueries
                 UpdateTime = a.UpdateTime,
                 // W8：编辑表单回传做强 CAS 的期望版本
                 Version = a.Version
-            }, ct);
+            }, cancellationToken);
 
-    public static async Task<IReadOnlyList<long>> LoadRoleIdsAsync(IFreeSql fsql, long userId, CancellationToken ct)
-        => await fsql.Select<SysUserRole>().Where(a => a.UserId == userId).ToListAsync(a => a.RoleId, ct);
+    public static async Task<IReadOnlyList<long>> LoadRoleIdsAsync(IFreeSql fsql, long userId, CancellationToken cancellationToken)
+        => await fsql.Select<SysUserRole>().Where(a => a.UserId == userId).ToListAsync(a => a.RoleId, cancellationToken);
 
-    public static async Task<IReadOnlyList<long>> LoadPostIdsAsync(IFreeSql fsql, long userId, CancellationToken ct)
-        => await fsql.Select<SysUserPost>().Where(a => a.UserId == userId).ToListAsync(a => a.PostId, ct);
+    public static async Task<IReadOnlyList<long>> LoadPostIdsAsync(IFreeSql fsql, long userId, CancellationToken cancellationToken)
+        => await fsql.Select<SysUserPost>().Where(a => a.UserId == userId).ToListAsync(a => a.PostId, cancellationToken);
 
     /// <summary>用户已授角色（源 selectRolesByUserId：无数据权限过滤，不筛角色状态）</summary>
     public static async Task<List<SysRoleVo>> LoadRolesByUserAsync(IFreeSql fsql, long userId,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
-        var roleIds = await LoadRoleIdsAsync(fsql, userId, ct);
+        var roleIds = await LoadRoleIdsAsync(fsql, userId, cancellationToken);
         if (roleIds.Count == 0)
         {
             return [];
@@ -479,19 +479,19 @@ internal static class UserQueries
         var entities = await fsql.Select<SysRole>()
             .Where(a => roleIds.Contains(a.RoleId))
             .OrderBy(a => a.RoleSort)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         return entities.Select(ToRoleVo).ToList();
     }
 
     /// <summary>全部正常角色（源 selectRoleList(status=正常)；非超管目标剔除超管角色）</summary>
     public static async Task<List<SysRoleVo>> LoadAllRolesAsync(IFreeSql fsql, ICurrentUser currentUser,
-        IDataScopeService dataScope, long targetUserId, CancellationToken ct)
+        IDataScopeService dataScope, long targetUserId, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.Normal);
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.CreateDept, a => a.CreateBy, "system:role:list", ct);
+            a => a.CreateDept, a => a.CreateBy, "system:role:list", cancellationToken);
 
-        var entities = await select.OrderBy(a => a.RoleSort).OrderBy(a => a.CreateTime).ToListAsync(ct);
+        var entities = await select.OrderBy(a => a.RoleSort).OrderBy(a => a.CreateTime).ToListAsync(cancellationToken);
         var roles = entities.Select(ToRoleVo).ToList();
 
         return targetUserId == SystemConstants.SuperAdminUserId
@@ -502,7 +502,7 @@ internal static class UserQueries
     /// <summary>角色用户分页（已分配/未分配共用；exclude=true 时排除给定用户）</summary>
     public static async Task<PageResult<SysUserVo>> PageAssignedAsync(IFreeSql fsql, ICurrentUser currentUser,
         IDataScopeService dataScope, PageQuery page, string? userName, string? status, string? phoneNumber,
-        IReadOnlyList<long> userIds, bool restrictByRole, CancellationToken ct, bool exclude = false,
+        IReadOnlyList<long> userIds, bool restrictByRole, CancellationToken cancellationToken, bool exclude = false,
         string? keyword = null)
     {
         var select = fsql.Select<SysUser>()
@@ -524,10 +524,10 @@ internal static class UserQueries
         }
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.DeptId, a => a.CreateBy, "system:user:list", ct);
+            a => a.DeptId, a => a.CreateBy, "system:user:list", cancellationToken);
 
         var pageRequest = PageRequest.Of(page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         var rows = await select.OrderBy(a => a.UserId)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
@@ -545,7 +545,7 @@ internal static class UserQueries
                 Avatar = a.Avatar,
                 Status = a.Status,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }

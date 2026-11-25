@@ -1,23 +1,20 @@
 <script setup lang="ts">
 import type { Post } from '@/api/system/post/model';
-import type { DeptTree } from '@/api/system/user/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 
 import { computed, ref } from 'vue';
 
 import { postAdd, postInfo, postUpdate } from '@/api/system/post';
-import { getDeptTree } from '@/api/system/user';
-import { useVbenModal } from '@/components';
+import { DeptTreeSelect, useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
   FormTextArea as TextArea,
-  FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
 import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
-import { addFullName, cloneDeep, getPopupContainer } from '@/utils';
+import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { Form, FormItem, RadioGroup } from 'antdv-next';
@@ -49,7 +46,7 @@ function getDefaultValues(): FormData {
 
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
-const deptTreeData = ref<DeptTree[]>([]);
+const deptTreeSelectRef = ref<InstanceType<typeof DeptTreeSelect>>();
 
 const formRules = ref<AntdFormRules<FormData>>({
   deptId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
@@ -58,13 +55,6 @@ const formRules = ref<AntdFormRules<FormData>>({
   postSort: [{ required: true, message: $t('ui.formRules.required') }],
   status: [{ required: true, message: $t('ui.formRules.required') }],
 });
-
-async function setupDeptSelect() {
-  const deptTree = await getDeptTree();
-  // 选中后显示在输入框的值 即父节点 / 子节点
-  addFullName(deptTree, 'label', ' / ');
-  deptTreeData.value = deptTree;
-}
 
 function customFormValueGetter() {
   return JSON.stringify(formData.value);
@@ -88,8 +78,8 @@ const [BasicModal, modalApi] = useVbenModal({
     modalApi.modalLoading(true);
     const { id } = modalApi.getData() as { id?: number | string };
     isUpdate.value = !!id;
-    // 初始化
-    await setupDeptSelect();
+    // 部门可能在其它页面被增删：模态框常驻时每次打开重新拉取（未挂载则由组件首选加载）
+    await deptTreeSelectRef.value?.reload();
     // 更新 && 赋值
     if (isUpdate.value && id) {
       const record = await postInfo(id);
@@ -123,7 +113,6 @@ async function handleConfirm() {
 async function handleClosed() {
   formData.value = getDefaultValues();
   formInstance.value?.resetFields();
-  deptTreeData.value = [];
   resetInitialized();
 }
 </script>
@@ -132,17 +121,8 @@ async function handleClosed() {
   <BasicModal :title="title" :width="600">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem label="所属部门" name="deptId" :rules="formRules.deptId">
-        <TreeSelect
-          allow-clear
-          class="w-full"
-          :field-names="{ label: 'label', value: 'id', children: 'children' }"
-          :get-popup-container="getPopupContainer"
-          show-search
-          :tree-data="deptTreeData"
-          tree-default-expand-all
-          :tree-line="{ showLeafIcon: false }"
-          tree-node-filter-prop="label"
-          tree-node-label-prop="fullName"
+        <DeptTreeSelect
+          ref="deptTreeSelectRef"
           v-model:value="formData.deptId"
         />
       </FormItem>

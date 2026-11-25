@@ -3,7 +3,7 @@ import type { Dept } from '@/api/system/dept/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance, SelectProps } from 'antdv-next';
 
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 import {
   deptAdd,
@@ -13,16 +13,15 @@ import {
   deptUpdate,
 } from '@/api/system/dept';
 import { listUserByDeptId } from '@/api/system/user';
-import { useVbenModal } from '@/components';
+import { DeptTreeSelect, useVbenModal } from '@/components';
 import {
   FormInput as Input,
   FormInputNumber as InputNumber,
   FormSelect as Select,
-  FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
 import { DictEnum, FORM_LABEL_COL } from '@/constants';
 import { $t } from '@/locales';
-import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
+import { cloneDeep, getPopupContainer } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { Form, FormItem, RadioGroup } from 'antdv-next';
@@ -60,7 +59,11 @@ function getDefaultValues(): FormData {
 
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
-const deptTreeData = ref<Dept[]>([]);
+const deptTreeSelectRef = ref<InstanceType<typeof DeptTreeSelect>>();
+/** 上级部门候选的查询条件：新增取全量，编辑由后端排除自身及下级 */
+const parentDeptQuery = ref<{ deptId?: number | string; exclude: boolean }>({
+  exclude: false,
+});
 const leaderOptions = ref<SelectOptions>([]);
 const leaderDisabled = ref(true);
 const leaderPlaceholder = ref('仅在更新时可选部门负责人');
@@ -73,19 +76,21 @@ const formRules = ref<AntdFormRules<FormData>>({
   phone: [{ message: '请输入正确的手机号', pattern: /^1[3,4578]\d{9}$/ }],
 });
 
-async function getDeptTree(deptId?: number | string, exclude = false) {
-  const ret: Dept[] = await (!deptId || exclude
-    ? deptList({})
-    : deptNodeList(deptId));
-  const treeData = listToTree(ret, { id: 'deptId', pid: 'parentId' });
-  // 添加部门名称 如 xx-xx-xx
-  addFullName(treeData, 'deptName', ' / ');
-  return treeData;
+/**
+ * 上级部门候选数据源
+ * - 新增子部门：取全量（当前部门仍可作为上级）
+ * - 编辑：后端 /system/dept/list/exclude/{id} 已排除自身及下级
+ */
+function loadParentDeptTree() {
+  const { deptId, exclude } = parentDeptQuery.value;
+  return !deptId || exclude ? deptList({}) : deptNodeList(deptId);
 }
 
 async function initDeptSelect(deptId?: number | string) {
-  // 需要动态更新TreeSelect组件 这里允许为空
-  deptTreeData.value = await getDeptTree(deptId, !isUpdate.value);
+  parentDeptQuery.value = { deptId, exclude: !isUpdate.value };
+  // 候选树由 DeptTreeSelect 加载：已挂载则按新条件重新拉取，未挂载则挂载时自动加载
+  await nextTick();
+  await deptTreeSelectRef.value?.reload();
 }
 
 /**
@@ -175,7 +180,6 @@ async function handleConfirm() {
 async function handleClosed() {
   formData.value = getDefaultValues();
   formInstance.value?.resetFields();
-  deptTreeData.value = [];
   leaderOptions.value = [];
   leaderDisabled.value = true;
   leaderPlaceholder.value = '仅在更新时可选部门负责人';
@@ -192,16 +196,12 @@ async function handleClosed() {
         name="parentId"
         :rules="formRules.parentId"
       >
-        <TreeSelect
-          class="w-full"
+        <DeptTreeSelect
+          ref="deptTreeSelectRef"
+          :allow-clear="false"
+          :api="loadParentDeptTree"
           :field-names="{ label: 'deptName', value: 'deptId' }"
-          :get-popup-container="getPopupContainer"
-          show-search
-          :tree-data="deptTreeData"
-          tree-default-expand-all
-          :tree-line="{ showLeafIcon: false }"
-          tree-node-filter-prop="deptName"
-          tree-node-label-prop="fullName"
+          pid-field="parentId"
           v-model:value="formData.parentId"
         />
       </FormItem>

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Data.Sqlite;
 
@@ -48,7 +50,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddMudAdminInfrastructure(configuration, [WorkflowModule.Assembly]);
-        services.AddMudAdminWorkflowModule();
+        services.AddMudAdminWorkflowModule(configuration);
         services.AddMediator(o =>
         {
             o.ServiceLifetime = ServiceLifetime.Scoped;
@@ -125,7 +127,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
             new()
             {
                 Id = 12, DefinitionId = 1, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批",
-                PermissionFlag = Approver.ToString(), NodeRatio = "0",
+                PermissionFlag = Approver.ToString(CultureInfo.InvariantCulture), NodeRatio = "0",
                 ListenerType = "start,finish", ListenerPath = "test.node@@test.node({\"k\":\"v\"})"
             },
             new() { Id = 13, DefinitionId = 1, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
@@ -138,8 +140,8 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
                 Ext = "[{\"code\":\"VariablesEnum\",\"value\":\"days=5\"}]"
             },
             new() { Id = 22, DefinitionId = 2, NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "天数网关", NodeRatio = "0" },
-            new() { Id = 23, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 24, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 23, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
+            new() { Id = 24, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 25, DefinitionId = 2, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
 
@@ -162,7 +164,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 节点与定义监听器_按类型派发并透出路径参数()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -209,7 +211,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 未注册的监听器路径_忽略且不影响流转()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         await fsql.Update<FlowNode>()
@@ -236,7 +238,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 全局监听器_开始节点参数注入后可参与网关条件求值()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -263,7 +265,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 全局监听器_按变量指定办理人且通过后只消费一次()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -297,7 +299,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 全局监听器_退回指定人变量保留给后续重复退回()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

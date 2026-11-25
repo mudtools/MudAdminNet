@@ -27,7 +27,11 @@ public sealed partial class AlipayBillTask(ILogger<AlipayBillTask> logger, IJobR
         wfContext["alipay"] = JsonSerializer.Serialize(bill);
 
         await UpdatePersistedWfContextAsync(context, wfContext, ct);
-        Log.LogInformation1(Logger, SerializeWfContext(wfContext));
+        if (Logger.IsEnabled(LogLevel.Information))
+        {
+            var contextText = SerializeWfContext(wfContext);
+            Log.LogInformation1(Logger, contextText);
+        }
         return JobExecutionResult.Success($"支付宝账单生成：{JsonSerializer.Serialize(bill)}");
     }
 

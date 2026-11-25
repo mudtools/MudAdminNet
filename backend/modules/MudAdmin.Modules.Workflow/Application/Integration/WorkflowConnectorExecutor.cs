@@ -310,7 +310,7 @@ public sealed partial class WorkflowConnectorExecutor(
             _ => []
         };
 
-    private void ApplyCredential(FlowConnector connector, HttpRequestMessage request, string? body,
+    private static void ApplyCredential(FlowConnector connector, HttpRequestMessage request, string? body,
         IReadOnlyDictionary<string, object?> variables)
     {
         var secret = connector.CredentialSecret ?? string.Empty;
@@ -401,7 +401,7 @@ public sealed partial class WorkflowConnectorExecutor(
             : string.Equals(host, rule, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static IEnumerable<string> ParseHeaders(string? headers, out List<HeaderSpec> parsed)
+    private static List<string> ParseHeaders(string? headers, out List<HeaderSpec> parsed)
     {
         parsed = [];
         if (string.IsNullOrWhiteSpace(headers))
@@ -440,7 +440,7 @@ public sealed partial class WorkflowConnectorExecutor(
         return errors;
     }
 
-    private IEnumerable<string> ParseSignature(FlowConnector connector, out SignatureSpec signature)
+    private static List<string> ParseSignature(FlowConnector connector, out SignatureSpec signature)
     {
         signature = new SignatureSpec("HMAC-SHA256", "X-Signature", "X-Timestamp", "X-Nonce");
         if (string.IsNullOrWhiteSpace(connector.Signature))

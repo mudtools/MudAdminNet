@@ -172,7 +172,7 @@ public sealed class ExcelExporter(
     }
 
     /// <summary>按日期格式串取样式（同一导出内每种格式只建一次）；格式不在受支持子集内返回 null（该列退化文本）</summary>
-    private static ICellStyle? ResolveDateStyle(IWorkbook workbook, Dictionary<string, ICellStyle> styles,
+    private static ICellStyle? ResolveDateStyle(XSSFWorkbook workbook, Dictionary<string, ICellStyle> styles,
         ExcelColumn column)
     {
         var format = ExcelDateFormat.ToExcelFormat(column.Attribute.DateFormat);
@@ -227,7 +227,7 @@ public sealed class ExcelExporter(
         }
     }
 
-    private static ICellStyle CreateHeaderStyle(IWorkbook workbook)
+    private static ICellStyle CreateHeaderStyle(XSSFWorkbook workbook)
     {
         var style = workbook.CreateCellStyle();
         var font = workbook.CreateFont();

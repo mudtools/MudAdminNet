@@ -1,12 +1,111 @@
-using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
-using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Api.Contracts.Ai;
 
-/// <summary>聊天消息（role 取 system/user/assistant）</summary>
-public sealed record AiChatMessage(string Role, string Content);
+/// <summary>
+/// SSE <c>error</c> 帧的业务错误码（docs/ai-assistant-remediation-plan.md ADR-03）：
+/// 前端只按该码分流，禁止解析文案。新增取值必须同步前端分流表与契约用例。
+/// </summary>
+public static class AiChatErrorCodes
+{
+    /// <summary>请求过于频繁（限流）</summary>
+    public const string RateLimited = "rate_limited";
+
+    /// <summary>模型每日配额用尽</summary>
+    public const string QuotaExceeded = "quota_exceeded";
+
+    /// <summary>模型不可用（未启用/已删除/配置错误）</summary>
+    public const string ModelUnavailable = "model_unavailable";
+
+    /// <summary>需要先确认上传内容使用条款</summary>
+    public const string ConsentRequired = "consent_required";
+
+    /// <summary>上游调用失败或其他未分类错误</summary>
+    public const string UpstreamError = "upstream_error";
+}
+
+/// <summary>
+/// 带业务错误码的 AI 异常：SSE 路径据此输出 <c>{ code, message }</c>，
+/// 避免控制器用文案关键字猜测错误类别（评审 R-4）。
+/// </summary>
+public sealed class AiChatException(string errorCode, string message) : ServiceException(message)
+{
+    /// <summary>业务错误码（取值见 <see cref="AiChatErrorCodes"/>）</summary>
+    public string ErrorCode { get; } = errorCode;
+}
+
+/// <summary>聊天消息（role 仅 user/assistant；system 由服务端注入）</summary>
+/// <param name="Role">角色：user / assistant</param>
+/// <param name="Content">正文（有附件时可为空）</param>
+/// <param name="Attachments">本轮附件（只带 ossId 与元数据，字节由服务端按归属读取）</param>
+public sealed record AiChatMessage(
+    string Role,
+    string Content,
+    IReadOnlyList<AiChatAttachment>? Attachments = null);
+
+/// <summary>
+/// 附件类型：沿用 role 的"稳定小写码"风格（不是枚举），前端无需做数字/字符串转换，
+/// 新增类型必须同步前后端白名单与契约用例。
+/// </summary>
+public static class AiAttachmentKind
+{
+    /// <summary>文本文档（txt/md/csv/json/log/docx/xlsx/pdf，服务端抽取为文本）</summary>
+    public const string Text = "text";
+
+    /// <summary>图片（仅支持视觉的模型可用，按 DataContent 直接送入模型）</summary>
+    public const string Image = "image";
+}
+
+/// <summary>
+/// 附件引用（docs/ai-assistant-remediation-plan.md ADR-08）：
+/// 客户端只传 <paramref name="OssId"/> 与展示元数据；服务端校验上传者归属后再读取内容，
+/// 防止通过伪造 ossId 读取他人文件。
+/// </summary>
+public sealed record AiChatAttachment(
+    string Kind,
+    // 雪花 ID 超过 JS 安全整数：前端从上传接口拿到的是字符串，允许按字符串读入避免精度丢失
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long OssId,
+    string? Name = null,
+    string? MimeType = null)
+{
+    /// <summary>是否图片附件</summary>
+    [JsonIgnore]
+    public bool IsImage => string.Equals(Kind, AiAttachmentKind.Image, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// 附件元数据 JSON（<c>sys_ai_chat_turn.attachments_json</c>）：写入与读取共用同一序列化口径，
+/// 只存 kind/ossId/name/mimeType，<b>绝不</b>存字节。
+/// </summary>
+public static class AiAttachmentJson
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>序列化附件元数据（空集合返回 null，落库即空）</summary>
+    public static string? Serialize(IReadOnlyList<AiChatAttachment>? attachments)
+        => attachments is { Count: > 0 } ? JsonSerializer.Serialize(attachments, SerializerOptions) : null;
+
+    /// <summary>反序列化附件元数据（空/损坏一律返回空集合，历史回显不因脏数据报错）</summary>
+    public static IReadOnlyList<AiChatAttachment> Deserialize(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<AiChatAttachment>>(json, SerializerOptions) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+}
 
 /// <summary>
 /// 聊天请求（/ai/chat 与 /ai/chat/stream 共用）：
@@ -36,7 +135,8 @@ public sealed record AiModelOption(
     string DisplayName,
     string? Provider,
     bool SupportsTools,
-    bool IsDefault);
+    bool IsDefault,
+    bool SupportsVision = false);
 
 /// <summary>
 /// AI 能力与运行时信息（前端据此决定展示对话区、模型下拉还是引导态）：
@@ -52,7 +152,11 @@ public sealed record AiRuntimeInfo(
     bool MultiAgent,
     IReadOnlyList<string> Tools,
     IReadOnlyList<AiModelOption> Models,
-    string? UserDefaultModelKey = null);
+    string? UserDefaultModelKey = null,
+    bool AttachmentEnabled = false,
+    int AttachmentMaxFiles = 0,
+    bool AttachmentRequireConsent = false,
+    bool AttachmentConsented = false);
 
 /// <summary>保存用户默认模型（POST /ai/preference；模型必须存在且启用）</summary>
 public sealed record AiPreferenceRequest(string? ModelKey);
@@ -86,13 +190,30 @@ public sealed record AiUsageOverview(
 public sealed record AiModelTestResult(bool Success, long LatencyMs, string? Message);
 
 /// <summary>
-/// 模型连通性测试端口（管理端 POST /ai/model/{id}/test）：
+/// 连通性测试请求（管理端 <c>POST /ai/model/test</c>，保存前后共用）：
+/// <para>
+/// <c>BaseUrl</c> 与 <c>ModelName</c> 均非空 → <b>草稿路径</b>（不落库、不记用量、不进客户端缓存）；
+/// 否则必须带 <c>Id</c> → 测试已落库模型。
+/// </para>
+/// <para>
+/// <c>ApiKey</c> 必须是顶层属性：操作日志按顶层属性名排除（<c>OperLogMiddleware.ExcludeParams</c>）。
+/// </para>
+/// </summary>
+public sealed record AiModelTestRequest(
+    long? Id,
+    string? BaseUrl,
+    string? ModelName,
+    string? ApiKey,
+    int? TimeoutSeconds);
+
+/// <summary>
+/// 模型连通性测试端口（管理端 POST /ai/model/test）：
 /// 复用对话链路的 <c>IChatClient</c>（同一超时/端点/密钥口径），不另写 HttpClient。
 /// </summary>
 public interface IAiModelProbe
 {
-    /// <summary>对指定模型做一次最小调用（MaxOutputTokens=1），返回耗时与错误摘要</summary>
-    Task<AiModelTestResult> TestAsync(long id, CancellationToken ct = default);
+    /// <summary>做一次最小调用（MaxOutputTokens=1），返回耗时与错误摘要（保存前草稿与已存模型共用）</summary>
+    Task<AiModelTestResult> TestAsync(AiModelTestRequest request, CancellationToken ct = default);
 }
 
 /// <summary>AI 运行时信息端口（实现聚合 AiOptions + 已注册工具，避免控制器依赖 M.E.AI 类型）</summary>
@@ -102,28 +223,14 @@ public interface IAiRuntimeInfoProvider
     Task<AiRuntimeInfo> GetAsync(CancellationToken ct = default);
 }
 
-/// <summary>
-/// AI 会话存储端口（一期仅 Redis）：删除"当前用户"的会话快照。
-/// 会话键必须按用户分区（见 <see cref="AiSessionKeys"/>），否则任意用户可凭 sessionId 续聊/清空他人会话。
-/// </summary>
-public interface IAiSessionStore
-{
-    /// <summary>删除当前登录用户的指定会话（不存在返回 false）</summary>
-    Task<bool> DeleteAsync(string sessionId, CancellationToken ct = default);
-}
-
-/// <summary>AI 会话键约定（写入方 MafAiChatClient 与删除方 AiSessionStore 必须共用）</summary>
+/// <summary>AI 会话键约定（写入方与删除方共用同一合法性口径）</summary>
 public static class AiSessionKeys
 {
     /// <summary>会话标识最大长度（防止构造超长键拖垮缓存）</summary>
     public const int MaxSessionIdLength = 64;
 
-    /// <summary>拼装用户内会话键：ai:session:{userId}:{sessionId}</summary>
-    public static string Key(long userId, string sessionId)
-        => CacheConstants.AiSessionKeyPrefix + userId.ToString(CultureInfo.InvariantCulture) + ":" + sessionId;
-
     /// <summary>
-    /// 会话标识是否合法：非空、限长、不含 ':'（分隔符会破坏 userId 分区，
+    /// 会话标识是否合法：非空、限长、不含 ':'（分隔符会破坏用户分区，
     /// 例如传入 "1:x" 会被拼成别人的键）。写入与删除两侧必须同口径校验。
     /// </summary>
     public static bool IsValid(string? sessionId)
@@ -152,7 +259,9 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("delta")] string Delta,
     [property: JsonPropertyName("done")] bool Done,
     [property: JsonPropertyName("modelKey")] string? ModelKey = null,
-    [property: JsonPropertyName("degradedFrom")] string? DegradedFrom = null);
+    [property: JsonPropertyName("degradedFrom")] string? DegradedFrom = null,
+    [property: JsonPropertyName("phase")] string? Phase = null,
+    [property: JsonPropertyName("phaseText")] string? PhaseText = null);
 
 /// <summary>
 /// 流式聊天端口（docs §3.2：SSE/AI 流式响应用 IAsyncEnumerable）：

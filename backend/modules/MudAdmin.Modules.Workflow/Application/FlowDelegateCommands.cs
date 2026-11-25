@@ -36,7 +36,7 @@ internal static class FlowDelegateAccess
         return userId;
     }
 
-    internal static void EnsureOwned(FlowDelegate entity, ICurrentUser currentUser)
+    internal static void EnsureOwned(FlowDelegation entity, ICurrentUser currentUser)
     {
         if (currentUser.IsAdmin)
         {
@@ -49,7 +49,7 @@ internal static class FlowDelegateAccess
         }
     }
 
-    internal static void EnsureDelegatorUnchanged(FlowDelegate entity, ICurrentUser currentUser,
+    internal static void EnsureDelegatorUnchanged(FlowDelegation entity, ICurrentUser currentUser,
         long? requestedDelegatorId)
     {
         if (!currentUser.IsAdmin && requestedDelegatorId is { } requested && requested != entity.DelegatorId)
@@ -72,7 +72,7 @@ public sealed class AddFlowDelegateCommandHandler(
 {
     public async ValueTask<long> Handle(AddFlowDelegateCommand command, CancellationToken cancellationToken)
     {
-        var entity = new FlowDelegate
+        var entity = new FlowDelegation
         {
             DelegatorId = FlowDelegateAccess.OwnerForAdd(currentUser, command.Body.DelegatorId)
         };
@@ -83,7 +83,7 @@ public sealed class AddFlowDelegateCommandHandler(
     }
 
     /// <summary>在候选对象上应用修改，校验或条件写入失败时不污染已加载对象。</summary>
-    internal static FlowDelegate CopyForUpdate(FlowDelegate source) => new()
+    internal static FlowDelegation CopyForUpdate(FlowDelegation source) => new()
     {
         Id = source.Id,
         DelegatorId = source.DelegatorId,
@@ -106,9 +106,9 @@ public sealed class AddFlowDelegateCommandHandler(
     /// 写入并校验时间窗/范围/人员（新增/修改共用）。
     /// 修改时同时锁定原委托人和新委托人，避免管理员转移委托人时出现时间窗竞态。
     /// </summary>
-    internal static async Task ApplyAsync(FlowDelegate entity, FlowDelegateBo body, IFlowDelegateRepository repository,
-        ISystemDirectory directory, bool isNew, long? originalDelegatorId, int? originalEnabled,
-        CancellationToken ct)
+    internal static async Task ApplyAsync(FlowDelegation entity, FlowDelegateBo body,
+        IFlowDelegateRepository repository, ISystemDirectory directory, bool isNew, long? originalDelegatorId,
+        int? originalEnabled, CancellationToken ct)
     {
         if (!isNew && body.DelegatorId is { } requestedDelegatorId)
         {

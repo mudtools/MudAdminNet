@@ -12,7 +12,7 @@ public sealed class DeploymentOptions
     public const string SectionName = "Deployment";
 
     /// <summary>单机全功能（默认）：Api + JobWorker 同机部署</summary>
-    public const string Single = "Single";
+    public const string SingleProfile = "Single";
 
     /// <summary>只起 Api：无执行端，调度类后台能力不会运行</summary>
     public const string ApiOnly = "ApiOnly";
@@ -21,12 +21,12 @@ public sealed class DeploymentOptions
     public const string Cluster = "Cluster";
 
     /// <summary>部署形态（Single / ApiOnly / Cluster；非法值按 Single 处理并在自检中告警）</summary>
-    public string Profile { get; set; } = Single;
+    public string Profile { get; set; } = SingleProfile;
 
     /// <summary>是否为已知形态</summary>
     public static bool IsKnownProfile(string? profile)
         => profile is not null
-           && (string.Equals(profile, Single, StringComparison.OrdinalIgnoreCase)
+           && (string.Equals(profile, SingleProfile, StringComparison.OrdinalIgnoreCase)
                || string.Equals(profile, ApiOnly, StringComparison.OrdinalIgnoreCase)
                || string.Equals(profile, Cluster, StringComparison.OrdinalIgnoreCase));
 }

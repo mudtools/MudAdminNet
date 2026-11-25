@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -54,16 +56,19 @@ public sealed class FlowFormDataSqliteTests : IAsyncLifetime
     public void 映射建表_生成唯一索引且不设状态列()
     {
         var tableCount = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
-            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_form_data'"));
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = 'flow_form_data'"),
+            CultureInfo.InvariantCulture);
         Assert.Equal(1, tableCount);
 
         var uniqueIndex = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
-            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_form_data_instance'"));
+            "SELECT COUNT(1) FROM sqlite_master WHERE type = 'index' AND name = 'uk_flow_form_data_instance'"),
+            CultureInfo.InvariantCulture);
         Assert.Equal(1, uniqueIndex);
 
         // 状态是实例的真源（join 派生），单据表不得再冗余一份
         var statusColumn = Convert.ToInt32(_fsql.Ado.ExecuteScalar(
-            "SELECT COUNT(1) FROM pragma_table_info('flow_form_data') WHERE name = 'status'"));
+            "SELECT COUNT(1) FROM pragma_table_info('flow_form_data') WHERE name = 'status'"),
+            CultureInfo.InvariantCulture);
         Assert.Equal(0, statusColumn);
     }
 

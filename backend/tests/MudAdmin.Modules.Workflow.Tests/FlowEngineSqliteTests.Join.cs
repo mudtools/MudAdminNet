@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -36,11 +38,11 @@ public sealed partial class FlowEngineSqliteTests
             new() { Id = 210, DefinitionId = 12, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 211, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
             new() { Id = 212, DefinitionId = 12, NodeType = WorkflowNodeType.Parallel, NodeCode = "par3", NodeName = "并行网关", NodeRatio = "0" },
-            new() { Id = 213, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "a", NodeName = "分支A审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString() },
-            new() { Id = 214, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "b", NodeName = "分支B审批", NodeRatio = "0", PermissionFlag = LongApprover.ToString() },
-            new() { Id = 215, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "c", NodeName = "分支C审批", NodeRatio = "0", PermissionFlag = CounterSign2.ToString() },
+            new() { Id = 213, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "a", NodeName = "分支A审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture) },
+            new() { Id = 214, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "b", NodeName = "分支B审批", NodeRatio = "0", PermissionFlag = LongApprover.ToString(CultureInfo.InvariantCulture) },
+            new() { Id = 215, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "c", NodeName = "分支C审批", NodeRatio = "0", PermissionFlag = CounterSign2.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 216, DefinitionId = 12, NodeType = WorkflowNodeType.Parallel, NodeCode = "join", NodeName = "汇聚网关", NodeRatio = "0" },
-            new() { Id = 217, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "tail", NodeName = "汇聚后审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString() },
+            new() { Id = 217, DefinitionId = 12, NodeType = WorkflowNodeType.Between, NodeCode = "tail", NodeName = "汇聚后审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 218, DefinitionId = 12, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
@@ -72,10 +74,10 @@ public sealed partial class FlowEngineSqliteTests
             new() { Id = 230, DefinitionId = 13, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 231, DefinitionId = 13, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
             new() { Id = 232, DefinitionId = 13, NodeType = WorkflowNodeType.Inclusive, NodeCode = "inc", NodeName = "包容网关", NodeRatio = "0" },
-            new() { Id = 233, DefinitionId = 13, NodeType = WorkflowNodeType.Between, NodeCode = "a", NodeName = "常规审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString() },
-            new() { Id = 234, DefinitionId = 13, NodeType = WorkflowNodeType.Between, NodeCode = "b", NodeName = "高风险审批", NodeRatio = "0", PermissionFlag = LongApprover.ToString() },
+            new() { Id = 233, DefinitionId = 13, NodeType = WorkflowNodeType.Between, NodeCode = "a", NodeName = "常规审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture) },
+            new() { Id = 234, DefinitionId = 13, NodeType = WorkflowNodeType.Between, NodeCode = "b", NodeName = "高风险审批", NodeRatio = "0", PermissionFlag = LongApprover.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 235, DefinitionId = 13, NodeType = WorkflowNodeType.Inclusive, NodeCode = "join", NodeName = "包容汇聚", NodeRatio = "0" },
-            new() { Id = 236, DefinitionId = 13, NodeType = WorkflowNodeType.Between, NodeCode = "tail", NodeName = "汇聚后审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString() },
+            new() { Id = 236, DefinitionId = 13, NodeType = WorkflowNodeType.Between, NodeCode = "tail", NodeName = "汇聚后审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 237, DefinitionId = 13, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
@@ -106,14 +108,14 @@ public sealed partial class FlowEngineSqliteTests
             new() { Id = 250, DefinitionId = 14, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 251, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
             new() { Id = 252, DefinitionId = 14, NodeType = WorkflowNodeType.Parallel, NodeCode = "par", NodeName = "并行网关", NodeRatio = "0" },
-            new() { Id = 253, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "a", NodeName = "分支A审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString() },
+            new() { Id = 253, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "a", NodeName = "分支A审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 254, DefinitionId = 14, NodeType = WorkflowNodeType.Serial, NodeCode = "gw_n", NodeName = "分支A条件", NodeRatio = "0" },
-            new() { Id = 255, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "x1", NodeName = "分支A短路径", NodeRatio = "0", PermissionFlag = CounterSign1.ToString() },
-            new() { Id = 256, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "x2", NodeName = "分支A长路径", NodeRatio = "0", PermissionFlag = CounterSign2.ToString() },
+            new() { Id = 255, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "x1", NodeName = "分支A短路径", NodeRatio = "0", PermissionFlag = CounterSign1.ToString(CultureInfo.InvariantCulture) },
+            new() { Id = 256, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "x2", NodeName = "分支A长路径", NodeRatio = "0", PermissionFlag = CounterSign2.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 257, DefinitionId = 14, NodeType = WorkflowNodeType.Serial, NodeCode = "gw_n_end", NodeName = "分支A汇聚", NodeRatio = "0" },
-            new() { Id = 258, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "b", NodeName = "分支B审批", NodeRatio = "0", PermissionFlag = LongApprover.ToString() },
+            new() { Id = 258, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "b", NodeName = "分支B审批", NodeRatio = "0", PermissionFlag = LongApprover.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 259, DefinitionId = 14, NodeType = WorkflowNodeType.Parallel, NodeCode = "join", NodeName = "外层汇聚", NodeRatio = "0" },
-            new() { Id = 260, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "tail", NodeName = "汇聚后审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString() },
+            new() { Id = 260, DefinitionId = 14, NodeType = WorkflowNodeType.Between, NodeCode = "tail", NodeName = "汇聚后审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 261, DefinitionId = 14, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
@@ -155,7 +157,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_三分支全部办结后才创建下游待办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -254,7 +256,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_分支退回取消作用域重走时重新登记()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -321,7 +323,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_终止流程取消作用域()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -369,7 +371,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_包容网关未命中分支不进入期望值()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -406,7 +408,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_分支内互斥小菱形不影响外层计数()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

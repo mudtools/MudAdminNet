@@ -12,7 +12,7 @@ namespace MudAdmin.Modules.Workflow.Application.Listeners;
 /// 申请节点若未指定办理人则回落到发起人。</item>
 /// </list>
 /// 抄送与待办通知（源 WorkflowGlobalListener 发布的 WorkflowCopyEvent / WorkflowTaskMessageEvent）
-/// 由引擎在办理落库阶段直接执行（见 <c>WarmFlowEngine.AddCopyRecordsAsync</c> /
+/// 由引擎在办理落库阶段直接执行（见 <c>WorkflowEngine.AddCopyRecordsAsync</c> /
 /// <c>NotifyNextHandlersAsync</c>），业务状态回写由 Contracts 端口
 /// <see cref="MudAdmin.Api.Contracts.Workflow.IBusinessStatusSink"/> 承担。
 /// </summary>
@@ -52,7 +52,11 @@ public sealed partial class MudAdminGlobalListener(ILogger<MudAdminGlobalListene
                     // 办理指定人只消费一次；驳回指定人变量需保留给后续重复驳回
                     context.Variables.Remove(key);
                 }
-                Log.LogDebug1(logger, nodeLabel, key, string.Join(",", userIds));
+                if (logger.IsEnabled(LogLevel.Debug))
+                {
+                    var userIdsText = string.Join(',', userIds);
+                    Log.LogDebug1(logger, nodeLabel, key, userIdsText);
+                }
                 continue;
             }
 

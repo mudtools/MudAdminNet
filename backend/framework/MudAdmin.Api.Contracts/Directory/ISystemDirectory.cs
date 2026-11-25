@@ -27,8 +27,8 @@ public interface ISystemDirectory
     Task<DirectoryPage> ListRolesAsync(string? code, string? name, int pageNum, int pageSize,
         CancellationToken ct = default);
 
-    /// <summary>岗位分页（code 匹配岗位编码、name 匹配岗位名称）</summary>
-    Task<DirectoryPage> ListPostsAsync(string? code, string? name, int pageNum, int pageSize,
+    /// <summary>岗位分页（code 匹配岗位编码、name 匹配岗位名称；deptId 限定岗位所属部门）</summary>
+    Task<DirectoryPage> ListPostsAsync(string? code, string? name, long? deptId, int pageNum, int pageSize,
         CancellationToken ct = default);
 
     /// <summary>用户昵称映射（id → 昵称）</summary>

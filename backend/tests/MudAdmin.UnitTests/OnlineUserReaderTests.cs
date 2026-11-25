@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 
 using Microsoft.Extensions.Options;
@@ -94,7 +95,7 @@ public sealed class OnlineUserReaderTests
                 {
                     current--;
                 }
-                return new LoginUser { UserId = 1, Username = "admin" };
+                return (LoginUser?)new LoginUser { UserId = 1, Username = "admin" };
             });
 
         var sessions = await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, CancellationToken.None);
@@ -119,8 +120,9 @@ public sealed class OnlineUserReaderTests
             {
                 var token = ci.ArgAt<string>(0);
                 // 偶数键会话仍在，奇数键已登出/过期（null）
-                var index = int.Parse(token["token-".Length..]);
-                return Task.FromResult(index % 2 == 0 ? new LoginUser { UserId = 1, Username = "admin" } : null);
+                var index = int.Parse(token["token-".Length..], CultureInfo.InvariantCulture);
+                return Task.FromResult<LoginUser?>(
+                    index % 2 == 0 ? new LoginUser { UserId = 1, Username = "admin" } : null);
             });
 
         var sessions = await OnlineUserReader.LoadAsync(cacheAdmin, tokenService, CancellationToken.None);

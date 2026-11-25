@@ -53,7 +53,7 @@ public class ClientIdCheckMiddlewareTests
             Options.Create(new ClientCheckOptions { FailOpen = failOpen }));
 
     /// <summary>已认证上下文：token 含 clientid=client-a claim</summary>
-    private static HttpContext AuthedContext()
+    private static DefaultHttpContext AuthedContext()
     {
         var context = new DefaultHttpContext();
         context.Request.Path = "/system/user/list";

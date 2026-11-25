@@ -13,4 +13,19 @@ public class SysAiUserPreference : AuditableEntity
 
     /// <summary>偏好模型标识（可为空：表示恢复跟随系统默认）</summary>
     public string? DefaultModelKey { get; set; }
+
+    /// <summary>
+    /// 附件内容使用同意时间（UTC；null = 未同意）。
+    /// 合规要求：首次携带附件前必须显式确认"内容将发送给第三方模型"，撤回后下次附件请求重新弹出确认。
+    /// </summary>
+    public DateTime? AttachmentConsentTime { get; set; }
+
+    /// <summary>是否已同意附件内容使用条款</summary>
+    public bool HasAttachmentConsent => AttachmentConsentTime.HasValue;
+
+    /// <summary>记录同意时间（审计留痕，不做版本化）</summary>
+    public void GrantAttachmentConsent(DateTime nowUtc) => AttachmentConsentTime = nowUtc;
+
+    /// <summary>撤回同意（下次携带附件时重新确认）</summary>
+    public void RevokeAttachmentConsent() => AttachmentConsentTime = null;
 }

@@ -15,7 +15,7 @@ namespace MudAdmin.Modules.Workflow.Controllers;
 /// <summary>
 /// 流程表单库控制器（/workflow/form）：表单草稿的增删改查、发布/失效、复制新版本、
 /// 字段元数据、已发布下拉与在线表单发起。
-/// 运行时表单读取/办理仍在 /warm-flow/execute/*（见 <see cref="WarmFlowDesignerController"/>）。
+/// 运行时表单读取/办理仍在 /workflow/designer/execute/*（见 <see cref="FlowDesignerController"/>）。
 /// 静态段路由必须声明在 <c>{id:long}</c> 之前。
 /// </summary>
 [ApiController]

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +24,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 我的抄送_接收行未读且标记已读幂等()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var copyPage = scope.ServiceProvider.GetRequiredService<
             Mediator.IQueryHandler<GetFlowTaskCopyPageQuery, PageResult<FlowTaskVo>>>();
@@ -41,7 +43,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             TaskId = applyTask.Id,
             SkipType = WorkflowSkipType.Pass,
-            FlowCopyList = [new FlowCopyUserBo { UserId = CcUser.ToString(), NickName = "抄送人" }]
+            FlowCopyList = [new FlowCopyUserBo { UserId = CcUser.ToString(CultureInfo.InvariantCulture), NickName = "抄送人" }]
         }, default);
 
         // 接收人一行：轨迹 id 指向抄送历史，未读

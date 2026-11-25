@@ -84,12 +84,17 @@ public sealed class AiModelController(IMediator mediator, IAiModelProbe probe) :
         return R.Ok();
     }
 
-    /// <summary>连通性测试（POST /ai/model/{id}/test；一次 MaxOutputTokens=1 的最小调用）</summary>
-    [HttpPost("{id:long}/test")]
-    [OperLog("AI 模型配置", BusinessType.Other, Action = "连通性测试", Target = "AI 模型", IsSaveResponseData = false)]
+    /// <summary>
+    /// 连通性测试（POST /ai/model/test；一次 MaxOutputTokens=1 的最小调用）：
+    /// 带端点与上游模型名 = 保存前验证草稿（不落库、不记用量）；只带主键 = 测试已落库模型。
+    /// </summary>
+    [HttpPost("test")]
+    [RateLimit(Count = 20, Seconds = 60, Partition = RateLimitPartition.User)]
+    [OperLog("AI 模型配置", BusinessType.Other, Action = "模型连通性测试", Target = "AI 模型",
+        ExcludeParamNames = "apiKey", IsSaveResponseData = false)]
     [RequirePermission("ai:model:edit")]
-    public async Task<R<AiModelTestResult>> Test(long id, CancellationToken ct)
-        => R.Ok(await probe.TestAsync(id, ct));
+    public async Task<R<AiModelTestResult>> Test([FromBody] AiModelTestRequest body, CancellationToken ct)
+        => R.Ok(await probe.TestAsync(body, ct));
 
     /// <summary>批量删除（DELETE /ai/model/{ids}，逗号分隔；默认模型不可删）</summary>
     [HttpDelete("{ids}")]

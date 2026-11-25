@@ -11,11 +11,11 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 public sealed class GetCacheMonitorQueryHandler(ICacheAdmin cacheAdmin)
     : IQueryHandler<GetCacheMonitorQuery, CacheListInfoVo>
 {
-    public async ValueTask<CacheListInfoVo> Handle(GetCacheMonitorQuery query, CancellationToken ct)
+    public async ValueTask<CacheListInfoVo> Handle(GetCacheMonitorQuery query, CancellationToken cancellationToken)
     {
-        var info = await cacheAdmin.GetServerInfoAsync(null, ct);
-        var dbSize = await cacheAdmin.GetDatabaseSizeAsync(ct);
-        var stats = await cacheAdmin.GetCommandStatsAsync(ct);
+        var info = await cacheAdmin.GetServerInfoAsync(null, cancellationToken);
+        var dbSize = await cacheAdmin.GetDatabaseSizeAsync(cancellationToken);
+        var stats = await cacheAdmin.GetCommandStatsAsync(cancellationToken);
 
         return new CacheListInfoVo
         {

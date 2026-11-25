@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Workflow;
@@ -130,7 +132,7 @@ public sealed class WorkflowMonitorSqliteTests : IAsyncLifetime
         var finish = Assert.Single(overview.StatusDistribution.Where(item => item.Status == WorkflowStatus.Finish).ToList());
         Assert.Equal(1, finish.Count);
         Assert.Equal(7, overview.DailyTrend.Count);
-        Assert.Equal(_time.GetUtcNow().UtcDateTime.Date.ToString("yyyy-MM-dd"),
+        Assert.Equal(_time.GetUtcNow().UtcDateTime.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             overview.DailyTrend[^1].Date);
         Assert.Equal(1, overview.DailyTrend[^1].Started);
     }

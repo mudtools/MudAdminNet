@@ -25,15 +25,15 @@ public sealed class GetJobOverviewQueryHandler(
 {
     private static readonly int[] AllowedWindows = [1, 24, 168];
 
-    public async ValueTask<JobOverviewVo> Handle(GetJobOverviewQuery query, CancellationToken ct)
+    public async ValueTask<JobOverviewVo> Handle(GetJobOverviewQuery query, CancellationToken cancellationToken)
     {
         var hours = AllowedWindows.Contains(query.Hours) ? query.Hours : 24;
         var since = timeProvider.GetUtcNow().AddHours(-hours).UtcDateTime;
 
-        var (executions, success, failed, averageCostMs) = await ReadStatisticsAsync(since, ct);
-        var failureTop = await ReadFailureTopAsync(since, ct);
-        var upcoming = await ReadUpcomingAsync(scheduler, ct);
-        var onlineInstances = (await instanceRegistry.GetInstancesAsync(ct)).Count(item => item.Online);
+        var (executions, success, failed, averageCostMs) = await ReadStatisticsAsync(since, cancellationToken);
+        var failureTop = await ReadFailureTopAsync(since, cancellationToken);
+        var upcoming = await ReadUpcomingAsync(scheduler, cancellationToken);
+        var onlineInstances = (await instanceRegistry.GetInstancesAsync(cancellationToken)).Count(item => item.Online);
 
         var successRate = executions == 0 ? 0 : Math.Round(success * 100d / executions, 1);
 
@@ -43,7 +43,7 @@ public sealed class GetJobOverviewQueryHandler(
 
     /// <summary>窗口内执行次数/成功/失败/平均耗时（成功任务的平均耗时，单位毫秒）</summary>
     private async Task<(int Executions, int Success, int Failed, long AverageCostMs)> ReadStatisticsAsync(
-        DateTime since, CancellationToken ct)
+        DateTime since, CancellationToken cancellationToken)
     {
         const string sql = """
                            SELECT COUNT(*),
@@ -54,7 +54,7 @@ public sealed class GetJobOverviewQueryHandler(
                            WHERE start_time >= @since
                            """;
 
-        var table = await QueryLogAsync(sql, since, ct);
+        var table = await QueryLogAsync(sql, since, cancellationToken);
         if (table.Rows.Count == 0)
         {
             return (0, 0, 0, 0);
@@ -70,7 +70,7 @@ public sealed class GetJobOverviewQueryHandler(
     }
 
     /// <summary>失败 Top5（按任务+分组聚合；排序在 SQL，取前 5 在内存，避免方言 LIMIT 差异）</summary>
-    private async Task<IReadOnlyList<JobFailureTopVo>> ReadFailureTopAsync(DateTime since, CancellationToken ct)
+    private async Task<IReadOnlyList<JobFailureTopVo>> ReadFailureTopAsync(DateTime since, CancellationToken cancellationToken)
     {
         const string sql = """
                            SELECT job_name, job_group, COUNT(*), MAX(start_time)
@@ -80,7 +80,7 @@ public sealed class GetJobOverviewQueryHandler(
                            ORDER BY COUNT(*) DESC
                            """;
 
-        var table = await QueryLogAsync(sql, since, ct);
+        var table = await QueryLogAsync(sql, since, cancellationToken);
         var items = new List<JobFailureTopVo>(Math.Min(5, table.Rows.Count));
         foreach (DataRow row in table.Rows)
         {
@@ -100,9 +100,9 @@ public sealed class GetJobOverviewQueryHandler(
     }
 
     /// <summary>即将触发 Top5（有触发器、未暂停、有下次触发时间）</summary>
-    private static async Task<IReadOnlyList<JobUpcomingVo>> ReadUpcomingAsync(IJobScheduler scheduler, CancellationToken ct)
+    private static async Task<IReadOnlyList<JobUpcomingVo>> ReadUpcomingAsync(IJobScheduler scheduler, CancellationToken cancellationToken)
     {
-        var jobs = await scheduler.GetJobsAsync(ct);
+        var jobs = await scheduler.GetJobsAsync(cancellationToken);
         return jobs
             .Where(job => job.Scheduled && !job.Paused && job.NextFireTimeUtc.HasValue)
             .OrderBy(job => job.NextFireTimeUtc)
@@ -117,8 +117,8 @@ public sealed class GetJobOverviewQueryHandler(
     /// 匿名对象参数登记 DbParameter（执行时报 "Parameter '@since' must be defined"），
     /// 因此统一走 <c>CommandFluent</c> 显式登记参数。
     /// </summary>
-    private Task<DataTable> QueryLogAsync(string sql, DateTime since, CancellationToken ct)
-        => db.Orm.Ado.CommandFluent(sql).WithParameter("since", since).ExecuteDataTableAsync(ct);
+    private Task<DataTable> QueryLogAsync(string sql, DateTime since, CancellationToken cancellationToken)
+        => db.Orm.Ado.CommandFluent(sql).WithParameter("since", since).ExecuteDataTableAsync(cancellationToken);
 
     private static int ToInt(object? value)
         => value is null or DBNull ? 0 : Convert.ToInt32(value, CultureInfo.InvariantCulture);
@@ -132,10 +132,10 @@ public sealed class GetJobInstanceQueryHandler(
     IInstanceRegistry instanceRegistry,
     IOptions<SchedulingOptions> options) : IQueryHandler<GetJobInstanceQuery, IReadOnlyList<JobInstanceVo>>
 {
-    public async ValueTask<IReadOnlyList<JobInstanceVo>> Handle(GetJobInstanceQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<JobInstanceVo>> Handle(GetJobInstanceQuery query, CancellationToken cancellationToken)
     {
         var current = options.Value.InstanceId;
-        var instances = await instanceRegistry.GetInstancesAsync(ct);
+        var instances = await instanceRegistry.GetInstancesAsync(cancellationToken);
         return instances
             .Select(item => new JobInstanceVo(item.InstanceId, item.Role, item.LastHeartbeatAt, item.Online,
                 string.Equals(item.InstanceId, current, StringComparison.Ordinal)))

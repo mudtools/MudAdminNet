@@ -2,7 +2,6 @@ namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
 /// 历史任务记录（flow_his_task，warm-flow 核心表）：每次办理留痕一条，审批记录/流程图轨迹的数据源。
-/// 表只有 create_time/update_time（无 create_by/update_by/create_dept），故不继承 <see cref="WarmFlowEntity"/>。
 /// </summary>
 public class FlowHisTask : LogicalDeleteEntity
 {

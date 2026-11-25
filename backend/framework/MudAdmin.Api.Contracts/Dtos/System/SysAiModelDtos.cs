@@ -41,6 +41,9 @@ public class SysAiModelVo
     /// <summary>是否支持工具调用（Y/N）</summary>
     public string? SupportsTools { get; set; }
 
+    /// <summary>是否支持图片输入（Y/N；对话页据此允许图片附件）</summary>
+    public string? SupportsVision { get; set; }
+
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }
 
@@ -83,7 +86,9 @@ public class SysAiModelBo
 
     /// <summary>
     /// 密钥（修改时留空 = 保持原值）。
-    /// 新增时允许留空（本地推理/Ollama 等无需密钥），此时对话与连通性测试都会明确提示"未配置密钥"。
+    /// 新增时允许留空，但**仅本地/内网端点（回环、私网、单标签主机名、.local）可用**：
+    /// 本地推理（Ollama / LM Studio / vLLM）不校验 Authorization；公网端点留空会在对话与
+    /// 连通性测试时明确提示"未配置密钥"。
     /// </summary>
     public string? ApiKey { get; set; }
 
@@ -101,6 +106,9 @@ public class SysAiModelBo
 
     /// <summary>是否支持工具调用（Y/N，默认 Y）</summary>
     public string? SupportsTools { get; set; }
+
+    /// <summary>是否支持图片输入（Y/N，默认 N；开启后对话页才允许图片附件）</summary>
+    public string? SupportsVision { get; set; }
 
     /// <summary>状态（0 启用 1 停用）</summary>
     public string? Status { get; set; }

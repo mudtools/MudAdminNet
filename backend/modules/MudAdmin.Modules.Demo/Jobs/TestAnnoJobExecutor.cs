@@ -28,7 +28,7 @@ public sealed partial class TestAnnoJobExecutor(ILogger<TestAnnoJobExecutor> log
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "testJobExecutor. jobParams:{JobParams} wfContext:{WfContext}")]
-        public static partial void LogInformation1(ILogger logger, string jobParams, string wfContext);
+        public static partial void LogInformation1(ILogger logger, string? jobParams, string? wfContext);
 
     }
 }

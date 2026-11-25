@@ -4,7 +4,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-// 表单库读侧：列表/详情/字段元数据/已发布下拉/可发起流程；运行时表单读取仍在 /warm-flow/execute/*。
+// 表单库读侧：列表/详情/字段元数据/已发布下拉/可发起流程；运行时表单读取仍在 /workflow/designer/execute/*。
 
 /// <summary>表单库分页（GET /workflow/form/list）</summary>
 public sealed record GetFlowFormPageQuery(PageQuery Page, FlowFormQueryBo Query)

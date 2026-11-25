@@ -415,9 +415,9 @@ public sealed partial class PrintDocumentRenderer(
         }
     }
 
-    private static int FindRun(IReadOnlyList<int> starts, IReadOnlyList<string> texts, int position)
+    private static int FindRun(int[] starts, List<string> texts, int position)
     {
-        for (var i = 0; i < starts.Count; i++)
+        for (var i = 0; i < starts.Length; i++)
         {
             if (position >= starts[i] && position < starts[i] + texts[i].Length)
             {
@@ -526,7 +526,7 @@ public sealed partial class PrintDocumentRenderer(
         return false;
     }
 
-    private void AppendWordTable(Section section, XWPFTable source)
+    private static void AppendWordTable(Section section, XWPFTable source)
     {
         var rows = source.Rows;
         if (rows.Count == 0)
@@ -662,7 +662,7 @@ public sealed partial class PrintDocumentRenderer(
         }
     }
 
-    private void AppendHtmlTable(Section section, HtmlTableBlock source)
+    private static void AppendHtmlTable(Section section, HtmlTableBlock source)
     {
         if (source.Rows.Count == 0)
         {

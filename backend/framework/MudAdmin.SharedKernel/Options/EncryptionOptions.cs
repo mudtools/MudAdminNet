@@ -50,6 +50,22 @@ public sealed class EncryptionOptions
     /// <summary>校验默认配置完整性（对应源 validateEncryptorProperties）</summary>
     public void Validate()
     {
+        // 字段级 [EncryptField(Algorithm=Aes)] 未自带 Password 时会回落本节配置；
+        // 长度非法要等到首次写入才由 AesEncryptor/Sm4Encryptor 抛异常，这里提前到启动期暴露。
+        if (!string.IsNullOrWhiteSpace(Password))
+        {
+            var keyLength = Encoding.UTF8.GetByteCount(Password);
+            var validLength = Algorithm == EncryptAlgorithm.Sm4
+                ? keyLength == 16
+                : keyLength is 16 or 24 or 32;
+            if (!validLength)
+            {
+                throw new InvalidOperationException(Algorithm == EncryptAlgorithm.Sm4
+                    ? $"Encryption:Password 长度要求为 16 位（SM4 秘钥），当前 {keyLength} 位"
+                    : $"Encryption:Password 长度要求为 16/24/32 位（AES 秘钥），当前 {keyLength} 位");
+            }
+        }
+
         switch (Algorithm)
         {
             case EncryptAlgorithm.Aes:

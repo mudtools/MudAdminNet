@@ -10,5 +10,6 @@ public interface IEmailSender
     bool Enabled { get; }
 
     /// <summary>发送纯文本邮件</summary>
-    Task SendAsync(string to, string subject, string body, CancellationToken ct = default);
+    Task SendAsync(string recipientAddress, string subject, string body,
+        CancellationToken cancellationToken = default);
 }

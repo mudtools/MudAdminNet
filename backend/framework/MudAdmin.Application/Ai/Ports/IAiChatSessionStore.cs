@@ -1,0 +1,91 @@
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.SharedKernel.Domain;
+
+namespace MudAdmin.Application.Ai.Ports;
+
+/// <summary>服务端历史消息（只含模型需要的最小字段）</summary>
+public sealed record AiChatHistoryMessage(string Role, string Content);
+
+/// <summary>
+/// 会话上下文（读取侧）：<paramref name="ContextReset"/>=true 表示模型变更或超过活跃窗口，
+/// 调用方必须<b>不带</b>历史重开上下文（并向前端下发一次性提示）。
+/// <para>
+/// E-5 摘要压缩：<paramref name="DroppedThroughSeq"/> &gt; 0 表示裁剪掉的历史覆盖到该 seq（含更早未加载轮次）；
+/// <paramref name="CachedSummary"/> 非空表示库内摘要已覆盖全部被裁剪内容，可直接复用（无需再调 LLM）；
+/// <paramref name="Dropped"/> 是被裁剪轮次（仅含已加载部分，供摘要转写）。
+/// </para>
+/// </summary>
+public sealed record AiChatSessionContext(
+    string SessionId,
+    string ModelKey,
+    bool ContextReset,
+    IReadOnlyList<AiChatHistoryMessage> Messages,
+    IReadOnlyList<AiChatHistoryMessage>? Dropped = null,
+    long? DroppedThroughSeq = null,
+    string? CachedSummary = null);
+
+/// <summary>
+/// 一轮对话的写入参数（用户 + 助手两行在产出后一次性写入；<paramref name="AssistantContent"/>
+/// 为空时调用方不应调用写入）。<paramref name="AttachmentsJson"/> 只存元数据，绝不存字节。
+/// </summary>
+public sealed record AiChatTurnWrite(
+    long UserId,
+    string SessionId,
+    string ModelKey,
+    string UserContent,
+    string? AttachmentsJson,
+    string AssistantContent,
+    string? DegradedFrom,
+    int InputTokens,
+    int OutputTokens,
+    int DurationMs,
+    DateTime NowUtc);
+
+/// <summary>
+/// AI 会话存储端口（服务端历史唯一真相；实现见 Persistence.FreeSql）：
+/// 所有方法都以 <c>userId</c> 为前置过滤，查不到即视为不存在（越权与不存在同语义）。
+/// <para>
+/// 写方法只做 SQL，不自行开启事务；调用方必须经 <c>ITransactionalCommand</c> 管道执行，
+/// 以保证"两行 + 会话计数"原子提交。
+/// </para>
+/// </summary>
+public interface IAiChatSessionStore
+{
+    /// <summary>
+    /// 读取会话上下文：会话不存在返回 null；模型变更或最后消息早于 <paramref name="idleWindow"/> 时
+    /// 返回 <see cref="AiChatSessionContext.ContextReset"/>=true 且消息为空。
+    /// 消息按时间正序返回，并按 <paramref name="maxTurns"/> 条数与 <paramref name="maxChars"/> 字符预算裁剪。
+    /// </summary>
+    Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
+        DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars, CancellationToken ct = default);
+
+    /// <summary>追加一轮（会话不存在则创建；seq 取当前最大值 +1/+2）</summary>
+    Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default);
+
+    /// <summary>
+    /// 保存上下文摘要（E-5）：摘要覆盖全部 seq &lt;= <paramref name="throughSeq"/> 的轮次。
+    /// 覆盖式写入；失败由调用方告警，不影响本轮对话。
+    /// </summary>
+    Task SaveContextSummaryAsync(long userId, string sessionId, string summary, long throughSeq,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// 回滚最后一轮：删除最后一条 user 及其后的所有行并回退轮次计数。
+    /// 会话不存在返回 false；无轮次时幂等返回 true。
+    /// </summary>
+    Task<bool> RollbackLastTurnAsync(long userId, string sessionId, CancellationToken ct = default);
+
+    /// <summary>删除会话（逻辑删会话 + 物理删轮次）；不存在或不属于该用户返回 false</summary>
+    Task<bool> DeleteAsync(long userId, string sessionId, CancellationToken ct = default);
+
+    /// <summary>分页列出当前用户的会话（按最后消息时间倒序）</summary>
+    Task<PageResult<AiSessionSummaryItem>> ListAsync(long userId, int pageNum, int pageSize,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// 读取会话轮次：按 seq 倒序取 <paramref name="limit"/>+1 条判断 hasMore，
+    /// <paramref name="beforeSeq"/> 非空时只取更早的轮次；返回时按 seq 正序。
+    /// </summary>
+    Task<AiSessionTurnsResult> GetTurnsAsync(long userId, string sessionId, int? beforeSeq, int limit,
+        CancellationToken ct = default);
+}

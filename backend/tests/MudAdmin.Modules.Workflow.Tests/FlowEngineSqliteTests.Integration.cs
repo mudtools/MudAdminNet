@@ -47,7 +47,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             new() { Id = 500, DefinitionId = TriggerDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 501, DefinitionId = TriggerDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", NodeRatio = "0", PermissionFlag = "${initiator}" },
-            new() { Id = 502, DefinitionId = TriggerDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "集成审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString() },
+            new() { Id = 502, DefinitionId = TriggerDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "集成审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture) },
             new() { Id = 503, DefinitionId = TriggerDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>

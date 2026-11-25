@@ -13,9 +13,13 @@
   "type": "module",
   "scripts": {
     "bootstrap": "pnpm install",
+    "predev": "pnpm generate-offline-icons",
     "dev": "vite --mode development",
+    "prebuild": "pnpm check-offline-icons",
     "build": "vite build --mode production",
+    "prebuild:test": "pnpm check-offline-icons",
     "build:test": "vite build --mode test",
+    "prebuild:analyze": "pnpm check-offline-icons",
     "build:analyze": "vite build --mode analyze",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit --skipLibCheck",
@@ -29,7 +33,8 @@
     "catalog": "pnpm dlx codemod pnpm/catalog",
     "catalog:check": "node ./scripts/check-catalog-updates.mjs",
     "catalog:check:all": "node ./scripts/check-catalog-updates.mjs --all",
-    "generate-offline-icons": "node scripts/generate-offline-icons.js"
+    "generate-offline-icons": "node scripts/generate-offline-icons.js",
+    "check-offline-icons": "node scripts/generate-offline-icons.js --check"
   },
   "dependencies": {
     "@alova/adapter-axios": "catalog:",

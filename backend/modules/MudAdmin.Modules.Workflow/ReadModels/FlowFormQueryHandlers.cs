@@ -216,7 +216,7 @@ public sealed class GetStartableFormDefinitionsQueryHandler(IFreeSql fsql)
     /// 同时返回申请节点字段权限，供发起页按同一契约渲染。
     /// </summary>
     private static (long? FormId, Dictionary<string, string> Permissions) ResolveStartForm(
-        IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
+        List<FlowNode> nodes, IReadOnlyList<FlowSkip> skips)
     {
         var permissions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (nodes.Count == 0)

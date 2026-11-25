@@ -75,13 +75,12 @@ public sealed class PermissionCatalogTests
         "SysUserOnlineController.RemoveSelf",
 
         // 流程设计器只读元数据与附件上传（具体实例/任务数据仍由应用层对象守卫保护）。
-        "WarmFlowDesignerController.HandlerDict",
-        "WarmFlowDesignerController.HandlerFeedback",
-        "WarmFlowDesignerController.HandlerResult",
-        "WarmFlowDesignerController.HandlerType",
-        "WarmFlowDesignerController.ListenerList",
-        "WarmFlowDesignerController.NodeExt",
-        "WarmFlowUiConfigController.Config",
+        "FlowDesignerController.HandlerDict",
+        "FlowDesignerController.HandlerFeedback",
+        "FlowDesignerController.HandlerResult",
+        "FlowDesignerController.HandlerType",
+        "FlowDesignerController.ListenerList",
+        "FlowDesignerController.NodeExt",
         "WorkflowFormUploadController.Upload"
     };
 

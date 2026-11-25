@@ -1,18 +1,13 @@
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+
+using AlibabaCloud.OpenApiUtil;
 
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Platform.Notifications.Sms;
 
-/// <summary>
-/// 阿里云短信 OpenAPI（Dysmsapi 2017-05-25，RPC 风格）签名器。
-/// 纯函数实现：给定 nonce 与时间戳即产出确定性 URL，便于单测与回放；
-/// 签名算法与官方文档一致——HMAC-SHA1(AccessKeySecret + "&") 对
-/// 「GET&amp;%2F&amp;规范化查询串」做 Base64。
-/// </summary>
+/// <summary>阿里云短信 OpenAPI（Dysmsapi 2017-05-25，RPC 风格）签名器，RPC 签名委托官方 OpenApiUtil。</summary>
 public static class AliyunSmsSigner
 {
     /// <summary>默认端点</summary>
@@ -28,7 +23,8 @@ public static class AliyunSmsSigner
     public static Uri BuildSendSmsUri(SmsProviderConfig config, string phoneNumber, string templateCode,
         string code, string signatureNonce, DateTimeOffset timestamp)
     {
-        if (!config.IsUsable)
+        var accessKeySecret = config.AccessKeySecret;
+        if (!config.IsUsable || accessKeySecret is null)
         {
             throw new InvalidOperationException("短信配置不完整：需要 AccessKeyId/AccessKeySecret/SignName");
         }
@@ -39,7 +35,7 @@ public static class AliyunSmsSigner
             throw new InvalidOperationException("短信模板编码为空：请在配置或调用方指定 TemplateCode");
         }
 
-        var parameters = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        var parameters = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["AccessKeyId"] = config.AccessKeyId!,
             ["Action"] = "SendSms",
@@ -56,13 +52,10 @@ public static class AliyunSmsSigner
             ["Version"] = ApiVersion,
         };
 
-        var canonicalized = string.Join("&", parameters.Select(pair =>
-            $"{PercentEncode(pair.Key)}={PercentEncode(pair.Value)}"));
-        var stringToSign = "GET&%2F&" + PercentEncode(canonicalized);
-
-        using var hmac = new HMACSHA1(Encoding.UTF8.GetBytes(config.AccessKeySecret + "&"));
-        var signature = Convert.ToBase64String(
-            hmac.ComputeHash(Encoding.UTF8.GetBytes(stringToSign)));
+        var canonicalized = string.Join("&", parameters
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => $"{PercentEncode(pair.Key)}={PercentEncode(pair.Value)}"));
+        var signature = Client.GetRPCSignature(parameters, "GET", accessKeySecret);
 
         var endpoint = string.IsNullOrWhiteSpace(config.Endpoint) ? DefaultEndpoint : config.Endpoint!;
         return new Uri($"{endpoint.TrimEnd('/')}?{canonicalized}&Signature={PercentEncode(signature)}");

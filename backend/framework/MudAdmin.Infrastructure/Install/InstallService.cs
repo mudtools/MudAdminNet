@@ -16,7 +16,7 @@ namespace MudAdmin.Infrastructure.Install;
 /// 安装向导实现：状态文件不依赖数据库，安装过程使用用户填写的连接参数动态构建 FreeSql 实例。
 /// 失败一律转换为面向非技术客户的中文提示，技术细节只写安装日志。
 /// </summary>
-public sealed partial class InstallService : IInstallService
+public sealed partial class InstallService : IInstallService, IDisposable
 {
     private const int TokenFailureLimit = 5;
     private static readonly TimeSpan TokenLockDuration = TimeSpan.FromMinutes(10);
@@ -38,6 +38,7 @@ public sealed partial class InstallService : IInstallService
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Lazy<bool> _configWritable;
     private int _activeRun;
+    private int _disposed;
 
     public InstallService(
         IOptions<InstallOptions> options,
@@ -54,6 +55,15 @@ public sealed partial class InstallService : IInstallService
         _logger = logger;
         _seedSynchronizer = seedSynchronizer;
         _configWritable = new Lazy<bool>(ProbeConfigWritable);
+    }
+
+    /// <summary>释放本实例创建的安装并发闸门；注入的存储与同步服务由 DI 单独释放。</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _gate.Dispose();
+        }
     }
 
     /// <summary>是否托管部署（环境变量/编排托管，向导不写配置）。</summary>
@@ -835,16 +845,16 @@ public sealed partial class InstallService : IInstallService
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "安装向导数据库连接测试通过：{Provider} {Host}:{Port} {Detail}")]
-        public static partial void LogInformation1(ILogger logger, string provider, string host, int port, string detail);
+        public static partial void LogInformation1(ILogger logger, string provider, string host, int port, string? detail);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "安装向导数据库连接测试失败：{Provider} {Host}:{Port} 用户={UserName}，原因={Message}，建议={Advice}")]
-        public static partial void LogWarning2(ILogger logger, string provider, string host, int port, string userName, string message, string advice);
+        public static partial void LogWarning2(ILogger logger, string provider, string host, int port, string userName, string message, string? advice);
 
         [LoggerMessage(Level = LogLevel.Information, Message = "安装向导缓存连接测试通过：{Host}:{Port}（{Detail}）")]
-        public static partial void LogInformation3(ILogger logger, string host, int port, string detail);
+        public static partial void LogInformation3(ILogger logger, string host, int port, string? detail);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "安装向导缓存连接测试失败：{Host}:{Port}，原因={Message}，建议={Advice}")]
-        public static partial void LogWarning4(ILogger logger, string host, int port, string message, string advice);
+        public static partial void LogWarning4(ILogger logger, string host, int port, string message, string? advice);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "读取安装状态失败，安装任务终止")]
         public static partial void LogError5(ILogger logger, Exception exception);

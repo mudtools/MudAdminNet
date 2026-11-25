@@ -556,7 +556,7 @@ public sealed class WorkflowEntityMappings : IEntityMappingContributor
         });
 
         // 委托代理：有效期内按范围把委托人的待办转给代理人
-        EntityMappings.Map<FlowDelegate>(fsql, "flow_delegate", ["DomainEvents"], a =>
+        EntityMappings.Map<FlowDelegation>(fsql, "flow_delegate", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.DelegatorId).Name("delegator_id").IsNullable(false).Position(2);

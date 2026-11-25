@@ -1,10 +1,24 @@
-/** 聊天角色（与后端 AiChatMessage.Role 对齐） */
-export type AiChatRole = 'assistant' | 'system' | 'user';
+/** 聊天角色（与后端 AiChatMessage.Role 对齐；服务端历史唯一真相，客户端只能提交 user） */
+export type AiChatRole = 'assistant' | 'user';
+
+/** 附件类型（与后端 AiAttachmentKind 对齐） */
+export type AiAttachmentKind = 'image' | 'text';
+
+/** 附件引用（只传 ossId 与展示元数据；服务端校验归属后读内容） */
+export interface AiChatAttachment {
+  kind: AiAttachmentKind;
+  /** OSS 主键（雪花 ID，超过 JS 安全整数，沿用上传接口的字符串口径） */
+  ossId: string;
+  name?: null | string;
+  mimeType?: null | string;
+}
 
 /** 聊天消息 */
 export interface AiChatMessage {
   role: AiChatRole;
   content: string;
+  /** 本轮附件（仅 user 消息有效；服务端只接受元数据） */
+  attachments?: AiChatAttachment[] | null;
 }
 
 /** 聊天请求（sessionId 为空表示新会话；modelKey 为空表示使用默认模型） */
@@ -35,6 +49,38 @@ export interface AiChatStreamChunk {
   modelKey?: null | string;
   /** 非空表示已降级（值为原模型标识） */
   degradedFrom?: null | string;
+  /** 一次性阶段帧：当前仅 context_reset（模型变更或超过活跃窗口，本轮不带历史） */
+  phase?: null | string;
+  /** 阶段帧的展示文案（如"上下文已重置"） */
+  phaseText?: null | string;
+}
+
+/** 会话列表项（GET /ai/session/list；不含消息正文） */
+export interface AiSessionSummaryItem {
+  sessionId: string;
+  modelKey: string;
+  title: string;
+  turnCount: number;
+  lastMessageAt: string;
+}
+
+/** 单条历史消息（GET /ai/session/{id}/turns；seq 会话内递增） */
+export interface AiSessionTurnItem {
+  seq: number;
+  role: AiChatRole;
+  content: string;
+  modelKey?: null | string;
+  degradedFrom?: null | string;
+  createTime: string;
+  /** 本轮附件元数据（历史回显；不返回字节） */
+  attachments?: AiChatAttachment[] | null;
+}
+
+/** 轮次分页结果（hasMore=true 表示还有更早轮次可加载） */
+export interface AiSessionTurnsResult {
+  sessionId: string;
+  turns: AiSessionTurnItem[];
+  hasMore: boolean;
 }
 
 /** 可选模型（对话页下拉；不含端点与密钥） */
@@ -44,6 +90,8 @@ export interface AiModelOption {
   provider?: null | string;
   supportsTools: boolean;
   isDefault: boolean;
+  /** 是否支持图片输入（视觉模型）；false 时带图会被服务端显式拒绝 */
+  supportsVision?: boolean;
 }
 
 /** 运行时信息（GET /ai/config） */
@@ -59,4 +107,12 @@ export interface AiRuntimeInfo {
   multiAgent: boolean;
   tools: string[];
   models: AiModelOption[];
+  /** 是否开放对话附件（管理员开关） */
+  attachmentEnabled: boolean;
+  /** 单轮附件数量上限 */
+  attachmentMaxFiles: number;
+  /** 是否要求显式同意"上传内容将发送给第三方模型" */
+  attachmentRequireConsent: boolean;
+  /** 当前用户是否已确认同意（requireConsent=true 时才有意义） */
+  attachmentConsented: boolean;
 }

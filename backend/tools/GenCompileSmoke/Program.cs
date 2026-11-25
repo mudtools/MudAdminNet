@@ -14,7 +14,7 @@ var succeeded = false;
 try
 {
     var table = BuildSampleTable();
-    var rendered = new GenCodeRenderer().RenderAll(table);
+    var rendered = GenCodeRenderer.RenderAll(table);
 
     foreach (var (relativePath, originalContent) in rendered)
     {

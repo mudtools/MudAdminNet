@@ -21,7 +21,7 @@ namespace MudAdmin.Modules.Workflow.Application.Integration;
 public sealed partial class WorkflowTriggerDispatcher(
     IWorkflowIntegrationRepository repository,
     IFlowDefinitionRepository definitions,
-    WarmFlowEngine engine,
+    WorkflowEngine engine,
     IWorkflowSpelBeanResolver beans,
     IOptions<WorkflowIntegrationOptions> options,
     TimeProvider timeProvider,
@@ -488,7 +488,7 @@ public sealed partial class WorkflowTriggerDispatcher(
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
-    private Dictionary<string, object?> BuildContext(string? payload, FlowTrigger trigger, string? nonce,
+    private static Dictionary<string, object?> BuildContext(string? payload, FlowTrigger trigger, string? nonce,
         string? eventName, long? outboxId, DateTime nowUtc)
     {
         var context = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)

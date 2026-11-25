@@ -412,28 +412,30 @@ public sealed class WorkflowFormDeclarativeControlTests
                     Data(("innerKind", "hide"), ("innerNote", "n1"))))))));
 
         var result = WorkflowFormRuleValidator.ApplyDeclarativeControls(NestedRowForm, data, null);
+        var rows = result.Rows;
+        Assert.NotNull(rows);
 
-        Assert.Contains(result.Rows, rule => rule is
+        Assert.Contains(rows, rule => rule is
         {
             Path: "items.children.innerNote", RowPath: "0.0", Hidden: true
         });
-        Assert.Contains(result.Rows, rule => rule is
+        Assert.Contains(rows, rule => rule is
         {
             Path: "items.children.innerNote", RowPath: "1.0", Hidden: true
         });
-        Assert.DoesNotContain(result.Rows, rule => rule is
+        Assert.DoesNotContain(rows, rule => rule is
         {
             Path: "items.children.innerNote", RowPath: "0.1"
         });
 
         Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(NestedRowForm, data,
-            result.Hidden, result.Required, result.Rows));
+            result.Hidden, result.Required, rows));
 
         var outer = Assert.IsType<List<object?>>(data["items"]);
         var secondRow = Assert.IsType<Dictionary<string, object?>>(outer[0]);
         var children = Assert.IsType<List<object?>>(secondRow["children"]);
         Assert.IsType<Dictionary<string, object?>>(children[1])["innerNote"] = "补填";
-        WorkflowFormRuleValidator.ValidateData(NestedRowForm, data, result.Hidden, result.Required, result.Rows);
+        WorkflowFormRuleValidator.ValidateData(NestedRowForm, data, result.Hidden, result.Required, rows);
     }
 
     private const string SingleSubForm =
