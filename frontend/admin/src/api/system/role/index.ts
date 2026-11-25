@@ -108,10 +108,12 @@ export function roleDataScope(data: any) {
 }
 
 /**
- * @deprecated 全局并没有用到这个方法
+ * 角色下拉选项（仅正常状态的角色，可按 id 过滤）
+ * @param params 角色 id 过滤
+ * @returns 角色精简列表
  */
-export function roleOptionSelect(params?: any) {
-  return alovaInstance.get(Api.roleOptionSelect, { params });
+export function roleOptionSelect(params?: { roleIds?: IDS }) {
+  return alovaInstance.get<Role[]>(Api.roleOptionSelect, { params });
 }
 
 /**
