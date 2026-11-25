@@ -3,8 +3,8 @@
 | 项       | 内容                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 文档角色 | 定时任务链路的缺陷修复、运行语义收敛与前后端能力补齐方案（多视角评审结论 + 代码级修复设计 + 已实施结果 + 测试/验收证据）                                                                                                                                                                                                                                                                                                                                                          |
-| 版本     | **v1.1（评审完成 + 已实施）**                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| 状态     | 13 项缺陷全部关闭；后端全部门禁通过；前端类型检查与单测通过；前端全仓 lint 仍存在与本方案无关的存量错误（详见 §8.3）                                                                                                                                                                                                                                                                                                                                                               |
+| 版本     | **v1.2（遗留项闭环）**                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 状态     | 13 项缺陷全部关闭；后端全部门禁通过；前端 lint / typecheck / 单测全绿；SQLite + 本地 Redis 双宿主 E2E 已执行通过（§7.4）                                                                                                                                                                                                                                                                                                                                                            |
 | 修订时间 | 2026-11-25                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 适用代码 | `backend/framework/MudAdmin.Platform/Scheduling/**`、`backend/framework/MudAdmin.Infrastructure.Abstractions/Scheduling/**`、`backend/framework/MudAdmin.Api.Contracts/Scheduling/**`、`backend/hosts/MudAdmin.Api/Controllers/Monitor/Job*.cs`、`backend/framework/MudAdmin.Persistence.FreeSql/ReadModels/Monitor/**`、`frontend/admin/src/views/monitor/scheduler/**`、`frontend/admin/src/api/monitor/**`                                                                     |
 | 上游依据 | 2026-11-25 定时任务功能只读审查结论（链路完整性、功能缺陷、前后端能力对齐、单元测试覆盖）                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -387,7 +387,7 @@ public sealed record JobInfoVo(..., bool Manageable,
 
 **偏差说明**：v1.0 计划的“逐行 busy Set”由模态框的 `confirmLoading` + 单次确认替代：模态提交期间按钮 loading，关闭后才可再次触发；无需在表格维护 Set。重复双击由模态确认步骤拦截。
 
-**前端未做浏览器实测**：本次仅完成类型检查、ESLint 与单测；未启动 Api/Worker 做端到端 UI 操作，手工验收项仍待有环境时执行（见 §7.4）。
+**前端验证**：类型检查、ESLint 与组件测试均通过；双宿主 HTTP 端到端验收已执行（§7.4），未做真实浏览器点击回归。
 
 ---
 
@@ -495,23 +495,35 @@ services.AddOptions<SchedulingOptions>().ValidateOnStart();
 | `MudAdmin.ContractTests`            | 102/102 通过（追加式 schema 无需重生成基线）                          |
 | 离线 `MudAdmin.IntegrationTests`    | 224/224 通过                                                         |
 | 前端 `pnpm typecheck`               | 通过                                                                 |
-| 前端 `pnpm test:unit`               | 76 个文件 / 590 用例通过                                             |
+| 前端 `pnpm test:unit`               | 79 个文件 / 599 用例通过（含 §7.3 新增调度组件测试）                 |
 | 前端 `npx eslint <调度相关文件>`    | 0 问题                                                               |
-| 前端 `pnpm lint`（全仓）            | **失败：34 个错误均为 `system/**`、`workflow/**` 等未改动文件的存量问题**，调度相关文件无新增问题（详见 §8.3） |
+| 前端 `pnpm lint`（全仓）            | 通过：0 错误、8 条既有 warning（`v-html`/`one-component-per-file` 等），详见 §8.3 |
 
-### 7.3 前端测试缺口（如实记录）
+### 7.3 前端组件测试（已补齐）
 
-v1.0 计划的 `trigger-job-modal.test.ts`、`overview-panel.test.ts`、`job-utils.test.ts` **未新增**。原因：本次前端改动集中在模板与交互，仓库既有的调度页面也没有组件测试基建；为遵守“不扩大范围”的约束，仅通过 `typecheck + eslint + 既有单测` 验证，未引入新的测试工具或快照体系。若后续需要，可按 §7.1 的模式补齐纯函数测试（JSON 解析、空态判定）。
+新增 3 个测试文件、9 个用例（`frontend/admin/src/views/monitor/scheduler/components/__tests__/`），不引入 E2E 框架与快照体系：
 
-### 7.4 手工验收（未执行，需环境）
+| 文件                         | 覆盖点                                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trigger-job-modal.test.ts`  | 未开启覆盖 → `jobParams/wfContext` 传 `null`（沿用执行器默认值）；开启覆盖 → 合法 JSON 去空格后提交、留空显式传 `""`；参数/流程上下文任一非法 JSON → 提示并阻断提交 |
+| `overview-panel.test.ts`     | `executions=0` 时仍渲染失败 Top5/即将触发与两条空态（不短路整块）；加载失败展示错误提示且不渲染空态；切换统计窗口按新窗口重新查询                                   |
+| `job-log-columns.test.ts`    | `logType` 区分 `misfire 补偿`/`执行`（缺省按执行）；耗时格式化为 `N ms`                                                                                          |
 
-以下项目仍未在真实浏览器 + 双进程环境执行，属于遗留验证项：
+执行结果：`npx vitest run --dom src/views/monitor/scheduler/components/__tests__` → 3 文件 / 9 用例通过；全量 `pnpm test:unit` → 79 文件 / 599 用例通过。
 
-1. AppHost 启动 MySQL/Redis/RabbitMQ + Api + Worker，确认列表展示执行器、参数、注册状态。
-2. 分组暂停 → Worker 停止触发；重启 Worker 后暂停态保留。
-3. 带参数触发，执行历史参数一致；“覆盖参数”关闭时沿用默认值。
-4. 停止 Worker 后 Api 触发，提示“已提交到调度队列”；启动 Worker 后只执行一次。
-5. 制造 misfire，执行历史出现 `misfire` 行，概览失败率不上升。
+### 7.4 端到端验收（已执行：SQLite AdoJobStore + 本机 Redis）
+
+环境：Api 与 JobWorker 均由 `bin/Debug/net10.0` 直接启动（Development），`FreeSql__Provider=sqlite`、`FreeSql__ConnectionString=Data Source=E:/temp/mudadmin-e2e/e2e.db`、`Redis__Configuration=127.0.0.1:6379,password=***,abortConnect=false`、`Redis__Database=1`、`Scheduling__UseAdoStore=true`、`Scheduling__EnableClustering=false`、`ApiDecrypt__Enabled=false`、`Auth__CaptchaEnabled=false`；安装走 `POST /install/execute`（`useCurrentConfig=true`），7 个安装步骤全部 success。编排脚本与证据：`E:/temp/mudadmin-e2e/run-e2e.mjs`、`evidence.json`（仓库外临时目录）。
+
+| # | 验收项                                        | 结果与证据                                                                                                                         |
+| - | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | 列表展示执行器/参数/注册状态                  | 执行端未启动：16 个执行器全部 `registered=false`、`manageable=true`；启动后全部 `registered=true`，`testJobExecutor` 为 `manual`（仅手动） |
+| 2 | 分组暂停 → 重启 Worker 暂停态保留 → 恢复      | 暂停 `mudadmin` 后 3 个定时任务 `paused=true`；Worker 重启后仍为 `paused=true`；恢复后全部 `paused=false`                            |
+| 3 | 带参数触发，执行历史参数一致                  | `{"source":"e2e-live"}` 触发后执行历史恰 1 条，`jobParams` 原样落库、`status=0`                                                      |
+| 4 | 停机时 Api 触发排队，启动 Worker 只执行一次   | 停机触发 `{"source":"e2e-queued"}` 并等待 70s：无执行记录；重启 Worker 后执行记录恰 1 条、`status=0`                                 |
+| 5 | misfire 留痕且概览失败率不上升                | 同一次重启产生 `logType=misfire`（`misfire 补偿`、`status=1`）1 条；概览 `failed` 0→0、`successRate` 100→100、失败 Top5 不含该任务，执行次数随补跑 +1 |
+
+说明：Worker 的 `workflowTrigger`（5s）与 `workflowEventTimer`（30s）在验收环境通过环境变量临时改为 3600s，避免扫描类执行日志干扰统计断言；其余配置与默认清单一致。
 
 ---
 
@@ -533,9 +545,14 @@ pnpm test:unit
 npx eslint src/views/monitor/scheduler src/api/monitor/job src/api/monitor/joblog
 ```
 
-### 8.3 前端全仓 lint 说明
+### 8.3 前端全仓 lint（已清零）
 
-`pnpm lint` 当前失败，错误位于本次未触碰的文件（如 `src/views/system/dict/data/data.ts` 的 import 排序、部分模板属性换行），属于仓库存量问题；调度相关文件单独 ESLint 为 0 问题。按 AGENTS.md“不要顺手修无关 warning 而扩大 diff”的约定，本次未处理；建议另开清理任务。
+v1.1 遗留的 34 个全仓 lint 错误已清理完毕，`pnpm lint` 现在 0 错误、8 条 warning（`vue/no-v-html`、`one-component-per-file`、`require-prop-types` 等非阻断项）。处理原则是"只修规则、不改行为"：
+
+- Prettier：统一 28 个存量文件的格式漂移（缩进/引号/模板属性换行/JSON 排序），diff 均为格式化。
+- ESLint：修复 import 排序（`tree/data.tsx`、`dict/data.ts`、`check-update.tsx`、`oauth-common.tsx` 等）、`@typescript-eslint/no-non-null-assertion`（`upload/hook.ts`、`stores/dict.ts`、`base64Conver.ts`、`helpers/tree.ts` 及 2 个测试文件）。
+- Stylelint：`vxe-table/style.css` 与 `install/index.vue` 的属性顺序/空行由 `--fix` 收敛。
+- 顺带修正 `cspell.json` 与 `pnpm-workspace.yaml` 的排序规则告警。
 
 ---
 
@@ -572,8 +589,8 @@ npx eslint src/views/monitor/scheduler src/api/monitor/job src/api/monitor/joblo
 | 对账误删                                         | 任务停止触发                         | 只删 `{Name}-trigger` 且同组；不删 `MT_`/JobDetail；日志记录清理数量                           |
 | 滚动发布混版                                     | 旧 Worker 写旧计划、新 Worker 对账   | 未发布阶段声明不支持混版；同版本整体发布                                                      |
 | `wfContext` 陈旧                                 | 下一轮任务读到上次上下文             | 仅保留不主动清理；业务任务自行覆盖 `settlementDate` 等键；后续可评估“按任务重置”              |
-| 前端未做浏览器实测                               | 交互细节可能有回归                   | 已通过类型检查/ESLint/既有单测；§7.4 手工验收待有环境执行                                      |
-| 全仓 lint 存量错误                               | 交付门禁无法全绿                     | 存量问题与本次无关；调度目录独立校验为 0；建议单独立项清理                                    |
+| 前端未做浏览器实测                               | 交互细节可能有回归                   | 组件级测试已覆盖参数覆盖/空态/日志类型；§7.4 双宿主 HTTP 验收通过；未做真实浏览器点击回归（见 §11） |
+| 全仓 lint 存量错误                               | 交付门禁无法全绿                     | 已清零：`pnpm lint` 0 错误、8 条非阻断 warning（§8.3）                                       |
 
 ---
 
@@ -590,8 +607,10 @@ npx eslint src/views/monitor/scheduler src/api/monitor/job src/api/monitor/joblo
 - [x] 前端可带参数与流程上下文触发，非法 JSON 被拦截（实现 + 类型检查）。
 - [x] 任务详情/导出显示生效参数、实际重试、执行器注册状态（实现）。
 - [x] 非法 Cron/重复 Type/负重试启动即失败，错误文案为中文且可定位（校验器单测）。
-- [x] 后端门禁全绿；前端 typecheck/test:unit 通过；调度目录 lint 为 0。
-- [ ] 浏览器端到端手工验收（见 §7.4，待环境）。
+- [x] 后端门禁全绿；前端 typecheck/test:unit/lint 全绿；调度目录 lint 为 0。
+- [x] 前端组件测试补齐：参数覆盖语义、概览空态不短路、日志类型渲染（§7.3）。
+- [x] SQLite AdoJobStore + 本地 Redis 双宿主端到端验收：注册状态、分组暂停跨重启、带参触发、停机排队只执行一次、misfire 留痕且不计失败（§7.4）。
+- [ ] 真实浏览器点击回归（当前以组件测试 + HTTP 端到端替代；如需要，可按 §7.4 启动前端 dev server 复验）。
 
 ---
 
@@ -604,7 +623,7 @@ npx eslint src/views/monitor/scheduler src/api/monitor/job src/api/monitor/joblo
 - 不自动删除已下线执行器的 JobDetail（只清理计划触发器）。
 - 不引入 E2E 框架、Mock Server 或新的前端状态库。
 - 不改变 `Deployment:Profile`、SQLite 单机限制、广播订阅职责。
-- 不为本次改动顺带修复全仓存量 lint/警告。
+- 不为本次改动顺带修复无关 warning；存量 lint 清理仅限格式化/断言/导入排序，不改变运行行为。
 
 ---
 
@@ -650,6 +669,15 @@ npx eslint src/views/monitor/scheduler src/api/monitor/job src/api/monitor/joblo
 | 前端触发弹窗             | `frontend/admin/src/views/monitor/scheduler/components/trigger-job-modal.vue`                                                        |
 | 前端类型/列/筛选/详情    | `job-table.vue`、`job-detail-drawer.vue`、`job-log-columns.tsx`、`job-log-search.vue`、`job-log-detail-drawer.vue`、`overview-panel.vue` |
 
+### A.3 遗留项闭环证据（v1.2）
+
+| 主题             | 位置                                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 前端组件测试     | `frontend/admin/src/views/monitor/scheduler/components/__tests__/trigger-job-modal.test.ts`、`overview-panel.test.ts`、`job-log-columns.test.ts` |
+| 全仓 lint 清理   | `frontend/admin/src/components/upload/src/hook.ts`、`src/stores/dict.ts`、`src/utils/file/base64Conver.ts`、`src/utils/helpers/tree.ts`、`cspell.json`、`pnpm-workspace.yaml` 等 |
+| 端到端编排脚本   | 仓库外临时目录 `E:/temp/mudadmin-e2e/run-e2e.mjs`（Api→安装→登录→Worker 启停→触发/暂停/排队/misfire）            |
+| 端到端证据       | `E:/temp/mudadmin-e2e/evidence.json`（步骤时间线 + 每步断言数据）、`api.log`、`worker.log`                          |
+
 ## 附录 B：实施状态
 
 | 阶段    | 内容                                                       | 状态     | 验证                                   |
@@ -659,4 +687,5 @@ npx eslint src/views/monitor/scheduler src/api/monitor/job src/api/monitor/joblo
 | Phase 3 | S-06/S-07/S-09/S-10                                        | 已完成   | 对账测试 + 统计/日志类型测试 + 前端实现 |
 | Phase 4 | S-11/S-12/S-13                                             | 已完成   | 校验器单测 + 前端 typecheck/lint/单测  |
 | 收口    | 全量门禁                                                   | 已完成   | 见 §7.2                                |
-| 遗留    | 浏览器端到端手工验收、全仓存量 lint 清理、前端组件测试      | 待环境/另立 | 见 §7.3、§7.4、§8.3                    |
+| 遗留闭环 | 前端组件测试、全仓 lint 清理、SQLite + 本地 Redis 双宿主 E2E | 已完成   | 见 §7.3、§7.4、§8.3                    |
+| 未覆盖  | 真实浏览器点击回归（以组件测试 + HTTP E2E 替代）            | 可选     | 见 §11                                 |
