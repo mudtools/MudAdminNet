@@ -37,7 +37,7 @@ MudAdmin.slnx
 │   ├── MudAdmin.Platform/         # 适配器：Quartz 调度/通知/MQTT/IP 定位/OSS/邮件短信/加密/翻译/推送/健康检查
 │   └── MudAdmin.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排 Persistence/Caching/Identity/Platform
 ├── modules/MudAdmin.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
-├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）；引擎是推进编排门面，协作者在 `Application/Engine/`：`WorkflowTaskWriter`（待办/令牌写入与关闭）、`WorkflowNotifier`（状态回写与站内信）、`WorkflowTimeoutPolicy`（超时提醒/转办/兜底/挂起）、`WorkflowTaskMutationService`（改派/转办委派/加减签/认领）；表单用例只经 `Application/Ports/IWorkflowInstanceFacade` 调引擎（门禁 `WorkflowStructureArchitectureTests` 强制单文件 ≤700 行与表单侧零 `WorkflowEngine` 注入）
+├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）；引擎是推进编排门面，协作者在 `Application/Engine/`：`WorkflowTaskWriter`（待办/令牌写入与关闭）、`WorkflowNotifier`（状态回写与站内信）、`WorkflowTimeoutPolicy`（超时提醒/转办/兜底/挂起）、`WorkflowTaskMutationService`（改派/转办委派/加减签/认领）、`WorkflowNextTaskPlanner`（任务创建+边界/超时等待行+监听器派发，子流程经 `IWorkflowSubProcessLauncher` 端口）；表单用例只经 `Application/Ports/IWorkflowInstanceFacade` 调引擎（门禁 `WorkflowStructureArchitectureTests` 强制单文件 ≤700 行与表单侧零 `WorkflowEngine` 注入）
 ├── workers/MudAdmin.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
 ├── hosts/
 │   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根

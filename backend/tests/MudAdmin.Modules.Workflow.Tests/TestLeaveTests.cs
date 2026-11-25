@@ -239,7 +239,10 @@ public class TestLeaveTests
             var definitionRepository = new FlowDefinitionRepository(fsql, TimeProvider.System);
             var taskWriter = new WorkflowTaskWriter(runtime, TimeProvider.System, user);
             var notifier = new WorkflowNotifier(runtime, [], null!, user, TimeProvider.System);
-            var engine = new WorkflowEngine(definitionRepository, runtime, null!, null!, null!, user, null!,
+            var planner = new WorkflowNextTaskPlanner(definitionRepository, runtime, taskWriter, null!, null!, null!,
+                null!, user, TimeProvider.System, Options.Create(new DisplayOptions()),
+                NullLogger<WorkflowNextTaskPlanner>.Instance);
+            var engine = new WorkflowEngine(definitionRepository, runtime, null!, user, null!,
                 null!, null!, TimeProvider.System, Options.Create(new DisplayOptions()), null!, null!, null!,
                 taskWriter,
                 notifier,
@@ -247,6 +250,7 @@ public class TestLeaveTests
                     NullLogger<WorkflowTimeoutPolicy>.Instance),
                 new WorkflowTaskMutationService(definitionRepository, runtime, taskWriter, notifier, null!, user,
                     TimeProvider.System, NullLogger<WorkflowTaskMutationService>.Instance),
+                planner,
                 NullLogger<WorkflowEngine>.Instance);
             var handler = new DeleteTestLeaveCommandHandler(repository, engine, user);
 
