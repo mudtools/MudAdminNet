@@ -2,11 +2,20 @@
 import type { HandlerAuthVo, TreeVo } from '@/api/workflow/designer/model';
 import type { TableProps } from 'antdv-next';
 
+import type { Component } from 'vue';
+
 import { computed, ref } from 'vue';
 
 import { handlerResult, handlerType } from '@/api/workflow/designer';
 import { useVbenModal } from '@/components';
 import { formatDateTime } from '@/utils';
+import {
+  ApartmentOutlined,
+  CodeOutlined,
+  IdcardOutlined,
+  TeamOutlined,
+  UserOutlined,
+} from '@antdv-next/icons';
 import {
   Button,
   Empty,
@@ -114,6 +123,15 @@ const DEFAULT_META: TypeMeta = {
   time: true,
   entity: '办理人',
   hint: '',
+};
+
+/** 类型页签图标：未知类型不显示图标，避免后端新增类型时页签报错 */
+const TYPE_ICONS: Record<string, Component> = {
+  用户: UserOutlined,
+  角色: TeamOutlined,
+  部门: ApartmentOutlined,
+  岗位: IdcardOutlined,
+  SpEL表达式: CodeOutlined,
 };
 
 /** 办理人类型页签（后端 handler-type 下发） */
@@ -500,7 +518,11 @@ function handleSubmit() {
         size="small"
         @change="handleTabChange"
       >
-        <TabPane v-for="item in tabsList" :key="item" :tab="item" />
+        <TabPane v-for="item in tabsList" :key="item" :tab="item">
+          <template v-if="TYPE_ICONS[item]" #icon>
+            <component :is="TYPE_ICONS[item]" />
+          </template>
+        </TabPane>
       </Tabs>
 
       <p

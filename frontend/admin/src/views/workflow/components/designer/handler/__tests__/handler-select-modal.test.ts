@@ -78,6 +78,18 @@ describe('handlerSelectModal', () => {
     wrapper.unmount();
   });
 
+  it('每个类型页签都渲染出图标', async () => {
+    const wrapper = await mountOpened();
+
+    const tabNodes = wrapper.findAll('.ant-tabs-tab');
+    expect(tabNodes.length).toBeGreaterThanOrEqual(5);
+    for (const node of tabNodes) {
+      expect(node.find('.ant-tabs-tab-icon svg').exists()).toBe(true);
+    }
+
+    wrapper.unmount();
+  });
+
   it('表格滚动高度交给容器自适应，而不是写死像素', async () => {
     const wrapper = await mountOpened();
 
