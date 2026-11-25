@@ -78,6 +78,7 @@ public static class WorkflowModule
         services.AddScoped<WorkflowInstanceLifecycleService>();
         services.AddScoped<WorkflowTaskCompletionService>();
         services.AddScoped<WorkflowInstanceStarter>();
+        services.AddScoped<WorkflowSubProcessService>();
         // 子流程启动端口：构造期不解析引擎，调用期从同一作用域取，避免 引擎→任务创建→引擎 的构造环
         services.AddScoped<IWorkflowSubProcessLauncher>(sp => new DeferredSubProcessLauncher(sp));
         services.AddScoped<WorkflowAutomationExecutor>();
@@ -135,22 +136,21 @@ public static class WorkflowModule
     }
 
     /// <summary>
-    /// 子流程启动端口的按需实现：把「任务创建 → 启动子流程 → 实例发起 → 任务创建」的构造环
+    /// 子流程端口的按需实现：把「任务创建 → 子流程 → 推进 → 任务创建」的构造环
     /// 推迟到调用期解析，构造期只持有容器引用。
     /// </summary>
     private sealed class DeferredSubProcessLauncher(IServiceProvider provider) : IWorkflowSubProcessLauncher
     {
+        private IWorkflowSubProcessLauncher Inner => provider.GetRequiredService<WorkflowSubProcessService>();
+
         public Task LaunchAsync(FlowInstance parent, FlowNode node, WorkflowSubProcessConfig config,
             FlowToken token, IReadOnlyDictionary<string, object?>? variables, CancellationToken ct)
-            => ((IWorkflowSubProcessLauncher)provider.GetRequiredService<WorkflowEngine>())
-                .LaunchAsync(parent, node, config, token, variables, ct);
+            => Inner.LaunchAsync(parent, node, config, token, variables, ct);
 
         public Task TerminateChildrenAsync(long parentInstanceId, string reason, CancellationToken ct)
-            => ((IWorkflowSubProcessLauncher)provider.GetRequiredService<WorkflowEngine>())
-                .TerminateChildrenAsync(parentInstanceId, reason, ct);
+            => Inner.TerminateChildrenAsync(parentInstanceId, reason, ct);
 
         public Task ResumeParentAsync(FlowInstance child, CancellationToken ct)
-            => ((IWorkflowSubProcessLauncher)provider.GetRequiredService<WorkflowEngine>())
-                .ResumeParentAsync(child, ct);
+            => Inner.ResumeParentAsync(child, ct);
     }
 }

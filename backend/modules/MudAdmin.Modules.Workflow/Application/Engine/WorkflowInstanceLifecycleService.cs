@@ -230,10 +230,76 @@ public sealed partial class WorkflowInstanceLifecycleService(
         return await runtime.UpdateInstanceAsync(instance, ct);
     }
 
+    /// <summary>按业务 id 删除流程实例（源 workflowService.deleteInstance：业务单据删除时联动清理）。</summary>
+    public Task<bool> DeleteByBusinessIdsAsync(IReadOnlyCollection<string> businessIds, CancellationToken ct)
+        => DeleteByBusinessIdsCoreAsync(businessIds, null, ct);
+
+    /// <summary>业务模块级联删除时限定流程编码，避免相同业务号误删其它模块实例。</summary>
+    public Task<bool> DeleteByBusinessIdsAsync(IReadOnlyCollection<string> businessIds, string flowCode,
+        CancellationToken ct)
+        => DeleteByBusinessIdsCoreAsync(businessIds, flowCode, ct);
+
+    /// <summary>按实例 id 删除流程实例（源 deleteByInstanceIds：级联逻辑删除待办/办理人/历史任务）。</summary>
+    public async Task<bool> DeleteByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct)
+    {
+        var ids = instanceIds as long[] ?? [.. instanceIds];
+        if (ids.Length == 0)
+        {
+            return false;
+        }
+        return await runtime.DeleteInstancesCascadeAsync(ids, ct) > 0;
+    }
+
+    /// <summary>删除已结束的流程实例（对应源 DELETE /workflow/instance/deleteHisByInstanceIds：仅清理已结束实例）。</summary>
+    public async Task<bool> DeleteFinishedByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds,
+        CancellationToken ct)
+    {
+        var ids = instanceIds as long[] ?? [.. instanceIds];
+        if (ids.Length == 0)
+        {
+            return false;
+        }
+
+        var finished = new List<long>(ids.Length);
+        foreach (var id in ids.Distinct())
+        {
+            var instance = await runtime.GetInstanceAsync(id, ct);
+            if (instance is not null && WorkflowStatus.Finished.Contains(instance.FlowStatus))
+            {
+                finished.Add(id);
+            }
+        }
+        if (finished.Count == 0)
+        {
+            return false;
+        }
+
+        return await runtime.DeleteInstancesCascadeAsync(finished, ct) > 0;
+    }
+
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "流程挂起状态变更：instanceId={InstanceId} active={Active} operator={Operator}")]
         public static partial void LogActivityChanged(ILogger logger, long instanceId, bool active, long @operator);
+    }
+
+    private async Task<bool> DeleteByBusinessIdsCoreAsync(IReadOnlyCollection<string> businessIds,
+        string? flowCode, CancellationToken ct)
+    {
+        var instances = await runtime.GetInstancesByBusinessIdsAsync(businessIds, ct);
+        if (flowCode is not null)
+        {
+            var definitionIds = (await definitions.GetByFlowCodeAsync(flowCode, ct))
+                .Select(definition => definition.Id).ToHashSet();
+            instances = instances.Where(instance => definitionIds.Contains(instance.DefinitionId)).ToArray();
+        }
+        if (instances.Count == 0)
+        {
+            return false;
+        }
+
+        await runtime.DeleteInstancesCascadeAsync(instances.Select(instance => instance.Id).ToArray(), ct);
+        return true;
     }
 }

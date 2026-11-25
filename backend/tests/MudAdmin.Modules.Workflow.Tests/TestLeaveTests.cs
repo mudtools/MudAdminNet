@@ -278,7 +278,7 @@ public class TestLeaveTests
                 timeProvider, NullLogger<WorkflowInterventionService>.Instance),
             new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
             new WorkflowEventWaitService(definitions, runtime, taskWriter, null!, null!, planner, notifier, null!,
-                null!, null!, timeProvider, NullLogger<WorkflowEventWaitService>.Instance),
+                null!, null!, timeProvider, displayOptions, NullLogger<WorkflowEventWaitService>.Instance),
             new WorkflowInstanceLifecycleService(definitions, runtime, taskWriter, mutations, notifier, null!, null!,
                 user, timeProvider, NullLogger<WorkflowInstanceLifecycleService>.Instance),
             new WorkflowTaskCompletionService(definitions, runtime, taskWriter, mutations,
@@ -287,8 +287,7 @@ public class TestLeaveTests
                 NullLogger<WorkflowTaskCompletionService>.Instance),
             new WorkflowInstanceStarter(definitions, runtime, taskWriter, planner,
                 new WorkflowAdvancementService(runtime, taskWriter, planner, notifier, null!, null!, null!, null!),
-                notifier, null!, null!, null!, user, timeProvider),
-            NullLogger<WorkflowEngine>.Instance);
+                notifier, null!, null!, null!, user, timeProvider));
     }
 
     [Fact]

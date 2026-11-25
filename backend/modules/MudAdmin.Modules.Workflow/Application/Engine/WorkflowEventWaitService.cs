@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.Workflow.Application.Engine;
 
@@ -27,6 +29,7 @@ public sealed partial class WorkflowEventWaitService(
     IWorkflowSpelBeanResolver spelBeans,
     IWorkflowSubProcessLauncher subProcesses,
     TimeProvider timeProvider,
+    IOptions<DisplayOptions> displayOptions,
     ILogger<WorkflowEventWaitService> logger)
 {
     /// <summary>
@@ -306,6 +309,49 @@ public sealed partial class WorkflowEventWaitService(
         Log.LogEventDeferred(logger, instance.Id, wait.EventType, wait.NodeCode);
         return false;
     }
+
+    /// <summary>
+    /// 复活已死的等待行（对应源 ReviveEventCommand）：只处理 DEAD 行，重算排期并回到 WAITING。
+    /// 定时类按触发策略从当前时间重算；消息类只恢复订阅（无触发时间）。
+    /// </summary>
+    public async Task<bool> ReviveEventAsync(long eventWaitId, CancellationToken ct)
+    {
+        var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
+                   ?? throw new DomainException("事件等待记录不存在!");
+        if (wait.Status != WorkflowEventWaitStatus.Dead)
+        {
+            throw new DomainException(
+                $"只有已死(DEAD)的等待记录可以复活，当前状态为[{WorkflowEventNames.StatusName(wait.Status)}]");
+        }
+
+        if (wait.EventType is WorkflowEventType.TimerCatch or WorkflowEventType.TimerBoundary)
+        {
+            if (wait.AttachedTaskId is { } attachedTaskId && await runtime.GetTaskAsync(attachedTaskId, ct) is null)
+            {
+                throw new DomainException("等待任务已不存在，无法复活；请重新发起流程");
+            }
+            wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
+                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount, ResolveWaitZone(wait));
+        }
+        else if (wait.EventType is WorkflowEventType.TimerStart)
+        {
+            wait.NextTriggerAt = WorkflowEventTriggers.ComputeNextTrigger(wait.TriggerType, wait.TriggerInterval,
+                timeProvider.GetUtcNow().UtcDateTime, wait.MaxRepeatCount, ResolveWaitZone(wait));
+        }
+        else
+        {
+            wait.NextTriggerAt = null;
+        }
+
+        wait.Status = WorkflowEventWaitStatus.Waiting;
+        wait.RetryAt = null;
+        wait.LastError = null;
+        return await runtime.UpdateEventWaitAsync(wait, ct);
+    }
+
+    /// <summary>等待行时区：节点时区优先，未配置回退 Display:TimeZone（与创建时一致）</summary>
+    private TimeZoneInfo? ResolveWaitZone(FlowEventWait wait)
+        => WorkflowNodeEventConfig.ResolveZone(wait.Timezone, displayOptions.Value.Resolve());
 
     /// <summary>释放事件等待行的抢占租约字段（发起/复活路径也复用，保持租约字段清理口径唯一）</summary>
     internal static void ClearEventLock(FlowEventWait wait)
