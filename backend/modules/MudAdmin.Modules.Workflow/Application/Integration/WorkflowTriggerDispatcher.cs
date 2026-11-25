@@ -20,7 +20,7 @@ namespace MudAdmin.Modules.Workflow.Application.Integration;
 public sealed partial class WorkflowTriggerDispatcher(
     IWorkflowIntegrationRepository repository,
     IFlowDefinitionRepository definitions,
-    WarmFlowEngine engine,
+    WorkflowEngine engine,
     IWorkflowSpelBeanResolver beans,
     IConfiguration configuration,
     ILogger<WorkflowTriggerDispatcher> logger,

@@ -62,7 +62,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddMudAdminInfrastructure(configuration, [WorkflowModule.Assembly]);
-        services.AddMudAdminWorkflowModule();
+        services.AddMudAdminWorkflowModule(configuration);
         // 用例级校验与事务管道（与宿主同构：命令经 mediator 发送时具备事务边界）
         services.AddMudAdminApplication();
         services.AddMediator(o =>
@@ -518,7 +518,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 主链路_发起经条件分支并行与会签后结束()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         // 1) 发起（leaveDays=1 → 命中 short 分支）
@@ -605,13 +605,14 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 流程图着色：已办节点 DONE、结束节点 DONE，三原色顺序为「已办理/待办理/未办理」
         var chart = await scope.ServiceProvider
-            .GetRequiredService<Mediator.IQueryHandler<GetWarmFlowChartQuery, DefJson>>()
-            .Handle(new GetWarmFlowChartQuery(instanceId), default);
+            .GetRequiredService<Mediator.IQueryHandler<GetFlowChartQuery, DefJson>>()
+            .Handle(new GetFlowChartQuery(instanceId), default);
         Assert.Equal(["56,161,105", "245,158,11", "107,114,128"], chart.ChartStatusColor!);
         Assert.Equal(WorkflowChartStatus.Done, chart.NodeList.Single(node => node.NodeCode == "apply").Status);
         Assert.Equal(WorkflowChartStatus.Done, chart.NodeList.Single(node => node.NodeCode == "c1").Status);
         Assert.Equal(WorkflowChartStatus.Done, chart.NodeList.Single(node => node.NodeCode == "end").Status);
         Assert.NotNull(chart.TopText);
+        Assert.True(chart.TopTextShow);
         Assert.NotEmpty(chart.NodeList.Single(node => node.NodeCode == "apply").PromptContent!.Info);
     }
 
@@ -619,7 +620,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 定时事件_到期扫描后自动流转至结束()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
@@ -677,7 +678,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 条件分支_大天数应走总经理节点()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -705,7 +706,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 改派_新办理人可继续办理原办理人失去权限()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -744,7 +745,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 驳回到申请人_任务回到申请人节点()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -782,7 +783,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 驳回_显式目标节点生效且越界目标被拒()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -822,7 +823,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 任务详情_应返回按钮权限与节点参数()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
@@ -876,7 +877,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 同一业务重复发起与挂起办理应被拒绝()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -978,7 +979,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 事件扫描_重试行到点后应重新触发()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
@@ -1010,7 +1011,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 按实例id删除应级联清理待办办理人与历史()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -1052,7 +1053,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 未发布流程不允许发起()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
 
         _currentUser.LoginUser = User(Initiator);
         var ex = await Assert.ThrowsAsync<DomainException>(() => engine.StartAsync(new FlowStartBo
@@ -1069,7 +1070,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var publish = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
 
@@ -1290,7 +1291,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 删除已结束实例_运行中实例不受影响()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<DeleteHistoryFlowInstancesCommand, bool>>();
@@ -1415,7 +1416,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var publish = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
 
@@ -1485,7 +1486,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var publish = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
         var deliver = scope.ServiceProvider
@@ -1535,7 +1536,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var publish = scope.ServiceProvider
             .GetRequiredService<Mediator.ICommandHandler<PublishFlowDefinitionCommand, bool>>();
 
@@ -1577,7 +1578,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -1637,7 +1638,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var load = scope.ServiceProvider.GetRequiredService<
             Mediator.IQueryHandler<GetTaskFormQuery, FlowExecuteVo>>();
         var hisLoad = scope.ServiceProvider.GetRequiredService<
@@ -1797,7 +1798,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var scan = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<ScanEventTimersCommand, int>>();
@@ -1839,7 +1840,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     {
         using var scope = _provider!.CreateScope();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -1892,7 +1893,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 办理_指定办理人抄送与附件均生效()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var copyPage = scope.ServiceProvider.GetRequiredService<
             Mediator.IQueryHandler<GetFlowTaskCopyPageQuery, PageResult<FlowTaskVo>>>();
@@ -1961,7 +1962,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 任务操作命令_按路由操作类型转办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var operation = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<FlowTaskOperationCommand, bool>>();
@@ -2003,7 +2004,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 拿回应失效后续待办并回到原节点()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -2056,7 +2057,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 后续已办理时拿回应拒绝()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -2093,7 +2094,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 非原办理人拿回应拒绝()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -2122,7 +2123,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 退回记录不支持拿回()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -2162,7 +2163,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 顺签_按配置顺序依次放行且不可越位办理()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -2236,7 +2237,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
     public async Task 顺签_中途驳回即终止串行链路()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

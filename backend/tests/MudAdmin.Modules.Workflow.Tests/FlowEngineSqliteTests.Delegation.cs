@@ -71,7 +71,7 @@ public sealed partial class FlowEngineSqliteTests
     };
 
     /// <summary>发起并提交申请节点，返回 review 待办</summary>
-    private async Task<(long InstanceId, FlowTask Review)> StartToReviewAsync(IFreeSql fsql, WarmFlowEngine engine,
+    private async Task<(long InstanceId, FlowTask Review)> StartToReviewAsync(IFreeSql fsql, WorkflowEngine engine,
         string businessId)
     {
         _currentUser.LoginUser = User(Initiator);
@@ -97,7 +97,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_有效窗口内待办转代理人且代理人可办理()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(DelegateRow(Delegator, Agent, WorkflowDelegateScope.All, null,
@@ -122,7 +122,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_窗口外或停用不替换(string state)
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         var row = state == "EXPIRED"
@@ -140,7 +140,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_范围匹配时替换(string scopeType, long scopeId)
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(DelegateRow(Delegator, Agent, scopeType, scopeId, now.AddHours(-1), now.AddHours(1)))
@@ -156,7 +156,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_范围不匹配不替换(string scopeType, long scopeId)
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(DelegateRow(Delegator, Agent, scopeType, scopeId, now.AddHours(-1), now.AddHours(1)))
@@ -170,7 +170,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_只替换一跳不级联()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(new List<FlowDelegation>
@@ -187,7 +187,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 委托_退回原办理人时不替换()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
         await fsql.Insert(DelegateRow(Delegator, Agent, WorkflowDelegateScope.All, null,

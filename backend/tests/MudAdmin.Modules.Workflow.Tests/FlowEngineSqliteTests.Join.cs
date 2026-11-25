@@ -157,7 +157,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_三分支全部办结后才创建下游待办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -256,7 +256,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_分支退回取消作用域重走时重新登记()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -323,7 +323,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_终止流程取消作用域()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -371,7 +371,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_包容网关未命中分支不进入期望值()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -408,7 +408,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 真汇聚_分支内互斥小菱形不影响外层计数()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

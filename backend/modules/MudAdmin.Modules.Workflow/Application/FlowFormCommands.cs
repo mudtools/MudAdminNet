@@ -17,7 +17,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 
 // 表单库写侧：表头只做生命周期，结构在版本行；Handler 只做加载、端口编排与事务边界（ITransactionalCommand）。
 
-/// <summary>保存表单内容（源 POST /warm-flow/form-content；仅草稿版本可改结构）</summary>
+/// <summary>保存表单内容（源 POST /workflow/designer/form-content；仅草稿版本可改结构）</summary>
 public sealed record SaveFormContentCommand(FlowFormContentBo Body) : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>新增表单草稿（POST /workflow/form）</summary>
@@ -40,12 +40,12 @@ public sealed record CopyFlowFormCommand(long Id) : ICommand<long>, ITransaction
 
 /// <summary>
 /// 在线表单发起（POST /workflow/form/start）：校验表单 → 生成业务 id → 启动实例 → 完成申请任务。
-/// 复用 <see cref="WarmFlowEngine.StartAsync"/>，不新写引擎逻辑。
+/// 复用 <see cref="WorkflowEngine.StartAsync"/>，不新写引擎逻辑。
 /// </summary>
 public sealed record StartOnlineFormFlowCommand(OnlineFormStartBo Body) : ICommand<FlowStartVo>, ITransactionalCommand;
 
 /// <summary>
-/// 通用表单办理（源 POST /warm-flow/execute/handle）：
+/// 通用表单办理（源 POST /workflow/designer/execute/handle）：
 /// 表单数据以流程变量 <c>formData</c> 写入实例与历史任务，随后按 skipType 流转；
 /// 返回办理后的实例（源端返回 Instance）。
 /// </summary>
@@ -304,7 +304,7 @@ public sealed class UpdateFlowFormCommandValidator : AbstractValidator<UpdateFlo
 /// 表单结构按实例固化的 form_version_id 加载，历史单据不受后续表单升级影响。
 /// </summary>
 public sealed class ExecuteFlowFormCommandHandler(
-    WarmFlowEngine engine,
+    WorkflowEngine engine,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
@@ -422,7 +422,7 @@ public sealed class ExecuteFlowFormCommandHandler(
 /// 业务 id 由服务端生成，避免前端传重复值造成实例冲突；发起时固化当前发布版本到单据投影。
 /// </summary>
 public sealed class StartOnlineFormFlowCommandHandler(
-    WarmFlowEngine engine,
+    WorkflowEngine engine,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,

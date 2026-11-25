@@ -23,7 +23,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 会签/票签/或签、委派/转办/加减签、跳转条件求值、事件等待、定时启动、节点/定义/全局监听器。
 /// 并发安全：待办关闭为条件更新（后到者失败），事件等待行由扫描侧抢占后串行处理。
 /// </summary>
-public sealed partial class WarmFlowEngine(
+public sealed partial class WorkflowEngine(
     IFlowDefinitionRepository definitions,
     IFlowEngineRepository runtime,
     IFlowDelegateRepository delegations,
@@ -37,7 +37,7 @@ public sealed partial class WarmFlowEngine(
     WorkflowNodeHandlerRegistry nodeHandlers,
     TimeProvider timeProvider,
     IOptions<DisplayOptions> displayOptions,
-    ILogger<WarmFlowEngine> logger)
+    ILogger<WorkflowEngine> logger)
 {
     /// <summary>发起流程（源 TaskService.start）：实例 + 申请人节点待办 + 办理人 + 业务扩展</summary>
     public async Task<long> StartAsync(FlowStartBo bo, CancellationToken ct)

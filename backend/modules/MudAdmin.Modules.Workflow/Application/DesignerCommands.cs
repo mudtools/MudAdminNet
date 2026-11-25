@@ -6,20 +6,20 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
-/// 设计器保存流程定义（对应源 POST /warm-flow/save-json → DefServiceImpl.saveDef）：
+/// 设计器保存流程定义（对应源 POST /workflow/designer/save-json → DefServiceImpl.saveDef）：
 /// 结构校验 → 新增时生成版本；已存在时（非 onlyNodeSkip）更新定义并整体替换节点/跳转。
 /// </summary>
-public sealed record SaveWarmFlowDefinitionCommand(DefJson Definition, bool OnlyNodeSkip)
+public sealed record SaveDesignerDefinitionCommand(DefJson Definition, bool OnlyNodeSkip)
     : ICommand<object?>, ITransactionalCommand;
 
 /// <summary>设计器保存 Handler（移植源 DefServiceImpl.saveDef / checkFlowLegal）</summary>
-public sealed class SaveWarmFlowDefinitionCommandHandler(
+public sealed class SaveDesignerDefinitionCommandHandler(
     IFlowDefinitionRepository repository,
     IFlowFormRepository forms,
     WorkflowSubProcessGraphValidator subProcessGraph)
-    : ICommandHandler<SaveWarmFlowDefinitionCommand, object?>
+    : ICommandHandler<SaveDesignerDefinitionCommand, object?>
 {
-    public async ValueTask<object?> Handle(SaveWarmFlowDefinitionCommand command, CancellationToken cancellationToken)
+    public async ValueTask<object?> Handle(SaveDesignerDefinitionCommand command, CancellationToken cancellationToken)
     {
         var (definition, nodes, skips) = FlowDefinitionJson.ToEntities(command.Definition);
         var isNew = definition.Id == 0;

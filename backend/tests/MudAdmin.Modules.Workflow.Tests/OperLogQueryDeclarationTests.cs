@@ -3,6 +3,8 @@ using System.Reflection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 
+using MudAdmin.Modules.Workflow.Controllers;
+using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Web;
 
 namespace MudAdmin.Modules.Workflow.Tests;
@@ -14,6 +16,19 @@ namespace MudAdmin.Modules.Workflow.Tests;
 public class OperLogQueryDeclarationTests
 {
     private static readonly string[] QueryMethods = ["GET", "HEAD"];
+
+    [Theory]
+    [InlineData(nameof(FlowDesignerController.SaveJson))]
+    [InlineData(nameof(FlowDesignerController.ExecuteHandle))]
+    public void 设计器写接口必须动作级声明业务类型与动作(string actionName)
+    {
+        var method = typeof(FlowDesignerController).GetMethod(actionName)!;
+        var attribute = method.GetCustomAttributes<OperLogAttribute>(true).FirstOrDefault();
+
+        Assert.NotNull(attribute);
+        Assert.Equal(BusinessType.Update, attribute.BusinessType);
+        Assert.False(string.IsNullOrWhiteSpace(attribute.Action));
+    }
 
     [Fact]
     public void 工作流查询接口必须动作级声明()

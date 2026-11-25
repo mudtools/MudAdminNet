@@ -73,7 +73,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 静态兜底_原办理人解析为空时落到兜底用户()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -104,7 +104,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 候选池_无办理人待办由首位认领人接手办理()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -161,7 +161,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 挂起兜底_无办理人待办不可认领且可由管理员改派()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

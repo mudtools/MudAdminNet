@@ -10,7 +10,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
-// 办理写侧命令：统一委托 WarmFlowEngine（事务由 ITransactionalCommand → 管道 Behavior 承载），
+// 办理写侧命令：统一委托 WorkflowEngine（事务由 ITransactionalCommand → 管道 Behavior 承载），
 // Handler 只做参数兜底与转调，业务规则集中在引擎内，便于单测与后续扩展（委派/转办/加减签）。
 
 /// <summary>发起流程（对应源 POST /workflow/task/startWorkFlow）</summary>
@@ -87,7 +87,7 @@ public sealed record BatchApproveFlowTasksCommand(FlowBatchApproveBo Body)
     : ICommand<FlowBatchApproveVo>;
 
 /// <summary>发起流程 Handler：返回实例 id + 申请节点待办 id（前端办理弹窗需要 taskId）</summary>
-public sealed class StartFlowCommandHandler(WarmFlowEngine engine, IFlowEngineRepository runtime)
+public sealed class StartFlowCommandHandler(WorkflowEngine engine, IFlowEngineRepository runtime)
     : ICommandHandler<StartFlowCommand, FlowStartVo>
 {
     public async ValueTask<FlowStartVo> Handle(StartFlowCommand command, CancellationToken cancellationToken)
@@ -107,7 +107,7 @@ public sealed class StartFlowCommandHandler(WarmFlowEngine engine, IFlowEngineRe
 /// 否则会绕过节点字段权限的服务端兜底（hidden 剥离 / readonly 覆盖）。
 /// </summary>
 public sealed class CompleteFlowTaskCommandHandler(
-    WarmFlowEngine engine,
+    WorkflowEngine engine,
     IFlowEngineRepository runtime) : ICommandHandler<CompleteFlowTaskCommand, bool>
 {
     public async ValueTask<bool> Handle(CompleteFlowTaskCommand command, CancellationToken cancellationToken)
@@ -137,7 +137,7 @@ public sealed class CompleteFlowTaskCommandHandler(
 }
 
 /// <summary>终止流程 Handler</summary>
-public sealed class TerminateFlowTaskCommandHandler(WarmFlowEngine engine)
+public sealed class TerminateFlowTaskCommandHandler(WorkflowEngine engine)
     : ICommandHandler<TerminateFlowTaskCommand, bool>
 {
     public async ValueTask<bool> Handle(TerminateFlowTaskCommand command, CancellationToken cancellationToken)
@@ -145,28 +145,28 @@ public sealed class TerminateFlowTaskCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>撤销流程 Handler</summary>
-public sealed class CancelFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<CancelFlowCommand, bool>
+public sealed class CancelFlowCommandHandler(WorkflowEngine engine) : ICommandHandler<CancelFlowCommand, bool>
 {
     public async ValueTask<bool> Handle(CancelFlowCommand command, CancellationToken cancellationToken)
         => await engine.CancelAsync(command.Body, cancellationToken);
 }
 
 /// <summary>作废流程 Handler</summary>
-public sealed class InvalidFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<InvalidFlowCommand, bool>
+public sealed class InvalidFlowCommandHandler(WorkflowEngine engine) : ICommandHandler<InvalidFlowCommand, bool>
 {
     public async ValueTask<bool> Handle(InvalidFlowCommand command, CancellationToken cancellationToken)
         => await engine.InvalidAsync(command.Body, cancellationToken);
 }
 
 /// <summary>挂起/激活 Handler</summary>
-public sealed class ActivateFlowCommandHandler(WarmFlowEngine engine) : ICommandHandler<ActivateFlowCommand, bool>
+public sealed class ActivateFlowCommandHandler(WorkflowEngine engine) : ICommandHandler<ActivateFlowCommand, bool>
 {
     public async ValueTask<bool> Handle(ActivateFlowCommand command, CancellationToken cancellationToken)
         => await engine.ActivateAsync(command.InstanceId, command.Active, cancellationToken);
 }
 
 /// <summary>变量更新 Handler</summary>
-public sealed class UpdateFlowVariableCommandHandler(WarmFlowEngine engine)
+public sealed class UpdateFlowVariableCommandHandler(WorkflowEngine engine)
     : ICommandHandler<UpdateFlowVariableCommand, bool>
 {
     public async ValueTask<bool> Handle(UpdateFlowVariableCommand command, CancellationToken cancellationToken)
@@ -174,7 +174,7 @@ public sealed class UpdateFlowVariableCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>任务协作操作 Handler（路由 taskOperation/{taskOperation}，对应源 TaskOperationBo）</summary>
-public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
+public sealed class FlowTaskOperationCommandHandler(WorkflowEngine engine)
     : ICommandHandler<FlowTaskOperationCommand, bool>
 {
     public async ValueTask<bool> Handle(FlowTaskOperationCommand command, CancellationToken cancellationToken)
@@ -226,7 +226,7 @@ public sealed class FlowTaskOperationCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>按实例 id 删除 Handler</summary>
-public sealed class DeleteFlowInstancesCommandHandler(WarmFlowEngine engine)
+public sealed class DeleteFlowInstancesCommandHandler(WorkflowEngine engine)
     : ICommandHandler<DeleteFlowInstancesCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteFlowInstancesCommand command, CancellationToken cancellationToken)
@@ -234,7 +234,7 @@ public sealed class DeleteFlowInstancesCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>按业务 id 删除 Handler</summary>
-public sealed class DeleteFlowInstancesByBusinessIdsCommandHandler(WarmFlowEngine engine)
+public sealed class DeleteFlowInstancesByBusinessIdsCommandHandler(WorkflowEngine engine)
     : ICommandHandler<DeleteFlowInstancesByBusinessIdsCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteFlowInstancesByBusinessIdsCommand command, CancellationToken cancellationToken)
@@ -242,7 +242,7 @@ public sealed class DeleteFlowInstancesByBusinessIdsCommandHandler(WarmFlowEngin
 }
 
 /// <summary>按实例 id 删除已结束实例 Handler</summary>
-public sealed class DeleteHistoryFlowInstancesCommandHandler(WarmFlowEngine engine)
+public sealed class DeleteHistoryFlowInstancesCommandHandler(WorkflowEngine engine)
     : ICommandHandler<DeleteHistoryFlowInstancesCommand, bool>
 {
     public async ValueTask<bool> Handle(DeleteHistoryFlowInstancesCommand command, CancellationToken cancellationToken)
@@ -250,7 +250,7 @@ public sealed class DeleteHistoryFlowInstancesCommandHandler(WarmFlowEngine engi
 }
 
 /// <summary>驳回到申请人 Handler</summary>
-public sealed class BackProcessCommandHandler(WarmFlowEngine engine) : ICommandHandler<BackProcessCommand, bool>
+public sealed class BackProcessCommandHandler(WorkflowEngine engine) : ICommandHandler<BackProcessCommand, bool>
 {
     public async ValueTask<bool> Handle(BackProcessCommand command, CancellationToken cancellationToken)
     {
@@ -264,7 +264,7 @@ public sealed class BackProcessCommandHandler(WarmFlowEngine engine) : ICommandH
 }
 
 /// <summary>批量改派 Handler</summary>
-public sealed class UpdateTaskAssigneeCommandHandler(WarmFlowEngine engine)
+public sealed class UpdateTaskAssigneeCommandHandler(WorkflowEngine engine)
     : ICommandHandler<UpdateTaskAssigneeCommand, bool>
 {
     public async ValueTask<bool> Handle(UpdateTaskAssigneeCommand command, CancellationToken cancellationToken)
@@ -278,7 +278,7 @@ public sealed class UpdateTaskAssigneeCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>拿回 Handler：按历史任务 id 撤回，位置权限与"后续是否已办理"由引擎判定</summary>
-public sealed class TakeBackFlowTaskCommandHandler(WarmFlowEngine engine)
+public sealed class TakeBackFlowTaskCommandHandler(WorkflowEngine engine)
     : ICommandHandler<TakeBackFlowTaskCommand, bool>
 {
     public async ValueTask<bool> Handle(TakeBackFlowTaskCommand command, CancellationToken cancellationToken)
@@ -289,7 +289,7 @@ public sealed class TakeBackFlowTaskCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>候选任务认领 Handler</summary>
-public sealed class ClaimFlowTaskCommandHandler(WarmFlowEngine engine)
+public sealed class ClaimFlowTaskCommandHandler(WorkflowEngine engine)
     : ICommandHandler<ClaimFlowTaskCommand, bool>
 {
     public async ValueTask<bool> Handle(ClaimFlowTaskCommand command, CancellationToken cancellationToken)
@@ -297,7 +297,7 @@ public sealed class ClaimFlowTaskCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>强制跳转 Handler（节点白名单与状态合法性由引擎判定）</summary>
-public sealed class JumpFlowTaskCommandHandler(WarmFlowEngine engine)
+public sealed class JumpFlowTaskCommandHandler(WorkflowEngine engine)
     : ICommandHandler<JumpFlowTaskCommand, bool>
 {
     public async ValueTask<bool> Handle(JumpFlowTaskCommand command, CancellationToken cancellationToken)
@@ -312,7 +312,7 @@ public sealed class JumpFlowTaskCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>复活 Handler</summary>
-public sealed class ReviveFlowInstanceCommandHandler(WarmFlowEngine engine)
+public sealed class ReviveFlowInstanceCommandHandler(WorkflowEngine engine)
     : ICommandHandler<ReviveFlowInstanceCommand, bool>
 {
     public async ValueTask<bool> Handle(ReviveFlowInstanceCommand command, CancellationToken cancellationToken)
@@ -324,7 +324,7 @@ public sealed class ReviveFlowInstanceCommandHandler(WarmFlowEngine engine)
 }
 
 /// <summary>实例版本迁移 Handler</summary>
-public sealed class MigrateFlowInstanceCommandHandler(WarmFlowEngine engine)
+public sealed class MigrateFlowInstanceCommandHandler(WorkflowEngine engine)
     : ICommandHandler<MigrateFlowInstanceCommand, bool>
 {
     public async ValueTask<bool> Handle(MigrateFlowInstanceCommand command, CancellationToken cancellationToken)

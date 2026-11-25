@@ -1,6 +1,6 @@
 using System.Globalization;
 
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
@@ -14,17 +14,10 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 设计器读侧（对应源 warm-flow-plugin-ui 的 WarmFlowService 只读部分）：
-/// 配置、流程定义回显、流程图、办理人选择与回显、节点扩展属性、表单回显与任务表单加载。
+/// 设计器读侧：流程定义回显、流程图、办理人选择与回显、节点扩展属性、表单回显与任务表单加载。
 /// </summary>
 internal static class DesignerDefaults
 {
-    /// <summary>流程图三原色（源 warm-flow.chart-status-color：未办理/待办理/已办理）</summary>
-    public static readonly string[] ChartStatusColor = ["107,114,128", "245,158,11", "64,158,255"];
-
-    /// <summary>token 头名（源 warm-flow.token-name：Authorization + clientid）</summary>
-    public static readonly string[] TokenNames = ["Authorization", "clientid"];
-
     public static string? FormatTime(DateTime? time)
         => time?.ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture);
 
@@ -68,32 +61,17 @@ internal static class DesignerDefaults
     }
 }
 
-/// <summary>设计器配置 Handler（源 WarmFlowService.config）</summary>
-public sealed class GetWarmFlowConfigQueryHandler(IConfiguration configuration)
-    : IQueryHandler<GetWarmFlowConfigQuery, WarmFlowConfigVo>
-{
-    public ValueTask<WarmFlowConfigVo> Handle(GetWarmFlowConfigQuery query, CancellationToken cancellationToken)
-    {
-        var configured = configuration.GetSection("WarmFlow:TokenName").Get<string[]>();
-        return new ValueTask<WarmFlowConfigVo>(new WarmFlowConfigVo
-        {
-            Framework = "SPRING_BOOT",
-            TokenNameList = configured is { Length: > 0 } ? configured : DesignerDefaults.TokenNames
-        });
-    }
-}
-
 /// <summary>
 /// 设计器读取定义 Handler（源 queryDef）：id 为空返回草稿（MIMIC + 非自定义表单），
 /// 存在时返回定义 + 节点 + skipList，并附流程分类树供分类选择。
 /// </summary>
-public sealed class GetWarmFlowDesignQueryHandler(
+public sealed class GetDesignerDefinitionQueryHandler(
     IFreeSql fsql,
     IFlowFormRepository forms,
     IFlowFormCategoryRepository formCategories)
-    : IQueryHandler<GetWarmFlowDesignQuery, DefJson>
+    : IQueryHandler<GetDesignerDefinitionQuery, DefJson>
 {
-    public async ValueTask<DefJson> Handle(GetWarmFlowDesignQuery query, CancellationToken cancellationToken)
+    public async ValueTask<DefJson> Handle(GetDesignerDefinitionQuery query, CancellationToken cancellationToken)
     {
         DefJson defJson;
         if (query.Id is not { } id)
@@ -165,10 +143,13 @@ public sealed class GetWarmFlowDesignQueryHandler(
 /// 流程图 Handler（源 queryFlowChart）：按实例固定的定义版本读取定义/节点/跳转渲染 + 三原色 + 顶部文字开关。
 /// 节点着色/悬浮提示（ChartExtService）随后续办理引擎切片补齐。
 /// </summary>
-public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration configuration, ISystemDirectory directory)
-    : IQueryHandler<GetWarmFlowChartQuery, DefJson>
+public sealed class GetFlowChartQueryHandler(
+    IFreeSql fsql,
+    IOptions<WorkflowDesignerOptions> options,
+    ISystemDirectory directory)
+    : IQueryHandler<GetFlowChartQuery, DefJson>
 {
-    public async ValueTask<DefJson> Handle(GetWarmFlowChartQuery query, CancellationToken cancellationToken)
+    public async ValueTask<DefJson> Handle(GetFlowChartQuery query, CancellationToken cancellationToken)
     {
         var instance = await fsql.Select<FlowInstance>()
                            .Where(a => a.Id == query.InstanceId && (a.DelFlag == null || a.DelFlag != "1"))
@@ -197,10 +178,9 @@ public sealed class GetWarmFlowChartQueryHandler(IFreeSql fsql, IConfiguration c
         // 节点着色 + 悬浮提示（源 ChartService.skipMetadata + FlwChartExtServiceImpl）
         await DecorateAsync(instance, defJson, cancellationToken);
 
-        defJson.ChartStatusColor = configuration.GetSection("WarmFlow:ChartStatusColor").Get<string[]>() is { Length: > 0 } colors
-            ? [.. colors]
-            : [.. WorkflowChartStatus.Colors];
-        defJson.TopTextShow = configuration.GetValue("WarmFlow:TopTextShow", true);
+        var settings = options.Value;
+        defJson.ChartStatusColor = [.. settings.ResolveChartStatusColor()];
+        defJson.TopTextShow = settings.TopTextShow;
         defJson.TopText = $"流程名称: {defJson.FlowName}";
         return defJson;
     }

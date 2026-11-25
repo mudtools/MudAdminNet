@@ -24,7 +24,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 我的抄送_接收行未读且标记已读幂等()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var copyPage = scope.ServiceProvider.GetRequiredService<
             Mediator.IQueryHandler<GetFlowTaskCopyPageQuery, PageResult<FlowTaskVo>>>();

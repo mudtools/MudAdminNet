@@ -83,7 +83,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 规则集_首条命中写变量并按规则路由()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
@@ -127,7 +127,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 规则集_无命中走else()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 

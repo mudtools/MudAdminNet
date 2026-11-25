@@ -203,7 +203,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 子流程_父流程办理后启动子实例且子实例办结回写变量并恢复父流程()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
@@ -293,7 +293,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 子流程_父流程作废应级联终止子实例()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -339,7 +339,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 子流程_运行期父链路达到深度上限应拒绝启动()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

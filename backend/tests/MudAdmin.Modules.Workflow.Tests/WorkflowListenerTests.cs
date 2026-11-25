@@ -50,7 +50,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddMudAdminInfrastructure(configuration, [WorkflowModule.Assembly]);
-        services.AddMudAdminWorkflowModule();
+        services.AddMudAdminWorkflowModule(configuration);
         services.AddMediator(o =>
         {
             o.ServiceLifetime = ServiceLifetime.Scoped;
@@ -164,7 +164,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 节点与定义监听器_按类型派发并透出路径参数()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -211,7 +211,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 未注册的监听器路径_忽略且不影响流转()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         await fsql.Update<FlowNode>()
@@ -238,7 +238,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 全局监听器_开始节点参数注入后可参与网关条件求值()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -265,7 +265,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 全局监听器_按变量指定办理人且通过后只消费一次()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -299,7 +299,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
     public async Task 全局监听器_退回指定人变量保留给后续重复退回()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

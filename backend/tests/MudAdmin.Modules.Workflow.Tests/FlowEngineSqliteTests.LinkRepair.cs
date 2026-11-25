@@ -24,7 +24,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W01_节点未配置按钮权限_应回退设计器默认集()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
@@ -57,7 +57,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W01_节点配置按钮权限_应以配置为准()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
@@ -93,7 +93,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W01_配置空按钮权限_与未配置等价回退默认集()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
@@ -153,7 +153,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W05_任务详情_申请人节点绑定的表单应快照到待办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowTaskQuery, FlowTaskVo?>>();
@@ -199,7 +199,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W07_我发起的_运行态实例应回填当前待办任务id()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var instancePage = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowInstancePageQuery, PageResult<FlowInstanceVo>>>();
@@ -229,7 +229,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task W07_我发起的_已结束实例不应回填当前待办任务id()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var instancePage = scope.ServiceProvider
             .GetRequiredService<Mediator.IQueryHandler<GetFlowInstancePageQuery, PageResult<FlowInstanceVo>>>();

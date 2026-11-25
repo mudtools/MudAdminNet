@@ -18,7 +18,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task BatchApprove_逐条提交_失败明细不影响成功项()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<BatchApproveFlowTasksCommand, FlowBatchApproveVo>>();
@@ -92,7 +92,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task BatchApprove_在线表单节点应逐单办理不进入批量()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider.GetRequiredService<
             Mediator.ICommandHandler<BatchApproveFlowTasksCommand, FlowBatchApproveVo>>();

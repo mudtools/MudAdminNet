@@ -26,7 +26,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_按映射改写待办并继续办理()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         SeedMigrateVersions(fsql);
 
@@ -72,7 +72,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移_目标版本缺少待办节点时拒绝且不产生写入()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         SeedMigrateVersions(fsql);
 
@@ -107,7 +107,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 迁移选项_仅返回已发布版本与当前待办节点()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var handler = scope.ServiceProvider.GetRequiredService<
             Mediator.IQueryHandler<GetFlowMigrateInfoQuery, FlowMigrateInfoVo>>();

@@ -87,7 +87,7 @@ public sealed partial class FlowEngineSqliteTests
     private static string FallbackExt(string fallback) => $"{{\"code\":\"ApproverFallback\",\"value\":\"{fallback}\"}}";
 
     /// <summary>发起并提交申请节点，返回 (实例 id, review 待办)</summary>
-    private static async Task<(long InstanceId, FlowTask Review)> StartToReviewAsync(WarmFlowEngine engine,
+    private static async Task<(long InstanceId, FlowTask Review)> StartToReviewAsync(WorkflowEngine engine,
         IFreeSql fsql, string flowCode, string businessId)
     {
         var instanceId = await engine.StartAsync(new FlowStartBo
@@ -107,7 +107,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 发起实例_应冗余记录定义版本快照()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -124,7 +124,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 强制跳转_应跳过当前待办落到指定审批节点()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -163,7 +163,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 强制跳转_目标不在白名单应拒绝(string target)
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -177,7 +177,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 复活_已结束实例应按指定节点重建待办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -214,7 +214,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 复活_未结束实例应拒绝()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -229,7 +229,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时提醒_到点应通知办理人且不流转()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
@@ -265,7 +265,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时自动通过_到点应按系统身份办结并流转()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
@@ -294,7 +294,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时转办_找人成功应改派给目标人()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
@@ -324,7 +324,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时转办_找人失败应按审批人兜底转为候选池()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 
@@ -353,7 +353,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 超时挂起_到点应挂起实例且保留待办()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
 

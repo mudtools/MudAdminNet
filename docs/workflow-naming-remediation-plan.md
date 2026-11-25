@@ -1,202 +1,148 @@
-# 工作流模块命名整改方案（去上游借名）
+# 工作流模块命名整改方案（最终态）
 
-## 1. 背景与目标
+## 1. 目标与边界
 
-`MudAdmin.Modules.Workflow` 以 [warm-flow](https://gitee.com/dromara/warm-flow) 的 12 表模型与办理语义为移植基准（见 `THIRD-PARTY-NOTICES`）。移植时把上游项目名直接借用为本仓的类型名、文件名与路由前缀，留下三处具体问题：
+`MudAdmin.Modules.Workflow` 以 [warm-flow](https://gitee.com/dromara/warm-flow) 的流程模型与办理语义为移植基准，但仓内自有类型、文件和 HTTP 路由不再借用上游项目名。项目未发布，本次直接完成破坏性改名，不保留旧类型别名、旧路由、旧配置键或兼容读取。
 
-1. `WarmFlowConfigVo.Framework` 默认 `"SPRING_BOOT"`：把一个"表达式方言选择"伪装成"运行时框架名"。该字段既不描述本项目技术栈，又与 .NET 无关，读代码者容易误以为模块依赖 Spring Boot。
-2. `WarmFlowEngine` 等 6 个文件是仓内唯一还带上游名的自有实现，与同目录 14 个 `Flow*Controller`、10 个 `Workflow*` 服务、`IFlowEngineRepository`／`FlowEngineCommands.cs`／`FlowEngineSqliteTests` 等既有命名分叉。
-3. `/warm-flow/**`、`/warm-flow-ui/**` 是 14 个控制器路由中唯一的非 `workflow/*` 前缀（其余 12 个全部为 `workflow/definition`、`workflow/task` 之类）。
+整改覆盖四类真实问题：
 
-本方案处理范围：**本仓自有标识**去上游借名。**上游署名文本（Apache-2.0 归属）按 `docs/rename-to-mudadmin-plan.md:14` 的既有政策保留，不参与批量替换。**
+1. `WarmFlowEngine` 与 `WarmFlowDesigner*` 等自有标识和同目录 `Flow*Controller`、`Workflow*` 服务命名不一致。
+2. `/warm-flow/**`、`/warm-flow-ui/**` 与其余 `/workflow/**` 接口分叉，增加前端、OpenAPI 分组和运维定位成本。
+3. iframe 配置端点把运行时框架名 `SPRING_BOOT` 当作表达式方言返回，且其整条调用链在原生前端中没有消费者。
+4. 仍有效的流程图配置散落在读模型中直接读取 `IConfiguration`，既遗漏于原整改清单，也不符合模块 Options 绑定规范。
 
-## 2. 决策记录
+硬约束：
 
-### 2.1 已确认决策
+- 上游署名与 Apache-2.0 归属保留，包括根 `THIRD-PARTY-NOTICES` 和各 README 的致谢/移植说明。
+- 数据库表名、列名、实体映射与运行数据不变，不引入迁移。
+- `docs/` 下其他历史方案冻结，只修改本文。
+- 引擎只做标识符改名，不改变流转、并发、事务、监听器或办理语义。
+- 现有权限码与权限分配不变；设计器 `SaveJson` 当前仅要求登录是独立安全问题，不在本轮借改名收紧。
+- 不提交、不推送。
 
-| # | 决策 | 结论 |
-| --- | --- | --- |
-| D1 | `Framework` 字段 | 采用方案 B：改名 `ExpressionDialect`，值 `"spel"`，**不改**为 `"DOTNET"`（`.NET` 是运行时平台，不是表达式方言） |
-| D2 | 配置键 | `WarmFlow:TokenName` → `Workflow:Designer:TokenName` |
-| D3 | 引擎主类 | `WarmFlowEngine` → `WorkflowEngine` |
+## 2. 最终命名与配置
 
-> D3 说明：选词为 `Workflow`，大小写按仓内既有规范写作小写 `f`（命名空间 `MudAdmin.Modules.Workflow`，同类有 `WorkflowModule`、`WorkflowTimerStartService`、`WorkflowAutomationExecutor`、`WorkflowTriggerDispatcher` 等 10 余处）。写成 `WorkFlowEngine` 会让 IDE 补全与 grep 分成 `Workflow*` / `WorkFlow*` 两族，改动面完全相同但不产生额外收益；若确需 `WorkFlowEngine`，替换 `WorkflowEngine` 即可，本方案其余步骤不受影响。
+### 2.1 类型与文件
 
-### 2.2 产品经理补充决策
-
-| # | 议题 | 决策与理由 |
-| --- | --- | --- |
-| D4 | 设计器类型组 | 改：`WarmFlowDesignerController` → `FlowDesignerController`，`WarmFlowUiConfigController` → `FlowDesignerUiConfigController`（并拆成独立文件，当前一个文件两个控制器违反目录惯例），`WarmFlowConfigVo` → `DesignerConfigVo`，查询/命令去 `WarmFlow` 前缀。理由：设计器是本仓自研实现，与同目录 14 个 `Flow*Controller` 对齐后，"借名"问题彻底消除 |
-| D5 | HTTP 路由 | 改：`/warm-flow` → `/workflow/designer`，`/warm-flow-ui` → `/workflow/designer-ui`。理由：项目未上线、无外部集成方；前端调用集中在 1 个 api 模块（14 处）、断言集中在 1 个测试文件（7 处）；改后 `OpenApiGroupExtensions` 的 `/warm-flow`、`/warm-flow-ui` 前缀可删除，等 `/workflow` 前缀自然覆盖 |
-| D6 | 配置键落地形态 | 显式化：把 `Workflow:Designer:TokenName` 写进 `appsettings.json` 并登记 `config.manifest.json`。理由：隐式兜底值运维不可见、不可改；显式配置后换网关（需要 `X-Token` 之类头名）不必改代码 |
-| D7 | `"spel"` 字面量 | 收敛为常量 `DesignerContractDefaults.ExpressionDialect`（定义在 `Dtos/DesignerDtos.cs` 内），DTO 默认值与 Handler 赋值都引用它。理由：当前 `"SPRING_BOOT"` 在 `Dtos/WarmFlowDesignerDtos.cs:7` 与 `ReadModels/WarmFlowDesignerQueryHandlers.cs:80` 各写一遍，改一次容易漏一处，这正是本次整改的成因。常量刻意不放 `ReadModels/DesignerQueryHandlers.cs` 的 `DesignerDefaults`——那会让 DTO 反向引用读模型，依赖方向倒置 |
-| D8 | 悬空 `<see cref>` | 清理 5 处指向已删除类型 `WarmFlowEntity` 的 cref（`Domain/FlowDefinition.cs:7`、`FlowNode.cs:7`、`FlowTask.cs:5`、`FlowHisTask.cs:5`、`Persistence/FlowDefinitionRepository.cs:93`）。理由：失效引用会让文档生成与 IDE 提示长期报错 |
-| D9 | 注释层"源 warm-flow XXX" | **不批量替换**（约 45 处，保留与上游行为的溯源价值）；仅在本次改动实际触及的行顺手中性化为"源端"表述。理由：`rename-to-mudadmin-plan.md:134` 已确立"注释中性化、署名保留"的先例，但批量改写会显著扩大 diff 且丢失对照信息 |
-| D10 | 放弃上游 iframe 互认 | `ExpressionDialect = "spel"` 意味着 `GET /workflow/designer-ui/config` 不再向上游 iframe 设计器输出它能识别的 `SPRING_BOOT`。接受该取舍：前端设计器已原生化（`frontend/admin/src/api/workflow/designer/index.ts` 的 14 个方法中无 `config` 调用），该端点当前**无消费者**。若将来重新接回 iframe，需在适配层做 `spel → SPRING_BOOT` 映射（见 §8） |
-
-### 2.3 明确不做
-
-- `THIRD-PARTY-NOTICES:41-46`、根 `README.md:24/262/266-268`、`backend/README.md:242-243/250-258 左列/335`、`frontend/admin/README.md:20`：上游署名，保留。
-- `docs/` 下历史方案（`dotnet10-migration-plan.md` 等）：按既有约定冻结不改。
-- `db/`：目录内只有 Quartz 脚本，工作流表全部为 `flow_*` 前缀，**零命中，无数据迁移**。
-- 数据库表名/列名：不改（`flow_definition`、`flow_task` 等均由 `WorkflowEntityMappings` CodeFirst 同步，与本次无关）。
-- 45 处"源 warm-flow XXX"注释：不批量替换（D9）。
-
-## 3. 命名映射
-
-### 3.1 契约字段（D1、D7）
-
-`backend/modules/MudAdmin.Modules.Workflow/Dtos/WarmFlowDesignerDtos.cs`
-
-```csharp
-// 改前
-public string? Framework { get; set; } = "SPRING_BOOT";
-
-// 改后（常量与 DTO 同文件，避免 Dtos → ReadModels 反向依赖）
-public static class DesignerContractDefaults
-{
-    /// <summary>表达式方言（spel；设计器据此启用 SpEL 选项，与运行时框架无关）</summary>
-    public const string ExpressionDialect = "spel";
-}
-
-public string? ExpressionDialect { get; set; } = DesignerContractDefaults.ExpressionDialect;
-```
-
-| 项 | 旧 | 新 |
-| --- | --- | --- |
-| 属性名 | `Framework` | `ExpressionDialect` |
-| 值 | `"SPRING_BOOT"` | `"spel"` |
-| 字面量位置 | 两处各写一遍（DTO :7、Handler :80） | `DesignerContractDefaults.ExpressionDialect` 常量单点 |
-
-`TokenNameList` 字段语义正确，保持不变。
-
-### 3.2 类型与文件（D3、D4）
-
-| 旧 | 新 |
+| 当前 | 最终 |
 | --- | --- |
-| `Application/WarmFlowEngine.cs` | `Application/WorkflowEngine.cs` |
-| `class WarmFlowEngine` | `class WorkflowEngine` |
+| `Application/WarmFlowEngine.cs` / `WarmFlowEngine` | `Application/WorkflowEngine.cs` / `WorkflowEngine` |
 | `Application/WarmFlowDesignerCommands.cs` | `Application/DesignerCommands.cs` |
-| `SaveWarmFlowDefinitionCommand` / `…CommandHandler` | `SaveDesignerDefinitionCommand` / `SaveDesignerDefinitionCommandHandler` |
+| `SaveWarmFlowDefinitionCommand` / `SaveWarmFlowDefinitionCommandHandler` | `SaveDesignerDefinitionCommand` / `SaveDesignerDefinitionCommandHandler` |
 | `Application/WarmFlowDesignerQueries.cs` | `Application/DesignerQueries.cs` |
-| `GetWarmFlowConfigQuery` | `GetDesignerConfigQuery` |
 | `GetWarmFlowDesignQuery` | `GetDesignerDefinitionQuery` |
 | `GetWarmFlowChartQuery` | `GetFlowChartQuery` |
 | `Dtos/WarmFlowDesignerDtos.cs` | `Dtos/DesignerDtos.cs` |
-| `WarmFlowConfigVo` | `DesignerConfigVo` |
 | `ReadModels/WarmFlowDesignerQueryHandlers.cs` | `ReadModels/DesignerQueryHandlers.cs` |
-| `GetWarmFlowConfigQueryHandler` | `GetDesignerConfigQueryHandler` |
 | `GetWarmFlowDesignQueryHandler` | `GetDesignerDefinitionQueryHandler` |
 | `GetWarmFlowChartQueryHandler` | `GetFlowChartQueryHandler` |
-| `Controllers/WarmFlowDesignerController.cs`（含 2 个类） | `Controllers/FlowDesignerController.cs` + `Controllers/FlowDesignerUiConfigController.cs` |
+| `Controllers/WarmFlowDesignerController.cs` | `Controllers/FlowDesignerController.cs` |
 | `WarmFlowDesignerController` | `FlowDesignerController` |
-| `WarmFlowUiConfigController` | `FlowDesignerUiConfigController` |
 
-其余 DTO（`HandlerQueryBo`、`HandlerAuthVo`、`NodeExtVo`、`ListenerVo`、`FlowExecuteVo` 等）语义正确，不动。
+其余设计器 DTO、查询和 Handler 均有真实调用，保留。
 
-### 3.3 路由（D5）
+### 2.2 HTTP 路由
 
-| 旧 | 新 | 子路径 |
-| --- | --- | --- |
-| `[Route("warm-flow")]` | `[Route("workflow/designer")]` | `save-json`、`query-def`、`query-def/{id}`、`query-flow-chart/{id}`、`handler-type`、`handler-result`、`handler-feedback`、`handler-dict`、`node-ext`、`listener-list`、`execute/load/{taskId}`、`execute/hisLoad/{hisTaskId}`、`execute/instance/{instanceId}`、`execute/handle` |
-| `[Route("warm-flow-ui")]` | `[Route("workflow/designer-ui")]` | `config` |
+设计器统一使用 `[Route("workflow/designer")]`，保留以下 14 个子路径：
 
-### 3.4 配置键（D2、D6）
+- 定义：`save-json`、`query-def`、`query-def/{id}`、`query-flow-chart/{id}`。
+- 办理人：`handler-type`、`handler-result`、`handler-feedback`、`handler-dict`。
+- 节点：`node-ext`、`listener-list`。
+- 运行期：`execute/load/{taskId}`、`execute/hisLoad/{hisTaskId}`、`execute/instance/{instanceId}`、`execute/handle`。
 
-| 旧 | 新 |
+删除无消费者的 `GET /warm-flow-ui/config` 整条垂直切片：
+
+- `WarmFlowUiConfigController`。
+- `GetWarmFlowConfigQuery` 与 `GetWarmFlowConfigQueryHandler`。
+- `WarmFlowConfigVo`，包括 `Framework` 与 `TokenNameList`。
+- `DesignerDefaults.TokenNames`。
+- `WarmFlow:TokenName` 配置能力。
+
+因此不新增 `ExpressionDialect` 字段、`DesignerContractDefaults`、`Workflow:Designer:TokenName` 或 `/workflow/designer-ui/**` 路由。
+
+### 2.3 有效配置
+
+仍有效的流程图配置迁移到模块私有 Options：
+
+- 配置节：`Workflow:Designer`。
+- `ChartStatusColor`：默认 `WorkflowChartStatus.Colors`，保持已办理/待办理/未办理顺序。
+- `TopTextShow`：默认 `true`。
+- Options：`WorkflowDesignerOptions`，由 `AddMudAdminWorkflowModule(IConfiguration)` 绑定，Handler 注入 `IOptions<WorkflowDesignerOptions>`。
+- `appsettings.json` 显式声明默认值，`config.manifest.json` 登记两个叶键及消费者。
+
+删除 `DesignerDefaults.ChartStatusColor`，默认颜色只保留 `WorkflowChartStatus.Colors` 一个来源。
+
+## 3. 实施阶段
+
+### W1：引擎改名
+
+1. 重命名引擎文件和类，同步 `ILogger<WorkflowEngine>`。
+2. 更新模块 DI 注册、所有应用注入点与测试引用。
+3. 同步触及的 XML 注释和说明文本，不改引擎方法体业务逻辑。
+
+验证：后端构建与工作流测试。
+
+### W2：设计器契约与配置原子整改
+
+1. 删除 iframe 配置 Controller、Query/Handler、DTO 与 token 默认值。
+2. 完成设计器文件、Query/Command/Handler、控制器和 14 条路由改名。
+3. 新增 `WorkflowDesignerOptions`；模块装配接收 `IConfiguration` 并绑定，Api、JobWorker 和自包含测试同步传参。
+4. 流程图 Handler 改用 `IOptions<WorkflowDesignerOptions>`，删除重复默认颜色。
+5. 更新 `appsettings.json`、`config.manifest.json`。
+6. OpenAPI `workflow` 分组仅保留 `/workflow` 前缀，描述删除旧路由。
+7. 为设计器保存和办理两个写动作补齐动作级 `[OperLog]`，显式声明 `BusinessType` 与中文 `Action`；权限不变。
+8. 前端 14 个 API 地址统一替换，更新相关注释。
+9. 更新 DI、SQLite 流程图、OpenAPI 端点、权限目录和前端 API 测试。
+10. 所有生产代码改完后，只重建一次契约基线并审查。
+
+验证：ContractTests、ArchTests、Modules.Workflow.Tests，以及前端 typecheck/unit。
+
+### W3：悬空引用、文档与防回退门禁
+
+1. 删除 5 处引用已不存在 `WarmFlowEntity` 的错误说明；实际审计列以显式实体映射为准，不虚构替代基类。
+2. 更新 `FlowFormController`、`FlowDefinitionDtos.cs`、`FlowFormCommands.cs`、`MudAdminGlobalListener` 和前端 `apply-modal.vue` 中的类型/路由引用。
+3. 更新后端/前端 README 对自有实现的路由与类型描述，保留上游署名。
+4. 新增工作流命名门禁：生产代码和前端源码不得出现 `WarmFlow*` 自有标识、`/warm-flow*` 路由或 `WarmFlow:` 配置键；允许溯源注释中的小写上游专名，契约测试中的旧路由负向断言除外。
+5. 全仓核对剩余命中，历史方案与上游署名保持冻结。
+
+验证：完整后端与前端门禁。
+
+## 4. 测试与契约验收
+
+| 层次 | 验收内容 |
 | --- | --- |
-| 代码 `configuration.GetSection("WarmFlow:TokenName")` | `configuration.GetSection("Workflow:Designer:TokenName")` |
-| 无配置文件定义（走 `DesignerDefaults.TokenNames` 兜底） | `appsettings.json` 显式声明 + `config.manifest.json` 登记 |
+| 编译/DI | `WorkflowEngine`、`SaveDesignerDefinitionCommand`、`GetDesignerDefinitionQuery`、`GetFlowChartQuery` 及处理器可解析；Api/JobWorker/测试组合根同步新签名 |
+| 配置 | 缺省颜色与 `TopTextShow=true`；自定义颜色和 `TopTextShow=false` 正确绑定；空颜色数组回退单一默认来源 |
+| 路由 | 14 个新 method/path 全部存在于 OpenAPI；旧路由和已删除 config 端点不存在，并归入 `workflow` 分组 |
+| 行为 | SQLite 主链路继续验证发起、条件、并行、会签、汇合；流程图默认颜色与节点状态断言保留 |
+| 日志 | 设计器 12 个 GET 保持动作级声明；两个写动作补齐 `BusinessType` 与 `Action` |
+| 前端 | 14 个请求函数均有 URL 与参数断言，覆盖保存、定义、图表、办理人、节点、监听器和运行期加载/办理 |
+| 命名 | 新增门禁及其命中/豁免样本自证，防止旧标识、路由和配置键回流 |
 
-## 4. 工作分解
+契约基线更新规则：
 
-按 W1→W5 顺序提交，每阶段独立可编译、可回滚。
+1. 先证明旧基线全绿。
+2. 生产代码全部改完后设置 `MUDADMIN_CONTRACT_UPDATE=1`，只运行一次 ContractTests。
+3. 审查 `openapi.baseline.json`：只允许 14 条路由改名、config 端点删除、`WarmFlowConfigVo`/`ROfWarmFlowConfigVo` 删除，不得出现其他漂移。
+4. 审查 `permissions.baseline.json`：只允许 14 个 `WarmFlowDesignerController.*` 键改为 `FlowDesignerController.*`，删除 1 个 `WarmFlowUiConfigController.Config`；权限值不变。
+5. `golden-payloads.json` 必须逐字节无变化。
+6. 清除更新环境变量后复跑 ContractTests，确认以旧规则校验通过。
 
-### W1 契约字段（2 文件 + 1 基线）
+## 5. 最终门禁
 
-1. `Dtos/WarmFlowDesignerDtos.cs`：新增 `DesignerContractDefaults.ExpressionDialect = "spel"` 常量；`Framework` → `ExpressionDialect`，默认值引用该常量，注释改为"表达式方言（取值 spel；设计器据此启用 SpEL 选项，与运行时框架无关）"。
-2. `ReadModels/WarmFlowDesignerQueryHandlers.cs:80`：`Framework = "SPRING_BOOT"` → `ExpressionDialect = DesignerContractDefaults.ExpressionDialect`（引用 DTO 侧常量，不引入新字面量）。
-3. 重生成 `openapi.baseline.json`（`MUDADMIN_CONTRACT_UPDATE=1`），人工审查 diff 只含 `framework`→`expressionDialect`。
-
-验证：`dotnet build` + `dotnet test tests/MudAdmin.ContractTests`。
-
-### W2 配置键（2 文件 + 1 基线无关）
-
-1. `ReadModels/WarmFlowDesignerQueryHandlers.cs:77`：键改 `Workflow:Designer:TokenName`。
-2. `hosts/MudAdmin.Api/appsettings.json` 的 `Workflow` 节（:86-90）新增：
-   ```jsonc
-   "Designer": {
-     "TokenName": ["Authorization", "clientid"]
-   }
-   ```
-3. `config.manifest.json` 的 `Workflow` 条目（:185-191）追加 `Designer:TokenName`，`consumer` 补一句"设计器请求需透传的 token 头名"。
-
-验证：`dotnet test tests/MudAdmin.ArchTests`（`ConfigManifestArchitectureTests` G-1/G-2 双向校验、`ConfigConsumptionArchitectureTests` 裸读门禁）。
-
-### W3 引擎主类改名（模块 7 文件 + 测试 16 文件）
-
-1. `git mv Application/WarmFlowEngine.cs Application/WorkflowEngine.cs`，类名与 `ILogger<WarmFlowEngine>`（:40）同改。
-2. `WorkflowModule.cs:63` 的 `AddScoped<WarmFlowEngine>()`。
-3. 构造函数注入点（编译器驱动）：`Application/FlowEngineCommands.cs`（19 处）、`FlowEventCommands.cs`（4）、`FlowFormCommands.cs`（3）、`TestLeaveCommands.cs`（2）、`Integration/WorkflowTriggerDispatcher.cs`（1）、`Listeners/MudAdminGlobalListener.cs`（1 处注释）。
-4. 测试引用共 93 处：`FlowEngineSqliteTests.cs`(28)、`.Remediation.cs`(21)、`.Intervention.cs`(11)、`.Delegation.cs`(7)、`.LinkRepair.cs`(6)、`.Join.cs`(5)、`.SubProcess.cs`(3)、`.Migrate.cs`(3)、`.Fallback.cs`(3)、`.BatchApprove.cs`(2)、`.Decision.cs`(2)、`.Consolidation.cs`(1)、`WorkflowListenerTests.cs`(5)、`DiSmokeTests.cs`(1，另 :117)。
-
-验证：`dotnet build` + `dotnet test tests/MudAdmin.Modules.Workflow.Tests`。
-
-### W4 设计器类型与路由（模块 5 文件 + 宿主 1 + 前端 4 + 2 基线）
-
-后端：
-
-1. `git mv Dtos/WarmFlowDesignerDtos.cs Dtos/DesignerDtos.cs`（`WarmFlowConfigVo` → `DesignerConfigVo`）。
-2. `git mv Application/WarmFlowDesignerQueries.cs Application/DesignerQueries.cs`（3 个 Query 改名 + 注释中的 `/warm-flow/*` 路径同步）。
-3. `git mv Application/WarmFlowDesignerCommands.cs Application/DesignerCommands.cs`（`SaveDesignerDefinitionCommand`）。
-4. `git mv ReadModels/WarmFlowDesignerQueryHandlers.cs ReadModels/DesignerQueryHandlers.cs`（3 个 Handler 改名 + `:17` 注释）。
-5. `git mv Controllers/WarmFlowDesignerController.cs Controllers/FlowDesignerController.cs`；把 `FlowDesignerUiConfigController` 拆到 `Controllers/FlowDesignerUiConfigController.cs`；两处 `[Route]` 按 §3.3 改。
-6. `hosts/MudAdmin.Api/OpenApi/OpenApiGroupExtensions.cs:25-26`：描述去掉"源 /warm-flow*"，前缀数组删掉 `/warm-flow`、`/warm-flow-ui`（`/workflow` 已覆盖）。
-
-前端：
-
-7. `src/api/workflow/designer/index.ts`：14 处 `/warm-flow/...` → `/workflow/designer/...`。
-8. `src/api/workflow/designer/__tests__/index.test.ts`：7 处断言同步。
-9. `src/api/workflow/designer/model.d.ts:2`：注释里的 `WarmFlowDesignerDtos` → `DesignerDtos`。
-10. `src/views/workflow/components/form-controls/handler-select.vue:2-3`：注释里的 URL 同步。
-
-基线：重生成 `openapi.baseline.json`（15 处 `/warm-flow*` 路径引用 + `ROfDesignerConfigVo`）、`permissions.baseline.json`（16 条 `FlowDesignerController.*` + 1 条 `FlowDesignerUiConfigController.Config`）。
-
-验证：`dotnet test tests/MudAdmin.ContractTests`、`MudAdmin.Modules.Workflow.Tests`；前端 `pnpm typecheck` + `pnpm test:unit`。
-
-### W5 悬空引用与文档（6 文件）
-
-1. 删除 5 处 `<see cref="WarmFlowEntity"/>`（`Domain/FlowDefinition.cs:7`、`Domain/FlowNode.cs:7`、`Domain/FlowTask.cs:5`、`Domain/FlowHisTask.cs:5`、`Persistence/FlowDefinitionRepository.cs:93`），改为纯文本描述或删除该行注释。
-2. `backend/README.md:254` 右列 `WarmFlowEngine` → `WorkflowEngine`；`:259` 改为 `/workflow/designer/**` + `FlowDesignerController` + `/workflow/designer-ui/config`（**左列"warm-flow 上游"署名保留**）。
-3. `backend/AGENTS.md:40` 的"warm-flow 移植"属署名，保留。
-4. `frontend/admin/README.md:25-26`：署名句（"由 warm-flow 的 … 迁移而来"）保留；同段的路由描述若含 `/warm-flow/**` 则改。
-
-验证：全仓 `grep -ri "warmflow\|warm-flow"` 人工过一遍，剩余命中只允许出现在 §2.3 白名单与本方案文档。
-
-## 5. 门禁与验收
-
-后端（`backend/` 下）：
+后端在 `backend/` 下执行：
 
 ```powershell
 dotnet build MudAdmin.slnx
 dotnet test tests/MudAdmin.ArchTests
 dotnet test tests/MudAdmin.ContractTests
-dotnet test tests/MudAdmin.Modules.Workflow.Tests
 dotnet test tests/MudAdmin.UnitTests
 dotnet test tests/MudAdmin.Modules.Demo.Tests
-# 离线集成测试（见根 AGENTS.md 的 --filter 列表）
+dotnet test tests/MudAdmin.Modules.Workflow.Tests
+dotnet test tests/MudAdmin.IntegrationTests --filter "FullyQualifiedName~ApiCryptoMiddlewareTests|FullyQualifiedName~DiSmokeTests|FullyQualifiedName~TranslationWalkerTests|FullyQualifiedName~JsonPipelineTests|FullyQualifiedName~PermissionFilterTests|FullyQualifiedName~PushSseTests|FullyQualifiedName~SseClientLifecycleTests|FullyQualifiedName~SseSessionConcurrencyTests|FullyQualifiedName~AuthenticationExtensionsTests|FullyQualifiedName~CurrentUserScopeMiddlewareTests|FullyQualifiedName~SensitivePipelineTests|FullyQualifiedName~RepeatSubmitMiddlewareTests|FullyQualifiedName~DateTimePipelineTests|FullyQualifiedName~OperLogMiddlewareTests|FullyQualifiedName~WebPipelineTests|FullyQualifiedName~ForwardedHeadersTests|FullyQualifiedName~ClientIdCheckMiddlewareTests"
 ```
 
-基线更新（W1、W4 各一次，**必须人工审查 diff 后提交**）：
-
-```powershell
-$env:MUDADMIN_CONTRACT_UPDATE=1
-dotnet test tests/MudAdmin.ContractTests
-Remove-Item Env:MUDADMIN_CONTRACT_UPDATE
-dotnet test tests/MudAdmin.ContractTests   # 不带环境变量复跑，确认门禁转绿
-```
-
-前端（`frontend/admin/` 下）：
+前端在 `frontend/admin/` 下执行：
 
 ```powershell
 pnpm typecheck
@@ -204,31 +150,10 @@ pnpm test:unit
 pnpm lint
 ```
 
-验收判据：
+最终验收：
 
-1. `grep -rn "SPRING_BOOT"` 全仓 0 命中。
-2. `grep -rn "warm-flow" backend/modules backend/hosts backend/tests frontend/admin/src` 无 `/warm-flow` 路径与 `WarmFlow` 标识符命中；仅允许 D9 保留的"源 warm-flow XXX"溯源注释（逐条确认是注释形式）。
-3. `grep -rn "WarmFlow" backend frontend` 仅剩 `THIRD-PARTY-NOTICES`、`README` 署名列、`docs/` 冻结文档与该文档本身。
-4. 两组契约基线 diff 只含本方案列出的键，无无关漂移。
-
-## 6. 风险与回滚
-
-| 风险 | 缓解 |
-| --- | --- |
-| 路由改名破坏前端调用 | 调用点集中在 `api/workflow/designer/index.ts`（14 处）与同目录测试（7 处），其余仅 3 处注释；验收用 grep 兜底 |
-| 契约基线"仅允许新增、禁止变更"，重生成会掩盖真实回退 | UpdateMode 直接重写基线；因此**必须人工 review diff**，逐条确认只有预期键变化，再提交 |
-| 配置键改名后旧键静默失效 | 项目未上线，不留兼容读取；代码与 `appsettings.json` 同阶段提交，`ConfigManifestArchitectureTests` G-2 会拦住"登记了但不存在" |
-| 改名漏点（如 `DiSmokeTests` 的设计器类型断言） | 类名/文件改名由编译器兜底；契约测试兜住路由与 DTO；W5 用全仓 grep 收口 |
-| 误删上游署名（政策红线） | `BrandNamingArchitectureTests` 只守 `RuoYi`，不覆盖 `warm`，需人工把关；§2.3 白名单作为 review 清单 |
-
-回滚：W1–W5 各自独立提交，单阶段回滚用 `git revert`；无数据库变更，无数据迁移。
-
-## 7. 执行顺序建议
-
-W1 → W2 → W3 → W4 → W5。W1/W2 互不依赖可并行；W4 依赖 W1（`DesignerConfigVo` 字段名先定）；W3 与 W4 无交集可并行提交，但建议先 W3（纯机械替换，风险最低，先建立信心）。
-
-## 8. 遗留事项（Phase 2，不在本次范围）
-
-1. **`GET /workflow/designer-ui/config` 端点处置**：前端零消费者，其存在理由（iframe 引导）已消失。建议下一轮评估直接删除该端点与 `DesignerConfigVo`，届时 D1 的改名也自然作废。
-2. **iframe 回接适配层**：若未来需重新嵌入上游 `warm-flow-vue-designer`，在适配层把 `ExpressionDialect = "spel"` 映射为上游认识的 `SPRING_BOOT`，不要反向污染领域模型。
-3. **注释溯源集中化**：45 处"源 warm-flow XXX"可在后续统一改为"源端 XXX"，一次性完成，不夹带在本次 diff 中。
+- 自有标识、路由和配置键完成改名，无兼容层。
+- iframe 配置链零残留且无 OpenAPI/权限基线残留。
+- 上游署名、数据库结构和历史方案未被误改。
+- 三份基线 diff 与本节白名单一致。
+- 所有门禁针对最终文件字节运行；门禁期间不再编辑文件。

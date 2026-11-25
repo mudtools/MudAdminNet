@@ -21,7 +21,7 @@ import { alovaInstance } from '@/utils/http';
  * @param onlyNodeSkip 仅保存节点跳转（true 时后端只更新 skip 相关数据）
  */
 export function saveDesignerJson(data: DefJson, onlyNodeSkip = false) {
-  return alovaInstance.postWithMsg<void>('/warm-flow/save-json', data, {
+  return alovaInstance.postWithMsg<void>('/workflow/designer/save-json', data, {
     headers: { onlyNodeSkip: String(onlyNodeSkip) },
   });
 }
@@ -30,7 +30,7 @@ export function saveDesignerJson(data: DefJson, onlyNodeSkip = false) {
  * 查询新建流程定义（含分类树/表单路径树）
  */
 export function queryDef() {
-  return alovaInstance.get<DefJson>('/warm-flow/query-def');
+  return alovaInstance.get<DefJson>('/workflow/designer/query-def');
 }
 
 /**
@@ -38,7 +38,7 @@ export function queryDef() {
  * @param id 流程定义 id
  */
 export function queryDefById(id: ID) {
-  return alovaInstance.get<DefJson>(`/warm-flow/query-def/${id}`);
+  return alovaInstance.get<DefJson>(`/workflow/designer/query-def/${id}`);
 }
 
 /**
@@ -46,14 +46,16 @@ export function queryDefById(id: ID) {
  * @param id 流程实例 id
  */
 export function queryFlowChart(id: ID) {
-  return alovaInstance.get<DefJson>(`/warm-flow/query-flow-chart/${id}`);
+  return alovaInstance.get<DefJson>(
+    `/workflow/designer/query-flow-chart/${id}`,
+  );
 }
 
 /**
  * 办理人类型列表（用户/角色/部门/岗位/SpEL表达式）
  */
 export function handlerType() {
-  return alovaInstance.get<string[]>('/warm-flow/handler-type');
+  return alovaInstance.get<string[]>('/workflow/designer/handler-type');
 }
 
 /**
@@ -61,9 +63,12 @@ export function handlerType() {
  * @param params 查询参数
  */
 export function handlerResult(params: HandlerQueryBo) {
-  return alovaInstance.get<HandlerSelectVo>('/warm-flow/handler-result', {
-    params,
-  });
+  return alovaInstance.get<HandlerSelectVo>(
+    '/workflow/designer/handler-result',
+    {
+      params,
+    },
+  );
 }
 
 /**
@@ -71,30 +76,33 @@ export function handlerResult(params: HandlerQueryBo) {
  * @param storageIds 入库主键列表
  */
 export function handlerFeedback(storageIds: string[]) {
-  return alovaInstance.get<HandlerFeedBackVo[]>('/warm-flow/handler-feedback', {
-    params: { storageIds },
-  });
+  return alovaInstance.get<HandlerFeedBackVo[]>(
+    '/workflow/designer/handler-feedback',
+    {
+      params: { storageIds },
+    },
+  );
 }
 
 /**
  * 办理人类型字典（含子项）
  */
 export function handlerDict() {
-  return alovaInstance.get<DictVo[]>('/warm-flow/handler-dict');
+  return alovaInstance.get<DictVo[]>('/workflow/designer/handler-dict');
 }
 
 /**
  * 节点扩展属性页签
  */
 export function nodeExt() {
-  return alovaInstance.get<NodeExtVo[]>('/warm-flow/node-ext');
+  return alovaInstance.get<NodeExtVo[]>('/workflow/designer/node-ext');
 }
 
 /**
  * 监听器列表
  */
 export function listenerList() {
-  return alovaInstance.get<ListenerVo[]>('/warm-flow/listener-list');
+  return alovaInstance.get<ListenerVo[]>('/workflow/designer/listener-list');
 }
 
 /**
@@ -104,7 +112,9 @@ export function listenerList() {
  * @param taskId 任务 id
  */
 export function executeLoad(taskId: ID) {
-  return alovaInstance.get<FlowExecuteVo>(`/warm-flow/execute/load/${taskId}`);
+  return alovaInstance.get<FlowExecuteVo>(
+    `/workflow/designer/execute/load/${taskId}`,
+  );
 }
 
 /**
@@ -113,7 +123,7 @@ export function executeLoad(taskId: ID) {
  */
 export function executeHisLoad(hisTaskId: ID) {
   return alovaInstance.get<FlowExecuteVo>(
-    `/warm-flow/execute/hisLoad/${hisTaskId}`,
+    `/workflow/designer/execute/hisLoad/${hisTaskId}`,
   );
 }
 
@@ -123,7 +133,7 @@ export function executeHisLoad(hisTaskId: ID) {
  */
 export function executeInstance(instanceId: ID) {
   return alovaInstance.get<FlowExecuteVo>(
-    `/warm-flow/execute/instance/${instanceId}`,
+    `/workflow/designer/execute/instance/${instanceId}`,
   );
 }
 
@@ -134,9 +144,12 @@ export function executeInstance(instanceId: ID) {
  * @param query taskId/skipType/message/nodeCode
  * @param body 表单数据 + 附件/抄送/下一步办理人
  */
-export function executeHandle(query: ExecuteHandleQuery, body?: ExecuteHandleBody) {
+export function executeHandle(
+  query: ExecuteHandleQuery,
+  body?: ExecuteHandleBody,
+) {
   return alovaInstance.postWithMsg<void>(
-    '/warm-flow/execute/handle',
+    '/workflow/designer/execute/handle',
     body ?? {},
     { params: query },
   );
