@@ -20,7 +20,7 @@ namespace MudAdmin.UnitTests;
 /// AI 会话清理任务测试（docs/ai-assistant-remediation-plan.md ADR-15，Sqlite 临时库）：
 /// 按最后消息时间批量清除超期会话与轮次、包含已逻辑删除的会话、保留期 ≤0 跳过、重复执行幂等。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class AiChatSessionCleanJobTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_ai_session_clean_{Guid.NewGuid():N}.db");

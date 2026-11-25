@@ -35,8 +35,11 @@ public class SysAiChatSession : LogicalDeleteEntity
     /// <summary>展示标题（首条用户正文前 30 字 / 首个附件名 / "新会话"）</summary>
     public string Title { get; set; } = string.Empty;
 
-    /// <summary>摘要（预留：后续如需列表摘要可回填，当前恒为 null）</summary>
+    /// <summary>上下文摘要（E-5）：被裁剪历史的 LLM 要点，配合 <see cref="SummarySeq"/> 判定是否可复用</summary>
     public string? Summary { get; set; }
+
+    /// <summary>摘要覆盖到的最大轮次 seq（库内摘要有效当且仅当 SummarySeq ≥ 本轮被裁剪内容的最大 seq）</summary>
+    public long? SummarySeq { get; set; }
 
     /// <summary>已完成轮次（一轮 = 1 条 user + 1 条 assistant）</summary>
     public int TurnCount { get; set; }

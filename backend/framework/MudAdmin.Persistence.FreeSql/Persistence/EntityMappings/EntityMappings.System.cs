@@ -331,16 +331,17 @@ public sealed class SystemEntityMappings : EntityMappingsContributor
             a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(4);
             a.Property(p => p.Title).Name("title").IsNullable(false).StringLength(30).Position(5);
             a.Property(p => p.Summary).Name("summary").IsNullable(true).StringLength(-1).Position(6);
-            a.Property(p => p.TurnCount).Name("turn_count").IsNullable(false).Position(7);
-            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(8);
-            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(9);
-            a.Property(p => p.LastMessageAt).Name("last_message_at").IsNullable(false).Position(10);
-            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(11);
-            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(12);
-            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(13);
-            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(14);
-            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(15);
-            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(16);
+            a.Property(p => p.SummarySeq).Name("summary_seq").IsNullable(true).Position(7);
+            a.Property(p => p.TurnCount).Name("turn_count").IsNullable(false).Position(8);
+            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(9);
+            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(10);
+            a.Property(p => p.LastMessageAt).Name("last_message_at").IsNullable(false).Position(11);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(12);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(13);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(14);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
 
             // 会话标识按用户唯一：同一 sessionId 不能被两个用户持有
             a.Index("uk_sys_ai_chat_session_user_session", "user_id,session_id", true);

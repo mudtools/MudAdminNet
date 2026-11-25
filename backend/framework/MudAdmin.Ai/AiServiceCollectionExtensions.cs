@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using MudAdmin.Ai;
 using MudAdmin.Ai.Workflow;
 using MudAdmin.Api.Contracts.Ai;
@@ -36,6 +38,12 @@ public static class AiServiceCollectionExtensions
         services.AddHttpClient(McpClientToolSource.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<IMcpClientToolSource, McpClientToolSource>();
+        // E-7 配额原子预留：Redis INCR 预扣 + DECR 归还（依赖组合根注册的 ICacheStore/IAtomicScript）
+        services.AddScoped<IAiQuotaReserver, AiQuotaReserver>();
+        // E-6 内容掩码：默认直通；Web 宿主在 AddMudAdminSensitiveTerms 中覆盖为真实实现
+        services.TryAddSingleton<IAiContentMasker>(NoOpAiContentMasker.Instance);
+        // E-5 上下文摘要器（内部调用：不走配额、不写用量）
+        services.AddScoped<IAiContextSummarizer, AiContextSummarizer>();
         // 同一个 Agent/会话实现同时暴露非流式与流式两个端口（共享 ai:session:{userId}:{sessionId} 快照）
         services.AddScoped<MafAiChatClient>();
         services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<MafAiChatClient>());

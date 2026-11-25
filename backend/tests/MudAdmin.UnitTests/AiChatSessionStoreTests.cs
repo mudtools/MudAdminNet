@@ -12,7 +12,7 @@ namespace MudAdmin.UnitTests;
 /// 成对轮次写入、序号递增、标题生成、活跃窗口/模型变更重置、字符预算裁剪、
 /// 回滚/删除语义、列表分页与轮次翻页。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class AiChatSessionStoreTests : IDisposable
 {
     private const long UserId = 7;
@@ -157,12 +157,86 @@ public sealed class AiChatSessionStoreTests : IDisposable
 
         var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
             TimeSpan.FromMinutes(30), 5, 12);
-
         Assert.NotNull(context);
         Assert.Equal(2, context!.Messages.Count);
         Assert.Equal(SysAiChatTurn.RoleUser, context.Messages[0].Role);
         Assert.Equal("第二轮问题", context.Messages[0].Content);
         Assert.Equal("第二轮回答", context.Messages[1].Content);
+    }
+
+    // ── E-5：上下文摘要压缩 ────────────────────────────────────
+
+    [Fact]
+    public async Task E5_超预算裁剪应返回裁剪区间与覆盖序号()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一轮问题内容很长", "第一轮回答内容很长"));
+        await _store.AppendTurnAsync(Write("s1", "第二轮问题", "第二轮回答"));
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 12);
+
+        Assert.NotNull(context);
+        // 裁剪区覆盖到保留区首条 seq - 1（保留区从第 3 条开始）
+        Assert.Equal(2, context!.DroppedThroughSeq);
+        Assert.NotNull(context.Dropped);
+        Assert.Contains("第一轮问题内容很长", context.Dropped!.Select(m => m.Content));
+        Assert.Null(context.CachedSummary);
+    }
+
+    [Fact]
+    public async Task E5_无裁剪时不应返回摘要信息()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 4000);
+
+        Assert.NotNull(context);
+        Assert.Null(context!.DroppedThroughSeq);
+        Assert.Null(context.Dropped);
+        Assert.Null(context.CachedSummary);
+    }
+
+    [Fact]
+    public async Task E5_库内摘要已覆盖裁剪区间时应直接复用()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一轮问题内容很长", "第一轮回答内容很长"));
+        await _store.AppendTurnAsync(Write("s1", "第二轮问题", "第二轮回答"));
+        await _store.SaveContextSummaryAsync(UserId, "s1", "第一轮对话要点", 2);
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 12);
+
+        Assert.NotNull(context);
+        Assert.Equal("第一轮对话要点", context!.CachedSummary);
+        Assert.Equal(2, context.DroppedThroughSeq);
+    }
+
+    [Fact]
+    public async Task E5_库内摘要未覆盖到裁剪区间时不应复用()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一轮问题内容很长", "第一轮回答内容很长"));
+        await _store.AppendTurnAsync(Write("s1", "第二轮问题", "第二轮回答"));
+        // 摘要只覆盖到 seq=1，本轮裁剪到 seq=2：不能复用
+        await _store.SaveContextSummaryAsync(UserId, "s1", "过时摘要", 1);
+
+        var context = await _store.FindContextAsync(UserId, "s1", ModelKey, DateTime.UtcNow,
+            TimeSpan.FromMinutes(30), 5, 12);
+
+        Assert.NotNull(context);
+        Assert.Null(context!.CachedSummary);
+    }
+
+    [Fact]
+    public async Task E5_摘要保存应覆盖式更新()
+    {
+        await _store.AppendTurnAsync(Write("s1", "第一句", "回复一"));
+        await _store.SaveContextSummaryAsync(UserId, "s1", "旧摘要", 1);
+        await _store.SaveContextSummaryAsync(UserId, "s1", "新摘要", 1);
+
+        var session = await _fsql.Select<SysAiChatSession>().FirstAsync();
+        Assert.Equal("新摘要", session!.Summary);
+        Assert.Equal(1, session.SummarySeq);
     }
 
     [Fact]

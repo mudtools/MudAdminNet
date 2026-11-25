@@ -59,6 +59,38 @@ public sealed class TermAliasMatcher
 
     public bool IsEmpty => _entries.Length == 0;
 
+    /// <summary>最长来源串长度（E-6 流式滑窗的保留窗口大小依据；空匹配器为 0）</summary>
+    public int MaxPatternLength => _entries.Length == 0 ? 0 : _entries[0].From.Length;
+
+    /// <summary>
+    /// 枚举文本中全部命中区间（与 <see cref="Replace"/> 同口径：最长优先、从左到右、命中后跳过整个来源串）。
+    /// E-6 流式掩码用它定位命中位置以做跨帧安全切分。
+    /// </summary>
+    public IReadOnlyList<(int Start, int Length, string To)> FindMatches(string value)
+    {
+        if (_entries.Length == 0 || value.Length == 0)
+        {
+            return [];
+        }
+
+        var matches = new List<(int Start, int Length, string To)>();
+        var index = 0;
+        while (index < value.Length)
+        {
+            var entry = FindAt(value, index);
+            if (entry is null)
+            {
+                index++;
+                continue;
+            }
+
+            matches.Add((index, entry.From.Length, entry.To));
+            index += entry.From.Length;
+        }
+
+        return matches;
+    }
+
     /// <summary>构造匹配器；重复来源串只保留首次出现</summary>
     public static TermAliasMatcher Create(IEnumerable<(string From, string To)> pairs)
     {

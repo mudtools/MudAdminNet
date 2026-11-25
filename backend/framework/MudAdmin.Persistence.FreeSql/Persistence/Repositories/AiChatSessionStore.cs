@@ -39,7 +39,36 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         }
 
         var rows = await LoadRecentTurnsAsync(session.Id, Math.Max(1, maxTurns), ct);
-        return new AiChatSessionContext(session.SessionId, session.ModelKey, false, TrimByChars(rows, maxChars));
+        var (kept, dropped, throughSeq) = SplitByChars(rows, maxChars);
+
+        // E-5 摘要压缩：throughSeq > 0 表示有历史被裁剪（含未加载的更早轮次）。
+        // 库内摘要已覆盖到 throughSeq 时直接复用，不再调 LLM。
+        var cached = throughSeq > 0
+                     && session.Summary is { Length: > 0 }
+                     && (session.SummarySeq ?? 0) >= throughSeq
+            ? session.Summary
+            : null;
+
+        return new AiChatSessionContext(session.SessionId, session.ModelKey, false, kept,
+            Dropped: dropped.Count > 0 ? dropped : null,
+            DroppedThroughSeq: throughSeq > 0 ? throughSeq : null,
+            CachedSummary: cached);
+    }
+
+    /// <inheritdoc />
+    public async Task SaveContextSummaryAsync(long userId, string sessionId, string summary, long throughSeq,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(summary) || throughSeq <= 0)
+        {
+            return;
+        }
+
+        await fsql.Update<SysAiChatSession>()
+            .Where(a => a.UserId == userId && a.SessionId == sessionId)
+            .Set(a => a.Summary, summary)
+            .Set(a => a.SummarySeq, throughSeq)
+            .ExecuteAffrowsAsync(ct);
     }
 
     public async Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default)
@@ -241,31 +270,47 @@ public sealed class AiChatSessionStore(IFreeSql fsql) : IAiChatSessionStore
         return rows;
     }
 
-    /// <summary>从最新往旧累加字符预算；至少保留最后一条，避免预算过小导致完全丢上下文</summary>
-    private static List<AiChatHistoryMessage> TrimByChars(List<SysAiChatTurn> rows, int maxChars)
+    /// <summary>
+    /// 从最新往旧累加字符预算拆出保留区与裁剪区；至少保留最后一条，避免预算过小导致完全丢上下文。
+    /// 裁剪区含"预算放不下"的已加载轮次与全部更早的未加载轮次（throughSeq = 保留区首条 seq - 1）。
+    /// </summary>
+    private static (List<AiChatHistoryMessage> Kept, List<AiChatHistoryMessage> Dropped, long ThroughSeq)
+        SplitByChars(List<SysAiChatTurn> rows, int maxChars)
     {
         var budget = Math.Max(1, maxChars);
-        var selected = new List<AiChatHistoryMessage>();
+        var kept = new List<SysAiChatTurn>();
+        var dropped = new List<SysAiChatTurn>();
         var used = 0;
         for (var i = rows.Count - 1; i >= 0; i--)
         {
             var content = rows[i].Content ?? string.Empty;
-            if (selected.Count > 0 && used + content.Length > budget)
+            if (kept.Count > 0 && used + content.Length > budget)
             {
-                break;
+                dropped.Add(rows[i]);
+                continue;
             }
 
-            selected.Add(new AiChatHistoryMessage(rows[i].Role, content));
+            kept.Add(rows[i]);
             used += content.Length;
         }
 
-        selected.Reverse();
-        // 裁剪可能从 assistant 开头：历史首条必须是 user，去掉悬空的 assistant
-        while (selected.Count > 0 && !string.Equals(selected[0].Role, SysAiChatTurn.RoleUser, StringComparison.Ordinal))
+        kept.Reverse();
+        dropped.Reverse();
+        // 裁剪可能从 assistant 开头：保留区历史首条必须是 user，悬空的 assistant 归入裁剪区
+        while (kept.Count > 0 && !string.Equals(kept[0].Role, SysAiChatTurn.RoleUser, StringComparison.Ordinal))
         {
-            selected.RemoveAt(0);
+            dropped.Insert(0, kept[0]);
+            kept.RemoveAt(0);
         }
 
-        return selected;
+        var throughSeq = kept.Count > 0 ? kept[0].Seq - 1
+            : dropped.Count > 0 ? dropped[^1].Seq
+            : 0;
+        return (kept.Select(ToHistoryMessage).ToList(),
+            dropped.Select(ToHistoryMessage).ToList(),
+            throughSeq);
     }
+
+    private static AiChatHistoryMessage ToHistoryMessage(SysAiChatTurn row)
+        => new(row.Role, row.Content ?? string.Empty);
 }

@@ -9,12 +9,20 @@ public sealed record AiChatHistoryMessage(string Role, string Content);
 /// <summary>
 /// 会话上下文（读取侧）：<paramref name="ContextReset"/>=true 表示模型变更或超过活跃窗口，
 /// 调用方必须<b>不带</b>历史重开上下文（并向前端下发一次性提示）。
+/// <para>
+/// E-5 摘要压缩：<paramref name="DroppedThroughSeq"/> &gt; 0 表示裁剪掉的历史覆盖到该 seq（含更早未加载轮次）；
+/// <paramref name="CachedSummary"/> 非空表示库内摘要已覆盖全部被裁剪内容，可直接复用（无需再调 LLM）；
+/// <paramref name="Dropped"/> 是被裁剪轮次（仅含已加载部分，供摘要转写）。
+/// </para>
 /// </summary>
 public sealed record AiChatSessionContext(
     string SessionId,
     string ModelKey,
     bool ContextReset,
-    IReadOnlyList<AiChatHistoryMessage> Messages);
+    IReadOnlyList<AiChatHistoryMessage> Messages,
+    IReadOnlyList<AiChatHistoryMessage>? Dropped = null,
+    long? DroppedThroughSeq = null,
+    string? CachedSummary = null);
 
 /// <summary>
 /// 一轮对话的写入参数（用户 + 助手两行在产出后一次性写入；<paramref name="AssistantContent"/>
@@ -53,6 +61,13 @@ public interface IAiChatSessionStore
 
     /// <summary>追加一轮（会话不存在则创建；seq 取当前最大值 +1/+2）</summary>
     Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default);
+
+    /// <summary>
+    /// 保存上下文摘要（E-5）：摘要覆盖全部 seq &lt;= <paramref name="throughSeq"/> 的轮次。
+    /// 覆盖式写入；失败由调用方告警，不影响本轮对话。
+    /// </summary>
+    Task SaveContextSummaryAsync(long userId, string sessionId, string summary, long throughSeq,
+        CancellationToken ct = default);
 
     /// <summary>
     /// 回滚最后一轮：删除最后一条 user 及其后的所有行并回退轮次计数。

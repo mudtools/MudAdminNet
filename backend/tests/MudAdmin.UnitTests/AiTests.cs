@@ -77,6 +77,17 @@ public class AiTests
             ToolCounts.Add(options?.Tools?.Count ?? 0);
             StreamCalls.Add(messages.ToList());
             await Task.Yield();
+
+            // E-6/E-5：按给定序列流式下发（验证掩码与摘要场景）
+            if (StreamTexts is not null)
+            {
+                foreach (var text in StreamTexts)
+                {
+                    yield return new ChatResponseUpdate(ChatRole.Assistant, text);
+                }
+
+                yield break;
+            }
             if (options?.Instructions?.Contains("提炼", StringComparison.Ordinal) == true)
             {
                 yield return new ChatResponseUpdate(ChatRole.Assistant, "任务：提炼结果");
@@ -114,6 +125,9 @@ public class AiTests
 
         /// <summary>首个增量后抛上游错误：验证"已产出内容不降级"</summary>
         public bool FailAfterFirstChunk { get; set; }
+
+        /// <summary>流式按序下发这些文本（E-6 掩码/E-5 摘要场景；null 时走默认分支）</summary>
+        public string[]? StreamTexts { get; set; }
 
         private void MaybeFail()
         {
@@ -229,9 +243,32 @@ public class AiTests
 
         public Dictionary<(long UserId, string SessionId), Session> Sessions { get; } = [];
 
+        /// <summary>预置一个活跃会话（模型 key 与默认测试模型一致，用于摘要/掩码场景）</summary>
+        public Session Seed(string sessionId)
+        {
+            var session = new Session
+            {
+                UserId = TestUserId,
+                SessionId = sessionId,
+                ModelKey = "test-model",
+                LastMessageAt = DateTime.UtcNow
+            };
+            Sessions[(TestUserId, sessionId)] = session;
+            return session;
+        }
+
         public int AppendCalls { get; private set; }
 
         public int RollbackCalls { get; private set; }
+
+        public List<(string Summary, long ThroughSeq)> SavedSummaries { get; } = [];
+
+        /// <summary>E-5：注入"存在被裁剪历史"的模拟参数（null = 无裁剪）</summary>
+        public List<AiChatHistoryMessage>? Dropped { get; set; }
+
+        public long? DroppedThroughSeq { get; set; }
+
+        public string? CachedSummary { get; set; }
 
         public Task<AiChatSessionContext?> FindContextAsync(long userId, string sessionId, string modelKey,
             DateTime nowUtc, TimeSpan idleWindow, int maxTurns, int maxChars, CancellationToken ct = default)
@@ -254,7 +291,15 @@ public class AiTests
                 ? session.Messages.ToList()
                 : session.Messages.Skip(session.Messages.Count - take).ToList();
             return Task.FromResult<AiChatSessionContext?>(
-                new AiChatSessionContext(sessionId, session.ModelKey, false, messages));
+                new AiChatSessionContext(sessionId, session.ModelKey, false, messages,
+                    Dropped: Dropped, DroppedThroughSeq: DroppedThroughSeq, CachedSummary: CachedSummary));
+        }
+
+        public Task SaveContextSummaryAsync(long userId, string sessionId, string summary, long throughSeq,
+            CancellationToken ct = default)
+        {
+            SavedSummaries.Add((summary, throughSeq));
+            return Task.CompletedTask;
         }
 
         public Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default)
@@ -392,6 +437,9 @@ public class AiTests
         IAiAttachmentContentLoader? attachmentLoader = null,
         IAiUserPreferenceStore? preferenceStore = null,
         AiAttachmentOptions? attachmentOptions = null,
+        StubQuotaReserver? quotaReserver = null,
+        IAiContentMasker? contentMasker = null,
+        IAiContextSummarizer? summarizer = null,
         params AIFunction[] functions)
     {
         var sessionStore = store ?? new FakeSessionStore();
@@ -411,6 +459,9 @@ public class AiTests
                 new EmptyToolGrantProvider()),
             sessionStore,
             usageStore ?? new FakeUsageStore(),
+            quotaReserver ?? new StubQuotaReserver(),
+            contentMasker ?? NoOpAiContentMasker.Instance,
+            summarizer ?? new NeverSummarizer(),
             attachmentLoader ?? new EmptyAttachmentLoader(),
             preferenceStore ?? new StubPreferenceStore(),
             new StubCurrentUser(new LoginUser { UserId = TestUserId }),
@@ -429,6 +480,47 @@ public class AiTests
                 Attachment = attachmentOptions ?? new AiAttachmentOptions(),
             }),
             NullLoggerFactory.Instance);
+    }
+
+    /// <summary>配额预留桩：记录预扣/归还调用（E-7）</summary>
+    internal sealed class StubQuotaReserver : IAiQuotaReserver
+    {
+        private readonly Func<long, string, int, bool> _onTryReserve;
+
+        public StubQuotaReserver(Func<long, string, int, bool>? onTryReserve = null)
+        {
+            _onTryReserve = onTryReserve ?? ((_, _, _) => true);
+        }
+
+        public List<(long UserId, string ModelKey)> Reserved { get; } = [];
+
+        public List<(long UserId, string ModelKey)> Released { get; } = [];
+
+        public Task<bool> TryReserveAsync(long userId, string modelKey, int dailyQuota,
+            CancellationToken ct = default)
+        {
+            if (_onTryReserve(userId, modelKey, dailyQuota))
+            {
+                Reserved.Add((userId, modelKey));
+                return Task.FromResult(true);
+            }
+
+            return Task.FromResult(false);
+        }
+
+        public Task ReleaseAsync(long userId, string modelKey, CancellationToken ct = default)
+        {
+            Released.Add((userId, modelKey));
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>摘要器桩：默认永不产出（走规则拼接回退）</summary>
+    private sealed class NeverSummarizer : IAiContextSummarizer
+    {
+        public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
+            CancellationToken ct = default)
+            => Task.FromResult<string?>(null);
     }
 
     private static AiChatRequest Request(string? sessionId = null, params string[] contents)
@@ -813,27 +905,35 @@ public class AiTests
     {
         var chat = new RecordingChatClient();
         var usage = new FakeUsageStore { UsedToday = 3 };
+        // E-7：预扣被拒（模拟当日额度已用尽）
+        var quota = new StubQuotaReserver(onTryReserve: (_, _, _) => false);
 
         var ex = await Assert.ThrowsAnyAsync<ServiceException>(async () =>
-            await Client(chat, model: Model(dailyQuota: 3), usageStore: usage)
+            await Client(chat, model: Model(dailyQuota: 3), usageStore: usage, quotaReserver: quota)
                 .ChatAsync(Request(null, "你好")));
 
         Assert.Contains("上限", ex.Message);
         Assert.Empty(chat.Calls);
         // 配额拒绝不算一次"已触达模型"的调用：否则拒绝会持续累加，用户当天被永久锁死
         Assert.Empty(usage.Entries);
+        // 预扣被拒时不留下计数（拒绝即归还）
+        Assert.Empty(quota.Reserved);
+        Assert.Empty(quota.Released);
     }
 
     [Fact]
     public async Task 配额未超限应放行()
     {
         var chat = new RecordingChatClient();
-        var usage = new FakeUsageStore { UsedToday = 2 };
+        var quota = new StubQuotaReserver();
 
-        await Client(chat, model: Model(dailyQuota: 3), usageStore: usage)
+        await Client(chat, model: Model(dailyQuota: 3), quotaReserver: quota)
             .ChatAsync(Request(null, "你好"));
 
         Assert.Single(chat.Calls);
+        // 成功调用保留预留（配额被消耗）
+        Assert.Single(quota.Reserved);
+        Assert.Empty(quota.Released);
     }
 
     [Fact]
@@ -962,14 +1062,199 @@ public class AiTests
     [Fact]
     public async Task A3_配额超限应返回可分流错误码()
     {
-        var usage = new FakeUsageStore { UsedToday = 3 };
+        var quota = new StubQuotaReserver(onTryReserve: (_, _, _) => false);
 
         var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
-            await Client(new RecordingChatClient(), model: Model(dailyQuota: 3),
-                    usageStore: usage)
+            await Client(new RecordingChatClient(), model: Model(dailyQuota: 3), quotaReserver: quota)
                 .ChatAsync(Request(null, "你好")));
 
         Assert.Equal(AiChatErrorCodes.QuotaExceeded, ex.ErrorCode);
+    }
+
+    // ── E-7：配额原子预留（失败归还） ──────────────────────────
+
+    [Fact]
+    public async Task E7_非流式调用失败应归还预扣()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        var quota = new StubQuotaReserver();
+
+        await Assert.ThrowsAsync<HttpRequestException>(async () =>
+            await Client(chat, model: Model(dailyQuota: 5), quotaReserver: quota)
+                .ChatAsync(Request(null, "你好")));
+
+        // 主模型失败且无降级链：预留必须归还（失败调用不计配额）
+        var released = Assert.Single(quota.Released);
+        Assert.Equal("test-model", released.ModelKey);
+        Assert.Equal(TestUserId, released.UserId);
+    }
+
+    [Fact]
+    public async Task E7_降级成功应归还主模型预留并保留降级模型预留()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        var quota = new StubQuotaReserver();
+        var registry = new StubModelRegistry(Model(fallbackModelKey: "backup", dailyQuota: 5))
+        {
+            Fallback = Model(modelKey: "backup", dailyQuota: 5)
+        };
+
+        await Client(chat, registry: registry, quotaReserver: quota).ChatAsync(Request(null, "你好"));
+
+        Assert.Equal(["test-model", "backup"], quota.Reserved.Select(entry => entry.ModelKey).ToList());
+        Assert.Equal(["test-model"], quota.Released.Select(entry => entry.ModelKey).ToList());
+    }
+
+    [Fact]
+    public async Task E7_流式失败且零产出应归还预扣()
+    {
+        var chat = new RecordingChatClient { FailuresRemaining = 1 };
+        var quota = new StubQuotaReserver();
+
+        await Assert.ThrowsAsync<HttpRequestException>(async () =>
+        {
+            await foreach (var _ in Client(chat, model: Model(dailyQuota: 5), quotaReserver: quota)
+                .ChatStreamAsync(Request(null, "你好")))
+            {
+            }
+        });
+
+        var released = Assert.Single(quota.Released);
+        Assert.Equal("test-model", released.ModelKey);
+    }
+
+    // ── E-6：内容敏感词掩码 ────────────────────────────────────
+
+    /// <summary>掩码桩：术语 → 别名的一次性/流式替换（滑窗正确性由宿主侧测试覆盖）</summary>
+    private sealed class ReplaceMasker(string from, string to) : IAiContentMasker
+    {
+        public Task<string> MaskAsync(string content, CancellationToken ct = default)
+            => Task.FromResult(content.Replace(from, to, StringComparison.Ordinal));
+
+        public Task<IAiStreamingMask> StartAsync(CancellationToken ct = default)
+            => Task.FromResult<IAiStreamingMask>(new Streaming(from, to));
+
+        private sealed class Streaming(string from, string to) : IAiStreamingMask
+        {
+            public string Push(string delta) => delta.Replace(from, to, StringComparison.Ordinal);
+
+            public string Flush() => string.Empty;
+        }
+    }
+
+    [Fact]
+    public async Task E6_用户输入应掩码后落库并送模型()
+    {
+        var store = new FakeSessionStore();
+        var chat = new RecordingChatClient();
+
+        await Client(chat, store: store, contentMasker: new ReplaceMasker("机密", "***"))
+            .ChatAsync(Request(null, "机密项目进度如何"));
+
+        // 送模型的正文已是别名
+        Assert.Contains("***项目进度如何", chat.Calls[^1].Last().Text);
+        // 落库的用户轮次是掩码后文本（敏感词不进历史表）
+        Assert.Equal("***项目进度如何", store.Sessions.Values.Single().Messages[^2].Content);
+    }
+
+    [Fact]
+    public async Task E6_流式回复应掩码后下发并落库()
+    {
+        var store = new FakeSessionStore();
+        var chat = new RecordingChatClient { StreamTexts = ["这是机密", "内容"] };
+
+        var chunks = new List<string>();
+        await foreach (var chunk in Client(chat, store: store, contentMasker: new ReplaceMasker("机密", "***"))
+            .ChatStreamAsync(Request(null, "你好")))
+        {
+            if (chunk.Delta.Length > 0)
+            {
+                chunks.Add(chunk.Delta);
+            }
+        }
+
+        // 下发的增量与拼合结果均不含真实术语
+        Assert.All(chunks, text => Assert.DoesNotContain("机密", text));
+        Assert.DoesNotContain("机密", store.Sessions.Values.Single().Messages[^1].Content);
+        Assert.EndsWith("***内容", store.Sessions.Values.Single().Messages[^1].Content);
+    }
+
+    // ── E-5：上下文摘要压缩 ────────────────────────────────────
+
+    /// <summary>摘要器桩：记录调用并返回固定摘要</summary>
+    private sealed class StubSummarizer(string? result = "更早对话要点摘要") : IAiContextSummarizer
+    {
+        public int Calls { get; private set; }
+
+        public Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
+            CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.FromResult(result);
+        }
+    }
+
+    [Fact]
+    public async Task E5_存在被裁剪历史时应生成摘要并落库缓存()
+    {
+        var store = new FakeSessionStore
+        {
+            Dropped = [new AiChatHistoryMessage("user", "第一个问题"), new AiChatHistoryMessage("assistant", "第一个回答")],
+            DroppedThroughSeq = 3,
+        };
+        store.Seed("s-e5");
+        var chat = new RecordingChatClient();
+        var summarizer = new StubSummarizer();
+
+        await Client(chat, store: store, summarizer: summarizer).ChatAsync(Request("s-e5", "继续聊"));
+
+        Assert.Equal(1, summarizer.Calls);
+        Assert.Single(store.SavedSummaries);
+        Assert.Equal(3, store.SavedSummaries[0].ThroughSeq);
+        // 摘要以 user 前缀并入本轮上下文
+        Assert.Contains("较早对话的摘要", chat.Calls[^1][0].Text);
+        Assert.Contains("更早对话要点摘要", chat.Calls[^1][0].Text);
+    }
+
+    [Fact]
+    public async Task E5_库内摘要命中应直接复用不再调LLM()
+    {
+        var store = new FakeSessionStore
+        {
+            Dropped = [new AiChatHistoryMessage("user", "旧问题")],
+            DroppedThroughSeq = 5,
+            CachedSummary = "已有摘要",
+        };
+        store.Seed("s-e5-cache");
+        var chat = new RecordingChatClient();
+        var summarizer = new StubSummarizer();
+
+        await Client(chat, store: store, summarizer: summarizer).ChatAsync(Request("s-e5-cache", "继续聊"));
+
+        Assert.Equal(0, summarizer.Calls);
+        Assert.Empty(store.SavedSummaries);
+        Assert.Contains("已有摘要", chat.Calls[^1][0].Text);
+    }
+
+    [Fact]
+    public async Task E5_摘要生成失败应回退规则拼接()
+    {
+        var store = new FakeSessionStore
+        {
+            Dropped = [new AiChatHistoryMessage("user", "旧问题一"), new AiChatHistoryMessage("user", "旧问题二")],
+            DroppedThroughSeq = 3,
+        };
+        store.Seed("s-e5-fallback");
+        var chat = new RecordingChatClient();
+        var summarizer = new StubSummarizer(result: null);
+
+        await Client(chat, store: store, summarizer: summarizer).ChatAsync(Request("s-e5-fallback", "继续聊"));
+
+        Assert.Equal(1, summarizer.Calls);
+        // 失败不落缓存；前缀来自规则拼接
+        Assert.Empty(store.SavedSummaries);
+        Assert.Contains("此前用户依次询问了", chat.Calls[^1][0].Text);
+        Assert.Contains("旧问题一；旧问题二", chat.Calls[^1][0].Text);
     }
 
     // ── M3：多模态附件与显式同意（ADR-08 / ADR-12） ─────────────

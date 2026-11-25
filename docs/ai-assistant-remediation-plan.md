@@ -61,7 +61,7 @@
 - 不做图片 OCR（扫描件走"上传截图给视觉模型"的产品路径，见 ADR-14）。
 - 不为 AI 单独建权限体系：工具白名单用**独立授权表**，不与菜单按钮权限码混用（§ADR-13 有明确区分）。
 - **不做 A-3「Redis 快照止血」**：项目未发布，直接以 B-3「会话入库」替换，避免实现一套随即删除的过渡逻辑（评审 R-3）。
-- **不做 LLM 摘要压缩、SSE 敏感词滑窗掩码、Redis 配额预扣**：三者均非本次能力闭环必需，降级为 P3 可选（E-5/E-6/E-7 保留在册但不纳入本次实施）。
+- **不做 LLM 摘要压缩、SSE 敏感词滑窗掩码、Redis 配额预扣**（v1.2 时降为 P3 可选；后续实施轮已补齐 E-5/E-6/E-7，见 §7.5 与 §14）。
 
 ---
 
@@ -636,11 +636,11 @@ views/system/ai-tool/
       用例：`E2_无授权角色不应挂载业务工具`、`E2_config工具清单应与实际挂载一致`、`E2_超管应看到全部工具`、`E2_内置无害工具不受白名单限制`。
 - [ ] **E-3** 管理端点 + 页面：`GET /ai/tool/list`、`PUT /ai/tool/grant` + `views/system/ai-tool`（隐藏菜单）+ 按钮 `ai:tool:edit`；权限基线重生成。
 - [ ] **E-4** 业务只读工具（价值补强）：新增 3~5 个（部门树、在线用户数、最近失败任务、字典项、缓存概览），全部经 `IAiToolService`/`ISystemDirectory` 只读端口；**写工具永不挂**（注释固化 + 代码审查项）。
-- [ ] **E-5** 摘要压缩（LLM）：超预算历史生成 `summary`，失败回退规则拼接；内部调用不计用户配额。
-- [ ] **E-6** 敏感词增量掩码（滑窗，保跨帧词边界）或落库前统一过滤；把 `SseEndpointAttribute` 的"整条放行"收敛为"仅推送通道放行"。
-- [ ] **E-7** 配额原子化（Redis `INCR` 预扣 + 失败回滚）。
+- [x] **E-5** 摘要压缩（LLM）：超预算历史生成 `summary`（`AiContextSummarizer`，内部调用不计用户配额、不写用量），失败回退规则拼接（不落缓存）；摘要以 user 前缀消息并入上下文，库内摘要按 `summary_seq` 判定复用（`sys_ai_chat_session.summary/summary_seq`）。
+- [x] **E-6** 敏感词增量掩码：`IAiContentMasker`（Ai 层直通默认，Web 宿主用规则快照实现）+ 滑窗流式掩码（保跨帧词边界、最长词优先、已定稿区域不重掩码）；用户输入与助手回复（流式与非流式）在送模型/落库/下发前统一掩码；`SseEndpointAttribute` 语义收敛为"流式端点自行脱敏"，不再作为内容免脱敏依据。
+- [x] **E-7** 配额原子化：`IAiQuotaReserver`（Redis `INCR` 预扣 + Lua `DECR` 钳负归还），失败/零产出调用归还预留；Redis 不可用降级为 sys_ai_usage 当日计数。
 - [ ] **E-8** 气泡脚注：model / token / 耗时（消费 `/ai/usage/overview` 或流式末帧统计）。
-- [ ] **E-9** 文档同步（§13）。
+- [x] **E-9** 文档同步（§13、§14）。
 
 ---
 
@@ -819,4 +819,5 @@ pnpm lint ; pnpm typecheck ; pnpm test:unit
 | M2 | 已完成 | ① 会话唯一真相落 `sys_ai_chat_session` + `sys_ai_chat_turn`，Redis 会话端口与 `AiSessionKeys.Key` 一并删除；② 每轮仅接受 1 条 user（ADR-01）；③ 产出后一次性写 user+assistant（ADR-07）；④ 清理 Job 已接入，执行器总数断言同步更新。 | 同上 |
 | M3 | 已完成 | ① 运行时字段命名采用 `attachmentEnabled/attachmentMaxFiles/attachmentRequireConsent/attachmentConsented`（与 DTO C# 属性一致，非文档初稿的 `attachmentConsentRequired`）；② 历史气泡的图片附件仅展示文件名 Tag，**本次会话内**上传的图片用本地 `url` 显示缩略图（不新增 OSS 查询权限/端点）；③ 文档抽取落 `MudAdmin.Documents`，PDF 用 PdfPig 0.1.16，xlsx 需显式引用 SkiaSharp（NPOI 标了 `exclude=Runtime`）。 | 同上（新增附件/抽取用例 24 条） |
 | M4 | 已完成 | ① 页面拆分为 `chat-header/chat-message-list/chat-message-item/chat-composer/chat-markdown/attachment-chip/consent-dialog/tool-status-timeline` 八个展示组件，状态仍集中在 `index.vue`；② D-4 的阶段提示用 `ToolStatusTimeline`（可折叠 Timeline）呈现，错误统一用 `Alert`；③ Markdown 用 Prism 高亮 + 复制按钮（`x-markdown` 无内置高亮，遵循 V2 修正）。 | 同上；前端 AI 单测 31 通过 |
-| M5 | 已完成 | ① 授权表 `sys_ai_tool_grant`（工具 × 角色，唯一键 + 角色索引），默认不授权、超管旁路；② 工具目录 `AiToolCatalog` 是**唯一**合并/过滤点，`MafAiChatClient` 与 `AiRuntimeInfoProvider` 共用，避免两处口径漂移；③ 业务只读工具落地 3 个：`get_department_tree`、`search_system_users`、`get_dict_items`，只依赖 `ISystemDirectory` / `IDictService` 只读端口，**写工具永不挂载**；业务工具不进入 API 的 `IEnumerable<AIFunction>`，因此不会被 MCP 服务端无条件暴露；④ 命令/查询处理器随目录放在 `MudAdmin.Ai`（工具是否存在只有运行时目录知道），Application 只保留契约；授权读取 `IAiToolGrantProvider` 实现放 Persistence；⑤ 管理端隐藏菜单 `system/ai-tool`，权限码 `ai:tool:list` / `ai:tool:edit`（种子 ID 137 + 1640/1641，避开模块段）；⑥ 授权页角色选项随清单接口返回，前端不需要额外的角色查询权限；⑦ E-5/E-6/E-7 按 §0.4 未实施。 | 同上；新增 `AiToolCatalogTests` 8 条，OpenAPI/权限基线已重生成 |
+| M5 | 已完成 | ① 授权表 `sys_ai_tool_grant`（工具 × 角色，唯一键 + 角色索引），默认不授权、超管旁路；② 工具目录 `AiToolCatalog` 是**唯一**合并/过滤点，`MafAiChatClient` 与 `AiRuntimeInfoProvider` 共用，避免两处口径漂移；③ 业务只读工具落地 3 个：`get_department_tree`、`search_system_users`、`get_dict_items`，只依赖 `ISystemDirectory` / `IDictService` 只读端口，**写工具永不挂载**；业务工具不进入 API 的 `IEnumerable<AIFunction>`，因此不会被 MCP 服务端无条件暴露；④ 命令/查询处理器随目录放在 `MudAdmin.Ai`（工具是否存在只有运行时目录知道），Application 只保留契约；授权读取 `IAiToolGrantProvider` 实现放 Persistence；⑤ 管理端隐藏菜单 `system/ai-tool`，权限码 `ai:tool:list` / `ai:tool:edit`（种子 ID 137 + 1640/1641，避开模块段）；⑥ 授权页角色选项随清单接口返回，前端不需要额外的角色查询权限；⑦ E-5/E-6/E-7 由后续 P3 实施轮补齐。 | 同上；新增 `AiToolCatalogTests` 8 条，OpenAPI/权限基线已重生成 |
+| P3（E-5/E-6/E-7） | 已完成 | ① **E-5**：`AiContextSummarizer`（内部调用 15s 超时、不走配额/用量），会话上下文读取返回 `Dropped/DroppedThroughSeq/CachedSummary`，摘要按 `summary_seq` 缓存复用，LLM 失败回退规则拼接（不落缓存）；② **E-6**：`IAiContentMasker` 端口（Ai 层 `NoOpAiContentMasker` 直通默认，宿主 `SensitiveTermAiContentMasker` 覆盖注册），滑窗流式掩码以"最长词长-1"为尾窗、起点安全线定稿，保证跨帧词不漏掩码、已下发区域不重掩码；用户输入在 PrepareAsync 掩码后送模型/落库，流式增量过滑窗、收尾 Flush；③ **E-7**：`IAiQuotaReserver`（Redis INCR 预扣，超限即 Lua DECR 归还不留痕；归还钳负），`MafAiChatClient` 预扣-降级归还-失败归还闭环；**语义变更：失败/零产出调用不再消耗配额**（旧口径失败也计数）；Redis 故障降级为 sys_ai_usage 当日计数；④ E-8 气泡脚注仍未实施（P3 遗留）。 | ArchTests 75 / ContractTests 101 / UnitTests 1003 / Modules.Demo 23 / Modules.Workflow 615 / 离线 IntegrationTests 232 全绿（含新增 `AiQuotaReserverTests`、`SensitiveAiContentMaskerTests`、E-5 存储/客户端用例） |
