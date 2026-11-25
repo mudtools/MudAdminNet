@@ -19,7 +19,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetSysDictTypePageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysDictTypePageQuery, PageResult<SysDictTypeVo>>
 {
-    public async ValueTask<PageResult<SysDictTypeVo>> Handle(GetSysDictTypePageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysDictTypeVo>> Handle(GetSysDictTypePageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysDictType>()
             .WhereIf(!string.IsNullOrEmpty(query.DictName), a => a.DictName!.Contains(query.DictName!))
@@ -30,7 +30,7 @@ public sealed class GetSysDictTypePageQueryHandler(IFreeSql fsql)
                 a.Remark!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderBy(a => a.DictId);
         foreach (var order in OrderByMapper.Map<SysDictType>(pageRequest))
@@ -46,7 +46,7 @@ public sealed class GetSysDictTypePageQueryHandler(IFreeSql fsql)
                 DictType = a.DictType,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -55,9 +55,9 @@ public sealed class GetSysDictTypePageQueryHandler(IFreeSql fsql)
 /// <summary>字典类型详情 Handler（对应源 selectDictTypeById）</summary>
 public sealed class GetSysDictTypeQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysDictTypeQuery, SysDictTypeVo?>
 {
-    public async ValueTask<SysDictTypeVo?> Handle(GetSysDictTypeQuery query, CancellationToken ct)
+    public async ValueTask<SysDictTypeVo?> Handle(GetSysDictTypeQuery query, CancellationToken cancellationToken)
     {
-        var entity = await fsql.Select<SysDictType>().Where(a => a.DictId == query.DictId).FirstAsync(ct);
+        var entity = await fsql.Select<SysDictType>().Where(a => a.DictId == query.DictId).FirstAsync(cancellationToken);
         if (entity is null)
         {
             return null;
@@ -78,7 +78,7 @@ public sealed class GetSysDictTypeQueryHandler(IFreeSql fsql) : IQueryHandler<Ge
 public sealed class GetDictTypeOptionsQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetDictTypeOptionsQuery, IReadOnlyList<SysDictTypeVo>>
 {
-    public async ValueTask<IReadOnlyList<SysDictTypeVo>> Handle(GetDictTypeOptionsQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysDictTypeVo>> Handle(GetDictTypeOptionsQuery query, CancellationToken cancellationToken)
         => await fsql.Select<SysDictType>()
             .OrderBy(a => a.DictId)
             .ToListAsync(a => new SysDictTypeVo
@@ -88,7 +88,7 @@ public sealed class GetDictTypeOptionsQueryHandler(IFreeSql fsql)
                 DictType = a.DictType,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 }
 
 /// <summary>
@@ -98,7 +98,7 @@ public sealed class GetDictTypeOptionsQueryHandler(IFreeSql fsql)
 public sealed class GetSysDictDataPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysDictDataPageQuery, PageResult<SysDictDataVo>>
 {
-    public async ValueTask<PageResult<SysDictDataVo>> Handle(GetSysDictDataPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysDictDataVo>> Handle(GetSysDictDataPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysDictData>()
             .WhereIf(query.DictSort.HasValue, a => a.DictSort == query.DictSort)
@@ -111,7 +111,7 @@ public sealed class GetSysDictDataPageQueryHandler(IFreeSql fsql)
                 a.Remark!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderBy(a => a.DictSort).OrderBy(a => a.DictCode);
         foreach (var order in OrderByMapper.Map<SysDictData>(pageRequest))
@@ -132,7 +132,7 @@ public sealed class GetSysDictDataPageQueryHandler(IFreeSql fsql)
                 IsDefault = a.IsDefault,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -141,9 +141,9 @@ public sealed class GetSysDictDataPageQueryHandler(IFreeSql fsql)
 /// <summary>字典数据详情 Handler（对应源 selectDictDataById）</summary>
 public sealed class GetSysDictDataQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysDictDataQuery, SysDictDataVo?>
 {
-    public async ValueTask<SysDictDataVo?> Handle(GetSysDictDataQuery query, CancellationToken ct)
+    public async ValueTask<SysDictDataVo?> Handle(GetSysDictDataQuery query, CancellationToken cancellationToken)
     {
-        var entity = await fsql.Select<SysDictData>().Where(a => a.DictCode == query.DictCode).FirstAsync(ct);
+        var entity = await fsql.Select<SysDictData>().Where(a => a.DictCode == query.DictCode).FirstAsync(cancellationToken);
         if (entity is null)
         {
             return null;
@@ -172,6 +172,6 @@ public sealed class GetSysDictDataQueryHandler(IFreeSql fsql) : IQueryHandler<Ge
 public sealed class GetDictDataByTypeQueryHandler(IDictService dictService)
     : IQueryHandler<GetDictDataByTypeQuery, IReadOnlyList<SysDictDataVo>>
 {
-    public async ValueTask<IReadOnlyList<SysDictDataVo>> Handle(GetDictDataByTypeQuery query, CancellationToken ct)
-        => await dictService.GetDictDataByTypeAsync(query.DictType, ct);
+    public async ValueTask<IReadOnlyList<SysDictDataVo>> Handle(GetDictDataByTypeQuery query, CancellationToken cancellationToken)
+        => await dictService.GetDictDataByTypeAsync(query.DictType, cancellationToken);
 }

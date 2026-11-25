@@ -20,14 +20,14 @@ public sealed class AddFlowDelegateCommandHandler(IFlowDelegateRepository reposi
 {
     public async ValueTask<long> Handle(AddFlowDelegateCommand command, CancellationToken cancellationToken)
     {
-        var entity = new FlowDelegate();
+        var entity = new FlowDelegation();
         await ApplyAsync(entity, command.Body, repository, isNew: true, cancellationToken);
         await repository.AddAsync(entity, cancellationToken);
         return entity.Id;
     }
 
     /// <summary>写入并校验时间窗/范围/人员（新增/修改共用）</summary>
-    internal static async Task ApplyAsync(FlowDelegate entity, FlowDelegateBo body, IFlowDelegateRepository repository,
+    internal static async Task ApplyAsync(FlowDelegation entity, FlowDelegateBo body, IFlowDelegateRepository repository,
         bool isNew, CancellationToken ct)
     {
         entity.DelegatorId = body.DelegatorId ?? entity.DelegatorId;

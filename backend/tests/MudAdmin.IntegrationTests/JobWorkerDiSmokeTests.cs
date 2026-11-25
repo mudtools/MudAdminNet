@@ -24,14 +24,17 @@ public class JobWorkerDiSmokeTests
             return;
         }
 
+        var workingDirectory = Path.GetDirectoryName(workerDll);
+        Assert.NotNull(workingDirectory);
         var psi = new ProcessStartInfo("dotnet", $"\"{workerDll}\"")
         {
-            WorkingDirectory = Path.GetDirectoryName(workerDll)!,
+            WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false
         };
-        using var process = Process.Start(psi)!;
+        using var process = Process.Start(psi);
+        Assert.NotNull(process);
 
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
@@ -60,20 +63,26 @@ public class JobWorkerDiSmokeTests
         process.BeginErrorReadLine();
 
         var exited = process.WaitForExitAsync();
-        var completed = await Task.WhenAny(started.Task, exited, Task.Delay(TimeSpan.FromSeconds(60)));
         try
         {
+            Task completed;
+            try
+            {
+                completed = await Task.WhenAny(started.Task, exited)
+                    .WaitAsync(TimeSpan.FromSeconds(60));
+            }
+            catch (TimeoutException)
+            {
+                Assert.Fail($"Worker 宿主 60s 未完成启动：stdout={stdout} stderr={stderr}");
+                return;
+            }
+
             if (completed == started.Task)
             {
                 return; // 启动成功
             }
 
-            if (completed == exited)
-            {
-                Assert.Fail($"Worker 宿主启动即退出（exit={process.ExitCode}），容器校验或启动失败：{stderr}");
-            }
-
-            Assert.Fail($"Worker 宿主 60s 未完成启动：stdout={stdout} stderr={stderr}");
+            Assert.Fail($"Worker 宿主启动即退出（exit={process.ExitCode}），容器校验或启动失败：{stderr}");
         }
         finally
         {

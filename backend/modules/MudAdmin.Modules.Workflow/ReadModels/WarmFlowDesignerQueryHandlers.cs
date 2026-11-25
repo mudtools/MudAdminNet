@@ -130,7 +130,8 @@ public sealed class GetWarmFlowDesignQueryHandler(
             .OrderBy(a => a.OrderNum)
             .ToListAsync(a => new { a.CategoryId, a.CategoryName, a.ParentId }, cancellationToken);
         defJson.CategoryList = DesignerDefaults.BuildTree(categories
-            .Select(item => (item.CategoryId.ToString(), (string?)item.CategoryName, item.ParentId.ToString(CultureInfo.InvariantCulture)))
+            .Select(item => (item.CategoryId.ToString(CultureInfo.InvariantCulture), (string?)item.CategoryName,
+                (string?)item.ParentId.ToString(CultureInfo.InvariantCulture)))
             .ToList());
         // 已发布内置表单供设计器"在线表单"下拉；按表单分类分组（未分类表单挂根）
         var publishedForms = await forms.GetPublishedAsync(cancellationToken);
@@ -152,8 +153,8 @@ public sealed class GetWarmFlowDesignQueryHandler(
                 .Select(category => (
                     category.CategoryId.ToString(CultureInfo.InvariantCulture),
                     (string?)category.CategoryName,
-                    category.ParentId.ToString(CultureInfo.InvariantCulture)))
-                .Concat(formNodes.Select(node => (node.Id!, node.Name, node.ParentId ?? "0")))
+                    (string?)category.ParentId.ToString(CultureInfo.InvariantCulture)))
+                .Concat(formNodes.Select(node => (node.Id!, node.Name, (string?)(node.ParentId ?? "0"))))
                 .ToList());
 
         return defJson;
@@ -491,7 +492,8 @@ public sealed class GetHandlerResultQueryHandler(IFreeSql fsql, ISystemDirectory
         {
             var depts = await directory.GetDeptsAsync(cancellationToken);
             tree = DesignerDefaults.BuildTree(depts
-                .Select(item => (item.Id.ToString(CultureInfo.InvariantCulture), item.Name, item.ParentId.ToString(CultureInfo.InvariantCulture)))
+                .Select(item => (item.Id.ToString(CultureInfo.InvariantCulture), item.Name,
+                    (string?)item.ParentId.ToString(CultureInfo.InvariantCulture)))
                 .ToList());
         }
 

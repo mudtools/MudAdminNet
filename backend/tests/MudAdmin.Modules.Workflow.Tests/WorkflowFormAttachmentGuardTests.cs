@@ -12,6 +12,8 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// </summary>
 public sealed class WorkflowFormAttachmentGuardTests
 {
+    private static readonly long[] ExpectedRequestedIds = [11L];
+
     private const string UploadForm =
         "{\"schemaVersion\":1,\"engine\":\"form-create\",\"rule\":[" +
         "{\"type\":\"upload\",\"field\":\"files\",\"title\":\"附件\",\"props\":{\"multiple\":true}}," +
@@ -62,7 +64,7 @@ public sealed class WorkflowFormAttachmentGuardTests
 
         // 22 是发起时已上传的历史值（即使不属于当前办理人也放行），11 是本次新增本人上传
         await CreateGuard(lookup).ValidateAsync(UploadForm, Data("files", 22, 11), Data("files", 22));
-        Assert.Equal(new[] { 11L }, lookup.Requested);
+        Assert.Equal(ExpectedRequestedIds, lookup.Requested);
     }
 
     [Fact]

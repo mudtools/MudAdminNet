@@ -78,7 +78,6 @@ public static class PersistenceServiceCollectionExtensions
         // 代码生成数据访问
         services.AddScoped<IGenTableRepository, GenTableRepository>();
         services.AddScoped<IGenDbTableReader, GenDbTableReader>();
-        services.AddSingleton<MudAdmin.Application.Tool.GenCodeRenderer>();
 
         // 读侧端口与写仓储分离：缓存回填/字典服务只读 VO，不触碰写仓储
         services.AddScoped<ISysDictDataReader, SysDictDataReader>();

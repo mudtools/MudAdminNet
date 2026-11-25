@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Platform.Scheduling;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
@@ -62,7 +64,7 @@ public class SchedulingSqliteStoreTests
                 verify.Open();
                 using var cmd = verify.CreateCommand();
                 cmd.CommandText = "SELECT COUNT(*) FROM QRTZ_JOB_DETAILS";
-                var persisted = Convert.ToInt32(cmd.ExecuteScalar());
+                var persisted = Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
                 Assert.True(persisted >= 9, $"QRTZ_JOB_DETAILS 应持久化全部执行器，实际 {persisted} 行");
             }
 
@@ -111,7 +113,7 @@ public class SchedulingSqliteStoreTests
             verify.Open();
             using var cmd = verify.CreateCommand();
             cmd.CommandText = "SELECT COUNT(*) FROM QRTZ_JOB_DETAILS";
-            Assert.Equal(0, Convert.ToInt32(cmd.ExecuteScalar()));
+            Assert.Equal(0, Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture));
         }
         finally
         {

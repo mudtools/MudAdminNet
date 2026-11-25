@@ -21,7 +21,7 @@ namespace MudAdmin.UnitTests;
 /// 标记事件经传输层投递、非标记事件不进传输层、传输失败回退发件箱重试、已发布行不重复投递、未注册时零行为变化。
 /// 进程内分发的 Inbox 去重由既有 <see cref="EventInboxTests"/> / TransactionEventDispatchTests 覆盖。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class IntegrationEventTransportTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_outbox_transport_{Guid.NewGuid():N}.db");
@@ -71,7 +71,7 @@ public sealed class IntegrationEventTransportTests : IDisposable
         // 顺序契约：先进程内分发，再跨进程投递（失败回退时两者同批重试）
         Received.InOrder(() =>
         {
-            _publisher.Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
+            _publisher.Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>()).AsTask();
             _transport.PublishAsync(Arg.Any<IntegrationEventEnvelope>(), Arg.Any<CancellationToken>());
         });
         Assert.Equal(DomainEventOutboxEntry.Published, SingleRow().Status);

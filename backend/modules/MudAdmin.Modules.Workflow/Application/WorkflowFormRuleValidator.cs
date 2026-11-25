@@ -546,7 +546,7 @@ public static class WorkflowFormRuleValidator
     /// 与根层一致——display 不满足剥离、required 匹配追加、disabled 匹配回填历史行值；
     /// 行内条件优先取本行字段，缺省时回退根层字段。
     /// </summary>
-    private static IReadOnlyList<RowControlRule> ApplyRowControls(JsonElement rule, Dictionary<string, object?> data,
+    private static List<RowControlRule> ApplyRowControls(JsonElement rule, Dictionary<string, object?> data,
         IReadOnlyDictionary<string, object?>? previous)
     {
         var result = new List<RowControlRule>();
@@ -591,7 +591,7 @@ public static class WorkflowFormRuleValidator
     /// <summary>对单行求值行内 display/required/disabled（visible 覆盖 hidden，hidden 优先于 required）</summary>
     private static void ApplyRowControlsToRow(List<(string Name, JsonElement Control)> controls,
         Dictionary<string, object?> row, Dictionary<string, object?> root,
-        IReadOnlyDictionary<string, object?>? previousRow, string containerPath, string rowPath,
+        Dictionary<string, object?>? previousRow, string containerPath, string rowPath,
         List<RowControlRule> result)
     {
         var hidden = new HashSet<string>(StringComparer.Ordinal);
@@ -1698,7 +1698,7 @@ public static class WorkflowFormRuleValidator
         }
     }
 
-    private static IReadOnlyList<FormulaDefinition> OrderCalculations(
+    private static List<FormulaDefinition> OrderCalculations(
         Dictionary<string, FormulaDefinition> calculations)
     {
         var ordered = new List<FormulaDefinition>();
@@ -1989,7 +1989,7 @@ public static class WorkflowFormRuleValidator
     }
 
     /// <summary>解析可服务端兜底的校验规则（required 由 NodeRequired 单独处理，模式写法同样识别）</summary>
-    private static IReadOnlyList<ValidationRule> ValidationRulesOf(JsonElement node)
+    private static List<ValidationRule> ValidationRulesOf(JsonElement node)
     {
         if (!node.TryGetProperty("validate", out var validate) || validate.ValueKind != JsonValueKind.Array)
         {

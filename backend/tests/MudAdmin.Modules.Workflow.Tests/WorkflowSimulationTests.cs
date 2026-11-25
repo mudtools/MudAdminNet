@@ -93,7 +93,7 @@ public class WorkflowSimulationTests
         var result = await Handler(nodes, skips).Handle(new SimulateFlowDefinitionQuery(1, null),
             CancellationToken.None);
 
-        var cc = Assert.Single(result.Steps.Where(step => step.NodeCode == "cc1"));
+        var cc = Assert.Single(result.Steps, step => step.NodeCode == "cc1");
         Assert.Equal("cc", cc.Action);
         Assert.Equal("用户2", cc.Approvers.Single().NickName);
         Assert.Equal("end", result.Steps[^1].NodeCode);
@@ -119,7 +119,7 @@ public class WorkflowSimulationTests
         var result = await Handler(nodes, skips).Handle(new SimulateFlowDefinitionQuery(1, null),
             CancellationToken.None);
 
-        var audit = Assert.Single(result.Steps.Where(step => step.NodeCode == "audit"));
+        var audit = Assert.Single(result.Steps, step => step.NodeCode == "audit");
         Assert.NotNull(audit.Warning);
         Assert.Contains("未配置办理人", audit.Warning);
     }

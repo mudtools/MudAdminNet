@@ -9,7 +9,7 @@ namespace MudAdmin.UnitTests;
 /// 审计 AOP 雪花主键回填专项（docs/idgen-migration-plan.md §4/§5）：
 /// Insert/InsertOrUpdate 主键 0 自动回填、预设主键保留不覆盖。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class AuditAopPrimaryKeyTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin-pk-{Guid.NewGuid():N}.db");

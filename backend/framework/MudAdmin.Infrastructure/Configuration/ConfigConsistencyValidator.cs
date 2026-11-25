@@ -222,7 +222,7 @@ public static class ConfigConsistencyValidator
     /// <summary>按 <c>Deployment:Profile</c> 追加形态一致性规则</summary>
     private static IEnumerable<ConfigIssue> FindProfileIssues(IConfiguration configuration, string environmentName)
     {
-        var profile = configuration.GetValue<string>($"{DeploymentOptions.SectionName}:Profile") ?? DeploymentOptions.Single;
+        var profile = configuration.GetValue<string>($"{DeploymentOptions.SectionName}:Profile") ?? DeploymentOptions.SingleProfile;
         if (!DeploymentOptions.IsKnownProfile(profile))
         {
             yield return new ConfigIssue(ConfigIssueLevel.Warning,

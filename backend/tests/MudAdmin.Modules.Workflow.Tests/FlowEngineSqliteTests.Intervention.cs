@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -61,10 +63,10 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = baseNodeId + 2, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review",
-                NodeName = "部门审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString(),
+                NodeName = "部门审批", NodeRatio = "0", PermissionFlag = ParallelApprover.ToString(CultureInfo.InvariantCulture),
                 Ext = reviewExt.Length == 0 ? null : "[" + string.Join(',', reviewExt) + "]"
             },
-            new() { Id = baseNodeId + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "复核", NodeRatio = "0", PermissionFlag = SpelLeader.ToString() },
+            new() { Id = baseNodeId + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "复核", NodeRatio = "0", PermissionFlag = SpelLeader.ToString(CultureInfo.InvariantCulture) },
             new() { Id = baseNodeId + 4, DefinitionId = definitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
@@ -250,8 +252,9 @@ public sealed partial class FlowEngineSqliteTests
         await SingleTaskAsync(fsql, instanceId, "review");
 
         // 办理人收到站内提醒
+        var approverText = ParallelApprover.ToString(CultureInfo.InvariantCulture);
         var notices = await fsql.Select<SysMessage>()
-            .Where(a => a.SendUserIds == ParallelApprover.ToString())
+            .Where(a => a.SendUserIds == approverText)
             .ToListAsync();
         Assert.True(notices.Count >= 1);
         Assert.True(await fsql.Select<SysMessage>().CountAsync() > before);

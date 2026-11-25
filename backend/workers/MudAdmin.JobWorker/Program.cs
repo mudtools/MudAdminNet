@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Application;
 using MudAdmin.Infrastructure;
 using MudAdmin.Infrastructure.Configuration;
@@ -26,10 +28,12 @@ builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.Conten
 builder.Services.AddSerilog((_, cfg) => cfg
     .Enrich.FromLogContext()
     .Enrich.With<TraceIdEnricher>()
-    .WriteTo.Console()
-    .WriteTo.File("logs/worker-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
+    .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+    .WriteTo.File("logs/worker-.log", formatProvider: CultureInfo.InvariantCulture,
+        rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
     .WriteTo.File("logs/worker-error-.log",
         restrictedToMinimumLevel: LogEventLevel.Error,
+        formatProvider: CultureInfo.InvariantCulture,
         rollingInterval: RollingInterval.Day,
         retainedFileCountLimit: 30));
 

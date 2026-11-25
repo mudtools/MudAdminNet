@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 using MudAdmin.Api.Pipeline;
 
@@ -34,7 +35,8 @@ public sealed class ResponseCompressionPerformanceTests(ITestOutputHelper output
         var payload = compressible
             ? Encoding.UTF8.GetBytes("{\"data\":\"" + new string('x', targetBytes) + "\"}")
             : Encoding.UTF8.GetBytes("{\"data\":\"" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(targetBytes)) + "\"}");
-        using var server = CreateServer(payload);
+        using var host = CreateHost(payload);
+        using var server = new TestServer(host.Services);
         using var client = server.CreateClient();
         client.DefaultRequestHeaders.AcceptEncoding.Add(new StringWithQualityHeaderValue(encoding));
 
@@ -69,21 +71,25 @@ public sealed class ResponseCompressionPerformanceTests(ITestOutputHelper output
         WriteMetric($"响应压缩 encoding={encoding} bytes={payload.Length} compressible={compressible}", measurement);
     }
 
-    private static TestServer CreateServer(byte[] payload)
+    private static IHost CreateHost(byte[] payload)
     {
-        var host = new WebHostBuilder()
-            .ConfigureServices(services =>
-                services.AddMudAdminWebPipeline(new ConfigurationBuilder().Build()))
-            .Configure(app =>
+        return new HostBuilder()
+            .ConfigureWebHost(webHost =>
             {
-                app.UseResponseCompression();
-                app.Run(async context =>
+                webHost.UseTestServer();
+                webHost.ConfigureServices(services =>
+                    services.AddMudAdminWebPipeline(new ConfigurationBuilder().Build()));
+                webHost.Configure(app =>
                 {
-                    context.Response.ContentType = "application/json; charset=utf-8";
-                    await context.Response.Body.WriteAsync(payload, context.RequestAborted);
+                    app.UseResponseCompression();
+                    app.Run(async context =>
+                    {
+                        context.Response.ContentType = "application/json; charset=utf-8";
+                        await context.Response.Body.WriteAsync(payload, context.RequestAborted);
+                    });
                 });
-            });
-        return new TestServer(host);
+            })
+            .Build();
     }
 
     private static async Task<Measurement> MeasureAsync(int iterations, Func<Task> action)

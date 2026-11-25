@@ -5,7 +5,6 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
 using MudAdmin.Api.Contracts.Dtos.System;
-using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Application.System;
@@ -20,11 +19,11 @@ namespace MudAdmin.UnitTests;
 /// <summary>用户导入用例测试（新增/更新/超管保护/失败汇总/Excel 行级错误合并）。</summary>
 public class SysUserImportCommandHandlerTests
 {
-    private static IExcelExporter Exporter()
+    private static ExcelExporter Exporter()
         => new ExcelExporter(ExcelTestSupport.DictStub(), Options.Create(new DisplayOptions()),
             Options.Create(new ExcelOptions()));
 
-    private static IExcelImporter Importer() => new ExcelImporter(Options.Create(new ExcelOptions()));
+    private static ExcelImporter Importer() => new ExcelImporter(Options.Create(new ExcelOptions()));
 
     private static async Task<byte[]> BuildFileAsync(params (string UserName, string NickName, string Dept)[] rows)
     {

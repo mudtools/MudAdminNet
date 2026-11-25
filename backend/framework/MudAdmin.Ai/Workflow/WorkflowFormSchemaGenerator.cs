@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -83,11 +84,12 @@ public sealed partial class WorkflowFormSchemaGenerator(
         builder.AppendLine("""
             {"schemaVersion":1,"engine":"form-create","engineVersion":"3.3.6","rule":[],"option":{}}
             """);
-        builder.AppendLine($"rule 是控件数组，最多 {Math.Clamp(request.MaxNodes, 1, 500)} 个控件；每个控件示例：");
+        builder.AppendLine(CultureInfo.InvariantCulture,
+            $"rule 是控件数组，最多 {Math.Clamp(request.MaxNodes, 1, 500)} 个控件；每个控件示例：");
         builder.AppendLine("""
             {"type":"input","field":"title","title":"标题","props":{"placeholder":"请输入标题"},"validate":[{"required":true,"message":"标题不能为空","trigger":"blur"}]}
             """);
-        builder.AppendLine($"type 只允许：{types}。");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"type 只允许：{types}。");
         builder.AppendLine("field 必须匹配 ^[A-Za-z_][A-Za-z0-9_]{0,63}$，同一层级不得重复；title 用中文。");
         builder.AppendLine("必填用 validate:[{required:true,message,trigger}]；不要输出函数、脚本、事件或 html 键。");
         builder.AppendLine("select/radio/checkbox 的选项把 [{label,value}] 放在 props.options 中。");

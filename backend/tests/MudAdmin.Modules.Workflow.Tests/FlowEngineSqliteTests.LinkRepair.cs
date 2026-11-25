@@ -16,6 +16,8 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// </summary>
 public sealed partial class FlowEngineSqliteTests
 {
+    private static readonly string[] BackButtonPermissions = ["back"];
+
     // ── W-01 审批按钮权限默认兜底 ────────────────────────────────────────
 
     [Fact]
@@ -81,7 +83,10 @@ public sealed partial class FlowEngineSqliteTests
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         var vo = await handler.Handle(new GetFlowTaskQuery(applyTask.Id), default);
 
-        Assert.Equal(new[] { "back" }, vo!.ButtonList!.ToArray());
+        Assert.NotNull(vo);
+        var buttonList = vo.ButtonList;
+        Assert.NotNull(buttonList);
+        Assert.Equal(BackButtonPermissions, buttonList.ToArray());
     }
 
     [Fact]
@@ -130,7 +135,9 @@ public sealed partial class FlowEngineSqliteTests
             .SelectMany(tab => tab.Childs)
             .Single(child => child.Code == WorkflowConstants.ExtButtonPermission);
 
-        var selected = buttonExt.Dict
+        var dict = buttonExt.Dict;
+        Assert.NotNull(dict);
+        var selected = dict
             .Where(item => item.Selected)
             .Select(item => item.Value)
             .OrderBy(value => value, StringComparer.Ordinal)

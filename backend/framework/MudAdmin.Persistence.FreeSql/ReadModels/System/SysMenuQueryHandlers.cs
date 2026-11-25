@@ -17,10 +17,10 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetSysMenuListQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetSysMenuListQuery, IReadOnlyList<SysMenuVo>>
 {
-    public async ValueTask<IReadOnlyList<SysMenuVo>> Handle(GetSysMenuListQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysMenuVo>> Handle(GetSysMenuListQuery query, CancellationToken cancellationToken)
     {
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, false,
-            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, ct, query.Keyword);
+            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, cancellationToken, query.Keyword);
         return menus.Select(MenuQueries.Map).ToList();
     }
 }
@@ -28,9 +28,9 @@ public sealed class GetSysMenuListQueryHandler(IFreeSql fsql, ICurrentUser curre
 /// <summary>菜单详情 Handler（对应源 selectMenuById → selectVoById）</summary>
 public sealed class GetSysMenuQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysMenuQuery, SysMenuVo?>
 {
-    public async ValueTask<SysMenuVo?> Handle(GetSysMenuQuery query, CancellationToken ct)
+    public async ValueTask<SysMenuVo?> Handle(GetSysMenuQuery query, CancellationToken cancellationToken)
     {
-        var entity = await fsql.Select<SysMenu>().Where(a => a.MenuId == query.MenuId).FirstAsync(ct);
+        var entity = await fsql.Select<SysMenu>().Where(a => a.MenuId == query.MenuId).FirstAsync(cancellationToken);
         return entity is null ? null : MenuQueries.Map(entity);
     }
 }
@@ -39,10 +39,10 @@ public sealed class GetSysMenuQueryHandler(IFreeSql fsql) : IQueryHandler<GetSys
 public sealed class GetSysMenuTreeSelectQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetSysMenuTreeSelectQuery, IReadOnlyList<SysMenuTreeVo>>
 {
-    public async ValueTask<IReadOnlyList<SysMenuTreeVo>> Handle(GetSysMenuTreeSelectQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysMenuTreeVo>> Handle(GetSysMenuTreeSelectQuery query, CancellationToken cancellationToken)
     {
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, false,
-            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, ct);
+            query.MenuName, query.Visible, query.Status, query.MenuType, query.ParentId, cancellationToken);
         return SysMenuPresentation.BuildTree(menus.Select(MenuQueries.Map).ToList());
     }
 }
@@ -55,14 +55,14 @@ public sealed class GetRoleMenuTreeSelectQueryHandler(
     ISysMenuReader menuReader)
     : IQueryHandler<GetRoleMenuTreeSelectQuery, SysRoleMenuTreeVo>
 {
-    public async ValueTask<SysRoleMenuTreeVo> Handle(GetRoleMenuTreeSelectQuery query, CancellationToken ct)
+    public async ValueTask<SysRoleMenuTreeVo> Handle(GetRoleMenuTreeSelectQuery query, CancellationToken cancellationToken)
     {
-        var role = await roleRepository.GetAsync(query.RoleId, ct);
+        var role = await roleRepository.GetAsync(query.RoleId, cancellationToken);
         var checkedKeys = role is null
             ? []
-            : await menuReader.GetRoleMenuIdsAsync(query.RoleId, role.MenuCheckStrictly == true, ct);
+            : await menuReader.GetRoleMenuIdsAsync(query.RoleId, role.MenuCheckStrictly == true, cancellationToken);
 
-        var menus = await MenuQueries.LoadAsync(fsql, currentUser, false, null, null, null, null, null, ct);
+        var menus = await MenuQueries.LoadAsync(fsql, currentUser, false, null, null, null, null, null, cancellationToken);
         return new SysRoleMenuTreeVo
         {
             CheckedKeys = checkedKeys,
@@ -78,10 +78,10 @@ public sealed class GetRoleMenuTreeSelectQueryHandler(
 public sealed class GetRoutersQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetRoutersQuery, IReadOnlyList<RouterVo>>
 {
-    public async ValueTask<IReadOnlyList<RouterVo>> Handle(GetRoutersQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<RouterVo>> Handle(GetRoutersQuery query, CancellationToken cancellationToken)
     {
         var menus = await MenuQueries.LoadAsync(fsql, currentUser, true, null, null,
-            SystemConstants.Normal, null, null, ct);
+            SystemConstants.Normal, null, null, cancellationToken);
         if (menus.Count == 0)
         {
             return [];
@@ -96,7 +96,7 @@ public sealed class GetRoutersQueryHandler(IFreeSql fsql, ICurrentUser currentUs
 internal static class MenuQueries
 {
     public static async Task<List<SysMenu>> LoadAsync(IFreeSql fsql, ICurrentUser currentUser, bool onlyDirAndMenu,
-        string? menuName, string? visible, string? status, string? menuType, long? parentId, CancellationToken ct,
+        string? menuName, string? visible, string? status, string? menuType, long? parentId, CancellationToken cancellationToken,
         string? keyword = null)
     {
         var select = fsql.Select<SysMenu>();
@@ -109,7 +109,7 @@ internal static class MenuQueries
             }
 
             var roleIds = await fsql.Select<SysUserRole>().Where(a => a.UserId == userId)
-                .ToListAsync(a => a.RoleId, ct);
+                .ToListAsync(a => a.RoleId, cancellationToken);
             if (roleIds.Count == 0)
             {
                 return [];
@@ -117,7 +117,7 @@ internal static class MenuQueries
 
             var normalRoleIds = await fsql.Select<SysRole>()
                 .Where(a => roleIds.Contains(a.RoleId) && a.Status == SystemConstants.Normal)
-                .ToListAsync(a => a.RoleId, ct);
+                .ToListAsync(a => a.RoleId, cancellationToken);
             if (normalRoleIds.Count == 0)
             {
                 return [];
@@ -126,7 +126,7 @@ internal static class MenuQueries
             var menuIds = await fsql.Select<SysRoleMenu>()
                 .Where(a => normalRoleIds.Contains(a.RoleId))
                 .Distinct()
-                .ToListAsync(a => a.MenuId, ct);
+                .ToListAsync(a => a.MenuId, cancellationToken);
             if (menuIds.Count == 0)
             {
                 return [];
@@ -153,7 +153,7 @@ internal static class MenuQueries
                 a.Component!.Contains(keyword!))
             .OrderBy(a => a.ParentId)
             .OrderBy(a => a.OrderNum)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return rows;
     }

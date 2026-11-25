@@ -52,7 +52,11 @@ public sealed partial class MudAdminGlobalListener(ILogger<MudAdminGlobalListene
                     // 办理指定人只消费一次；驳回指定人变量需保留给后续重复驳回
                     context.Variables.Remove(key);
                 }
-                Log.LogDebug1(logger, nodeLabel, key, string.Join(",", userIds));
+                if (logger.IsEnabled(LogLevel.Debug))
+                {
+                    var userIdsText = string.Join(',', userIds);
+                    Log.LogDebug1(logger, nodeLabel, key, userIdsText);
+                }
                 continue;
             }
 

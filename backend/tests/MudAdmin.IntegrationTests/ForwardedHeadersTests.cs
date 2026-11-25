@@ -19,7 +19,7 @@ public class ForwardedHeadersTests
 {
     private sealed class StaticAccessor(HttpContext context) : IHttpContextAccessor
     {
-        public HttpContext HttpContext { get; set; } = context;
+        public HttpContext? HttpContext { get; set; } = context;
     }
 
     private sealed class StaticOptions(Microsoft.AspNetCore.Builder.ForwardedHeadersOptions value)
@@ -36,7 +36,7 @@ public class ForwardedHeadersTests
         return http;
     }
 
-    /// <summary>与 Program.cs 一致的显式 options 构造：清空 KnownNetworks，避免默认 loopback/保留网段被信任
+    /// <summary>与 Program.cs 一致的显式 options 构造：清空 KnownIPNetworks，避免默认 loopback/保留网段被信任
     /// （.NET 10 起 ForwardedHeadersOptions 位于 Microsoft.AspNetCore.Builder）</summary>
     private static Microsoft.AspNetCore.Builder.ForwardedHeadersOptions OptionsWithProxies(
         params string[] proxies)
@@ -45,12 +45,12 @@ public class ForwardedHeadersTests
         {
             ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
         };
-        options.KnownNetworks.Clear();
+        options.KnownIPNetworks.Clear();
         foreach (var proxy in proxies)
         {
             if (proxy.Contains('/'))
             {
-                options.KnownNetworks.Add(Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(proxy));
+                options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(proxy));
             }
             else
             {

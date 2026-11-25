@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -53,7 +55,7 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = 603, DefinitionId = SubParentDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "after",
-                NodeName = "归档审批", NodeRatio = "0", PermissionFlag = SubApprover.ToString()
+                NodeName = "归档审批", NodeRatio = "0", PermissionFlag = SubApprover.ToString(CultureInfo.InvariantCulture)
             },
             new() { Id = 604, DefinitionId = SubParentDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
@@ -88,7 +90,7 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = 622, DefinitionId = SubChildDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "check",
-                NodeName = "子流程审批", NodeRatio = "0", PermissionFlag = SubChildApprover.ToString()
+                NodeName = "子流程审批", NodeRatio = "0", PermissionFlag = SubChildApprover.ToString(CultureInfo.InvariantCulture)
             },
             new() { Id = 623, DefinitionId = SubChildDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
@@ -244,7 +246,7 @@ public sealed partial class FlowEngineSqliteTests
             .ToListAsync());
 
         var childVariables = WorkflowVariables.ToMap(child.Variable);
-        Assert.Equal(2m, Convert.ToDecimal(childVariables["leaveDays"]));
+        Assert.Equal(2m, Convert.ToDecimal(childVariables["leaveDays"], CultureInfo.InvariantCulture));
         Assert.Equal("annual", childVariables["leaveType"]);
         Assert.Equal(parent.BusinessId, WorkflowVariables.ReadString(child.Variable, WorkflowConstants.BusinessId));
         Assert.NotEqual(parent.BusinessId, child.BusinessId);

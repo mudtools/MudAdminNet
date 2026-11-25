@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -191,7 +193,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Contains("不支持认领", ex.Message);
 
         // 管理员改派后由新办理人办结
-        Assert.True(await engine.UpdateAssigneeAsync([reviewTask.Id], CounterSign2.ToString(), default));
+        Assert.True(await engine.UpdateAssigneeAsync([reviewTask.Id], CounterSign2.ToString(CultureInfo.InvariantCulture), default));
         Assert.Equal([CounterSign2],
             (await TaskUsersAsync(fsql, reviewTask.Id)).Select(user => user.UserId));
         _currentUser.LoginUser = User(CounterSign2);

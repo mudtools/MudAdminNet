@@ -16,7 +16,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Auth;
 public sealed class GetUserInfoQueryHandler(ICurrentUser currentUser, IFreeSql fsql)
     : IQueryHandler<GetUserInfoQuery, UserInfoVo>
 {
-    public async ValueTask<UserInfoVo> Handle(GetUserInfoQuery query, CancellationToken ct)
+    public async ValueTask<UserInfoVo> Handle(GetUserInfoQuery query, CancellationToken cancellationToken)
     {
         var loginUser = currentUser.LoginUser ?? throw new NotLoginException();
         if (loginUser.UserId is not { } userId)
@@ -24,9 +24,9 @@ public sealed class GetUserInfoQueryHandler(ICurrentUser currentUser, IFreeSql f
             throw new NotLoginException();
         }
 
-        var user = await UserQueries.LoadUserVoAsync(fsql, userId, ct)
+        var user = await UserQueries.LoadUserVoAsync(fsql, userId, cancellationToken)
                    ?? throw new ServiceException("没有权限访问用户数据!");
-        user.Roles = await UserQueries.LoadRolesByUserAsync(fsql, userId, ct);
+        user.Roles = await UserQueries.LoadRolesByUserAsync(fsql, userId, cancellationToken);
 
         return new UserInfoVo
         {

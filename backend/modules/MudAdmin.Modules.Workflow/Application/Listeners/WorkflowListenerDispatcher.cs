@@ -145,7 +145,7 @@ public sealed partial class WorkflowListenerDispatcher
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "监听器[{Listener}]未声明 Path，已忽略")]
-        public static partial void LogWarning1(ILogger logger, string listener);
+        public static partial void LogWarning1(ILogger logger, string? listener);
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "监听器路径[{Path}]未注册，跳过（类型 {Type}）")]
         public static partial void LogDebug2(ILogger logger, string path, string type);

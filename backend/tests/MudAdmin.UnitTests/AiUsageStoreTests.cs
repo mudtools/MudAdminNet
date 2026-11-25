@@ -16,7 +16,7 @@ namespace MudAdmin.UnitTests;
 /// 用 sqlite 离线验证真实实体映射（<c>sys_ai_usage</c> 列名/类型）+ 追加写 + "今天"窗口计数。
 /// 配额是企业级正确性需求（超限必须真的挡住），因此计数口径必须有测试钉住。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class AiUsageStoreTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin-ai-usage-{Guid.NewGuid():N}.db");

@@ -194,7 +194,7 @@ public sealed partial class AiModelProbe(
             false);
     }
 
-    private static Task PingAsync(IChatClient client, CancellationToken ct)
+    private static Task<ChatResponse> PingAsync(IChatClient client, CancellationToken ct)
         => client.GetResponseAsync([new ChatMessage(ChatRole.User, "ping")],
             new ChatOptions { MaxOutputTokens = 1 }, ct);
 

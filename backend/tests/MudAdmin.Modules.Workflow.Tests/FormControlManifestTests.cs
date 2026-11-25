@@ -11,6 +11,9 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// </summary>
 public sealed class FormControlManifestTests
 {
+    private static readonly string[] InvalidCityValues = ["330100", "330200"];
+    private static readonly string[] DepartmentIds = ["dept:2", "dept:3"];
+
     [Fact]
     public void 服务端白名单与清单开放类型一致()
     {
@@ -63,7 +66,7 @@ public sealed class FormControlManifestTests
         WorkflowFormRuleValidator.ValidateData(form,
             new Dictionary<string, object?> { ["city"] = "330100" });
         Assert.Throws<DomainException>(() => WorkflowFormRuleValidator.ValidateData(form,
-            new Dictionary<string, object?> { ["city"] = new[] { "330100", "330200" } }));
+            new Dictionary<string, object?> { ["city"] = InvalidCityValues }));
     }
 
     [Fact]
@@ -243,7 +246,7 @@ public sealed class FormControlManifestTests
         WorkflowFormRuleValidator.ValidateData(form, new Dictionary<string, object?>
         {
             ["owner"] = "100",
-            ["org"] = new[] { "dept:2", "dept:3" },
+            ["org"] = DepartmentIds,
             ["status"] = "0"
         });
 

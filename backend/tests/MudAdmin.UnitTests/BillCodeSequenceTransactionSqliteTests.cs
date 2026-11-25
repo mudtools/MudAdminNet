@@ -12,7 +12,7 @@ namespace MudAdmin.UnitTests;
 /// 取号与业务写入同事务：业务事务回滚时计数器推进必须一起回滚（不产生号段空洞）。
 /// 用 Sqlite + UnitOfWorkManager 的 scoped Orm 验证仓储在事务内推进、回滚后归零。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class BillCodeSequenceTransactionSqliteTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin-billtx-{Guid.NewGuid():N}.db");

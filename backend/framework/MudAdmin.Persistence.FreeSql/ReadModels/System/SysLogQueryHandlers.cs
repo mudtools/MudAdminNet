@@ -15,7 +15,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
     : IQueryHandler<GetSysOperLogPageQuery, PageResult<SysOperLogVo>>
 {
-    public async ValueTask<PageResult<SysOperLogVo>> Handle(GetSysOperLogPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysOperLogVo>> Handle(GetSysOperLogPageQuery query, CancellationToken cancellationToken)
     {
         // 关键词下限 2 字符：单字符 %x% 命中率极高，等于全表扫描（列表页误触会拖垮从库）
         var keyword = query.Keyword is { Length: >= 2 } value ? value : null;
@@ -38,7 +38,7 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(query.EndTime.HasValue, a => a.OperTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.OperId);
         foreach (var order in OrderByMapper.Map<SysOperLog>(pageRequest))
@@ -76,7 +76,7 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
                 TargetType = a.TargetType,
                 TargetId = a.TargetId,
                 TraceId = a.TraceId
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -89,7 +89,7 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
 public sealed class GetSysLoginInfoPageQueryHandler(ReadOnlyDatabase db)
     : IQueryHandler<GetSysLoginInfoPageQuery, PageResult<SysLoginInfoVo>>
 {
-    public async ValueTask<PageResult<SysLoginInfoVo>> Handle(GetSysLoginInfoPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysLoginInfoVo>> Handle(GetSysLoginInfoPageQuery query, CancellationToken cancellationToken)
     {
         var select = db.Orm.Select<SysLoginInfo>()
             .WhereIf(!string.IsNullOrEmpty(query.UserName), a => a.UserName!.Contains(query.UserName!))
@@ -105,7 +105,7 @@ public sealed class GetSysLoginInfoPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(query.EndTime.HasValue, a => a.LoginTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.InfoId);
         foreach (var order in OrderByMapper.Map<SysLoginInfo>(pageRequest))
@@ -127,7 +127,7 @@ public sealed class GetSysLoginInfoPageQueryHandler(ReadOnlyDatabase db)
                 Os = a.Os,
                 Msg = a.Msg,
                 LoginTime = a.LoginTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }

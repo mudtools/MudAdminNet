@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Documents.Print;
@@ -79,5 +80,9 @@ public sealed class FlowPrintTemplateController(IMediator mediator) : Controller
     [OperLog("打印模板", BusinessType.Other, Action = "查询模板引擎", Target = "打印模板")]
     [HttpGet("engines")]
     [RequirePermission("workflow:print:list")]
-    public R<IReadOnlyList<string>> Engines() => R.Ok<IReadOnlyList<string>>(PrintTemplateEngine.All);
+    public R<IReadOnlyList<string>> Engines()
+    {
+        Response.StatusCode = StatusCodes.Status200OK;
+        return R.Ok<IReadOnlyList<string>>(PrintTemplateEngine.All);
+    }
 }

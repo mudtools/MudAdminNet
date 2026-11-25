@@ -289,7 +289,7 @@ public sealed class QuartzJobScheduler(
     }
 
     /// <summary>按执行器名解析 JobKey：优先同名，其次扫描 JobDataMap.executorName（兼容配置名≠执行器名的旧注册）</summary>
-    private async Task<JobKey> ResolveJobKeyAsync(IScheduler scheduler, JobExecutorDescriptor descriptor, CancellationToken ct)
+    private static async Task<JobKey> ResolveJobKeyAsync(IScheduler scheduler, JobExecutorDescriptor descriptor, CancellationToken ct)
     {
         var keys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), ct);
         var byName = keys.FirstOrDefault(k => string.Equals(k.Name, descriptor.Name, StringComparison.OrdinalIgnoreCase));

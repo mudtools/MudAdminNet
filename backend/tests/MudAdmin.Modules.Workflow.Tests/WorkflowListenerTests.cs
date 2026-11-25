@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Data.Sqlite;
 
@@ -125,7 +127,7 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
             new()
             {
                 Id = 12, DefinitionId = 1, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批",
-                PermissionFlag = Approver.ToString(), NodeRatio = "0",
+                PermissionFlag = Approver.ToString(CultureInfo.InvariantCulture), NodeRatio = "0",
                 ListenerType = "start,finish", ListenerPath = "test.node@@test.node({\"k\":\"v\"})"
             },
             new() { Id = 13, DefinitionId = 1, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
@@ -138,8 +140,8 @@ public sealed class WorkflowListenerTests : IAsyncLifetime
                 Ext = "[{\"code\":\"VariablesEnum\",\"value\":\"days=5\"}]"
             },
             new() { Id = 22, DefinitionId = 2, NodeType = WorkflowNodeType.Serial, NodeCode = "gw", NodeName = "天数网关", NodeRatio = "0" },
-            new() { Id = 23, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 24, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 23, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
+            new() { Id = 24, DefinitionId = 2, NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 25, DefinitionId = 2, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
 

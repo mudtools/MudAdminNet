@@ -282,7 +282,7 @@ public class AiTests
 
     /// <summary>取出 JSON 里全部字符串值（MAF 会把非 ASCII 转义成 \uXXXX，直接断言原文会误判）</summary>
     private static List<string> JsonStrings(string json)
-        => Flatten(JsonDocument.Parse(json).RootElement).ToList();
+        => Flatten(JsonElement.Parse(json)).ToList();
 
     private static IEnumerable<string> Flatten(JsonElement element) => element.ValueKind switch
     {
@@ -358,7 +358,7 @@ public class AiTests
         Assert.True(cache.Values.ContainsKey(AiSessionKeys.Key(TestUserId, first.SessionId)));
 
         var cached = (string)cache.Values[AiSessionKeys.Key(TestUserId, first.SessionId)]!;
-        Assert.Equal("test-model", JsonDocument.Parse(cached).RootElement.GetProperty("modelKey").GetString());
+        Assert.Equal("test-model", JsonElement.Parse(cached).GetProperty("modelKey").GetString());
         Assert.Contains("第一句", JsonStrings(cached));
 
         await client.ChatAsync(Request(first.SessionId, "第二句"));
@@ -539,11 +539,11 @@ public class AiTests
         });
         var service = new AiToolService(currentUser, TimeProvider.System);
 
-        var userJson = JsonDocument.Parse(service.GetCurrentUserJson()).RootElement;
+        var userJson = JsonElement.Parse(service.GetCurrentUserJson());
         Assert.Equal(7, userJson.GetProperty("userId").GetInt64());
         Assert.Equal("admin", userJson.GetProperty("username").GetString());
 
-        var timeJson = JsonDocument.Parse(service.GetServerTimeJson()).RootElement;
+        var timeJson = JsonElement.Parse(service.GetServerTimeJson());
         Assert.False(string.IsNullOrWhiteSpace(timeJson.GetProperty("iso").GetString()));
     }
 
@@ -551,7 +551,7 @@ public class AiTests
     public void 未登录时工具应返回提示而非抛异常()
     {
         var service = new AiToolService(new StubCurrentUser(null), TimeProvider.System);
-        var json = JsonDocument.Parse(service.GetCurrentUserJson()).RootElement;
+        var json = JsonElement.Parse(service.GetCurrentUserJson());
         Assert.Contains("未绑定登录用户", json.GetProperty("message").GetString());
     }
 

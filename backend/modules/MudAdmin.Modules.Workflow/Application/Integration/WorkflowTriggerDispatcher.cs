@@ -307,7 +307,7 @@ public sealed partial class WorkflowTriggerDispatcher(
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
-    private Dictionary<string, object?> BuildContext(string? payload, FlowTrigger trigger, string? nonce,
+    private static Dictionary<string, object?> BuildContext(string? payload, FlowTrigger trigger, string? nonce,
         string? eventName, long? outboxId)
     {
         var context = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
@@ -361,7 +361,7 @@ public sealed partial class WorkflowTriggerDispatcher(
         context[WorkflowInputMapping.HeadersKey] = map;
     }
 
-    private DateTime ComputeNextCronFire(FlowTrigger trigger, DateTime nowUtc)
+    private static DateTime ComputeNextCronFire(FlowTrigger trigger, DateTime nowUtc)
         => WorkflowTriggerSchedule.ComputeNextFire(trigger.TimerCron, trigger.TimerTimezone, nowUtc);
 
     private static void EnsureSignature(FlowTrigger trigger, string timestamp, string nonce, string body,

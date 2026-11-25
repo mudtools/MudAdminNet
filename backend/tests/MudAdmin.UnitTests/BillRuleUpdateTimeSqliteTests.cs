@@ -14,7 +14,7 @@ namespace MudAdmin.UnitTests;
 /// 必须在 Set 列表里显式写 update_time：计数器 update_time 即“最后发号时间”，
 /// 规则列表的“更新时间”列也依赖它。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class BillRuleUpdateTimeSqliteTests : IDisposable
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 24, 2, 0, 0, TimeSpan.Zero);

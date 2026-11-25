@@ -9,7 +9,7 @@ namespace MudAdmin.Modules.Workflow.Application.Ports;
 public interface IFlowDelegateRepository
 {
     /// <summary>按主键取存活委托</summary>
-    Task<FlowDelegate?> GetAsync(long id, CancellationToken ct = default);
+    Task<FlowDelegation?> GetAsync(long id, CancellationToken ct = default);
 
     /// <summary>同一委托人是否存在时间窗重叠的启用委托（排除自身）</summary>
     Task<bool> OverlapsAsync(long delegatorId, DateTime startAt, DateTime endAt, long? excludeId = null,
@@ -22,10 +22,10 @@ public interface IFlowDelegateRepository
     Task<bool> DefinitionExistsAsync(long definitionId, CancellationToken ct = default);
 
     /// <summary>新增</summary>
-    Task AddAsync(FlowDelegate entity, CancellationToken ct = default);
+    Task AddAsync(FlowDelegation entity, CancellationToken ct = default);
 
     /// <summary>更新（条件更新，返回是否命中存活行）</summary>
-    Task<bool> UpdateAsync(FlowDelegate entity, CancellationToken ct = default);
+    Task<bool> UpdateAsync(FlowDelegation entity, CancellationToken ct = default);
 
     /// <summary>批量逻辑删除</summary>
     Task<int> DeleteAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);

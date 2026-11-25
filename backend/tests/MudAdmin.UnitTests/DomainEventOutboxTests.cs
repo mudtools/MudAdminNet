@@ -19,7 +19,7 @@ namespace MudAdmin.UnitTests;
 /// 发件箱派发测试（aggregate-event-registry-plan Outbox 章，Sqlite 本地库）：
 /// 成功标记、失败退避、重试超限死信、并发抢占互斥、不可反序列化死信。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class DomainEventOutboxTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_outbox_{Guid.NewGuid():N}.db");
@@ -66,7 +66,7 @@ public sealed class DomainEventOutboxTests : IDisposable
     [Fact]
     public async Task 派发失败应记录重试并延后下次尝试()
     {
-        _publisher.When(p => p.Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>()))
+        _publisher.When(p => p.Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>()).AsTask())
             .Do(_ => throw new InvalidOperationException("消费者不可用"));
         var writer = new DomainEventOutboxWriter(_fsql);
         writer.Enqueue([new OutboxEvent("retry")]);
@@ -90,7 +90,7 @@ public sealed class DomainEventOutboxTests : IDisposable
     [Fact]
     public async Task 重试超限应置为死信()
     {
-        _publisher.When(p => p.Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>()))
+        _publisher.When(p => p.Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>()).AsTask())
             .Do(_ => throw new InvalidOperationException("持续失败"));
         var writer = new DomainEventOutboxWriter(_fsql);
         writer.Enqueue([new OutboxEvent("dead")]);

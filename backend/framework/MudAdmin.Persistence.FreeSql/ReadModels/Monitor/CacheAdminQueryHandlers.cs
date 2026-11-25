@@ -13,7 +13,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 public sealed class GetCacheNamesQueryHandler(ICurrentUser currentUser)
     : IQueryHandler<GetCacheNamesQuery, IReadOnlyList<CacheNameVo>>
 {
-    public ValueTask<IReadOnlyList<CacheNameVo>> Handle(GetCacheNamesQuery query, CancellationToken ct)
+    public ValueTask<IReadOnlyList<CacheNameVo>> Handle(GetCacheNamesQuery query, CancellationToken cancellationToken)
     {
         var isSuperAdmin = currentUser.LoginUser?.IsSuperAdmin == true;
         return ValueTask.FromResult<IReadOnlyList<CacheNameVo>>(CacheCatalog.All
@@ -27,12 +27,12 @@ public sealed class GetCacheNamesQueryHandler(ICurrentUser currentUser)
 public sealed class GetCacheKeysQueryHandler(ICacheAdmin cacheAdmin, ICurrentUser currentUser)
     : IQueryHandler<GetCacheKeysQuery, IReadOnlyList<string>>
 {
-    public async ValueTask<IReadOnlyList<string>> Handle(GetCacheKeysQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<string>> Handle(GetCacheKeysQuery query, CancellationToken cancellationToken)
     {
         var descriptor = CacheCatalog.Find(query.CacheName)
                          ?? throw new DomainException($"未知的缓存名称[{query.CacheName}]");
         CacheCatalog.EnsureAccessible(descriptor, currentUser);
-        return await cacheAdmin.ScanKeysAsync(descriptor.KeyPattern, ct: ct);
+        return await cacheAdmin.ScanKeysAsync(descriptor.KeyPattern, ct: cancellationToken);
     }
 }
 
@@ -40,7 +40,7 @@ public sealed class GetCacheKeysQueryHandler(ICacheAdmin cacheAdmin, ICurrentUse
 public sealed class GetCacheValueQueryHandler(ICacheAdmin cacheAdmin, ICurrentUser currentUser)
     : IQueryHandler<GetCacheValueQuery, CacheInfoVo>
 {
-    public async ValueTask<CacheInfoVo> Handle(GetCacheValueQuery query, CancellationToken ct)
+    public async ValueTask<CacheInfoVo> Handle(GetCacheValueQuery query, CancellationToken cancellationToken)
     {
         var descriptor = CacheCatalog.Find(query.CacheName)
                          ?? throw new DomainException($"未知的缓存名称[{query.CacheName}]");
@@ -55,7 +55,7 @@ public sealed class GetCacheValueQueryHandler(ICacheAdmin cacheAdmin, ICurrentUs
             throw new DomainException($"缓存键[{key}]不属于缓存[{descriptor.CacheName}]");
         }
 
-        var value = await cacheAdmin.GetValueAsync(key, ct)
+        var value = await cacheAdmin.GetValueAsync(key, cancellationToken)
                     ?? throw new ServiceException("缓存键不存在或已过期");
         return new CacheInfoVo { CacheName = descriptor.CacheName, CacheKey = key, CacheValue = value };
     }

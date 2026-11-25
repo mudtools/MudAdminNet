@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using FreeSql;
 
 using Mediator;
@@ -12,6 +14,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Modules.Demo.Application;
 using MudAdmin.Modules.Demo.Application.Ports;
 using MudAdmin.Modules.Demo.Domain;
@@ -23,7 +26,7 @@ namespace MudAdmin.Modules.Demo.Tests;
 
 /// <summary>
 /// 领域事件派发端到端测试（transaction-refactor-plan §4.2，Sqlite 真库 + 真实 Mediator）：
-/// 适配器提交后经真实 IPublisher 派发到具体消费者（TestDemoValueChangedEventHandler →
+/// 适配器提交后经真实 IPublisher 派发到具体消费者（TestDemoValueChangedNotificationHandler →
 /// OperLogEvent → OperLogNotificationHandler 落 sys_oper_log），证明"静态类型 IDomainEvent
 /// 的 Publish 按运行时类型命中消费者"与"消费者走默认连接读到已提交数据"两条链路；
 /// 回滚路径不派发。此前各测试均以替身 IPublisher 验证，本用例补齐真实派发段。
@@ -50,6 +53,7 @@ public sealed class TransactionEventDispatchTests : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton<DomainEventObservedProbe>();
         services.AddMudAdminApplication();
         services.AddMediator(o =>
         {
@@ -111,6 +115,10 @@ public sealed class TransactionEventDispatchTests : IDisposable
         Assert.NotNull(log);
         Assert.Equal("old=v1;new=v2", log!.OperParam);
         Assert.Equal("DOMAIN", log.RequestMethod);
+
+        var observed = Assert.Single(_provider.GetRequiredService<DomainEventObservedProbe>().Items);
+        Assert.Equal(nameof(TestDemoValueChangedEvent), observed.EventName);
+        Assert.Equal(typeof(TestDemoValueChangedEvent).AssemblyQualifiedName, observed.EventType);
     }
 
     [Fact]
@@ -154,6 +162,7 @@ public sealed class TransactionEventDispatchTests : IDisposable
         Assert.Equal(inboxCount, await _raw.Select<EventInboxEntry>().CountAsync());
         Assert.Equal(DomainEventOutboxEntry.Published,
             (await _raw.Select<DomainEventOutboxEntry>().Where(a => a.Id == entry.Id).FirstAsync())!.Status);
+        Assert.Equal(2, _provider.GetRequiredService<DomainEventObservedProbe>().Items.Count);
     }
 
     [Fact]
@@ -181,5 +190,22 @@ public sealed class TransactionEventDispatchTests : IDisposable
         Assert.Equal("v1", row!.Value);
         Assert.Equal(0, await _raw.Select<SysOperLog>()
             .Where(a => a.Method == nameof(TestDemoValueChangedEvent)).CountAsync());
+        Assert.Empty(_provider.GetRequiredService<DomainEventObservedProbe>().Items);
+    }
+}
+
+public sealed class DomainEventObservedProbe
+{
+    public ConcurrentQueue<DomainEventObserved> Items { get; } = new();
+}
+
+[SkipInbox] // 观察链路断言不参与业务 Inbox 计数
+public sealed class DomainEventObservedTestHandler(DomainEventObservedProbe probe)
+    : INotificationHandler<DomainEventObserved>
+{
+    public ValueTask Handle(DomainEventObserved notification, CancellationToken cancellationToken)
+    {
+        probe.Items.Enqueue(notification);
+        return ValueTask.CompletedTask;
     }
 }

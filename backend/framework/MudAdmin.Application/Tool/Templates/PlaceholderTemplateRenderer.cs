@@ -66,7 +66,7 @@ public static partial class PlaceholderTemplateRenderer
     }
 
     /// <summary>循环元素上下文：元素属性 + @index/@first/@last（Resolve 走字典分支）</summary>
-    private static IDictionary<string, object?> LoopContext(object item, int index, int count)
+    private static Dictionary<string, object?> LoopContext(object item, int index, int count)
     {
         var context = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {

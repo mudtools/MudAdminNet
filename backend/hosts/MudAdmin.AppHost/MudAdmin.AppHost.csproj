@@ -4,9 +4,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>MudAdmin.AppHost</RootNamespace>
     <UserSecretsId>mudadmin-net-apphost</UserSecretsId>
-    <!-- 使用 dotnet CLI 运行（不依赖 Aspire CLI bundle），消除 ASPIRE010 提示 -->
-    <AspireUseCliBundle>false</AspireUseCliBundle>
-    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+    <AspireUseCliBundle>true</AspireUseCliBundle>
   </PropertyGroup>
 
   <!-- Aspire 开发态编排（docs §7.2）：一键拉起 MySQL/Redis/RabbitMQ + API + Worker -->

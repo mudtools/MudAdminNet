@@ -10,7 +10,7 @@ namespace MudAdmin.UnitTests;
 /// </para>
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class SnowflakeIdCollection
+public sealed class SnowflakeIdTestSuite
 {
     public const string Name = "SnowflakeId";
 }

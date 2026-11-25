@@ -11,9 +11,9 @@ namespace MudAdmin.Modules.Demo.Notifications;
 /// 链路：聚合行为 raise → 工作单元提交后 publish → 本 Handler 转集成事件 → 系统侧落库。
 /// 说明：HTTP 入口的操作日志由中间件统一采集；本 Handler 同时服务非 HTTP 场景（后台任务/消息消费）。
 /// </summary>
-public sealed partial class TestDemoValueChangedEventHandler(
+public sealed partial class TestDemoValueChangedNotificationHandler(
     IPublisher publisher,
-    ILogger<TestDemoValueChangedEventHandler> logger) : INotificationHandler<TestDemoValueChangedEvent>
+    ILogger<TestDemoValueChangedNotificationHandler> logger) : INotificationHandler<TestDemoValueChangedEvent>
 {
     public async ValueTask Handle(TestDemoValueChangedEvent notification, CancellationToken cancellationToken)
     {
@@ -49,7 +49,7 @@ public sealed partial class TestDemoValueChangedEventHandler(
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "测试单表值变更：id={Id} old={OldValue} new={NewValue}")]
-        public static partial void LogInformation1(ILogger logger, long id, string oldValue, string newValue);
+        public static partial void LogInformation1(ILogger logger, long id, string? oldValue, string? newValue);
 
     }
 }
