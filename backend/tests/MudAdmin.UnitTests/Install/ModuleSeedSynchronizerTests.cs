@@ -244,6 +244,76 @@ public sealed class ModuleSeedSynchronizerTests : IDisposable
         Assert.Equal(0, await _fsql.Select<SysMenu>().CountAsync());
     }
 
+    [Fact]
+    public async Task 同步_菜单结构往返调整后可按种子回迁且不动权限与状态()
+    {
+        const long rootId = 1761400000000020100L;
+        const long groupId = 1761400000000020110L;
+        const long leafId = 1761400000000020120L;
+        var synchronizer = CreateSynchronizer();
+
+        var first = await synchronizer.SyncAsync(_fsql, RoundTripBundles(true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+        Assert.Empty(first.Errors);
+        Assert.Equal(3, first.MenuInserted);
+        Assert.Equal(0, first.MenuUpdated);
+
+        // 用户改过的权限码与停用状态不参与对账，往返调整结构时也不能被覆盖
+        await _fsql.Update<SysMenu>()
+            .Set(menu => menu.Perms, "custom:perm")
+            .Set(menu => menu.Status, "1")
+            .Where(menu => menu.MenuId == leafId)
+            .ExecuteAffrowsAsync();
+
+        var rolledBack = await synchronizer.SyncAsync(_fsql, RoundTripBundles(false),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+        Assert.Equal(1, rolledBack.MenuUpdated);
+        Assert.Equal(0, rolledBack.MenuInserted);
+        Assert.Equal(rootId, (await _fsql.Select<SysMenu>().Where(menu => menu.MenuId == leafId).FirstAsync())!.ParentId);
+        // 分组目录不随旧结构声明，但保留而不删除
+        Assert.NotNull(await _fsql.Select<SysMenu>().Where(menu => menu.MenuId == groupId).FirstAsync());
+
+        var restored = await synchronizer.SyncAsync(_fsql, RoundTripBundles(true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+        Assert.Equal(1, restored.MenuUpdated);
+        Assert.Equal(0, restored.MenuInserted);
+        var leaf = await _fsql.Select<SysMenu>().Where(menu => menu.MenuId == leafId).FirstAsync();
+        Assert.NotNull(leaf);
+        Assert.Equal(groupId, leaf.ParentId);
+        Assert.Equal("custom:perm", leaf.Perms);
+        Assert.Equal("1", leaf.Status);
+        Assert.Equal(3, await _fsql.Select<SysMenu>().CountAsync());
+
+        var idempotent = await synchronizer.SyncAsync(_fsql, RoundTripBundles(true),
+            new ModuleSeedSyncOptions("test"), CancellationToken.None);
+        Assert.Equal(0, idempotent.MenuUpdated);
+        Assert.Equal(0, idempotent.MenuInserted);
+        Assert.Equal(3, (await _fsql.Select<SysRoleMenu>()
+            .Where(roleMenu => roleMenu.RoleId == SystemConstants.SuperAdminRoleId)
+            .CountAsync()));
+    }
+
+    private static List<SeedBundle> RoundTripBundles(bool grouped) => grouped
+        ?
+        [
+            new SeedBundle("RoundTrip", new ModuleSeedData(
+                [
+                    new MenuSeed(1761400000000020100L, 0, "往返根目录", 1, "M", "roundtrip", null, null, "lucide:refresh-cw"),
+                    new MenuSeed(1761400000000020110L, 1761400000000020100L, "分组目录", 1, "M", "group", null, null, "lucide:folder"),
+                    new MenuSeed(1761400000000020120L, 1761400000000020110L, "叶子菜单", 1, "C", "leaf", "roundtrip/leaf/index", "roundtrip:leaf:list", "#")
+                ],
+                [], [], [], []))
+        ]
+        :
+        [
+            new SeedBundle("RoundTrip", new ModuleSeedData(
+                [
+                    new MenuSeed(1761400000000020100L, 0, "往返根目录", 1, "M", "roundtrip", null, null, "lucide:refresh-cw"),
+                    new MenuSeed(1761400000000020120L, 1761400000000020100L, "叶子菜单", 1, "C", "leaf", "roundtrip/leaf/index", "roundtrip:leaf:list", "#")
+                ],
+                [], [], [], []))
+        ];
+
     private static ModuleSeedSynchronizer CreateSynchronizer(params IInstallSeedContributor[] contributors)
         => new(contributors, Options.Create(new InstallOptions()),
             NullLogger<ModuleSeedSynchronizer>.Instance);

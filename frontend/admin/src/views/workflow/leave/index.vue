@@ -23,7 +23,7 @@ import { columns } from './data';
 import { useRouteIdEdit } from './hook';
 import leaveModal from './leave-modal.vue';
 import LeaveSearchForm from './leave-search.vue';
-import { parseLeaveId } from './route-query';
+import { parseLeaveId, toLeaveBusinessId } from './route-query';
 
 const searchFormRef = ref<InstanceType<typeof LeaveSearchForm>>();
 
@@ -145,7 +145,7 @@ async function handleDelete(row: Required<LeaveForm>) {
 
 async function handleRevoke(row: Required<LeaveForm>) {
   await cancelProcessApply({
-    businessId: row.id,
+    businessId: toLeaveBusinessId(row.id),
     message: '申请人撤销流程！',
   });
   await query();
@@ -177,7 +177,7 @@ const [FlowInfoModal, flowInfoModalApi] = useVbenModal({
 });
 
 function handleInfo(row: Required<LeaveForm>) {
-  flowInfoModalApi.setData({ businessId: row.id });
+  flowInfoModalApi.setData({ businessId: toLeaveBusinessId(row.id) });
   flowInfoModalApi.open();
 }
 

@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security;
@@ -110,7 +108,7 @@ public sealed class GetTestLeaveQueryHandler(
             return null;
         }
 
-        var businessId = leave.Id.ToString(CultureInfo.CurrentCulture);
+        var businessId = TestLeaveCodes.BusinessIdOf(leave.Id);
         var instance = await fsql.Select<FlowInstance>()
             .Where(a => a.BusinessId == businessId && (a.DelFlag == null || a.DelFlag != "1"))
             .FirstAsync(cancellationToken);

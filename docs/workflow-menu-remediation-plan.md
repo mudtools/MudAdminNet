@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 文档角色 | 工作流菜单信息架构与功能闭环的实施计划（产品决策 + 架构方案 + 测试方案） |
-| 状态 | 已完成产品/架构/开发三方复核并修订；待分阶段实施 |
+| 状态 | 已按 Phase 0～4 实施；后端全部测试与前端 typecheck/test:unit 通过（2026-11-25），§10.2 手工验收待在部署环境执行 |
 | 修订时间 | 2026-11-25 |
 | 适用代码 | `backend/modules/MudAdmin.Modules.Workflow`、`backend/framework/MudAdmin.Infrastructure/Install`、`frontend/admin/src/views/workflow`、`frontend/admin/src/api/workflow` |
 | 上游依据 | 2026-11-25 工作流菜单产品审查结论；能力口径以 [workflow-system-completion-plan.md](./workflow-system-completion-plan.md) 为准 |
@@ -441,13 +441,15 @@ pnpm test:unit
 | 层 | 用例 | 覆盖 |
 |---|---|---|
 | UnitTests | 菜单对账更新声明字段 | Phase 0 Step 1 |
+| UnitTests | 菜单结构往返：新结构 → 旧结构 → 新结构 | Phase 0 Step 1 反向对账；`Perms`/`Status`/授权行不变 |
 | UnitTests | `Perms`/`Status` 不变、用户菜单不动 | 授权/治理边界 |
 | UnitTests | 二次同步 `MenuUpdated == 0` | 幂等 |
 | UnitTests | `ExpandWithAncestors` 正常/重复/断链/深度上限 | 纯函数边界 |
 | UnitTests | 仅叶子授权的 `GetRoutersQueryHandler` 返回祖先目录 | A2 修复 |
 | Workflow.Tests | 批量审批按钮父级/名称；目标菜单树父级与隐藏页父级 | Phase 3 种子 |
+| Workflow.Tests | 请假详情按 `leave:{id}` 回填流程编码（裸数字实例不命中） | 业务主键契约 |
 | Workflow.Tests | 既有消息投递/事件等待用例保持全绿 | 回归 |
-| 前端 vitest | `readBusinessId`/`withoutBusinessId`/`parseLeaveId` | M-01 |
+| 前端 vitest | `readBusinessId`/`withoutBusinessId`/`parseLeaveId`/`toLeaveBusinessId` | M-01 |
 | 前端 vitest | 现有 `api/workflow/designer` 用例删除 `handlerDict` 行后全绿 | M-09 |
 
 说明：仓库没有前端 E2E 框架，本计划不新增；交互场景由 §10.2 手工验收覆盖。
@@ -503,6 +505,19 @@ pnpm test:unit
 - 事件节点可视化编辑（当前仅透传 JSON）；
 - AI 生成流程；
 - OAuth2 客户端凭据连接器。
+
+---
+
+## 13. 实施记录（2026-11-25）
+
+| 项 | 结果 |
+|---|---|
+| Phase 0 | 菜单对账（`MenuInserted`/`MenuUpdated`）、路由祖先闭包、`MenuUpdated` 契约与基线已完成；补“新 → 旧 → 新”往返用例 |
+| Phase 1 | M-01/M-02/M-03/M-11 完成；请假页「撤销」「流程信息」「前端发起」统一使用 `leave:{id}`，业务详情反解数字主键查询 |
+| Phase 2 | M-04～M-09 完成；请假详情回填流程编码改用 `TestLeaveCodes.BusinessIdOf`，避免与实例主键错位 |
+| Phase 3 | 分组目录与 13 个叶子节点按 §4.2 落地；硬编码跳转已同步 |
+| Phase 4 | 监听器提示、locale/死代码清理、`register.ts`/完成度计划 URL 表同步完成 |
+| 自动化 | 后端 build + ArchTests/ContractTests/UnitTests/Workflow.Tests/Demo.Tests/离线 IntegrationTests 全绿；前端 typecheck/test:unit 全绿 |
 
 ---
 

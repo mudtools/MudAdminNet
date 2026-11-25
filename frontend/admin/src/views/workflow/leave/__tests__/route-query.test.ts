@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseLeaveId,
   readBusinessId,
+  toLeaveBusinessId,
   withoutBusinessId,
 } from '../route-query';
 
@@ -34,5 +35,13 @@ describe('请假页路由 query', () => {
     expect(parseLeaveId('12')).toBeNull();
     expect(parseLeaveId('leave:abc')).toBeNull();
     expect(parseLeaveId('other:12')).toBeNull();
+  });
+
+  it('生成与解析业务主键应可往返', () => {
+    expect(toLeaveBusinessId(12)).toBe('leave:12');
+    expect(toLeaveBusinessId('1761400000000012345')).toBe(
+      'leave:1761400000000012345',
+    );
+    expect(parseLeaveId(toLeaveBusinessId(12))).toBe('12');
   });
 });

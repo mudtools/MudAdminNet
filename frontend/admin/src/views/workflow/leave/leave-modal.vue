@@ -30,6 +30,7 @@ import {
   submitAndStartWorkflow,
 } from './api';
 import { LEAVE_FLOW_CODE, leaveTypeOptions } from './data';
+import { toLeaveBusinessId } from './route-query';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -184,7 +185,7 @@ async function handleStartWorkFlow() {
           leaveType: leaveResp!.leaveType,
         };
         const startWorkFlowData: StartWorkFlowReqData = {
-          businessId: leaveResp!.id,
+          businessId: toLeaveBusinessId(leaveResp!.id),
           flowCode: LEAVE_FLOW_CODE,
           variables: taskVariables,
           businessTitle: `请假申请 ${leaveResp!.startDate}~${leaveResp!.endDate}`,

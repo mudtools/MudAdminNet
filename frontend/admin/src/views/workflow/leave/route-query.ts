@@ -20,3 +20,8 @@ export function parseLeaveId(businessId: string): null | string {
   const id = /^leave:(\d+)$/.exec(businessId)?.[1];
   return id && id !== '0' ? id : null;
 }
+
+/** 流程实例以 leave:{id} 关联请假单，前端调用流程端点前统一由此生成业务主键。 */
+export function toLeaveBusinessId(id: number | string): string {
+  return `leave:${id}`;
+}
