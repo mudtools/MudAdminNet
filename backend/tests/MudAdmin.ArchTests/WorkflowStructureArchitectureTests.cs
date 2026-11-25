@@ -21,7 +21,7 @@ public sealed class WorkflowStructureArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> SizeWhitelist = new(StringComparer.Ordinal)
     {
-        ["Application/WorkflowEngine.cs"] = 2369,
+        ["Application/WorkflowEngine.cs"] = 2014,
         ["Application/WorkflowFormRuleValidator.cs"] = 2672,
         // 表达式内核：按设计保持单文件（拆分会把词法/语法/求值三态打散），登记为长期豁免而非待办
         ["Domain/WorkflowCondition.cs"] = 1033,

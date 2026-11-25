@@ -236,22 +236,7 @@ public class TestLeaveTests
 
             var user = new FakeCurrentUser(7);
             var runtime = new FlowEngineRepository(fsql, TimeProvider.System);
-            var definitionRepository = new FlowDefinitionRepository(fsql, TimeProvider.System);
-            var taskWriter = new WorkflowTaskWriter(runtime, TimeProvider.System, user);
-            var notifier = new WorkflowNotifier(runtime, [], null!, user, TimeProvider.System);
-            var planner = new WorkflowNextTaskPlanner(definitionRepository, runtime, taskWriter, null!, null!, null!,
-                null!, user, TimeProvider.System, Options.Create(new DisplayOptions()),
-                NullLogger<WorkflowNextTaskPlanner>.Instance);
-            var engine = new WorkflowEngine(definitionRepository, runtime, null!, user, null!,
-                null!, null!, TimeProvider.System, Options.Create(new DisplayOptions()), null!, null!, null!,
-                taskWriter,
-                notifier,
-                new WorkflowTimeoutPolicy(definitionRepository, runtime, null!, taskWriter, null!, TimeProvider.System,
-                    NullLogger<WorkflowTimeoutPolicy>.Instance),
-                new WorkflowTaskMutationService(definitionRepository, runtime, taskWriter, notifier, null!, user,
-                    TimeProvider.System, NullLogger<WorkflowTaskMutationService>.Instance),
-                planner,
-                NullLogger<WorkflowEngine>.Instance);
+            var engine = CreateEngine(fsql, user);
             var handler = new DeleteTestLeaveCommandHandler(repository, engine, user);
 
             Assert.True(await handler.Handle(new DeleteTestLeaveCommand([1]), CancellationToken.None));
@@ -267,6 +252,32 @@ public class TestLeaveTests
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             File.Delete(dbPath);
         }
+    }
+
+    /// <summary>
+    /// 装配一个只用于"删除示例单据"链路的最小引擎：只接真实仓储与当前用户，其余协作者留空。
+    /// 构造依赖全部集中在这里，后续增删协作者只改本方法，不必逐处改用例。
+    /// </summary>
+    private static WorkflowEngine CreateEngine(IFreeSql fsql, FakeCurrentUser user)
+    {
+        var timeProvider = TimeProvider.System;
+        var displayOptions = Options.Create(new DisplayOptions());
+        var runtime = new FlowEngineRepository(fsql, timeProvider);
+        var definitions = new FlowDefinitionRepository(fsql, timeProvider);
+        var taskWriter = new WorkflowTaskWriter(runtime, timeProvider, user);
+        var notifier = new WorkflowNotifier(runtime, [], null!, user, timeProvider);
+        var planner = new WorkflowNextTaskPlanner(definitions, runtime, taskWriter, null!, null!, null!, null!, user,
+            timeProvider, displayOptions, NullLogger<WorkflowNextTaskPlanner>.Instance);
+        return new WorkflowEngine(definitions, runtime, null!, user, null!, null!, null!, timeProvider,
+            displayOptions, null!, null!, taskWriter, notifier,
+            new WorkflowTimeoutPolicy(definitions, runtime, null!, taskWriter, null!, timeProvider,
+                NullLogger<WorkflowTimeoutPolicy>.Instance),
+            new WorkflowTaskMutationService(definitions, runtime, taskWriter, notifier, null!, user, timeProvider,
+                NullLogger<WorkflowTaskMutationService>.Instance),
+            planner,
+            new WorkflowInterventionService(definitions, runtime, taskWriter, planner, notifier, null!, null!, user,
+                timeProvider, NullLogger<WorkflowInterventionService>.Instance),
+            NullLogger<WorkflowEngine>.Instance);
     }
 
     [Fact]
