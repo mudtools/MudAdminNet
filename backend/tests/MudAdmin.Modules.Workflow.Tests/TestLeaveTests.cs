@@ -237,10 +237,13 @@ public class TestLeaveTests
             var user = new FakeCurrentUser(7);
             var runtime = new FlowEngineRepository(fsql, TimeProvider.System);
             var definitionRepository = new FlowDefinitionRepository(fsql, TimeProvider.System);
+            var taskWriter = new WorkflowTaskWriter(runtime, TimeProvider.System, user);
             var engine = new WorkflowEngine(definitionRepository, runtime, null!, null!, null!, user, null!, null!,
                 null!, null!, TimeProvider.System, Options.Create(new DisplayOptions()), null!, null!, null!,
-                new WorkflowTaskWriter(runtime, TimeProvider.System, user),
+                taskWriter,
                 new WorkflowNotifier(runtime, [], null!, user, TimeProvider.System),
+                new WorkflowTimeoutPolicy(definitionRepository, runtime, null!, taskWriter, null!, TimeProvider.System,
+                    NullLogger<WorkflowTimeoutPolicy>.Instance),
                 NullLogger<WorkflowEngine>.Instance);
             var handler = new DeleteTestLeaveCommandHandler(repository, engine, user);
 

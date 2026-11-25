@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
@@ -107,6 +109,20 @@ public class WorkflowRemediationRegressionTests
 
         var exception = await Assert.ThrowsAsync<DomainException>(() => PrepareAsync(form));
         Assert.Equal("表单未发布，不能发起", exception.Message);
+    }
+
+    // ---------------- S2b-1：超时策略与引擎的契约（返回 true 才由调用方推进） ----------------
+
+    [Fact]
+    public async Task 超时未配置动作时按自动通过交给调用方推进()
+    {
+        var policy = new WorkflowTimeoutPolicy(null!, null!, null!, null!, null!, TimeProvider.System,
+            NullLogger<WorkflowTimeoutPolicy>.Instance);
+        var node = new FlowNode { NodeCode = "approve", NodeType = WorkflowNodeType.Between };
+
+        Assert.True(await policy.ApplyAsync(new FlowTask { NodeCode = "approve" },
+            new FlowInstance { Id = 1, DefinitionId = 1 }, node, CancellationToken.None),
+            "autoPass 分支必须返回 true，否则引擎不会关闭待办也不会推进下一节点");
     }
 
     private static async Task PrepareAsync(FlowForm form)
