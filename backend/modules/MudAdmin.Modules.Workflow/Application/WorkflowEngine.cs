@@ -48,6 +48,7 @@ public sealed partial class WorkflowEngine(
     WorkflowInterventionService interventions,
     WorkflowAdvancementService advancement,
     WorkflowEventWaitService eventWaits,
+    WorkflowInstanceLifecycleService lifecycle,
     ILogger<WorkflowEngine> logger) : IWorkflowInstanceFacade, IWorkflowSubProcessLauncher
 {
     /// <summary>业务表单发起入口；在线表单必须先经过共享表单准备管线。</summary>
@@ -447,205 +448,25 @@ public sealed partial class WorkflowEngine(
         return true;
     }
 
-    /// <summary>终止流程（源 terminationTask）：结束全部待办并置实例 termination</summary>
-    public async Task<bool> TerminateAsync(FlowTerminateBo bo, CancellationToken ct)
-    {
-        if (bo.TaskId is not { } taskId)
-        {
-            throw new DomainException("任务id不能为空");
-        }
+    /// <summary>终止流程：逻辑见 <see cref="WorkflowInstanceLifecycleService.TerminateAsync"/>。</summary>
+    public Task<bool> TerminateAsync(FlowTerminateBo bo, CancellationToken ct)
+        => lifecycle.TerminateAsync(bo, ct);
 
-        var task = await runtime.GetTaskAsync(taskId, ct)
-                   ?? throw new DomainException("任务不存在或已办理!");
-        var instance = await runtime.GetInstanceAsync(task.InstanceId, ct)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
+    /// <summary>撤销流程：逻辑见 <see cref="WorkflowInstanceLifecycleService.CancelAsync"/>。</summary>
+    public Task<bool> CancelAsync(FlowCancelBo bo, CancellationToken ct)
+        => lifecycle.CancelAsync(bo, ct);
 
-        if (instance.FlowStatus is WorkflowStatus.Finish or WorkflowStatus.Invalid
-            or WorkflowStatus.Termination)
-        {
-            throw new DomainException("流程已结束，无法终止!");
-        }
+    /// <summary>作废流程：逻辑见 <see cref="WorkflowInstanceLifecycleService.InvalidAsync"/>。</summary>
+    public Task<bool> InvalidAsync(FlowInvalidBo bo, CancellationToken ct)
+        => lifecycle.InvalidAsync(bo, ct);
 
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
-        var isAssignee = await mutations.IsAssigneeAsync(taskId, userId, ct);
-        var isInitiator = instance.CreateBy == userId;
-        if (!isAssignee && !isInitiator && !currentUser.IsAdmin)
-        {
-            throw new NotPermissionException("权限不足，无法终止流程!");
-        }
+    /// <summary>挂起/激活实例：逻辑见 <see cref="WorkflowInstanceLifecycleService.ActivateAsync"/>。</summary>
+    public Task<bool> ActivateAsync(long instanceId, bool active, CancellationToken ct)
+        => lifecycle.ActivateAsync(instanceId, active, ct);
 
-        // 开始监听器（源 TaskServiceImpl.termination：终止前执行，便于业务拦截/留痕）
-        var definition = await definitions.GetAsync(instance.DefinitionId, ct);
-        var variableJson = instance.Variable;
-        if (definition is not null)
-        {
-            var nodes = await definitions.GetNodesAsync(definition.Id, ct);
-            var skips = await definitions.GetSkipsAsync(definition.Id, ct);
-            var variableMap = WorkflowVariables.ToMap(instance.Variable);
-            await listeners.NotifyAsync(WorkflowListenerTypes.Start, new WorkflowListenerContext
-            {
-                Definition = definition,
-                Instance = instance,
-                Node = nodes.FirstOrDefault(node => node.NodeCode == task.NodeCode),
-                Task = task,
-                Variables = variableMap,
-                Approvers = new Dictionary<long, List<long>>(),
-                ApplyNodeCode = WorkflowPath.ResolveApplyNode(nodes, skips).NodeCode,
-                Handler = userId.ToString(CultureInfo.CurrentCulture),
-                Message = bo.Comment,
-                SkipType = WorkflowSkipType.None
-            }, ct);
-            variableJson = WorkflowVariables.Serialize(variableMap);
-        }
-
-        var tasks = await runtime.GetTasksAsync(instance.Id, ct);
-        await taskWriter.CloseAsync(tasks, WorkflowSkipType.None, WorkflowTaskStatus.Termination,
-            null, userId.ToString(CultureInfo.CurrentCulture), bo.Comment, variableJson, ct,
-            tokenStatus: WorkflowTokenStatus.Cancelled);
-        await runtime.CancelInstanceTokensAsync(instance.Id, ct);
-        await TerminateChildInstancesAsync(instance.Id, "父流程终止，子流程终止", ct);
-        instance.Variable = variableJson;
-
-        instance.TransitionTo(WorkflowStatus.Termination);
-        await runtime.UpdateInstanceAsync(instance, ct);
-        WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Termination, instance.CreateTime,
-            timeProvider.GetUtcNow().UtcDateTime);
-        await notifier.NotifyBusinessStatusAsync(instance, ct);
-        return true;
-    }
-
-    /// <summary>撤销流程（源 cancelProcessApply → revoke）：仅发起人或管理员</summary>
-    public async Task<bool> CancelAsync(FlowCancelBo bo, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(bo.BusinessId))
-        {
-            throw new DomainException("业务id不能为空");
-        }
-
-        var instance = await runtime.GetInstanceByBusinessIdAsync(bo.BusinessId!, ct)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
-        if (instance.CreateBy != userId && !currentUser.IsAdmin)
-        {
-            throw new NotPermissionException("权限不足，无法撤销流程!");
-        }
-        if (instance.FlowStatus is WorkflowStatus.Finish or WorkflowStatus.Invalid
-            or WorkflowStatus.Termination or WorkflowStatus.Cancel)
-        {
-            throw new DomainException("流程已结束或已撤销，不能重复操作!");
-        }
-
-        var tasks = await runtime.GetTasksAsync(instance.Id, ct);
-        await taskWriter.CloseAsync(tasks, WorkflowSkipType.Reject, WorkflowTaskStatus.Cancel,
-            null, userId.ToString(CultureInfo.CurrentCulture), bo.Message, instance.Variable, ct,
-            tokenStatus: WorkflowTokenStatus.Cancelled);
-        await runtime.CancelInstanceTokensAsync(instance.Id, ct);
-        await TerminateChildInstancesAsync(instance.Id, "父流程撤销，子流程终止", ct);
-
-        instance.TransitionTo(WorkflowStatus.Cancel);
-        await runtime.UpdateInstanceAsync(instance, ct);
-        WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Cancel, instance.CreateTime,
-            timeProvider.GetUtcNow().UtcDateTime);
-        await notifier.NotifyBusinessStatusAsync(instance, ct);
-        return true;
-    }
-
-    /// <summary>作废流程（源 invalid）：结束全部待办并置实例 invalid</summary>
-    public async Task<bool> InvalidAsync(FlowInvalidBo bo, CancellationToken ct)
-    {
-        if (bo.Id is not { } instanceId)
-        {
-            throw new DomainException("流程实例id不能为空");
-        }
-
-        var instance = await runtime.GetInstanceAsync(instanceId, ct)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        if (instance.FlowStatus is WorkflowStatus.Finish or WorkflowStatus.Invalid
-            or WorkflowStatus.Termination)
-        {
-            throw new DomainException("流程已结束，无法作废!");
-        }
-
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
-        // 与终止一致：当前待办办理人 / 发起人 / 管理员三选一（作废等同强制结束流程）
-        var isAssignee = await mutations.IsInstanceAssigneeAsync(instance.Id, userId, ct);
-        if (!isAssignee && instance.CreateBy != userId && !currentUser.IsAdmin)
-        {
-            throw new NotPermissionException("权限不足，无法作废流程!");
-        }
-
-        var tasks = await runtime.GetTasksAsync(instance.Id, ct);
-        await taskWriter.CloseAsync(tasks, WorkflowSkipType.None, WorkflowTaskStatus.Invalid,
-            null, userId.ToString(CultureInfo.CurrentCulture), bo.Comment, instance.Variable, ct,
-            tokenStatus: WorkflowTokenStatus.Cancelled);
-        await runtime.CancelInstanceTokensAsync(instance.Id, ct);
-        await TerminateChildInstancesAsync(instance.Id, "父流程作废，子流程终止", ct);
-
-        instance.TransitionTo(WorkflowStatus.Invalid);
-        await runtime.UpdateInstanceAsync(instance, ct);
-        WorkflowTelemetry.RecordInstanceFinished(WorkflowStatus.Invalid, instance.CreateTime,
-            timeProvider.GetUtcNow().UtcDateTime);
-        await notifier.NotifyBusinessStatusAsync(instance, ct);
-        return true;
-    }
-
-    /// <summary>
-    /// 挂起/激活实例（源 insService.active/unActive）：
-    /// 已结束实例不可挂起/激活；仅发起人或管理员可操作；状态未变化时幂等返回 true。
-    /// </summary>
-    public async Task<bool> ActivateAsync(long instanceId, bool active, CancellationToken ct)
-    {
-        var instance = await runtime.GetInstanceAsync(instanceId, ct)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-        if (WorkflowStatus.Finished.Contains(instance.FlowStatus))
-        {
-            throw new DomainException(WorkflowMessages.InstanceFinished);
-        }
-
-        var userId = currentUser.UserId ?? throw new ServiceException("当前用户未登录");
-        if (instance.CreateBy != userId
-            && !currentUser.IsAdmin
-            && !await mutations.IsInstanceAssigneeAsync(instance.Id, userId, ct))
-        {
-            throw new NotPermissionException("权限不足，只有发起人、当前办理人或管理员可以挂起/激活流程!");
-        }
-
-        var target = active ? WorkflowActivityStatus.Active : WorkflowActivityStatus.Suspended;
-        if (instance.ActivityStatus == target)
-        {
-            return true;
-        }
-
-        instance.SetActivityStatus(target);
-        var updated = await runtime.UpdateInstanceAsync(instance, ct);
-        await notifier.NotifyBusinessStatusAsync(instance, ct);
-        Log.LogInformation1(logger, instance.Id, active, userId);
-        return updated;
-    }
-
-    /// <summary>更新流程变量（源 updateVariable：合并写入实例）</summary>
-    public async Task<bool> UpdateVariableAsync(FlowVariableBo bo, CancellationToken ct)
-    {
-        if (bo.InstanceId is not { } instanceId)
-        {
-            throw new DomainException("流程实例id不能为空");
-        }
-        if (string.IsNullOrWhiteSpace(bo.Key))
-        {
-            throw new DomainException("流程变量key不能为空");
-        }
-
-        var instance = await runtime.GetInstanceAsync(instanceId, ct)
-                       ?? throw new DomainException(WorkflowMessages.InstanceNotFound);
-
-        if (!WorkflowInstanceState.CanRun(instance.FlowStatus))
-        {
-            throw new DomainException(WorkflowMessages.InstanceFinished);
-        }
-        instance.Variable = WorkflowVariables.Merge(instance.Variable,
-            new Dictionary<string, object?> { [bo.Key.Trim()] = bo.Value });
-        return await runtime.UpdateInstanceAsync(instance, ct);
-    }
+    /// <summary>更新流程变量：逻辑见 <see cref="WorkflowInstanceLifecycleService.UpdateVariableAsync"/>。</summary>
+    public Task<bool> UpdateVariableAsync(FlowVariableBo bo, CancellationToken ct)
+        => lifecycle.UpdateVariableAsync(bo, ct);
 
     private async Task<FlowDefinition> ResolveDefinitionAsync(FlowStartBo bo, CancellationToken ct)
     {
@@ -1458,9 +1279,6 @@ public sealed partial class WorkflowEngine(
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
-        [LoggerMessage(Level = LogLevel.Information, Message = "流程挂起状态变更：instanceId={InstanceId} active={Active} operator={Operator}")]
-        public static partial void LogInformation1(ILogger logger, long instanceId, bool active, long @operator);
-
         [LoggerMessage(Level = LogLevel.Information, Message = "子流程启动：parentInstanceId={ParentInstanceId} childInstanceId={ChildInstanceId} nodeCode={NodeCode} flowCode={FlowCode}")]
         public static partial void LogSubProcessStarted(ILogger logger, long parentInstanceId, long childInstanceId,
             string nodeCode, string flowCode);

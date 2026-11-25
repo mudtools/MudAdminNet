@@ -75,6 +75,7 @@ public static class WorkflowModule
         services.AddScoped<WorkflowInterventionService>();
         services.AddScoped<WorkflowAdvancementService>();
         services.AddScoped<WorkflowEventWaitService>();
+        services.AddScoped<WorkflowInstanceLifecycleService>();
         // 子流程启动端口：构造期不解析引擎，调用期从同一作用域取，避免 引擎→任务创建→引擎 的构造环
         services.AddScoped<IWorkflowSubProcessLauncher>(sp => new DeferredSubProcessLauncher(sp));
         services.AddScoped<WorkflowAutomationExecutor>();
