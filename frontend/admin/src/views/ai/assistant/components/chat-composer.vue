@@ -77,7 +77,7 @@ defineExpose({ focus });
 </script>
 
 <template>
-  <div class="bg-card rounded-lg p-3">
+  <div class="bg-card shrink-0 rounded-lg p-3">
     <div v-if="attachments.length" class="mb-2 flex flex-wrap gap-1">
       <AttachmentChip
         v-for="item of attachments"

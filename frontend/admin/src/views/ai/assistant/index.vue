@@ -344,7 +344,12 @@ onBeforeUnmount(stop);
         @switch-model="handleModelChange"
       />
 
-      <Spin :spinning="configLoading" size="large">
+      <Spin
+        :spinning="configLoading"
+        :styles="{ container: { height: '100%' } }"
+        class="min-h-0 flex-1"
+        size="large"
+      >
         <div v-if="configError" class="py-10">
           <Alert :message="configError" show-icon type="error">
             <template #action>

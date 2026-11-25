@@ -42,9 +42,14 @@ function confirmRemove(session: AiSessionSummaryItem, event: Event) {
       <Button size="small" type="primary" @click="emit('new')">新会话</Button>
     </div>
 
-    <Spin :spinning="loading" size="small">
+    <Spin
+      :spinning="loading"
+      :styles="{ container: { height: '100%' } }"
+      class="min-h-0 flex-1"
+      size="small"
+    >
       <div
-        class="max-h-[160px] min-h-0 flex-1 overflow-y-auto px-2 pb-2 md:max-h-none"
+        class="h-full max-h-[160px] min-h-0 overflow-y-auto px-2 pb-2 md:max-h-none"
       >
         <Empty
           v-if="sessions.length === 0"
