@@ -16,10 +16,11 @@ namespace MudAdmin.UnitTests;
 /// 调度概览聚合测试（docs v2.0 §5.3.1，Sqlite 临时库）：
 /// 窗口内执行次数/成功率/平均耗时、失败 Top5 聚合、即将触发筛选（暂停/无触发器排除）、在线实例计数。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class JobOverviewQueryTests : IDisposable
 {
     private static readonly DateTime Now = new(2026, 1, 10, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly string[] ExpectedUpcomingJobNames = ["jobA", "jobB"];
 
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_joboverview_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
@@ -82,7 +83,7 @@ public sealed class JobOverviewQueryTests : IDisposable
         Assert.DoesNotContain(overview.FailureTop, item => item.JobName == "jobOld");
 
         // 即将触发：排除暂停与仅手动的任务，按时间升序
-        Assert.Equal(new[] { "jobA", "jobB" }, overview.Upcoming.Select(item => item.JobName));
+        Assert.Equal(ExpectedUpcomingJobNames, overview.Upcoming.Select(item => item.JobName));
     }
 
     [Fact]

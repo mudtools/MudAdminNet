@@ -15,13 +15,13 @@ public static class LazyConnection
     /// <summary>创建懒连接代理</summary>
     public static IConnectionMultiplexer Create(Func<IConnectionMultiplexer> factory)
     {
-        var proxy = DispatchProxy.Create<DispatchTarget, LazyDispatchProxy>();
+        var proxy = DispatchProxy.Create<IConnectionMultiplexerProxy, LazyDispatchProxy>();
         ((LazyDispatchProxy)(object)proxy).Factory = factory;
         return proxy;
     }
 
     /// <summary>被代理的接口类型标记（DispatchProxy.Create 的 T 必须为接口）</summary>
-    public interface DispatchTarget : IConnectionMultiplexer;
+    public interface IConnectionMultiplexerProxy : IConnectionMultiplexer;
 
     /// <summary>转发代理：首次调用建立真实连接，Dispose/DisposeAsync 优雅关闭</summary>
     public class LazyDispatchProxy : DispatchProxy

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -149,7 +151,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             new() { Id = 7720, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 7721, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply_new", NodeName = "申请人V2", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 7722, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批V2", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 7722, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批V2", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 7723, DefinitionId = MigrateTargetDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         fsql.Insert(new List<FlowSkip>
@@ -172,7 +174,7 @@ public sealed partial class FlowEngineSqliteTests
         fsql.Insert(new List<FlowNode>
         {
             new() { Id = 7730, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
-            new() { Id = 7731, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 7731, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "审批", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 7732, DefinitionId = MigrateMissingNodeDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
 

@@ -23,7 +23,7 @@ namespace MudAdmin.Platform.Scheduling;
 /// </summary>
 public sealed partial class RabbitMqBroadcastRouter(
     IOptions<SchedulingOptions> scheduling,
-    ILogger<RabbitMqBroadcastRouter> logger) : BroadcastRouterBase, IHostedService
+    ILogger<RabbitMqBroadcastRouter> logger) : BroadcastRouterBase, IHostedService, IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -80,8 +80,14 @@ public sealed partial class RabbitMqBroadcastRouter(
             Handlers.Clear();
         }
 
-        _reconnectSignal.Dispose();
         return Task.CompletedTask;
+    }
+
+    /// <summary>宿主停止并完成连接清理后，由 DI 容器释放重连循环资源。</summary>
+    public void Dispose()
+    {
+        _reconnectCts?.Dispose();
+        _reconnectSignal.Dispose();
     }
 
     #region IBroadcastRouter

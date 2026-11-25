@@ -26,14 +26,15 @@ public sealed class SysSensitiveTermRuleRepository(IFreeSql fsql, TimeProvider t
         return await select.AnyAsync(ct);
     }
 
-    public async Task<bool> ExistsAliasAsync(string alias, long? excludeId = null, CancellationToken ct = default)
+    public async Task<bool> ExistsAliasAsync(string aliasValue, long? excludeId = null,
+        CancellationToken cancellationToken = default)
     {
-        var select = fsql.Select<SysSensitiveTermRule>().Where(a => a.Alias == alias);
+        var select = fsql.Select<SysSensitiveTermRule>().Where(a => a.Alias == aliasValue);
         if (excludeId.HasValue)
         {
             select = select.Where(a => a.RuleId != excludeId.Value);
         }
-        return await select.AnyAsync(ct);
+        return await select.AnyAsync(cancellationToken);
     }
 
     public async Task<bool> ExistsTermOrAliasAsync(string value, long? excludeId = null, CancellationToken ct = default)

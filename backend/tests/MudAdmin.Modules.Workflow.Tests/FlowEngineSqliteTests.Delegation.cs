@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -34,7 +36,7 @@ public sealed partial class FlowEngineSqliteTests
             FlowName = "委托代理流程",
             ModelValue = "MIMIC",
             Version = "1",
-            Category = DelegateCategoryId.ToString(),
+            Category = DelegateCategoryId.ToString(CultureInfo.InvariantCulture),
             IsPublish = WorkflowPublishStatus.Published,
             ActivityStatus = WorkflowActivityStatus.Active
         }).ExecuteAffrows();
@@ -42,8 +44,8 @@ public sealed partial class FlowEngineSqliteTests
         {
             new() { Id = 930, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 931, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
-            new() { Id = 932, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "委托审批", PermissionFlag = Delegator.ToString(), NodeRatio = "0" },
-            new() { Id = 933, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "复核", PermissionFlag = FinalApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 932, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "委托审批", PermissionFlag = Delegator.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
+            new() { Id = 933, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "final", NodeName = "复核", PermissionFlag = FinalApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 934, DefinitionId = DelegateDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
         raw.Insert(new List<FlowSkip>
@@ -55,7 +57,7 @@ public sealed partial class FlowEngineSqliteTests
         }).ExecuteAffrows();
     }
 
-    private static FlowDelegate DelegateRow(long delegatorId, long delegateId, string scopeType, long? scopeId,
+    private static FlowDelegation DelegateRow(long delegatorId, long delegateId, string scopeType, long? scopeId,
         DateTime startAt, DateTime endAt, int enabled = 1) => new()
     {
         Id = SnowflakeId.NextId(),
@@ -171,7 +173,7 @@ public sealed partial class FlowEngineSqliteTests
         var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var now = DateTime.UtcNow;
-        await fsql.Insert(new List<FlowDelegate>
+        await fsql.Insert(new List<FlowDelegation>
         {
             DelegateRow(Delegator, Agent, WorkflowDelegateScope.All, null, now.AddHours(-1), now.AddHours(1)),
             DelegateRow(Agent, SecondAgent, WorkflowDelegateScope.All, null, now.AddHours(-1), now.AddHours(1))

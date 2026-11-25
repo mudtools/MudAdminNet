@@ -145,8 +145,14 @@ public class WorkflowCooperateTests
         Assert.Contains("未注册", ex.Message);
     }
 
+    /// <summary>SpEL 按实例反射调用的票签契约，实现方法必须保持实例语义。</summary>
+    private interface IVoteBean
+    {
+        bool Pass(int passNum, int todoNum);
+    }
+
     /// <summary>票签表达式演示 Bean：通过人数达到待办人数即结束</summary>
-    private sealed class VoteBean : IWorkflowSpelBean
+    private sealed class VoteBean : IWorkflowSpelBean, IVoteBean
     {
         public string Name => "vote";
 

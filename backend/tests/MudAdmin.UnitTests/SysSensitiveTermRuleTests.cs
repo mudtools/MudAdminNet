@@ -77,7 +77,7 @@ public class SysSensitiveTermRuleTests
             await handler.Handle(new AddSysSensitiveTermRuleCommand(Bo("通信工程", "#OTHER#")), default));
 
         Assert.Contains("已存在", ex.Message);
-        Assert.Empty(repository.Items.Where(item => item.Alias == "#OTHER#"));
+        Assert.DoesNotContain(repository.Items, item => item.Alias == "#OTHER#");
     }
 
     [Fact]
@@ -151,8 +151,9 @@ public class SysSensitiveTermRuleTests
         public Task<bool> ExistsTermAsync(string term, long? excludeId = null, CancellationToken ct = default)
             => Task.FromResult(Items.Any(item => item.RuleId != excludeId && item.Term == term));
 
-        public Task<bool> ExistsAliasAsync(string alias, long? excludeId = null, CancellationToken ct = default)
-            => Task.FromResult(Items.Any(item => item.RuleId != excludeId && item.Alias == alias));
+        public Task<bool> ExistsAliasAsync(string aliasValue, long? excludeId = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(Items.Any(item => item.RuleId != excludeId && item.Alias == aliasValue));
 
         public Task<bool> ExistsTermOrAliasAsync(string value, long? excludeId = null, CancellationToken ct = default)
             => Task.FromResult(Items.Any(item =>

@@ -22,6 +22,7 @@ public sealed class SwaggerDemoController : ControllerBase
         {
             throw new ServiceException("上传文件不能为空");
         }
+        Response.StatusCode = StatusCodes.Status200OK;
         return R.Ok(file.FileName);
     }
 }
@@ -35,7 +36,9 @@ public sealed class DemoSensitiveController : ControllerBase
     /// <summary>返回带敏感字段的样例数据（按当前用户的角色/权限决定是否脱敏）</summary>
     [HttpGet("test")]
     public R<SensitiveSample> Test()
-        => R.Ok(new SensitiveSample
+    {
+        Response.StatusCode = StatusCodes.Status200OK;
+        return R.Ok(new SensitiveSample
         {
             IdCard = "210397198608215431",
             Phone = "17640125371",
@@ -43,6 +46,7 @@ public sealed class DemoSensitiveController : ControllerBase
             Email = "17640125371@163.com",
             BankCard = "6226456952351452853"
         });
+    }
 }
 
 /// <summary>敏感字段样例（映射源 TestSensitive 内部类的五种策略与条件）</summary>

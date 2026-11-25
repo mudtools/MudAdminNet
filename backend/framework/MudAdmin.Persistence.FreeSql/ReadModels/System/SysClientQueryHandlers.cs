@@ -15,7 +15,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysClientPageQuery, PageResult<SysClientVo>>
 {
-    public async ValueTask<PageResult<SysClientVo>> Handle(GetSysClientPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysClientVo>> Handle(GetSysClientPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysClient>()
             .WhereIf(!string.IsNullOrEmpty(query.ClientId), a => a.ClientId!.Contains(query.ClientId!))
@@ -28,7 +28,7 @@ public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
                 a.AccessPath!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderBy(a => a.Id);
         foreach (var order in OrderByMapper.Map<SysClient>(pageRequest))
@@ -36,7 +36,7 @@ public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }
 
-        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(ct);
+        var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(cancellationToken);
         return PageResult.Build(rows.Select(SysClientMapper.Map).ToList(), total);
     }
 }
@@ -44,9 +44,9 @@ public sealed class GetSysClientPageQueryHandler(IFreeSql fsql)
 /// <summary>客户端详情 Handler（对应源 queryById + fillClientRuleFields）</summary>
 public sealed class GetSysClientQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysClientQuery, SysClientVo?>
 {
-    public async ValueTask<SysClientVo?> Handle(GetSysClientQuery query, CancellationToken ct)
+    public async ValueTask<SysClientVo?> Handle(GetSysClientQuery query, CancellationToken cancellationToken)
     {
-        var entity = await fsql.Select<SysClient>().Where(a => a.Id == query.Id).FirstAsync(ct);
+        var entity = await fsql.Select<SysClient>().Where(a => a.Id == query.Id).FirstAsync(cancellationToken);
         return entity is null ? null : SysClientMapper.Map(entity);
     }
 }

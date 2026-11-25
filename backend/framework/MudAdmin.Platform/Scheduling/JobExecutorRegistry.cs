@@ -12,7 +12,7 @@ namespace MudAdmin.Platform.Scheduling;
 /// </summary>
 public sealed class JobExecutorRegistry : IJobExecutorRegistry
 {
-    private readonly IReadOnlyDictionary<string, JobExecutorDescriptor> _executors;
+    private readonly ConcurrentDictionary<string, JobExecutorDescriptor> _executors;
 
     public JobExecutorRegistry(IEnumerable<Assembly> assemblies)
     {

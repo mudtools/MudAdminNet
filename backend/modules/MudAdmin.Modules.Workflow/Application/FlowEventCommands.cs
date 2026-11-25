@@ -158,9 +158,13 @@ public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository 
             }
         }
 
-        if (waits.Count > 0 || released > 0 || failed > 0)
+        if ((waits.Count > 0 || released > 0 || failed > 0) && logger.IsEnabled(LogLevel.Information))
         {
-            Log.LogInformation2(logger, waits.Count, fired, failed, released, await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Retry, cancellationToken), await repository.CountEventWaitsAsync(WorkflowEventWaitStatus.Dead, cancellationToken));
+            var retryPending = await repository.CountEventWaitsAsync(
+                WorkflowEventWaitStatus.Retry, cancellationToken);
+            var dead = await repository.CountEventWaitsAsync(
+                WorkflowEventWaitStatus.Dead, cancellationToken);
+            Log.LogInformation2(logger, waits.Count, fired, failed, released, retryPending, dead);
         }
         return fired;
     }

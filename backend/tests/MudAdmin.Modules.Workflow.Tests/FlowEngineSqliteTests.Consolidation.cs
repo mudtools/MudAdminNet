@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +43,7 @@ public sealed partial class FlowEngineSqliteTests
         {
             TaskId = applyTask.Id,
             SkipType = WorkflowSkipType.Pass,
-            FlowCopyList = [new FlowCopyUserBo { UserId = CcUser.ToString(), NickName = "抄送人" }]
+            FlowCopyList = [new FlowCopyUserBo { UserId = CcUser.ToString(CultureInfo.InvariantCulture), NickName = "抄送人" }]
         }, default);
 
         // 接收人一行：轨迹 id 指向抄送历史，未读

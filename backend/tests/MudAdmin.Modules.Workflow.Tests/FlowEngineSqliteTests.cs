@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Persistence.FreeSql.Persistence;
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
@@ -19,7 +21,6 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Constants;
-using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
@@ -100,7 +101,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         // P8 打印模板（绑定表单版本）
         raw.CodeFirst.SyncStructure<FlowPrintTemplate>();
         // P9 委托代理
-        raw.CodeFirst.SyncStructure<FlowDelegate>();
+        raw.CodeFirst.SyncStructure<FlowDelegation>();
 
         Seed(raw);
         return Task.CompletedTask;
@@ -147,11 +148,11 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new() { Id = 10, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Start, NodeCode = "start", NodeName = "开始" },
             new() { Id = 11, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "apply", NodeName = "申请人", PermissionFlag = "${initiator}", NodeRatio = "0" },
             new() { Id = 12, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Serial, NodeCode = "gw_c", NodeName = "天数网关", NodeRatio = "0" },
-            new() { Id = 13, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(), NodeRatio = "0" },
-            new() { Id = 14, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 13, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "short", NodeName = "主管审批", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
+            new() { Id = 14, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "long", NodeName = "总经理审批", PermissionFlag = LongApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 15, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Parallel, NodeCode = "par", NodeName = "并行网关", NodeRatio = "0" },
             new() { Id = 16, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "c1", NodeName = "会签审批", PermissionFlag = $"{CounterSign1},{CounterSign2}", NodeRatio = "100" },
-            new() { Id = 17, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "c2", NodeName = "并行审批", PermissionFlag = ParallelApprover.ToString(), NodeRatio = "0" },
+            new() { Id = 17, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "c2", NodeName = "并行审批", PermissionFlag = ParallelApprover.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = 18, DefinitionId = DefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
 
@@ -386,7 +387,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             new()
             {
                 Id = 142, DefinitionId = 7, NodeType = WorkflowNodeType.Between, NodeCode = "approve", NodeName = "部门负责人",
-                NodeRatio = "0", PermissionFlag = SpelLeader.ToString(),
+                NodeRatio = "0", PermissionFlag = SpelLeader.ToString(CultureInfo.InvariantCulture),
                 FormBinding = WorkflowFormBinding.FromParts(WorkflowFormRules.FormCustomY, "3").ToStorageJson()
             },
             new() { Id = 143, DefinitionId = 7, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
@@ -717,7 +718,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         var applyTask = await SingleTaskAsync(fsql, instanceId, "apply");
         const long newAssignee = 200;
 
-        Assert.True(await engine.UpdateAssigneeAsync([applyTask.Id], newAssignee.ToString(), default));
+        Assert.True(await engine.UpdateAssigneeAsync([applyTask.Id], newAssignee.ToString(CultureInfo.InvariantCulture), default));
         var users = await fsql.Select<FlowTaskUser>()
             .Where(a => a.TaskId == applyTask.Id && (a.DelFlag == null || a.DelFlag != "1"))
             .ToListAsync();
@@ -1913,8 +1914,8 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             SkipType = WorkflowSkipType.Pass,
             Message = "提交",
             FileId = "file-9702",
-            AssigneeMap = new Dictionary<string, string> { ["short"] = nextApprover.ToString() },
-            FlowCopyList = [new FlowCopyUserBo { UserId = copyUser.ToString(), NickName = "抄送人" }],
+            AssigneeMap = new Dictionary<string, string> { ["short"] = nextApprover.ToString(CultureInfo.InvariantCulture) },
+            FlowCopyList = [new FlowCopyUserBo { UserId = copyUser.ToString(CultureInfo.InvariantCulture), NickName = "抄送人" }],
             MessageType = [WorkflowConstants.MessageTypeSystem]
         }, default);
 
@@ -1935,8 +1936,9 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
         Assert.Null(WorkflowVariables.ReadString(instance.Variable, WorkflowVariables.MessageType));
 
         // 指定了站内信：给新待办办理人落一条待办提醒，跳转我的待办
+        var nextApproverText = nextApprover.ToString(CultureInfo.InvariantCulture);
         var notices = await fsql.Select<SysMessage>()
-            .Where(a => a.SendUserIds == nextApprover.ToString())
+            .Where(a => a.SendUserIds == nextApproverText)
             .ToListAsync();
         var notice = Assert.Single(notices);
         Assert.Equal(WorkflowConstants.TaskWaitingPath, notice.Path);
@@ -1976,7 +1978,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
 
         // 前端把操作类型放在路由段（/workflow/task/taskOperation/transferTask）
         Assert.True(await operation.Handle(new FlowTaskOperationCommand("transferTask",
-            new FlowTaskOperationBo { TaskId = applyTask.Id, UserId = newHandler.ToString(), Message = "转办" }),
+            new FlowTaskOperationBo { TaskId = applyTask.Id, UserId = newHandler.ToString(CultureInfo.InvariantCulture), Message = "转办" }),
             default));
 
         var users = await fsql.Select<FlowTaskUser>()
@@ -2197,7 +2199,7 @@ public sealed partial class FlowEngineSqliteTests : IAsyncLifetime
             TaskId = seqTask.Id, SkipType = WorkflowSkipType.Pass, Message = "顺签一"
         }, default);
         seqTask = await SingleTaskAsync(fsql, instanceId, "seq");
-        Assert.Equal(ParallelApprover.ToString(), seqTask.PendingHandlers);
+        Assert.Equal(ParallelApprover.ToString(CultureInfo.InvariantCulture), seqTask.PendingHandlers);
         Assert.Equal(WorkflowStatus.Waiting, (await InstanceAsync(fsql, instanceId))!.FlowStatus);
         Assert.Equal([CounterSign2], (await fsql.Select<FlowTaskUser>()
             .Where(a => a.TaskId == seqTask.Id && (a.DelFlag == null || a.DelFlag != "1"))

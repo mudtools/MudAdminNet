@@ -30,8 +30,7 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
     {
         try
         {
-            _rabbit = new RabbitMqBuilder()
-                .WithImage("rabbitmq:4.1")
+            _rabbit = new RabbitMqBuilder("rabbitmq:4.1")
                 .WithName($"mudadmin-broadcast-{Guid.NewGuid():N}")
                 .Build();
             await _rabbit.StartAsync();
@@ -119,6 +118,8 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
             return;
         }
 
+        var rabbit = _rabbit;
+        Assert.NotNull(rabbit);
         var testId = Guid.NewGuid().ToString("N");
         var router = CreateRouter("instance-reconnect", $"it.broadcast.reconnect.{testId}");
         try
@@ -138,8 +139,8 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
             Assert.Equal("before", first.JobParams);
 
             // 模拟断线：重启容器（连接被服务端关闭 → OnConnectionShutdownAsync → 信号唤醒重连循环）
-            await _rabbit.StopAsync();
-            await _rabbit.StartAsync();
+            await rabbit.StopAsync();
+            await rabbit.StartAsync();
 
             // broker 恢复后：重连循环应在 1s 间隔内重建连接/队列/消费者；轮询发布直至成功
             var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
@@ -173,7 +174,7 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
             }
 
             Assert.NotNull(after);
-            Assert.Equal("after", after!.JobParams);
+            Assert.Equal("after", after.JobParams);
         }
         finally
         {
@@ -183,7 +184,9 @@ public sealed class RabbitMqBroadcastTests : IAsyncLifetime
 
     private RabbitMqBroadcastRouter CreateRouter(string instanceId, string queuePrefix)
     {
-        var hostPort = _rabbit!.GetMappedPublicPort(5672);
+        var rabbit = _rabbit;
+        Assert.NotNull(rabbit);
+        var hostPort = rabbit.GetMappedPublicPort(5672);
         var scheduling = Options.Create(new SchedulingOptions
         {
             InstanceId = instanceId,

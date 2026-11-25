@@ -11,14 +11,14 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetSysSocialListQueryHandler(IFreeSql fsql, ICurrentUser currentUser)
     : IQueryHandler<GetSysSocialListQuery, IReadOnlyList<SysSocialVo>>
 {
-    public async ValueTask<IReadOnlyList<SysSocialVo>> Handle(GetSysSocialListQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysSocialVo>> Handle(GetSysSocialListQuery query, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } userId)
         {
             throw new NotLoginException();
         }
 
-        var rows = await fsql.Select<SysSocial>().Where(a => a.UserId == userId).ToListAsync(ct);
+        var rows = await fsql.Select<SysSocial>().Where(a => a.UserId == userId).ToListAsync(cancellationToken);
         return rows.Select(a => new SysSocialVo
         {
             Id = a.Id,

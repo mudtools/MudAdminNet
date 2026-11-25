@@ -159,7 +159,7 @@ public sealed partial class InstallService
                 ConfigId = 1761700000000000005L,
                 ConfigName = "安装完成时间",
                 ConfigKey = InstallSeedData.InstallTimeKey,
-                ConfigValue = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture),
+                ConfigValue = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 ConfigType = SystemConstants.Yes,
                 Remark = "系统安装完成后写入，用于识别数据库是否已完成安装",
                 CreateDept = InstallSeedData.RootDeptId,
@@ -207,7 +207,7 @@ public sealed partial class InstallService
 
     // ———————————————————— 管理员 ————————————————————
 
-    private async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, CancellationToken cancellationToken)
+    private static async Task<string> SeedAdminAsync(IFreeSql fsql, AdminSpec admin, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         var exists = await fsql.Select<SysUser>().Where(u => u.UserId == SystemConstants.SuperAdminUserId).AnyAsync(cancellationToken);
@@ -531,12 +531,12 @@ public sealed partial class InstallService
             product = "MudAdmin",
             version = state?.Version ?? _options.Version,
             seedVersion = InstallSeedData.SeedVersion,
-            generatedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.CurrentCulture),
+            generatedAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
             status = state?.Status ?? InstallStatuses.NotInstalled,
             mode = Mode,
             configWritable = IsConfigWritable,
-            startedAt = state?.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.CurrentCulture),
-            completedAt = state?.CompletedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.CurrentCulture),
+            startedAt = state?.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
+            completedAt = state?.CompletedAt?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
             adminUserName = state?.AdminUserName,
             requiresRestart = state?.RequiresRestart ?? false,
             seedModules = state?.SeedModules.Select(module => new

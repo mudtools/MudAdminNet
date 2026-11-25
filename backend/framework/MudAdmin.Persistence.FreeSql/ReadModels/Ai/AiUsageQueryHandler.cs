@@ -23,7 +23,7 @@ public sealed class GetAiUsageOverviewQueryHandler(
 
     private readonly TimeZoneInfo _zone = displayOptions.Value.Resolve();
 
-    public async ValueTask<AiUsageOverview> Handle(GetAiUsageOverviewQuery query, CancellationToken ct)
+    public async ValueTask<AiUsageOverview> Handle(GetAiUsageOverviewQuery query, CancellationToken cancellationToken)
     {
         var days = Math.Clamp(query.Days <= 0 ? 7 : query.Days, 1, MaxDays);
         var (start, _) = AiUsageWindows.DayWindow(timeProvider, _zone, -(days - 1));
@@ -42,18 +42,18 @@ public sealed class GetAiUsageOverviewQueryHandler(
                 Input = (int)g.Sum(g.Value.InputTokens),
                 Output = (int)g.Sum(g.Value.OutputTokens),
                 Duration = (int)g.Sum(g.Value.DurationMs)
-            }, ct);
+            }, cancellationToken);
 
         var failures = await Window()
             .Where(a => !a.Success)
             .GroupBy(a => a.ModelKey)
-            .ToListAsync(g => new { ModelKey = g.Key, Count = g.Count() }, ct);
+            .ToListAsync(g => new { ModelKey = g.Key, Count = g.Count() }, cancellationToken);
 
         var names = await Window()
             .GroupBy(a => a.ModelKey)
-            .ToListAsync(g => new { ModelKey = g.Key, ModelName = g.Max(g.Value.ModelName) }, ct);
+            .ToListAsync(g => new { ModelKey = g.Key, ModelName = g.Max(g.Value.ModelName) }, cancellationToken);
 
-        var degradedCalls = (int)await Window().Where(a => a.DegradedFrom != null).CountAsync(ct);
+        var degradedCalls = (int)await Window().Where(a => a.DegradedFrom != null).CountAsync(cancellationToken);
 
         var failureMap = failures.ToDictionary(item => item.ModelKey, item => item.Count, StringComparer.Ordinal);
         var nameMap = names

@@ -57,7 +57,7 @@ public sealed class SseController(SseSessionManager sessionManager, LoginWelcome
 
         var identity = new SseConnectionIdentity(userId, token, NormalizeConnectionId(connectionId) ?? token,
             timeProvider.GetUtcNow());
-        var client = await SseClient.BeginAsync(Response, identity, ct, ct);
+        await using var client = await SseClient.BeginAsync(Response, identity, ct, ct);
 
         // 客户端断开（关页面/断网）与服务端关闭归一：都只取消连接令牌，由等待点收口
         await using var aborted = ct.Register(static state => ((SseClient)state!).Close(), client);

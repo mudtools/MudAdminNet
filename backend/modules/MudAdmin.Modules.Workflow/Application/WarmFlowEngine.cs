@@ -266,7 +266,7 @@ public sealed partial class WarmFlowEngine(
         {
             nextNodes = (await ResolveBlockingNodesAsync(definition, instance, nodes, completion.Skips,
                 nextNodes, variableMap, ct)).ToList();
-            targetNode = nextNodes.FirstOrDefault() ?? completion.TargetNode;
+            targetNode = nextNodes.Count == 0 ? completion.TargetNode : nextNodes[0];
         }
 
         // 关闭当前待办并留痕（并发办理时后到者在此失败并整体回滚）
@@ -301,7 +301,7 @@ public sealed partial class WarmFlowEngine(
             nextNodes = (await ResolveBlockingNodesAsync(definition, instance, nodes, completion.Skips,
                 WorkflowPath.ExpandGateway(nodes, completion.Skips, joinNode, variableMap, spelBeans).ToList(),
                 variableMap, ct)).ToList();
-            targetNode = nextNodes.FirstOrDefault() ?? joinNode;
+            targetNode = nextNodes.Count == 0 ? joinNode : nextNodes[0];
             branchKey = WorkflowBranchKey.Parent(branchKey);
         }
 
@@ -782,7 +782,11 @@ public sealed partial class WarmFlowEngine(
             PushPayload.Of(PushType.Message, PushSource.Workflow,
                 $"任务已超时转办给您：流程【{instance.BusinessId}】节点【{node.NodeName}】", null,
                 WorkflowConstants.TaskWaitingPath), ct);
-        Log.LogTimeoutTransfer(logger, task.Id, string.Join(',', users));
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            var usersText = string.Join(',', users);
+            Log.LogTimeoutTransfer(logger, task.Id, usersText);
+        }
         return true;
     }
 
@@ -1709,7 +1713,7 @@ public sealed partial class WarmFlowEngine(
     /// 同一实例同一汇聚点重复分裂（退回后重走）先取消旧作用域，避免期望值叠加。
     /// </summary>
     private async Task<FlowToken?> RegisterJoinScopeAsync(FlowInstance instance, IReadOnlyList<FlowNode> nodes,
-        IReadOnlyList<FlowSkip> skips, FlowNode? splitNode, IReadOnlyList<FlowNode> betweenNodes,
+        IReadOnlyList<FlowSkip> skips, FlowNode? splitNode, List<FlowNode> betweenNodes,
         IReadOnlyDictionary<string, object?> variables, string? branchKey, long? parentTokenId,
         CancellationToken ct)
     {
@@ -1779,7 +1783,7 @@ public sealed partial class WarmFlowEngine(
     /// 顺签节点只把首位办理人落成待办权限，其余进 pending_handlers 队列依次放行。
     /// </summary>
     private async Task<NextTaskPlan> CreateNextTasksAsync(FlowInstance instance, FlowDefinition definition,
-        IReadOnlyList<FlowNode> betweenNodes, IReadOnlyList<FlowNode> allNodes, FlowHisTask? lastHis, bool reject,
+        List<FlowNode> betweenNodes, IReadOnlyList<FlowNode> allNodes, FlowHisTask? lastHis, bool reject,
         IReadOnlyDictionary<string, object?>? variables, CancellationToken ct,
         string? branchKey = null, string? splitNodeCode = null, long? parentTokenId = null)
     {
@@ -3246,7 +3250,7 @@ public sealed partial class WarmFlowEngine(
         public static partial void LogInformation1(ILogger logger, long instanceId, bool active, long @operator);
 
         [LoggerMessage(Level = LogLevel.Information, Message = "流程已挂起，事件顺延：instanceId={InstanceId} eventType={EventType} nodeCode={NodeCode}")]
-        public static partial void LogInformation2(ILogger logger, long instanceId, string eventType, string nodeCode);
+        public static partial void LogInformation2(ILogger logger, long instanceId, string eventType, string? nodeCode);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "抄送节点[{Node}]未解析到抄送人，已跳过")]
         public static partial void LogWarning3(ILogger logger, MudAdmin.SharedKernel.Exceptions.DomainException exception, string node);

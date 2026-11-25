@@ -47,8 +47,7 @@ public sealed class TransactionScopeTests : IAsyncLifetime
         {
             if (string.IsNullOrWhiteSpace(connectionString))
             {
-                _mysql = new MySqlBuilder()
-                    .WithImage("mysql:8.0")
+                _mysql = new MySqlBuilder("mysql:8.0")
                     .WithName($"mudadmin-tx-{Guid.NewGuid():N}")
                     .WithDatabase("mudadmin_tx_test")
                     .Build();

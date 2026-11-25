@@ -483,10 +483,10 @@ public sealed class ChangeSysUserPwdCommandHandler(
     IUserSessionManager sessionManager)
     : ICommandHandler<ChangeSysUserPwdCommand, object?>
 {
-    public async ValueTask<object?> Handle(ChangeSysUserPwdCommand command, CancellationToken ct)
+    public async ValueTask<object?> Handle(ChangeSysUserPwdCommand command, CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new NotLoginException();
-        var entity = await repository.GetAsync(userId, ct) ?? throw new ServiceException("用户不存在");
+        var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
 
         if (!passwordVerifier.Verify(entity.Password!, command.OldPassword ?? string.Empty))
         {
@@ -499,12 +499,12 @@ public sealed class ChangeSysUserPwdCommandHandler(
 
         entity.ResetPassword(passwordVerifier.Hash(command.NewPassword ?? string.Empty));
         // W8：行内操作弱 CAS——以加载时版本为期望，仅防并发窗口丢更新
-        if (!await repository.UpdateAsync(entity, ct))
+        if (!await repository.UpdateAsync(entity, cancellationToken))
         {
             throw new ConcurrencyConflictException();
         }
         // 改密即时踢下线，要求重新登录
-        await sessionManager.RevokeByUserAsync(userId, ct);
+        await sessionManager.RevokeByUserAsync(userId, cancellationToken);
         return null;
     }
 }

@@ -56,7 +56,7 @@ public sealed class SeedPermissionCoverageTests
     }
 
     /// <summary>核心 + 本程序集内已启用模块贡献者声明的全部菜单。</summary>
-    private static IReadOnlyList<MenuSeed> SeededMenus()
+    private static List<MenuSeed> SeededMenus()
     {
         var moduleAssemblies = new[] { typeof(WorkflowModule).Assembly };
         var bundles = InstallSeedCatalog.BuildBundles(
@@ -71,7 +71,7 @@ public sealed class SeedPermissionCoverageTests
         .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>扫描工作流模块控制器上声明的全部权限码（方法级优先，回落到类级）</summary>
-    private static IReadOnlyCollection<string> DeclaredPermissionCodes()
+    private static string[] DeclaredPermissionCodes()
     {
         var assembly = typeof(WorkflowModule).Assembly;
         return assembly.GetTypes()

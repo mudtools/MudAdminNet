@@ -22,7 +22,7 @@ namespace MudAdmin.Api.Push;
 /// </list>
 /// 仅宿主持有（SSE 依赖 HttpContext 响应流），以 <see cref="IPushSessionManager"/> 端口暴露给业务侧。
 /// </summary>
-public sealed partial class SseSessionManager : IPushSessionManager, IHostedService
+public sealed partial class SseSessionManager : IPushSessionManager, IHostedService, IDisposable
 {
     private const string TopicName = "global:message";
     private const string KickedPayload = """{"reason":"kicked"}""";
@@ -280,6 +280,9 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
             Log.LogDebug9(_logger, ex);
         }
     }
+
+    /// <summary>宿主停止后由 DI 容器释放订阅与心跳共用的关闭令牌。</summary>
+    public void Dispose() => _shutdown.Dispose();
 
     // —— 主题回调 ——
 

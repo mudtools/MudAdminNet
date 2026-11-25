@@ -24,9 +24,9 @@ public sealed class GetSysOssPageQueryHandler(
     /// <summary>OSS 列表可见范围开关（源端 sys.oss.previewListResource）</summary>
     public const string PreviewListResourceConfigKey = "sys.oss.previewListResource";
 
-    public async ValueTask<PageResult<SysOssVo>> Handle(GetSysOssPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysOssVo>> Handle(GetSysOssPageQuery query, CancellationToken cancellationToken)
     {
-        var previewAll = await PreviewAllAsync(configRepository, ct);
+        var previewAll = await PreviewAllAsync(configRepository, cancellationToken);
 
         var select = fsql.Select<SysOss>()
             .WhereIf(!previewAll, a => a.CreateBy == currentUser.UserId)
@@ -40,7 +40,7 @@ public sealed class GetSysOssPageQueryHandler(
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderByDescending(a => a.OssId);
         foreach (var order in OrderByMapper.Map<SysOss>(pageRequest))
@@ -60,15 +60,15 @@ public sealed class GetSysOssPageQueryHandler(
                 CreateBy = a.CreateBy,
                 CreateTime = a.CreateTime,
                 UpdateTime = a.UpdateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
 
     /// <summary>读取预览列表范围开关：参数缺失视为"全部可见"（与源端默认一致）</summary>
-    private static async ValueTask<bool> PreviewAllAsync(ISysConfigRepository repository, CancellationToken ct)
+    private static async ValueTask<bool> PreviewAllAsync(ISysConfigRepository repository, CancellationToken cancellationToken)
     {
-        var config = await repository.GetByKeyAsync(PreviewListResourceConfigKey, ct);
+        var config = await repository.GetByKeyAsync(PreviewListResourceConfigKey, cancellationToken);
         return config is null
                || !string.Equals(config.ConfigValue, "false", StringComparison.OrdinalIgnoreCase);
     }
@@ -78,7 +78,7 @@ public sealed class GetSysOssPageQueryHandler(
 public sealed class GetSysOssByIdsQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysOssByIdsQuery, IReadOnlyList<SysOssVo>>
 {
-    public async ValueTask<IReadOnlyList<SysOssVo>> Handle(GetSysOssByIdsQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysOssVo>> Handle(GetSysOssByIdsQuery query, CancellationToken cancellationToken)
     {
         if (query.OssIds.Length == 0)
         {
@@ -99,7 +99,7 @@ public sealed class GetSysOssByIdsQueryHandler(IFreeSql fsql)
                 CreateBy = a.CreateBy,
                 CreateTime = a.CreateTime,
                 UpdateTime = a.UpdateTime
-            }, ct);
+            }, cancellationToken);
     }
 }
 
@@ -107,23 +107,23 @@ public sealed class GetSysOssByIdsQueryHandler(IFreeSql fsql)
 public sealed class GetSysOssConfigPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysOssConfigPageQuery, PageResult<SysOssConfigVo>>
 {
-    public async ValueTask<PageResult<SysOssConfigVo>> Handle(GetSysOssConfigPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysOssConfigVo>> Handle(GetSysOssConfigPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysOssConfig>()
             .WhereIf(!string.IsNullOrEmpty(query.ConfigKey), a => a.ConfigKey == query.ConfigKey)
             .WhereIf(!string.IsNullOrEmpty(query.BucketName), a => a.BucketName!.Contains(query.BucketName!))
             .WhereIf(!string.IsNullOrEmpty(query.Status), a => a.Status == query.Status)
             .WhereIf(!string.IsNullOrWhiteSpace(query.Keyword), a =>
-                a.ConfigKey.Contains(query.Keyword!) ||
+                (a.ConfigKey != null && a.ConfigKey.Contains(query.Keyword!)) ||
                 a.BucketName!.Contains(query.Keyword!) ||
                 a.Domain!.Contains(query.Keyword!));
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         var entities = await select.OrderBy(a => a.OssConfigId)
             .Page(pageRequest.PageNum, pageRequest.PageSize)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return PageResult.Build(entities.Select(Map).ToList(), total);
     }
@@ -151,11 +151,11 @@ public sealed class GetSysOssConfigPageQueryHandler(IFreeSql fsql)
 /// <summary>对象存储配置详情 Handler（对应源 queryById）</summary>
 public sealed class GetSysOssConfigQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysOssConfigQuery, SysOssConfigVo?>
 {
-    public async ValueTask<SysOssConfigVo?> Handle(GetSysOssConfigQuery query, CancellationToken ct)
+    public async ValueTask<SysOssConfigVo?> Handle(GetSysOssConfigQuery query, CancellationToken cancellationToken)
     {
         var entity = await fsql.Select<SysOssConfig>()
             .Where(a => a.OssConfigId == query.OssConfigId)
-            .FirstAsync(ct);
+            .FirstAsync(cancellationToken);
 
         return entity is null
             ? null
@@ -184,13 +184,13 @@ public sealed class GetSysOssConfigQueryHandler(IFreeSql fsql) : IQueryHandler<G
 public sealed class DownloadSysOssQueryHandler(IOssProviderResolver resolver, ISysOssRepository repository)
     : IQueryHandler<DownloadSysOssQuery, SysOssDownloadVo>
 {
-    public async ValueTask<SysOssDownloadVo> Handle(DownloadSysOssQuery query, CancellationToken ct)
+    public async ValueTask<SysOssDownloadVo> Handle(DownloadSysOssQuery query, CancellationToken cancellationToken)
     {
-        var entity = await repository.GetAsync(query.OssId, ct)
+        var entity = await repository.GetAsync(query.OssId, cancellationToken)
                      ?? throw new ServiceException("文件不存在或已被删除");
 
-        var provider = await resolver.ResolveAsync(entity.Service, ct);
-        var result = await provider.GetAsync(entity.FileName, ct);
+        var provider = await resolver.ResolveAsync(entity.Service, cancellationToken);
+        var result = await provider.GetAsync(entity.FileName, cancellationToken);
         if (result.Content is null)
         {
             throw new ServiceException("文件不存在或已被删除");
@@ -214,17 +214,17 @@ public sealed class GetSysOssPresignedUrlQueryHandler(
     private const int DefaultExpireSeconds = 3600;
     private const int MaxExpireSeconds = 7 * 24 * 3600;
 
-    public async ValueTask<string> Handle(GetSysOssPresignedUrlQuery query, CancellationToken ct)
+    public async ValueTask<string> Handle(GetSysOssPresignedUrlQuery query, CancellationToken cancellationToken)
     {
-        var entity = await repository.GetAsync(query.OssId, ct)
+        var entity = await repository.GetAsync(query.OssId, cancellationToken)
                      ?? throw new ServiceException("文件不存在或已被删除");
 
         var seconds = query.ExpireSeconds <= 0
             ? DefaultExpireSeconds
             : Math.Min(query.ExpireSeconds, MaxExpireSeconds);
 
-        var provider = await resolver.ResolveAsync(entity.Service, ct);
-        return await provider.GetPresignedUrlAsync(entity.FileName, TimeSpan.FromSeconds(seconds), ct);
+        var provider = await resolver.ResolveAsync(entity.Service, cancellationToken);
+        return await provider.GetPresignedUrlAsync(entity.FileName, TimeSpan.FromSeconds(seconds), cancellationToken);
     }
 }
 

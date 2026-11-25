@@ -49,7 +49,7 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
     #endregion
 
     /// <summary>执行入口（IJob）：日志包装 + 重试策略 + 终态落库（成功/失败/取消均记录）</summary>
-    public async ValueTask Execute(IJobExecutionContext context, CancellationToken ct = default)
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         var key = context.JobDetail.Key;
         var executorName = context.MergedJobDataMap.GetString(ExecutorNameKey) ?? key.Name;
@@ -62,7 +62,7 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
         string? exceptionInfo = null;
         try
         {
-            var result = await ExecuteWithRetryAsync(context, ct);
+            var result = await ExecuteWithRetryAsync(context, cancellationToken);
             message = result.Message;
             if (!result.IsSuccess)
             {
@@ -73,7 +73,7 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
             }
             Log.LogInformation3(Logger, executorName, result.IsSuccess, result.Message, (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             status = "1";
             message = "任务被取消";
@@ -181,7 +181,7 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
     /// 把变更后的 DAG 上下文写回持久化的 JobDataMap（scheduler.AddJob(Replacing=true)），
     /// 供后续触发的任务（如账单流中的 summary）读取。
     /// </summary>
-    protected async Task UpdatePersistedWfContextAsync(IJobExecutionContext context,
+    protected static async Task UpdatePersistedWfContextAsync(IJobExecutionContext context,
         Dictionary<string, string?> wfContext, CancellationToken ct)
     {
         var scheduler = context.Scheduler;
@@ -208,10 +208,10 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
         public static partial void LogInformation1(ILogger logger, string executor, Quartz.JobKey job, string fire);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "任务失败：{Executor}（job={Job}），消息={Message}，耗时={Elapsed}ms")]
-        public static partial void LogError2(ILogger logger, string executor, Quartz.JobKey job, string message, double elapsed);
+        public static partial void LogError2(ILogger logger, string executor, Quartz.JobKey job, string? message, double elapsed);
 
         [LoggerMessage(Level = LogLevel.Information, Message = "任务完成：{Executor} 成功={Success}，消息={Message}，耗时={Elapsed}ms")]
-        public static partial void LogInformation3(ILogger logger, string executor, bool success, string message, double elapsed);
+        public static partial void LogInformation3(ILogger logger, string executor, bool success, string? message, double elapsed);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "任务取消：{Executor}（job={Job}）")]
         public static partial void LogWarning4(ILogger logger, string executor, Quartz.JobKey job);

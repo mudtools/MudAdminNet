@@ -25,7 +25,7 @@ public sealed class GetSysRolePageQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysRolePageQuery, PageResult<SysRoleVo>>
 {
-    public async ValueTask<PageResult<SysRoleVo>> Handle(GetSysRolePageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysRoleVo>> Handle(GetSysRolePageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysRole>()
             .WhereIf(query.RoleId.HasValue, a => a.RoleId == query.RoleId)
@@ -40,10 +40,10 @@ public sealed class GetSysRolePageQueryHandler(
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.CreateDept, a => a.CreateBy, "system:role:list", ct);
+            a => a.CreateDept, a => a.CreateBy, "system:role:list", cancellationToken);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         select = select.OrderBy(a => a.RoleSort).OrderBy(a => a.CreateTime);
         foreach (var order in OrderByMapper.Map<SysRole>(pageRequest))
@@ -64,7 +64,7 @@ public sealed class GetSysRolePageQueryHandler(
                 Status = a.Status,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -76,9 +76,9 @@ public sealed class GetSysRolePageQueryHandler(
 /// </summary>
 public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository) : IQueryHandler<GetSysRoleQuery, SysRoleVo?>
 {
-    public async ValueTask<SysRoleVo?> Handle(GetSysRoleQuery query, CancellationToken ct)
+    public async ValueTask<SysRoleVo?> Handle(GetSysRoleQuery query, CancellationToken cancellationToken)
     {
-        var entity = await repository.GetAsync(query.RoleId, ct);
+        var entity = await repository.GetAsync(query.RoleId, cancellationToken);
         if (entity is null)
         {
             return null;
@@ -109,7 +109,7 @@ public sealed class GetSysRoleOptionsQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysRoleOptionsQuery, IReadOnlyList<SysRoleVo>>
 {
-    public async ValueTask<IReadOnlyList<SysRoleVo>> Handle(GetSysRoleOptionsQuery query, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<SysRoleVo>> Handle(GetSysRoleOptionsQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysRole>().Where(a => a.Status == SystemConstants.Normal);
         if (query.RoleIds is { Length: > 0 } roleIds)
@@ -118,7 +118,7 @@ public sealed class GetSysRoleOptionsQueryHandler(
         }
 
         select = await select.ApplyDataPermissionAsync(currentUser, dataScope,
-            a => a.CreateDept, a => a.CreateBy, "system:role:list", ct);
+            a => a.CreateDept, a => a.CreateBy, "system:role:list", cancellationToken);
 
         return await select
             .OrderBy(a => a.RoleSort)
@@ -135,7 +135,7 @@ public sealed class GetSysRoleOptionsQueryHandler(
                 Status = a.Status,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
     }
 }
 
@@ -151,21 +151,21 @@ public sealed class GetSysRoleDeptTreeQueryHandler(
     IDataScopeService dataScope)
     : IQueryHandler<GetSysRoleDeptTreeQuery, SysRoleDeptTreeVo>
 {
-    public async ValueTask<SysRoleDeptTreeVo> Handle(GetSysRoleDeptTreeQuery query, CancellationToken ct)
+    public async ValueTask<SysRoleDeptTreeVo> Handle(GetSysRoleDeptTreeQuery query, CancellationToken cancellationToken)
     {
-        var role = await repository.GetAsync(query.RoleId, ct);
+        var role = await repository.GetAsync(query.RoleId, cancellationToken);
 
         var checkedKeys = new List<long>();
         if (role is { Status: SystemConstants.Normal })
         {
-            var deptIds = await repository.GetDeptIdsAsync(query.RoleId, ct);
+            var deptIds = await repository.GetDeptIdsAsync(query.RoleId, cancellationToken);
             if (deptIds.Count > 0)
             {
                 var rows = await fsql.Select<SysDept>()
                     .Where(a => deptIds.Contains(a.DeptId))
                     .OrderBy(a => a.ParentId)
                     .OrderBy(a => a.OrderNum)
-                    .ToListAsync(a => new { a.DeptId, a.ParentId }, ct);
+                    .ToListAsync(a => new { a.DeptId, a.ParentId }, cancellationToken);
 
                 var parentIds = role.DeptCheckStrictly == true
                     ? rows.Select(r => r.ParentId).ToHashSet()
@@ -179,7 +179,7 @@ public sealed class GetSysRoleDeptTreeQueryHandler(
         }
 
         var depts = await SysDeptQueries.Query(fsql, currentUser, dataScope, null, null, null, null, null, null,
-            null, null, null, ct);
+            null, null, null, cancellationToken);
 
         return new SysRoleDeptTreeVo
         {

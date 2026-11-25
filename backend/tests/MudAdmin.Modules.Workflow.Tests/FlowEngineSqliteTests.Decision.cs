@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using FreeSql;
@@ -54,12 +55,12 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = 663, DefinitionId = DecisionDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "fast",
-                NodeName = "快速审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString()
+                NodeName = "快速审批", NodeRatio = "0", PermissionFlag = ShortApprover.ToString(CultureInfo.InvariantCulture)
             },
             new()
             {
                 Id = 664, DefinitionId = DecisionDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "slow",
-                NodeName = "常规审批", NodeRatio = "0", PermissionFlag = LongApprover.ToString()
+                NodeName = "常规审批", NodeRatio = "0", PermissionFlag = LongApprover.ToString(CultureInfo.InvariantCulture)
             },
             new() { Id = 665, DefinitionId = DecisionDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
@@ -103,7 +104,7 @@ public sealed partial class FlowEngineSqliteTests
         Assert.Equal(WorkflowStatus.Waiting, instance!.FlowStatus);
         Assert.Equal("fast", instance.NodeCode);
         Assert.Equal("fast", WorkflowVariables.ReadString(instance.Variable, "level"));
-        Assert.Equal(10m, Convert.ToDecimal(WorkflowVariables.ToMap(instance.Variable)["doubleDays"]));
+        Assert.Equal(10m, Convert.ToDecimal(WorkflowVariables.ToMap(instance.Variable)["doubleDays"], CultureInfo.InvariantCulture));
 
         // 规则集不产生待办，待办直接落到命中目标节点
         Assert.Empty(await fsql.Select<FlowTask>()

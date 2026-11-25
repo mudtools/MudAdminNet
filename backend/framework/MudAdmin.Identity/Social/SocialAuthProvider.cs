@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -30,6 +31,7 @@ public sealed class SocialAuthProvider(
     public const string HttpClientName = "social";
 
     private const string UnknownPlatform = "{0}平台账号暂不支持";
+    private static readonly CompositeFormat UnknownPlatformFormat = CompositeFormat.Parse(UnknownPlatform);
 
     private readonly IOptions<SocialOptions> _options = options;
     private readonly ICacheStore _cache = cache;
@@ -161,7 +163,7 @@ public sealed class SocialAuthProvider(
     {
         if (!_options.Value.Type.TryGetValue(source, out var config) || config is null || string.IsNullOrEmpty(config.ClientId))
         {
-            throw new ServiceException(string.Format(CultureInfo.CurrentCulture, UnknownPlatform, source));
+            throw new ServiceException(string.Format(CultureInfo.CurrentCulture, UnknownPlatformFormat, source));
         }
         return config;
     }

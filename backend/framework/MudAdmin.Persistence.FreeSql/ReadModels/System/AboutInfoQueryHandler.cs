@@ -97,7 +97,7 @@ public sealed class AboutInfoQueryHandler(TimeProvider timeProvider)
         return index > 0 ? version[..index] : version;
     }
 
-    private static IReadOnlyList<AboutComponentVo> ReadComponents()
+    private static List<AboutComponentVo> ReadComponents()
     {
         var components = new List<AboutComponentVo>();
         foreach (var (assemblyName, displayName, description) in TrackedComponents)

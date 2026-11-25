@@ -22,7 +22,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 public sealed class GetSysConfigPageQueryHandler(IFreeSql fsql)
     : IQueryHandler<GetSysConfigPageQuery, PageResult<SysConfigVo>>
 {
-    public async ValueTask<PageResult<SysConfigVo>> Handle(GetSysConfigPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysConfigVo>> Handle(GetSysConfigPageQuery query, CancellationToken cancellationToken)
     {
         var select = fsql.Select<SysConfig>()
             .WhereIf(!string.IsNullOrEmpty(query.ConfigName), a => a.ConfigName!.Contains(query.ConfigName!))
@@ -36,7 +36,7 @@ public sealed class GetSysConfigPageQueryHandler(IFreeSql fsql)
             .WhereIf(query.EndTime.HasValue, a => a.CreateTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         // 源端默认 orderByAsc(config_id)；前端携带排序列时叠加（OrderByMapper 白名单校验）
         select = select.OrderBy(a => a.ConfigId);
@@ -55,7 +55,7 @@ public sealed class GetSysConfigPageQueryHandler(IFreeSql fsql)
                 ConfigType = a.ConfigType,
                 Remark = a.Remark,
                 CreateTime = a.CreateTime
-            }, ct);
+            }, cancellationToken);
 
         return PageResult.Build(rows, total);
     }
@@ -64,9 +64,9 @@ public sealed class GetSysConfigPageQueryHandler(IFreeSql fsql)
 /// <summary>参数配置详情 Handler（对应源 selectConfigById）</summary>
 public sealed class GetSysConfigQueryHandler(IFreeSql fsql) : IQueryHandler<GetSysConfigQuery, SysConfigVo?>
 {
-    public async ValueTask<SysConfigVo?> Handle(GetSysConfigQuery query, CancellationToken ct)
+    public async ValueTask<SysConfigVo?> Handle(GetSysConfigQuery query, CancellationToken cancellationToken)
     {
-        var entity = await fsql.Select<SysConfig>().Where(a => a.ConfigId == query.ConfigId).FirstAsync(ct);
+        var entity = await fsql.Select<SysConfig>().Where(a => a.ConfigId == query.ConfigId).FirstAsync(cancellationToken);
         if (entity is null)
         {
             return null;
@@ -92,20 +92,20 @@ public sealed class GetSysConfigQueryHandler(IFreeSql fsql) : IQueryHandler<GetS
 public sealed class GetConfigByKeyQueryHandler(IFreeSql fsql, ICacheStore cache)
     : IQueryHandler<GetConfigByKeyQuery, string?>
 {
-    public async ValueTask<string?> Handle(GetConfigByKeyQuery query, CancellationToken ct)
+    public async ValueTask<string?> Handle(GetConfigByKeyQuery query, CancellationToken cancellationToken)
     {
         var cacheKey = CacheConstants.SysConfigKey + query.ConfigKey;
 
         // 缓存优先（对应源 @Cacheable(cacheNames=SYS_CONFIG, key=configKey)）
-        var cached = await cache.GetAsync<string?>(cacheKey, ct);
+        var cached = await cache.GetAsync<string?>(cacheKey, cancellationToken);
         if (cached is not null)
         {
             return cached;
         }
 
-        var entity = await fsql.Select<SysConfig>().Where(a => a.ConfigKey == query.ConfigKey).FirstAsync(ct);
+        var entity = await fsql.Select<SysConfig>().Where(a => a.ConfigKey == query.ConfigKey).FirstAsync(cancellationToken);
         var value = entity?.ConfigValue ?? string.Empty;
-        await cache.SetAsync(cacheKey, value, null, ct);
+        await cache.SetAsync(cacheKey, value, null, cancellationToken);
         return value;
     }
 }

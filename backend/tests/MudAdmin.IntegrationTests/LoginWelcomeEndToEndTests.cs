@@ -178,7 +178,7 @@ public class LoginWelcomeEndToEndTests
         start += marker.Length;
         var end = body.IndexOf("\n\n", start, StringComparison.Ordinal);
         var json = end > start ? body[start..end] : body[start..];
-        return JsonDocument.Parse(json).RootElement.Clone();
+        return JsonElement.Parse(json);
     }
 
     private static async Task WaitForAsync(Func<bool> condition, string description)
