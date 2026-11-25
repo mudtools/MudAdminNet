@@ -1,19 +1,22 @@
 import type { VxeGridProps } from 'vxe-table';
 
+import { IconifyIcon } from '@/icons';
 import { Tag } from 'antdv-next';
+
+import { findProviderPreset } from './provider-presets';
 
 export const columns: VxeGridProps['columns'] = [
   { type: 'checkbox', width: 60 },
   {
     type: 'seq',
     title: '序号',
-    width: 60,
+    width: 50,
     align: 'center',
   },
   {
     title: '模型标识',
     field: 'modelKey',
-    width: 180,
+    width: 130,
   },
   {
     title: '展示名',
@@ -23,23 +26,45 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '供应商',
     field: 'provider',
+    align: 'center',
     width: 120,
+    slots: {
+      default: ({ row }) => {
+        const provider = (row.provider as string | undefined)?.trim();
+        if (!provider) {
+          return '-';
+        }
+        // 预设之外的自定义供应商用语义图标兜底（与抽屉里的回退一致）
+        const preset = findProviderPreset(provider);
+        return (
+          <div class="flex items-center gap-1.5" title={preset?.label}>
+            <IconifyIcon
+              class="size-4 shrink-0"
+              icon={preset?.icon ?? 'lucide:box'}
+            />
+            <span>{provider}</span>
+          </div>
+        );
+      },
+    },
   },
   {
     title: '上游模型名',
     field: 'modelName',
-    width: 180,
+    width: 120,
   },
   {
     title: '端点',
     field: 'baseUrl',
-    minWidth: 240,
+    align: 'left',
+    width: 200,
+    minWidth: 120,
     showOverflow: true,
   },
   {
     title: '工具调用',
     field: 'supportsTools',
-    width: 110,
+    width: 80,
     slots: {
       default: ({ row }) =>
         row.supportsTools === 'Y' ? (
@@ -79,7 +104,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '每日配额',
     field: 'dailyQuota',
-    width: 110,
+    width: 90,
     slots: {
       default: ({ row }) =>
         row.dailyQuota && row.dailyQuota > 0 ? (
@@ -92,7 +117,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '默认',
     field: 'isDefault',
-    width: 90,
+    width: 70,
     slots: {
       default: ({ row }) =>
         row.isDefault === 'Y' ? <Tag color="green">默认</Tag> : '-',
@@ -101,7 +126,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: '状态',
     field: 'status',
-    width: 110,
+    width: 80,
     slots: { default: 'status' },
   },
   {
@@ -110,6 +135,6 @@ export const columns: VxeGridProps['columns'] = [
     slots: { default: 'action' },
     title: '操作',
     resizable: false,
-    width: 220,
+    width: 250,
   },
 ];
