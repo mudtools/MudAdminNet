@@ -1,8 +1,11 @@
 using System.Globalization;
 
+using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Infrastructure.Abstractions.ReadModels;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
@@ -12,7 +15,7 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 /// 流程定义读侧公共构件：分类筛选展开（源 selectCategoryIdsByParentId：自身 + find_in_set 后代）、
 /// 已发布/未发布状态过滤（源 queryList / unPublishList）。
 /// </summary>
-internal static class FlowDefinitionProjection
+internal static partial class FlowDefinitionProjection
 {
     public static FlowDefinitionVo Map(FlowDefinition definition, WorkflowFormBinding defaultBinding = default) => new()
     {
@@ -36,9 +39,11 @@ internal static class FlowDefinitionProjection
     /// <summary>
     /// 批量回填定义级默认绑定（开始节点之后申请人节点上的 form_binding）。
     /// 定义表不再存表单列，定义级绑定只是开始节点绑定的视图投影。
+    /// 结构不完整的定义降级为未绑定，但必须留痕（<see cref="Log.LogBindingFallback"/> + 遥测计数），
+    /// 否则前端表现为"表单绑定凭空消失"且无任何排障线索。
     /// </summary>
     public static async Task<Dictionary<long, WorkflowFormBinding>> LoadDefaultBindingsAsync(IFreeSql fsql,
-        IReadOnlyCollection<long> definitionIds, CancellationToken ct)
+        IReadOnlyCollection<long> definitionIds, ILogger logger, CancellationToken ct)
     {
         var ids = definitionIds.Distinct().ToArray();
         var result = new Dictionary<long, WorkflowFormBinding>();
@@ -58,17 +63,14 @@ internal static class FlowDefinitionProjection
 
         foreach (var group in nodes.GroupBy(node => node.DefinitionId))
         {
-            try
+            var definitionSkips = skips.Where(skip => skip.DefinitionId == group.Key).ToList();
+            if (!WorkflowFormBinding.TryResolveForStart(group.ToList(), definitionSkips, out var binding,
+                    out var reason))
             {
-                var definitionSkips = skips.Where(skip => skip.DefinitionId == group.Key).ToList();
-                result[group.Key] = WorkflowFormBinding.ResolveForStart(
-                    WorkflowPath.ResolveApplyNode(group.ToList(), definitionSkips));
+                Log.LogBindingFallback(logger, group.Key, reason);
+                WorkflowTelemetry.RecordBindingFallback();
             }
-            catch (DomainException)
-            {
-                // 结构不完整的定义（草稿缺跳转）没有可投影的定义级绑定
-                result[group.Key] = WorkflowFormBinding.None;
-            }
+            result[group.Key] = binding;
         }
         return result;
     }
@@ -95,13 +97,21 @@ internal static class FlowDefinitionProjection
 
     public static ISelect<FlowDefinition> Alive(IFreeSql fsql)
         => fsql.Select<FlowDefinition>().Where(a => a.DelFlag == null || a.DelFlag != "1");
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "流程定义结构不完整，表单绑定降级为未绑定：definitionId={DefinitionId} reason={Reason}")]
+        public static partial void LogBindingFallback(ILogger logger, long definitionId, string? reason);
+    }
 }
 
 /// <summary>
 /// 流程定义分页 Handler（源 queryList / unPublishList）：
 /// flowCode/flowName 模糊、分类按祖先链展开、已发布固定 1 / 未发布固定 (0,9)、创建时间倒序。
 /// </summary>
-public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
+public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql, ILogger<GetFlowDefinitionPageQueryHandler> logger)
     : IQueryHandler<GetFlowDefinitionPageQuery, PageResult<FlowDefinitionVo>>
 {
     public async ValueTask<PageResult<FlowDefinitionVo>> Handle(GetFlowDefinitionPageQuery query, CancellationToken cancellationToken)
@@ -144,14 +154,14 @@ public sealed class GetFlowDefinitionPageQueryHandler(IFreeSql fsql)
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize).ToListAsync(cancellationToken);
         var bindings = await FlowDefinitionProjection.LoadDefaultBindingsAsync(fsql,
-            rows.Select(row => row.Id).ToList(), cancellationToken);
+            rows.Select(row => row.Id).ToList(), logger, cancellationToken);
         return PageResult.Build(
             rows.Select(row => FlowDefinitionProjection.Map(row, bindings.GetValueOrDefault(row.Id))).ToList(), total);
     }
 }
 
 /// <summary>流程定义详情 Handler（源 GET /workflow/definition/{id}）</summary>
-public sealed class GetFlowDefinitionQueryHandler(IFreeSql fsql)
+public sealed class GetFlowDefinitionQueryHandler(IFreeSql fsql, ILogger<GetFlowDefinitionQueryHandler> logger)
     : IQueryHandler<GetFlowDefinitionQuery, FlowDefinitionVo?>
 {
     public async ValueTask<FlowDefinitionVo?> Handle(GetFlowDefinitionQuery query, CancellationToken cancellationToken)
@@ -163,13 +173,15 @@ public sealed class GetFlowDefinitionQueryHandler(IFreeSql fsql)
         {
             return null;
         }
-        var bindings = await FlowDefinitionProjection.LoadDefaultBindingsAsync(fsql, [definition.Id], cancellationToken);
+        var bindings = await FlowDefinitionProjection.LoadDefaultBindingsAsync(fsql, [definition.Id], logger,
+            cancellationToken);
         return FlowDefinitionProjection.Map(definition, bindings.GetValueOrDefault(definition.Id));
     }
 }
 
 /// <summary>同一 flowCode 的历史版本 Handler（前端"历史版本"下拉，创建时间倒序）</summary>
-public sealed class GetFlowDefinitionHistoryQueryHandler(IFreeSql fsql)
+public sealed class GetFlowDefinitionHistoryQueryHandler(IFreeSql fsql,
+    ILogger<GetFlowDefinitionHistoryQueryHandler> logger)
     : IQueryHandler<GetFlowDefinitionHistoryQuery, IReadOnlyList<FlowDefinitionVo>>
 {
     public async ValueTask<IReadOnlyList<FlowDefinitionVo>> Handle(GetFlowDefinitionHistoryQuery query,
@@ -180,7 +192,7 @@ public sealed class GetFlowDefinitionHistoryQueryHandler(IFreeSql fsql)
             .OrderByDescending(a => a.CreateTime)
             .ToListAsync(cancellationToken);
         var bindings = await FlowDefinitionProjection.LoadDefaultBindingsAsync(fsql,
-            rows.Select(row => row.Id).ToList(), cancellationToken);
+            rows.Select(row => row.Id).ToList(), logger, cancellationToken);
         return rows.Select(row => FlowDefinitionProjection.Map(row, bindings.GetValueOrDefault(row.Id))).ToList();
     }
 }

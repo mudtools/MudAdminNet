@@ -308,7 +308,7 @@ public sealed class UpdateFlowFormCommandValidator : AbstractValidator<UpdateFlo
 /// 表单结构按实例固化的 form_version_id 加载，历史单据不受后续表单升级影响。
 /// </summary>
 public sealed class ExecuteFlowFormCommandHandler(
-    WorkflowEngine engine,
+    IWorkflowInstanceFacade facade,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     IFlowFormRepository forms,
@@ -374,7 +374,7 @@ public sealed class ExecuteFlowFormCommandHandler(
             ? null
             : new Dictionary<string, object?> { [WorkflowVariables.FormData] = formData };
 
-        await engine.CompleteAsync(new FlowCompleteBo
+        await facade.CompleteAsync(new FlowCompleteBo
         {
             TaskId = command.TaskId,
             SkipType = command.SkipType,
@@ -425,7 +425,7 @@ public sealed class ExecuteFlowFormCommandHandler(
 /// 业务 id 由服务端生成，避免前端传重复值造成实例冲突；发起时固化当前发布版本到单据投影。
 /// </summary>
 public sealed class StartOnlineFormFlowCommandHandler(
-    WorkflowEngine engine,
+    IWorkflowInstanceFacade facade,
     IFlowEngineRepository runtime,
     IFlowDefinitionRepository definitions,
     IIdGenerator idGenerator,
@@ -469,7 +469,7 @@ public sealed class StartOnlineFormFlowCommandHandler(
         // 可读业务单号：{form_code}-{雪花}，同时作为实例 business_id 与单据投影主键关联字段
         var businessId = $"{preparation.Form.FormCode}-{idGenerator.NextId().ToString(CultureInfo.InvariantCulture)}";
         var variables = preparation.Variables;
-        var instanceId = await engine.StartPreparedAsync(new FlowStartBo
+        var instanceId = await facade.StartPreparedAsync(new FlowStartBo
         {
             DefinitionId = definition.Id,
             BusinessId = businessId,
@@ -481,7 +481,7 @@ public sealed class StartOnlineFormFlowCommandHandler(
         var applyTask = tasks.OrderBy(task => task.CreateTime).FirstOrDefault();
         if (applyTask is not null)
         {
-            await engine.CompleteAsync(new FlowCompleteBo
+            await facade.CompleteAsync(new FlowCompleteBo
             {
                 TaskId = applyTask.Id,
                 SkipType = WorkflowSkipType.Pass,

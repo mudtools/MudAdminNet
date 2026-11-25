@@ -37,6 +37,14 @@ public static class WorkflowTelemetry
     private static readonly Counter<long> TriggersFired = Meter.CreateCounter<long>(
         "workflow.triggers.fired", unit: "{trigger}", description: "触发器发起次数");
 
+    /// <summary>耗时样本被丢弃的次数（创建时间晚于结束时间，通常为校时回拨或脏数据）</summary>
+    private static readonly Counter<long> InstanceDurationDropped = Meter.CreateCounter<long>(
+        "workflow.instance.duration.dropped", unit: "{sample}", description: "因结束时间早于创建时间被丢弃的耗时样本数");
+
+    /// <summary>定义级表单绑定降级次数（结构不完整的定义在读侧投影为未绑定）</summary>
+    private static readonly Counter<long> BindingFallbacks = Meter.CreateCounter<long>(
+        "workflow.definition.binding_fallback", unit: "{definition}", description: "定义级表单绑定降级为未绑定的次数");
+
     /// <summary>开启引擎链路（未订阅时返回 null，调用侧无需判空）</summary>
     public static Activity? StartActivity(string name, string? businessId = null)
     {
@@ -52,19 +60,36 @@ public static class WorkflowTelemetry
     public static void RecordInstanceStarted()
         => InstancesStarted.Add(1);
 
-    /// <summary>记录实例结束（状态标签 + 耗时）；缺少创建时间时只记计数</summary>
-    public static void RecordInstanceFinished(string status, DateTime? createdAt)
+    /// <summary>
+    /// 记录实例结束（状态标签 + 耗时）；缺少创建时间时只记计数。
+    /// 时钟由调用方注入（BCL <see cref="TimeProvider"/>），禁止在本类内取系统墙钟：
+    /// 单测可固定时间，且校时回拨导致的负样本会计入丢弃计数器而不是静默消失。
+    /// </summary>
+    public static void RecordInstanceFinished(string status, DateTime? createdAt, DateTime nowUtc)
     {
         var tag = new KeyValuePair<string, object?>("status", status);
         InstancesFinished.Add(1, tag);
-        if (createdAt is { } created)
+        if (createdAt is not { } created)
         {
-            var elapsed = (DateTime.UtcNow - created).TotalMilliseconds;
-            if (elapsed >= 0)
-            {
-                InstanceDuration.Record(elapsed, tag);
-            }
+            return;
         }
+
+        if (!TryComputeElapsedMilliseconds(created, nowUtc, out var elapsed))
+        {
+            InstanceDurationDropped.Add(1);
+            return;
+        }
+        InstanceDuration.Record(elapsed, tag);
+    }
+
+    /// <summary>
+    /// 耗时换算（单测可见以便固定时钟）：结束时间早于创建时间时返回 <c>false</c>，
+    /// 由调用方计入丢弃计数而不是静默跳过。
+    /// </summary>
+    internal static bool TryComputeElapsedMilliseconds(DateTime createdAt, DateTime nowUtc, out double elapsedMs)
+    {
+        elapsedMs = (nowUtc - createdAt).TotalMilliseconds;
+        return elapsedMs >= 0;
     }
 
     /// <summary>记录生成待办</summary>
@@ -89,6 +114,10 @@ public static class WorkflowTelemetry
             AutoPassed.Add(autoPassed);
         }
     }
+
+    /// <summary>记录定义级表单绑定降级（结构不完整的草稿定义在读侧被投影为未绑定）</summary>
+    public static void RecordBindingFallback()
+        => BindingFallbacks.Add(1);
 
     /// <summary>记录触发器发起（来源/结果标签）</summary>
     public static void RecordTriggerFired(string sourceType, bool success)

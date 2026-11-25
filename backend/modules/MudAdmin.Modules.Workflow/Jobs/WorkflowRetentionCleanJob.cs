@@ -8,7 +8,12 @@ using MudAdmin.Modules.Workflow.Application;
 
 namespace MudAdmin.Modules.Workflow.Jobs;
 
-/// <summary>工作流历史清理：触发记录保留 90 天、完成态事件等待保留 30 天，分批物理删除。</summary>
+/// <summary>
+/// 工作流历史清理：分批物理删除超过保留期的历史行。保留期取自配置节 <c>Workflow:Integration</c>：
+/// <c>WorkflowIntegrationOptions.TriggerRecordRetentionDays</c> 控制触发器执行记录（默认 90 天），
+/// <c>EventWaitRetentionDays</c> 控制已结束的事件等待行（默认 30 天）。
+/// 保留期不是本类内的写死常量，调整保留期只改配置。
+/// </summary>
 [JobExecutor("workflowRetentionClean", Group = "workflow", Description = "工作流历史数据保留清理")]
 public sealed class WorkflowRetentionCleanJob(
     ILogger<WorkflowRetentionCleanJob> logger,

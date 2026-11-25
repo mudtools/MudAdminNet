@@ -37,7 +37,7 @@ MudAdmin.slnx
 │   ├── MudAdmin.Platform/         # 适配器：Quartz 调度/通知/MQTT/IP 定位/OSS/邮件短信/加密/翻译/推送/健康检查
 │   └── MudAdmin.Infrastructure/   # 组合根：Install/Observability/Configuration/Context/Push，编排 Persistence/Caching/Identity/Platform
 ├── modules/MudAdmin.Modules.Demo/ # 纵向切片模块样板（新增扩展模块照此范式）
-├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）
+├── modules/MudAdmin.Modules.Workflow/ # 工作流模块（warm-flow 移植：分类/表达式/定义/设计器/查询/办理/事件等待与定时·消息启动/边界事件/监听器/SpEL 命名 Bean/表单与 execute/超时自动审批/抄送与待办通知/着色/请假示例）；引擎是推进编排门面，待办/令牌写入与状态回写/通知分别在 `Application/Engine/WorkflowTaskWriter|WorkflowNotifier`，表单用例只经 `Application/Ports/IWorkflowInstanceFacade` 调引擎（门禁 `WorkflowStructureArchitectureTests` 强制单文件 ≤700 行与表单侧零 `WorkflowEngine` 注入）
 ├── workers/MudAdmin.JobWorker/    # Quartz 执行宿主（与 Api 共用装配）
 ├── hosts/
 │   ├── MudAdmin.Api/              # 薄宿主：MVC 控制器 + 认证/过滤器/中间件 + JSON 管线 + 组合根
@@ -273,6 +273,7 @@ dotnet run --project workers/MudAdmin.JobWorker
 **`infrastructure-decomposition-plan.md`（基础设施拆分：模块可引用面 + 适配器边界，最高优先）** →
 `transaction-refactor-plan.md`（事务与生命周期）→ `aggregate-event-registry-plan.md`（聚合事件登记，仓储零 `IUnitOfWork` 注入）。
 工作流设计：`specs/workflow-designer-ux/spec.md`（设计器 UX）、`specs/workflow-dingtalk-refactor/spec.md`（流程编辑与预览）、`specs/workflow-p2/spec.md`（P2 能力）、`workflow-form-feature-completion-plan.md`（在线表单）；
+工作流模块治理：`workflow-module-remediation-plan.md`（缺陷台账 / 引擎解构 / 子域化 / 内部门禁；不动物理程序集边界）；
 AI 集成（MAF/MCP/会话/工具扩展）：`ai-maf-integration.md`。
 AI 模型配置（供应商预设 / 保存前连通性测试 / 本地无鉴权端点）：`ai-model-config-ux-remediation-plan.md`（增量于 `ai-config-remediation-plan.md`）。
 AI 助手对话能力（会话入库与历史加载 / 多模态附件与显式同意 / PDF 抽取 / 工具角色白名单 / 交互重建 / SSE 协议 v2）：`ai-assistant-remediation-plan.md`（增量于 `ai-config-remediation-plan.md` + `ai-maf-integration.md`）。

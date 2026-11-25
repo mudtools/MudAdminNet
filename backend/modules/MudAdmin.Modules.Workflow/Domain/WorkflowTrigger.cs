@@ -149,11 +149,11 @@ public class FlowTriggerRecord : EntityBase
     /// <summary>最近一次执行开始时间（UTC）。</summary>
     public DateTime? LastAttemptAt { get; set; }
 
-    /// <summary>创建时间（UTC）</summary>
-    public DateTime CreateTime { get; set; } = DateTime.UtcNow;
+    /// <summary>创建时间（UTC）；由调用方按 TimeProvider 写入，领域实体不取当前时间。</summary>
+    public DateTime CreateTime { get; set; }
 
-    /// <summary>更新时间（UTC）</summary>
-    public DateTime UpdateTime { get; set; } = DateTime.UtcNow;
+    /// <summary>更新时间（UTC）；由调用方按 TimeProvider 写入。</summary>
+    public DateTime UpdateTime { get; set; }
 }
 
 /// <summary>
@@ -216,9 +216,9 @@ public class FlowTriggerDelivery : EntityBase
     /// <summary>最近一次错误摘要。</summary>
     public string? LastError { get; set; }
 
-    /// <summary>创建时间（UTC）。</summary>
-    public DateTime CreateTime { get; set; } = DateTime.UtcNow;
+    /// <summary>创建时间（UTC）；由调用方按 TimeProvider 写入，领域实体不取当前时间。</summary>
+    public DateTime CreateTime { get; set; }
 
-    /// <summary>更新时间（UTC）。</summary>
-    public DateTime UpdateTime { get; set; } = DateTime.UtcNow;
+    /// <summary>更新时间（UTC）；由调用方按 TimeProvider 写入。</summary>
+    public DateTime UpdateTime { get; set; }
 }

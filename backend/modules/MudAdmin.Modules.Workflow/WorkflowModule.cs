@@ -64,6 +64,11 @@ public static class WorkflowModule
         services.AddScoped<IWorkflowCompletionStep, CompletionTargetStep>();
         services.AddScoped<WorkflowCompletionChain>();
         services.AddScoped<WorkflowEngine>();
+        // 表单子域启动/办理只经端口，不注入引擎具体类型（跨子域解耦的唯一接缝）
+        services.AddScoped<IWorkflowInstanceFacade>(sp => sp.GetRequiredService<WorkflowEngine>());
+        // 引擎协作者：待办/令牌写入与状态回写/通知（引擎只保留推进编排）
+        services.AddScoped<WorkflowTaskWriter>();
+        services.AddScoped<WorkflowNotifier>();
         services.AddScoped<WorkflowAutomationExecutor>();
         // 可穿透节点处理器（按 NodeKind 解析）：新增种类只需注册处理器，不改推进核心
         services.AddScoped<IWorkflowNodeHandler, CcNodeHandler>();

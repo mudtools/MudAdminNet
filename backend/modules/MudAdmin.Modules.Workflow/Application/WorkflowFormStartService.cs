@@ -50,8 +50,10 @@ public sealed class WorkflowFormStartService(
         {
             throw new DomainException("业务表单不支持在线发起");
         }
+        // 发布状态与"当前版本"是同一语义的两处校验，必须同为领域拒绝（601 业务警告），
+        // 否则同一失败原因会按 ServiceException 返回 500，前端只能提示"系统异常"。
         var version = await forms.GetCurrentVersionAsync(form, ct)
-                      ?? throw new ServiceException("表单未发布，不能发起");
+                      ?? throw new DomainException("表单未发布，不能发起");
 
         inputVariables.TryGetValue(WorkflowVariables.FormData, out var submitted);
         var formData = submitted is null

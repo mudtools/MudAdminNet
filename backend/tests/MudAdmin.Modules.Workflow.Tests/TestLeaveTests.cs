@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Domain.System;
 using MudAdmin.Modules.Workflow.Application;
+using MudAdmin.Modules.Workflow.Application.Engine;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
@@ -236,8 +237,10 @@ public class TestLeaveTests
             var user = new FakeCurrentUser(7);
             var runtime = new FlowEngineRepository(fsql, TimeProvider.System);
             var definitionRepository = new FlowDefinitionRepository(fsql, TimeProvider.System);
-            var engine = new WorkflowEngine(definitionRepository, runtime, null!, null!, null!, user, [], null!, null!,
+            var engine = new WorkflowEngine(definitionRepository, runtime, null!, null!, null!, user, null!, null!,
                 null!, null!, TimeProvider.System, Options.Create(new DisplayOptions()), null!, null!, null!,
+                new WorkflowTaskWriter(runtime, TimeProvider.System, user),
+                new WorkflowNotifier(runtime, [], null!, user, TimeProvider.System),
                 NullLogger<WorkflowEngine>.Instance);
             var handler = new DeleteTestLeaveCommandHandler(repository, engine, user);
 
