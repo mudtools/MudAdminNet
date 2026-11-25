@@ -16,7 +16,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
     : IQueryHandler<GetSysJobLogPageQuery, PageResult<SysJobLogVo>>
 {
-    public async ValueTask<PageResult<SysJobLogVo>> Handle(GetSysJobLogPageQuery query, CancellationToken ct)
+    public async ValueTask<PageResult<SysJobLogVo>> Handle(GetSysJobLogPageQuery query, CancellationToken cancellationToken)
     {
         var select = db.Orm.Select<SysJobLog>()
             .WhereIf(!string.IsNullOrEmpty(query.JobName), a => a.JobName!.Contains(query.JobName!))
@@ -31,7 +31,7 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(query.EndTime.HasValue, a => a.StartTime < query.EndTime);
 
         var pageRequest = PageRequest.Of(query.Page);
-        var total = await select.CountAsync(ct);
+        var total = await select.CountAsync(cancellationToken);
 
         // 用户排序优先，默认 job_log_id 降序仅作末位 tiebreaker（FreeSql 首个 OrderBy 为主排序）
         foreach (var order in OrderByMapper.Map<SysJobLog>(pageRequest))
@@ -52,7 +52,7 @@ public sealed class GetSysJobLogPageQueryHandler(ReadOnlyDatabase db)
                 a.ExceptionInfo,
                 a.StartTime,
                 a.StopTime,
-                a.CostTime), ct);
+                a.CostTime), cancellationToken);
 
         return PageResult.Build(rows, total);
     }

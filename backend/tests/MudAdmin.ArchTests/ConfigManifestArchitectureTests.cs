@@ -153,7 +153,9 @@ public sealed class ConfigManifestArchitectureTests
             case JsonValueKind.Object:
                 foreach (var property in element.EnumerateObject())
                 {
-                    if (property.Name.StartsWith('_') || property.Name.StartsWith("//") || property.Name == "$schema")
+                    if (property.Name.StartsWith('_')
+                        || property.Name.StartsWith("//", StringComparison.Ordinal)
+                        || property.Name == "$schema")
                     {
                         continue;
                     }

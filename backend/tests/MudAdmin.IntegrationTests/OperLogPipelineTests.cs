@@ -264,10 +264,18 @@ public class OperLogPipelineTests
     }
 }
 
+/// <summary>MVC 失败动作契约：动作必须保持实例方法，供端点发现与激活使用。</summary>
+public interface IOperLogFailureActions
+{
+    IActionResult ServiceFail();
+
+    IActionResult RoleFail();
+}
+
 /// <summary>管道测试专用控制器（无构造依赖，不影响其它宿主的 DI 冒烟）。</summary>
 [ApiController]
 [Route("operlog-pipeline")]
-public sealed class OperLogPipelineController : ControllerBase
+public sealed class OperLogPipelineController : ControllerBase, IOperLogFailureActions
 {
     [HttpPost("service-fail")]
     [OperLog("管道测试", BusinessType.Insert, Action = "业务失败")]

@@ -20,7 +20,7 @@ namespace MudAdmin.UnitTests;
 /// 调度迁移（docs §5.7）单元测试：静态分片计算、指数退避重试、执行器注册表扫描、
 /// 进程内 MapReduce（对齐 testMapJobAnnotation/testMapReduceAnnotation1）、进程内广播（对齐 testBroadcastJob）。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public class SchedulingTests
 {
     #region 静态分片（对齐 testStaticShardingJob / StaticSharding）

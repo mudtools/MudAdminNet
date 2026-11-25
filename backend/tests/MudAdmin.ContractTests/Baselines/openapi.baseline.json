@@ -1711,116 +1711,6 @@
         "200"
       ]
     },
-    "GET /warm-flow-ui/config": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/execute/hisLoad/{hisTaskId}": {
-      "parameters": [
-        "path:hisTaskId"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/execute/instance/{instanceId}": {
-      "parameters": [
-        "path:instanceId"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/execute/load/{taskId}": {
-      "parameters": [
-        "path:taskId"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/handler-dict": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/handler-feedback": {
-      "parameters": [
-        "query:storageIds"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/handler-result": {
-      "parameters": [
-        "query:GroupId",
-        "query:HandlerCode",
-        "query:HandlerName",
-        "query:HandlerType",
-        "query:PageNum",
-        "query:PageSize"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/handler-type": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/listener-list": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/node-ext": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/query-def": {
-      "parameters": [],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/query-def/{id}": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /warm-flow/query-flow-chart/{id}": {
-      "parameters": [
-        "path:id"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
     "GET /workflow/category/categoryTree": {
       "parameters": [
         "query:CategoryId",
@@ -1979,6 +1869,109 @@
       ]
     },
     "GET /workflow/delegate/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/execute/hisLoad/{hisTaskId}": {
+      "parameters": [
+        "path:hisTaskId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/execute/instance/{instanceId}": {
+      "parameters": [
+        "path:instanceId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/execute/load/{taskId}": {
+      "parameters": [
+        "path:taskId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/handler-dict": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/handler-feedback": {
+      "parameters": [
+        "query:storageIds"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/handler-result": {
+      "parameters": [
+        "query:GroupId",
+        "query:HandlerCode",
+        "query:HandlerName",
+        "query:HandlerType",
+        "query:PageNum",
+        "query:PageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/handler-type": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/listener-list": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/node-ext": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/query-def": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/query-def/{id}": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /workflow/designer/query-flow-chart/{id}": {
       "parameters": [
         "path:id"
       ],
@@ -3426,35 +3419,6 @@
         "200"
       ]
     },
-    "POST /warm-flow/execute/handle": {
-      "parameters": [
-        "query:message",
-        "query:nodeCode",
-        "query:skipType",
-        "query:taskId"
-      ],
-      "requestBodies": [
-        "application/*+json",
-        "application/json",
-        "text/json"
-      ],
-      "responses": [
-        "200"
-      ]
-    },
-    "POST /warm-flow/save-json": {
-      "parameters": [
-        "header:onlyNodeSkip"
-      ],
-      "requestBodies": [
-        "application/*+json",
-        "application/json",
-        "text/json"
-      ],
-      "responses": [
-        "200"
-      ]
-    },
     "POST /workflow/category": {
       "parameters": [],
       "requestBodies": [
@@ -3556,6 +3520,35 @@
     },
     "POST /workflow/delegate": {
       "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/designer/execute/handle": {
+      "parameters": [
+        "query:message",
+        "query:nodeCode",
+        "query:skipType",
+        "query:taskId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /workflow/designer/save-json": {
+      "parameters": [
+        "header:onlyNodeSkip"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -6613,11 +6606,6 @@
       "msg": "string?",
       "data": "oneOf($ref:UserInfoVo|null)"
     },
-    "ROfWarmFlowConfigVo": {
-      "code": "union(integer|string)",
-      "msg": "string?",
-      "data": "oneOf($ref:WarmFlowConfigVo|null)"
-    },
     "ROfWorkflowMonitorOverviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -7443,10 +7431,6 @@
       "user": "any",
       "roles": "array<string>",
       "permissions": "array<string>"
-    },
-    "WarmFlowConfigVo": {
-      "framework": "string?",
-      "tokenNameList": "array<string>"
     },
     "WorkflowMonitorOverviewVo": {
       "generatedAt": "any",

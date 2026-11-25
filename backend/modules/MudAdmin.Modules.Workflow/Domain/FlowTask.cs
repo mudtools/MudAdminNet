@@ -2,7 +2,6 @@ namespace MudAdmin.Modules.Workflow.Domain;
 
 /// <summary>
 /// 待办任务（flow_task，warm-flow 核心表）：运行中的审批任务，办理完成即迁出（历史记录落 flow_his_task）。
-/// 表无 create_dept 列，故继承 <see cref="WarmFlowEntity"/>。
 /// </summary>
 public class FlowTask : LogicalDeleteEntity
 {

@@ -63,11 +63,46 @@ public sealed class OpenApiContractTests(ApiHostFactory factory) : IClassFixture
     [InlineData("post", "/workflow/task/startWorkFlow")]
     [InlineData("post", "/workflow/task/completeTask")]
     [InlineData("get", "/workflow/eventWait/list")]
-    [InlineData("post", "/warm-flow/save-json")]
+    [InlineData("post", "/workflow/designer/save-json")]
+    [InlineData("get", "/workflow/designer/query-def")]
+    [InlineData("get", "/workflow/designer/query-def/{id}")]
+    [InlineData("get", "/workflow/designer/query-flow-chart/{id}")]
+    [InlineData("get", "/workflow/designer/handler-type")]
+    [InlineData("get", "/workflow/designer/handler-result")]
+    [InlineData("get", "/workflow/designer/handler-feedback")]
+    [InlineData("get", "/workflow/designer/handler-dict")]
+    [InlineData("get", "/workflow/designer/node-ext")]
+    [InlineData("get", "/workflow/designer/listener-list")]
+    [InlineData("get", "/workflow/designer/execute/load/{taskId}")]
+    [InlineData("get", "/workflow/designer/execute/hisLoad/{hisTaskId}")]
+    [InlineData("get", "/workflow/designer/execute/instance/{instanceId}")]
+    [InlineData("post", "/workflow/designer/execute/handle")]
     public async Task 关键端点应存在于OpenAPI文档(string method, string path)
     {
         var document = await LoadDocumentAsync();
         var operation = document["paths"]?[path]?[method];
         Assert.NotNull(operation);
+    }
+
+    [Theory]
+    [InlineData("/warm-flow/save-json")]
+    [InlineData("/warm-flow/query-def")]
+    [InlineData("/warm-flow/execute/handle")]
+    [InlineData("/warm-flow-ui/config")]
+    [InlineData("/workflow/designer-ui/config")]
+    public async Task 旧设计器路由与已删除配置端点不应存在(string path)
+    {
+        var document = await LoadDocumentAsync();
+        Assert.Null(document["paths"]?[path]);
+    }
+
+    [Fact]
+    public async Task 已删除设计器配置模型不应存在()
+    {
+        var document = await LoadDocumentAsync();
+        var schemas = document["components"]?["schemas"] as JsonObject;
+
+        Assert.Null(schemas?["WarmFlowConfigVo"]);
+        Assert.Null(schemas?["ROfWarmFlowConfigVo"]);
     }
 }

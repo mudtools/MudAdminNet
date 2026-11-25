@@ -15,7 +15,7 @@ public sealed class GetSysJobLogExportQueryHandler(ReadOnlyDatabase db)
     : IQueryHandler<GetSysJobLogExportQuery, IReadOnlyList<SysJobLogExportVo>>
 {
     public async ValueTask<IReadOnlyList<SysJobLogExportVo>> Handle(GetSysJobLogExportQuery query,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
         var rows = await db.Orm.Select<SysJobLog>()
             .WhereIf(!string.IsNullOrEmpty(query.JobName), a => a.JobName!.Contains(query.JobName!))
@@ -42,7 +42,7 @@ public sealed class GetSysJobLogExportQueryHandler(ReadOnlyDatabase db)
                 StartTime = a.StartTime,
                 StopTime = a.StopTime,
                 CostTime = a.CostTime
-            }, ct);
+            }, cancellationToken);
 
         return rows;
     }

@@ -85,7 +85,7 @@ public class SmsTests
         // 默认模板回落 + JSON 模板参数按 RFC3986 编码
         Assert.Contains("TemplateCode=SMS_000001", query, StringComparison.Ordinal);
         Assert.Contains("TemplateParam=%7B%22code%22%3A%221234%22%7D", query, StringComparison.Ordinal);
-        Assert.Contains("Signature=", query, StringComparison.Ordinal);
+        Assert.Contains("Signature=Y4YUXjScvEZ%2Fj3pl4j%2Bik4kWb1g%3D", query, StringComparison.Ordinal);
     }
 
     [Fact]

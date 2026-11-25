@@ -16,7 +16,7 @@ namespace MudAdmin.UnitTests;
 /// 本用例用 sqlite 离线证明：写入后库里是 <c>ENC_</c> 前缀密文、读出来是明文、实体更新不会二次加密。
 /// 若将来有人把仓储改成逐列 <c>Set(列, 值)</c>，这条会立刻变红。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class AiModelEncryptionTests : IDisposable
 {
     private const string AesPassword = "0123456789abcdef";

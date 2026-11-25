@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 
 using FreeSql;
@@ -206,7 +207,7 @@ public sealed partial class ModuleSeedSynchronizer
             dictTypeNames = bundle.Data.DictTypes.Select(dictType => dictType.Type).ToArray(),
             configKeys = bundle.Data.Configs.Select(config => config.Key).ToArray(),
             selfServiceMenuIds = bundle.Data.SelfServiceMenuIds.ToArray(),
-            syncedAt = appliedAt.ToString("yyyy-MM-dd HH:mm:ss")
+            syncedAt = appliedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
         }, DetailJsonOptions);
 
         var exists = await fsql.Select<SysModuleSeed>()
@@ -308,7 +309,7 @@ public sealed partial class ModuleSeedSynchronizer
         return disabled;
     }
 
-    private static IReadOnlyList<long> ParseMenuIds(string? detail)
+    private static List<long> ParseMenuIds(string? detail)
     {
         if (string.IsNullOrWhiteSpace(detail))
         {

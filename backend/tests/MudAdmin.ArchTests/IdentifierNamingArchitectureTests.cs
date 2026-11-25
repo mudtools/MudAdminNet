@@ -163,7 +163,7 @@ public class IdentifierNamingArchitectureTests
     }
 
     private static bool IsComment(string trimmed)
-        => trimmed.StartsWith("//", StringComparison.Ordinal)
+        => trimmed is ['/', '/', ..]
             || trimmed.StartsWith('*')
             || trimmed.StartsWith("/*", StringComparison.Ordinal);
 

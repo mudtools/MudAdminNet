@@ -1,6 +1,6 @@
 <!--
-  人员/部门选择控件（运行期）：选项由 /warm-flow/handler-result 远程检索，
-  已选但不在当前结果页的标识用 /warm-flow/handler-feedback 回显名称。
+  人员/部门选择控件（运行期）：选项由 /workflow/designer/handler-result 远程检索，
+  已选但不在当前结果页的标识用 /workflow/designer/handler-feedback 回显名称。
   存储值为办理人存储标识（用户为纯 id，部门为 dept:<id>），与流程办理人同一套语义。
 -->
 <script setup lang="ts">

@@ -9,7 +9,7 @@ namespace MudAdmin.UnitTests;
 /// 并发唯一、单调递增、workerId 分段、环境变量优先与非法值报错、幂等初始化。
 /// 位结构冻结为 45 时间戳 + 6 workerId + 12 序列，解码断言依赖该布局。
 /// </summary>
-[Collection(SnowflakeIdCollection.Name)]
+[Collection(SnowflakeIdTestSuite.Name)]
 public sealed class SnowflakeIdTests : IDisposable
 {
     public SnowflakeIdTests()

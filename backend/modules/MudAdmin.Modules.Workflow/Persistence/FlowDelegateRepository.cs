@@ -6,10 +6,10 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// <summary>委托代理仓储实现；事务随工作单元传递，生效映射按时间窗与范围在内存收敛</summary>
 public sealed class FlowDelegateRepository(IFreeSql fsql) : IFlowDelegateRepository
 {
-    private static ISelect<FlowDelegate> LiveDelegates(IFreeSql fsql)
-        => fsql.Select<FlowDelegate>().Where(a => a.DelFlag == null || a.DelFlag != "1");
+    private static ISelect<FlowDelegation> LiveDelegates(IFreeSql fsql)
+        => fsql.Select<FlowDelegation>().Where(a => a.DelFlag == null || a.DelFlag != "1");
 
-    public async Task<FlowDelegate?> GetAsync(long id, CancellationToken ct = default)
+    public async Task<FlowDelegation?> GetAsync(long id, CancellationToken ct = default)
         => await LiveDelegates(fsql).Where(a => a.Id == id).FirstAsync(ct);
 
     public async Task<bool> OverlapsAsync(long delegatorId, DateTime startAt, DateTime endAt, long? excludeId = null,
@@ -35,15 +35,15 @@ public sealed class FlowDelegateRepository(IFreeSql fsql) : IFlowDelegateReposit
             .Where(a => a.Id == definitionId && (a.DelFlag == null || a.DelFlag != "1"))
             .AnyAsync(ct);
 
-    public async Task AddAsync(FlowDelegate entity, CancellationToken ct = default)
+    public async Task AddAsync(FlowDelegation entity, CancellationToken ct = default)
     {
         await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
         AggregateEvents.MarkSaved(entity);
     }
 
-    public async Task<bool> UpdateAsync(FlowDelegate entity, CancellationToken ct = default)
+    public async Task<bool> UpdateAsync(FlowDelegation entity, CancellationToken ct = default)
     {
-        var affected = await fsql.Update<FlowDelegate>()
+        var affected = await fsql.Update<FlowDelegation>()
             .Set(a => a.DelegatorId, entity.DelegatorId)
             .Set(a => a.DelegateId, entity.DelegateId)
             .Set(a => a.ScopeType, entity.ScopeType)
@@ -73,7 +73,7 @@ public sealed class FlowDelegateRepository(IFreeSql fsql) : IFlowDelegateReposit
             return 0;
         }
 
-        return await fsql.Update<FlowDelegate>()
+        return await fsql.Update<FlowDelegation>()
             .Set(a => a.DelFlag, "1")
             .Where(a => idArray.Contains(a.Id) && (a.DelFlag == null || a.DelFlag != "1"))
             .ExecuteAffrowsAsync(ct);

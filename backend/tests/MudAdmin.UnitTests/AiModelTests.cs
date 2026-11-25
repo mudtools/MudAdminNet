@@ -23,6 +23,9 @@ namespace MudAdmin.UnitTests;
 /// </summary>
 public class AiModelTests
 {
+    private static readonly string[] ExpectedAddOperations = ["reset-default", "add:new"];
+    private static readonly string[] ExpectedSetDefaultOperations = ["reset-default", "update:new"];
+
     // ── 桩件 ─────────────────────────────────────────────
 
     private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
@@ -307,7 +310,7 @@ public class AiModelTests
 
         await handler.Handle(new AddSysAiModelCommand(Bo("new", isDefault: true)), CancellationToken.None);
 
-        Assert.Equal(new[] { "reset-default", "add:new" }, repository.Operations);
+        Assert.Equal(ExpectedAddOperations, repository.Operations);
         Assert.True(repository.Items.Single(item => item.ModelKey == "new").IsDefaultModel);
         Assert.False(repository.Items.Single(item => item.ModelKey == "old").IsDefaultModel);
     }
@@ -347,7 +350,7 @@ public class AiModelTests
 
         await handler.Handle(new SetDefaultSysAiModelCommand(2), CancellationToken.None);
 
-        Assert.Equal(new[] { "reset-default", "update:new" }, repository.Operations);
+        Assert.Equal(ExpectedSetDefaultOperations, repository.Operations);
         Assert.True(repository.Items.Single(item => item.ModelKey == "new").IsDefaultModel);
         Assert.Equal(1, registry.InvalidateCalls);
 

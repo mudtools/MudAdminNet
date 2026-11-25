@@ -52,12 +52,13 @@ public sealed class SystemDirectory(IFreeSql fsql) : ISystemDirectory
         return new DirectoryPage(total, items);
     }
 
-    public async Task<DirectoryPage> ListPostsAsync(string? code, string? name, int pageNum, int pageSize,
-        CancellationToken ct = default)
+    public async Task<DirectoryPage> ListPostsAsync(string? code, string? name, long? deptId, int pageNum,
+        int pageSize, CancellationToken ct = default)
     {
         var select = fsql.Select<SysPost>()
             .WhereIf(!string.IsNullOrWhiteSpace(code), a => a.PostCode.Contains(code!))
-            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.PostName.Contains(name!));
+            .WhereIf(!string.IsNullOrWhiteSpace(name), a => a.PostName.Contains(name!))
+            .WhereIf(deptId.HasValue, a => a.DeptId == deptId!.Value);
 
         var total = await select.CountAsync(ct);
         var items = await select.OrderBy(a => a.PostSort)

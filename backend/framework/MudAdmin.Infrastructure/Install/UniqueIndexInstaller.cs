@@ -43,12 +43,13 @@ internal static partial class UniqueIndexInstaller
     {
         foreach (var (table, name, columns) in Indexes)
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
                 if (fsql.Ado.DataType == DataType.Sqlite)
                 {
                     await fsql.Ado.ExecuteNonQueryAsync(
-                        $"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})", ct);
+                        $"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} ({columns})", cancellationToken: ct);
                     continue;
                 }
 
@@ -57,9 +58,10 @@ internal static partial class UniqueIndexInstaller
                     continue;
                 }
 
-                await fsql.Ado.ExecuteNonQueryAsync(BuildCreateIndexSql(fsql.Ado.DataType, table, name, columns), ct);
+                await fsql.Ado.ExecuteNonQueryAsync(BuildCreateIndexSql(fsql.Ado.DataType, table, name, columns),
+                    cancellationToken: ct);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // 单个索引失败不阻断其余索引与种子补种（重复脏数据导致的失败属期望 fail-fast，需人工清理）
                 Log.LogWarning1(logger, ex, name, table);
@@ -117,8 +119,8 @@ internal static partial class UniqueIndexInstaller
             return false;
         }
 
-        var count = await fsql.Ado.ExecuteScalarAsync(sql, ct);
-        return Convert.ToInt32(count ?? 0, CultureInfo.CurrentCulture) > 0;
+        var count = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: ct);
+        return Convert.ToInt32(count ?? 0, CultureInfo.InvariantCulture) > 0;
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Api.Captcha;
 using MudAdmin.SharedKernel.Options;
 
@@ -12,13 +14,16 @@ namespace MudAdmin.IntegrationTests;
 /// </summary>
 public sealed class CaptchaGeneratorTests
 {
+    private static readonly char[] MathOperators = ['+', '-', '×'];
+
     private static (int A, int B, char Op) ParseEquation(string display)
     {
         var body = display.TrimEnd('=', '?');
         var index = body.IndexOfAny(['+', '-', '×', '*']);
         Assert.True(index > 0, $"算式格式不符合预期：{display}");
         var op = body[index] == '*' ? '×' : body[index];
-        return (int.Parse(body[..index]), int.Parse(body[(index + 1)..]), op);
+        return (int.Parse(body[..index], CultureInfo.InvariantCulture),
+            int.Parse(body[(index + 1)..], CultureInfo.InvariantCulture), op);
     }
 
     private static int ExpectedAnswer(int a, int b, char op) => op switch
@@ -43,9 +48,9 @@ public sealed class CaptchaGeneratorTests
             var (a, b, op) = ParseEquation(display);
             Assert.InRange(a, 1, maxOperand);
             Assert.InRange(b, 1, maxOperand);
-            Assert.Contains(op, new[] { '+', '-', '×' });
+            Assert.Contains(op, MathOperators);
             // 减法保证非负可解：答案必须等于算式结果
-            Assert.Equal(ExpectedAnswer(a, b, op).ToString(), answer);
+            Assert.Equal(ExpectedAnswer(a, b, op).ToString(CultureInfo.InvariantCulture), answer);
         }
     }
 
@@ -65,11 +70,11 @@ public sealed class CaptchaGeneratorTests
             Assert.InRange(a, 1, 9);
             Assert.InRange(b, 1, 9);
             seen.Add(op);
-            Assert.Equal(ExpectedAnswer(a, b, op).ToString(), answer);
+            Assert.Equal(ExpectedAnswer(a, b, op).ToString(CultureInfo.InvariantCulture), answer);
         }
 
         // 三种运算符都要能出现：1 位加、减、乘
-        Assert.Equal(new[] { '+', '×', '-' }.Order(), seen.Order());
+        Assert.Equal(MathOperators.Order(), seen.Order());
     }
 
     [Theory]

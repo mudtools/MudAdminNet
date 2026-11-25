@@ -246,6 +246,48 @@
     "FlowDelegateController.Remove": [
       "workflow:delegate:remove"
     ],
+    "FlowDesignerController.ExecuteHandle": [
+      "workflow:task:edit"
+    ],
+    "FlowDesignerController.ExecuteHisLoad": [
+      "workflow:task:list"
+    ],
+    "FlowDesignerController.ExecuteInstance": [
+      "workflow:task:list"
+    ],
+    "FlowDesignerController.ExecuteLoad": [
+      "workflow:task:list"
+    ],
+    "FlowDesignerController.HandlerDict": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.HandlerFeedback": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.HandlerResult": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.HandlerType": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.ListenerList": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.NodeExt": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.QueryDef": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.QueryDefById": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.QueryFlowChart": [
+      "<authenticated>"
+    ],
+    "FlowDesignerController.SaveJson": [
+      "<authenticated>"
+    ],
     "FlowEventController.List": [
       "workflow:eventWait:list"
     ],
@@ -1133,51 +1175,6 @@
     ],
     "TestLeaveController.SubmitAndFlowStart": [
       "workflow:leave:add"
-    ],
-    "WarmFlowDesignerController.ExecuteHandle": [
-      "workflow:task:edit"
-    ],
-    "WarmFlowDesignerController.ExecuteHisLoad": [
-      "workflow:task:list"
-    ],
-    "WarmFlowDesignerController.ExecuteInstance": [
-      "workflow:task:list"
-    ],
-    "WarmFlowDesignerController.ExecuteLoad": [
-      "workflow:task:list"
-    ],
-    "WarmFlowDesignerController.HandlerDict": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.HandlerFeedback": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.HandlerResult": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.HandlerType": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.ListenerList": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.NodeExt": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.QueryDef": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.QueryDefById": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.QueryFlowChart": [
-      "<authenticated>"
-    ],
-    "WarmFlowDesignerController.SaveJson": [
-      "<authenticated>"
-    ],
-    "WarmFlowUiConfigController.Config": [
-      "<authenticated>"
     ],
     "WorkflowFormUploadController.Upload": [
       "<authenticated>"

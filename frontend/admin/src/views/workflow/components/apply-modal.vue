@@ -55,7 +55,7 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const copyPermission = ref(false);
 
-// 引擎当前只投递站内信（WarmFlowEngine 按 messageType 含 "1" 处理）；
+// 引擎当前只投递站内信（WorkflowEngine 按 messageType 含 "1" 处理）；
 // 邮件/短信属平台 P3 通道能力，未接入前不展示选项，避免"选了没效果"。
 const messageTypeOptions = [{ disabled: true, label: '站内信', value: '1' }];
 

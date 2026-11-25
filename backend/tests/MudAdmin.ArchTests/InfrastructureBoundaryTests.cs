@@ -40,6 +40,8 @@ public sealed class InfrastructureBoundaryTests
         [Platform] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions, Persistence],
     };
 
+    private static readonly string[] ProductionDirectories = ["framework", "modules", "workers", "hosts"];
+
     private static readonly Assembly[] AdapterAssemblies =
     [
         typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly,
@@ -70,6 +72,7 @@ public sealed class InfrastructureBoundaryTests
         ("RabbitMQ.Client", [Platform]),
         ("MQTTnet", [Platform]),
         ("IP2Region.Net", [Platform]),
+        ("AlibabaCloud.OpenApiUtil", [Platform]),
         ("AWSSDK.S3", [Platform]),
         ("BouncyCastle", [Platform]),
         ("Microsoft.Extensions.Http", [Identity, Platform, Ai]),
@@ -241,7 +244,7 @@ public sealed class InfrastructureBoundaryTests
     private static IEnumerable<string> ProductionProjectFiles()
     {
         var backend = Path.Combine(RepositoryRoot(), "backend");
-        return new[] { "framework", "modules", "workers", "hosts" }
+        return ProductionDirectories
             .SelectMany(dir => Directory.GetFiles(Path.Combine(backend, dir), "*.csproj", SearchOption.AllDirectories));
     }
 

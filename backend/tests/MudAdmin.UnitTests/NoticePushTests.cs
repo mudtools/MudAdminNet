@@ -20,7 +20,7 @@ public class NoticePushTests
     {
         var repository = Substitute.For<ISysNoticeRepository>();
         // 模拟持久化回填公告主键（AuditAop/Snowflake 在 AddAsync 时填充）
-        repository.AddAsync(Arg.Do<SysNotice>(n => n.NoticeId = 42L), Arg.Any<CancellationToken>());
+        await repository.AddAsync(Arg.Do<SysNotice>(n => n.NoticeId = 42L), Arg.Any<CancellationToken>());
 
         var dict = Substitute.For<IDictService>();
         dict.GetDictLabelAsync("sys_notice_type", "1", null, Arg.Any<CancellationToken>()).Returns("通知");

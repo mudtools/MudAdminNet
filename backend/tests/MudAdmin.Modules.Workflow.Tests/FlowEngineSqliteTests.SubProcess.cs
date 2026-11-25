@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FreeSql;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -53,7 +55,7 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = 603, DefinitionId = SubParentDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "after",
-                NodeName = "归档审批", NodeRatio = "0", PermissionFlag = SubApprover.ToString()
+                NodeName = "归档审批", NodeRatio = "0", PermissionFlag = SubApprover.ToString(CultureInfo.InvariantCulture)
             },
             new() { Id = 604, DefinitionId = SubParentDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
@@ -88,7 +90,7 @@ public sealed partial class FlowEngineSqliteTests
             new()
             {
                 Id = 622, DefinitionId = SubChildDefinitionId, NodeType = WorkflowNodeType.Between, NodeCode = "check",
-                NodeName = "子流程审批", NodeRatio = "0", PermissionFlag = SubChildApprover.ToString()
+                NodeName = "子流程审批", NodeRatio = "0", PermissionFlag = SubChildApprover.ToString(CultureInfo.InvariantCulture)
             },
             new() { Id = 623, DefinitionId = SubChildDefinitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" }
         }).ExecuteAffrows();
@@ -201,7 +203,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 子流程_父流程办理后启动子实例且子实例办结回写变量并恢复父流程()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var repository = scope.ServiceProvider.GetRequiredService<IFlowEngineRepository>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
@@ -244,7 +246,7 @@ public sealed partial class FlowEngineSqliteTests
             .ToListAsync());
 
         var childVariables = WorkflowVariables.ToMap(child.Variable);
-        Assert.Equal(2m, Convert.ToDecimal(childVariables["leaveDays"]));
+        Assert.Equal(2m, Convert.ToDecimal(childVariables["leaveDays"], CultureInfo.InvariantCulture));
         Assert.Equal("annual", childVariables["leaveType"]);
         Assert.Equal(parent.BusinessId, WorkflowVariables.ReadString(child.Variable, WorkflowConstants.BusinessId));
         Assert.NotEqual(parent.BusinessId, child.BusinessId);
@@ -291,7 +293,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 子流程_父流程作废应级联终止子实例()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);
@@ -337,7 +339,7 @@ public sealed partial class FlowEngineSqliteTests
     public async Task 子流程_运行期父链路达到深度上限应拒绝启动()
     {
         using var scope = _provider!.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<WarmFlowEngine>();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
         _currentUser.LoginUser = User(Initiator);

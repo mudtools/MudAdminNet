@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Application;
 using MudAdmin.Infrastructure;
 using MudAdmin.Infrastructure.Configuration;
@@ -26,10 +28,12 @@ builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.Conten
 builder.Services.AddSerilog((_, cfg) => cfg
     .Enrich.FromLogContext()
     .Enrich.With<TraceIdEnricher>()
-    .WriteTo.Console()
-    .WriteTo.File("logs/worker-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
+    .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
+    .WriteTo.File("logs/worker-.log", formatProvider: CultureInfo.InvariantCulture,
+        rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
     .WriteTo.File("logs/worker-error-.log",
         restrictedToMinimumLevel: LogEventLevel.Error,
+        formatProvider: CultureInfo.InvariantCulture,
         rollingInterval: RollingInterval.Day,
         retainedFileCountLimit: 30));
 
@@ -64,7 +68,7 @@ builder.Services.AddMediator(options =>
 // 业务模块（可裁剪）：与 Api 同一清单语义；Worker 无 MVC，不需要 ApplicationPart
 var moduleAssemblies = new[] { DemoModule.Assembly, WorkflowModule.Assembly };
 builder.Services.AddMudAdminDemoModule();
-builder.Services.AddMudAdminWorkflowModule();
+builder.Services.AddMudAdminWorkflowModule(builder.Configuration);
 builder.Services.AddMudAdminInfrastructure(builder.Configuration, moduleAssemblies);
 
 // 可观测（docs §7.1）：与 Api 共用同一套 Activity/Meter；Worker 无 MVC，不含 ASP.NET Core 埋点

@@ -187,8 +187,10 @@
         },
         {
           "section": "Workflow",
-          "consumer": "FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）",
+          "consumer": "Designer:ChartStatusColor/TopTextShow → 流程图展示（GetFlowChartQueryHandler）；FormData:ExportMaxRows → 单据导出上限（GetFlowFormDataExportQueryHandler）",
           "keys": [
+            "Designer:ChartStatusColor",
+            "Designer:TopTextShow",
             "FormData:ExportMaxRows"
           ]
         },

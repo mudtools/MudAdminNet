@@ -648,11 +648,11 @@ public class AiTests
         });
         var service = new AiToolService(currentUser, TimeProvider.System);
 
-        var userJson = JsonDocument.Parse(service.GetCurrentUserJson()).RootElement;
+        var userJson = JsonElement.Parse(service.GetCurrentUserJson());
         Assert.Equal(7, userJson.GetProperty("userId").GetInt64());
         Assert.Equal("admin", userJson.GetProperty("username").GetString());
 
-        var timeJson = JsonDocument.Parse(service.GetServerTimeJson()).RootElement;
+        var timeJson = JsonElement.Parse(service.GetServerTimeJson());
         Assert.False(string.IsNullOrWhiteSpace(timeJson.GetProperty("iso").GetString()));
     }
 
@@ -660,7 +660,7 @@ public class AiTests
     public void 未登录时工具应返回提示而非抛异常()
     {
         var service = new AiToolService(new StubCurrentUser(null), TimeProvider.System);
-        var json = JsonDocument.Parse(service.GetCurrentUserJson()).RootElement;
+        var json = JsonElement.Parse(service.GetCurrentUserJson());
         Assert.Contains("未绑定登录用户", json.GetProperty("message").GetString());
     }
 

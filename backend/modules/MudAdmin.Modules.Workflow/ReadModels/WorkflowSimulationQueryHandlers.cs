@@ -21,12 +21,13 @@ public sealed class SimulateFlowDefinitionQueryHandler(
 {
     private const int MaxSteps = 200;
 
-    public async ValueTask<WorkflowSimulationVo> Handle(SimulateFlowDefinitionQuery query, CancellationToken ct)
+    public async ValueTask<WorkflowSimulationVo> Handle(SimulateFlowDefinitionQuery query,
+        CancellationToken cancellationToken)
     {
-        var definition = await definitions.GetAsync(query.DefinitionId, ct)
+        var definition = await definitions.GetAsync(query.DefinitionId, cancellationToken)
                          ?? throw new ServiceException(WorkflowMessages.DefinitionNotFound);
-        var nodes = await definitions.GetNodesAsync(definition.Id, ct);
-        var skips = await definitions.GetSkipsAsync(definition.Id, ct);
+        var nodes = await definitions.GetNodesAsync(definition.Id, cancellationToken);
+        var skips = await definitions.GetSkipsAsync(definition.Id, cancellationToken);
         if (nodes.Count == 0)
         {
             throw new ServiceException(WorkflowMessages.NotDrawFlow);
@@ -46,7 +47,7 @@ public sealed class SimulateFlowDefinitionQueryHandler(
         var result = new WorkflowSimulationVo();
         var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
 
-        await AddUserStepAsync(result, applyNode, "apply", initiatorId, variables, ct);
+        await AddUserStepAsync(result, applyNode, "apply", initiatorId, variables, cancellationToken);
 
         var firstNext = skips
             .Where(skip => skip.NowNodeCode == applyNode.NodeCode
@@ -189,7 +190,8 @@ public sealed class SimulateFlowDefinitionQueryHandler(
                 else
                 {
                     var action = kind.IsCc ? "cc" : "approve";
-                    await AddUserStepAsync(result, node, action, initiatorId, variables, ct, kind.Kind);
+                    await AddUserStepAsync(result, node, action, initiatorId, variables, cancellationToken,
+                        kind.Kind);
                 }
 
                 var next = skips

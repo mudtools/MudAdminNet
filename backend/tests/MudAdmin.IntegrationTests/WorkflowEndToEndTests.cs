@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -92,7 +93,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         var current = await GetR(initiator, "/workflow/instance/pageByCurrent?pageNum=1&pageSize=10");
         Assert.Equal(200, Code(current));
         var instance = Data(current).GetProperty("rows").EnumerateArray()
-            .First(row => row.GetProperty("businessId").GetString() == businessId.ToString());
+            .First(row => row.GetProperty("businessId").GetString() == businessId.ToString(CultureInfo.InvariantCulture));
         Assert.Equal(WorkflowStatus.Waiting, instance.GetProperty("flowStatus").GetString());
         var currentTaskIds = instance.GetProperty("currentTaskIds").EnumerateArray()
             .Select(ReadLong).ToList();
@@ -137,8 +138,9 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         Assert.True(Data(urge).GetInt32() >= 1, "催办应至少通知 1 人");
 
         // 站内信落库（sys_message.send_user_ids），验证 IMessageService 通道真实生效
+        var managerIdText = ManagerId.ToString(CultureInfo.InvariantCulture);
         var messages = factory.Raw.Select<MudAdmin.Domain.System.SysMessage>()
-            .Where(m => m.SendUserIds != null && m.SendUserIds.Contains(ManagerId.ToString()))
+            .Where(m => m.SendUserIds != null && m.SendUserIds.Contains(managerIdText))
             .Count();
         Assert.True(messages >= 1, "催办应写入经理的消息盒子");
     }
@@ -325,7 +327,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         AssertOk(page, "查询待办");
         var rows = Data(page).GetProperty("rows").EnumerateArray().ToList();
         var task = rows.FirstOrDefault(row =>
-            row.GetProperty("businessId").GetString() == businessId.ToString()
+            row.GetProperty("businessId").GetString() == businessId.ToString(CultureInfo.InvariantCulture)
             && row.GetProperty("nodeCode").GetString() == nodeCode);
         Assert.True(task.ValueKind == JsonValueKind.Object,
             $"待办中未找到 businessId={businessId}/nodeCode={nodeCode}；现有待办：" +
@@ -337,7 +339,8 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
 
     private string DumpTasks(long businessId)
     {
-        var instanceIds = factory.Raw.Select<FlowInstance>().Where(item => item.BusinessId == businessId.ToString())
+        var businessIdText = businessId.ToString(CultureInfo.InvariantCulture);
+        var instanceIds = factory.Raw.Select<FlowInstance>().Where(item => item.BusinessId == businessIdText)
             .ToList().Select(item => item.Id).ToArray();
         var tasks = factory.Raw.Select<FlowTask>().Where(item => instanceIds.Contains(item.InstanceId)).ToList();
         var taskIds = tasks.Select(item => item.Id).ToArray();
@@ -395,7 +398,14 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
 
     /// <summary>大数（long 主键）经 JSON 管线序列化为字符串，两种形态都要能读</summary>
     private static long ReadLong(JsonElement element)
-        => element.ValueKind == JsonValueKind.String
-            ? long.Parse(element.GetString()!)
-            : element.GetInt64();
+    {
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            return element.GetInt64();
+        }
+
+        var value = element.GetString();
+        Assert.NotNull(value);
+        return long.Parse(value, CultureInfo.InvariantCulture);
+    }
 }

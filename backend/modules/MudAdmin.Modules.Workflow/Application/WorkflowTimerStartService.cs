@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -39,7 +41,12 @@ public sealed partial class WorkflowTimerStartService(IFlowEngineRepository engi
                 displayOptions.Value.Resolve());
             await engine.AddEventWaitAsync(wait, ct);
 
-            Log.LogInformation1(logger, definition.FlowName, wait.EventType, wait.EventName ?? "-", wait.NextTriggerAt?.ToString(DateUtils.DateTimePattern) ?? "-");
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                var nextTriggerAt = wait.NextTriggerAt?
+                    .ToString(DateUtils.DateTimePattern, CultureInfo.InvariantCulture) ?? "-";
+                Log.LogInformation1(logger, definition.FlowName, wait.EventType, wait.EventName ?? "-", nextTriggerAt);
+            }
         }
     }
 

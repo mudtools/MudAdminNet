@@ -16,17 +16,26 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// </summary>
 public sealed class SysAiModelRepository(IFreeSql fsql) : ISysAiModelRepository
 {
-    public Task<SysAiModel?> GetAsync(long id, CancellationToken ct = default)
-        => ScopedSelect().Where(a => a.Id == id).FirstAsync(ct);
+    public async Task<SysAiModel?> GetAsync(long id, CancellationToken ct = default)
+    {
+        SysAiModel? entity = await ScopedSelect().Where(a => a.Id == id).FirstAsync(ct);
+        return entity;
+    }
 
-    public Task<SysAiModel?> GetByKeyAsync(string modelKey, CancellationToken ct = default)
-        => ScopedSelect().Where(a => a.ModelKey == modelKey).FirstAsync(ct);
+    public async Task<SysAiModel?> GetByKeyAsync(string modelKey, CancellationToken ct = default)
+    {
+        SysAiModel? entity = await ScopedSelect().Where(a => a.ModelKey == modelKey).FirstAsync(ct);
+        return entity;
+    }
 
-    public Task<SysAiModel?> GetDefaultAsync(CancellationToken ct = default)
-        => ScopedSelect()
+    public async Task<SysAiModel?> GetDefaultAsync(CancellationToken ct = default)
+    {
+        SysAiModel? entity = await ScopedSelect()
             .Where(a => a.IsDefault == SystemConstants.Yes && a.Status == SystemConstants.Normal)
             .OrderBy(a => a.Id)
             .FirstAsync(ct);
+        return entity;
+    }
 
     public async Task<IReadOnlyList<SysAiModel>> ListEnabledAsync(CancellationToken ct = default)
         => await ScopedSelect()

@@ -41,7 +41,7 @@ public sealed class GetSysMessageBoxQueryHandler(IFreeSql fsql, ICurrentUser cur
 
     private async Task<List<SysMessageVo>> SelectAsync(string category, long userId, CancellationToken ct)
     {
-        var userText = userId.ToString(CultureInfo.CurrentCulture);
+        var userText = userId.ToString(CultureInfo.InvariantCulture);
         var cutoff = DateTime.UtcNow.AddDays(-BoxDays);
         var commaUser = "," + userText;
 
@@ -73,7 +73,7 @@ public sealed class GetSysMessageBoxQueryHandler(IFreeSql fsql, ICurrentUser cur
     }
 
     /// <summary>dataJson 解析为 JSON 对象（对应源 parseData；非法 JSON 按 null 处理，不阻断消息盒）</summary>
-    private static object? ParseData(string? dataJson)
+    private static JsonElement? ParseData(string? dataJson)
     {
         if (string.IsNullOrWhiteSpace(dataJson))
         {

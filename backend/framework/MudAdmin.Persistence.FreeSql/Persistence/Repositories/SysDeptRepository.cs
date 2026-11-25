@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Application.System.Ports;
@@ -36,7 +38,7 @@ public sealed class SysDeptRepository(
     public async Task<IReadOnlyList<SysDept>> GetDescendantsAsync(long deptId, CancellationToken ct = default)
     {
         // 源端 find_in_set(deptId, ancestors)：先按 LIKE 粗筛，再按祖级列表精确匹配（避免 id=1 命中 10/21）
-        var token = deptId.ToString();
+        var token = deptId.ToString(CultureInfo.InvariantCulture);
         var candidates = await ScopedSelect()
             .Where(a => a.Ancestors!.Contains(token))
             .ToListAsync(ct);

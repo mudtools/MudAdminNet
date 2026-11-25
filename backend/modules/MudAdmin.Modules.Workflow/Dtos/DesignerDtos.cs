@@ -1,15 +1,5 @@
 namespace MudAdmin.Modules.Workflow.Dtos;
 
-/// <summary>设计器配置（对应源 WarmFlowVo：框架类型 + 需要透传的 token 头名）</summary>
-public class WarmFlowConfigVo
-{
-    /// <summary>框架类型（设计器据此显示表达式选项；.NET 端沿用 SPRING_BOOT 以启用 default/spel）</summary>
-    public string? Framework { get; set; } = "SPRING_BOOT";
-
-    /// <summary>token 头名列表（设计器 iframe 请求时按此附加）</summary>
-    public IReadOnlyList<string> TokenNameList { get; set; } = [];
-}
-
 /// <summary>设计器-办理人列表查询参数（对应源 HandlerQuery）</summary>
 public class HandlerQueryBo
 {

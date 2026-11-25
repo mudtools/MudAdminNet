@@ -172,8 +172,18 @@ public class WorkflowSpelBeanTests
         Assert.Null(parameters);
     }
 
+    /// <summary>SpEL 按实例反射调用的计算契约，实现方法必须保持实例语义。</summary>
+    private interface ICalcBean
+    {
+        decimal Double(decimal value);
+
+        bool CanApprove(long days);
+
+        string Pick(long first, long second);
+    }
+
     /// <summary>条件/办理人演示 Bean</summary>
-    private sealed class CalcBean : IWorkflowSpelBean
+    private sealed class CalcBean : IWorkflowSpelBean, ICalcBean
     {
         public string Name => "calc";
 

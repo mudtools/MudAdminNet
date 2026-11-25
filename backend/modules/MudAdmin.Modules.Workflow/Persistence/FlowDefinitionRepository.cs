@@ -90,7 +90,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             return [];
         }
 
-        // FlowHisTask 无 create_by/update_by，故不继承 WarmFlowEntity：此处显式过滤 del_flag
+        // 引擎表未挂全局逻辑删除过滤器，此处显式过滤 del_flag
         var used = await fsql.Select<FlowHisTask>()
             .Where(a => (a.DelFlag == null || a.DelFlag != "1") && idArray.Contains(a.DefinitionId))
             .ToListAsync(a => a.DefinitionId, ct);

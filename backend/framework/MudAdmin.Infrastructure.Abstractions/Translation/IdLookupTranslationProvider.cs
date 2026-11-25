@@ -143,7 +143,7 @@ public abstract partial class IdLookupTranslationProvider(
     }
 
     /// <summary>批量回写正/负缓存（各自 TTL）；失败只记日志</summary>
-    private async Task WriteCacheAsync(List<long> ids, IReadOnlyDictionary<long, string?> loaded, CancellationToken ct)
+    private async Task WriteCacheAsync(List<long> ids, Dictionary<long, string?> loaded, CancellationToken ct)
     {
         try
         {

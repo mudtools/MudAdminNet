@@ -105,7 +105,7 @@ public sealed class DemoCacheController(ICacheStore cache) : ControllerBase
         var cached = await cache.GetAsync<string>(cacheKey, ct);
         if (cached is not null)
         {
-            return R.Ok(cached);
+            return R.Ok<string?>(cached);
         }
 
         await cache.SetAsync(cacheKey, value, TimeSpan.FromSeconds(60), ct);
